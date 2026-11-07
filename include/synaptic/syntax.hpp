@@ -10,6 +10,7 @@
 //               | '?' operator concept                     # ... the inverse: what turns into the concept
 //               | concept '??' concept                     # reasoning: the chains of operators from one to the other
 //               | 'learn'                                  # learn what was written, now
+//               | 'space'                                  # the memory's space: its qubits, 2^n dimensions
 //
 // A '?' followed by '~' -- a query's ("s v ?~", "?~ v o") or a test's ("s v o?~") -- is the Monte Carlo simulator's:
 // the concept's cap sampled, the shares of its draws given.
@@ -59,7 +60,7 @@ struct Concept {
   std::shared_ptr<const Statement> query;
 };
 struct Statement {
-  enum Kind { Define, Fact, Test, Query, Reason, Learn } kind = Fact;
+  enum Kind { Define, Fact, Test, Query, Reason, Learn, Space } kind = Fact;
   int line = 0;
   std::string name;            // Define: the operator's name
   Operator op;
@@ -207,8 +208,8 @@ class Reader {
         s.op = op();
         return s;
       }
-      if (n == "learn" && (atEnd() || peek() == ')')) {
-        s.kind = Statement::Learn;
+      if ((n == "learn" || n == "space") && (atEnd() || peek() == ')')) {
+        s.kind = n == "learn" ? Statement::Learn : Statement::Space;
         return s;
       }
       at_ = was;

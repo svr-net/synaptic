@@ -1,5 +1,6 @@
 // synaptic -- the backends: the machine's kernels behind an interface the runtime is given (injected). A backend runs
-// a program on the memory, simulates one (the Monte Carlo simulator), and learns facts into the memory. The one there
+// a program on the memory, simulates one (the Monte Carlo simulator), and learns facts into the memory -- growing its
+// space, 2^n dimensions, as far as the facts show it needs to. The one there
 // is is the CPU's: svr-net/compute's fused kernels, built three ways -- plain x86-64, AVX2, AVX-512 -- the widest the
 // CPU has chosen as it starts.
 #pragma once
@@ -39,7 +40,8 @@ class Backend {
   virtual std::string name() const = 0;
   virtual prog::Run run(const net::State& m, const prog::Program& p) = 0;
   virtual prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) = 0;
-  // The facts learned into the memory, as long as it helps (compute's learning), within `budget` facts.
+  // The facts learned into the memory, as long as it helps -- and its space grown, a qubit at a time, as long as that
+  // helps (compute's learnGrowing: 2^n dimensions, n learned) -- within `budget` facts each space.
   virtual void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed) = 0;
 };
 
@@ -48,7 +50,7 @@ class Cpu final : public Backend {
   // the memory as the machine reads it
   static constexpr auto none = [](std::uint32_t) { return false; };
   static auto cap(const net::State& m) {
-    return [&m](std::uint32_t c) { return static_cast<const float*>(&m.point[std::size_t(c) * net::kDims]); };
+    return [&m](std::uint32_t c) { return static_cast<const float*>(&m.point[std::size_t(c) * m.dims()]); };
   }
   static auto radius(const net::State& m) {
     return [&m](std::uint32_t c) { return m.radius[c]; };
@@ -59,7 +61,7 @@ class Cpu final : public Backend {
   static auto sphere(const net::State& m) {
     return [&m](std::uint32_t q, int k) {
       const std::size_t s = std::size_t(q) * net::kSpheres + std::size_t(k);
-      return std::pair<const float*, float>{&m.mirror[s * net::kDims], m.mirrorR[s]};
+      return std::pair<const float*, float>{&m.mirror[s * m.dims()], m.mirrorR[s]};
     };
   }
 
@@ -72,13 +74,13 @@ class Cpu final : public Backend {
 #endif
   }
   prog::Run run(const net::State& m, const prog::Program& p) override {
-    return prog::run(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none);
+    return prog::run(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none, nullptr, m.qubits);
   }
   prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) override {
-    return prog::simulate(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none, seed);
+    return prog::simulate(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none, seed, m.qubits);
   }
   void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed) override {
-    net::learn(
+    net::learnGrowing(
         m, facts,
         [](const Fact& f, bool back, std::uint32_t* s) {
           int n = 0;
