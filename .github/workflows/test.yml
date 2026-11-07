@@ -1,0 +1,36 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # The language's tests against compute's main: on glibc, and on Alpine (musl), as a static binary would run.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: compute
+        uses: svr-net/compute@main
+      - name: Build and test
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}"
+          cmake --build build -j"$(nproc)"
+          ctest --test-dir build --output-on-failure
+          ./build/synaptic run examples/medicine.syn
+
+  alpine:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - name: Install the toolchain
+        run: apk add --no-cache bash git build-base cmake
+      - uses: actions/checkout@v4
+      - id: compute
+        uses: svr-net/compute@main
+      - name: Build and test
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}"
+          cmake --build build -j"$(nproc)"
+          ctest --test-dir build --output-on-failure
