@@ -1,8 +1,8 @@
 // synaptic -- the actors: the orchestration and processing engine, virtual actors run in parallel, asynchronously,
 // with no lock anywhere (compare-exchange and spin-waits only: compute/parallel.hpp's relax, spin and Lazy).
 //
-//   * An actor is virtual: addressed by its type and a key, it is made the first time a message is sent to it and is
-//     there from then on -- nothing creates, finds or keeps track of one.
+//   * An actor is virtual: addressed by its type and a key, it is made on its first turn -- once, whoever sent first
+//     -- and is there from then on; nothing creates, finds or keeps track of one.
 //   * Each actor takes its messages one at a time, in the order they came (its turn): what it holds is never touched
 //     by two threads at once. Different actors' turns run at once, on every core.
 //   * `tell` sends a message and goes on; `ask` sends one and returns a Future of what it answers. A thread that waits
@@ -117,7 +117,10 @@ class Runtime {
   struct Activation {
     std::atomic<Note*> mail{nullptr};          // pushed by compare-exchange, newest first
     std::atomic<std::uint8_t> queued{0};       // 1 while it waits in the ring or takes its turn
-    std::shared_ptr<void> actor;
+    std::shared_ptr<void> (*make)(std::uint64_t) = nullptr;
+    std::uint64_t key = 0;
+    std::shared_ptr<void> actor;               // made on its first turn (an activation two senders raced to publish
+                                               // and the directory dropped never makes one)
   };
   struct Key {
     std::size_t type;
@@ -130,9 +133,8 @@ class Runtime {
 
   template <class A>
   Activation& activation(std::uint64_t key) {
-    return directory_.get(Key{typeid(A).hash_code(), key}, [&] {
-      made_.fetch_add(1, std::memory_order_relaxed);
-      return Activation{{nullptr}, {0}, std::make_shared<A>(key)};   // made in place: an activation never moves
+    return directory_.get(Key{typeid(A).hash_code(), key}, [&] {   // made in place: an activation never moves
+      return Activation{{nullptr}, {0}, [](std::uint64_t k) -> std::shared_ptr<void> { return std::make_shared<A>(k); }, key, nullptr};
     });
   }
   void send(Activation& a, std::function<void(void*)> run) {
@@ -162,6 +164,7 @@ class Runtime {
       Note* next = n->next;
       n->next = order, order = n, n = next;
     }
+    if (!a->actor) a->actor = a->make(a->key), made_.fetch_add(1, std::memory_order_relaxed);   // its first turn
     std::size_t ran = 0;
     for (Note* m = order; m;) {
       Note* next = m->next;
