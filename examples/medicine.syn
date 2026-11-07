@@ -16,3 +16,7 @@ penicillin discover@in ?      # 1928
 ? make (? discover^ fleming)  # mould: what makes what fleming discovered
 antibiotic kill virus?        # no
 penicillin cure ?             # infection
+penicillin kill ?~            # the simulator: bacteria
+penicillin ?? infection       # the reasoning engine: kill . cause
+explains := fleming ?? mould  # grown: discover . make^
+fleming explains ?            # mould

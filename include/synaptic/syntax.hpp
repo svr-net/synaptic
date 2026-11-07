@@ -2,12 +2,17 @@
 //
 //   program    := { statement (newline | ';') }            # a comment runs from '#' to the line's end
 //   statement  := name ':=' operator                       # a definition: a new operator, a composition of others
+//               | name ':=' concept '??' concept           # ... the chain the reasoning engine finds between two
 //               | concept operator concept ['.']           # a fact: a write, learned into the memory ('.' may end it
 //                                                         #   with another on the line)
 //               | concept operator concept '?'             # a test: yes, no, or unknown
 //               | concept operator '?'                     # a query: what the concept's point lies in, turned
 //               | '?' operator concept                     # ... the inverse: what turns into the concept
+//               | concept '??' concept                     # reasoning: the chains of operators from one to the other
 //               | 'learn'                                  # learn what was written, now
+//
+// A '?' followed by '~' -- a query's ("s v ?~", "?~ v o") or a test's ("s v o?~") -- is the Monte Carlo simulator's:
+// the concept's cap sampled, the shares of its draws given.
 //   operator   := term { '.' term }                        # a composition: the first term turns first
 //   term       := name ['!'] ['@' name] ['^']              # a verb, its denial, its role (a preposition); '^' the inverse
 //               | '(' operator ')' ['^']
@@ -54,12 +59,14 @@ struct Concept {
   std::shared_ptr<const Statement> query;
 };
 struct Statement {
-  enum Kind { Define, Fact, Test, Query, Learn } kind = Fact;
+  enum Kind { Define, Fact, Test, Query, Reason, Learn } kind = Fact;
   int line = 0;
   std::string name;            // Define: the operator's name
   Operator op;
-  Concept subject, object;     // Query: the side that is asked is `asked`
+  Concept subject, object;
   bool askSubject = false;     // Query: '?' stands as the subject (the inverse)
+  bool sampled = false;        // Query, Test: the simulator's ('?~')
+  bool reasoned = false;       // Define: the chain reasoning finds from `subject` to `object`
 };
 
 // ---- reading
@@ -187,7 +194,17 @@ class Reader {
     if (atName()) {   // a definition, or `learn`
       const std::string n = name();
       if (eat(":=")) {
-        s.kind = Statement::Define, s.name = n, s.op = op();
+        s.kind = Statement::Define, s.name = n;
+        const std::size_t from = at_;
+        if (atName()) {   // a concept ?? a concept: what reasoning finds
+          s.subject = conceptTerm();
+          if (eat("??")) {
+            s.reasoned = true, s.object = conceptTerm();
+            return s;
+          }
+          s.subject = {}, at_ = from;
+        }
+        s.op = op();
         return s;
       }
       if (n == "learn" && (atEnd() || peek() == ')')) {
@@ -197,18 +214,22 @@ class Reader {
       at_ = was;
     }
     if (eat('?')) {   // ? operator concept
-      s.kind = Statement::Query, s.askSubject = true, s.op = op(), s.object = conceptTerm();
+      s.kind = Statement::Query, s.askSubject = true, s.sampled = eat('~'), s.op = op(), s.object = conceptTerm();
       return s;
     }
     s.subject = conceptTerm();
+    if (eat("??")) {   // concept ?? concept
+      s.kind = Statement::Reason, s.object = conceptTerm();
+      return s;
+    }
     s.op = op();
     if (eat('?')) {   // concept operator ?
-      s.kind = Statement::Query;
+      s.kind = Statement::Query, s.sampled = eat('~');
       return s;
     }
     s.object = conceptTerm();
     if (s.object.query) fail("a fact or a test names its object");
-    if (eat('?')) s.kind = Statement::Test;
+    if (eat('?')) s.kind = Statement::Test, s.sampled = eat('~');
     else {
       s.kind = Statement::Fact;
       ended_ = eat('.');

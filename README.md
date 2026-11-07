@@ -32,12 +32,44 @@ cure := kill . cause              # read through the concept between them: kill 
 penicillin cure ?                 # Load penicillin; Turn kill; Ask; Snap; Turn cause; Ask -> infection
 ```
 
+## Monte Carlo, and the reasoning engine
+
+```
+penicillin kill ?~                # the simulator: draws from penicillin's cap, each turned and asked
+                                  #   -> bacteria 1.00 (8 draws)
+antibiotic kill bacteria?~        # the share of antibiotic's cap that lands inside bacteria's -> 1.00 inside
+penicillin ?? infection           # the reasoning engine: chains of operators from one to the other
+                                  #   -> kill . cause (depth 0.58, 1.00 inside, 8 draws); ...
+explains := fleming ?? mould      # ... and the best one grown into an operator of its own
+                                  #   -> explains := discover . make^
+fleming explains ?                # -> mould
+```
+
+- **The simulator:**
+  - It draws points the concept's neuron fires on, every depth of firing equally likely.
+  - It runs the program on each draw, doubling the draws until the result is settled: the leading answer is more than two standard errors ahead of the next, and the share inside is more than two standard errors from even.
+  - The shares it reports are measures of the memory's geometry, computed and given back, never kept.
+- **The reasoning engine:**
+  - It searches breadth first through the memory's concepts, trying each verb both ways.
+  - Each step goes to the cap the turned point lands deepest in. Each concept is reached once, by its deepest step.
+  - It keeps the shortest chains that reach the target, at most `kTurns` steps.
+  - It ranks them by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
+
+## Backends
+
+The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). The one backend today is `cpu`: compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start. `synaptic backends` lists them, and `--backend NAME` picks one.
+
+## Statements
+
 | Statement | Form | What it does |
 |---|---|---|
 | fact | `s v o` (optionally ended by `.`) | a write: "s, turned by v, lies in o's cap" |
 | query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first |
 | test | `s v o?` | a read: is the turned point inside o's cap, by v and by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
+| sampled | `s v ?~`, `?~ v o`, `s v o?~` | the simulator: shares of draws from the subject's cap |
+| reasoning | `s ?? o` | the chains of operators from s to o |
+| growth | `n := s ?? o` | the best chain found, defined as a new operator |
 | learn | `learn` | learn what was written, now (a read learns first anyway) |
 
 The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). Statements are separated by newlines or `;`. A fact's `.` may end it with another fact following on the same line. A comment runs from `#` to the end of the line.
@@ -46,6 +78,7 @@ The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). 
 
 - **New names:** a name a write uses for the first time is a new concept or a new operator. Roles (`!`, `@in`) start as rotations of their own.
 - **Definitions:** each one is a new operator. A fact said through a defined operator trains the operators it is made of.
+- **Reasoning:** the engine finds chains of operators linking two concepts, and can define the best one as a new operator (`n := s ?? o`).
 - **Writes:** every write is learned by the network's fused kernels.
 - **Misspelt names:** a name a read uses that the memory doesn't hold is read as the nearest name in the network's space, if it lies inside that name's cell. A name nothing is near is unknown.
 
@@ -56,6 +89,7 @@ synaptic run [--image FILE] PROGRAM...   # run programs ('-': standard input), o
                                          # the memory is read from it first and kept to it after
 synaptic compile PROGRAM                 # the programs a file compiles to, as the machine's instructions
 synaptic repl [--image FILE]             # statements read and run one line at a time
+synaptic backends                        # the backends there are, and the one this CPU runs
 ```
 
 The image keeps names, caps, operators, the facts (each once, as indices) and the definitions. That is meaning only: no text of any source and no count of anything (see [CLAUDE.md](CLAUDE.md)).

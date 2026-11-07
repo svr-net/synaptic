@@ -12,6 +12,15 @@
 //   a concept  (s v ?)      the query run first, its answer snapped to: fed on as a concept
 //   a definition  n := v.w  a new operator, the composition (v turns first): read through the concept between the
 //                           two (the cap v lands deepest in); a fact said through it teaches both
+//   sampled    s v ?~       the Monte Carlo simulator: Load s, Sample, Turn by v, Ask -- on draws from s's cap until
+//              s v o?~      the shares settle: the share of draws each answer leads, the share that lands inside o
+//   reasoning  s ?? o       the reasoning engine: the chains of operators that take s to o through the memory's
+//                           concepts -- the shortest there are, found breadth first, each verb either way -- ranked
+//                           by the simulator (the share of s's cap that lands inside o)
+//              n := s ?? o  ... and the best chain defined as a new operator: the engine grows its own operators
+//
+// The machine's kernels -- run, simulate, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp:
+// the CPU's fused kernels, the widest the CPU has).
 //
 // The language grows itself: a name a write uses for the first time is a new concept or operator, a definition a new
 // operator, and every write what it learns. A name a read uses that the memory does not hold is read as the name
@@ -25,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <memory>
 #include <random>
 #include <string>
 #include <string_view>
@@ -32,8 +42,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "network_cga.hpp"
-#include "program_cga.hpp"
+#include "synaptic/backend.hpp"
 #include "synaptic/syntax.hpp"
 
 namespace synaptic {
@@ -41,14 +50,8 @@ namespace synaptic {
 namespace net = compute::network;
 namespace prog = compute::program;
 
-inline constexpr int kTurns = net::kMirrors / net::kSpheres;   // the turns a fact composes, at most
-inline constexpr std::size_t kSteps = 20000000;               // the facts a write's learning takes at most (each both ways)
+inline constexpr std::size_t kSteps = 20000000;   // the facts a write's learning takes at most (each both ways)
 
-// A turn: a part, reflected in forward or in reverse.
-struct Turn {
-  std::uint32_t part = 0;
-  bool back = false;
-};
 using Turns = std::vector<Turn>;
 inline Turns inverse(Turns t) {
   std::reverse(t.begin(), t.end());
@@ -68,16 +71,10 @@ inline Turns flat(const Chain& c) {
   for (const Turns& t : c) out.insert(out.end(), t.begin(), t.end());
   return out;
 }
-// A fact: its subject and object, and the turns that take the one to the other.
-struct Fact {
-  std::uint32_t s = 0, o = 0;
-  std::uint8_t n = 0;
-  Turn turn[kTurns];
-};
-
 class Interpreter {
  public:
-  explicit Interpreter(std::uint64_t seed = 1) : rng_(seed), seed_(seed) {}
+  explicit Interpreter(std::uint64_t seed = 1, std::shared_ptr<Backend> b = backend()) : backend_(std::move(b)), rng_(seed), seed_(seed) {}
+  const Backend& machine() const { return *backend_; }
 
   // Runs a program: its writes learned, its reads answered -- a line for each read, in order.
   std::vector<std::string> run(std::string_view text) {
@@ -97,7 +94,8 @@ class Interpreter {
     for (const Statement& s : read(text)) {
       try {
         switch (s.kind) {
-          case Statement::Define: define(s), out.push_back(s.name + " := " + said(defs_.at(s.name))); break;
+          case Statement::Define: out.push_back(define(s)); break;
+          case Statement::Reason: out.push_back("reason " + concept_[conceptFound(s.subject.name)] + " ?? " + concept_[conceptFound(s.object.name)]); break;
           case Statement::Fact: out.push_back("write " + said(write(s))); break;
           case Statement::Learn: out.push_back("learn"); break;
           default: out.push_back(said(readProgram(s)));
@@ -139,7 +137,7 @@ class Interpreter {
     auto raw = [&](auto* p, std::size_t n) { in.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof *p)); };
     if (u64() != std::uint64_t(net::kQubits)) return false;   // another space: not this machine's memory
     const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64();
-    *this = Interpreter(seed_);
+    *this = Interpreter(seed_, backend_);
     for (std::uint64_t i = 0; i < C; ++i) conceptAt_.emplace(concept_.emplace_back(str()), std::uint32_t(i));
     for (std::uint64_t i = 0; i < P; ++i) partAt_.emplace(part_.emplace_back(str()), std::uint32_t(i));
     for (std::uint64_t i = 0; i < D; ++i) {
@@ -168,6 +166,7 @@ class Interpreter {
   struct Unknown {
     std::string name;
   };
+  std::shared_ptr<Backend> backend_;
   net::State net_;
   std::vector<std::string> concept_, part_;
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
@@ -252,8 +251,16 @@ class Interpreter {
     for (const auto& m : c.mods) out.push_back({make ? partMade("+" + m) : partFound("+" + m)});
     return out;
   }
-  void define(const Statement& s) {
-    defs_[s.name] = chain(s.op, [&](const std::string& n) { return partMade(n); });
+  // A definition: the operator as written -- or the best chain reasoning finds between two concepts. Says what it is.
+  std::string define(const Statement& s) {
+    if (s.reasoned) {
+      const auto found = reason(s);
+      if (found.empty()) return s.name + ": no chain from " + s.subject.name + " to " + s.object.name;
+      defs_[s.name] = found.front().chain;
+    } else {
+      defs_[s.name] = chain(s.op, [&](const std::string& n) { return partMade(n); });
+    }
+    return s.name + " := " + said(defs_.at(s.name));
   }
   // A fact: the subject's modifiers, the operator, the object's modifiers undone.
   Fact write(const Statement& s) {
@@ -269,15 +276,18 @@ class Interpreter {
     if (seen_.insert(key(f)).second) facts_.push_back(f), learned_ = false;
     return f;
   }
-  // The program that loads a concept: its cap and modifiers' turns -- or its query run, snapped to its answer.
-  prog::Program loads(const Concept& c) {
+  // The program that loads a concept: its cap and modifiers' turns -- or its query run, snapped to its answer; a draw
+  // from the cap (Sample) when `sampled`.
+  prog::Program loads(const Concept& c, bool sampled = false) {
     prog::Program p;
     if (c.query) {
       p = readProgram(*c.query);
       p.push_back({prog::Op::Snap});
+      if (sampled) p.push_back({prog::Op::Sample});
       return p;
     }
     p.push_back({prog::Op::Load, conceptFound(c.name)});
+    if (sampled) p.push_back({prog::Op::Sample});
     for (const Turn& t : modTurns(c, false)) p.push_back({prog::Op::Turn, t.part, t.back});
     return p;
   }
@@ -293,12 +303,12 @@ class Interpreter {
   // A query or a test's program (a test's by the operator as written).
   prog::Program readProgram(const Statement& s) {
     if (s.kind == Statement::Query && s.askSubject) {   // ? v o: the object, its modifiers, the operator undone
-      prog::Program p = loads(s.object);
+      prog::Program p = loads(s.object, s.sampled);
       append(p, inverse(readChain(s.op)));
       p.push_back({prog::Op::Ask});
       return p;
     }
-    prog::Program p = loads(s.subject);
+    prog::Program p = loads(s.subject, s.sampled);
     append(p, readChain(s.op));
     if (s.kind == Statement::Query) {
       p.push_back({prog::Op::Ask});
@@ -312,35 +322,107 @@ class Interpreter {
   // ---- running
   prog::Run runs(const prog::Program& p) {
     learnNow();
-    return prog::run(
-        p, net_.concepts(), [&](std::uint32_t c) { return static_cast<const float*>(&net_.point[std::size_t(c) * net::kDims]); },
-        [&](std::uint32_t c) { return net_.radius[c]; }, [&](std::uint32_t c) { return net_.sign[c]; },
-        [&](std::uint32_t q, int k) {
-          const std::size_t m = std::size_t(q) * net::kSpheres + std::size_t(k);
-          return std::pair<const float*, float>{&net_.mirror[m * net::kDims], net_.mirrorR[m]};
-        },
-        [](std::uint32_t) { return false; });
+    return backend_->run(net_, p);
+  }
+  prog::Estimate simulates(const prog::Program& p) {
+    learnNow();
+    return backend_->simulate(net_, p, seed_);
   }
   void learnNow() {
     if (learned_ || facts_.empty()) return;
-    net::learn(
-        net_, facts_,
-        [](const Fact& f, bool back, std::uint32_t* m) {
-          int n = 0;
-          for (int t = 0; t < f.n; ++t)
-            for (int k = 0; k < net::kSpheres; ++k) m[n++] = f.turn[t].part * net::kSpheres + std::uint32_t(f.turn[t].back ? net::kSpheres - 1 - k : k);
-          if (back) std::reverse(m, m + n);
-          return n;
-        },
-        kSteps, seed_);
+    backend_->learn(net_, facts_, kSteps, seed_);
     learned_ = true;
+  }
+
+  // ---- the reasoning engine: the chains of operators from one concept to another, through the memory's concepts --
+  // breadth first, each concept reached once, each verb either way, a step to the cap the turned point lies deepest in;
+  // the shortest chains there are (as long as kTurns at most), ranked by the share of s's cap the simulator finds
+  // lands inside o.
+  struct Found {
+    Chain chain;
+    float depth = 1;    // how deep each step lands, the product: the chain's own confidence from s's centre
+    float inside = 0;   // the share of s's cap the simulator finds lands inside o
+    std::size_t draws = 0;
+  };
+  std::vector<Found> reason(const Statement& s) {
+    learnNow();
+    const std::uint32_t from = conceptFound(s.subject.name), to = conceptFound(s.object.name);
+    Turns ops;
+    for (std::uint32_t p = 0; p < part_.size(); ++p)
+      if (part_[p][0] != '!' && part_[p][0] != '@' && part_[p][0] != '+') ops.push_back({p, false}), ops.push_back({p, true});
+    struct Path {
+      std::uint32_t at;
+      Chain chain;
+      float depth = 1;
+    };
+    std::vector<Path> frontier = {{from, {}}};
+    std::unordered_set<std::uint32_t> reached = {from};
+    std::vector<Path> chains;
+    for (int depth = 0; depth < kTurns && chains.empty() && !frontier.empty(); ++depth) {
+      std::unordered_map<std::uint32_t, Path> next;   // each concept this level reaches first: by its deepest step
+      for (const Path& at : frontier)
+        for (const Turn& op : ops) {
+          const prog::Run r = runs({{prog::Op::Load, at.at}, {prog::Op::Turn, op.part, op.back}, {prog::Op::Ask}});
+          if (!r.ok) continue;
+          const std::uint32_t c = r.ranked.front().second;
+          Path step{c, at.chain, at.depth * r.ranked.front().first};
+          step.chain.push_back({op});
+          if (c == to) chains.push_back(std::move(step));
+          else if (!reached.count(c)) {
+            auto it = next.find(c);
+            if (it == next.end()) next.emplace(c, std::move(step));
+            else if (step.depth > it->second.depth) it->second = std::move(step);
+          }
+        }
+      frontier.clear();
+      for (auto& [c, p] : next) reached.insert(c), frontier.push_back(std::move(p));
+      std::sort(frontier.begin(), frontier.end(), [](const Path& a, const Path& b) { return a.at < b.at; });   // in one order, run to run
+    }
+    std::vector<Found> found;
+    for (Path& c : chains) {
+      prog::Program p = loads(s.subject, true);
+      append(p, c.chain);
+      append(p, inverse(modTurns(s.object, false)));
+      p.push_back({prog::Op::Test, to});
+      const prog::Estimate e = simulates(p);
+      found.push_back({std::move(c.chain), c.depth, e.inside, e.draws});
+    }
+    // the deepest chain first: its steps' depths, then the share of s's cap it takes inside o
+    std::stable_sort(found.begin(), found.end(), [](const Found& a, const Found& b) {
+      return a.depth * a.inside > b.depth * b.inside || (a.depth * a.inside == b.depth * b.inside && a.depth > b.depth);
+    });
+    return found;
+  }
+  static std::string share(float v) {
+    char d[16];
+    std::snprintf(d, sizeof d, "%.2f", double(v));
+    return d;
   }
   std::string statement(const Statement& s) {
     switch (s.kind) {
-      case Statement::Define: define(s); return {};
+      case Statement::Define: {
+        const std::string said = define(s);
+        return s.reasoned ? said : std::string();   // what reasoning grew is said
+      }
+      case Statement::Reason: {
+        const auto found = reason(s);
+        if (found.empty()) return "no chain";
+        std::string out;
+        for (std::size_t i = 0; i < found.size() && i < 3; ++i)
+          out += (i ? "; " : "") + said(found[i].chain) + " (depth " + share(found[i].depth) + ", " + share(found[i].inside) + " inside, " +
+                 std::to_string(found[i].draws) + " draws)";
+        return out;
+      }
       case Statement::Fact: write(s); return {};
       case Statement::Learn: learnNow(); return {};
       case Statement::Query: {
+        if (s.sampled) {
+          const prog::Estimate e = simulates(readProgram(s));
+          if (e.share.empty()) return "nothing on that";
+          std::string out;
+          for (std::size_t i = 0; i < e.share.size() && i < 3; ++i) out += (i ? ", " : "") + concept_[e.share[i].second] + " " + share(e.share[i].first);
+          return out + " (" + std::to_string(e.draws) + " draws)";
+        }
         const prog::Run r = runs(readProgram(s));
         if (!r.ok) return "nothing on that";
         std::string out;
@@ -352,6 +434,10 @@ class Interpreter {
         return out;
       }
       case Statement::Test: {
+        if (s.sampled) {
+          const prog::Estimate e = simulates(readProgram(s));
+          return share(e.inside) + " inside (" + std::to_string(e.draws) + " draws)";
+        }
         float depth[2] = {-1, -1};
         const prog::Run yes = runs(readProgram(s));
         if (yes.ok) depth[0] = yes.depth;
@@ -391,6 +477,7 @@ class Interpreter {
         case prog::Op::Ask: out += "Ask"; break;
         case prog::Op::Snap: out += "Snap"; break;
         case prog::Op::Test: out += "Test " + concept_[i.at]; break;
+        case prog::Op::Sample: out += "Sample"; break;
       }
     }
     return out;

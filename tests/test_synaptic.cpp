@@ -1,6 +1,7 @@
 // synaptic's tests: a program's writes learned, its reads answered -- a query each way, a test (yes, no, unknown), a
 // query fed on as a concept, a definition (a composition of operators), modifiers and roles as operators, a misspelt
-// name read as the name nearest it, the image kept and read back, and the instructions a program compiles to.
+// name read as the name nearest it, the Monte Carlo simulator's shares, the reasoning engine's chains and what it grows,
+// the image kept and read back, and the instructions a program compiles to.
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -101,6 +102,26 @@ cure := kill . cause
   CHECK(code.size() == 3 && code[0] == "Load penicillin; Turn kill; Ask; Snap; Turn cause; Ask");
   CHECK(code[1] == "Load penicillin; Turn discover^; Ask");
   CHECK(code[2] == "Load antibiotic; Turn kill; Test virus");
+
+  // ---- the Monte Carlo simulator: draws from the subject's cap, the shares they land in
+  {
+    const std::string sh = said("penicillin kill ?~");
+    CHECK(first(sh) == "bacteria" && sh.find("draws)") != std::string::npos);
+    const std::string in = said("antibiotic kill bacteria?~");
+    CHECK(std::stof(in) > 0.5f && in.find("inside") != std::string::npos);
+  }
+  // ---- the reasoning engine: the chains from one concept to another, shortest first; and what it finds, grown into
+  // an operator of its own
+  {
+    const std::string why = said("penicillin ?? infection");
+    CHECK(why.rfind("kill . cause (", 0) == 0);
+    const std::string who = said("fleming ?? mould");   // fleming discovered what mould makes
+    CHECK(who.rfind("discover . make^ (", 0) == 0);
+    CHECK(said("explains := fleming ?? mould") == "explains := discover . make^");
+    CHECK(first(said("fleming explains ?")) == "mould");
+    CHECK(said("penicillin ?? quorvelline") == "unknown: quorvelline");
+  }
+  CHECK(med.machine().name().rfind("cpu", 0) == 0);   // the backend it was given
 
   // ---- the image: the memory kept, read back by another run, answering as it did
   const std::string image = (std::filesystem::temp_directory_path() / "synaptic-test.syni").string();
