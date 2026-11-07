@@ -18,6 +18,11 @@
 //                           concepts -- the shortest there are, found breadth first, each verb either way -- ranked
 //                           by the simulator (the share of s's cap that lands inside o)
 //              n := s ?? o  ... and the best chain defined as a new operator: the engine grows its own operators
+//   compiling  a definition is compiled into an operator of its own -- a part, learned from the composition of the
+//              facts the memory holds (penicillin kill bacteria, bacteria cause infection: penicillin cure infection),
+//              again at every learning, as the memory grows. A read goes through the definition's terms first (exact
+//              where the memory holds the way); where they find nothing, through its compiled operator -- the one
+//              turn that generalizes past the facts it was learned from. The reasoning engine takes it as one step.
 //
 // The machine's kernels -- run, simulate, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp:
 // the CPU's fused kernels, the widest the CPU has).
@@ -120,7 +125,7 @@ class Interpreter {
           case Statement::Reason: out.push_back("reason " + concept_[conceptFound(s.subject.name)] + " ?? " + concept_[conceptFound(s.object.name)]); break;
           case Statement::Fact: out.push_back("write " + said(write(s))); break;
           case Statement::Learn: out.push_back("learn"); break;
-          default: out.push_back(said(readProgram(s)));
+          default: learnNow(), out.push_back(said(readProgram(s)));   // as a run reads it: definitions compiled
         }
       } catch (const Unknown& u) {
         out.push_back("unknown: " + u.name);
@@ -137,7 +142,7 @@ class Interpreter {
     auto str = [&](const std::string& s) { u64(s.size()), o.write(s.data(), std::streamsize(s.size())); };
     auto raw = [&](const auto* p, std::size_t n) { o.write(reinterpret_cast<const char*>(p), std::streamsize(n * sizeof *p)); };
     o.write(kMagic, 5), u64(std::uint64_t(net::kQubits));
-    u64(concept_.size()), u64(part_.size()), u64(defs_.size()), u64(facts_.size());
+    u64(concept_.size()), u64(part_.size()), u64(defs_.size()), u64(facts_.size()), u64(compiled_.size());
     for (const auto& n : concept_) str(n);
     for (const auto& n : part_) str(n);
     for (const auto& [n, c] : defs_) {
@@ -145,6 +150,7 @@ class Interpreter {
       for (const Turns& t : c) u64(t.size()), raw(t.data(), t.size());
     }
     raw(facts_.data(), facts_.size());
+    for (const auto& [n, p] : compiled_) str(n), u64(p);
     raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), net_.radius.size());
     raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
     for (float v : {net_.sharp, net_.sharpPushed, net_.reach, net_.reachPushed, net_.reachWay}) raw(&v, 1);
@@ -158,7 +164,7 @@ class Interpreter {
     auto str = [&]() { std::string s(u64(), ' '); in.read(s.data(), std::streamsize(s.size())); return s; };
     auto raw = [&](auto* p, std::size_t n) { in.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof *p)); };
     if (u64() != std::uint64_t(net::kQubits)) return false;   // another space: not this machine's memory
-    const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64();
+    const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64(), K = u64();
     *this = Interpreter(seed_, backend_, rt_);
     for (std::uint64_t i = 0; i < C; ++i) conceptAt_.emplace(concept_.emplace_back(str()), std::uint32_t(i));
     for (std::uint64_t i = 0; i < P; ++i) partAt_.emplace(part_.emplace_back(str()), std::uint32_t(i));
@@ -169,6 +175,10 @@ class Interpreter {
       defs_.emplace(std::move(n), std::move(c));
     }
     facts_.resize(F), raw(facts_.data(), F);
+    for (std::uint64_t i = 0; i < K; ++i) {
+      std::string n = str();
+      compiled_.emplace(std::move(n), std::uint32_t(u64()));
+    }
     net_.point.resize(C * net::kDims), net_.radius.resize(C), net_.mirror.resize(P * net::kSpheres * net::kDims), net_.mirrorR.resize(P * net::kSpheres);
     raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), C);
     raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
@@ -180,11 +190,12 @@ class Interpreter {
   }
 
   std::size_t concepts() const { return concept_.size(); }
+  bool compiled(const std::string& definition) const { return compiled_.count(definition) > 0; }
   std::size_t operators() const { return part_.size(); }
   std::size_t facts() const { return facts_.size(); }
 
  private:
-  static constexpr char kMagic[6] = "SYNI1";
+  static constexpr char kMagic[6] = "SYNI2";
   struct Unknown {
     std::string name;
   };
@@ -201,7 +212,8 @@ class Interpreter {
   net::State net_;
   std::vector<std::string> concept_, part_;
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
-  std::unordered_map<std::string, Chain> defs_;
+  std::unordered_map<std::string, Chain> defs_;              // the definitions, as written or found
+  std::unordered_map<std::string, std::uint32_t> compiled_;  // ... those compiled: the part each is learned as
   std::vector<Fact> facts_;
   std::unordered_set<std::string> seen_;   // each fact once
   bool learned_ = true;
@@ -263,13 +275,17 @@ class Interpreter {
   }
 
   // ---- compiling: operators into turns, statements into facts and programs
+  // An operator's terms -- a definition's through its own terms, or (`compiled`) as its compiled operator's one turn.
   template <class Part>
-  Chain chain(const Operator& op, Part part) const {
+  Chain chain(const Operator& op, Part part, bool compiled = false) const {
     Chain out;
     for (const Term& t : op.terms) {
       Chain x;
-      if (t.inner) x = chain(*t.inner, part);
-      else if (auto d = defs_.find(t.verb); d != defs_.end() && !t.denied && t.role.empty()) x = d->second;
+      if (t.inner) x = chain(*t.inner, part, compiled);
+      else if (auto d = defs_.find(t.verb); d != defs_.end() && !t.denied && t.role.empty()) {
+        const auto c = compiled ? compiled_.find(t.verb) : compiled_.end();
+        x = c == compiled_.end() ? d->second : Chain{{{c->second}}};
+      }
       else {   // a verb: its lemma's part, the denial's, its role's -- one term
         Turns v = {{part(t.verb)}};
         if (t.denied) v.push_back({part("!")});
@@ -281,8 +297,8 @@ class Interpreter {
     }
     return out;
   }
-  Chain readChain(const Operator& op) const {
-    return chain(op, [&](const std::string& n) { return partFound(n); });
+  Chain readChain(const Operator& op, bool compiled = false) const {
+    return chain(op, [&](const std::string& n) { return partFound(n); }, compiled);
   }
   Turns modTurns(const Concept& c, bool make) {
     Turns out;
@@ -298,6 +314,7 @@ class Interpreter {
     } else {
       defs_[s.name] = chain(s.op, [&](const std::string& n) { return partMade(n); });
     }
+    learned_ = false;   // compiled at the next learning
     return s.name + " := " + said(defs_.at(s.name));
   }
   // A fact: the subject's modifiers, the operator, the object's modifiers undone.
@@ -316,10 +333,10 @@ class Interpreter {
   }
   // The program that loads a concept: its cap and modifiers' turns -- or its query run, snapped to its answer; a draw
   // from the cap (Sample) when `sampled`.
-  prog::Program loads(const Concept& c, bool sampled = false) {
+  prog::Program loads(const Concept& c, bool sampled = false, bool compiled = false) {
     prog::Program p;
     if (c.query) {
-      p = readProgram(*c.query);
+      p = readProgram(*c.query, compiled);
       p.push_back({prog::Op::Snap});
       if (sampled) p.push_back({prog::Op::Sample});
       return p;
@@ -338,16 +355,17 @@ class Interpreter {
       append(p, c[i]);
     }
   }
-  // A query or a test's program (a test's by the operator as written).
-  prog::Program readProgram(const Statement& s) {
+  // A query or a test's program (a test's by the operator as written) -- definitions through their terms, or
+  // (`compiled`) as their compiled operators.
+  prog::Program readProgram(const Statement& s, bool compiled = false) {
     if (s.kind == Statement::Query && s.askSubject) {   // ? v o: the object, its modifiers, the operator undone
-      prog::Program p = loads(s.object, s.sampled);
-      append(p, inverse(readChain(s.op)));
+      prog::Program p = loads(s.object, s.sampled, compiled);
+      append(p, inverse(readChain(s.op, compiled)));
       p.push_back({prog::Op::Ask});
       return p;
     }
-    prog::Program p = loads(s.subject, s.sampled);
-    append(p, readChain(s.op));
+    prog::Program p = loads(s.subject, s.sampled, compiled);
+    append(p, readChain(s.op, compiled));
     if (s.kind == Statement::Query) {
       p.push_back({prog::Op::Ask});
       return p;
@@ -368,8 +386,54 @@ class Interpreter {
   }
   void learnNow() {
     if (learned_ || facts_.empty()) return;
+    compileDefinitions();
     backend_->learn(net_, facts_, kSteps, seed_);
     learned_ = true;
+  }
+  // Each definition compiled into an operator of its own: the facts its terms compose (the subject of the first's,
+  // through each term's object, to the last's), each a fact of the definition's own part -- written once, learned with
+  // the rest. A definition no facts compose into stays read through its terms.
+  void compileDefinitions() {
+    std::vector<std::string> names;
+    for (const auto& [n, c] : defs_) names.push_back(n);
+    std::sort(names.begin(), names.end());   // in one order, run to run
+    for (const std::string& n : names) {
+      const Chain& c = defs_.at(n);
+      auto pairs = [&](const Turns& t) {   // the facts a term says: (subject, object), either way it is said
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+        const Turns back = inverse(t);
+        for (const Fact& f : facts_) {
+          const Turns ft(f.turn, f.turn + f.n);
+          auto same = [&](const Turns& a) {
+            return a.size() == ft.size() && std::equal(a.begin(), a.end(), ft.begin(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; });
+          };
+          if (same(t)) out.push_back({f.s, f.o});
+          else if (same(back)) out.push_back({f.o, f.s});
+        }
+        return out;
+      };
+      std::vector<std::pair<std::uint32_t, std::uint32_t>> through = pairs(c.front());
+      for (std::size_t k = 1; k < c.size() && !through.empty(); ++k) {
+        std::unordered_multimap<std::uint32_t, std::uint32_t> step;
+        for (const auto& [a, b] : pairs(c[k])) step.emplace(a, b);
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> next;
+        for (const auto& [x, z] : through) {
+          const auto [lo, hi] = step.equal_range(z);
+          for (auto it = lo; it != hi; ++it) next.push_back({x, it->second});
+        }
+        std::sort(next.begin(), next.end()), next.erase(std::unique(next.begin(), next.end()), next.end());
+        through = std::move(next);
+      }
+      through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
+      if (through.empty()) continue;
+      const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);
+      compiled_[n] = part;
+      for (const auto& [x, y] : through) {
+        Fact f;
+        f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
+        if (seen_.insert(key(f)).second) facts_.push_back(f);
+      }
+    }
   }
 
   // ---- the reasoning engine: the chains of operators from one concept to another, through the memory's concepts --
@@ -430,8 +494,11 @@ class Interpreter {
           }
         }
       }
+      // the beam: of the concepts the level reached, the deepest -- as many as the operators a concept is tried by
       frontier.clear();
       for (auto& [c, p] : next) reached.insert(c), frontier.push_back(std::move(p));
+      std::sort(frontier.begin(), frontier.end(), [](const Path& a, const Path& b) { return a.depth > b.depth || (a.depth == b.depth && a.at < b.at); });
+      if (frontier.size() > ops.size()) frontier.resize(ops.size());
       std::sort(frontier.begin(), frontier.end(), [](const Path& a, const Path& b) { return a.at < b.at; });   // in one order, run to run
     }
     std::vector<Found> found;
@@ -479,7 +546,8 @@ class Interpreter {
           for (std::size_t i = 0; i < e.share.size() && i < 3; ++i) out += (i ? ", " : "") + concept_[e.share[i].second] + " " + share(e.share[i].first);
           return out + " (" + std::to_string(e.draws) + " draws)";
         }
-        const prog::Run r = runs(readProgram(s));
+        prog::Run r = runs(readProgram(s));
+        if (!r.ok && !compiled_.empty()) r = runs(readProgram(s, true));   // where the terms find nothing: compiled
         if (!r.ok) return "nothing on that";
         std::string out;
         for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) {
@@ -497,6 +565,8 @@ class Interpreter {
         float depth[2] = {-1, -1};
         const prog::Run yes = runs(readProgram(s));
         if (yes.ok) depth[0] = yes.depth;
+        if (depth[0] <= 0 && !compiled_.empty())   // where the terms find nothing: compiled
+          if (const prog::Run c = runs(readProgram(s, true)); c.ok) depth[0] = std::max(depth[0], c.depth);
         // the denial: a test of one verb, said not so
         if (s.op.terms.size() == 1 && !s.op.terms[0].inner && !s.op.terms[0].denied && !defs_.count(s.op.terms[0].verb) &&
             partAt_.count("!")) {

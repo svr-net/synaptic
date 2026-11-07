@@ -17,6 +17,6 @@ penicillin discover@in ?      # 1928
 antibiotic kill virus?        # no
 penicillin cure ?             # infection
 penicillin kill ?~            # the simulator: bacteria
-penicillin ?? infection       # the reasoning engine: kill . cause
+penicillin ?? infection       # the reasoning engine: cure, the operator defined above, in one step
 explains := fleming ?? mould  # grown: discover . make^
 fleming explains ?            # mould
