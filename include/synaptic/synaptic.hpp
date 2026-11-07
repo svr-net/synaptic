@@ -22,6 +22,12 @@
 // The machine's kernels -- run, simulate, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp:
 // the CPU's fused kernels, the widest the CPU has).
 //
+// The work is orchestrated by virtual actors (synaptic/actors.hpp), in parallel, asynchronously, with no lock: a
+// program's writes are taken in order, on the program's own thread; the reads between two writes -- queries, tests,
+// reasoning -- each on an actor's turn, all at once, their answers said in the order they stand; and the reasoning
+// engine's search sends each concept it reaches to that concept's own actor, every concept of a level at once. A read
+// only reads the memory, and the memory is settled (learned) before the reads go out.
+//
 // The language grows itself: a name a write uses for the first time is a new concept or operator, a definition a new
 // operator, and every write what it learns. A name a read uses that the memory does not hold is read as the name
 // nearest it in the network's space, when it lies inside that name's cell (compute::network::Lexicon).
@@ -42,6 +48,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
 #include "synaptic/syntax.hpp"
 
@@ -73,19 +80,34 @@ inline Turns flat(const Chain& c) {
 }
 class Interpreter {
  public:
-  explicit Interpreter(std::uint64_t seed = 1, std::shared_ptr<Backend> b = backend()) : backend_(std::move(b)), rng_(seed), seed_(seed) {}
+  explicit Interpreter(std::uint64_t seed = 1, std::shared_ptr<Backend> b = backend(), std::shared_ptr<actors::Runtime> rt = nullptr)
+      : backend_(std::move(b)), rt_(rt ? std::move(rt) : std::make_shared<actors::Runtime>()), rng_(seed), seed_(seed) {}
+  const actors::Runtime& actors() const { return *rt_; }
   const Backend& machine() const { return *backend_; }
 
   // Runs a program: its writes learned, its reads answered -- a line for each read, in order.
+  // The writes in order, on this thread; the reads between two writes on the actors, at once -- said in order.
   std::vector<std::string> run(std::string_view text) {
+    const std::vector<Statement> program = read(text);
     std::vector<std::string> out;
-    for (const Statement& s : read(text)) {
-      try {
-        if (auto said = statement(s); !said.empty()) out.push_back(std::move(said));
-      } catch (const Unknown& u) {
-        out.push_back("unknown: " + u.name);
+    std::vector<actors::Future<std::string>> reading;   // the reads under way, in the order they stand
+    auto settle = [&] {
+      for (auto& r : reading)
+        if (std::string said = r.get(); !said.empty()) out.push_back(std::move(said));
+      reading.clear();
+    };
+    const std::size_t readers = 2 * (rt_->workers() + 1);
+    for (std::size_t i = 0; i < program.size(); ++i) {
+      const Statement& s = program[i];
+      if (s.kind == Statement::Query || s.kind == Statement::Test || s.kind == Statement::Reason) {
+        learnNow(), lexicons();   // the memory settled before the reads go out: they only read it
+        reading.push_back(rt_->ask<Reading>(i % readers, [this, &s](Reading&) { return answer(s); }));
+      } else {
+        settle();   // a write waits for the reads before it
+        if (std::string said = answer(s); !said.empty()) out.push_back(std::move(said));
       }
     }
+    settle();
     return out;
   }
   // A program's reads as the machine's instructions, a line each (its writes and definitions as their turns).
@@ -137,7 +159,7 @@ class Interpreter {
     auto raw = [&](auto* p, std::size_t n) { in.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof *p)); };
     if (u64() != std::uint64_t(net::kQubits)) return false;   // another space: not this machine's memory
     const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64();
-    *this = Interpreter(seed_, backend_);
+    *this = Interpreter(seed_, backend_, rt_);
     for (std::uint64_t i = 0; i < C; ++i) conceptAt_.emplace(concept_.emplace_back(str()), std::uint32_t(i));
     for (std::uint64_t i = 0; i < P; ++i) partAt_.emplace(part_.emplace_back(str()), std::uint32_t(i));
     for (std::uint64_t i = 0; i < D; ++i) {
@@ -166,7 +188,16 @@ class Interpreter {
   struct Unknown {
     std::string name;
   };
+  // the actors the work runs on: a read of a program (keyed by its place, spread over the cores), a concept the
+  // reasoning engine reaches (keyed by the concept)
+  struct Reading {
+    explicit Reading(std::uint64_t) {}
+  };
+  struct Expanding {
+    explicit Expanding(std::uint64_t) {}
+  };
   std::shared_ptr<Backend> backend_;
+  std::shared_ptr<actors::Runtime> rt_;
   net::State net_;
   std::vector<std::string> concept_, part_;
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
@@ -181,6 +212,13 @@ class Interpreter {
   mutable std::vector<std::string> verbNames_;
   mutable bool lexicons_ = false;
 
+  std::string answer(const Statement& s) {
+    try {
+      return statement(s);
+    } catch (const Unknown& u) {
+      return "unknown: " + u.name;
+    }
+  }
   static std::string key(const Fact& f) {   // its fields, not its bytes (a struct's padding is no part of it)
     std::string k = std::to_string(f.s) + ' ' + std::to_string(f.o);
     for (int t = 0; t < f.n; ++t) k += ' ' + std::to_string(f.turn[t].part) + (f.turn[t].back ? "^" : "");
@@ -358,14 +396,31 @@ class Interpreter {
     std::vector<Path> frontier = {{from, {}}};
     std::unordered_set<std::uint32_t> reached = {from};
     std::vector<Path> chains;
+    struct Step {
+      std::uint32_t to = net::kNone;   // the cap the turned point lies deepest in (none: inside none)
+      float depth = 0;
+    };
     for (int depth = 0; depth < kTurns && chains.empty() && !frontier.empty(); ++depth) {
-      std::unordered_map<std::uint32_t, Path> next;   // each concept this level reaches first: by its deepest step
+      // each concept of the level on its own actor, all at once: each verb, either way, from it
+      std::vector<actors::Future<std::vector<Step>>> expanded;
       for (const Path& at : frontier)
-        for (const Turn& op : ops) {
-          const prog::Run r = runs({{prog::Op::Load, at.at}, {prog::Op::Turn, op.part, op.back}, {prog::Op::Ask}});
-          if (!r.ok) continue;
-          const std::uint32_t c = r.ranked.front().second;
-          Path step{c, at.chain, at.depth * r.ranked.front().first};
+        expanded.push_back(rt_->ask<Expanding>(at.at, [this, &ops, from = at.at](Expanding&) {
+          std::vector<Step> steps(ops.size());
+          for (std::size_t k = 0; k < ops.size(); ++k) {
+            const prog::Run r = runs({{prog::Op::Load, from}, {prog::Op::Turn, ops[k].part, ops[k].back}, {prog::Op::Ask}});
+            if (r.ok) steps[k] = {r.ranked.front().second, r.ranked.front().first};
+          }
+          return steps;
+        }));
+      std::unordered_map<std::uint32_t, Path> next;   // each concept this level reaches first: by its deepest step
+      for (std::size_t f = 0; f < frontier.size(); ++f) {
+        const Path& at = frontier[f];
+        const std::vector<Step> steps = expanded[f].get();
+        for (std::size_t k = 0; k < ops.size(); ++k) {
+          const Turn& op = ops[k];
+          if (steps[k].to == net::kNone) continue;
+          const std::uint32_t c = steps[k].to;
+          Path step{c, at.chain, at.depth * steps[k].depth};
           step.chain.push_back({op});
           if (c == to) chains.push_back(std::move(step));
           else if (!reached.count(c)) {
@@ -374,6 +429,7 @@ class Interpreter {
             else if (step.depth > it->second.depth) it->second = std::move(step);
           }
         }
+      }
       frontier.clear();
       for (auto& [c, p] : next) reached.insert(c), frontier.push_back(std::move(p));
       std::sort(frontier.begin(), frontier.end(), [](const Path& a, const Path& b) { return a.at < b.at; });   // in one order, run to run
