@@ -1,7 +1,8 @@
 // synaptic's tests: a program's writes learned, its reads answered -- a query each way, a test (yes, no, unknown), a
 // query fed on as a concept, a definition (a composition of operators), modifiers and roles as operators, a misspelt
 // name read as the name nearest it, the Monte Carlo simulator's shares, the reasoning engine's chains and what it grows,
-// the image kept and read back, and the instructions a program compiles to.
+// a program's reads run on the actors all at once and said in order, the image kept and read back, and the
+// instructions a program compiles to.
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -122,6 +123,20 @@ cure := kill . cause
     CHECK(said("penicillin ?? quorvelline") == "unknown: quorvelline");
   }
   CHECK(med.machine().name().rfind("cpu", 0) == 0);   // the backend it was given
+
+  // ---- the actors: a program's reads all at once, said in the order they stand -- the same as each alone
+  {
+    const std::vector<std::string> reads = {"penicillin kill ?", "? discover penicillin", "antibiotic kill virus?", "penicillin cure ?",
+                                            "? make (? discover^ fleming)", "fleming ?? mould", "plant+green use ?", "penicillin kill ?~"};
+    std::string together;
+    for (int round = 0; round < 4; ++round)
+      for (const auto& r : reads) together += r + "\n";
+    const auto all = med.run(together);
+    bool same = all.size() == 4 * reads.size();
+    for (std::size_t i = 0; same && i < all.size(); ++i) same = all[i] == med.run(reads[i % reads.size()]).front();
+    CHECK(same);
+    CHECK(med.actors().actors() > 1);   // the reads, and the concepts reasoning reached, each on an actor
+  }
 
   // ---- the image: the memory kept, read back by another run, answering as it did
   const std::string image = (std::filesystem::temp_directory_path() / "synaptic-test.syni").string();

@@ -59,6 +59,15 @@ fleming explains ?                # -> mould
 
 The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). The one backend today is `cpu`: compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start. `synaptic backends` lists them, and `--backend NAME` picks one.
 
+## Orchestration: virtual actors
+
+synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, and with no lock anywhere, only compare-exchange and spin-waits.
+- **Virtual:** an actor is addressed by its type and a key. It is made by the first message sent to it and is there from then on.
+- **Turns:** each actor takes its messages one at a time, in the order they came, so nothing it holds is touched by two threads at once. Different actors' turns run at the same time on every core.
+- **Messages:** `tell` sends one and goes on; `ask` sends one and returns a Future. A thread waiting on a Future runs other actors' turns meanwhile, so it never sleeps on a lock.
+- **Writes and reads:** a program's writes are taken in order. The reads between two writes (queries, tests, reasoning) go out to actors all at once, and their answers are given in the order the reads stand. A read only reads the memory, and the memory is learned before the reads go out.
+- **Reasoning:** the engine's search sends each concept it reaches to that concept's own actor, every concept of a level at once.
+
 ## Statements
 
 | Statement | Form | What it does |
@@ -89,7 +98,7 @@ synaptic run [--image FILE] PROGRAM...   # run programs ('-': standard input), o
                                          # the memory is read from it first and kept to it after
 synaptic compile PROGRAM                 # the programs a file compiles to, as the machine's instructions
 synaptic repl [--image FILE]             # statements read and run one line at a time
-synaptic backends                        # the backends there are, and the one this CPU runs
+synaptic backends                        # the backends there are, the one this CPU runs, and the actors' workers
 ```
 
 The image keeps names, caps, operators, the facts (each once, as indices) and the definitions. That is meaning only: no text of any source and no count of anything (see [CLAUDE.md](CLAUDE.md)).

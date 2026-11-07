@@ -48,6 +48,7 @@ int main(int argc, char** argv) {
   try {
     if (cmd == "backends") {
       for (const auto& b : synaptic::backends()) std::printf("%s: %s\n", b.c_str(), synaptic::backend(b)->name().c_str());
+      std::printf("actors: %zu workers, and every thread that waits\n", synaptic::actors::Runtime().workers());
       return 0;
     }
     synaptic::Interpreter in(1, synaptic::backend(machine));
