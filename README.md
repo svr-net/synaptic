@@ -5,7 +5,7 @@ An elliptic CGA programming language. **Meaning is the memory, and reasoning is 
 Everything lives in one space: the sphere of the elliptic conformal model, S^(2^n − 1), with n = 6 qubits by default.
 - **Concept:** a point with its cap, a hypersphere neuron.
 - **Operator:** a part, made of spheres to reflect in.
-- **Statement:** either a write, learned into the memory, or a read. A read compiles to a program for the machine in [svr-net/compute](https://github.com/svr-net/compute) (`program_cga.hpp`), which runs on compute's fused CPU kernels.
+- **Statement:** either a write, learned into the memory, or a read. A read compiles to a program for the machine in [svr-net/compute](https://github.com/svr-net/compute) (`program_cga.hpp`), which runs on compute's fused CPU kernels or on its simulated QPU on the GPU.
 
 ## The language
 
@@ -67,7 +67,14 @@ The memory's space is 2^n = exp(n ln 2) dimensions, and n is learned. It starts 
 
 ## Backends
 
-The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). The one backend today is `cpu`: compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start. `synaptic backends` lists them, and `--backend NAME` picks one.
+The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). `synaptic backends` lists them, and `--backend NAME` picks one.
+- **`cpu`** (the default): compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start.
+- **`webgpu`**: compute's simulated QPU (`compute/qpu.hpp`). It runs the same machine on the GPU's WGSL kernels (`compute/webgpu`) natively through wgpu, on any GPU, or a software one (lavapipe) where there is none.
+  - **Settled memory:** the memory goes onto the GPU each time it settles. Every actor's reads run there at once.
+  - **Learning:** learning runs on the GPU too, and the space grows as it does on the CPU (compute's `learnGrowingWith`).
+  - **Same answers:** on a memory the CPU learned, the GPU answers every read as the CPU does (`tests/test_webgpu.cpp`).
+  - **Not reproducible:** learning on the GPU writes in parallel, so it is not reproducible run to run. The CPU's is.
+  - **Build:** this backend is built with `-DSYNAPTIC_WEBGPU=ON` and needs cargo.
 
 ## Orchestration: virtual actors
 
@@ -124,4 +131,5 @@ synaptic is header-only on top of svr-net/compute, which is a sibling checkout b
 
 ```
 cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build && ctest --test-dir build
+cmake -S . -B build -DCOMPUTE_DIR=../compute -DSYNAPTIC_WEBGPU=ON ...   # with the webgpu backend (cargo builds it)
 ```

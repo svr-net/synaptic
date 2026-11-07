@@ -6,7 +6,8 @@
 //   synaptic repl [--image FILE]              statements read and run a line at a time
 //   synaptic backends                         the backends there are, and the one this CPU runs
 //
-// --backend NAME gives the interpreter its machine (default: cpu, the CPU's fused kernels).
+// --backend NAME gives the interpreter its machine (default: cpu, the CPU's fused kernels; webgpu, the GPU's, where
+// built with it).
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -47,7 +48,13 @@ int main(int argc, char** argv) {
   }
   try {
     if (cmd == "backends") {
-      for (const auto& b : synaptic::backends()) std::printf("%s: %s\n", b.c_str(), synaptic::backend(b)->name().c_str());
+      for (const auto& b : synaptic::backends()) {
+        try {
+          std::printf("%s: %s\n", b.c_str(), synaptic::backend(b)->name().c_str());
+        } catch (const std::exception& e) {
+          std::printf("%s: none here (%s)\n", b.c_str(), e.what());
+        }
+      }
       std::printf("actors: %zu workers, and every thread that waits\n", synaptic::actors::Runtime().workers());
       return 0;
     }

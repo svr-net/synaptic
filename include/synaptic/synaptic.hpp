@@ -25,7 +25,7 @@
 //              turn that generalizes past the facts it was learned from. The reasoning engine takes it as one step.
 //
 // The machine's kernels -- run, simulate, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp:
-// the CPU's fused kernels, the widest the CPU has). The memory's space grows as learning needs: 2^n = exp(n ln 2)
+// the CPU's fused kernels, the widest the CPU has; or the GPU's, compute's simulated QPU). The memory's space grows as learning needs: 2^n = exp(n ln 2)
 // dimensions, n qubits learned -- a qubit more tried once learning stops short of knowing the facts, kept while it
 // helps (compute's learnGrowing); the machine compiled for every space, the memory running in its own.
 //
@@ -33,7 +33,7 @@
 // program's writes are taken in order, on the program's own thread; the reads between two writes -- queries, tests,
 // reasoning -- each on an actor's turn, all at once, their answers said in the order they stand; and the reasoning
 // engine's search sends each concept it reaches to that concept's own actor, every concept of a level at once. A read
-// only reads the memory, and the memory is settled (learned) before the reads go out.
+// only reads the memory, and the memory is settled (learned, and given to the backend) before the reads go out.
 //
 // The language grows itself: a name a write uses for the first time is a new concept or operator, a definition a new
 // operator, and every write what it learns. A name a read uses that the memory does not hold is read as the name
@@ -189,10 +189,7 @@ class Interpreter {
     raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), C);
     raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
     for (float* v : {&net_.sharp, &net_.sharpPushed, &net_.reach, &net_.reachPushed, &net_.reachWay}) raw(v, 1);
-    net_.sign.resize(C);
-    net::inSpace(net_.qubits, [&](auto l) {
-      for (std::size_t i = 0; i < C; ++i) net_.sign[i] = net::signs<decltype(l)::value>(&net_.point[i * dims]);
-    });
+    net::signsFromPoints(net_);
     for (const Fact& f : facts_) seen_.insert(key(f));
     return bool(in);
   }
@@ -226,6 +223,7 @@ class Interpreter {
   std::vector<Fact> facts_;
   std::unordered_set<std::string> seen_;   // each fact once
   bool learned_ = true;
+  bool settled_ = false;   // the backend given the memory as it is
   std::mt19937_64 rng_;
   std::uint64_t seed_;
   // names as points, for the reads: a word the memory does not hold read as the name nearest it, inside its cell
@@ -250,13 +248,13 @@ class Interpreter {
   std::uint32_t conceptMade(const std::string& n) {
     if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
     net::addConcept(net_, rng_);
-    conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false;
+    conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false, settled_ = false;
     return std::uint32_t(concept_.size() - 1);
   }
   std::uint32_t partMade(const std::string& n) {
     if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
     const std::uint32_t at = n[0] == '!' || n[0] == '@' ? net::addRole(net_, n, rng_) : net::addPart(net_, rng_);
-    partAt_.emplace(n, at), part_.push_back(n), lexicons_ = false;
+    partAt_.emplace(n, at), part_.push_back(n), lexicons_ = false, settled_ = false;
     return at;
   }
   void lexicons() const {
@@ -393,11 +391,14 @@ class Interpreter {
     learnNow();
     return backend_->simulate(net_, p, seed_);
   }
+  // The memory settled before reads: the facts written since learned, and the backend given the memory as it is.
   void learnNow() {
-    if (learned_ || facts_.empty()) return;
-    compileDefinitions();
-    backend_->learn(net_, facts_, kSteps, seed_);
-    learned_ = true;
+    if (!learned_ && !facts_.empty()) {
+      compileDefinitions();
+      backend_->learn(net_, facts_, kSteps, seed_);
+      learned_ = true, settled_ = false;
+    }
+    if (!settled_) backend_->settled(net_), settled_ = true;
   }
   // Each definition compiled into an operator of its own: the facts its terms compose (the subject of the first's,
   // through each term's object, to the last's), each a fact of the definition's own part -- written once, learned with

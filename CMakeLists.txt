@@ -15,12 +15,29 @@ add_library(synaptic_lang INTERFACE)
 target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
+# The GPU's backend (--backend webgpu): compute's simulated QPU, natively -- compute/webgpu/native, Rust on wgpu,
+# built with cargo.
+option(SYNAPTIC_WEBGPU "Build the webgpu backend: compute's simulated QPU (needs cargo)" OFF)
+if(SYNAPTIC_WEBGPU)
+  set(COMPUTE_QPU ON CACHE BOOL "" FORCE)
+  set(COMPUTE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  add_subdirectory(${COMPUTE_DIR} compute EXCLUDE_FROM_ALL)
+  target_link_libraries(synaptic_lang INTERFACE compute::qpu)
+endif()
+
 add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-foreach(t synaptic actors)
+set(tests synaptic actors)
+if(SYNAPTIC_WEBGPU)
+  list(APPEND tests webgpu)
+endif()
+foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
   add_test(NAME ${t} COMMAND test_${t})
 endforeach()
+if(SYNAPTIC_WEBGPU)
+  set_tests_properties(webgpu PROPERTIES SKIP_RETURN_CODE 77)   # no GPU here
+endif()

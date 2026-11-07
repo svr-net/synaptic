@@ -1,8 +1,10 @@
 // synaptic -- the backends: the machine's kernels behind an interface the runtime is given (injected). A backend runs
 // a program on the memory, simulates one (the Monte Carlo simulator), and learns facts into the memory -- growing its
-// space, 2^n dimensions, as far as the facts show it needs to. The one there
-// is is the CPU's: svr-net/compute's fused kernels, built three ways -- plain x86-64, AVX2, AVX-512 -- the widest the
-// CPU has chosen as it starts.
+// space, 2^n dimensions, as far as the facts show it needs to. There are two, both svr-net/compute's:
+//   cpu     the fused CPU kernels, built three ways -- plain x86-64, AVX2, AVX-512 -- the widest the CPU has chosen as
+//           it starts;
+//   webgpu  the simulated QPU (compute/qpu.hpp): the same machine on the GPU's kernels (compute/webgpu), natively
+//           through wgpu -- any GPU, a software one where there is no other. Built with -DSYNAPTIC_WEBGPU=ON.
 #pragma once
 
 #include <algorithm>
@@ -14,6 +16,9 @@
 
 #include "network_cga.hpp"
 #include "program_cga.hpp"
+#if defined(COMPUTE_QPU)
+#include "qpu.hpp"
+#endif
 
 namespace synaptic {
 
@@ -34,10 +39,22 @@ struct Fact {
   Turn turn[kTurns];
 };
 
+// A fact's spheres, in turn: each turn's part's, in reverse for a turn back; all in reverse for the fact back.
+inline int spheresOf(const Fact& f, bool back, std::uint32_t* s) {
+  int n = 0;
+  for (int t = 0; t < f.n; ++t)
+    for (int k = 0; k < net::kSpheres; ++k) s[n++] = f.turn[t].part * net::kSpheres + std::uint32_t(f.turn[t].back ? net::kSpheres - 1 - k : k);
+  if (back) std::reverse(s, s + n);
+  return n;
+}
+
 class Backend {
  public:
   virtual ~Backend() = default;
   virtual std::string name() const = 0;
+  // The memory the reads that follow read, as the interpreter settled it (written, learned) before they go out -- a
+  // backend that holds its own copy of it (the GPU's) takes it here. No reads are under way while it is called.
+  virtual void settled(const net::State&) {}
   virtual prog::Run run(const net::State& m, const prog::Program& p) = 0;
   virtual prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) = 0;
   // The facts learned into the memory, as long as it helps -- and its space grown, a qubit at a time, as long as that
@@ -80,24 +97,47 @@ class Cpu final : public Backend {
     return prog::simulate(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none, seed, m.qubits);
   }
   void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed) override {
-    net::learnGrowing(
-        m, facts,
-        [](const Fact& f, bool back, std::uint32_t* s) {
-          int n = 0;
-          for (int t = 0; t < f.n; ++t)
-            for (int k = 0; k < net::kSpheres; ++k) s[n++] = f.turn[t].part * net::kSpheres + std::uint32_t(f.turn[t].back ? net::kSpheres - 1 - k : k);
-          if (back) std::reverse(s, s + n);
-          return n;
-        },
-        budget, seed);
+    net::learnGrowing(m, facts, spheresOf, budget, seed);
   }
 };
 
+#if defined(COMPUTE_QPU)
+// The GPU's: compute's simulated QPU. The memory taken onto the GPU as it settles; runs and simulations of it there,
+// from every actor at once; learning there too, the space grown as on the CPU (compute's learnGrowingWith).
+class Gpu final : public Backend {
+  std::unique_ptr<compute::qpu::Device> d_;
+
+ public:
+  Gpu() {
+    std::string why;
+    if (!(d_ = compute::qpu::Device::open(&why))) throw std::runtime_error("no GPU: " + why);
+  }
+  std::string name() const override { return "webgpu (" + d_->name() + ")"; }
+  void settled(const net::State& m) override { d_->memory(m); }
+  prog::Run run(const net::State& m, const prog::Program& p) override { return d_->run(m, p); }
+  prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) override { return d_->simulate(m, p, seed); }
+  void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed) override {
+    d_->learnGrowing(m, facts, spheresOf, budget, seed);
+  }
+};
+#endif
+
 // The backends there are, by name; the first is the default.
-inline std::vector<std::string> backends() { return {"cpu"}; }
+inline std::vector<std::string> backends() {
+#if defined(COMPUTE_QPU)
+  return {"cpu", "webgpu"};
+#else
+  return {"cpu"};
+#endif
+}
 inline std::shared_ptr<Backend> backend(const std::string& name = "cpu") {
   if (name == "cpu") return std::make_shared<Cpu>();
-  throw std::invalid_argument("no backend \"" + name + "\" (there is: cpu)");
+#if defined(COMPUTE_QPU)
+  if (name == "webgpu") return std::make_shared<Gpu>();
+#endif
+  std::string there;
+  for (const auto& b : backends()) there += (there.empty() ? "" : ", ") + b;
+  throw std::invalid_argument("no backend \"" + name + "\" (there is: " + there + ")");
 }
 
 }  // namespace synaptic
