@@ -25,7 +25,9 @@
 //              turn that generalizes past the facts it was learned from. The reasoning engine takes it as one step.
 //
 // The machine's kernels -- run, simulate, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp:
-// the CPU's fused kernels, the widest the CPU has).
+// the CPU's fused kernels, the widest the CPU has). The memory's space grows as learning needs: 2^n = exp(n ln 2)
+// dimensions, n qubits learned -- a qubit more tried once learning stops short of knowing the facts, kept while it
+// helps (compute's learnGrowing); the machine compiled for every space, the memory running in its own.
 //
 // The work is orchestrated by virtual actors (synaptic/actors.hpp), in parallel, asynchronously, with no lock: a
 // program's writes are taken in order, on the program's own thread; the reads between two writes -- queries, tests,
@@ -125,6 +127,7 @@ class Interpreter {
           case Statement::Reason: out.push_back("reason " + concept_[conceptFound(s.subject.name)] + " ?? " + concept_[conceptFound(s.object.name)]); break;
           case Statement::Fact: out.push_back("write " + said(write(s))); break;
           case Statement::Learn: out.push_back("learn"); break;
+          case Statement::Space: out.push_back("space"); break;
           default: learnNow(), out.push_back(said(readProgram(s)));   // as a run reads it: definitions compiled
         }
       } catch (const Unknown& u) {
@@ -141,7 +144,7 @@ class Interpreter {
     auto u64 = [&](std::uint64_t v) { o.write(reinterpret_cast<const char*>(&v), 8); };
     auto str = [&](const std::string& s) { u64(s.size()), o.write(s.data(), std::streamsize(s.size())); };
     auto raw = [&](const auto* p, std::size_t n) { o.write(reinterpret_cast<const char*>(p), std::streamsize(n * sizeof *p)); };
-    o.write(kMagic, 5), u64(std::uint64_t(net::kQubits));
+    o.write(kMagic, 5), u64(std::uint64_t(net_.qubits));
     u64(concept_.size()), u64(part_.size()), u64(defs_.size()), u64(facts_.size()), u64(compiled_.size());
     for (const auto& n : concept_) str(n);
     for (const auto& n : part_) str(n);
@@ -163,7 +166,8 @@ class Interpreter {
     auto u64 = [&]() { std::uint64_t v = 0; in.read(reinterpret_cast<char*>(&v), 8); return v; };
     auto str = [&]() { std::string s(u64(), ' '); in.read(s.data(), std::streamsize(s.size())); return s; };
     auto raw = [&](auto* p, std::size_t n) { in.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof *p)); };
-    if (u64() != std::uint64_t(net::kQubits)) return false;   // another space: not this machine's memory
+    const std::uint64_t Q = u64();
+    if (Q < std::uint64_t(net::kQubits) || Q > std::uint64_t(net::kMaxQubits)) return false;   // no space this machine has
     const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64(), K = u64();
     *this = Interpreter(seed_, backend_, rt_);
     for (std::uint64_t i = 0; i < C; ++i) conceptAt_.emplace(concept_.emplace_back(str()), std::uint32_t(i));
@@ -179,17 +183,22 @@ class Interpreter {
       std::string n = str();
       compiled_.emplace(std::move(n), std::uint32_t(u64()));
     }
-    net_.point.resize(C * net::kDims), net_.radius.resize(C), net_.mirror.resize(P * net::kSpheres * net::kDims), net_.mirrorR.resize(P * net::kSpheres);
+    net_.qubits = int(Q);
+    const std::size_t dims = net_.dims();
+    net_.point.resize(C * dims), net_.radius.resize(C), net_.mirror.resize(P * net::kSpheres * dims), net_.mirrorR.resize(P * net::kSpheres);
     raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), C);
     raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
     for (float* v : {&net_.sharp, &net_.sharpPushed, &net_.reach, &net_.reachPushed, &net_.reachWay}) raw(v, 1);
     net_.sign.resize(C);
-    for (std::size_t i = 0; i < C; ++i) net_.sign[i] = net::signs(&net_.point[i * net::kDims]);
+    net::inSpace(net_.qubits, [&](auto l) {
+      for (std::size_t i = 0; i < C; ++i) net_.sign[i] = net::signs<decltype(l)::value>(&net_.point[i * dims]);
+    });
     for (const Fact& f : facts_) seen_.insert(key(f));
     return bool(in);
   }
 
   std::size_t concepts() const { return concept_.size(); }
+  int qubits() const { return net_.qubits; }   // the memory's space: 2^qubits dimensions, grown as learning needs
   bool compiled(const std::string& definition) const { return compiled_.count(definition) > 0; }
   std::size_t operators() const { return part_.size(); }
   std::size_t facts() const { return facts_.size(); }
@@ -538,6 +547,7 @@ class Interpreter {
       }
       case Statement::Fact: write(s); return {};
       case Statement::Learn: learnNow(); return {};
+      case Statement::Space: learnNow(); return std::to_string(net_.qubits) + " qubits, " + std::to_string(net_.dims()) + " dimensions";
       case Statement::Query: {
         if (s.sampled) {
           const prog::Estimate e = simulates(readProgram(s));

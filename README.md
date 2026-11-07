@@ -56,6 +56,15 @@ fleming explains ?                # -> mould
   - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. So a level's work depends on the vocabulary, not on how big the memory is.
   - It ranks them by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
 
+## The space grows
+
+The memory's space is 2^n = exp(n ln 2) dimensions, and n is learned. It starts at 6 qubits, 64 dimensions.
+- When learning stops short of knowing the facts, the memory tries one qubit more, doubling the space.
+- Every point keeps what it was, and each operator is given a step's worth of the new half.
+- The growth is kept while it helps (the checked loss falls) and let go when it doesn't. That is compute's `learnGrowing`.
+- The machine is compiled for every space from 2^6 to 2^10, and the memory runs in its own. `space` tells it: `6 qubits, 64 dimensions`.
+- On a synthetic memory shaped like FineWeb's (600,000 facts), the memory grew to 9 qubits, 512 dimensions, and answered 6.7% of its facts first, against 2.9% in 64 dimensions, in about 4× the time.
+
 ## Backends
 
 The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). The one backend today is `cpu`: compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start. `synaptic backends` lists them, and `--backend NAME` picks one.
@@ -81,6 +90,7 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 | reasoning | `s ?? o` | the chains of operators from s to o |
 | growth | `n := s ?? o` | the best chain found, defined as a new operator |
 | learn | `learn` | learn what was written, now (a read learns first anyway) |
+| space | `space` | the memory's space: its qubits, 2^n dimensions |
 
 The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). Statements are separated by newlines or `;`. A fact's `.` may end it with another fact following on the same line. A comment runs from `#` to the end of the line.
 

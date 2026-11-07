@@ -130,6 +130,7 @@ cure := kill . cause
     CHECK(said("penicillin ?? quorvelline") == "unknown: quorvelline");
   }
   CHECK(med.machine().name().rfind("cpu", 0) == 0);   // the backend it was given
+  CHECK(said("space") == "6 qubits, 64 dimensions");   // a small memory its facts all known in the first space: no growth
 
   // ---- the actors: a program's reads all at once, said in the order they stand -- the same as each alone
   {
