@@ -4,6 +4,9 @@
 //                                            a line each; with an image, the memory read from it first and kept to it
 //   synaptic compile PROGRAM                  the programs a file compiles to, as the machine's instructions
 //   synaptic repl [--image FILE]              statements read and run a line at a time
+//   synaptic backends                         the backends there are, and the one this CPU runs
+//
+// --backend NAME gives the interpreter its machine (default: cpu, the CPU's fused kernels).
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -23,7 +26,9 @@ std::string slurp(const std::string& path) {
 }
 
 int usage() {
-  std::fprintf(stderr, "usage: synaptic run [--image FILE] PROGRAM... | synaptic compile PROGRAM | synaptic repl [--image FILE]\n");
+  std::fprintf(stderr,
+               "usage: synaptic run [--image FILE] [--backend NAME] PROGRAM... | synaptic compile PROGRAM | synaptic repl [--image FILE] | "
+               "synaptic backends\n");
   return 2;
 }
 
@@ -32,15 +37,20 @@ int usage() {
 int main(int argc, char** argv) {
   if (argc < 2) return usage();
   const std::string cmd = argv[1];
-  std::string image;
+  std::string image, machine = synaptic::backends().front();
   std::vector<std::string> files;
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--image" && i + 1 < argc) image = argv[++i];
+    else if (a == "--backend" && i + 1 < argc) machine = argv[++i];
     else files.push_back(a);
   }
   try {
-    synaptic::Interpreter in;
+    if (cmd == "backends") {
+      for (const auto& b : synaptic::backends()) std::printf("%s: %s\n", b.c_str(), synaptic::backend(b)->name().c_str());
+      return 0;
+    }
+    synaptic::Interpreter in(1, synaptic::backend(machine));
     if (!image.empty()) {
       std::ifstream probe(image);
       if (probe && !in.load(image)) throw std::runtime_error(image + " is not a synaptic image of this machine");
