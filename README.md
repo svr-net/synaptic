@@ -53,6 +53,7 @@ fleming explains ?                # -> mould
   - It searches breadth first through the memory's concepts, trying each verb both ways.
   - Each step goes to the cap the turned point lands deepest in. Each concept is reached once, by its deepest step.
   - It keeps the shortest chains that reach the target, at most `kTurns` steps.
+  - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. So a level's work depends on the vocabulary, not on how big the memory is.
   - It ranks them by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
 
 ## Backends
@@ -88,6 +89,10 @@ The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). 
 - **New names:** a name a write uses for the first time is a new concept or a new operator. Roles (`!`, `@in`) start as rotations of their own.
 - **Definitions:** each one is a new operator. A fact said through a defined operator trains the operators it is made of.
 - **Reasoning:** the engine finds chains of operators linking two concepts, and can define the best one as a new operator (`n := s ?? o`).
+- **Compiling:** a definition is compiled into an operator of its own, a part learned from the composition of the facts the memory holds. For example, penicillin kill bacteria and bacteria cause infection give penicillin cure infection.
+  - It is worked out again at every learn, so it grows with the memory.
+  - A read goes through the definition's terms first, which is exact where the memory holds the way. Where they find nothing, it goes through the compiled operator, the one turn that generalizes past the facts it was learned from.
+  - The reasoning engine takes a compiled operator as a single step, so once `cure` exists, `penicillin ?? infection` finds `cure` itself.
 - **Writes:** every write is learned by the network's fused kernels.
 - **Misspelt names:** a name a read uses that the memory doesn't hold is read as the nearest name in the network's space, if it lies inside that name's cell. A name nothing is near is unknown.
 

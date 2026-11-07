@@ -114,12 +114,19 @@ cure := kill . cause
   // ---- the reasoning engine: the chains from one concept to another, shortest first; and what it finds, grown into
   // an operator of its own
   {
-    const std::string why = said("penicillin ?? infection");
-    CHECK(why.rfind("kill . cause (", 0) == 0);
+    synaptic::Interpreter why(11);   // the memory without cure: what reasoning composes
+    why.run("penicillin kill bacteria\nbacteria cause infection\nmould make penicillin\nfleming discover penicillin\nvirus cause flu\nplant need water");
+    const std::string because = why.run("penicillin ?? infection").back();
+    std::printf("  %-34s -> %s\n", "penicillin ?? infection (no cure)", because.c_str());
+    CHECK(because.rfind("kill . cause (", 0) == 0);
     const std::string who = said("fleming ?? mould");   // fleming discovered what mould makes
     CHECK(who.rfind("discover . make^ (", 0) == 0);
+    CHECK(said("penicillin ?? infection").rfind("cure (", 0) == 0);   // with cure grown: one step
     CHECK(said("explains := fleming ?? mould") == "explains := discover . make^");
     CHECK(first(said("fleming explains ?")) == "mould");
+    CHECK(med.compiled("cure") && med.compiled("explains"));   // each compiled into an operator of its own
+    med.run("aspirin kill bacteria");   // the memory grows: what cure composes grows with it
+    CHECK(first(said("aspirin cure ?")) == "infection");
     CHECK(said("penicillin ?? quorvelline") == "unknown: quorvelline");
   }
   CHECK(med.machine().name().rfind("cpu", 0) == 0);   // the backend it was given
