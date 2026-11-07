@@ -1,0 +1,400 @@
+// synaptic -- an elliptic CGA programming language: meaning is the memory, reasoning is the program.
+//
+// The memory is the network of svr-net/compute (network_cga.hpp): concepts are points of the elliptic conformal model,
+// each with its cap -- a hypersphere neuron -- and operators are parts, each kSpheres spheres to reflect in. A
+// statement compiles to a program of compute's machine (program_cga.hpp) or to a fact:
+//
+//   a fact     s v o        a write: the equation "s, turned by v, lies in o's cap", learned (both ways) by the
+//                           network's fused kernels before the next read
+//   a query    s v ?        Load s, Turn by v, Ask: the caps the point lies in, deepest first
+//              ? v o        Load o, Turn by v's inverse, Ask
+//   a test     s v o?       Load s, Turn by v, Test o -- and by v's denial: yes, no, or unknown
+//   a concept  (s v ?)      the query run first, its answer snapped to: fed on as a concept
+//   a definition  n := v.w  a new operator, the composition (v turns first): read through the concept between the
+//                           two (the cap v lands deepest in); a fact said through it teaches both
+//
+// The language grows itself: a name a write uses for the first time is a new concept or operator, a definition a new
+// operator, and every write what it learns. A name a read uses that the memory does not hold is read as the name
+// nearest it in the network's space, when it lies inside that name's cell (compute::network::Lexicon).
+//
+// What the memory keeps -- its image -- is names, caps, operators, the facts (each once, as indices) and the
+// definitions: meaning only, no text of any source, no count of anything.
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <random>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "network_cga.hpp"
+#include "program_cga.hpp"
+#include "synaptic/syntax.hpp"
+
+namespace synaptic {
+
+namespace net = compute::network;
+namespace prog = compute::program;
+
+inline constexpr int kTurns = net::kMirrors / net::kSpheres;   // the turns a fact composes, at most
+inline constexpr std::size_t kSteps = 20000000;               // the facts a write's learning takes at most (each both ways)
+
+// A turn: a part, reflected in forward or in reverse.
+struct Turn {
+  std::uint32_t part = 0;
+  bool back = false;
+};
+using Turns = std::vector<Turn>;
+inline Turns inverse(Turns t) {
+  std::reverse(t.begin(), t.end());
+  for (Turn& x : t) x.back = !x.back;
+  return t;
+}
+// An operator compiled: its terms' turns, term by term -- a read goes through the concept between two terms (the cap
+// the point lies deepest in, snapped to); a write learns the turns all at once.
+using Chain = std::vector<Turns>;
+inline Chain inverse(Chain c) {
+  std::reverse(c.begin(), c.end());
+  for (Turns& t : c) t = inverse(std::move(t));
+  return c;
+}
+inline Turns flat(const Chain& c) {
+  Turns out;
+  for (const Turns& t : c) out.insert(out.end(), t.begin(), t.end());
+  return out;
+}
+// A fact: its subject and object, and the turns that take the one to the other.
+struct Fact {
+  std::uint32_t s = 0, o = 0;
+  std::uint8_t n = 0;
+  Turn turn[kTurns];
+};
+
+class Interpreter {
+ public:
+  explicit Interpreter(std::uint64_t seed = 1) : rng_(seed), seed_(seed) {}
+
+  // Runs a program: its writes learned, its reads answered -- a line for each read, in order.
+  std::vector<std::string> run(std::string_view text) {
+    std::vector<std::string> out;
+    for (const Statement& s : read(text)) {
+      try {
+        if (auto said = statement(s); !said.empty()) out.push_back(std::move(said));
+      } catch (const Unknown& u) {
+        out.push_back("unknown: " + u.name);
+      }
+    }
+    return out;
+  }
+  // A program's reads as the machine's instructions, a line each (its writes and definitions as their turns).
+  std::vector<std::string> compile(std::string_view text) {
+    std::vector<std::string> out;
+    for (const Statement& s : read(text)) {
+      try {
+        switch (s.kind) {
+          case Statement::Define: define(s), out.push_back(s.name + " := " + said(defs_.at(s.name))); break;
+          case Statement::Fact: out.push_back("write " + said(write(s))); break;
+          case Statement::Learn: out.push_back("learn"); break;
+          default: out.push_back(said(readProgram(s)));
+        }
+      } catch (const Unknown& u) {
+        out.push_back("unknown: " + u.name);
+      }
+    }
+    return out;
+  }
+
+  // The memory's image: kept to a file, read back from one.
+  bool save(const std::string& path) {
+    learnNow();
+    std::ofstream o(path, std::ios::binary);
+    auto u64 = [&](std::uint64_t v) { o.write(reinterpret_cast<const char*>(&v), 8); };
+    auto str = [&](const std::string& s) { u64(s.size()), o.write(s.data(), std::streamsize(s.size())); };
+    auto raw = [&](const auto* p, std::size_t n) { o.write(reinterpret_cast<const char*>(p), std::streamsize(n * sizeof *p)); };
+    o.write(kMagic, 5), u64(std::uint64_t(net::kQubits));
+    u64(concept_.size()), u64(part_.size()), u64(defs_.size()), u64(facts_.size());
+    for (const auto& n : concept_) str(n);
+    for (const auto& n : part_) str(n);
+    for (const auto& [n, c] : defs_) {
+      str(n), u64(c.size());
+      for (const Turns& t : c) u64(t.size()), raw(t.data(), t.size());
+    }
+    raw(facts_.data(), facts_.size());
+    raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), net_.radius.size());
+    raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
+    for (float v : {net_.sharp, net_.sharpPushed, net_.reach, net_.reachPushed, net_.reachWay}) raw(&v, 1);
+    return bool(o);
+  }
+  bool load(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    char magic[5] = {};
+    if (!in.read(magic, 5) || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
+    auto u64 = [&]() { std::uint64_t v = 0; in.read(reinterpret_cast<char*>(&v), 8); return v; };
+    auto str = [&]() { std::string s(u64(), ' '); in.read(s.data(), std::streamsize(s.size())); return s; };
+    auto raw = [&](auto* p, std::size_t n) { in.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof *p)); };
+    if (u64() != std::uint64_t(net::kQubits)) return false;   // another space: not this machine's memory
+    const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64();
+    *this = Interpreter(seed_);
+    for (std::uint64_t i = 0; i < C; ++i) conceptAt_.emplace(concept_.emplace_back(str()), std::uint32_t(i));
+    for (std::uint64_t i = 0; i < P; ++i) partAt_.emplace(part_.emplace_back(str()), std::uint32_t(i));
+    for (std::uint64_t i = 0; i < D; ++i) {
+      std::string n = str();
+      Chain c(u64());
+      for (Turns& t : c) t.resize(u64()), raw(t.data(), t.size());
+      defs_.emplace(std::move(n), std::move(c));
+    }
+    facts_.resize(F), raw(facts_.data(), F);
+    net_.point.resize(C * net::kDims), net_.radius.resize(C), net_.mirror.resize(P * net::kSpheres * net::kDims), net_.mirrorR.resize(P * net::kSpheres);
+    raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), C);
+    raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
+    for (float* v : {&net_.sharp, &net_.sharpPushed, &net_.reach, &net_.reachPushed, &net_.reachWay}) raw(v, 1);
+    net_.sign.resize(C);
+    for (std::size_t i = 0; i < C; ++i) net_.sign[i] = net::signs(&net_.point[i * net::kDims]);
+    for (const Fact& f : facts_) seen_.insert(key(f));
+    return bool(in);
+  }
+
+  std::size_t concepts() const { return concept_.size(); }
+  std::size_t operators() const { return part_.size(); }
+  std::size_t facts() const { return facts_.size(); }
+
+ private:
+  static constexpr char kMagic[6] = "SYNI1";
+  struct Unknown {
+    std::string name;
+  };
+  net::State net_;
+  std::vector<std::string> concept_, part_;
+  std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
+  std::unordered_map<std::string, Chain> defs_;
+  std::vector<Fact> facts_;
+  std::unordered_set<std::string> seen_;   // each fact once
+  bool learned_ = true;
+  std::mt19937_64 rng_;
+  std::uint64_t seed_;
+  // names as points, for the reads: a word the memory does not hold read as the name nearest it, inside its cell
+  mutable net::Lexicon concepts_, verbs_;
+  mutable std::vector<std::string> verbNames_;
+  mutable bool lexicons_ = false;
+
+  static std::string key(const Fact& f) {   // its fields, not its bytes (a struct's padding is no part of it)
+    std::string k = std::to_string(f.s) + ' ' + std::to_string(f.o);
+    for (int t = 0; t < f.n; ++t) k += ' ' + std::to_string(f.turn[t].part) + (f.turn[t].back ? "^" : "");
+    return k;
+  }
+
+  // ---- names: made by writes, found by reads
+  std::uint32_t conceptMade(const std::string& n) {
+    if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
+    net::addConcept(net_, rng_);
+    conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false;
+    return std::uint32_t(concept_.size() - 1);
+  }
+  std::uint32_t partMade(const std::string& n) {
+    if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
+    const std::uint32_t at = n[0] == '!' || n[0] == '@' ? net::addRole(net_, n, rng_) : net::addPart(net_, rng_);
+    partAt_.emplace(n, at), part_.push_back(n), lexicons_ = false;
+    return at;
+  }
+  void lexicons() const {
+    if (lexicons_) return;
+    verbNames_.clear();
+    for (const auto& n : part_)
+      if (n[0] != '!' && n[0] != '@') verbNames_.push_back(n);
+    concepts_.build(concept_), verbs_.build(verbNames_), lexicons_ = true;
+  }
+  std::uint32_t conceptFound(const std::string& n) const {
+    if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
+    lexicons();
+    const std::uint32_t i = concept_.empty() ? net::kNone : concepts_.find(n);
+    if (i == net::kNone) throw Unknown{n};
+    return i;
+  }
+  std::uint32_t partFound(const std::string& n) const {
+    if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
+    if (n[0] != '!' && n[0] != '@') {   // a role is its name; a verb or a modifier, the name nearest it
+      lexicons();
+      const std::uint32_t i = verbNames_.empty() ? net::kNone : verbs_.find(n);
+      if (i != net::kNone) return partAt_.at(verbNames_[i]);
+    }
+    throw Unknown{n};
+  }
+
+  // ---- compiling: operators into turns, statements into facts and programs
+  template <class Part>
+  Chain chain(const Operator& op, Part part) const {
+    Chain out;
+    for (const Term& t : op.terms) {
+      Chain x;
+      if (t.inner) x = chain(*t.inner, part);
+      else if (auto d = defs_.find(t.verb); d != defs_.end() && !t.denied && t.role.empty()) x = d->second;
+      else {   // a verb: its lemma's part, the denial's, its role's -- one term
+        Turns v = {{part(t.verb)}};
+        if (t.denied) v.push_back({part("!")});
+        if (!t.role.empty()) v.push_back({part("@" + t.role)});
+        x.push_back(std::move(v));
+      }
+      if (t.inverse) x = inverse(std::move(x));
+      out.insert(out.end(), x.begin(), x.end());
+    }
+    return out;
+  }
+  Chain readChain(const Operator& op) const {
+    return chain(op, [&](const std::string& n) { return partFound(n); });
+  }
+  Turns modTurns(const Concept& c, bool make) {
+    Turns out;
+    for (const auto& m : c.mods) out.push_back({make ? partMade("+" + m) : partFound("+" + m)});
+    return out;
+  }
+  void define(const Statement& s) {
+    defs_[s.name] = chain(s.op, [&](const std::string& n) { return partMade(n); });
+  }
+  // A fact: the subject's modifiers, the operator, the object's modifiers undone.
+  Fact write(const Statement& s) {
+    Turns t = modTurns(s.subject, true);
+    const Turns v = flat(chain(s.op, [&](const std::string& n) { return partMade(n); }));
+    t.insert(t.end(), v.begin(), v.end());
+    const Turns om = inverse(modTurns(s.object, true));
+    t.insert(t.end(), om.begin(), om.end());
+    if (t.size() > std::size_t(kTurns)) throw SyntaxError(s.line, "a fact composes " + std::to_string(kTurns) + " turns at most");
+    Fact f;
+    f.s = conceptMade(s.subject.name), f.o = conceptMade(s.object.name), f.n = std::uint8_t(t.size());
+    std::copy(t.begin(), t.end(), f.turn);
+    if (seen_.insert(key(f)).second) facts_.push_back(f), learned_ = false;
+    return f;
+  }
+  // The program that loads a concept: its cap and modifiers' turns -- or its query run, snapped to its answer.
+  prog::Program loads(const Concept& c) {
+    prog::Program p;
+    if (c.query) {
+      p = readProgram(*c.query);
+      p.push_back({prog::Op::Snap});
+      return p;
+    }
+    p.push_back({prog::Op::Load, conceptFound(c.name)});
+    for (const Turn& t : modTurns(c, false)) p.push_back({prog::Op::Turn, t.part, t.back});
+    return p;
+  }
+  static void append(prog::Program& p, const Turns& t) {
+    for (const Turn& x : t) p.push_back({prog::Op::Turn, x.part, x.back});
+  }
+  static void append(prog::Program& p, const Chain& c) {   // through the concept between two terms
+    for (std::size_t i = 0; i < c.size(); ++i) {
+      if (i) p.push_back({prog::Op::Ask}), p.push_back({prog::Op::Snap});
+      append(p, c[i]);
+    }
+  }
+  // A query or a test's program (a test's by the operator as written).
+  prog::Program readProgram(const Statement& s) {
+    if (s.kind == Statement::Query && s.askSubject) {   // ? v o: the object, its modifiers, the operator undone
+      prog::Program p = loads(s.object);
+      append(p, inverse(readChain(s.op)));
+      p.push_back({prog::Op::Ask});
+      return p;
+    }
+    prog::Program p = loads(s.subject);
+    append(p, readChain(s.op));
+    if (s.kind == Statement::Query) {
+      p.push_back({prog::Op::Ask});
+      return p;
+    }
+    append(p, inverse(modTurns(s.object, false)));
+    p.push_back({prog::Op::Test, conceptFound(s.object.name)});
+    return p;
+  }
+
+  // ---- running
+  prog::Run runs(const prog::Program& p) {
+    learnNow();
+    return prog::run(
+        p, net_.concepts(), [&](std::uint32_t c) { return static_cast<const float*>(&net_.point[std::size_t(c) * net::kDims]); },
+        [&](std::uint32_t c) { return net_.radius[c]; }, [&](std::uint32_t c) { return net_.sign[c]; },
+        [&](std::uint32_t q, int k) {
+          const std::size_t m = std::size_t(q) * net::kSpheres + std::size_t(k);
+          return std::pair<const float*, float>{&net_.mirror[m * net::kDims], net_.mirrorR[m]};
+        },
+        [](std::uint32_t) { return false; });
+  }
+  void learnNow() {
+    if (learned_ || facts_.empty()) return;
+    net::learn(
+        net_, facts_,
+        [](const Fact& f, bool back, std::uint32_t* m) {
+          int n = 0;
+          for (int t = 0; t < f.n; ++t)
+            for (int k = 0; k < net::kSpheres; ++k) m[n++] = f.turn[t].part * net::kSpheres + std::uint32_t(f.turn[t].back ? net::kSpheres - 1 - k : k);
+          if (back) std::reverse(m, m + n);
+          return n;
+        },
+        kSteps, seed_);
+    learned_ = true;
+  }
+  std::string statement(const Statement& s) {
+    switch (s.kind) {
+      case Statement::Define: define(s); return {};
+      case Statement::Fact: write(s); return {};
+      case Statement::Learn: learnNow(); return {};
+      case Statement::Query: {
+        const prog::Run r = runs(readProgram(s));
+        if (!r.ok) return "nothing on that";
+        std::string out;
+        for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) {
+          char d[16];
+          std::snprintf(d, sizeof d, " (%.2f)", double(r.ranked[i].first));
+          out += (i ? ", " : "") + concept_[r.ranked[i].second] + d;
+        }
+        return out;
+      }
+      case Statement::Test: {
+        float depth[2] = {-1, -1};
+        const prog::Run yes = runs(readProgram(s));
+        if (yes.ok) depth[0] = yes.depth;
+        // the denial: a test of one verb, said not so
+        if (s.op.terms.size() == 1 && !s.op.terms[0].inner && !s.op.terms[0].denied && !defs_.count(s.op.terms[0].verb) &&
+            partAt_.count("!")) {
+          Statement no = s;
+          no.op.terms[0].denied = true;
+          const prog::Run r = runs(readProgram(no));
+          if (r.ok) depth[1] = r.depth;
+        }
+        if (depth[0] <= 0 && depth[1] <= 0) return "unknown";
+        return depth[0] >= depth[1] ? "yes" : "no";
+      }
+    }
+    return {};
+  }
+  // ---- what a program says: its instructions by name
+  std::string said(const Turns& t) const {
+    std::string out;
+    for (const Turn& x : t) out += (out.empty() ? "" : " ") + part_[x.part] + (x.back ? "^" : "");
+    return out;
+  }
+  std::string said(const Chain& c) const {
+    std::string out;
+    for (const Turns& t : c) out += (out.empty() ? "" : " . ") + said(t);
+    return out;
+  }
+  std::string said(const Fact& f) const { return concept_[f.s] + " [" + said(Turns(f.turn, f.turn + f.n)) + "] " + concept_[f.o]; }
+  std::string said(const prog::Program& p) const {
+    std::string out;
+    for (const prog::Instr& i : p) {
+      if (!out.empty()) out += "; ";
+      switch (i.op) {
+        case prog::Op::Load: out += "Load " + concept_[i.at]; break;
+        case prog::Op::Turn: out += "Turn " + part_[i.at] + (i.back ? "^" : ""); break;
+        case prog::Op::Ask: out += "Ask"; break;
+        case prog::Op::Snap: out += "Snap"; break;
+        case prog::Op::Test: out += "Test " + concept_[i.at]; break;
+      }
+    }
+    return out;
+  }
+};
+
+}  // namespace synaptic

@@ -1,0 +1,18 @@
+# synaptic: a small medicine, written and asked
+penicillin kill bacteria
+antibiotic kill bacteria
+antibiotic kill! virus
+bacteria cause infection
+virus cause flu
+mould make penicillin
+fleming discover penicillin
+penicillin discover@in 1928
+
+cure := kill . cause          # kill what causes
+
+penicillin kill ?             # bacteria
+? discover penicillin         # fleming
+penicillin discover@in ?      # 1928
+? make (? discover^ fleming)  # mould: what makes what fleming discovered
+antibiotic kill virus?        # no
+penicillin cure ?             # infection

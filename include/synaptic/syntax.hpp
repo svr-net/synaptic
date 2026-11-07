@@ -1,0 +1,223 @@
+// synaptic -- the syntax: a program's text into statements.
+//
+//   program    := { statement (newline | ';') }            # a comment runs from '#' to the line's end
+//   statement  := name ':=' operator                       # a definition: a new operator, a composition of others
+//               | concept operator concept ['.']           # a fact: a write, learned into the memory ('.' may end it
+//                                                         #   with another on the line)
+//               | concept operator concept '?'             # a test: yes, no, or unknown
+//               | concept operator '?'                     # a query: what the concept's point lies in, turned
+//               | '?' operator concept                     # ... the inverse: what turns into the concept
+//               | 'learn'                                  # learn what was written, now
+//   operator   := term { '.' term }                        # a composition: the first term turns first
+//   term       := name ['!'] ['@' name] ['^']              # a verb, its denial, its role (a preposition); '^' the inverse
+//               | '(' operator ')' ['^']
+//   concept    := name { '+' name }                        # a concept, turned by its modifiers (nearest first)
+//               | '(' query ')'                            # a query's answer, fed on
+//
+// A name is letters, digits and '_', '-', '\'' (any byte past ASCII too); names are read as written, case and all.
+#pragma once
+
+#include <cctype>
+#include <cstdint>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace synaptic {
+
+struct SyntaxError : std::runtime_error {
+  int line;
+  SyntaxError(int l, const std::string& what) : std::runtime_error("line " + std::to_string(l) + ": " + what), line(l) {}
+};
+
+// ---- the program's statements
+
+struct Operator;
+// A term of an operator: a verb (its denial, its role) or an operator in brackets; inverted when `inverse`.
+struct Term {
+  std::string verb;                      // empty: `inner` is the term
+  bool denied = false;
+  std::string role;                      // a preposition: "@in"'s "in"
+  std::shared_ptr<const Operator> inner;
+  bool inverse = false;
+};
+struct Operator {
+  std::vector<Term> terms;   // in turn
+};
+struct Statement;
+// A concept: a name and its modifiers (nearest first), or a query whose answer is fed on.
+struct Concept {
+  std::string name;
+  std::vector<std::string> mods;
+  std::shared_ptr<const Statement> query;
+};
+struct Statement {
+  enum Kind { Define, Fact, Test, Query, Learn } kind = Fact;
+  int line = 0;
+  std::string name;            // Define: the operator's name
+  Operator op;
+  Concept subject, object;     // Query: the side that is asked is `asked`
+  bool askSubject = false;     // Query: '?' stands as the subject (the inverse)
+};
+
+// ---- reading
+
+class Reader {
+ public:
+  explicit Reader(std::string_view text) : t_(text) {}
+  std::vector<Statement> program() {
+    std::vector<Statement> out;
+    for (;;) {
+      skipBlank(true);
+      if (at_ >= t_.size()) return out;
+      ended_ = false;
+      out.push_back(statement());
+      skipBlank(false);
+      if (ended_) continue;   // a fact's '.' ends it: another may follow on the line
+      if (at_ < t_.size() && t_[at_] != '\n' && t_[at_] != ';') fail("expected the end of the statement");
+      if (at_ < t_.size()) line_ += t_[at_] == '\n', ++at_;
+    }
+  }
+
+ private:
+  std::string_view t_;
+  std::size_t at_ = 0;
+  int line_ = 1;
+  bool ended_ = false;   // the last statement ended with its own '.'
+
+  [[noreturn]] void fail(const std::string& what) const { throw SyntaxError(line_, what); }
+  static bool nameByte(char c) {
+    const auto u = static_cast<unsigned char>(c);
+    return std::isalnum(u) || c == '_' || c == '-' || c == '\'' || u >= 0x80;
+  }
+  // Spaces and comments; newlines and ';' too when `lines`.
+  void skipBlank(bool lines) {
+    while (at_ < t_.size()) {
+      const char c = t_[at_];
+      if (c == '#') {
+        while (at_ < t_.size() && t_[at_] != '\n') ++at_;
+      } else if (c == ' ' || c == '\t' || c == '\r') {
+        ++at_;
+      } else if (lines && (c == '\n' || c == ';')) {
+        line_ += c == '\n', ++at_;
+      } else {
+        return;
+      }
+    }
+  }
+  char peek() {
+    skipBlank(false);
+    return at_ < t_.size() ? t_[at_] : '\0';
+  }
+  bool eat(char c) {
+    if (peek() != c) return false;
+    ++at_;
+    return true;
+  }
+  bool eat(std::string_view s) {
+    skipBlank(false);
+    if (t_.substr(at_, s.size()) != s) return false;
+    at_ += s.size();
+    return true;
+  }
+  bool atName() { return nameByte(peek()); }
+  std::string name() {
+    if (!atName()) fail("expected a name");
+    const std::size_t from = at_;
+    while (at_ < t_.size() && nameByte(t_[at_])) ++at_;
+    return std::string(t_.substr(from, at_ - from));
+  }
+  // Whether the statement ends here: a newline, ';', a comment or the text's end.
+  bool atEnd() {
+    const char c = peek();
+    return c == '\0' || c == '\n' || c == ';' || c == '#';
+  }
+  // A '.' that ends a fact: nothing of the statement after it.
+  bool atFinalDot() {
+    if (peek() != '.') return false;
+    const std::size_t was = at_;
+    ++at_;
+    const bool end = atEnd();
+    at_ = was;
+    return end;
+  }
+
+  Term term() {
+    Term t;
+    if (eat('(')) {
+      t.inner = std::make_shared<Operator>(op());
+      if (!eat(')')) fail("expected ')'");
+    } else {
+      t.verb = name();
+      t.denied = eat('!');
+      if (eat('@')) t.role = name();
+    }
+    t.inverse = eat('^');
+    return t;
+  }
+  Operator op() {
+    Operator o;
+    o.terms.push_back(term());
+    while (peek() == '.' && !atFinalDot()) {
+      ++at_;
+      o.terms.push_back(term());
+    }
+    return o;
+  }
+  Concept conceptTerm() {
+    Concept c;
+    if (eat('(')) {
+      Statement q = statement();
+      if (q.kind != Statement::Query) fail("a concept in brackets is a query");
+      c.query = std::make_shared<Statement>(std::move(q));
+      if (!eat(')')) fail("expected ')'");
+      return c;
+    }
+    c.name = name();
+    while (eat('+')) c.mods.push_back(name());
+    return c;
+  }
+  Statement statement() {
+    Statement s;
+    s.line = line_;
+    skipBlank(false);
+    const std::size_t was = at_;
+    if (atName()) {   // a definition, or `learn`
+      const std::string n = name();
+      if (eat(":=")) {
+        s.kind = Statement::Define, s.name = n, s.op = op();
+        return s;
+      }
+      if (n == "learn" && (atEnd() || peek() == ')')) {
+        s.kind = Statement::Learn;
+        return s;
+      }
+      at_ = was;
+    }
+    if (eat('?')) {   // ? operator concept
+      s.kind = Statement::Query, s.askSubject = true, s.op = op(), s.object = conceptTerm();
+      return s;
+    }
+    s.subject = conceptTerm();
+    s.op = op();
+    if (eat('?')) {   // concept operator ?
+      s.kind = Statement::Query;
+      return s;
+    }
+    s.object = conceptTerm();
+    if (s.object.query) fail("a fact or a test names its object");
+    if (eat('?')) s.kind = Statement::Test;
+    else {
+      s.kind = Statement::Fact;
+      ended_ = eat('.');
+    }
+    if (s.kind == Statement::Fact && s.subject.query) fail("a fact names its subject");
+    return s;
+  }
+};
+
+inline std::vector<Statement> read(std::string_view text) { return Reader(text).program(); }
+
+}  // namespace synaptic
