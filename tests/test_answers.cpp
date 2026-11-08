@@ -56,6 +56,21 @@ int main() {
     CHECK(said("antibiotic kill bacteria?") == "yes");
     CHECK(said("lion eat zebra?") == "yes");
   }
+  // ---- a query never answers the concept it asks about, through a composition either (#15: "lion cure ?" answered lion)
+  for (std::uint64_t seed : {11, 3, 7}) {
+    synaptic::Interpreter in(seed);
+    in.run(kMemory);
+    for (const char* q : {"lion cure ?", "penicillin cure ?", "antibiotic cure ?", "? cure infection", "? cure flu", "fleming cure ?", "zebra eat ?",
+                          "? make (? discover^ fleming)", "penicillin kill ?", "? kill bacteria"}) {
+      const std::string s = in.run(q).back();
+      const std::string q1 = q;
+      const std::string asked = q1[0] == '?' ? q1.substr(q1.rfind(' ') + 1) : q1.substr(0, q1.find(' '));
+      const bool self = s.rfind(asked + " (", 0) == 0 || s.find(", " + asked + " (") != std::string::npos;
+      if (self) std::printf("  seed %2llu  %-28s -> %s\n", static_cast<unsigned long long>(seed), q, s.c_str());
+      CHECK(asked == "(?" || !self);
+    }
+  }
+
   if (fails) std::printf("answers: %d checks failed\n", fails);
   else std::printf("answers: all checks passed\n");
   return fails ? 1 : 0;

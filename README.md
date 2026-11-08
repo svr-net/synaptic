@@ -92,7 +92,7 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 | Statement | Form | What it does |
 |---|---|---|
 | fact | `s v o` (optionally ended by `.`) | a write: "s, turned by v, lies in o's cap" |
-| query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first |
+| query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first (never the concept asked about) |
 | test | `s v o?` | a read: is the turned point inside o's cap, by v and, where the memory denies v of s, by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
 | sampled | `s v ?~`, `?~ v o`, `s v o?~` | the simulator: shares of draws from the subject's cap |
@@ -109,7 +109,8 @@ The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). 
 - **Definitions:** each one is a new operator. A fact said through a defined operator trains the operators it is made of.
 - **Reasoning:** the engine finds chains of operators linking two concepts, and can define the best one as a new operator (`n := s ?? o`).
 - **Compiling:** a definition is compiled into an operator of its own, a part learned from the composition of the facts the memory holds. For example, penicillin kill bacteria and bacteria cause infection give penicillin cure infection.
-  - It is worked out again at every learn, so it grows with the memory.
+  - It is worked out again at every learn from the facts written, so it grows with the memory, and a definition said again composes as it now says (its compiled operator learned anew). The compiled facts are never kept: the image holds the facts written, and these follow from them.
+  - A name the memory holds as a verb of its own cannot be defined, nor can a definition through itself.
   - A read goes through the definition's terms first, which is exact where the memory holds the way. Where they find nothing, it goes through the compiled operator, the one turn that generalizes past the facts it was learned from.
   - The reasoning engine takes a compiled operator as a single step, so once `cure` exists, `penicillin ?? infection` finds `cure` itself.
 - **Writes:** every write is learned by the network's fused kernels.

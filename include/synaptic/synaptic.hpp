@@ -304,7 +304,8 @@ class Interpreter {
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
   std::unordered_map<std::string, Chain> defs_;              // the definitions, as written or found
   std::unordered_map<std::string, std::uint32_t> compiled_;  // ... those compiled: the part each is learned as
-  std::vector<Fact> facts_;
+  std::vector<Fact> facts_;                // the facts written, each once
+  std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out again at every learning, never kept
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
   // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
   // is tried on
@@ -404,9 +405,10 @@ class Interpreter {
       if (a.n != b.n) return a.n < b.n;
       return a.o < b.o;
     };
-    for (Fact& f : facts_) fact(f);
-    for (Fact& f : fresh_) fact(f);
-    std::sort(facts_.begin(), facts_.end(), before), std::sort(fresh_.begin(), fresh_.end(), before);
+    for (auto* v : {&facts_, &compiledFacts_, &fresh_}) {
+      for (Fact& f : *v) fact(f);
+      std::sort(v->begin(), v->end(), before);
+    }
     for (auto& [n, c] : defs_)
       for (Turns& t : c)
         for (Turn& x : t) x.part = pTo[x.part];
@@ -476,17 +478,42 @@ class Interpreter {
     for (const auto& m : c.mods) out.push_back({make ? partMade("+" + m) : partFound("+" + m)});
     return out;
   }
-  // A definition: the operator as written -- or the best chain reasoning finds between two concepts. Says what it is.
+  // A definition: the operator as written -- or the best chain reasoning finds between two concepts. Says what it is,
+  // or why there is none: a name the memory holds as a verb of its own is not taken over (#13: "kill := cause . cause"
+  // hid every fact of kill), nor is a definition through itself (it compiles to nothing).
   std::string define(const Statement& s) {
+    if (partAt_.count(s.name) && !compiled_.count(s.name) && !defs_.count(s.name))
+      return "cannot define " + s.name + ": it is a verb of the memory's own";
+    if (!s.reasoned && mentions(s.op, s.name)) return "cannot define " + s.name + " through itself";
+    Chain c;
     if (s.reasoned) {
       const auto found = reason(s);
       if (found.empty()) return s.name + ": no chain from " + s.subject.name + " to " + s.object.name;
-      defs_[s.name] = found.front().chain;
+      c = found.front().chain;
     } else {
-      defs_[s.name] = chain(s.op, [&](const std::string& n) { return partMade(n); });
+      c = chain(s.op, [&](const std::string& n) { return partMade(n); });
     }
-    learned_ = false;   // compiled at the next learning
+    if (const auto was = defs_.find(s.name); was != defs_.end() && said(was->second) != said(c)) {
+      // said again, otherwise: its compiled operator learned anew, from no turn (what it learned of the old composition
+      // forgotten, not only no longer taught)
+      if (const auto p = compiled_.find(s.name); p != compiled_.end()) {
+        net::State fresh;
+        fresh.qubits = net_.qubits;
+        std::mt19937_64 rng = drawn(s.name + " := " + said(c), 'p');
+        net::addPart(fresh, rng);
+        const std::size_t D = net_.dims(), S = net::kSpheres;
+        std::copy(fresh.mirror.begin(), fresh.mirror.end(), &net_.mirror[std::size_t(p->second) * S * D]);
+        std::copy(fresh.mirrorR.begin(), fresh.mirrorR.end(), &net_.mirrorR[std::size_t(p->second) * S]);
+      }
+    }
+    defs_[s.name] = std::move(c);
+    learned_ = false, settled_ = false;   // compiled at the next learning
     return s.name + " := " + said(defs_.at(s.name));
+  }
+  static bool mentions(const Operator& op, const std::string& name) {
+    for (const Term& t : op.terms)
+      if (t.inner ? mentions(*t.inner, name) : t.verb == name) return true;
+    return false;
   }
   // A fact: the subject's modifiers, the operator, the object's modifiers undone.
   Fact write(const Statement& s) {
@@ -562,7 +589,7 @@ class Interpreter {
       compileDefinitions();
       canonical();   // a compiled definition: a new part, new facts
       const bool first = net_.reachPushed == 0;   // the memory never learned: its whole learning starts from a step's first length
-      backend_->learn(net_, facts_, kSteps, seed_);
+      backend_->learn(net_, everything(), kSteps, seed_);
       if (!first) learnFresh();
       learned_ = true, settled_ = false;
     }
@@ -590,34 +617,46 @@ class Interpreter {
     const std::size_t half = net::kCheck / 2;
     for (std::size_t from = 0; from < unknown.size(); from += half) {
       std::vector<Fact> mix(unknown.begin() + std::ptrdiff_t(from), unknown.begin() + std::ptrdiff_t(std::min(unknown.size(), from + half)));
-      const std::size_t rest = std::min(facts_.size(), net::kCheck - mix.size());
-      for (std::size_t k = 0; k < rest; ++k) mix.push_back(facts_[k * facts_.size() / rest]);
+      const std::vector<Fact> all = everything();
+      const std::size_t rest = std::min(all.size(), net::kCheck - mix.size());
+      for (std::size_t k = 0; k < rest; ++k) mix.push_back(all[k * all.size() / rest]);
       const net::State was = net_;
       net_.reach = net::State{}.reach + kFreshReach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
       backend_->learn(net_, mix, kSteps, seed_ + from + 1, net_.qubits);
       net_.reach = was.reach, net_.reachPushed = was.reachPushed, net_.reachWay = was.reachWay;
     }
   }
+  // What learning learns: the facts written and the definitions' compiled facts.
+  std::vector<Fact> everything() const {
+    std::vector<Fact> all = facts_;
+    all.insert(all.end(), compiledFacts_.begin(), compiledFacts_.end());
+    return all;
+  }
   // Each definition compiled into an operator of its own: the facts its terms compose (the subject of the first's,
-  // through each term's object, to the last's), each a fact of the definition's own part -- written once, learned with
-  // the rest. A definition no facts compose into stays read through its terms.
+  // through each term's object, to the last's), each a fact of the definition's own part, learned with the rest. Worked
+  // out again from the facts written at every learning, so a definition said again composes as it now says (#13), and
+  // never kept: an image keeps the facts written, and these follow from them. A definition no facts compose into is
+  // read through its terms alone.
   void compileDefinitions() {
-    std::vector<std::string> names;
-    for (const auto& [n, c] : defs_) names.push_back(n);
-    std::sort(names.begin(), names.end());   // in one order, run to run
-    for (const std::string& n : names) {
+    std::unordered_set<std::string> had;
+    for (const Fact& f : compiledFacts_) had.insert(key(f));
+    compiledFacts_.clear();
+    std::unordered_set<std::string> made;
+    for (const std::string& n : sortedKeys(defs_)) {   // in one order, run to run
       const Chain& c = defs_.at(n);
       auto pairs = [&](const Turns& t) {   // the facts a term says: (subject, object), either way it is said
         std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
         const Turns back = inverse(t);
-        for (const Fact& f : facts_) {
+        auto look = [&](const Fact& f) {
           const Turns ft(f.turn, f.turn + f.n);
           auto same = [&](const Turns& a) {
             return a.size() == ft.size() && std::equal(a.begin(), a.end(), ft.begin(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; });
           };
           if (same(t)) out.push_back({f.s, f.o});
           else if (same(back)) out.push_back({f.o, f.s});
-        }
+        };
+        for (const Fact& f : facts_) look(f);
+        for (const Fact& f : compiledFacts_) look(f);   // a step that is itself a compiled operator (a chain reasoning grew)
         return out;
       };
       std::vector<std::pair<std::uint32_t, std::uint32_t>> through = pairs(c.front());
@@ -633,17 +672,33 @@ class Interpreter {
         through = std::move(next);
       }
       through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
-      if (through.empty()) continue;
+      if (through.empty()) {
+        compiled_.erase(n);   // composing nothing now: read through its terms alone
+        continue;
+      }
       const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);
       compiled_[n] = part;
       for (const auto& [x, y] : through) {
         Fact f;
         f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
-        if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), ordered_ = false;
+        if (!made.insert(key(f)).second) continue;
+        compiledFacts_.push_back(f), ordered_ = false;
+        if (!had.count(key(f))) fresh_.push_back(f);   // composed for the first time: learned until known
       }
     }
   }
 
+  // A query run, its answers without the concept it asks about: a composition goes through the concepts between its
+  // terms, and the machine's Ask leaves out only the last of them -- so "lion cure ?" once answered lion (#15).
+  prog::Run answers(const Statement& s, const prog::Program& p) {
+    prog::Run r = runs(p);
+    const Concept& asked = s.askSubject ? s.object : s.subject;
+    if (!r.ok || asked.query) return r;
+    const std::uint32_t self = conceptFound(asked.name);
+    r.ranked.erase(std::remove_if(r.ranked.begin(), r.ranked.end(), [&](const auto& a) { return a.second == self; }), r.ranked.end());
+    r.ok = !r.ranked.empty() && r.ranked.front().first > 0;
+    return r;
+  }
   // ---- the reasoning engine: the chains of operators from one concept to another, through the memory's concepts --
   // breadth first, each concept reached once, each verb either way, a step to the cap the turned point lies deepest in;
   // the shortest chains there are (as long as kTurns at most), ranked by the share of s's cap the simulator finds
@@ -736,7 +791,7 @@ class Interpreter {
     switch (s.kind) {
       case Statement::Define: {
         const std::string said = define(s);
-        return s.reasoned ? said : std::string();   // what reasoning grew is said
+        return s.reasoned || said.rfind("cannot ", 0) == 0 ? said : std::string();   // what reasoning grew is said, and a refusal
       }
       case Statement::Reason: {
         const auto found = reason(s);
@@ -758,8 +813,8 @@ class Interpreter {
           for (std::size_t i = 0; i < e.share.size() && i < 3; ++i) out += (i ? ", " : "") + concept_[e.share[i].second] + " " + share(e.share[i].first);
           return out + " (" + std::to_string(e.draws) + " draws)";
         }
-        prog::Run r = runs(readProgram(s));
-        if (!r.ok && !compiled_.empty()) r = runs(readProgram(s, true));   // where the terms find nothing: compiled
+        prog::Run r = answers(s, readProgram(s));
+        if (!r.ok && !compiled_.empty()) r = answers(s, readProgram(s, true));   // where the terms find nothing: compiled
         if (!r.ok) return "nothing on that";
         std::string out;
         for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) {
