@@ -35,6 +35,30 @@ jobs:
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure
 
+  # The tests under the sanitizers: AddressSanitizer with UndefinedBehaviorSanitizer, and ThreadSanitizer for the
+  # lock-free actors and the reads they run (the learning test, long and single-threaded where it matters, left to the
+  # others under ThreadSanitizer).
+  sanitizers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ["address,undefined", "thread"]
+    steps:
+      - uses: actions/checkout@v4
+      - id: compute
+        uses: svr-net/compute@main
+      - name: Build and test
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          TSAN_OPTIONS: halt_on_error=1
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" \
+            -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitize }} -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          cmake --build build -j"$(nproc)"
+          if [ "${{ matrix.sanitize }}" = thread ]; then ctest --test-dir build --output-on-failure -E learning
+          else ctest --test-dir build --output-on-failure; fi
+
   # The webgpu backend: compute's simulated QPU natively, on the runner's software Vulkan (lavapipe).
   webgpu:
     runs-on: ubuntu-latest

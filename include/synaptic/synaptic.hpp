@@ -293,8 +293,8 @@ class Interpreter {
   struct Unknown {
     std::string name;
   };
-  // the actors the work runs on: a read of a program (keyed by its place, spread over the cores), a concept the
-  // reasoning engine reaches (keyed by the concept)
+  // the actors the work runs on: a read of a program, a concept a level of the reasoning engine reaches -- each keyed
+  // by its place, spread over readers() of them
   struct Reading {
     explicit Reading(std::uint64_t) {}
   };

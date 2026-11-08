@@ -94,6 +94,15 @@ int main() {
     CHECK(refusedAgain && in.facts() == had);
   }
 
+  // ---- a number with a decimal point is one name; a fact's final '.' still ends it (#18)
+  {
+    synaptic::Interpreter in(11);
+    in.run("water boil@at 100.5\nice melt@at 0. pi equal 3.14159");
+    CHECK(in.concepts() == 6);   // water, 100.5, ice, 0, pi, 3.14159
+    CHECK(in.run("water boil@at ?").back().rfind("100.5 (", 0) == 0);
+    CHECK(in.run("pi equal ?").back().rfind("3.14159 (", 0) == 0);
+  }
+
   // ---- the reasoning engine's actors: a few, whatever the memory (#16: one a concept, kept for good, before)
   {
     synaptic::Interpreter in(5);
