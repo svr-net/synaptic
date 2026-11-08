@@ -162,7 +162,10 @@ class Runtime {
   void schedule(Activation& a) {
     std::uint8_t idle = 0;
     if (a.queued.compare_exchange_strong(idle, 1, std::memory_order_seq_cst)) {
-      ring_.push(&a);
+      // a full ring: this thread takes a turn of an actor waiting in it, so a slot frees (#16: it spun, and when every
+      // thread was sending, nobody took a turn)
+      while (!ring_.push(&a))
+        if (!turn()) compute::relax();
       // a parked worker woken: the epoch moved after the push, then the sleepers read (both sequentially consistent:
       // a worker that registered too late to be seen here sees the epoch moved, and does not wait)
       epoch_.fetch_add(1, std::memory_order_seq_cst);
@@ -201,17 +204,18 @@ class Runtime {
     Ring() : slot_(kSize) {
       for (std::size_t i = 0; i < kSize; ++i) slot_[i].seq.store(i, std::memory_order_relaxed);
     }
-    void push(Activation* a) {
+    // Into the ring, or false when it is full (the caller takes a turn meanwhile).
+    bool push(Activation* a) {
       for (std::size_t pos = tail_.load(std::memory_order_relaxed);;) {
         Slot& s = slot_[pos & (kSize - 1)];
         const std::size_t seq = s.seq.load(std::memory_order_acquire);
         if (seq == pos) {
           if (tail_.compare_exchange_weak(pos, pos + 1, std::memory_order_relaxed)) {
             s.a = a, s.seq.store(pos + 1, std::memory_order_release);
-            return;
+            return true;
           }
-        } else if (seq < pos) {   // full: a reader is behind; wait for it
-          compute::relax(), pos = tail_.load(std::memory_order_relaxed);
+        } else if (seq < pos) {   // full: a reader is behind
+          return false;
         } else {
           pos = tail_.load(std::memory_order_relaxed);
         }
@@ -236,7 +240,7 @@ class Runtime {
     }
 
    private:
-    static constexpr std::size_t kSize = std::size_t(1) << 16;   // actors waiting at once, at most (a writer waits past it)
+    static constexpr std::size_t kSize = std::size_t(1) << 16;   // actors waiting at once, at most (a sender past it takes turns)
     struct Slot {
       std::atomic<std::size_t> seq{0};
       Activation* a = nullptr;
