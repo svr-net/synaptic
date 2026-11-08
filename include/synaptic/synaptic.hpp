@@ -697,9 +697,23 @@ class Interpreter : private code::Host {
       for (std::size_t k = 0; k < rest; ++k) mix.push_back(all[k * all.size() / rest]);
       const net::State was = net_;
       net_.reach = net::State{}.reach + kFreshReach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
-      backend_->learn(net_, mix, kSteps, seed_ + from + 1, net_.qubits);
+      const std::vector<std::uint8_t> reversed = reversesIn(mix, all);   // as the whole memory says, not the mix
+      backend_->learn(net_, mix, kSteps, seed_ + from + 1, net_.qubits, &reversed);
       net_.reach = was.reach, net_.reachPushed = was.reachPushed, net_.reachWay = was.reachWay;
     }
+  }
+  // Which of `facts` have their reverse said in `memory` (o, the same turns, s): those learn no step away (compute's
+  // stepAway). A learning of a part of the memory is told so of the whole.
+  static std::vector<std::uint8_t> reversesIn(const std::vector<Fact>& facts, const std::vector<Fact>& memory) {
+    std::unordered_set<std::string> said;
+    for (const Fact& f : memory) said.insert(key(f));
+    std::vector<std::uint8_t> out(facts.size());
+    for (std::size_t i = 0; i < facts.size(); ++i) {
+      Fact r = facts[i];
+      std::swap(r.s, r.o);
+      out[i] = said.count(key(r)) > 0;
+    }
+    return out;
   }
   // What learning learns: the facts written and the definitions' compiled facts.
   std::vector<Fact> everything() const {
