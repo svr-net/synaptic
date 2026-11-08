@@ -112,6 +112,7 @@ The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). 
   - A read goes through the definition's terms first, which is exact where the memory holds the way. Where they find nothing, it goes through the compiled operator, the one turn that generalizes past the facts it was learned from.
   - The reasoning engine takes a compiled operator as a single step, so once `cure` exists, `penicillin ?? infection` finds `cure` itself.
 - **Writes:** every write is learned by the network's fused kernels.
+  - A fact written into a memory already learned is learned until it is known: beside as many of the memory's facts (drawn evenly, so what is known stays known), from a step of its own. The memory's own learning checks itself on a sample of 512 facts and its step has shrunk by then, so on its own it would leave a new fact in a larger memory unlearned (`tests/test_learning.cpp`).
 - **Misspelt names:** a name a read uses that the memory doesn't hold is read as the nearest name in the network's space, if it lies inside that name's cell. A name nothing is near is unknown.
 
 ## The command
