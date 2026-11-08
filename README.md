@@ -126,6 +126,8 @@ synaptic backends                        # the backends there are, the one this 
 ```
 
 The image keeps names, caps, operators, the facts (each once, as indices) and the definitions. That is meaning only: no text of any source and no count of anything (see [CLAUDE.md](CLAUDE.md)).
+- **No order of writing:** names are kept sorted and facts grouped by concept, and a new name's first point is drawn from the name itself. So the same facts written in any order, or repeated, give the same memory and the same image, byte for byte (`tests/test_rule.cpp`). Nothing kept can tell the order a source's clauses came in.
+- **Read back whole or not at all:** every count and index is checked against the file, and a broken image is refused with the memory left as it was. An image is written beside its path first, then moved into place (`tests/test_image.cpp`).
 
 ## Building
 

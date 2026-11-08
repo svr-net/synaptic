@@ -47,6 +47,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <iterator>
 #include <fstream>
 #include <memory>
 #include <random>
@@ -92,7 +95,7 @@ inline Turns flat(const Chain& c) {
 class Interpreter {
  public:
   explicit Interpreter(std::uint64_t seed = 1, std::shared_ptr<Backend> b = backend(), std::shared_ptr<actors::Runtime> rt = nullptr)
-      : backend_(std::move(b)), rt_(rt ? std::move(rt) : std::make_shared<actors::Runtime>()), rng_(seed), seed_(seed) {}
+      : backend_(std::move(b)), rt_(rt ? std::move(rt) : std::make_shared<actors::Runtime>()), seed_(seed) {}
   const actors::Runtime& actors() const { return *rt_; }
   const Backend& machine() const { return *backend_; }
 
@@ -141,61 +144,138 @@ class Interpreter {
     return out;
   }
 
-  // The memory's image: kept to a file, read back from one.
+  // The memory's image: kept to a file, read back from one. Each field written as itself (little-endian; no struct's
+  // padding, which holds whatever the memory had there), in the canonical order (canonical()), so the same memory is
+  // the same bytes. Kept to a file beside the path first, then put in its place: a crash mid-way leaves the image that
+  // was there.
   bool save(const std::string& path) {
     learnNow();
-    std::ofstream o(path, std::ios::binary);
-    auto u64 = [&](std::uint64_t v) { o.write(reinterpret_cast<const char*>(&v), 8); };
-    auto str = [&](const std::string& s) { u64(s.size()), o.write(s.data(), std::streamsize(s.size())); };
-    auto raw = [&](const auto* p, std::size_t n) { o.write(reinterpret_cast<const char*>(p), std::streamsize(n * sizeof *p)); };
-    o.write(kMagic, 5), u64(std::uint64_t(net_.qubits));
+    std::string b;
+    auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
+    auto u8 = [&](std::uint8_t v) { put(&v, 1); };
+    auto u32 = [&](std::uint32_t v) { put(&v, 4); };
+    auto u64 = [&](std::uint64_t v) { put(&v, 8); };
+    auto str = [&](const std::string& v) { u64(v.size()), put(v.data(), v.size()); };
+    auto turn = [&](const Turn& t) { u32(t.part), u8(t.back ? 1 : 0); };
+    auto floats = [&](const auto& v) { put(v.data(), v.size() * sizeof(float)); };
+    put(kMagic, 5), u64(std::uint64_t(net_.qubits));
     u64(concept_.size()), u64(part_.size()), u64(defs_.size()), u64(facts_.size()), u64(compiled_.size());
     for (const auto& n : concept_) str(n);
     for (const auto& n : part_) str(n);
-    for (const auto& [n, c] : defs_) {
+    for (const auto& n : sortedKeys(defs_)) {
+      const Chain& c = defs_.at(n);
       str(n), u64(c.size());
-      for (const Turns& t : c) u64(t.size()), raw(t.data(), t.size());
+      for (const Turns& t : c) {
+        u64(t.size());
+        for (const Turn& x : t) turn(x);
+      }
     }
-    raw(facts_.data(), facts_.size());
-    for (const auto& [n, p] : compiled_) str(n), u64(p);
-    raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), net_.radius.size());
-    raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
-    for (float v : {net_.sharp, net_.sharpPushed, net_.reach, net_.reachPushed, net_.reachWay}) raw(&v, 1);
-    return bool(o);
+    for (const Fact& f : facts_) {
+      u32(f.s), u32(f.o), u8(f.n);
+      for (int t = 0; t < f.n; ++t) turn(f.turn[t]);
+    }
+    for (const auto& n : sortedKeys(compiled_)) str(n), u32(compiled_.at(n));
+    floats(net_.point), floats(net_.radius), floats(net_.mirror), floats(net_.mirrorR);
+    for (float v : {net_.sharp, net_.sharpPushed, net_.reach, net_.reachPushed, net_.reachWay}) put(&v, 4);
+    const std::string tmp = path + ".tmp";
+    {
+      std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
+      if (!o.write(b.data(), std::streamsize(b.size())) || !o.flush()) return false;
+    }
+    std::error_code e;
+    std::filesystem::rename(tmp, path, e);
+    if (e) std::filesystem::remove(tmp, e);
+    return !e;
   }
+  // An image read back: every count checked against the bytes there are, every index against what it names, the
+  // file ending where the image does. The memory as it was unless the whole image is good.
   bool load(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::string b;
+    {
+      std::ifstream in(path, std::ios::binary);
+      if (!in) return false;
+      b.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    std::size_t at = 0;
+    bool ok = true;
+    auto get = [&](void* p, std::size_t n) {
+      if (!ok || n > b.size() - at) return ok = false, void();
+      std::memcpy(p, b.data() + at, n), at += n;
+    };
+    auto u8 = [&] { std::uint8_t v = 0; get(&v, 1); return v; };
+    auto u32 = [&] { std::uint32_t v = 0; get(&v, 4); return v; };
+    auto u64 = [&] { std::uint64_t v = 0; get(&v, 8); return v; };
+    auto count = [&](std::size_t least) {   // a count of things each `least` bytes at the least: no more than there is room for
+      const std::uint64_t n = u64();
+      if (ok && n > (b.size() - at) / std::max<std::size_t>(1, least)) ok = false;
+      return ok ? std::size_t(n) : 0;
+    };
+    auto str = [&] {
+      std::string v(count(1), '\0');
+      get(v.data(), v.size());
+      return v;
+    };
     char magic[5] = {};
-    if (!in.read(magic, 5) || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
-    auto u64 = [&]() { std::uint64_t v = 0; in.read(reinterpret_cast<char*>(&v), 8); return v; };
-    auto str = [&]() { std::string s(u64(), ' '); in.read(s.data(), std::streamsize(s.size())); return s; };
-    auto raw = [&](auto* p, std::size_t n) { in.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof *p)); };
+    get(magic, 5);
+    if (!ok || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
     const std::uint64_t Q = u64();
-    if (Q < std::uint64_t(net::kQubits) || Q > std::uint64_t(net::kMaxQubits)) return false;   // no space this machine has
-    const std::uint64_t C = u64(), P = u64(), D = u64(), F = u64(), K = u64();
-    *this = Interpreter(seed_, backend_, rt_);
-    for (std::uint64_t i = 0; i < C; ++i) conceptAt_.emplace(concept_.emplace_back(str()), std::uint32_t(i));
-    for (std::uint64_t i = 0; i < P; ++i) partAt_.emplace(part_.emplace_back(str()), std::uint32_t(i));
-    for (std::uint64_t i = 0; i < D; ++i) {
+    if (!ok || Q < std::uint64_t(net::kQubits) || Q > std::uint64_t(net::kMaxQubits)) return false;   // no space this machine has
+    const std::size_t C = count(8), P = count(8), D = count(8), F = count(9), K = count(12);
+    Interpreter next(seed_, backend_, rt_);
+    auto names = [&](std::size_t n, std::vector<std::string>& v, std::unordered_map<std::string, std::uint32_t>& to) {
+      for (std::size_t i = 0; ok && i < n; ++i) {
+        std::string s = str();
+        if (s.empty() || !to.emplace(s, std::uint32_t(i)).second) ok = false;   // a name is one name, once
+        v.push_back(std::move(s));
+      }
+    };
+    names(C, next.concept_, next.conceptAt_), names(P, next.part_, next.partAt_);
+    auto turn = [&] {
+      Turn t;
+      t.part = u32();
+      const std::uint8_t back = u8();
+      if (t.part >= P || back > 1) ok = false;
+      t.back = back == 1;
+      return t;
+    };
+    for (std::size_t i = 0; ok && i < D; ++i) {
       std::string n = str();
-      Chain c(u64());
-      for (Turns& t : c) t.resize(u64()), raw(t.data(), t.size());
-      defs_.emplace(std::move(n), std::move(c));
+      Chain c(count(8));
+      for (Turns& t : c) {
+        t.resize(count(5));
+        for (Turn& x : t) x = turn();
+      }
+      if (n.empty() || c.empty() || !next.defs_.emplace(std::move(n), std::move(c)).second) ok = false;
     }
-    facts_.resize(F), raw(facts_.data(), F);
-    for (std::uint64_t i = 0; i < K; ++i) {
+    next.facts_.resize(F);
+    for (Fact& f : next.facts_) {
+      if (!ok) break;
+      f.s = u32(), f.o = u32(), f.n = u8();
+      if (f.s >= C || f.o >= C || f.n == 0 || f.n > kTurns) ok = false;
+      for (int t = 0; ok && t < f.n; ++t) f.turn[t] = turn();
+      if (ok && !next.seen_.insert(key(f)).second) ok = false;   // each fact once
+    }
+    for (std::size_t i = 0; ok && i < K; ++i) {
       std::string n = str();
-      compiled_.emplace(std::move(n), std::uint32_t(u64()));
+      const std::uint32_t part = u32();
+      if (part >= P || !next.compiled_.emplace(std::move(n), part).second) ok = false;
     }
-    net_.qubits = int(Q);
-    const std::size_t dims = net_.dims();
-    net_.point.resize(C * dims), net_.radius.resize(C), net_.mirror.resize(P * net::kSpheres * dims), net_.mirrorR.resize(P * net::kSpheres);
-    raw(net_.point.data(), net_.point.size()), raw(net_.radius.data(), C);
-    raw(net_.mirror.data(), net_.mirror.size()), raw(net_.mirrorR.data(), net_.mirrorR.size());
-    for (float* v : {&net_.sharp, &net_.sharpPushed, &net_.reach, &net_.reachPushed, &net_.reachWay}) raw(v, 1);
-    net::signsFromPoints(net_);
-    for (const Fact& f : facts_) seen_.insert(key(f));
-    return bool(in);
+    if (!ok) return false;
+    next.net_.qubits = int(Q);
+    const std::size_t dims = next.net_.dims();
+    auto floats = [&](auto& v, std::size_t n) {
+      if (!ok || n > (b.size() - at) / sizeof(float)) return ok = false, void();
+      v.resize(n), get(v.data(), n * sizeof(float));
+      for (float x : v) ok = ok && std::isfinite(x);
+    };
+    floats(next.net_.point, C * dims), floats(next.net_.radius, C);
+    floats(next.net_.mirror, P * net::kSpheres * dims), floats(next.net_.mirrorR, P * net::kSpheres);
+    for (float* v : {&next.net_.sharp, &next.net_.sharpPushed, &next.net_.reach, &next.net_.reachPushed, &next.net_.reachWay}) get(v, 4);
+    if (!ok || at != b.size()) return false;   // the image whole, and nothing after it
+    net::signsFromPoints(next.net_);
+    next.ordered_ = false, next.canonical();
+    *this = std::move(next);
+    return true;
   }
 
   std::size_t concepts() const { return concept_.size(); }
@@ -205,7 +285,7 @@ class Interpreter {
   std::size_t facts() const { return facts_.size(); }
 
  private:
-  static constexpr char kMagic[6] = "SYNI2";
+  static constexpr char kMagic[6] = "SYNI3";
   struct Unknown {
     std::string name;
   };
@@ -229,7 +309,7 @@ class Interpreter {
   std::unordered_set<std::string> seen_;   // each fact once
   bool learned_ = true;
   bool settled_ = false;   // the backend given the memory as it is
-  std::mt19937_64 rng_;
+  bool ordered_ = true;    // names, facts and the memory's rows in their canonical order (no trace of the writing's)
   std::uint64_t seed_;
   // names as points, for the reads: a word the memory does not hold read as the name nearest it, inside its cell
   mutable net::Lexicon concepts_, verbs_;
@@ -243,6 +323,13 @@ class Interpreter {
       return "unknown: " + u.name;
     }
   }
+  template <class Map>
+  static std::vector<std::string> sortedKeys(const Map& m) {   // a map's names in one order, whatever its history
+    std::vector<std::string> out;
+    for (const auto& [n, v] : m) out.push_back(n);
+    std::sort(out.begin(), out.end());
+    return out;
+  }
   static std::string key(const Fact& f) {   // its fields, not its bytes (a struct's padding is no part of it)
     std::string k = std::to_string(f.s) + ' ' + std::to_string(f.o);
     for (int t = 0; t < f.n; ++t) k += ' ' + std::to_string(f.turn[t].part) + (f.turn[t].back ? "^" : "");
@@ -252,15 +339,77 @@ class Interpreter {
   // ---- names: made by writes, found by reads
   std::uint32_t conceptMade(const std::string& n) {
     if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
-    net::addConcept(net_, rng_);
-    conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false, settled_ = false;
+    std::mt19937_64 rng = drawn(n, 'c');
+    net::addConcept(net_, rng);
+    conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false, settled_ = false, ordered_ = false;
     return std::uint32_t(concept_.size() - 1);
   }
   std::uint32_t partMade(const std::string& n) {
     if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
-    const std::uint32_t at = n[0] == '!' || n[0] == '@' ? net::addRole(net_, n, rng_) : net::addPart(net_, rng_);
-    partAt_.emplace(n, at), part_.push_back(n), lexicons_ = false, settled_ = false;
+    std::mt19937_64 rng = drawn(n, 'p');
+    const std::uint32_t at = n[0] == '!' || n[0] == '@' ? net::addRole(net_, n, rng) : net::addPart(net_, rng);
+    partAt_.emplace(n, at), part_.push_back(n), lexicons_ = false, settled_ = false, ordered_ = false;
     return at;
+  }
+  // A new name's first point, drawn from its name (and the interpreter's seed): the same whenever it is first written,
+  // whatever came before it.
+  std::mt19937_64 drawn(const std::string& n, char kind) const {
+    std::uint64_t h = 1469598103934665603ull ^ std::uint64_t(kind);   // FNV-1a: the same on every machine
+    for (unsigned char c : n) h = (h ^ c) * 1099511628211ull;
+    return std::mt19937_64(seed_ * 0x9e3779b97f4a7c15ull ^ h);
+  }
+  // The canonical order (the owner's rule: no store holds a source's clauses in order): names sorted, the memory's
+  // rows and every index remapped to them, the facts sorted by subject, turns and object -- each concept's facts
+  // together. What the memory holds, learns and keeps then depends on what was written, not on the order it came in.
+  void canonical() {
+    if (ordered_) return;
+    auto order = [](const std::vector<std::string>& names) {   // old place of each new place, and new of each old
+      std::vector<std::uint32_t> from(names.size()), to(names.size());
+      for (std::uint32_t i = 0; i < from.size(); ++i) from[i] = i;
+      std::sort(from.begin(), from.end(), [&](std::uint32_t a, std::uint32_t b) { return names[a] < names[b]; });
+      for (std::uint32_t i = 0; i < from.size(); ++i) to[from[i]] = i;
+      return std::make_pair(from, to);
+    };
+    const auto [cFrom, cTo] = order(concept_);
+    const auto [pFrom, pTo] = order(part_);
+    auto rows = [](auto& v, std::size_t width, const std::vector<std::uint32_t>& from) {
+      auto out = v;
+      for (std::size_t i = 0; i < from.size(); ++i) std::copy(&v[from[i] * width], &v[from[i] * width] + width, &out[i * width]);
+      v.swap(out);
+    };
+    const std::size_t D = net_.dims(), S = net::kSpheres;
+    rows(net_.point, D, cFrom), rows(net_.radius, 1, cFrom), rows(net_.sign, 1, cFrom);
+    rows(net_.mirror, S * D, pFrom), rows(net_.mirrorR, S, pFrom);
+    auto names = [](std::vector<std::string>& v, std::unordered_map<std::string, std::uint32_t>& at, const std::vector<std::uint32_t>& from) {
+      std::vector<std::string> out(v.size());
+      for (std::size_t i = 0; i < from.size(); ++i) out[i] = std::move(v[from[i]]);
+      v.swap(out), at.clear();
+      for (std::uint32_t i = 0; i < v.size(); ++i) at.emplace(v[i], i);
+    };
+    names(concept_, conceptAt_, cFrom), names(part_, partAt_, pFrom);
+    auto fact = [&](Fact& f) {
+      f.s = cTo[f.s], f.o = cTo[f.o];
+      for (int t = 0; t < f.n; ++t) f.turn[t].part = pTo[f.turn[t].part];
+    };
+    auto before = [](const Fact& a, const Fact& b) {
+      if (a.s != b.s) return a.s < b.s;
+      for (int t = 0; t < std::min(a.n, b.n); ++t) {
+        if (a.turn[t].part != b.turn[t].part) return a.turn[t].part < b.turn[t].part;
+        if (a.turn[t].back != b.turn[t].back) return b.turn[t].back;
+      }
+      if (a.n != b.n) return a.n < b.n;
+      return a.o < b.o;
+    };
+    for (Fact& f : facts_) fact(f);
+    for (Fact& f : fresh_) fact(f);
+    std::sort(facts_.begin(), facts_.end(), before), std::sort(fresh_.begin(), fresh_.end(), before);
+    for (auto& [n, c] : defs_)
+      for (Turns& t : c)
+        for (Turn& x : t) x.part = pTo[x.part];
+    for (auto& [n, p] : compiled_) p = pTo[p];
+    seen_.clear();
+    for (const Fact& f : facts_) seen_.insert(key(f));
+    ordered_ = true, lexicons_ = false, settled_ = false;
   }
   void lexicons() const {
     if (lexicons_) return;
@@ -340,7 +489,7 @@ class Interpreter {
     Fact f;
     f.s = conceptMade(s.subject.name), f.o = conceptMade(s.object.name), f.n = std::uint8_t(t.size());
     std::copy(t.begin(), t.end(), f.turn);
-    if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), learned_ = false;
+    if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), learned_ = false, ordered_ = false;
     return f;
   }
   // The program that loads a concept: its cap and modifiers' turns -- or its query run, snapped to its answer; a draw
@@ -398,8 +547,10 @@ class Interpreter {
   }
   // The memory settled before reads: the facts written since learned, and the backend given the memory as it is.
   void learnNow() {
+    canonical();
     if (!learned_ && !facts_.empty()) {
       compileDefinitions();
+      canonical();   // a compiled definition: a new part, new facts
       const bool first = net_.reachPushed == 0;   // the memory never learned: its whole learning starts from a step's first length
       backend_->learn(net_, facts_, kSteps, seed_);
       if (!first) learnFresh();
@@ -478,7 +629,7 @@ class Interpreter {
       for (const auto& [x, y] : through) {
         Fact f;
         f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
-        if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f);
+        if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), ordered_ = false;
       }
     }
   }

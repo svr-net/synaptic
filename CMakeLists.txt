@@ -29,7 +29,7 @@ add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-set(tests synaptic actors learning)
+set(tests synaptic actors learning rule image)
 if(SYNAPTIC_WEBGPU)
   list(APPEND tests webgpu)
 endif()
