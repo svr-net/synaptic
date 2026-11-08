@@ -1,0 +1,43 @@
+# synaptic: the semantic layer and the code layer together (LANGUAGE.md)
+
+# -- semantic: what the memory knows (written, learned and kept)
+penicillin kill bacteria
+antibiotic kill bacteria
+antibiotic kill! virus
+bacteria cause infection
+mould make penicillin
+fleming discover penicillin
+
+# -- code: what the program does with it (bound, run and let go -- never kept)
+let p = penicillin
+let causes = kill >> cause                  # an operator: kill . cause
+p |> kill |> cause                          # infection: (penicillin kill ?) cause ?, one program
+compile (p |> causes)                       # Load penicillin; Turn kill; Ask; Snap; Turn cause; Ask
+
+let killers = fun x -> ? kill x             # a function over concepts
+killers bacteria                            # antibiotic, penicillin
+map top (map killers [bacteria])            # [antibiotic]
+
+match antibiotic kill virus? with           # yes / no / unknown, matched
+| yes -> "kills viruses"
+| _ -> "spares viruses"
+
+# -- statements as data: shown, compiled, simplified, run when asked
+let q = <@ ? make (? discover^ fleming) @>
+q                                           # <@ ? make (? discover^ fleming) @>
+run q                                       # mould
+show (simplify <@ p (kill . cause)^ ? @>)   # penicillin cause^ . kill^ ?
+
+# -- a grammar's rules: sentences into writes, questions into reads
+rule np =
+  | "the" n -> n
+  | n -> n
+rule sentence =
+  | s:np "kills" o:np         -> s kill o
+  | s:np "does not kill" o:np -> s kill! o
+rule question =
+  | "what does" s:concept "kill" "?" -> s kill ?
+  | "who discovered" o:concept "?"  -> ? discover o
+parse sentence "Streptomycin kills the bacteria."
+parse question "What does streptomycin kill?"   # bacteria
+parse question "Who discovered penicilin?"      # fleming: penicilin read as penicillin, the name nearest it
