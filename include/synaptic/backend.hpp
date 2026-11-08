@@ -30,7 +30,7 @@ namespace synaptic {
 namespace net = compute::network;
 namespace prog = compute::program;
 
-// The memory's own units: a capsule's (svr-net/capsule) -- a turn, a fact, a definition's chain.
+// The memory's own units: a capsule's (capsule/capsule.hpp) -- a turn, a fact, a definition's chain.
 using capsule::kTurns;
 using capsule::Turn;
 using capsule::Fact;

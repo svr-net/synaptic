@@ -10,10 +10,9 @@ find_package(Threads REQUIRED)
 
 # The machine it compiles to: svr-net/compute's fused CPU kernels (a sibling checkout by default).
 set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
-set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../capsule" CACHE PATH "the capsule component's checkout: the unit of knowledge")
 
 add_library(synaptic_lang INTERFACE)
-target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR} ${CAPSULE_DIR}/include)
+target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
 # The GPU's backend (--backend webgpu): compute's simulated QPU, natively -- compute/webgpu/native, Rust on wgpu,
@@ -66,4 +65,7 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/grammar.cpp)
   add_executable(test_knowledge tests/test_knowledge.cpp)
   target_link_libraries(test_knowledge synaptic_knowledge)
   add_test(NAME knowledge COMMAND test_knowledge)
+  add_executable(test_capsule tests/test_capsule.cpp)   # the unit of knowledge: its bytes, its order, kept in the store
+  target_link_libraries(test_capsule synaptic_knowledge)
+  add_test(NAME capsule COMMAND test_capsule)
 endif()

@@ -163,8 +163,10 @@ whose cap the read's point lies deepest in, across the reads the question may me
 it is, or what is it). It is said with its own modifiers: those whose turn, undone, takes the point deepest into its cap.
 It is confident when it holds across the whole asked concept: compute's simulator runs the read on points drawn from
 that concept's cap, and this answer must lead the next by more than two standard errors.
-`synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only (svr-net/capsule), on a
-branch of the store. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
+`synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only, on a branch of the store.
+`capsule/capsule.hpp` is its format (`capsule-meaning-1`): concepts and how each is spelled, operators, definitions,
+each fact once grouped by concept, and the network -- names sorted, so the same meaning is the same bytes;
+`capsule/kept.hpp` keeps it on a branch (`capsule`, its codec at `c/codec`). A capsule reads and answers nothing. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
 denial. `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
 compact, witness.
 
@@ -174,8 +176,7 @@ byte for byte.
 
 ## Building
 
-The language is header-only on top of svr-net/compute and svr-net/capsule. The knowledge engine also needs
-svr-net/store and libgit2. All are sibling checkouts by default:
+The language is header-only on top of svr-net/compute. The knowledge engine also needs svr-net/store and libgit2. All are sibling checkouts by default:
 
 ```
 cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j   # the tests side by side

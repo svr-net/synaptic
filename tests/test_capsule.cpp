@@ -1,0 +1,127 @@
+// The unit of knowledge (capsule/capsule.hpp, capsule/kept.hpp):
+//   * a capsule comes back from its bytes as it went, and from the store's branch;
+//   * the same meaning said in another order is the same capsule, byte for byte -- names sorted, facts grouped by
+//     concept, every row and index moved with its name;
+//   * bytes that are not a whole capsule -- cut short, a count past what is there, an index past what it names, a name
+//     or fact twice, a number not finite, anything after the end -- are refused, and what was read into stays as it was.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "capsule/kept.hpp"
+
+static int fails = 0;
+#define CHECK(cond)                                               \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+      ++fails;                                                    \
+    }                                                             \
+  } while (0)
+
+namespace {
+
+// A capsule of `facts` (subject, operator, object names), said in the order given; its rows drawn from each name.
+capsule::Capsule made(const std::vector<std::array<const char*, 3>>& facts) {
+  capsule::Capsule c;
+  std::map<std::string, std::uint32_t> named, op;
+  const auto place = [&](std::map<std::string, std::uint32_t>& m, std::vector<std::string>& names, const std::string& n, bool isConcept) {
+    if (auto it = m.find(n); it != m.end()) return it->second;
+    std::mt19937_64 own(std::hash<std::string>{}(n));
+    const std::uint32_t at = isConcept ? capsule::net::addConcept(c.network, own) : capsule::net::addPart(c.network, own);
+    names.push_back(n), m[n] = at;
+    if (isConcept) c.said.push_back(n == "fleming" ? "Alexander Fleming" : "");
+    return at;
+  };
+  for (const auto& [s, v, o] : facts) {
+    capsule::Fact f;
+    f.s = place(named, c.concepts, s, true), f.o = place(named, c.concepts, o, true), f.n = 1;
+    f.turn[0].part = place(op, c.operators, v, false);
+    c.facts.push_back(f);
+  }
+  c.definitions["cure"] = {{{op.at("kill"), false}}, {{op.at("cause"), false}}};
+  return c;
+}
+
+}  // namespace
+
+int main() {
+  const std::vector<std::array<const char*, 3>> said = {
+      {"penicillin", "kill", "bacteria"}, {"bacteria", "cause", "infection"}, {"fleming", "discover", "penicillin"}, {"mould", "make", "penicillin"}};
+  auto other = said;
+  std::reverse(other.begin(), other.end());
+  capsule::Capsule a = made(said), b = made(other);
+  capsule::canonical(a), capsule::canonical(b);
+  const std::string bytes = capsule::encode(a);
+  CHECK(bytes == capsule::encode(b));   // another order, the same capsule
+  CHECK(std::is_sorted(a.concepts.begin(), a.concepts.end()) && std::is_sorted(a.operators.begin(), a.operators.end()));
+  for (std::size_t i = 1; i < a.facts.size(); ++i) CHECK(a.facts[i - 1].s <= a.facts[i].s);   // grouped by concept
+  {
+    capsule::Capsule back;
+    CHECK(capsule::decode(bytes, back));
+    CHECK(capsule::encode(back) == bytes);
+    const auto f = std::find(back.concepts.begin(), back.concepts.end(), "fleming") - back.concepts.begin();
+    CHECK(back.said[std::size_t(f)] == "Alexander Fleming");
+    CHECK(back.definitions.at("cure").size() == 2);
+  }
+  // broken bytes refused, and what was read into kept as it was
+  {
+    capsule::Capsule into = a;
+    const std::string was = capsule::encode(into);
+    int refused = 0, tried = 0;
+    const auto refuse = [&](const std::string& bad) {
+      ++tried;
+      if (!capsule::decode(bad, into)) ++refused;
+      CHECK(capsule::encode(into) == was);
+    };
+    for (std::size_t n = 0; n < bytes.size(); n += 7) refuse(bytes.substr(0, n));   // cut short
+    refuse(bytes + "x");                                                           // something after it
+    std::string big = bytes;
+    const std::uint64_t huge = std::uint64_t(1) << 40;
+    std::memcpy(&big[13], &huge, 8);   // the concepts' count, past what is there
+    refuse(big);
+    std::mt19937_64 rng(3);
+    for (int k = 0; k < 400; ++k) {   // a byte changed anywhere: decoded whole, or refused -- never anything else
+      std::string bad = bytes;
+      bad[rng() % bad.size()] ^= char(1 + rng() % 255);
+      capsule::Capsule out;
+      if (capsule::decode(bad, out)) {
+        for (const auto& fact : out.facts) CHECK(fact.s < out.concepts.size() && fact.o < out.concepts.size());
+      }
+    }
+    std::string nan = bytes;
+    const float q = std::nanf("");
+    std::memcpy(&nan[nan.size() - 20 - 4], &q, 4);   // a number, not finite
+    refuse(nan);
+    CHECK(refused == tried);
+  }
+  // kept on a branch of the store, and read back
+  {
+    const std::string dir = (std::filesystem::temp_directory_path() / "capsule-kept-test").string();
+    std::filesystem::remove_all(dir);
+    std::string err;
+    auto git = synstore::GitStore::open(dir, "", &err);
+    CHECK(git != nullptr);
+    if (git) {
+      capsule::Capsule none;
+      CHECK(!capsule::kept(*git, "main") && !capsule::read(*git, "main", none, &err));
+      CHECK(capsule::write(*git, "main", b, "the capsule", &err));
+      CHECK(capsule::kept(*git, "main"));
+      capsule::Capsule back;
+      CHECK(capsule::read(*git, "main", back, &err));
+      CHECK(capsule::encode(back) == bytes);
+    }
+    std::filesystem::remove_all(dir);
+  }
+  if (fails) std::printf("capsule: %d checks failed\n", fails);
+  else std::printf("capsule: all checks passed\n");
+  return fails ? 1 : 0;
+}

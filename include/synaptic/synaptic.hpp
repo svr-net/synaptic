@@ -174,7 +174,7 @@ class Interpreter : private code::Host {
     capsule::Capsule c;
     return capsule::decode(b, c) && take(std::move(c));
   }
-  // The memory as a capsule -- the unit of knowledge, meaning only (svr-net/capsule) -- learned and in its canonical
+  // The memory as a capsule -- the unit of knowledge, meaning only (capsule/capsule.hpp) -- learned and in its canonical
   // order; and a memory taken from one (false, the memory as it was, when the capsule's space is not this machine's).
   capsule::Capsule memory() {
     learnNow();

@@ -1,5 +1,5 @@
 // synaptic -- the knowledge: the engine over a store of capsules. Text is read into the memory (synaptic/english.hpp),
-// learned, and kept as a capsule -- the unit of knowledge, meaning only (svr-net/capsule) -- on a branch of the store
+// learned, and kept as a capsule -- the unit of knowledge, meaning only (capsule/capsule.hpp) -- on a branch of the store
 // (svr-net/store's git store); a question is read into the read it asks and answered by the memory.
 //
 // Branches: an ingest writes `main`; one from the chat writes `local`, seeded from main; a session serves `local` when

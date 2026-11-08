@@ -32,7 +32,7 @@ std::string bytes(const std::string& path) {
 }
 void keep(const std::string& path, const std::string& b) { std::ofstream(path, std::ios::binary).write(b.data(), std::streamsize(b.size())); }
 
-// Where an image's parts begin (the layout save writes: a capsule's, svr-net/capsule): header, names, definitions, facts.
+// Where an image's parts begin (the layout save writes: a capsule's, capsule/capsule.hpp): header, names, definitions, facts.
 struct Layout {
   std::size_t counts = 13, firstName = 53, facts = 0, firstFactS = 0;
 };

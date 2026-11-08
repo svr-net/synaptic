@@ -13,14 +13,12 @@ jobs:
       - uses: actions/checkout@v4
       - id: compute
         uses: svr-net/compute@main
-      - if: ${{ false }}   # fetched, never run: capsule's sources -- the unit of knowledge (include/capsule)
-        uses: svr-net/capsule@main
       - id: store
         uses: svr-net/store@main
       - name: Build and test
         run: |
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libgit2-dev
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DCAPSULE_DIR="$(dirname "$RUNNER_WORKSPACE")/_actions/svr-net/capsule/main" -DSTORE_DIR="${{ steps.store.outputs.dir }}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)"
           ./build/synaptic run examples/medicine.syn
@@ -34,13 +32,11 @@ jobs:
       - uses: actions/checkout@v4
       - id: compute
         uses: svr-net/compute@main
-      - if: ${{ false }}   # fetched, never run: capsule's sources -- the unit of knowledge (include/capsule)
-        uses: svr-net/capsule@main
       - id: store
         uses: svr-net/store@main
       - name: Build and test
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DCAPSULE_DIR="$(dirname "$RUNNER_WORKSPACE")/_actions/svr-net/capsule/main" -DSTORE_DIR="${{ steps.store.outputs.dir }}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)"
 
@@ -57,8 +53,6 @@ jobs:
       - uses: actions/checkout@v4
       - id: compute
         uses: svr-net/compute@main
-      - if: ${{ false }}   # fetched, never run: capsule's sources -- the unit of knowledge (include/capsule)
-        uses: svr-net/capsule@main
       - id: store
         uses: svr-net/store@main
       - name: Build and test
@@ -67,7 +61,7 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1
         run: |
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libgit2-dev
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DCAPSULE_DIR="$(dirname "$RUNNER_WORKSPACE")/_actions/svr-net/capsule/main" -DSTORE_DIR="${{ steps.store.outputs.dir }}" \
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}" \
             -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitize }} -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)" -E learning
@@ -79,8 +73,6 @@ jobs:
       - uses: actions/checkout@v4
       - id: compute
         uses: svr-net/compute@main
-      - if: ${{ false }}   # fetched, never run: capsule's sources -- the unit of knowledge (include/capsule)
-        uses: svr-net/capsule@main
       - id: store
         uses: svr-net/store@main
       - name: A software GPU
@@ -89,7 +81,7 @@ jobs:
         env:
           QPU_REQUIRE: 1
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DCAPSULE_DIR="$(dirname "$RUNNER_WORKSPACE")/_actions/svr-net/capsule/main" -DSTORE_DIR="${{ steps.store.outputs.dir }}" -DSYNAPTIC_WEBGPU=ON
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}" -DSYNAPTIC_WEBGPU=ON
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)"
           ./build/synaptic backends
