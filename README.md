@@ -1,6 +1,7 @@
 # synaptic
 
-An elliptic CGA programming language. **Meaning is the memory, and reasoning is the program.**
+An elliptic CGA programming language. **Meaning is the memory, and reasoning is the program.** Its statements say what
+the memory knows; its code (below, and [`LANGUAGE.md`](LANGUAGE.md)) says what a program does with it.
 
 Everything lives in one space: the sphere of the elliptic conformal model, S^(2^n − 1), with n = 6 qubits by default.
 - **Concept:** a point with its cap, a hypersphere neuron.
@@ -103,6 +104,25 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 | growth | `n := s ?? o` | the best chain found, defined as a new operator |
 | learn | `learn` | learn what was written, now (a read learns first anyway) |
 | space | `space` | the memory's space: its qubits, 2^n dimensions |
+
+## Code: the programmatic layer
+
+Beside the statements above, which say what the memory knows, synaptic has a code layer that says what a program does
+with it. It takes from F# (bindings, functions, `|>`, `>>`, `match`), from .NET's expression trees (a query is a tree
+until it is run; `<@ … @>` holds any statement as data) and from ANTLR (grammar rules that read sentences into writes and
+questions into reads). [`LANGUAGE.md`](LANGUAGE.md) has all of it; [`examples/code.syn`](examples/code.syn) runs it.
+
+```
+let causes = kill >> cause            # an operator, bound (never kept)
+penicillin |> kill |> cause           # one program: Load penicillin; Turn kill; Ask; Snap; Turn cause; Ask
+let killers = fun x -> ? kill x
+match antibiotic kill virus? with | yes -> "kills" | _ -> "spares"
+show (simplify <@ penicillin (kill . cause)^ ? @>)       # penicillin cause^ . kill^ ?
+rule question = | "what does" s:concept "kill" "?" -> s kill ?
+parse question "What does penicilin kill?"               # bacteria: penicilin read as the name nearest it
+```
+
+Nothing of the code is kept: its bindings, strings, functions and rules live in the interpreter, never in the image.
 
 The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). Statements are separated by newlines or `;`. A fact's `.` may end it with another fact following on the same line. A comment runs from `#` to the end of the line.
 

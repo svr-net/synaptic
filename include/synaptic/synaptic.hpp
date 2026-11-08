@@ -62,6 +62,7 @@
 
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
+#include "synaptic/code.hpp"
 #include "synaptic/syntax.hpp"
 
 namespace synaptic {
@@ -93,7 +94,7 @@ inline Turns flat(const Chain& c) {
   for (const Turns& t : c) out.insert(out.end(), t.begin(), t.end());
   return out;
 }
-class Interpreter {
+class Interpreter : private code::Host {
  public:
   explicit Interpreter(std::uint64_t seed = 1, std::shared_ptr<Backend> b = backend(), std::shared_ptr<actors::Runtime> rt = nullptr)
       : backend_(std::move(b)), rt_(rt ? std::move(rt) : std::make_shared<actors::Runtime>()), seed_(seed) {}
@@ -102,8 +103,9 @@ class Interpreter {
 
   // Runs a program: its writes learned, its reads answered -- a line for each read, in order.
   // The writes in order, on this thread; the reads between two writes on the actors, at once -- said in order.
+  // The code layer's items (LANGUAGE.md) are taken in order, as writes are: the reads before one said first.
   std::vector<std::string> run(std::string_view text) {
-    const std::vector<Statement> program = read(text);
+    const std::vector<Statement> program = read(text, code_.bound());
     checked(program);   // a program too long to write changes nothing
     std::vector<std::string> out;
     std::vector<actors::Future<std::string>> reading;   // the reads under way, in the order they stand
@@ -115,6 +117,11 @@ class Interpreter {
     const std::size_t readers = this->readers();
     for (std::size_t i = 0; i < program.size(); ++i) {
       const Statement& s = program[i];
+      if (s.kind == Statement::Code) {
+        settle();   // code waits for the reads before it, as a write does
+        if (std::string said = item(s.code, false); !said.empty()) out.push_back(std::move(said));
+        continue;
+      }
       if (s.kind == Statement::Query || s.kind == Statement::Test || s.kind == Statement::Reason) {
         learnNow(), lexicons();   // the memory settled before the reads go out: they only read it
         reading.push_back(rt_->ask<Reading>(i % readers, [this, &s](Reading&) { return answer(s); }));
@@ -127,24 +134,13 @@ class Interpreter {
     return out;
   }
   // A program's reads as the machine's instructions, a line each (its writes and definitions as their turns).
+  // Code is run, and what it would read said as the instructions instead.
   std::vector<std::string> compile(std::string_view text) {
     std::vector<std::string> out;
-    const std::vector<Statement> program = read(text);
+    const std::vector<Statement> program = read(text, code_.bound());
     checked(program);
-    for (const Statement& s : program) {
-      try {
-        switch (s.kind) {
-          case Statement::Define: out.push_back(define(s)); break;
-          case Statement::Reason: out.push_back("reason " + concept_[conceptFound(s.subject.name)] + " ?? " + concept_[conceptFound(s.object.name)]); break;
-          case Statement::Fact: out.push_back("write " + said(write(s))); break;
-          case Statement::Learn: out.push_back("learn"); break;
-          case Statement::Space: out.push_back("space"); break;
-          default: learnNow(), out.push_back(said(readProgram(s)));   // as a run reads it: definitions compiled
-        }
-      } catch (const Unknown& u) {
-        out.push_back("unknown: " + u.name);
-      }
-    }
+    for (const Statement& s : program)
+      if (std::string said = s.kind == Statement::Code ? item(s.code, true) : compiled(s); !said.empty()) out.push_back(std::move(said));
     return out;
   }
 
@@ -361,6 +357,50 @@ class Interpreter {
       return statement(s);
     } catch (const Unknown& u) {
       return "unknown: " + u.name;
+    }
+  }
+  // A statement as the machine's instructions: a read as a run reads it (definitions compiled), a write as its turns.
+  std::string compiled(const Statement& s) {
+    try {
+      switch (s.kind) {
+        case Statement::Define: return define(s);
+        case Statement::Reason: return "reason " + concept_[conceptFound(s.subject.name)] + " ?? " + concept_[conceptFound(s.object.name)];
+        case Statement::Fact: return "write " + said(write(s));
+        case Statement::Learn: return "learn";
+        case Statement::Space: return "space";
+        case Statement::Code: return {};
+        default: learnNow(); return said(readProgram(s));
+      }
+    } catch (const Unknown& u) {
+      return "unknown: " + u.name;
+    }
+  }
+
+  // ---- the code layer's host: it runs the semantic layer's statements on this memory
+  code::Evaluator code_{*this};
+  std::string item(const code::Ptr& n, bool compiling) {
+    try {
+      return code_.item(n, compiling);
+    } catch (const Unknown& u) {
+      return "unknown: " + u.name;
+    }
+  }
+  std::string reply(const Statement& s) override {
+    if (s.kind == Statement::Query || s.kind == Statement::Test || s.kind == Statement::Reason) learnNow(), lexicons();
+    return answer(s);
+  }
+  std::vector<std::string> ranked(const Statement& s) override {
+    learnNow(), lexicons();
+    std::vector<std::string> out;
+    for (const auto& [depth, c] : answered(s)) out.push_back(concept_[c]);
+    return out;
+  }
+  std::string program(const Statement& s) override { return compiled(s); }
+  std::string named(const std::string& word, bool op) override {
+    try {
+      return op ? part_[partFound(word)] : concept_[conceptFound(word)];
+    } catch (const Unknown&) {
+      return {};
     }
   }
   template <class Map>
@@ -727,9 +767,12 @@ class Interpreter {
   // terms, and the machine's Ask leaves out only the last of them -- so "lion cure ?" once answered lion (#15).
   prog::Run answers(const Statement& s, const prog::Program& p) {
     prog::Run r = runs(p);
-    const Concept& asked = s.askSubject ? s.object : s.subject;
-    if (!r.ok || asked.query) return r;
-    const std::uint32_t self = conceptFound(asked.name);
+    // the concept the program loads -- through a query fed on, its own: a query never answers what it asked about (#15),
+    // however it was written ((penicillin kill ?) cause ? and penicillin (kill . cause) ? are one program)
+    const Concept* asked = &(s.askSubject ? s.object : s.subject);
+    while (asked->query) asked = asked->query->askSubject ? &asked->query->object : &asked->query->subject;
+    if (!r.ok) return r;
+    const std::uint32_t self = conceptFound(asked->name);
     r.ranked.erase(std::remove_if(r.ranked.begin(), r.ranked.end(), [&](const auto& a) { return a.second == self; }), r.ranked.end());
     r.ok = !r.ranked.empty() && r.ranked.front().first > 0;
     return r;
@@ -841,8 +884,25 @@ class Interpreter {
     std::snprintf(d, sizeof d, "%.2f", double(v));
     return d;
   }
+  // A query's answers, deepest first -- at most three, each above 0 -- by depth; the simulator's by share (`draws`: its
+  // draws).
+  std::vector<std::pair<float, std::uint32_t>> answered(const Statement& s, std::size_t* draws = nullptr) {
+    std::vector<std::pair<float, std::uint32_t>> out;
+    if (s.sampled) {
+      const prog::Estimate e = simulates(readProgram(s));
+      if (draws) *draws = e.draws;
+      out.assign(e.share.begin(), e.share.begin() + std::ptrdiff_t(std::min<std::size_t>(e.share.size(), 3)));
+      return out;
+    }
+    prog::Run r = answers(s, readProgram(s));
+    if (!r.ok && !compiled_.empty()) r = answers(s, readProgram(s, true));   // where the terms find nothing: compiled
+    if (!r.ok) return out;
+    for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) out.push_back(r.ranked[i]);
+    return out;
+  }
   std::string statement(const Statement& s) {
     switch (s.kind) {
+      case Statement::Code: return {};
       case Statement::Define: {
         const std::string said = define(s);
         return s.reasoned || said.rfind("cannot ", 0) == 0 ? said : std::string();   // what reasoning grew is said, and a refusal
@@ -860,23 +920,16 @@ class Interpreter {
       case Statement::Learn: learnNow(); return {};
       case Statement::Space: learnNow(); return std::to_string(net_.qubits) + " qubits, " + std::to_string(net_.dims()) + " dimensions";
       case Statement::Query: {
-        if (s.sampled) {
-          const prog::Estimate e = simulates(readProgram(s));
-          if (e.share.empty()) return "nothing on that";
-          std::string out;
-          for (std::size_t i = 0; i < e.share.size() && i < 3; ++i) out += (i ? ", " : "") + concept_[e.share[i].second] + " " + share(e.share[i].first);
-          return out + " (" + std::to_string(e.draws) + " draws)";
-        }
-        prog::Run r = answers(s, readProgram(s));
-        if (!r.ok && !compiled_.empty()) r = answers(s, readProgram(s, true));   // where the terms find nothing: compiled
-        if (!r.ok) return "nothing on that";
+        std::size_t draws = 0;
+        const auto found = answered(s, &draws);
+        if (found.empty()) return "nothing on that";
         std::string out;
-        for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) {
+        for (std::size_t i = 0; i < found.size(); ++i) {
           char d[16];
-          std::snprintf(d, sizeof d, " (%.2f)", double(r.ranked[i].first));
-          out += (i ? ", " : "") + concept_[r.ranked[i].second] + d;
+          std::snprintf(d, sizeof d, " (%.2f)", double(found[i].first));
+          out += (i ? ", " : "") + concept_[found[i].second] + (s.sampled ? " " + share(found[i].first) : std::string(d));
         }
-        return out;
+        return s.sampled ? out + " (" + std::to_string(draws) + " draws)" : out;
       }
       case Statement::Test: {
         if (s.sampled) {

@@ -76,6 +76,33 @@ What that asks of the next steps, building on what is there:
 - Kept from today: facts as writes, definitions compiled into operators of their own, the simulator, the reasoning
   engine growing operators, the space growing, the owner's rule on what is kept.
 
+**Built since** (the other session, ccr-f3ef1d72; `LANGUAGE.md`, `include/synaptic/code.hpp`, `tests/test_code.cpp`):
+
+- **The code layer:** `let` (curried functions too), `fun`, `|>`, `>>` for operators and functions, `match`, `if`,
+  lists, `map` / `filter`, and `is` (a query made a test).
+- **Expressions as data:**
+  - a query is a tree until it is run, compiled to one program however it was built;
+  - `<@ … @>` quotations;
+  - `show` / `compile` / `run` / `sample`;
+  - `simplify` (normal form by laws that keep the program; `v . v^` is deliberately not cancelled, because a read goes
+    through the concept between).
+- **Grammar rules as in ANTLR:**
+  - alternatives of words and captures, with `?` / `*` / `+`;
+  - `x:concept` / `x:operator` read a word as the memory's nearest name;
+  - `x:R` captures another rule's match;
+  - ordered choice with backtracking;
+  - actions run only for the winning match.
+- **#15 for composed queries:** a query fed on no longer answers the concept it loaded. `(penicillin kill ?) cause ?`
+  and `penicillin (kill . cause) ?` now answer the same.
+- **The owner's rule:** the image of facts written through code is byte-identical to the image of the same facts
+  written plainly.
+
+**Not built yet:**
+- type inference before running;
+- `let rec`;
+- rules compiled to versor patterns, the step above;
+- code's reads spread over the actors.
+
 ## Working notes
 
 - Build: `cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j`.
