@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <exception>
 #include <memory>
 #include <stdexcept>
@@ -17,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include "capsule/capsule.hpp"
 #include "network_cga.hpp"
 #include "program_cga.hpp"
 #if defined(COMPUTE_QPU)
@@ -28,19 +30,10 @@ namespace synaptic {
 namespace net = compute::network;
 namespace prog = compute::program;
 
-inline constexpr int kTurns = net::kMirrors / net::kSpheres;   // the turns a fact composes, at most
-
-// A turn: a part, reflected in forward or in reverse.
-struct Turn {
-  std::uint32_t part = 0;
-  bool back = false;
-};
-// A fact: its subject and object, and the turns that take the one to the other.
-struct Fact {
-  std::uint32_t s = 0, o = 0;
-  std::uint8_t n = 0;
-  Turn turn[kTurns];
-};
+// The memory's own units: a capsule's (capsule/capsule.hpp) -- a turn, a fact, a definition's chain.
+using capsule::kTurns;
+using capsule::Turn;
+using capsule::Fact;
 
 // A fact's spheres, in turn: each turn's part's, in reverse for a turn back; all in reverse for the fact back.
 inline int spheresOf(const Fact& f, bool back, std::uint32_t* s) {
@@ -102,8 +95,26 @@ class Cpu final : public Backend {
   prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) override {
     return prog::simulate(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none, seed, m.qubits);
   }
+  // Learning, the heaviest thing a memory does: in a build with the GPU's (COMPUTE_QPU), each space learned on the
+  // process's GPU where it has one of its own (compute's qpu::shared: QPU=off none, QPU=any a software one too) -- on
+  // an error there (its memory too small for the network), that space on every core instead, from the memory as it
+  // was. Reads stay on the cores.
   void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most,
              const std::vector<std::uint8_t>* reversed) override {
+#if defined(COMPUTE_QPU)
+    if (const compute::qpu::Device* gpu = compute::qpu::shared()) {
+      const auto here = [gpu, reversed](net::State& n, const std::vector<Fact>& f, auto s, std::size_t b, std::uint64_t sd) {
+        try {
+          return gpu->learn(n, f, s, b, sd, reversed);
+        } catch (const std::exception& e) {
+          std::fprintf(stderr, "synaptic: learning on the GPU: %s -- on the CPU instead\n", e.what());
+          return net::learn(n, f, s, b, sd, reversed);
+        }
+      };
+      net::learnGrowingWith(m, facts, spheresOf, budget, seed, here, most);
+      return;
+    }
+#endif
     net::learnGrowing(m, facts, spheresOf, budget, seed, most, reversed);
   }
 };

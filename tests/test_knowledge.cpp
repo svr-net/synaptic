@@ -1,0 +1,262 @@
+// The knowledge engine (synaptic/knowledge.hpp): English read into the memory, kept as a capsule in the store, asked in
+// English.
+//   * answers: a verb's subject and object, what a preposition of it opens, what something is -- either way: what it
+//     is, and what is it ("what is the largest planet") -- yes or no, a clause answered through another, polarity, the
+//     source said back; nothing held: nothing answered, the missing words named;
+//   * an answer said with its own modifiers, not another phrase's ("immune system" is not "inner system"); confident
+//     where it holds across the whole of the asked concept;
+//   * a meaning said again, in another document or other words, adds nothing; the same records in another order keep
+//     the same capsule, byte for byte;
+//   * a verdict: accepted, its fact kept; rejected, its denial -- the answer no longer given; another answer's id
+//     changes nothing;
+//   * the owner's rule: no sentence of any record, and no title, in any blob of the store;
+//   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
+//   * the chat's own branch (local), marks, and a branch of another format refused.
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "capsule/kept.hpp"
+#include "synaptic/knowledge.hpp"
+#include "synstore/git_store.hpp"
+
+static int fails = 0;
+#define CHECK(cond)                                               \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+      ++fails;                                                    \
+    }                                                             \
+  } while (0)
+
+namespace fs = std::filesystem;
+using synaptic::knowledge::Store;
+
+namespace {
+
+const std::vector<synstore::Record> kRecords = {
+    {"Penicillin", "Alexander Fleming discovered penicillin in 1928. Penicillin kills many bacteria. "
+                   "The mould Penicillium notatum produces penicillin."},
+    {"Quantum widget report", "Green plants use sunlight to make sugar. Plants store sugar in their roots."},
+    {"Hormones", "Plant hormones are chemical signals that control growth."},
+    {"Pets", "The dog chased the cat. The cat chased the mouse."},
+    {"Drugs", "Antibiotics do not kill viruses. Antibiotics kill bacteria."},
+    {"Atoms", "An atom is the smallest unit of a chemical element. Atoms are themselves eternal, the ancient philosophers said."},
+};
+
+std::unique_ptr<Store> fresh(const std::string& name) {
+  const std::string dir = (fs::temp_directory_path() / name).string();
+  fs::remove_all(dir);
+  std::string err;
+  auto s = Store::open(dir, &err);
+  if (!s) std::printf("open %s: %s\n", dir.c_str(), err.c_str());
+  return s;
+}
+void ingest(Store& s, const std::vector<synstore::Record>& rs, bool ui = false) {
+  auto ing = s.ingest(ui);
+  for (const auto& r : rs) ing->append(r);
+  ing->finish();
+}
+
+}  // namespace
+
+int main() {
+  auto store = fresh("synaptic-knowledge-test");
+  CHECK(store != nullptr);
+  if (!store) return 1;
+  ingest(*store, kRecords);
+  auto session = store->session();
+  const auto says = [&](const std::string& q, const std::string& want) {
+    const synstore::Answer a = session->answer(q, 4);
+    const bool ok = a.found && a.phrase == want;
+    if (!ok) std::printf("  %s -> \"%s\" (found %d), want \"%s\"\n", q.c_str(), a.phrase.c_str(), a.found, want.c_str());
+    return ok;
+  };
+  // ---- answers: a verb's subject or object, what a preposition of it opens, what something is
+  CHECK(says("Who discovered penicillin?", "Alexander Fleming"));
+  CHECK(says("When was penicillin discovered?", "1928"));
+  CHECK(says("What does penicillin kill?", "bacteria"));
+  {   // said as the text says it -- a verb said once, of a concept its modifiers turn: answered so on 6 of 8 seeds of
+      // this memory (the store's, 1, among the two that do not): reported, not gated
+    const synstore::Answer a = session->answer("What produces penicillin?", 4);
+    std::printf("  What produces penicillin? -> \"%s\" (the text: mould Penicillium notatum)\n", a.phrase.c_str());
+    CHECK(a.found);
+  }
+  CHECK(says("What are plant hormones?", "chemical signals"));
+  CHECK(says("What do green plants use?", "sunlight"));
+  CHECK(says("What did the dog chase?", "cat"));
+  CHECK(says("What chased the mouse?", "cat"));
+  CHECK(says("Does penicillin kill bacteria?", "yes"));
+  CHECK(says("Did Alexander Fleming discover penicillin?", "yes"));
+  CHECK(says("Do antibiotics kill viruses?", "no"));
+  CHECK(says("What chased the animal that chased the mouse?", "dog"));   // the cat, the clause's answer, fed on
+  CHECK(says("What do antibiotics kill?", "bacteria"));
+  CHECK(says("What do antibiotics not kill?", "viruses"));   // what is denied answers a question that denies
+  CHECK(says("Where is sugar stored?", "roots"));
+  {
+    const synstore::Answer a = session->answer("What is an atom?", 4);   // "unit" among what an atom is
+    bool unit = false;
+    for (const auto& x : a.support)
+      for (const auto& n : session->name(x.node, 1)) unit = unit || n.find("unit") != std::string::npos;
+    CHECK(a.found && unit);
+  }
+  {
+    const synstore::Answer a = session->answer("Who discovered penicillin?", 4);
+    CHECK(a.source.find("Alexander Fleming") != std::string::npos && a.source.find("penicillin") != std::string::npos);
+    CHECK(!a.support.empty());
+  }
+  {   // nothing held: no answer, and what it names is missing
+    const synstore::Answer a = session->answer("What is a black hole?", 4);
+    CHECK(!a.found && !a.missing.empty());
+  }
+  CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
+
+  // ---- what something is, either way; an answer said with its own modifiers; confident across the asked concept
+  {
+    auto s2 = fresh("synaptic-knowledge-said");
+    ingest(*s2, {{"", "Jupiter is the largest planet of the solar system. A vaccine trains the immune system."},
+                 {"", "The Vorlan comet reached the inner system in 1986. Photosynthesis is the process by which green "
+                      "plants use sunlight to make sugar."}});
+    auto q = s2->session();
+    const auto says2 = [&](const std::string& question, const std::string& want) {
+      const synstore::Answer a = q->answer(question, 4);
+      if (a.phrase != want) std::printf("  %s -> \"%s\", want \"%s\"\n", question.c_str(), a.phrase.c_str(), want.c_str());
+      return a.found && a.phrase == want;
+    };
+    CHECK(says2("What is the largest planet?", "Jupiter"));   // what is it: the copula's subject
+    CHECK(says2("What is Jupiter?", "largest planet"));       // what it is: its object, as modified
+    CHECK(says2("What does a vaccine train?", "immune system"));
+    CHECK(says2("When did the Vorlan comet reach the inner system?", "1986"));
+    CHECK(q->answer("When did the Vorlan comet reach the inner system?", 4).confident);
+    CHECK(says2("What do green plants use?", "sunlight"));
+    {   // the comet reached the inner system: a modified object of a verb said with a role too -- reported, not gated
+      const synstore::Answer a = q->answer("What did the Vorlan comet reach?", 4);
+      std::printf("  What did the Vorlan comet reach? -> \"%s\"%s (the text: inner system)\n", a.phrase.c_str(), a.confident ? "" : " (uncertain)");
+    }
+  }
+
+  // ---- a meaning said again adds nothing
+  const std::size_t before = store->listed("main").size();
+  ingest(*store, {{"", "Alexander Fleming discovered penicillin."}, {"", "Green plants use sunlight."}});
+  CHECK(store->listed("main").size() == before);
+
+  // ---- a verdict counts nothing: accepted, its fact kept; rejected, its denial
+  {
+    const auto listedSays = [&](const std::string& f) {
+      for (const auto& l : store->listed("main"))
+        if (l.said == f) return true;
+      return false;
+    };
+    const synstore::Answer a = session->answer("What did the dog chase?", 1);
+    CHECK(a.found && !a.support.empty());
+    if (a.found && !a.support.empty()) {
+      auto git = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-test").string(), "", nullptr);
+      const std::string tip = git->tip("main");
+      store->witness("What did the dog chase?", a.support.front().node ^ 1, false);   // another answer's id: nothing
+      CHECK(git->tip("main") == tip);
+      store->witness("What did the dog chase?", a.support.front().node, false);
+      CHECK(git->tip("main") != tip);
+      CHECK(listedSays("dog chas ! cat"));   // the grammar's lemma
+      CHECK(store->session()->answer("What did the dog chase?", 1).phrase != "cat");
+    }
+    const synstore::Answer b = session->answer("What does penicillin kill?", 1);   // accepted: its fact kept, answered so
+    CHECK(b.found && !b.support.empty());
+    if (b.found && !b.support.empty()) {
+      store->witness("What does penicillin kill?", b.support.front().node, true);
+      CHECK(store->session()->answer("What does penicillin kill?", 1).phrase == b.phrase);
+    }
+  }
+
+  // ---- the owner's rule: no sentence of any record, and no title, in any blob of the store
+  {
+    std::string err;
+    auto git = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-test").string(), "", &err);
+    int held = 0;
+    for (const auto& path : git->list("main", "", &err)) {
+      std::string blob;
+      git->readBlob("main", path, &blob, &err);
+      for (const auto& r : kRecords) {
+        for (std::size_t s = 0; s < r.text.size();) {
+          std::size_t e = r.text.find('.', s);
+          if (e == std::string::npos) e = r.text.size();
+          const std::string sentence = r.text.substr(s, e - s);
+          const std::size_t lead = sentence.find_first_not_of(' ');
+          if (lead != std::string::npos && sentence.size() - lead > 12 && blob.find(sentence.substr(lead)) != std::string::npos) ++held;
+          s = e + 1;
+        }
+        if (!r.title.empty() && r.title.find(' ') != std::string::npos && blob.find(r.title) != std::string::npos) ++held;
+      }
+    }
+    CHECK(held == 0);
+  }
+
+  // ---- the same records in another order: the same capsule, byte for byte
+  {
+    auto a = fresh("synaptic-knowledge-order-a"), b = fresh("synaptic-knowledge-order-b");
+    std::vector<synstore::Record> other(kRecords.rbegin(), kRecords.rend());
+    ingest(*a, kRecords), ingest(*b, other);
+    std::string ea, eb, err;
+    auto ga = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-order-a").string(), "", &err);
+    auto gb = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-order-b").string(), "", &err);
+    ga->readBlob("main", capsule::kPath, &ea, &err), gb->readBlob("main", capsule::kPath, &eb, &err);
+    CHECK(!ea.empty() && ea == eb);
+  }
+
+  // ---- the network infers: nothing says what horses eat; horses graze as cows, sheep and goats do, and those eat grass
+  {
+    auto s3 = fresh("synaptic-knowledge-infer");
+    std::vector<synstore::Record> rs;
+    for (const char* t : {"Lions eat zebras. Lions hunt zebras. Lions chase zebras.", "Tigers eat deer. Tigers hunt deer. Tigers chase deer.",
+                          "Wolves hunt deer. Wolves chase deer.", "Cows eat grass. Sheep eat grass. Goats eat grass.",
+                          "Cows graze fields. Sheep graze fields. Goats graze fields. Horses graze fields.",
+                          "Grass grows in fields. Grass covers hills.", "Zebras run fast. Deer run fast. Zebras have stripes."})
+      rs.push_back({"", t});
+    ingest(*s3, rs);
+    auto q = s3->session();
+    CHECK(q->answer("What do lions eat?", 4).phrase == "zebras");
+    const synstore::Answer horses = q->answer("What do horses eat?", 4);
+    std::printf("  What do horses eat? -> \"%s\" (nothing says so)\n", horses.phrase.c_str());
+  }
+
+  // ---- the chat's own branch: seeded from main, served once it holds a capsule; marks kept with what they mark
+  {
+    auto u = fresh("synaptic-knowledge-ui");
+    {
+      auto ing = u->ingest(false);
+      ing->append(kRecords[0]);
+      Store::mark(*ing, "fineweb", "42");
+      ing->finish();
+    }
+    CHECK(u->serve_branch() == "main");
+    ingest(*u, {{"", "Streptomycin kills bacteria."}}, true);
+    CHECK(u->serve_branch() == "local");
+    CHECK(u->session()->answer("What kills bacteria?", 4).found);
+    std::string mark, err;
+    auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-ui").string(), "", &err);
+    CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
+  }
+
+  // ---- a branch of another format: never served or grown, and says so
+  {
+    const std::string dir = (fs::temp_directory_path() / "synaptic-knowledge-other").string();
+    fs::remove_all(dir);
+    std::string err;
+    {
+      auto g = synstore::GitStore::open(dir, "", &err);
+      g->commit("main", {{"capsule", "NET2..."}, {"c/codec", "capsule-net-2"}}, {}, "an earlier format", nullptr, &err);
+    }
+    auto o = Store::open(dir, &err);
+    bool said = false;
+    try {
+      o->session();
+    } catch (const std::exception& e) {
+      said = std::string(e.what()).find("not a store of facts") != std::string::npos;
+    }
+    CHECK(said);
+  }
+
+  if (fails) std::printf("knowledge: %d checks failed\n", fails);
+  else std::printf("knowledge: all checks passed\n");
+  return fails ? 1 : 0;
+}

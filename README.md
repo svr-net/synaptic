@@ -154,9 +154,29 @@ The image keeps names, caps, operators, the facts (each once, as indices) and th
 - **No order of writing:** names are kept sorted and facts grouped by concept, and a new name's first point is drawn from the name itself. So the same facts written in any order, or repeated, give the same memory and the same image, byte for byte (`tests/test_rule.cpp`). Nothing kept can tell the order a source's clauses came in.
 - **Read back whole or not at all:** every count and index is checked against the file, and a broken image is refused with the memory left as it was. An image is written beside its path first, then moved into place (`tests/test_image.cpp`).
 
+## The knowledge engine: English, read and asked
+
+synaptic is the one engine behind the chat (svr-net/ui). `synaptic/english.hpp` reads English with svr-net/store's
+grammar. A text's clauses become the memory's facts: verbs, denials, roles and modifiers, as the language writes them. A
+question becomes the read it asks: a query, a test, or a clause fed through another. A query's answer is the concept
+whose cap the read's point lies deepest in, across the reads the question may mean ("what is the largest planet": what
+it is, or what is it). It is said with its own modifiers: those whose turn, undone, takes the point deepest into its cap.
+It is confident when it holds across the whole asked concept: compute's simulator runs the read on points drawn from
+that concept's cap, and this answer must lead the next by more than two standard errors.
+`synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only, on a branch of the store.
+`capsule/capsule.hpp` is its format (`capsule-meaning-1`): concepts and how each is spelled, operators, definitions,
+each fact once grouped by concept, and the network -- names sorted, so the same meaning is the same bytes;
+`capsule/kept.hpp` keeps it on a branch (`capsule`, its codec at `c/codec`). A capsule reads and answers nothing. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
+denial. `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
+compact, witness.
+
+No text, no title, no order of reading and no count is kept. `tests/test_knowledge.cpp` checks that no sentence or
+title of what was read lies in any blob of the store, and that the same records in another order keep the same capsule
+byte for byte.
+
 ## Building
 
-synaptic is header-only on top of svr-net/compute, which is a sibling checkout by default:
+The language is header-only on top of svr-net/compute. The knowledge engine also needs svr-net/store and libgit2. All are sibling checkouts by default:
 
 ```
 cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j   # the tests side by side

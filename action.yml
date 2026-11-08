@@ -1,0 +1,21 @@
+# synaptic as a component: the engine's sources -- the language, and the knowledge engine ui's binary is built from. A
+# workflow in another svr-net repository fetches it with
+#
+#   - id: synaptic
+#     uses: svr-net/synaptic@main
+#   - run: cmake ... -DSYNAPTIC_DIR=${{ steps.synaptic.outputs.dir }}
+#
+# GitHub fetches this repository at that ref into the job (Settings > Actions > General > Access: "Accessible from
+# repositories owned by the user"), so no copy of it lives in the consumer and no token is needed.
+name: synaptic
+description: synaptic -- the elliptic CGA language and the one engine (English read into capsules, asked in English) -- as a component.
+outputs:
+  dir:
+    description: synaptic's directory
+    value: ${{ steps.path.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    - id: path
+      shell: bash
+      run: echo "dir=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
