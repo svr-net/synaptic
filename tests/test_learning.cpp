@@ -47,7 +47,10 @@ int freshKnown(synaptic::Interpreter& in) {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  // a part alone (base, batch, single: ctest runs them side by side), or all of them
+  const std::string part = argc > 1 ? argv[1] : "all";
+  auto runs = [&](const char* p) { return part == "all" || part == p; };
   int before = 0;
   {
     synaptic::Interpreter in(5);
@@ -56,6 +59,7 @@ int main() {
     std::printf("  %d facts learned: %d/100 answered first\n", kFacts, before);
     CHECK(before >= 85);
   }
+  if (runs("batch"))
   // ---- new facts written in one go, then read (one interpreter at a time: each has its own actors)
   {
     synaptic::Interpreter in(5);
@@ -69,7 +73,7 @@ int main() {
     CHECK(kept >= before - 5);
   }
   // ---- new facts one at a time, each read straight after (as a REPL would)
-  {
+  if (runs("single")) {
     synaptic::Interpreter in(5);
     in.run(base()), in.run("learn");
     int got = 0;

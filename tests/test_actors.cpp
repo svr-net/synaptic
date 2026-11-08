@@ -106,6 +106,18 @@ int main() {
     CHECK(rt.ask<Doubler>(9, [](Doubler&) { return 7; }).get() == 7);
   }
 
+  // ---- more actors waiting at once than the ring holds, sent from a runtime with no workers: the sender takes turns
+  // as it sends (#16: it spun on the full ring forever, nobody else there to take one)
+  {
+    synaptic::actors::Runtime alone(0);
+    const int kMany = 70000;   // past the ring's 65,536
+    std::atomic<int> ran{0};
+    for (int a = 0; a < kMany; ++a) alone.tell<Doubler>(std::uint64_t(a), [&](Doubler&) { ran.fetch_add(1); });
+    alone.drain();
+    std::printf("  %d actors sent to with no workers: %d turns run\n", kMany, ran.load());
+    CHECK(ran.load() == kMany);
+  }
+
   if (fails) std::printf("actors: %d checks failed\n", fails);
   else std::printf("actors: all checks passed\n");
   return fails ? 1 : 0;

@@ -138,6 +138,6 @@ The image keeps names, caps, operators, the facts (each once, as indices) and th
 synaptic is header-only on top of svr-net/compute, which is a sibling checkout by default:
 
 ```
-cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build && ctest --test-dir build
+cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j   # the tests side by side
 cmake -S . -B build -DCOMPUTE_DIR=../compute -DSYNAPTIC_WEBGPU=ON ...   # with the webgpu backend (cargo builds it)
 ```
