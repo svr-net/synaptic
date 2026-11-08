@@ -700,9 +700,15 @@ class Interpreter {
     return r;
   }
   // ---- the reasoning engine: the chains of operators from one concept to another, through the memory's concepts --
-  // breadth first, each concept reached once, each verb either way, a step to the cap the turned point lies deepest in;
-  // the shortest chains there are (as long as kTurns at most), ranked by the share of s's cap the simulator finds
-  // lands inside o.
+  // level by level, each verb either way; a step to each of the caps the turned point lies in deepest (kBranch at most,
+  // each at least half as deep as the deepest: a verb of many objects is followed to more than one, #14) -- and the
+  // last step to o only where o is the deepest, the step's answer; the
+  // deepest chains there are (the product of their steps' depths), as long as kTurns at most -- a level searched
+  // while a path on it lies deeper than the deepest chain found (a step's depth is at most 1, so a longer chain is never
+  // deeper than its path so far) -- those at least half as deep as the deepest kept, the shortest first, then by depth
+  // and by the share of s's cap the simulator finds lands inside o.
+  static constexpr int kBranch = 3;
+  static constexpr std::size_t kSimulated = 8;   // the deepest chains the simulator measures
   struct Found {
     Chain chain;
     float depth = 1;    // how deep each step lands, the product: the chain's own confidence from s's centre
@@ -723,33 +729,37 @@ class Interpreter {
     std::vector<Path> frontier = {{from, {}}};
     std::unordered_set<std::uint32_t> reached = {from};
     std::vector<Path> chains;
+    float best = 0;   // the deepest chain found so far
     struct Step {
-      std::uint32_t to = net::kNone;   // the cap the turned point lies deepest in (none: inside none)
+      std::uint32_t to = net::kNone;
       float depth = 0;
     };
-    for (int depth = 0; depth < kTurns && chains.empty() && !frontier.empty(); ++depth) {
+    for (int level = 0; level < kTurns && !frontier.empty(); ++level) {
       // each concept of the level on its own actor, all at once: each verb, either way, from it
       std::vector<actors::Future<std::vector<Step>>> expanded;
       for (const Path& at : frontier)
         expanded.push_back(rt_->ask<Expanding>(at.at, [this, &ops, from = at.at](Expanding&) {
-          std::vector<Step> steps(ops.size());
+          std::vector<Step> steps(ops.size() * kBranch);
           for (std::size_t k = 0; k < ops.size(); ++k) {
             const prog::Run r = runs({{prog::Op::Load, from}, {prog::Op::Turn, ops[k].part, ops[k].back}, {prog::Op::Ask}});
-            if (r.ok) steps[k] = {r.ranked.front().second, r.ranked.front().first};
+            if (!r.ok) continue;
+            for (int b = 0; b < kBranch && std::size_t(b) < r.ranked.size(); ++b)
+              if (r.ranked[b].first > 0 && r.ranked[b].first >= 0.5f * r.ranked.front().first) steps[k * kBranch + b] = {r.ranked[b].second, r.ranked[b].first};
           }
           return steps;
         }));
-      std::unordered_map<std::uint32_t, Path> next;   // each concept this level reaches first: by its deepest step
+      std::unordered_map<std::uint32_t, Path> next;   // each concept this level reaches: by its deepest step
       for (std::size_t f = 0; f < frontier.size(); ++f) {
         const Path& at = frontier[f];
         const std::vector<Step> steps = expanded[f].get();
-        for (std::size_t k = 0; k < ops.size(); ++k) {
-          const Turn& op = ops[k];
+        for (std::size_t k = 0; k < steps.size(); ++k) {
           if (steps[k].to == net::kNone) continue;
           const std::uint32_t c = steps[k].to;
           Path step{c, at.chain, at.depth * steps[k].depth};
-          step.chain.push_back({op});
-          if (c == to) chains.push_back(std::move(step));
+          step.chain.push_back({ops[k / kBranch]});
+          if (c == to) {   // arrived: only where o is the answer, the cap the step lands deepest in
+            if (k % kBranch == 0) best = std::max(best, step.depth), chains.push_back(std::move(step));
+          }
           else if (!reached.count(c)) {
             auto it = next.find(c);
             if (it == next.end()) next.emplace(c, std::move(step));
@@ -757,13 +767,19 @@ class Interpreter {
           }
         }
       }
-      // the beam: of the concepts the level reached, the deepest -- as many as the operators a concept is tried by
+      // the beam: of the concepts the level reached, the deepest -- as many as the operators a concept is tried by --
+      // and only those deeper than the deepest chain found; only those kept are reached (one cut may be reached again,
+      // by a deeper way)
       frontier.clear();
-      for (auto& [c, p] : next) reached.insert(c), frontier.push_back(std::move(p));
+      for (auto& [c, p] : next)
+        if (p.depth > best) frontier.push_back(std::move(p));
       std::sort(frontier.begin(), frontier.end(), [](const Path& a, const Path& b) { return a.depth > b.depth || (a.depth == b.depth && a.at < b.at); });
       if (frontier.size() > ops.size()) frontier.resize(ops.size());
+      for (const Path& p : frontier) reached.insert(p.at);
       std::sort(frontier.begin(), frontier.end(), [](const Path& a, const Path& b) { return a.at < b.at; });   // in one order, run to run
     }
+    std::stable_sort(chains.begin(), chains.end(), [](const Path& a, const Path& b) { return a.depth > b.depth; });
+    if (chains.size() > kSimulated) chains.resize(kSimulated);
     std::vector<Found> found;
     for (Path& c : chains) {
       prog::Program p = loads(s.subject, true);
@@ -773,8 +789,11 @@ class Interpreter {
       const prog::Estimate e = simulates(p);
       found.push_back({std::move(c.chain), c.depth, e.inside, e.draws});
     }
-    // the deepest chain first: its steps' depths, then the share of s's cap it takes inside o
+    // of the chains at least half as deep as the deepest, the shortest first (a definition's compiled operator, one step,
+    // before the way it composes); then by its steps' depths and the share of s's cap it takes inside o
+    found.erase(std::remove_if(found.begin(), found.end(), [&](const Found& f) { return f.depth < 0.5f * best; }), found.end());
     std::stable_sort(found.begin(), found.end(), [](const Found& a, const Found& b) {
+      if (a.chain.size() != b.chain.size()) return a.chain.size() < b.chain.size();
       return a.depth * a.inside > b.depth * b.inside || (a.depth * a.inside == b.depth * b.inside && a.depth > b.depth);
     });
     return found;
