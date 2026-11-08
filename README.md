@@ -74,7 +74,7 @@ The machine's kernels (run, simulate, learn) are behind an interface the interpr
   - **Learning:** learning runs on the GPU too, and the space grows as it does on the CPU (compute's `learnGrowingWith`).
   - **Same answers:** on a memory the CPU learned, the GPU answers every read as the CPU does (`tests/test_webgpu.cpp`).
   - **Not reproducible:** learning on the GPU writes in parallel, so it is not reproducible run to run. The CPU's is below 20,000 facts; from there on it too learns on every core at once.
-  - **When it is faster:** only on a GPU's own hardware. A software GPU (lavapipe) is 20–46× slower than the CPU's kernels (compute's `qpu_bench`); time yours with compute's `qpu_bench` (`-DCOMPUTE_QPU=ON`), or `qpu-bench` in ui's GPU image.
+  - **When it is faster:** only on a GPU's own hardware. A software GPU (lavapipe) is 11–78× slower than the CPU's kernels, by what is timed (compute's `qpu_bench`); time yours with compute's `qpu_bench` (`-DCOMPUTE_QPU=ON`), or `qpu-bench` in ui's GPU image.
   - **Build:** this backend is built with `-DSYNAPTIC_WEBGPU=ON` and needs cargo.
 
 ## Orchestration: virtual actors
