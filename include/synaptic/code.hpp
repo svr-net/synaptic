@@ -24,6 +24,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "synaptic/syntax.hpp"
@@ -97,6 +98,20 @@ class Evaluator {
   Host& host_;
   Env env_;
   bool compiling_ = false;
+  // How deep a program's functions call each other, at most: a function given itself (fun g -> g g) would otherwise
+  // call itself until the stack runs out.
+  static constexpr int kDeepestCall = 256;
+  int calls_ = 0;
+  struct Deeper {
+    int& at;
+    Deeper(int& a, int line) : at(a) {
+      if (++at > kDeepestCall) {
+        --at;
+        throw SyntaxError(line, "functions called within each other more than " + std::to_string(kDeepestCall) + " deep");
+      }
+    }
+    ~Deeper() { --at; }
+  };
 
   [[noreturn]] static void fail(int line, const std::string& what) { throw SyntaxError(line, what); }
   static const char* what(const Value& v) {
@@ -331,6 +346,7 @@ class Evaluator {
     if (g.builtin != Builtin::None) return builtin(g, line);
     Env env = *g.env;
     for (std::size_t i = 0; i < g.params.size(); ++i) env[g.params[i]] = std::move(g.args[i]);
+    const Deeper deeper(calls_, line);
     return eval(*g.body, env);
   }
   std::vector<Value> items(const Value& v, int line) {
@@ -408,7 +424,18 @@ class Evaluator {
         if (a[0].kind != Value::Rule) fail(line, std::string("parse takes a rule, not ") + what(a[0]));
         if (a[1].kind != Value::Text && a[1].kind != Value::Name) fail(line, std::string("parse reads a string, not ") + what(a[1]));
         const std::vector<std::string> w = words(a[1].text);
-        std::shared_ptr<const Parsed> got = parsed(a[0].fn, w, 0, w.size(), 0);
+        if (w.size() > kWords) fail(line, "a rule reads a sentence: " + std::to_string(kWords) + " words at most");
+        Memo memo;
+        memo.line = line;
+        memo_ = &memo;
+        std::shared_ptr<const Parsed> got;
+        try {
+          got = parsed(a[0].fn, w, 0, w.size(), 0);
+        } catch (...) {
+          memo_ = nullptr;
+          throw;
+        }
+        memo_ = nullptr;
         return got ? acted(*got, line) : text("no parse");
       }
       case Builtin::Words: {
@@ -460,18 +487,36 @@ class Evaluator {
     std::size_t alt = 0;
     std::vector<Caught> caught;
   };
-  static constexpr int kDeepest = 32;   // rules within rules, at most (a rule that starts with itself never ends)
+  static constexpr int kDeepest = 32;               // rules within rules, at most
+  static constexpr std::size_t kWords = 256;         // the words a rule reads at once
+  static constexpr std::size_t kTries = 2000000;     // the elements a parse tries, at most: a rule set whose repetitions
+                                                     // and alternatives would try more is said to be too much
+  // A parse under way: each rule's match over each span found once (a packrat parser's memo) -- so a rule that names
+  // itself is tried once a span, and one that starts with itself fails there rather than going round -- and the
+  // elements tried so far.
+  struct Memo {
+    std::map<std::tuple<const Fn*, std::size_t, std::size_t>, std::shared_ptr<const Parsed>> done;
+    std::set<std::tuple<const Fn*, std::size_t, std::size_t>> trying;
+    std::size_t tries = 0;
+    int line = 0;
+  };
+  Memo* memo_ = nullptr;
   // Rule `r` matched against words [from, to), whole: the first alternative that matches, or null.
   std::shared_ptr<const Parsed> parsed(const std::shared_ptr<const Fn>& r, const std::vector<std::string>& w, std::size_t from,
                                        std::size_t to, int depth) {
     if (depth > kDeepest) return nullptr;
+    const auto key = std::make_tuple(r.get(), from, to);
+    if (auto d = memo_->done.find(key); d != memo_->done.end()) return d->second;
+    if (!memo_->trying.insert(key).second) return nullptr;   // the rule within itself, over the same words: not there
+    std::shared_ptr<const Parsed> got;
     const Node& n = *r->body;
-    for (std::size_t a = 0; a < n.alts.size(); ++a) {
+    for (std::size_t a = 0; a < n.alts.size() && !got; ++a) {
       auto p = std::make_shared<Parsed>();
       p->rule = r, p->alt = a;
-      if (matches(n.alts[a], 0, w, from, to, depth, p->caught)) return p;
+      if (matches(n.alts[a], 0, w, from, to, depth, p->caught)) got = p;
     }
-    return nullptr;
+    memo_->trying.erase(key);
+    return memo_->done[key] = got;
   }
   // One element's single match at word `at`: its capture's word (the memory's name, when typed), or nothing.
   bool one(const Element& e, const std::vector<std::string>& w, std::size_t at, std::size_t to, std::string& got) {
@@ -483,6 +528,7 @@ class Evaluator {
   }
   bool matches(const std::vector<Element>& alt, std::size_t i, const std::vector<std::string>& w, std::size_t at, std::size_t to,
                int depth, std::vector<Caught>& caught) {
+    if (++memo_->tries > kTries) throw SyntaxError(memo_->line, "the rules try too much to read this: more than " + std::to_string(kTries) + " steps");
     if (i == alt.size()) return at == to;
     const Element& e = alt[i];
     const std::size_t least = e.repeat == '+' || !e.repeat ? 1 : 0;
@@ -490,7 +536,7 @@ class Evaluator {
     const bool ruled = !e.type.empty() && e.type != "concept" && e.type != "operator";
     if (ruled) {   // another rule's matches: the longest first
       const auto v = env_.find(e.type);
-      if (v == env_.end() || v->second.kind != Value::Rule) throw SyntaxError(0, e.type + " is not a rule");
+      if (v == env_.end() || v->second.kind != Value::Rule) throw SyntaxError(memo_->line, e.type + " is not a rule");
       std::function<bool(std::size_t, Caught&)> next = [&](std::size_t pos, Caught& c) -> bool {
         if (c.subs.size() >= least) {
           caught.push_back(c);

@@ -243,6 +243,16 @@ class Reader {
   bool ended_ = false;   // the last statement ended with its own '.'
   bool code_ = false;    // the code layer read too
   std::set<std::string> bound_;   // the names the program's `let`s bound, so far
+  // Brackets within brackets, at most: deeper, and reading them would run the stack out.
+  static constexpr int kNest = 64;
+  int nest_ = 0;
+  struct Nest {
+    int& at;
+    Nest(int& a, const Reader& r) : at(a) {
+      if (++at > kNest) r.fail("brackets within brackets, more than " + std::to_string(kNest) + " deep");
+    }
+    ~Nest() { --at; }
+  };
 
   // Where a statement that may be code ends: its line's end, or a ';', outside brackets, quotations and strings -- and
   // on through the lines that go on with it (a line ending in '=', '->', '|>', '>>', 'with', 'then' or 'else'; a next
@@ -353,6 +363,7 @@ class Reader {
   Term term() {
     Term t;
     if (eat('(')) {
+      const Nest nest(nest_, *this);
       t.inner = std::make_shared<Operator>(op());
       if (!eat(')')) fail("expected ')'");
     } else {
@@ -375,6 +386,7 @@ class Reader {
   Concept conceptTerm() {
     Concept c;
     if (eat('(')) {
+      const Nest nest(nest_, *this);
       Statement q = statement();
       if (q.kind != Statement::Query) fail("a concept in brackets is a query");
       c.query = std::make_shared<Statement>(std::move(q));
@@ -553,6 +565,8 @@ class Parser {
   std::string_view t_;
   std::vector<Token> tk_;
   std::size_t i_ = 0;
+  static constexpr int kNest = 64;   // expressions within expressions, at most (as the Reader's brackets)
+  int nest_ = 0;
 
   const Token& peek() const { return tk_[i_]; }
   bool sym(std::string_view s) const { return peek().kind == Token::Sym && peek().s == s; }
@@ -624,6 +638,11 @@ class Parser {
     return r;
   }
   Ptr expr() {
+    if (++nest_ > kNest) fail("expressions within expressions, more than " + std::to_string(kNest) + " deep");
+    struct Out {
+      int& at;
+      ~Out() { --at; }
+    } out{nest_};
     if (kw("fun")) {
       const int line = peek().line;
       ++i_;

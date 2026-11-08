@@ -9,10 +9,14 @@
 //   * the owner's rule: nothing of the code is kept -- the image of facts written through code is the image of the
 //     same facts written plainly, byte for byte;
 //   * bindings last from one run to the next (the repl); an error says its line.
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -194,6 +198,136 @@ cure := k . cause
       typed = e.line == 2 && e.message.find("not a concept") != std::string::npos;
     }
     CHECK(typed);
+  }
+
+  // ---- what must not happen: a program that would never end, or run the stack out, is refused with its line
+  {
+    synaptic::Interpreter r(3);
+    r.run("a hit b");
+    const auto refused = [&](const std::string& p, const std::string& why) {
+      try {
+        r.run(p);
+      } catch (const synaptic::SyntaxError& e) {
+        return e.message.find(why) != std::string::npos;
+      }
+      return false;
+    };
+    CHECK(refused("let f = fun g -> g g\nf f", "deep"));                     // a function given itself
+    CHECK(refused(std::string(1000, '(') + "a hit ?" + std::string(1000, ')'), "deep"));   // brackets in brackets
+    CHECK(refused("let x = " + std::string(1000, '[') + std::string(1000, ']'), "deep"));
+    CHECK(refused("let n = (" + std::string(1000, '(') + "1" + std::string(1001, ')'), "deep"));
+    // a rule that names itself: each span tried once (a memo), so it ends at once, and one that starts with itself fails
+    // there rather than going round
+    const auto t0 = std::chrono::steady_clock::now();
+    r.run("rule np = | x:np y:np -> [x; y] | w -> w");
+    CHECK(one(r, "parse np \"a b c d e\"") == "[[[[a; b]; c]; d]; e]");
+    CHECK(one(r, "parse np \"a b c d e f g h i j k l m n o p q r s t\"").find("; t]") != std::string::npos);
+    r.run("rule left = | x:left \"z\" -> x | w -> w");
+    CHECK(one(r, "parse left \"a z z z\"") == "no parse" || one(r, "parse left \"a z z z\"") == "a");
+    CHECK(one(r, "parse left \"a\"") == "a");
+    r.run("rule stars = | a* b* c* d* e* f* \"zz\" -> a");
+    CHECK(refused("parse stars \"" + std::string(60 * 2, ' ').replace(0, 0, "") + std::string() + [] {
+            std::string w;
+            for (int i = 0; i < 120; ++i) w += "w ";
+            return w;
+          }() + "\"",
+                  "too much"));
+    CHECK(refused("parse np \"" + [] {
+            std::string w;
+            for (int i = 0; i < 300; ++i) w += "w ";
+            return w;
+          }() + "\"",
+                  "words at most"));
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  the rules' cases in %.2f s\n", took);
+    CHECK(took < 20.0);
+  }
+
+  // ---- fuzzed: random programs of the language's own words and marks either run or say what is wrong -- never a
+  // crash, a hang or any other error -- and the memory they leave is still kept and read back whole
+  {
+    static const char* const vocab[] = {"a", "b", "c", "hit", "kill", "let", "fun", "match", "with", "if", "then", "else", "rule",
+                                        "show", "compile", "run", "parse", "map", "filter", "top", "answers", "is", "sample",
+                                        "simplify", "inverse", "words", "learn", "space", "x", "y", "_", "1", "|>", ">>", "->",
+                                        "=", "|", "(", ")", "[", "]", ";", "<@", "@>", "?", "??", ":=", "!", "@", "^", "+", ".",
+                                        "~", ":", "*", "\"a b\"", "\"\"", "\n", "#", "?~", "x:concept", "y:np"};
+    synaptic::Interpreter f(9);
+    f.run("a hit b\nb hit c\nc kill a\nrule np = | w -> w");
+    std::mt19937_64 rng(2026);
+    int ran = 0, said = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 3000; ++i) {
+      std::string p;
+      const int n = 1 + int(rng() % 24);
+      for (int k = 0; k < n; ++k) p += std::string(vocab[rng() % (sizeof vocab / sizeof *vocab)]) + (rng() % 4 ? " " : "");
+      try {
+        f.run(p);
+        ++ran;
+      } catch (const synaptic::SyntaxError&) {
+        ++said;
+      } catch (const std::exception& e) {
+        std::printf("FAIL fuzzed program threw %s: %s\n", e.what(), p.c_str());
+        ++fails;
+      }
+    }
+    double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  fuzzed, words at random: 3000 programs, %d ran, %d refused, in %.1f s\n", ran, said, took);
+    CHECK(ran > 50 && said > 1000);
+    // ... and programs made by the grammar, at random: every construct, within and around every other
+    const auto pick = [&](std::initializer_list<const char*> l) { return std::string(*(l.begin() + rng() % l.size())); };
+    std::function<std::string(int)> expr = [&](int d) -> std::string {
+      const std::string n = pick({"a", "b", "c", "x", "y", "ghost"}), v = pick({"hit", "kill", "x", "make"});
+      switch (d <= 0 ? rng() % 4 : rng() % 15) {
+        case 0: return n;
+        case 1: return "\"" + n + " " + v + "\"";
+        case 2: return n + " " + v + " ?";
+        case 3: return "? " + v + " " + n;
+        case 4: return "(" + expr(d - 1) + ") |> " + v;
+        case 5: return v + " >> " + pick({"hit", "kill", "x"});
+        case 6: return "(fun x -> " + expr(d - 1) + ")";
+        case 7: return "[" + expr(d - 1) + "; " + expr(d - 1) + "]";
+        case 8: return "<@ " + n + " " + v + (rng() % 2 ? " ?" : " " + pick({"a", "b"})) + " @>";
+        case 9: return "(match " + expr(d - 1) + " with | a -> " + expr(d - 1) + " | _ -> " + expr(d - 1) + ")";
+        case 10: return "(if " + n + " " + v + " " + pick({"a", "b", "c"}) + "? then " + expr(d - 1) + " else " + expr(d - 1) + ")";
+        case 11: return pick({"show", "compile", "run", "answers", "top", "simplify", "sample", "inverse", "words"}) + " (" + expr(d - 1) + ")";
+        case 12: return "map (fun x -> " + expr(d - 1) + ") [a; b; " + n + "]";
+        case 13: return "parse np \"" + n + " " + pick({"a", "b"}) + "\"";
+        default: return "(" + expr(d - 1) + ") " + expr(d - 1);
+      }
+    };
+    ran = said = 0;
+    const auto t1 = std::chrono::steady_clock::now();
+    const int many = std::getenv("SYNAPTIC_FUZZ") ? std::atoi(std::getenv("SYNAPTIC_FUZZ")) : 1500;   // more, by hand
+    for (int i = 0; i < many; ++i) {
+      std::string p;
+      for (int k = 1 + int(rng() % 4); k-- > 0;) {
+        switch (rng() % 5) {
+          case 0: p += "let " + pick({"x", "y", "z"}) + " = " + expr(3); break;
+          case 1: p += pick({"a", "b", "c"}) + " " + pick({"hit", "kill"}) + " " + pick({"a", "b", "c", "d"}); break;
+          case 2: p += "rule np = | \"the\" w -> w | w:np -> w | w -> " + expr(2); break;
+          default: p += expr(4);
+        }
+        p += rng() % 2 ? "\n" : "; ";
+      }
+      try {
+        f.run(p);
+        ++ran;
+      } catch (const synaptic::SyntaxError&) {
+        ++said;
+      } catch (const std::exception& e) {
+        std::printf("FAIL fuzzed program threw %s: %s\n", e.what(), p.c_str());
+        ++fails;
+      }
+    }
+    took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
+    std::printf("  fuzzed, by the grammar: %d programs, %d ran, %d refused, in %.1f s\n", many, ran, said, took);
+    CHECK(ran > many / 5);
+    const std::string img = (std::filesystem::temp_directory_path() / "synaptic-code-fuzz.syni").string();
+    CHECK(f.save(img));
+    synaptic::Interpreter back(9);
+    CHECK(back.load(img));
+    CHECK(back.facts() == f.facts());
+    std::filesystem::remove(img);
   }
 
   if (fails) std::printf("code: %d checks failed\n", fails);
