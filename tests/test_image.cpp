@@ -32,7 +32,7 @@ std::string bytes(const std::string& path) {
 }
 void keep(const std::string& path, const std::string& b) { std::ofstream(path, std::ios::binary).write(b.data(), std::streamsize(b.size())); }
 
-// Where an image's parts begin (the layout save writes): header, names, definitions, facts.
+// Where an image's parts begin (the layout save writes: a capsule's, svr-net/capsule): header, names, definitions, facts.
 struct Layout {
   std::size_t counts = 13, firstName = 53, facts = 0, firstFactS = 0;
 };
@@ -41,7 +41,7 @@ Layout layout(const std::string& b) {
   Layout l;
   const std::uint64_t C = u64(13), P = u64(21), D = u64(29);
   std::size_t at = 53;
-  for (std::uint64_t i = 0; i < C + P; ++i) at += 8 + u64(at);
+  for (std::uint64_t i = 0; i < 2 * C + P; ++i) at += 8 + u64(at);   // each concept's name and how it is said; each operator's name
   for (std::uint64_t i = 0; i < D; ++i) {
     at += 8 + u64(at);
     const std::uint64_t terms = u64(at);
@@ -136,7 +136,7 @@ int main() {
     const std::string path = kDir + "/two.syni";
     CHECK(two.save(path));
     std::string b = bytes(path);
-    const std::size_t first = 53, second = first + 8 + 2;   // "ab", then "cd"
+    const std::size_t first = 53, second = first + 8 + 2 + 8;   // "ab" (and how it is said: as its name), then "cd"
     CHECK(b.substr(first + 8, 2) == "ab" && b.substr(second + 8, 2) == "cd");
     synaptic::Interpreter ok(1);
     CHECK(ok.load(path));

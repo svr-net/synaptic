@@ -17,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "capsule/capsule.hpp"
 #include "network_cga.hpp"
 #include "program_cga.hpp"
 #if defined(COMPUTE_QPU)
@@ -28,19 +29,10 @@ namespace synaptic {
 namespace net = compute::network;
 namespace prog = compute::program;
 
-inline constexpr int kTurns = net::kMirrors / net::kSpheres;   // the turns a fact composes, at most
-
-// A turn: a part, reflected in forward or in reverse.
-struct Turn {
-  std::uint32_t part = 0;
-  bool back = false;
-};
-// A fact: its subject and object, and the turns that take the one to the other.
-struct Fact {
-  std::uint32_t s = 0, o = 0;
-  std::uint8_t n = 0;
-  Turn turn[kTurns];
-};
+// The memory's own units: a capsule's (svr-net/capsule) -- a turn, a fact, a definition's chain.
+using capsule::kTurns;
+using capsule::Turn;
+using capsule::Fact;
 
 // A fact's spheres, in turn: each turn's part's, in reverse for a turn back; all in reverse for the fact back.
 inline int spheresOf(const Fact& f, bool back, std::uint32_t* s) {

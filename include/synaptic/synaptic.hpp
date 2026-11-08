@@ -44,6 +44,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -75,7 +76,7 @@ inline constexpr std::size_t kSteps = 20000000;   // the facts a write's learnin
 // most of the memory, kStep / e^4 learns nothing new; kStep / e^2 learns every new fact and keeps the rest).
 inline constexpr float kFreshReach = -2.0f;
 
-using Turns = std::vector<Turn>;
+using capsule::Turns;
 inline Turns inverse(Turns t) {
   std::reverse(t.begin(), t.end());
   for (Turn& x : t) x.back = !x.back;
@@ -83,7 +84,7 @@ inline Turns inverse(Turns t) {
 }
 // An operator compiled: its terms' turns, term by term -- a read goes through the concept between two terms (the cap
 // the point lies deepest in, snapped to); a write learns the turns all at once.
-using Chain = std::vector<Turns>;
+using capsule::Chain;
 inline Chain inverse(Chain c) {
   std::reverse(c.begin(), c.end());
   for (Turns& t : c) t = inverse(std::move(t));
@@ -149,34 +150,7 @@ class Interpreter : private code::Host {
   // the same bytes. Kept to a file beside the path first, then put in its place: a crash mid-way leaves the image that
   // was there.
   bool save(const std::string& path) {
-    learnNow();
-    std::string b;
-    auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
-    auto u8 = [&](std::uint8_t v) { put(&v, 1); };
-    auto u32 = [&](std::uint32_t v) { put(&v, 4); };
-    auto u64 = [&](std::uint64_t v) { put(&v, 8); };
-    auto str = [&](const std::string& v) { u64(v.size()), put(v.data(), v.size()); };
-    auto turn = [&](const Turn& t) { u32(t.part), u8(t.back ? 1 : 0); };
-    auto floats = [&](const auto& v) { put(v.data(), v.size() * sizeof(float)); };
-    put(kMagic, 5), u64(std::uint64_t(net_.qubits));
-    u64(concept_.size()), u64(part_.size()), u64(defs_.size()), u64(facts_.size()), u64(compiled_.size());
-    for (const auto& n : concept_) str(n);
-    for (const auto& n : part_) str(n);
-    for (const auto& n : sortedKeys(defs_)) {
-      const Chain& c = defs_.at(n);
-      str(n), u64(c.size());
-      for (const Turns& t : c) {
-        u64(t.size());
-        for (const Turn& x : t) turn(x);
-      }
-    }
-    for (const Fact& f : facts_) {
-      u32(f.s), u32(f.o), u8(f.n);
-      for (int t = 0; t < f.n; ++t) turn(f.turn[t]);
-    }
-    for (const auto& n : sortedKeys(compiled_)) str(n), u32(compiled_.at(n));
-    floats(net_.point), floats(net_.radius), floats(net_.mirror), floats(net_.mirrorR);
-    for (float v : {net_.sharp, net_.sharpPushed, net_.reach, net_.reachPushed, net_.reachWay}) put(&v, 4);
+    const std::string b = capsule::encode(memory());
     const std::string tmp = path + ".tmp";
     {
       std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
@@ -187,8 +161,8 @@ class Interpreter : private code::Host {
     if (e) std::filesystem::remove(tmp, e);
     return !e;
   }
-  // An image read back: every count checked against the bytes there are, every index against what it names, the
-  // file ending where the image does. The memory as it was unless the whole image is good.
+  // An image read back, whole or not at all (capsule::decode checks every count, index and number): the memory as it
+  // was unless the whole image is good.
   bool load(const std::string& path) {
     std::string b;
     {
@@ -196,86 +170,108 @@ class Interpreter : private code::Host {
       if (!in) return false;
       b.assign(std::istreambuf_iterator<char>(in), {});
     }
-    std::size_t at = 0;
-    bool ok = true;
-    auto get = [&](void* p, std::size_t n) {
-      if (!ok || n > b.size() - at) return ok = false, void();
-      std::memcpy(p, b.data() + at, n), at += n;
-    };
-    auto u8 = [&] { std::uint8_t v = 0; get(&v, 1); return v; };
-    auto u32 = [&] { std::uint32_t v = 0; get(&v, 4); return v; };
-    auto u64 = [&] { std::uint64_t v = 0; get(&v, 8); return v; };
-    auto count = [&](std::size_t least) {   // a count of things each `least` bytes at the least: no more than there is room for
-      const std::uint64_t n = u64();
-      if (ok && n > (b.size() - at) / std::max<std::size_t>(1, least)) ok = false;
-      return ok ? std::size_t(n) : 0;
-    };
-    auto str = [&] {
-      std::string v(count(1), '\0');
-      get(v.data(), v.size());
-      return v;
-    };
-    char magic[5] = {};
-    get(magic, 5);
-    if (!ok || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
-    const std::uint64_t Q = u64();
-    if (!ok || Q < std::uint64_t(net::kQubits) || Q > std::uint64_t(net::kMaxQubits)) return false;   // no space this machine has
-    const std::size_t C = count(8), P = count(8), D = count(8), F = count(9), K = count(12);
+    capsule::Capsule c;
+    return capsule::decode(b, c) && take(std::move(c));
+  }
+  // The memory as a capsule -- the unit of knowledge, meaning only (svr-net/capsule) -- learned and in its canonical
+  // order; and a memory taken from one (false, the memory as it was, when the capsule's space is not this machine's).
+  capsule::Capsule memory() {
+    learnNow();
+    canonical();
+    capsule::Capsule c;
+    c.concepts = concept_, c.operators = part_, c.facts = facts_, c.network = net_;
+    c.said.resize(concept_.size());
+    for (std::size_t i = 0; i < concept_.size(); ++i)
+      if (const auto s = said_.find(concept_[i]); s != said_.end() && s->second != concept_[i]) c.said[i] = s->second;
+    for (const auto& [n, chain] : defs_) c.definitions.emplace(n, chain);
+    for (const auto& [n, part] : compiled_) c.compiled.emplace(n, part);
+    return c;
+  }
+  bool take(capsule::Capsule c) {
+    if (c.network.qubits < net::kQubits || c.network.qubits > net::kMaxQubits) return false;
     Interpreter next(seed_, backend_, rt_);
-    auto names = [&](std::size_t n, std::vector<std::string>& v, std::unordered_map<std::string, std::uint32_t>& to) {
-      for (std::size_t i = 0; ok && i < n; ++i) {
-        std::string s = str();
-        if (s.empty() || !to.emplace(s, std::uint32_t(i)).second) ok = false;   // a name is one name, once
-        v.push_back(std::move(s));
-      }
-    };
-    names(C, next.concept_, next.conceptAt_), names(P, next.part_, next.partAt_);
-    auto turn = [&] {
-      Turn t;
-      t.part = u32();
-      const std::uint8_t back = u8();
-      if (t.part >= P || back > 1) ok = false;
-      t.back = back == 1;
-      return t;
-    };
-    for (std::size_t i = 0; ok && i < D; ++i) {
-      std::string n = str();
-      Chain c(count(8));
-      for (Turns& t : c) {
-        t.resize(count(5));
-        for (Turn& x : t) x = turn();
-      }
-      if (n.empty() || c.empty() || !next.defs_.emplace(std::move(n), std::move(c)).second) ok = false;
+    capsule::canonical(c);
+    next.concept_ = std::move(c.concepts), next.part_ = std::move(c.operators), next.facts_ = std::move(c.facts);
+    for (std::uint32_t i = 0; i < next.concept_.size(); ++i) {
+      next.conceptAt_.emplace(next.concept_[i], i);
+      if (i < c.said.size() && !c.said[i].empty()) next.said_.emplace(next.concept_[i], c.said[i]);
     }
-    next.facts_.resize(F);
-    for (Fact& f : next.facts_) {
-      if (!ok) break;
-      f.s = u32(), f.o = u32(), f.n = u8();
-      if (f.s >= C || f.o >= C || f.n == 0 || f.n > kTurns) ok = false;
-      for (int t = 0; ok && t < f.n; ++t) f.turn[t] = turn();
-      if (ok && !next.seen_.insert(key(f)).second) ok = false;   // each fact once
-    }
-    for (std::size_t i = 0; ok && i < K; ++i) {
-      std::string n = str();
-      const std::uint32_t part = u32();
-      if (part >= P || !next.compiled_.emplace(std::move(n), part).second) ok = false;
-    }
-    if (!ok) return false;
-    next.net_.qubits = int(Q);
-    const std::size_t dims = next.net_.dims();
-    auto floats = [&](auto& v, std::size_t n) {
-      if (!ok || n > (b.size() - at) / sizeof(float)) return ok = false, void();
-      v.resize(n), get(v.data(), n * sizeof(float));
-      for (float x : v) ok = ok && std::isfinite(x);
-    };
-    floats(next.net_.point, C * dims), floats(next.net_.radius, C);
-    floats(next.net_.mirror, P * net::kSpheres * dims), floats(next.net_.mirrorR, P * net::kSpheres);
-    for (float* v : {&next.net_.sharp, &next.net_.sharpPushed, &next.net_.reach, &next.net_.reachPushed, &next.net_.reachWay}) get(v, 4);
-    if (!ok || at != b.size()) return false;   // the image whole, and nothing after it
+    for (std::uint32_t i = 0; i < next.part_.size(); ++i) next.partAt_.emplace(next.part_[i], i);
+    for (auto& [n, chain] : c.definitions) next.defs_.emplace(n, std::move(chain));
+    for (auto& [n, part] : c.compiled) next.compiled_.emplace(n, part);
+    next.net_ = std::move(c.network);
     net::signsFromPoints(next.net_);
     next.ordered_ = false, next.canonical();
     *this = std::move(next);
     return true;
+  }
+
+  // ---- statements made by another reader of the memory (English: synaptic/english.hpp), run as a program's are
+  // A statement run: a write written ("" -- or why not), a read answered, as the program's line for it would say.
+  std::string tell(const Statement& s) {
+    try {
+      return reply(s);
+    } catch (const SyntaxError& e) {
+      return e.message;
+    }
+  }
+  // A query's answers by name, deepest first (at most three); none where it names what the memory does not hold.
+  std::vector<std::pair<float, std::string>> answersOf(const Statement& q) {
+    std::vector<std::pair<float, std::string>> out;
+    try {
+      learnNow(), lexicons();
+      for (const auto& [depth, c] : answered(q)) out.push_back({depth, concept_[c]});
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
+  // How a concept is said, where not as its name ("Alexander Fleming"): the least spelling of those given, so the
+  // order they came in leaves no trace.
+  void sayAs(const std::string& name, const std::string& spelling) {
+    if (spelling.empty()) return;
+    // a spelling begun in lower case first (a sentence's first word is capitalised wherever it stands), then the least
+    const auto before = [](const std::string& a, const std::string& b) {
+      const bool la = !std::isupper(static_cast<unsigned char>(a[0])), lb = !std::isupper(static_cast<unsigned char>(b[0]));
+      return la != lb ? la : a < b;
+    };
+    auto [at, fresh] = said_.emplace(name, spelling);
+    if (!fresh && before(spelling, at->second)) at->second = spelling;
+  }
+  // A fact the memory no longer holds (a verdict rejected it): taken out of what it learns from, if it was there.
+  void retract(const Statement& s) {
+    if (s.kind != Statement::Fact || s.subject.query || s.object.query) return;
+    try {
+      Fact f;
+      Turns t = modTurns(s.subject, false);
+      const Turns v = flat(readChain(s.op));
+      t.insert(t.end(), v.begin(), v.end());
+      const Turns om = inverse(modTurns(s.object, false));
+      t.insert(t.end(), om.begin(), om.end());
+      if (t.empty() || t.size() > std::size_t(kTurns)) return;
+      f.s = conceptFound(s.subject.name), f.o = conceptFound(s.object.name), f.n = std::uint8_t(t.size());
+      std::copy(t.begin(), t.end(), f.turn);
+      const std::string k = key(f);
+      if (!seen_.erase(k)) return;
+      const auto gone = [&](const Fact& x) { return key(x) == k; };
+      std::erase_if(facts_, gone), std::erase_if(fresh_, gone);
+      ordered_ = false;
+    } catch (const Unknown&) {
+    }
+  }
+  std::string saidAs(const std::string& name) const {
+    const auto s = said_.find(name);
+    return s == said_.end() ? name : s->second;
+  }
+  // Whether a name is the memory's own -- a concept's, or an operator's -- as written; and the name a word reads as
+  // (the nearest, inside its cell), "" for none.
+  bool holds(const std::string& name) const { return conceptAt_.count(name) || partAt_.count(name); }
+  bool verb(const std::string& name) const { return partAt_.count(name) > 0; }
+  std::string nearest(const std::string& word) const {
+    try {
+      return concept_[conceptFound(word)];
+    } catch (const Unknown&) {
+      return {};
+    }
   }
 
   std::size_t concepts() const { return concept_.size(); }
@@ -285,7 +281,6 @@ class Interpreter : private code::Host {
   std::size_t facts() const { return facts_.size(); }
 
  private:
-  static constexpr char kMagic[6] = "SYNI3";
   struct Unknown {
     std::string name;
   };
@@ -302,6 +297,7 @@ class Interpreter : private code::Host {
   net::State net_;
   std::vector<std::string> concept_, part_;
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
+  std::unordered_map<std::string, std::string> said_;        // how a concept is said, where not as its name
   std::unordered_map<std::string, Chain> defs_;              // the definitions, as written or found
   std::unordered_map<std::string, std::uint32_t> compiled_;  // ... those compiled: the part each is learned as
   std::vector<Fact> facts_;                // the facts written, each once
@@ -911,7 +907,21 @@ class Interpreter : private code::Host {
     prog::Run r = answers(s, readProgram(s));
     if (!r.ok && !compiled_.empty()) r = answers(s, readProgram(s, true));   // where the terms find nothing: compiled
     if (!r.ok) return out;
-    for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) out.push_back(r.ranked[i]);
+    // what the memory denies is not an answer: a query of one verb leaves out a concept it holds the verb's denial of
+    // ("dog chase! cat": what the dog chases is not the cat)
+    const Concept& asked = s.askSubject ? s.object : s.subject;
+    const bool one = s.op.terms.size() == 1 && !s.op.terms[0].inner && !s.op.terms[0].denied && s.op.terms[0].role.empty() &&
+                     !asked.query && asked.mods.empty() && partAt_.count("!") && partAt_.count(s.op.terms[0].verb);
+    const auto denied = [&](std::uint32_t a) {
+      if (!one) return false;
+      Fact f;
+      const std::uint32_t x = conceptFound(asked.name);
+      f.s = s.askSubject ? a : x, f.o = s.askSubject ? x : a, f.n = 2;
+      f.turn[0] = {partAt_.at(s.op.terms[0].verb), false}, f.turn[1] = {partAt_.at("!"), false};
+      return seen_.count(key(f)) > 0;
+    };
+    for (std::size_t i = 0; i < r.ranked.size() && out.size() < 3 && r.ranked[i].first > 0; ++i)
+      if (!denied(r.ranked[i].second)) out.push_back(r.ranked[i]);
     return out;
   }
   std::string statement(const Statement& s) {

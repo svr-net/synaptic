@@ -10,9 +10,10 @@ find_package(Threads REQUIRED)
 
 # The machine it compiles to: svr-net/compute's fused CPU kernels (a sibling checkout by default).
 set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
+set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../capsule" CACHE PATH "the capsule component's checkout: the unit of knowledge")
 
 add_library(synaptic_lang INTERFACE)
-target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
+target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR} ${CAPSULE_DIR}/include)
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
 # The GPU's backend (--backend webgpu): compute's simulated QPU, natively -- compute/webgpu/native, Rust on wgpu,
@@ -46,4 +47,23 @@ foreach(t ${tests})
 endforeach()
 if(SYNAPTIC_WEBGPU)
   set_tests_properties(webgpu PROPERTIES SKIP_RETURN_CODE 77)   # no GPU here
+endif()
+
+# The knowledge engine: English read into the memory, kept as capsules in the store (svr-net/store: its grammar and git
+# store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.
+set(STORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../store" CACHE PATH "the store component's checkout")
+find_package(PkgConfig)
+if(PkgConfig_FOUND)
+  pkg_check_modules(LIBGIT2 IMPORTED_TARGET libgit2)
+endif()
+if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/grammar.cpp)
+  add_library(synaptic_knowledge src/knowledge.cpp ${STORE_DIR}/src/git_store.cpp ${STORE_DIR}/src/grammar.cpp)
+  target_include_directories(synaptic_knowledge PUBLIC ${STORE_DIR}/include)
+  target_link_libraries(synaptic_knowledge PUBLIC synaptic_lang PkgConfig::LIBGIT2)
+  add_executable(synaptic-engine tools/engine.cpp)
+  target_compile_definitions(synaptic-engine PRIVATE SYNAPTIC_ENGINE_MAIN)
+  target_link_libraries(synaptic-engine synaptic_knowledge)
+  add_executable(test_knowledge tests/test_knowledge.cpp)
+  target_link_libraries(test_knowledge synaptic_knowledge)
+  add_test(NAME knowledge COMMAND test_knowledge)
 endif()
