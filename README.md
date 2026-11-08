@@ -72,11 +72,12 @@ The memory's space is 2^n = exp(n ln 2) dimensions, and n is learned. It starts 
 The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). `synaptic backends` lists them, and `--backend NAME` picks one.
 - **`cpu`** (the default): compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start.
 - **`webgpu`**: compute's simulated QPU (`compute/qpu.hpp`). It runs the same machine on the GPU's WGSL kernels (`compute/webgpu`) natively through wgpu, on any GPU, or a software one (lavapipe) where there is none.
-  - **Settled memory:** the memory goes onto the GPU each time it settles. Every actor's reads run there at once.
+  - **Settled memory:** the memory goes onto the GPU each time it settles.
+  - **Reads gathered:** every actor's read waits with the others, and the first to find the GPU free takes them all as one batch (compute's `runs()`: each shape of program one dispatch an instruction, one read back). The reads that arrive while a batch is on the GPU go together in the next. No lock: a compare-exchange and a spin.
   - **Learning:** learning runs on the GPU too, and the space grows as it does on the CPU (compute's `learnGrowingWith`).
   - **Same answers:** on a memory the CPU learned, the GPU answers every read as the CPU does (`tests/test_webgpu.cpp`).
   - **Not reproducible:** learning on the GPU writes in parallel, so it is not reproducible run to run. The CPU's is below 20,000 facts; from there on it too learns on every core at once.
-  - **When it is faster:** only on a GPU's own hardware. A software GPU (lavapipe) is 11–78× slower than the CPU's kernels, by what is timed (compute's `qpu_bench`); time yours with compute's `qpu_bench` (`-DCOMPUTE_QPU=ON`), or `qpu-bench` in ui's GPU image.
+  - **When it is faster:** only on a GPU's own hardware. A software GPU (lavapipe) is 11–78× slower than the CPU's kernels, by what is timed (compute's `qpu_bench`); time yours with compute's `qpu_bench` (`-DCOMPUTE_QPU=ON`), or `qpu-bench` in ui's GPU image. Gathering reads pays where round trips dominate: on this 4-core host's software GPU about one read in seven shared a batch, and the time did not change.
   - **Build:** this backend is built with `-DSYNAPTIC_WEBGPU=ON` and needs cargo.
 
 ## Orchestration: virtual actors

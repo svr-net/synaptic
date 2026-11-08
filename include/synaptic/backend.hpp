@@ -8,10 +8,13 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "network_cga.hpp"
@@ -107,6 +110,39 @@ class Cpu final : public Backend {
 // from every actor at once; learning there too, the space grown as on the CPU (compute's learnGrowingWith).
 class Gpu final : public Backend {
   std::unique_ptr<compute::qpu::Device> d_;
+  // The reads under way, gathered: each actor's run waits here with the rest, and the first to find the GPU free takes
+  // them all as one batch (compute's runs(): each shape of program one dispatch an instruction, one read back) -- so
+  // the reads that come while a batch is on the GPU go together in the next. A compare-exchange and a spin, no lock.
+  struct Ask {
+    const net::State* m;
+    const prog::Program* p;
+    prog::Run out;
+    std::exception_ptr error;
+    std::atomic<int> done{0};
+    Ask* next = nullptr;
+  };
+  std::atomic<Ask*> asks_{nullptr};
+  std::atomic<bool> busy_{false};
+  // The asks gathered so far, run as one batch (those on another memory, were there any, after it, each alone).
+  void serve() {
+    std::vector<Ask*> all;
+    for (Ask* a = asks_.exchange(nullptr, std::memory_order_acquire); a; a = a->next) all.push_back(a);
+    std::reverse(all.begin(), all.end());   // in the order they came
+    while (!all.empty()) {
+      std::vector<Ask*> one, rest;
+      for (Ask* a : all) (a->m == all.front()->m ? one : rest).push_back(a);
+      std::vector<prog::Program> ps;
+      for (Ask* a : one) ps.push_back(*a->p);
+      try {
+        std::vector<prog::Run> rs = d_->runs(*one.front()->m, ps);
+        for (std::size_t i = 0; i < one.size(); ++i) one[i]->out = std::move(rs[i]);
+      } catch (...) {
+        for (Ask* a : one) a->error = std::current_exception();
+      }
+      for (Ask* a : one) a->done.store(1, std::memory_order_release);   // its owner may go on at once: not touched again
+      all = std::move(rest);
+    }
+  }
 
  public:
   Gpu() {
@@ -115,7 +151,23 @@ class Gpu final : public Backend {
   }
   std::string name() const override { return "webgpu (" + d_->name() + ")"; }
   void settled(const net::State& m) override { d_->memory(m); }
-  prog::Run run(const net::State& m, const prog::Program& p) override { return d_->run(m, p); }
+  prog::Run run(const net::State& m, const prog::Program& p) override {
+    Ask a{&m, &p};
+    Ask* head = asks_.load(std::memory_order_relaxed);
+    do a.next = head;
+    while (!asks_.compare_exchange_weak(head, &a, std::memory_order_release, std::memory_order_relaxed));
+    while (a.done.load(std::memory_order_acquire) == 0) {
+      bool free = false;
+      if (busy_.compare_exchange_strong(free, true, std::memory_order_acquire)) {
+        serve();
+        busy_.store(false, std::memory_order_release);
+      } else {
+        std::this_thread::yield();
+      }
+    }
+    if (a.error) std::rethrow_exception(a.error);
+    return std::move(a.out);
+  }
   prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) override { return d_->simulate(m, p, seed); }
   void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most) override {
     d_->learnGrowing(m, facts, spheresOf, budget, seed, most);

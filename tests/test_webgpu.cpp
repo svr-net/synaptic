@@ -2,6 +2,7 @@
 // the CPU's does -- queries, tests, a query fed on, a definition, the simulator and the reasoning engine leading with
 // the same answer; and learned on the GPU from the program itself, the program's answers right, its reads all at once
 // on the actors the same as each alone. Skipped (77) where there is no GPU, unless QPU_REQUIRE is set.
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -110,10 +111,15 @@ int main() {
     std::string together;
     for (int round = 0; round < 3; ++round)
       for (const auto& r : reads) together += r + "\n";
-    const auto all = med.run(together);
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto all = med.run(together);   // the actors' GPU reads gathered into batches
+    const double atOnce = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     bool same = all.size() == 3 * reads.size();
+    const auto t1 = std::chrono::steady_clock::now();
     for (std::size_t i = 0; same && i < all.size(); ++i) same = all[i] == med.run(reads[i % reads.size()]).front();
+    const double alone = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
     CHECK(same);
+    std::printf("  %zu reads: %.0f ms at once (gathered), %.0f ms one by one\n", all.size(), atOnce * 1e3, alone * 1e3);
   }
 
   if (fails) std::printf("webgpu: %d checks failed\n", fails);
