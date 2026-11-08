@@ -1,7 +1,10 @@
 // The actors (synaptic/actors.hpp): virtual -- made by the first message, once; each its messages one at a time, in
 // the order each sender sent them (plain counters, no atomics, come out exact under eight senders and every core);
-// answers as Futures, errors through them; an actor asking another, its wait helping.
+// answers as Futures, errors through them; an actor asking another, its wait helping; an idle runtime parked, burning
+// no core (issue #12: its workers once spun on every core forever), and woken by the next message.
 #include <atomic>
+#include <chrono>
+#include <ctime>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -86,6 +89,22 @@ int main() {
   });
   CHECK(sum.get() == long(kSenders) * kEach);
   CHECK(rt.actors() == std::size_t(kActors) + 2);
+
+  // ---- idle: the workers park (a second of nothing, a small share of a core's second), and a message wakes them
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));   // past the spin
+    const std::clock_t was = std::clock();
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    const double cpu = double(std::clock() - was) / CLOCKS_PER_SEC;
+    std::printf("  idle for a second: %.3f s of CPU across %zu workers\n", cpu, rt.workers());
+    CHECK(cpu < 0.2);
+    std::atomic<int> woke{0};
+    for (int a = 0; a < kActors; ++a) rt.tell<Counter>(std::uint64_t(a), [&](Counter&) { woke.fetch_add(1); });
+    const auto from = std::chrono::steady_clock::now();
+    while (woke.load() < kActors && std::chrono::steady_clock::now() - from < std::chrono::seconds(5)) std::this_thread::yield();
+    CHECK(woke.load() == kActors);   // run by the woken workers, no thread here helping
+    CHECK(rt.ask<Doubler>(9, [](Doubler&) { return 7; }).get() == 7);
+  }
 
   if (fails) std::printf("actors: %d checks failed\n", fails);
   else std::printf("actors: all checks passed\n");

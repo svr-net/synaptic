@@ -9,6 +9,8 @@
 //     on a Future runs other actors' turns meanwhile (it helps): no thread ever sleeps on a lock, and waiting never
 //     takes a core from the work it waits on. An actor must not wait on an answer of its own (its turn is the one
 //     running).
+//   * A worker with nothing to do spins a little, then parks: it waits on the runtime's work epoch (C++20
+//     std::atomic::wait, the OS's futex -- no mutex), and a message sent wakes one. An idle runtime burns no core.
 //
 // The pieces: an actor's mailbox is a stack pushed by compare-exchange and taken whole by its turn (in the order it
 // came); the actors with messages wait in a ring (one slot each at most) claimed by compare-exchange on its positions,
@@ -56,19 +58,28 @@ class Future {
 class Runtime {
  public:
   // `workers` threads beside the ones that wait on Futures (which help): by default one fewer than the CPU's cores.
-  explicit Runtime(std::size_t workers = std::max(1u, std::thread::hardware_concurrency()) - 1) {
+  static std::size_t defaultWorkers() { return std::max(1u, std::thread::hardware_concurrency()) - 1; }
+  explicit Runtime(std::size_t workers = defaultWorkers()) {
     for (std::size_t i = 0; i < workers; ++i)
       threads_.emplace_back([this] {
         for (unsigned idle = 0; !stop_.load(std::memory_order_acquire);) {
+          const std::uint32_t seen = epoch_.load(std::memory_order_seq_cst);   // before looking for work
           if (turn()) idle = 0;
           else if (++idle < 64) compute::relax();
-          else std::this_thread::yield();
+          else if (idle < 128) std::this_thread::yield();
+          else {   // park until a message is sent (or the runtime stops): the epoch moved since `seen` wakes it
+            sleepers_.fetch_add(1, std::memory_order_seq_cst);
+            if (!stop_.load(std::memory_order_seq_cst)) epoch_.wait(seen, std::memory_order_seq_cst);
+            sleepers_.fetch_sub(1, std::memory_order_seq_cst);
+            idle = 0;
+          }
         }
       });
   }
   ~Runtime() {
     help([] { return false; }, true);   // what is queued is run
-    stop_.store(true, std::memory_order_release);
+    stop_.store(true, std::memory_order_seq_cst);
+    epoch_.fetch_add(1, std::memory_order_seq_cst), epoch_.notify_all();
     for (auto& t : threads_) t.join();
   }
   Runtime(const Runtime&) = delete;
@@ -150,7 +161,13 @@ class Runtime {
   // message is left in a mailbox no turn will take.)
   void schedule(Activation& a) {
     std::uint8_t idle = 0;
-    if (a.queued.compare_exchange_strong(idle, 1, std::memory_order_seq_cst)) ring_.push(&a);
+    if (a.queued.compare_exchange_strong(idle, 1, std::memory_order_seq_cst)) {
+      ring_.push(&a);
+      // a parked worker woken: the epoch moved after the push, then the sleepers read (both sequentially consistent:
+      // a worker that registered too late to be seen here sees the epoch moved, and does not wait)
+      epoch_.fetch_add(1, std::memory_order_seq_cst);
+      if (sleepers_.load(std::memory_order_seq_cst)) epoch_.notify_one();
+    }
   }
   // One actor's turn, when one waits: its messages taken whole and run in the order they came; then, if more came
   // meanwhile, back into the ring.
@@ -232,6 +249,7 @@ class Runtime {
   compute::Lazy<Key, Activation, KeyHash> directory_{1 << 14};
   Ring ring_;
   std::atomic<std::size_t> pending_{0}, made_{0};
+  std::atomic<std::uint32_t> epoch_{0}, sleepers_{0};   // work sent (a count that wraps), and the workers parked
   std::atomic<bool> stop_{false};
   std::vector<std::thread> threads_;
 };

@@ -50,11 +50,13 @@ fleming explains ?                # -> mould
   - It runs the program on each draw, doubling the draws until the result is settled: the leading answer is more than two standard errors ahead of the next, and the share inside is more than two standard errors from even.
   - The shares it reports are measures of the memory's geometry, computed and given back, never kept.
 - **The reasoning engine:**
-  - It searches breadth first through the memory's concepts, trying each verb both ways.
-  - Each step goes to the cap the turned point lands deepest in. Each concept is reached once, by its deepest step.
-  - It keeps the shortest chains that reach the target, at most `kTurns` steps.
-  - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. So a level's work depends on the vocabulary, not on how big the memory is.
-  - It ranks them by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
+  - It searches level by level through the memory's concepts, trying each verb both ways.
+  - Each step goes to the caps the turned point lands deepest in: up to three, each at least half as deep as the deepest, so a verb of many objects is followed to more than one. A chain arrives at the target only where the target is the step's answer, the deepest cap.
+  - It keeps the deepest chains, at most `kTurns` steps. A level is searched while some path on it lies deeper than the deepest chain found; a step's depth is at most 1, so a longer chain is never deeper than its path so far.
+  - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. Only those kept count as reached.
+  - Each step asks every concept's cap (its sign bits first), so a level costs about the operators squared times the memory's concepts.
+  - It ranks the chains at least half as deep as the deepest: shortest first, then by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
+  - The memory tells a verb's direction poorly (issue #19), which bounds what any search finds.
 
 ## The space grows
 
@@ -79,20 +81,21 @@ The machine's kernels (run, simulate, learn) are behind an interface the interpr
 
 ## Orchestration: virtual actors
 
-synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, and with no lock anywhere, only compare-exchange and spin-waits.
+synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, and with no lock anywhere, only compare-exchange, spin-waits and, for an idle worker, the OS's futex.
+- **Idle:** a worker with nothing to do spins briefly, then parks on the runtime's work epoch (`std::atomic::wait`), and the next message wakes it. An idle runtime burns no core.
 - **Virtual:** an actor is addressed by its type and a key. It is made by the first message sent to it and is there from then on.
 - **Turns:** each actor takes its messages one at a time, in the order they came, so nothing it holds is touched by two threads at once. Different actors' turns run at the same time on every core.
 - **Messages:** `tell` sends one and goes on; `ask` sends one and returns a Future. A thread waiting on a Future runs other actors' turns meanwhile, so it never sleeps on a lock.
 - **Writes and reads:** a program's writes are taken in order. The reads between two writes (queries, tests, reasoning) go out to actors all at once, and their answers are given in the order the reads stand. A read only reads the memory, and the memory is learned before the reads go out.
-- **Reasoning:** the engine's search sends each concept it reaches to that concept's own actor, every concept of a level at once.
+- **Reasoning:** the engine's search spreads the concepts a level reaches over a few actors (twice the threads), every concept of a level at once. The actors hold nothing, so a few serve any memory.
 
 ## Statements
 
 | Statement | Form | What it does |
 |---|---|---|
 | fact | `s v o` (optionally ended by `.`) | a write: "s, turned by v, lies in o's cap" |
-| query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first |
-| test | `s v o?` | a read: is the turned point inside o's cap, by v and by v's denial |
+| query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first (never the concept asked about) |
+| test | `s v o?` | a read: is the turned point inside o's cap, by v and, where the memory denies v of s, by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
 | sampled | `s v ?~`, `?~ v o`, `s v o?~` | the simulator: shares of draws from the subject's cap |
 | reasoning | `s ?? o` | the chains of operators from s to o |
@@ -108,10 +111,12 @@ The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). 
 - **Definitions:** each one is a new operator. A fact said through a defined operator trains the operators it is made of.
 - **Reasoning:** the engine finds chains of operators linking two concepts, and can define the best one as a new operator (`n := s ?? o`).
 - **Compiling:** a definition is compiled into an operator of its own, a part learned from the composition of the facts the memory holds. For example, penicillin kill bacteria and bacteria cause infection give penicillin cure infection.
-  - It is worked out again at every learn, so it grows with the memory.
+  - It is worked out again at every learn from the facts written, so it grows with the memory, and a definition said again composes as it now says (its compiled operator learned anew). The compiled facts are never kept: the image holds the facts written, and these follow from them.
+  - A name the memory holds as a verb of its own cannot be defined, nor can a definition through itself.
   - A read goes through the definition's terms first, which is exact where the memory holds the way. Where they find nothing, it goes through the compiled operator, the one turn that generalizes past the facts it was learned from.
   - The reasoning engine takes a compiled operator as a single step, so once `cure` exists, `penicillin ?? infection` finds `cure` itself.
 - **Writes:** every write is learned by the network's fused kernels.
+  - A fact written into a memory already learned is learned until it is known: beside as many of the memory's facts (drawn evenly, so what is known stays known), from a step of its own. The memory's own learning checks itself on a sample of 512 facts and its step has shrunk by then, so on its own it would leave a new fact in a larger memory unlearned (`tests/test_learning.cpp`).
 - **Misspelt names:** a name a read uses that the memory doesn't hold is read as the nearest name in the network's space, if it lies inside that name's cell. A name nothing is near is unknown.
 
 ## The command
@@ -125,6 +130,8 @@ synaptic backends                        # the backends there are, the one this 
 ```
 
 The image keeps names, caps, operators, the facts (each once, as indices) and the definitions. That is meaning only: no text of any source and no count of anything (see [CLAUDE.md](CLAUDE.md)).
+- **No order of writing:** names are kept sorted and facts grouped by concept, and a new name's first point is drawn from the name itself. So the same facts written in any order, or repeated, give the same memory and the same image, byte for byte (`tests/test_rule.cpp`). Nothing kept can tell the order a source's clauses came in.
+- **Read back whole or not at all:** every count and index is checked against the file, and a broken image is refused with the memory left as it was. An image is written beside its path first, then moved into place (`tests/test_image.cpp`).
 
 ## Building
 

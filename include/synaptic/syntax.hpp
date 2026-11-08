@@ -20,7 +20,8 @@
 //   concept    := name { '+' name }                        # a concept, turned by its modifiers (nearest first)
 //               | '(' query ')'                            # a query's answer, fed on
 //
-// A name is letters, digits and '_', '-', '\'' (any byte past ASCII too); names are read as written, case and all.
+// A name is letters, digits and '_', '-', '\'' (any byte past ASCII too), and a '.' between two digits (100.5); names
+// are read as written, case and all.
 #pragma once
 
 #include <cctype>
@@ -134,7 +135,8 @@ class Reader {
   std::string name() {
     if (!atName()) fail("expected a name");
     const std::size_t from = at_;
-    while (at_ < t_.size() && nameByte(t_[at_])) ++at_;
+    auto digit = [&](std::size_t i) { return i < t_.size() && std::isdigit(static_cast<unsigned char>(t_[i])); };
+    while (at_ < t_.size() && (nameByte(t_[at_]) || (t_[at_] == '.' && at_ > from && digit(at_ - 1) && digit(at_ + 1)))) ++at_;   // 100.5
     return std::string(t_.substr(from, at_ - from));
   }
   // Whether the statement ends here: a newline, ';', a comment or the text's end.
