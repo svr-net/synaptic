@@ -87,7 +87,7 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 - **Turns:** each actor takes its messages one at a time, in the order they came, so nothing it holds is touched by two threads at once. Different actors' turns run at the same time on every core.
 - **Messages:** `tell` sends one and goes on; `ask` sends one and returns a Future. A thread waiting on a Future runs other actors' turns meanwhile, so it never sleeps on a lock.
 - **Writes and reads:** a program's writes are taken in order. The reads between two writes (queries, tests, reasoning) go out to actors all at once, and their answers are given in the order the reads stand. A read only reads the memory, and the memory is learned before the reads go out.
-- **Reasoning:** the engine's search sends each concept it reaches to that concept's own actor, every concept of a level at once.
+- **Reasoning:** the engine's search spreads the concepts a level reaches over a few actors (twice the threads), every concept of a level at once. The actors hold nothing, so a few serve any memory.
 
 ## Statements
 

@@ -1,4 +1,4 @@
-// What reads must not say (issues #10, #15): a test says "no" only where the memory denies that verb of the test's
+// What reads must not say (issues #10, #15), and what a program too long to write leaves (#17): a test says "no" only where the memory denies that verb of the test's
 // subject -- never of a pair nothing denies (before the fix, "zebra eat lion?" answered no because some other
 // verb was denied somewhere, the one denial part being every verb's) -- and every denial written still answers no.
 #include <cstdio>
@@ -69,6 +69,40 @@ int main() {
       if (self) std::printf("  seed %2llu  %-28s -> %s\n", static_cast<unsigned long long>(seed), q, s.c_str());
       CHECK(asked == "(?" || !self);
     }
+  }
+
+  // ---- a fact of too many turns: refused before anything of the program runs (#17)
+  {
+    synaptic::Interpreter in(11);
+    in.run("lion eat zebra");
+    const std::size_t had = in.facts(), concepts = in.concepts();
+    const std::string tooLong = "tiger eat deer\nlong := a . b . c . d . e . f\nx long . g . h y\nwolf hunt deer";
+    bool refused = false;
+    try {
+      in.run(tooLong);
+    } catch (const synaptic::SyntaxError& e) {
+      refused = std::string(e.what()).find("line 3") != std::string::npos;
+    }
+    CHECK(refused);
+    CHECK(in.facts() == had && in.concepts() == concepts);   // tiger eat deer, before it, not written either
+    bool refusedAgain = false;
+    try {
+      in.run("x a!@in . b!@in . c!@in y");   // three terms, nine turns
+    } catch (const synaptic::SyntaxError&) {
+      refusedAgain = true;
+    }
+    CHECK(refusedAgain && in.facts() == had);
+  }
+
+  // ---- the reasoning engine's actors: a few, whatever the memory (#16: one a concept, kept for good, before)
+  {
+    synaptic::Interpreter in(5);
+    std::string text;
+    for (int i = 0; i < 300; ++i) text += "k" + std::to_string(i) + " r" + std::to_string(i % 3) + " k" + std::to_string((i * 37 + 1) % 300) + "\n";
+    in.run(text);
+    for (int i = 0; i < 20; ++i) in.run("k" + std::to_string(i) + " ?? k" + std::to_string(299 - i));
+    std::printf("  actors after 20 searches of 300 concepts: %zu\n", in.actors().actors());
+    CHECK(in.actors().actors() <= 4 * (in.actors().workers() + 1));
   }
 
   if (fails) std::printf("answers: %d checks failed\n", fails);

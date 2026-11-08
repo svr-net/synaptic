@@ -32,7 +32,7 @@
 // The work is orchestrated by virtual actors (synaptic/actors.hpp), in parallel, asynchronously, with no lock: a
 // program's writes are taken in order, on the program's own thread; the reads between two writes -- queries, tests,
 // reasoning -- each on an actor's turn, all at once, their answers said in the order they stand; and the reasoning
-// engine's search sends each concept it reaches to that concept's own actor, every concept of a level at once. A read
+// engine's search spreads the concepts a level reaches over a few actors, all at once. A read
 // only reads the memory, and the memory is settled (learned, and given to the backend) before the reads go out.
 //
 // The language grows itself: a name a write uses for the first time is a new concept or operator, a definition a new
@@ -51,6 +51,7 @@
 #include <filesystem>
 #include <iterator>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <random>
 #include <string>
@@ -103,6 +104,7 @@ class Interpreter {
   // The writes in order, on this thread; the reads between two writes on the actors, at once -- said in order.
   std::vector<std::string> run(std::string_view text) {
     const std::vector<Statement> program = read(text);
+    checked(program);   // a program too long to write changes nothing
     std::vector<std::string> out;
     std::vector<actors::Future<std::string>> reading;   // the reads under way, in the order they stand
     auto settle = [&] {
@@ -110,7 +112,7 @@ class Interpreter {
         if (std::string said = r.get(); !said.empty()) out.push_back(std::move(said));
       reading.clear();
     };
-    const std::size_t readers = 2 * (rt_->workers() + 1);
+    const std::size_t readers = this->readers();
     for (std::size_t i = 0; i < program.size(); ++i) {
       const Statement& s = program[i];
       if (s.kind == Statement::Query || s.kind == Statement::Test || s.kind == Statement::Reason) {
@@ -127,7 +129,9 @@ class Interpreter {
   // A program's reads as the machine's instructions, a line each (its writes and definitions as their turns).
   std::vector<std::string> compile(std::string_view text) {
     std::vector<std::string> out;
-    for (const Statement& s : read(text)) {
+    const std::vector<Statement> program = read(text);
+    checked(program);
+    for (const Statement& s : program) {
       try {
         switch (s.kind) {
           case Statement::Define: out.push_back(define(s)); break;
@@ -321,6 +325,37 @@ class Interpreter {
   mutable std::vector<std::string> verbNames_;
   mutable bool lexicons_ = false;
 
+  // The actors a program's reads, and a level of the reasoning engine, are spread over: twice the threads there are.
+  // They hold nothing, so a few serve any memory (an actor a concept would be one more for every concept ever reached,
+  // each kept for good -- #16).
+  std::size_t readers() const { return 2 * (rt_->workers() + 1); }
+  // Each fact of a program within kTurns turns, before anything of it runs: its modifiers', its operator's (a
+  // definition's as it stands then -- made before in the program, or held), its object's (#17: once found mid-run, the
+  // writes before it already made). A definition reasoning will grow is as long as it turns out; it is checked as
+  // it is written.
+  void checked(const std::vector<Statement>& program) const {
+    std::unordered_map<std::string, int> local;   // definitions of the program, by its turns (-1: not known before it runs)
+    std::function<int(const Operator&)> turns = [&](const Operator& op) {
+      int n = 0;
+      for (const Term& t : op.terms) {
+        int k;
+        if (t.inner) k = turns(*t.inner);
+        else if (auto l = local.find(t.verb); l != local.end() && !t.denied && t.role.empty()) k = l->second;
+        else if (auto d = defs_.find(t.verb); d != defs_.end() && !t.denied && t.role.empty()) k = int(flat(d->second).size());
+        else k = 1 + int(t.denied) + int(!t.role.empty());
+        if (k < 0) return -1;
+        n += k;
+      }
+      return n;
+    };
+    for (const Statement& s : program) {
+      if (s.kind == Statement::Define) local[s.name] = s.reasoned ? -1 : turns(s.op);
+      if (s.kind != Statement::Fact) continue;
+      const int n = turns(s.op);
+      if (n >= 0 && n + int(s.subject.mods.size() + s.object.mods.size()) > kTurns)
+        throw SyntaxError(s.line, "a fact composes " + std::to_string(kTurns) + " turns at most");
+    }
+  }
   std::string answer(const Statement& s) {
     try {
       return statement(s);
@@ -738,7 +773,7 @@ class Interpreter {
       // each concept of the level on its own actor, all at once: each verb, either way, from it
       std::vector<actors::Future<std::vector<Step>>> expanded;
       for (const Path& at : frontier)
-        expanded.push_back(rt_->ask<Expanding>(at.at, [this, &ops, from = at.at](Expanding&) {
+        expanded.push_back(rt_->ask<Expanding>(expanded.size() % readers(), [this, &ops, from = at.at](Expanding&) {
           std::vector<Step> steps(ops.size() * kBranch);
           for (std::size_t k = 0; k < ops.size(); ++k) {
             const prog::Run r = runs({{prog::Op::Load, from}, {prog::Op::Turn, ops[k].part, ops[k].back}, {prog::Op::Ask}});
