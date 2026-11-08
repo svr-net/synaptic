@@ -306,6 +306,10 @@ class Interpreter {
   std::unordered_map<std::string, std::uint32_t> compiled_;  // ... those compiled: the part each is learned as
   std::vector<Fact> facts_;
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
+  // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
+  // is tried on
+  std::unordered_set<std::uint64_t> denied_;
+  static std::uint64_t deniedKey(std::uint32_t verb, std::uint32_t subject) { return std::uint64_t(verb) << 32 | subject; }
   std::unordered_set<std::string> seen_;   // each fact once
   bool learned_ = true;
   bool settled_ = false;   // the backend given the memory as it is
@@ -409,6 +413,12 @@ class Interpreter {
     for (auto& [n, p] : compiled_) p = pTo[p];
     seen_.clear();
     for (const Fact& f : facts_) seen_.insert(key(f));
+    denied_.clear();
+    if (const auto no = partAt_.find("!"); no != partAt_.end())
+      for (const Fact& f : facts_)
+        for (int t = 0; t + 1 < f.n; ++t)
+          if (f.turn[t + 1].part == no->second && !f.turn[t].back && !f.turn[t + 1].back)
+            denied_.insert(deniedKey(f.turn[t].part, f.s));
     ordered_ = true, lexicons_ = false, settled_ = false;
   }
   void lexicons() const {
@@ -714,6 +724,9 @@ class Interpreter {
     });
     return found;
   }
+  bool deniedHere(const Statement& s) const {
+    return !s.subject.query && denied_.count(deniedKey(partFound(s.op.terms[0].verb), conceptFound(s.subject.name)));
+  }
   static std::string share(float v) {
     char d[16];
     std::snprintf(d, sizeof d, "%.2f", double(v));
@@ -766,16 +779,18 @@ class Interpreter {
         if (yes.ok) depth[0] = yes.depth;
         if (depth[0] <= 0 && !compiled_.empty())   // where the terms find nothing: compiled
           if (const prog::Run c = runs(readProgram(s, true)); c.ok) depth[0] = std::max(depth[0], c.depth);
-        // the denial: a test of one verb, said not so
+        // the denial: a test of one verb, said not so -- only where the memory denies that verb of the test's subject.
+        // One part is every verb's denial: a point it turns where nothing was denied lands anywhere, and its depth says
+        // nothing (#10). (Not of its object either: "bird eat! stone" does not say that a lion does not eat stone.)
         if (s.op.terms.size() == 1 && !s.op.terms[0].inner && !s.op.terms[0].denied && !defs_.count(s.op.terms[0].verb) &&
-            partAt_.count("!")) {
+            partAt_.count("!") && deniedHere(s)) {
           Statement no = s;
           no.op.terms[0].denied = true;
           const prog::Run r = runs(readProgram(no));
           if (r.ok) depth[1] = r.depth;
         }
-        if (depth[0] <= 0 && depth[1] <= 0) return "unknown";
-        return depth[0] >= depth[1] ? "yes" : "no";
+        if (depth[1] > 0 && depth[1] > depth[0]) return "no";   // inside the denial's cap, and deeper than the verb's
+        return depth[0] > 0 ? "yes" : "unknown";
       }
     }
     return {};

@@ -92,7 +92,7 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 |---|---|---|
 | fact | `s v o` (optionally ended by `.`) | a write: "s, turned by v, lies in o's cap" |
 | query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first |
-| test | `s v o?` | a read: is the turned point inside o's cap, by v and by v's denial |
+| test | `s v o?` | a read: is the turned point inside o's cap, by v and, where the memory denies v of s, by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
 | sampled | `s v ?~`, `?~ v o`, `s v o?~` | the simulator: shares of draws from the subject's cap |
 | reasoning | `s ?? o` | the chains of operators from s to o |
