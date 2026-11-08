@@ -57,7 +57,7 @@ fleming explains ?                # -> mould
   - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. Only those kept count as reached.
   - Each step asks every concept's cap (its sign bits first), so a level costs about the operators squared times the memory's concepts.
   - It ranks the chains at least half as deep as the deepest: shortest first, then by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
-  - A verb learns its way (#19): compute's learning steps away from each reverse never said, and a query leaves out an answer whose fact lies shallower than its reverse. Before, every reversed fact tested yes; now, in `tests/test_direction.cpp`, none does and none is answered first.
+  - The memory tells a verb's direction poorly (issue #19), which bounds what any search finds.
 
 ## The space grows
 
@@ -91,32 +91,13 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 - **Writes and reads:** a program's writes are taken in order. The reads between two writes (queries, tests, reasoning) go out to actors all at once, and their answers are given in the order the reads stand. A read only reads the memory, and the memory is learned before the reads go out.
 - **Reasoning:** the engine's search spreads the concepts a level reaches over a few actors (twice the threads), every concept of a level at once. The actors hold nothing, so a few serve any memory.
 
-## Which way a verb goes
-
-A fact is said one way: `lion eat zebra` is not `zebra eat lion`.
-- **Learning:** compute's learning steps away from each reverse never said. A relation said both ways (`lion meet tiger`, `tiger meet lion`) is left alone.
-- **Tests:** a test says yes only where its own query answers its object (among the first answers, each at least half as deep as the first). The fact must also lie its own way: at least as deep as its reverse, less a little (compute's `program::among` and `program::way`). A point merely inside the cap is not enough, because caps are near hemispheres.
-- **Queries:** a query of one verb leaves out an answer whose fact lies shallower than its reverse.
-
-Measured on 16 facts said one way and 3 said both ways, 3 seeds (`tests/test_direction.cpp`):
-
-| | before | now |
-|---|---|---|
-| facts tested yes | 48 of 48 | 48 of 48 |
-| reverses tested yes | 48 of 48 | 0 of 48 |
-| reverses whose query answered the subject first | 15 of 48 | 0 of 48 |
-| said both ways, yes both ways | 18 of 18 | 18 of 18 |
-| pairs never said, tested yes | 7 of 30 | 1 of 30 |
-
-Larger memories are measured in compute (`tests/test_quality.cpp`). At 1,000 facts, the share of reverses tested yes falls from 1.00 to 0.22.
-
 ## Statements
 
 | Statement | Form | What it does |
 |---|---|---|
 | fact | `s v o` (optionally ended by `.`) | a write: "s, turned by v, lies in o's cap" |
 | query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first (never the concept asked about) |
-| test | `s v o?` | a read: yes where its query (`s v ?`) answers o and the fact lies its own way, deeper than its reverse; no where the memory denies v of s and the denial lies deeper; unknown otherwise |
+| test | `s v o?` | a read: is the turned point inside o's cap, by v and, where the memory denies v of s, by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
 | sampled | `s v ?~`, `?~ v o`, `s v o?~` | the simulator: shares of draws from the subject's cap |
 | reasoning | `s ?? o` | the chains of operators from s to o |

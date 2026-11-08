@@ -20,7 +20,7 @@ Merged to `main` (PR #20): the review's fixes, each with a regression test that 
 | #15 | half: no self-answers; confidence floor open (see below) | `test_answers` |
 | #16 | part: few actors (275 → 7); a full ring no longer livelocks (this branch); compute's `lanes` thread churn open | `test_actors` |
 | #18 | part: decimals, sanitizer CI, random state after load; open: write-side misspellings (owner's decision), compute pin, GPU float compare | |
-| #19 verbs nearly direction-blind | fixed for small memories, improved for large: compute's stepAway (svr-net/compute#87), tests and answers by compute's program::among / program::way | `test_direction` (reverses yes 48/48 -> 0/48); compute's `test_quality` |
+| #19 verbs nearly direction-blind | open -- the main limit | |
 | compute#83 undefined behaviour | fixed in compute PR #85 (values identical) | compute's tests |
 | compute#84 heavy-tailed learning time | open | |
 
@@ -36,11 +36,7 @@ Merging here changes svr-net/synaptic and its CLI only. Merging compute PR #85 r
 
 ## What is next, in order
 
-1. **#19, the memory's sense of direction** -- done as below (the other session, ccr-f3ef1d72): the step away is in
-   compute's learning (CPU and GPU), at half a step (kAway, fixed: learning it would change the image formats); tests
-   and answers read by compute's rules. Left: kAway learned rather than fixed; a reverse said with other modifiers
-   (capsule) is not recognised as said. The design notes that follow are kept for the record.
-   **#19, as found:** Measured: learned verbs barely turn (cos(Vx, x) ≈ 0.85-0.97); learning
+1. **#19, the memory's sense of direction.** Measured: learned verbs barely turn (cos(Vx, x) ≈ 0.85-0.97); learning
    pulls subject and object caps together, so `o v` lands in `s` too. In a 1,000-fact memory reversed queries answer
    the subject first at depth 0.73-0.94 -- deeper than freshly learned true facts (0.55-0.66), so **no depth floor can
    separate them** (tried and discarded). The fix is in learning: a step away -- for `s v o` whose reverse is not said,

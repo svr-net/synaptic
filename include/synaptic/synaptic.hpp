@@ -898,21 +898,6 @@ class Interpreter : private code::Host {
     std::snprintf(d, sizeof d, "%.2f", double(v));
     return d;
   }
-  // Whether a test says yes: its own query answers its object, and it lies its own way against its reverse (compute's
-  // program::among and program::way: what every engine reads a read's answers by). Lying inside the object's cap is not
-  // enough -- caps are near hemispheres. An object turned by modifiers is no query's answer: by its cap (`depth`), as
-  // before.
-  bool testAnswers(const Statement& s, float depth) {
-    if (!s.object.mods.empty()) return depth > 0;
-    Statement q = s;
-    q.kind = Statement::Query, q.object = {}, q.askSubject = false;
-    if (!prog::among(answered(q), conceptFound(s.object.name))) return false;
-    if (s.subject.query || !s.subject.mods.empty()) return true;
-    Statement back = s;   // the reverse: o v s?
-    std::swap(back.subject, back.object);
-    const prog::Run r = runs(readProgram(back));
-    return !r.ok || prog::way(depth, r.depth);   // (a query of one verb has left out what fails it already: theWay)
-  }
   // A query's answers, deepest first -- at most three, each above 0 -- by depth; the simulator's by share (`draws`: its
   // draws).
   std::vector<std::pair<float, std::uint32_t>> answered(const Statement& s, std::size_t* draws = nullptr) {
@@ -926,23 +911,8 @@ class Interpreter : private code::Host {
     prog::Run r = answers(s, readProgram(s));
     if (!r.ok && !compiled_.empty()) r = answers(s, readProgram(s, true));   // where the terms find nothing: compiled
     if (!r.ok) return out;
-    // the way, for a query of one verb: an answer whose fact lies shallower than its reverse (prog::way) is the fact
-    // said backwards -- left out, as its test says no to it (testAnswers)
-    const Concept& asked = s.askSubject ? s.object : s.subject;
-    const bool way = !asked.query && asked.mods.empty() && s.op.terms.size() == 1 && !s.op.terms[0].inner && !defs_.count(s.op.terms[0].verb);
-    for (std::size_t i = 0; i < r.ranked.size() && i < 2 * prog::kAmong && out.size() < prog::kAmong && r.ranked[i].first > 0; ++i)
-      if (!way || theWay(s, asked.name, concept_[r.ranked[i].second])) out.push_back(r.ranked[i]);
+    for (std::size_t i = 0; i < r.ranked.size() && i < 3 && r.ranked[i].first > 0; ++i) out.push_back(r.ranked[i]);
     return out;
-  }
-  // Whether the fact a query's answer `a` says (x v a; asked of the subject: a v x) lies its own way (prog::way).
-  bool theWay(const Statement& s, const std::string& x, const std::string& a) {
-    Statement t;
-    t.kind = Statement::Test, t.op = s.op;
-    t.subject.name = s.askSubject ? a : x, t.object.name = s.askSubject ? x : a;
-    const prog::Run there = runs(readProgram(t));
-    std::swap(t.subject, t.object);
-    const prog::Run back = runs(readProgram(t));
-    return !there.ok || !back.ok || prog::way(there.depth, back.depth);
   }
   std::string statement(const Statement& s) {
     switch (s.kind) {
@@ -996,7 +966,7 @@ class Interpreter : private code::Host {
           if (r.ok) depth[1] = r.depth;
         }
         if (depth[1] > 0 && depth[1] > depth[0]) return "no";   // inside the denial's cap, and deeper than the verb's
-        return testAnswers(s, depth[0]) ? "yes" : "unknown";
+        return depth[0] > 0 ? "yes" : "unknown";
       }
     }
     return {};
