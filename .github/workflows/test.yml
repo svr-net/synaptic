@@ -34,3 +34,22 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure
+
+  # The webgpu backend: compute's simulated QPU natively, on the runner's software Vulkan (lavapipe).
+  webgpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: compute
+        uses: svr-net/compute@main
+      - name: A software GPU
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - name: Build and test
+        env:
+          QPU_REQUIRE: 1
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSYNAPTIC_WEBGPU=ON
+          cmake --build build -j"$(nproc)"
+          ctest --test-dir build --output-on-failure
+          ./build/synaptic backends
+          ./build/synaptic run --backend webgpu examples/medicine.syn
