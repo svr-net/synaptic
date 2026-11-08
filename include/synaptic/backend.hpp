@@ -62,8 +62,10 @@ class Backend {
   virtual prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) = 0;
   // The facts learned into the memory, as long as it helps -- and its space grown, a qubit at a time, as long as that
   // helps (compute's learnGrowing: 2^n dimensions, n learned) -- within `budget` facts each space, and 2^most
-  // dimensions at most (most = m.qubits: learned in the space as it is).
-  virtual void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most = net::kMaxQubits) = 0;
+  // dimensions at most (most = m.qubits: learned in the space as it is). `reversed[i]`: fact i's reverse is said (it
+  // learns no step away), for a learning given a part of the memory; by default, as the facts given say.
+  virtual void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most = net::kMaxQubits,
+                     const std::vector<std::uint8_t>* reversed = nullptr) = 0;
 };
 
 // The CPU's fused kernels.
@@ -100,8 +102,9 @@ class Cpu final : public Backend {
   prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) override {
     return prog::simulate(p, m.concepts(), cap(m), radius(m), sign(m), sphere(m), none, seed, m.qubits);
   }
-  void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most) override {
-    net::learnGrowing(m, facts, spheresOf, budget, seed, most);
+  void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most,
+             const std::vector<std::uint8_t>* reversed) override {
+    net::learnGrowing(m, facts, spheresOf, budget, seed, most, reversed);
   }
 };
 
@@ -169,8 +172,9 @@ class Gpu final : public Backend {
     return std::move(a.out);
   }
   prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) override { return d_->simulate(m, p, seed); }
-  void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most) override {
-    d_->learnGrowing(m, facts, spheresOf, budget, seed, most);
+  void learn(net::State& m, const std::vector<Fact>& facts, std::size_t budget, std::uint64_t seed, int most,
+             const std::vector<std::uint8_t>* reversed) override {
+    d_->learnGrowing(m, facts, spheresOf, budget, seed, most, reversed);
   }
 };
 #endif
