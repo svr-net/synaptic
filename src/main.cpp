@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
           std::printf("%s: none here (%s)\n", b.c_str(), e.what());
         }
       }
-      std::printf("actors: %zu workers, and every thread that waits\n", synaptic::actors::Runtime().workers());
+      std::printf("actors: %zu workers, and every thread that waits\n", synaptic::actors::Runtime::defaultWorkers());
       return 0;
     }
     synaptic::Interpreter in(1, synaptic::backend(machine));

@@ -79,7 +79,8 @@ The machine's kernels (run, simulate, learn) are behind an interface the interpr
 
 ## Orchestration: virtual actors
 
-synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, and with no lock anywhere, only compare-exchange and spin-waits.
+synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, and with no lock anywhere, only compare-exchange, spin-waits and, for an idle worker, the OS's futex.
+- **Idle:** a worker with nothing to do spins briefly, then parks on the runtime's work epoch (`std::atomic::wait`), and the next message wakes it. An idle runtime burns no core.
 - **Virtual:** an actor is addressed by its type and a key. It is made by the first message sent to it and is there from then on.
 - **Turns:** each actor takes its messages one at a time, in the order they came, so nothing it holds is touched by two threads at once. Different actors' turns run at the same time on every core.
 - **Messages:** `tell` sends one and goes on; `ask` sends one and returns a Future. A thread waiting on a Future runs other actors' turns meanwhile, so it never sleeps on a lock.
