@@ -17,7 +17,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}"
           cmake --build build -j"$(nproc)"
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure -j"$(nproc)"
           ./build/synaptic run examples/medicine.syn
 
   alpine:
@@ -33,7 +33,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}"
           cmake --build build -j"$(nproc)"
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure -j"$(nproc)"
 
   # The tests under the sanitizers: AddressSanitizer with UndefinedBehaviorSanitizer, and ThreadSanitizer for the
   # lock-free actors and the reads they run. The learning test is left to the jobs above: it learns a 1,000-fact memory
@@ -56,7 +56,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" \
             -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitize }} -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           cmake --build build -j"$(nproc)"
-          ctest --test-dir build --output-on-failure -E learning
+          ctest --test-dir build --output-on-failure -j"$(nproc)" -E learning
 
   # The webgpu backend: compute's simulated QPU natively, on the runner's software Vulkan (lavapipe).
   webgpu:
@@ -73,6 +73,6 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSYNAPTIC_WEBGPU=ON
           cmake --build build -j"$(nproc)"
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure -j"$(nproc)"
           ./build/synaptic backends
           ./build/synaptic run --backend webgpu examples/medicine.syn
