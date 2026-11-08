@@ -158,7 +158,11 @@ The image keeps names, caps, operators, the facts (each once, as indices) and th
 
 synaptic is the one engine behind the chat (svr-net/ui). `synaptic/english.hpp` reads English with svr-net/store's
 grammar. A text's clauses become the memory's facts: verbs, denials, roles and modifiers, as the language writes them. A
-question becomes the read it asks: a query, a test, or a clause fed through another.
+question becomes the read it asks: a query, a test, or a clause fed through another. A query's answer is the concept
+whose cap the read's point lies deepest in, across the reads the question may mean ("what is the largest planet": what
+it is, or what is it). It is said with its own modifiers: those whose turn, undone, takes the point deepest into its cap.
+It is confident when it holds across the whole asked concept: compute's simulator runs the read on points drawn from
+that concept's cap, and this answer must lead the next by more than two standard errors.
 `synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only (svr-net/capsule), on a
 branch of the store. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
 denial. `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,

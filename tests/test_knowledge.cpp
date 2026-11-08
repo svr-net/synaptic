@@ -1,7 +1,10 @@
 // The knowledge engine (synaptic/knowledge.hpp): English read into the memory, kept as a capsule in the store, asked in
 // English.
-//   * answers: a verb's subject and object, what a preposition of it opens, what something is, yes or no, a clause
-//     answered through another, polarity, the source said back; nothing held: nothing answered, the missing words named;
+//   * answers: a verb's subject and object, what a preposition of it opens, what something is -- either way: what it
+//     is, and what is it ("what is the largest planet") -- yes or no, a clause answered through another, polarity, the
+//     source said back; nothing held: nothing answered, the missing words named;
+//   * an answer said with its own modifiers, not another phrase's ("immune system" is not "inner system"); confident
+//     where it holds across the whole of the asked concept;
 //   * a meaning said again, in another document or other words, adds nothing; the same records in another order keep
 //     the same capsule, byte for byte;
 //   * a verdict: accepted, its fact kept; rejected, its denial -- the answer no longer given; another answer's id
@@ -108,6 +111,30 @@ int main() {
     CHECK(!a.found && !a.missing.empty());
   }
   CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
+
+  // ---- what something is, either way; an answer said with its own modifiers; confident across the asked concept
+  {
+    auto s2 = fresh("synaptic-knowledge-said");
+    ingest(*s2, {{"", "Jupiter is the largest planet of the solar system. A vaccine trains the immune system."},
+                 {"", "The Vorlan comet reached the inner system in 1986. Photosynthesis is the process by which green "
+                      "plants use sunlight to make sugar."}});
+    auto q = s2->session();
+    const auto says2 = [&](const std::string& question, const std::string& want) {
+      const synstore::Answer a = q->answer(question, 4);
+      if (a.phrase != want) std::printf("  %s -> \"%s\", want \"%s\"\n", question.c_str(), a.phrase.c_str(), want.c_str());
+      return a.found && a.phrase == want;
+    };
+    CHECK(says2("What is the largest planet?", "Jupiter"));   // what is it: the copula's subject
+    CHECK(says2("What is Jupiter?", "largest planet"));       // what it is: its object, as modified
+    CHECK(says2("What does a vaccine train?", "immune system"));
+    CHECK(says2("When did the Vorlan comet reach the inner system?", "1986"));
+    CHECK(q->answer("When did the Vorlan comet reach the inner system?", 4).confident);
+    CHECK(says2("What do green plants use?", "sunlight"));
+    {   // the comet reached the inner system: a modified object of a verb said with a role too -- reported, not gated
+      const synstore::Answer a = q->answer("What did the Vorlan comet reach?", 4);
+      std::printf("  What did the Vorlan comet reach? -> \"%s\"%s (the text: inner system)\n", a.phrase.c_str(), a.confident ? "" : " (uncertain)");
+    }
+  }
 
   // ---- a meaning said again adds nothing
   const std::size_t before = store->listed("main").size();

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -65,40 +66,98 @@ std::string verbKey(const Operator& op) {
   const Term& t = op.terms.front();
   return t.verb + (t.denied ? "!" : "") + (t.role.empty() ? "" : "@" + t.role);
 }
-// An answer's name: what was asked of which concept, and the concept answering (a verdict finds it again by it).
-std::uint64_t answerId(const english::Ask& a, const std::string& head) {
-  return identity("net|" + a.knownLemma + "|" + verbKey(a.read.op) + (a.back ? "|<|" : "|>|") + head);
+// The modifiers said of each concept -- as a fact's subject, and as its object -- each set as it was said: what an
+// answer may be said with.
+struct Modifiers {
+  std::unordered_map<std::string, std::set<std::vector<std::string>>> subject, object;
+};
+Modifiers modifiersOf(const capsule::Capsule& c) {
+  Modifiers out;
+  const auto mod = [&](const capsule::Turn& t) {
+    const std::string& n = c.operators[t.part];
+    return n[0] == '+' ? n.substr(1) : std::string();
+  };
+  for (const auto& f : c.facts) {   // a fact: the subject's modifiers, its operator, the object's undone
+    std::vector<std::string> s, o;
+    for (int t = 0; t < f.n && !f.turn[t].back && !mod(f.turn[t]).empty(); ++t) s.push_back(mod(f.turn[t]));
+    for (int t = f.n; t-- > 0 && f.turn[t].back && !mod(f.turn[t]).empty();) o.push_back(mod(f.turn[t]));
+    if (!s.empty()) out.subject[c.concepts[f.s]].insert(std::move(s));
+    if (!o.empty()) out.object[c.concepts[f.o]].insert(std::move(o));
+  }
+  return out;
 }
 
-// What a question's first answered read says: the read, its answers (a test: "yes" or "no"), or nothing.
+// A query's answer: how deep the question's point lies in its cap, the concept, the modifiers it is said with.
+struct Found {
+  float depth = 0;
+  std::string head;
+  std::vector<std::string> mods;
+};
+// An answer said as it lies: the concept alone, or with those of its modifiers whose turn undone takes the question's
+// point deepest into its cap ("inner system", not "immune system", for what the comet reached). Its depth stays the
+// concept's own: a turn more is no deeper an answer, only a way of saying it.
+Found modified(Interpreter& in, const english::Ask& a, float depth, const std::string& head, const Modifiers& m) {
+  Found out{depth, head, {}};
+  const auto& side = a.back ? m.subject : m.object;
+  const auto it = side.find(head);
+  if (it == side.end()) return out;
+  float deepest = depth;
+  for (const auto& mods : it->second) {
+    Concept c;
+    c.name = head, c.mods = mods;
+    if (const float d = in.depthOf(a.read, c); d > deepest) deepest = d, out.mods = mods;
+  }
+  return out;
+}
+// An answer as the memory spells it: its modifiers (the farthest first), then the concept.
+std::string spelled(const Interpreter& in, const Found& f) {
+  std::string out;
+  for (auto m = f.mods.rbegin(); m != f.mods.rend(); ++m) out += *m + " ";
+  return out + in.saidAs(f.head);
+}
+// An answer's name: what was asked of which concept, and the concept answering, as modified (a verdict finds it
+// again by it).
+std::uint64_t answerId(const english::Ask& a, const std::string& head, const std::vector<std::string>& mods = {}) {
+  std::string m;
+  for (const auto& x : mods) m += "+" + x;
+  return identity("net|" + a.knownLemma + "|" + verbKey(a.read.op) + (a.back ? "|<|" : "|>|") + head + m);
+}
+
+// What a question's reads say: a test's, the first the memory answers ("yes" or "no"); else the query whose answer lies
+// deepest, its answers; or nothing.
 struct Answered {
   english::Ask ask;
-  std::vector<std::pair<float, std::string>> found;   // a query's answers, deepest first
-  std::string said;                                   // a test's: yes, no
+  std::vector<Found> found;   // a query's answers, deepest first
+  std::string said;           // a test's: yes, no
   bool any = false;
 };
-Answered answered(Interpreter& in, std::string_view question) {
+Answered answered(Interpreter& in, std::string_view question, const Modifiers& mods) {
   const synstore::Frames frames = [&](const std::string& lemma) { return in.verb(lemma); };
   synstore::UsingFrames use(&frames);
+  Answered best;
   for (english::Ask& a : english::asksOf(synstore::readQuestion(std::string(question)))) {
     Answered got;
     if (a.polar) {
+      if (best.any) continue;
       got.said = in.tell(a.read);
       if (got.said != "yes" && got.said != "no") continue;
-    } else {
-      got.found = in.answersOf(a.read);
-      if (got.found.empty()) continue;
+      got.ask = std::move(a), got.any = true;
+      return got;
     }
+    for (const auto& [depth, head] : in.answersOf(a.read)) got.found.push_back(modified(in, a, depth, head, mods));
+    if (got.found.empty()) continue;
+    if (best.any && got.found.front().depth <= best.found.front().depth) continue;
     got.ask = std::move(a), got.any = true;
-    return got;
+    best = std::move(got);
   }
-  return {};
+  return best;
 }
 
 class Session final : public synstore::Session {
  public:
   explicit Session(std::unique_ptr<Interpreter> in) : in_(std::move(in)) {
     const capsule::Capsule c = in_->memory();
+    mods_ = modifiersOf(c);
     const auto spell = [&](const std::string& name) {
       std::size_t a = 0;
       for (std::size_t b; (b = name.find(' ', a)) != std::string::npos; a = b + 1) spelled_.insert(english::lower(name.substr(a, b - a)));
@@ -110,7 +169,7 @@ class Session final : public synstore::Session {
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
   synstore::Answer answer(std::string_view query, std::size_t k) override {
     synstore::Answer out;
-    const Answered a = answered(*in_, query);
+    const Answered a = answered(*in_, query, mods_);
     if (a.any) {
       out.found = true, out.terms = {a.ask.known};
       if (a.ask.polar) {
@@ -118,16 +177,17 @@ class Session final : public synstore::Session {
         out.source = a.ask.back ? a.ask.tested + " " + a.ask.verbSaid + " " + a.ask.known : a.ask.known + " " + a.ask.verbSaid + " " + a.ask.tested;
         const std::string head = a.ask.back ? a.ask.read.subject.name : a.ask.read.object.name;
         const std::uint64_t id = answerId(a.ask, head);
-        names_[id] = head;
+        names_[id] = in_->saidAs(head);
         out.support.push_back({id, 1.0f});
       } else {
-        out.phrase = in_->saidAs(a.found.front().second);
-        out.confident = a.found.size() < 2, out.stage = out.confident ? 2 : 1;   // only the answer's neuron fires
+        out.phrase = spelled(*in_, a.found.front());
+        // confident: the answer holds across the whole of the asked concept, not only at its centre
+        out.confident = in_->settled(a.ask.read, a.found.front().head), out.stage = out.confident ? 2 : 1;
         out.source = a.ask.back ? out.phrase + " " + a.ask.verbSaid + " " + a.ask.known : a.ask.known + " " + a.ask.verbSaid + " " + out.phrase;
         for (std::size_t j = 0; j < a.found.size() && out.support.size() < std::max<std::size_t>(k, 1); ++j) {
-          const std::uint64_t id = answerId(a.ask, a.found[j].second);
-          names_[id] = a.found[j].second;
-          out.support.push_back({id, a.found[j].first});
+          const std::uint64_t id = answerId(a.ask, a.found[j].head, a.found[j].mods);
+          names_[id] = spelled(*in_, a.found[j]);
+          out.support.push_back({id, a.found[j].depth});
         }
       }
     }
@@ -145,13 +205,14 @@ class Session final : public synstore::Session {
   std::vector<std::string> name(synstore::NodeId id, std::size_t k) override {
     const auto it = names_.find(id);
     if (it == names_.end() || k == 0) return {};
-    return {in_->saidAs(it->second)};
+    return {it->second};
   }
 
  private:
   std::unique_ptr<Interpreter> in_;
+  Modifiers mods_;
   std::unordered_set<std::string> spelled_;
-  std::unordered_map<std::uint64_t, std::string> names_;
+  std::unordered_map<std::uint64_t, std::string> names_;   // an answer's id: the answer, as spelled
 };
 
 // The memory written into as text is read: records in batches, each batch's facts written, the memory learned and kept
@@ -303,7 +364,7 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   const std::string branch = serve_branch();
   require(git, branch);
   auto in = memoryOf(git, branch);
-  const Answered a = answered(*in, question);
+  const Answered a = answered(*in, question, modifiersOf(in->memory()));
   if (!a.any) return;   // only what the store answers now, first, is judged
   const english::Ask& k = a.ask;
   Statement fact;
@@ -314,10 +375,10 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
     fact.subject = k.read.subject, fact.object = k.read.object;
     so = accepted == (a.said == "yes");   // "no" accepted: not so
   } else {
-    const std::string head = a.found.front().second;
-    if (answerId(k, head) != lead) return;
+    const Found& f = a.found.front();
+    if (answerId(k, f.head, f.mods) != lead) return;
     Concept answer;
-    answer.name = head;
+    answer.name = f.head, answer.mods = f.mods;
     fact.subject = k.back ? answer : k.read.subject, fact.object = k.back ? k.read.object : answer;
   }
   if (fact.subject.query || fact.object.query) return;   // asked through another clause: no one fact to keep

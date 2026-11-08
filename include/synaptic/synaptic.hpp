@@ -51,6 +51,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iterator>
+#include <limits>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -224,6 +225,35 @@ class Interpreter : private code::Host {
     } catch (const Unknown&) {
     }
     return out;
+  }
+  // How deep a query's answer lies, said with its modifiers: the query's point, the answer's modifiers undone, in the
+  // answer's cap (above 0: inside it; -1 where a concept it loads answers nothing) -- the lowest float where the query
+  // or the answer names what the memory does not hold.
+  float depthOf(const Statement& query, const Concept& answer) {
+    try {
+      learnNow(), lexicons();
+      prog::Program p = readProgram(query);
+      p.pop_back();   // its Ask
+      append(p, inverse(modTurns(answer, false)));
+      p.push_back({prog::Op::Test, conceptFound(answer.name)});
+      return runs(p).depth;
+    } catch (const Unknown&) {
+      return std::numeric_limits<float>::lowest();
+    }
+  }
+  // Whether a query's answer holds across the whole of the asked concept: run on draws from its cap -- every point its
+  // neuron fires on (compute's simulator) -- the answer is the one the draws answer first most, and it led the next by
+  // more than two standard errors before kDraft draws.
+  bool settled(const Statement& query, const std::string& answer) {
+    try {
+      learnNow(), lexicons();
+      Statement q = query;
+      q.sampled = true;
+      const prog::Estimate e = simulates(readProgram(q));
+      return !e.share.empty() && e.share.front().second == conceptFound(answer) && e.draws < std::size_t(net::kDraft);
+    } catch (const Unknown&) {
+      return false;
+    }
   }
   // How a concept is said, where not as its name ("Alexander Fleming"): the least spelling of those given, so the
   // order they came in leaves no trace.

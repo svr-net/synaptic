@@ -5,10 +5,12 @@
 //   a text      each clause's facts: a verb's subjects with its objects ("Fleming discovered penicillin": fleming
 //               discover penicillin), each with what a preposition of the verb opens (penicillin discover@in 1928),
 //               what a copula equates (atom be unit); a denial its verb's (antibiotic kill! virus); a modifier its
-//               concept's (plant+green use sunlight). Nothing else of a text is kept: not its words, not its order.
+//               concept's, as it is spelled (plant+green use sunlight). Nothing else of a text is kept: not its
+//               words, not its order.
 //   a question  the read its gap asks: what a verb's subject does (s v ?), what does it to its object (? v o), where or
-//               when (s v@in ?), what something is (x be ?), yes or no (s v o?); a concept another clause says
-//               something of ("the drug that kills bacteria") that clause's answer, fed on.
+//               when (s v@in ?), what something is (x be ?, and ? be x: a copula equates either way), yes or no
+//               (s v o?); a concept another clause says something of ("the drug that kills bacteria") that clause's
+//               answer, fed on.
 #pragma once
 
 #include <algorithm>
@@ -50,10 +52,11 @@ inline std::vector<fr::Term> headsOf(const std::vector<fr::Term>& ws) {
   }
   return out;
 }
-// A concept a phrase names: each member of its list, by its heads (lemmas and surfaces joined), as the phrase says it,
-// and the words that turn it -- its modifiers ("green" in "green plants"), the nearest its head first.
+// A concept a phrase names: each member of its list, by its heads (lemmas joined; and as they are spelled), the words
+// that turn it -- its modifiers ("green" in "green plants"), as spelled, the nearest its head first -- and the phrase
+// as it says them all.
 struct Named {
-  std::string lemma, surface;
+  std::string lemma, surface, phrase;
   std::vector<std::string> mods;
 };
 inline std::vector<Named> membersOf(const std::vector<fr::Term>& words) {
@@ -68,7 +71,7 @@ inline std::vector<Named> membersOf(const std::vector<fr::Term>& words) {
     said.push_back(std::move(w));
     mods.emplace_back();
     for (std::size_t k = i - 1; k-- > begin;)   // the words before its last, the nearest first
-      if (!function.count(words[k].lemma) && !function.count(lower(words[k].surface))) mods.back().push_back(words[k].lemma);
+      if (!function.count(words[k].lemma) && !function.count(lower(words[k].surface))) mods.back().push_back(lower(words[k].surface));
     begin = i;
   }
   std::vector<Named> out;
@@ -78,11 +81,11 @@ inline std::vector<Named> membersOf(const std::vector<fr::Term>& words) {
     Named n;
     for (std::size_t k = begin; k < i; ++k)
       n.lemma += (n.lemma.empty() ? "" : " ") + hs[k].lemma, n.surface += (n.surface.empty() ? "" : " ") + hs[k].surface;
-    if (member < said.size() && !said[member].empty()) n.surface = said[member];
+    n.phrase = member < said.size() && !said[member].empty() ? said[member] : n.surface;
     if (member < mods.size())
       for (const auto& m : mods[member]) {   // a modifier: a word before its heads, none of them
         bool head = false;
-        for (std::size_t k = begin; k < i; ++k) head = head || hs[k].lemma == m;
+        for (std::size_t k = begin; k < i; ++k) head = head || lower(hs[k].surface) == m;
         if (!head && n.mods.size() < 2) n.mods.push_back(m);
       }
     ++member;
@@ -110,7 +113,7 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
 
 struct Fact {
   Statement fact;               // a write: s v o
-  std::string subject, object;  // how the text says each
+  std::string subject, object;  // how the text spells each concept (its heads, not its modifiers)
 };
 inline std::vector<Fact> factsOf(const fr::Reading& reading) {
   std::vector<Fact> out;
@@ -163,7 +166,7 @@ struct Ask {
   Statement read;       // a query (s v ?, ? v o) or a test (s v o?)
   bool polar = false;   // a test: yes or no
   bool back = false;    // asked of the verb's object (? v o): the answer its subject
-  std::string known, knownLemma, verb, verbSaid, tested;   // the concept asked about (said; its name), the verb, the tested
+  std::string known, knownLemma, verb, verbSaid, tested;   // the concept asked about (as said; its name), the verb, the tested
 };
 
 // The concept that loads `k`: its name -- or, when another clause of the reading says something of it ("the drug that
@@ -193,7 +196,7 @@ inline Concept loads(const fr::Question& q, const fr::ClauseOf<fr::Term>* in, co
   return conceptOf(k);
 }
 
-// The reads a question asks, in the order to try them: the first the memory answers is the answer.
+// The reads a question asks: a test's, the first the memory answers; a query's, the one whose answer lies deepest.
 inline std::vector<Ask> asksOf(const fr::Question& q) {
   std::vector<Ask> out;
   for (const auto& cl : q.reading) {
@@ -216,12 +219,12 @@ inline std::vector<Ask> asksOf(const fr::Question& q) {
       if (ms.empty()) return;
       const Named& k = ms.back();
       Ask a;
-      a.back = back, a.known = k.surface, a.knownLemma = k.lemma, a.verb = op.terms[0].verb, a.verbSaid = verbSaid;
+      a.back = back, a.known = k.phrase, a.knownLemma = k.lemma, a.verb = op.terms[0].verb, a.verbSaid = verbSaid;
       a.read.op = op;
       if (tested) {
         const std::vector<Named> ts = membersOf(tested->words);
         if (ts.empty()) return;
-        a.polar = true, a.tested = ts.back().surface, a.read.kind = Statement::Test;
+        a.polar = true, a.tested = ts.back().phrase, a.read.kind = Statement::Test;
         a.read.subject = back ? conceptOf(ts.back()) : loads(q, &cl, k);
         a.read.object = back ? conceptOf(k) : conceptOf(ts.back());
       } else {
@@ -245,8 +248,9 @@ inline std::vector<Ask> asksOf(const fr::Question& q) {
             for (const auto* known : {subject, object})
               if (known) ask(known, verbOf(cl.pred.lemma, cl.negated, m), false, said + " " + m);
           }
-    } else if (gap->role == fr::kIdentity && other) {
+    } else if (gap->role == fr::kIdentity && other) {   // "what is the largest planet": what it is, or what is it
       ask(other, verbOf("be", false), false, "is");
+      ask(other, verbOf("be", false), true, "is");
     }
   }
   return out;
