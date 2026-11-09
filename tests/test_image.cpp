@@ -36,7 +36,8 @@ void keep(const std::string& path, const std::string& b) { std::ofstream(path, s
 // Where an image's parts begin (the layout save writes: a capsule's, capsule/capsule.hpp): its counts (each a varint),
 // its first concept's name, its first fact.
 struct Layout {
-  std::vector<std::size_t> counts;   // where each count begins: concepts, aliases, operators, their aliases, definitions, compiled, facts
+  std::vector<std::size_t> counts;   // where each count begins: concepts, aliases, operators, their aliases, definitions, compiled,
+                                     // facts, concepts kept as where they lie
   std::size_t firstName = 0, firstFact = 0;
 };
 Layout layout(const std::string& b) {
@@ -54,7 +55,7 @@ Layout layout(const std::string& b) {
   };
   Layout l;
   num(), num();   // qubits, bits
-  std::uint64_t c[7];
+  std::uint64_t c[8];
   for (auto& x : c) l.counts.push_back(at), x = num();
   const auto [C, A, P, PA, DF, K, F] = std::tuple{c[0], c[1], c[2], c[3], c[4], c[5], c[6]};
   l.firstName = at;
