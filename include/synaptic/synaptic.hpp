@@ -601,6 +601,18 @@ class Interpreter : private code::Host {
     }
   }
   // A query's answers by name, deepest first (at most three); none where it names what the memory does not hold.
+  // Whether an answer reads back: the query asked the other way, from the answer, answers first the concept it was
+  // asked of. A concept many points land inside answers many reads and reads back to few of them; a fact's answer
+  // reads back. (A query through another, or of nothing named, reads back as it is.)
+  bool readsBack(const Statement& q, const std::string& answer) {
+    if (q.kind != Statement::Query || q.subject.query || q.object.query) return true;
+    Statement back = q;
+    const std::string asked = q.askSubject ? q.object.name : q.subject.name;
+    if (q.askSubject) back.askSubject = false, back.subject = Concept{answer, {}, nullptr}, back.object = q.object;
+    else back.askSubject = true, back.object = Concept{answer, {}, nullptr}, back.subject = q.subject;
+    const auto found = answersOf(back);
+    return !found.empty() && found.front().second == asked;
+  }
   std::vector<std::pair<float, std::string>> answersOf(const Statement& q) {
     std::vector<std::pair<float, std::string>> out;
     try {

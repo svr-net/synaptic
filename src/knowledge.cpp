@@ -147,13 +147,14 @@ std::uint64_t answerId(const english::Ask& a, const std::string& head, const std
   return identity("net|" + a.knownLemma + "|" + verbKey(a.read.op) + (a.back ? "|<|" : "|>|") + head + m);
 }
 
-// What a question's reads say: a test's, the first the memory answers ("yes" or "no"); else the query whose answer lies
-// deepest, its answers; or nothing.
+// What a question's reads say: a test's, the first the memory answers ("yes" or "no"); else the query whose answer reads
+// back (asked the other way, from it, it answers first what was asked: a concept many points land inside answers many
+// reads and reads back to few), the deepest of those, its answers; or nothing.
 struct Answered {
   english::Ask ask;
   std::vector<Found> found;   // a query's answers, deepest first
   std::string said;           // a test's: yes, no
-  bool any = false;
+  bool any = false, back = false;
 };
 Answered answered(Interpreter& in, std::string_view question, const Modifiers& mods) {
   const synstore::Frames frames = [&](const std::string& lemma) { return in.verb(lemma); };
@@ -170,7 +171,8 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
     }
     for (const auto& [depth, head] : in.answersOf(a.read)) got.found.push_back(modified(in, a, depth, head, mods));
     if (got.found.empty()) continue;
-    if (best.any && got.found.front().depth <= best.found.front().depth) continue;
+    got.back = in.readsBack(a.read, got.found.front().head);
+    if (best.any && (best.back > got.back || (best.back == got.back && got.found.front().depth <= best.found.front().depth))) continue;
     got.ask = std::move(a), got.any = true;
     best = std::move(got);
   }
