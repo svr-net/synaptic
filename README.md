@@ -202,3 +202,19 @@ The language is header-only on top of svr-net/compute. The knowledge engine also
 cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j   # the tests side by side
 cmake -S . -B build -DCOMPUTE_DIR=../compute -DSYNAPTIC_WEBGPU=ON ...   # with the webgpu backend (cargo builds it)
 ```
+
+No GitHub Actions workflow runs here (the owner's: no workflows). Before a pull request merges, these pass on the
+machine that made it, against compute's and store's `main`:
+
+- the tests (above), and `./build/synaptic run examples/medicine.syn`;
+- the same on Alpine (musl), as the static binary runs:
+  `docker run --rm -v "$PWD/..:/w" -w /w/synaptic alpine:3.20 sh -c 'apk add -q build-base cmake pkgconf libgit2-dev && cmake -S . -B build-alpine -DCOMPUTE_DIR=../compute && cmake --build build-alpine -j && ctest --test-dir build-alpine -j'`;
+- the sanitizers, each in its own build: `-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined
+  -fno-omit-frame-pointer -fno-sanitize-recover=undefined"`, then `-fsanitize=thread`; `ctest -E learning` (the learning
+  test takes minutes under a sanitizer);
+- the webgpu backend on a GPU or lavapipe (`mesa-vulkan-drivers`): `-DSYNAPTIC_WEBGPU=ON`, `QPU_REQUIRE=1 ctest`,
+  `./build/synaptic run --backend webgpu examples/medicine.syn`.
+
+ui builds its engine against this repository's `main` (its `scripts/publish-engine.sh`). A merged branch is deleted by
+the repository's setting (Automatically delete head branches); tags are made on GitHub (a Claude session's git proxy
+cannot push them).
