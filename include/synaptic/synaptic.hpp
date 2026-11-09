@@ -1164,7 +1164,7 @@ class Interpreter : private code::Host {
         while (most > net_.qubits && (concept_.size() + part_.size() * net::kSpheres) * (std::size_t(1) << most) > bound_) --most;
       backend_->learn(net_, everything(), kSteps, seed_, most);
       if (!whole) learnUntilKnown(fresh_);
-      else learnUntilKnown(std::vector<Fact>(held_.begin(), held_.begin() + std::ptrdiff_t(std::min(held_.size(), net::kCheck / 2))));
+      else learnUntilAnswered(std::vector<Fact>(held_.begin(), held_.begin() + std::ptrdiff_t(std::min(held_.size(), net::kCheck / 2))));
       learned_ = true, settled_ = false;
     }
     fresh_.clear();
@@ -1178,13 +1178,40 @@ class Interpreter : private code::Host {
   // time, beside as many of the rest (drawn evenly, so what is known stays known) -- a set small enough that learning
   // checks every fact of it -- from a step of its own (kFreshReach), in the space as it is; the memory's own step then
   // as it was.
-  void learnUntilKnown(const std::vector<Fact>& these) {
-    std::vector<std::uint8_t> knownBoth(these.size());   // each, both ways, as learning tells it known
+  // ... and what the store already answered, after a write of many new facts: learned until known, then until the read
+  // itself answers each first, both ways (kAnswered rounds at most) -- learning's known is a likelihood against the
+  // kHard caps nearest in signs, where a read asks every cap, and a fact through words thousands of others share is
+  // known by the one and still lost to the other.
+  static constexpr int kAnswered = 4;
+  void learnUntilAnswered(const std::vector<Fact>& these) {
+    learnUntilKnown(these);
+    for (int round = 0; round < kAnswered && !these.empty(); ++round) {
+      backend_->settled(net_);
+      std::vector<Fact> wrong;
+      for (const Fact& f : these)
+        if (!first(f, false) || !first(f, true)) wrong.push_back(f);
+      if (wrong.empty()) return;
+      learnUntilKnown(wrong, true);
+    }
+  }
+  // Whether the read of a fact (one way or back) answers its other end first, as the memory now is.
+  bool first(const Fact& f, bool back) {
+    prog::Program p{{prog::Op::Load, back ? f.o : f.s}};
+    for (int t = 0; t < f.n; ++t) {
+      const Turn& x = f.turn[back ? f.n - 1 - t : t];
+      p.push_back({prog::Op::Turn, x.part, x.back != back});
+    }
+    p.push_back({prog::Op::Ask});
+    const prog::Run r = backend_->run(net_, p);
+    return r.ok && !r.ranked.empty() && r.ranked.front().second == (back ? f.s : f.o);
+  }
+  void learnUntilKnown(const std::vector<Fact>& these, bool all = false) {
+    std::vector<std::uint8_t> knownBoth(these.size());   // each, both ways, as learning tells it known (all: none)
     compute::lanes(these.size(), [&](std::size_t i) {
       std::uint32_t m[net::kMirrors];
       const Fact& f = these[i];
       const double there = net::loss(net_, f.s, m, spheresOf(f, false, m), f.o), back = net::loss(net_, f.o, m, spheresOf(f, true, m), f.s);
-      knownBoth[i] = there > -std::log(2.0) && back > -std::log(2.0);
+      knownBoth[i] = !all && there > -std::log(2.0) && back > -std::log(2.0);
     });
     std::vector<Fact> unknown;
     for (std::size_t i = 0; i < these.size(); ++i)
