@@ -250,9 +250,10 @@ class Interpreter : private code::Host {
       if (bits <= fewest && (c.bits = bits, capsule::encode(c).size() <= bytes)) return c;
     return grouped(bytes);
   }
-  // Grouped by meaning, within `bytes`: the caps the network holds largest (its neurons that hold the most), each also
-  // read by the concepts whose points lie inside it nearest its centre; the operators that turn the sphere furthest --
-  // the roles ("!", "@in") always -- each also read by the operators acting most like it on the kept concepts. How it
+  // Grouped by meaning, within `bytes`: first the concepts and operators of what the store already answers (held_), then
+  // the caps the network holds largest (its neurons that hold the most), each also read by the concepts whose points lie
+  // inside it nearest its centre; the operators that turn the sphere furthest -- the roles ("!", "@in") always -- each
+  // also read by the operators acting most like it on the kept concepts. How it
   // is kept is found by trying, for the source at hand: the bits a coordinate (2, 3, 4), the share of the room the
   // operators get (an eighth to four fifths), of each room what goes to the caps (operators) and what to the names that
   // read them (all, three quarters, a half), and the operators' spheres -- each its own, or letters of an alphabet of
@@ -265,11 +266,19 @@ class Interpreter : private code::Host {
     for (const auto& n : concept_) namesC += double(n.size() + 2);
     for (const auto& n : part_) namesP += double(n.size() + 2);
     const double nameC = C ? namesC / double(C) : 0, nameP = P ? namesP / double(P) : 0;
-    std::vector<std::uint32_t> roles, rest;
-    for (std::uint32_t j : net::furthestFirst(net_)) (part_[j][0] == '!' || part_[j][0] == '@' ? roles : rest).push_back(j);
+    // what the store already answers first (held_: its concepts, its operators), then the rest as the network holds it
+    std::vector<std::uint8_t> heldC(C), heldP(P);
+    for (const Fact& f : held_) {
+      heldC[f.s] = heldC[f.o] = 1;
+      for (int t = 0; t < f.n; ++t) heldP[f.turn[t].part] = 1;
+    }
+    std::vector<std::uint32_t> roles, mine, rest;
+    for (std::uint32_t j : net::furthestFirst(net_)) (part_[j][0] == '!' || part_[j][0] == '@' ? roles : heldP[j] ? mine : rest).push_back(j);
     std::vector<std::uint32_t> partOrder = roles;
-    partOrder.insert(partOrder.end(), rest.begin(), rest.end());
-    const std::vector<std::uint32_t> largest = net::largestFirst(net_);
+    partOrder.insert(partOrder.end(), mine.begin(), mine.end()), partOrder.insert(partOrder.end(), rest.begin(), rest.end());
+    std::vector<std::uint32_t> largest, others;
+    for (std::uint32_t i : net::largestFirst(net_)) (heldC[i] ? largest : others).push_back(i);
+    largest.insert(largest.end(), others.begin(), others.end());
     struct Tried {
       capsule::Capsule c;
       double known = -1;
@@ -457,6 +466,31 @@ class Interpreter : private code::Host {
   // answer has modifiers, whether it comes first read without them (a question does not know them) and whether its
   // modifiers' turn undone takes the point deeper into its cap (how the answer is said) -- the names read as the
   // capsule reads them.
+  // The reads a capsule is judged by, as reasoning asks them: what the store already answers (held_: the facts the capsule
+  // read on held, the first kCheck / 2), kCheck of the facts drawn evenly, and of those drawn, each one's reasoning a
+  // step on where a fact goes on from its object (s v o, o w x: s v w ? -- x), kCheck / 4 at most. So what the store
+  // knew stays answered, and the room left goes to what answers most, reasoning included.
+  std::vector<Fact> asked() const {
+    std::vector<Fact> out(held_.begin(), held_.begin() + std::ptrdiff_t(std::min(held_.size(), net::kCheck / 2)));
+    std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
+    for (std::uint32_t i = 0; i < facts_.size(); ++i) from.emplace(facts_[i].s, i);
+    const std::size_t every = std::max<std::size_t>(1, facts_.size() / net::kCheck);
+    std::vector<Fact> on;
+    for (std::size_t i = 0; i < facts_.size(); i += every) {
+      const Fact& f = facts_[i];
+      out.push_back(f);
+      const auto next = from.find(f.o);
+      if (next == from.end() || on.size() >= net::kCheck / 4) continue;
+      const Fact& g = facts_[next->second];
+      if (g.o == f.s || g.o == f.o || f.n + g.n > capsule::kTurns) continue;
+      Fact chain = f;
+      chain.o = g.o;
+      for (int t = 0; t < g.n; ++t) chain.turn[chain.n++] = g.turn[t];
+      on.push_back(chain);
+    }
+    out.insert(out.end(), on.begin(), on.end());
+    return out;
+  }
   std::vector<std::uint8_t> known(const capsule::Capsule& c) {
     std::vector<std::uint8_t> out;
     Interpreter m(seed_, backend_, rt_);
@@ -469,9 +503,7 @@ class Interpreter : private code::Host {
       p.push_back(test ? prog::Instr{prog::Op::Test, to} : prog::Instr{prog::Op::Ask});
       return m.runs(p);
     };
-    const std::size_t every = std::max<std::size_t>(1, facts_.size() / net::kCheck);
-    for (std::size_t i = 0; i < facts_.size(); i += every) {
-      const Fact& f = facts_[i];
+    for (const Fact& f : asked()) {
       for (const bool back : {false, true}) {
         const std::uint32_t from = inM(back ? f.o : f.s), to = inM(back ? f.s : f.o);
         std::vector<Turn> turns;   // as the capsule names its operators
@@ -526,6 +558,7 @@ class Interpreter : private code::Host {
     Interpreter next(seed_, backend_, rt_);
     capsule::canonical(c);
     next.concept_ = std::move(c.concepts), next.part_ = std::move(c.operators), next.facts_ = std::move(c.facts);
+    next.held_ = next.facts_;
     for (std::uint32_t i = 0; i < next.concept_.size(); ++i) {
       next.conceptAt_.emplace(next.concept_[i], i);
       if (i < c.said.size() && !c.said[i].empty()) next.said_.emplace(next.concept_[i], c.said[i]);
@@ -618,7 +651,7 @@ class Interpreter : private code::Host {
       const std::string k = key(f);
       if (!seen_.erase(k)) return;
       const auto gone = [&](const Fact& x) { return key(x) == k; };
-      std::erase_if(facts_, gone), std::erase_if(fresh_, gone);
+      std::erase_if(facts_, gone), std::erase_if(fresh_, gone), std::erase_if(held_, gone);
       ordered_ = false;
     } catch (const Unknown&) {
     }
@@ -671,6 +704,7 @@ class Interpreter : private code::Host {
   std::vector<Fact> facts_;                // the facts written, each once
   std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out again at every learning, never kept
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
+  std::vector<Fact> held_;                 // the facts the capsule read on held: what the store answers already, kept first
   // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
   // is tried on
   std::unordered_set<std::uint64_t> denied_;
@@ -848,7 +882,7 @@ class Interpreter : private code::Host {
       if (a.n != b.n) return a.n < b.n;
       return a.o < b.o;
     };
-    for (auto* v : {&facts_, &compiledFacts_, &fresh_}) {
+    for (auto* v : {&facts_, &compiledFacts_, &fresh_, &held_}) {
       for (Fact& f : *v) fact(f);
       std::sort(v->begin(), v->end(), before);
     }

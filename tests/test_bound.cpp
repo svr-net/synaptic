@@ -4,7 +4,11 @@
 //     the bound, read back whole, its grammar's units there: concepts, operators, the roles, definitions;
 //   * grouped: the concepts and operators not kept read as the kept ones (aliases), and a kept capsule read back and
 //     kept again within the same bound is no larger;
-//   * the reads kept: of the sampled reads, the capsule answers no more than the whole memory, and some.
+//   * the reads kept: of the sampled reads, the capsule answers no more than the whole memory, and some;
+//   * a capsule is judged by reasoning too: each fact read both ways, and where a fact goes on from its object, the
+//     step on (s v o, o w x: s v w ? -- x), both ways;
+//   * what the store already answers stays answered: a capsule's facts, read on and written over by many more, are
+//     still answered by the capsule grouped within a tight bound (their concepts and operators kept first).
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -75,6 +79,39 @@ int main() {
       for (const auto& [name, to] : c.aliases) CHECK(to < c.concepts.size() && again.nearest(name) == c.concepts[to]);
       CHECK(capsule::encode(again.bounded(bound)).size() <= bound);   // read back and kept again: still within it
     }
+  }
+
+  // ---- judged by reasoning too: three facts, one going on from another's object -- 3 facts and 1 step on, both ways
+  {
+    synaptic::Interpreter r(5);
+    r.run("ant eat leaf\nleaf hold water\nfrog live pond\n");
+    r.bounded(std::size_t(1) << 20);
+    CHECK(r.fit().reads == 2 * 3 + 2 * 1);
+  }
+
+  // ---- what the store answers stays answered: a taught capsule read on, then many more facts, within a tight bound
+  {
+    synaptic::Interpreter taught(5);
+    taught.run("lion eat zebra\nowl hunt mouse\nseal swim ocean\n");
+    const capsule::Capsule held = taught.bounded(std::size_t(1) << 20);
+    CHECK(held.facts.size() == 3);
+    synaptic::Interpreter store(5);
+    CHECK(store.take(held));
+    std::string more;
+    for (int i = 0; i < 1500; ++i) more += "c" + std::to_string(i) + " r" + std::to_string(i % 7) + " c" + std::to_string((i * 7919 + 13) % 1500) + "\n";
+    store.run(more);
+    const std::size_t tight = 16 << 10;
+    const capsule::Capsule c = store.bounded(tight);
+    CHECK(capsule::encode(c).size() <= tight && c.facts.empty());
+    synaptic::Interpreter back(5);
+    CHECK(back.take(c));
+    const auto first = [&](const std::string& q) { const auto out = back.run(q); return out.empty() ? std::string() : out.back(); };
+    int answered = 0;
+    for (const auto& [q, a] : std::vector<std::pair<std::string, std::string>>{{"lion eat ?", "zebra"}, {"owl hunt ?", "mouse"}, {"seal swim ?", "ocean"}})
+      answered += first(q).rfind(a + " ", 0) == 0;
+    std::printf("  a taught capsule read on, 1,500 facts more, %zu bytes kept: %d/3 of what it answered still answered\n",
+                capsule::encode(c).size(), answered);
+    CHECK(answered == 3);
   }
 
   if (fails) std::printf("bound: %d checks failed\n", fails);
