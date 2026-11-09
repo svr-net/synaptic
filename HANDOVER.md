@@ -49,7 +49,7 @@ Merging here changes svr-net/synaptic and its CLI only. Merging compute PR #85 r
    others).
 3. **compute#84** -- learning's passes bounded relative to the facts; then the learning test gets faster.
 4. **#16** -- compute's `lanes` on one pool shared with the actors (no threads started per call).
-5. **#18** -- pin compute in CI; compare GPU answers by name and rank, not formatted floats; write-side misspellings
+5. **#18** -- pin compute for the tests; compare GPU answers by name and rank, not formatted floats; write-side misspellings
    only with the owner's decision (with few names a cell is wide and would merge new names into old ones).
 
 ## The language's direction (the owner's)
