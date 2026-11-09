@@ -1,7 +1,9 @@
 // Learning a memory as it grows (issue #8): a fact written into a memory larger than learning's check sample (kCheck
 // facts) is learned -- written in one go or one at a time, each read after -- and what the memory knew stays known.
 // Before the fix a memory of 1,000 facts answered 0 of 20 new facts first: its learning checked itself on a sample the
-// new facts were seldom in, and its step's length had shrunk too far to move anything.
+// new facts were seldom in, and its step's length had shrunk too far to move anything. More new facts than the sample
+// (as an ingest's write of a capsule read on: all its facts new) are learned with the whole, from a step's first
+// length: learned fact by fact, a few hundred at a time, a 13 MB write took hours.
 #include <cstdio>
 #include <string>
 
@@ -18,8 +20,9 @@ static int fails = 0;
 
 namespace {
 
-constexpr int kFacts = 1000, kNew = 20;
+constexpr int kFacts = 1000, kNew = 20, kMany = 800;
 static_assert(kFacts > int(compute::network::kCheck), "larger than learning's check sample");
+static_assert(kMany > int(compute::network::kCheck), "more new facts than learning's check sample");
 
 std::string last(synaptic::Interpreter& in, const std::string& p) {
   const auto out = in.run(p);
@@ -85,6 +88,22 @@ int main(int argc, char** argv) {
     std::printf("  %d new facts one at a time: %d answered first; the memory's: %d/100\n", kNew, got, kept);
     CHECK(got >= kNew - 2);
     CHECK(freshKnown(in) >= kNew - 2);   // and still known once all are written
+    CHECK(kept >= before - 5);
+  }
+
+  // ---- more new facts than the check sample, in one go: learned with the whole
+  if (runs("many")) {
+    synaptic::Interpreter in(5);
+    in.run(base()), in.run("learn");
+    std::string text;
+    for (int k = 0; k < kMany; ++k) text += "many" + std::to_string(k) + " zip goal" + std::to_string(k) + "\n";
+    in.run(text);
+    int got = 0;
+    for (int k = 0; k < kMany; k += kMany / 100)
+      got += last(in, "many" + std::to_string(k) + " zip ?").rfind("goal" + std::to_string(k) + " ", 0) == 0;
+    const int kept = baseKnown(in);
+    std::printf("  %d new facts in one go: %d/100 answered first; the memory's: %d/100\n", kMany, got, kept);
+    CHECK(got >= 85);
     CHECK(kept >= before - 5);
   }
 

@@ -1033,12 +1033,16 @@ class Interpreter : private code::Host {
     if (!learned_ && !facts_.empty()) {
       compileDefinitions();
       canonical();   // a compiled definition: a new part, new facts
-      const bool first = net_.reachPushed == 0;   // the memory never learned: its whole learning starts from a step's first length
+      // The memory never learned, or more of it new than learning's check sample (a write of a capsule read on, whose
+      // facts it does not keep): the whole learned from a step's first length, its sample mostly the new facts. A few
+      // new facts in a learned memory are learned after the whole, until each is known (learnFresh).
+      const bool whole = net_.reachPushed == 0 || fresh_.size() > net::kCheck;
+      if (whole) net_.reach = net::State{}.reach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
       int most = net::kMaxQubits;   // within a bound, a space it can hold
       if (bound_)
         while (most > net_.qubits && (concept_.size() + part_.size() * net::kSpheres) * (std::size_t(1) << most) > bound_) --most;
       backend_->learn(net_, everything(), kSteps, seed_, most);
-      if (!first) learnFresh();
+      if (!whole) learnFresh();
       learned_ = true, settled_ = false;
     }
     fresh_.clear();
