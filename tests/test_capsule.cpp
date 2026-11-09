@@ -131,6 +131,34 @@ int main() {
       CHECK(worst > (bits >= 4 ? 0.98 : bits == 3 ? 0.94 : 0.8));
       CHECK(capsule::encode(back) == packed);   // read and kept again: the same bytes
     }
+    // a concept kept as where it lies: its point read back as its base's turned by its operator, and kept again the same
+    {
+      capsule::Capsule d = c;
+      d.bits = 8;
+      const auto at = [&](const char* n) { return std::uint32_t(std::find(d.concepts.begin(), d.concepts.end(), n) - d.concepts.begin()); };
+      const auto op = [&](const char* n) { return std::uint32_t(std::find(d.operators.begin(), d.operators.end(), n) - d.operators.begin()); };
+      d.derived = {{at("infection"), at("bacteria"), {{op("cause"), false}}}};
+      const std::string packed = capsule::encode(d);
+      CHECK(packed.size() < capsule::encode(c).size() || c.bits < 8);   // a row fewer
+      capsule::Capsule back;
+      CHECK(capsule::decode(packed, back) && back.derived.size() == 1);
+      const std::size_t D = back.network.dims(), S = capsule::net::kSpheres;
+      std::vector<float> want(D);
+      const float* sp[capsule::net::kSpheres];
+      float rr[capsule::net::kSpheres];
+      for (std::size_t k = 0; k < S; ++k) sp[k] = &back.network.mirror[(op("cause") * S + k) * D], rr[k] = back.network.mirrorR[op("cause") * S + k];
+      capsule::net::through(sp, rr, int(S), &back.network.point[at("bacteria") * D], want.data());
+      double same = 0;
+      for (std::size_t k = 0; k < D; ++k) same += double(want[k]) * back.network.point[at("infection") * D + k];
+      CHECK(same > 0.9999);
+      CHECK(capsule::encode(back) == packed);
+      capsule::Capsule out;
+      capsule::Capsule bad = d;
+      bad.derived.push_back({at("penicillin"), at("infection"), {{op("kill"), false}}});   // from one itself derived
+      CHECK(!capsule::decode(capsule::encode(bad), out));
+      bad = d, bad.derived[0].turns.assign(3, {op("cause"), false});   // more than two turns
+      CHECK(!capsule::decode(capsule::encode(bad), out));
+    }
     // an alias that is a concept's own name, or names one not there: refused
     capsule::Capsule bad = c;
     bad.bits = 32, bad.aliases = {{"bacteria", 0}};

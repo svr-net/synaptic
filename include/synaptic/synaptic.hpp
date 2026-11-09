@@ -348,6 +348,69 @@ class Interpreter : private code::Host {
       c.said.push_back(said != said_.end() && said->second != concept_[keptC[k]] ? said->second : std::string());
     }
     for (std::uint32_t g = 0; g < keptP.size(); ++g) pAt[keptP[g]] = g, c.operators.push_back(part_[keptP[g]]);
+    // the concepts kept as where they lie: each not kept, by the one of its facts -- a kept concept at its other end,
+    // its operators kept, two turns at most -- whose turned point lies nearest its own; the nearest first, while the
+    // names' room holds (each its name, its base, its turns)
+    {
+      const std::size_t D = net_.dims(), S = net::kSpheres;
+      std::vector<std::pair<float, std::uint32_t>> nearest(facts_.size(), {-2.0f, 0});   // each fact's: how near, of which concept
+      net::inSpace(net_.qubits, [&](auto l) {
+        constexpr int L = decltype(l)::value;
+        compute::lanes(facts_.size(), [&](std::size_t i) {
+          const Fact& f = facts_[i];
+          if (f.n > 2) return;
+          const bool forward = cAt[f.s] != net::kNone && cAt[f.o] == net::kNone, backward = cAt[f.o] != net::kNone && cAt[f.s] == net::kNone;
+          if (!forward && !backward) return;
+          for (int t = 0; t < f.n; ++t)
+            if (pAt[f.turn[t].part] == net::kNone) return;
+          const std::uint32_t from = forward ? f.s : f.o, to = forward ? f.o : f.s;
+          std::vector<float> x(&net_.point[std::size_t(from) * D], &net_.point[std::size_t(from) * D] + D), y(D);
+          for (int t = 0; t < f.n; ++t) {
+            const Turn& u = f.turn[forward ? t : f.n - 1 - t];
+            const bool back = u.back != !forward;
+            const float* sp[net::kSpheres];
+            float rr[net::kSpheres];
+            for (std::size_t k = 0; k < S; ++k) {
+              const std::size_t j = std::size_t(u.part) * S + (back ? S - 1 - k : k);
+              sp[k] = &net_.mirror[j * D], rr[k] = net_.mirrorR[j];
+            }
+            net::through<L>(sp, rr, int(S), x.data(), y.data());
+            x.swap(y);
+          }
+          nearest[i] = {net::dot<L>(x.data(), &net_.point[std::size_t(to) * D]), to};
+        });
+      });
+      std::unordered_map<std::uint32_t, std::size_t> best;   // a concept's nearest fact
+      for (std::size_t i = 0; i < facts_.size(); ++i)
+        if (nearest[i].first > -2.0f) {
+          const auto [at, fresh] = best.emplace(nearest[i].second, i);
+          if (!fresh && nearest[i].first > nearest[at->second].first) at->second = i;
+        }
+      std::vector<std::pair<float, std::size_t>> order;
+      for (const auto& [o, i] : best) order.push_back({nearest[i].first, i});
+      std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
+      for (const auto& [near, i] : order) {
+        const Fact& f = facts_[i];
+        const bool forward = cAt[f.o] == net::kNone;
+        const std::uint32_t to = forward ? f.o : f.s;
+        const double bytes = double(concept_[to].size() + 8);
+        if (cNames < bytes || cAt[to] != net::kNone) continue;
+        cNames -= bytes;
+        capsule::Derived d;
+        d.concept_ = std::uint32_t(c.concepts.size()), d.base = cAt[forward ? f.s : f.o];
+        for (int t = 0; t < f.n; ++t) {
+          const Turn& u = f.turn[forward ? t : f.n - 1 - t];
+          d.turns.push_back({pAt[u.part], forward ? u.back : !u.back});
+        }
+        cAt[to] = d.concept_;
+        c.concepts.push_back(concept_[to]);
+        const auto said = said_.find(concept_[to]);
+        c.said.push_back(said != said_.end() && said->second != concept_[to] ? said->second : std::string());
+        c.network.point.insert(c.network.point.end(), &net_.point[std::size_t(to) * D], &net_.point[std::size_t(to) * D] + D);
+        c.network.radius.push_back(net_.radius[to]), c.network.sign.push_back(net_.sign[to]);
+        c.derived.push_back(std::move(d));
+      }
+    }
     // the names read as a kept one: the aliases the memory holds, then those the network groups, nearest first
     std::unordered_map<std::uint32_t, std::vector<std::string>> aliasesOfC, aliasesOfP;
     for (const auto& [n, i] : conceptAlias_) aliasesOfC[i].push_back(n);
@@ -362,6 +425,7 @@ class Interpreter : private code::Host {
       if (cAt[i] != net::kNone)
         for (const auto& n : names) alias(c.aliases, cNames, n, cAt[i]);
     for (const auto& [i, k] : net::insideKept(net_, keptC)) {
+      if (cAt[i] != net::kNone) continue;   // kept as where it lies
       if (!alias(c.aliases, cNames, concept_[i], k)) break;
       cAt[i] = k;
       for (const auto& n : aliasesOfC[i]) alias(c.aliases, cNames, n, k);

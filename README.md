@@ -176,8 +176,9 @@ allows. The first that fits:
    with modifiers, read without them and said with them;
 2. its facts left out: all but those it denies, then all;
 3. the most bits that fit;
-4. grouped by meaning. The largest caps are kept, each also read by the concepts whose points lie inside it, nearest
-   first. The operators that turn the sphere furthest are kept, the roles always, each also read by those acting most
+4. grouped by meaning. The largest caps are kept. A concept not kept is kept as where it lies -- a kept concept turned by
+   kept operators, the one of its own facts whose turned point lies nearest its own (its point expands from theirs when
+   read) -- or else read as the kept cap its point lies inside, nearest first. The operators that turn the sphere furthest are kept, the roles always, each also read by those acting most
    like it. An operator is four reflections, so its spheres may be letters of an alphabet: M spheres (compute's
    `alphabetOf`) compose M^4 operators, each kept as its four letters. The bits, the operators' share of the room, the
    names' share and the alphabet (none, 16, 64, 256) are found by trying: the way that answers most of the sampled

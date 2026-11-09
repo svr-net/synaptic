@@ -10,7 +10,9 @@
 // Within a bound (a thousandth of the text read) a capsule keeps less of the same: its points and spheres in fewer
 // bits (`bits`), its facts left out -- learned into the network, then let go -- and concepts grouped by meaning: a
 // concept not kept is read as the kept cap its point lies in (`aliases`), an operator not kept as the kept one acting
-// most like it (`operatorAliases`). The grammar's units -- concepts, operators, definitions -- are all still there.
+// most like it (`operatorAliases`); or kept as where it lies -- a kept concept turned by kept operators, one of its own
+// facts (`derived`: its point expands from theirs when read). The grammar's units -- concepts, operators,
+// definitions -- are all still there.
 //
 // A capsule does not read, learn or answer: the engine (synaptic/knowledge.hpp) does, and the store (svr-net/store) keeps
 // it (capsule/kept.hpp).
@@ -48,6 +50,11 @@ struct Fact {
   Turn turn[kTurns];
 };
 using Aliases = std::vector<std::pair<std::string, std::uint32_t>>;   // a name, and the one it is read as
+// A concept kept as where it lies: its point is `base`'s turned by `turns` (at most two), its cap's radius its own.
+struct Derived {
+  std::uint32_t concept_ = 0, base = 0;
+  Turns turns;
+};
 
 struct Capsule {
   std::vector<std::string> concepts;               // names, sorted: each a cap of its own
@@ -57,6 +64,7 @@ struct Capsule {
   Aliases operatorAliases;                         // the names read as another's operator, sorted
   std::map<std::string, Chain> definitions;        // an operator defined as others composed
   std::map<std::string, std::uint32_t> compiled;   // a definition's own operator, learned
+  std::vector<Derived> derived;                    // concepts kept as where they lie, by concept
   std::vector<Fact> facts;                         // each once, grouped by concept (none within a bound)
   net::State network;                              // a point and a cap per concept, kSpheres spheres per operator
   int bits = 32;                                   // the bits of each coordinate kept (2 to 8; 32: as floats)
@@ -101,6 +109,11 @@ inline Moved canonical(Capsule& c) {
     std::sort(a.begin(), a.end());
   };
   aliases(c.aliases, cTo), aliases(c.operatorAliases, pTo);
+  for (Derived& d : c.derived) {
+    d.concept_ = cTo[d.concept_], d.base = cTo[d.base];
+    for (Turn& t : d.turns) t.part = pTo[t.part];
+  }
+  std::sort(c.derived.begin(), c.derived.end(), [](const Derived& a, const Derived& b) { return a.concept_ < b.concept_; });
   for (Fact& f : c.facts) {
     f.s = cTo[f.s], f.o = cTo[f.o];
     for (int t = 0; t < f.n; ++t) f.turn[t].part = pTo[f.turn[t].part];
@@ -155,7 +168,7 @@ inline std::string encode(const Capsule& c) {
   const int bits = c.bits >= 32 ? 32 : std::clamp(c.bits, 2, 8);
   put(kMagic, 5), num(std::uint64_t(s.qubits)), num(std::uint64_t(bits));
   num(c.concepts.size()), num(c.aliases.size()), num(c.operators.size()), num(c.operatorAliases.size());
-  num(c.definitions.size()), num(c.compiled.size()), num(c.facts.size());
+  num(c.definitions.size()), num(c.compiled.size()), num(c.facts.size()), num(c.derived.size());
   sorted(c.concepts, self);
   for (std::size_t i = 0; i < c.concepts.size(); ++i) str(i < c.said.size() ? c.said[i] : std::string());
   sorted(c.aliases, first);
@@ -175,6 +188,12 @@ inline std::string encode(const Capsule& c) {
     num(f.s), num(f.o), num(f.n);
     for (int t = 0; t < f.n; ++t) turn(f.turn[t]);
   }
+  std::vector<std::uint8_t> isDerived(c.concepts.size(), 0);
+  for (const Derived& d : c.derived) {   // each in turn after the one before it: the gap, its base, its turns
+    num(d.concept_), num(d.base), num(d.turns.size());
+    for (const Turn& t : d.turns) turn(t);
+    isDerived[d.concept_] = 1;
+  }
   std::vector<std::uint8_t> row(net::packedBytes(D, bits));
   const auto rowOf = [&](const float* x) { net::pack(x, D, bits, row.data()), put(row.data(), row.size()); };
   const auto radius = [&](float r) {
@@ -182,7 +201,10 @@ inline std::string encode(const Capsule& c) {
     const std::int8_t q = net::packRadius(r);
     put(&q, 1);
   };
-  for (std::size_t i = 0; i < c.concepts.size(); ++i) rowOf(&s.point[i * D]), radius(s.radius[i]);
+  for (std::size_t i = 0; i < c.concepts.size(); ++i) {
+    if (!isDerived[i]) rowOf(&s.point[i * D]);
+    radius(s.radius[i]);
+  }
   // the spheres: as they come, or each that packs alike once and the letters each operator reads as
   std::vector<std::string> spheres(c.operators.size() * S);
   std::map<std::string, std::uint32_t> letter;
@@ -262,7 +284,7 @@ inline bool decode(std::string_view b, Capsule& out) {
   const std::uint64_t Q = num(), bits = num();
   if (!ok || Q < std::uint64_t(net::kQubits) || Q > std::uint64_t(net::kMaxQubits)) return false;   // no space this machine has
   if (bits != 32 && (bits < 2 || bits > 8)) return false;
-  const std::size_t C = count(3), A = count(2), P = count(2), PA = count(2), DF = count(4), K = count(2), F = count(3);
+  const std::size_t C = count(3), A = count(2), P = count(2), PA = count(2), DF = count(4), K = count(2), F = count(3), DV = count(3);
   if (!ok) return false;
   Capsule c;
   c.bits = int(bits);
@@ -322,11 +344,23 @@ inline bool decode(std::string_view b, Capsule& out) {
     }
     if (ok && !seen.insert(std::move(key)).second) ok = false;   // each fact once
   }
+  std::vector<std::uint8_t> isDerived(C, 0);
+  for (std::size_t i = 0; ok && i < DV; ++i) {
+    Derived d;
+    const std::uint64_t at = num(), base = num(), n = num();
+    if (!ok || at >= C || base >= C || n == 0 || n > 2 || isDerived[at]) return false;
+    d.concept_ = std::uint32_t(at), d.base = std::uint32_t(base), d.turns.resize(n);
+    for (Turn& t : d.turns) t = turn();
+    isDerived[at] = 1;
+    c.derived.push_back(std::move(d));
+  }
+  for (const Derived& d : c.derived)
+    if (isDerived[d.base]) return false;   // from a concept kept as its own point
   if (!ok) return false;
   net::State& s = c.network;
   s.qubits = int(Q);
   const std::size_t D = s.dims(), S = net::kSpheres, rowBytes = net::packedBytes(D, int(bits)) + (bits == 32 ? 4 : 1);
-  if (C > (b.size() - at) / rowBytes) return false;
+  if (C - DV > (b.size() - at) / rowBytes) return false;
   std::vector<std::uint8_t> row(net::packedBytes(D, int(bits)));
   const auto rowOf = [&](float* x) {
     get(row.data(), row.size());
@@ -340,7 +374,10 @@ inline bool decode(std::string_view b, Capsule& out) {
     r = net::unpackRadius(q);
   };
   s.point.resize(C * D), s.radius.resize(C), s.mirror.resize(P * S * D), s.mirrorR.resize(P * S);
-  for (std::size_t i = 0; ok && i < C; ++i) rowOf(&s.point[i * D]), radius(s.radius[i]);
+  for (std::size_t i = 0; ok && i < C; ++i) {
+    if (!isDerived[i]) rowOf(&s.point[i * D]);
+    radius(s.radius[i]);
+  }
   const std::size_t letters = std::size_t(num());   // 0: the spheres as they come; else an alphabet, then each one's letter
   if (!ok || letters > P * S || (letters ? letters : P * S) > (b.size() - at) / rowBytes) return false;
   if (letters == 0) {
@@ -356,6 +393,23 @@ inline bool decode(std::string_view b, Capsule& out) {
   }
   for (float* v : {&s.sharp, &s.sharpPushed, &s.reach, &s.reachPushed, &s.reachWay}) get(v, 4), ok = ok && std::isfinite(*v);
   if (!ok || at != b.size()) return false;   // the capsule whole, and nothing after it
+  net::inSpace(s.qubits, [&](auto l) {   // the concepts kept as where they lie: their bases' points turned
+    constexpr int L = decltype(l)::value;
+    for (const Derived& d : c.derived) {
+      std::vector<float> x(&s.point[std::size_t(d.base) * D], &s.point[std::size_t(d.base) * D] + D), y(D);
+      for (const Turn& t : d.turns) {
+        const float* sp[S];
+        float rr[S];
+        for (std::size_t k = 0; k < S; ++k) {
+          const std::size_t j = std::size_t(t.part) * S + (t.back ? S - 1 - k : k);
+          sp[k] = &s.mirror[j * D], rr[k] = s.mirrorR[j];
+        }
+        net::through<L>(sp, rr, int(S), x.data(), y.data());
+        x.swap(y);
+      }
+      std::copy(x.begin(), x.end(), &s.point[std::size_t(d.concept_) * D]);
+    }
+  });
   net::signsFromPoints(s);
   canonical(c);   // as kept, whatever wrote it
   out = std::move(c);
