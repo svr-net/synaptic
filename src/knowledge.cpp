@@ -308,7 +308,8 @@ class Ingest final : public synstore::Ingestor {
     capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning", boundOf(meta_.read));
     const Interpreter::Fit& f = in_->fit();
     std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu), %d bits; of %zu reads of its facts, the memory answered %zu, "
-                 "the capsule %zu\n", f.bytes, boundOf(meta_.read), (unsigned long long)meta_.read, f.bits, f.reads, f.whole, f.kept);
+                 "the capsule %zu; of the %zu of what it answered already, the memory %zu, the capsule %zu\n", f.bytes, boundOf(meta_.read),
+                 (unsigned long long)meta_.read, f.bits, f.reads, f.whole, f.kept, f.held, f.heldWhole, f.heldKept);
     in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
     if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
     in_->bound(boundOf(meta_.read));

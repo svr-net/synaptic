@@ -201,6 +201,7 @@ class Interpreter : private code::Host {
     std::size_t bytes = 0;
     int bits = 32;
     std::size_t reads = 0, whole = 0, kept = 0;
+    std::size_t held = 0, heldWhole = 0, heldKept = 0;   // ... of those, the reads of what the store already answered
   };
   const Fit& fit() const { return fit_; }
   // The memory as a capsule of at most `bytes`, compressed as far as the source allows (boundedOf).
@@ -216,6 +217,9 @@ class Interpreter : private code::Host {
     fit_.bytes = b.size(), fit_.bits = out.bits, fit_.reads = whole.size();
     fit_.whole = std::size_t(std::count(whole.begin(), whole.end(), std::uint8_t(1)));
     fit_.kept = std::size_t(std::count(kept.begin(), kept.end(), std::uint8_t(1)));
+    fit_.held = std::min(heldReads_, whole.size());
+    fit_.heldWhole = std::size_t(std::count(whole.begin(), whole.begin() + std::ptrdiff_t(fit_.held), std::uint8_t(1)));
+    fit_.heldKept = kept.size() < fit_.held ? 0 : std::size_t(std::count(kept.begin(), kept.begin() + std::ptrdiff_t(fit_.held), std::uint8_t(1)));
     return out;
   }
 
@@ -314,8 +318,10 @@ class Interpreter : private code::Host {
         }
         capsule::Capsule back;
         if (!capsule::decode(b, back)) break;
-        const std::vector<std::uint8_t> got = known(back);
-        at->second.known = double(std::count(got.begin(), got.end(), std::uint8_t(1)));
+        const std::vector<std::uint8_t> got = known(back);   // what the store already answered first, then the rest
+        const auto held = std::min(heldReads_, got.size());
+        at->second.known = double(std::count(got.begin(), got.begin() + std::ptrdiff_t(held), std::uint8_t(1))) * double(got.size() + 1) +
+                           double(std::count(got.begin(), got.end(), std::uint8_t(1)));
         at->second.c = std::move(c);
         break;
       }
@@ -507,7 +513,12 @@ class Interpreter : private code::Host {
       p.push_back(test ? prog::Instr{prog::Op::Test, to} : prog::Instr{prog::Op::Ask});
       return m.runs(p);
     };
-    for (const Fact& f : asked()) {
+    const std::vector<Fact> ask = asked();
+    const std::size_t heldFacts = std::min(held_.size(), net::kCheck / 2);   // asked() puts them first
+    heldReads_ = 0;
+    for (std::size_t k = 0; k < ask.size(); ++k) {
+      if (k == heldFacts) heldReads_ = out.size();
+      const Fact& f = ask[k];
       for (const bool back : {false, true}) {
         const std::uint32_t from = inM(back ? f.o : f.s), to = inM(back ? f.s : f.o);
         std::vector<Turn> turns;   // as the capsule names its operators
@@ -535,6 +546,7 @@ class Interpreter : private code::Host {
         out.push_back(run(from, turns, to, true).depth > run(from, bare, to, true).depth);
       }
     }
+    if (heldFacts >= ask.size()) heldReads_ = out.size();
     return out;
   }
   // Whether `got` answers every one `whole` does.
@@ -777,6 +789,7 @@ class Interpreter : private code::Host {
   std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out again at every learning, never kept
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
   std::vector<Fact> held_;                 // the facts the capsule read on held: what the store answers already, kept first
+  std::size_t heldReads_ = 0;              // of known()'s reads, how many are held_'s (they come first)
   // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
   // is tried on
   std::unordered_set<std::uint64_t> denied_;
