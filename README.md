@@ -202,3 +202,7 @@ The language is header-only on top of svr-net/compute. The knowledge engine also
 cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j   # the tests side by side
 cmake -S . -B build -DCOMPUTE_DIR=../compute -DSYNAPTIC_WEBGPU=ON ...   # with the webgpu backend (cargo builds it)
 ```
+
+CI (`.github/workflows/test.yml`: test, alpine, sanitizers, webgpu) builds against compute's and store's `main`,
+cloned for each job by `scripts/components.sh` with the `KNOWLEDGE_TOKEN` secret (read-only on them; no component is
+fetched as an action). ui builds its engine against this repository's `main` the same way.
