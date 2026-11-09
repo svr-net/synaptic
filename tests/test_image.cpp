@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "synaptic/synaptic.hpp"
@@ -32,24 +33,52 @@ std::string bytes(const std::string& path) {
 }
 void keep(const std::string& path, const std::string& b) { std::ofstream(path, std::ios::binary).write(b.data(), std::streamsize(b.size())); }
 
-// Where an image's parts begin (the layout save writes: a capsule's, capsule/capsule.hpp): header, names, definitions, facts.
+// Where an image's parts begin (the layout save writes: a capsule's, capsule/capsule.hpp): its counts (each a varint),
+// its first concept's name, its first fact.
 struct Layout {
-  std::size_t counts = 13, firstName = 53, facts = 0, firstFactS = 0;
+  std::vector<std::size_t> counts;   // where each count begins: concepts, aliases, operators, their aliases, definitions, compiled, facts
+  std::size_t firstName = 0, firstFact = 0;
 };
 Layout layout(const std::string& b) {
-  auto u64 = [&](std::size_t at) { std::uint64_t v; std::memcpy(&v, b.data() + at, 8); return v; };
+  std::size_t at = 5;
+  const auto num = [&] {
+    std::uint64_t v = 0;
+    for (int shift = 0;; shift += 7) {
+      const std::uint8_t x = std::uint8_t(b[at++]);
+      v |= std::uint64_t(x & 0x7f) << shift;
+      if (!(x & 0x80)) return v;
+    }
+  };
+  const auto names = [&](std::uint64_t n) {   // front-coded: what it shares, then the rest
+    for (std::uint64_t i = 0; i < n; ++i) num(), at += num();
+  };
   Layout l;
-  const std::uint64_t C = u64(13), P = u64(21), D = u64(29);
-  std::size_t at = 53;
-  for (std::uint64_t i = 0; i < 2 * C + P; ++i) at += 8 + u64(at);   // each concept's name and how it is said; each operator's name
-  for (std::uint64_t i = 0; i < D; ++i) {
-    at += 8 + u64(at);
-    const std::uint64_t terms = u64(at);
-    at += 8;
-    for (std::uint64_t t = 0; t < terms; ++t) at += 8 + 5 * u64(at);
+  num(), num();   // qubits, bits
+  std::uint64_t c[7];
+  for (auto& x : c) l.counts.push_back(at), x = num();
+  const auto [C, A, P, PA, DF, K, F] = std::tuple{c[0], c[1], c[2], c[3], c[4], c[5], c[6]};
+  l.firstName = at;
+  names(C);
+  for (std::uint64_t i = 0; i < C; ++i) at += num();   // how each is said
+  names(A);
+  for (std::uint64_t i = 0; i < A; ++i) num();
+  names(P), names(PA);
+  for (std::uint64_t i = 0; i < PA; ++i) num();
+  for (std::uint64_t i = 0; i < DF; ++i) {
+    at += num();
+    for (std::uint64_t terms = num(), t = 0; t < terms; ++t)
+      for (std::uint64_t turns = num(), u = 0; u < turns; ++u) num();
   }
-  l.facts = at, l.firstFactS = at;
+  for (std::uint64_t i = 0; i < K; ++i) at += num(), num();
+  l.firstFact = F ? at : 0;
   return l;
+}
+// A varint of `v`.
+std::string varint(std::uint64_t v) {
+  std::string o;
+  do o += char(std::uint8_t(v & 0x7f) | (v > 0x7f ? 0x80 : 0)), v >>= 7;
+  while (v);
+  return o;
 }
 
 }  // namespace
@@ -96,38 +125,38 @@ int main() {
   for (std::size_t n = 0; n < image.size(); n += n < 600 ? 1 : 97) refuse("cut at " + std::to_string(n), image.substr(0, n));
   // trailing bytes
   refuse("a byte after", image + '\0');
+  const Layout l = layout(image);
   // counts past what the file holds (2^40 concepts: once killed the process for memory)
-  for (std::size_t c = 0; c < 5; ++c) {
+  for (std::size_t c = 0; c < l.counts.size(); ++c) {
     std::string b = image;
-    const std::uint64_t huge = std::uint64_t(1) << 40;
-    std::memcpy(b.data() + 13 + 8 * c, &huge, 8);
+    b.replace(l.counts[c], 1, varint(std::uint64_t(1) << 40));
     refuse("count " + std::to_string(c) + " = 2^40", b);
   }
-  // a space this machine has not
+  // a space this machine has not; bits a coordinate it has no reading of
   {
     std::string b = image;
-    const std::uint64_t q = 30;
-    std::memcpy(b.data() + 5, &q, 8);
+    b[5] = 30;
     refuse("30 qubits", b);
+    b = image, b[6] = 9;
+    refuse("9 bits", b);
   }
-  const Layout l = layout(image);
-  // a fact naming a concept that is not there (once segfaulted), a part that is not there, a turn's direction not 0 or 1,
-  // a fact of no turns
+  // a fact naming a concept that is not there (once segfaulted), a part that is not there, a fact of no turns or of
+  // too many, a number that never ends
   {
+    CHECK(l.firstFact > 0 && std::uint8_t(image[l.firstFact]) < 0x80 && std::uint8_t(image[l.firstFact + 1]) < 0x80);
     std::string b = image;
-    const std::uint32_t far = 4000000000u;
-    std::memcpy(b.data() + l.firstFactS, &far, 4);
+    b[l.firstFact] = 0x7f;
     refuse("fact subject out of range", b);
-    b = image, std::memcpy(b.data() + l.firstFactS + 4, &far, 4);
+    b = image, b[l.firstFact + 1] = 0x7f;
     refuse("fact object out of range", b);
-    b = image, std::memcpy(b.data() + l.firstFactS + 9, &far, 4);
+    b = image, b[l.firstFact + 3] = 0x7e;
     refuse("fact part out of range", b);
-    b = image, b[l.firstFactS + 13] = 7;
-    refuse("fact turn back = 7", b);
-    b = image, b[l.firstFactS + 8] = 0;
+    b = image, b[l.firstFact + 2] = 0;
     refuse("fact of no turns", b);
-    b = image, b[l.firstFactS + 8] = char(synaptic::kTurns + 1);
+    b = image, b[l.firstFact + 2] = char(synaptic::kTurns + 1);
     refuse("fact of too many turns", b);
+    b = image.substr(0, l.firstFact) + std::string(11, char(0xff));
+    refuse("a number that never ends", b);
   }
   // two concepts of one name: a memory of two names as long, the second made the first
   {
@@ -136,11 +165,11 @@ int main() {
     const std::string path = kDir + "/two.syni";
     CHECK(two.save(path));
     std::string b = bytes(path);
-    const std::size_t first = 53, second = first + 8 + 2 + 8;   // "ab" (and how it is said: as its name), then "cd"
-    CHECK(b.substr(first + 8, 2) == "ab" && b.substr(second + 8, 2) == "cd");
+    const std::size_t first = layout(b).firstName, second = first + 4;   // "ab" (shares nothing, 2 letters), then "cd"
+    CHECK(b.substr(first + 2, 2) == "ab" && b.substr(second + 2, 2) == "cd");
     synaptic::Interpreter ok(1);
     CHECK(ok.load(path));
-    b.replace(second + 8, 2, "ab");
+    b.replace(second + 2, 2, "ab");
     refuse("a name twice", b);
   }
   // not an image at all

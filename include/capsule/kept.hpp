@@ -9,7 +9,7 @@
 
 namespace capsule {
 
-inline constexpr const char* kCodec = "capsule-meaning-1";
+inline constexpr const char* kCodec = "capsule-meaning-2";
 inline constexpr const char* kPath = "capsule";
 inline constexpr const char* kCodecPath = "c/codec";
 

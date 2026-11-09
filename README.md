@@ -166,7 +166,26 @@ that concept's cap, and this answer must lead the next by more than two standard
 `synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only, on a branch of the store.
 `capsule/capsule.hpp` is its format (`capsule-meaning-1`): concepts and how each is spelled, operators, definitions,
 each fact once grouped by concept, and the network -- names sorted, so the same meaning is the same bytes;
-`capsule/kept.hpp` keeps it on a branch (`capsule`, its codec at `c/codec`). A capsule reads and answers nothing. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
+`capsule/kept.hpp` keeps it on a branch (`capsule`, its codec at `c/codec`). A capsule reads and answers nothing.
+
+A store's capsule is kept within a thousandth of the text read (64 KiB at the least), compressed as far as the source
+allows. The first that fits:
+
+1. the whole memory, its points and spheres in the fewest bits a coordinate (2, 3, 4, 6, 8, or as floats) that still
+   read every one of a sample of its facts the way the whole memory reads them -- the answer first, and for an answer
+   with modifiers, read without them and said with them;
+2. its facts left out: all but those it denies, then all;
+3. the most bits that fit;
+4. grouped by meaning. The largest caps are kept, each also read by the concepts whose points lie inside it, nearest
+   first. The operators that turn the sphere furthest are kept, the roles always, each also read by those acting most
+   like it. An operator is four reflections, so its spheres may be letters of an alphabet: M spheres (compute's
+   `alphabetOf`) compose M^4 operators, each kept as its four letters. The bits, the operators' share of the room, the
+   names' share and the alphabet (none, 16, 64, 256) are found by trying: the way that answers most of the sampled
+   reads.
+
+The space grows (2^n dimensions, n learned) only while the bound can hold it. Each write reads on from the capsule it
+kept and nothing else. `synaptic-engine ingest` reports each write: its bytes against the bound, its bits, and how many
+of the sampled reads the whole memory and the capsule answer. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
 denial. `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
 compact, witness.
 
