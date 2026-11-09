@@ -201,6 +201,7 @@ class Interpreter : private code::Host {
     std::size_t bytes = 0;
     int bits = 32;
     std::size_t reads = 0, whole = 0, kept = 0;
+    std::size_t held = 0, heldWhole = 0, heldKept = 0;   // ... of those, the reads of what the store already answered
   };
   const Fit& fit() const { return fit_; }
   // The memory as a capsule of at most `bytes`, compressed as far as the source allows (boundedOf).
@@ -216,6 +217,9 @@ class Interpreter : private code::Host {
     fit_.bytes = b.size(), fit_.bits = out.bits, fit_.reads = whole.size();
     fit_.whole = std::size_t(std::count(whole.begin(), whole.end(), std::uint8_t(1)));
     fit_.kept = std::size_t(std::count(kept.begin(), kept.end(), std::uint8_t(1)));
+    fit_.held = std::min(heldReads_, whole.size());
+    fit_.heldWhole = std::size_t(std::count(whole.begin(), whole.begin() + std::ptrdiff_t(fit_.held), std::uint8_t(1)));
+    fit_.heldKept = kept.size() < fit_.held ? 0 : std::size_t(std::count(kept.begin(), kept.begin() + std::ptrdiff_t(fit_.held), std::uint8_t(1)));
     return out;
   }
 
@@ -272,10 +276,11 @@ class Interpreter : private code::Host {
       heldC[f.s] = heldC[f.o] = 1;
       for (int t = 0; t < f.n; ++t) heldP[f.turn[t].part] = 1;
     }
-    std::vector<std::uint32_t> roles, mine, rest;
-    for (std::uint32_t j : net::furthestFirst(net_)) (part_[j][0] == '!' || part_[j][0] == '@' ? roles : heldP[j] ? mine : rest).push_back(j);
+    std::vector<std::uint32_t> roles, mine, grown, rest;   // grown: the fused operators, reasoning's
+    for (std::uint32_t j : net::furthestFirst(net_))
+      (part_[j][0] == '!' || part_[j][0] == '@' ? roles : heldP[j] ? mine : fused(part_[j]) ? grown : rest).push_back(j);
     std::vector<std::uint32_t> partOrder = roles;
-    partOrder.insert(partOrder.end(), mine.begin(), mine.end()), partOrder.insert(partOrder.end(), rest.begin(), rest.end());
+    for (const auto* v : {&mine, &grown, &rest}) partOrder.insert(partOrder.end(), v->begin(), v->end());
     std::vector<std::uint32_t> largest, others;
     for (std::uint32_t i : net::largestFirst(net_)) (heldC[i] ? largest : others).push_back(i);
     largest.insert(largest.end(), others.begin(), others.end());
@@ -313,8 +318,10 @@ class Interpreter : private code::Host {
         }
         capsule::Capsule back;
         if (!capsule::decode(b, back)) break;
-        const std::vector<std::uint8_t> got = known(back);
-        at->second.known = double(std::count(got.begin(), got.end(), std::uint8_t(1)));
+        const std::vector<std::uint8_t> got = known(back);   // what the store already answered first, then the rest
+        const auto held = std::min(heldReads_, got.size());
+        at->second.known = double(std::count(got.begin(), got.begin() + std::ptrdiff_t(held), std::uint8_t(1))) * double(got.size() + 1) +
+                           double(std::count(got.begin(), got.end(), std::uint8_t(1)));
         at->second.c = std::move(c);
         break;
       }
@@ -486,6 +493,9 @@ class Interpreter : private code::Host {
       Fact chain = f;
       chain.o = g.o;
       for (int t = 0; t < g.n; ++t) chain.turn[chain.n++] = g.turn[t];
+      if (f.n == 1 && g.n == 1)   // read as one turn where the two are fused
+        if (const auto c = compiled_.find(part_[f.turn[0].part] + "." + part_[g.turn[0].part]); c != compiled_.end())
+          chain.n = 1, chain.turn[0] = {c->second, false};
       on.push_back(chain);
     }
     out.insert(out.end(), on.begin(), on.end());
@@ -503,7 +513,12 @@ class Interpreter : private code::Host {
       p.push_back(test ? prog::Instr{prog::Op::Test, to} : prog::Instr{prog::Op::Ask});
       return m.runs(p);
     };
-    for (const Fact& f : asked()) {
+    const std::vector<Fact> ask = asked();
+    const std::size_t heldFacts = std::min(held_.size(), net::kCheck / 2);   // asked() puts them first
+    heldReads_ = 0;
+    for (std::size_t k = 0; k < ask.size(); ++k) {
+      if (k == heldFacts) heldReads_ = out.size();
+      const Fact& f = ask[k];
       for (const bool back : {false, true}) {
         const std::uint32_t from = inM(back ? f.o : f.s), to = inM(back ? f.s : f.o);
         std::vector<Turn> turns;   // as the capsule names its operators
@@ -531,6 +546,7 @@ class Interpreter : private code::Host {
         out.push_back(run(from, turns, to, true).depth > run(from, bare, to, true).depth);
       }
     }
+    if (heldFacts >= ask.size()) heldReads_ = out.size();
     return out;
   }
   // Whether `got` answers every one `whole` does.
@@ -585,6 +601,18 @@ class Interpreter : private code::Host {
     }
   }
   // A query's answers by name, deepest first (at most three); none where it names what the memory does not hold.
+  // Whether an answer reads back: the query asked the other way, from the answer, answers first the concept it was
+  // asked of. A concept many points land inside answers many reads and reads back to few of them; a fact's answer
+  // reads back. (A query through another, or of nothing named, reads back as it is.)
+  bool readsBack(const Statement& q, const std::string& answer) {
+    if (q.kind != Statement::Query || q.subject.query || q.object.query) return true;
+    Statement back = q;
+    const std::string asked = q.askSubject ? q.object.name : q.subject.name;
+    if (q.askSubject) back.askSubject = false, back.subject = Concept{answer, {}, nullptr}, back.object = q.object;
+    else back.askSubject = true, back.object = Concept{answer, {}, nullptr}, back.subject = q.subject;
+    const auto found = answersOf(back);
+    return !found.empty() && found.front().second == asked;
+  }
   std::vector<std::pair<float, std::string>> answersOf(const Statement& q) {
     std::vector<std::pair<float, std::string>> out;
     try {
@@ -612,6 +640,35 @@ class Interpreter : private code::Host {
   // Whether a query's answer holds across the whole of the asked concept: run on draws from its cap -- every point its
   // neuron fires on (compute's simulator) -- the answer is the one the draws answer first most, and it led the next by
   // more than two standard errors before kDraft draws.
+  // ---- fused operators: the memory's reasoning a step on, grown into operators of its own. Where a fact goes on from
+  // its object (s v o, o w x), the two turns are fused into one operator, "v.w": a definition (v . w), compiled at the
+  // next learning into a part learned from what the memory composes, and kept in the capsule as any operator is -- so a
+  // write read on from it holds it, learns it on from its own facts, and fuses on from it ("v.w.u", kFusedTerms terms at
+  // most). Of the facts drawn evenly as a capsule is judged (asked), each one's step on, kCheck / 4 at most a write;
+  // what the bound keeps of them is the fit's to choose. Returns how many it fused.
+  static constexpr int kFusedTerms = 4;
+  static bool fused(const std::string& name) { return name.find('.') != std::string::npos; }
+  std::size_t fuse() {
+    compileDefinitions(), canonical();
+    const std::vector<Fact> all = everything();   // a fused operator's compiled facts too (composed now): it fuses on
+    std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
+    for (std::uint32_t i = 0; i < all.size(); ++i) from.emplace(all[i].s, i);
+    const auto plain = [&](const Turn& t) { const char c = part_[t.part][0]; return !t.back && c != '!' && c != '@' && c != '+'; };
+    const std::size_t every = std::max<std::size_t>(1, all.size() / net::kCheck);
+    std::size_t made = 0;
+    for (std::size_t i = 0; i < all.size() && made < net::kCheck / 4; i += every) {
+      const Fact& f = all[i];
+      const auto next = from.find(f.o);
+      if (f.n != 1 || next == from.end()) continue;
+      const Fact& g = all[next->second];
+      if (g.n != 1 || g.o == f.s || g.o == f.o || !plain(f.turn[0]) || !plain(g.turn[0])) continue;
+      const std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
+      if (std::count(n.begin(), n.end(), '.') >= kFusedTerms || defs_.count(n) || partAt_.count(n)) continue;
+      defs_.emplace(n, Chain{{f.turn[0]}, {g.turn[0]}});
+      ++made, learned_ = false;
+    }
+    return made;
+  }
   // How one concept is related to another, as the reasoning engine finds it (reason): its deepest chain from the
   // statement's subject to its object, each step its operator as said and the concept it reaches; how deep the chain
   // lands and the share of the subject's cap the simulator finds lands inside the object. No step where either concept
@@ -629,17 +686,25 @@ class Interpreter : private code::Host {
       return out;
     }
     if (found.empty()) return out;
-    const Found& best = found.front();
+    // the chain's terms, a fused operator unfolded into its own (so each step says the concept it goes through)
+    Chain terms;
+    const std::function<void(const Turns&)> unfold = [&](const Turns& t) {
+      const auto d = t.size() == 1 && !t[0].back && fused(part_[t[0].part]) ? defs_.find(part_[t[0].part]) : defs_.end();
+      if (d == defs_.end()) return terms.push_back(t);
+      for (const Turns& u : d->second) unfold(u);
+    };
+    for (const Turns& t : found.front().chain) unfold(t);
     std::uint32_t at = conceptFound(s.subject.name);
     const std::uint32_t to = conceptFound(s.object.name);
-    for (std::size_t k = 0; k < best.chain.size(); ++k) {
+    for (std::size_t k = 0; k < terms.size(); ++k) {
       prog::Program p{{prog::Op::Load, at}};
-      for (const Turn& t : best.chain[k]) p.push_back({prog::Op::Turn, t.part, t.back});
+      for (const Turn& t : terms[k]) p.push_back({prog::Op::Turn, t.part, t.back});
       p.push_back({prog::Op::Ask});
       const prog::Run r = runs(p);
-      at = k + 1 == best.chain.size() ? to : r.ok && !r.ranked.empty() ? r.ranked.front().second : to;
-      out.steps.push_back({said(best.chain[k]), saidAs(concept_[at])});
+      at = k + 1 == terms.size() ? to : r.ok && !r.ranked.empty() ? r.ranked.front().second : to;
+      out.steps.push_back({said(terms[k]), saidAs(concept_[at])});
     }
+    const Found& best = found.front();
     out.depth = best.depth, out.inside = best.inside;
     return out;
   }
@@ -736,6 +801,7 @@ class Interpreter : private code::Host {
   std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out again at every learning, never kept
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
   std::vector<Fact> held_;                 // the facts the capsule read on held: what the store answers already, kept first
+  std::size_t heldReads_ = 0;              // of known()'s reads, how many are held_'s (they come first)
   // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
   // is tried on
   std::unordered_set<std::uint64_t> denied_;
@@ -1099,38 +1165,91 @@ class Interpreter : private code::Host {
       compileDefinitions();
       canonical();   // a compiled definition: a new part, new facts
       // The memory never learned, or more of it new than learning's check sample (a write of a capsule read on, whose
-      // facts it does not keep): the whole learned from a step's first length, its sample mostly the new facts. A few
-      // new facts in a learned memory are learned after the whole, until each is known (learnFresh).
+      // facts it does not keep): the whole learned from a step's first length, its sample mostly the new facts -- and
+      // after it, what the store already answered (held_, the first kCheck / 2: few among so many, and so seldom in the
+      // sample) learned until each is known again. A few new facts in a learned memory are learned after the whole,
+      // until each is known.
       const bool whole = net_.reachPushed == 0 || fresh_.size() > net::kCheck;
       if (whole) net_.reach = net::State{}.reach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
       int most = net::kMaxQubits;   // within a bound, a space it can hold
       if (bound_)
         while (most > net_.qubits && (concept_.size() + part_.size() * net::kSpheres) * (std::size_t(1) << most) > bound_) --most;
       backend_->learn(net_, everything(), kSteps, seed_, most);
-      if (!whole) learnFresh();
+      if (!whole) learnUntilKnown(fresh_);
+      else learnUntilAnswered(std::vector<Fact>(held_.begin(), held_.begin() + std::ptrdiff_t(std::min(held_.size(), net::kCheck / 2))));
       learned_ = true, settled_ = false;
     }
     fresh_.clear();
     if (!settled_) backend_->settled(net_), settled_ = true;
   }
-  // The facts written since the last learning, learned until they are known. The whole memory's learning cannot be
-  // relied on for them: it checks itself on a sample of kCheck facts (in a memory larger than that, a fact just
-  // written is seldom in it), and its step's length, learned and kept with the memory, has shrunk as far as the
-  // memory's first learning took it (exp(reach), down from kStep), so a pass hardly moves anything. So each new fact
-  // the memory does not know yet is learned here: kCheck / 2 of them at a time, beside as many of the rest (drawn
-  // evenly, so what is known stays known) -- a set small enough that learning checks every fact of it -- from a
-  // step of its own (kFreshReach), in the space as it is; the memory's own step then as it was.
-  void learnFresh() {
-    std::vector<std::uint8_t> knownBoth(fresh_.size());   // each new fact, both ways, as learning tells it known
-    compute::lanes(fresh_.size(), [&](std::size_t i) {
+  // Facts the whole memory's learning cannot be relied on for, learned until they are known: the facts written since
+  // the last learning, or what the store already answered among many new. The whole learning checks itself on a sample
+  // of kCheck facts (in a memory larger than that, a fact among these is seldom in it), and its step's length, learned
+  // and kept with the memory, has shrunk as far as the memory's first learning took it (exp(reach), down from kStep),
+  // so a pass hardly moves anything. So each the memory does not know yet is learned here: kCheck / 2 of them at a
+  // time, beside as many of the rest (drawn evenly, so what is known stays known) -- a set small enough that learning
+  // checks every fact of it -- from a step of its own (kFreshReach), in the space as it is; the memory's own step then
+  // as it was.
+  // ... and what the store already answered, after a write of many new facts: learned until known, then until the read
+  // itself answers each first, both ways (kAnswered rounds at most) -- learning's known is a likelihood against the
+  // kHard caps nearest in signs, where a read asks every cap, and a fact through words thousands of others share is
+  // known by the one and still lost to the other.
+  static constexpr int kAnswered = 4;
+  // A fact's answer said with modifiers is asked without them (a question does not know them), so its bare form -- the
+  // fact, the answer's modifiers left off ("plant hormones are chemical signals": plant hormones are signals, as a
+  // modifier only narrows) -- is learned beside it where the bare read misses; learned, never kept.
+  void learnUntilAnswered(const std::vector<Fact>& these) {
+    learnUntilKnown(these);
+    for (int round = 0; round < kAnswered && !these.empty(); ++round) {
+      backend_->settled(net_);
+      std::vector<Fact> wrong;
+      for (const Fact& f : these)
+        for (const bool back : {false, true})
+          if (const Fact b = bare(f, back); !first(f, back) || !first(b, back)) {
+            wrong.push_back(f);
+            if (b.n != f.n) wrong.push_back(b);
+            break;
+          }
+      if (wrong.empty()) return;
+      learnUntilKnown(wrong, true);
+    }
+  }
+  // The fact read one way or back with its answer's modifiers left off: the turns undone at the end of the way read
+  // that are modifiers ('+', turned back on the way) -- as known() reads it; the fact as it is where none are.
+  Fact bare(const Fact& f, bool back) const {
+    int keep = f.n;
+    while (keep > 1) {
+      const Turn& x = f.turn[back ? f.n - keep : keep - 1];
+      if (part_[x.part][0] != '+' || x.back == back) break;
+      --keep;
+    }
+    Fact b = f;
+    b.n = std::uint8_t(keep);
+    if (back) std::copy(f.turn + (f.n - keep), f.turn + f.n, b.turn);
+    return b;
+  }
+  // Whether the read of a fact (one way or back) answers its other end first, as the memory now is.
+  bool first(const Fact& f, bool back) {
+    prog::Program p{{prog::Op::Load, back ? f.o : f.s}};
+    for (int t = 0; t < f.n; ++t) {
+      const Turn& x = f.turn[back ? f.n - 1 - t : t];
+      p.push_back({prog::Op::Turn, x.part, x.back != back});
+    }
+    p.push_back({prog::Op::Ask});
+    const prog::Run r = backend_->run(net_, p);
+    return r.ok && !r.ranked.empty() && r.ranked.front().second == (back ? f.s : f.o);
+  }
+  void learnUntilKnown(const std::vector<Fact>& these, bool all = false) {
+    std::vector<std::uint8_t> knownBoth(these.size());   // each, both ways, as learning tells it known (all: none)
+    compute::lanes(these.size(), [&](std::size_t i) {
       std::uint32_t m[net::kMirrors];
-      const Fact& f = fresh_[i];
+      const Fact& f = these[i];
       const double there = net::loss(net_, f.s, m, spheresOf(f, false, m), f.o), back = net::loss(net_, f.o, m, spheresOf(f, true, m), f.s);
-      knownBoth[i] = there > -std::log(2.0) && back > -std::log(2.0);
+      knownBoth[i] = !all && there > -std::log(2.0) && back > -std::log(2.0);
     });
     std::vector<Fact> unknown;
-    for (std::size_t i = 0; i < fresh_.size(); ++i)
-      if (!knownBoth[i]) unknown.push_back(fresh_[i]);
+    for (std::size_t i = 0; i < these.size(); ++i)
+      if (!knownBoth[i]) unknown.push_back(these[i]);
     const std::size_t half = net::kCheck / 2;
     for (std::size_t from = 0; from < unknown.size(); from += half) {
       std::vector<Fact> mix(unknown.begin() + std::ptrdiff_t(from), unknown.begin() + std::ptrdiff_t(std::min(unknown.size(), from + half)));
@@ -1203,8 +1322,8 @@ class Interpreter : private code::Host {
         through = std::move(next);
       }
       through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
-      if (through.empty()) {
-        compiled_.erase(n);   // composing nothing now: read through its terms alone
+      if (through.empty()) {   // composing nothing now: read through its terms alone -- but a fused operator read on
+        if (!fused(n)) compiled_.erase(n);   // from a capsule keeps what it learned, its facts let go with the capsule
         continue;
       }
       const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);

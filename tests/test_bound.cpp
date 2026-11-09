@@ -7,6 +7,8 @@
 //   * the reads kept: of the sampled reads, the capsule answers no more than the whole memory, and some;
 //   * a capsule is judged by reasoning too: each fact read both ways, and where a fact goes on from its object, the
 //     step on (s v o, o w x: s v w ? -- x), both ways;
+//   * reasoning grows operators: a fact going on from another's object is fused into one operator (v.w), compiled,
+//     kept in the capsule, held by a memory read on from it though its facts are let go, and fused on (v.w.u);
 //   * what the store already answers stays answered: a capsule's facts, read on and written over by many more, are
 //     still answered by the capsule grouped within a tight bound (their concepts and operators kept first).
 #include <algorithm>
@@ -87,6 +89,26 @@ int main() {
     r.run("ant eat leaf\nleaf hold water\nfrog live pond\n");
     r.bounded(std::size_t(1) << 20);
     CHECK(r.fit().reads == 2 * 3 + 2 * 1);
+  }
+
+  // ---- reasoning grows operators: fused, compiled, kept, held on and fused on
+  {
+    synaptic::Interpreter g(5);
+    g.run("ant eat leaf\nleaf hold water\nfrog live pond\n");
+    CHECK(g.fuse() == 1);
+    g.run("learn");
+    CHECK(g.compiled("eat.hold"));
+    const auto first = [](synaptic::Interpreter& in, const std::string& q) { const auto out = in.run(q); return out.empty() ? std::string() : out.back(); };
+    CHECK(first(g, "ant ?? water").rfind("eat.hold ", 0) == 0);   // reasoning takes the fused operator as one step
+    const capsule::Capsule c = g.bounded(std::size_t(1) << 20);
+    CHECK(c.definitions.count("eat.hold") && c.compiled.count("eat.hold"));
+    synaptic::Interpreter h(5);
+    CHECK(h.take(c));
+    h.run("water fill lake\nbee visit flower\n");
+    CHECK(h.fuse() >= 1);
+    h.run("learn");
+    CHECK(h.compiled("eat.hold") && h.compiled("eat.hold.fill"));   // held on, and fused on from it
+    CHECK(g.fuse() == 0);   // nothing fused twice
   }
 
   // ---- what the store answers stays answered: a taught capsule read on, then many more facts, within a tight bound

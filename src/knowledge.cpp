@@ -147,13 +147,14 @@ std::uint64_t answerId(const english::Ask& a, const std::string& head, const std
   return identity("net|" + a.knownLemma + "|" + verbKey(a.read.op) + (a.back ? "|<|" : "|>|") + head + m);
 }
 
-// What a question's reads say: a test's, the first the memory answers ("yes" or "no"); else the query whose answer lies
-// deepest, its answers; or nothing.
+// What a question's reads say: a test's, the first the memory answers ("yes" or "no"); else the query whose answer reads
+// back (asked the other way, from it, it answers first what was asked: a concept many points land inside answers many
+// reads and reads back to few), the deepest of those, its answers; or nothing.
 struct Answered {
   english::Ask ask;
   std::vector<Found> found;   // a query's answers, deepest first
   std::string said;           // a test's: yes, no
-  bool any = false;
+  bool any = false, back = false;
 };
 Answered answered(Interpreter& in, std::string_view question, const Modifiers& mods) {
   const synstore::Frames frames = [&](const std::string& lemma) { return in.verb(lemma); };
@@ -170,7 +171,8 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
     }
     for (const auto& [depth, head] : in.answersOf(a.read)) got.found.push_back(modified(in, a, depth, head, mods));
     if (got.found.empty()) continue;
-    if (best.any && got.found.front().depth <= best.found.front().depth) continue;
+    got.back = in.readsBack(a.read, got.found.front().head);
+    if (best.any && (best.back > got.back || (best.back == got.back && got.found.front().depth <= best.found.front().depth))) continue;
     got.ask = std::move(a), got.any = true;
     best = std::move(got);
   }
@@ -238,7 +240,8 @@ class Session final : public synstore::Session {
     const Interpreter::Related r = in_->related(s);
     if (r.steps.empty()) return false;
     std::string from = in_->saidAs(s.subject.name);
-    for (const auto& [verb, reached] : r.steps) {
+    for (auto [verb, reached] : r.steps) {
+      for (std::size_t d; (d = verb.find('.')) != std::string::npos;) verb.replace(d, 1, ", then ");   // a fused operator's terms
       out.phrase += (out.phrase.empty() ? "" : ", then ") + verb + " " + reached;
       out.source += (out.source.empty() ? "" : "; ") + from + " " + verb + " " + reached;
       from = reached;
@@ -303,10 +306,12 @@ class Ingest final : public synstore::Ingestor {
     std::vector<GitStore::Put> also = {{kMeta, metaText(meta_)}};
     for (const auto& [key, value] : marks_) also.push_back({"p/" + key, value});
     marks_.clear();
+    in_->fuse();   // reasoning a step on, grown into operators of the memory's own while its facts are here
     capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning", boundOf(meta_.read));
     const Interpreter::Fit& f = in_->fit();
     std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu), %d bits; of %zu reads of its facts, the memory answered %zu, "
-                 "the capsule %zu\n", f.bytes, boundOf(meta_.read), (unsigned long long)meta_.read, f.bits, f.reads, f.whole, f.kept);
+                 "the capsule %zu; of the %zu of what it answered already, the memory %zu, the capsule %zu\n", f.bytes, boundOf(meta_.read),
+                 (unsigned long long)meta_.read, f.bits, f.reads, f.whole, f.kept, f.held, f.heldWhole, f.heldKept);
     in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
     if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
     in_->bound(boundOf(meta_.read));
