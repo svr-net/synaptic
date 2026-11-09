@@ -6,7 +6,9 @@
 #   scripts/components.sh DIR
 set -euo pipefail
 out="$1"
-[ -n "${KNOWLEDGE_TOKEN:-}" ] || { echo "components: no KNOWLEDGE_TOKEN (a read-only token for compute and store)" >&2; exit 1; }
+[ -n "${KNOWLEDGE_TOKEN:-}" ] || {
+  echo "components: no KNOWLEDGE_TOKEN -- a read-only token for compute and store, added to this repository under" \
+       "Settings > Secrets and variables > Actions (a secret is per repository)" >&2; exit 1; }
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 # Outside any checkout, with only this token: actions/checkout leaves the job's own token as
