@@ -138,6 +138,7 @@ The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). 
   - The reasoning engine takes a compiled operator as a single step, so once `cure` exists, `penicillin ?? infection` finds `cure` itself.
 - **Writes:** every write is learned by the network's fused kernels.
   - A fact written into a memory already learned is learned until it is known: beside as many of the memory's facts (drawn evenly, so what is known stays known), from a step of its own. The memory's own learning checks itself on a sample of 512 facts and its step has shrunk by then, so on its own it would leave a new fact in a larger memory unlearned (`tests/test_learning.cpp`).
+  - More new facts than that sample (an ingest's write: all its facts new) are learned with the whole memory in one learning, from a step's first length, as a first learning is.
 - **Misspelt names:** a name a read uses that the memory doesn't hold is read as the nearest name in the network's space, if it lies inside that name's cell. A name nothing is near is unknown.
 
 ## The command
@@ -161,10 +162,13 @@ grammar. A text's clauses become the memory's facts: verbs, denials, roles and m
 question becomes the read it asks: a query, a test, or a clause fed through another. A query's answer is the concept
 whose cap the read's point lies deepest in, across the reads the question may mean ("what is the largest planet": what
 it is, or what is it). It is said with its own modifiers: those whose turn, undone, takes the point deepest into its cap.
-It is confident when it holds across the whole asked concept: compute's simulator runs the read on points drawn from
+A question of how two concepts are related ("How is penicillin related to disease?") is answered by the reasoning
+engine (`s ?? o`): the deepest chain from the one to the other, each step its verb and the concept it reaches ("kill
+bacteria, then spread disease"), confident where most of the asked concept's cap lands inside the other. Asking writes
+nothing: a chain is not grown into an operator from a question (in the language, `n := s ?? o` grows one). It is confident when it holds across the whole asked concept: compute's simulator runs the read on points drawn from
 that concept's cap, and this answer must lead the next by more than two standard errors.
 `synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only, on a branch of the store.
-`capsule/capsule.hpp` is its format (`capsule-meaning-1`): concepts and how each is spelled, operators, definitions,
+`capsule/capsule.hpp` is its format (`capsule-meaning-2`): concepts and how each is spelled, operators, definitions,
 each fact once grouped by concept, and the network -- names sorted, so the same meaning is the same bytes;
 `capsule/kept.hpp` keeps it on a branch (`capsule`, its codec at `c/codec`). A capsule reads and answers nothing.
 
@@ -172,11 +176,14 @@ A store's capsule is kept within a thousandth of the text read (64 KiB at the le
 allows. The first that fits:
 
 1. the whole memory, its points and spheres in the fewest bits a coordinate (2, 3, 4, 6, 8, or as floats) that still
-   read every one of a sample of its facts the way the whole memory reads them -- the answer first, and for an answer
-   with modifiers, read without them and said with them;
+   read every one of a sample of reads the way the whole memory reads them -- the answer first, and for an answer with
+   modifiers, read without them and said with them. The reads are reasoning's: what the store already answers (the
+   facts the capsule read on held), facts drawn evenly, each both ways, and each one's step on, where a fact goes on
+   from its object (s v o, o w x: s v w ? -- x);
 2. its facts left out: all but those it denies, then all;
 3. the most bits that fit;
-4. grouped by meaning. The largest caps are kept. A concept not kept is kept as where it lies -- a kept concept turned by
+4. grouped by meaning. The concepts and operators of what the store already answers are kept first, then the largest
+   caps. A concept not kept is kept as where it lies -- a kept concept turned by
    kept operators, the one of its own facts whose turned point lies nearest its own (its point expands from theirs when
    read) -- or else read as the kept cap its point lies inside, nearest first. The operators that turn the sphere furthest are kept, the roles always, each also read by those acting most
    like it. An operator is four reflections, so its spheres may be letters of an alphabet: M spheres (compute's
