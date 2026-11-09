@@ -1195,16 +1195,38 @@ class Interpreter : private code::Host {
   // kHard caps nearest in signs, where a read asks every cap, and a fact through words thousands of others share is
   // known by the one and still lost to the other.
   static constexpr int kAnswered = 4;
+  // A fact's answer said with modifiers is asked without them (a question does not know them), so its bare form -- the
+  // fact, the answer's modifiers left off ("plant hormones are chemical signals": plant hormones are signals, as a
+  // modifier only narrows) -- is learned beside it where the bare read misses; learned, never kept.
   void learnUntilAnswered(const std::vector<Fact>& these) {
     learnUntilKnown(these);
     for (int round = 0; round < kAnswered && !these.empty(); ++round) {
       backend_->settled(net_);
       std::vector<Fact> wrong;
       for (const Fact& f : these)
-        if (!first(f, false) || !first(f, true)) wrong.push_back(f);
+        for (const bool back : {false, true})
+          if (const Fact b = bare(f, back); !first(f, back) || !first(b, back)) {
+            wrong.push_back(f);
+            if (b.n != f.n) wrong.push_back(b);
+            break;
+          }
       if (wrong.empty()) return;
       learnUntilKnown(wrong, true);
     }
+  }
+  // The fact read one way or back with its answer's modifiers left off: the turns undone at the end of the way read
+  // that are modifiers ('+', turned back on the way) -- as known() reads it; the fact as it is where none are.
+  Fact bare(const Fact& f, bool back) const {
+    int keep = f.n;
+    while (keep > 1) {
+      const Turn& x = f.turn[back ? f.n - keep : keep - 1];
+      if (part_[x.part][0] != '+' || x.back == back) break;
+      --keep;
+    }
+    Fact b = f;
+    b.n = std::uint8_t(keep);
+    if (back) std::copy(f.turn + (f.n - keep), f.turn + f.n, b.turn);
+    return b;
   }
   // Whether the read of a fact (one way or back) answers its other end first, as the memory now is.
   bool first(const Fact& f, bool back) {
