@@ -1099,38 +1099,42 @@ class Interpreter : private code::Host {
       compileDefinitions();
       canonical();   // a compiled definition: a new part, new facts
       // The memory never learned, or more of it new than learning's check sample (a write of a capsule read on, whose
-      // facts it does not keep): the whole learned from a step's first length, its sample mostly the new facts. A few
-      // new facts in a learned memory are learned after the whole, until each is known (learnFresh).
+      // facts it does not keep): the whole learned from a step's first length, its sample mostly the new facts -- and
+      // after it, what the store already answered (held_, the first kCheck / 2: few among so many, and so seldom in the
+      // sample) learned until each is known again. A few new facts in a learned memory are learned after the whole,
+      // until each is known.
       const bool whole = net_.reachPushed == 0 || fresh_.size() > net::kCheck;
       if (whole) net_.reach = net::State{}.reach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
       int most = net::kMaxQubits;   // within a bound, a space it can hold
       if (bound_)
         while (most > net_.qubits && (concept_.size() + part_.size() * net::kSpheres) * (std::size_t(1) << most) > bound_) --most;
       backend_->learn(net_, everything(), kSteps, seed_, most);
-      if (!whole) learnFresh();
+      if (!whole) learnUntilKnown(fresh_);
+      else learnUntilKnown(std::vector<Fact>(held_.begin(), held_.begin() + std::ptrdiff_t(std::min(held_.size(), net::kCheck / 2))));
       learned_ = true, settled_ = false;
     }
     fresh_.clear();
     if (!settled_) backend_->settled(net_), settled_ = true;
   }
-  // The facts written since the last learning, learned until they are known. The whole memory's learning cannot be
-  // relied on for them: it checks itself on a sample of kCheck facts (in a memory larger than that, a fact just
-  // written is seldom in it), and its step's length, learned and kept with the memory, has shrunk as far as the
-  // memory's first learning took it (exp(reach), down from kStep), so a pass hardly moves anything. So each new fact
-  // the memory does not know yet is learned here: kCheck / 2 of them at a time, beside as many of the rest (drawn
-  // evenly, so what is known stays known) -- a set small enough that learning checks every fact of it -- from a
-  // step of its own (kFreshReach), in the space as it is; the memory's own step then as it was.
-  void learnFresh() {
-    std::vector<std::uint8_t> knownBoth(fresh_.size());   // each new fact, both ways, as learning tells it known
-    compute::lanes(fresh_.size(), [&](std::size_t i) {
+  // Facts the whole memory's learning cannot be relied on for, learned until they are known: the facts written since
+  // the last learning, or what the store already answered among many new. The whole learning checks itself on a sample
+  // of kCheck facts (in a memory larger than that, a fact among these is seldom in it), and its step's length, learned
+  // and kept with the memory, has shrunk as far as the memory's first learning took it (exp(reach), down from kStep),
+  // so a pass hardly moves anything. So each the memory does not know yet is learned here: kCheck / 2 of them at a
+  // time, beside as many of the rest (drawn evenly, so what is known stays known) -- a set small enough that learning
+  // checks every fact of it -- from a step of its own (kFreshReach), in the space as it is; the memory's own step then
+  // as it was.
+  void learnUntilKnown(const std::vector<Fact>& these) {
+    std::vector<std::uint8_t> knownBoth(these.size());   // each, both ways, as learning tells it known
+    compute::lanes(these.size(), [&](std::size_t i) {
       std::uint32_t m[net::kMirrors];
-      const Fact& f = fresh_[i];
+      const Fact& f = these[i];
       const double there = net::loss(net_, f.s, m, spheresOf(f, false, m), f.o), back = net::loss(net_, f.o, m, spheresOf(f, true, m), f.s);
       knownBoth[i] = there > -std::log(2.0) && back > -std::log(2.0);
     });
     std::vector<Fact> unknown;
-    for (std::size_t i = 0; i < fresh_.size(); ++i)
-      if (!knownBoth[i]) unknown.push_back(fresh_[i]);
+    for (std::size_t i = 0; i < these.size(); ++i)
+      if (!knownBoth[i]) unknown.push_back(these[i]);
     const std::size_t half = net::kCheck / 2;
     for (std::size_t from = 0; from < unknown.size(); from += half) {
       std::vector<Fact> mix(unknown.begin() + std::ptrdiff_t(from), unknown.begin() + std::ptrdiff_t(std::min(unknown.size(), from + half)));
