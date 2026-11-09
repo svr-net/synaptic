@@ -193,6 +193,7 @@ class Session final : public synstore::Session {
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
   synstore::Answer answer(std::string_view query, std::size_t k) override {
     synstore::Answer out;
+    if (related(query, out)) return out;
     const Answered a = answered(*in_, query, mods_);
     if (a.any) {
       out.found = true, out.terms = {a.ask.known};
@@ -225,6 +226,28 @@ class Session final : public synstore::Session {
           if (!spelled_.count(english::lower(w.lemma)) && !spelled_.count(english::lower(w.surface))) out.missing.push_back(w.surface);
     }
     return out;
+  }
+  // A question of how two concepts are related, answered by reasoning: the chain from the one to the other, each step
+  // its verb and the concept it reaches ("kill bacteria, then cause infection"), said fact by fact as its source;
+  // confident where most of the asked concept's cap lands inside the other.
+  bool related(std::string_view query, synstore::Answer& out) {
+    const auto rel = english::relationOf(synstore::readQuestion(std::string(query)));   // the grammar's own verbs: "relate" is none of the memory's
+    if (!rel) return false;
+    Statement s;
+    s.kind = Statement::Reason, s.subject = english::conceptOf(rel->first), s.object = english::conceptOf(rel->second);
+    const Interpreter::Related r = in_->related(s);
+    if (r.steps.empty()) return false;
+    std::string from = in_->saidAs(s.subject.name);
+    for (const auto& [verb, reached] : r.steps) {
+      out.phrase += (out.phrase.empty() ? "" : ", then ") + verb + " " + reached;
+      out.source += (out.source.empty() ? "" : "; ") + from + " " + verb + " " + reached;
+      from = reached;
+    }
+    out.found = true, out.confident = r.inside > 0.5f, out.stage = out.confident ? 2 : 1, out.terms = {rel->first.surface};
+    const std::uint64_t id = identity("related " + out.source);
+    names_[id] = out.phrase;
+    out.support.push_back({id, r.depth});
+    return true;
   }
   std::vector<std::string> name(synstore::NodeId id, std::size_t k) override {
     const auto it = names_.find(id);

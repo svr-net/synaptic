@@ -137,6 +137,19 @@ int main() {
     }
   }
 
+  // ---- how two concepts are related: reasoning's chain from the one to the other, through the concept between
+  {
+    auto r = fresh("synaptic-knowledge-related");
+    ingest(*r, {{"", "Penicillin kills bacteria. Bacteria spread disease. The moon orbits the earth."}});
+    auto q = r->session();
+    const synstore::Answer a = q->answer("How is penicillin related to disease?", 4);
+    std::printf("  How is penicillin related to disease? -> \"%s\" (%s)%s\n", a.phrase.c_str(), a.source.c_str(), a.confident ? "" : " (uncertain)");
+    CHECK(a.found && a.phrase == "kill bacteria, then spread disease");
+    CHECK(a.source == "Penicillin kill bacteria; bacteria spread disease" && a.confident);   // each name as the text wrote it
+    CHECK(!q->answer("How is penicillin related to quorvelline?", 4).found);   // a concept the memory does not hold
+    CHECK(q->answer("What does penicillin kill?", 4).phrase == "bacteria");    // a plain question as before
+  }
+
   // ---- a meaning said again adds nothing
   const std::size_t before = store->listed("main").size();
   ingest(*store, {{"", "Alexander Fleming discovered penicillin."}, {"", "Green plants use sunlight."}});

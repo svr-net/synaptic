@@ -612,6 +612,37 @@ class Interpreter : private code::Host {
   // Whether a query's answer holds across the whole of the asked concept: run on draws from its cap -- every point its
   // neuron fires on (compute's simulator) -- the answer is the one the draws answer first most, and it led the next by
   // more than two standard errors before kDraft draws.
+  // How one concept is related to another, as the reasoning engine finds it (reason): its deepest chain from the
+  // statement's subject to its object, each step its operator as said and the concept it reaches; how deep the chain
+  // lands and the share of the subject's cap the simulator finds lands inside the object. No step where either concept
+  // is unknown or no chain links them.
+  struct Related {
+    std::vector<std::pair<std::string, std::string>> steps;   // (the step's operator, the concept it reaches)
+    float depth = 0, inside = 0;
+  };
+  Related related(const Statement& s) {
+    Related out;
+    std::vector<Found> found;
+    try {
+      found = reason(s);
+    } catch (const Unknown&) {
+      return out;
+    }
+    if (found.empty()) return out;
+    const Found& best = found.front();
+    std::uint32_t at = conceptFound(s.subject.name);
+    const std::uint32_t to = conceptFound(s.object.name);
+    for (std::size_t k = 0; k < best.chain.size(); ++k) {
+      prog::Program p{{prog::Op::Load, at}};
+      for (const Turn& t : best.chain[k]) p.push_back({prog::Op::Turn, t.part, t.back});
+      p.push_back({prog::Op::Ask});
+      const prog::Run r = runs(p);
+      at = k + 1 == best.chain.size() ? to : r.ok && !r.ranked.empty() ? r.ranked.front().second : to;
+      out.steps.push_back({said(best.chain[k]), saidAs(concept_[at])});
+    }
+    out.depth = best.depth, out.inside = best.inside;
+    return out;
+  }
   bool settled(const Statement& query, const std::string& answer) {
     try {
       learnNow(), lexicons();

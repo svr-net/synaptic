@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -197,6 +198,26 @@ inline Concept loads(const fr::Question& q, const fr::ClauseOf<fr::Term>* in, co
 }
 
 // The reads a question asks: a test's, the first the memory answers; a query's, the one whose answer lies deepest.
+// A question of how two concepts are related ("How is penicillin related to infection?", "How does the moon relate to the
+// tides?", "connected", "linked"): the one asked about and the one it is asked against -- a relation the reasoning
+// engine answers (s ?? o). None where the question asks no such thing.
+inline std::optional<std::pair<Named, Named>> relationOf(const fr::Question& q) {
+  for (const auto& cl : q.reading) {
+    if (!cl.hasPred || (cl.pred.lemma != "relat" && cl.pred.lemma != "connect" && cl.pred.lemma != "link" && cl.pred.lemma != "associat")) continue;
+    const fr::SlotOf<fr::Term>*gap = nullptr, *from = nullptr, *against = nullptr;
+    for (const auto& s : cl.slots) {
+      if (s.anchor >= 0) continue;
+      if (s.gap) gap = &s;
+      else if (!s.words.empty() && (s.role == fr::kSubject || s.role == fr::kObject) && !from) from = &s;
+      else if (!s.words.empty() && s.role >= fr::kMarker && !against) against = &s;
+    }
+    if (!gap || !gap->words.empty() || !from || !against) continue;
+    const std::vector<Named> f = membersOf(from->words), a = membersOf(against->words);
+    if (f.empty() || a.empty()) continue;
+    return std::pair{f.back(), a.back()};
+  }
+  return std::nullopt;
+}
 inline std::vector<Ask> asksOf(const fr::Question& q) {
   std::vector<Ask> out;
   for (const auto& cl : q.reading) {
