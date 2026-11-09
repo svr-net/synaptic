@@ -7,7 +7,8 @@
 //   session                             {"ready":true}, then TAB-delimited requests, one JSON line each
 //   serve [QUERY...]                    answer QUERY, or questions from stdin
 //   stat                                the branches, their document counts and formats
-//   size                                the served capsule: its bytes, concepts, operators, facts, space
+//   size                                the served capsule: its bytes against its bound, concepts, operators, facts,
+//                                       the names grouped, its space and bits
 //   facts                               the served capsule's facts, one per line: id, the fact in its own words
 //   compact                             the store as its knowledge alone: no history, one pack
 //   witness +|- HEXID QUESTION...       the answer HEXID accepted (+: its fact kept) or rejected (-: its denial)
@@ -178,9 +179,11 @@ int size(const Args& a) {
   auto store = open(a);
   const std::string b = store->serve_branch();
   const auto s = store->summary(b);
-  std::printf("%s: %llu bytes: %llu concepts, %llu operators, %llu facts, %llu definitions, %d qubits\n", b.c_str(),
-              (unsigned long long)s.bytes, (unsigned long long)s.concepts, (unsigned long long)s.operators, (unsigned long long)s.facts,
-              (unsigned long long)s.definitions, s.qubits);
+  std::printf("%s: %llu bytes (bound %llu, text read %llu): %llu concepts (+%llu names read as one), %llu operators (+%llu), "
+              "%llu facts, %llu definitions, %d qubits, %d bits\n",
+              b.c_str(), (unsigned long long)s.bytes, (unsigned long long)s.bound, (unsigned long long)s.read, (unsigned long long)s.concepts,
+              (unsigned long long)s.aliases, (unsigned long long)s.operators, (unsigned long long)s.operatorAliases,
+              (unsigned long long)s.facts, (unsigned long long)s.definitions, s.qubits, s.bits);
   return 0;
 }
 int facts(const Args& a) {

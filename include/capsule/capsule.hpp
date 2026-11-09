@@ -7,6 +7,13 @@
 // names sorted, facts grouped by concept, so the same meaning, said in any order or many times, is the same capsule,
 // byte for byte. It counts nothing and links to nothing.
 //
+// Within a bound (a thousandth of the text read) a capsule keeps less of the same: its points and spheres in fewer
+// bits (`bits`), its facts left out -- learned into the network, then let go -- and concepts grouped by meaning: a
+// concept not kept is read as the kept cap its point lies in (`aliases`), an operator not kept as the kept one acting
+// most like it (`operatorAliases`); or kept as where it lies -- a kept concept turned by kept operators, one of its own
+// facts (`derived`: its point expands from theirs when read). The grammar's units -- concepts, operators,
+// definitions -- are all still there.
+//
 // A capsule does not read, learn or answer: the engine (synaptic/knowledge.hpp) does, and the store (svr-net/store) keeps
 // it (capsule/kept.hpp).
 #pragma once
@@ -20,6 +27,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "network_cga.hpp"
@@ -41,15 +49,25 @@ struct Fact {
   std::uint8_t n = 0;
   Turn turn[kTurns];
 };
+using Aliases = std::vector<std::pair<std::string, std::uint32_t>>;   // a name, and the one it is read as
+// A concept kept as where it lies: its point is `base`'s turned by `turns` (at most two), its cap's radius its own.
+struct Derived {
+  std::uint32_t concept_ = 0, base = 0;
+  Turns turns;
+};
 
 struct Capsule {
-  std::vector<std::string> concepts;               // names, sorted
+  std::vector<std::string> concepts;               // names, sorted: each a cap of its own
   std::vector<std::string> said;                   // how each concept is said, where not as its name ("" if so)
+  Aliases aliases;                                 // the names read as another's cap, sorted
   std::vector<std::string> operators;              // names, sorted: verbs, roles ("!", "@in"), modifiers ("+green")
+  Aliases operatorAliases;                         // the names read as another's operator, sorted
   std::map<std::string, Chain> definitions;        // an operator defined as others composed
   std::map<std::string, std::uint32_t> compiled;   // a definition's own operator, learned
-  std::vector<Fact> facts;                         // each once, grouped by concept
+  std::vector<Derived> derived;                    // concepts kept as where they lie, by concept
+  std::vector<Fact> facts;                         // each once, grouped by concept (none within a bound)
   net::State network;                              // a point and a cap per concept, kSpheres spheres per operator
+  int bits = 32;                                   // the bits of each coordinate kept (2 to 8; 32: as floats)
 };
 
 // What the canonical order moved: each old concept's and operator's new place.
@@ -86,6 +104,16 @@ inline Moved canonical(Capsule& c) {
   };
   c.said.resize(c.concepts.size());
   names(c.concepts, cFrom), names(c.said, cFrom), names(c.operators, pFrom);
+  const auto aliases = [](Aliases& a, const std::vector<std::uint32_t>& to) {
+    for (auto& [name, at] : a) at = to[at];
+    std::sort(a.begin(), a.end());
+  };
+  aliases(c.aliases, cTo), aliases(c.operatorAliases, pTo);
+  for (Derived& d : c.derived) {
+    d.concept_ = cTo[d.concept_], d.base = cTo[d.base];
+    for (Turn& t : d.turns) t.part = pTo[t.part];
+  }
+  std::sort(c.derived.begin(), c.derived.end(), [](const Derived& a, const Derived& b) { return a.concept_ < b.concept_; });
   for (Fact& f : c.facts) {
     f.s = cTo[f.s], f.o = cTo[f.o];
     for (int t = 0; t < f.n; ++t) f.turn[t].part = pTo[f.turn[t].part];
@@ -106,43 +134,110 @@ inline Moved canonical(Capsule& c) {
   return {cTo, pTo};
 }
 
-// ---- the capsule as bytes: each field written as itself (little-endian; no struct's padding), in the canonical order
-inline constexpr char kMagic[] = "CAPS1";
+// ---- the capsule as bytes, in the canonical order: every number a varint (7 bits a byte, low first), every sorted
+// list of names front-coded (what it shares with the name before it, then the rest), every point and sphere's centre
+// in `bits` bits a coordinate (compute's pack), every radius in 8 (as floats at 32 bits). The operators' spheres are
+// written each once where that is smaller -- those that pack alike (an alphabet's letters, compute's alphabetOf) one
+// row, each operator's then the letters it reads as.
+inline constexpr char kMagic[] = "CAPS2";
 
 inline std::string encode(const Capsule& c) {
   std::string b;
   const auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
-  const auto u8 = [&](std::uint8_t v) { put(&v, 1); };
-  const auto u32 = [&](std::uint32_t v) { put(&v, 4); };
-  const auto u64 = [&](std::uint64_t v) { put(&v, 8); };
-  const auto str = [&](const std::string& v) { u64(v.size()), put(v.data(), v.size()); };
-  const auto turn = [&](const Turn& t) { u32(t.part), u8(t.back ? 1 : 0); };
-  const auto floats = [&](const auto& v) { put(v.data(), v.size() * sizeof(float)); };
-  put(kMagic, 5), u64(std::uint64_t(c.network.qubits));
-  u64(c.concepts.size()), u64(c.operators.size()), u64(c.definitions.size()), u64(c.facts.size()), u64(c.compiled.size());
-  for (std::size_t i = 0; i < c.concepts.size(); ++i) str(c.concepts[i]), str(i < c.said.size() ? c.said[i] : std::string());
-  for (const auto& n : c.operators) str(n);
+  const auto num = [&](std::uint64_t v) {
+    do {
+      const std::uint8_t x = std::uint8_t(v & 0x7f) | (v > 0x7f ? 0x80 : 0);
+      put(&x, 1), v >>= 7;
+    } while (v);
+  };
+  const auto str = [&](const std::string& v) { num(v.size()), put(v.data(), v.size()); };
+  const auto sorted = [&](const auto& names, auto nameOf) {   // front-coded: shared with the one before, then the rest
+    std::string_view last;
+    for (const auto& x : names) {
+      const std::string& n = nameOf(x);
+      std::size_t same = 0;
+      while (same < last.size() && same < n.size() && last[same] == n[same]) ++same;
+      num(same), num(n.size() - same), put(n.data() + same, n.size() - same), last = n;
+    }
+  };
+  const auto self = [](const std::string& n) -> const std::string& { return n; };
+  const auto first = [](const auto& a) -> const std::string& { return a.first; };
+  const auto turn = [&](const Turn& t) { num(std::uint64_t(t.part) << 1 | (t.back ? 1 : 0)); };
+  const net::State& s = c.network;
+  const std::size_t D = s.dims(), S = net::kSpheres;
+  const int bits = c.bits >= 32 ? 32 : std::clamp(c.bits, 2, 8);
+  put(kMagic, 5), num(std::uint64_t(s.qubits)), num(std::uint64_t(bits));
+  num(c.concepts.size()), num(c.aliases.size()), num(c.operators.size()), num(c.operatorAliases.size());
+  num(c.definitions.size()), num(c.compiled.size()), num(c.facts.size()), num(c.derived.size());
+  sorted(c.concepts, self);
+  for (std::size_t i = 0; i < c.concepts.size(); ++i) str(i < c.said.size() ? c.said[i] : std::string());
+  sorted(c.aliases, first);
+  for (const auto& a : c.aliases) num(a.second);
+  sorted(c.operators, self);
+  sorted(c.operatorAliases, first);
+  for (const auto& a : c.operatorAliases) num(a.second);
   for (const auto& [n, chain] : c.definitions) {
-    str(n), u64(chain.size());
+    str(n), num(chain.size());
     for (const Turns& t : chain) {
-      u64(t.size());
+      num(t.size());
       for (const Turn& x : t) turn(x);
     }
   }
+  for (const auto& [n, part] : c.compiled) str(n), num(part);
   for (const Fact& f : c.facts) {
-    u32(f.s), u32(f.o), u8(f.n);
+    num(f.s), num(f.o), num(f.n);
     for (int t = 0; t < f.n; ++t) turn(f.turn[t]);
   }
-  for (const auto& [n, part] : c.compiled) str(n), u32(part);
-  const net::State& s = c.network;
-  floats(s.point), floats(s.radius), floats(s.mirror), floats(s.mirrorR);
+  std::vector<std::uint8_t> isDerived(c.concepts.size(), 0);
+  for (const Derived& d : c.derived) {   // each in turn after the one before it: the gap, its base, its turns
+    num(d.concept_), num(d.base), num(d.turns.size());
+    for (const Turn& t : d.turns) turn(t);
+    isDerived[d.concept_] = 1;
+  }
+  std::vector<std::uint8_t> row(net::packedBytes(D, bits));
+  const auto rowOf = [&](const float* x) { net::pack(x, D, bits, row.data()), put(row.data(), row.size()); };
+  const auto radius = [&](float r) {
+    if (bits == 32) return put(&r, 4);
+    const std::int8_t q = net::packRadius(r);
+    put(&q, 1);
+  };
+  for (std::size_t i = 0; i < c.concepts.size(); ++i) {
+    if (!isDerived[i]) rowOf(&s.point[i * D]);
+    radius(s.radius[i]);
+  }
+  // the spheres: as they come, or each that packs alike once and the letters each operator reads as
+  std::vector<std::string> spheres(c.operators.size() * S);
+  std::map<std::string, std::uint32_t> letter;
+  std::size_t lettered = 0;
+  for (std::size_t j = 0; j < spheres.size(); ++j) {
+    const std::size_t at = b.size();
+    rowOf(&s.mirror[j * D]), radius(s.mirrorR[j]);
+    spheres[j] = b.substr(at), b.resize(at);
+    if (letter.emplace(spheres[j], std::uint32_t(letter.size())).second) lettered += spheres[j].size();
+  }
+  std::string indices;
+  for (const auto& sp : spheres)
+    for (std::uint64_t v = letter.at(sp);; v >>= 7) {
+      indices += char(std::uint8_t(v & 0x7f) | (v > 0x7f ? 0x80 : 0));
+      if (v <= 0x7f) break;
+    }
+  const bool shared = lettered + indices.size() < spheres.size() * (spheres.empty() ? 0 : spheres[0].size());
+  num(shared ? letter.size() : 0);
+  if (shared) {
+    std::vector<const std::string*> byLetter(letter.size());
+    for (const auto& [sp, k] : letter) byLetter[k] = &sp;
+    for (const std::string* sp : byLetter) b += *sp;
+    b += indices;
+  } else {
+    for (const auto& sp : spheres) b += sp;
+  }
   for (float v : {s.sharp, s.sharpPushed, s.reach, s.reachPushed, s.reachWay}) put(&v, 4);
   return b;
 }
 
 // Bytes read back as a capsule: every count checked against the bytes there are, every index against what it names,
-// every number finite, each name and fact once, the bytes ending where the capsule does. `out` as it was unless the
-// whole capsule is good.
+// every number finite, each name once (as a concept's or an alias, an operator's or an alias) and each fact once, the
+// bytes ending where the capsule does. `out` as it was unless the whole capsule is good.
 inline bool decode(std::string_view b, Capsule& out) {
   std::size_t at = 0;
   bool ok = true;
@@ -150,11 +245,19 @@ inline bool decode(std::string_view b, Capsule& out) {
     if (!ok || n > b.size() - at) return ok = false, void();
     std::memcpy(p, b.data() + at, n), at += n;
   };
-  const auto u8 = [&] { std::uint8_t v = 0; get(&v, 1); return v; };
-  const auto u32 = [&] { std::uint32_t v = 0; get(&v, 4); return v; };
-  const auto u64 = [&] { std::uint64_t v = 0; get(&v, 8); return v; };
+  const auto num = [&]() -> std::uint64_t {
+    std::uint64_t v = 0;
+    for (int shift = 0; ok; shift += 7) {
+      std::uint8_t x = 0;
+      get(&x, 1);
+      if (!ok || shift > 63 || (shift == 63 && (x & 0x7e))) return ok = false, 0;
+      v |= std::uint64_t(x & 0x7f) << shift;
+      if (!(x & 0x80)) return v;
+    }
+    return 0;
+  };
   const auto count = [&](std::size_t least) {   // no more things, each `least` bytes at the least, than there is room for
-    const std::uint64_t n = u64();
+    const std::uint64_t n = num();
     if (ok && n > (b.size() - at) / std::max<std::size_t>(1, least)) ok = false;
     return ok ? std::size_t(n) : 0;
   };
@@ -163,45 +266,77 @@ inline bool decode(std::string_view b, Capsule& out) {
     get(v.data(), v.size());
     return v;
   };
+  const auto sorted = [&](std::size_t n) {   // front-coded names, each after the one before it
+    std::vector<std::string> v;
+    for (std::size_t i = 0; ok && i < n; ++i) {
+      const std::size_t same = std::size_t(num());
+      if (!ok || same > (v.empty() ? 0 : v.back().size())) return ok = false, v;
+      std::string name = v.empty() ? std::string() : v.back().substr(0, same);
+      name += str();
+      if (name.empty() || (!v.empty() && !(v.back() < name))) return ok = false, v;   // sorted, each once
+      v.push_back(std::move(name));
+    }
+    return v;
+  };
   char magic[5] = {};
   get(magic, 5);
   if (!ok || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
-  const std::uint64_t Q = u64();
+  const std::uint64_t Q = num(), bits = num();
   if (!ok || Q < std::uint64_t(net::kQubits) || Q > std::uint64_t(net::kMaxQubits)) return false;   // no space this machine has
-  const std::size_t C = count(16), P = count(8), D = count(8), F = count(9), K = count(12);
+  if (bits != 32 && (bits < 2 || bits > 8)) return false;
+  const std::size_t C = count(3), A = count(2), P = count(2), PA = count(2), DF = count(4), K = count(2), F = count(3), DV = count(3);
+  if (!ok) return false;
   Capsule c;
-  const auto distinct = [&](const std::vector<std::string>& v) {
-    std::unordered_set<std::string_view> seen;
-    for (const auto& s : v)
-      if (s.empty() || !seen.insert(s).second) return false;   // a name is one name, once
+  c.bits = int(bits);
+  c.concepts = sorted(C);
+  for (std::size_t i = 0; ok && i < C; ++i) c.said.push_back(str());
+  const auto aliases = [&](std::size_t n, std::size_t of) {
+    Aliases a;
+    for (auto& name : sorted(n)) a.push_back({std::move(name), 0});
+    for (auto& x : a) {
+      x.second = std::uint32_t(num());
+      if (x.second >= of) ok = false;
+    }
+    return a;
+  };
+  c.aliases = aliases(A, C);
+  c.operators = sorted(P);
+  c.operatorAliases = aliases(PA, P);
+  if (!ok) return false;
+  const auto distinct = [](const std::vector<std::string>& heads, const Aliases& a) {   // a name is one name, once
+    for (const auto& [name, to] : a)
+      if (std::binary_search(heads.begin(), heads.end(), name)) return false;
     return true;
   };
-  for (std::size_t i = 0; ok && i < C; ++i) c.concepts.push_back(str()), c.said.push_back(str());
-  for (std::size_t i = 0; ok && i < P; ++i) c.operators.push_back(str());
-  if (!ok || !distinct(c.concepts) || !distinct(c.operators)) return false;
+  if (!distinct(c.concepts, c.aliases) || !distinct(c.operators, c.operatorAliases)) return false;
   const auto turn = [&] {
+    const std::uint64_t v = num();
     Turn t;
-    t.part = u32();
-    const std::uint8_t back = u8();
-    if (t.part >= P || back > 1) ok = false;
-    t.back = back == 1;
+    t.part = std::uint32_t(v >> 1), t.back = v & 1;
+    if ((v >> 1) >= P) ok = false;
     return t;
   };
-  for (std::size_t i = 0; ok && i < D; ++i) {
+  for (std::size_t i = 0; ok && i < DF; ++i) {
     std::string n = str();
-    Chain chain(count(8));
+    Chain chain(count(1));
     for (Turns& t : chain) {
-      t.resize(count(5));
+      t.resize(count(1));
       for (Turn& x : t) x = turn();
     }
     if (n.empty() || chain.empty() || !c.definitions.emplace(std::move(n), std::move(chain)).second) ok = false;
+  }
+  for (std::size_t i = 0; ok && i < K; ++i) {
+    std::string n = str();
+    const std::uint64_t part = num();
+    if (part >= P || !c.compiled.emplace(std::move(n), std::uint32_t(part)).second) ok = false;
   }
   c.facts.resize(F);
   std::unordered_set<std::string> seen;
   for (Fact& f : c.facts) {
     if (!ok) break;
-    f.s = u32(), f.o = u32(), f.n = u8();
-    if (f.s >= C || f.o >= C || f.n == 0 || f.n > kTurns) ok = false;
+    const std::uint64_t s = num(), o = num(), n = num();
+    if (s >= C || o >= C || n == 0 || n > std::uint64_t(kTurns)) ok = false;
+    f.s = std::uint32_t(s), f.o = std::uint32_t(o), f.n = std::uint8_t(n);
     std::string key = std::to_string(f.s) + ' ' + std::to_string(f.o);
     for (int t = 0; ok && t < f.n; ++t) {
       f.turn[t] = turn();
@@ -209,24 +344,72 @@ inline bool decode(std::string_view b, Capsule& out) {
     }
     if (ok && !seen.insert(std::move(key)).second) ok = false;   // each fact once
   }
-  for (std::size_t i = 0; ok && i < K; ++i) {
-    std::string n = str();
-    const std::uint32_t part = u32();
-    if (part >= P || !c.compiled.emplace(std::move(n), part).second) ok = false;
+  std::vector<std::uint8_t> isDerived(C, 0);
+  for (std::size_t i = 0; ok && i < DV; ++i) {
+    Derived d;
+    const std::uint64_t at = num(), base = num(), n = num();
+    if (!ok || at >= C || base >= C || n == 0 || n > 2 || isDerived[at]) return false;
+    d.concept_ = std::uint32_t(at), d.base = std::uint32_t(base), d.turns.resize(n);
+    for (Turn& t : d.turns) t = turn();
+    isDerived[at] = 1;
+    c.derived.push_back(std::move(d));
   }
+  for (const Derived& d : c.derived)
+    if (isDerived[d.base]) return false;   // from a concept kept as its own point
   if (!ok) return false;
   net::State& s = c.network;
   s.qubits = int(Q);
-  const std::size_t dims = s.dims();
-  const auto floats = [&](auto& v, std::size_t n) {
-    if (!ok || n > (b.size() - at) / sizeof(float)) return ok = false, void();
-    v.resize(n), get(v.data(), n * sizeof(float));
-    for (float x : v) ok = ok && std::isfinite(x);
+  const std::size_t D = s.dims(), S = net::kSpheres, rowBytes = net::packedBytes(D, int(bits)) + (bits == 32 ? 4 : 1);
+  if (C - DV > (b.size() - at) / rowBytes) return false;
+  std::vector<std::uint8_t> row(net::packedBytes(D, int(bits)));
+  const auto rowOf = [&](float* x) {
+    get(row.data(), row.size());
+    if (ok) net::unpack(row.data(), D, int(bits), x);
+    for (std::size_t i = 0; ok && i < D; ++i) ok = std::isfinite(x[i]);
   };
-  floats(s.point, C * dims), floats(s.radius, C);
-  floats(s.mirror, P * net::kSpheres * dims), floats(s.mirrorR, P * net::kSpheres);
-  for (float* v : {&s.sharp, &s.sharpPushed, &s.reach, &s.reachPushed, &s.reachWay}) get(v, 4);
+  const auto radius = [&](float& r) {
+    if (bits == 32) return get(&r, 4), void(ok = ok && std::isfinite(r) && std::fabs(r) <= 1);
+    std::int8_t q = 0;
+    get(&q, 1);
+    r = net::unpackRadius(q);
+  };
+  s.point.resize(C * D), s.radius.resize(C), s.mirror.resize(P * S * D), s.mirrorR.resize(P * S);
+  for (std::size_t i = 0; ok && i < C; ++i) {
+    if (!isDerived[i]) rowOf(&s.point[i * D]);
+    radius(s.radius[i]);
+  }
+  const std::size_t letters = std::size_t(num());   // 0: the spheres as they come; else an alphabet, then each one's letter
+  if (!ok || letters > P * S || (letters ? letters : P * S) > (b.size() - at) / rowBytes) return false;
+  if (letters == 0) {
+    for (std::size_t j = 0; ok && j < P * S; ++j) rowOf(&s.mirror[j * D]), radius(s.mirrorR[j]);
+  } else {
+    std::vector<float> centre(letters * D), r(letters);
+    for (std::size_t m = 0; ok && m < letters; ++m) rowOf(&centre[m * D]), radius(r[m]);
+    for (std::size_t j = 0; ok && j < P * S; ++j) {
+      const std::uint64_t m = num();
+      if (m >= letters) return false;
+      std::copy(&centre[m * D], &centre[m * D] + D, &s.mirror[j * D]), s.mirrorR[j] = r[m];
+    }
+  }
+  for (float* v : {&s.sharp, &s.sharpPushed, &s.reach, &s.reachPushed, &s.reachWay}) get(v, 4), ok = ok && std::isfinite(*v);
   if (!ok || at != b.size()) return false;   // the capsule whole, and nothing after it
+  net::inSpace(s.qubits, [&](auto l) {   // the concepts kept as where they lie: their bases' points turned
+    constexpr int L = decltype(l)::value;
+    for (const Derived& d : c.derived) {
+      std::vector<float> x(&s.point[std::size_t(d.base) * D], &s.point[std::size_t(d.base) * D] + D), y(D);
+      for (const Turn& t : d.turns) {
+        const float* sp[S];
+        float rr[S];
+        for (std::size_t k = 0; k < S; ++k) {
+          const std::size_t j = std::size_t(t.part) * S + (t.back ? S - 1 - k : k);
+          sp[k] = &s.mirror[j * D], rr[k] = s.mirrorR[j];
+        }
+        net::through<L>(sp, rr, int(S), x.data(), y.data());
+        x.swap(y);
+      }
+      std::copy(x.begin(), x.end(), &s.point[std::size_t(d.concept_) * D]);
+    }
+  });
   net::signsFromPoints(s);
   canonical(c);   // as kept, whatever wrote it
   out = std::move(c);

@@ -9,7 +9,8 @@
 //     the same capsule, byte for byte;
 //   * a verdict: accepted, its fact kept; rejected, its denial -- the answer no longer given; another answer's id
 //     changes nothing;
-//   * the owner's rule: no sentence of any record, and no title, in any blob of the store;
+//   * the owner's rule: no sentence of any record, and no title, in any blob of the store; the capsule within its bound,
+//     max(64 KiB, the text read / 1000), and the text read said in the meta;
 //   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
 //   * the chat's own branch (local), marks, and a branch of another format refused.
 #include <cstdio>
@@ -189,6 +190,13 @@ int main() {
       }
     }
     CHECK(held == 0);
+    std::string blob, meta;
+    git->readBlob("main", capsule::kPath, &blob, &err), git->readBlob("main", "meta", &meta, &err);
+    std::size_t read = 0;
+    for (const auto& r : kRecords) read += r.text.size();
+    CHECK(meta.find("read=") != std::string::npos && !blob.empty() && blob.size() <= std::max<std::size_t>(64 << 10, read / 1000));
+    const auto sum = store->summary("main");
+    CHECK(sum.bound >= (64u << 10) && sum.bytes <= sum.bound && sum.read >= read);
   }
 
   // ---- the same records in another order: the same capsule, byte for byte

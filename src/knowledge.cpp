@@ -24,7 +24,8 @@ namespace {
 using synstore::GitStore;
 constexpr const char* kMain = "main";
 constexpr const char* kLocal = "local";
-constexpr const char* kMeta = "meta";   // "count=N": the documents read
+constexpr const char* kMeta = "meta";   // "count=N" and "read=B": the documents read, and their text's bytes
+constexpr std::size_t kFloor = std::size_t(64) << 10;   // a store's bound: max(64 KiB, the text read / 1000)
 constexpr std::uint64_t kSeed = 1;      // every memory of a store draws a new name's point alike
 
 std::string blob(GitStore* git, const std::string& branch, const std::string& path) {
@@ -40,6 +41,26 @@ void require(GitStore* git, const std::string& branch) {
                            (codec.empty() ? std::string("no codec mark") : codec) +
                            "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)");
 }
+// A branch's meta: how many documents it read, and how many bytes of their text.
+struct Meta {
+  std::uint64_t count = 0, read = 0;
+};
+Meta metaOf(GitStore* git, const std::string& branch) {
+  Meta m;
+  const std::string text = blob(git, branch, kMeta);
+  for (std::size_t at = 0; at < text.size();) {
+    const std::size_t end = std::min(text.find('\n', at), text.size());
+    const std::string line = text.substr(at, end - at);
+    if (line.rfind("count=", 0) == 0) m.count = std::strtoull(line.c_str() + 6, nullptr, 10);
+    else if (line.rfind("read=", 0) == 0) m.read = std::strtoull(line.c_str() + 5, nullptr, 10);
+    at = end + 1;
+  }
+  return m;
+}
+std::string metaText(const Meta& m) { return "count=" + std::to_string(m.count) + "\nread=" + std::to_string(m.read); }
+// The bound a store's capsule keeps within (the owner's): a thousandth of the text it read, 64 KiB at the least.
+std::size_t boundOf(std::uint64_t read) { return std::max<std::size_t>(kFloor, std::size_t(read / 1000)); }
+
 // The memory a branch keeps: its capsule, taken; an empty memory where it keeps none.
 std::unique_ptr<Interpreter> memoryOf(GitStore* git, const std::string& branch) {
   auto in = std::make_unique<Interpreter>(kSeed);
@@ -52,13 +73,16 @@ std::unique_ptr<Interpreter> memoryOf(GitStore* git, const std::string& branch) 
   }
   return in;
 }
-// The memory committed onto `branch` as its capsule, with what else the commit carries.
-void keep(GitStore* git, const std::string& branch, Interpreter& in, std::vector<GitStore::Put> also, const std::string& message) {
-  capsule::Capsule c = in.memory();
+// The memory committed onto `branch` as its capsule within `bound` bytes, with what else the commit carries; the
+// capsule kept.
+capsule::Capsule keep(GitStore* git, const std::string& branch, Interpreter& in, std::vector<GitStore::Put> also, const std::string& message,
+                      std::size_t bound) {
+  capsule::Capsule c = in.bounded(bound);
   also.push_back({capsule::kPath, capsule::encode(c)});
   also.push_back({capsule::kCodecPath, capsule::kCodec});
   std::string err;
   if (!git->commit(branch, also, {}, message, nullptr, &err)) throw std::runtime_error(message + ": commit failed: " + err);
+  return c;
 }
 
 std::uint64_t identity(std::string_view s) { return compute::identity::identify(s); }
@@ -216,13 +240,12 @@ class Session final : public synstore::Session {
 };
 
 // The memory written into as text is read: records in batches, each batch's facts written, the memory learned and kept
-// once enough has been read since it last was -- and when the ingest finishes, its commits squashed into one.
+// within its bound once enough has been read since it last was -- and read on from the capsule kept, so what is not
+// kept (the facts, the caps grouped) is let go -- and when the ingest finishes, its commits squashed into one.
 class Ingest final : public synstore::Ingestor {
  public:
-  Ingest(GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)) {
+  Ingest(GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)), meta_(metaOf(git_, branch_)) {
     base_ = git_->tip(branch_);
-    const std::string meta = blob(git_, branch_, kMeta);
-    if (meta.rfind("count=", 0) == 0) count_ = std::strtoull(meta.c_str() + 6, nullptr, 10);
   }
   void mark(const std::string& key, const std::string& value) { marks_[key] = value; }
   synstore::NodeId append(const synstore::Record& rec) override {
@@ -244,19 +267,26 @@ class Ingest final : public synstore::Ingestor {
   std::unique_ptr<Interpreter> in_;
   std::vector<std::string> batch_;
   std::size_t bytes_ = 0, unwritten_ = 0;
-  std::uint64_t count_ = 0;
+  Meta meta_;
   std::map<std::string, std::string> marks_;
   bool committed_ = false;
 
   void flush(bool final) {
     read();
-    unwritten_ += bytes_, count_ += batch_.size(), batch_.clear(), bytes_ = 0;
+    unwritten_ += bytes_, meta_.count += batch_.size(), meta_.read += bytes_, batch_.clear(), bytes_ = 0;
+    in_->bound(boundOf(meta_.read));
     if (!final && unwritten_ < kWriteEvery) return;
     unwritten_ = 0;
-    std::vector<GitStore::Put> also = {{kMeta, "count=" + std::to_string(count_)}};
+    std::vector<GitStore::Put> also = {{kMeta, metaText(meta_)}};
     for (const auto& [key, value] : marks_) also.push_back({"p/" + key, value});
     marks_.clear();
-    keep(git_, branch_, *in_, std::move(also), "ingest: meaning");
+    capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning", boundOf(meta_.read));
+    const Interpreter::Fit& f = in_->fit();
+    std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu), %d bits; of %zu reads of its facts, the memory answered %zu, "
+                 "the capsule %zu\n", f.bytes, boundOf(meta_.read), (unsigned long long)meta_.read, f.bits, f.reads, f.whole, f.kept);
+    in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
+    if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
+    in_->bound(boundOf(meta_.read));
     committed_ = true;
   }
   // A batch read into facts -- the verbs the grammar takes: its rules', and those the memory or the batch holds as
@@ -387,7 +417,7 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
     fact.op.terms.front().denied = !fact.op.terms.front().denied;
   }
   in->tell(fact);
-  keep(git, branch, *in, {}, accepted ? "witness: kept" : "witness: denied");
+  keep(git, branch, *in, {}, accepted ? "witness: kept" : "witness: denied", boundOf(metaOf(git, branch).read));
 }
 
 void Store::compact() {
@@ -400,8 +430,7 @@ std::vector<Store::Branch> Store::stat() {
     Branch br;
     br.name = b, br.present = impl_->git->branchExists(b);
     if (br.present) {
-      const std::string meta = blob(impl_->git.get(), b, kMeta);
-      if (meta.compare(0, 6, "count=") == 0) br.count = std::stoull(meta.substr(6));
+      br.count = metaOf(impl_->git.get(), b).count;
       br.tip = impl_->git->tip(b), br.codec = blob(impl_->git.get(), b, capsule::kCodecPath);
     }
     out.push_back(br);
@@ -415,7 +444,9 @@ Summary Store::summary(const std::string& branch) {
   if (!capsule::read(*impl_->git, branch, c, &err)) return s;
   s.bytes = blob(impl_->git.get(), branch, capsule::kPath).size();
   s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
-  s.qubits = c.network.qubits;
+  s.aliases = c.aliases.size(), s.operatorAliases = c.operatorAliases.size();
+  s.read = metaOf(impl_->git.get(), branch).read, s.bound = boundOf(s.read);
+  s.qubits = c.network.qubits, s.bits = c.bits;
   return s;
 }
 std::vector<Listed> Store::listed(const std::string& branch) {
