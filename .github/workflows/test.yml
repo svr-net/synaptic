@@ -6,19 +6,20 @@ on:
   workflow_dispatch:
 
 jobs:
-  # The language's tests against compute's main: on glibc, and on Alpine (musl), as a static binary would run.
+  # The language's tests against compute's and store's main (cloned with KNOWLEDGE_TOKEN, scripts/components.sh): on
+  # glibc, and on Alpine (musl), as a static binary would run.
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - id: compute
-        uses: svr-net/compute@main
-      - id: store
-        uses: svr-net/store@main
+      - name: compute and store, each its main
+        env:
+          KNOWLEDGE_TOKEN: ${{ secrets.KNOWLEDGE_TOKEN }}
+        run: bash scripts/components.sh "$RUNNER_TEMP/components"
       - name: Build and test
         run: |
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libgit2-dev
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="$RUNNER_TEMP/components/compute" -DSTORE_DIR="$RUNNER_TEMP/components/store"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)"
           ./build/synaptic run examples/medicine.syn
@@ -30,13 +31,13 @@ jobs:
       - name: Install the toolchain
         run: apk add --no-cache bash git build-base cmake pkgconf libgit2-dev
       - uses: actions/checkout@v4
-      - id: compute
-        uses: svr-net/compute@main
-      - id: store
-        uses: svr-net/store@main
+      - name: compute and store, each its main
+        env:
+          KNOWLEDGE_TOKEN: ${{ secrets.KNOWLEDGE_TOKEN }}
+        run: bash scripts/components.sh "$RUNNER_TEMP/components"
       - name: Build and test
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="$RUNNER_TEMP/components/compute" -DSTORE_DIR="$RUNNER_TEMP/components/store"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)"
 
@@ -51,17 +52,17 @@ jobs:
         sanitize: ["address,undefined", "thread"]
     steps:
       - uses: actions/checkout@v4
-      - id: compute
-        uses: svr-net/compute@main
-      - id: store
-        uses: svr-net/store@main
+      - name: compute and store, each its main
+        env:
+          KNOWLEDGE_TOKEN: ${{ secrets.KNOWLEDGE_TOKEN }}
+        run: bash scripts/components.sh "$RUNNER_TEMP/components"
       - name: Build and test
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           TSAN_OPTIONS: halt_on_error=1
         run: |
           sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libgit2-dev
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}" \
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOMPUTE_DIR="$RUNNER_TEMP/components/compute" -DSTORE_DIR="$RUNNER_TEMP/components/store" \
             -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitize }} -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)" -E learning
@@ -71,17 +72,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - id: compute
-        uses: svr-net/compute@main
-      - id: store
-        uses: svr-net/store@main
+      - name: compute and store, each its main
+        env:
+          KNOWLEDGE_TOKEN: ${{ secrets.KNOWLEDGE_TOKEN }}
+        run: bash scripts/components.sh "$RUNNER_TEMP/components"
       - name: A software GPU
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libgit2-dev
       - name: Build and test
         env:
           QPU_REQUIRE: 1
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="${{ steps.compute.outputs.dir }}" -DSTORE_DIR="${{ steps.store.outputs.dir }}" -DSYNAPTIC_WEBGPU=ON
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOMPUTE_DIR="$RUNNER_TEMP/components/compute" -DSTORE_DIR="$RUNNER_TEMP/components/store" -DSYNAPTIC_WEBGPU=ON
           cmake --build build -j"$(nproc)"
           ctest --test-dir build --output-on-failure -j"$(nproc)"
           ./build/synaptic backends
