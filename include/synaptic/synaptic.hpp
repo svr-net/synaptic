@@ -272,10 +272,11 @@ class Interpreter : private code::Host {
       heldC[f.s] = heldC[f.o] = 1;
       for (int t = 0; t < f.n; ++t) heldP[f.turn[t].part] = 1;
     }
-    std::vector<std::uint32_t> roles, mine, rest;
-    for (std::uint32_t j : net::furthestFirst(net_)) (part_[j][0] == '!' || part_[j][0] == '@' ? roles : heldP[j] ? mine : rest).push_back(j);
+    std::vector<std::uint32_t> roles, mine, grown, rest;   // grown: the fused operators, reasoning's
+    for (std::uint32_t j : net::furthestFirst(net_))
+      (part_[j][0] == '!' || part_[j][0] == '@' ? roles : heldP[j] ? mine : fused(part_[j]) ? grown : rest).push_back(j);
     std::vector<std::uint32_t> partOrder = roles;
-    partOrder.insert(partOrder.end(), mine.begin(), mine.end()), partOrder.insert(partOrder.end(), rest.begin(), rest.end());
+    for (const auto* v : {&mine, &grown, &rest}) partOrder.insert(partOrder.end(), v->begin(), v->end());
     std::vector<std::uint32_t> largest, others;
     for (std::uint32_t i : net::largestFirst(net_)) (heldC[i] ? largest : others).push_back(i);
     largest.insert(largest.end(), others.begin(), others.end());
@@ -486,6 +487,9 @@ class Interpreter : private code::Host {
       Fact chain = f;
       chain.o = g.o;
       for (int t = 0; t < g.n; ++t) chain.turn[chain.n++] = g.turn[t];
+      if (f.n == 1 && g.n == 1)   // read as one turn where the two are fused
+        if (const auto c = compiled_.find(part_[f.turn[0].part] + "." + part_[g.turn[0].part]); c != compiled_.end())
+          chain.n = 1, chain.turn[0] = {c->second, false};
       on.push_back(chain);
     }
     out.insert(out.end(), on.begin(), on.end());
@@ -612,6 +616,35 @@ class Interpreter : private code::Host {
   // Whether a query's answer holds across the whole of the asked concept: run on draws from its cap -- every point its
   // neuron fires on (compute's simulator) -- the answer is the one the draws answer first most, and it led the next by
   // more than two standard errors before kDraft draws.
+  // ---- fused operators: the memory's reasoning a step on, grown into operators of its own. Where a fact goes on from
+  // its object (s v o, o w x), the two turns are fused into one operator, "v.w": a definition (v . w), compiled at the
+  // next learning into a part learned from what the memory composes, and kept in the capsule as any operator is -- so a
+  // write read on from it holds it, learns it on from its own facts, and fuses on from it ("v.w.u", kFusedTerms terms at
+  // most). Of the facts drawn evenly as a capsule is judged (asked), each one's step on, kCheck / 4 at most a write;
+  // what the bound keeps of them is the fit's to choose. Returns how many it fused.
+  static constexpr int kFusedTerms = 4;
+  static bool fused(const std::string& name) { return name.find('.') != std::string::npos; }
+  std::size_t fuse() {
+    compileDefinitions(), canonical();
+    const std::vector<Fact> all = everything();   // a fused operator's compiled facts too (composed now): it fuses on
+    std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
+    for (std::uint32_t i = 0; i < all.size(); ++i) from.emplace(all[i].s, i);
+    const auto plain = [&](const Turn& t) { const char c = part_[t.part][0]; return !t.back && c != '!' && c != '@' && c != '+'; };
+    const std::size_t every = std::max<std::size_t>(1, all.size() / net::kCheck);
+    std::size_t made = 0;
+    for (std::size_t i = 0; i < all.size() && made < net::kCheck / 4; i += every) {
+      const Fact& f = all[i];
+      const auto next = from.find(f.o);
+      if (f.n != 1 || next == from.end()) continue;
+      const Fact& g = all[next->second];
+      if (g.n != 1 || g.o == f.s || g.o == f.o || !plain(f.turn[0]) || !plain(g.turn[0])) continue;
+      const std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
+      if (std::count(n.begin(), n.end(), '.') >= kFusedTerms || defs_.count(n) || partAt_.count(n)) continue;
+      defs_.emplace(n, Chain{{f.turn[0]}, {g.turn[0]}});
+      ++made, learned_ = false;
+    }
+    return made;
+  }
   // How one concept is related to another, as the reasoning engine finds it (reason): its deepest chain from the
   // statement's subject to its object, each step its operator as said and the concept it reaches; how deep the chain
   // lands and the share of the subject's cap the simulator finds lands inside the object. No step where either concept
@@ -629,17 +662,25 @@ class Interpreter : private code::Host {
       return out;
     }
     if (found.empty()) return out;
-    const Found& best = found.front();
+    // the chain's terms, a fused operator unfolded into its own (so each step says the concept it goes through)
+    Chain terms;
+    const std::function<void(const Turns&)> unfold = [&](const Turns& t) {
+      const auto d = t.size() == 1 && !t[0].back && fused(part_[t[0].part]) ? defs_.find(part_[t[0].part]) : defs_.end();
+      if (d == defs_.end()) return terms.push_back(t);
+      for (const Turns& u : d->second) unfold(u);
+    };
+    for (const Turns& t : found.front().chain) unfold(t);
     std::uint32_t at = conceptFound(s.subject.name);
     const std::uint32_t to = conceptFound(s.object.name);
-    for (std::size_t k = 0; k < best.chain.size(); ++k) {
+    for (std::size_t k = 0; k < terms.size(); ++k) {
       prog::Program p{{prog::Op::Load, at}};
-      for (const Turn& t : best.chain[k]) p.push_back({prog::Op::Turn, t.part, t.back});
+      for (const Turn& t : terms[k]) p.push_back({prog::Op::Turn, t.part, t.back});
       p.push_back({prog::Op::Ask});
       const prog::Run r = runs(p);
-      at = k + 1 == best.chain.size() ? to : r.ok && !r.ranked.empty() ? r.ranked.front().second : to;
-      out.steps.push_back({said(best.chain[k]), saidAs(concept_[at])});
+      at = k + 1 == terms.size() ? to : r.ok && !r.ranked.empty() ? r.ranked.front().second : to;
+      out.steps.push_back({said(terms[k]), saidAs(concept_[at])});
     }
+    const Found& best = found.front();
     out.depth = best.depth, out.inside = best.inside;
     return out;
   }
@@ -1207,8 +1248,8 @@ class Interpreter : private code::Host {
         through = std::move(next);
       }
       through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
-      if (through.empty()) {
-        compiled_.erase(n);   // composing nothing now: read through its terms alone
+      if (through.empty()) {   // composing nothing now: read through its terms alone -- but a fused operator read on
+        if (!fused(n)) compiled_.erase(n);   // from a capsule keeps what it learned, its facts let go with the capsule
         continue;
       }
       const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);

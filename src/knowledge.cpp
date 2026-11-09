@@ -238,7 +238,8 @@ class Session final : public synstore::Session {
     const Interpreter::Related r = in_->related(s);
     if (r.steps.empty()) return false;
     std::string from = in_->saidAs(s.subject.name);
-    for (const auto& [verb, reached] : r.steps) {
+    for (auto [verb, reached] : r.steps) {
+      for (std::size_t d; (d = verb.find('.')) != std::string::npos;) verb.replace(d, 1, ", then ");   // a fused operator's terms
       out.phrase += (out.phrase.empty() ? "" : ", then ") + verb + " " + reached;
       out.source += (out.source.empty() ? "" : "; ") + from + " " + verb + " " + reached;
       from = reached;
@@ -303,6 +304,7 @@ class Ingest final : public synstore::Ingestor {
     std::vector<GitStore::Put> also = {{kMeta, metaText(meta_)}};
     for (const auto& [key, value] : marks_) also.push_back({"p/" + key, value});
     marks_.clear();
+    in_->fuse();   // reasoning a step on, grown into operators of the memory's own while its facts are here
     capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning", boundOf(meta_.read));
     const Interpreter::Fit& f = in_->fit();
     std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu), %d bits; of %zu reads of its facts, the memory answered %zu, "
