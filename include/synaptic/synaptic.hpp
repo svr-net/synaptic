@@ -229,9 +229,9 @@ class Interpreter : private code::Host {
     const auto at = [&](std::uint32_t c) { return &net_.point[std::size_t(c) * D]; };
     std::vector<double> homeward(C);
     for (std::uint32_t c = 0; c < C; ++c) {
-      float home[geo::kDims];
-      compute::identity::place(concept_[c], home);
-      homeward[c] = geo::dot(at(c), home);
+      float home[geo::kMaxDims];
+      compute::identity::placeIn(concept_[c], home, int(D));
+      homeward[c] = geo::dot(at(c), home, int(D));
     }
     std::vector<std::uint8_t> heldC(C);
     for (const Fact& f : held_) heldC[f.s] = heldC[f.o] = 1;
@@ -253,7 +253,7 @@ class Interpreter : private code::Host {
         for (std::size_t i = 0; i < g.size(); ++i)
           for (std::size_t j = i + 1; j < g.size(); ++j) {
             const std::uint32_t a = std::min(g[i], g[j]), b = std::max(g[i], g[j]);
-            const double d = geo::dot(at(a), at(b));
+            const double d = geo::dot(at(a), at(b), int(D));
             if (a != b && d > homeward[a] && d > homeward[b]) near.push_back({d, a, b});
           }
     std::sort(near.begin(), near.end(), [](const Near& x, const Near& y) { return std::tie(y.dot, x.a, x.b) < std::tie(x.dot, y.a, y.b); });
@@ -296,8 +296,8 @@ class Interpreter : private code::Host {
     };
     std::vector<Read> reads;
     for (std::uint32_t c = 0; c < C; ++c)
-      if (as[c] != c) reads.push_back({geo::dot(at(c), at(as[c])), concept_[c], as[c]});
-    for (const auto& [n, i] : conceptAlias_) reads.push_back({geo::dot(at(i), at(as[i])), n, as[i]});
+      if (as[c] != c) reads.push_back({geo::dot(at(c), at(as[c]), int(D)), concept_[c], as[c]});
+    for (const auto& [n, i] : conceptAlias_) reads.push_back({geo::dot(at(i), at(as[i]), int(D)), n, as[i]});
     std::sort(reads.begin(), reads.end(), [](const Read& x, const Read& y) { return std::tie(y.dot, x.name) < std::tie(x.dot, y.name); });
     // the capsule of the first F facts and, of the names read as their concepts, the first A
     const auto capsuleOf = [&](std::size_t F, std::size_t A) {
@@ -813,8 +813,8 @@ class Interpreter : private code::Host {
     const std::size_t at = m.radius.size(), D = m.dims();
     m.point.resize((at + 1) * D);
     float* x = &m.point[at * D];
-    compute::identity::place(n, x);
-    m.radius.push_back(geo::below(geo::dot(x, x))), m.sign.push_back(geo::signs(x));
+    compute::identity::placeIn(n, x, int(D));
+    m.radius.push_back(geo::below(geo::dot(x, x, int(D)))), m.sign.push_back(geo::signs(x, 64));
   }
   std::uint32_t partMade(const std::string& n) {
     if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;

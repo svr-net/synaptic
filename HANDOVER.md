@@ -21,11 +21,13 @@ The owner's rule on method (CLAUDE.md) replaced the learning. The design and eve
   concept. Nothing is tried and judged.
 - Measured: all 16 tests pass (the knowledge engine's too) in 1.5 s; direction (#19) reverses yes 30 -> 0 of 48;
   reasoning (#14) the true chain 9 -> 20 of 20; the test world's whole memory is a capsule of 479 bytes.
-- Not done: the GPU backend (SYNAPTIC_WEBGPU is refused); the space growing; anything at the engine's scale; ui's
-  chat against it; stores kept as `capsule-meaning-2` are not read (to be ingested again); README's sections on
+- **The space grows** where a cap holds what nothing says belongs in it and a qubit more keeps more apart
+  (compute's `settleGrowing`); `space` says the memory's. Reads go by an exact index (compute's `index`).
+- Not done: the GPU backend (SYNAPTIC_WEBGPU is refused); the knowledge engine at its scale; ui's chat against it; stores kept as `capsule-meaning-2` are not read (to be ingested again); README's sections on
   backends, learning, the space and the capsule's format predate this. Building the knowledge engine needs
   libgit2-dev (`apt-get install -y libgit2-dev`).
-- To the owner (compute/LEARNING.md, "Open"): which facts go when grouping by meaning is not enough.
+- To the owner (compute/LEARNING.md): which facts go when grouping by meaning is not enough; and ui's engine --
+  ui builds svr-net/capsule, which this session cannot reach and which still runs the old learning.
 
 Everything below is from before the geometric learning.
 

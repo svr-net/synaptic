@@ -3,7 +3,7 @@
 // svr-net/compute's geometric learning on the CPU (compute/geometric_cga.hpp; compute/LEARNING.md): the owner's rule
 // on method -- elliptic CGA only, the facts determining the geometry directly.
 //
-// Not ported yet: the GPU's backend (compute's simulated QPU ran the old learning's kernels), and the space growing.
+// Not ported yet: the GPU's backend (compute's simulated QPU ran the old learning's kernels).
 #pragma once
 
 #include <algorithm>
@@ -105,28 +105,25 @@ class Cpu final : public Backend {
     std::sort(mem_.facts.begin(), mem_.facts.end());
     mem_.facts.erase(std::unique(mem_.facts.begin(), mem_.facts.end()), mem_.facts.end());
   }
-  static void sameSpace(const net::State& m) {
-    if (m.dims() != std::size_t(geo::kDims)) throw std::runtime_error("the memory's space is not the names' (2^6 dimensions)");
-  }
-
  public:
   std::string name() const override { return "cpu (geometric)"; }
   void settled(const net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
                const std::vector<Fact>& facts) override {
-    sameSpace(m);
     fill(names, parts, facts);
+    mem_.qubits = m.qubits;
     mem_.point.assign(m.point.begin(), m.point.end()), mem_.radius.assign(m.radius.begin(), m.radius.end());
-    geo::reflections(mem_);
+    geo::index(mem_);
   }
+  // Learned from the names' places, in the names' first space -- and the space grown, a qubit at a time, while a cap
+  // holds what nothing says belongs in it and a qubit more keeps more apart (compute's settleGrowing).
   void learn(net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
-               const std::vector<Fact>& facts) override {
-    sameSpace(m);
+             const std::vector<Fact>& facts) override {
     fill(names, parts, facts);
-    mem_.point.assign(names.size() * geo::kDims, 0.0f), mem_.radius.assign(names.size(), 1.0f);
-    geo::settle(mem_);
-    std::copy(mem_.point.begin(), mem_.point.end(), m.point.begin());
-    std::copy(mem_.radius.begin(), mem_.radius.end(), m.radius.begin());
-    net::signsFromPoints(m);
+    geo::settleGrowing(mem_);
+    m.qubits = mem_.qubits;
+    m.point.assign(mem_.point.begin(), mem_.point.end()), m.radius.assign(mem_.radius.begin(), mem_.radius.end());
+    m.sign.resize(names.size());
+    for (std::size_t c = 0; c < names.size(); ++c) m.sign[c] = geo::signs(mem_.at(std::uint32_t(c)), 64);
   }
   prog::Run run(const net::State&, const prog::Program& p) override { return runOn(p); }
 
@@ -140,7 +137,7 @@ class Cpu final : public Backend {
     return a * rho - std::sqrt(std::max(0.0, 1.0 - a * a)) * std::sqrt(std::max(0.0, 1.0 - double(rho) * rho)) >= r;
   }
   prog::Run runOn(const prog::Program& program) const {
-    constexpr std::size_t D = geo::kDims;
+    const std::size_t D = std::size_t(mem_.dims());
     prog::Run r;
     std::vector<float> pts, out;   // the points the program is at (D each)
     float rho = 1;                 // the cap they carry: that of the concept they came from (a turn keeps its angle)
@@ -174,7 +171,7 @@ class Cpu final : public Backend {
           if (r.ok) {
             const std::uint32_t c = r.ranked.front().second;
             bool held = false;
-            for (std::size_t q = 0; q < pts.size(); q += D) held = held || within(geo::dot(&pts[q], mem_.at(c)), rho, mem_.radius[c]);
+            for (std::size_t q = 0; q < pts.size(); q += D) held = held || within(geo::dot(&pts[q], mem_.at(c), int(D)), rho, mem_.radius[c]);
             whole = whole && held;
             r.from = c, rho = mem_.radius[c], pts.assign(mem_.at(c), mem_.at(c) + D);
           }
@@ -183,7 +180,7 @@ class Cpu final : public Backend {
           double deepest = -1;
           bool held = false;
           for (std::size_t q = 0; q < pts.size(); q += D) {
-            const double a = geo::dot(&pts[q], mem_.at(in.at));
+            const double a = geo::dot(&pts[q], mem_.at(in.at), int(D));
             deepest = std::max(deepest, geo::depth(a, mem_.radius[in.at]));
             held = held || within(a, rho, mem_.radius[in.at]);
           }
