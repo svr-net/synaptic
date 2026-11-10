@@ -3,6 +3,25 @@
 Elliptic CGA only: every part of the language and its memory is points, caps and versors of the elliptic conformal
 model, learned by compute's kernels. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's rule).
 
+## Geometric learning (2026-11-10) -- read this first
+
+The owner's rule on method (CLAUDE.md) replaced the learning. The design and every decision of the owner's is in
+**compute/LEARNING.md**; this branch needs compute's branch `ccr-0992b3d7-fl7e9s` (`geometric_cga.hpp`).
+
+- `backend.hpp`: one backend, compute's geometric learning. A fact's operator is its turns as said, one key; a
+  program's turns in a row are one operator; a turn gives a point for each fact of it whose subject's cap holds the
+  point. `learnNow` is one learning of everything; the old learning's repairs (learnUntilKnown, learnUntilAnswered,
+  the step's length) are gone. The reasoning engine steps to every cap a turn lands in.
+- Measured: direction (#19) reverses yes 30 -> 0 of 48; reasoning (#14) the true chain 9 -> 20 of 20; every learning
+  test answers all first; the suite 17 s -> 1.5 s.
+- **`test_bound` fails (4 checks), and waits on the owner:** a bounded capsule keeps no facts, and a verb is now its
+  facts. The ways open are in compute/LEARNING.md ("Open").
+- Not done: the knowledge engine not built or run here (no libgit2); the GPU backend not ported (SYNAPTIC_WEBGPU is
+  refused); the image still stores each part's four spheres, no longer read; the space does not grow; nothing
+  measured at the engine's scale.
+
+Everything below is from before the geometric learning.
+
 ## Where it stands (2026-11-08)
 
 Merged to `main` (PR #20): the review's fixes, each with a regression test that fails on the old code.

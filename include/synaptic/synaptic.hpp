@@ -73,11 +73,6 @@ namespace synaptic {
 namespace net = compute::network;
 namespace prog = compute::program;
 
-inline constexpr std::size_t kSteps = 20000000;   // the facts a write's learning takes at most (each both ways)
-// The step a new fact is learned from, beside the memory it joins: kStep / e^2 (on 2,000 facts, kStep itself unlearns
-// most of the memory, kStep / e^4 learns nothing new; kStep / e^2 learns every new fact and keeps the rest).
-inline constexpr float kFreshReach = -2.0f;
-
 using capsule::Turns;
 inline Turns inverse(Turns t) {
   std::reverse(t.begin(), t.end());
@@ -916,7 +911,12 @@ class Interpreter : private code::Host {
     if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
     if (auto it = conceptAlias_.find(n); it != conceptAlias_.end()) return it->second;
     std::mt19937_64 rng = drawn(n, 'c');
-    net::addConcept(net_, rng);
+    const std::uint32_t at = net::addConcept(net_, rng);
+    if (net_.dims() == std::size_t(geo::kDims)) {   // its point at its name's place, its cap the point alone, until learned
+      float* x = &net_.point[std::size_t(at) * net_.dims()];
+      compute::identity::place(n, x);
+      net_.radius[at] = geo::below(geo::dot(x, x)), net_.sign[at] = geo::signs(x);
+    }
     conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false, settled_ = false, ordered_ = false;
     return std::uint32_t(concept_.size() - 1);
   }
@@ -1164,117 +1164,11 @@ class Interpreter : private code::Host {
     if (!learned_ && !facts_.empty()) {
       compileDefinitions();
       canonical();   // a compiled definition: a new part, new facts
-      // The memory never learned, or more of it new than learning's check sample (a write of a capsule read on, whose
-      // facts it does not keep): the whole learned from a step's first length, its sample mostly the new facts -- and
-      // after it, what the store already answered (held_, the first kCheck / 2: few among so many, and so seldom in the
-      // sample) learned until each is known again. A few new facts in a learned memory are learned after the whole,
-      // until each is known.
-      const bool whole = net_.reachPushed == 0 || fresh_.size() > net::kCheck;
-      if (whole) net_.reach = net::State{}.reach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
-      int most = net::kMaxQubits;   // within a bound, a space it can hold
-      if (bound_)
-        while (most > net_.qubits && (concept_.size() + part_.size() * net::kSpheres) * (std::size_t(1) << most) > bound_) --most;
-      backend_->learn(net_, everything(), kSteps, seed_, most);
-      if (!whole) learnUntilKnown(fresh_);
-      else learnUntilAnswered(std::vector<Fact>(held_.begin(), held_.begin() + std::ptrdiff_t(std::min(held_.size(), net::kCheck / 2))));
+      backend_->learn(net_, concept_, everything());   // the geometry the facts determine, from the names' places
       learned_ = true, settled_ = false;
     }
     fresh_.clear();
-    if (!settled_) backend_->settled(net_), settled_ = true;
-  }
-  // Facts the whole memory's learning cannot be relied on for, learned until they are known: the facts written since
-  // the last learning, or what the store already answered among many new. The whole learning checks itself on a sample
-  // of kCheck facts (in a memory larger than that, a fact among these is seldom in it), and its step's length, learned
-  // and kept with the memory, has shrunk as far as the memory's first learning took it (exp(reach), down from kStep),
-  // so a pass hardly moves anything. So each the memory does not know yet is learned here: kCheck / 2 of them at a
-  // time, beside as many of the rest (drawn evenly, so what is known stays known) -- a set small enough that learning
-  // checks every fact of it -- from a step of its own (kFreshReach), in the space as it is; the memory's own step then
-  // as it was.
-  // ... and what the store already answered, after a write of many new facts: learned until known, then until the read
-  // itself answers each first, both ways (kAnswered rounds at most) -- learning's known is a likelihood against the
-  // kHard caps nearest in signs, where a read asks every cap, and a fact through words thousands of others share is
-  // known by the one and still lost to the other.
-  static constexpr int kAnswered = 4;
-  // A fact's answer said with modifiers is asked without them (a question does not know them), so its bare form -- the
-  // fact, the answer's modifiers left off ("plant hormones are chemical signals": plant hormones are signals, as a
-  // modifier only narrows) -- is learned beside it where the bare read misses; learned, never kept.
-  void learnUntilAnswered(const std::vector<Fact>& these) {
-    learnUntilKnown(these);
-    for (int round = 0; round < kAnswered && !these.empty(); ++round) {
-      backend_->settled(net_);
-      std::vector<Fact> wrong;
-      for (const Fact& f : these)
-        for (const bool back : {false, true})
-          if (const Fact b = bare(f, back); !first(f, back) || !first(b, back)) {
-            wrong.push_back(f);
-            if (b.n != f.n) wrong.push_back(b);
-            break;
-          }
-      if (wrong.empty()) return;
-      learnUntilKnown(wrong, true);
-    }
-  }
-  // The fact read one way or back with its answer's modifiers left off: the turns undone at the end of the way read
-  // that are modifiers ('+', turned back on the way) -- as known() reads it; the fact as it is where none are.
-  Fact bare(const Fact& f, bool back) const {
-    int keep = f.n;
-    while (keep > 1) {
-      const Turn& x = f.turn[back ? f.n - keep : keep - 1];
-      if (part_[x.part][0] != '+' || x.back == back) break;
-      --keep;
-    }
-    Fact b = f;
-    b.n = std::uint8_t(keep);
-    if (back) std::copy(f.turn + (f.n - keep), f.turn + f.n, b.turn);
-    return b;
-  }
-  // Whether the read of a fact (one way or back) answers its other end first, as the memory now is.
-  bool first(const Fact& f, bool back) {
-    prog::Program p{{prog::Op::Load, back ? f.o : f.s}};
-    for (int t = 0; t < f.n; ++t) {
-      const Turn& x = f.turn[back ? f.n - 1 - t : t];
-      p.push_back({prog::Op::Turn, x.part, x.back != back});
-    }
-    p.push_back({prog::Op::Ask});
-    const prog::Run r = backend_->run(net_, p);
-    return r.ok && !r.ranked.empty() && r.ranked.front().second == (back ? f.s : f.o);
-  }
-  void learnUntilKnown(const std::vector<Fact>& these, bool all = false) {
-    std::vector<std::uint8_t> knownBoth(these.size());   // each, both ways, as learning tells it known (all: none)
-    compute::lanes(these.size(), [&](std::size_t i) {
-      std::uint32_t m[net::kMirrors];
-      const Fact& f = these[i];
-      const double there = net::loss(net_, f.s, m, spheresOf(f, false, m), f.o), back = net::loss(net_, f.o, m, spheresOf(f, true, m), f.s);
-      knownBoth[i] = !all && there > -std::log(2.0) && back > -std::log(2.0);
-    });
-    std::vector<Fact> unknown;
-    for (std::size_t i = 0; i < these.size(); ++i)
-      if (!knownBoth[i]) unknown.push_back(these[i]);
-    const std::size_t half = net::kCheck / 2;
-    for (std::size_t from = 0; from < unknown.size(); from += half) {
-      std::vector<Fact> mix(unknown.begin() + std::ptrdiff_t(from), unknown.begin() + std::ptrdiff_t(std::min(unknown.size(), from + half)));
-      const std::vector<Fact> all = everything();
-      const std::size_t rest = std::min(all.size(), net::kCheck - mix.size());
-      for (std::size_t k = 0; k < rest; ++k) mix.push_back(all[k * all.size() / rest]);
-      const net::State was = net_;
-      net_.reach = net::State{}.reach + kFreshReach, net_.reachPushed = 0, net_.reachWay = net::State{}.reachWay;
-      const std::vector<std::uint8_t> reversed = reversesIn(mix, all);   // as the whole memory says, not the mix
-      backend_->learn(net_, mix, kSteps, seed_ + from + 1, net_.qubits, &reversed);
-      net_.reach = was.reach, net_.reachPushed = was.reachPushed, net_.reachWay = was.reachWay;
-    }
-  }
-  // Which of `facts` have their reverse said in `memory` (o, the same turns, s): those learn no step away (compute's
-  // stepAway). A learning of a part of the memory is told so of the whole.
-  static std::vector<std::uint8_t> reversesIn(const std::vector<Fact>& facts, const std::vector<Fact>& memory) {
-    std::unordered_set<std::string> said;
-    for (const Fact& f : memory) said.insert(key(f));
-    std::vector<std::uint8_t> out(facts.size());
-    for (std::size_t i = 0; i < facts.size(); ++i) {
-      Fact r = facts[i];
-      std::swap(r.s, r.o);
-      out[i] = said.count(key(r)) > 0;
-    }
-    return out;
+    if (!settled_) backend_->settled(net_, concept_, everything()), settled_ = true;
   }
   // What learning learns: the facts written and the definitions' compiled facts.
   std::vector<Fact> everything() const {
@@ -1353,14 +1247,12 @@ class Interpreter : private code::Host {
     return r;
   }
   // ---- the reasoning engine: the chains of operators from one concept to another, through the memory's concepts --
-  // level by level, each verb either way; a step to each of the caps the turned point lies in deepest (kBranch at most,
-  // each at least half as deep as the deepest: a verb of many objects is followed to more than one, #14) -- and the
-  // last step to o only where o is the deepest, the step's answer; the
+  // level by level, each verb either way; a step to every cap the turned point lies in (a verb of many objects is
+  // followed to each, #14: the caps are what the facts say, so each is an answer); the
   // deepest chains there are (the product of their steps' depths), as long as kTurns at most -- a level searched
   // while a path on it lies deeper than the deepest chain found (a step's depth is at most 1, so a longer chain is never
   // deeper than its path so far) -- those at least half as deep as the deepest kept, the shortest first, then by depth
   // and by the share of s's cap the simulator finds lands inside o.
-  static constexpr int kBranch = 3;
   static constexpr std::size_t kSimulated = 8;   // the deepest chains the simulator measures
   struct Found {
     Chain chain;
@@ -1386,18 +1278,18 @@ class Interpreter : private code::Host {
     struct Step {
       std::uint32_t to = net::kNone;
       float depth = 0;
+      std::size_t op = 0;
     };
     for (int level = 0; level < kTurns && !frontier.empty(); ++level) {
       // each concept of the level on its own actor, all at once: each verb, either way, from it
       std::vector<actors::Future<std::vector<Step>>> expanded;
       for (const Path& at : frontier)
         expanded.push_back(rt_->ask<Expanding>(expanded.size() % readers(), [this, &ops, from = at.at](Expanding&) {
-          std::vector<Step> steps(ops.size() * kBranch);
+          std::vector<Step> steps;   // each verb, either way: a step to every cap the turned point lies in
           for (std::size_t k = 0; k < ops.size(); ++k) {
             const prog::Run r = runs({{prog::Op::Load, from}, {prog::Op::Turn, ops[k].part, ops[k].back}, {prog::Op::Ask}});
             if (!r.ok) continue;
-            for (int b = 0; b < kBranch && std::size_t(b) < r.ranked.size(); ++b)
-              if (r.ranked[b].first > 0 && r.ranked[b].first >= 0.5f * r.ranked.front().first) steps[k * kBranch + b] = {r.ranked[b].second, r.ranked[b].first};
+            for (const auto& [depth, c] : r.ranked) steps.push_back({c, depth, k});
           }
           return steps;
         }));
@@ -1406,13 +1298,10 @@ class Interpreter : private code::Host {
         const Path& at = frontier[f];
         const std::vector<Step> steps = expanded[f].get();
         for (std::size_t k = 0; k < steps.size(); ++k) {
-          if (steps[k].to == net::kNone) continue;
           const std::uint32_t c = steps[k].to;
           Path step{c, at.chain, at.depth * steps[k].depth};
-          step.chain.push_back({ops[k / kBranch]});
-          if (c == to) {   // arrived: only where o is the answer, the cap the step lands deepest in
-            if (k % kBranch == 0) best = std::max(best, step.depth), chains.push_back(std::move(step));
-          }
+          step.chain.push_back({ops[steps[k].op]});
+          if (c == to) best = std::max(best, step.depth), chains.push_back(std::move(step));   // arrived
           else if (!reached.count(c)) {
             auto it = next.find(c);
             if (it == next.end()) next.emplace(c, std::move(step));

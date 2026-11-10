@@ -4,8 +4,9 @@
 //   * fewer reverses test yes, and fewer reverses' queries answer the fact's subject first;
 //   * a relation said both ways (meet) tests yes both ways.
 // Measured, 3 seeds: facts yes 48 of 48; reverses yes 30, answered first 10, of 48; both ways yes 18 of 18; never said
-// yes 6 of 30. Before the steps away: reverses yes 48, answered first 15; never said yes 7. Still open: a test asks only
-// whether the turned point lies inside the cap, and caps are near hemispheres.
+// yes 6 of 30. Before the steps away: reverses yes 48, answered first 15; never said yes 7.
+// On the geometric learning (compute/LEARNING.md: a fact its own reflection, read only from its subject's cap): facts
+// yes 48 of 48; reverses yes 0, answered first 0, of 48; both ways yes 18 of 18; never said yes 0 of 30.
 #include <cstdio>
 #include <set>
 #include <sstream>

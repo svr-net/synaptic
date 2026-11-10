@@ -17,8 +17,9 @@ target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
 # The GPU's backend (--backend webgpu): compute's simulated QPU, natively -- compute/webgpu/native, Rust on wgpu,
 # built with cargo.
-option(SYNAPTIC_WEBGPU "Build the webgpu backend: compute's simulated QPU (needs cargo)" OFF)
+option(SYNAPTIC_WEBGPU "The webgpu backend: not ported to the geometric learning yet" OFF)
 if(SYNAPTIC_WEBGPU)
+  message(FATAL_ERROR "SYNAPTIC_WEBGPU: the GPU's backend ran the old learning's kernels; it is not ported to the geometric learning yet")
   set(COMPUTE_QPU ON CACHE BOOL "" FORCE)
   set(COMPUTE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   add_subdirectory(${COMPUTE_DIR} compute EXCLUDE_FROM_ALL)
