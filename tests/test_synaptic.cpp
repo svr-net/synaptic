@@ -104,13 +104,6 @@ cure := kill . cause
   CHECK(code[1] == "Load penicillin; Turn discover^; Ask");
   CHECK(code[2] == "Load antibiotic; Turn kill; Test virus");
 
-  // ---- the Monte Carlo simulator: draws from the subject's cap, the shares they land in
-  {
-    const std::string sh = said("penicillin kill ?~");
-    CHECK(first(sh) == "bacteria" && sh.find("draws)") != std::string::npos);
-    const std::string in = said("antibiotic kill bacteria?~");
-    CHECK(std::stof(in) > 0.5f && in.find("inside") != std::string::npos);
-  }
   // ---- the reasoning engine: the chains from one concept to another, shortest first; and what it finds, grown into
   // an operator of its own
   {
@@ -135,7 +128,7 @@ cure := kill . cause
   // ---- the actors: a program's reads all at once, said in the order they stand -- the same as each alone
   {
     const std::vector<std::string> reads = {"penicillin kill ?", "? discover penicillin", "antibiotic kill virus?", "penicillin cure ?",
-                                            "? make (? discover^ fleming)", "fleming ?? mould", "plant+green use ?", "penicillin kill ?~"};
+                                            "? make (? discover^ fleming)", "fleming ?? mould", "plant+green use ?"};
     std::string together;
     for (int round = 0; round < 4; ++round)
       for (const auto& r : reads) together += r + "\n";

@@ -10,15 +10,22 @@ The owner's rule on method (CLAUDE.md) replaced the learning. The design and eve
 
 - `backend.hpp`: one backend, compute's geometric learning. A fact's operator is its turns as said, one key; a
   program's turns in a row are one operator; a turn gives a point for each fact of it whose subject's cap holds the
-  point. `learnNow` is one learning of everything; the old learning's repairs (learnUntilKnown, learnUntilAnswered,
-  the step's length) are gone. The reasoning engine steps to every cap a turn lands in.
-- Measured: direction (#19) reverses yes 30 -> 0 of 48; reasoning (#14) the true chain 9 -> 20 of 20; every learning
-  test answers all first; the suite 17 s -> 1.5 s.
-- **`test_bound` fails (4 checks), and waits on the owner:** a bounded capsule keeps no facts, and a verb is now its
-  facts. The ways open are in compute/LEARNING.md ("Open").
-- Not done: the knowledge engine not built or run here (no libgit2); the GPU backend not ported (SYNAPTIC_WEBGPU is
-  refused); the image still stores each part's four spheres, no longer read; the space does not grow; nothing
-  measured at the engine's scale.
+  point. A fact is read by its key and by its key less its answer's modifiers. `learnNow` is one learning of
+  everything; the old learning's repairs are gone. The reasoning engine steps to every cap a turn lands in.
+- **No Monte Carlo simulator:** `?~`, `sample`, `Sample` and `simulate` are gone. `whole` (a query's answer holding
+  across the asked concept; a chain's rank) is exact: the turned cap lies inside the answer's.
+- **The capsule** (`capsule-meaning-3`, `CAPS3`) is names and facts only; a memory taken from one settles its
+  geometry again. An operator is a name: no spheres anywhere.
+- **The bound** (`Interpreter::grouped`): concepts that settled together are one, their facts one fact; then as many
+  facts as fit (what the store already answers first, then between the widest caps); then the names read as a kept
+  concept. Nothing is tried and judged.
+- Measured: all 16 tests pass (the knowledge engine's too) in 1.5 s; direction (#19) reverses yes 30 -> 0 of 48;
+  reasoning (#14) the true chain 9 -> 20 of 20; the test world's whole memory is a capsule of 479 bytes.
+- Not done: the GPU backend (SYNAPTIC_WEBGPU is refused); the space growing; anything at the engine's scale; ui's
+  chat against it; stores kept as `capsule-meaning-2` are not read (to be ingested again); README's sections on
+  backends, learning, the space and the capsule's format predate this. Building the knowledge engine needs
+  libgit2-dev (`apt-get install -y libgit2-dev`).
+- To the owner (compute/LEARNING.md, "Open"): which facts go when grouping by meaning is not enough.
 
 Everything below is from before the geometric learning.
 

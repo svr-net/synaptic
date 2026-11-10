@@ -179,11 +179,11 @@ int size(const Args& a) {
   auto store = open(a);
   const std::string b = store->serve_branch();
   const auto s = store->summary(b);
-  std::printf("%s: %llu bytes (bound %llu, text read %llu): %llu concepts (+%llu names read as one), %llu operators (+%llu), "
-              "%llu facts, %llu definitions, %d qubits, %d bits\n",
+  std::printf("%s: %llu bytes (bound %llu, text read %llu): %llu concepts (+%llu names read as one), %llu operators, "
+              "%llu facts, %llu definitions\n",
               b.c_str(), (unsigned long long)s.bytes, (unsigned long long)s.bound, (unsigned long long)s.read, (unsigned long long)s.concepts,
-              (unsigned long long)s.aliases, (unsigned long long)s.operators, (unsigned long long)s.operatorAliases,
-              (unsigned long long)s.facts, (unsigned long long)s.definitions, s.qubits, s.bits);
+              (unsigned long long)s.aliases, (unsigned long long)s.operators, (unsigned long long)s.facts,
+              (unsigned long long)s.definitions);
   return 0;
 }
 int facts(const Args& a) {

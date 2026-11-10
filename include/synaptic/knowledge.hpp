@@ -45,9 +45,8 @@ ConversedAnswer converse(synstore::Session& session, const std::string& query, s
 // A branch's capsule as an operator sees it.
 struct Summary {
   std::uint64_t bytes = 0, concepts = 0, operators = 0, facts = 0, definitions = 0;
-  std::uint64_t aliases = 0, operatorAliases = 0;   // the names read as another's (grouped by meaning)
+  std::uint64_t aliases = 0;                        // the names read as another's (grouped by meaning)
   std::uint64_t read = 0, bound = 0;                // the text read, and the bytes the capsule is kept within
-  int qubits = 0, bits = 0;                         // its space (2^qubits dimensions) and the bits of each coordinate
 };
 struct Listed {
   std::uint64_t id = 0;

@@ -108,7 +108,6 @@ int main() {
     CHECK(one(in, "show (simplify " + q + ")") == "penicillin cause . kill . kill^ ?");
     CHECK(one(in, "compile (simplify " + q + ")") == one(in, "compile " + q));   // a law: the same program
     CHECK(one(in, "inverse (kill >> cause)") == "cause^ . kill^");
-    CHECK(one(in, "compile (sample (penicillin |> kill))") == "Load penicillin; Sample; Turn kill; Ask");
   }
 
   // ---- a grammar's rules
@@ -247,10 +246,10 @@ cure := k . cause
   // crash, a hang or any other error -- and the memory they leave is still kept and read back whole
   {
     static const char* const vocab[] = {"a", "b", "c", "hit", "kill", "let", "fun", "match", "with", "if", "then", "else", "rule",
-                                        "show", "compile", "run", "parse", "map", "filter", "top", "answers", "is", "sample",
+                                        "show", "compile", "run", "parse", "map", "filter", "top", "answers", "is",
                                         "simplify", "inverse", "words", "learn", "space", "x", "y", "_", "1", "|>", ">>", "->",
                                         "=", "|", "(", ")", "[", "]", ";", "<@", "@>", "?", "??", ":=", "!", "@", "^", "+", ".",
-                                        "~", ":", "*", "\"a b\"", "\"\"", "\n", "#", "?~", "x:concept", "y:np"};
+                                        "~", ":", "*", "\"a b\"", "\"\"", "\n", "#", "x:concept", "y:np"};
     synaptic::Interpreter f(9);
     f.run("a hit b\nb hit c\nc kill a\nrule np = | w -> w");
     std::mt19937_64 rng(2026);
@@ -289,7 +288,7 @@ cure := k . cause
         case 8: return "<@ " + n + " " + v + (rng() % 2 ? " ?" : " " + pick({"a", "b"})) + " @>";
         case 9: return "(match " + expr(d - 1) + " with | a -> " + expr(d - 1) + " | _ -> " + expr(d - 1) + ")";
         case 10: return "(if " + n + " " + v + " " + pick({"a", "b", "c"}) + "? then " + expr(d - 1) + " else " + expr(d - 1) + ")";
-        case 11: return pick({"show", "compile", "run", "answers", "top", "simplify", "sample", "inverse", "words"}) + " (" + expr(d - 1) + ")";
+        case 11: return pick({"show", "compile", "run", "answers", "top", "simplify", "inverse", "words"}) + " (" + expr(d - 1) + ")";
         case 12: return "map (fun x -> " + expr(d - 1) + ") [a; b; " + n + "]";
         case 13: return "parse np \"" + n + " " + pick({"a", "b"}) + "\"";
         default: return "(" + expr(d - 1) + ") " + expr(d - 1);

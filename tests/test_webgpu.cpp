@@ -47,7 +47,7 @@ const std::vector<std::string> kExact = {"penicillin kill ?", "? discover penici
                                          "? make (? discover^ fleming)", "antibiotic kill virus?", "antibiotic kill bacteria?",
                                          "penicillin cure ?", "? cure infection", "? chase (? chase mouse)", "lion eat ?"};
 // reads the simulator or the reasoning engine answers: led by the same answer
-const std::vector<std::string> kLed = {"penicillin kill ?~", "lion eat ?~", "penicillin ?? infection", "fleming ?? mould"};
+const std::vector<std::string> kLed = {"penicillin ?? infection", "fleming ?? mould"};
 
 }  // namespace
 
@@ -97,7 +97,6 @@ int main() {
   CHECK(ask("antibiotic kill bacteria?") == "yes");
   CHECK(first(ask("penicillin cure ?")) == "infection");
   CHECK(first(ask("? chase (? chase mouse)")) == "dog");
-  CHECK(first(ask("penicillin kill ?~")) == "bacteria");
   CHECK(ask("penicillin ?? infection").rfind("cure (", 0) == 0);
   CHECK(ask("explains := fleming ?? mould") == "explains := discover . make^");
   CHECK(first(ask("fleming explains ?")) == "mould");
@@ -107,7 +106,7 @@ int main() {
   // ---- the reads all at once, on the actors, each run on the GPU: the same as each alone
   {
     std::vector<std::string> reads = kExact;
-    reads.insert(reads.end(), {"penicillin kill ?~", "fleming ?? mould"});
+    reads.insert(reads.end(), {"fleming ?? mould"});
     std::string together;
     for (int round = 0; round < 3; ++round)
       for (const auto& r : reads) together += r + "\n";

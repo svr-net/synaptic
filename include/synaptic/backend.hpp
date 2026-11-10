@@ -1,5 +1,5 @@
 // synaptic -- the backend: the machine's kernels behind an interface the runtime is given (injected). A backend runs
-// a program on the memory, simulates one (the Monte Carlo simulator), and learns facts into the memory. There is one,
+// a program on the memory and learns facts into the memory. There is one,
 // svr-net/compute's geometric learning on the CPU (compute/geometric_cga.hpp; compute/LEARNING.md): the owner's rule
 // on method -- elliptic CGA only, the facts determining the geometry directly.
 //
@@ -12,7 +12,6 @@
 #include <cstdio>
 #include <exception>
 #include <map>
-#include <random>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -54,15 +53,19 @@ class Backend {
  public:
   virtual ~Backend() = default;
   virtual std::string name() const = 0;
+  // Whose memory it holds: a backend given to more than one interpreter holds the last settled, and each settles its
+  // own again before it reads.
+  const void* reader = nullptr;
   // The memory the reads that follow read, as the interpreter settled it (written, learned, or read from an image)
-  // before they go out: its points and caps (m), its concepts' names and its facts. No reads are under way while it
+  // before they go out: its points and caps (m), its concepts' and operators' names and its facts. No reads are under way while it
   // is called.
-  virtual void settled(const net::State& m, const std::vector<std::string>& names, const std::vector<Fact>& facts) = 0;
+  virtual void settled(const net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
+               const std::vector<Fact>& facts) = 0;
   virtual prog::Run run(const net::State& m, const prog::Program& p) = 0;
-  virtual prog::Estimate simulate(const net::State& m, const prog::Program& p, std::uint64_t seed) = 0;
   // The facts learned into the memory: its points and caps as the facts determine them (compute's geometric learning:
   // no rate, no rival, no loss, no budget).
-  virtual void learn(net::State& m, const std::vector<std::string>& names, const std::vector<Fact>& facts) = 0;
+  virtual void learn(net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
+               const std::vector<Fact>& facts) = 0;
 };
 
 // The CPU's: compute's geometric learning (geometric_cga.hpp) and the machine read on it. A fact is one reflection in
@@ -72,15 +75,32 @@ class Backend {
 // an Ask answers the caps any of them lies in.
 class Cpu final : public Backend {
   geo::Memory mem_;
-  std::map<Key, std::uint32_t> verb_;   // each key said, its number in the memory
+  // A run of turns, read: the facts (their numbers in the memory) it turns there, and those it turns back. A fact is
+  // read by its key, and by its key less the modifiers of its answer (the turns at the end of the way read that undo a
+  // modifier): a question does not know them, and a modifier only narrows -- "plant hormones be ?" reads the fact that
+  // says chemical signals.
+  std::map<Key, std::vector<std::uint32_t>> there_, back_;
 
-  void fill(const std::vector<std::string>& names, const std::vector<Fact>& facts) {
+  void fill(const std::vector<std::string>& names, const std::vector<std::string>& parts, const std::vector<Fact>& facts) {
     mem_ = geo::Memory{};
-    verb_.clear();
+    there_.clear(), back_.clear();
     mem_.names = names;
+    std::map<Key, std::uint32_t> verb;   // each key said, its number in the memory
+    const auto bare = [&](Key k) {       // less the modifiers undone at its end
+      while (k.size() > 1 && (k.back() & 1u) && parts[k.back() >> 1][0] == '+') k.pop_back();
+      return k;
+    };
+    const auto read = [](std::map<Key, std::vector<std::uint32_t>>& by, const Key& k, std::uint32_t v) {
+      auto& ids = by[k];
+      if (std::find(ids.begin(), ids.end(), v) == ids.end()) ids.push_back(v);
+    };
     for (const Fact& f : facts) {
-      const auto v = verb_.emplace(keyOf(f), std::uint32_t(verb_.size())).first->second;
-      mem_.facts.push_back({f.s, v, f.o});
+      const Key k = keyOf(f);
+      const auto [at, fresh] = verb.emplace(k, std::uint32_t(verb.size()));
+      mem_.facts.push_back({f.s, at->second, f.o});
+      if (!fresh) continue;
+      read(there_, k, at->second), read(there_, bare(k), at->second);
+      read(back_, undone(k), at->second), read(back_, bare(undone(k)), at->second);
     }
     std::sort(mem_.facts.begin(), mem_.facts.end());
     mem_.facts.erase(std::unique(mem_.facts.begin(), mem_.facts.end()), mem_.facts.end());
@@ -91,54 +111,56 @@ class Cpu final : public Backend {
 
  public:
   std::string name() const override { return "cpu (geometric)"; }
-  void settled(const net::State& m, const std::vector<std::string>& names, const std::vector<Fact>& facts) override {
+  void settled(const net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
+               const std::vector<Fact>& facts) override {
     sameSpace(m);
-    fill(names, facts);
+    fill(names, parts, facts);
     mem_.point.assign(m.point.begin(), m.point.end()), mem_.radius.assign(m.radius.begin(), m.radius.end());
     geo::reflections(mem_);
   }
-  void learn(net::State& m, const std::vector<std::string>& names, const std::vector<Fact>& facts) override {
+  void learn(net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
+               const std::vector<Fact>& facts) override {
     sameSpace(m);
-    fill(names, facts);
+    fill(names, parts, facts);
     mem_.point.assign(names.size() * geo::kDims, 0.0f), mem_.radius.assign(names.size(), 1.0f);
     geo::settle(mem_);
     std::copy(mem_.point.begin(), mem_.point.end(), m.point.begin());
     std::copy(mem_.radius.begin(), mem_.radius.end(), m.radius.begin());
     net::signsFromPoints(m);
   }
-  prog::Run run(const net::State&, const prog::Program& p) override { return runOn(p, nullptr); }
-  prog::Estimate simulate(const net::State&, const prog::Program& p, std::uint64_t seed) override {
-    return prog::settle([&](std::size_t from, std::size_t count, std::uint32_t* first, std::uint8_t* in) {
-      compute::lanes(count, [&](std::size_t k) {
-        const std::size_t i = from + k;
-        std::mt19937_64 rng(seed * 0x9e3779b97f4a7c15ull + i);
-        const prog::Run r = runOn(p, &rng);
-        first[i] = r.ok && !r.ranked.empty() ? r.ranked.front().second : prog::kNone;
-        in[i] = r.ok && r.depth > 0;
-      });
-    });
-  }
+  prog::Run run(const net::State&, const prog::Program& p) override { return runOn(p); }
 
  private:
-  prog::Run runOn(const prog::Program& program, std::mt19937_64* rng) const {
+  // Whether a cap of radius `rho` (cos) about a point at inner product `a` with a cap's centre lies wholly inside that
+  // cap, of radius `r`: the angle between the centres and the cap's own, together, within the other's -- cos of their
+  // sum at least r. A cap of one point: inside when the point is.
+  static bool within(double a, float rho, float r) {
+    if (1.0 - double(rho) < 1e-6) return a >= r;
+    if (a < -double(rho)) return false;   // the two angles together pass the sphere's far side
+    return a * rho - std::sqrt(std::max(0.0, 1.0 - a * a)) * std::sqrt(std::max(0.0, 1.0 - double(rho) * rho)) >= r;
+  }
+  prog::Run runOn(const prog::Program& program) const {
     constexpr std::size_t D = geo::kDims;
     prog::Run r;
     std::vector<float> pts, out;   // the points the program is at (D each)
+    float rho = 1;                 // the cap they carry: that of the concept they came from (a turn keeps its angle)
+    bool whole = true;             // so far, each concept gone through held the whole cap carried to it
     for (std::size_t at = 0; at < program.size() && r.ok; ++at) {
       const prog::Instr& in = program[at];
       switch (in.op) {
         case prog::Op::Load:
-          pts.assign(mem_.at(in.at), mem_.at(in.at) + D), r.from = in.at;
+          pts.assign(mem_.at(in.at), mem_.at(in.at) + D), r.from = in.at, rho = mem_.radius[in.at];
           break;
         case prog::Op::Turn: {   // the turns in a row: one operator
           Key k;
           for (; at < program.size() && program[at].op == prog::Op::Turn; ++at) k.push_back(program[at].at * 2 + std::uint32_t(program[at].back));
           --at;
-          const auto there = verb_.find(k), back = verb_.find(undone(k));
           out.clear();
           for (std::size_t q = 0; q < pts.size(); q += D) {
-            if (there != verb_.end()) geo::turn(mem_, &pts[q], there->second, false, out);
-            if (back != verb_.end()) geo::turn(mem_, &pts[q], back->second, true, out);
+            if (const auto v = there_.find(k); v != there_.end())
+              for (const std::uint32_t id : v->second) geo::turn(mem_, &pts[q], id, false, out);
+            if (const auto v = back_.find(k); v != back_.end())
+              for (const std::uint32_t id : v->second) geo::turn(mem_, &pts[q], id, true, out);
           }
           pts.swap(out);
           break;
@@ -149,21 +171,25 @@ class Cpu final : public Backend {
           break;
         case prog::Op::Snap:
           r.ok = !r.ranked.empty();
-          if (r.ok) r.from = r.ranked.front().second, pts.assign(mem_.at(r.from), mem_.at(r.from) + D);
+          if (r.ok) {
+            const std::uint32_t c = r.ranked.front().second;
+            bool held = false;
+            for (std::size_t q = 0; q < pts.size(); q += D) held = held || within(geo::dot(&pts[q], mem_.at(c)), rho, mem_.radius[c]);
+            whole = whole && held;
+            r.from = c, rho = mem_.radius[c], pts.assign(mem_.at(c), mem_.at(c) + D);
+          }
           break;
         case prog::Op::Test: {
           double deepest = -1;
-          for (std::size_t q = 0; q < pts.size(); q += D) deepest = std::max(deepest, geo::depth(geo::dot(&pts[q], mem_.at(in.at)), mem_.radius[in.at]));
-          r.depth = float(deepest);
+          bool held = false;
+          for (std::size_t q = 0; q < pts.size(); q += D) {
+            const double a = geo::dot(&pts[q], mem_.at(in.at));
+            deepest = std::max(deepest, geo::depth(a, mem_.radius[in.at]));
+            held = held || within(a, rho, mem_.radius[in.at]);
+          }
+          r.depth = float(deepest), r.whole = whole && held;
           break;
         }
-        case prog::Op::Sample:
-          if (rng && r.from != prog::kNone) {
-            float x[geo::kDims];
-            prog::sample(mem_.at(r.from), mem_.radius[r.from], *rng, x, D);
-            pts.assign(x, x + D);
-          }
-          break;
       }
     }
     if (!pts.empty()) std::copy(pts.begin(), pts.begin() + std::ptrdiff_t(D), r.q);

@@ -36,8 +36,7 @@ void keep(const std::string& path, const std::string& b) { std::ofstream(path, s
 // Where an image's parts begin (the layout save writes: a capsule's, capsule/capsule.hpp): its counts (each a varint),
 // its first concept's name, its first fact.
 struct Layout {
-  std::vector<std::size_t> counts;   // where each count begins: concepts, aliases, operators, their aliases, definitions, compiled,
-                                     // facts, concepts kept as where they lie
+  std::vector<std::size_t> counts;   // where each count begins: concepts, aliases, operators, definitions, compiled, facts
   std::size_t firstName = 0, firstFact = 0;
 };
 Layout layout(const std::string& b) {
@@ -54,17 +53,15 @@ Layout layout(const std::string& b) {
     for (std::uint64_t i = 0; i < n; ++i) num(), at += num();
   };
   Layout l;
-  num(), num();   // qubits, bits
-  std::uint64_t c[8];
+  std::uint64_t c[6];
   for (auto& x : c) l.counts.push_back(at), x = num();
-  const auto [C, A, P, PA, DF, K, F] = std::tuple{c[0], c[1], c[2], c[3], c[4], c[5], c[6]};
+  const auto [C, A, P, DF, K, F] = std::tuple{c[0], c[1], c[2], c[3], c[4], c[5]};
   l.firstName = at;
   names(C);
   for (std::uint64_t i = 0; i < C; ++i) at += num();   // how each is said
   names(A);
   for (std::uint64_t i = 0; i < A; ++i) num();
-  names(P), names(PA);
-  for (std::uint64_t i = 0; i < PA; ++i) num();
+  names(P);
   for (std::uint64_t i = 0; i < DF; ++i) {
     at += num();
     for (std::uint64_t terms = num(), t = 0; t < terms; ++t)
@@ -132,14 +129,6 @@ int main() {
     std::string b = image;
     b.replace(l.counts[c], 1, varint(std::uint64_t(1) << 40));
     refuse("count " + std::to_string(c) + " = 2^40", b);
-  }
-  // a space this machine has not; bits a coordinate it has no reading of
-  {
-    std::string b = image;
-    b[5] = 30;
-    refuse("30 qubits", b);
-    b = image, b[6] = 9;
-    refuse("9 bits", b);
   }
   // a fact naming a concept that is not there (once segfaulted), a part that is not there, a fact of no turns or of
   // too many, a number that never ends
