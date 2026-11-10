@@ -14,3 +14,18 @@
   must be put to the owner, with the trade-off stated, before anything is built.
 - **Report against the rule.** Every progress report states, for each rule above, met / not met / partly met and why --
   and what a result does not show, not only what it does.
+
+## The owner's rule on method (binding; do not reinterpret)
+
+- **Elliptic CGA only, everywhere.** Every representation, every learning step, every read and every answer is an
+  operation of the elliptic conformal geometric algebra: points and caps on the sphere, reflections in spheres, versors
+  and their composition, inner products between them. Nothing else computes meaning.
+- **No LLM or machine-learning methods.** No neural-network training of any kind: no softmax, no logistic or
+  cross-entropy loss, no sampled rivals or negative sampling, no gradient descent, no learning rate, step budget,
+  schedule or temperature. No external model, embedding, tokenizer or weights.
+- **Learning is geometric.** The facts determine the geometry directly: a verb's versor from the rotors its facts say,
+  a concept's cap as the sphere its facts' turned points lie in, a concept's point through the inverse versors of what
+  is said of it.
+- **Check every change against this rule and the rule on knowledge before making it.** Where a design is unclear, ask
+  the owner; never fall back on common practice. A test passing is not enough: the change must keep these rules.
+- **Report against the rule.** Every progress report states, for each rule above, met / not met / partly met and why.
