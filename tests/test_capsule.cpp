@@ -87,7 +87,7 @@ int main() {
     for (std::size_t n = 0; n < bytes.size(); n += 7) refuse(bytes.substr(0, n));   // cut short
     refuse(bytes + "x");                                                           // something after it
     std::string big = bytes;
-    big.replace(5, 1, std::string("\x80\x80\x80\x80\x80\x20", 6));   // the concepts' count (a varint after the magic): 2^40
+    big.replace(6, 1, std::string("\x80\x80\x80\x80\x80\x20", 6));   // the concepts' count (a varint after the magic and the space): 2^40
     refuse(big);
     std::mt19937_64 rng(3);
     for (int k = 0; k < 400; ++k) {   // a byte changed anywhere: decoded whole, or refused -- never anything else

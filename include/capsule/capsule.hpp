@@ -2,7 +2,7 @@
 //
 // A capsule holds what is said of what: concepts, operators, and the facts between them -- each fact once, in which
 // role and with which polarity (its operator's turns: a verb, its denial "!", its role "@in"), grouped by concept --
-// and the definitions said of operators. Nothing else: no point, no cap, no sphere. The elliptic CGA geometry follows
+// and the definitions said of operators. Nothing else but the size of its space: no point, no cap, no sphere. The elliptic CGA geometry follows
 // from the names and the facts (compute's geometric learning: each concept's point from its name's place, moved by
 // what is said of it; each fact one reflection), so a memory taken from a capsule settles it again. It holds no text
 // and no order of anything said: names sorted, facts grouped by concept, so the same meaning, said in any order or
@@ -53,6 +53,8 @@ struct Capsule {
   std::map<std::string, Chain> definitions;        // an operator defined as others composed
   std::map<std::string, std::uint32_t> compiled;   // a definition's own operator
   std::vector<Fact> facts;                         // each once, grouped by concept
+  int qubits = 6;                                  // the space its memory last settled in (2^qubits dimensions): where
+                                                   // settling it again begins
 };
 
 // What the canonical order moved: each old concept's and operator's new place.
@@ -131,7 +133,7 @@ inline std::string encode(const Capsule& c) {
   const auto self = [](const std::string& n) -> const std::string& { return n; };
   const auto first = [](const auto& a) -> const std::string& { return a.first; };
   const auto turn = [&](const Turn& t) { num(std::uint64_t(t.part) << 1 | (t.back ? 1 : 0)); };
-  put(kMagic, 5);
+  put(kMagic, 5), num(std::uint64_t(c.qubits));
   num(c.concepts.size()), num(c.aliases.size()), num(c.operators.size());
   num(c.definitions.size()), num(c.compiled.size()), num(c.facts.size());
   sorted(c.concepts, self);
@@ -201,9 +203,12 @@ inline bool decode(std::string_view b, Capsule& out) {
   char magic[5] = {};
   get(magic, 5);
   if (!ok || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
+  const std::uint64_t Q = num();
+  if (!ok || Q < 6 || Q > 10) return false;   // no space a memory settles in
   const std::size_t C = count(3), A = count(2), P = count(2), DF = count(4), K = count(2), F = count(3);
   if (!ok) return false;
   Capsule c;
+  c.qubits = int(Q);
   c.concepts = sorted(C);
   for (std::size_t i = 0; ok && i < C; ++i) c.said.push_back(str());
   for (auto& name : sorted(A)) c.aliases.push_back({std::move(name), 0});

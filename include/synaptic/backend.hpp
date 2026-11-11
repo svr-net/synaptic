@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <exception>
 #include <map>
 #include <memory>
@@ -105,6 +104,8 @@ class Cpu final : public Backend {
     }
     std::sort(mem_.facts.begin(), mem_.facts.end());
     mem_.facts.erase(std::unique(mem_.facts.begin(), mem_.facts.end()), mem_.facts.end());
+    for (auto* by : {&there_, &back_})
+      for (auto& [k, ids] : *by) std::sort(ids.begin(), ids.end());   // in order: a read looks a fact's verb up among them
   }
  public:
   std::string name() const override { return "cpu (geometric)"; }
@@ -115,12 +116,12 @@ class Cpu final : public Backend {
     mem_.point.assign(m.point.begin(), m.point.end()), mem_.radius.assign(m.radius.begin(), m.radius.end());
     geo::index(mem_);
   }
-  // Learned from the names' places, in the names' first space -- and the space grown, a qubit at a time, while a cap
-  // holds what nothing says belongs in it and a qubit more keeps more apart (compute's settleGrowing).
+  // Learned from the names' places, in the space the memory was last in -- and the space grown, a qubit at a time,
+  // where that at least halves what the caps cannot keep apart (compute's settleGrowing).
   void learn(net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
              const std::vector<Fact>& facts) override {
     fill(names, parts, facts);
-    geo::settleGrowing(mem_, mostQubits());
+    geo::settleGrowing(mem_, m.qubits);
     m.qubits = mem_.qubits;
     m.point.assign(mem_.point.begin(), mem_.point.end()), m.radius.assign(mem_.radius.begin(), mem_.radius.end());
     m.sign.resize(names.size());
@@ -132,12 +133,6 @@ class Cpu final : public Backend {
   // Whether a cap of radius `rho` (cos) about a point at inner product `a` with a cap's centre lies wholly inside that
   // cap, of radius `r`: the angle between the centres and the cap's own, together, within the other's -- cos of their
   // sum at least r. A cap of one point: inside when the point is.
-  // The largest space a memory may grow to: compute's (2^10 dimensions), or fewer qubits where SYNAPTIC_QUBITS says so
-  // (6: the first space, never grown) -- for the owner to set, and to measure by; unset, growth is as decided.
-  static int mostQubits() {
-    const char* q = std::getenv("SYNAPTIC_QUBITS");
-    return q && *q ? std::clamp(std::atoi(q), geo::kQubits, geo::kMaxQubits) : geo::kMaxQubits;
-  }
   static bool within(double a, float rho, float r) {
     if (1.0 - double(rho) < 1e-6) return a >= r;
     if (a < -double(rho)) return false;   // the two angles together pass the sphere's far side
@@ -147,30 +142,29 @@ class Cpu final : public Backend {
     const std::size_t D = std::size_t(mem_.dims());
     prog::Run r;
     std::vector<float> pts, out;   // the points the program is at (D each)
+    std::vector<float> how, howOut;   // ... and how far each is to be trusted (compute's turn)
     float rho = 1;                 // the cap they carry: that of the concept they came from (a turn keeps its angle)
     bool whole = true;             // so far, each concept gone through held the whole cap carried to it
     for (std::size_t at = 0; at < program.size() && r.ok; ++at) {
       const prog::Instr& in = program[at];
       switch (in.op) {
         case prog::Op::Load:
-          pts.assign(mem_.at(in.at), mem_.at(in.at) + D), r.from = in.at, rho = mem_.radius[in.at];
+          pts.assign(mem_.at(in.at), mem_.at(in.at) + D), how.assign(1, 1.0f), r.from = in.at, rho = mem_.radius[in.at];
           break;
         case prog::Op::Turn: {   // the turns in a row: one operator
           Key k;
           for (; at < program.size() && program[at].op == prog::Op::Turn; ++at) k.push_back(program[at].at * 2 + std::uint32_t(program[at].back));
           --at;
-          out.clear();
+          out.clear(), howOut.clear();
           for (std::size_t q = 0; q < pts.size(); q += D) {
-            if (const auto v = there_.find(k); v != there_.end())
-              for (const std::uint32_t id : v->second) geo::turn(mem_, &pts[q], id, false, out);
-            if (const auto v = back_.find(k); v != back_.end())
-              for (const std::uint32_t id : v->second) geo::turn(mem_, &pts[q], id, true, out);
+            if (const auto v = there_.find(k); v != there_.end()) geo::turn(mem_, &pts[q], v->second, false, out, &howOut, how[q / D]);
+            if (const auto v = back_.find(k); v != back_.end()) geo::turn(mem_, &pts[q], v->second, true, out, &howOut, how[q / D]);
           }
-          pts.swap(out);
+          pts.swap(out), how.swap(howOut);
           break;
         }
         case prog::Op::Ask:
-          r.ranked = geo::ask(mem_, pts, [&](std::uint32_t c) { return c == r.from; });
+          r.ranked = geo::ask(mem_, pts, [&](std::uint32_t c) { return c == r.from; }, &how);
           r.ok = !r.ranked.empty();
           break;
         case prog::Op::Snap:
@@ -180,7 +174,7 @@ class Cpu final : public Backend {
             bool held = false;
             for (std::size_t q = 0; q < pts.size(); q += D) held = held || within(geo::dot(&pts[q], mem_.at(c), int(D)), rho, mem_.radius[c]);
             whole = whole && held;
-            r.from = c, rho = mem_.radius[c], pts.assign(mem_.at(c), mem_.at(c) + D);
+            r.from = c, rho = mem_.radius[c], pts.assign(mem_.at(c), mem_.at(c) + D), how.assign(1, 1.0f);
           }
           break;
         case prog::Op::Test: {
@@ -188,7 +182,8 @@ class Cpu final : public Backend {
           bool held = false;
           for (std::size_t q = 0; q < pts.size(); q += D) {
             const double a = geo::dot(&pts[q], mem_.at(in.at), int(D));
-            deepest = std::max(deepest, geo::depth(a, mem_.radius[in.at]));
+            const double d = geo::depth(a, mem_.radius[in.at]);
+            deepest = std::max(deepest, d > 0 ? d * double(how[q / D]) : d);
             held = held || within(a, rho, mem_.radius[in.at]);
           }
           r.depth = float(deepest), r.whole = whole && held;

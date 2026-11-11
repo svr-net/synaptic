@@ -53,6 +53,7 @@ Layout layout(const std::string& b) {
     for (std::uint64_t i = 0; i < n; ++i) num(), at += num();
   };
   Layout l;
+  num();   // the space its memory settled in (qubits)
   std::uint64_t c[6];
   for (auto& x : c) l.counts.push_back(at), x = num();
   const auto [C, A, P, DF, K, F] = std::tuple{c[0], c[1], c[2], c[3], c[4], c[5]};

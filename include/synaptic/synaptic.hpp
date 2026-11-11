@@ -174,7 +174,7 @@ class Interpreter : private code::Host {
     learnNow();
     canonical();
     capsule::Capsule c;
-    c.concepts = concept_, c.operators = part_, c.facts = facts_;
+    c.concepts = concept_, c.operators = part_, c.facts = facts_, c.qubits = net_.qubits;
     c.aliases.assign(conceptAlias_.begin(), conceptAlias_.end());
     std::sort(c.aliases.begin(), c.aliases.end());
     c.said.resize(concept_.size());
@@ -197,7 +197,7 @@ class Interpreter : private code::Host {
   // The memory as a capsule of at most `bytes`: the whole of it where it fits; else grouped by meaning (grouped).
   capsule::Capsule bounded(std::size_t bytes) {
     capsule::Capsule all = memory();
-    const std::vector<std::uint8_t> whole = known(all);
+    const std::vector<std::uint8_t> whole = known(all, true);
     capsule::Capsule out = capsule::encode(all).size() <= bytes ? std::move(all) : grouped(bytes);
     const std::string b = capsule::encode(out);
     const std::vector<std::uint8_t> kept = known(out);
@@ -221,7 +221,8 @@ class Interpreter : private code::Host {
   //     concepts the store already answers of are never made one.
   //   * Their facts are one fact: each fact between the groups once; a fact inside a group says nothing more.
   //   * Of those facts, as many as the bound holds: what the store already answers first, then those between the
-  //     widest caps (the concepts that hold the most). A concept or operator no kept fact names is let go.
+  //     widest caps -- a fact as its narrower end, so the facts among the concepts that hold the most come first and a
+  //     concept kept has more than one fact to keep it apart. A concept or operator no kept fact names is let go.
   //   * Then the names read as a kept concept, the nearest to it first, while they fit.
   // Nothing is tried and judged: what is kept follows from the geometry and the bound.
   capsule::Capsule grouped(std::size_t bytes) {
@@ -284,7 +285,7 @@ class Interpreter : private code::Host {
     {
       std::vector<Fact> rest = facts_;
       std::stable_sort(rest.begin(), rest.end(), [&](const Fact& x, const Fact& y) {
-        return std::min(net_.radius[as[x.s]], net_.radius[as[x.o]]) < std::min(net_.radius[as[y.s]], net_.radius[as[y.o]]);
+        return std::max(net_.radius[as[x.s]], net_.radius[as[x.o]]) < std::max(net_.radius[as[y.s]], net_.radius[as[y.o]]);
       });
       for (const Fact& f : rest) add(f);
     }
@@ -302,6 +303,7 @@ class Interpreter : private code::Host {
     // the capsule of the first F facts and, of the names read as their concepts, the first A
     const auto capsuleOf = [&](std::size_t F, std::size_t A) {
       capsule::Capsule c;
+      c.qubits = net_.qubits;
       std::vector<std::uint32_t> cAt(C, net::kNone), pAt(part_.size(), net::kNone);
       const auto conceptOf = [&](std::uint32_t i) {
         if (cAt[i] == net::kNone) {
@@ -388,11 +390,18 @@ class Interpreter : private code::Host {
     out.insert(out.end(), on.begin(), on.end());
     return out;
   }
-  std::vector<std::uint8_t> known(const capsule::Capsule& c) {
+  // (`whole`: c is this memory's own capsule -- its reads are this memory's, not those of one taken and settled again)
+  std::vector<std::uint8_t> known(const capsule::Capsule& c, bool whole = false) {
     std::vector<std::uint8_t> out;
-    Interpreter m(seed_, backend_, rt_);
-    if (facts_.empty() || !m.take(c)) return out;
-    m.settled_ = false, m.learnNow();
+    Interpreter taken(seed_, backend_, rt_);
+    if (facts_.empty()) return out;
+    if (!whole) {
+      if (!taken.take(c)) return out;
+      taken.settled_ = false, taken.learnNow();
+    } else {
+      learnNow();
+    }
+    Interpreter& m = whole ? *this : taken;
     const auto inM = [&](std::uint32_t i) { return m.conceptAt(concept_[i]); };
     const auto run = [&](std::uint32_t from, const std::vector<Turn>& turns, std::uint32_t to, bool test, std::size_t split = 0) {
       prog::Program p{{prog::Op::Load, from}};
@@ -463,6 +472,7 @@ class Interpreter : private code::Host {
   bool take(capsule::Capsule c) {
     Interpreter next(seed_, backend_, rt_);
     capsule::canonical(c);
+    next.net_.qubits = std::clamp(c.qubits, geo::kQubits, geo::kMaxQubits);   // settled again from the space it was in
     next.concept_ = std::move(c.concepts), next.part_ = std::move(c.operators), next.facts_ = std::move(c.facts);
     next.held_ = next.facts_;
     for (std::uint32_t i = 0; i < next.concept_.size(); ++i) {
