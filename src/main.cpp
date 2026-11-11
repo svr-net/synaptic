@@ -6,7 +6,7 @@
 //   synaptic repl [--image FILE]              statements read and run a line at a time
 //   synaptic backends                         the backends there are, and the one this CPU runs
 //
-// --backend NAME gives the interpreter its machine (cpu: compute's geometric learning; the GPU's is not ported yet).
+// --backend NAME gives the interpreter its machine (cpu: compute's geometric learning on its fused kernels).
 #include <cstdio>
 #include <fstream>
 #include <iostream>

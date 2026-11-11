@@ -21,8 +21,6 @@ static int fails = 0;
 namespace {
 
 constexpr int kFacts = 1000, kNew = 20, kMany = 800;
-static_assert(kFacts > int(compute::network::kCheck), "larger than learning's check sample");
-static_assert(kMany > int(compute::network::kCheck), "more new facts than learning's check sample");
 
 std::string last(synaptic::Interpreter& in, const std::string& p) {
   const auto out = in.run(p);

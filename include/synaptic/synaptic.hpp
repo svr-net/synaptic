@@ -68,8 +68,38 @@
 
 namespace synaptic {
 
-namespace net = compute::network;
-namespace prog = compute::program;
+// The facts a capsule is judged by, at most: drawn evenly from the memory's (known).
+inline constexpr std::size_t kCheck = 512;
+
+// Names as points, for the reads: a word the memory does not hold is read as the name nearest it -- by their places
+// on the names' torus (compute's identity: two words lie near as they share letters' pairs) -- when it lies within
+// half the angle from that name to the name nearest it: inside its cell.
+struct Lexicon {
+  static constexpr int kDims = compute::identity::kDims;
+  std::vector<float> point;
+  std::size_t names = 0;
+  void build(const std::vector<std::string>& of) {
+    names = of.size(), point.assign(names * kDims, 0.0f);
+    compute::lanes(names, [&](std::size_t i) { compute::identity::place(of[i], &point[i * kDims]); });
+  }
+  // The name `word` reads as (its place in `build`'s names), or kNone.
+  std::uint32_t find(std::string_view word) const {
+    if (!names) return kNone;
+    float x[kDims] = {};
+    compute::identity::place(word, x);
+    std::vector<float> q(names);
+    kern::inners(x, point.data(), names, kDims, q.data());
+    const std::uint32_t at = std::uint32_t(std::max_element(q.begin(), q.end()) - q.begin());
+    const float near = q[at];
+    if (near >= 1.0f - kern::slack(kDims)) return at;   // the name itself
+    kern::inners(&point[std::size_t(at) * kDims], point.data(), names, kDims, q.data());
+    float other = -2;
+    for (std::uint32_t i = 0; i < names; ++i)
+      if (i != at) other = std::max(other, q[i]);
+    // within half the angle to it: cos(a / 2) = sqrt((1 + cos a) / 2)
+    return other > -2 && near >= std::sqrt((1.0f + other) / 2) ? at : kNone;
+  }
+};
 
 using capsule::Turns;
 inline Turns inverse(Turns t) {
@@ -168,20 +198,15 @@ class Interpreter : private code::Host {
     capsule::Capsule c;
     return capsule::decode(b, c) && take(std::move(c));
   }
-  // The memory as a capsule -- the unit of knowledge, meaning only (capsule/capsule.hpp) -- in its canonical order; and
-  // a memory taken from one: its names and facts, its geometry settled again from them at the next read.
+  // The memory as a capsule -- the unit of knowledge, geometry of the elliptic conformal model (capsule/capsule.hpp):
+  // its names and facts in their canonical order, and its points and caps as the memory learned whole gives them (so
+  // what is kept does not depend on the order anything was written in) -- or, for a memory taken from a capsule and
+  // not written since, as that capsule kept them.
   capsule::Capsule memory() {
     learnNow();
-    canonical();
-    capsule::Capsule c;
-    c.concepts = concept_, c.operators = part_, c.facts = facts_, c.qubits = net_.qubits;
-    c.aliases.assign(conceptAlias_.begin(), conceptAlias_.end());
-    std::sort(c.aliases.begin(), c.aliases.end());
-    c.said.resize(concept_.size());
-    for (std::size_t i = 0; i < concept_.size(); ++i)
-      if (const auto s = said_.find(concept_[i]); s != said_.end() && s->second != concept_[i]) c.said[i] = s->second;
-    for (const auto& [n, chain] : defs_) c.definitions.emplace(n, chain);
-    for (const auto& [n, part] : compiled_) c.compiled.emplace(n, part);
+    capsule::Capsule c = unlearned();
+    if (given_.of(concept_.size())) c.geometry = given_;
+    else if (!concept_.empty()) backend_->learn(concept_, part_, everything(), true), c.geometry = backend_->geometry();
     return c;
   }
   // ---- the memory within a bound (the owner's: a store keeps at most a thousandth of the text it read)
@@ -213,67 +238,48 @@ class Interpreter : private code::Host {
  private:
   Fit fit_;
   std::size_t bound_ = 0;
+  // The memory's names and facts as a capsule, in their canonical order: no geometry yet.
+  capsule::Capsule unlearned() {
+    canonical();
+    capsule::Capsule c;
+    c.concepts = concept_, c.operators = part_, c.facts = facts_;
+    c.aliases.assign(conceptAlias_.begin(), conceptAlias_.end());
+    std::sort(c.aliases.begin(), c.aliases.end());
+    c.said.resize(concept_.size());
+    for (std::size_t i = 0; i < concept_.size(); ++i)
+      if (const auto s = said_.find(concept_[i]); s != said_.end() && s->second != concept_[i]) c.said[i] = s->second;
+    for (const auto& [n, chain] : defs_) c.definitions.emplace(n, chain);
+    for (const auto& [n, part] : compiled_) c.compiled.emplace(n, part);
+    return c;
+  }
   // Grouped by meaning, within `bytes` (the owner's: group concepts by meaning until the facts fit).
-  //   * The concepts that settled together are one concept: two of an alike group (what says the same of the same
-  //     object; what the same subject says the same way) drawn nearer to each other than each lies to its own name's
-  //     place -- the measure a cap's reach has (compute's caps). Each group is kept as one of its concepts -- one the
-  //     store already answers of (held_), else the one whose cap is widest -- and the others' names read as it. Two
-  //     concepts the store already answers of are never made one.
+  //   * The concepts at one point are one concept: said only alike, they are one place in the space. Each such group is
+  //     kept as one of its concepts -- one the store already answers of (held_), else the first by name -- and the
+  //     others' names read as it. Two concepts the store already answers of are never made one.
   //   * Their facts are one fact: each fact between the groups once; a fact inside a group says nothing more.
   //   * Of those facts, as many as the bound holds: what the store already answers first, then those between the
-  //     widest caps -- a fact as its narrower end, so the facts among the concepts that hold the most come first and a
-  //     concept kept has more than one fact to keep it apart. A concept or operator no kept fact names is let go.
-  //   * Then the names read as a kept concept, the nearest to it first, while they fit.
-  // Nothing is tried and judged: what is kept follows from the geometry and the bound.
+  //     widest caps -- a fact as its narrower end, so the facts among the concepts that hold the most come first.
+  //     A concept or operator no kept fact names is let go.
+  //   * Then the names read as a kept concept, while they fit.
+  // What is kept is then learned as a memory of its own, and its points and caps are the capsule's geometry. Nothing
+  // is tried and judged: what is kept follows from the geometry and the bound.
   capsule::Capsule grouped(std::size_t bytes) {
-    const std::size_t C = concept_.size(), D = net_.dims();
-    const auto at = [&](std::uint32_t c) { return &net_.point[std::size_t(c) * D]; };
-    std::vector<double> homeward(C);
-    for (std::uint32_t c = 0; c < C; ++c) {
-      float home[geo::kMaxDims];
-      compute::identity::placeIn(concept_[c], home, int(D));
-      homeward[c] = geo::dot(at(c), home, int(D));
-    }
+    const std::size_t C = concept_.size();
+    const std::vector<std::uint32_t> place = backend_->places();
+    const std::vector<float> radius = backend_->radii();
     std::vector<std::uint8_t> heldC(C);
     for (const Fact& f : held_) heldC[f.s] = heldC[f.o] = 1;
-    // the pairs drawn together, the nearest first
-    const auto turnsOf = [](const Fact& f) {
-      std::string k;
-      for (int t = 0; t < f.n; ++t) k += std::to_string(f.turn[t].part) + (f.turn[t].back ? "^ " : " ");
-      return k;
-    };
-    std::map<std::pair<std::string, std::uint32_t>, std::vector<std::uint32_t>> alike[2];
-    for (const Fact& f : facts_) alike[0][{turnsOf(f), f.o}].push_back(f.s), alike[1][{turnsOf(f), f.s}].push_back(f.o);
-    struct Near {
-      double dot;
-      std::uint32_t a, b;
-    };
-    std::vector<Near> near;
-    for (const auto& groups : alike)
-      for (const auto& [k, g] : groups)
-        for (std::size_t i = 0; i < g.size(); ++i)
-          for (std::size_t j = i + 1; j < g.size(); ++j) {
-            const std::uint32_t a = std::min(g[i], g[j]), b = std::max(g[i], g[j]);
-            const double d = geo::dot(at(a), at(b), int(D));
-            if (a != b && d > homeward[a] && d > homeward[b]) near.push_back({d, a, b});
-          }
-    std::sort(near.begin(), near.end(), [](const Near& x, const Near& y) { return std::tie(y.dot, x.a, x.b) < std::tie(x.dot, y.a, y.b); });
-    std::vector<std::uint32_t> group(C);
-    for (std::uint32_t c = 0; c < C; ++c) group[c] = c;
-    const std::function<std::uint32_t(std::uint32_t)> root = [&](std::uint32_t c) { return group[c] == c ? c : group[c] = root(group[c]); };
-    std::vector<std::uint8_t> heldG = heldC;
-    for (const Near& n : near) {
-      const std::uint32_t a = root(n.a), b = root(n.b);
-      if (a == b || (heldG[a] && heldG[b])) continue;
-      group[b] = a, heldG[a] = heldG[a] || heldG[b];
-    }
-    // each group kept as one of its concepts
-    std::vector<std::uint32_t> keptAs(C, net::kNone), as(C);
+    // each place kept as one of its concepts; a concept the store answers of keeps to itself
+    std::unordered_map<std::uint32_t, std::uint32_t> keptAs;
+    std::vector<std::uint32_t> as(C);
     for (std::uint32_t c = 0; c < C; ++c) {
-      std::uint32_t& best = keptAs[root(c)];
-      if (best == net::kNone || heldC[c] > heldC[best] || (heldC[c] == heldC[best] && net_.radius[c] < net_.radius[best])) best = c;
+      if (heldC[c]) {
+        as[c] = c;
+        keptAs.try_emplace(place[c], c);   // (the first of them, for those that are not)
+      }
     }
-    for (std::uint32_t c = 0; c < C; ++c) as[c] = keptAs[root(c)];
+    for (std::uint32_t c = 0; c < C; ++c)
+      if (!heldC[c]) as[c] = keptAs.try_emplace(place[c], c).first->second;
     // the facts between the groups, each once: what the store already answers, then between the widest caps
     std::vector<Fact> order;
     std::unordered_set<std::string> had;
@@ -285,28 +291,23 @@ class Interpreter : private code::Host {
     {
       std::vector<Fact> rest = facts_;
       std::stable_sort(rest.begin(), rest.end(), [&](const Fact& x, const Fact& y) {
-        return std::max(net_.radius[as[x.s]], net_.radius[as[x.o]]) < std::max(net_.radius[as[y.s]], net_.radius[as[y.o]]);
+        return std::max(radius[as[x.s]], radius[as[x.o]]) < std::max(radius[as[y.s]], radius[as[y.o]]);
       });
       for (const Fact& f : rest) add(f);
     }
-    // the names read as a kept concept, the nearest to it first
-    struct Read {
-      double dot;
-      std::string name;
-      std::uint32_t as;
-    };
-    std::vector<Read> reads;
+    // the names read as a kept concept, in the order of their names
+    std::vector<std::pair<std::string, std::uint32_t>> reads;
     for (std::uint32_t c = 0; c < C; ++c)
-      if (as[c] != c) reads.push_back({geo::dot(at(c), at(as[c]), int(D)), concept_[c], as[c]});
-    for (const auto& [n, i] : conceptAlias_) reads.push_back({geo::dot(at(i), at(as[i]), int(D)), n, as[i]});
-    std::sort(reads.begin(), reads.end(), [](const Read& x, const Read& y) { return std::tie(y.dot, x.name) < std::tie(x.dot, y.name); });
-    // the capsule of the first F facts and, of the names read as their concepts, the first A
-    const auto capsuleOf = [&](std::size_t F, std::size_t A) {
+      if (as[c] != c) reads.push_back({concept_[c], as[c]});
+    for (const auto& [n, i] : conceptAlias_) reads.push_back({n, as[i]});
+    std::sort(reads.begin(), reads.end());
+    // the capsule of the first F facts and, of the names read as their concepts, the first A; its geometry of `bits` a
+    // coordinate (0: none yet -- for its size, a geometry of nothing but its rows)
+    const auto capsuleOf = [&](std::size_t F, std::size_t A, int bits) {
       capsule::Capsule c;
-      c.qubits = net_.qubits;
-      std::vector<std::uint32_t> cAt(C, net::kNone), pAt(part_.size(), net::kNone);
+      std::vector<std::uint32_t> cAt(C, kNone), pAt(part_.size(), kNone);
       const auto conceptOf = [&](std::uint32_t i) {
-        if (cAt[i] == net::kNone) {
+        if (cAt[i] == kNone) {
           cAt[i] = std::uint32_t(c.concepts.size()), c.concepts.push_back(concept_[i]);
           const auto said = said_.find(concept_[i]);
           c.said.push_back(said != said_.end() && said->second != concept_[i] ? said->second : std::string());
@@ -314,7 +315,7 @@ class Interpreter : private code::Host {
         return cAt[i];
       };
       const auto partOf = [&](std::uint32_t j) {
-        if (pAt[j] == net::kNone) pAt[j] = std::uint32_t(c.operators.size()), c.operators.push_back(part_[j]);
+        if (pAt[j] == kNone) pAt[j] = std::uint32_t(c.operators.size()), c.operators.push_back(part_[j]);
         return pAt[j];
       };
       for (std::size_t k = 0; k < F; ++k) {
@@ -328,13 +329,18 @@ class Interpreter : private code::Host {
         Chain mapped = chain;
         bool all = true;
         for (Turns& t : mapped)
-          for (Turn& x : t) all = all && pAt[x.part] != net::kNone, x.part = all ? pAt[x.part] : 0;
+          for (Turn& x : t) all = all && pAt[x.part] != kNone, x.part = all ? pAt[x.part] : 0;
         if (!all) continue;
         c.definitions.emplace(n, std::move(mapped));
         if (const auto p = compiled_.find(n); p != compiled_.end()) c.compiled.emplace(n, partOf(p->second));
       }
       for (std::size_t k = 0, taken = 0; k < reads.size() && taken < A; ++k)
-        if (cAt[reads[k].as] != net::kNone) c.aliases.push_back({reads[k].name, cAt[reads[k].as]}), ++taken;
+        if (cAt[reads[k].second] != kNone) c.aliases.push_back({reads[k].first, cAt[reads[k].second]}), ++taken;
+      if (bits && !c.concepts.empty()) {   // rows of nothing, for its size: a point and a cap a concept
+        c.geometry.bits = bits;
+        c.geometry.point.assign(c.concepts.size() * c.geometry.dims(), 0.0f);
+        c.geometry.radius.assign(c.concepts.size(), 0.0f), c.geometry.wide.assign(c.concepts.size(), 0);
+      }
       capsule::canonical(c);
       return c;
     };
@@ -347,9 +353,20 @@ class Interpreter : private code::Host {
       }
       return lo;
     };
-    const std::size_t F = most(order.size(), [&](std::size_t f) { return capsule::encode(capsuleOf(f, 0)).size() <= bytes; });
-    const std::size_t A = most(reads.size(), [&](std::size_t n) { return capsule::encode(capsuleOf(F, n)).size() <= bytes; });
-    return capsuleOf(F, A);
+    // what fits with its points in the fewest bits; learned as a memory of its own; where its geometry needs more bits
+    // than that, what fits with those -- until what is kept is within the bound as it is
+    capsule::Capsule out;
+    for (const int bits : {2, 3, 4, 6, 8, 32}) {
+      const std::size_t F = most(order.size(), [&](std::size_t f) { return capsule::encode(capsuleOf(f, 0, bits)).size() <= bytes; });
+      const std::size_t A = most(reads.size(), [&](std::size_t n) { return capsule::encode(capsuleOf(F, n, bits)).size() <= bytes; });
+      Interpreter kept(seed_, backend_->another(), rt_);
+      if (!kept.take(capsuleOf(F, A, 0))) continue;
+      kept.held_.clear();
+      out = kept.memory();
+      if (capsule::encode(out).size() <= bytes) break;
+      out = capsule::Capsule{};
+    }
+    return out;
   }
   // What of the memory's learning a capsule answers, read for read as a question reads it: of a sample of its facts
   // (kCheck, drawn evenly), each one way and back, whether its answer comes first (1) or not (0); and of one whose
@@ -366,16 +383,16 @@ class Interpreter : private code::Host {
   };
   std::vector<Asked> asked() const {
     std::vector<Asked> out;
-    for (std::size_t i = 0; i < std::min(held_.size(), net::kCheck / 2); ++i) out.push_back({held_[i]});
+    for (std::size_t i = 0; i < std::min(held_.size(), kCheck / 2); ++i) out.push_back({held_[i]});
     std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
     for (std::uint32_t i = 0; i < facts_.size(); ++i) from.emplace(facts_[i].s, i);
-    const std::size_t every = std::max<std::size_t>(1, facts_.size() / net::kCheck);
+    const std::size_t every = std::max<std::size_t>(1, facts_.size() / kCheck);
     std::vector<Asked> on;
     for (std::size_t i = 0; i < facts_.size(); i += every) {
       const Fact& f = facts_[i];
       out.push_back({f});
       const auto next = from.find(f.o);
-      if (next == from.end() || on.size() >= net::kCheck / 4) continue;
+      if (next == from.end() || on.size() >= kCheck / 4) continue;
       const Fact& g = facts_[next->second];
       if (g.o == f.s || g.o == f.o || f.n + g.n > capsule::kTurns) continue;
       Fact chain = f;
@@ -393,7 +410,7 @@ class Interpreter : private code::Host {
   // (`whole`: c is this memory's own capsule -- its reads are this memory's, not those of one taken and settled again)
   std::vector<std::uint8_t> known(const capsule::Capsule& c, bool whole = false) {
     std::vector<std::uint8_t> out;
-    Interpreter taken(seed_, backend_, rt_);
+    Interpreter taken(seed_, backend_->another(), rt_);
     if (facts_.empty()) return out;
     if (!whole) {
       if (!taken.take(c)) return out;
@@ -413,7 +430,7 @@ class Interpreter : private code::Host {
       return m.runs(p);
     };
     const std::vector<Asked> ask = asked();
-    const std::size_t heldFacts = std::min(held_.size(), net::kCheck / 2);   // asked() puts them first
+    const std::size_t heldFacts = std::min(held_.size(), kCheck / 2);   // asked() puts them first
     heldReads_ = 0;
     for (std::size_t k = 0; k < ask.size(); ++k) {
       if (k == heldFacts) heldReads_ = out.size();
@@ -422,12 +439,12 @@ class Interpreter : private code::Host {
         const std::size_t split = ask[k].split ? std::size_t(back ? f.n - ask[k].split : ask[k].split) : 0;
         const std::uint32_t from = inM(back ? f.o : f.s), to = inM(back ? f.s : f.o);
         std::vector<Turn> turns;   // as the capsule names its operators
-        bool all = from != net::kNone && to != net::kNone;
+        bool all = from != kNone && to != kNone;
         std::size_t mods = 0;      // the answer's modifiers: the turns undone at the end of the way read
         for (int t = 0; t < f.n && all; ++t) {
           const Turn& x = f.turn[back ? f.n - 1 - t : t];
           const std::uint32_t part = m.partAt(part_[x.part]);
-          all = part != net::kNone;
+          all = part != kNone;
           turns.push_back({part, x.back != back});
           mods = part_[x.part][0] == '+' && turns.back().back ? mods + 1 : 0;
         }
@@ -460,30 +477,33 @@ class Interpreter : private code::Host {
   std::uint32_t conceptAt(const std::string& n) const {
     if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
     if (auto it = conceptAlias_.find(n); it != conceptAlias_.end()) return it->second;
-    return net::kNone;
+    return kNone;
   }
   std::uint32_t partAt(const std::string& n) const {
     if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
     if (auto it = partAlias_.find(n); it != partAlias_.end()) return it->second;
-    return net::kNone;
+    return kNone;
   }
 
  public:
   bool take(capsule::Capsule c) {
+    if (c.geometry.of(c.concepts.size()) ? false : !c.geometry.point.empty()) return false;   // a geometry of other concepts
     Interpreter next(seed_, backend_, rt_);
     capsule::canonical(c);
-    next.net_.qubits = std::clamp(c.qubits, geo::kQubits, geo::kMaxQubits);   // settled again from the space it was in
     next.concept_ = std::move(c.concepts), next.part_ = std::move(c.operators), next.facts_ = std::move(c.facts);
     next.held_ = next.facts_;
     for (std::uint32_t i = 0; i < next.concept_.size(); ++i) {
-      next.conceptAt_.emplace(next.concept_[i], i), placed(next.net_, next.concept_[i]);
+      next.conceptAt_.emplace(next.concept_[i], i);
       if (i < c.said.size() && !c.said[i].empty()) next.said_.emplace(next.concept_[i], c.said[i]);
     }
     for (std::uint32_t i = 0; i < next.part_.size(); ++i) next.partAt_.emplace(next.part_[i], i);
     for (auto& [n, i] : c.aliases) next.conceptAlias_.emplace(std::move(n), i);
     for (auto& [n, chain] : c.definitions) next.defs_.emplace(n, std::move(chain));
     for (auto& [n, part] : c.compiled) next.compiled_.emplace(n, part);
-    next.learned_ = next.facts_.empty(), next.settled_ = false;   // its geometry: settled from its facts at the next read
+    // its geometry as the capsule kept it: read as it is, nothing learned until something is written; a capsule of
+    // no geometry is learned
+    next.given_ = std::move(c.geometry);
+    next.learned_ = next.given_.of(next.concept_.size()), next.settled_ = false;
     next.ordered_ = false, next.canonical();
     *this = std::move(next);
     return true;
@@ -549,9 +569,9 @@ class Interpreter : private code::Host {
     std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
     for (std::uint32_t i = 0; i < all.size(); ++i) from.emplace(all[i].s, i);
     const auto plain = [&](const Turn& t) { const char c = part_[t.part][0]; return !t.back && c != '!' && c != '@' && c != '+'; };
-    const std::size_t every = std::max<std::size_t>(1, all.size() / net::kCheck);
+    const std::size_t every = std::max<std::size_t>(1, all.size() / kCheck);
     std::size_t made = 0;
-    for (std::size_t i = 0; i < all.size() && made < net::kCheck / 4; i += every) {
+    for (std::size_t i = 0; i < all.size() && made < kCheck / 4; i += every) {
       const Fact& f = all[i];
       const auto next = from.find(f.o);
       if (f.n != 1 || next == from.end()) continue;
@@ -668,7 +688,7 @@ class Interpreter : private code::Host {
   }
 
   std::size_t concepts() const { return concept_.size(); }
-  int qubits() const { return net_.qubits; }   // the memory's space: 2^qubits dimensions, grown as learning needs
+  int qubits() { return learnNow(), backend_->qubits(); }   // the memory's space: 2^qubits dimensions, grown as the facts need
   bool compiled(const std::string& definition) const { return compiled_.count(definition) > 0; }
   std::size_t operators() const { return part_.size(); }
   std::size_t facts() const { return facts_.size(); }
@@ -687,7 +707,7 @@ class Interpreter : private code::Host {
   };
   std::shared_ptr<Backend> backend_;
   std::shared_ptr<actors::Runtime> rt_;
-  net::State net_;
+  Geometry given_;   // a memory taken from a capsule and not written since: its geometry as the capsule kept it
   std::vector<std::string> concept_, part_;
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;
   // the names read as another's: a concept's within a bound, read as the kept cap its point lay in; an operator's, as
@@ -711,7 +731,7 @@ class Interpreter : private code::Host {
   bool ordered_ = true;    // names, facts and the memory's rows in their canonical order (no trace of the writing's)
   std::uint64_t seed_;
   // names as points, for the reads: a word the memory does not hold read as the name nearest it, inside its cell
-  mutable net::Lexicon concepts_, verbs_;
+  mutable Lexicon concepts_, verbs_;
   mutable std::vector<std::string> verbNames_;
   mutable bool lexicons_ = false;
 
@@ -814,17 +834,8 @@ class Interpreter : private code::Host {
   std::uint32_t conceptMade(const std::string& n) {
     if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
     if (auto it = conceptAlias_.find(n); it != conceptAlias_.end()) return it->second;
-    placed(net_, n);
     conceptAt_.emplace(n, std::uint32_t(concept_.size())), concept_.push_back(n), lexicons_ = false, settled_ = false, ordered_ = false;
     return std::uint32_t(concept_.size() - 1);
-  }
-  // A concept's row in a memory: its point at its name's place, its cap the point alone, until learned.
-  static void placed(net::State& m, const std::string& n) {
-    const std::size_t at = m.radius.size(), D = m.dims();
-    m.point.resize((at + 1) * D);
-    float* x = &m.point[at * D];
-    compute::identity::placeIn(n, x, int(D));
-    m.radius.push_back(geo::below(geo::dot(x, x, int(D)))), m.sign.push_back(geo::signs(x, 64));
   }
   std::uint32_t partMade(const std::string& n) {
     if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
@@ -852,8 +863,10 @@ class Interpreter : private code::Host {
       for (std::size_t i = 0; i < from.size(); ++i) std::copy(&v[from[i] * width], &v[from[i] * width] + width, &out[i * width]);
       v.swap(out);
     };
-    const std::size_t D = net_.dims();
-    rows(net_.point, D, cFrom), rows(net_.radius, 1, cFrom), rows(net_.sign, 1, cFrom);
+    if (given_.of(concept_.size())) {   // a geometry taken: every row moved with its name
+      const std::size_t D = given_.dims();
+      rows(given_.point, D, cFrom), rows(given_.radius, 1, cFrom), rows(given_.wide, 1, cFrom);
+    }
     auto names = [](std::vector<std::string>& v, std::unordered_map<std::string, std::uint32_t>& at, const std::vector<std::uint32_t>& from) {
       std::vector<std::string> out(v.size());
       for (std::size_t i = 0; i < from.size(); ++i) out[i] = std::move(v[from[i]]);
@@ -905,8 +918,8 @@ class Interpreter : private code::Host {
     if (auto it = conceptAt_.find(n); it != conceptAt_.end()) return it->second;
     if (auto it = conceptAlias_.find(n); it != conceptAlias_.end()) return it->second;
     lexicons();
-    const std::uint32_t i = concept_.empty() ? net::kNone : concepts_.find(n);
-    if (i == net::kNone) throw Unknown{n};
+    const std::uint32_t i = concept_.empty() ? kNone : concepts_.find(n);
+    if (i == kNone) throw Unknown{n};
     return i;
   }
   std::uint32_t partFound(const std::string& n) const {
@@ -914,8 +927,8 @@ class Interpreter : private code::Host {
     if (auto it = partAlias_.find(n); it != partAlias_.end()) return it->second;
     if (n[0] != '!' && n[0] != '@') {   // a role is its name; a verb or a modifier, the name nearest it
       lexicons();
-      const std::uint32_t i = verbNames_.empty() ? net::kNone : verbs_.find(n);
-      if (i != net::kNone) return partAt_.at(verbNames_[i]);
+      const std::uint32_t i = verbNames_.empty() ? kNone : verbs_.find(n);
+      if (i != kNone) return partAt_.at(verbNames_[i]);
     }
     throw Unknown{n};
   }
@@ -1033,19 +1046,29 @@ class Interpreter : private code::Host {
   // ---- running
   prog::Run runs(const prog::Program& p) {
     learnNow();
-    return backend_->run(net_, p);
+    return backend_->run(p);
   }
-  // The memory settled before reads: the facts written since learned, and the backend given the memory as it is.
+  // The memory settled before reads: the facts written since learned into it (only what they touch moves: the
+  // backend's learn), or -- taken from a capsule and not written since -- its geometry given as it was kept.
   void learnNow() {
     canonical();
-    if (!learned_ && !facts_.empty()) {
+    if (!learned_) {
       compileDefinitions();
       canonical();   // a compiled definition: a new part, new facts
-      backend_->learn(net_, concept_, part_, everything());   // the geometry the facts determine, from the names' places
-      learned_ = true, settled_ = false;
+      given_ = Geometry{};
+      backend_->learn(concept_, part_, everything(), false);
+      learned_ = settled_ = true, backend_->reader = this;
+    } else if (!settled_ || backend_->reader != this) {
+      if (given_.of(concept_.size())) {
+        compileDefinitions();   // (a definition's facts follow from the facts kept)
+        canonical();
+        backend_->take(concept_, part_, everything(), given_);
+      } else {
+        backend_->learn(concept_, part_, everything(), false);
+      }
+      settled_ = true, backend_->reader = this;
     }
     fresh_.clear();
-    if (!settled_ || backend_->reader != this) backend_->settled(net_, concept_, part_, everything()), backend_->reader = this, settled_ = true;
   }
   // What learning learns: the facts written and the definitions' compiled facts.
   std::vector<Fact> everything() const {
@@ -1152,7 +1175,7 @@ class Interpreter : private code::Host {
     std::vector<Path> chains;
     float best = 0;   // the deepest chain found so far
     struct Step {
-      std::uint32_t to = net::kNone;
+      std::uint32_t to = kNone;
       float depth = 0;
       std::size_t op = 0;
     };
@@ -1264,7 +1287,7 @@ class Interpreter : private code::Host {
       }
       case Statement::Fact: write(s); return {};
       case Statement::Learn: learnNow(); return {};
-      case Statement::Space: learnNow(); return std::to_string(net_.qubits) + " qubits, " + std::to_string(net_.dims()) + " dimensions";
+      case Statement::Space: return std::to_string(qubits()) + " qubits, " + std::to_string(1 << qubits()) + " dimensions";
       case Statement::Query: {
         const auto found = answered(s);
         if (found.empty()) return "nothing on that";

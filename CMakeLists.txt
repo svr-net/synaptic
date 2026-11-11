@@ -8,32 +8,19 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 find_package(Threads REQUIRED)
 
-# The machine it compiles to: svr-net/compute's fused CPU kernels (a sibling checkout by default).
+# The machine it compiles to: svr-net/compute's geometric learning and machine on its fused kernels (a sibling
+# checkout by default).
 set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
 
 add_library(synaptic_lang INTERFACE)
 target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
-# The GPU's backend (--backend webgpu): compute's simulated QPU, natively -- compute/webgpu/native, Rust on wgpu,
-# built with cargo.
-option(SYNAPTIC_WEBGPU "The webgpu backend: not ported to the geometric learning yet" OFF)
-if(SYNAPTIC_WEBGPU)
-  message(FATAL_ERROR "SYNAPTIC_WEBGPU: the GPU's backend ran the old learning's kernels; it is not ported to the geometric learning yet")
-  set(COMPUTE_QPU ON CACHE BOOL "" FORCE)
-  set(COMPUTE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  add_subdirectory(${COMPUTE_DIR} compute EXCLUDE_FROM_ALL)
-  target_link_libraries(synaptic_lang INTERFACE compute::qpu)
-endif()
-
 add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
 set(tests synaptic actors learning rule image answers definitions reasoning code direction bound)
-if(SYNAPTIC_WEBGPU)
-  list(APPEND tests webgpu)
-endif()
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
@@ -45,9 +32,6 @@ foreach(t ${tests})
     add_test(NAME ${t} COMMAND test_${t})
   endif()
 endforeach()
-if(SYNAPTIC_WEBGPU)
-  set_tests_properties(webgpu PROPERTIES SKIP_RETURN_CODE 77)   # no GPU here
-endif()
 
 # The knowledge engine: English read into the memory, kept as capsules in the store (svr-net/store: its grammar and git
 # store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.

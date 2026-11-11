@@ -1,16 +1,20 @@
-// capsule -- the unit of knowledge, in the form of meaning.
+// capsule -- the unit of knowledge, in the form of meaning: geometry of the elliptic conformal model.
 //
-// A capsule holds what is said of what: concepts, operators, and the facts between them -- each fact once, in which
-// role and with which polarity (its operator's turns: a verb, its denial "!", its role "@in"), grouped by concept --
-// and the definitions said of operators. Nothing else but the size of its space: no point, no cap, no sphere. The elliptic CGA geometry follows
-// from the names and the facts (compute's geometric learning: each concept's point from its name's place, moved by
-// what is said of it; each fact one reflection), so a memory taken from a capsule settles it again. It holds no text
-// and no order of anything said: names sorted, facts grouped by concept, so the same meaning, said in any order or
-// many times, is the same capsule, byte for byte. It counts nothing and links to nothing.
+// A capsule holds what is said of what, in the elliptic CGA space: each concept a point X = x + e on the unit sphere
+// of 2^n dimensions and the cap around it (S = c + cos rho e), and each fact -- once, in which role and with which
+// polarity (its operator's turns: a verb, its denial "!", its role "@in") -- the reflection in the sphere that bisects
+// its subject's point and its object's: it follows from the two points, so a fact names them. The concepts' and the
+// operators' names are labels: what an answer is said with. The definitions said of operators are kept beside them.
+// It holds no text and no order of anything said: names sorted, facts grouped by concept, so the same meaning, said in
+// any order or many times, is the same capsule, byte for byte. It counts nothing and links to nothing.
 //
-// Within a bound (a thousandth of the text read) a capsule is grouped by meaning: the concepts that settled together
-// are one concept, the others' names read as it (`aliases`), their facts one fact; and of the facts between the
-// groups, as many as the bound holds.
+// A point is kept in the fewest bits a coordinate (2 to 8, or as floats) that still read every fact as the floats do;
+// its cap as it is for the point so kept. A memory taken from a capsule reads its geometry as it is: nothing is
+// learned again until something is written.
+//
+// Within a bound (a thousandth of the text read) a capsule is grouped by meaning: the concepts at one point are one
+// concept, the others' names read as it (`aliases`), their facts one fact; and of the facts between them, as many
+// as the bound holds.
 //
 // A capsule does not read, learn or answer: the engine (synaptic/knowledge.hpp) does, and the store (svr-net/store) keeps
 // it (capsule/kept.hpp).
@@ -28,7 +32,11 @@
 #include <utility>
 #include <vector>
 
+#include "kernels_cga.hpp"
+
 namespace capsule {
+
+namespace kern = compute::kernels;
 
 inline constexpr int kTurns = 7;   // the turns a fact composes, at most
 struct Turn {
@@ -45,16 +53,26 @@ struct Fact {
 };
 using Aliases = std::vector<std::pair<std::string, std::uint32_t>>;   // a name, and the one it is read as
 
+// A memory's geometry: its space (2^qubits dimensions), each concept's point (on the unit sphere), its cap's radius
+// (cos rho) and whether the cap holds more than its own point -- in the order of the concepts -- and the bits a
+// coordinate the points are kept in (32: as floats).
+struct Geometry {
+  int qubits = 6, bits = 32;
+  std::vector<float> point, radius;
+  std::vector<std::uint8_t> wide;
+  std::size_t dims() const { return std::size_t(1) << qubits; }
+  bool of(std::size_t concepts) const { return concepts > 0 && point.size() == concepts * dims() && radius.size() == concepts && wide.size() == concepts; }
+};
+
 struct Capsule {
-  std::vector<std::string> concepts;               // names, sorted
+  std::vector<std::string> concepts;               // names, sorted: each a label of a point and its cap
   std::vector<std::string> said;                   // how each concept is said, where not as its name ("" if so)
   Aliases aliases;                                 // the names read as another concept, sorted (grouped by meaning)
   std::vector<std::string> operators;              // names, sorted: verbs, roles ("!", "@in"), modifiers ("+green")
   std::map<std::string, Chain> definitions;        // an operator defined as others composed
   std::map<std::string, std::uint32_t> compiled;   // a definition's own operator
-  std::vector<Fact> facts;                         // each once, grouped by concept
-  int qubits = 6;                                  // the space its memory last settled in (2^qubits dimensions): where
-                                                   // settling it again begins
+  std::vector<Fact> facts;                         // each once, grouped by concept: a reflection between two points
+  Geometry geometry;                               // the points and the caps (none: a capsule not learned yet)
 };
 
 // What the canonical order moved: each old concept's and operator's new place.
@@ -73,6 +91,15 @@ inline Moved canonical(Capsule& c) {
   };
   const auto [cFrom, cTo] = order(c.concepts);
   const auto [pFrom, pTo] = order(c.operators);
+  if (c.geometry.of(c.concepts.size())) {   // every row moved with its name
+    Geometry& g = c.geometry;
+    const std::size_t D = g.dims();
+    const Geometry was = g;
+    for (std::size_t i = 0; i < cFrom.size(); ++i) {
+      std::copy(&was.point[cFrom[i] * D], &was.point[cFrom[i] * D] + D, &g.point[i * D]);
+      g.radius[i] = was.radius[cFrom[i]], g.wide[i] = was.wide[cFrom[i]];
+    }
+  }
   const auto names = [](std::vector<std::string>& v, const std::vector<std::uint32_t>& from) {
     if (v.size() != from.size()) return;
     std::vector<std::string> out(v.size());
@@ -108,8 +135,9 @@ inline Moved canonical(Capsule& c) {
 
 // ---- the capsule as bytes, in the canonical order: every number a varint (7 bits a byte, low first), every sorted
 // list of names front-coded (what it shares with the name before it, then the rest), the facts each concept's
-// together (a subject as its step on from the one before).
-inline constexpr char kMagic[] = "CAPS3";
+// together (a subject as its step on from the one before); then the geometry: its qubits (0: none), its bits, and for
+// each concept its point (compute's pack), its cap's radius (a float) and whether the cap is wide.
+inline constexpr char kMagic[] = "CAPS4";
 
 inline std::string encode(const Capsule& c) {
   std::string b;
@@ -133,7 +161,7 @@ inline std::string encode(const Capsule& c) {
   const auto self = [](const std::string& n) -> const std::string& { return n; };
   const auto first = [](const auto& a) -> const std::string& { return a.first; };
   const auto turn = [&](const Turn& t) { num(std::uint64_t(t.part) << 1 | (t.back ? 1 : 0)); };
-  put(kMagic, 5), num(std::uint64_t(c.qubits));
+  put(kMagic, 5);
   num(c.concepts.size()), num(c.aliases.size()), num(c.operators.size());
   num(c.definitions.size()), num(c.compiled.size()), num(c.facts.size());
   sorted(c.concepts, self);
@@ -153,6 +181,18 @@ inline std::string encode(const Capsule& c) {
   for (const Fact& f : c.facts) {   // sorted by subject: each its step on from the one before
     num(f.s - last), num(f.o), num(f.n), last = f.s;
     for (int t = 0; t < f.n; ++t) turn(f.turn[t]);
+  }
+  const Geometry& g = c.geometry;
+  if (!g.of(c.concepts.size())) return num(0), b;   // no geometry
+  const int bits = g.bits >= 32 ? 32 : std::clamp(g.bits, 2, 8);
+  num(std::uint64_t(g.qubits)), num(std::uint64_t(bits));
+  const std::size_t D = g.dims();
+  std::vector<std::uint8_t> row(kern::packedBytes(D, bits));
+  for (std::size_t i = 0; i < c.concepts.size(); ++i) {
+    kern::pack(&g.point[i * D], D, bits, row.data()), put(row.data(), row.size());
+    put(&g.radius[i], 4);
+    const std::uint8_t w = g.wide[i] ? 1 : 0;
+    put(&w, 1);
   }
   return b;
 }
@@ -203,12 +243,9 @@ inline bool decode(std::string_view b, Capsule& out) {
   char magic[5] = {};
   get(magic, 5);
   if (!ok || std::string_view(magic, 5) != std::string_view(kMagic, 5)) return false;
-  const std::uint64_t Q = num();
-  if (!ok || Q < 6 || Q > 10) return false;   // no space a memory settles in
   const std::size_t C = count(3), A = count(2), P = count(2), DF = count(4), K = count(2), F = count(3);
   if (!ok) return false;
   Capsule c;
-  c.qubits = int(Q);
   c.concepts = sorted(C);
   for (std::size_t i = 0; ok && i < C; ++i) c.said.push_back(str());
   for (auto& name : sorted(A)) c.aliases.push_back({std::move(name), 0});
@@ -258,6 +295,27 @@ inline bool decode(std::string_view b, Capsule& out) {
       key += ' ' + std::to_string(f.turn[t].part) + (f.turn[t].back ? "^" : "");
     }
     if (ok && !seen.insert(std::move(key)).second) ok = false;   // each fact once
+  }
+  if (const std::uint64_t Q = num(); ok && Q != 0) {   // its geometry
+    const std::uint64_t bits = num();
+    if (!ok || C == 0 || Q < 6 || Q > 10 || (bits != 32 && (bits < 2 || bits > 8))) return false;   // no space, or no reading of it
+    Geometry& g = c.geometry;
+    g.qubits = int(Q), g.bits = int(bits);
+    const std::size_t D = g.dims(), rowBytes = kern::packedBytes(D, int(bits));
+    if (C > (b.size() - at) / (rowBytes + 5)) return false;
+    g.point.resize(C * D), g.radius.resize(C), g.wide.resize(C);
+    std::vector<std::uint8_t> row(rowBytes);
+    for (std::size_t i = 0; ok && i < C; ++i) {
+      get(row.data(), row.size());
+      if (ok) kern::unpack(row.data(), D, int(bits), &g.point[i * D]);
+      double n = 0;
+      for (std::size_t k = 0; ok && k < D; ++k) ok = std::isfinite(g.point[i * D + k]), n += double(g.point[i * D + k]) * g.point[i * D + k];
+      get(&g.radius[i], 4);
+      std::uint8_t w = 0;
+      get(&w, 1);
+      ok = ok && std::isfinite(g.radius[i]) && std::fabs(g.radius[i]) <= 1 && w <= 1 && std::fabs(n - 1) < 1e-3;   // a point on the sphere
+      g.wide[i] = w;
+    }
   }
   if (!ok || at != b.size()) return false;   // the capsule whole, and nothing after it
   canonical(c);   // as kept, whatever wrote it
