@@ -23,7 +23,11 @@ The owner's rule on method (CLAUDE.md) replaced the learning. The design and eve
   reasoning (#14) the true chain 9 -> 20 of 20; the test world's whole memory is a capsule of 479 bytes.
 - **The space grows** where a cap holds what nothing says belongs in it and a qubit more keeps more apart
   (compute's `settleGrowing`); `space` says the memory's. Reads go by an exact index (compute's `index`).
-- Not done: the GPU backend (SYNAPTIC_WEBGPU is refused); the knowledge engine at its scale; ui's chat against it; stores kept as `capsule-meaning-2` are not read (to be ingested again); README's sections on
+- **On real text** (compute/LEARNING.md, "On real text"): ui's binary builds on this engine and ui's server tests
+  pass; but growing the space costs most of an ingest's time for almost nothing (`SYNAPTIC_QUBITS` sets the most a
+  memory grows to), reads are slow where many caps are wide (some 80 ms each at 3 MB of text), and 13 MB of
+  passages are not read in within reasonable time.
+- Not done: the GPU backend (SYNAPTIC_WEBGPU is refused); ui's browser test (e2e) against it; stores kept as `capsule-meaning-2` are not read (to be ingested again); README's sections on
   backends, learning, the space and the capsule's format predate this. Building the knowledge engine needs
   libgit2-dev (`apt-get install -y libgit2-dev`).
 - To the owner (compute/LEARNING.md): which facts go when grouping by meaning is not enough; and ui's engine --

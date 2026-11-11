@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <map>
 #include <memory>
@@ -119,7 +120,7 @@ class Cpu final : public Backend {
   void learn(net::State& m, const std::vector<std::string>& names, const std::vector<std::string>& parts,
              const std::vector<Fact>& facts) override {
     fill(names, parts, facts);
-    geo::settleGrowing(mem_);
+    geo::settleGrowing(mem_, mostQubits());
     m.qubits = mem_.qubits;
     m.point.assign(mem_.point.begin(), mem_.point.end()), m.radius.assign(mem_.radius.begin(), mem_.radius.end());
     m.sign.resize(names.size());
@@ -131,6 +132,12 @@ class Cpu final : public Backend {
   // Whether a cap of radius `rho` (cos) about a point at inner product `a` with a cap's centre lies wholly inside that
   // cap, of radius `r`: the angle between the centres and the cap's own, together, within the other's -- cos of their
   // sum at least r. A cap of one point: inside when the point is.
+  // The largest space a memory may grow to: compute's (2^10 dimensions), or fewer qubits where SYNAPTIC_QUBITS says so
+  // (6: the first space, never grown) -- for the owner to set, and to measure by; unset, growth is as decided.
+  static int mostQubits() {
+    const char* q = std::getenv("SYNAPTIC_QUBITS");
+    return q && *q ? std::clamp(std::atoi(q), geo::kQubits, geo::kMaxQubits) : geo::kMaxQubits;
+  }
   static bool within(double a, float rho, float r) {
     if (1.0 - double(rho) < 1e-6) return a >= r;
     if (a < -double(rho)) return false;   // the two angles together pass the sphere's far side
