@@ -72,8 +72,8 @@ class Backend {
   // A memory taken as a capsule kept it: its geometry as it is, nothing learned.
   virtual void take(const std::vector<std::string>& names, const std::vector<std::string>& parts, const std::vector<Fact>& facts,
                     const Geometry& g) = 0;
-  // The memory's geometry, in the order of its names, in the fewest bits a coordinate that read every fact as the
-  // floats do.
+  // The memory's geometry, in the order of its names, in the fewest bits a coordinate that answer every fact and say
+  // nothing the floats do not.
   virtual Geometry geometry() = 0;
   // Each concept's place (concepts at one point have one place) and its cap's radius.
   virtual std::vector<std::uint32_t> places() const = 0;
@@ -131,7 +131,9 @@ class Cpu final : public Backend {
     return out;
   }
   void forget() { mem_ = geo::Memory{}, conceptAt_.clear(), verbAt_.clear(), learned_ = canonical_ = false, bits_ = 32; }
-  // Whether two memories of the same facts read every fact alike, both ways: the same concepts, in the same order.
+  // Whether the memory b says nothing the memory a (of the same facts) does not: read both ways, every fact is
+  // answered in b, and b answers no concept that a does not. (What a reaches of a concept drawn near another, b may
+  // not: a point kept in fewer bits lies a little elsewhere. It may not say what was never said.)
   static bool sameReads(const geo::Memory& a, const geo::Memory& b) {
     std::atomic<bool> same{true};
     compute::lanes(a.facts.size(), [&](std::size_t i) {
@@ -139,8 +141,12 @@ class Cpu final : public Backend {
       const geo::Fact& f = a.facts[i];
       for (const bool back : {false, true}) {
         const auto x = geo::read(a, a.at(back ? f.o : f.s), f.v, back), y = geo::read(b, b.at(back ? f.o : f.s), f.v, back);
-        if (x.size() != y.size() || !std::equal(x.begin(), x.end(), y.begin(), [](const auto& p, const auto& q) { return p.second == q.second; }))
-          same.store(false, std::memory_order_relaxed);
+        std::vector<std::uint32_t> p, q;
+        for (const auto& [d, c] : x) p.push_back(c);
+        for (const auto& [d, c] : y) q.push_back(c);
+        std::sort(p.begin(), p.end()), std::sort(q.begin(), q.end());
+        const std::uint32_t own = back ? f.s : f.o;
+        if (!std::includes(p.begin(), p.end(), q.begin(), q.end()) || !std::binary_search(q.begin(), q.end(), own)) same.store(false, std::memory_order_relaxed);
       }
     });
     return same.load();
