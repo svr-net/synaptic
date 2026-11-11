@@ -7,8 +7,13 @@
 //   session                             {"ready":true}, then TAB-delimited requests, one JSON line each
 //   serve [QUERY...]                    answer QUERY, or questions from stdin
 //   stat                                the branches, their document counts and formats
-//   size                                the served capsule: its bytes against its bound, concepts, operators, facts,
-//                                       the names grouped, its space and bits
+//   size                                the served capsule: its bytes against its bound and against the text read,
+//                                       concepts, operators, facts, the names grouped, its space and bits
+//   capsule                             the served capsule as a program of the language: its definitions and facts, a
+//                                       statement a line -- its concepts, readable, and runnable again
+//   interpret [--compile] [PROGRAM...]  the language's interpreter on the served capsule: PROGRAM's statements (or
+//                                       stdin's) run on its concepts, a line an answer; --compile: the machine's
+//                                       program for each read instead. What it writes is not kept.
 //   facts                               the served capsule's facts, one per line: id, the fact in its own words
 //   compact                             the store as its knowledge alone: no history, one pack
 //   witness +|- HEXID QUESTION...       the answer HEXID accepted (+: its fact kept) or rejected (-: its denial)
@@ -40,6 +45,7 @@ constexpr const char* kUsage =
     "synaptic knowledge -- the engine over a store of capsules\n"
     "usage: <command> --local <repo>\n"
     "  ingest [--ui] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact |\n"
+    "  capsule | interpret [--compile] [PROGRAM...] |\n"
     "  witness +|- HEXID QUESTION... | words\n";
 
 struct Args {
@@ -179,11 +185,26 @@ int size(const Args& a) {
   auto store = open(a);
   const std::string b = store->serve_branch();
   const auto s = store->summary(b);
-  std::printf("%s: %llu bytes (bound %llu, text read %llu): %llu concepts (+%llu names read as one), %llu operators, "
-              "%llu facts, %llu definitions\n",
-              b.c_str(), (unsigned long long)s.bytes, (unsigned long long)s.bound, (unsigned long long)s.read, (unsigned long long)s.concepts,
-              (unsigned long long)s.aliases, (unsigned long long)s.operators, (unsigned long long)s.facts,
-              (unsigned long long)s.definitions);
+  std::printf("%s: %llu bytes (bound %llu, text read %llu: 1 byte kept of %.1f read): %llu concepts (+%llu names read as one), "
+              "%llu operators, %llu facts, %llu definitions; %d dimensions, %d bits a coordinate, %llu caps wider than a point\n",
+              b.c_str(), (unsigned long long)s.bytes, (unsigned long long)s.bound, (unsigned long long)s.read,
+              s.bytes ? double(s.read) / double(s.bytes) : 0.0, (unsigned long long)s.concepts, (unsigned long long)s.aliases,
+              (unsigned long long)s.operators, (unsigned long long)s.facts, (unsigned long long)s.definitions, s.qubits ? 1 << s.qubits : 0,
+              s.bits, (unsigned long long)s.wide);
+  return 0;
+}
+int capsuleSource(const Args& a) {
+  auto store = open(a);
+  for (const auto& line : store->program(store->serve_branch())) std::printf("%s\n", line.c_str());
+  return 0;
+}
+int interpret(const Args& a) {
+  auto store = open(a);
+  std::string text;
+  for (const auto& p : a.pos) text += p + "\n";
+  if (a.pos.empty())
+    for (std::string l; std::getline(std::cin, l);) text += l + "\n";
+  for (const auto& line : store->interpret(store->serve_branch(), text, a.flag.count("--compile") > 0)) std::printf("%s\n", line.c_str());
   return 0;
 }
 int facts(const Args& a) {
@@ -216,6 +237,8 @@ int synaptic_engine_main(int argc, char** argv) {
     if (a.command == "stat") return stat(a);
     if (a.command == "size") return size(a);
     if (a.command == "facts") return facts(a);
+    if (a.command == "capsule") return capsuleSource(a);
+    if (a.command == "interpret") return interpret(a);
     if (a.command == "compact") return open(a)->compact(), 0;
     if (a.command == "witness") {
       if (a.pos.size() < 3 || (a.pos[0] != "+" && a.pos[0] != "-")) throw std::runtime_error("witness: +|- HEXID QUESTION...");

@@ -47,6 +47,8 @@ struct Summary {
   std::uint64_t bytes = 0, concepts = 0, operators = 0, facts = 0, definitions = 0;
   std::uint64_t aliases = 0;                        // the names read as another's (grouped by meaning)
   std::uint64_t read = 0, bound = 0;                // the text read, and the bytes the capsule is kept within
+  int qubits = 0, bits = 0;                         // its geometry: 2^qubits dimensions, the bits a coordinate of a point
+  std::uint64_t wide = 0;                           // ... and the caps that hold more than their own point
 };
 struct Listed {
   std::uint64_t id = 0;
@@ -76,6 +78,12 @@ class Store {
   std::string serve_branch();
   Summary summary(const std::string& branch);
   std::vector<Listed> listed(const std::string& branch);
+  // A branch's capsule as a program of the language: its definitions and facts, a statement a line -- run on an empty
+  // memory, it gives the capsule's memory again (Interpreter::source).
+  std::vector<std::string> program(const std::string& branch);
+  // A program of the language run on a branch's capsule: its concepts are the program's, its reads answered a line
+  // each (`compiled`: the machine's program for each instead). What it writes is learned for the run and not kept.
+  std::vector<std::string> interpret(const std::string& branch, const std::string& text, bool compiled);
 
  private:
   struct Impl;

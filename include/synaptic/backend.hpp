@@ -25,6 +25,9 @@
 #include "kernels_cga.hpp"
 #include "parallel.hpp"
 #include "program_cga.hpp"
+#if defined(COMPUTE_QPU)
+#include "qpu.hpp"
+#endif
 
 namespace synaptic {
 
@@ -82,7 +85,22 @@ class Backend {
   virtual prog::Run run(const prog::Program& p) const = 0;
 };
 
-// The CPU's.
+// Whether learning's scans go to a GPU: in a build with compute's GPU kernels (COMPUTE_QPU), where the process has a
+// GPU of its own (compute's qpu::shared: QPU=off none, QPU=any a software one too). Asked once.
+inline const char* gpuScans() {
+#if defined(COMPUTE_QPU)
+  static const std::string on = [] {
+    compute::qpu::Device* d = compute::qpu::shared();
+    if (d) compute::qpu::learnOn(d);
+    return d ? d->name() : std::string();
+  }();
+  return on.empty() ? nullptr : on.c_str();
+#else
+  return nullptr;
+#endif
+}
+
+// The CPU's fused kernels -- and, for learning's largest scan, the GPU's where there is one.
 class Cpu final : public Backend {
   geo::Memory mem_;
   bool learned_ = false;     // it holds what learning goes by (a memory taken holds its geometry alone)
@@ -164,7 +182,11 @@ class Cpu final : public Backend {
   }
 
  public:
-  std::string name() const override { return std::string("cpu (geometric; ") + kern::widest() + ")"; }
+  Cpu() { gpuScans(); }
+  std::string name() const override {
+    const char* gpu = gpuScans();
+    return std::string("cpu (geometric; ") + kern::widest() + (gpu ? std::string("; learning's scans on ") + gpu : std::string()) + ")";
+  }
   std::shared_ptr<Backend> another() const override { return std::make_shared<Cpu>(); }
   int qubits() const override { return mem_.qubits; }
 

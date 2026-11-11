@@ -104,6 +104,25 @@ int main() {
     CHECK(bytes(twice) == image);   // read and kept again: the same bytes
   }
 
+  // ---- an image is a program of the language: its source, run on an empty memory, is the same image
+  {
+    synaptic::Interpreter again(11);
+    CHECK(again.load(good));
+    const std::vector<std::string> source = again.source();
+    CHECK(source.size() == med.facts() + 1);   // each fact, and the definition
+    std::string program;
+    for (const auto& line : source) {
+      CHECK(line.rfind("#", 0) != 0);   // every one written, none a comment
+      program += line + "\n";
+    }
+    synaptic::Interpreter fresh(11);
+    fresh.run(program);
+    const std::string twice = kDir + "/source.syni";
+    CHECK(fresh.save(twice));
+    CHECK(bytes(twice) == image);
+    for (std::size_t i = 0; i < reads.size(); ++i) CHECK(fresh.run(reads[i]).back() == said[i]);
+  }
+
   // ---- refused, and the memory as it was: the interpreter that tries holds a memory of its own
   synaptic::Interpreter mine(3);
   mine.run("lion eat zebra\ndog chase cat");

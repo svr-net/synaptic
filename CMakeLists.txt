@@ -16,6 +16,16 @@ add_library(synaptic_lang INTERFACE)
 target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
+# The GPU's fused kernels for learning's largest scan (compute/qpu.hpp: compute/webgpu/native, Rust on wgpu, built
+# with cargo). Without it, or where the machine has no GPU of its own, everything runs on the CPU's fused kernels.
+option(SYNAPTIC_QPU "Build with compute's GPU kernels (needs cargo)" OFF)
+if(SYNAPTIC_QPU)
+  set(COMPUTE_QPU ON CACHE BOOL "" FORCE)
+  set(COMPUTE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  add_subdirectory(${COMPUTE_DIR} compute EXCLUDE_FROM_ALL)
+  target_link_libraries(synaptic_lang INTERFACE compute::qpu)
+endif()
+
 add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 

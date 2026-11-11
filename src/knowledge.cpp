@@ -474,7 +474,28 @@ Summary Store::summary(const std::string& branch) {
   s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
   s.aliases = c.aliases.size();
   s.read = metaOf(impl_->git.get(), branch).read, s.bound = boundOf(s.read);
+  if (c.geometry.of(c.concepts.size())) {
+    s.qubits = c.geometry.qubits, s.bits = c.geometry.bits;
+    s.wide = std::uint64_t(std::count(c.geometry.wide.begin(), c.geometry.wide.end(), std::uint8_t(1)));
+  }
   return s;
+}
+std::vector<std::string> Store::program(const std::string& branch) {
+  require(impl_->git.get(), branch);
+  capsule::Capsule c;
+  std::string err;
+  Interpreter in(kSeed);
+  if (!capsule::read(*impl_->git, branch, c, &err) || !in.take(std::move(c))) return {};
+  return in.source();
+}
+std::vector<std::string> Store::interpret(const std::string& branch, const std::string& text, bool compiled) {
+  require(impl_->git.get(), branch);
+  capsule::Capsule c;
+  std::string err;
+  Interpreter in(kSeed);
+  if (!capsule::read(*impl_->git, branch, c, &err) || !in.take(std::move(c)))
+    throw std::runtime_error("no capsule on '" + branch + "'" + (err.empty() ? std::string() : ": " + err));
+  return compiled ? in.compile(text) : in.run(text);
 }
 std::vector<Listed> Store::listed(const std::string& branch) {
   require(impl_->git.get(), branch);

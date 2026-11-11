@@ -170,6 +170,79 @@ class Interpreter : private code::Host {
     return out;
   }
 
+  // The memory as a program: what it holds, written as the language writes it -- each definition, then each fact, a
+  // statement a line, in the memory's canonical order. Run on an empty memory, it gives this memory again: a capsule's
+  // concepts are a program of the language. (A fact the language has no way to write -- a name with a byte it cannot
+  // read -- is a comment line.)
+  std::vector<std::string> source() {
+    canonical();
+    std::vector<std::string> out;
+    const auto writable = [](const std::string& n) {
+      if (n.empty()) return false;
+      for (const char c : n) {
+        const auto u = static_cast<unsigned char>(c);
+        if (!(std::isalnum(u) || c == '_' || c == '-' || c == '\'' || c == '.' || u >= 0x80)) return false;
+      }
+      try {
+        const std::vector<Statement> one = read(n + " is " + n);   // read as one name, and no keyword
+        return one.size() == 1 && one[0].kind == Statement::Fact && one[0].subject.name == n && one[0].subject.mods.empty();
+      } catch (const std::exception&) {
+        return false;
+      }
+    };
+    const auto term = [&](const Turns& t, std::size_t& i, Term& x) {   // the term at t[i]: a verb, its denial, its role
+      if (i >= t.size()) return false;
+      const std::string& v = part_[t[i].part];
+      if (v[0] == '!' || v[0] == '@' || v[0] == '+' || t[i].back) return false;
+      x = Term{};
+      x.verb = v, ++i;
+      if (i < t.size() && part_[t[i].part] == "!" && !t[i].back) x.denied = true, ++i;
+      if (i < t.size() && part_[t[i].part][0] == '@' && !t[i].back) x.role = part_[t[i].part].substr(1), ++i;
+      return true;
+    };
+    for (const std::string& n : sortedKeys(defs_)) {
+      if (fused(n)) continue;   // an operator reasoning grew: it follows from the facts
+      Statement s;
+      s.kind = Statement::Define, s.name = n;
+      bool ok = writable(n);
+      for (const Turns& t : defs_.at(n)) {
+        std::size_t i = 0;
+        Term x;
+        const Turns there = !t.empty() && t[0].back ? inverse(t) : t;
+        ok = ok && term(there, i, x) && i == there.size() && writable(x.verb);
+        x.inverse = !t.empty() && t[0].back;
+        s.op.terms.push_back(x);
+      }
+      out.push_back(ok ? synaptic::source(s) : "# a definition the language cannot write: " + n);
+    }
+    for (const Fact& f : facts_) {
+      const Turns t(f.turn, f.turn + f.n);
+      Statement s;
+      s.kind = Statement::Fact;
+      s.subject.name = concept_[f.s], s.object.name = concept_[f.o];
+      std::size_t i = 0, end = t.size();
+      while (i < end && part_[t[i].part][0] == '+' && !t[i].back) s.subject.mods.push_back(part_[t[i++].part].substr(1));
+      while (end > i && part_[t[end - 1].part][0] == '+' && t[end - 1].back) s.object.mods.push_back(part_[t[--end].part].substr(1));
+      bool ok = writable(s.subject.name) && writable(s.object.name);
+      for (const auto& m : s.subject.mods) ok = ok && writable(m);
+      for (const auto& m : s.object.mods) ok = ok && writable(m);
+      const Turns middle(t.begin() + std::ptrdiff_t(i), t.begin() + std::ptrdiff_t(end));
+      for (std::size_t k = 0; ok && k < middle.size();) {
+        Term x;
+        if (!term(middle, k, x) || !writable(x.verb) || (!x.role.empty() && !writable(x.role))) ok = false;
+        else s.op.terms.push_back(x);
+      }
+      ok = ok && !s.op.terms.empty();
+      if (ok) out.push_back(synaptic::source(s));
+      else {
+        std::string said = concept_[f.s];
+        for (const Turn& x : t) said += " " + part_[x.part] + (x.back ? "^" : "");
+        out.push_back("# a fact the language cannot write: " + said + " " + concept_[f.o]);
+      }
+    }
+    return out;
+  }
+
   // The memory's image: kept to a file, read back from one. Each field written as itself (little-endian; no struct's
   // padding, which holds whatever the memory had there), in the canonical order (canonical()), so the same memory is
   // the same bytes. Kept to a file beside the path first, then put in its place: a crash mid-way leaves the image that

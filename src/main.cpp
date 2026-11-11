@@ -2,7 +2,10 @@
 //
 //   synaptic run [--image FILE] PROGRAM...   run programs (a file, or '-' for standard input): what each read answers,
 //                                            a line each; with an image, the memory read from it first and kept to it
-//   synaptic compile PROGRAM                  the programs a file compiles to, as the machine's instructions
+//   synaptic compile [--image FILE] PROGRAM   the programs a file compiles to, as the machine's instructions -- over
+//                                            an image's concepts, with one
+//   synaptic source --image FILE              an image -- a capsule -- as a program of the language: its definitions
+//                                            and facts, a statement a line; run on an empty memory, the same capsule
 //   synaptic repl [--image FILE]              statements read and run a line at a time
 //   synaptic backends                         the backends there are, and the one this CPU runs
 //
@@ -27,8 +30,8 @@ std::string slurp(const std::string& path) {
 
 int usage() {
   std::fprintf(stderr,
-               "usage: synaptic run [--image FILE] [--backend NAME] PROGRAM... | synaptic compile PROGRAM | synaptic repl [--image FILE] | "
-               "synaptic backends\n");
+               "usage: synaptic run [--image FILE] [--backend NAME] PROGRAM... | synaptic compile [--image FILE] PROGRAM | "
+               "synaptic source --image FILE | synaptic repl [--image FILE] | synaptic backends\n");
   return 2;
 }
 
@@ -70,6 +73,10 @@ int main(int argc, char** argv) {
       if (files.size() != 1) return usage();
       for (const auto& line : in.compile(slurp(files[0]))) std::printf("%s\n", line.c_str());
       return 0;   // compiling keeps nothing
+    } else if (cmd == "source") {
+      if (image.empty()) return usage();
+      for (const auto& line : in.source()) std::printf("%s\n", line.c_str());
+      return 0;
     } else if (cmd == "repl") {
       for (std::string line; std::printf("> "), std::fflush(stdout), std::getline(std::cin, line);) {
         try {
