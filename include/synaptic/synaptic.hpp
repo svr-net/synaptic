@@ -165,27 +165,37 @@ class Interpreter : private code::Host {
   // a definition, a fused one, or terms composed -- run on the memory's concepts. Each step turns every concept reached
   // so far by the step's term, and reaches every cap the turned point lands in at its centre (where a fact's
   // reflection sends its subject): a context branches as the facts do. Nothing of a run is kept.
+  // A step of a program as elliptic CGA alone (what programs pass among themselves): the cap it starts from, the turns,
+  // the cap the turned point lands at the centre of -- no name. Said in English only at the edge (factOf, the decoder).
+  struct Reached {
+    std::uint32_t from = 0;
+    Turns turns;
+    std::uint32_t to = 0;
+  };
+  std::vector<Reached> contextAt(const Operator& skill, std::uint32_t from) {
+    std::vector<Reached> out;
+    const Chain terms = unfolded(readChain(skill));
+    std::vector<std::uint32_t> at = {from};
+    std::set<std::pair<std::uint32_t, std::uint32_t>> seen;
+    for (const Turns& t : terms) {
+      std::vector<std::uint32_t> next;
+      for (const std::uint32_t c : at)
+        for (const std::uint32_t o : centred(c, t)) {
+          if (!seen.insert({c, o}).second) continue;
+          out.push_back({c, t, o});
+          if (std::find(next.begin(), next.end(), o) == next.end()) next.push_back(o);
+        }
+      if (next.empty()) return {};   // the skill reaches nothing from here: no context
+      at = std::move(next), seen.clear();
+    }
+    return out;
+  }
   std::vector<Statement> context(const Operator& skill, const std::string& from) override {
     std::vector<Statement> out;
     try {
       learnNow(), lexicons();
-      const Chain terms = unfolded(readChain(skill));
-      std::vector<std::uint32_t> at = {conceptFound(from)};
-      std::set<std::pair<std::uint32_t, std::uint32_t>> seen;
-      for (const Turns& t : terms) {
-        std::vector<std::uint32_t> next;
-        for (const std::uint32_t c : at) {
-          for (const std::uint32_t o : centred(c, t)) {
-            if (!seen.insert({c, o}).second) continue;
-            out.push_back(factOf(c, t, o));
-            if (std::find(next.begin(), next.end(), o) == next.end()) next.push_back(o);
-          }
-        }
-        if (next.empty()) return {};   // the skill reaches nothing from here: no context
-        at = std::move(next), seen.clear();
-      }
+      for (const Reached& r : contextAt(skill, conceptFound(from))) out.push_back(factOf(r.from, r.turns, r.to));
     } catch (const Unknown&) {
-      return {};
     }
     return out;
   }
@@ -211,106 +221,76 @@ class Interpreter : private code::Host {
   // The context at a concept: what each skill reaching something from it goes through, then what each operator of its
   // facts (forwards, and back) reaches from it -- every cap a turned point lands in at its centre. The facts as said,
   // each once, the skills' first.
+  std::vector<Reached> aroundAt(std::uint32_t c) {
+    std::vector<Reached> out;
+    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::vector<std::pair<std::uint32_t, bool>>>> had;
+    const auto add = [&](Reached r) {
+      std::vector<std::pair<std::uint32_t, bool>> k;
+      for (const Turn& t : r.turns) k.push_back({t.part, t.back});
+      if (had.insert({r.from, r.to, 0, k}).second) out.push_back(std::move(r));
+    };
+    // the operators to turn the concept by: those of the facts it is an end of (forwards from a subject, back from an
+    // object) -- which of them reach anything, and what, the turns decide
+    std::set<std::pair<std::vector<std::pair<std::uint32_t, bool>>, bool>> ops;
+    for (const Fact& f : facts_) {
+      if (f.s != c && f.o != c) continue;
+      std::vector<std::pair<std::uint32_t, bool>> k;
+      for (int t = 0; t < f.n; ++t) k.push_back({f.turn[t].part, f.turn[t].back});
+      if (!k.empty() && part_[k[0].first][0] != '+') ops.insert({k, f.o == c});
+    }
+    std::set<std::uint32_t> first;   // the parts a skill from here may begin with
+    for (const auto& [k, back] : ops)
+      if (!back) first.insert(k[0].first);
+    for (const std::string& n : sortedKeys(defs_)) {
+      const Chain& ch = defs_.at(n);
+      if (ch.empty() || ch[0].empty() || !first.count(ch[0][0].part)) continue;
+      Operator op;
+      op.terms.push_back(Term{n});
+      for (Reached& r : contextAt(op, c)) add(std::move(r));
+    }
+    for (const auto& [k, back] : ops) {
+      Turns t;
+      for (const auto& [part, b] : k) t.push_back({part, b != back});
+      if (back) std::reverse(t.begin(), t.end());
+      for (const std::uint32_t o : centred(c, t)) add({c, t, o});
+    }
+    return out;
+  }
   std::vector<Statement> around(const std::string& name) {
     std::vector<Statement> out;
-    std::set<std::string> said;
-    const auto add = [&](Statement f) {
-      if (said.insert(synaptic::source(f)).second) out.push_back(std::move(f));
-    };
     try {
       learnNow(), lexicons();
-      const std::uint32_t c = conceptFound(name);
-      // the operators to turn the concept by: those of the facts it is an end of (forwards from a subject, back from an
-      // object) -- which of them reach anything, and what, the turns decide
-      std::set<std::pair<std::vector<std::pair<std::uint32_t, bool>>, bool>> ops;
-      for (const Fact& f : facts_) {
-        if (f.s != c && f.o != c) continue;
-        std::vector<std::pair<std::uint32_t, bool>> k;
-        for (int t = 0; t < f.n; ++t) k.push_back({f.turn[t].part, f.turn[t].back});
-        if (!k.empty() && part_[k[0].first][0] != '+') ops.insert({k, f.o == c});
-      }
-      std::set<std::uint32_t> first;   // the parts a skill from here may begin with
-      for (const auto& [k, back] : ops)
-        if (!back) first.insert(k[0].first);
-      for (const std::string& n : sortedKeys(defs_)) {
-        const Chain& ch = defs_.at(n);
-        if (ch.empty() || ch[0].empty() || !first.count(ch[0][0].part)) continue;
-        Operator op;
-        op.terms.push_back(Term{n});
-        for (Statement& f : context(op, concept_[c])) add(std::move(f));
-      }
-      for (const auto& [k, back] : ops) {
-        Turns t;
-        for (const auto& [part, b] : k) t.push_back({part, b != back});
-        if (back) std::reverse(t.begin(), t.end());
-        for (const std::uint32_t o : centred(c, t)) add(factOf(c, t, o));
-      }
+      for (const Reached& r : aroundAt(conceptFound(name))) out.push_back(factOf(r.from, r.turns, r.to));
     } catch (const Unknown&) {
     }
     return out;
   }
-  // How near concept a lies to concept b: how deep a's point lies in b's cap (the machine's Test; above 0 inside it),
-  // the lowest float where either is no concept of the memory's.
-  float nearness(const std::string& a, const std::string& b) {
+  // The context at the concepts a question names, in elliptic CGA to the end: each concept's steps, by how near the
+  // cap each reaches lies to the question's other concepts (how deep its point lies in theirs: the machine's Test),
+  // nearest first -- then decoded once: each step a fact, said by the decoder. At most `most`.
+  std::vector<Statement> contextFor(const std::vector<std::string>& names, std::size_t most) {
+    std::vector<Statement> out;
     try {
       learnNow(), lexicons();
-      const std::uint32_t x = conceptFound(a), y = conceptFound(b);
-      if (x == y) return 2.0f;   // the concept itself
-      return runs({{prog::Op::Load, x}, {prog::Op::Test, y}}).depth;
-    } catch (const Unknown&) {
-      return std::numeric_limits<float>::lowest();
-    }
-  }
-  // A skill run fused (as a language fuses a composition into one function): through its compiled operator -- the
-  // definition compiled into an operator of its own, one turn (Load, Turn, Ask) -- where it has one; else its terms one
-  // after another, each landing snapped to before the next (the machine's Snap: the centre of the cap it lies deepest
-  // in). Nothing named between. The concepts the last point lands at the centre of.
-  std::vector<std::uint32_t> appliedAt(const Operator& skill, std::uint32_t from) {
-    prog::Program p{{prog::Op::Load, from}};
-    const Chain c = readChain(skill, true);
-    for (std::size_t k = 0; k < c.size(); ++k) {
-      if (k) p.push_back({prog::Op::Ask}), p.push_back({prog::Op::Snap});
-      for (const Turn& x : c[k]) p.push_back({prog::Op::Turn, x.part, x.back});
-    }
-    p.push_back({prog::Op::Ask});
-    const prog::Run r = runs(p);
-    std::vector<std::uint32_t> out;
-    if (!r.ok) return out;
-    for (const auto& [depth, o] : r.ranked)
-      if (depth >= 1.0f - kern::slack(1 << backend_->qubits()) && o != from) out.push_back(o);
-    return out;
-  }
-  std::vector<std::string> applied(const Operator& skill, const std::string& from) {
-    std::vector<std::string> out;
-    try {
-      learnNow(), lexicons();
-      for (const std::uint32_t o : appliedAt(skill, conceptFound(from))) out.push_back(concept_[o]);
+      std::vector<std::uint32_t> at;
+      for (const std::string& n : names) try {
+          at.push_back(conceptFound(n));
+        } catch (const Unknown&) {
+        }
+      std::vector<std::pair<float, Reached>> ranked;
+      std::size_t order = 0;
+      for (const std::uint32_t c : at)
+        for (Reached& r : aroundAt(c)) {
+          const std::uint32_t far = r.from == c ? r.to : r.from;
+          float near = std::numeric_limits<float>::lowest();
+          for (const std::uint32_t o : at)
+            if (o != c) near = std::max(near, o == far ? 2.0f : runs({{prog::Op::Load, far}, {prog::Op::Test, o}}).depth);
+          ranked.push_back({near > 0 ? near : -float(++order), std::move(r)});
+        }
+      std::stable_sort(ranked.begin(), ranked.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+      for (std::size_t i = 0; i < ranked.size() && out.size() < most; ++i) out.push_back(factOf(ranked[i].second.from, ranked[i].second.turns, ranked[i].second.to));
     } catch (const Unknown&) {
     }
-    return out;
-  }
-  // The concepts the step-by-step run (context) ends at: its last facts' far ends.
-  std::vector<std::string> contextEnds(const Operator& skill, const std::string& from) {
-    std::vector<std::string> out;
-    const std::vector<Statement> c = context(skill, from);
-    if (c.empty()) return out;
-    // the last step's facts: those whose near end is reached by the step before
-    std::set<std::string> ends;
-    try {
-      learnNow(), lexicons();
-      const Chain terms = unfolded(readChain(skill));
-      std::vector<std::uint32_t> at = {conceptFound(from)};
-      for (const Turns& t : terms) {
-        std::vector<std::uint32_t> next;
-        for (const std::uint32_t x : at)
-          for (const std::uint32_t o : centred(x, t))
-            if (std::find(next.begin(), next.end(), o) == next.end()) next.push_back(o);
-        at = std::move(next);
-      }
-      for (const std::uint32_t o : at) out.push_back(concept_[o]);
-    } catch (const Unknown&) {
-    }
-    std::sort(out.begin(), out.end());
     return out;
   }
   // The memory's skills: its definitions, those reasoning fused among them, by name.
