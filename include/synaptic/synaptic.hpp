@@ -161,6 +161,55 @@ class Interpreter : private code::Host {
   }
   // What rule `r` of the program run reads words as: the statements its actions quote (code.hpp).
   std::vector<Statement> quoted(const std::string& r, const std::vector<std::string>& words) { return code_.quoted(r, words); }
+  // ---- skills (the owner's: a skill a generic inference engine in elliptic CGA, the memory its input): an operator --
+  // a definition, a fused one, or terms composed -- run on the memory's concepts. Each step turns every concept reached
+  // so far by the step's term, and reaches every cap the turned point lands in at its centre (where a fact's
+  // reflection sends its subject): a context branches as the facts do. Nothing of a run is kept.
+  std::vector<Statement> context(const Operator& skill, const std::string& from) override {
+    std::vector<Statement> out;
+    try {
+      learnNow(), lexicons();
+      const Chain terms = unfolded(readChain(skill));
+      std::vector<std::uint32_t> at = {conceptFound(from)};
+      std::set<std::pair<std::uint32_t, std::uint32_t>> seen;
+      for (const Turns& t : terms) {
+        std::vector<std::uint32_t> next;
+        for (const std::uint32_t c : at) {
+          for (const std::uint32_t o : centred(c, t)) {
+            if (!seen.insert({c, o}).second) continue;
+            out.push_back(factOf(c, t, o));
+            if (std::find(next.begin(), next.end(), o) == next.end()) next.push_back(o);
+          }
+        }
+        if (next.empty()) return {};   // the skill reaches nothing from here: no context
+        at = std::move(next), seen.clear();
+      }
+    } catch (const Unknown&) {
+      return {};
+    }
+    return out;
+  }
+  // The concepts a skill reaches something from: of those its first term turns (its facts' subjects, or objects where
+  // it is turned back), each whose run reaches through every term.
+  std::vector<std::string> domain(const Operator& skill) override {
+    std::vector<std::string> out;
+    try {
+      learnNow(), lexicons();
+      const Chain terms = unfolded(readChain(skill));
+      if (terms.empty() || terms[0].empty()) return out;
+      const Turn first = terms[0][0];
+      std::set<std::uint32_t> from;
+      for (const Fact& f : facts_)
+        if (f.n > 0 && f.turn[0].part == first.part) from.insert(f.turn[0].back == first.back ? f.s : f.o);
+      for (const std::uint32_t c : from)
+        if (!context(skill, concept_[c]).empty()) out.push_back(concept_[c]);
+      std::sort(out.begin(), out.end());
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
+  // The memory's skills: its definitions, those reasoning fused among them, by name.
+  std::vector<std::string> skills() override { return sortedKeys(defs_); }
   // A rule of the program run, compiled (code.hpp's Automaton).
   std::shared_ptr<const code::Automaton> automatonOf(const std::string& r) { return code_.automaton(r); }
   // A query's answers by name, deepest first.
@@ -890,6 +939,44 @@ class Interpreter : private code::Host {
   }
   std::string program(const Statement& s) override { return compiled(s); }
   std::unordered_map<std::string, bool> classed_;   // what `is` found: a test's answer, of the memory as it stands
+  // A chain with its fused operators unfolded into their own terms: each step says the concept it goes through.
+  Chain unfolded(const Chain& c) const {
+    Chain out;
+    const std::function<void(const Turns&)> unfold = [&](const Turns& t) {
+      const auto d = t.size() == 1 && !t[0].back ? defs_.find(part_[t[0].part]) : defs_.end();
+      if (d == defs_.end()) return out.push_back(t);
+      for (const Turns& u : d->second) unfold(u);
+    };
+    for (const Turns& t : c) unfold(t);
+    return out;
+  }
+  // The concepts concept c turned by t lands at the centre of the caps of (a fact's reflection, not a cap it lies in).
+  std::vector<std::uint32_t> centred(std::uint32_t c, const Turns& t) {
+    prog::Program p{{prog::Op::Load, c}};
+    for (const Turn& x : t) p.push_back({prog::Op::Turn, x.part, x.back});
+    p.push_back({prog::Op::Ask});
+    const prog::Run r = runs(p);
+    std::vector<std::uint32_t> out;
+    if (!r.ok) return out;
+    for (const auto& [depth, o] : r.ranked)
+      if (depth >= 1.0f - 64 * kern::slack(1 << backend_->qubits()) && o != c) out.push_back(o);
+    return out;
+  }
+  // The fact a step says: c, the step's verb (its role, its denial), o -- o first where the step is turned back.
+  Statement factOf(std::uint32_t c, const Turns& t, std::uint32_t o) const {
+    Statement f;
+    f.kind = Statement::Fact;
+    bool back = !t.empty();
+    for (const Turn& x : t) {
+      const std::string& n = part_[x.part];
+      back = back && x.back;
+      if (n == "!" && !f.op.terms.empty()) f.op.terms.back().denied = true;
+      else if (n[0] == '@' && !f.op.terms.empty()) f.op.terms.back().role = n.substr(1);
+      else if (n[0] != '+' && n[0] != '@') f.op.terms.push_back(Term{n});
+    }
+    f.subject.name = concept_[back ? o : c], f.object.name = concept_[back ? c : o];
+    return f;
+  }
   // ---- a rule read as elliptic CGA (code.hpp's Automaton): its steps the facts of a memory of their own; a sentence's
   // words read by turning the states it is in by each word's classes (each an operator of that memory), the caps the
   // points land in the states it is in next -- the first reading, by the states' order, of those that end in the cap

@@ -518,6 +518,8 @@ inline bool isCode(std::string_view item, const std::set<std::string>& bound) {
   } catch (const SyntaxError&) {
     return false;   // the semantic layer's to read, and to say what is wrong
   }
+  // a skill's run, its domain, the skills held: code, said with the builtin first ("context cure penicillin")
+  if (tk.size() > 1 && tk[0].kind == Token::Name && (tk[0].s == "context" || tk[0].s == "domain" || tk[0].s == "skills")) return true;
   bool clause = false;   // 'then', 'else' or 'with' after a leading keyword
   for (std::size_t i = 0; i < tk.size(); ++i) {
     const Token& t = tk[i];

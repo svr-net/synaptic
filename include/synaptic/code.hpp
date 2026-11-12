@@ -79,6 +79,12 @@ struct Host {
   // The states a rule's automaton reads words at, one a word, the first of the readings its geometry gives (none where
   // it reads them in no way): the walk of the memory the automaton's steps are facts of.
   virtual std::vector<std::uint32_t> walk(const Automaton& a, const std::vector<std::string>& words) = 0;
+  // ---- skills: a compiled operator run on the memory's concepts (the owner's: a skill a generic inference engine,
+  // the memory its input). Its context from a concept: the facts on its way, each step to every cap the turned point
+  // lands in at its centre. Its domain: the concepts it reaches something from. The skills: the memory's definitions.
+  virtual std::vector<Statement> context(const synaptic::Operator& skill, const std::string& from) = 0;
+  virtual std::vector<std::string> domain(const synaptic::Operator& skill) = 0;
+  virtual std::vector<std::string> skills() = 0;
 };
 
 struct Value {
@@ -91,7 +97,7 @@ struct Value {
   std::vector<Value> items;                // List
 };
 using Env = std::map<std::string, Value>;
-enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed, Named };
+enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed, Named, Context, Domain, Skills };
 struct Fn {
   std::vector<std::string> params;         // a function of the program's: its parameters, body and environment
   Ptr body;                                // (a rule: its node, alternatives and actions)
@@ -223,7 +229,8 @@ class Evaluator {
         {"answers", {Builtin::Answers, 1}}, {"top", {Builtin::Top, 1}},         {"map", {Builtin::Map, 2}},
         {"filter", {Builtin::Filter, 2}},   {"is", {Builtin::Is, 2}},           
         {"simplify", {Builtin::Simplify, 1}}, {"inverse", {Builtin::Inverse, 1}}, {"parse", {Builtin::Parse, 2}},
-        {"words", {Builtin::Words, 1}},     {"concept", {Builtin::Named, 2}}};
+        {"words", {Builtin::Words, 1}},     {"concept", {Builtin::Named, 2}},   {"context", {Builtin::Context, 2}},
+        {"domain", {Builtin::Domain, 1}},   {"skills", {Builtin::Skills, 1}}};
     return b;
   }
   static Value lookup(const std::string& n, const Env& env) {
@@ -495,6 +502,24 @@ class Evaluator {
         return l;
       }
       case Builtin::Composed: return apply(a[1], apply(a[0], a[2], line), line);
+      case Builtin::Context: {   // context SKILL CONCEPT: the facts the skill goes through from the concept
+        Value l;
+        l.kind = Value::List;
+        for (Statement& st : host_.context(asOp(a[0], line), asConcept(a[1], line).name)) l.items.push_back(of(Value::Quote, std::move(st)));
+        return l;
+      }
+      case Builtin::Domain: {   // domain SKILL: the concepts it reaches something from
+        Value l;
+        l.kind = Value::List;
+        for (std::string& n : host_.domain(asOp(a[0], line))) l.items.push_back(name(std::move(n)));
+        return l;
+      }
+      case Builtin::Skills: {   // skills _: the memory's skills, by name (what it is given is not read)
+        Value l;
+        l.kind = Value::List;
+        for (std::string& n : host_.skills()) l.items.push_back(name(std::move(n)));
+        return l;
+      }
       case Builtin::Named: {   // concept h ms: the concept h, turned by the modifiers ms (said before it: the last nearest)
         if (a[0].kind != Value::Name) fail(line, std::string("concept names its head, not ") + what(a[0]));
         Value c;
