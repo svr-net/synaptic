@@ -8,7 +8,7 @@
 // It holds no text and no order of anything said: names sorted, facts grouped by concept, so the same meaning, said in
 // any order or many times, is the same capsule, byte for byte. It counts nothing and links to nothing.
 //
-// Each point is kept in the fewest bits a coordinate it needs (2 to 8, or as floats): so that, read both ways, every
+// Each point is kept in the fewest bits a coordinate it needs (2 to 16, or as floats): so that, read both ways, every
 // fact is answered and nothing answers that the floats' memory does not; its cap as it is for the points so kept. A memory taken from a capsule reads its geometry as it is: nothing is
 // learned again until something is written.
 //
@@ -55,8 +55,24 @@ using Aliases = std::vector<std::pair<std::string, std::uint32_t>>;   // a name,
 
 // A memory's geometry: its space (2^qubits dimensions), each concept's point (on the unit sphere), its cap's radius
 // (cos rho) and whether the cap holds more than its own point -- in the order of the concepts -- and the bits a
-// coordinate each point is kept in (2, 3, 4, 6, 8, or 32: as floats; `bits`: the most of them).
-inline constexpr int kBits[] = {2, 3, 4, 6, 8, 32};
+// coordinate each point is kept in (2, 3, 4, 6, 8, 12, 16, or 32: as floats; `bits`: the most of them).
+// A point's bits a coordinate, by the code its head byte keeps (codes 0-5 as capsule-geometry-5 first wrote them; 12
+// and 16 added after, codes 6 and 7); kWidths: the widths in the order a point is given more. (20 and 24 bits were
+// tried: on 1 MB of text no point took them -- a point 16 bits do not hold needs a float's own.)
+inline constexpr int kBits[] = {2, 3, 4, 6, 8, 32, 12, 16};
+inline constexpr std::uint8_t kWidths[] = {0, 1, 2, 3, 4, 6, 7, 5};
+inline constexpr std::uint8_t kCodes = 8;
+// The code of the fewest bits at least `bits`; the code of the next more bits than `code`'s (itself at the most).
+inline std::uint8_t codeFor(int bits) {
+  for (const std::uint8_t c : kWidths)
+    if (kBits[c] >= bits) return c;
+  return 5;
+}
+inline std::uint8_t widerCode(std::uint8_t code) {
+  for (std::size_t k = 0; k + 1 < sizeof kWidths; ++k)
+    if (kWidths[k] == code) return kWidths[k + 1];
+  return code;
+}
 struct Geometry {
   int qubits = 6, bits = 32;
   std::vector<float> point, radius;
@@ -200,8 +216,7 @@ inline std::string encode(const Capsule& c) {
   const std::size_t D = g.dims();
   std::vector<std::uint8_t> row(kern::packedBytes(D, 32));
   for (std::size_t i = 0; i < c.concepts.size(); ++i) {   // a byte (whether its cap is wide, and its bits), its point, its radius
-    std::uint8_t code = 0;
-    while (code < 5 && kBits[code] < g.bitsAt(i)) ++code;
+    const std::uint8_t code = codeFor(g.bitsAt(i));
     const std::uint8_t head = std::uint8_t((g.wide[i] ? 1 : 0) | code << 1);
     put(&head, 1);
     kern::pack(&g.point[i * D], D, kBits[code], row.data()), put(row.data(), kern::packedBytes(D, kBits[code]));
@@ -320,7 +335,7 @@ inline bool decode(std::string_view b, Capsule& out) {
     for (std::size_t i = 0; ok && i < C; ++i) {
       std::uint8_t head = 0;
       get(&head, 1);
-      if (!ok || (head >> 1) > 5) return false;
+      if (!ok || (head >> 1) >= kCodes) return false;
       const int bits = kBits[head >> 1];
       g.wide[i] = head & 1, g.bitsOf[i] = std::uint8_t(bits), g.bits = std::max(g.bits, bits);
       get(row.data(), kern::packedBytes(D, bits));

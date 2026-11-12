@@ -220,7 +220,7 @@ class Cpu final : public Backend {
       });
       bool any = false;
       for (std::uint32_t c = 0; c < C; ++c)
-        if (more[c] && code[c] < 5) ++code[c], any = true;
+        if (more[c] && code[c] != capsule::widerCode(code[c])) code[c] = capsule::widerCode(code[c]), any = true;
       if (!any) break;
     }
     std::vector<std::uint8_t> bitsOf(C);
