@@ -47,7 +47,9 @@ if be conjunction; unless be conjunction; whether be conjunction; then be conjun
 it be pronoun; they be pronoun; them be pronoun; he be pronoun; she be pronoun; him be pronoun; we be pronoun
 us be pronoun; you be pronoun; i be pronoun; me be pronoun; itself be pronoun; themselves be pronoun
 
-when be wh; where be wh; which be wh; who be wh; whom be wh; whose be wh; what be wh; why be wh; how be wh
+# "when" and "where" ask where a verb's fact opens (its "in"): a class of their own, read by their own alternatives
+when be whereabout; where be whereabout
+which be wh; who be wh; whom be wh; whose be wh; what be wh; why be wh; how be wh
 
 also be adverb; often be adverb; usually be adverb; always be adverb; sometimes be adverb; generally be adverb
 just be adverb; even be adverb; however be adverb; therefore be adverb; thus be adverb; still be adverb

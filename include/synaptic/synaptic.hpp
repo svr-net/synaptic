@@ -331,6 +331,34 @@ class Interpreter : private code::Host {
     }
     return out;
   }
+  // The cap a class's words' own points lie in (the smallest centred on their sum): the bound of the inner product with
+  // its centre that holds them all -- 1 for one word, lower the wider the words lie. A memory's; worked out once.
+  float spreadOf(const std::string& cls) {
+    if (const auto it = spread_.find(cls); it != spread_.end()) return it->second;
+    float bound = -1.0f;
+    learnNow(), lexicons();
+    std::vector<std::string> words;   // the words the memory's facts say "be" the class
+    if (const auto c = conceptAt_.find(cls), b = partAt_.find("be"); c != conceptAt_.end() && b != partAt_.end())
+      for (const Fact& f : facts_)
+        if (f.n == 1 && f.turn[0].part == b->second && (f.turn[0].back ? f.s : f.o) == c->second) words.push_back(concept_[f.turn[0].back ? f.o : f.s]);
+    if (!words.empty()) {
+      std::vector<std::vector<float>> xs;
+      for (const std::string& w : words) xs.push_back(backend_->pointOf(conceptAt_.at(w)));
+      std::vector<double> c(xs[0].size(), 0.0);
+      for (const auto& x : xs)
+        for (std::size_t d = 0; d < c.size(); ++d) c[d] += x[d];
+      double n = 0;
+      for (const double v : c) n += v * v;
+      n = std::sqrt(n);
+      bound = 1.0f;
+      for (const auto& x : xs) {
+        double dot = 0;
+        for (std::size_t d = 0; d < c.size(); ++d) dot += c[d] / n * x[d];
+        bound = std::min(bound, float(dot));
+      }
+    }
+    return spread_[cls] = bound;
+  }
   bool is(const std::string& word, const std::string& cls) override {
     std::string w = word;
     for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -1140,41 +1168,42 @@ class Interpreter : private code::Host {
   }
   // ---- a rule read as elliptic CGA (code.hpp's Automaton): its steps the facts of a memory of their own; a sentence's
   // words read by turning the states it is in by each word's classes (each an operator of that memory), the caps the
-  // points land in the states it is in next -- the first reading, by the states' order, of those that end in the cap
-  // of "accept".
+  // points land in the states it is in next -- of the readings that end in the cap of "accept", the one lying deepest.
   struct Walker {
     std::unique_ptr<Interpreter> m;                                            // the automaton's memory
     std::vector<std::string> classes;                                          // the classes its steps read
-    std::unordered_map<std::string, std::vector<std::uint32_t>> step;          // what a turn found ("p\tL": states)
+    std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, float>>> step;   // what a turn found ("p\tL": states, how deep)
     std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
     std::vector<std::string> labels;                                           // the classes its steps read, all
     std::uint64_t print = 0;                                                   // the automaton's (code.hpp)
   };
   std::map<const code::Automaton*, Walker> walkers_;
+  std::map<std::string, float> spread_;
   static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
   // The states the memory turns state p into by a word of class L (a query of the machine's: Load p; Turn L; Ask).
   // What every thread's walk of an automaton (the same steps, the same memory, learned alike) finds a step to be: worked
   // out once by whichever thread asks first, published lock-free, read by all (compute's Lazy).
-  static compute::Lazy<std::string, std::vector<std::uint32_t>>& steps() {
-    static compute::Lazy<std::string, std::vector<std::uint32_t>> table(1 << 16);
+  static compute::Lazy<std::string, std::vector<std::pair<std::uint32_t, float>>>& steps() {
+    static compute::Lazy<std::string, std::vector<std::pair<std::uint32_t, float>>> table(1 << 16);
     return table;
   }
   // A step worked out (a read of the automaton's memory) and published to every thread; thread-safe.
-  const std::vector<std::uint32_t>& stepAnswer(const Walker& wk, std::uint32_t p, const std::string& L) {
+  // Each state with how deep the turned point lies in its cap (at the centre: within slack(D) of 1).
+  const std::vector<std::pair<std::uint32_t, float>>& stepAnswer(const Walker& wk, std::uint32_t p, const std::string& L) {
     const std::string shared = std::to_string(wk.print) + '\t' + std::to_string(p) + '\t' + L;
     if (const auto* v = steps().find(shared)) return *v;
-    std::vector<std::uint32_t> out;
+    std::vector<std::pair<std::uint32_t, float>> out;
     if (wk.m->verb(L)) {
       Statement q;
       q.kind = Statement::Query, q.subject.name = stateName(p);
       q.op.terms.push_back(Term{L});
-      for (const std::string& n : wk.m->answersAtCentre(q))
-        if (n.size() > 1 && n[0] == 'q') out.push_back(std::uint32_t(std::stoul(n.substr(1))));
+      for (const auto& [d, n] : wk.m->answersDeep(q))
+        if (d >= 1.0f - kern::slack(1 << wk.m->qubits()) && n.size() > 1 && n[0] == 'q') out.push_back({std::uint32_t(std::stoul(n.substr(1))), d});
     }
     std::sort(out.begin(), out.end());
     return steps().get(shared, [&] { return out; });
   }
-  const std::vector<std::uint32_t>& stepped(Walker& wk, std::uint32_t p, const std::string& L) {
+  const std::vector<std::pair<std::uint32_t, float>>& stepped(Walker& wk, std::uint32_t p, const std::string& L) {
     const std::string k = std::to_string(p) + '\t' + L;
     if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
     return wk.step[k] = stepAnswer(wk, p, L);
@@ -1226,6 +1255,26 @@ class Interpreter : private code::Host {
     if (!named(word, true).empty()) out.push_back("operator");
     return out;
   }
+  // How deep a word lies in the cap of each label it is read by (an inner product of the grammar memory's): a class,
+  // where its point turned by "be" lands in that class's cap; its own word and the open labels (a word of no class, a
+  // number, a name, an operator), at its own point -- 1; "any", no cap of the word's at all -- 0.
+  std::map<std::string, float> depthsOf(const Walker& wk, const std::string& word) {
+    std::map<std::string, float> out;
+    std::string w = word;
+    for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::map<std::string, float> cls;
+    try {
+      Statement q;
+      q.kind = Statement::Query, q.subject.name = concept_[conceptFound(w)];
+      q.op.terms.push_back(Term{"be"});
+      if (partAt_.count("be"))
+        for (const auto& [d, c] : answersDeep(q)) cls[c] = d;
+    } catch (const Unknown&) {
+    }
+    for (const std::string& L : labelsOf(wk, word))
+      out[L] = L == "any" ? 0.0f : cls.count(L) ? cls[L] : 1.0f;
+    return out;
+  }
   // A rule run forwards (the owner's: an answer said by the grammar, in elliptic CGA): from the start, each state the
   // memory turns the last into -- by any class its steps read -- that says a word: a word of the rule's own, or the next
   // word of the capture it is an element of (`parts`: each top-level capture's words, as they are to be said; the
@@ -1244,7 +1293,7 @@ class Interpreter : private code::Host {
       if (depth > 64) return false;
       std::set<std::uint32_t> next;
       for (const std::string& L : wk.labels)
-        for (const std::uint32_t q : stepped(wk, p, L)) next.insert(q);
+        for (const auto& [q, d] : stepped(wk, p, L)) next.insert(q);
       for (const std::uint32_t q : next) {
         const code::Automaton::State& st = a.states[q];
         const auto& f = st.stack.back();
@@ -1290,49 +1339,32 @@ class Interpreter : private code::Host {
     const std::size_t n = words.size();
     std::vector<std::vector<std::string>> labels(n);
     for (std::size_t i = 0; i < n; ++i) labels[i] = labelsOf(wk, words[i]);
-    // forward, every state each word may be read at, and of the ways there the one preferred: the fewest words left to
-    // the states that read any word (a reading's words read by their classes, as many as it can), then the reading
-    // whose states, from the first word on, stand in the rules' earliest alternatives -- the order the rules are
-    // written in
-    const auto earlier = [&](std::uint32_t x, std::uint32_t y) {   // x's alternatives before y's, rule within rule
-      const auto &sx = a.states[x].stack, &sy = a.states[y].stack;
-      for (std::size_t d = 0; d < std::min(sx.size(), sy.size()); ++d) {
-        if (sx[d].alt != sy[d].alt) return sx[d].alt < sy[d].alt;
-        if (sx[d].elem != sy[d].elem) return sx[d].elem < sy[d].elem;
-      }
-      return sx.size() != sy.size() ? sx.size() < sy.size() : x < y;
-    };
+    std::vector<std::map<std::string, float>> deep(n);
+    for (std::size_t i = 0; i < n; ++i) deep[i] = depthsOf(wk, words[i]);
+    // forward, every state each word may be read at, and of the ways there the one lying deepest: the sum, over the
+    // reading's words, of the inner products of each word's point with the cap it is read by and of each turned state
+    // with the cap it lands in -- one inner product in the space of the whole reading (each word's its own summand)
     struct Way {
-      std::size_t cost = 0, order = 0;   // words read as any word; where the reading so far stands among the others
+      double fit = 0;
       std::uint32_t from = 0;
     };
     std::vector<std::map<std::uint32_t, Way>> at(n + 1);
     at[0][0] = {};
     for (std::size_t i = 0; i < n; ++i) {
       for (const auto& [p, wp] : at[i])
-        for (const std::string& L : labels[i])
-          for (const std::uint32_t q : stepped(wk, p, L)) {
-            const std::size_t cost = wp.cost + (a.states[q].label == "any");
+        for (const auto& [L, dw] : deep[i])
+          for (const auto& [q, dq] : stepped(wk, p, L)) {
+            const double fit = wp.fit + dw + dq;
             const auto it = at[i + 1].find(q);
-            if (it == at[i + 1].end() || cost < it->second.cost || (cost == it->second.cost && wp.order < at[i].at(it->second.from).order))
-              at[i + 1][q] = {cost, 0, p};
+            if (it == at[i + 1].end() || fit > it->second.fit) at[i + 1][q] = {fit, p};
           }
       if (at[i + 1].empty()) return {};
-      std::vector<std::uint32_t> qs;   // the readings so far, in order: fewest any-words, then as they began, then here
-      for (const auto& [q, w] : at[i + 1]) qs.push_back(q);
-      std::sort(qs.begin(), qs.end(), [&](std::uint32_t x, std::uint32_t y) {
-        const Way &wx = at[i + 1].at(x), &wy = at[i + 1].at(y);
-        if (wx.cost != wy.cost) return wx.cost < wy.cost;
-        const std::size_t ox = at[i].at(wx.from).order, oy = at[i].at(wy.from).order;
-        return ox != oy ? ox < oy : earlier(x, y);
-      });
-      for (std::size_t k = 0; k < qs.size(); ++k) at[i + 1][qs[k]].order = k;
     }
     std::vector<std::uint32_t> path(n);
     bool found = false;
-    std::size_t best = 0;
+    double best = 0;
     for (const auto& [q, w] : at[n])
-      if ((!found || w.order < best) && ending(wk, q)) path[n - 1] = q, best = w.order, found = true;
+      if ((!found || w.fit > best) && ending(wk, q)) path[n - 1] = q, best = w.fit, found = true;
     if (!found) return {};
     for (std::size_t i = n - 1; i > 0; --i) path[i - 1] = at[i + 1].at(path[i]).from;
     return path;
