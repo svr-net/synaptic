@@ -431,14 +431,17 @@ rule vp =
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps]
   | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
   | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>]
   | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
 rule clause =
+  | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
   | s:np sp:pp* v:vp -> v s
 # the clauses of a sentence, each after the words before it that none reads
 rule more =
@@ -455,6 +458,10 @@ rule which =
   | k:np "that" v:word d:determiner* o:np -> ? v o
   | k:np "which" v:verbal d:determiner* o:np -> ? v o
 rule question =
+  | w:wh k:np "means" d:determiner* x:np t* -> [<@ ? be x @>; <@ x be ? @>]
+  | w:wh k:np "is" "called" t* -> [<@ ? be k @>]
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? t* -> <@ s v@p ? @>
+  | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition w:wh k:np? t* -> <@ s v@p ? @>
   | w:wh v:verbal d:determiner* r:which -> <@ ? v r @>
   | w:wh v:word d:determiner* r:which -> <@ ? v r @>
   | "when" c:copula s:np v:verbal t* -> <@ s v@in ? @>
@@ -465,7 +472,7 @@ rule question =
   | w:wh a:auxiliary s:np n:denial v:word t* -> <@ s v! ? @>
   | "where" c:copula s:np v:verbal t* -> <@ s v@in ? @>
   | "where" a:auxiliary s:np v:verbal t* -> <@ s v@in ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:verbal p:preposition t* -> <@ s v@p ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:verbal p:preposition -> <@ s v@p ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal t* -> <@ s v ? @>
   | w:wh k:np kp:pp* v:verbal o:np t* -> <@ ? v o @>
   | w:wh k:np kp:pp* v:verbal ps:qpp+ t* -> map (fun f -> f v) ps

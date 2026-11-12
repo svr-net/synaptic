@@ -671,18 +671,19 @@ class Evaluator {
       }
     }
   };
-  // Whether word b, read at state sb after word a at sa, is in the same match of the rule at depth d as a.
+  // Whether word b, read at state sb after word a at sa, is in the same match of the rule at depth d as a: read at the
+  // same alternative, at an element after a's -- or at a's own, where it is a repeated word, or a rule (a match of it
+  // goes on, or another begins, within this one).
   static bool sameMatch(const Automaton& at, const Automaton::State& sa, const Automaton::State& sb, std::size_t d) {
-    for (;; ++d) {
-      if (d >= sa.stack.size() || d >= sb.stack.size()) return false;
-      const auto &fa = sa.stack[d], &fb = sb.stack[d];
-      if (fa.rule != fb.rule || fa.alt != fb.alt) return false;
-      if (fb.elem != fa.elem) return fb.elem > fa.elem;
-      const Element& e = at.rules[fa.rule]->body->alts[fa.alt][fa.elem];
-      const bool word = d + 1 == sa.stack.size() && d + 1 == sb.stack.size();
-      if (word) return e.repeat == '*' || e.repeat == '+';
-      if (d + 1 == sa.stack.size() || d + 1 == sb.stack.size()) return false;
-    }
+    if (d >= sa.stack.size() || d >= sb.stack.size()) return false;
+    const auto &fa = sa.stack[d], &fb = sb.stack[d];
+    if (fa.rule != fb.rule || fa.alt != fb.alt) return false;
+    if (fb.elem != fa.elem) return fb.elem > fa.elem;
+    const bool wa = d + 1 == sa.stack.size(), wb = d + 1 == sb.stack.size();
+    if (wa != wb) return false;
+    if (!wa) return true;
+    const Element& e = at.rules[fa.rule]->body->alts[fa.alt][fa.elem];
+    return e.repeat == '*' || e.repeat == '+';
   }
   // The match of the rule at depth d that words [b, e) were read in, as the actions take it.
   std::shared_ptr<const Parsed> built(const Automaton& at, const std::vector<std::uint32_t>& path, const std::vector<std::string>& w,
