@@ -232,6 +232,12 @@ inline std::optional<Statement> relationOf(std::string_view question) {
   return std::nullopt;
 }
 
+// A concept as said: its modifiers before its name ("green plants").
+inline std::string phrase(const Concept& c) {
+  std::string out;
+  for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
+  return out + c.name;
+}
 // The reads a question asks, each as an Ask; where it names the role a verb opens (s v@p ?, ? v@p o), the verb in each
 // other role after them, `wider`.
 inline std::vector<Ask> asksOf(std::string_view question) {
@@ -243,12 +249,12 @@ inline std::vector<Ask> asksOf(std::string_view question) {
     a.read = s, a.verb = t.verb;
     a.verbSaid = (t.denied ? "not " : "") + t.verb + (t.role.empty() ? "" : " " + t.role);
     if (s.kind == Statement::Test) {
-      a.polar = true, a.known = a.knownLemma = s.subject.name, a.tested = s.object.name;
+      a.polar = true, a.known = phrase(s.subject), a.knownLemma = s.subject.name, a.tested = phrase(s.object);
     } else if (s.kind == Statement::Query) {
       a.back = s.askSubject;
       const Concept& k = s.askSubject ? s.object : s.subject;
       if (k.name.empty() && !k.query) continue;
-      a.known = a.knownLemma = k.query ? source(k) : k.name;   // a clause's answer fed on: said as its read
+      a.known = k.query ? source(k) : phrase(k), a.knownLemma = k.query ? a.known : k.name;   // a clause's answer fed on: said as its read
     } else {
       continue;
     }

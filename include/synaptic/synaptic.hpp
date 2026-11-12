@@ -237,11 +237,18 @@ class Interpreter : private code::Host {
       if (f.s != c && f.o != c) continue;
       std::vector<std::pair<std::uint32_t, bool>> k;
       for (int t = 0; t < f.n; ++t) k.push_back({f.turn[t].part, f.turn[t].back});
-      if (!k.empty() && part_[k[0].first][0] != '+') ops.insert({k, f.o == c});
+      // a fact's turns, its subject's modifiers among them ("plants+green use sunlight": +green, then use); none of
+      // modifiers alone
+      if (std::any_of(k.begin(), k.end(), [&](const auto& t) { return part_[t.first][0] != '+'; })) ops.insert({k, f.o == c});
     }
-    std::set<std::uint32_t> first;   // the parts a skill from here may begin with
+    std::set<std::uint32_t> first;   // the parts a skill from here may begin with: a fact's first that is no modifier
     for (const auto& [k, back] : ops)
-      if (!back) first.insert(k[0].first);
+      if (!back)
+        for (const auto& t : k)
+          if (part_[t.first][0] != '+') {
+            first.insert(t.first);
+            break;
+          }
     for (const std::string& n : sortedKeys(defs_)) {
       const Chain& ch = defs_.at(n);
       if (ch.empty() || ch[0].empty() || !first.count(ch[0][0].part)) continue;
@@ -577,8 +584,10 @@ class Interpreter : private code::Host {
       for (int t = 0; t < f.n; ++t) f.turn[t].part = partOf(f.turn[t].part);
       c.facts.push_back(f);
     }
-    // a definition through the operators kept; one through any other, let go
+    // a definition through the operators kept; one through any other, let go -- and a skill reasoning fused (v.w)
+    // never: it follows from the facts, and is fused again from them when a memory is read on (fuse)
     for (const auto& [n, chain] : defs_) {
+      if (fused(n)) continue;
       Chain mapped = chain;
       bool all = true;
       for (Turns& t : mapped)
@@ -1604,8 +1613,13 @@ class Interpreter : private code::Host {
     std::unordered_set<std::string> had;
     for (const Fact& f : compiledFacts_) had.insert(key(f));
     compiledFacts_.clear();
-    std::unordered_set<std::string> made;
-    for (const std::string& n : sortedKeys(defs_)) {   // in one order, run to run
+    std::unordered_set<std::string> made, now;   // now: the definitions compiled in this call
+    // in passes, each in one order, run to run, until a pass composes nothing more: a definition through another
+    // (eat . hold.fill) composes once that other's facts are there, whatever order their names come in
+    for (int pass = 0; pass <= kFusedTerms; ++pass) {
+    bool more = false;
+    for (const std::string& n : sortedKeys(defs_)) {
+      if (now.count(n)) continue;
       const Chain& c = defs_.at(n);
       auto pairs = [&](const Turns& t) {   // the facts a term says: (subject, object), either way it is said
         std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
@@ -1635,12 +1649,9 @@ class Interpreter : private code::Host {
         through = std::move(next);
       }
       through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
-      if (through.empty()) {   // composing nothing now: read through its terms alone -- but a fused operator read on
-        if (!fused(n)) compiled_.erase(n);   // from a capsule keeps what it learned, its facts let go with the capsule
-        continue;
-      }
+      if (through.empty()) continue;   // composing nothing yet: perhaps in a later pass
       const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);
-      compiled_[n] = part;
+      compiled_[n] = part, now.insert(n), more = true;
       for (const auto& [x, y] : through) {
         Fact f;
         f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
@@ -1649,6 +1660,12 @@ class Interpreter : private code::Host {
         if (!had.count(key(f))) fresh_.push_back(f);   // composed for the first time: learned until known
       }
     }
+    if (!more) break;
+    }
+    // composing nothing now: read through its terms alone -- but a fused operator read on from a capsule keeps what it
+    // learned, its facts let go with the capsule
+    for (const std::string& n : sortedKeys(defs_))
+      if (!now.count(n) && !fused(n)) compiled_.erase(n);
   }
 
   // A query run, its answers without the concept it asks about: a composition goes through the concepts between its

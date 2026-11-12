@@ -163,6 +163,7 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
 class Session final : public synstore::Session {
  public:
   explicit Session(std::unique_ptr<Interpreter> in) : in_(std::move(in)) {
+    in_->fuse();   // the skills its facts close, fused as it opens (a capsule keeps none: they follow from the facts)
     const capsule::Capsule c = in_->memory();
     mods_ = modifiersOf(c);
     const auto spell = [&](const std::string& name) {
@@ -218,7 +219,7 @@ class Session final : public synstore::Session {
   void contextOf(std::string_view query, std::size_t k, synstore::Answer& out) {
     std::vector<std::string> named;
     for (const english::Ask& a : english::asksOf(query))
-      if (!a.read.subject.query && !a.read.object.query && std::find(named.begin(), named.end(), a.known) == named.end()) named.push_back(a.known);
+      if (!a.read.subject.query && !a.read.object.query && std::find(named.begin(), named.end(), a.knownLemma) == named.end()) named.push_back(a.knownLemma);
     if (named.empty())
       for (const auto& words : english::sentencesOf(query))
         for (const auto& w : words)

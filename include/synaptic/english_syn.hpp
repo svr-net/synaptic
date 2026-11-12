@@ -632,6 +632,8 @@ rule qcore =
   | "where" c:copula s:np v:verbal -> <@ s v@in ? @>
   | "where" a:auxiliary s:np v:verbal -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal p:preposition -> <@ s v@p ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:verbal o:np p:preposition -> [<@ s v@p ? @>; <@ o v@p ? @>]
+  | w:wh a:auxiliary s:np x:adverb* v:word o:np p:preposition -> [<@ s v@p ? @>; <@ o v@p ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal -> <@ s v ? @>
   | w:wh k:np kp:pp* v:verbal o:np -> <@ ? v o @>
   | w:wh k:np kp:pp* v:verbal ps:qpp+ -> map (fun f -> f v) ps

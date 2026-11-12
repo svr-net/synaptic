@@ -140,9 +140,17 @@ inline Moved canonical(Capsule& c) {
 // ---- the capsule as bytes, in the canonical order: every number a varint (7 bits a byte, low first), every sorted
 // list of names front-coded (what it shares with the name before it, then the rest), the facts each concept's
 // together (a subject as its step on from the one before); then the geometry: its qubits (0: none), and for each
-// concept a byte (whether its cap is wide; its point's bits), its point (compute's pack) and its cap's radius (a float).
-inline constexpr char kMagic[] = "CAPS4";
+// concept a byte (whether its cap is wide; its point's bits), its point (compute's pack) and, for a wide cap, its radius (a float):
+// a cap of its point alone has the radius its point gives it (radiusOf), so none is kept.
+inline constexpr char kMagic[] = "CAPS5";
 
+// The radius of a cap of its point alone, from x . x (in doubles, in order): the float just below it -- compute's
+// below(dot(x, x)), what the learning gives such a cap -- so the point holds itself and nothing a float's step from it.
+inline float radiusOf(double xx) {
+  float f = float(xx);
+  if (double(f) > xx) f = std::nextafter(f, -2.0f);
+  return std::nextafter(f, -2.0f);
+}
 inline std::string encode(const Capsule& c) {
   std::string b;
   const auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
@@ -197,7 +205,7 @@ inline std::string encode(const Capsule& c) {
     const std::uint8_t head = std::uint8_t((g.wide[i] ? 1 : 0) | code << 1);
     put(&head, 1);
     kern::pack(&g.point[i * D], D, kBits[code], row.data()), put(row.data(), kern::packedBytes(D, kBits[code]));
-    put(&g.radius[i], 4);
+    if (g.wide[i]) put(&g.radius[i], 4);   // a cap of its point alone: its radius follows from the point (radiusOf)
   }
   return b;
 }
@@ -306,7 +314,7 @@ inline bool decode(std::string_view b, Capsule& out) {
     Geometry& g = c.geometry;
     g.qubits = int(Q), g.bits = 2;
     const std::size_t D = g.dims();
-    if (C > (b.size() - at) / (kern::packedBytes(D, 2) + 5)) return false;
+    if (C > (b.size() - at) / (kern::packedBytes(D, 2) + 1)) return false;
     g.point.resize(C * D), g.radius.resize(C), g.wide.resize(C), g.bitsOf.resize(C);
     std::vector<std::uint8_t> row(kern::packedBytes(D, 32));
     for (std::size_t i = 0; ok && i < C; ++i) {
@@ -319,7 +327,8 @@ inline bool decode(std::string_view b, Capsule& out) {
       if (ok) kern::unpack(row.data(), D, bits, &g.point[i * D]);
       double n = 0;
       for (std::size_t k = 0; ok && k < D; ++k) ok = std::isfinite(g.point[i * D + k]), n += double(g.point[i * D + k]) * g.point[i * D + k];
-      get(&g.radius[i], 4);
+      if (g.wide[i]) get(&g.radius[i], 4);
+      else g.radius[i] = radiusOf(n);
       ok = ok && std::isfinite(g.radius[i]) && std::fabs(g.radius[i]) <= 1 && std::fabs(n - 1) < 1e-3;   // a point on the sphere
     }
   }

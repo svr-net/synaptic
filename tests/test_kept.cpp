@@ -111,7 +111,7 @@ int main() {
     CHECK(r.fit().reads == 2 * 3 + 2 * 1);
   }
 
-  // ---- reasoning grows operators: fused, compiled, kept, held on and fused on
+  // ---- reasoning grows operators: fused, compiled, not kept (it follows from the facts), fused again on reading on
   {
     synaptic::Interpreter g(5);
     g.run("ant eat leaf\nleaf hold water\nfrog live pond\n");
@@ -121,13 +121,16 @@ int main() {
     const auto first = [](synaptic::Interpreter& in, const std::string& q) { const auto out = in.run(q); return out.empty() ? std::string() : out.back(); };
     CHECK(first(g, "ant ?? water").rfind("eat.hold ", 0) == 0);   // reasoning takes the fused operator as one step
     const capsule::Capsule c = g.kept();
-    CHECK(c.definitions.count("eat.hold") && c.compiled.count("eat.hold"));
+    CHECK(!c.definitions.count("eat.hold"));   // a fused skill is not kept: it follows from the facts
     synaptic::Interpreter h(5);
     CHECK(h.take(c));
     h.run("water fill lake\nbee visit flower\n");
-    CHECK(h.fuse() >= 1);
+    CHECK(h.fuse() >= 2);   // fused again from the facts read on, and on from it
     h.run("learn");
-    CHECK(h.compiled("eat.hold") && h.compiled("eat.hold.fill"));   // held on, and fused on from it
+    CHECK(h.compiled("eat.hold") && h.compiled("hold.fill"));
+    CHECK(h.fuse() >= 1);   // and fused on from those (eat.hold.fill)
+    h.run("learn");
+    CHECK(h.compiled("eat.hold.fill"));
     CHECK(g.fuse() == 0);   // nothing fused twice
   }
 
