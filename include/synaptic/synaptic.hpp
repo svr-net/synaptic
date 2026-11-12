@@ -800,34 +800,61 @@ class Interpreter : private code::Host {
       return std::numeric_limits<float>::lowest();
     }
   }
-  // ---- fused operators: the memory's reasoning a step on, grown into operators of its own. Where a fact goes on from
-  // its object (s v o, o w x), the two turns are fused into one operator, "v.w": a definition (v . w), compiled at the
-  // next learning into a part learned from what the memory composes, and kept in the capsule as any operator is -- so a
-  // write read on from it holds it, learns it on from its own facts, and fuses on from it ("v.w.u", kFusedTerms terms at
-  // most). Of the facts drawn evenly as a capsule is judged (asked), each one's step on, kCheck / 4 at most a write;
-  // what the bound keeps of them is the fit's to choose. Returns how many it fused.
+  // ---- fused operators (skills): the memory's reasoning a step on, grown into operators of its own. Where a fact goes
+  // on from its object (s v o, o w x), the two turns are fused into one operator, "v.w": a definition (v . w), compiled
+  // at the next learning into a part learned from what the memory composes, and kept in the capsule as any operator is
+  // -- so a write read on from it holds it, learns it on from its own facts, and fuses on from it ("v.w.u", kFusedTerms
+  // terms at most).
   static constexpr int kFusedTerms = 4;
   static bool fused(const std::string& name) { return name.find('.') != std::string::npos; }
+  // Incremental (the owner's: fusion grows as meaning does, done by the virtual actors): only the facts not yet looked
+  // at are, each against the chains it closes -- a fact going on from its object (s v o, o w x: v.w) and one arriving at
+  // its subject (u v' s, s v o: v'.v). Each chain is a message to the actor of the concept it joins at (keyed by that
+  // concept's place: the region of the space it lies in); the actor fuses it where the memory itself goes the chain's
+  // way -- each step's turned point lands at the centre of the next concept's cap -- and the fused skills join the
+  // memory's definitions in the order of their names, whatever order the actors' answers came in. Returns how many.
   std::size_t fuse() {
     compileDefinitions(), canonical();
+    learnNow(), lexicons();   // the geometry the actors' turns confirm a chain by
     const std::vector<Fact> all = everything();   // a fused operator's compiled facts too (composed now): it fuses on
-    std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
-    for (std::uint32_t i = 0; i < all.size(); ++i) from.emplace(all[i].s, i);
-    const auto plain = [&](const Turn& t) { const char c = part_[t.part][0]; return !t.back && c != '!' && c != '@' && c != '+'; };
-    const std::size_t every = std::max<std::size_t>(1, all.size() / kCheck);
-    std::size_t made = 0;
-    for (std::size_t i = 0; i < all.size() && made < kCheck / 4; i += every) {
+    std::unordered_multimap<std::uint32_t, std::uint32_t> bySubject, byObject;
+    for (std::uint32_t i = 0; i < all.size(); ++i) bySubject.emplace(all[i].s, i), byObject.emplace(all[i].o, i);
+    const auto plain = [&](const Fact& f) {
+      const char c = part_[f.turn[0].part][0];
+      return f.n == 1 && !f.turn[0].back && c != '!' && c != '@' && c != '+';
+    };
+    const std::vector<std::uint32_t> place = backend_->places();
+    std::map<std::uint32_t, std::vector<std::pair<std::uint32_t, std::uint32_t>>> work;   // a region: its chains (i then j)
+    for (std::uint32_t i = 0; i < all.size(); ++i) {
+      if (!considered_.insert(key(all[i])).second || !plain(all[i])) continue;
       const Fact& f = all[i];
-      const auto next = from.find(f.o);
-      if (f.n != 1 || next == from.end()) continue;
-      const Fact& g = all[next->second];
-      if (g.n != 1 || g.o == f.s || g.o == f.o || !plain(f.turn[0]) || !plain(g.turn[0])) continue;
-      const std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
-      if (std::count(n.begin(), n.end(), '.') >= kFusedTerms || defs_.count(n) || partAt_.count(n)) continue;
-      defs_.emplace(n, Chain{{f.turn[0]}, {g.turn[0]}});
-      ++made, learned_ = false;
+      for (auto [lo, hi] = bySubject.equal_range(f.o); lo != hi; ++lo) work[place[f.o]].push_back({i, lo->second});
+      for (auto [lo, hi] = byObject.equal_range(f.s); lo != hi; ++lo) work[place[f.s]].push_back({lo->second, i});
     }
-    return made;
+    std::vector<actors::Future<std::vector<std::pair<std::string, Chain>>>> answers;
+    for (auto& [region, chains] : work)
+      answers.push_back(rt_->ask<Fusing>(region, [this, &all, &plain, chains = std::move(chains)](Fusing&) {
+        std::vector<std::pair<std::string, Chain>> out;
+        for (const auto& [i, j] : chains) {
+          const Fact &f = all[i], &g = all[j];
+          if (!plain(f) || !plain(g) || g.o == f.s || g.o == f.o) continue;
+          const std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
+          if (std::count(n.begin(), n.end(), '.') >= kFusedTerms) continue;
+          const auto lands = [&](std::uint32_t from, const Turn& t, std::uint32_t to) {
+            const auto at = centred(from, Turns{t});
+            return std::find(at.begin(), at.end(), to) != at.end();
+          };
+          if (lands(f.s, f.turn[0], f.o) && lands(g.s, g.turn[0], g.o)) out.push_back({n, Chain{{f.turn[0]}, {g.turn[0]}}});
+        }
+        return out;
+      }));
+    std::map<std::string, Chain> made;
+    for (auto& a : answers)
+      for (auto& [n, c] : a.get())
+        if (!defs_.count(n) && !partAt_.count(n)) made.emplace(std::move(n), std::move(c));
+    for (auto& [n, c] : made) defs_.emplace(n, std::move(c));
+    if (!made.empty()) learned_ = false;
+    return made.size();
   }
   // How one concept is related to another, as the reasoning engine finds it (reason): its deepest chain from the
   // statement's subject to its object, each step its operator as said and the concept it reaches; how deep the chain
@@ -950,6 +977,10 @@ class Interpreter : private code::Host {
   struct Expanding {
     explicit Expanding(std::uint64_t) {}
   };
+  struct Fusing {   // a region of the space: the chains through its concepts, fused
+    explicit Fusing(std::uint64_t) {}
+  };
+  std::unordered_set<std::string> considered_;   // the facts fusion has looked at (their keys): it reads on from the rest
   std::shared_ptr<Backend> backend_;
   std::shared_ptr<actors::Runtime> rt_;
   Geometry given_;   // a memory taken from a capsule and not written since: its geometry as the capsule kept it

@@ -315,13 +315,13 @@ class Ingest final : public synstore::Ingestor {
 
   void flush(bool final) {
     read();
+    in_->fuse();   // the skills the batch's facts close, fused as they are read (incremental: the new facts alone)
     unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
     if (!final && unwritten_ < kWriteEvery) return;
     unwritten_ = 0;
     std::vector<GitStore::Put> also;
     for (const auto& [key, value] : marks_) also.push_back({"p/" + key, value});
     marks_.clear();
-    in_->fuse();   // reasoning a step on, grown into operators of the memory's own while its facts are here
     capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning");
     const Interpreter::Fit& f = in_->fit();
     std::fprintf(stderr, "kept: %zu bytes (this ingest read %zu bytes of text so far); of %zu reads of its facts, the memory "
