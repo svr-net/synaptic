@@ -623,8 +623,8 @@ rule which =
 rule qcore =
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
-  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? -> <@ s v@p ? @>
-  | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition w:wh k:np? -> <@ s v@p ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
+  | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
   | w:wh v:verbal d:determiner* r:which -> <@ ? v r @>
   | w:wh v:word d:determiner* r:which -> <@ ? v r @>
   | "when" c:copula s:np v:verbal -> <@ s v@in ? @>
