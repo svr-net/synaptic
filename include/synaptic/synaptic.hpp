@@ -208,6 +208,47 @@ class Interpreter : private code::Host {
     }
     return out;
   }
+  // The context at a concept: what each skill reaching something from it goes through, then what each operator of its
+  // facts (forwards, and back) reaches from it -- every cap a turned point lands in at its centre. The facts as said,
+  // each once, the skills' first.
+  std::vector<Statement> around(const std::string& name) {
+    std::vector<Statement> out;
+    std::set<std::string> said;
+    const auto add = [&](Statement f) {
+      if (said.insert(synaptic::source(f)).second) out.push_back(std::move(f));
+    };
+    try {
+      learnNow(), lexicons();
+      const std::uint32_t c = conceptFound(name);
+      // the operators to turn the concept by: those of the facts it is an end of (forwards from a subject, back from an
+      // object) -- which of them reach anything, and what, the turns decide
+      std::set<std::pair<std::vector<std::pair<std::uint32_t, bool>>, bool>> ops;
+      for (const Fact& f : facts_) {
+        if (f.s != c && f.o != c) continue;
+        std::vector<std::pair<std::uint32_t, bool>> k;
+        for (int t = 0; t < f.n; ++t) k.push_back({f.turn[t].part, f.turn[t].back});
+        if (!k.empty() && part_[k[0].first][0] != '+') ops.insert({k, f.o == c});
+      }
+      std::set<std::uint32_t> first;   // the parts a skill from here may begin with
+      for (const auto& [k, back] : ops)
+        if (!back) first.insert(k[0].first);
+      for (const std::string& n : sortedKeys(defs_)) {
+        const Chain& ch = defs_.at(n);
+        if (ch.empty() || ch[0].empty() || !first.count(ch[0][0].part)) continue;
+        Operator op;
+        op.terms.push_back(Term{n});
+        for (Statement& f : context(op, concept_[c])) add(std::move(f));
+      }
+      for (const auto& [k, back] : ops) {
+        Turns t;
+        for (const auto& [part, b] : k) t.push_back({part, b != back});
+        if (back) std::reverse(t.begin(), t.end());
+        for (const std::uint32_t o : centred(c, t)) add(factOf(c, t, o));
+      }
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
   // The memory's skills: its definitions, those reasoning fused among them, by name.
   std::vector<std::string> skills() override { return sortedKeys(defs_); }
   // A rule of the program run, compiled (code.hpp's Automaton).

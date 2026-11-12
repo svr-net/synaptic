@@ -205,11 +205,37 @@ class Session final : public synstore::Session {
         }
       }
     }
+    if (!out.found) contextOf(query, k, out);
     // the words the question names that the memory spells nowhere
     for (const auto& words : english::sentencesOf(query))
       for (const auto& w : words)
         if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && !spelled_.count(l)) out.missing.push_back(w);
     return out;
+  }
+  // Where the question's reads answer nothing: the context the memory gives at the concepts it names (the skills
+  // that reach something from them, and what each operator reaches) -- found, never confident, its source "context".
+  // The concepts: those its reads ask about, else each word of it the memory holds as a concept.
+  void contextOf(std::string_view query, std::size_t k, synstore::Answer& out) {
+    std::vector<std::string> named;
+    for (const english::Ask& a : english::asksOf(query))
+      if (!a.read.subject.query && !a.read.object.query && std::find(named.begin(), named.end(), a.known) == named.end()) named.push_back(a.known);
+    if (named.empty())
+      for (const auto& words : english::sentencesOf(query))
+        for (const auto& w : words)
+          if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && in_->holds(l) &&
+                                                       std::find(named.begin(), named.end(), l) == named.end())
+            named.push_back(l);
+    std::vector<std::string> facts;
+    for (const std::string& c : named)
+      for (const Statement& f : in_->around(c)) {
+        if (facts.size() >= std::max<std::size_t>(k, 1)) break;
+        std::string said = in_->saidAs(f.subject.name) + " " + source(f.op) + " " + in_->saidAs(f.object.name);
+        if (std::find(facts.begin(), facts.end(), said) == facts.end()) facts.push_back(std::move(said));
+      }
+    if (facts.empty()) return;
+    out.found = true, out.confident = false, out.stage = 1, out.terms = named;
+    for (const auto& f : facts) out.phrase += (out.phrase.empty() ? "" : "; ") + f;
+    out.source = "context: " + out.phrase;
   }
   // A question of how two concepts are related, answered by reasoning: the chain from the one to the other, each step
   // its verb and the concept it reaches ("kill bacteria, then cause infection"), said fact by fact as its source;
