@@ -294,9 +294,11 @@ class Interpreter : private code::Host {
   const Fit& fit() const { return fit_; }
   // The memory as a capsule of at most `bytes`: the whole of it where it fits; else grouped by meaning (grouped).
   capsule::Capsule bounded(std::size_t bytes) {
-    capsule::Capsule all = memory();
+    learnNow();
+    capsule::Capsule all = unlearned();   // its names and facts: where they alone are past the bound, so is the whole
     const std::vector<std::uint8_t> whole = known(all, true);
-    capsule::Capsule out = capsule::encode(all).size() <= bytes ? std::move(all) : grouped(bytes);
+    if (capsule::encode(all).size() <= bytes) all = memory();
+    capsule::Capsule out = all.geometry.of(all.concepts.size()) && capsule::encode(all).size() <= bytes ? std::move(all) : grouped(bytes);
     const std::string b = capsule::encode(out);
     const std::vector<std::uint8_t> kept = known(out);
     fit_.bytes = b.size(), fit_.reads = whole.size();

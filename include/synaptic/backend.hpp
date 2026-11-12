@@ -75,8 +75,8 @@ class Backend {
   // A memory taken as a capsule kept it: its geometry as it is, nothing learned.
   virtual void take(const std::vector<std::string>& names, const std::vector<std::string>& parts, const std::vector<Fact>& facts,
                     const Geometry& g) = 0;
-  // The memory's geometry, in the order of its names, in the fewest bits a coordinate that answer every fact and say
-  // nothing the floats do not.
+  // The memory's geometry, in the order of its names, each point in the fewest bits a coordinate it needs: so that
+  // every fact is answered and nothing answers that the floats' memory does not.
   virtual Geometry geometry() = 0;
   // Each concept's place (concepts at one point have one place) and its cap's radius.
   virtual std::vector<std::uint32_t> places() const = 0;
@@ -106,6 +106,7 @@ class Cpu final : public Backend {
   bool learned_ = false;     // it holds what learning goes by (a memory taken holds its geometry alone)
   bool canonical_ = false;   // ... learned whole, from the first space
   int bits_ = 32;            // the bits a coordinate a memory taken was kept in
+  Geometry given_;           // ... and each point's (bitsOf alone is kept of it)
   std::unordered_map<std::string, std::uint32_t> conceptAt_, verbAt_;   // a name, an operator as said: its number in the memory
   std::vector<std::uint32_t> toMem_, toInterp_;                         // the interpreter's concepts and the memory's
   // A run of turns, read: the memory's verbs it turns there, and those it turns back. A fact is read by its key, and by
@@ -149,34 +150,17 @@ class Cpu final : public Backend {
     return out;
   }
   void forget() { mem_ = geo::Memory{}, conceptAt_.clear(), verbAt_.clear(), learned_ = canonical_ = false, bits_ = 32; }
-  // Whether the memory b says nothing the memory a (of the same facts) does not: read both ways, every fact is
-  // answered in b, and b answers no concept that a does not. (What a reaches of a concept drawn near another, b may
-  // not: a point kept in fewer bits lies a little elsewhere. It may not say what was never said.)
-  static bool sameReads(const geo::Memory& a, const geo::Memory& b) {
-    std::atomic<bool> same{true};
-    compute::lanes(a.facts.size(), [&](std::size_t i) {
-      if (!same.load(std::memory_order_relaxed)) return;
-      const geo::Fact& f = a.facts[i];
-      for (const bool back : {false, true}) {
-        const auto x = geo::read(a, a.at(back ? f.o : f.s), f.v, back), y = geo::read(b, b.at(back ? f.o : f.s), f.v, back);
-        std::vector<std::uint32_t> p, q;
-        for (const auto& [d, c] : x) p.push_back(c);
-        for (const auto& [d, c] : y) q.push_back(c);
-        std::sort(p.begin(), p.end()), std::sort(q.begin(), q.end());
-        const std::uint32_t own = back ? f.s : f.o;
-        if (!std::includes(p.begin(), p.end(), q.begin(), q.end()) || !std::binary_search(q.begin(), q.end(), own)) same.store(false, std::memory_order_relaxed);
-      }
-    });
-    return same.load();
-  }
-  Geometry given(const geo::Memory& m, int bits) const {
+  // A memory's geometry in the interpreter's order; `bitsOf`: each point's bits, in the memory's.
+  Geometry given(const geo::Memory& m, int bits, const std::vector<std::uint8_t>& bitsOf) const {
     Geometry g;
     const std::size_t D = std::size_t(m.dims());
     g.qubits = m.qubits, g.bits = bits;
     g.point.resize(toMem_.size() * D), g.radius.resize(toMem_.size()), g.wide.resize(toMem_.size());
+    if (!bitsOf.empty()) g.bitsOf.resize(toMem_.size());
     for (std::size_t i = 0; i < toMem_.size(); ++i) {
       std::copy(m.at(toMem_[i]), m.at(toMem_[i]) + D, &g.point[i * D]);
       g.radius[i] = m.radius[toMem_[i]], g.wide[i] = m.wide[toMem_[i]];
+      if (!bitsOf.empty()) g.bitsOf[i] = bitsOf[toMem_[i]];
     }
     return g;
   }
@@ -211,24 +195,50 @@ class Cpu final : public Backend {
     forget();
     mem_.facts = translated(names, parts, facts);
     const std::size_t C = names.size();
-    mem_.qubits = g.qubits, bits_ = g.bits;
+    mem_.qubits = g.qubits, bits_ = g.bits, given_ = Geometry{}, given_.bitsOf = g.bitsOf;
     if (g.point.size() != C * std::size_t(mem_.dims()) || g.radius.size() != C || g.wide.size() != C)
       throw std::runtime_error("a memory's geometry is not of its concepts");
     mem_.point = g.point, mem_.radius = g.radius, mem_.wide = g.wide;   // (the memory's numbers are the interpreter's here)
     geo::index(mem_);
   }
+  // Each point in the fewest bits it needs. All begin at 2; the memory so kept is read, every fact both ways, against
+  // the floats'; where a read says what the floats do not, or misses its fact, the points it goes by -- the concept
+  // read from, the fact's other end, what was said amiss -- are given the next more bits; until no read does.
   Geometry geometry() override {
-    if (!learned_) return given(mem_, bits_);   // taken, not learned since: as it was kept
-    const std::size_t D = std::size_t(mem_.dims());
-    std::vector<std::uint8_t> row(kern::packedBytes(D, 8));
-    for (const int bits : {2, 3, 4, 6, 8}) {
-      geo::Memory q = mem_;
-      for (std::uint32_t c = 0; c < q.concepts(); ++c) kern::pack(q.at(c), D, bits, row.data()), kern::unpack(row.data(), D, bits, q.at(c));
+    if (!learned_) return given(mem_, bits_, given_.bitsOf);   // taken, not learned since: as it was kept
+    const std::size_t D = std::size_t(mem_.dims()), C = mem_.concepts();
+    std::vector<std::uint8_t> code(C, 0), row(kern::packedBytes(D, 32));
+    geo::Memory q = mem_;
+    for (;;) {
+      for (std::uint32_t c = 0; c < C; ++c) {
+        std::copy(mem_.at(c), mem_.at(c) + D, q.at(c));
+        kern::pack(q.at(c), D, capsule::kBits[code[c]], row.data()), kern::unpack(row.data(), D, capsule::kBits[code[c]], q.at(c));
+      }
       std::fill(q.strangerKnown.begin(), q.strangerKnown.end(), std::uint8_t(0));
       geo::caps(q), geo::index(q);
-      if (sameReads(mem_, q)) return given(q, bits);
+      std::vector<std::uint8_t> more(C, 0);
+      compute::lanes(mem_.facts.size(), [&](std::size_t i) {
+        const geo::Fact& f = mem_.facts[i];
+        for (const bool back : {false, true}) {
+          const std::uint32_t from = back ? f.o : f.s, own = back ? f.s : f.o;
+          const auto x = geo::read(mem_, mem_.at(from), f.v, back), y = geo::read(q, q.at(from), f.v, back);
+          bool has = false, amiss = false;
+          for (const auto& [d, c] : y) {
+            has = has || c == own;
+            if (std::none_of(x.begin(), x.end(), [&, c = c](const auto& p) { return p.second == c; })) amiss = true, more[c] = 1;
+          }
+          if (!has || amiss) more[from] = more[own] = 1;   // (a byte each: two lanes may both set one)
+        }
+      });
+      bool any = false;
+      for (std::uint32_t c = 0; c < C; ++c)
+        if (more[c] && code[c] < 5) ++code[c], any = true;
+      if (!any) break;
     }
-    return given(mem_, 32);
+    std::vector<std::uint8_t> bitsOf(C);
+    int most = 2;
+    for (std::uint32_t c = 0; c < C; ++c) bitsOf[c] = std::uint8_t(capsule::kBits[code[c]]), most = std::max(most, int(bitsOf[c]));
+    return given(q, most, bitsOf);
   }
   std::vector<std::uint32_t> places() const override {
     const std::size_t D = std::size_t(mem_.dims());

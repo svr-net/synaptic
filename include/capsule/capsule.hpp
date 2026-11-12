@@ -8,8 +8,8 @@
 // It holds no text and no order of anything said: names sorted, facts grouped by concept, so the same meaning, said in
 // any order or many times, is the same capsule, byte for byte. It counts nothing and links to nothing.
 //
-// A point is kept in the fewest bits a coordinate (2 to 8, or as floats) that still read every fact as the floats do;
-// its cap as it is for the point so kept. A memory taken from a capsule reads its geometry as it is: nothing is
+// Each point is kept in the fewest bits a coordinate it needs (2 to 8, or as floats): so that, read both ways, every
+// fact is answered and nothing answers that the floats' memory does not; its cap as it is for the points so kept. A memory taken from a capsule reads its geometry as it is: nothing is
 // learned again until something is written.
 //
 // Within a bound (a thousandth of the text read) a capsule is grouped by meaning: the concepts at one point are one
@@ -55,11 +55,14 @@ using Aliases = std::vector<std::pair<std::string, std::uint32_t>>;   // a name,
 
 // A memory's geometry: its space (2^qubits dimensions), each concept's point (on the unit sphere), its cap's radius
 // (cos rho) and whether the cap holds more than its own point -- in the order of the concepts -- and the bits a
-// coordinate the points are kept in (32: as floats).
+// coordinate each point is kept in (2, 3, 4, 6, 8, or 32: as floats; `bits`: the most of them).
+inline constexpr int kBits[] = {2, 3, 4, 6, 8, 32};
 struct Geometry {
   int qubits = 6, bits = 32;
   std::vector<float> point, radius;
   std::vector<std::uint8_t> wide;
+  std::vector<std::uint8_t> bitsOf;   // each point's bits (none: `bits` for all)
+  int bitsAt(std::size_t i) const { return i < bitsOf.size() ? int(bitsOf[i]) : bits; }
   std::size_t dims() const { return std::size_t(1) << qubits; }
   bool of(std::size_t concepts) const { return concepts > 0 && point.size() == concepts * dims() && radius.size() == concepts && wide.size() == concepts; }
 };
@@ -98,6 +101,7 @@ inline Moved canonical(Capsule& c) {
     for (std::size_t i = 0; i < cFrom.size(); ++i) {
       std::copy(&was.point[cFrom[i] * D], &was.point[cFrom[i] * D] + D, &g.point[i * D]);
       g.radius[i] = was.radius[cFrom[i]], g.wide[i] = was.wide[cFrom[i]];
+      if (!was.bitsOf.empty()) g.bitsOf[i] = was.bitsOf[cFrom[i]];
     }
   }
   const auto names = [](std::vector<std::string>& v, const std::vector<std::uint32_t>& from) {
@@ -135,8 +139,8 @@ inline Moved canonical(Capsule& c) {
 
 // ---- the capsule as bytes, in the canonical order: every number a varint (7 bits a byte, low first), every sorted
 // list of names front-coded (what it shares with the name before it, then the rest), the facts each concept's
-// together (a subject as its step on from the one before); then the geometry: its qubits (0: none), its bits, and for
-// each concept its point (compute's pack), its cap's radius (a float) and whether the cap is wide.
+// together (a subject as its step on from the one before); then the geometry: its qubits (0: none), and for each
+// concept a byte (whether its cap is wide; its point's bits), its point (compute's pack) and its cap's radius (a float).
 inline constexpr char kMagic[] = "CAPS4";
 
 inline std::string encode(const Capsule& c) {
@@ -184,15 +188,16 @@ inline std::string encode(const Capsule& c) {
   }
   const Geometry& g = c.geometry;
   if (!g.of(c.concepts.size())) return num(0), b;   // no geometry
-  const int bits = g.bits >= 32 ? 32 : std::clamp(g.bits, 2, 8);
-  num(std::uint64_t(g.qubits)), num(std::uint64_t(bits));
+  num(std::uint64_t(g.qubits));
   const std::size_t D = g.dims();
-  std::vector<std::uint8_t> row(kern::packedBytes(D, bits));
-  for (std::size_t i = 0; i < c.concepts.size(); ++i) {
-    kern::pack(&g.point[i * D], D, bits, row.data()), put(row.data(), row.size());
+  std::vector<std::uint8_t> row(kern::packedBytes(D, 32));
+  for (std::size_t i = 0; i < c.concepts.size(); ++i) {   // a byte (whether its cap is wide, and its bits), its point, its radius
+    std::uint8_t code = 0;
+    while (code < 5 && kBits[code] < g.bitsAt(i)) ++code;
+    const std::uint8_t head = std::uint8_t((g.wide[i] ? 1 : 0) | code << 1);
+    put(&head, 1);
+    kern::pack(&g.point[i * D], D, kBits[code], row.data()), put(row.data(), kern::packedBytes(D, kBits[code]));
     put(&g.radius[i], 4);
-    const std::uint8_t w = g.wide[i] ? 1 : 0;
-    put(&w, 1);
   }
   return b;
 }
@@ -297,24 +302,25 @@ inline bool decode(std::string_view b, Capsule& out) {
     if (ok && !seen.insert(std::move(key)).second) ok = false;   // each fact once
   }
   if (const std::uint64_t Q = num(); ok && Q != 0) {   // its geometry
-    const std::uint64_t bits = num();
-    if (!ok || C == 0 || Q < 6 || Q > 10 || (bits != 32 && (bits < 2 || bits > 8))) return false;   // no space, or no reading of it
+    if (C == 0 || Q < 6 || Q > 10) return false;   // no space a memory lies in
     Geometry& g = c.geometry;
-    g.qubits = int(Q), g.bits = int(bits);
-    const std::size_t D = g.dims(), rowBytes = kern::packedBytes(D, int(bits));
-    if (C > (b.size() - at) / (rowBytes + 5)) return false;
-    g.point.resize(C * D), g.radius.resize(C), g.wide.resize(C);
-    std::vector<std::uint8_t> row(rowBytes);
+    g.qubits = int(Q), g.bits = 2;
+    const std::size_t D = g.dims();
+    if (C > (b.size() - at) / (kern::packedBytes(D, 2) + 5)) return false;
+    g.point.resize(C * D), g.radius.resize(C), g.wide.resize(C), g.bitsOf.resize(C);
+    std::vector<std::uint8_t> row(kern::packedBytes(D, 32));
     for (std::size_t i = 0; ok && i < C; ++i) {
-      get(row.data(), row.size());
-      if (ok) kern::unpack(row.data(), D, int(bits), &g.point[i * D]);
+      std::uint8_t head = 0;
+      get(&head, 1);
+      if (!ok || (head >> 1) > 5) return false;
+      const int bits = kBits[head >> 1];
+      g.wide[i] = head & 1, g.bitsOf[i] = std::uint8_t(bits), g.bits = std::max(g.bits, bits);
+      get(row.data(), kern::packedBytes(D, bits));
+      if (ok) kern::unpack(row.data(), D, bits, &g.point[i * D]);
       double n = 0;
       for (std::size_t k = 0; ok && k < D; ++k) ok = std::isfinite(g.point[i * D + k]), n += double(g.point[i * D + k]) * g.point[i * D + k];
       get(&g.radius[i], 4);
-      std::uint8_t w = 0;
-      get(&w, 1);
-      ok = ok && std::isfinite(g.radius[i]) && std::fabs(g.radius[i]) <= 1 && w <= 1 && std::fabs(n - 1) < 1e-3;   // a point on the sphere
-      g.wide[i] = w;
+      ok = ok && std::isfinite(g.radius[i]) && std::fabs(g.radius[i]) <= 1 && std::fabs(n - 1) < 1e-3;   // a point on the sphere
     }
   }
   if (!ok || at != b.size()) return false;   // the capsule whole, and nothing after it
