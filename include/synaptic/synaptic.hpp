@@ -261,20 +261,84 @@ class Interpreter : private code::Host {
       return std::numeric_limits<float>::lowest();
     }
   }
+  // A skill run fused (as a language fuses a composition into one function): through its compiled operator -- the
+  // definition compiled into an operator of its own, one turn (Load, Turn, Ask) -- where it has one; else its terms one
+  // after another, each landing snapped to before the next (the machine's Snap: the centre of the cap it lies deepest
+  // in). Nothing named between. The concepts the last point lands at the centre of.
+  std::vector<std::uint32_t> appliedAt(const Operator& skill, std::uint32_t from) {
+    prog::Program p{{prog::Op::Load, from}};
+    const Chain c = readChain(skill, true);
+    for (std::size_t k = 0; k < c.size(); ++k) {
+      if (k) p.push_back({prog::Op::Ask}), p.push_back({prog::Op::Snap});
+      for (const Turn& x : c[k]) p.push_back({prog::Op::Turn, x.part, x.back});
+    }
+    p.push_back({prog::Op::Ask});
+    const prog::Run r = runs(p);
+    std::vector<std::uint32_t> out;
+    if (!r.ok) return out;
+    for (const auto& [depth, o] : r.ranked)
+      if (depth >= 1.0f - kern::slack(1 << backend_->qubits()) && o != from) out.push_back(o);
+    return out;
+  }
+  std::vector<std::string> applied(const Operator& skill, const std::string& from) {
+    std::vector<std::string> out;
+    try {
+      learnNow(), lexicons();
+      for (const std::uint32_t o : appliedAt(skill, conceptFound(from))) out.push_back(concept_[o]);
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
+  // The concepts the step-by-step run (context) ends at: its last facts' far ends.
+  std::vector<std::string> contextEnds(const Operator& skill, const std::string& from) {
+    std::vector<std::string> out;
+    const std::vector<Statement> c = context(skill, from);
+    if (c.empty()) return out;
+    // the last step's facts: those whose near end is reached by the step before
+    std::set<std::string> ends;
+    try {
+      learnNow(), lexicons();
+      const Chain terms = unfolded(readChain(skill));
+      std::vector<std::uint32_t> at = {conceptFound(from)};
+      for (const Turns& t : terms) {
+        std::vector<std::uint32_t> next;
+        for (const std::uint32_t x : at)
+          for (const std::uint32_t o : centred(x, t))
+            if (std::find(next.begin(), next.end(), o) == next.end()) next.push_back(o);
+        at = std::move(next);
+      }
+      for (const std::uint32_t o : at) out.push_back(concept_[o]);
+    } catch (const Unknown&) {
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  }
   // The memory's skills: its definitions, those reasoning fused among them, by name.
   std::vector<std::string> skills() override { return sortedKeys(defs_); }
   // A rule of the program run, compiled (code.hpp's Automaton).
   std::shared_ptr<const code::Automaton> automatonOf(const std::string& r) { return code_.automaton(r); }
   // A query's answers by name, deepest first.
   std::vector<std::string> answersTo(const Statement& s) { return ranked(s); }
-  // A query's answers where the turned point lands at the centre of the answer's cap, within a float's error: where a
-  // fact's reflection sends its subject (a fact's object), not a cap it only lies within.
+  // A query's answers with how deep each lies (all of them).
+  std::vector<std::pair<float, std::string>> answersDeep(const Statement& s) {
+    learnNow(), lexicons();
+    std::vector<std::pair<float, std::string>> out;
+    try {
+      for (const auto& [depth, c] : answered(s, std::numeric_limits<std::size_t>::max())) out.push_back({depth, concept_[c]});
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
+  // A query's answers where the turned point lands at the centre of the answer's cap, within a float's error (the
+  // kernels' own bound, slack(D)): where a fact's reflection sends its subject (a fact's object), not a cap it only lies
+  // within. Measured on the sentence rule's automaton (8,433 steps): true steps land at depth 1.000000000, the nearest
+  // other cap at 0.99986 -- the bound tells them apart, 64 times it did not.
   std::vector<std::string> answersAtCentre(const Statement& s) {
     learnNow(), lexicons();
     std::vector<std::string> out;
     try {
       for (const auto& [depth, c] : answered(s, std::numeric_limits<std::size_t>::max()))
-        if (depth >= 1.0f - 64 * kern::slack(1 << qubits())) out.push_back(concept_[c]);
+        if (depth >= 1.0f - kern::slack(1 << qubits())) out.push_back(concept_[c]);
     } catch (const Unknown&) {
     }
     return out;
@@ -1012,7 +1076,7 @@ class Interpreter : private code::Host {
     std::vector<std::uint32_t> out;
     if (!r.ok) return out;
     for (const auto& [depth, o] : r.ranked)
-      if (depth >= 1.0f - 64 * kern::slack(1 << backend_->qubits()) && o != c) out.push_back(o);
+      if (depth >= 1.0f - kern::slack(1 << backend_->qubits()) && o != c) out.push_back(o);
     return out;
   }
   // The fact a step says: c, the step's verb (its role, its denial), o -- o first where the step is turned back.
@@ -1075,7 +1139,7 @@ class Interpreter : private code::Host {
       std::set<std::string> cls;
       for (const auto& [p, L, q] : a.steps) {
         prog += stateName(p) + " " + L + " " + stateName(q) + "\n";
-        if (L != "any" && L != "word" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0) cls.insert(L);
+        if (L != "any" && L != "word" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0) cls.insert(L);
       }
       for (std::size_t q = 0; q < a.accept.size(); ++q)
         if (a.accept[q]) prog += stateName(std::uint32_t(q)) + " be accept\n";
@@ -1095,7 +1159,11 @@ class Interpreter : private code::Host {
     std::vector<std::string> out = {"any", code::literalOf(w)};
     for (const std::string& c : wk.classes)
       if (c != "word" && is(w, c)) out.push_back(c);
-    if (!is(w, "")) out.push_back("word");
+    // a number ("1928", "2.5") is of the class "number": never a verb, nor a word of no class
+    const bool number = !w.empty() && std::all_of(w.begin(), w.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) || ch == '.' || ch == ','; }) &&
+                        std::isdigit(static_cast<unsigned char>(w[0]));
+    if (number) out.push_back("number");
+    else if (!is(w, "")) out.push_back("word");
     if (!named(word, false).empty()) out.push_back("concept");   // a word this memory names (code.hpp)
     if (!named(word, true).empty()) out.push_back("operator");
     return out;
