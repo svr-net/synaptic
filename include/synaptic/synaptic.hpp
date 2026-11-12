@@ -848,16 +848,20 @@ class Interpreter : private code::Host {
     for (auto& [region, chains] : work)
       answers.push_back(rt_->ask<Fusing>(region, [this, &all, &plain, chains = std::move(chains)](Fusing&) {
         std::vector<std::pair<std::string, Chain>> out;
+        std::set<std::string> done;                       // a skill a chain has confirmed: one confirms it
+        std::unordered_map<std::uint32_t, bool> landed;   // a fact's step, read once: its turned point at its object's centre
+        const auto lands = [&](std::uint32_t k) {
+          if (const auto it = landed.find(k); it != landed.end()) return it->second;
+          const Fact& f = all[k];
+          const auto at = centred(f.s, Turns{f.turn[0]});
+          return landed[k] = std::find(at.begin(), at.end(), f.o) != at.end();
+        };
         for (const auto& [i, j] : chains) {
           const Fact &f = all[i], &g = all[j];
           if (!plain(f) || !plain(g) || g.o == f.s || g.o == f.o) continue;
-          const std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
-          if (std::count(n.begin(), n.end(), '.') >= kFusedTerms) continue;
-          const auto lands = [&](std::uint32_t from, const Turn& t, std::uint32_t to) {
-            const auto at = centred(from, Turns{t});
-            return std::find(at.begin(), at.end(), to) != at.end();
-          };
-          if (lands(f.s, f.turn[0], f.o) && lands(g.s, g.turn[0], g.o)) out.push_back({n, Chain{{f.turn[0]}, {g.turn[0]}}});
+          std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
+          if (std::count(n.begin(), n.end(), '.') >= kFusedTerms || done.count(n) || defs_.count(n) || partAt_.count(n)) continue;
+          if (lands(i) && lands(j)) done.insert(n), out.push_back({std::move(n), Chain{{f.turn[0]}, {g.turn[0]}}});
         }
         return out;
       }));
