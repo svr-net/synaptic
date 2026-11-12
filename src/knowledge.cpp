@@ -16,7 +16,6 @@
 #include "parallel.hpp"
 #include "synaptic/english.hpp"
 #include "synaptic/synaptic.hpp"
-#include "synstore/grammar.hpp"
 #include "synstore/wire.hpp"
 
 namespace synaptic::knowledge {
@@ -25,8 +24,7 @@ namespace {
 using synstore::GitStore;
 constexpr const char* kMain = "main";
 constexpr const char* kLocal = "local";
-constexpr const char* kMeta = "meta";   // "count=N" and "read=B": the documents read, and their text's bytes
-constexpr std::size_t kFloor = std::size_t(64) << 10;   // a store's bound: max(64 KiB, the text read / 1000)
+constexpr const char* kMeta = "meta";   // what an earlier engine kept beside its capsule (a count): gone with it
 constexpr std::uint64_t kSeed = 1;      // every memory of a store draws a new name's point alike
 
 std::string blob(GitStore* git, const std::string& branch, const std::string& path) {
@@ -42,25 +40,6 @@ void require(GitStore* git, const std::string& branch) {
                            (codec.empty() ? std::string("no codec mark") : codec) +
                            "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)");
 }
-// A branch's meta: how many documents it read, and how many bytes of their text.
-struct Meta {
-  std::uint64_t count = 0, read = 0;
-};
-Meta metaOf(GitStore* git, const std::string& branch) {
-  Meta m;
-  const std::string text = blob(git, branch, kMeta);
-  for (std::size_t at = 0; at < text.size();) {
-    const std::size_t end = std::min(text.find('\n', at), text.size());
-    const std::string line = text.substr(at, end - at);
-    if (line.rfind("count=", 0) == 0) m.count = std::strtoull(line.c_str() + 6, nullptr, 10);
-    else if (line.rfind("read=", 0) == 0) m.read = std::strtoull(line.c_str() + 5, nullptr, 10);
-    at = end + 1;
-  }
-  return m;
-}
-std::string metaText(const Meta& m) { return "count=" + std::to_string(m.count) + "\nread=" + std::to_string(m.read); }
-// The bound a store's capsule keeps within (the owner's): a thousandth of the text it read, 64 KiB at the least.
-std::size_t boundOf(std::uint64_t read) { return std::max<std::size_t>(kFloor, std::size_t(read / 1000)); }
 
 // The memory a branch keeps: its capsule, taken; an empty memory where it keeps none.
 std::unique_ptr<Interpreter> memoryOf(GitStore* git, const std::string& branch) {
@@ -74,15 +53,15 @@ std::unique_ptr<Interpreter> memoryOf(GitStore* git, const std::string& branch) 
   }
   return in;
 }
-// The memory committed onto `branch` as its capsule within `bound` bytes, with what else the commit carries; the
-// capsule kept.
-capsule::Capsule keep(GitStore* git, const std::string& branch, Interpreter& in, std::vector<GitStore::Put> also, const std::string& message,
-                      std::size_t bound) {
-  capsule::Capsule c = in.bounded(bound);
+// The memory committed onto `branch` as its capsule, grouped by meaning, with what else the commit carries (and an
+// earlier engine's meta let go); the capsule kept.
+capsule::Capsule keep(GitStore* git, const std::string& branch, Interpreter& in, std::vector<GitStore::Put> also, const std::string& message) {
+  capsule::Capsule c = in.kept();
   also.push_back({capsule::kPath, capsule::encode(c)});
   also.push_back({capsule::kCodecPath, capsule::kCodec});
   std::string err;
-  if (!git->commit(branch, also, {}, message, nullptr, &err)) throw std::runtime_error(message + ": commit failed: " + err);
+  const std::vector<std::string> gone = blob(git, branch, kMeta).empty() ? std::vector<std::string>{} : std::vector<std::string>{kMeta};
+  if (!git->commit(branch, also, gone, message, nullptr, &err)) throw std::runtime_error(message + ": commit failed: " + err);
   return c;
 }
 
@@ -158,10 +137,8 @@ struct Answered {
   bool any = false, back = false;
 };
 Answered answered(Interpreter& in, std::string_view question, const Modifiers& mods) {
-  const synstore::Frames frames = [&](const std::string& lemma) { return in.verb(lemma); };
-  synstore::UsingFrames use(&frames);
   Answered best;
-  std::vector<english::Ask> asks = english::asksOf(synstore::readQuestion(std::string(question)));
+  std::vector<english::Ask> asks = english::asksOf(question);
   std::stable_partition(asks.begin(), asks.end(), [](const english::Ask& a) { return !a.wider; });
   for (english::Ask& a : asks) {
     if (a.wider && best.any) break;   // a role the question did not say: only where what it said answers nothing
@@ -229,24 +206,18 @@ class Session final : public synstore::Session {
       }
     }
     // the words the question names that the memory spells nowhere
-    const synstore::Frames frames = [&](const std::string& lemma) { return in_->verb(lemma); };
-    synstore::UsingFrames use(&frames);
-    for (const auto& c : synstore::readQuestion(std::string(query)).reading) {
-      if (c.hasPred && !in_->verb(c.pred.lemma)) out.missing.push_back(c.pred.surface);
-      for (const auto& s : c.slots)
-        for (const auto& w : s.words)
-          if (!spelled_.count(english::lower(w.lemma)) && !spelled_.count(english::lower(w.surface))) out.missing.push_back(w.surface);
-    }
+    for (const auto& words : english::sentencesOf(query))
+      for (const auto& w : words)
+        if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && !spelled_.count(l)) out.missing.push_back(w);
     return out;
   }
   // A question of how two concepts are related, answered by reasoning: the chain from the one to the other, each step
   // its verb and the concept it reaches ("kill bacteria, then cause infection"), said fact by fact as its source;
   // confident where most of the asked concept's cap lands inside the other.
   bool related(std::string_view query, synstore::Answer& out) {
-    const auto rel = english::relationOf(synstore::readQuestion(std::string(query)));   // the grammar's own verbs: "relate" is none of the memory's
+    const auto rel = english::relationOf(query);   // the program's own words: "relate" is none of the memory's
     if (!rel) return false;
-    Statement s;
-    s.kind = Statement::Reason, s.subject = english::conceptOf(rel->first), s.object = english::conceptOf(rel->second);
+    const Statement s = *rel;
     const Interpreter::Related r = in_->related(s);
     if (r.steps.empty()) return false;
     std::string from = in_->saidAs(s.subject.name);
@@ -256,7 +227,7 @@ class Session final : public synstore::Session {
       out.source += (out.source.empty() ? "" : "; ") + from + " " + verb + " " + reached;
       from = reached;
     }
-    out.found = true, out.confident = r.whole, out.stage = out.confident ? 2 : 1, out.terms = {rel->first.surface};
+    out.found = true, out.confident = r.whole, out.stage = out.confident ? 2 : 1, out.terms = {s.subject.name};
     const std::uint64_t id = identity("related " + out.source);
     names_[id] = out.phrase;
     out.support.push_back({id, r.depth});
@@ -280,7 +251,7 @@ class Session final : public synstore::Session {
 // kept (the facts, the caps grouped) is let go -- and when the ingest finishes, its commits squashed into one.
 class Ingest final : public synstore::Ingestor {
  public:
-  Ingest(GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)), meta_(metaOf(git_, branch_)) {
+  Ingest(GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)) {
     base_ = git_->tip(branch_);
   }
   void mark(const std::string& key, const std::string& value) { marks_[key] = value; }
@@ -302,49 +273,34 @@ class Ingest final : public synstore::Ingestor {
   std::string branch_, base_;
   std::unique_ptr<Interpreter> in_;
   std::vector<std::string> batch_;
-  std::size_t bytes_ = 0, unwritten_ = 0;
-  Meta meta_;
+  std::size_t bytes_ = 0, unwritten_ = 0, read_ = 0;   // read_: this ingest's text, for what it says as it keeps (never kept)
   std::map<std::string, std::string> marks_;
   bool committed_ = false;
 
   void flush(bool final) {
     read();
-    unwritten_ += bytes_, meta_.count += batch_.size(), meta_.read += bytes_, batch_.clear(), bytes_ = 0;
-    in_->bound(boundOf(meta_.read));
+    unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
     if (!final && unwritten_ < kWriteEvery) return;
     unwritten_ = 0;
-    std::vector<GitStore::Put> also = {{kMeta, metaText(meta_)}};
+    std::vector<GitStore::Put> also;
     for (const auto& [key, value] : marks_) also.push_back({"p/" + key, value});
     marks_.clear();
     in_->fuse();   // reasoning a step on, grown into operators of the memory's own while its facts are here
-    capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning", boundOf(meta_.read));
+    capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning");
     const Interpreter::Fit& f = in_->fit();
-    std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu); of %zu reads of its facts, the memory answered %zu, "
-                 "the capsule %zu; of the %zu of what it answered already, the memory %zu, the capsule %zu\n", f.bytes, boundOf(meta_.read),
-                 (unsigned long long)meta_.read, f.reads, f.whole, f.kept, f.held, f.heldWhole, f.heldKept);
+    std::fprintf(stderr, "kept: %zu bytes (this ingest read %zu bytes of text so far); of %zu reads of its facts, the memory "
+                 "answered %zu, the capsule %zu; of the %zu of what it answered already, the memory %zu, the capsule %zu\n", f.bytes, read_,
+                 f.reads, f.whole, f.kept, f.held, f.heldWhole, f.heldKept);
     in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
     if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
-    in_->bound(boundOf(meta_.read));
     committed_ = true;
   }
-  // A batch read into facts -- the verbs the grammar takes: its rules', and those the memory or the batch holds as
-  // verbs -- and each fact written.
+  // A batch read into facts by the English program (english.hpp), each text on a lane of its own, and each fact
+  // written.
   void read() {
     if (batch_.empty()) return;
-    std::vector<std::vector<std::string>> verbs(batch_.size());
-    compute::lanes(batch_.size(), [&](std::size_t i) {
-      for (const auto& c : synstore::readText(batch_[i]))
-        if (c.hasPred) verbs[i].push_back(c.pred.lemma);
-    });
-    std::unordered_set<std::string> lemmas;
-    for (auto& v : verbs)
-      for (auto& w : v) lemmas.insert(std::move(w));
-    const synstore::Frames frames = [&](const std::string& lemma) { return lemmas.count(lemma) > 0 || in_->verb(lemma); };
     std::vector<std::vector<english::Fact>> got(batch_.size());
-    compute::lanes(batch_.size(), [&](std::size_t i) {
-      synstore::UsingFrames use(&frames);
-      got[i] = english::factsOf(synstore::readText(batch_[i]));
-    });
+    compute::lanes(batch_.size(), [&](std::size_t i) { got[i] = english::factsOf(batch_[i]); });
     for (const auto& doc : got)
       for (const auto& f : doc) {
         in_->tell(f.fact);
@@ -368,9 +324,9 @@ ConversedAnswer converse(synstore::Session& session, const std::string& query, s
   // a referring word read as what the conversation's questions last named
   std::string resolved = query;
   std::vector<std::string> named;
-  for (auto it = context.rbegin(); it != context.rend() && named.empty(); ++it) named = synstore::named(*it);
+  for (auto it = context.rbegin(); it != context.rend() && named.empty(); ++it) named = english::named(*it);
   // a question that names something of its own says whose with "its" ("the reactor ... its energy"): not the conversation's
-  const bool ownsPossessives = !synstore::named(query).empty();
+  const bool ownsPossessives = !english::named(query).empty();
   if (!named.empty()) {
     std::string name;
     for (const auto& w : named) name += (name.empty() ? "" : " ") + w;
@@ -378,9 +334,9 @@ ConversedAnswer converse(synstore::Session& session, const std::string& query, s
     bool changed = false;
     const auto flush = [&]() {
       if (w.empty()) return;
-      const auto r = synstore::reference(english::lower(w));
-      if (r == synstore::Reference::Subject || r == synstore::Reference::Object) rebuilt += name, changed = true;
-      else if (r == synstore::Reference::Possessive && !ownsPossessives) rebuilt += name + "'s", changed = true;
+      const auto r = english::reference(english::lower(w));
+      if (r == english::Reference::Subject || r == english::Reference::Object) rebuilt += name, changed = true;
+      else if (r == english::Reference::Possessive && !ownsPossessives) rebuilt += name + "'s", changed = true;
       else rebuilt += w;
       w.clear();
     };
@@ -455,7 +411,7 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
     fact.op.terms.front().denied = !fact.op.terms.front().denied;
   }
   in->tell(fact);
-  keep(git, branch, *in, {}, accepted ? "witness: kept" : "witness: denied", boundOf(metaOf(git, branch).read));
+  keep(git, branch, *in, {}, accepted ? "witness: kept" : "witness: denied");
 }
 
 void Store::compact() {
@@ -468,7 +424,6 @@ std::vector<Store::Branch> Store::stat() {
     Branch br;
     br.name = b, br.present = impl_->git->branchExists(b);
     if (br.present) {
-      br.count = metaOf(impl_->git.get(), b).count;
       br.tip = impl_->git->tip(b), br.codec = blob(impl_->git.get(), b, capsule::kCodecPath);
     }
     out.push_back(br);
@@ -483,7 +438,6 @@ Summary Store::summary(const std::string& branch) {
   s.bytes = blob(impl_->git.get(), branch, capsule::kPath).size();
   s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
   s.aliases = c.aliases.size();
-  s.read = metaOf(impl_->git.get(), branch).read, s.bound = boundOf(s.read);
   if (c.geometry.of(c.concepts.size())) {
     s.qubits = c.geometry.qubits, s.bits = c.geometry.bits;
     s.wide = std::uint64_t(std::count(c.geometry.wide.begin(), c.geometry.wide.end(), std::uint8_t(1)));

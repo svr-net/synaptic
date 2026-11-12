@@ -17,7 +17,7 @@
 //   facts                               the served capsule's facts, one per line: id, the fact in its own words
 //   compact                             the store as its knowledge alone: no history, one pack
 //   witness +|- HEXID QUESTION...       the answer HEXID accepted (+: its fact kept) or rejected (-: its denial)
-//   words                               the grammar's function words, one per line
+//   words                               the English program's function words, one per line
 // Every command but words takes --local <repo>. Built as `synaptic_engine_main` into ui's one binary, and as
 // `synaptic-engine` here.
 #include <atomic>
@@ -34,7 +34,7 @@
 
 #include "parallel.hpp"
 #include "synaptic/knowledge.hpp"
-#include "synstore/grammar.hpp"
+#include "synaptic/english.hpp"
 #include "synstore/wire.hpp"
 
 namespace {
@@ -176,7 +176,7 @@ int stat(const Args& a) {
   for (const auto& b : store->stat()) {
     if (!b.present) std::printf("  %-20s (absent)\n", b.name.c_str());
     else
-      std::printf("  %-20s count=%llu  tip=%.12s  codec=%s\n", b.name.c_str(), (unsigned long long)b.count, b.tip.c_str(),
+      std::printf("  %-20s tip=%.12s  codec=%s\n", b.name.c_str(), b.tip.c_str(),
                   b.codec.empty() ? "(none)" : b.codec.c_str());
   }
   return 0;
@@ -185,10 +185,9 @@ int size(const Args& a) {
   auto store = open(a);
   const std::string b = store->serve_branch();
   const auto s = store->summary(b);
-  std::printf("%s: %llu bytes (bound %llu, text read %llu: 1 byte kept of %.1f read): %llu concepts (+%llu names read as one), "
+  std::printf("%s: %llu bytes: %llu concepts (+%llu names read as one), "
               "%llu operators, %llu facts, %llu definitions; %d dimensions, %d bits a coordinate, %llu caps wider than a point\n",
-              b.c_str(), (unsigned long long)s.bytes, (unsigned long long)s.bound, (unsigned long long)s.read,
-              s.bytes ? double(s.read) / double(s.bytes) : 0.0, (unsigned long long)s.concepts, (unsigned long long)s.aliases,
+              b.c_str(), (unsigned long long)s.bytes, (unsigned long long)s.concepts, (unsigned long long)s.aliases,
               (unsigned long long)s.operators, (unsigned long long)s.facts, (unsigned long long)s.definitions, s.qubits ? 1 << s.qubits : 0,
               s.bits, (unsigned long long)s.wide);
   return 0;
@@ -222,7 +221,7 @@ int synaptic_engine_main(int argc, char** argv) {
     return a.command.empty() ? 1 : 0;
   }
   if (a.command == "words") {
-    const std::set<std::string> sorted(synstore::functionWords().begin(), synstore::functionWords().end());
+    const std::set<std::string> sorted(synaptic::english::Grammar::functionWords().begin(), synaptic::english::Grammar::functionWords().end());
     for (const auto& w : sorted) std::printf("%s\n", w.c_str());
     return 0;
   }

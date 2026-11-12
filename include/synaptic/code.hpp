@@ -38,6 +38,10 @@ struct Host {
   virtual std::vector<std::string> ranked(const Statement& s) = 0;   // a query's answers by name, deepest first
   virtual std::string program(const Statement& s) = 0;               // the machine's instructions (a write: its turns)
   virtual std::string named(const std::string& word, bool op) = 0;   // the memory's name a word reads as ("": none)
+  // Whether a word is of a class: the word's concept, turned by "be", lies in the class's cap (a test of the memory's;
+  // false where the memory names no such concept). The word's concept is itself, or the memory's name nearest it inside
+  // that name's cell (the Lexicon: "kills" reads as "kill"). Of no class named (""): whether the memory holds it so.
+  virtual bool is(const std::string& word, const std::string& cls) = 0;
 };
 
 struct Fn;
@@ -51,7 +55,7 @@ struct Value {
   std::vector<Value> items;                // List
 };
 using Env = std::map<std::string, Value>;
-enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed };
+enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed, Named };
 struct Fn {
   std::vector<std::string> params;         // a function of the program's: its parameters, body and environment
   Ptr body;                                // (a rule: its node, alternatives and actions)
@@ -73,6 +77,27 @@ class Evaluator {
     std::set<std::string> out;
     for (const auto& [n, v] : env_) out.insert(n);
     return out;
+  }
+  // What rule `r` reads a sentence's words as: the statements its actions quote (<@ ... @>), in lists however deep, or
+  // that it reads (a query); none where no alternative matches the words or they are more than a rule reads at once.
+  std::vector<Statement> quoted(const std::string& r, const std::vector<std::string>& w) {
+    std::vector<Statement> out;
+    const auto v = env_.find(r);
+    if (v == env_.end() || v->second.kind != Value::Rule || w.empty() || w.size() > kWords) return out;
+    Memo memo;
+    memo_ = &memo;
+    try {
+      if (auto got = parsed(v->second.fn, w, 0, w.size(), 0)) collect(acted(*got, 0), out);
+    } catch (const SyntaxError&) {   // too much to try, or an action that does not hold: nothing read
+      out.clear();
+    }
+    memo_ = nullptr;
+    return out;
+  }
+  static std::vector<std::string> wordsOf(std::string_view t) { return words(t); }
+  static void collect(const Value& v, std::vector<Statement>& out) {
+    if (v.kind == Value::Quote || v.kind == Value::Read) out.push_back(*v.stmt);
+    for (const Value& x : v.items) collect(x, out);
   }
   // An item: a binding made, or an expression evaluated and said ("" when it says nothing). `compiling`: what would be
   // run is said as the machine's instructions instead.
@@ -163,7 +188,7 @@ class Evaluator {
         {"answers", {Builtin::Answers, 1}}, {"top", {Builtin::Top, 1}},         {"map", {Builtin::Map, 2}},
         {"filter", {Builtin::Filter, 2}},   {"is", {Builtin::Is, 2}},           
         {"simplify", {Builtin::Simplify, 1}}, {"inverse", {Builtin::Inverse, 1}}, {"parse", {Builtin::Parse, 2}},
-        {"words", {Builtin::Words, 1}}};
+        {"words", {Builtin::Words, 1}},     {"concept", {Builtin::Named, 2}}};
     return b;
   }
   static Value lookup(const std::string& n, const Env& env) {
@@ -212,13 +237,14 @@ class Evaluator {
       if (t.inner) {
         x.inner = std::make_shared<synaptic::Operator>(op(*t.inner, env, line));
       } else if (auto v = env.find(t.verb); v != env.end()) {
+        if (auto r = t.role.empty() ? env.end() : env.find(t.role); r != env.end() && r->second.kind == Value::Name) x.role = r->second.text;
         const Value& b = v->second;
         const bool verb = b.kind == Value::Operator && b.op.terms.size() == 1 && !b.op.terms[0].inner && !b.op.terms[0].denied &&
                           b.op.terms[0].role.empty() && !b.op.terms[0].inverse;
         if (b.kind == Value::Name) x.verb = b.text;
         else if (verb) x.verb = b.op.terms[0].verb;
         else if (b.kind != Value::Operator) fail(line, t.verb + " is " + what(b) + ", not an operator");
-        else if (t.denied || !t.role.empty()) fail(line, "a denial or a role takes a verb, not the operator " + source(b.op));
+        else if (t.denied || !x.role.empty()) fail(line, "a denial or a role takes a verb, not the operator " + source(b.op));
         else x.verb.clear(), x.inner = std::make_shared<synaptic::Operator>(b.op);
       }
       out.terms.push_back(std::move(x));
@@ -440,6 +466,18 @@ class Evaluator {
         return l;
       }
       case Builtin::Composed: return apply(a[1], apply(a[0], a[2], line), line);
+      case Builtin::Named: {   // concept h ms: the concept h, turned by the modifiers ms (said before it: the last nearest)
+        if (a[0].kind != Value::Name) fail(line, std::string("concept names its head, not ") + what(a[0]));
+        Value c;
+        c.kind = Value::Concept, c.con.name = a[0].text;
+        if (a[1].kind == Value::List) {
+          for (auto it = a[1].items.rbegin(); it != a[1].items.rend(); ++it)
+            if (it->kind == Value::Name && it->text != c.con.name) c.con.mods.push_back(it->text);
+        } else if (a[1].kind == Value::Name && a[1].text != c.con.name) {
+          c.con.mods.push_back(a[1].text);
+        }
+        return c;
+      }
       case Builtin::None: break;
     }
     return {};
@@ -517,6 +555,11 @@ class Evaluator {
     if (at >= to) return false;
     if (!e.word.empty()) return same(w[at], e.word);
     if (e.type.empty()) return got = w[at], true;
+    if (e.type != "concept" && e.type != "operator") {   // a class: the word itself, where it lies in the class's cap
+      const bool word = e.type == "word";               // "word": a word the memory reads as none of its concepts
+      if (word ? host_.is(w[at], "") : !host_.is(w[at], e.type)) return false;
+      return got = w[at], true;
+    }
     got = host_.named(w[at], e.type == "operator");
     return !got.empty();
   }
@@ -527,10 +570,10 @@ class Evaluator {
     const Element& e = alt[i];
     const std::size_t least = e.repeat == '+' || !e.repeat ? 1 : 0;
     const std::size_t most = e.repeat == '*' || e.repeat == '+' ? to - at : 1;
-    const bool ruled = !e.type.empty() && e.type != "concept" && e.type != "operator";
+    const auto ruleOf = e.type.empty() || e.type == "concept" || e.type == "operator" ? env_.end() : env_.find(e.type);
+    const bool ruled = ruleOf != env_.end() && ruleOf->second.kind == Value::Rule;   // else a class (one)
     if (ruled) {   // another rule's matches: the longest first
-      const auto v = env_.find(e.type);
-      if (v == env_.end() || v->second.kind != Value::Rule) throw SyntaxError(memo_->line, e.type + " is not a rule");
+      const auto v = ruleOf;
       std::function<bool(std::size_t, Caught&)> next = [&](std::size_t pos, Caught& c) -> bool {
         if (c.subs.size() >= least) {
           caught.push_back(c);
