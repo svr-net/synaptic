@@ -235,7 +235,9 @@ class Session final : public synstore::Session {
         float near = std::numeric_limits<float>::lowest();
         for (const std::string& n : named)
           if (n != c) near = std::max(near, in_->nearness(far, n));
-        std::string said = in_->saidAs(f.subject.name) + " " + source(f.op) + " " + in_->saidAs(f.object.name);
+        // said by the English program's say rules, walked forwards (the decoder); as written where they cannot say it
+        std::string said = english::sayFact(f, [&](const std::string& n) { return in_->saidAs(n); });
+        if (said.empty()) said = in_->saidAs(f.subject.name) + " " + source(f.op) + " " + in_->saidAs(f.object.name);
         if (std::none_of(ranked.begin(), ranked.end(), [&](const auto& r) { return r.second == said; }))
           ranked.push_back({near > 0 ? near : -float(++order), std::move(said)});
       }
@@ -244,7 +246,7 @@ class Session final : public synstore::Session {
     for (std::size_t i = 0; i < ranked.size() && facts.size() < std::max<std::size_t>(k, 1); ++i) facts.push_back(ranked[i].second);
     if (facts.empty()) return;
     out.found = true, out.confident = false, out.stage = 1, out.terms = named;
-    for (const auto& f : facts) out.phrase += (out.phrase.empty() ? "" : "; ") + f;
+    for (const auto& f : facts) out.phrase += (out.phrase.empty() ? "" : ". ") + f;
     out.source = "context: " + out.phrase;
   }
   // A question of how two concepts are related, answered by reasoning: the chain from the one to the other, each step

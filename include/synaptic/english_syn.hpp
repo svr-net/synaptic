@@ -668,6 +668,21 @@ rule qcore =
 # and before any after it -- read once, here, for every form of question
 rule question =
   | j* q:qcore t* -> q
+# ---- saying a fact (run forwards: each capture said with the fact's own words, each word as written)
+rule say =
+  | s:np v:verb o:np -> s
+  | s:np v:word o:np -> s
+rule sayAt =
+  | s:np v:verb p:preposition o:np -> s
+  | s:np v:word p:preposition o:np -> s
+rule sayNot =
+  | s:np "does" "not" v:base o:np -> s
+  | s:np "does" "not" v:word o:np -> s
+rule sayBe =
+  | s:np "is" o:np -> s
+rule sayNotBe =
+  | s:np "is" "not" o:np -> s
+
 rule related =
   | w:wh c:copula a:np "and" b:np "related" t* -> <@ a ?? b @>
   | w:wh c:copula a:np "related" "to" b:np t* -> <@ a ?? b @>
