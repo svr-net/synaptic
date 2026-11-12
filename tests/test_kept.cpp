@@ -50,11 +50,11 @@ int main() {
     capsule::Capsule back;
     CHECK(capsule::decode(b, back));
     const auto& f = mem.fit();
-    std::printf("  kept: %zu bytes, %zu concepts (+%zu read as one), %zu operators, %zu facts of %zu; reads %zu of %zu (the whole memory %zu)\n",
-                b.size(), c.concepts.size(), c.aliases.size(), c.operators.size(), c.facts.size(), facts, f.kept, f.reads, f.whole);
+    std::printf("  kept: %zu bytes, %zu concepts (+%zu read as one), %zu operators, %zu facts of %zu (%zu let go: said by a wider concept's)\n",
+                b.size(), c.concepts.size(), c.aliases.size(), c.operators.size(), c.facts.size(), facts, f.letGo);
     CHECK(!c.facts.empty() && c.facts.size() <= facts && c.concepts.size() <= concepts);
     (void)operators;
-    CHECK(f.reads > 0 && f.kept == f.whole);   // the capsule answers what the memory does
+    CHECK(f.bytes == b.size() && f.facts == c.facts.size() && f.concepts == c.concepts.size());
     synaptic::Interpreter again(5);
     CHECK(again.take(back));
     for (const auto& [name, to] : c.aliases) CHECK(to < c.concepts.size() && again.nearest(name) == c.concepts[to]);
@@ -103,12 +103,12 @@ int main() {
     CHECK(last(back, "hare eat fox?") != "yes");
   }
 
-  // ---- judged by reasoning too: three facts, one going on from another's object -- 3 facts and 1 step on, both ways
+  // ---- each meaning once: three facts of three meanings -- none said by another, none let go
   {
     synaptic::Interpreter r(5);
     r.run("ant eat leaf\nleaf hold water\nfrog live pond\n");
     r.kept();
-    CHECK(r.fit().reads == 2 * 3 + 2 * 1);
+    CHECK(r.fit().facts == 3 && r.fit().letGo == 0);
   }
 
   // ---- reasoning grows operators: fused, compiled, not kept (it follows from the facts), fused again on reading on

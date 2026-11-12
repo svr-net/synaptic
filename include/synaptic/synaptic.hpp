@@ -69,8 +69,6 @@
 
 namespace synaptic {
 
-// The facts a capsule is judged by, at most: drawn evenly from the memory's (known).
-inline constexpr std::size_t kCheck = 512;
 
 // Names as points, for the reads: a word the memory does not hold is read as the name nearest it -- by their places
 // on the names' torus (compute's identity: two words lie near as they share letters' pairs) -- when it lies within
@@ -486,28 +484,19 @@ class Interpreter : private code::Host {
   // ---- the memory as it is kept: grouped by meaning, with no bound of bytes (the owner's: the compression adapts) --
   // the more the memory groups (concepts at one point are one) and the more its compiled operators come to answer,
   // the less a capsule keeps of what was read.
-  // What the last kept() kept: its bytes, and of the reads a capsule is judged by (known), how many the whole memory
-  // and the capsule answer -- worked out as it is kept and said, never kept.
+  // What the last kept() kept: its bytes, its concepts and facts, and the facts let go because a wider concept's fact
+  // says their meaning -- worked out as it is kept and said, never kept. (No read of a fact back: the capsule is judged
+  // by its meaning, not by saying back what it was told.)
   struct Fit {
-    std::size_t bytes = 0;
-    std::size_t reads = 0, whole = 0, kept = 0;
-    std::size_t held = 0, heldWhole = 0, heldKept = 0;   // ... of those, the reads of what the store already answered
-    std::size_t letGo = 0;                               // the facts let go: answered without being kept
+    std::size_t bytes = 0, concepts = 0, facts = 0;
+    std::size_t letGo = 0;   // the facts let go: their meaning said by a wider concept's
   };
   const Fit& fit() const { return fit_; }
   // The memory as a capsule: grouped by meaning (grouped), its geometry learned from what is kept.
   capsule::Capsule kept() {
     learnNow();
-    const std::vector<std::uint8_t> whole = known(unlearned(), true);
     capsule::Capsule out = grouped();
-    const std::string b = capsule::encode(out);
-    const std::vector<std::uint8_t> kept = known(out);
-    fit_.bytes = b.size(), fit_.reads = whole.size();
-    fit_.whole = std::size_t(std::count(whole.begin(), whole.end(), std::uint8_t(1)));
-    fit_.kept = std::size_t(std::count(kept.begin(), kept.end(), std::uint8_t(1)));
-    fit_.held = std::min(heldReads_, whole.size());
-    fit_.heldWhole = std::size_t(std::count(whole.begin(), whole.begin() + std::ptrdiff_t(fit_.held), std::uint8_t(1)));
-    fit_.heldKept = kept.size() < fit_.held ? 0 : std::size_t(std::count(kept.begin(), kept.begin() + std::ptrdiff_t(fit_.held), std::uint8_t(1)));
+    fit_.bytes = capsule::encode(out).size(), fit_.concepts = out.concepts.size(), fit_.facts = out.facts.size();
     return out;
   }
 
@@ -606,17 +595,17 @@ class Interpreter : private code::Host {
     fit_.letGo = kept.fit_.letGo;
     return out;
   }
-  // The memory as a capsule, what it answers without being told again let go (compute's letGo, at the centre): learned
-  // from its base facts alone -- a fused skill's compiled facts are worked out again from those at every learning, so
-  // none may stand in for one -- the facts letGo marks left out, every concept's point and cap as learned with them
-  // all, so the capsule still answers every fact said.
+  // The memory as a capsule, each meaning once (the owner's): learned from its base facts alone -- a fused skill's
+  // compiled facts are worked out again from those at every learning, so none may stand in for one -- and a fact let
+  // go where a wider concept, whose cap holds the narrower's point, has the same said of it (Backend::implied); every
+  // concept's point and cap as learned with them all.
   capsule::Capsule lettingGo() {
     learnNow();
     capsule::Capsule c = unlearned();
     fit_.letGo = 0;
     if (concept_.empty() || facts_.empty()) return memory();
     backend_->learn(concept_, part_, facts_, true);
-    const std::vector<std::uint8_t> go = backend_->letGo(true);
+    const std::vector<std::uint8_t> go = backend_->implied();
     c.geometry = backend_->geometry();
     std::vector<Fact> keep;
     for (std::size_t i = 0; i < c.facts.size(); ++i)
@@ -625,111 +614,6 @@ class Interpreter : private code::Host {
     c.facts = std::move(keep);
     learned_ = false;   // the backend holds the base facts alone now: learned again before the next read
     return c;
-  }
-  // What of the memory's learning a capsule answers, read for read as a question reads it: of a sample of its facts
-  // (kCheck, drawn evenly), each one way and back, whether its answer comes first (1) or not (0); and of one whose
-  // answer has modifiers, whether it comes first read without them (a question does not know them) and whether its
-  // modifiers' turn undone takes the point deeper into its cap (how the answer is said) -- the names read as the
-  // capsule reads them.
-  // The reads a capsule is judged by, as reasoning asks them: what the store already answers (held_: the facts the capsule
-  // read on held, the first kCheck / 2), kCheck of the facts drawn evenly, and of those drawn, each one's reasoning a
-  // step on where a fact goes on from its object (s v o, o w x: s v w ? -- x), kCheck / 4 at most. So what the store
-  // knew stays answered, and the room left goes to what answers most, reasoning included.
-  struct Asked {
-    Fact f;
-    int split = 0;   // a step on: the turns of its first fact (it is read through the concept between the two)
-  };
-  std::vector<Asked> asked() const {
-    std::vector<Asked> out;
-    for (std::size_t i = 0; i < std::min(held_.size(), kCheck / 2); ++i) out.push_back({held_[i]});
-    std::unordered_map<std::uint32_t, std::uint32_t> from;   // a concept: a fact said of it
-    for (std::uint32_t i = 0; i < facts_.size(); ++i) from.emplace(facts_[i].s, i);
-    const std::size_t every = std::max<std::size_t>(1, facts_.size() / kCheck);
-    std::vector<Asked> on;
-    for (std::size_t i = 0; i < facts_.size(); i += every) {
-      const Fact& f = facts_[i];
-      out.push_back({f});
-      const auto next = from.find(f.o);
-      if (next == from.end() || on.size() >= kCheck / 4) continue;
-      const Fact& g = facts_[next->second];
-      if (g.o == f.s || g.o == f.o || f.n + g.n > capsule::kTurns) continue;
-      Fact chain = f;
-      int split = f.n;
-      chain.o = g.o;
-      for (int t = 0; t < g.n; ++t) chain.turn[chain.n++] = g.turn[t];
-      if (f.n == 1 && g.n == 1)   // read as one turn where the two are fused
-        if (const auto c = compiled_.find(part_[f.turn[0].part] + "." + part_[g.turn[0].part]); c != compiled_.end())
-          chain.n = 1, chain.turn[0] = {c->second, false}, split = 0;
-      on.push_back({chain, split});
-    }
-    out.insert(out.end(), on.begin(), on.end());
-    return out;
-  }
-  // (`whole`: c is this memory's own capsule -- its reads are this memory's, not those of one taken and settled again)
-  std::vector<std::uint8_t> known(const capsule::Capsule& c, bool whole = false) {
-    std::vector<std::uint8_t> out;
-    Interpreter taken(seed_, backend_->another(), rt_);
-    if (facts_.empty()) return out;
-    if (!whole) {
-      if (!taken.take(c)) return out;
-      taken.settled_ = false, taken.learnNow();
-    } else {
-      learnNow();
-    }
-    Interpreter& m = whole ? *this : taken;
-    const auto inM = [&](std::uint32_t i) { return m.conceptAt(concept_[i]); };
-    const auto run = [&](std::uint32_t from, const std::vector<Turn>& turns, std::uint32_t to, bool test, std::size_t split = 0) {
-      prog::Program p{{prog::Op::Load, from}};
-      for (std::size_t t = 0; t < turns.size(); ++t) {
-        if (split && t == split) p.push_back({prog::Op::Ask}), p.push_back({prog::Op::Snap});
-        p.push_back({prog::Op::Turn, turns[t].part, turns[t].back});
-      }
-      p.push_back(test ? prog::Instr{prog::Op::Test, to} : prog::Instr{prog::Op::Ask});
-      return m.runs(p);
-    };
-    const std::vector<Asked> ask = asked();
-    const std::size_t heldFacts = std::min(held_.size(), kCheck / 2);   // asked() puts them first
-    heldReads_ = 0;
-    for (std::size_t k = 0; k < ask.size(); ++k) {
-      if (k == heldFacts) heldReads_ = out.size();
-      const Fact& f = ask[k].f;
-      for (const bool back : {false, true}) {
-        const std::size_t split = ask[k].split ? std::size_t(back ? f.n - ask[k].split : ask[k].split) : 0;
-        const std::uint32_t from = inM(back ? f.o : f.s), to = inM(back ? f.s : f.o);
-        std::vector<Turn> turns;   // as the capsule names its operators
-        bool all = from != kNone && to != kNone;
-        std::size_t mods = 0;      // the answer's modifiers: the turns undone at the end of the way read
-        for (int t = 0; t < f.n && all; ++t) {
-          const Turn& x = f.turn[back ? f.n - 1 - t : t];
-          const std::uint32_t part = m.partAt(part_[x.part]);
-          all = part != kNone;
-          turns.push_back({part, x.back != back});
-          mods = part_[x.part][0] == '+' && turns.back().back ? mods + 1 : 0;
-        }
-        if (mods == turns.size()) mods = 0;
-        out.push_back(0);
-        if (!all) {
-          if (mods) out.push_back(0), out.push_back(0);
-          continue;
-        }
-        const prog::Run r = run(from, turns, to, false, split);
-        out.back() = r.ok && !r.ranked.empty() && r.ranked.front().second == to;
-        if (!mods) continue;
-        const std::vector<Turn> bare(turns.begin(), turns.end() - std::ptrdiff_t(mods));
-        const prog::Run b = run(from, bare, to, false);
-        out.push_back(b.ok && !b.ranked.empty() && b.ranked.front().second == to);
-        out.push_back(run(from, turns, to, true).depth > run(from, bare, to, true).depth);
-      }
-    }
-    if (heldFacts >= ask.size()) heldReads_ = out.size();
-    return out;
-  }
-  // Whether `got` answers every one `whole` does.
-  static bool keeps(const std::vector<std::uint8_t>& got, const std::vector<std::uint8_t>& whole) {
-    if (got.size() != whole.size()) return false;
-    for (std::size_t i = 0; i < whole.size(); ++i)
-      if (whole[i] && !got[i]) return false;
-    return true;
   }
   // A name's place, as written or read as another's (kNone: none).
   std::uint32_t conceptAt(const std::string& n) const {
@@ -1013,7 +897,6 @@ class Interpreter : private code::Host {
   std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out again at every learning, never kept
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
   std::vector<Fact> held_;                 // the facts the capsule read on held: what the store answers already, kept first
-  std::size_t heldReads_ = 0;              // of known()'s reads, how many are held_'s (they come first)
   // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
   // is tried on
   std::unordered_set<std::uint64_t> denied_;
