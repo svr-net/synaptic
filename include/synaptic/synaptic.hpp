@@ -61,6 +61,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "parallel.hpp"
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
 #include "synaptic/code.hpp"
@@ -1115,13 +1116,21 @@ class Interpreter : private code::Host {
     std::unordered_map<std::string, std::vector<std::uint32_t>> step;          // what a turn found ("p\tL": states)
     std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
     std::vector<std::string> labels;                                           // the classes its steps read, all
+    std::uint64_t print = 0;                                                   // the automaton's (code.hpp)
   };
   std::map<const code::Automaton*, Walker> walkers_;
   static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
   // The states the memory turns state p into by a word of class L (a query of the machine's: Load p; Turn L; Ask).
-  const std::vector<std::uint32_t>& stepped(Walker& wk, std::uint32_t p, const std::string& L) {
-    const std::string k = std::to_string(p) + '\t' + L;
-    if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
+  // What every thread's walk of an automaton (the same steps, the same memory, learned alike) finds a step to be: worked
+  // out once by whichever thread asks first, published lock-free, read by all (compute's Lazy).
+  static compute::Lazy<std::string, std::vector<std::uint32_t>>& steps() {
+    static compute::Lazy<std::string, std::vector<std::uint32_t>> table(1 << 16);
+    return table;
+  }
+  // A step worked out (a read of the automaton's memory) and published to every thread; thread-safe.
+  const std::vector<std::uint32_t>& stepAnswer(const Walker& wk, std::uint32_t p, const std::string& L) {
+    const std::string shared = std::to_string(wk.print) + '\t' + std::to_string(p) + '\t' + L;
+    if (const auto* v = steps().find(shared)) return *v;
     std::vector<std::uint32_t> out;
     if (wk.m->verb(L)) {
       Statement q;
@@ -1131,7 +1140,12 @@ class Interpreter : private code::Host {
         if (n.size() > 1 && n[0] == 'q') out.push_back(std::uint32_t(std::stoul(n.substr(1))));
     }
     std::sort(out.begin(), out.end());
-    return wk.step[k] = std::move(out);
+    return steps().get(shared, [&] { return out; });
+  }
+  const std::vector<std::uint32_t>& stepped(Walker& wk, std::uint32_t p, const std::string& L) {
+    const std::string k = std::to_string(p) + '\t' + L;
+    if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
+    return wk.step[k] = stepAnswer(wk, p, L);
   }
   bool ending(Walker& wk, std::uint32_t q) {
     if (const auto it = wk.ends.find(q); it != wk.ends.end()) return it->second;
@@ -1160,6 +1174,7 @@ class Interpreter : private code::Host {
       std::set<std::string> all;
       for (const auto& [p, L, q] : a.steps) all.insert(L);
       wk.labels.assign(all.begin(), all.end());
+      wk.print = a.print;
     }
     return wk;
   }

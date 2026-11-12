@@ -64,6 +64,7 @@ struct Automaton {
   std::vector<std::shared_ptr<const Fn>> rules;
   std::vector<std::tuple<std::uint32_t, std::string, std::uint32_t>> steps;   // p L q
   std::vector<std::uint8_t> accept;   // whether a sentence may end at the state
+  std::uint64_t print = 0;            // what it is, whoever compiled it: its steps and endings, hashed
 };
 // What the code layer asks of the interpreter: a statement run, a query's answers, a statement's program.
 struct Host {
@@ -609,6 +610,15 @@ class Evaluator {
       for (const std::uint32_t q : next) a->steps.push_back({p, a->states[q].label, q}), todo.push_back(q);
     }
     a->accept.resize(a->states.size(), 0);
+    std::uint64_t h = 1469598103934665603ull;   // FNV-1a over the steps and the endings, in their order
+    const auto mix = [&](std::string_view t) {
+      for (const char ch : t) h = (h ^ static_cast<unsigned char>(ch)) * 1099511628211ull;
+      h = (h ^ 0xffu) * 1099511628211ull;
+    };
+    for (const auto& [p, L, q] : a->steps) mix(std::to_string(p)), mix(L), mix(std::to_string(q));
+    for (std::size_t q = 0; q < a->accept.size(); ++q)
+      if (a->accept[q]) mix("accept " + std::to_string(q));
+    a->print = h;
     return automata_[r] = a;
   }
   // What rule `r` reads words as, the states the host walked them through (`path`, one a word) given: its action's value.
