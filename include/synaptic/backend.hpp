@@ -247,10 +247,7 @@ class Cpu final : public Backend {
     return out;
   }
   float inner(std::uint32_t a, std::uint32_t b) const override {
-    const float *x = mem_.at(toMem_[a]), *y = mem_.at(toMem_[b]);
-    double d = 0;
-    for (int k = 0; k < mem_.dims(); ++k) d += double(x[k]) * y[k];
-    return float(d);
+    return kern::inner(mem_.at(toMem_[a]), mem_.at(toMem_[b]), mem_.dims());   // compute's fused kernel
   }
   std::vector<float> radii() const override {
     std::vector<float> out(toMem_.size());
@@ -270,7 +267,7 @@ class Cpu final : public Backend {
     const int D = mem_.dims();
     const auto inside = [&](std::uint32_t a, std::uint32_t t) {   // a's point in t's cap, t's cap the wider
       if (a == t || !mem_.wide[t] || !(mem_.radius[t] < mem_.radius[a])) return false;
-      return geo::depth(geo::dot(mem_.at(a), mem_.at(t), D), mem_.radius[t], true, D) > 0;
+      return geo::depth(double(kern::inner(mem_.at(a), mem_.at(t), D)), mem_.radius[t], true, D) > 0;
     };
     const std::size_t F = mem_.facts.size();
     std::vector<std::uint8_t> gone(F, 0);

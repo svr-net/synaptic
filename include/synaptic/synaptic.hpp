@@ -42,6 +42,9 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -77,8 +80,12 @@ struct Lexicon {
   static constexpr int kDims = compute::identity::kDims;
   std::vector<float> point;
   std::size_t names = 0;
+  // each name's nearest other name's inner product with it: worked out the first time a word reads as that name (a
+  // fused scan of compute's), published to every thread (NaN: not yet)
+  mutable std::vector<float> other_;
   void build(const std::vector<std::string>& of) {
     names = of.size(), point.assign(names * kDims, 0.0f);
+    other_.assign(names, std::numeric_limits<float>::quiet_NaN());
     compute::lanes(names, [&](std::size_t i) { compute::identity::place(of[i], &point[i * kDims]); });
   }
   // The name `word` reads as (its place in `build`'s names), or kNone.
@@ -91,16 +98,93 @@ struct Lexicon {
     const std::uint32_t at = std::uint32_t(std::max_element(q.begin(), q.end()) - q.begin());
     const float near = q[at];
     if (near >= 1.0f - kern::slack(kDims)) return at;   // the name itself
-    kern::inners(&point[std::size_t(at) * kDims], point.data(), names, kDims, q.data());
-    float other = -2;
-    for (std::uint32_t i = 0; i < names; ++i)
-      if (i != at) other = std::max(other, q[i]);
+    float other = std::atomic_ref<float>(other_[at]).load(std::memory_order_relaxed);
+    if (std::isnan(other)) {
+      kern::inners(&point[std::size_t(at) * kDims], point.data(), names, kDims, q.data());
+      other = -2;
+      for (std::uint32_t i = 0; i < names; ++i)
+        if (i != at) other = std::max(other, q[i]);
+      std::atomic_ref<float>(other_[at]).store(other, std::memory_order_relaxed);
+    }
     // within half the angle to it: cos(a / 2) = sqrt((1 + cos a) / 2)
     return other > -2 && near >= std::sqrt((1.0f + other) / 2) ? at : kNone;
   }
 };
 
 using capsule::Turns;
+
+// The facts by what they say: a router on the grade of each fact's versor (how many reflections its turns compose),
+// and in each grade a skip list of the turns, in their order (part, then whether undone), each with the (subject,
+// object) pairs said by it. A node's height is the trailing zeros of its turns' hash (FNV-1a): the same whatever order
+// the facts come in, and no random draw. A lookup walks the grade's skip list from its top lane down: O(log n).
+class FactIndex {
+ public:
+  using Pairs = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+  void add(const Turn* t, int n, std::uint32_t s, std::uint32_t o) { grade(n).insert(key(t, n)).push_back({s, o}); }
+  const Pairs* find(const Turn* t, int n) const {
+    return std::size_t(n) < grades_.size() ? grades_[std::size_t(n)].find(key(t, n)) : nullptr;
+  }
+
+ private:
+  static constexpr int kLanes = 16;
+  using Key = std::vector<std::uint64_t>;   // each turn: its part, shifted, and whether undone
+  static Key key(const Turn* t, int n) {
+    Key k(std::size_t(std::max(n, 0)));
+    for (int i = 0; i < n; ++i) k[std::size_t(i)] = std::uint64_t(t[i].part) << 1 | (t[i].back ? 1u : 0u);
+    return k;
+  }
+  struct Node {
+    Key key;
+    Pairs pairs;
+    std::array<std::int32_t, kLanes> next;
+  };
+  struct Skip {
+    std::vector<Node> nodes = {Node{{}, {}, filled()}};   // node 0: the head, before every key
+    static std::array<std::int32_t, kLanes> filled() {
+      std::array<std::int32_t, kLanes> a;
+      a.fill(-1);
+      return a;
+    }
+    static int heightOf(const Key& k) {
+      std::uint64_t h = 1469598103934665603ull;
+      for (const std::uint64_t x : k) h = (h ^ x) * 1099511628211ull;
+      return 1 + std::min(kLanes - 1, std::countr_zero(h | (std::uint64_t(1) << 63)));
+    }
+    // the last node before `k` on each lane, from the top lane down
+    std::array<std::int32_t, kLanes> before(const Key& k) const {
+      std::array<std::int32_t, kLanes> at;
+      std::int32_t x = 0;
+      for (int lane = kLanes - 1; lane >= 0; --lane) {
+        while (nodes[std::size_t(x)].next[std::size_t(lane)] >= 0 && nodes[std::size_t(nodes[std::size_t(x)].next[std::size_t(lane)])].key < k)
+          x = nodes[std::size_t(x)].next[std::size_t(lane)];
+        at[std::size_t(lane)] = x;
+      }
+      return at;
+    }
+    const Pairs* find(const Key& k) const {
+      const std::int32_t n = nodes[std::size_t(before(k)[0])].next[0];
+      return n >= 0 && nodes[std::size_t(n)].key == k ? &nodes[std::size_t(n)].pairs : nullptr;
+    }
+    Pairs& insert(Key k) {
+      const std::array<std::int32_t, kLanes> at = before(k);
+      const std::int32_t n = nodes[std::size_t(at[0])].next[0];
+      if (n >= 0 && nodes[std::size_t(n)].key == k) return nodes[std::size_t(n)].pairs;
+      const int h = heightOf(k);
+      const std::int32_t made = std::int32_t(nodes.size());
+      nodes.push_back(Node{std::move(k), {}, filled()});
+      for (int lane = 0; lane < h; ++lane) {
+        nodes[std::size_t(made)].next[std::size_t(lane)] = nodes[std::size_t(at[std::size_t(lane)])].next[std::size_t(lane)];
+        nodes[std::size_t(at[std::size_t(lane)])].next[std::size_t(lane)] = made;
+      }
+      return nodes[std::size_t(made)].pairs;
+    }
+  };
+  std::vector<Skip> grades_;   // the router: one skip list a grade
+  Skip& grade(int n) {
+    if (grades_.size() <= std::size_t(n)) grades_.resize(std::size_t(n) + 1);
+    return grades_[std::size_t(n)];
+  }
+};
 inline Turns inverse(Turns t) {
   std::reverse(t.begin(), t.end());
   for (Turn& x : t) x.back = !x.back;
@@ -335,11 +419,17 @@ class Interpreter : private code::Host {
     const auto key = w + '\n' + cls;
     if (auto it = classed_.find(key); it != classed_.end()) return it->second;
     bool yes = false;
-    std::string held;   // the memory's concept the word reads as: itself, or the name nearest it, inside that name's cell
-    try {
-      held = concept_[conceptFound(w)];
-    } catch (const Unknown&) {
+    // the memory's concept the word reads as: itself, or the name nearest it, inside that name's cell -- found once a word
+    auto heldAt = held_word_.find(w);
+    if (heldAt == held_word_.end()) {
+      std::string found;
+      try {
+        found = concept_[conceptFound(w)];
+      } catch (const Unknown&) {
+      }
+      heldAt = held_word_.emplace(w, std::move(found)).first;
     }
+    const std::string& held = heldAt->second;
     if (cls.empty()) {   // of any class: what the memory answers the word "be"
       if (!held.empty()) {
         Statement q;
@@ -1039,6 +1129,7 @@ class Interpreter : private code::Host {
     std::uint64_t print = 0;                                                   // the automaton's (code.hpp)
   };
   std::map<const code::Automaton*, Walker> walkers_;
+  std::unordered_map<std::string, std::string> held_word_;   // a word: the concept is() reads it as
   static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
   // The states the memory turns state p into by a word of class L (a query of the machine's: Load p; Turn L; Ask).
   // What every thread's walk of an automaton (the same steps, the same memory, learned alike) finds a step to be: worked
@@ -1536,6 +1627,11 @@ class Interpreter : private code::Host {
     for (const Fact& f : compiledFacts_) had.insert(key(f));
     compiledFacts_.clear();
     std::unordered_set<std::string> made, now;   // now: the definitions compiled in this call
+    // the facts by what they say (FactIndex: a router on the versor's grade, a skip list in each), read once a call --
+    // a compiled fact added as it is made: what a term says is looked up, not scanned for
+    FactIndex said;
+    const auto index = [&](const Fact& f) { said.add(f.turn, f.n, f.s, f.o); };
+    for (const Fact& f : facts_) index(f);
     // in passes, each in one order, run to run, until a pass composes nothing more: a definition through another
     // (eat . hold.fill) composes once that other's facts are there, whatever order their names come in
     for (int pass = 0; pass <= kFusedTerms; ++pass) {
@@ -1544,18 +1640,13 @@ class Interpreter : private code::Host {
       if (now.count(n)) continue;
       const Chain& c = defs_.at(n);
       auto pairs = [&](const Turns& t) {   // the facts a term says: (subject, object), either way it is said
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> out;   // (a step itself a compiled operator included)
         const Turns back = inverse(t);
-        auto look = [&](const Fact& f) {
-          const Turns ft(f.turn, f.turn + f.n);
-          auto same = [&](const Turns& a) {
-            return a.size() == ft.size() && std::equal(a.begin(), a.end(), ft.begin(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; });
-          };
-          if (same(t)) out.push_back({f.s, f.o});
-          else if (same(back)) out.push_back({f.o, f.s});
-        };
-        for (const Fact& f : facts_) look(f);
-        for (const Fact& f : compiledFacts_) look(f);   // a step that is itself a compiled operator (a chain reasoning grew)
+        if (const auto* p = said.find(t.data(), int(t.size()))) out = *p;
+        const bool same = std::equal(t.begin(), t.end(), back.begin(), back.end(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; });
+        if (!same)
+          if (const auto* p = said.find(back.data(), int(back.size())))
+            for (const auto& [a, b] : *p) out.push_back({b, a});
         return out;
       };
       std::vector<std::pair<std::uint32_t, std::uint32_t>> through = pairs(c.front());
@@ -1578,7 +1669,7 @@ class Interpreter : private code::Host {
         Fact f;
         f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
         if (!made.insert(key(f)).second) continue;
-        compiledFacts_.push_back(f), ordered_ = false;
+        compiledFacts_.push_back(f), index(f), ordered_ = false;
         if (!had.count(key(f))) fresh_.push_back(f);   // composed for the first time: learned until known
       }
     }
