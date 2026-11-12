@@ -1,5 +1,6 @@
 // synaptic -- the knowledge (synaptic/knowledge.hpp): the engine's memory kept as a capsule on a branch of the store,
 // grown by reading text, asked in English.
+#include <algorithm>
 #include "synaptic/knowledge.hpp"
 
 #include <cstdio>
@@ -160,7 +161,10 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
   const synstore::Frames frames = [&](const std::string& lemma) { return in.verb(lemma); };
   synstore::UsingFrames use(&frames);
   Answered best;
-  for (english::Ask& a : english::asksOf(synstore::readQuestion(std::string(question)))) {
+  std::vector<english::Ask> asks = english::asksOf(synstore::readQuestion(std::string(question)));
+  std::stable_partition(asks.begin(), asks.end(), [](const english::Ask& a) { return !a.wider; });
+  for (english::Ask& a : asks) {
+    if (a.wider && best.any) break;   // a role the question did not say: only where what it said answers nothing
     Answered got;
     if (a.polar) {
       if (best.any) continue;
@@ -208,6 +212,12 @@ class Session final : public synstore::Session {
         out.support.push_back({id, 1.0f});
       } else {
         out.phrase = spelled(*in_, a.found.front());
+        // the answers as deep as the first that read back as it does (asked the other way, each answers first what was
+        // asked) are each as much the answer: said together ("feldspar and quartz")
+        std::vector<std::string> also;
+        for (std::size_t j = 1; j < a.found.size() && a.found[j].depth == a.found.front().depth; ++j)
+          if (a.back == in_->readsBack(a.ask.read, a.found[j].head)) also.push_back(spelled(*in_, a.found[j]));
+        for (std::size_t j = 0; j < also.size(); ++j) out.phrase += (j + 1 < also.size() ? ", " : " and ") + also[j];
         // confident: the answer holds across the whole of the asked concept, not only at its centre
         out.confident = in_->settled(a.ask.read, a.found.front().head), out.stage = out.confident ? 2 : 1;
         out.source = a.ask.back ? out.phrase + " " + a.ask.verbSaid + " " + a.ask.known : a.ask.known + " " + a.ask.verbSaid + " " + out.phrase;

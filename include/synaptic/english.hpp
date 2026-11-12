@@ -167,6 +167,7 @@ struct Ask {
   Statement read;       // a query (s v ?, ? v o) or a test (s v o?)
   bool polar = false;   // a test: yes or no
   bool back = false;    // asked of the verb's object (? v o): the answer its subject
+  bool wider = false;   // the verb in a role the question did not say: asked only where what it said answers nothing
   std::string known, knownLemma, verb, verbSaid, tested;   // the concept asked about (as said; its name), the verb, the tested
 };
 
@@ -235,12 +236,13 @@ inline std::vector<Ask> asksOf(const fr::Question& q) {
                                          : gap->role == fr::kObject && subject ? object
                                          : gap->role == fr::kSubject && object ? subject
                                                                                : nullptr;
+    bool wider = false;
     const auto ask = [&](const fr::SlotOf<fr::Term>* known, const Operator& op, bool back, const std::string& verbSaid) {
       const std::vector<Named> ms = membersOf(known->words);
       if (ms.empty()) return;
       const Named& k = ms.back();
       Ask a;
-      a.back = back, a.known = k.phrase, a.knownLemma = k.lemma, a.verb = op.terms[0].verb, a.verbSaid = verbSaid;
+      a.back = back, a.wider = wider, a.known = k.phrase, a.knownLemma = k.lemma, a.verb = op.terms[0].verb, a.verbSaid = verbSaid;
       a.read.op = op;
       if (tested) {
         const std::vector<Named> ts = membersOf(tested->words);
@@ -261,14 +263,35 @@ inline std::vector<Ask> asksOf(const fr::Question& q) {
       if (tested) ask(tested == object ? subject : object, v, tested == subject, said);
       else if (gap->role == fr::kSubject && object) ask(object, v, true, said);
       else if (gap->role == fr::kObject && subject) ask(subject, v, false, said);
-      else if (object || subject)   // what a preposition of the verb's opens: each role the gap may stand in, in order
+      else if (object || subject) {   // what a preposition of the verb's opens: each role the gap may stand in, in order
+        std::vector<std::string> asked;
         for (fr::Role r : q.roles)
           if (r >= fr::kMarker) {
             const std::string m = synstore::roleMarker(r);
             if (m.empty()) continue;
+            asked.push_back(m);
             for (const auto* known : {subject, object})
               if (known) ask(known, verbOf(cl.pred.lemma, cl.negated, m), false, said + " " + m);
           }
+        // then the verb in each other role: what the memory holds it opening, where the role asked holds nothing
+        wider = true;
+        for (fr::Role r = fr::kMarker;; ++r) {
+          const std::string m = synstore::roleMarker(r);
+          if (m.empty()) break;
+          if (std::find(asked.begin(), asked.end(), m) != asked.end()) continue;
+          for (const auto* known : {subject, object})
+            if (known) ask(known, verbOf(cl.pred.lemma, cl.negated, m), false, said + " " + m);
+        }
+        wider = false;
+      } else if (gap->role == fr::kSubject || gap->role == fr::kObject) {
+        // what does it to what a preposition opens ("what returns to the soil as ammonium ions"): the verb in that
+        // role, turned back from the concept it opens
+        for (const auto& s : cl.slots)
+          if (s.anchor < 0 && !s.gap && !s.words.empty() && s.role >= fr::kMarker) {
+            const std::string m = synstore::roleMarker(s.role);
+            if (!m.empty()) ask(&s, verbOf(cl.pred.lemma, cl.negated, m), true, said + " " + m);
+          }
+      }
     } else if (gap->role == fr::kIdentity && other) {   // "what is the largest planet": what it is, or what is it
       ask(other, verbOf("be", false), false, "is");
       ask(other, verbOf("be", false), true, "is");
