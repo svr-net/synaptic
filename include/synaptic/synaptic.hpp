@@ -331,34 +331,6 @@ class Interpreter : private code::Host {
     }
     return out;
   }
-  // The cap a class's words' own points lie in (the smallest centred on their sum): the bound of the inner product with
-  // its centre that holds them all -- 1 for one word, lower the wider the words lie. A memory's; worked out once.
-  float spreadOf(const std::string& cls) {
-    if (const auto it = spread_.find(cls); it != spread_.end()) return it->second;
-    float bound = -1.0f;
-    learnNow(), lexicons();
-    std::vector<std::string> words;   // the words the memory's facts say "be" the class
-    if (const auto c = conceptAt_.find(cls), b = partAt_.find("be"); c != conceptAt_.end() && b != partAt_.end())
-      for (const Fact& f : facts_)
-        if (f.n == 1 && f.turn[0].part == b->second && (f.turn[0].back ? f.s : f.o) == c->second) words.push_back(concept_[f.turn[0].back ? f.o : f.s]);
-    if (!words.empty()) {
-      std::vector<std::vector<float>> xs;
-      for (const std::string& w : words) xs.push_back(backend_->pointOf(conceptAt_.at(w)));
-      std::vector<double> c(xs[0].size(), 0.0);
-      for (const auto& x : xs)
-        for (std::size_t d = 0; d < c.size(); ++d) c[d] += x[d];
-      double n = 0;
-      for (const double v : c) n += v * v;
-      n = std::sqrt(n);
-      bound = 1.0f;
-      for (const auto& x : xs) {
-        double dot = 0;
-        for (std::size_t d = 0; d < c.size(); ++d) dot += c[d] / n * x[d];
-        bound = std::min(bound, float(dot));
-      }
-    }
-    return spread_[cls] = bound;
-  }
   bool is(const std::string& word, const std::string& cls) override {
     std::string w = word;
     for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -1178,7 +1150,6 @@ class Interpreter : private code::Host {
     std::uint64_t print = 0;                                                   // the automaton's (code.hpp)
   };
   std::map<const code::Automaton*, Walker> walkers_;
-  std::map<std::string, float> spread_;
   static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
   // The states the memory turns state p into by a word of class L (a query of the machine's: Load p; Turn L; Ask).
   // What every thread's walk of an automaton (the same steps, the same memory, learned alike) finds a step to be: worked

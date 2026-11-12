@@ -67,8 +67,6 @@ class Backend {
   // Each concept's place (concepts at one point have one place) and its cap's radius.
   virtual std::vector<std::uint32_t> places() const = 0;
   virtual std::vector<float> radii() const = 0;
-  // A concept's point (its row of the memory), as learned.
-  virtual std::vector<float> pointOf(std::uint32_t c) const = 0;
   virtual int qubits() const = 0;
   virtual prog::Run run(const prog::Program& p) const = 0;
   // For each fact last learned or taken, in the order they were given: 1 where the memory answers it, every way it is
@@ -235,10 +233,6 @@ class Cpu final : public Backend {
     for (std::size_t i = 0; i < toMem_.size(); ++i)
       out[i] = at.try_emplace(std::string(reinterpret_cast<const char*>(mem_.at(toMem_[i])), D * sizeof(float)), std::uint32_t(at.size())).first->second;
     return out;
-  }
-  std::vector<float> pointOf(std::uint32_t c) const override {
-    const float* x = mem_.at(toMem_[c]);
-    return std::vector<float>(x, x + mem_.dims());
   }
   std::vector<float> radii() const override {
     std::vector<float> out(toMem_.size());

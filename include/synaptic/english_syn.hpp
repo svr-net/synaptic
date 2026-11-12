@@ -49,6 +49,8 @@ us be pronoun; you be pronoun; i be pronoun; me be pronoun; itself be pronoun; t
 
 # "when" and "where" ask where a verb's fact opens (its "in"): a class of their own, read by their own alternatives
 when be whereabout; where be whereabout
+# "means" says what a word is (its own alternative reads it): a class of its own, never a verb of a clause
+means be meaning
 which be wh; who be wh; whom be wh; whose be wh; what be wh; why be wh; how be wh
 
 also be adverb; often be adverb; usually be adverb; always be adverb; sometimes be adverb; generally be adverb
@@ -600,6 +602,7 @@ rule vp =
   | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | v:meaning o:np -> fun s -> [<@ s v o @>]
 rule clause =
   | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
   | s:np sp:pp* v:vp -> v s
