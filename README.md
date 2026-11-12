@@ -62,25 +62,16 @@ fleming explains ?                # -> mould
 
 ## The space grows
 
-The memory's space is 2^n = exp(n ln 2) dimensions, and n is learned. It starts at 6 qubits, 64 dimensions.
-- When learning stops short of knowing the facts, the memory tries one qubit more, doubling the space.
-- Every point keeps what it was, and each operator is given a step's worth of the new half.
-- The growth is kept while it helps (the checked loss falls) and let go when it doesn't. That is compute's `learnGrowing`.
-- The machine is compiled for every space from 2^6 to 2^10, and the memory runs in its own. `space` tells it: `6 qubits, 64 dimensions`.
-- On a synthetic memory shaped like FineWeb's (600,000 facts), the memory grew to 9 qubits, 512 dimensions, and answered 6.7% of its facts first, against 2.9% in 64 dimensions, in about 4× the time.
+The memory's space is 2^n dimensions, and n adapts. It starts at 6 qubits, 64 dimensions, and goes up to 10.
+- A qubit more is tried only where more of what the caps should hold lies beyond a stranger than within.
+- It is kept only where the caps then hold at least twice as much. That is compute's `learnGrowing`.
+- `space` tells the memory's: `6 qubits, 64 dimensions`.
 
 ## Backends
 
-The machine's kernels (run, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). `synaptic backends` lists them, and `--backend NAME` picks one.
-- **`cpu`** (the default): compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start.
-- **`webgpu`**: compute's simulated QPU (`compute/qpu.hpp`). It runs the same machine on the GPU's WGSL kernels (`compute/webgpu`) natively through wgpu, on any GPU, or a software one (lavapipe) where there is none.
-  - **Settled memory:** the memory goes onto the GPU each time it settles.
-  - **Reads gathered:** every actor's read waits with the others, and the first to find the GPU free takes them all as one batch (compute's `runs()`: each shape of program one dispatch an instruction, one read back). The reads that arrive while a batch is on the GPU go together in the next. No lock: a compare-exchange and a spin.
-  - **Learning:** learning runs on the GPU too, and the space grows as it does on the CPU (compute's `learnGrowingWith`).
-  - **Same answers:** on a memory the CPU learned, the GPU answers every read as the CPU does (`tests/test_webgpu.cpp`).
-  - **Not reproducible:** learning on the GPU writes in parallel, so it is not reproducible run to run. The CPU's is below 20,000 facts; from there on it too learns on every core at once.
-  - **When it is faster:** only on a GPU's own hardware. A software GPU (lavapipe) is 11–78× slower than the CPU's kernels, by what is timed (compute's `qpu_bench`); time yours with compute's `qpu_bench` (`-DCOMPUTE_QPU=ON`), or `qpu-bench` in ui's GPU image. Gathering reads pays where round trips dominate: on this 4-core host's software GPU about one read in seven shared a batch, and the time did not change.
-  - **Build:** this backend is built with `-DSYNAPTIC_WEBGPU=ON` and needs cargo.
+The machine and the learning are behind an interface the interpreter is given (`synaptic/backend.hpp`).
+- **CPU:** compute's fused kernels (`kernels_cga.hpp`: inner, inners, add, reflectIn), built three ways (plain x86-64, AVX2, AVX-512), the widest the CPU supports chosen at start.
+- **GPU** (`-DSYNAPTIC_QPU=ON`, needs cargo): compute's GPU fused kernels (`qpu.hpp`, WGSL `inners` and `tops`, through wgpu). Learning gives them its largest scan, each concept's nearest stranger; the CPU decides exactly, so the memory learned is the same bit for bit. Used only where the machine has a GPU of its own (`QPU=any` allows a software one, `QPU=off` none). Not measured on a real GPU.
 
 ## Orchestration: virtual actors
 
