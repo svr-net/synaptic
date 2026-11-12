@@ -69,6 +69,12 @@ class Backend {
   virtual std::vector<float> radii() const = 0;
   virtual int qubits() const = 0;
   virtual prog::Run run(const prog::Program& p) const = 0;
+  // For each fact last learned or taken, in the order they were given: 1 where the memory answers it, every way it is
+  // read, without it being kept (compute's letGo: another fact's anchor reaches it -- a concept said alike whose cap
+  // holds the point read). What a capsule may leave out and still answer every fact said; the more the concepts group
+  // by meaning, the more it is. `centred`: answered at the centre only (what an exact recall still finds), not merely
+  // inside a cap. Nothing is kept of a call.
+  virtual std::vector<std::uint8_t> letGo(bool centred = true) const = 0;
 };
 
 // Whether learning's scans go to a GPU: in a build with compute's GPU kernels (COMPUTE_QPU), where the process has a
@@ -95,6 +101,7 @@ class Cpu final : public Backend {
   Geometry given_;           // ... and each point's (bitsOf alone is kept of it)
   std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;   // a name: its number in the memory
   std::vector<std::uint32_t> toMem_, toInterp_, toPart_;                // the interpreter's concepts and parts, and the memory's
+  std::vector<geo::Fact> given_facts_;                                  // the facts last given, as the memory's, in the order given
 
   // The interpreter's facts as the memory's, the names and parts it has not met given numbers. An operator is its
   // turns: a verb, its denial, its role, the modifiers of its ends -- each part a versor of the memory's (compute's
@@ -123,6 +130,7 @@ class Cpu final : public Backend {
       for (int t = 0; t < f.n; ++t) g.turn[t] = {toPart_[f.turn[t].part], f.turn[t].back};
       out.push_back(g);
     }
+    given_facts_ = out;
     std::sort(out.begin(), out.end()), out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
   }
@@ -229,6 +237,15 @@ class Cpu final : public Backend {
   std::vector<float> radii() const override {
     std::vector<float> out(toMem_.size());
     for (std::size_t i = 0; i < toMem_.size(); ++i) out[i] = mem_.radius[toMem_[i]];
+    return out;
+  }
+  std::vector<std::uint8_t> letGo(bool centred = true) const override {
+    const std::vector<std::uint8_t> gone = geo::letGo(mem_, centred);
+    std::vector<std::uint8_t> out(given_facts_.size(), 0);
+    for (std::size_t k = 0; k < given_facts_.size(); ++k) {
+      const auto at = std::lower_bound(mem_.facts.begin(), mem_.facts.end(), given_facts_[k]);
+      if (at != mem_.facts.end() && *at == given_facts_[k]) out[k] = gone[std::size_t(at - mem_.facts.begin())];
+    }
     return out;
   }
   // A program run: its concepts the memory's, its answers the interpreter's again (those as deep in the order of
