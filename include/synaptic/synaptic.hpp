@@ -1151,6 +1151,7 @@ class Interpreter : private code::Host {
     std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, float>>> step;   // what a turn found ("p\tL": states, how deep)
     std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
     std::unordered_map<std::uint64_t, float> near;                             // two states' points' inner product
+    std::unordered_map<std::string, std::map<std::string, float>> deep;        // a word's depth in each label's cap
     std::vector<std::string> labels;                                           // the classes its steps read, all
     std::uint64_t print = 0;                                                   // the automaton's (code.hpp)
   };
@@ -1243,8 +1244,9 @@ class Interpreter : private code::Host {
   // How deep a word lies in the cap of each label it is read by (an inner product of the grammar memory's): a class,
   // where its point turned by "be" lands in that class's cap; its own word and the open labels (a word of no class, a
   // number, a name, an operator), at its own point -- 1; "any", no cap of the word's at all -- 0.
-  std::map<std::string, float> depthsOf(const Walker& wk, const std::string& word) {
-    std::map<std::string, float> out;
+  const std::map<std::string, float>& depthsOf(Walker& wk, const std::string& word) {
+    if (const auto it = wk.deep.find(word); it != wk.deep.end()) return it->second;   // the grammar's: read once a word
+    std::map<std::string, float>& out = wk.deep[word];
     std::string w = word;
     for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     std::map<std::string, float> cls;
