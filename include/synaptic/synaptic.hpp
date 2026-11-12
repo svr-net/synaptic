@@ -249,6 +249,18 @@ class Interpreter : private code::Host {
     }
     return out;
   }
+  // How near concept a lies to concept b: how deep a's point lies in b's cap (the machine's Test; above 0 inside it),
+  // the lowest float where either is no concept of the memory's.
+  float nearness(const std::string& a, const std::string& b) {
+    try {
+      learnNow(), lexicons();
+      const std::uint32_t x = conceptFound(a), y = conceptFound(b);
+      if (x == y) return 2.0f;   // the concept itself
+      return runs({{prog::Op::Load, x}, {prog::Op::Test, y}}).depth;
+    } catch (const Unknown&) {
+      return std::numeric_limits<float>::lowest();
+    }
+  }
   // The memory's skills: its definitions, those reasoning fused among them, by name.
   std::vector<std::string> skills() override { return sortedKeys(defs_); }
   // A rule of the program run, compiled (code.hpp's Automaton).

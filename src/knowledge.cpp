@@ -225,13 +225,23 @@ class Session final : public synstore::Session {
           if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && in_->holds(l) &&
                                                        std::find(named.begin(), named.end(), l) == named.end())
             named.push_back(l);
-    std::vector<std::string> facts;
+    // each concept's context, its facts by how near their far end lies to the question's other concepts (a cap test:
+    // how deep its point lies in theirs), nearest first; as found where nothing is near
+    std::vector<std::pair<float, std::string>> ranked;
+    std::size_t order = 0;
     for (const std::string& c : named)
       for (const Statement& f : in_->around(c)) {
-        if (facts.size() >= std::max<std::size_t>(k, 1)) break;
+        const std::string& far = f.subject.name == c ? f.object.name : f.subject.name;
+        float near = std::numeric_limits<float>::lowest();
+        for (const std::string& n : named)
+          if (n != c) near = std::max(near, in_->nearness(far, n));
         std::string said = in_->saidAs(f.subject.name) + " " + source(f.op) + " " + in_->saidAs(f.object.name);
-        if (std::find(facts.begin(), facts.end(), said) == facts.end()) facts.push_back(std::move(said));
+        if (std::none_of(ranked.begin(), ranked.end(), [&](const auto& r) { return r.second == said; }))
+          ranked.push_back({near > 0 ? near : -float(++order), std::move(said)});
       }
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+    std::vector<std::string> facts;
+    for (std::size_t i = 0; i < ranked.size() && facts.size() < std::max<std::size_t>(k, 1); ++i) facts.push_back(ranked[i].second);
     if (facts.empty()) return;
     out.found = true, out.confident = false, out.stage = 1, out.terms = named;
     for (const auto& f : facts) out.phrase += (out.phrase.empty() ? "" : "; ") + f;
