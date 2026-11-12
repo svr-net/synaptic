@@ -3,6 +3,41 @@
 Elliptic CGA only: every part of the language and its memory is points, caps and versors of the elliptic conformal
 model, learned by compute's kernels. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's rule).
 
+## Geometric learning (2026-11-12) -- read this first
+
+The owner's rule on method (CLAUDE.md) replaced the learning. The design, the owner's decisions and the builder's own
+choices are in **compute/LEARNING.md**; this branch needs compute's branch `ccr-0992b3d7-fl7e9s`.
+
+- `backend.hpp`: one backend, compute's geometric memory (`geometric_cga.hpp`), on the CPU's fused kernels; built with
+  `-DSYNAPTIC_QPU=ON` (needs cargo) learning's largest scan goes to a GPU of the machine's own (`gpuScans`). The
+  backend owns the geometry; the interpreter holds names and facts. A fact's operator is its turns as said, one key;
+  a program's turns in a row are one operator. `learn` is incremental (`learnMore`): a fact moves only the concepts
+  of the groups it joins, and the result is bit-identical to learning everything at once.
+- **No Monte Carlo simulator.** `whole` is exact: the turned cap lies inside the answer's.
+- **The capsule** (`capsule-geometry-4`, `CAPS4`, `capsule/capsule.hpp`): names as labels, aliases, operators,
+  definitions, compiled programs, each fact once grouped by subject, then the geometry -- qubits, and for each
+  concept a head byte (wide, bits), its point packed at its own bits (2, 3, 4, 6, 8, or floats) and its cap's
+  radius. A memory taken from a capsule reads its geometry as kept; nothing is learned again until a write.
+- **Bits are adaptive**, per concept: all begin at 2; a concept is given more where a read of the packed memory
+  says what the floats do not or misses its fact.
+- **The bound** (`Interpreter::bounded`, `grouped`): max(64 KiB, text / 1000). The whole where it fits; else concepts
+  at one point are one, their facts one fact, and as many facts as fit (what the store already answers first, then
+  among the widest caps -- the builder's order, not the owner's).
+- **The capsule's interpreter** (`tools/engine.cpp`): `capsule` prints a store's capsule as a synaptic program
+  (`Interpreter::source`); `interpret` runs synaptic text against the capsule; `interpret --compile` prints the
+  machine program (Load / Turn / Ask / Snap / Test) a line compiles to. `synaptic source --image`, `compile --image`
+  do the same on an image.
+- Measured: 16 of 16 tests; on the golden sets' passages 1 MB of text -> 60,776 B (2,780 facts kept; 193 of 1,302
+  reads of what was read still answered); 3 MB -> 55,968 B (1,885 facts; 37 reads); 13.3 MB read in 34 s.
+- **What that does not show / not done:** within the bound most of what a large text says is let go, so a large
+  store answers little; the per-concept-bits refinement of a whole (unbounded) capsule is slow (102 s at 1 MB) and
+  runs only where the whole fits; no GPU of its own was measured; no test where real text makes the space grow; some
+  facts the language cannot write back (125 of 2,519 lines of a 1 MB capsule's program are comments); README's
+  sections below on the space and backends were partly brought up to date, the rest predates this.
+  Building the knowledge engine needs libgit2-dev.
+
+Everything below is from before the geometric learning.
+
 ## Where it stands (2026-11-08)
 
 Merged to `main` (PR #20): the review's fixes, each with a regression test that fails on the old code.

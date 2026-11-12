@@ -1,16 +1,18 @@
-// A memory within a bound (Interpreter::bounded; the owner's: a store keeps a thousandth of the text it read):
-//   * with room, the whole memory: every fact, and the fewest bits that read what it reads;
-//   * with less, its facts let go but its denials, then all; then fewer bits; then grouped by meaning -- always within
-//     the bound, read back whole, its grammar's units there: concepts, operators, the roles, definitions;
-//   * grouped: the concepts and operators not kept read as the kept ones (aliases), and a kept capsule read back and
-//     kept again within the same bound is no larger;
-//   * the reads kept: of the sampled reads, the capsule answers no more than the whole memory, and some;
+// A memory within a bound (Interpreter::bounded; the owner's: a store keeps a thousandth of the text it read, and
+// within it groups concepts by meaning until the facts fit):
+//   * with room, the whole memory: every fact;
+//   * with less, grouped by meaning -- the concepts that settled together one concept, the others' names read as it,
+//     their facts one fact -- and of the facts between the groups as many as the bound holds: always within the
+//     bound, read back whole;
+//   * what is kept is what was said: every fact kept tests yes in a memory taken from the capsule, and it says nothing
+//     the whole memory does not;
+//   * a kept capsule read back and kept again within the same bound is no larger;
 //   * a capsule is judged by reasoning too: each fact read both ways, and where a fact goes on from its object, the
 //     step on (s v o, o w x: s v w ? -- x), both ways;
 //   * reasoning grows operators: a fact going on from another's object is fused into one operator (v.w), compiled,
-//     kept in the capsule, held by a memory read on from it though its facts are let go, and fused on (v.w.u);
+//     kept in the capsule, held by a memory read on from it, and fused on (v.w.u);
 //   * what the store already answers stays answered: a capsule's facts, read on and written over by many more, are
-//     still answered by the capsule grouped within a tight bound (their concepts and operators kept first).
+//     still answered by the capsule kept within a tight bound (they are kept first, their concepts never made one).
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -49,38 +51,54 @@ int main() {
     CHECK(c.facts.size() == facts && c.concepts.size() == concepts && c.aliases.empty());
     CHECK(capsule::encode(c).size() <= (std::size_t(1) << 20));
     const auto& f = mem.fit();
-    CHECK(f.reads > 0 && f.kept == f.whole);   // the fewest bits that read what it reads
+    CHECK(f.reads > 0 && f.kept == f.whole);   // the capsule answers what the memory does
   }
-  // ---- less room: the facts go (its denials last), then bits, then grouped -- always within it, always whole
+  // ---- less room: grouped by meaning, and as many of the facts as it holds -- always within it, always whole
   const std::size_t full = capsule::encode(mem.bounded(std::size_t(1) << 20)).size();
-  {
-    const capsule::Capsule c = mem.bounded(full - 1);   // all but room for every fact: those it denies, or none
-    CHECK(capsule::encode(c).size() < full && c.facts.size() < facts);
-    for (const auto& f : c.facts) CHECK(std::any_of(f.turn, f.turn + f.n, [&](const capsule::Turn& t) { return c.operators[t.part] == "!"; }));
-  }
-  for (const std::size_t bound : {full / 2, full / 4, full / 8}) {
+  const auto last = [](synaptic::Interpreter& in, const std::string& q) { const auto out = in.run(q); return out.empty() ? std::string() : out.back(); };
+  for (const std::size_t bound : {full - 1, full / 2, full / 4, full / 8}) {
     const capsule::Capsule c = mem.bounded(bound);
     const std::string b = capsule::encode(c);
     CHECK(b.size() <= bound);
     capsule::Capsule back;
     CHECK(capsule::decode(b, back));
-    const bool roles = std::find(c.operators.begin(), c.operators.end(), "!") != c.operators.end() &&
-                       std::find(c.operators.begin(), c.operators.end(), "@in") != c.operators.end();
-    CHECK(!c.concepts.empty() && roles);   // the grammar's roles are always kept
     const auto& f = mem.fit();
-    std::printf("  within %zu bytes: %zu (%d bits), %zu concepts (+%zu read as one), %zu operators (+%zu), %zu facts; reads %zu of %zu "
-                "(the whole memory %zu)\n",
-                bound, b.size(), c.bits, c.concepts.size(), c.aliases.size(), c.operators.size(), c.operatorAliases.size(), c.facts.size(),
-                f.kept, f.reads, f.whole);
-    CHECK(f.kept <= f.reads && f.whole <= f.reads);
-    if (bound == full / 2) CHECK(f.kept > 0);
-    if (bound <= full / 4) {   // grouped: fewer caps, no facts; the names not kept read as the caps they were grouped into
-      CHECK(c.facts.empty() && c.concepts.size() < concepts && c.operators.size() < operators);
-      synaptic::Interpreter again(5);
-      CHECK(again.take(back));
-      for (const auto& [name, to] : c.aliases) CHECK(to < c.concepts.size() && again.nearest(name) == c.concepts[to]);
-      CHECK(capsule::encode(again.bounded(bound)).size() <= bound);   // read back and kept again: still within it
+    std::printf("  within %zu bytes: %zu, %zu concepts (+%zu read as one), %zu operators, %zu facts; reads %zu of %zu (the whole memory %zu)\n",
+                bound, b.size(), c.concepts.size(), c.aliases.size(), c.operators.size(), c.facts.size(), f.kept, f.reads, f.whole);
+    CHECK(!c.facts.empty() && c.facts.size() < facts && c.concepts.size() <= concepts);
+    CHECK(f.kept > 0 && f.kept <= f.whole);
+    synaptic::Interpreter again(5);
+    CHECK(again.take(back));
+    for (const auto& [name, to] : c.aliases) CHECK(to < c.concepts.size() && again.nearest(name) == c.concepts[to]);
+    // what is kept is what was said: each fact kept tests yes, there and in the whole memory
+    for (const auto& kf : c.facts) {
+      std::string op;
+      for (int t = 0; t < kf.n; ++t) {
+        const std::string& n = c.operators[kf.turn[t].part];
+        if (n[0] == '+') { op.clear(); break; }   // a modifier's fact: said with its concept, not as a verb
+        op += n;
+      }
+      if (op.empty()) continue;
+      const std::string q = c.concepts[kf.s] + " " + op + " " + c.concepts[kf.o] + "?";
+      CHECK(last(again, q) == "yes");
+      CHECK(last(mem, q) == "yes");
     }
+    CHECK(capsule::encode(again.bounded(bound)).size() <= bound);   // read back and kept again: still within it
+  }
+  // ---- grouped by meaning: two concepts said only alike are one, the other's name read as it, their fact once
+  {
+    synaptic::Interpreter g(5);
+    g.run("fox eat hare\nwolf eat hare\nowl hunt mouse\nseal swim ocean\nbear climb tree\n");
+    const std::size_t all = capsule::encode(g.bounded(std::size_t(1) << 20)).size();
+    const capsule::Capsule c = g.bounded(all - 1);
+    CHECK(c.aliases.size() == 1 && (c.aliases[0].first == "fox" || c.aliases[0].first == "wolf"));
+    int eats = 0;
+    for (const auto& f : c.facts) eats += c.operators[f.turn[0].part] == "eat";
+    CHECK(eats == 1);
+    synaptic::Interpreter back(5);
+    CHECK(back.take(c));
+    CHECK(last(back, "fox eat hare?") == "yes" && last(back, "wolf eat hare?") == "yes");
+    CHECK(last(back, "hare eat fox?") != "yes");
   }
 
   // ---- judged by reasoning too: three facts, one going on from another's object -- 3 facts and 1 step on, both ways
@@ -122,9 +140,9 @@ int main() {
     std::string more;
     for (int i = 0; i < 1500; ++i) more += "c" + std::to_string(i) + " r" + std::to_string(i % 7) + " c" + std::to_string((i * 7919 + 13) % 1500) + "\n";
     store.run(more);
-    const std::size_t tight = 16 << 10;
+    const std::size_t tight = 4 << 10;
     const capsule::Capsule c = store.bounded(tight);
-    CHECK(capsule::encode(c).size() <= tight && c.facts.empty());
+    CHECK(capsule::encode(c).size() <= tight && !c.facts.empty() && c.facts.size() < 1503);
     synaptic::Interpreter back(5);
     CHECK(back.take(c));
     const auto first = [&](const std::string& q) { const auto out = back.run(q); return out.empty() ? std::string() : out.back(); };

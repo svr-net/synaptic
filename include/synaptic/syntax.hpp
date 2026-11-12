@@ -12,8 +12,6 @@
 //               | 'learn'                                  # learn what was written, now
 //               | 'space'                                  # the memory's space: its qubits, 2^n dimensions
 //
-// A '?' followed by '~' -- a query's ("s v ?~", "?~ v o") or a test's ("s v o?~") -- is the Monte Carlo simulator's:
-// the concept's cap sampled, the shares of its draws given.
 //   operator   := term { '.' term }                        # a composition: the first term turns first
 //   term       := name ['!'] ['@' name] ['^']              # a verb, its denial, its role (a preposition); '^' the inverse
 //               | '(' operator ')' ['^']
@@ -99,7 +97,6 @@ struct Statement {
   Operator op;
   Concept subject, object;
   bool askSubject = false;     // Query: '?' stands as the subject (the inverse)
-  bool sampled = false;        // Query, Test: the simulator's ('?~')
   bool reasoned = false;       // Define: the chain reasoning finds from `subject` to `object`
   code::Ptr code;              // Code: the code layer's item
 };
@@ -124,7 +121,7 @@ inline std::string source(const Concept& c) {
   return out;
 }
 inline std::string source(const Statement& s) {
-  const std::string mark = s.sampled ? "?~" : "?";
+  const std::string mark = "?";
   switch (s.kind) {
     case Statement::Define: return s.name + " := " + (s.reasoned ? source(s.subject) + " ?? " + source(s.object) : source(s.op));
     case Statement::Fact: return source(s.subject) + " " + source(s.op) + " " + source(s.object);
@@ -425,7 +422,7 @@ class Reader {
       at_ = was;
     }
     if (eat('?')) {   // ? operator concept
-      s.kind = Statement::Query, s.askSubject = true, s.sampled = eat('~'), s.op = op(), s.object = conceptTerm();
+      s.kind = Statement::Query, s.askSubject = true, s.op = op(), s.object = conceptTerm();
       return s;
     }
     s.subject = conceptTerm();
@@ -435,12 +432,12 @@ class Reader {
     }
     s.op = op();
     if (eat('?')) {   // concept operator ?
-      s.kind = Statement::Query, s.sampled = eat('~');
+      s.kind = Statement::Query;
       return s;
     }
     s.object = conceptTerm();
     if (s.object.query) fail("a fact or a test names its object");
-    if (eat('?')) s.kind = Statement::Test, s.sampled = eat('~');
+    if (eat('?')) s.kind = Statement::Test;
     else {
       s.kind = Statement::Fact;
       ended_ = eat('.');

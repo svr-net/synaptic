@@ -4,6 +4,8 @@
 // (graze^ . give, or graze^ . pull) among its first three 3 times in 20, and no chain at all 4 times; it now finds it
 // 9 times, and a chain 19 times. (The memory tells a verb's direction poorly -- issue #19 -- which bounds what any
 // search finds; the thresholds here sit between the two.)
+// On the geometric learning (compute/LEARNING.md) a step goes to every cap the turned point lies in: a chain 20 of 20,
+// the true chain 20 of 20.
 #include <cstdio>
 #include <string>
 

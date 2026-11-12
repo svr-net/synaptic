@@ -1,5 +1,13 @@
 # synaptic
 
+> **Learning is geometric (2026-11-10).** The owner's rule on method (CLAUDE.md) replaced the learning this README
+> still describes in places: there is no step length, no rival, no loss, no budget, no simulator. A fact is one
+> reflection in the sphere bisecting its subject and object; a concept's point starts at its name's place and is
+> moved by what is said of it; a capsule keeps names and facts only, and within a bound is grouped by meaning. The
+> design, the owner's decisions and the measurements are in **compute/LEARNING.md**; what is done and what is not, in
+> **HANDOVER.md**. The sections on backends (the GPU's is not ported), the space growing (not built), learning and
+> the capsule's format below predate this and are to be rewritten.
+
 An elliptic CGA programming language. **Meaning is the memory, and reasoning is the program.** Its statements say what
 the memory knows; its code (below, and [`LANGUAGE.md`](LANGUAGE.md)) says what a program does with it.
 
@@ -33,53 +41,37 @@ cure := kill . cause              # read through the concept between them: kill 
 penicillin cure ?                 # Load penicillin; Turn kill; Ask; Snap; Turn cause; Ask -> infection
 ```
 
-## Monte Carlo, and the reasoning engine
+## The reasoning engine
 
 ```
-penicillin kill ?~                # the simulator: draws from penicillin's cap, each turned and asked
-                                  #   -> bacteria 1.00 (8 draws)
-antibiotic kill bacteria?~        # the share of antibiotic's cap that lands inside bacteria's -> 1.00 inside
 penicillin ?? infection           # the reasoning engine: chains of operators from one to the other
-                                  #   -> kill . cause (depth 0.58, 1.00 inside, 8 draws); ...
+                                  #   -> kill . cause (depth 1.00, whole); ...
 explains := fleming ?? mould      # ... and the best one grown into an operator of its own
                                   #   -> explains := discover . make^
 fleming explains ?                # -> mould
 ```
 
-- **The simulator:**
-  - It draws points the concept's neuron fires on, every depth of firing equally likely.
-  - It runs the program on each draw, doubling the draws until the result is settled: the leading answer is more than two standard errors ahead of the next, and the share inside is more than two standard errors from even.
-  - The shares it reports are measures of the memory's geometry, computed and given back, never kept.
 - **The reasoning engine:**
   - It searches level by level through the memory's concepts, trying each verb both ways.
-  - Each step goes to the caps the turned point lands deepest in: up to three, each at least half as deep as the deepest, so a verb of many objects is followed to more than one. A chain arrives at the target only where the target is the step's answer, the deepest cap.
+  - Each step goes to every cap the turned point lands in: the caps are what the facts say, so each is an answer, and a verb of many objects is followed to each.
   - It keeps the deepest chains, at most `kTurns` steps. A level is searched while some path on it lies deeper than the deepest chain found; a step's depth is at most 1, so a longer chain is never deeper than its path so far.
   - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. Only those kept count as reached.
-  - Each step asks every concept's cap (its sign bits first), so a level costs about the operators squared times the memory's concepts.
-  - It ranks the chains at least half as deep as the deepest: shortest first, then by how deep each step lands (the product) and by the share of the subject's cap the simulator finds landing inside the target.
-  - The memory tells a verb's direction poorly (issue #19), which bounds what any search finds.
+  - It ranks the chains at least half as deep as the deepest: shortest first, then those that take the subject's whole cap inside the target's (`whole`; otherwise `in part`), then by how deep each step lands (the product).
+  - `whole` is exact: a turn keeps a cap a cap (its centre turned, its angle kept), so the turned cap lies inside the target's when the angle between the centres and the cap's own angle, together, are within the target's.
+  - There is no Monte Carlo simulator (`?~`, `sample`): draws and their shares are statistics, not elliptic CGA (the owner's rule on method).
 
 ## The space grows
 
-The memory's space is 2^n = exp(n ln 2) dimensions, and n is learned. It starts at 6 qubits, 64 dimensions.
-- When learning stops short of knowing the facts, the memory tries one qubit more, doubling the space.
-- Every point keeps what it was, and each operator is given a step's worth of the new half.
-- The growth is kept while it helps (the checked loss falls) and let go when it doesn't. That is compute's `learnGrowing`.
-- The machine is compiled for every space from 2^6 to 2^10, and the memory runs in its own. `space` tells it: `6 qubits, 64 dimensions`.
-- On a synthetic memory shaped like FineWeb's (600,000 facts), the memory grew to 9 qubits, 512 dimensions, and answered 6.7% of its facts first, against 2.9% in 64 dimensions, in about 4× the time.
+The memory's space is 2^n dimensions, and n adapts. It starts at 6 qubits, 64 dimensions, and goes up to 10.
+- A qubit more is tried only where more of what the caps should hold lies beyond a stranger than within.
+- It is kept only where the caps then hold at least twice as much. That is compute's `learnGrowing`.
+- `space` tells the memory's: `6 qubits, 64 dimensions`.
 
 ## Backends
 
-The machine's kernels (run, simulate, learn) are behind an interface the interpreter is given (`synaptic/backend.hpp`). `synaptic backends` lists them, and `--backend NAME` picks one.
-- **`cpu`** (the default): compute's fused kernels, built three ways (plain x86-64, AVX2, AVX-512), with the widest the CPU supports chosen at start.
-- **`webgpu`**: compute's simulated QPU (`compute/qpu.hpp`). It runs the same machine on the GPU's WGSL kernels (`compute/webgpu`) natively through wgpu, on any GPU, or a software one (lavapipe) where there is none.
-  - **Settled memory:** the memory goes onto the GPU each time it settles.
-  - **Reads gathered:** every actor's read waits with the others, and the first to find the GPU free takes them all as one batch (compute's `runs()`: each shape of program one dispatch an instruction, one read back). The reads that arrive while a batch is on the GPU go together in the next. No lock: a compare-exchange and a spin.
-  - **Learning:** learning runs on the GPU too, and the space grows as it does on the CPU (compute's `learnGrowingWith`).
-  - **Same answers:** on a memory the CPU learned, the GPU answers every read as the CPU does (`tests/test_webgpu.cpp`).
-  - **Not reproducible:** learning on the GPU writes in parallel, so it is not reproducible run to run. The CPU's is below 20,000 facts; from there on it too learns on every core at once.
-  - **When it is faster:** only on a GPU's own hardware. A software GPU (lavapipe) is 11–78× slower than the CPU's kernels, by what is timed (compute's `qpu_bench`); time yours with compute's `qpu_bench` (`-DCOMPUTE_QPU=ON`), or `qpu-bench` in ui's GPU image. Gathering reads pays where round trips dominate: on this 4-core host's software GPU about one read in seven shared a batch, and the time did not change.
-  - **Build:** this backend is built with `-DSYNAPTIC_WEBGPU=ON` and needs cargo.
+The machine and the learning are behind an interface the interpreter is given (`synaptic/backend.hpp`).
+- **CPU:** compute's fused kernels (`kernels_cga.hpp`: inner, inners, add, reflectIn), built three ways (plain x86-64, AVX2, AVX-512), the widest the CPU supports chosen at start.
+- **GPU** (`-DSYNAPTIC_QPU=ON`, needs cargo): compute's GPU fused kernels (`qpu.hpp`, WGSL `inners` and `tops`, through wgpu). Learning gives them its largest scan, each concept's nearest stranger; the CPU decides exactly, so the memory learned is the same bit for bit. Used only where the machine has a GPU of its own (`QPU=any` allows a software one, `QPU=off` none). Not measured on a real GPU.
 
 ## Orchestration: virtual actors
 
@@ -99,7 +91,6 @@ synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in paral
 | query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first (never the concept asked about) |
 | test | `s v o?` | a read: is the turned point inside o's cap, by v and, where the memory denies v of s, by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
-| sampled | `s v ?~`, `?~ v o`, `s v o?~` | the simulator: shares of draws from the subject's cap |
 | reasoning | `s ?? o` | the chains of operators from s to o |
 | growth | `n := s ?? o` | the best chain found, defined as a new operator |
 | learn | `learn` | learn what was written, now (a read learns first anyway) |

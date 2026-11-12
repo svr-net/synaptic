@@ -51,7 +51,7 @@ struct Value {
   std::vector<Value> items;                // List
 };
 using Env = std::map<std::string, Value>;
-enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Sample, Simplify, Inverse, Parse, Words, Composed };
+enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed };
 struct Fn {
   std::vector<std::string> params;         // a function of the program's: its parameters, body and environment
   Ptr body;                                // (a rule: its node, alternatives and actions)
@@ -161,7 +161,7 @@ class Evaluator {
     static const std::map<std::string, std::pair<Builtin, std::size_t>> b = {
         {"show", {Builtin::Show, 1}},       {"compile", {Builtin::Compile, 1}}, {"run", {Builtin::Run, 1}},
         {"answers", {Builtin::Answers, 1}}, {"top", {Builtin::Top, 1}},         {"map", {Builtin::Map, 2}},
-        {"filter", {Builtin::Filter, 2}},   {"is", {Builtin::Is, 2}},           {"sample", {Builtin::Sample, 1}},
+        {"filter", {Builtin::Filter, 2}},   {"is", {Builtin::Is, 2}},           
         {"simplify", {Builtin::Simplify, 1}}, {"inverse", {Builtin::Inverse, 1}}, {"parse", {Builtin::Parse, 2}},
         {"words", {Builtin::Words, 1}}};
     return b;
@@ -403,12 +403,6 @@ class Evaluator {
         if (t.object.query) fail(line, "a test names its object");
         t.kind = Statement::Test, t.askSubject = false;
         return of(Value::Read, std::move(t));
-      }
-      case Builtin::Sample: {
-        if (a[0].kind != Value::Read || a[0].stmt->kind == Statement::Reason) fail(line, "sample takes a query or a test");
-        Statement s = *a[0].stmt;
-        s.sampled = true;
-        return of(Value::Read, std::move(s));
       }
       case Builtin::Simplify:
         if (a[0].kind == Value::Operator || a[0].kind == Value::Name) return of(normal(asOp(a[0], line)));

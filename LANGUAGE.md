@@ -6,7 +6,7 @@ The owner's direction:
 > Microsoft's expression concept, mixed with modern programmatic functional languages, F# or similar."
 
 synaptic has two layers in one program. Everything either layer does ends in elliptic CGA: either a program for
-compute's machine (`Load`, `Turn`, `Ask`, `Snap`, `Test`, `Sample`), or a fact the network learns.
+compute's machine (`Load`, `Turn`, `Ask`, `Snap`, `Test`), or a fact the network learns.
 
 | | The semantic layer | The code layer |
 |---|---|---|
@@ -53,7 +53,6 @@ A quotation, `<@ statement @>`, holds any statement as data, a write included. N
 | `compile v` | its machine program (a write: its turns) |
 | `simplify v` | the tree rewritten by laws that keep the program: brackets opened, inverses taken down to the verbs (`(a . b)^` is `b^ . a^`) |
 | `run q` | the quotation done: a write written, a read run |
-| `sample r` | the read given to the Monte Carlo simulator (`?~`) |
 | `inverse o` | the operator's inverse, in normal form |
 | `answers r`, `top r` | a query's answers as names; its first |
 
@@ -111,7 +110,7 @@ any write's are.
 | a list | `[a; b]`, `answers r`, `map`, `filter` | `[a; b]` |
 | a rule | `rule r = …` | `rule r` |
 
-**Built-ins:** `show`, `compile`, `run`, `answers`, `top`, `map`, `filter`, `is`, `sample`, `simplify`, `inverse`,
+**Built-ins:** `show`, `compile`, `run`, `answers`, `top`, `map`, `filter`, `is`, `simplify`, `inverse`,
 `parse`, `words`. In code, these names are functions. A `let` of the same name hides one.
 
 **Reserved:**

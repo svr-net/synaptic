@@ -117,15 +117,15 @@ struct Found {
   std::string head;
   std::vector<std::string> mods;
 };
-// An answer said as it lies: the concept alone, or with those of its modifiers whose turn undone takes the question's
-// point deepest into its cap ("inner system", not "immune system", for what the comet reached). Its depth stays the
+// An answer said as it lies: the concept alone, or with those of its modifiers the memory says it with here -- the
+// question's read, with them undone, lands in its cap ("inner system", not "immune system", for what the comet reached). Its depth stays the
 // concept's own: a turn more is no deeper an answer, only a way of saying it.
 Found modified(Interpreter& in, const english::Ask& a, float depth, const std::string& head, const Modifiers& m) {
   Found out{depth, head, {}};
   const auto& side = a.back ? m.subject : m.object;
   const auto it = side.find(head);
   if (it == side.end()) return out;
-  float deepest = depth;
+  float deepest = 0;   // said with modifiers where the memory says it so: the read with them undone lands in its cap
   for (const auto& mods : it->second) {
     Concept c;
     c.name = head, c.mods = mods;
@@ -246,7 +246,7 @@ class Session final : public synstore::Session {
       out.source += (out.source.empty() ? "" : "; ") + from + " " + verb + " " + reached;
       from = reached;
     }
-    out.found = true, out.confident = r.inside > 0.5f, out.stage = out.confident ? 2 : 1, out.terms = {rel->first.surface};
+    out.found = true, out.confident = r.whole, out.stage = out.confident ? 2 : 1, out.terms = {rel->first.surface};
     const std::uint64_t id = identity("related " + out.source);
     names_[id] = out.phrase;
     out.support.push_back({id, r.depth});
@@ -309,9 +309,9 @@ class Ingest final : public synstore::Ingestor {
     in_->fuse();   // reasoning a step on, grown into operators of the memory's own while its facts are here
     capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning", boundOf(meta_.read));
     const Interpreter::Fit& f = in_->fit();
-    std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu), %d bits; of %zu reads of its facts, the memory answered %zu, "
+    std::fprintf(stderr, "kept: %zu bytes of %zu bound (text read %llu); of %zu reads of its facts, the memory answered %zu, "
                  "the capsule %zu; of the %zu of what it answered already, the memory %zu, the capsule %zu\n", f.bytes, boundOf(meta_.read),
-                 (unsigned long long)meta_.read, f.bits, f.reads, f.whole, f.kept, f.held, f.heldWhole, f.heldKept);
+                 (unsigned long long)meta_.read, f.reads, f.whole, f.kept, f.held, f.heldWhole, f.heldKept);
     in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
     if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
     in_->bound(boundOf(meta_.read));
@@ -472,10 +472,30 @@ Summary Store::summary(const std::string& branch) {
   if (!capsule::read(*impl_->git, branch, c, &err)) return s;
   s.bytes = blob(impl_->git.get(), branch, capsule::kPath).size();
   s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
-  s.aliases = c.aliases.size(), s.operatorAliases = c.operatorAliases.size();
+  s.aliases = c.aliases.size();
   s.read = metaOf(impl_->git.get(), branch).read, s.bound = boundOf(s.read);
-  s.qubits = c.network.qubits, s.bits = c.bits;
+  if (c.geometry.of(c.concepts.size())) {
+    s.qubits = c.geometry.qubits, s.bits = c.geometry.bits;
+    s.wide = std::uint64_t(std::count(c.geometry.wide.begin(), c.geometry.wide.end(), std::uint8_t(1)));
+  }
   return s;
+}
+std::vector<std::string> Store::program(const std::string& branch) {
+  require(impl_->git.get(), branch);
+  capsule::Capsule c;
+  std::string err;
+  Interpreter in(kSeed);
+  if (!capsule::read(*impl_->git, branch, c, &err) || !in.take(std::move(c))) return {};
+  return in.source();
+}
+std::vector<std::string> Store::interpret(const std::string& branch, const std::string& text, bool compiled) {
+  require(impl_->git.get(), branch);
+  capsule::Capsule c;
+  std::string err;
+  Interpreter in(kSeed);
+  if (!capsule::read(*impl_->git, branch, c, &err) || !in.take(std::move(c)))
+    throw std::runtime_error("no capsule on '" + branch + "'" + (err.empty() ? std::string() : ": " + err));
+  return compiled ? in.compile(text) : in.run(text);
 }
 std::vector<Listed> Store::listed(const std::string& branch) {
   require(impl_->git.get(), branch);
