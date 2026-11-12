@@ -2,7 +2,8 @@
 // A backend learns facts into a memory, takes a memory's geometry as a capsule kept it, gives it back, and runs a
 // program on it. There is one: svr-net/compute's geometric learning (compute/geometric_cga.hpp, LEARNING.md) and its
 // machine (program_cga.hpp), on the CPU's fused kernels (kernels_cga.hpp) -- elliptic CGA only: a concept is a point
-// and a cap, a fact one reflection, and the facts determine the geometry directly.
+// and a cap, an operator a versor (its parts composed), a fact one reflection found where its operator turns the point
+// read, and the facts determine the geometry directly.
 //
 // Learning is incremental: facts written into a memory already learned move only the concepts they touch
 // (compute's learnMore); a capsule is made from the memory learned whole, so what is kept does not depend on the
@@ -42,21 +43,6 @@ using capsule::kTurns;
 using capsule::Turn;
 using capsule::Fact;
 using capsule::Geometry;
-
-// A fact's operator: its turns as it is said, in turn -- a verb, its denial, its role, the modifiers of its ends -- one
-// key (a turn as its part twice, plus one when turned back). The fact read back is its key undone: in reverse, each
-// turn turned.
-using Key = std::vector<std::uint32_t>;
-inline Key keyOf(const Fact& f) {
-  Key k;
-  for (int t = 0; t < f.n; ++t) k.push_back(f.turn[t].part * 2 + std::uint32_t(f.turn[t].back));
-  return k;
-}
-inline Key undone(Key k) {
-  std::reverse(k.begin(), k.end());
-  for (std::uint32_t& x : k) x ^= 1u;
-  return k;
-}
 
 class Backend {
  public:
@@ -107,14 +93,14 @@ class Cpu final : public Backend {
   bool canonical_ = false;   // ... learned whole, from the first space
   int bits_ = 32;            // the bits a coordinate a memory taken was kept in
   Geometry given_;           // ... and each point's (bitsOf alone is kept of it)
-  std::unordered_map<std::string, std::uint32_t> conceptAt_, verbAt_;   // a name, an operator as said: its number in the memory
-  std::vector<std::uint32_t> toMem_, toInterp_;                         // the interpreter's concepts and the memory's
-  // A run of turns, read: the memory's verbs it turns there, and those it turns back. A fact is read by its key, and by
-  // its key less the modifiers of its answer (the turns at the end of the way read that undo a modifier): a question
-  // does not know them, and a modifier only narrows -- "plant hormones be ?" reads the fact that says chemical signals.
-  std::map<Key, std::vector<std::uint32_t>> there_, back_;
+  std::unordered_map<std::string, std::uint32_t> conceptAt_, partAt_;   // a name: its number in the memory
+  std::vector<std::uint32_t> toMem_, toInterp_, toPart_;                // the interpreter's concepts and parts, and the memory's
 
-  // The interpreter's facts as the memory's, the names and operators it has not met given numbers; the reads' keys.
+  // The interpreter's facts as the memory's, the names and parts it has not met given numbers. An operator is its
+  // turns: a verb, its denial, its role, the modifiers of its ends -- each part a versor of the memory's (compute's
+  // versorOf), composed in turn. A part that is a modifier ("+green") only narrows: a fact said with one undone at its
+  // end is read without it too (a question does not know it -- "plant hormones be ?" reads the fact that says
+  // chemical signals).
   std::vector<geo::Fact> translated(const std::vector<std::string>& names, const std::vector<std::string>& parts, const std::vector<Fact>& facts) {
     toMem_.assign(names.size(), kNone);
     for (std::uint32_t i = 0; i < names.size(); ++i) {
@@ -124,32 +110,23 @@ class Cpu final : public Backend {
     }
     toInterp_.assign(mem_.names.size(), kNone);
     for (std::uint32_t i = 0; i < names.size(); ++i) toInterp_[toMem_[i]] = i;
-    there_.clear(), back_.clear();
-    const auto bare = [&](Key k) {   // less the modifiers undone at its end
-      while (k.size() > 1 && (k.back() & 1u) && parts[k.back() >> 1][0] == '+') k.pop_back();
-      return k;
-    };
-    const auto read = [](std::map<Key, std::vector<std::uint32_t>>& by, const Key& k, std::uint32_t v) { by[k].push_back(v); };
-    std::vector<geo::Fact> out;
-    std::map<Key, std::uint32_t> seen;
-    for (const Fact& f : facts) {
-      const Key k = keyOf(f);
-      auto it = seen.find(k);
-      if (it == seen.end()) {
-        std::string said;   // the operator as said: its parts' names, each turned back marked
-        for (std::uint32_t x : k) said += parts[x >> 1] + (x & 1 ? "^ " : " ");
-        const std::uint32_t v = verbAt_.try_emplace(said, std::uint32_t(verbAt_.size())).first->second;
-        it = seen.emplace(k, v).first;
-        read(there_, k, v), read(there_, bare(k), v), read(back_, undone(k), v), read(back_, bare(undone(k)), v);
-      }
-      out.push_back({toMem_[f.s], it->second, toMem_[f.o]});
+    toPart_.assign(parts.size(), kNone);
+    for (std::uint32_t j = 0; j < parts.size(); ++j) {
+      const auto [at, fresh] = partAt_.try_emplace(parts[j], std::uint32_t(mem_.parts.size()));
+      if (fresh) mem_.parts.push_back(parts[j]), mem_.narrows.push_back(!parts[j].empty() && parts[j][0] == '+');
+      toPart_[j] = at->second;
     }
-    for (auto* by : {&there_, &back_})
-      for (auto& [k, ids] : *by) std::sort(ids.begin(), ids.end()), ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    std::vector<geo::Fact> out;
+    for (const Fact& f : facts) {
+      geo::Fact g;
+      g.s = toMem_[f.s], g.o = toMem_[f.o], g.n = f.n;
+      for (int t = 0; t < f.n; ++t) g.turn[t] = {toPart_[f.turn[t].part], f.turn[t].back};
+      out.push_back(g);
+    }
     std::sort(out.begin(), out.end()), out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
   }
-  void forget() { mem_ = geo::Memory{}, conceptAt_.clear(), verbAt_.clear(), learned_ = canonical_ = false, bits_ = 32; }
+  void forget() { mem_ = geo::Memory{}, conceptAt_.clear(), partAt_.clear(), learned_ = canonical_ = false, bits_ = 32; }
   // A memory's geometry in the interpreter's order; `bitsOf`: each point's bits, in the memory's.
   Geometry given(const geo::Memory& m, int bits, const std::vector<std::uint8_t>& bitsOf) const {
     Geometry g;
@@ -221,7 +198,8 @@ class Cpu final : public Backend {
         const geo::Fact& f = mem_.facts[i];
         for (const bool back : {false, true}) {
           const std::uint32_t from = back ? f.o : f.s, own = back ? f.s : f.o;
-          const auto x = geo::read(mem_, mem_.at(from), f.v, back), y = geo::read(q, q.at(from), f.v, back);
+          const geo::Turns op = back ? geo::undone(f.turns()) : f.turns();
+          const auto x = geo::read(mem_, mem_.at(from), op), y = geo::read(q, q.at(from), op);
           bool has = false, amiss = false;
           for (const auto& [d, c] : y) {
             has = has || c == own;
@@ -257,13 +235,11 @@ class Cpu final : public Backend {
   // their names).
   prog::Run run(const prog::Program& program) const override {
     prog::Program p = program;
-    for (prog::Instr& in : p)
+    for (prog::Instr& in : p) {
       if (in.op == prog::Op::Load || in.op == prog::Op::Test) in.at = toMem_.at(in.at);
-    prog::Run r = prog::run(mem_, p, [&](const Key& k, bool back) -> const std::vector<std::uint32_t>* {
-      const auto& by = back ? back_ : there_;
-      const auto it = by.find(k);
-      return it == by.end() ? nullptr : &it->second;
-    });
+      else if (in.op == prog::Op::Turn) in.at = toPart_.at(in.at);
+    }
+    prog::Run r = prog::run(mem_, p);
     if (r.from != kNone) r.from = toInterp_[r.from];
     for (auto& [d, c] : r.ranked) c = toInterp_[c];
     std::sort(r.ranked.begin(), r.ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
