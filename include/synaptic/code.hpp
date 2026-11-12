@@ -77,9 +77,9 @@ struct Host {
   // false where the memory names no such concept). The word's concept is itself, or the memory's name nearest it inside
   // that name's cell (the Lexicon). Of no class named (""): whether the memory answers the word's concept "be" at all.
   virtual bool is(const std::string& word, const std::string& cls) = 0;
-  // The states a rule's automaton reads words at, one a word, the first of the readings its geometry gives (none where
-  // it reads them in no way): the walk of the memory the automaton's steps are facts of.
-  virtual std::vector<std::uint32_t> walk(const Automaton& a, const std::vector<std::string>& words) = 0;
+  // The states a rule's automaton reads words at, one a word: every reading its geometry gives as deepest (none where
+  // it reads them in no way) -- the walk of the memory the automaton's steps are facts of.
+  virtual std::vector<std::vector<std::uint32_t>> walk(const Automaton& a, const std::vector<std::string>& words) = 0;
   // ---- skills: a compiled operator run on the memory's concepts (the owner's: a skill a generic inference engine,
   // the memory its input). Its context from a concept: the facts on its way, each step to every cap the turned point
   // lands in at its centre. Its domain: the concepts it reaches something from. The skills: the memory's definitions.
@@ -127,12 +127,16 @@ class Evaluator {
     std::vector<Statement> out;
     const auto at = automaton(r);
     if (!at || w.empty() || w.size() > kWords) return out;
-    const std::vector<std::uint32_t> path = host_.walk(*at, w);
-    if (path.empty()) return out;
-    try {
-      collect(actedOn(*at, path, w, 0), out);
-    } catch (const SyntaxError&) {   // an action that does not hold: nothing read
-      out.clear();
+    std::set<std::string> said;   // each reading's statements, a statement once whichever readings say it
+    for (const std::vector<std::uint32_t>& path : host_.walk(*at, w)) {
+      std::vector<Statement> one;
+      try {
+        collect(actedOn(*at, path, w, 0), one);
+      } catch (const SyntaxError&) {   // an action that does not hold: nothing read by this reading
+        continue;
+      }
+      for (Statement& st : one)
+        if (said.insert(source(st)).second) out.push_back(std::move(st));
     }
     return out;
   }
@@ -492,8 +496,13 @@ class Evaluator {
         for (const auto& [n, v] : env_)
           if (v.kind == Value::Rule && v.fn == a[0].fn) r = n;
         const auto at = automaton(r);
-        const std::vector<std::uint32_t> path = at && !w.empty() ? host_.walk(*at, w) : std::vector<std::uint32_t>{};
-        return path.empty() ? text("no parse") : actedOn(*at, path, w, line);
+        const std::vector<std::vector<std::uint32_t>> paths = at && !w.empty() ? host_.walk(*at, w) : std::vector<std::vector<std::uint32_t>>{};
+        if (paths.empty()) return text("no parse");
+        if (paths.size() == 1) return actedOn(*at, paths[0], w, line);
+        Value l;   // readings as deep as each other: each one's value
+        l.kind = Value::List;
+        for (const auto& path : paths) l.items.push_back(actedOn(*at, path, w, line));
+        return l;
       }
       case Builtin::Words: {
         if (a[0].kind != Value::Text && a[0].kind != Value::Name) fail(line, std::string("words reads a string, not ") + what(a[0]));

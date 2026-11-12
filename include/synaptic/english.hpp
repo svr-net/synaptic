@@ -57,9 +57,9 @@ class Grammar {
   std::vector<Statement> read(const std::string& rule, const std::vector<std::string>& words) { return in_.quoted(rule, words); }
   bool is(const std::string& word, const std::string& cls) { return in_.is(word, cls); }
   // Rule `rule` said forwards with `parts` (Interpreter::say); the present form of a verb.
-  std::vector<std::string> say(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
+  std::vector<std::vector<std::string>> say(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
     const auto a = in_.automatonOf(rule);
-    return a ? in_.say(*a, parts) : std::vector<std::string>{};
+    return a ? in_.say(*a, parts) : std::vector<std::vector<std::string>>{};
   }
   std::string present(const std::string& verb) { return in_.present(verb); }
   // The form a verb's word is a form of ("kills" -> "kill"): the grammar memory's answer to `word form ?`, the word itself
@@ -199,9 +199,13 @@ inline std::string sayFact(const Statement& f, const std::function<std::string(c
     rule = t.role.empty() ? "say" : "sayAt", parts["v"] = {g.present(t.verb)};
     if (!t.role.empty()) parts["p"] = {t.role};
   }
-  std::string out;
-  for (const auto& w : g.say(rule, parts)) out += (out.empty() ? "" : " ") + w;
-  if (!out.empty()) out[0] = char(std::toupper(static_cast<unsigned char>(out[0])));
+  std::string out;   // each saying as deep as the others, each a sentence of its own
+  for (const auto& said : g.say(rule, parts)) {
+    std::string one;
+    for (const auto& w : said) one += (one.empty() ? "" : " ") + w;
+    one[0] = char(std::toupper(static_cast<unsigned char>(one[0])));
+    out += (out.empty() ? "" : ". ") + one;
+  }
   return out;
 }
 

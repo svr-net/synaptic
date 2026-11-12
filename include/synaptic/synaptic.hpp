@@ -1146,6 +1146,7 @@ class Interpreter : private code::Host {
     std::vector<std::string> classes;                                          // the classes its steps read
     std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, float>>> step;   // what a turn found ("p\tL": states, how deep)
     std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
+    std::unordered_map<std::uint64_t, float> near;                             // two states' points' inner product
     std::vector<std::string> labels;                                           // the classes its steps read, all
     std::uint64_t print = 0;                                                   // the automaton's (code.hpp)
   };
@@ -1178,6 +1179,15 @@ class Interpreter : private code::Host {
     const std::string k = std::to_string(p) + '\t' + L;
     if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
     return wk.step[k] = stepAnswer(wk, p, L);
+  }
+  // How near two states' points lie: their inner product in the automaton's memory.
+  float nearness(Walker& wk, std::uint32_t p, std::uint32_t q) {
+    const std::uint64_t k = std::uint64_t(p) << 32 | q;
+    if (const auto it = wk.near.find(k); it != wk.near.end()) return it->second;
+    wk.m->learnNow();
+    const auto &cp = wk.m->conceptAt_.find(stateName(p)), &cq = wk.m->conceptAt_.find(stateName(q));
+    const float d = cp == wk.m->conceptAt_.end() || cq == wk.m->conceptAt_.end() ? 0.0f : wk.m->backend_->inner(cp->second, cq->second);
+    return wk.near[k] = d;
   }
   bool ending(Walker& wk, std::uint32_t q) {
     if (const auto it = wk.ends.find(q); it != wk.ends.end()) return it->second;
@@ -1249,30 +1259,40 @@ class Interpreter : private code::Host {
   // A rule run forwards (the owner's: an answer said by the grammar, in elliptic CGA): from the start, each state the
   // memory turns the last into -- by any class its steps read -- that says a word: a word of the rule's own, or the next
   // word of the capture it is an element of (`parts`: each top-level capture's words, as they are to be said; the
-  // state must read the word as it would in a sentence). The first that says every part's words whole and ends in the
-  // cap of "accept", by the states' order; none where the rule cannot say them.
-  std::vector<std::string> say(const code::Automaton& a, const std::map<std::string, std::vector<std::string>>& parts) {
+  // state must read the word as it would in a sentence). Of the sayings that say every part's words whole and end in
+  // the cap of "accept", those lying deepest: the mean, over the words said, of each word's inner product with the cap
+  // it is said by and of each turned state's with the cap it lands in; of sayings as deep, the one whose states lie
+  // nearest each other in turn. Sayings alike in both are all given, each once (no order chooses); none where the rule
+  // cannot say them.
+  std::vector<std::vector<std::string>> say(const code::Automaton& a, const std::map<std::string, std::vector<std::string>>& parts) {
     Walker& wk = walker(a);
     std::map<std::string, std::size_t> at;
     for (const auto& [n, w] : parts) at[n] = 0;
     std::vector<std::string> out;
-    std::map<std::string, std::vector<std::string>> labelled;   // each part's words' classes
-    const std::function<bool(std::uint32_t, int)> on = [&](std::uint32_t p, int depth) -> bool {
+    double fit = 0, near = 0, best = 0, nearest = 0;
+    std::set<std::vector<std::string>> deepest;
+    const std::function<void(std::uint32_t, int)> on = [&](std::uint32_t p, int depth) {
       bool whole = true;
       for (const auto& [n, i] : at) whole = whole && i == parts.at(n).size();
-      if (whole && ending(wk, p)) return true;
-      if (depth > 64) return false;
-      std::set<std::uint32_t> next;
+      if (whole && ending(wk, p) && !out.empty()) {
+        const double mean = fit / double(out.size()), meanNear = near / double(out.size());
+        if (deepest.empty() || mean > best || (mean == best && meanNear > nearest)) deepest = {out}, best = mean, nearest = meanNear;
+        else if (mean == best && meanNear == nearest) deepest.insert(out);
+      }
+      if (depth > 64) return;
+      std::map<std::uint32_t, float> next;   // each state turned into, as deep as it lands at most
       for (const std::string& L : wk.labels)
-        for (const auto& [q, d] : stepped(wk, p, L)) next.insert(q);
-      for (const std::uint32_t q : next) {
+        for (const auto& [q, d] : stepped(wk, p, L))
+          if (const auto it = next.find(q); it == next.end() || d > it->second) next[q] = d;
+      for (const auto& [q, dq] : next) {
         const code::Automaton::State& st = a.states[q];
         const auto& f = st.stack.back();
         const code::Element& e = a.rules[f.rule]->body->alts[f.alt][f.elem];
-        if (!e.word.empty()) {   // the rule's own word
-          out.push_back(e.word);
-          if (on(q, depth + 1)) return true;
-          out.pop_back();
+        const double dn = nearness(wk, p, q);
+        if (!e.word.empty()) {   // the rule's own word, at its own point
+          out.push_back(e.word), fit += dq + 1.0, near += dn;
+          on(q, depth + 1);
+          out.pop_back(), fit -= dq + 1.0, near -= dn;
           continue;
         }
         const auto& top = st.stack.front();
@@ -1280,15 +1300,16 @@ class Interpreter : private code::Host {
         const auto it = at.find(part);
         if (it == at.end() || it->second >= parts.at(part).size()) continue;
         const std::string& w = parts.at(part)[it->second];
-        const std::vector<std::string> ls = labelsOf(wk, w);
-        if (std::find(ls.begin(), ls.end(), st.label) == ls.end()) continue;
-        ++it->second, out.push_back(w);
-        if (on(q, depth + 1)) return true;
-        --it->second, out.pop_back();
+        const std::map<std::string, float> ds = depthsOf(wk, w);
+        const auto dw = ds.find(st.label);
+        if (dw == ds.end()) continue;
+        ++it->second, out.push_back(w), fit += dq + dw->second, near += dn;
+        on(q, depth + 1);
+        --it->second, out.pop_back(), fit -= dq + dw->second, near -= dn;
       }
-      return false;
     };
-    return on(0, 0) ? out : std::vector<std::string>{};
+    on(0, 0);
+    return {deepest.begin(), deepest.end()};
   }
   // The present form of a verb: of the forms the memory answers `? form verb` with, the one it says "tense present"
   // of; the verb itself where there is none.
@@ -1305,19 +1326,19 @@ class Interpreter : private code::Host {
     }
     return verb;
   }
-  std::vector<std::uint32_t> walk(const code::Automaton& a, const std::vector<std::string>& words) override {
+  std::vector<std::vector<std::uint32_t>> walk(const code::Automaton& a, const std::vector<std::string>& words) override {
     Walker& wk = walker(a);
     const std::size_t n = words.size();
-    std::vector<std::vector<std::string>> labels(n);
-    for (std::size_t i = 0; i < n; ++i) labels[i] = labelsOf(wk, words[i]);
     std::vector<std::map<std::string, float>> deep(n);
     for (std::size_t i = 0; i < n; ++i) deep[i] = depthsOf(wk, words[i]);
-    // forward, every state each word may be read at, and of the ways there the one lying deepest: the sum, over the
-    // reading's words, of the inner products of each word's point with the cap it is read by and of each turned state
-    // with the cap it lands in -- one inner product in the space of the whole reading (each word's its own summand)
+    // forward, every state each word may be read at, and the ways there lying deepest: the sum, over the reading's
+    // words, of the inner products of each word's point with the cap it is read by and of each turned state with the
+    // cap it lands in -- one inner product in the space of the whole reading (each word's its own summand); of ways as
+    // deep, the one whose states lie nearest each other in turn (the sum of each state's inner product with the next).
+    // Ways alike in both are all kept: no order chooses between them.
     struct Way {
-      double fit = 0;
-      std::uint32_t from = 0;
+      double fit = 0, near = 0;   // how deep the reading lies; how near each of its states lies to the next
+      std::set<std::uint32_t> from;
     };
     std::vector<std::map<std::uint32_t, Way>> at(n + 1);
     at[0][0] = {};
@@ -1325,20 +1346,29 @@ class Interpreter : private code::Host {
       for (const auto& [p, wp] : at[i])
         for (const auto& [L, dw] : deep[i])
           for (const auto& [q, dq] : stepped(wk, p, L)) {
-            const double fit = wp.fit + dw + dq;
+            const double fit = wp.fit + dw + dq, near = wp.near + nearness(wk, p, q);
             const auto it = at[i + 1].find(q);
-            if (it == at[i + 1].end() || fit > it->second.fit) at[i + 1][q] = {fit, p};
+            if (it == at[i + 1].end() || fit > it->second.fit || (fit == it->second.fit && near > it->second.near)) at[i + 1][q] = {fit, near, {p}};
+            else if (fit == it->second.fit && near == it->second.near) it->second.from.insert(p);
           }
       if (at[i + 1].empty()) return {};
     }
-    std::vector<std::uint32_t> path(n);
-    bool found = false;
-    double best = 0;
+    std::set<std::uint32_t> ends;   // the states ending the deepest readings in the cap of "accept"
+    double best = 0, nearest = 0;
     for (const auto& [q, w] : at[n])
-      if ((!found || w.fit > best) && ending(wk, q)) path[n - 1] = q, best = w.fit, found = true;
-    if (!found) return {};
-    for (std::size_t i = n - 1; i > 0; --i) path[i - 1] = at[i + 1].at(path[i]).from;
-    return path;
+      if (ending(wk, q)) {
+        if (ends.empty() || w.fit > best || (w.fit == best && w.near > nearest)) ends = {q}, best = w.fit, nearest = w.near;
+        else if (w.fit == best && w.near == nearest) ends.insert(q);
+      }
+    std::vector<std::vector<std::uint32_t>> out;   // every reading that deep, back from its end
+    std::vector<std::uint32_t> path(n);
+    const std::function<void(std::size_t, std::uint32_t)> back = [&](std::size_t i, std::uint32_t q) {
+      path[i - 1] = q;
+      if (i == 1) return out.push_back(path);
+      for (const std::uint32_t p : at[i].at(q).from) back(i - 1, p);
+    };
+    for (const std::uint32_t q : ends) back(n, q);
+    return out;
   }
  private:
   std::string named(const std::string& word, bool op) override {

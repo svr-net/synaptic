@@ -67,6 +67,8 @@ class Backend {
   // Each concept's place (concepts at one point have one place) and its cap's radius.
   virtual std::vector<std::uint32_t> places() const = 0;
   virtual std::vector<float> radii() const = 0;
+  // The inner product of two concepts' points, as learned.
+  virtual float inner(std::uint32_t a, std::uint32_t b) const = 0;
   virtual int qubits() const = 0;
   virtual prog::Run run(const prog::Program& p) const = 0;
   // For each fact last learned or taken, in the order they were given: 1 where the memory answers it, every way it is
@@ -233,6 +235,12 @@ class Cpu final : public Backend {
     for (std::size_t i = 0; i < toMem_.size(); ++i)
       out[i] = at.try_emplace(std::string(reinterpret_cast<const char*>(mem_.at(toMem_[i])), D * sizeof(float)), std::uint32_t(at.size())).first->second;
     return out;
+  }
+  float inner(std::uint32_t a, std::uint32_t b) const override {
+    const float *x = mem_.at(toMem_[a]), *y = mem_.at(toMem_[b]);
+    double d = 0;
+    for (int k = 0; k < mem_.dims(); ++k) d += double(x[k]) * y[k];
+    return float(d);
   }
   std::vector<float> radii() const override {
     std::vector<float> out(toMem_.size());
