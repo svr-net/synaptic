@@ -485,6 +485,7 @@ class Interpreter : private code::Host {
     std::size_t bytes = 0;
     std::size_t reads = 0, whole = 0, kept = 0;
     std::size_t held = 0, heldWhole = 0, heldKept = 0;   // ... of those, the reads of what the store already answered
+    std::size_t letGo = 0;                               // the facts let go: answered without being kept
   };
   const Fit& fit() const { return fit_; }
   // The memory as a capsule: grouped by meaning (grouped), its geometry learned from what is kept.
@@ -592,7 +593,29 @@ class Interpreter : private code::Host {
     Interpreter kept(seed_, backend_->another(), rt_);
     if (!kept.take(std::move(c))) return capsule::Capsule{};
     kept.held_.clear();
-    return kept.memory();
+    capsule::Capsule out = kept.lettingGo();
+    fit_.letGo = kept.fit_.letGo;
+    return out;
+  }
+  // The memory as a capsule, what it answers without being told again let go (compute's letGo, at the centre): learned
+  // from its base facts alone -- a fused skill's compiled facts are worked out again from those at every learning, so
+  // none may stand in for one -- the facts letGo marks left out, every concept's point and cap as learned with them
+  // all, so the capsule still answers every fact said.
+  capsule::Capsule lettingGo() {
+    learnNow();
+    capsule::Capsule c = unlearned();
+    fit_.letGo = 0;
+    if (concept_.empty() || facts_.empty()) return memory();
+    backend_->learn(concept_, part_, facts_, true);
+    const std::vector<std::uint8_t> go = backend_->letGo(true);
+    c.geometry = backend_->geometry();
+    std::vector<Fact> keep;
+    for (std::size_t i = 0; i < c.facts.size(); ++i)
+      if (i >= go.size() || !go[i]) keep.push_back(c.facts[i]);
+    fit_.letGo = c.facts.size() - keep.size();
+    c.facts = std::move(keep);
+    learned_ = false;   // the backend holds the base facts alone now: learned again before the next read
+    return c;
   }
   // What of the memory's learning a capsule answers, read for read as a question reads it: of a sample of its facts
   // (kCheck, drawn evenly), each one way and back, whether its answer comes first (1) or not (0); and of one whose
