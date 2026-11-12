@@ -295,7 +295,7 @@ froze be verb; froze form freeze; gave be verb; gave form give; went be verb; we
 grew form grow; heard be verb; heard form hear; hid be verb; hid form hide; held be verb; held form hold; kept be verb
 kept form keep; knew be verb; knew form know; laid be verb; laid form lay; led be verb; led form lead; left be verb
 left form leave; lost be verb; lost form lose; made be verb; made form make; meant be verb; meant form mean
-met be verb; met form meet; paid be verb; paid form pay; ran be verb; ran form run; rose be verb; rose form rise
+met be verb; met form meet; paid be verb; paid form pay; ran be verb; ran form run
 said be verb; said form say; saw be verb; saw form see; sold be verb; sold form sell; sent be verb; sent form send
 shook be verb; shook form shake; shone be verb; shone form shine; sat be verb; sat form sit; slept be verb
 slept form sleep; spoke be verb; spoke form speak; spent be verb; spent form spend; stood be verb; stood form stand
@@ -307,10 +307,10 @@ found form find; got be verb; got form get; gone be verb; gone form go; taken be
 given form give; seen be verb; seen form see; grown be verb; grown form grow; shown be verb; shown form show
 written be verb; written form write; eaten be verb; eaten form eat; broken be verb; broken form break; chosen be verb
 chosen form choose; driven be verb; driven form drive; fallen be verb; fallen form fall; flown be verb; flown form fly
-risen be verb; risen form rise; spoken be verb; spoken form speak; begun be verb; begun form begin; drawn be verb
+spoken be verb; spoken form speak; begun be verb; begun form begin; drawn be verb
 drawn form draw; thrown be verb; thrown form throw; worn be verb; worn form wear; undergone be verb
 undergone form undergo; arose be verb; arose form arise; arisen be verb; arisen form arise; bound be verb
-bound form bind; lay be verb; lay form lie; lain be verb; lain form lie; spun be verb; spun form spin; dealt be verb
+bound form bind; lay be verb; lay form lie; lain be verb; lain form lie; dealt be verb
 dealt form deal; sought be verb; sought form seek; withdrew be verb; withdrew form withdraw; overcame be verb
 overcame form overcome; shrank be verb; shrank form shrink; sank be verb; sank form sink; sang be verb; sang form sing
 rang be verb; rang form ring; bit be verb; bit form bite; bitten be verb; bitten form bite; hidden be verb
@@ -372,6 +372,83 @@ insulated be verb; insulated form insulate; insulates be verb; insulates form in
 insulating form insulate; magnified be verb; magnified form magnify; magnifies be verb; magnifies form magnify
 magnifying be verb; magnifying form magnify
 
+returned be verb; returned form return; returning be verb; returning form return; returns be verb; returns form return
+characterized be verb; characterized form characterize; characterizes be verb; characterizes form characterize
+characterizing be verb; characterizing form characterize; distinguished be verb; distinguished form distinguish
+distinguishes be verb; distinguishes form distinguish; distinguishing be verb; distinguishing form distinguish
+exhibited be verb; exhibited form exhibit; exhibiting be verb; exhibiting form exhibit; exhibits be verb
+exhibits form exhibit; estimated be verb; estimated form estimate; estimates be verb; estimates form estimate
+estimating be verb; estimating form estimate; associated be verb; associated form associate; associates be verb
+associates form associate; associating be verb; associating form associate; mediated be verb; mediated form mediate
+mediates be verb; mediates form mediate; mediating be verb; mediating form mediate; sustained be verb
+sustained form sustain; sustaining be verb; sustaining form sustain; sustains be verb; sustains form sustain
+related be verb; related form relate; relates be verb; relates form relate; relating be verb; relating form relate
+linked be verb; linked form link; linking be verb; linking form link; links be verb; links form link; refered be verb
+refered form refer; refering be verb; refering form refer; refers be verb; refers form refer; represented be verb
+represented form represent; representing be verb; representing form represent; represents be verb
+represents form represent
+
+emerged be verb; emerged form emerge; emerges be verb; emerges form emerge; emerging be verb
+emerging form emerge; matured be verb; matured form mature; matures be verb; matures form mature; maturing be verb
+maturing form mature
+decayed be verb; decayed form decay; decaying be verb; decaying form decay; decays be verb; decays form decay
+recycled be verb; recycled form recycle; recycles be verb; recycles form recycle; recycling be verb
+recycling form recycle; refracted be verb; refracted form refract; refracting be verb; refracting form refract
+refracts be verb; refracts form refract; resembled be verb; resembled form resemble; resembles be verb
+resembles form resemble; resembling be verb; resembling form resemble; interacted be verb; interacted form interact
+interacting be verb; interacting form interact; interacts be verb; interacts form interact
+detached be verb
+detached form detach; detaches be verb; detaches form detach; detaching be verb; detaching form detach
+splited be verb; splited form split; spliting be verb; spliting form split; splits be verb; splits form split
+replicated be verb; replicated form replicate; replicates be verb; replicates form replicate; replicating be verb
+replicating form replicate; mated be verb; mated form mate; mates be verb; mates form mate; mating be verb
+mating form mate
+
+manufactured be verb; manufactured form manufacture; manufactures be verb
+manufactures form manufacture; manufacturing be verb; manufacturing form manufacture; synthesized be verb
+synthesized form synthesize; synthesizes be verb; synthesizes form synthesize; synthesizing be verb
+synthesizing form synthesize
+
+injured be verb; injured form injure; injures be verb; injures form injure; injuring be verb
+injuring form injure
+
+inhaled be verb; inhaled form inhale; inhales be verb; inhales form inhale; inhaling be verb; inhaling form inhale
+exhaled be verb; exhaled form exhale; exhales be verb; exhales form exhale; exhaling be verb; exhaling form exhale
+respired be verb; respired form respire; respires be verb; respires form respire; respiring be verb
+respiring form respire; fermented be verb; fermented form ferment; fermenting be verb; fermenting form ferment
+ferments be verb; ferments form ferment; oxidized be verb; oxidized form oxidize; oxidizes be verb
+oxidizes form oxidize; oxidizing be verb; oxidizing form oxidize; precipitated be verb; precipitated form precipitate
+precipitates be verb; precipitates form precipitate; precipitating be verb; precipitating form precipitate
+crystallized be verb; crystallized form crystallize; crystallizes be verb; crystallizes form crystallize
+crystallizing be verb; crystallizing form crystallize; weathered be verb; weathered form weather; weathering be verb
+weathering form weather; weathers be verb; weathers form weather; lifted be verb; lifted form lift; lifting be verb
+lifting form lift; lifts be verb; lifts form lift; rotated be verb; rotated form rotate; rotates be verb
+rotates form rotate; rotating be verb; rotating form rotate; revolved be verb; revolved form revolve; revolves be verb
+revolves form revolve; revolving be verb; revolving form revolve
+
+communicated be verb
+communicated form communicate; communicates be verb; communicates form communicate; communicating be verb
+communicating form communicate; remembered be verb; remembered form remember; remembering be verb
+remembering form remember; remembers be verb; remembers form remember; activated be verb; activated form activate
+activates be verb; activates form activate; activating be verb; activating form activate; triggered be verb
+triggered form trigger; triggering be verb; triggering form trigger; triggers be verb; triggers form trigger
+permited be verb; permited form permit; permiting be verb; permiting form permit; permits be verb; permits form permit
+
+restricted be verb; restricted form restrict; restricting be verb; restricting form restrict; restricts be verb
+restricts form restrict; excluded be verb; excluded form exclude; excludes be verb; excludes form exclude
+excluding be verb; excluding form exclude; lowered be verb; lowered form lower; lowering be verb; lowering form lower
+lowers be verb; lowers form lower; stretched be verb; stretched form stretch; stretches be verb
+stretches form stretch; stretching be verb; stretching form stretch; twisted be verb; twisted form twist
+twisting be verb; twisting form twist; twists be verb; twists form twist; gained be verb; gained form gain
+gaining be verb; gaining form gain; gains be verb; gains form gain
+defeated be verb; defeated form defeat; defeating be verb
+defeating form defeat; defeats be verb; defeats form defeat
+broadcasted be verb; broadcasted form broadcast
+broadcasting be verb; broadcasting form broadcast; broadcasts be verb; broadcasts form broadcast
+announced be verb
+announced form announce; announces be verb; announces form announce; announcing be verb; announcing form announce
+elected be verb; elected form elect; electing be verb; electing form elect; elects be verb; elects form elect
+
 # ---- the verbs those are forms of: each a base
 accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
 attach be base; attract be base; begin be base; believe be base; belong be base; bind be base; bite be base
@@ -396,10 +473,10 @@ pay be base; perform be base; pick be base; predict be base; prefer be base; pre
 produce be base; protect be base; provide be base; pull be base; push be base; raise be base; reach be base
 react be base; read be base; receive be base; reduce be base; reflect be base; regulate be base; release be base
 rely be base; remove be base; repeat be base; replace be base; reproduce be base; require be base; respond be base
-ring be base; rise be base; run be base; save be base; say be base; see be base; seek be base; seem be base
+ring be base; run be base; save be base; say be base; see be base; seek be base; seem be base
 sell be base; send be base; separate be base; serve be base; shake be base; share be base; shine be base; show be base
 shrink be base; sing be base; sink be base; sit be base; sleep be base; slow be base; solve be base; speak be base
-spend be base; spin be base; stand be base; start be base; stay be base; steal be base; stimulate be base
+spend be base; stand be base; start be base; stay be base; steal be base; stimulate be base
 stop be base; store be base; strike be base; suggest be base; supply be base; support be base; surround be base
 survive be base; swim be base; take be base; talk be base; teach be base; tell be base; tend be base; think be base
 throw be base; transfer be base; transform be base; transmit be base; transport be base; travel be base; treat be base
@@ -413,6 +490,17 @@ bloom be base; bend be base; boil be base; fuse be base; photosynthesize be base
 condense be base; multiply be base; mutate be base; adapt be base; resist be base; secrete be base; excrete be base
 filter be base; pump be base; circulate be base; compose be base; decompose be base; collide be base; explode be base
 exert be base; generate be base; repel be base; conduct be base; insulate be base; magnify be base
+return be base; characterize be base; distinguish be base; exhibit be base; estimate be base; associate be base
+mediate be base; sustain be base; relate be base; link be base; refer be base; represent be base
+emerge be base; mature be base; decay be base; recycle be base; refract be base
+resemble be base; interact be base; detach be base; split be base; replicate be base; mate be base
+manufacture be base; synthesize be base
+injure be base; inhale be base; exhale be base; respire be base
+ferment be base; oxidize be base; precipitate be base; crystallize be base; weather be base; lift be base
+rotate be base; revolve be base
+communicate be base; remember be base; activate be base; trigger be base; permit be base
+restrict be base; exclude be base; lower be base; stretch be base; twist be base; gain be base
+defeat be base; broadcast be base; announce be base; elect be base
 
 rule verbal =
   | v:verb -> v
@@ -457,7 +545,7 @@ rule which =
   | k:np "that" v:verbal d:determiner* o:np -> ? v o
   | k:np "that" v:word d:determiner* o:np -> ? v o
   | k:np "which" v:verbal d:determiner* o:np -> ? v o
-rule question =
+rule qcore =
   | w:wh k:np "means" d:determiner* x:np t* -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" t* -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? t* -> <@ s v@p ? @>
@@ -465,6 +553,7 @@ rule question =
   | w:wh v:verbal d:determiner* r:which -> <@ ? v r @>
   | w:wh v:word d:determiner* r:which -> <@ ? v r @>
   | "when" c:copula s:np v:verbal t* -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np v:verbal d:determiner* o:np t* -> [<@ s v@in ? @>; <@ o v@in ? @>]
   | "when" a:auxiliary s:np v:verbal t* -> <@ s v@in ? @>
   | "when" c:copula s:np v:word t* -> <@ s v@in ? @>
   | "when" a:auxiliary s:np v:word t* -> <@ s v@in ? @>
@@ -504,6 +593,11 @@ rule question =
   | s:np sp:pp* a:auxiliary* x:adverb* v:word k:np? w:wh t* -> <@ s v ? @>
   | s:np sp:pp* c:copula x:adverb* v:word w:wh t* -> <@ s v ? @>
   | s:np c:copula k:np? w:wh t* -> [<@ s be ? @>]
+  | s:np j* c:copula a:adverb* w:wh t* -> [<@ s be ? @>]
+# a question, after any words before it that none reads ("Upon death of an organism, during composition, what ...")
+rule question =
+  | q:qcore -> q
+  | j+ q:qcore -> q
 rule related =
   | w:wh c:copula a:np "and" b:np "related" t* -> <@ a ?? b @>
   | w:wh c:copula a:np "related" "to" b:np t* -> <@ a ?? b @>

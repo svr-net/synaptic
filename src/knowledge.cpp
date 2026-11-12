@@ -205,7 +205,7 @@ class Session final : public synstore::Session {
         }
       }
     }
-    if (!out.found) contextOf(query, k, out);
+    if (!out.found && !english::relationOf(query)) contextOf(query, k, out);   // a relation is of two concepts, or none
     // the words the question names that the memory spells nowhere
     for (const auto& words : english::sentencesOf(query))
       for (const auto& w : words)
