@@ -171,7 +171,7 @@ int main() {
       CHECK(git->tip("main") == tip);
       store->witness("What did the dog chase?", a.support.front().node, false);
       CHECK(git->tip("main") != tip);
-      CHECK(listedSays("dog chas ! cat"));   // the grammar's lemma
+      CHECK(listedSays("dog chase ! cat"));   // the verb in the form the English program writes it
       CHECK(store->session()->answer("What did the dog chase?", 1).phrase != "cat");
     }
     const synstore::Answer b = session->answer("What does penicillin kill?", 1);   // accepted: its fact kept, answered so

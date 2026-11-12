@@ -63,8 +63,13 @@ class Grammar {
       Statement q;
       q.kind = Statement::Query, q.subject.name = word;
       q.op.terms.push_back(Term{"form"});
-      const std::vector<std::string> got = in_.answersTo(q);
-      if (!got.empty()) out = got.front();
+      // the answer only where the memory says so of the word (a test), not where it is merely the cap nearest it
+      for (const std::string& b : in_.answersTo(q)) {
+        Statement t = q;
+        t.kind = Statement::Test, t.object.name = b;
+        if (in_.tell(t) == "yes") out = b;
+        break;
+      }
     }
     return bases_[word] = out;
   }
@@ -94,12 +99,24 @@ class Grammar {
   std::unordered_map<std::string, std::string> bases_;   // what base() found
 };
 
+// A name spelled with a capital, its modifiers so spelled before it, is one name ("Alexander Fleming"), as spelled.
+inline void proper(Concept& c) {
+  const auto capital = [](const std::string& w) { return !w.empty() && std::isupper(static_cast<unsigned char>(w[0])); };
+  if (capital(c.name))
+    while (!c.mods.empty() && capital(c.mods.front())) c.name = c.mods.front() + " " + c.name, c.mods.erase(c.mods.begin());
+}
 // A statement's names in lower case and its verb in the form it is a form of: what the memory is written and asked in.
 inline void written(Statement& s) {
   Grammar& g = Grammar::here();
   const auto lowered = [](Concept& c) {
+    proper(c);
     c.name = lower(std::move(c.name));
     for (auto& m : c.mods) m = lower(std::move(m));
+    if (c.query) {   // a clause's answer fed on: its statement written so too
+      auto q = std::make_shared<Statement>(*c.query);
+      written(*q);
+      c.query = std::move(q);
+    }
   };
   lowered(s.subject), lowered(s.object);
   for (Term& t : s.op.terms)
@@ -141,6 +158,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
     for (Statement& s : g.read("sentence", words)) {
       if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || s.subject.name == s.object.name) continue;
       Fact f;
+      proper(s.subject), proper(s.object);
       f.subject = s.subject.name, f.object = s.object.name;
       written(s);
       if (s.subject.name == s.object.name) continue;
@@ -192,8 +210,8 @@ inline std::vector<Ask> asksOf(std::string_view question) {
     } else if (s.kind == Statement::Query) {
       a.back = s.askSubject;
       const Concept& k = s.askSubject ? s.object : s.subject;
-      if (k.name.empty()) continue;
-      a.known = a.knownLemma = k.name;
+      if (k.name.empty() && !k.query) continue;
+      a.known = a.knownLemma = k.query ? source(k) : k.name;   // a clause's answer fed on: said as its read
     } else {
       continue;
     }

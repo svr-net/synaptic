@@ -54,38 +54,9 @@ just be adverb; even be adverb; however be adverb; therefore be adverb; thus be 
 already be adverb; far be adverb; quite be adverb; rather be adverb; too be adverb; mostly be adverb; mainly be adverb
 typically be adverb; commonly be adverb; called be adverb; known be adverb; else be adverb
 
-# ---- verbs: the common ones, each of its forms a verb too and a form of it ("kills form kill"): what is read is
-# written in the form it is a form of
-accept be verb; add be verb; affect be verb; allow be verb; appear be verb; apply be verb; arise be verb; ask be verb
-attach be verb; attract be verb; begin be verb; believe be verb; belong be verb; bind be verb; break be verb
-bring be verb; build be verb; burn be verb; buy be verb; call be verb; carry be verb; catch be verb; cause be verb
-change be verb; choose be verb; classify be verb; collect be verb; combine be verb; come be verb; compare be verb
-compete be verb; connect be verb; consist be verb; consume be verb; contain be verb; continue be verb
-contract be verb; control be verb; convert be verb; cool be verb; cover be verb; create be verb; cross be verb
-damage be verb; decide be verb; decrease be verb; defend be verb; define be verb; depend be verb; deposit be verb
-describe be verb; destroy be verb; detect be verb; determine be verb; develop be verb; die be verb; differ be verb
-digest be verb; discover be verb; dissolve be verb; distribute be verb; divide be verb; draw be verb; drink be verb
-drive be verb; eat be verb; emit be verb; enable be verb; end be verb; enter be verb; escape be verb; evolve be verb
-exist be verb; expand be verb; explain be verb; express be verb; extend be verb; fall be verb; feed be verb
-feel be verb; fight be verb; fill be verb; find be verb; flow be verb; fly be verb; follow be verb; form be verb
-get be verb; give be verb; go be verb; grow be verb; happen be verb; hate be verb; hear be verb; help be verb
-hold be verb; hunt be verb; identify be verb; include be verb; increase be verb; indicate be verb; influence be verb
-inherit be verb; inhibit be verb; involve be verb; join be verb; keep be verb; kill be verb; know be verb
-lack be verb; last be verb; lead be verb; learn be verb; leave be verb; lie be verb; live be verb; look be verb
-lose be verb; love be verb; maintain be verb; make be verb; measure be verb; meet be verb; melt be verb
-migrate be verb; mix be verb; move be verb; need be verb; note be verb; observe be verb; obtain be verb; occur be verb
-offer be verb; open be verb; pass be verb; pay be verb; perform be verb; pick be verb; prefer be verb; predict be verb
-prepare be verb; prevent be verb; produce be verb; protect be verb; provide be verb; pull be verb; push be verb
-raise be verb; reach be verb; react be verb; read be verb; receive be verb; reduce be verb; reflect be verb
-regulate be verb; release be verb; rely be verb; remove be verb; repeat be verb; replace be verb; reproduce be verb
-require be verb; respond be verb; run be verb; save be verb; say be verb; see be verb; seem be verb; sell be verb
-send be verb; separate be verb; serve be verb; share be verb; shine be verb; show be verb; shrink be verb; sit be verb
-sleep be verb; slow be verb; solve be verb; speak be verb; spend be verb; stand be verb; start be verb; stay be verb
-stimulate be verb; stop be verb; store be verb; suggest be verb; supply be verb; support be verb; surround be verb
-survive be verb; take be verb; talk be verb; teach be verb; tell be verb; tend be verb; think be verb; throw be verb
-transfer be verb; transform be verb; transmit be verb; transport be verb; travel be verb; treat be verb; try be verb
-turn be verb; understand be verb; undergo be verb; use be verb; vary be verb; wait be verb; walk be verb; want be verb
-warm be verb; wash be verb; watch be verb; wear be verb; win be verb; work be verb; write be verb; yield be verb
+# ---- verbs: the forms of the common ones, each a verb and a form of its verb ("kills be verb; kills form kill"): what
+# is read is written in the form it is a form of; the verb itself a base ("kill be base")
+
 accepted be verb; accepted form accept; accepting be verb; accepting form accept; accepts be verb; accepts form accept
 added be verb; added form add; adding be verb; adding form add; adds be verb; adds form add; affected be verb
 affected form affect; affecting be verb; affecting form affect; affects be verb; affects form affect; allowed be verb
@@ -346,52 +317,166 @@ rang be verb; rang form ring; bit be verb; bit form bite; bitten be verb; bitten
 hidden form hide; stolen be verb; stolen form steal; frozen be verb; frozen form freeze; forgotten be verb
 forgotten form forget; woken be verb; woken form wake; swum be verb; swum form swim; drunk be verb; drunk form drink
 
+chased be verb; chased form chase; chases be verb; chases form chase; chasing be verb; chasing form chase
+orbited be verb; orbited form orbit; orbiting be verb; orbiting form orbit; orbits be verb; orbits form orbit
+spreaded be verb; spreaded form spread; spreading be verb; spreading form spread; spreads be verb; spreads form spread
+trained be verb; trained form train; training be verb; training form train; trains be verb; trains form train
+absorbed be verb; absorbed form absorb; absorbing be verb; absorbing form absorb; absorbs be verb; absorbs form absorb
+breathed be verb; breathed form breathe; breathes be verb; breathes form breathe; breathing be verb
+breathing form breathe; erupted be verb; erupted form erupt; erupting be verb; erupting form erupt; erupts be verb
+erupts form erupt; fertilized be verb; fertilized form fertilize; fertilizes be verb; fertilizes form fertilize
+fertilizing be verb; fertilizing form fertilize; germinated be verb; germinated form germinate; germinates be verb
+germinates form germinate; germinating be verb; germinating form germinate; hatched be verb; hatched form hatch
+hatches be verb; hatches form hatch; hatching be verb; hatching form hatch; heated be verb; heated form heat
+heating be verb; heating form heat; heats be verb; heats form heat; infected be verb; infected form infect
+infecting be verb; infecting form infect; infects be verb; infects form infect; leaked be verb; leaked form leak
+leaking be verb; leaking form leak; leaks be verb; leaks form leak; pollinated be verb; pollinated form pollinate
+pollinates be verb; pollinates form pollinate; pollinating be verb; pollinating form pollinate; preyed be verb
+preyed form prey; preying be verb; preying form prey; preys be verb; preys form prey; ripened be verb
+ripened form ripen; ripening be verb; ripening form ripen; ripens be verb; ripens form ripen; sweated be verb
+sweated form sweat; sweating be verb; sweating form sweat; sweats be verb; sweats form sweat; swallowed be verb
+swallowed form swallow; swallowing be verb; swallowing form swallow; swallows be verb; swallows form swallow
+vibrated be verb; vibrated form vibrate; vibrates be verb; vibrates form vibrate; vibrating be verb
+vibrating form vibrate; weighed be verb; weighed form weigh; weighing be verb; weighing form weigh; weighs be verb
+weighs form weigh; breeded be verb; breeded form breed; breeding be verb; breeding form breed; breeds be verb
+breeds form breed; bloomed be verb; bloomed form bloom; blooming be verb; blooming form bloom; blooms be verb
+blooms form bloom; bended be verb; bended form bend; bending be verb; bending form bend; bends be verb
+bends form bend; boiled be verb; boiled form boil; boiling be verb; boiling form boil; boils be verb; boils form boil
+fused be verb; fused form fuse; fuses be verb; fuses form fuse; fusing be verb; fusing form fuse
+photosynthesized be verb; photosynthesized form photosynthesize; photosynthesizes be verb
+photosynthesizes form photosynthesize; photosynthesizing be verb; photosynthesizing form photosynthesize
+eroded be verb; eroded form erode; erodes be verb; erodes form erode; eroding be verb; eroding form erode
+evaporated be verb; evaporated form evaporate; evaporates be verb; evaporates form evaporate; evaporating be verb
+evaporating form evaporate; condensed be verb; condensed form condense; condenses be verb; condenses form condense
+condensing be verb; condensing form condense; multiplied be verb; multiplied form multiply; multiplies be verb
+multiplies form multiply; multiplying be verb; multiplying form multiply; mutated be verb; mutated form mutate
+mutates be verb; mutates form mutate; mutating be verb; mutating form mutate; adapted be verb; adapted form adapt
+adapting be verb; adapting form adapt; adapts be verb; adapts form adapt; resisted be verb; resisted form resist
+resisting be verb; resisting form resist; resists be verb; resists form resist; secreted be verb
+secreted form secrete; secretes be verb; secretes form secrete; secreting be verb; secreting form secrete
+excreted be verb; excreted form excrete; excretes be verb; excretes form excrete; excreting be verb
+excreting form excrete; filtered be verb; filtered form filter; filtering be verb; filtering form filter
+filters be verb; filters form filter; pumped be verb; pumped form pump; pumping be verb; pumping form pump
+pumps be verb; pumps form pump; circulated be verb; circulated form circulate; circulates be verb
+circulates form circulate; circulating be verb; circulating form circulate; composed be verb; composed form compose
+composes be verb; composes form compose; composing be verb; composing form compose; decomposed be verb
+decomposed form decompose; decomposes be verb; decomposes form decompose; decomposing be verb
+decomposing form decompose; collided be verb; collided form collide; collides be verb; collides form collide
+colliding be verb; colliding form collide; exploded be verb; exploded form explode; explodes be verb
+explodes form explode; exploding be verb; exploding form explode; exerted be verb; exerted form exert
+exerting be verb; exerting form exert; exerts be verb; exerts form exert; generated be verb; generated form generate
+generates be verb; generates form generate; generating be verb; generating form generate; repeled be verb
+repeled form repel; repeling be verb; repeling form repel; repels be verb; repels form repel; conducted be verb
+conducted form conduct; conducting be verb; conducting form conduct; conducts be verb; conducts form conduct
+insulated be verb; insulated form insulate; insulates be verb; insulates form insulate; insulating be verb
+insulating form insulate; magnified be verb; magnified form magnify; magnifies be verb; magnifies form magnify
+magnifying be verb; magnifying form magnify
+
+# ---- the verbs those are forms of: each a base
+accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
+attach be base; attract be base; begin be base; believe be base; belong be base; bind be base; bite be base
+break be base; bring be base; build be base; burn be base; buy be base; call be base; carry be base; catch be base
+cause be base; change be base; choose be base; classify be base; collect be base; combine be base; come be base
+compare be base; compete be base; connect be base; consist be base; consume be base; contain be base; continue be base
+contract be base; control be base; convert be base; cool be base; cover be base; create be base; cross be base
+damage be base; deal be base; decide be base; decrease be base; defend be base; define be base; depend be base
+deposit be base; describe be base; destroy be base; detect be base; determine be base; develop be base; die be base
+differ be base; digest be base; discover be base; dissolve be base; distribute be base; divide be base; draw be base
+drink be base; drive be base; eat be base; emit be base; enable be base; end be base; enter be base; escape be base
+evolve be base; exist be base; expand be base; explain be base; express be base; extend be base; fall be base
+feed be base; feel be base; fight be base; fill be base; find be base; flow be base; fly be base; follow be base
+forget be base; form be base; freeze be base; get be base; give be base; go be base; grow be base; happen be base
+hate be base; hear be base; help be base; hide be base; hold be base; hunt be base; identify be base; include be base
+increase be base; indicate be base; influence be base; inherit be base; inhibit be base; involve be base; join be base
+keep be base; kill be base; know be base; lack be base; last be base; lead be base; learn be base; leave be base
+lie be base; live be base; look be base; lose be base; love be base; maintain be base; make be base; mean be base
+measure be base; meet be base; melt be base; migrate be base; mix be base; move be base; need be base; note be base
+observe be base; obtain be base; occur be base; offer be base; open be base; overcome be base; pass be base
+pay be base; perform be base; pick be base; predict be base; prefer be base; prepare be base; prevent be base
+produce be base; protect be base; provide be base; pull be base; push be base; raise be base; reach be base
+react be base; read be base; receive be base; reduce be base; reflect be base; regulate be base; release be base
+rely be base; remove be base; repeat be base; replace be base; reproduce be base; require be base; respond be base
+ring be base; rise be base; run be base; save be base; say be base; see be base; seek be base; seem be base
+sell be base; send be base; separate be base; serve be base; shake be base; share be base; shine be base; show be base
+shrink be base; sing be base; sink be base; sit be base; sleep be base; slow be base; solve be base; speak be base
+spend be base; spin be base; stand be base; start be base; stay be base; steal be base; stimulate be base
+stop be base; store be base; strike be base; suggest be base; supply be base; support be base; surround be base
+survive be base; swim be base; take be base; talk be base; teach be base; tell be base; tend be base; think be base
+throw be base; transfer be base; transform be base; transmit be base; transport be base; travel be base; treat be base
+try be base; turn be base; undergo be base; understand be base; use be base; vary be base; wait be base; wake be base
+walk be base; want be base; warm be base; wash be base; watch be base; wear be base; win be base; withdraw be base
+work be base; write be base; yield be base
+chase be base; orbit be base; spread be base; train be base; absorb be base; breathe be base; erupt be base
+fertilize be base; germinate be base; hatch be base; heat be base; infect be base; leak be base; pollinate be base
+prey be base; ripen be base; sweat be base; swallow be base; vibrate be base; weigh be base; breed be base
+bloom be base; bend be base; boil be base; fuse be base; photosynthesize be base; erode be base; evaporate be base
+condense be base; multiply be base; mutate be base; adapt be base; resist be base; secrete be base; excrete be base
+filter be base; pump be base; circulate be base; compose be base; decompose be base; collide be base; explode be base
+exert be base; generate be base; repel be base; conduct be base; insulate be base; magnify be base
+
+rule verbal =
+  | v:verb -> v
+  | v:base -> v
+
 # ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers
 rule np =
   | d:determiner* ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
 
 # ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's object, what its prepositions
-# open; the words after what it says are let go
+# open; a sentence's clauses read one after another (more), and what no clause reads is let go
 rule pp =
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
 rule vp =
-  | c:copula n:denial a:adverb* o:np t* -> fun s -> [<@ s be! o @>]
-  | c:copula a:adverb* v:verb ps:pp+ t* -> fun s -> map (fun f -> f s v) ps
-  | a:auxiliary* n:denial x:adverb* v:verb o:np ps:pp* t* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:verb o:np ps:pp* t* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:verb ps:pp+ t* -> fun s -> map (fun f -> f s v) ps
-  | c:copula a:adverb* v:word ps:pp+ t* -> fun s -> map (fun f -> f s v) ps
-  | c:copula a:adverb* o:np ps:pp* t* -> fun s -> [<@ s be o @>]
-  | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* t* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:word o:np ps:pp* t* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:word ps:pp+ t* -> fun s -> map (fun f -> f s v) ps
+  | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
+  | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>]
+  | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
 rule clause =
   | s:np sp:pp* v:vp -> v s
+# the clauses of a sentence, each after the words before it that none reads
+rule more =
+  | j* c:clause -> c
 rule sentence =
-  | c:clause -> c
-  | p:preposition o:np c:clause -> c
-  | x:conjunction c:clause -> c
-  | x:adverb c:clause -> c
+  | j* c:clause ms:more* t* -> [c; ms]
 
 # ---- a question: the read its gap asks
 rule qpp =
   | p:preposition o:np -> fun v -> <@ ? v@p o @>
+# a concept another clause says something of ("the animal that chased the mouse"): that clause's answer, fed on
+rule which =
+  | k:np "that" v:verbal d:determiner* o:np -> ? v o
+  | k:np "that" v:word d:determiner* o:np -> ? v o
+  | k:np "which" v:verbal d:determiner* o:np -> ? v o
 rule question =
-  | "where" c:copula s:np v:verb t* -> <@ s v@in ? @>
-  | "where" a:auxiliary s:np v:verb t* -> <@ s v@in ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:verb p:preposition t* -> <@ s v@p ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:verb t* -> <@ s v ? @>
-  | w:wh k:np kp:pp* v:verb o:np t* -> <@ ? v o @>
-  | w:wh k:np kp:pp* v:verb ps:qpp+ t* -> map (fun f -> f v) ps
-  | w:wh v:verb o:np t* -> <@ ? v o @>
-  | w:wh v:verb ps:qpp+ t* -> map (fun f -> f v) ps
-  | w:wh c:copula s:np v:verb t* -> <@ ? v s @>
-  | a:auxiliary s:np v:verb o:np t* -> <@ s v o ? @>
-  | s:np sp:pp* a:auxiliary* x:adverb* v:verb o:np p:preposition k:np? w:wh t* -> <@ s v@p ? @>
-  | s:np sp:pp* a:auxiliary* x:adverb* v:verb p:preposition k:np? w:wh t* -> <@ s v@p ? @>
-  | s:np sp:pp* c:copula x:adverb* v:verb p:preposition k:np? w:wh t* -> <@ s v@p ? @>
-  | s:np sp:pp* a:auxiliary* x:adverb* v:verb k:np? w:wh t* -> <@ s v ? @>
+  | w:wh v:verbal d:determiner* r:which -> <@ ? v r @>
+  | w:wh v:word d:determiner* r:which -> <@ ? v r @>
+  | "when" c:copula s:np v:verbal t* -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np v:verbal t* -> <@ s v@in ? @>
+  | "when" c:copula s:np v:word t* -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np v:word t* -> <@ s v@in ? @>
+  | w:wh a:auxiliary s:np n:denial v:verbal t* -> <@ s v! ? @>
+  | w:wh a:auxiliary s:np n:denial v:word t* -> <@ s v! ? @>
+  | "where" c:copula s:np v:verbal t* -> <@ s v@in ? @>
+  | "where" a:auxiliary s:np v:verbal t* -> <@ s v@in ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:verbal p:preposition t* -> <@ s v@p ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:verbal t* -> <@ s v ? @>
+  | w:wh k:np kp:pp* v:verbal o:np t* -> <@ ? v o @>
+  | w:wh k:np kp:pp* v:verbal ps:qpp+ t* -> map (fun f -> f v) ps
+  | w:wh v:verbal o:np t* -> <@ ? v o @>
+  | w:wh v:verbal ps:qpp+ t* -> map (fun f -> f v) ps
+  | w:wh c:copula s:np v:verbal t* -> <@ ? v s @>
+  | a:auxiliary s:np v:verbal o:np t* -> <@ s v o ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal o:np p:preposition k:np? w:wh t* -> <@ s v@p ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np? w:wh t* -> <@ s v@p ? @>
+  | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np? w:wh t* -> <@ s v@p ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal k:np? w:wh t* -> <@ s v ? @>
   | "where" c:copula s:np v:word t* -> <@ s v@in ? @>
   | "where" a:auxiliary s:np v:word t* -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np x:adverb* v:word p:preposition t* -> <@ s v@p ? @>

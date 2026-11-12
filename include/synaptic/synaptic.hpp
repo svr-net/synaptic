@@ -161,8 +161,22 @@ class Interpreter : private code::Host {
   }
   // What rule `r` of the program run reads words as: the statements its actions quote (code.hpp).
   std::vector<Statement> quoted(const std::string& r, const std::vector<std::string>& words) { return code_.quoted(r, words); }
+  // A rule of the program run, compiled (code.hpp's Automaton).
+  std::shared_ptr<const code::Automaton> automatonOf(const std::string& r) { return code_.automaton(r); }
   // A query's answers by name, deepest first.
   std::vector<std::string> answersTo(const Statement& s) { return ranked(s); }
+  // A query's answers where the turned point lands at the centre of the answer's cap, within a float's error: where a
+  // fact's reflection sends its subject (a fact's object), not a cap it only lies within.
+  std::vector<std::string> answersAtCentre(const Statement& s) {
+    learnNow(), lexicons();
+    std::vector<std::string> out;
+    try {
+      for (const auto& [depth, c] : answered(s, std::numeric_limits<std::size_t>::max()))
+        if (depth >= 1.0f - 64 * kern::slack(1 << qubits())) out.push_back(concept_[c]);
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
   bool is(const std::string& word, const std::string& cls) override {
     std::string w = word;
     for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -174,8 +188,16 @@ class Interpreter : private code::Host {
       held = concept_[conceptFound(w)];
     } catch (const Unknown&) {
     }
-    if (cls.empty()) {   // of any class: a concept of this memory's
-      yes = !held.empty();
+    if (cls.empty()) {   // of any class: what the memory answers the word "be"
+      if (!held.empty()) {
+        Statement q;
+        q.kind = Statement::Query, q.subject.name = held;
+        q.op.terms.push_back(Term{"be"});
+        try {
+          yes = partAt_.count("be") && !ranked(q).empty();   // a memory that says nothing "be" has no classes
+        } catch (const Unknown&) {
+        }
+      }
     } else if (!held.empty() && conceptAt_.count(cls)) {
       Statement t;
       t.kind = Statement::Test, t.subject.name = held, t.object.name = cls;
@@ -868,6 +890,117 @@ class Interpreter : private code::Host {
   }
   std::string program(const Statement& s) override { return compiled(s); }
   std::unordered_map<std::string, bool> classed_;   // what `is` found: a test's answer, of the memory as it stands
+  // ---- a rule read as elliptic CGA (code.hpp's Automaton): its steps the facts of a memory of their own; a sentence's
+  // words read by turning the states it is in by each word's classes (each an operator of that memory), the caps the
+  // points land in the states it is in next -- the first reading, by the states' order, of those that end in the cap
+  // of "accept".
+  struct Walker {
+    std::unique_ptr<Interpreter> m;                                            // the automaton's memory
+    std::vector<std::string> classes;                                          // the classes its steps read
+    std::unordered_map<std::string, std::vector<std::uint32_t>> step;          // what a turn found ("p\tL": states)
+    std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
+  };
+  std::map<const code::Automaton*, Walker> walkers_;
+  static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
+  // The states the memory turns state p into by a word of class L (a query of the machine's: Load p; Turn L; Ask).
+  const std::vector<std::uint32_t>& stepped(Walker& wk, std::uint32_t p, const std::string& L) {
+    const std::string k = std::to_string(p) + '\t' + L;
+    if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
+    std::vector<std::uint32_t> out;
+    if (wk.m->verb(L)) {
+      Statement q;
+      q.kind = Statement::Query, q.subject.name = stateName(p);
+      q.op.terms.push_back(Term{L});
+      for (const std::string& n : wk.m->answersAtCentre(q))
+        if (n.size() > 1 && n[0] == 'q') out.push_back(std::uint32_t(std::stoul(n.substr(1))));
+    }
+    std::sort(out.begin(), out.end());
+    return wk.step[k] = std::move(out);
+  }
+  bool ending(Walker& wk, std::uint32_t q) {
+    if (const auto it = wk.ends.find(q); it != wk.ends.end()) return it->second;
+    Statement t;   // what the state "be": where its fact lands, the cap of "accept"
+    t.kind = Statement::Query, t.subject.name = stateName(q);
+    t.op.terms.push_back(Term{"be"});
+    const std::vector<std::string> is = wk.m->answersAtCentre(t);
+    return wk.ends[q] = std::find(is.begin(), is.end(), "accept") != is.end();
+  }
+ public:
+  std::vector<std::uint32_t> walk(const code::Automaton& a, const std::vector<std::string>& words) override {
+    Walker& wk = walkers_[&a];
+    if (!wk.m) {
+      std::string prog;
+      std::set<std::string> cls;
+      for (const auto& [p, L, q] : a.steps) {
+        prog += stateName(p) + " " + L + " " + stateName(q) + "\n";
+        if (L != "any" && L != "word" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0) cls.insert(L);
+      }
+      for (std::size_t q = 0; q < a.accept.size(); ++q)
+        if (a.accept[q]) prog += stateName(std::uint32_t(q)) + " be accept\n";
+      wk.m = std::make_unique<Interpreter>(seed_, backend_->another(), std::make_shared<actors::Runtime>(0));
+      wk.m->run(prog);
+      wk.classes.assign(cls.begin(), cls.end());
+    }
+    const std::size_t n = words.size();
+    std::vector<std::vector<std::string>> labels(n);
+    for (std::size_t i = 0; i < n; ++i) {   // a word's classes: those of this memory it is of, else "word"; any word "any"
+      std::string w = words[i];
+      for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      labels[i] = {"any", code::literalOf(w)};
+      for (const std::string& c : wk.classes)
+        if (c != "word" && is(w, c)) labels[i].push_back(c);
+      if (!is(w, "")) labels[i].push_back("word");
+      if (!named(words[i], false).empty()) labels[i].push_back("concept");   // a word this memory names (code.hpp)
+      if (!named(words[i], true).empty()) labels[i].push_back("operator");
+    }
+    // forward, every state each word may be read at, and of the ways there the one preferred: the fewest words left to
+    // the states that read any word (a reading's words read by their classes, as many as it can), then the reading
+    // whose states, from the first word on, stand in the rules' earliest alternatives -- the order the rules are
+    // written in
+    const auto earlier = [&](std::uint32_t x, std::uint32_t y) {   // x's alternatives before y's, rule within rule
+      const auto &sx = a.states[x].stack, &sy = a.states[y].stack;
+      for (std::size_t d = 0; d < std::min(sx.size(), sy.size()); ++d) {
+        if (sx[d].alt != sy[d].alt) return sx[d].alt < sy[d].alt;
+        if (sx[d].elem != sy[d].elem) return sx[d].elem < sy[d].elem;
+      }
+      return sx.size() != sy.size() ? sx.size() < sy.size() : x < y;
+    };
+    struct Way {
+      std::size_t cost = 0, order = 0;   // words read as any word; where the reading so far stands among the others
+      std::uint32_t from = 0;
+    };
+    std::vector<std::map<std::uint32_t, Way>> at(n + 1);
+    at[0][0] = {};
+    for (std::size_t i = 0; i < n; ++i) {
+      for (const auto& [p, wp] : at[i])
+        for (const std::string& L : labels[i])
+          for (const std::uint32_t q : stepped(wk, p, L)) {
+            const std::size_t cost = wp.cost + (a.states[q].label == "any");
+            const auto it = at[i + 1].find(q);
+            if (it == at[i + 1].end() || cost < it->second.cost || (cost == it->second.cost && wp.order < at[i].at(it->second.from).order))
+              at[i + 1][q] = {cost, 0, p};
+          }
+      if (at[i + 1].empty()) return {};
+      std::vector<std::uint32_t> qs;   // the readings so far, in order: fewest any-words, then as they began, then here
+      for (const auto& [q, w] : at[i + 1]) qs.push_back(q);
+      std::sort(qs.begin(), qs.end(), [&](std::uint32_t x, std::uint32_t y) {
+        const Way &wx = at[i + 1].at(x), &wy = at[i + 1].at(y);
+        if (wx.cost != wy.cost) return wx.cost < wy.cost;
+        const std::size_t ox = at[i].at(wx.from).order, oy = at[i].at(wy.from).order;
+        return ox != oy ? ox < oy : earlier(x, y);
+      });
+      for (std::size_t k = 0; k < qs.size(); ++k) at[i + 1][qs[k]].order = k;
+    }
+    std::vector<std::uint32_t> path(n);
+    bool found = false;
+    std::size_t best = 0;
+    for (const auto& [q, w] : at[n])
+      if ((!found || w.order < best) && ending(wk, q)) path[n - 1] = q, best = w.order, found = true;
+    if (!found) return {};
+    for (std::size_t i = n - 1; i > 0; --i) path[i - 1] = at[i + 1].at(path[i]).from;
+    return path;
+  }
+ private:
   std::string named(const std::string& word, bool op) override {
     try {
       return op ? part_[partFound(word)] : concept_[conceptFound(word)];
@@ -1306,7 +1439,7 @@ class Interpreter : private code::Host {
     return d;
   }
   // A query's answers, deepest first -- at most three, each above 0 -- by depth.
-  std::vector<std::pair<float, std::uint32_t>> answered(const Statement& s) {
+  std::vector<std::pair<float, std::uint32_t>> answered(const Statement& s, std::size_t most = 3) {
     std::vector<std::pair<float, std::uint32_t>> out;
     prog::Run r = answers(s, readProgram(s));
     if (!r.ok && !compiled_.empty()) r = answers(s, readProgram(s, true));   // where the terms find nothing: compiled
@@ -1324,7 +1457,7 @@ class Interpreter : private code::Host {
       f.turn[0] = {partAt_.at(s.op.terms[0].verb), false}, f.turn[1] = {partAt_.at("!"), false};
       return seen_.count(key(f)) > 0;
     };
-    for (std::size_t i = 0; i < r.ranked.size() && out.size() < 3 && r.ranked[i].first > 0; ++i)
+    for (std::size_t i = 0; i < r.ranked.size() && out.size() < most && r.ranked[i].first > 0; ++i)
       if (!denied(r.ranked[i].second)) out.push_back(r.ranked[i]);
     return out;
   }
