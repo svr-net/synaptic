@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -54,6 +56,12 @@ class Grammar {
   // What rule `rule` reads `words` as (code.hpp's quoted).
   std::vector<Statement> read(const std::string& rule, const std::vector<std::string>& words) { return in_.quoted(rule, words); }
   bool is(const std::string& word, const std::string& cls) { return in_.is(word, cls); }
+  // Rule `rule` said forwards with `parts` (Interpreter::say); the present form of a verb.
+  std::vector<std::string> say(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
+    const auto a = in_.automatonOf(rule);
+    return a ? in_.say(*a, parts) : std::vector<std::string>{};
+  }
+  std::string present(const std::string& verb) { return in_.present(verb); }
   // The form a verb's word is a form of ("kills" -> "kill"): the grammar memory's answer to `word form ?`, the word itself
   // where the memory holds it as no form.
   std::string base(const std::string& word) {
@@ -165,6 +173,35 @@ inline std::vector<Fact> factsOf(std::string_view text) {
       f.fact = std::move(s);
       out.push_back(std::move(f));
     }
+  return out;
+}
+
+// ---- a fact said (the English program's say rules run forwards): its subject and object as they are spelled, the
+// modifiers before their heads; its verb in its present form, or its base after "does not"; the rule by the fact's form.
+// "" where the program has no way to say it.
+inline std::string sayFact(const Statement& f, const std::function<std::string(const std::string&)>& spelled) {
+  if (f.op.terms.size() != 1 || f.op.terms[0].inner || f.subject.query || f.object.query) return {};
+  Grammar& g = Grammar::here();
+  const Term& t = f.op.terms[0];
+  const auto words = [&](const Concept& c) {
+    std::vector<std::string> w;
+    for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) w.push_back(*it);
+    for (const auto& x : code::Evaluator::wordsOf(spelled(c.name))) w.push_back(x);
+    return w;
+  };
+  std::map<std::string, std::vector<std::string>> parts = {{"s", words(f.subject)}, {"o", words(f.object)}};
+  std::string rule;
+  if (t.verb == "be") {
+    rule = t.denied ? "sayNotBe" : "sayBe";
+  } else if (t.denied) {
+    rule = "sayNot", parts["v"] = {t.verb};
+  } else {
+    rule = t.role.empty() ? "say" : "sayAt", parts["v"] = {g.present(t.verb)};
+    if (!t.role.empty()) parts["p"] = {t.role};
+  }
+  std::string out;
+  for (const auto& w : g.say(rule, parts)) out += (out.empty() ? "" : " ") + w;
+  if (!out.empty()) out[0] = char(std::toupper(static_cast<unsigned char>(out[0])));
   return out;
 }
 

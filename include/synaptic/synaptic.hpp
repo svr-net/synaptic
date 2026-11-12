@@ -1039,6 +1039,7 @@ class Interpreter : private code::Host {
     std::vector<std::string> classes;                                          // the classes its steps read
     std::unordered_map<std::string, std::vector<std::uint32_t>> step;          // what a turn found ("p\tL": states)
     std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
+    std::vector<std::string> labels;                                           // the classes its steps read, all
   };
   std::map<const code::Automaton*, Walker> walkers_;
   static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
@@ -1066,7 +1067,8 @@ class Interpreter : private code::Host {
     return wk.ends[q] = std::find(is.begin(), is.end(), "accept") != is.end();
   }
  public:
-  std::vector<std::uint32_t> walk(const code::Automaton& a, const std::vector<std::string>& words) override {
+  // The automaton's memory: its steps the facts of a memory of their own, learned as it is first walked.
+  Walker& walker(const code::Automaton& a) {
     Walker& wk = walkers_[&a];
     if (!wk.m) {
       std::string prog;
@@ -1080,19 +1082,88 @@ class Interpreter : private code::Host {
       wk.m = std::make_unique<Interpreter>(seed_, backend_->another(), std::make_shared<actors::Runtime>(0));
       wk.m->run(prog);
       wk.classes.assign(cls.begin(), cls.end());
+      std::set<std::string> all;
+      for (const auto& [p, L, q] : a.steps) all.insert(L);
+      wk.labels.assign(all.begin(), all.end());
     }
+    return wk;
+  }
+  // A word's classes as an automaton reads them: those of this memory it is of, else "word"; any word "any"; itself.
+  std::vector<std::string> labelsOf(const Walker& wk, const std::string& word) {
+    std::string w = word;
+    for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::vector<std::string> out = {"any", code::literalOf(w)};
+    for (const std::string& c : wk.classes)
+      if (c != "word" && is(w, c)) out.push_back(c);
+    if (!is(w, "")) out.push_back("word");
+    if (!named(word, false).empty()) out.push_back("concept");   // a word this memory names (code.hpp)
+    if (!named(word, true).empty()) out.push_back("operator");
+    return out;
+  }
+  // A rule run forwards (the owner's: an answer said by the grammar, in elliptic CGA): from the start, each state the
+  // memory turns the last into -- by any class its steps read -- that says a word: a word of the rule's own, or the next
+  // word of the capture it is an element of (`parts`: each top-level capture's words, as they are to be said; the
+  // state must read the word as it would in a sentence). The first that says every part's words whole and ends in the
+  // cap of "accept", by the states' order; none where the rule cannot say them.
+  std::vector<std::string> say(const code::Automaton& a, const std::map<std::string, std::vector<std::string>>& parts) {
+    Walker& wk = walker(a);
+    std::map<std::string, std::size_t> at;
+    for (const auto& [n, w] : parts) at[n] = 0;
+    std::vector<std::string> out;
+    std::map<std::string, std::vector<std::string>> labelled;   // each part's words' classes
+    const std::function<bool(std::uint32_t, int)> on = [&](std::uint32_t p, int depth) -> bool {
+      bool whole = true;
+      for (const auto& [n, i] : at) whole = whole && i == parts.at(n).size();
+      if (whole && ending(wk, p)) return true;
+      if (depth > 64) return false;
+      std::set<std::uint32_t> next;
+      for (const std::string& L : wk.labels)
+        for (const std::uint32_t q : stepped(wk, p, L)) next.insert(q);
+      for (const std::uint32_t q : next) {
+        const code::Automaton::State& st = a.states[q];
+        const auto& f = st.stack.back();
+        const code::Element& e = a.rules[f.rule]->body->alts[f.alt][f.elem];
+        if (!e.word.empty()) {   // the rule's own word
+          out.push_back(e.word);
+          if (on(q, depth + 1)) return true;
+          out.pop_back();
+          continue;
+        }
+        const auto& top = st.stack.front();
+        const std::string& part = a.rules[top.rule]->body->alts[top.alt][top.elem].capture;
+        const auto it = at.find(part);
+        if (it == at.end() || it->second >= parts.at(part).size()) continue;
+        const std::string& w = parts.at(part)[it->second];
+        const std::vector<std::string> ls = labelsOf(wk, w);
+        if (std::find(ls.begin(), ls.end(), st.label) == ls.end()) continue;
+        ++it->second, out.push_back(w);
+        if (on(q, depth + 1)) return true;
+        --it->second, out.pop_back();
+      }
+      return false;
+    };
+    return on(0, 0) ? out : std::vector<std::string>{};
+  }
+  // The present form of a verb: of the forms the memory answers `? form verb` with, the one it says "tense present"
+  // of; the verb itself where there is none.
+  std::string present(const std::string& verb) {
+    Statement q;
+    q.kind = Statement::Query, q.askSubject = true, q.object.name = verb;
+    q.op.terms.push_back(Term{"form"});
+    for (const std::string& f : answersAtCentre(q)) {
+      Statement t;
+      t.kind = Statement::Query, t.subject.name = f;
+      t.op.terms.push_back(Term{"tense"});
+      const auto is = answersAtCentre(t);
+      if (std::find(is.begin(), is.end(), "present") != is.end()) return f;
+    }
+    return verb;
+  }
+  std::vector<std::uint32_t> walk(const code::Automaton& a, const std::vector<std::string>& words) override {
+    Walker& wk = walker(a);
     const std::size_t n = words.size();
     std::vector<std::vector<std::string>> labels(n);
-    for (std::size_t i = 0; i < n; ++i) {   // a word's classes: those of this memory it is of, else "word"; any word "any"
-      std::string w = words[i];
-      for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-      labels[i] = {"any", code::literalOf(w)};
-      for (const std::string& c : wk.classes)
-        if (c != "word" && is(w, c)) labels[i].push_back(c);
-      if (!is(w, "")) labels[i].push_back("word");
-      if (!named(words[i], false).empty()) labels[i].push_back("concept");   // a word this memory names (code.hpp)
-      if (!named(words[i], true).empty()) labels[i].push_back("operator");
-    }
+    for (std::size_t i = 0; i < n; ++i) labels[i] = labelsOf(wk, words[i]);
     // forward, every state each word may be read at, and of the ways there the one preferred: the fewest words left to
     // the states that read any word (a reading's words read by their classes, as many as it can), then the reading
     // whose states, from the first word on, stand in the rules' earliest alternatives -- the order the rules are

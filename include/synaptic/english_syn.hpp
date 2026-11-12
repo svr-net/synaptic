@@ -449,6 +449,75 @@ announced be verb
 announced form announce; announces be verb; announces form announce; announcing be verb; announcing form announce
 elected be verb; elected form elect; electing be verb; electing form elect; elects be verb; elects form elect
 
+# ---- the present of each verb ("kills tense present"): the form an answer is said in
+absorbs tense present; accepts tense present; activates tense present; adapts tense present; adds tense present
+affects tense present; allows tense present; announces tense present; appears tense present; applies tense present
+arises tense present; asks tense present; associates tense present; attaches tense present; attracts tense present
+begins tense present; believes tense present; belongs tense present; bends tense present; binds tense present
+blooms tense present; boils tense present; breaks tense present; breathes tense present; breeds tense present
+brings tense present; broadcasts tense present; builds tense present; burns tense present; buys tense present
+calls tense present; carries tense present; catches tense present; causes tense present; changes tense present
+characterizes tense present; chases tense present; chooses tense present; circulates tense present
+classifies tense present; collects tense present; collides tense present; combines tense present; comes tense present
+communicates tense present; compares tense present; competes tense present; composes tense present
+condenses tense present; conducts tense present; connects tense present; consists tense present
+consumes tense present; contains tense present; continues tense present; contracts tense present
+controls tense present; converts tense present; cools tense present; covers tense present; creates tense present
+crosses tense present; crystallizes tense present; damages tense present; decays tense present; decides tense present
+decomposes tense present; decreases tense present; defeats tense present; defends tense present; defines tense present
+depends tense present; deposits tense present; describes tense present; destroys tense present; detaches tense present
+detects tense present; determines tense present; develops tense present; dies tense present; differs tense present
+digests tense present; discovers tense present; dissolves tense present; distinguishes tense present
+distributes tense present; divides tense present; draws tense present; drinks tense present; drives tense present
+eats tense present; elects tense present; emerges tense present; emits tense present; enables tense present
+ends tense present; enters tense present; erodes tense present; erupts tense present; escapes tense present
+estimates tense present; evaporates tense present; evolves tense present; excludes tense present
+excretes tense present; exerts tense present; exhales tense present; exhibits tense present; exists tense present
+expands tense present; explains tense present; explodes tense present; expresses tense present; extends tense present
+falls tense present; feeds tense present; feels tense present; ferments tense present; fertilizes tense present
+fights tense present; fills tense present; filters tense present; finds tense present; flies tense present
+flows tense present; follows tense present; forms tense present; fuses tense present; gains tense present
+generates tense present; germinates tense present; gets tense present; gives tense present; goes tense present
+grows tense present; happens tense present; hatches tense present; hates tense present; hears tense present
+heats tense present; helps tense present; holds tense present; hunts tense present; identifies tense present
+includes tense present; increases tense present; indicates tense present; infects tense present
+influences tense present; inhales tense present; inherits tense present; inhibits tense present; injures tense present
+insulates tense present; interacts tense present; involves tense present; joins tense present; keeps tense present
+kills tense present; knows tense present; lacks tense present; lasts tense present; leads tense present
+leaks tense present; learns tense present; leaves tense present; lies tense present; lifts tense present
+links tense present; lives tense present; looks tense present; loses tense present; loves tense present
+lowers tense present; magnifies tense present; maintains tense present; makes tense present
+manufactures tense present; mates tense present; matures tense present; measures tense present; mediates tense present
+meets tense present; melts tense present; migrates tense present; mixes tense present; moves tense present
+multiplies tense present; mutates tense present; needs tense present; notes tense present; observes tense present
+obtains tense present; occurs tense present; offers tense present; opens tense present; orbits tense present
+oxidizes tense present; passes tense present; pays tense present; performs tense present; permits tense present
+photosynthesizes tense present; picks tense present; pollinates tense present; precipitates tense present
+predicts tense present; prefers tense present; prepares tense present; prevents tense present; preys tense present
+produces tense present; protects tense present; provides tense present; pulls tense present; pumps tense present
+pushes tense present; raises tense present; reaches tense present; reacts tense present; reads tense present
+receives tense present; recycles tense present; reduces tense present; refers tense present; reflects tense present
+refracts tense present; regulates tense present; relates tense present; releases tense present; relies tense present
+remembers tense present; removes tense present; repeats tense present; repels tense present; replaces tense present
+replicates tense present; represents tense present; reproduces tense present; requires tense present
+resembles tense present; resists tense present; respires tense present; responds tense present
+restricts tense present; returns tense present; revolves tense present; ripens tense present; rotates tense present
+runs tense present; saves tense present; says tense present; secretes tense present; seems tense present
+sees tense present; sells tense present; sends tense present; separates tense present; serves tense present
+shares tense present; shines tense present; shows tense present; shrinks tense present; sits tense present
+sleeps tense present; slows tense present; solves tense present; speaks tense present; spends tense present
+splits tense present; spreads tense present; stands tense present; starts tense present; stays tense present
+stimulates tense present; stops tense present; stores tense present; stretches tense present; suggests tense present
+supplies tense present; supports tense present; surrounds tense present; survives tense present
+sustains tense present; swallows tense present; sweats tense present; synthesizes tense present; takes tense present
+talks tense present; teaches tense present; tells tense present; tends tense present; thinks tense present
+throws tense present; trains tense present; transfers tense present; transforms tense present; transmits tense present
+transports tense present; travels tense present; treats tense present; tries tense present; triggers tense present
+turns tense present; twists tense present; undergoes tense present; understands tense present; uses tense present
+varies tense present; vibrates tense present; waits tense present; walks tense present; wants tense present
+warms tense present; washes tense present; watches tense present; wears tense present; weathers tense present
+weighs tense present; wins tense present; works tense present; writes tense present; yields tense present
+
 # ---- the verbs those are forms of: each a base
 accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
 attach be base; attract be base; begin be base; believe be base; belong be base; bind be base; bite be base
@@ -598,6 +667,18 @@ rule qcore =
 rule question =
   | q:qcore -> q
   | j+ q:qcore -> q
+# ---- saying a fact (run forwards: each capture said with the fact's own words, each word as written)
+rule say =
+  | s:np v:verb o:np -> s
+rule sayAt =
+  | s:np v:verb p:preposition o:np -> s
+rule sayNot =
+  | s:np "does" "not" v:base o:np -> s
+rule sayBe =
+  | s:np "is" o:np -> s
+rule sayNotBe =
+  | s:np "is" "not" o:np -> s
+
 rule related =
   | w:wh c:copula a:np "and" b:np "related" t* -> <@ a ?? b @>
   | w:wh c:copula a:np "related" "to" b:np t* -> <@ a ?? b @>
