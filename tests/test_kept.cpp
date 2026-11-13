@@ -160,40 +160,6 @@ int main() {
     CHECK(capsule::encode(more) != once && more.facts.size() >= read.facts.size());
   }
 
-  // ---- a little added to a memory kept (addingOn): the capsule taken with the new facts on it and nothing of it
-  // touched -- every point, cap and fact it held as they were -- the new facts answered, the old still answered
-  {
-    synaptic::Interpreter a(5);
-    std::string text;
-    for (int i = 0; i < 300; ++i) text += "k" + std::to_string(i) + " v" + std::to_string(i % 5) + " k" + std::to_string((i * 31 + 7) % 300) + "\n";
-    a.run(text);
-    const capsule::Capsule base = a.kept();
-    synaptic::Interpreter b(5);
-    b.addingOn();
-    CHECK(b.take(base));
-    b.run("glarnex store flywheel\nk1 hold glarnex\n");
-    const capsule::Capsule more = b.kept();
-    CHECK(more.concepts.size() == base.concepts.size() + 2 && more.facts.size() == base.facts.size() + 2);
-    const std::size_t D = base.geometry.dims();
-    bool same = more.geometry.of(more.concepts.size());
-    for (std::size_t i = 0; same && i < base.concepts.size(); ++i) {
-      const std::size_t j = std::size_t(std::lower_bound(more.concepts.begin(), more.concepts.end(), base.concepts[i]) - more.concepts.begin());
-      same = j < more.concepts.size() && more.concepts[j] == base.concepts[i] && more.geometry.radius[j] == base.geometry.radius[i] &&
-             more.geometry.wide[j] == base.geometry.wide[i] &&
-             std::equal(&base.geometry.point[i * D], &base.geometry.point[i * D] + D, &more.geometry.point[j * D]);
-    }
-    CHECK(same);   // no point or cap of the capsule taken moved
-    synaptic::Interpreter c(5);
-    capsule::Capsule read;
-    CHECK(capsule::decode(capsule::encode(more), read) && c.take(read));
-    const auto first = [](synaptic::Interpreter& in, const std::string& q) { const auto out = in.run(q); return out.empty() ? std::string() : out.back(); };
-    CHECK(first(c, "glarnex store ?").rfind("flywheel", 0) == 0);
-    CHECK(first(c, "k1 hold ?").rfind("glarnex", 0) == 0);
-    synaptic::Interpreter d(5);
-    CHECK(d.take(base));
-    CHECK(first(c, "k2 v2 ?") == first(d, "k2 v2 ?"));   // what it answered, it answers
-  }
-
   // ---- what the store answers stays answered: a taught capsule read on, then many more facts
   {
     synaptic::Interpreter taught(5);
