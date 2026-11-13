@@ -428,6 +428,69 @@ class Interpreter : private code::Host {
   // The context at the concepts a question names, in elliptic CGA to the end: each concept's steps, by how near the
   // cap each reaches lies to the question's other concepts (how deep its point lies in theirs: the machine's Test),
   // nearest first -- then decoded once: each step a fact, said by the decoder. At most `most`.
+  // ---- the canvas (a question as concepts known and one unknown, filled from all sides at once; see
+  // architecture/06): the concepts every named concept reaches in one step -- each of its facts' operators,
+  // forwards from it and back -- at a cap's centre. Each such concept, with the step from every named concept, deepest
+  // first by the shallowest of its steps (all land at a centre, so ties are kept together, in the order of names).
+  // None where fewer than two concepts are named, or where no concept is reached from all of them.
+  struct Met {
+    std::uint32_t at = 0;
+    std::vector<Reached> from;   // one step from each named concept, in the order named
+  };
+  std::vector<Met> canvasAt(const std::vector<std::uint32_t>& named) {
+    std::vector<Met> out;
+    if (named.size() < 2) return out;
+    std::vector<std::map<std::uint32_t, Reached>> reach(named.size());
+    for (std::size_t i = 0; i < named.size(); ++i) {
+      const std::uint32_t c = named[i];
+      std::set<std::pair<std::vector<std::pair<std::uint32_t, bool>>, bool>> ops;
+      for (const Fact& f : facts_) {
+        if (f.s != c && f.o != c) continue;
+        std::vector<std::pair<std::uint32_t, bool>> k;
+        for (int t = 0; t < f.n; ++t) k.push_back({f.turn[t].part, f.turn[t].back});
+        if (std::any_of(k.begin(), k.end(), [&](const auto& t) { return part_[t.first][0] != '+'; })) ops.insert({k, f.o == c});
+      }
+      std::vector<Turns> steps;
+      for (const auto& [k, back] : ops) {
+        Turns t;
+        for (const auto& [part, b] : k) t.push_back({part, b != back});
+        if (back) std::reverse(t.begin(), t.end());
+        steps.push_back(std::move(t));
+      }
+      std::vector<std::vector<std::uint32_t>> landed(steps.size());
+      compute::lanes(steps.size(), [&](std::size_t j) { landed[j] = centredRead(c, steps[j]); });
+      for (std::size_t j = 0; j < steps.size(); ++j)
+        for (const std::uint32_t o : landed[j])
+          if (std::find(named.begin(), named.end(), o) == named.end()) reach[i].try_emplace(o, Reached{c, steps[j], o});
+    }
+    for (const auto& [o, r] : reach[0]) {
+      Met m{o, {r}};
+      for (std::size_t i = 1; i < named.size() && m.from.size() == i; ++i)
+        if (const auto it = reach[i].find(o); it != reach[i].end()) m.from.push_back(it->second);
+      if (m.from.size() == named.size()) out.push_back(std::move(m));
+    }
+    return out;
+  }
+  // The canvas by name: each concept met, and the facts its steps say.
+  std::vector<std::pair<std::string, std::vector<Statement>>> canvasFor(const std::vector<std::string>& names) {
+    std::vector<std::pair<std::string, std::vector<Statement>>> out;
+    try {
+      learnNow(), lexicons();
+      std::vector<std::uint32_t> at;
+      for (const std::string& n : names) try {
+          const std::uint32_t c = conceptFound(n);
+          if (std::find(at.begin(), at.end(), c) == at.end()) at.push_back(c);
+        } catch (const Unknown&) {
+        }
+      for (const Met& m : canvasAt(at)) {
+        std::vector<Statement> said;
+        for (const Reached& r : m.from) said.push_back(factOf(r.from, r.turns, r.to));
+        out.push_back({concept_[m.at], std::move(said)});
+      }
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
   std::vector<Statement> contextFor(const std::vector<std::string>& names, std::size_t most) {
     std::vector<Statement> out;
     try {

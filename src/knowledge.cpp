@@ -229,6 +229,27 @@ class Session final : public synstore::Session {
           if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && in_->holds(l) &&
                                                        std::find(named.begin(), named.end(), l) == named.end())
             named.push_back(l);
+    // (SYNAPTIC_CANVAS, a prototype: the concepts every named concept reaches in a step, met from all sides; their
+    // steps said. Measured against the context below before anything is decided -- architecture/06)
+    if (const char* canvas = std::getenv("SYNAPTIC_CANVAS"); canvas && *canvas && named.size() >= 2) {
+      const auto met = in_->canvasFor(named);
+      if (!met.empty()) {
+        std::vector<std::string> answers, facts;
+        for (const auto& [name, said] : met) {
+          if (answers.size() < std::max<std::size_t>(k, 1)) answers.push_back(in_->saidAs(name));
+          for (const Statement& f : said) {
+            std::string s = english::sayFact(f, [&](const std::string& n) { return in_->saidAs(n); });
+            if (s.empty()) s = in_->saidAs(f.subject.name) + " " + source(f.op) + " " + in_->saidAs(f.object.name);
+            if (std::find(facts.begin(), facts.end(), s) == facts.end() && facts.size() < 2 * std::max<std::size_t>(k, 1)) facts.push_back(std::move(s));
+          }
+        }
+        out.found = true, out.confident = false, out.stage = 1, out.terms = named;
+        for (std::size_t i = 0; i < answers.size(); ++i) out.phrase += (i ? (i + 1 == answers.size() ? " and " : ", ") : "") + answers[i];
+        out.source = "canvas: ";
+        for (std::size_t i = 0; i < facts.size(); ++i) out.source += (i ? ". " : "") + facts[i];
+        return;
+      }
+    }
     // the context in elliptic CGA to the end (Interpreter::contextFor), decoded once: each fact said by the decoder
     std::vector<std::string> facts;
     for (const Statement& f : in_->contextFor(named, 4 * std::max<std::size_t>(k, 1))) {
