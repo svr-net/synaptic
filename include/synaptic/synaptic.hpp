@@ -366,7 +366,14 @@ class Interpreter : private code::Host {
   std::vector<Statement> contextFor(const std::vector<std::string>& names, std::size_t most) {
     std::vector<Statement> out;
     try {
+      if (asAsked_) fuseAt(names);
       learnNow(), lexicons();
+      std::map<Step, std::vector<std::uint32_t>> once;   // each step of this context read once (centred)
+      struct Once {
+        Interpreter& in;
+        ~Once() { in.centredOnce_ = nullptr; }
+      } scope{*this};
+      centredOnce_ = &once;
       std::vector<std::uint32_t> at;
       for (const std::string& n : names) try {
           at.push_back(conceptFound(n));
@@ -814,18 +821,40 @@ class Interpreter : private code::Host {
   // concept's place: the region of the space it lies in); the actor fuses it where the memory itself goes the chain's
   // way -- each step's turned point lands at the centre of the next concept's cap -- and the fused skills join the
   // memory's definitions in the order of their names, whatever order the actors' answers came in. Returns how many.
-  std::size_t fuse() {
+  std::size_t fuse() { return fuse(nullptr); }
+  // As asked (the owner's: fusion grows as meaning does -- here, as the memory is asked): the skills of the chains
+  // through the facts of the concepts named alone, each of two terms (no skill fused on: which skills there are then
+  // depends on what the facts of those concepts say, never on what was asked before). A memory that fuses so fuses
+  // nothing until it is asked (fusingAsAsked): contextFor and related fuse at the concepts they are asked of.
+  std::size_t fuseAt(const std::vector<std::string>& names) {
+    learnNow(), lexicons();
+    std::unordered_set<std::uint32_t> at;
+    for (const std::string& n : names) try {
+        at.insert(conceptFound(n));
+      } catch (const Unknown&) {
+      }
+    return at.empty() ? 0 : fuse(&at);
+  }
+  // The memory fuses as it is asked, and is learned from its facts as a memory that fused everything at once is
+  // (fuse() learns again where it fuses a skill; so does this, once, that both read the same geometry).
+  void fusingAsAsked() { asAsked_ = true, learned_ = false; }
+
+ private:
+  bool asAsked_ = false;
+  std::size_t fuse(const std::unordered_set<std::uint32_t>* at) {
     const auto t0 = std::chrono::steady_clock::now();   // TRACE (temporary)
     learnNow(), lexicons();   // the geometry the actors' turns confirm a chain by
     const std::vector<Fact>& all = facts_;   // the facts said: a skill is reused through its terms, never composed
     // the skills fused so far by their last term (a skill fuses on: v.w and a fact of u after it, v.w.u), and the verbs
     // each concept is arrived at by (a skill's term before the last arrives at the fact it goes on from)
     std::unordered_map<std::uint32_t, std::vector<std::string>> endingIn;
-    for (const auto& [n, c] : defs_)
-      if (fused(n) && !c.empty() && c.back().size() == 1 && !c.back()[0].back) endingIn[c.back()[0].part].push_back(n);
+    if (!at)   // (as asked: no skill is fused on)
+      for (const auto& [n, c] : defs_)
+        if (fused(n) && !c.empty() && c.back().size() == 1 && !c.back()[0].back) endingIn[c.back()[0].part].push_back(n);
     std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>> arrivedBy;
-    for (const Fact& f : all)
-      if (f.n == 1 && !f.turn[0].back) arrivedBy[f.o].insert(f.turn[0].part);
+    if (!at)
+      for (const Fact& f : all)
+        if (f.n == 1 && !f.turn[0].back) arrivedBy[f.o].insert(f.turn[0].part);
     std::unordered_multimap<std::uint32_t, std::uint32_t> bySubject, byObject;
     for (std::uint32_t i = 0; i < all.size(); ++i) bySubject.emplace(all[i].s, i), byObject.emplace(all[i].o, i);
     const auto plain = [&](const Fact& f) {
@@ -835,7 +864,14 @@ class Interpreter : private code::Host {
     const std::vector<std::uint32_t> place = backend_->places();
     std::map<std::uint32_t, std::vector<std::pair<std::uint32_t, std::uint32_t>>> work;   // a region: its chains (i then j)
     for (std::uint32_t i = 0; i < all.size(); ++i) {
-      if (!considered_.insert(key(all[i])).second || !plain(all[i])) continue;
+      if (at && !at->count(all[i].s) && !at->count(all[i].o)) continue;   // as asked: the facts of the concepts named
+      // looked at before? As asked: by its names -- a skill fused is a new operator, and the canonical order then moves
+      // every operator's number, so a key of numbers names another fact after it. All at once: by key(), as before
+      // (test_kept's fusing on by a second fuse() rests on those keys going stale: see svr-net/synaptic#33)
+      if (!plain(all[i])) continue;
+      if (at ? !consideredAt_.insert(concept_[all[i].s] + '\t' + part_[all[i].turn[0].part] + '\t' + concept_[all[i].o]).second
+             : !considered_.insert(key(all[i])).second)
+        continue;
       const Fact& f = all[i];
       // (a chain whose skill, and every skill it fuses on into, is held already: not asked again)
       const auto wanted = [&](const Fact& x, const Fact& y) {
@@ -897,6 +933,8 @@ class Interpreter : private code::Host {
       std::fprintf(stderr, "trace fuse: %zu chains looked at, %zu skills fused, %.1f s\n", work.size(), made.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     return made.size();
   }
+
+ public:
   // How one concept is related to another, as the reasoning engine finds it (reason): its deepest chain from the
   // statement's subject to its object, each step its operator as said and the concept it reaches; how deep the chain
   // lands and whether it takes the subject's whole cap inside the object's. No step where either concept is unknown or
@@ -910,6 +948,7 @@ class Interpreter : private code::Host {
     Related out;
     std::vector<Found> found;
     try {
+      if (asAsked_) fuseAt({s.subject.name, s.object.name});
       found = reason(s);
     } catch (const Unknown&) {
       return out;
@@ -1022,6 +1061,7 @@ class Interpreter : private code::Host {
     explicit Fusing(std::uint64_t) {}
   };
   std::unordered_set<std::string> considered_;   // the facts fusion has looked at (their keys): it reads on from the rest
+  std::unordered_set<std::string> consideredAt_;   // those looked at as asked (fuseAt), by their names
   std::shared_ptr<Backend> backend_;
   std::shared_ptr<actors::Runtime> rt_;
   Geometry given_;   // a memory taken from a capsule and not written since: its geometry as the capsule kept it
@@ -1141,7 +1181,19 @@ class Interpreter : private code::Host {
     return out;
   }
   // The concepts concept c turned by t lands at the centre of the caps of (a fact's reflection, not a cap it lies in).
+  // (Within one question's context the memory does not change, and its skills share their steps -- kill.spread and
+  // kill.cause both turn the concept by kill -- so a step read there is read once: centredOnce_, set by contextFor.)
+  using Step = std::pair<std::uint32_t, std::vector<std::pair<std::uint32_t, bool>>>;
+  std::map<Step, std::vector<std::uint32_t>>* centredOnce_ = nullptr;
   std::vector<std::uint32_t> centred(std::uint32_t c, const Turns& t) {
+    if (!centredOnce_) return centredRead(c, t);
+    Step k{c, {}};
+    for (const Turn& x : t) k.second.push_back({x.part, x.back});
+    const auto it = centredOnce_->find(k);
+    if (it != centredOnce_->end()) return it->second;
+    return centredOnce_->emplace(std::move(k), centredRead(c, t)).first->second;
+  }
+  std::vector<std::uint32_t> centredRead(std::uint32_t c, const Turns& t) {
     prog::Program p{{prog::Op::Load, c}};
     for (const Turn& x : t) p.push_back({prog::Op::Turn, x.part, x.back});
     p.push_back({prog::Op::Ask});
