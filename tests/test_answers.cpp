@@ -2,6 +2,7 @@
 // subject -- never of a pair nothing denies (before the fix, "zebra eat lion?" answered no because some other
 // verb was denied somewhere, the one denial part being every verb's) -- and every denial written still answers no.
 #include <cstdio>
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -138,6 +139,22 @@ int main() {
     CHECK(!in.readsBack(ofReactor, "flywheel"));               // the bare concept is not what the fact is of
     CHECK(in.readsBack(ofEnergy, "chemical"));
     CHECK(!in.readsBack(ofReactor, "chemical"));               // the inverse from chemical does not reach the reactor
+  }
+
+  // ---- the canvas, one program of the machine: what a read reaches, met with what another named concept reaches by
+  // any of its operators, each answer checked back along the read. Amoxicillin kills bacteria and fungus; of those,
+  // only bacteria is reached from infection (bacteria cause it), so the two sides meet at bacteria alone.
+  {
+    synaptic::Interpreter in(5);
+    in.run("penicillin kill bacteria\namoxicillin kill bacteria\namoxicillin kill fungus\nbacteria cause infection\nfungus cause rot\n");
+    const synaptic::Statement read = synaptic::read("amoxicillin kill ?").front();
+    const auto met = in.canvasAnswer(&read, {"infection"});
+    CHECK(met.answers == std::vector<std::string>{"bacteria"});
+    CHECK(in.canvasAnswer(&read, {"rot"}).answers == std::vector<std::string>{"fungus"});
+    CHECK(in.canvasAnswer(&read, {}).answers.empty());   // one side alone is a read, not a canvas
+    const auto none = in.canvasAnswer(nullptr, {"penicillin", "rot"});   // two sides meeting at no answer's centre
+    CHECK(std::none_of(none.answers.begin(), none.answers.end(), [](const std::string& a) { return a == "bacteria" || a == "fungus"; }) || none.depth < 0.5f);
+    std::printf("  canvas: %zu instructions, answered %s\n", met.program.size(), met.answers.empty() ? "nothing" : met.answers[0].c_str());
   }
 
   if (fails) std::printf("answers: %d checks failed\n", fails);
