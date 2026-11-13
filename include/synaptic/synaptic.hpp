@@ -455,31 +455,28 @@ class Interpreter : private code::Host {
     }
     return steps;
   }
+  // Which sides belong to the question is the geometry's to say: a side is kept where it meets the read's side on its
+  // own (one program each: the read's side, Keep, the side, Meet) -- or, with no read, where it meets some other side.
+  // A side that reaches none of what the others reach is about something else in the question, and is let be. The
+  // sides kept are then met together, and each answer checked back along the read.
   CanvasAnswer canvasAnswer(const Statement* read, const std::vector<std::string>& named) {
     CanvasAnswer out;
     try {
       learnNow(), lexicons();
-      prog::Program& p = out.program;
       std::vector<std::uint32_t> known;
-      std::size_t sides = 0;
-      const auto side = [&](const prog::Program& one) {   // a side, met with those before
-        if (sides) p.push_back({prog::Op::Keep});
-        p.insert(p.end(), one.begin(), one.end());
-        if (sides) p.push_back({prog::Op::Meet});
-        ++sides;
-      };
+      std::vector<prog::Program> sides;   // each a program ending in an Ask (or a Union of Asks)
       std::uint32_t from = kNone;
       Turns readTurns;
       bool askSubject = false;
+      prog::Program readSide;
       if (read) {   // the question's own read: its operator, from its known concept
         const Concept& k = read->askSubject ? read->object : read->subject;
         if (k.query) return out;
         from = conceptFound(k.name), askSubject = read->askSubject;
         readTurns = flat(readChain(read->op));
-        prog::Program one{{prog::Op::Load, from}};
-        append(one, askSubject ? inverse(readTurns) : readTurns);
-        one.push_back({prog::Op::Ask});
-        side(one);
+        readSide.push_back({prog::Op::Load, from});
+        append(readSide, askSubject ? inverse(readTurns) : readTurns);
+        readSide.push_back({prog::Op::Ask});
         known.push_back(from);
       }
       for (const std::string& n : named) {   // each other concept named: any of its operators, either way
@@ -499,11 +496,39 @@ class Interpreter : private code::Host {
           one.push_back({prog::Op::Ask});
           if (j) one.push_back({prog::Op::Union});
         }
-        side(one);
+        sides.push_back(std::move(one));
         known.push_back(c);
       }
-      if (sides < 2) return out;   // one side alone is a read, not a canvas
-      if (from != kNone) {         // each answer checked back along the read
+      const auto met = [&](const prog::Program& a, const prog::Program& b) {   // a program: what a and b both reach
+        prog::Program p = a;
+        p.push_back({prog::Op::Keep});
+        p.insert(p.end(), b.begin(), b.end());
+        p.push_back({prog::Op::Meet});
+        return p;
+      };
+      const auto meets = [&](const prog::Program& a, const prog::Program& b) {
+        const prog::Run r = backend_->run(met(a, b));
+        return r.ok && std::any_of(r.ranked.begin(), r.ranked.end(), [&](const auto& x) {
+                 return x.first > 0 && std::find(known.begin(), known.end(), x.second) == known.end();
+               });
+      };
+      std::vector<std::uint8_t> keep(sides.size(), 0);
+      compute::lanes(sides.size(), [&](std::size_t i) {   // each side, on its own, against the read's (or each other's)
+        if (read) keep[i] = meets(readSide, sides[i]);
+        else
+          for (std::size_t j = 0; j < sides.size() && !keep[i]; ++j)
+            if (j != i) keep[i] = meets(sides[i], sides[j]);
+      });
+      prog::Program& p = out.program;
+      std::size_t n = 0;
+      if (read) p = readSide, n = 1;
+      for (std::size_t i = 0; i < sides.size(); ++i) {
+        if (!keep[i]) continue;
+        p = n ? met(p, sides[i]) : sides[i];
+        ++n;
+      }
+      if (n < 2) return out;   // one side alone is a read, not a canvas
+      if (from != kNone) {     // each answer checked back along the read
         p.push_back({prog::Op::Check, from});
         append(p, askSubject ? readTurns : inverse(readTurns));
       }
