@@ -317,7 +317,7 @@ class Interpreter : private code::Host {
   // The context at a concept: what each skill reaching something from it goes through, then what each operator of its
   // facts (forwards, and back) reaches from it -- every cap a turned point lands in at its centre. The facts as said,
   // each once, the skills' first.
-  std::vector<Reached> aroundAt(std::uint32_t c) {
+  std::vector<Reached> aroundAt(std::uint32_t c, std::size_t enough = 0) {   // enough: steps after which no more are looked for (0: all)
     std::vector<Reached> out;
     std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::vector<std::pair<std::uint32_t, bool>>>> had;
     const auto add = [&](Reached r) {
@@ -352,15 +352,26 @@ class Interpreter : private code::Host {
     // Their steps read side by side, on the lanes, before they are followed (a read only reads the memory; the same
     // reads, each once, their answers taken in the same order below): level by level -- the steps a skill's next term
     // takes from where its terms so far arrive, as contextAt follows them -- until no skill asks a step not yet read.
-    if (centredOnce_) {
+    if (centredOnce_ && !enough) {
       std::vector<Chain> terms;
       for (const std::string& n : from) {
         Operator op;
         op.terms.push_back(Term{n});
         terms.push_back(unfolded(readChain(op)));
       }
-      for (;;) {
+      // (and the steps of the concept's own operators, forwards and back, read below: in the first batch)
+      std::set<Step> own;
+      for (const auto& [k, back] : ops) {
+        Turns t;
+        for (const auto& [part, b] : k) t.push_back({part, b != back});
+        if (back) std::reverse(t.begin(), t.end());
+        Step key{c, {}};
+        for (const Turn& y : t) key.second.push_back({y.part, y.back});
+        if (!centredOnce_->count(key)) own.insert(std::move(key));
+      }
+      for (bool firstBatch = true;; firstBatch = false) {
         std::set<Step> ask;
+        if (firstBatch) ask = std::move(own);
         for (const Chain& ch : terms) {
           std::vector<std::uint32_t> at = {c};
           for (const Turns& t : ch) {
@@ -391,6 +402,7 @@ class Interpreter : private code::Host {
       }
     }
     for (const std::string& n : from) {
+      if (enough && out.size() >= enough) return out;
       Operator op;
       op.terms.push_back(Term{n});
       for (Reached& r : contextAt(op, c)) add(std::move(r));
@@ -399,6 +411,7 @@ class Interpreter : private code::Host {
       Turns t;
       for (const auto& [part, b] : k) t.push_back({part, b != back});
       if (back) std::reverse(t.begin(), t.end());
+      if (enough && out.size() >= enough) return out;
       for (const std::uint32_t o : centred(c, t)) add({c, t, o});
     }
     return out;
@@ -434,7 +447,8 @@ class Interpreter : private code::Host {
       std::vector<std::pair<float, Reached>> ranked;
       std::size_t order = 0;
       for (const std::uint32_t c : at)
-        for (Reached& r : aroundAt(c)) {
+        // (a question of one concept: none of its steps is nearer another, so they are taken as they come, and enough is enough)
+        for (Reached& r : aroundAt(c, at.size() == 1 ? most : 0)) {
           const std::uint32_t far = r.from == c ? r.to : r.from;
           float near = std::numeric_limits<float>::lowest();
           for (const std::uint32_t o : at)
