@@ -138,6 +138,28 @@ int main() {
     CHECK(g.fuse() == 0);   // nothing fused twice
   }
 
+  // ---- a capsule taken and kept again is that capsule, byte for byte, however often -- nothing learned or packed again
+  // -- and through questions asked of it (a skill fused as asked is no write); a fact written is kept
+  {
+    synaptic::Interpreter a(5);
+    std::string text;
+    for (int i = 0; i < 300; ++i) text += "k" + std::to_string(i) + " v" + std::to_string(i % 5) + " k" + std::to_string((i * 31 + 7) % 300) + "\n";
+    a.run(text);
+    const std::string once = capsule::encode(a.kept());
+    synaptic::Interpreter b(5);
+    capsule::Capsule read;
+    CHECK(capsule::decode(once, read) && b.take(read));
+    CHECK(capsule::encode(b.kept()) == once);
+    b.fusingAsAsked();
+    b.run("k1 v1 ?\n");
+    (void)b.contextFor({"k1", "k2"}, 8);
+    CHECK(capsule::encode(b.kept()) == once);
+    CHECK(capsule::encode(b.kept()) == once);
+    b.run("k1 v9 k2\n");
+    const capsule::Capsule more = b.kept();
+    CHECK(capsule::encode(more) != once && more.facts.size() >= read.facts.size());
+  }
+
   // ---- what the store answers stays answered: a taught capsule read on, then many more facts
   {
     synaptic::Interpreter taught(5);

@@ -657,6 +657,14 @@ class Interpreter : private code::Host {
   const Fit& fit() const { return fit_; }
   // The memory as a capsule: grouped by meaning (grouped), its geometry learned from what is kept.
   capsule::Capsule kept() {
+    // A memory taken from a capsule and not written since is that capsule (the owner's: no processing over and over):
+    // kept as it was taken, nothing grouped, learned or packed again -- and so the same capsule, byte for byte, however
+    // often it is kept. (A skill fused as it was asked is no write: a capsule keeps none.)
+    if (asTaken_) {
+      fit_ = Fit{};
+      fit_.bytes = capsule::encode(taken_).size(), fit_.concepts = taken_.concepts.size(), fit_.facts = taken_.facts.size();
+      return taken_;
+    }
     learnNow();
     capsule::Capsule out = grouped();
     fit_.bytes = capsule::encode(out).size(), fit_.concepts = out.concepts.size(), fit_.facts = out.facts.size();
@@ -665,6 +673,8 @@ class Interpreter : private code::Host {
 
  private:
   Fit fit_;
+  capsule::Capsule taken_;   // the capsule this memory was taken from, as it was ...
+  bool asTaken_ = false;     // ... while nothing kept has been written since (a fact, a definition, a spelling)
   // The memory's names and facts as a capsule, in their canonical order: no geometry yet.
   capsule::Capsule unlearned() {
     canonical();
@@ -795,6 +805,7 @@ class Interpreter : private code::Host {
     if (c.geometry.of(c.concepts.size()) ? false : !c.geometry.point.empty()) return false;   // a geometry of other concepts
     Interpreter next(seed_, backend_, rt_);
     capsule::canonical(c);
+    if (c.geometry.of(c.concepts.size())) next.taken_ = c, next.asTaken_ = true;   // (one of no geometry is learned, and kept anew)
     next.concept_ = std::move(c.concepts), next.part_ = std::move(c.operators), next.facts_ = std::move(c.facts);
     next.held_ = next.facts_;
     for (std::uint32_t i = 0; i < next.concept_.size(); ++i) {
@@ -824,17 +835,24 @@ class Interpreter : private code::Host {
     }
   }
   // A query's answers by name, deepest first (at most three); none where it names what the memory does not hold.
-  // Whether an answer reads back: the query asked the other way, from the answer, answers first the concept it was
-  // asked of. A concept many points land inside answers many reads and reads back to few of them; a fact's answer
+  // Whether an answer reads back: the query asked the other way, from the answer, answers the concept it was asked
+  // of, as deep as any. A concept many points land inside answers many reads and reads back to few of them; a fact's answer
   // reads back. (A query through another, or of nothing named, reads back as it is.)
-  bool readsBack(const Statement& q, const std::string& answer) {
+  bool readsBack(const Statement& q, const std::string& answer, const std::vector<std::string>& mods = {}) {
     if (q.kind != Statement::Query || q.subject.query || q.object.query) return true;
     Statement back = q;
     const std::string asked = q.askSubject ? q.object.name : q.subject.name;
-    if (q.askSubject) back.askSubject = false, back.subject = Concept{answer, {}, nullptr}, back.object = q.object;
-    else back.askSubject = true, back.object = Concept{answer, {}, nullptr}, back.subject = q.subject;
+    // (the answer with the modifiers it is said with here: a fact said of "ceramic flywheels" is read back from them)
+    if (q.askSubject) back.askSubject = false, back.subject = Concept{answer, mods, nullptr}, back.object = q.object;
+    else back.askSubject = true, back.object = Concept{answer, mods, nullptr}, back.subject = q.subject;
+    // (among the answers as deep as the first: those are each as much the answer, and which of them is listed first
+    // is only the order of their names -- no order decides)
     const auto found = answersOf(back);
-    return !found.empty() && found.front().second == asked;
+    for (const auto& [depth, name] : found) {
+      if (depth != found.front().first) break;
+      if (name == asked) return true;
+    }
+    return false;
   }
   std::vector<std::pair<float, std::string>> answersOf(const Statement& q) {
     std::vector<std::pair<float, std::string>> out;
@@ -1050,7 +1068,8 @@ class Interpreter : private code::Host {
       return la != lb ? la : a < b;
     };
     auto [at, fresh] = said_.emplace(name, spelling);
-    if (!fresh && before(spelling, at->second)) at->second = spelling;
+    if (fresh && spelling != name) asTaken_ = false;   // (a name said as itself is kept as no spelling: nothing to keep anew)
+    if (!fresh && before(spelling, at->second)) at->second = spelling, asTaken_ = false;
   }
   // A fact the memory no longer holds (a verdict rejected it): taken out of what it learns from, if it was there.
   void retract(const Statement& s) {
@@ -1069,7 +1088,7 @@ class Interpreter : private code::Host {
       if (!seen_.erase(k)) return;
       const auto gone = [&](const Fact& x) { return key(x) == k; };
       std::erase_if(facts_, gone), std::erase_if(fresh_, gone), std::erase_if(held_, gone);
-      ordered_ = false;
+      ordered_ = false, asTaken_ = false;
     } catch (const Unknown&) {
     }
   }
@@ -1694,7 +1713,7 @@ class Interpreter : private code::Host {
       c = chain(s.op, [&](const std::string& n) { return partMade(n); });
     }
     defs_[s.name] = std::move(c);
-    learned_ = false, settled_ = false;   // compiled at the next learning
+    learned_ = false, settled_ = false, asTaken_ = false;   // compiled at the next learning
     return s.name + " := " + said(defs_.at(s.name));
   }
   static bool mentions(const Operator& op, const std::string& name) {
@@ -1713,7 +1732,7 @@ class Interpreter : private code::Host {
     Fact f;
     f.s = conceptMade(s.subject.name), f.o = conceptMade(s.object.name), f.n = std::uint8_t(t.size());
     std::copy(t.begin(), t.end(), f.turn);
-    if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), learned_ = false, ordered_ = false;
+    if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), learned_ = false, ordered_ = false, asTaken_ = false;
     return f;
   }
   // The program that loads a concept: its cap and modifiers' turns -- or its query run, snapped to its answer.
