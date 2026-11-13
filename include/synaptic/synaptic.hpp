@@ -428,65 +428,185 @@ class Interpreter : private code::Host {
   // The context at the concepts a question names, in elliptic CGA to the end: each concept's steps, by how near the
   // cap each reaches lies to the question's other concepts (how deep its point lies in theirs: the machine's Test),
   // nearest first -- then decoded once: each step a fact, said by the decoder. At most `most`.
-  // ---- the canvas (a question as concepts known and one unknown, filled from all sides at once; see
-  // architecture/06): the concepts every named concept reaches in one step -- each of its facts' operators,
-  // forwards from it and back -- at a cap's centre. Each such concept, with the step from every named concept, deepest
-  // first by the shallowest of its steps (all land at a centre, so ties are kept together, in the order of names).
-  // None where fewer than two concepts are named, or where no concept is reached from all of them.
-  struct Met {
-    std::uint32_t at = 0;
-    std::vector<Reached> from;   // one step from each named concept, in the order named
+  // ---- the canvas (architecture/06: a question answered as a whole, from all sides at once). A question is a few
+  // slots -- concepts it names (known) and what it asks (unknown) -- joined by edges, each an operator between two
+  // slots, or any operator of a known slot's own facts where the question names a concept without saying how. Every
+  // edge is read both ways: forwards from its subject's slot (the operator's versor), backwards from its object's (the
+  // inverse versor). Filling, until nothing changes:
+  //   * an unknown slot whose edges reach it from slots filled takes what EVERY one of those edges reaches, each at the
+  //     shallowest of its depths (a meet of the caps the turned points land in);
+  //   * the slots whose best lies deepest are filled, with every concept as deep (no order of names decides);
+  //   * each filled slot is checked from the other way along every edge to another filled slot -- from the concept
+  //     back to its neighbour, with the inverse -- and what does not reach back is taken out; a slot left empty is
+  //     opened again, and one opened twice stays empty (it is not met from all sides).
+  // Points, turns, depths and cap tests only: nothing counted, nothing sampled, no number of rounds.
+  struct CanvasEdge {
+    std::size_t from = 0, to = 0;   // slots: the edge's subject and object
+    Turns turns;                    // the operator; empty: any operator of the known slot's own facts
   };
-  std::vector<Met> canvasAt(const std::vector<std::uint32_t>& named) {
-    std::vector<Met> out;
-    if (named.size() < 2) return out;
-    std::vector<std::map<std::uint32_t, Reached>> reach(named.size());
-    for (std::size_t i = 0; i < named.size(); ++i) {
-      const std::uint32_t c = named[i];
-      std::set<std::pair<std::vector<std::pair<std::uint32_t, bool>>, bool>> ops;
+  struct CanvasSlot {
+    std::vector<std::uint32_t> at;                // its concepts: given, or filled
+    bool known = false, filled = false;
+    int opened = 0;
+    float depth = 0;
+  };
+  // Where concept c reaches along an edge, read from its `subject` end (forwards) or from its object end (backwards):
+  // each concept landed in (depth above 0), at its deepest. An edge of any operator: each of c's facts' operators,
+  // forwards from it where it is their subject and back where their object, in the edge's direction.
+  std::map<std::uint32_t, float> reachAlong(std::uint32_t c, const CanvasEdge& e, bool fromSubject) {
+    std::vector<Turns> steps;
+    if (!e.turns.empty()) {
+      steps.push_back(fromSubject ? e.turns : inverse(e.turns));
+    } else {
+      std::set<std::vector<std::pair<std::uint32_t, bool>>> seen;
       for (const Fact& f : facts_) {
         if (f.s != c && f.o != c) continue;
+        if (f.n == 0 || std::all_of(f.turn, f.turn + f.n, [&](const Turn& t) { return part_[t.part][0] == '+'; })) continue;
+        Turns t(f.turn, f.turn + f.n);
+        if (f.o == c) t = inverse(std::move(t));   // the fact read from its object: undone
         std::vector<std::pair<std::uint32_t, bool>> k;
-        for (int t = 0; t < f.n; ++t) k.push_back({f.turn[t].part, f.turn[t].back});
-        if (std::any_of(k.begin(), k.end(), [&](const auto& t) { return part_[t.first][0] != '+'; })) ops.insert({k, f.o == c});
+        for (const Turn& x : t) k.push_back({x.part, x.back});
+        if (seen.insert(k).second) steps.push_back(std::move(t));
       }
-      std::vector<Turns> steps;
-      for (const auto& [k, back] : ops) {
-        Turns t;
-        for (const auto& [part, b] : k) t.push_back({part, b != back});
-        if (back) std::reverse(t.begin(), t.end());
-        steps.push_back(std::move(t));
-      }
-      std::vector<std::vector<std::uint32_t>> landed(steps.size());
-      compute::lanes(steps.size(), [&](std::size_t j) { landed[j] = centredRead(c, steps[j]); });
-      for (std::size_t j = 0; j < steps.size(); ++j)
-        for (const std::uint32_t o : landed[j])
-          if (std::find(named.begin(), named.end(), o) == named.end()) reach[i].try_emplace(o, Reached{c, steps[j], o});
     }
-    for (const auto& [o, r] : reach[0]) {
-      Met m{o, {r}};
-      for (std::size_t i = 1; i < named.size() && m.from.size() == i; ++i)
-        if (const auto it = reach[i].find(o); it != reach[i].end()) m.from.push_back(it->second);
-      if (m.from.size() == named.size()) out.push_back(std::move(m));
-    }
+    std::vector<prog::Run> got(steps.size());
+    compute::lanes(steps.size(), [&](std::size_t j) {
+      prog::Program p{{prog::Op::Load, c}};
+      for (const Turn& x : steps[j]) p.push_back({prog::Op::Turn, x.part, x.back});
+      p.push_back({prog::Op::Ask});
+      got[j] = backend_->run(reused(p));
+    });
+    std::map<std::uint32_t, float> out;
+    for (const prog::Run& r : got)
+      if (r.ok)
+        for (const auto& [depth, o] : r.ranked)
+          if (depth > 0 && o != c) {
+            auto [it, fresh] = out.try_emplace(o, depth);
+            if (!fresh) it->second = std::max(it->second, depth);
+          }
     return out;
   }
-  // The canvas by name: each concept met, and the facts its steps say.
-  std::vector<std::pair<std::string, std::vector<Statement>>> canvasFor(const std::vector<std::string>& names) {
-    std::vector<std::pair<std::string, std::vector<Statement>>> out;
+  // The slots filled; `asked` the slot the question asks for. Returns its concepts, deepest first, and their depth.
+  std::vector<std::uint32_t> solveCanvas(std::vector<CanvasSlot>& slot, const std::vector<CanvasEdge>& edge, std::size_t asked, float& depth) {
+    learnNow(), lexicons();
+    const auto meet = [&](std::size_t u) {   // what every edge from a filled slot reaches at u, at its shallowest
+      std::map<std::uint32_t, float> all;
+      bool any = false;
+      for (const CanvasEdge& e : edge) {
+        const bool fromSubject = e.to == u, fromObject = e.from == u;
+        if (!fromSubject && !fromObject) continue;
+        const CanvasSlot& n = slot[fromSubject ? e.from : e.to];
+        if (!n.known && !n.filled) continue;
+        std::map<std::uint32_t, float> here;
+        for (const std::uint32_t c : n.at)
+          for (const auto& [o, d] : reachAlong(c, e, fromSubject)) {
+            auto [it, fresh] = here.try_emplace(o, d);
+            if (!fresh) it->second = std::max(it->second, d);
+          }
+        if (!any) all = std::move(here), any = true;
+        else {
+          std::map<std::uint32_t, float> both;
+          for (const auto& [o, d] : here)
+            if (const auto it = all.find(o); it != all.end()) both.emplace(o, std::min(d, it->second));
+          all = std::move(both);
+        }
+        if (all.empty()) break;
+      }
+      for (const CanvasSlot& k : slot)   // a known concept is no answer
+        if (k.known)
+          for (const std::uint32_t c : k.at) all.erase(c);
+      return all;
+    };
+    const auto readsBackTo = [&](std::uint32_t x, std::size_t s, const CanvasEdge& e) {   // x, at slot s, reaches its neighbour the other way
+      const bool sIsSubject = e.from == s;
+      const CanvasSlot& n = slot[sIsSubject ? e.to : e.from];
+      const auto back = reachAlong(x, e, sIsSubject);
+      return std::any_of(n.at.begin(), n.at.end(), [&](std::uint32_t c) { return back.count(c) > 0; });
+    };
+    for (;;) {
+      // fill: the open slots met from all their filled sides, the deepest of them
+      std::vector<std::pair<std::size_t, std::map<std::uint32_t, float>>> can;
+      float best = 0;
+      for (std::size_t u = 0; u < slot.size(); ++u) {
+        if (slot[u].known || slot[u].filled || slot[u].opened >= 2) continue;
+        auto m = meet(u);
+        if (m.empty()) continue;
+        float top = 0;
+        for (const auto& [o, d] : m) top = std::max(top, d);
+        best = std::max(best, top);
+        can.push_back({u, std::move(m)});
+      }
+      if (can.empty()) break;
+      for (auto& [u, m] : can) {
+        float top = 0;
+        for (const auto& [o, d] : m) top = std::max(top, d);
+        if (top != best) continue;
+        slot[u].at.clear(), slot[u].filled = true, slot[u].depth = top;
+        for (const auto& [o, d] : m)
+          if (d == top) slot[u].at.push_back(o);
+      }
+      // check back: each filled slot's concepts against every filled neighbour, the other way
+      bool opened = false;
+      for (std::size_t s = 0; s < slot.size(); ++s) {
+        if (!slot[s].filled) continue;
+        for (const CanvasEdge& e : edge) {
+          if (e.from != s && e.to != s) continue;
+          const CanvasSlot& n = slot[e.from == s ? e.to : e.from];
+          if (!n.known && !n.filled) continue;
+          std::erase_if(slot[s].at, [&](std::uint32_t x) { return !readsBackTo(x, s, e); });
+        }
+        if (slot[s].at.empty()) slot[s].filled = false, ++slot[s].opened, opened = true;
+      }
+      if (!opened && std::all_of(slot.begin(), slot.end(), [](const CanvasSlot& k) { return k.known || k.filled || k.opened >= 2; })) break;
+    }
+    depth = slot[asked].filled ? slot[asked].depth : 0;
+    return slot[asked].filled ? slot[asked].at : std::vector<std::uint32_t>{};
+  }
+  // A question as a canvas, by name: `read` its read (its known concept, its operator and which end it asks), if it has
+  // one -- empty operator where it has none -- and every other concept it names joined to the asked slot by any
+  // operator, either way. The concepts that fill the asked slot, deepest first; empty where it is not met from all sides.
+  struct CanvasAnswer {
+    std::vector<std::string> answers;
+    float depth = 0;
+  };
+  CanvasAnswer canvasAnswer(const Statement* read, const std::vector<std::string>& named) {
+    CanvasAnswer out;
     try {
       learnNow(), lexicons();
-      std::vector<std::uint32_t> at;
-      for (const std::string& n : names) try {
-          const std::uint32_t c = conceptFound(n);
-          if (std::find(at.begin(), at.end(), c) == at.end()) at.push_back(c);
+      std::vector<CanvasSlot> slot(1);   // slot 0: what is asked
+      std::vector<CanvasEdge> edge;
+      std::vector<std::uint32_t> seen;
+      const auto knownSlot = [&](const std::string& n) -> std::size_t {
+        const std::uint32_t c = conceptFound(n);
+        if (std::find(seen.begin(), seen.end(), c) != seen.end()) return 0;
+        seen.push_back(c);
+        CanvasSlot k;
+        k.at = {c}, k.known = true;
+        slot.push_back(k);
+        return slot.size() - 1;
+      };
+      if (read) {   // the question's own read: its operator between its known concept and what it asks
+        const Concept& known = read->askSubject ? read->object : read->subject;
+        if (known.query) return out;
+        const std::size_t k = knownSlot(known.name);
+        if (!k) return out;
+        CanvasEdge e;
+        e.turns = flat(readChain(read->op));
+        if (read->askSubject) e.from = 0, e.to = k;
+        else e.from = k, e.to = 0;
+        edge.push_back(e);
+      }
+      for (const std::string& n : named) {   // each other concept named: any of its operators, either way
+        std::size_t k = 0;
+        try {
+          k = knownSlot(n);
         } catch (const Unknown&) {
         }
-      for (const Met& m : canvasAt(at)) {
-        std::vector<Statement> said;
-        for (const Reached& r : m.from) said.push_back(factOf(r.from, r.turns, r.to));
-        out.push_back({concept_[m.at], std::move(said)});
+        if (!k) continue;
+        edge.push_back({k, 0, {}});
       }
+      if (edge.size() < 2) return out;   // one side alone is a read, not a canvas
+      for (const std::uint32_t c : solveCanvas(slot, edge, 0, out.depth)) out.answers.push_back(concept_[c]);
     } catch (const Unknown&) {
     }
     return out;
