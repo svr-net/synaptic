@@ -887,9 +887,10 @@ class Interpreter : private code::Host {
       }
     return at.empty() ? 0 : fuse(&at);
   }
-  // The memory fuses as it is asked, and is learned from its facts as a memory that fused everything at once is
-  // (fuse() learns again where it fuses a skill; so does this, once, that both read the same geometry).
-  void fusingAsAsked() { asAsked_ = true, learned_ = false; }
+  // The memory fuses as it is asked. Nothing is learned again for it (the owner's: no processing over and over): a
+  // memory taken from a capsule answers from the geometry the capsule keeps -- the one a keep of it writes back, and
+  // the one Store::witness reads an answer by -- and a skill fused as asked adds no fact, so no point moves for it.
+  void fusingAsAsked() { asAsked_ = true; }
 
  private:
   bool asAsked_ = false;
@@ -979,7 +980,7 @@ class Interpreter : private code::Host {
       for (auto& [n, c] : a.get())
         if (!defs_.count(n) && !partAt_.count(n)) made.emplace(std::move(n), std::move(c));
     for (auto& [n, c] : made) defs_.emplace(n, std::move(c)), partMade(n);   // a skill an operator of its own: reused
-    if (!made.empty()) learned_ = false;
+    if (!made.empty() && !at) learned_ = false;   // (as asked: a skill is reused through its terms and adds no fact)
     return made.size();
   }
 
