@@ -1072,6 +1072,25 @@ class Interpreter : private code::Host {
     } catch (const Unknown&) {
     }
   }
+  // A fact as a capsule names it: its subject, its object, and its turns' operators by name (each undone or not) -- as
+  // tell() and retract() compile it. False where it is no fact, or names what the memory does not hold.
+  bool factNamed(const Statement& s, std::string& subject, std::string& object, std::vector<std::pair<std::string, bool>>& turns) {
+    if (s.kind != Statement::Fact || s.subject.query || s.object.query) return false;
+    try {
+      Turns t = modTurns(s.subject, false);
+      const Turns v = flat(readChain(s.op));
+      t.insert(t.end(), v.begin(), v.end());
+      const Turns om = inverse(modTurns(s.object, false));
+      t.insert(t.end(), om.begin(), om.end());
+      if (t.empty() || t.size() > std::size_t(kTurns)) return false;
+      subject = concept_[conceptFound(s.subject.name)], object = concept_[conceptFound(s.object.name)];
+      turns.clear();
+      for (const Turn& x : t) turns.push_back({part_[x.part], x.back});
+      return true;
+    } catch (const Unknown&) {
+      return false;
+    }
+  }
   std::string saidAs(const std::string& name) const {
     const auto s = said_.find(name);
     return s == said_.end() ? name : s->second;
