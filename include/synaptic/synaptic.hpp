@@ -150,6 +150,9 @@ class FactIndex {
     static int heightOf(const Key& k) {
       std::uint64_t h = 1469598103934665603ull;
       for (const std::uint64_t x : k) h = (h ^ x) * 1099511628211ull;
+      // the hash's high bits folded into its low ones: a product by an odd number leaves the lowest bits those of the
+      // turn itself (a turn not undone is even, the basis odd: every such key had height 1, and the lanes were one list)
+      h ^= h >> 32, h *= 0x9e3779b97f4a7c15ull, h ^= h >> 29;
       return 1 + std::min(kLanes - 1, std::countr_zero(h | (std::uint64_t(1) << 63)));
     }
     // the last node before `k` on each lane, from the top lane down
