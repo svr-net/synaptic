@@ -1883,8 +1883,6 @@ class Interpreter : private code::Host {
       }
       if (!more) break;
     }
-    if (std::getenv("SYNAPTIC_TRACE"))   // TRACE (temporary)
-      std::fprintf(stderr, "trace compile: %zu definitions (%zu kept), %zu base facts, %zu fresh, %zu composed facts\n", defs_.size(), kept.size(), facts_.size(), fresh_.size(), compiledFacts_.size());
     compileWhole_ = false;
     for (auto it = composedAs_.begin(); it != composedAs_.end();)   // (a definition gone: what it was composed as too)
       it = defs_.count(it->first) ? std::next(it) : composedAs_.erase(it);
