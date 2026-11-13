@@ -48,7 +48,7 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
 // One a thread, made as that thread first reads.
 class Grammar {
  public:
-  Grammar() : in_(1, backend(), std::make_shared<actors::Runtime>(0)) { in_.run(kEnglish); }
+  Grammar() : in_(1, backend("geometric"), std::make_shared<actors::Runtime>(0)) { in_.run(kEnglish); }
   static Grammar& here() {
     thread_local Grammar g;
     return g;

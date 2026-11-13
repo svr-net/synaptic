@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -309,9 +310,13 @@ class Cpu final : public Backend {
 };
 
 // The backends there are, by name; the first is the default.
-inline std::vector<std::string> backends() { return {"cpu"}; }
+// PROTOTYPE: concepts as product states (product_backend.hpp), where SYNAPTIC_PRODUCT=1.
+inline std::shared_ptr<Backend> productBackend();
+inline std::vector<std::string> backends() { return {"cpu", "geometric", "product"}; }
 inline std::shared_ptr<Backend> backend(const std::string& name = "cpu") {
-  if (name == "cpu") return std::make_shared<Cpu>();
+  if (name == "product" || (name == "cpu" && std::getenv("SYNAPTIC_PRODUCT") && std::string(std::getenv("SYNAPTIC_PRODUCT")) == "1"))
+    return productBackend();
+  if (name == "cpu" || name == "geometric") return std::make_shared<Cpu>();   // geometric: never the prototype
   std::string there;
   for (const auto& b : backends()) there += (there.empty() ? "" : ", ") + b;
   throw std::invalid_argument("no backend \"" + name + "\" (there is: " + there + ")");

@@ -67,6 +67,7 @@
 #include "parallel.hpp"
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
+#include "synaptic/product_backend.hpp"
 #include "synaptic/code.hpp"
 #include "synaptic/syntax.hpp"
 
