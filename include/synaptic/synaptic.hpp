@@ -582,6 +582,9 @@ class Interpreter : private code::Host {
     else if (!concept_.empty()) backend_->learn(concept_, part_, everything(), true), c.geometry = backend_->geometry();
     return c;
   }
+  // The memory's names and facts alone, in their canonical order: what a reader of its words needs (a session's
+  // spellings and modifiers). No geometry is worked out for it -- memory() learns one and packs it, as a capsule kept is.
+  capsule::Capsule names() { return unlearned(); }
   // ---- the memory as it is kept: grouped by meaning, with no bound of bytes (the owner's: the compression adapts) --
   // the more the memory groups (concepts at one point are one) and the more its compiled operators come to answer,
   // the less a capsule keeps of what was read.
