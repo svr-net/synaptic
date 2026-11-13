@@ -165,7 +165,7 @@ class Session final : public synstore::Session {
  public:
   explicit Session(std::unique_ptr<Interpreter> in) : in_(std::move(in)) {
     in_->fuse();   // the skills its facts close, fused as it opens (a capsule keeps none: they follow from the facts)
-    const capsule::Capsule c = in_->memory();
+    const capsule::Capsule c = in_->names();   // its words alone: no geometry packed to read them
     mods_ = modifiersOf(c);
     const auto spell = [&](const std::string& name) {
       std::size_t a = 0;
@@ -417,7 +417,7 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   const std::string branch = serve_branch();
   require(git, branch);
   auto in = memoryOf(git, branch);
-  const Answered a = answered(*in, question, modifiersOf(in->memory()));
+  const Answered a = answered(*in, question, modifiersOf(in->names()));
   if (!a.any) return;   // only what the store answers now, first, is judged
   const english::Ask& k = a.ask;
   Statement fact;
