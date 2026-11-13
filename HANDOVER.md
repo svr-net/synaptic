@@ -16,7 +16,7 @@ choices are in **compute/LEARNING.md**; this branch needs compute's branch `ccr-
 - **No Monte Carlo simulator.** `whole` is exact: the turned cap lies inside the answer's.
 - **The capsule** (`capsule-geometry-4`, `CAPS4`, `capsule/capsule.hpp`): names as labels, aliases, operators,
   definitions, compiled programs, each fact once grouped by subject, then the geometry -- qubits, and for each
-  concept a head byte (wide, bits), its point packed at its own bits (2, 3, 4, 6, 8, or floats) and its cap's
+  concept a head byte (wide, bits), its point packed at its own bits (2, 3, 4, 6, 8, 12, 16, or floats) and its cap's
   radius. A memory taken from a capsule reads its geometry as kept; nothing is learned again until a write.
 - **Bits are adaptive**, per concept: all begin at 2; a concept is given more where a read of the packed memory
   says what the floats do not or misses its fact.

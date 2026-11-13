@@ -487,7 +487,11 @@ inline std::vector<Token> tokens(std::string_view t, int line) {
       k.kind = Token::Text, k.s = std::string(t.substr(i + 1, j - i - 1)), i = j + 1;
     } else if (nameByte(c) && !(c == '-' && i + 1 < t.size() && t[i + 1] == '>')) {
       std::size_t j = i;
-      while (j < t.size() && (nameByte(t[j]) || (t[j] == '.' && j > i && digit(j - 1) && digit(j + 1))) && !(t[j] == '-' && j + 1 < t.size() && t[j + 1] == '>')) ++j;
+      // a '.' between two digits is a number's (100.5); between two letters, a fused skill's name (kill.spread)
+      const auto letter = [&](std::size_t x) { return x < t.size() && std::isalpha(static_cast<unsigned char>(t[x])); };
+      while (j < t.size() && (nameByte(t[j]) || (t[j] == '.' && j > i && ((digit(j - 1) && digit(j + 1)) || (letter(j - 1) && letter(j + 1))))) &&
+             !(t[j] == '-' && j + 1 < t.size() && t[j + 1] == '>'))
+        ++j;
       k.s = std::string(t.substr(i, j - i)), i = j;
       const bool role = !out.empty() && out.back().kind == Token::Sym && out.back().s == "@";
       k.kind = keyword(k.s) && !role ? Token::Kw : Token::Name;
@@ -518,6 +522,8 @@ inline bool isCode(std::string_view item, const std::set<std::string>& bound) {
   } catch (const SyntaxError&) {
     return false;   // the semantic layer's to read, and to say what is wrong
   }
+  // a skill's run, its domain, the skills held: code, said with the builtin first ("context cure penicillin")
+  if (tk.size() > 1 && tk[0].kind == Token::Name && (tk[0].s == "context" || tk[0].s == "domain" || tk[0].s == "skills")) return true;
   bool clause = false;   // 'then', 'else' or 'with' after a leading keyword
   for (std::size_t i = 0; i < tk.size(); ++i) {
     const Token& t = tk[i];

@@ -215,22 +215,24 @@ cure := k . cause
     CHECK(refused(std::string(1000, '(') + "a hit ?" + std::string(1000, ')'), "deep"));   // brackets in brackets
     CHECK(refused("let x = " + std::string(1000, '[') + std::string(1000, ']'), "deep"));
     CHECK(refused("let n = (" + std::string(1000, '(') + "1" + std::string(1001, ')'), "deep"));
-    // a rule that names itself: each span tried once (a memo), so it ends at once, and one that starts with itself fails
-    // there rather than going round
+    // a rule as elliptic CGA is an automaton (code.hpp): a rule that names itself is read within itself at most three
+    // deep, so it ends at once, and what it would read deeper is no parse; repetitions are steps of the automaton,
+    // however many words they read
     const auto t0 = std::chrono::steady_clock::now();
     r.run("rule np = | x:np y:np -> [x; y] | w -> w");
-    CHECK(one(r, "parse np \"a b c d e\"") == "[[[[a; b]; c]; d]; e]");
-    CHECK(one(r, "parse np \"a b c d e f g h i j k l m n o p q r s t\"").find("; t]") != std::string::npos);
+    CHECK(one(r, "parse np \"a b\"") == "[a; b]");
+    CHECK(one(r, "parse np \"a b c d\"") == "[[a; b]; [c; d]]");
+    CHECK(one(r, "parse np \"a b c d e f g h i j k l m n o p q r s t\"") == "no parse");   // deeper than three
     r.run("rule left = | x:left \"z\" -> x | w -> w");
     CHECK(one(r, "parse left \"a z z z\"") == "no parse" || one(r, "parse left \"a z z z\"") == "a");
     CHECK(one(r, "parse left \"a\"") == "a");
     r.run("rule stars = | a* b* c* d* e* f* \"zz\" -> a");
-    CHECK(refused("parse stars \"" + std::string(60 * 2, ' ').replace(0, 0, "") + std::string() + [] {
-            std::string w;
-            for (int i = 0; i < 120; ++i) w += "w ";
-            return w;
-          }() + "\"",
-                  "too much"));
+    {
+      std::string w;
+      for (int i = 0; i < 120; ++i) w += "w ";
+      CHECK(one(r, "parse stars \"" + w + "\"") == "no parse");
+      CHECK(one(r, "parse stars \"" + w + "zz\"").rfind("[w; w; ", 0) == 0);
+    }
     CHECK(refused("parse np \"" + [] {
             std::string w;
             for (int i = 0; i < 300; ++i) w += "w ";

@@ -30,7 +30,7 @@ add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction bound)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
@@ -43,15 +43,15 @@ foreach(t ${tests})
   endif()
 endforeach()
 
-# The knowledge engine: English read into the memory, kept as capsules in the store (svr-net/store: its grammar and git
-# store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.
+# The knowledge engine: English read into the memory by the English program (english_syn.hpp), kept as capsules in the
+# store (svr-net/store: its git store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.
 set(STORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../store" CACHE PATH "the store component's checkout")
 find_package(PkgConfig)
 if(PkgConfig_FOUND)
   pkg_check_modules(LIBGIT2 IMPORTED_TARGET libgit2)
 endif()
-if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/grammar.cpp)
-  add_library(synaptic_knowledge src/knowledge.cpp ${STORE_DIR}/src/git_store.cpp ${STORE_DIR}/src/grammar.cpp)
+if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
+  add_library(synaptic_knowledge src/knowledge.cpp ${STORE_DIR}/src/git_store.cpp)
   target_include_directories(synaptic_knowledge PUBLIC ${STORE_DIR}/include)
   target_link_libraries(synaptic_knowledge PUBLIC synaptic_lang PkgConfig::LIBGIT2)
   add_executable(synaptic-engine tools/engine.cpp)

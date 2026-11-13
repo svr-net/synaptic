@@ -166,7 +166,7 @@ each fact once grouped by concept, and the network -- names sorted, so the same 
 A store's capsule is kept within a thousandth of the text read (64 KiB at the least), compressed as far as the source
 allows. The first that fits:
 
-1. the whole memory, its points and spheres in the fewest bits a coordinate (2, 3, 4, 6, 8, or as floats) that still
+1. the whole memory, its points and spheres in the fewest bits a coordinate (2, 3, 4, 6, 8, 12, 16, or as floats) that still
    read every one of a sample of reads the way the whole memory reads them -- the answer first, and for an answer with
    modifiers, read without them and said with them. The reads are reasoning's: what the store already answers (the
    facts the capsule read on held), facts drawn evenly, each both ways, and each one's step on, where a fact goes on

@@ -31,6 +31,41 @@
 
 namespace synaptic::code {
 
+
+struct Fn;
+// A grammar's rule as elliptic CGA (the owner's): compiled into an automaton whose states are concepts of a memory of
+// their own and whose steps are its facts -- "p L q": from state p, a word of class L is read at state q. A sentence is
+// read by turning the states it is in by each word's classes' operators: the caps the points land in are the states it
+// is in next; it is read where the last lands in the cap of "accept" (the host's walk). Each state is an element of a
+// rule within the rules it is read in (`stack`), so the states a sentence was read at say which word each element
+// caught -- and the rules' actions run on those, as written.
+// The operator a rule's word is read by ("w-" and the word, in lower case; a byte no name holds, as _xHH).
+inline std::string literalOf(std::string_view word) {
+  std::string out = "w-";
+  for (const char ch : word) {
+    const auto u = static_cast<unsigned char>(ch);
+    if (std::isalnum(u) || ch == '-' || ch == '\'' || u >= 0x80) out += char(std::tolower(u));
+    else out += "_x" + std::string(1, "0123456789abcdef"[u >> 4]) + "0123456789abcdef"[u & 15];
+  }
+  return out;
+}
+struct Automaton {
+  struct Frame {
+    std::uint32_t rule = 0;   // in `rules`
+    std::size_t alt = 0, elem = 0;
+  };
+  struct State {
+    std::vector<Frame> stack;   // the rules it is read within; the last, the element it reads a word at
+    std::string label;          // the class of word it reads: a class, "word", "any" (any word), or "w-" its word
+    int turn = 0;               // a repeated element's two states, read in turn (no state steps into itself: a fact's
+                                // two ends are two points)
+  };
+  std::vector<State> states;   // 0: where a sentence starts, reading nothing
+  std::vector<std::shared_ptr<const Fn>> rules;
+  std::vector<std::tuple<std::uint32_t, std::string, std::uint32_t>> steps;   // p L q
+  std::vector<std::uint8_t> accept;   // whether a sentence may end at the state
+  std::uint64_t print = 0;            // what it is, whoever compiled it: its steps and endings, hashed
+};
 // What the code layer asks of the interpreter: a statement run, a query's answers, a statement's program.
 struct Host {
   virtual ~Host() = default;
@@ -38,9 +73,21 @@ struct Host {
   virtual std::vector<std::string> ranked(const Statement& s) = 0;   // a query's answers by name, deepest first
   virtual std::string program(const Statement& s) = 0;               // the machine's instructions (a write: its turns)
   virtual std::string named(const std::string& word, bool op) = 0;   // the memory's name a word reads as ("": none)
+  // Whether a word is of a class: the word's concept, turned by "be", lies in the class's cap (a test of the memory's;
+  // false where the memory names no such concept). The word's concept is itself, or the memory's name nearest it inside
+  // that name's cell (the Lexicon). Of no class named (""): whether the memory answers the word's concept "be" at all.
+  virtual bool is(const std::string& word, const std::string& cls) = 0;
+  // The states a rule's automaton reads words at, one a word: every reading its geometry gives as deepest (none where
+  // it reads them in no way) -- the walk of the memory the automaton's steps are facts of.
+  virtual std::vector<std::vector<std::uint32_t>> walk(const Automaton& a, const std::vector<std::string>& words) = 0;
+  // ---- skills: a compiled operator run on the memory's concepts (the owner's: a skill a generic inference engine,
+  // the memory its input). Its context from a concept: the facts on its way, each step to every cap the turned point
+  // lands in at its centre. Its domain: the concepts it reaches something from. The skills: the memory's definitions.
+  virtual std::vector<Statement> context(const synaptic::Operator& skill, const std::string& from) = 0;
+  virtual std::vector<std::string> domain(const synaptic::Operator& skill) = 0;
+  virtual std::vector<std::string> skills() = 0;
 };
 
-struct Fn;
 struct Value {
   enum Kind { None, Name, Text, Concept, Operator, Read, Quote, Function, List, Rule } kind = None;
   std::string text;                        // Name: the name; Text: the text
@@ -51,7 +98,7 @@ struct Value {
   std::vector<Value> items;                // List
 };
 using Env = std::map<std::string, Value>;
-enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed };
+enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed, Named, Context, Domain, Skills };
 struct Fn {
   std::vector<std::string> params;         // a function of the program's: its parameters, body and environment
   Ptr body;                                // (a rule: its node, alternatives and actions)
@@ -73,6 +120,30 @@ class Evaluator {
     std::set<std::string> out;
     for (const auto& [n, v] : env_) out.insert(n);
     return out;
+  }
+  // What rule `r` reads a sentence's words as: the statements its actions quote (<@ ... @>), in lists however deep, or
+  // that it reads (a query); none where no alternative matches the words or they are more than a rule reads at once.
+  std::vector<Statement> quoted(const std::string& r, const std::vector<std::string>& w) {
+    std::vector<Statement> out;
+    const auto at = automaton(r);
+    if (!at || w.empty() || w.size() > kWords) return out;
+    std::set<std::string> said;   // each reading's statements, a statement once whichever readings say it
+    for (const std::vector<std::uint32_t>& path : host_.walk(*at, w)) {
+      std::vector<Statement> one;
+      try {
+        collect(actedOn(*at, path, w, 0), one);
+      } catch (const SyntaxError&) {   // an action that does not hold: nothing read by this reading
+        continue;
+      }
+      for (Statement& st : one)
+        if (said.insert(source(st)).second) out.push_back(std::move(st));
+    }
+    return out;
+  }
+  static std::vector<std::string> wordsOf(std::string_view t) { return words(t); }
+  static void collect(const Value& v, std::vector<Statement>& out) {
+    if (v.kind == Value::Quote || v.kind == Value::Read) out.push_back(*v.stmt);
+    for (const Value& x : v.items) collect(x, out);
   }
   // An item: a binding made, or an expression evaluated and said ("" when it says nothing). `compiling`: what would be
   // run is said as the machine's instructions instead.
@@ -163,7 +234,8 @@ class Evaluator {
         {"answers", {Builtin::Answers, 1}}, {"top", {Builtin::Top, 1}},         {"map", {Builtin::Map, 2}},
         {"filter", {Builtin::Filter, 2}},   {"is", {Builtin::Is, 2}},           
         {"simplify", {Builtin::Simplify, 1}}, {"inverse", {Builtin::Inverse, 1}}, {"parse", {Builtin::Parse, 2}},
-        {"words", {Builtin::Words, 1}}};
+        {"words", {Builtin::Words, 1}},     {"concept", {Builtin::Named, 2}},   {"context", {Builtin::Context, 2}},
+        {"domain", {Builtin::Domain, 1}},   {"skills", {Builtin::Skills, 1}}};
     return b;
   }
   static Value lookup(const std::string& n, const Env& env) {
@@ -212,13 +284,14 @@ class Evaluator {
       if (t.inner) {
         x.inner = std::make_shared<synaptic::Operator>(op(*t.inner, env, line));
       } else if (auto v = env.find(t.verb); v != env.end()) {
+        if (auto r = t.role.empty() ? env.end() : env.find(t.role); r != env.end() && r->second.kind == Value::Name) x.role = r->second.text;
         const Value& b = v->second;
         const bool verb = b.kind == Value::Operator && b.op.terms.size() == 1 && !b.op.terms[0].inner && !b.op.terms[0].denied &&
                           b.op.terms[0].role.empty() && !b.op.terms[0].inverse;
         if (b.kind == Value::Name) x.verb = b.text;
         else if (verb) x.verb = b.op.terms[0].verb;
         else if (b.kind != Value::Operator) fail(line, t.verb + " is " + what(b) + ", not an operator");
-        else if (t.denied || !t.role.empty()) fail(line, "a denial or a role takes a verb, not the operator " + source(b.op));
+        else if (t.denied || !x.role.empty()) fail(line, "a denial or a role takes a verb, not the operator " + source(b.op));
         else x.verb.clear(), x.inner = std::make_shared<synaptic::Operator>(b.op);
       }
       out.terms.push_back(std::move(x));
@@ -419,18 +492,17 @@ class Evaluator {
         if (a[1].kind != Value::Text && a[1].kind != Value::Name) fail(line, std::string("parse reads a string, not ") + what(a[1]));
         const std::vector<std::string> w = words(a[1].text);
         if (w.size() > kWords) fail(line, "a rule reads a sentence: " + std::to_string(kWords) + " words at most");
-        Memo memo;
-        memo.line = line;
-        memo_ = &memo;
-        std::shared_ptr<const Parsed> got;
-        try {
-          got = parsed(a[0].fn, w, 0, w.size(), 0);
-        } catch (...) {
-          memo_ = nullptr;
-          throw;
-        }
-        memo_ = nullptr;
-        return got ? acted(*got, line) : text("no parse");
+        std::string r;
+        for (const auto& [n, v] : env_)
+          if (v.kind == Value::Rule && v.fn == a[0].fn) r = n;
+        const auto at = automaton(r);
+        const std::vector<std::vector<std::uint32_t>> paths = at && !w.empty() ? host_.walk(*at, w) : std::vector<std::vector<std::uint32_t>>{};
+        if (paths.empty()) return text("no parse");
+        if (paths.size() == 1) return actedOn(*at, paths[0], w, line);
+        Value l;   // readings as deep as each other: each one's value
+        l.kind = Value::List;
+        for (const auto& path : paths) l.items.push_back(actedOn(*at, path, w, line));
+        return l;
       }
       case Builtin::Words: {
         if (a[0].kind != Value::Text && a[0].kind != Value::Name) fail(line, std::string("words reads a string, not ") + what(a[0]));
@@ -440,6 +512,36 @@ class Evaluator {
         return l;
       }
       case Builtin::Composed: return apply(a[1], apply(a[0], a[2], line), line);
+      case Builtin::Context: {   // context SKILL CONCEPT: the facts the skill goes through from the concept
+        Value l;
+        l.kind = Value::List;
+        for (Statement& st : host_.context(asOp(a[0], line), asConcept(a[1], line).name)) l.items.push_back(of(Value::Quote, std::move(st)));
+        return l;
+      }
+      case Builtin::Domain: {   // domain SKILL: the concepts it reaches something from
+        Value l;
+        l.kind = Value::List;
+        for (std::string& n : host_.domain(asOp(a[0], line))) l.items.push_back(name(std::move(n)));
+        return l;
+      }
+      case Builtin::Skills: {   // skills _: the memory's skills, by name (what it is given is not read)
+        Value l;
+        l.kind = Value::List;
+        for (std::string& n : host_.skills()) l.items.push_back(name(std::move(n)));
+        return l;
+      }
+      case Builtin::Named: {   // concept h ms: the concept h, turned by the modifiers ms (said before it: the last nearest)
+        if (a[0].kind != Value::Name) fail(line, std::string("concept names its head, not ") + what(a[0]));
+        Value c;
+        c.kind = Value::Concept, c.con.name = a[0].text;
+        if (a[1].kind == Value::List) {
+          for (auto it = a[1].items.rbegin(); it != a[1].items.rend(); ++it)
+            if (it->kind == Value::Name && it->text != c.con.name) c.con.mods.push_back(it->text);
+        } else if (a[1].kind == Value::Name && a[1].text != c.con.name) {
+          c.con.mods.push_back(a[1].text);
+        }
+        return c;
+      }
       case Builtin::None: break;
     }
     return {};
@@ -481,88 +583,179 @@ class Evaluator {
     std::size_t alt = 0;
     std::vector<Caught> caught;
   };
-  static constexpr int kDeepest = 32;               // rules within rules, at most
-  static constexpr std::size_t kWords = 256;         // the words a rule reads at once
-  static constexpr std::size_t kTries = 2000000;     // the elements a parse tries, at most: a rule set whose repetitions
-                                                     // and alternatives would try more is said to be too much
-  // A parse under way: each rule's match over each span found once (a packrat parser's memo) -- so a rule that names
-  // itself is tried once a span, and one that starts with itself fails there rather than going round -- and the
-  // elements tried so far.
-  struct Memo {
-    std::map<std::tuple<const Fn*, std::size_t, std::size_t>, std::shared_ptr<const Parsed>> done;
-    std::set<std::tuple<const Fn*, std::size_t, std::size_t>> trying;
-    std::size_t tries = 0;
-    int line = 0;
-  };
-  Memo* memo_ = nullptr;
-  // Rule `r` matched against words [from, to), whole: the first alternative that matches, or null.
-  std::shared_ptr<const Parsed> parsed(const std::shared_ptr<const Fn>& r, const std::vector<std::string>& w, std::size_t from,
-                                       std::size_t to, int depth) {
-    if (depth > kDeepest) return nullptr;
-    const auto key = std::make_tuple(r.get(), from, to);
-    if (auto d = memo_->done.find(key); d != memo_->done.end()) return d->second;
-    if (!memo_->trying.insert(key).second) return nullptr;   // the rule within itself, over the same words: not there
-    std::shared_ptr<const Parsed> got;
-    const Node& n = *r->body;
-    for (std::size_t a = 0; a < n.alts.size() && !got; ++a) {
-      auto p = std::make_shared<Parsed>();
-      p->rule = r, p->alt = a;
-      if (matches(n.alts[a], 0, w, from, to, depth, p->caught)) got = p;
-    }
-    memo_->trying.erase(key);
-    return memo_->done[key] = got;
-  }
-  // One element's single match at word `at`: its capture's word (the memory's name, when typed), or nothing.
-  bool one(const Element& e, const std::vector<std::string>& w, std::size_t at, std::size_t to, std::string& got) {
-    if (at >= to) return false;
-    if (!e.word.empty()) return same(w[at], e.word);
-    if (e.type.empty()) return got = w[at], true;
-    got = host_.named(w[at], e.type == "operator");
-    return !got.empty();
-  }
-  bool matches(const std::vector<Element>& alt, std::size_t i, const std::vector<std::string>& w, std::size_t at, std::size_t to,
-               int depth, std::vector<Caught>& caught) {
-    if (++memo_->tries > kTries) throw SyntaxError(memo_->line, "the rules try too much to read this: more than " + std::to_string(kTries) + " steps");
-    if (i == alt.size()) return at == to;
-    const Element& e = alt[i];
-    const std::size_t least = e.repeat == '+' || !e.repeat ? 1 : 0;
-    const std::size_t most = e.repeat == '*' || e.repeat == '+' ? to - at : 1;
-    const bool ruled = !e.type.empty() && e.type != "concept" && e.type != "operator";
-    if (ruled) {   // another rule's matches: the longest first
-      const auto v = env_.find(e.type);
-      if (v == env_.end() || v->second.kind != Value::Rule) throw SyntaxError(memo_->line, e.type + " is not a rule");
-      std::function<bool(std::size_t, Caught&)> next = [&](std::size_t pos, Caught& c) -> bool {
-        if (c.subs.size() >= least) {
-          caught.push_back(c);
-          if (matches(alt, i + 1, w, pos, to, depth, caught)) return true;
-          caught.pop_back();
-        }
-        if (c.subs.size() >= most) return false;
-        for (std::size_t end = to; end > pos; --end)
-          if (auto p = parsed(v->second.fn, w, pos, end, depth + 1)) {
-            c.subs.push_back(p);
-            if (next(end, c)) return true;
-            c.subs.pop_back();
-          }
-        return false;
-      };
-      Caught c;
-      c.name = e.capture, c.list = e.repeat == '*' || e.repeat == '+';
-      return next(at, c);
-    }
-    std::vector<std::string> run;   // as many as match, then fewer
-    for (std::string got; run.size() < most && one(e, w, at + run.size(), to, got);) run.push_back(got);
-    for (std::size_t k = run.size() + 1; k-- > least;) {
-      if (!e.capture.empty()) {
-        Caught c;
-        c.name = e.capture, c.list = e.repeat == '*' || e.repeat == '+';
-        c.words.assign(run.begin(), run.begin() + std::ptrdiff_t(k));
-        caught.push_back(std::move(c));
+
+  static constexpr std::size_t kWords = 256;   // the words a rule reads at once
+  static constexpr int kNested = 3;            // a rule within itself, at most so deep (no left recursion, no loop)
+
+ public:
+  // ---- a grammar's rules as elliptic CGA (Automaton, above)
+  // Rule `r` compiled; null where `r` is no rule.
+  std::shared_ptr<const Automaton> automaton(const std::string& r) {
+    if (const auto it = automata_.find(r); it != automata_.end()) return it->second;
+    const auto v = env_.find(r);
+    if (v == env_.end() || v->second.kind != Value::Rule) return nullptr;
+    auto a = std::make_shared<Automaton>();
+    Compiler c{*this, *a, {}, {}, {}};
+    c.ruleOf(v->second.fn);
+    a->states.push_back({});
+    std::vector<std::uint32_t> todo = {0};
+    std::set<std::uint32_t> done;
+    while (!todo.empty()) {
+      const std::uint32_t p = todo.back();
+      todo.pop_back();
+      if (!done.insert(p).second) continue;
+      std::set<std::uint32_t> next;
+      bool end = false;
+      if (p == 0) {
+        for (std::size_t alt = 0; alt < v->second.fn->body->alts.size(); ++alt) c.advance({{0, alt, 0}}, 0, next, end);
+      } else {
+        const auto stack = a->states[p].stack;
+        const Element& e = c.elementAt(stack.back());
+        if (e.repeat == '*' || e.repeat == '+') next.insert(c.stateOf(stack, 1 - a->states[p].turn));
+        c.advance(stack, stack.back().elem + 1, next, end);
       }
-      if (matches(alt, i + 1, w, at + k, to, depth, caught)) return true;
-      if (!e.capture.empty()) caught.pop_back();
+      if (a->accept.size() <= p) a->accept.resize(p + 1, 0);
+      a->accept[p] = end;
+      for (const std::uint32_t q : next) a->steps.push_back({p, a->states[q].label, q}), todo.push_back(q);
     }
-    return false;
+    a->accept.resize(a->states.size(), 0);
+    std::uint64_t h = 1469598103934665603ull;   // FNV-1a over the steps and the endings, in their order
+    const auto mix = [&](std::string_view t) {
+      for (const char ch : t) h = (h ^ static_cast<unsigned char>(ch)) * 1099511628211ull;
+      h = (h ^ 0xffu) * 1099511628211ull;
+    };
+    for (const auto& [p, L, q] : a->steps) mix(std::to_string(p)), mix(L), mix(std::to_string(q));
+    for (std::size_t q = 0; q < a->accept.size(); ++q)
+      if (a->accept[q]) mix("accept " + std::to_string(q));
+    a->print = h;
+    return automata_[r] = a;
+  }
+  // What rule `r` reads words as, the states the host walked them through (`path`, one a word) given: its action's value.
+  Value actedOn(const Automaton& a, const std::vector<std::uint32_t>& path, const std::vector<std::string>& w, int line) {
+    return acted(*built(a, path, w, 0, 0, path.size()), line);
+  }
+
+ private:
+  std::map<std::string, std::shared_ptr<const Automaton>> automata_;
+  struct Compiler {
+    Evaluator& ev;
+    Automaton& a;
+    std::map<const Fn*, std::uint32_t> ruleAt;
+    std::map<std::string, std::uint32_t> stateAt;
+    std::map<std::pair<std::string, std::size_t>, std::pair<std::set<std::uint32_t>, bool>> advanced;
+    std::uint32_t ruleOf(const std::shared_ptr<const Fn>& f) {
+      if (const auto it = ruleAt.find(f.get()); it != ruleAt.end()) return it->second;
+      a.rules.push_back(f);
+      return ruleAt[f.get()] = std::uint32_t(a.rules.size() - 1);
+    }
+    const Element& elementAt(const Automaton::Frame& f) const { return a.rules[f.rule]->body->alts[f.alt][f.elem]; }
+    static std::string key(const std::vector<Automaton::Frame>& s, std::size_t upTo) {
+      std::string k;
+      for (std::size_t d = 0; d < upTo; ++d)
+        k += std::to_string(s[d].rule) + ',' + std::to_string(s[d].alt) + ',' + std::to_string(s[d].elem) + ';';
+      return k;
+    }
+    std::shared_ptr<const Fn> ruleNamed(const std::string& n) const {
+      const auto v = ev.env_.find(n);
+      return v != ev.env_.end() && v->second.kind == Value::Rule ? v->second.fn : nullptr;
+    }
+    static std::string labelOf(const Element& e) {
+      if (!e.word.empty()) return literalOf(e.word);
+      if (e.type.empty()) return "any";
+      return e.type;   // a class, "word", or "concept" / "operator": a word the memory names (the name nearest it)
+    }
+    std::uint32_t stateOf(const std::vector<Automaton::Frame>& s, int turn = 0) {
+      const std::string k = key(s, s.size()) + std::to_string(turn);
+      if (const auto it = stateAt.find(k); it != stateAt.end()) return it->second;
+      a.states.push_back({s, labelOf(elementAt(s.back())), turn});
+      return stateAt[k] = std::uint32_t(a.states.size() - 1);
+    }
+    // The states a word may next be read at, from element `i` of the top frame's alternative on (and whether the
+    // sentence may end there).
+    void advance(std::vector<Automaton::Frame> s, std::size_t i, std::set<std::uint32_t>& out, bool& end) {
+      const std::pair<std::string, std::size_t> memo = {key(s, s.size() - 1) + std::to_string(s.back().rule) + ',' + std::to_string(s.back().alt), i};
+      if (const auto it = advanced.find(memo); it != advanced.end()) {
+        out.insert(it->second.first.begin(), it->second.first.end()), end = end || it->second.second;
+        return;
+      }
+      std::set<std::uint32_t> got;
+      bool ends = false;
+      const auto& alt = a.rules[s.back().rule]->body->alts[s.back().alt];
+      if (i == alt.size()) {   // the alternative read whole: on in the rule it is read within
+        s.pop_back();
+        if (s.empty()) {
+          ends = true;
+        } else {
+          const Element& e = elementAt(s.back());
+          if (e.repeat == '*' || e.repeat == '+') descend(s, got, ends);   // once more
+          advance(s, s.back().elem + 1, got, ends);
+        }
+      } else {
+        const Element& e = alt[i];
+        s.back().elem = i;
+        const std::shared_ptr<const Fn> sub = e.word.empty() && !e.type.empty() ? ruleNamed(e.type) : nullptr;
+        if (sub) descend(s, got, ends);
+        else got.insert(stateOf(s));
+        if (e.repeat == '?' || e.repeat == '*') advance(s, i + 1, got, ends);
+      }
+      advanced[memo] = {got, ends};
+      out.insert(got.begin(), got.end()), end = end || ends;
+    }
+    // Into the rule the top frame's element names: each of its alternatives, from its first element.
+    void descend(const std::vector<Automaton::Frame>& s, std::set<std::uint32_t>& out, bool& end) {
+      const std::shared_ptr<const Fn> sub = ruleNamed(elementAt(s.back()).type);
+      const std::uint32_t r = ruleOf(sub);
+      int within = 0;
+      for (const auto& f : s) within += f.rule == r;
+      if (within >= kNested) return;
+      for (std::size_t alt = 0; alt < sub->body->alts.size(); ++alt) {
+        auto t = s;
+        t.push_back({r, alt, 0});
+        advance(t, 0, out, end);
+      }
+    }
+  };
+  // Whether word b, read at state sb after word a at sa, is in the same match of the rule at depth d as a: read at the
+  // same alternative, at an element after a's -- or at a's own, where it is a repeated word, or a rule (a match of it
+  // goes on, or another begins, within this one).
+  static bool sameMatch(const Automaton& at, const Automaton::State& sa, const Automaton::State& sb, std::size_t d) {
+    if (d >= sa.stack.size() || d >= sb.stack.size()) return false;
+    const auto &fa = sa.stack[d], &fb = sb.stack[d];
+    if (fa.rule != fb.rule || fa.alt != fb.alt) return false;
+    if (fb.elem != fa.elem) return fb.elem > fa.elem;
+    const bool wa = d + 1 == sa.stack.size(), wb = d + 1 == sb.stack.size();
+    if (wa != wb) return false;
+    if (!wa) return true;
+    const Element& e = at.rules[fa.rule]->body->alts[fa.alt][fa.elem];
+    return e.repeat == '*' || e.repeat == '+';
+  }
+  // The match of the rule at depth d that words [b, e) were read in, as the actions take it.
+  std::shared_ptr<const Parsed> built(const Automaton& at, const std::vector<std::uint32_t>& path, const std::vector<std::string>& w,
+                                      std::size_t d, std::size_t b, std::size_t e) {
+    auto p = std::make_shared<Parsed>();
+    const Automaton::Frame& f = at.states[path[b]].stack[d];
+    p->rule = at.rules[f.rule], p->alt = f.alt;
+    const auto& alt = at.rules[f.rule]->body->alts[f.alt];
+    for (std::size_t k = 0; k < alt.size(); ++k) {
+      const Element& el = alt[k];
+      if (el.capture.empty()) continue;
+      Caught c;
+      c.name = el.capture, c.list = el.repeat == '*' || el.repeat == '+';
+      for (std::size_t i = b; i < e;) {
+        const auto& st = at.states[path[i]];
+        if (st.stack[d].elem != k) { ++i; continue; }
+        if (st.stack.size() == d + 1) {   // a word read at this element: itself, or the memory's name it reads as
+          c.words.push_back(el.type == "concept" || el.type == "operator" ? host_.named(w[i], el.type == "operator") : w[i]), ++i;
+          continue;
+        }
+        std::size_t j = i + 1;   // a match of the rule it names: the words read within it, in one match
+        while (j < e && at.states[path[j]].stack[d].elem == k && sameMatch(at, at.states[path[j - 1]], at.states[path[j]], d + 1)) ++j;
+        c.subs.push_back(built(at, path, w, d + 1, i, j));
+        i = j;
+      }
+      p->caught.push_back(std::move(c));
+    }
+    return p;
   }
   // The action of a match, its captures bound: a word (or none, for an optional one not there), a list of them, or the
   // value of another rule's action.

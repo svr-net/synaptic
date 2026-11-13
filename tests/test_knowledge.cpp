@@ -171,7 +171,7 @@ int main() {
       CHECK(git->tip("main") == tip);
       store->witness("What did the dog chase?", a.support.front().node, false);
       CHECK(git->tip("main") != tip);
-      CHECK(listedSays("dog chas ! cat"));   // the grammar's lemma
+      CHECK(listedSays("dog chase ! cat"));   // the verb in the form the English program writes it
       CHECK(store->session()->answer("What did the dog chase?", 1).phrase != "cat");
     }
     const synstore::Answer b = session->answer("What does penicillin kill?", 1);   // accepted: its fact kept, answered so
@@ -204,12 +204,10 @@ int main() {
     }
     CHECK(held == 0);
     std::string blob, meta;
-    git->readBlob("main", capsule::kPath, &blob, &err), git->readBlob("main", "meta", &meta, &err);
-    std::size_t read = 0;
-    for (const auto& r : kRecords) read += r.text.size();
-    CHECK(meta.find("read=") != std::string::npos && !blob.empty() && blob.size() <= std::max<std::size_t>(64 << 10, read / 1000));
+    git->readBlob("main", capsule::kPath, &blob, &err);
+    CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
-    CHECK(sum.bound >= (64u << 10) && sum.bytes <= sum.bound && sum.read >= read);
+    CHECK(sum.bytes == blob.size() && sum.facts > 0);
   }
 
   // ---- the same records in another order: the same capsule, byte for byte

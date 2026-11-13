@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -67,6 +68,8 @@ class Backend {
   // Each concept's place (concepts at one point have one place) and its cap's radius.
   virtual std::vector<std::uint32_t> places() const = 0;
   virtual std::vector<float> radii() const = 0;
+  // The inner product of two concepts' points, as learned.
+  virtual float inner(std::uint32_t a, std::uint32_t b) const = 0;
   virtual int qubits() const = 0;
   virtual prog::Run run(const prog::Program& p) const = 0;
   // For each fact last learned or taken, in the order they were given: 1 where the memory answers it, every way it is
@@ -75,6 +78,11 @@ class Backend {
   // by meaning, the more it is. `centred`: answered at the centre only (what an exact recall still finds), not merely
   // inside a cap. Nothing is kept of a call.
   virtual std::vector<std::uint8_t> letGo(bool centred = true) const = 0;
+  // For each fact last learned or taken, in the order given: 1 where its meaning is said already -- the same turns said
+  // of a wider concept whose cap holds this fact's subject (to the same object), or to a wider concept whose cap holds
+  // its object (from the same subject). A fact of a narrower concept, inside a wider one that the same is said of,
+  // says nothing more (the owner's: each meaning once). Points and caps only: no fact is read back.
+  virtual std::vector<std::uint8_t> implied() const = 0;
 };
 
 // Whether learning's scans go to a GPU: in a build with compute's GPU kernels (COMPUTE_QPU), where the process has a
@@ -186,12 +194,23 @@ class Cpu final : public Backend {
     mem_.point = g.point, mem_.radius = g.radius, mem_.wide = g.wide;   // (the memory's numbers are the interpreter's here)
     geo::index(mem_);
   }
-  // Each point in the fewest bits it needs. All begin at 2; the memory so kept is read, every fact both ways, against
-  // the floats'; where a read says what the floats do not, or misses its fact, the points it goes by -- the concept
-  // read from, the fact's other end, what was said amiss -- are given the next more bits; until no read does.
+  // Each point in the fewest bits it needs to keep its meaning: the caps it lies in. All begin at 2; the memory so kept
+  // is compared with the floats', point by point: where a point lies in caps it did not, or out of caps it lay in, it
+  // and those caps' concepts are given the next more bits; until none does. No fact is read back: what a point means
+  // is where it lies among the caps, not what it says back.
   Geometry geometry() override {
     if (!learned_) return given(mem_, bits_, given_.bitsOf);   // taken, not learned since: as it was kept
     const std::size_t D = std::size_t(mem_.dims()), C = mem_.concepts();
+    const auto holders = [&](const geo::Memory& m, std::uint32_t c) {   // the caps c's point lies in, but its own
+      std::vector<std::uint32_t> out;
+      geo::holding(m, m.at(c), [&](std::uint32_t t, double a) {
+        if (t != c && geo::depth(a, m.radius[t], m.wide[t], int(D)) > 0) out.push_back(t);
+      });
+      std::sort(out.begin(), out.end()), out.erase(std::unique(out.begin(), out.end()), out.end());
+      return out;
+    };
+    std::vector<std::vector<std::uint32_t>> lies(C);
+    compute::lanes(C, [&](std::size_t c) { lies[c] = holders(mem_, std::uint32_t(c)); });
     std::vector<std::uint8_t> code(C, 0), row(kern::packedBytes(D, 32));
     geo::Memory q = mem_;
     for (;;) {
@@ -202,23 +221,17 @@ class Cpu final : public Backend {
       std::fill(q.strangerKnown.begin(), q.strangerKnown.end(), std::uint8_t(0));
       geo::caps(q), geo::index(q);
       std::vector<std::uint8_t> more(C, 0);
-      compute::lanes(mem_.facts.size(), [&](std::size_t i) {
-        const geo::Fact& f = mem_.facts[i];
-        for (const bool back : {false, true}) {
-          const std::uint32_t from = back ? f.o : f.s, own = back ? f.s : f.o;
-          const geo::Turns op = back ? geo::undone(f.turns()) : f.turns();
-          const auto x = geo::read(mem_, mem_.at(from), op), y = geo::read(q, q.at(from), op);
-          bool has = false, amiss = false;
-          for (const auto& [d, c] : y) {
-            has = has || c == own;
-            if (std::none_of(x.begin(), x.end(), [&, c = c](const auto& p) { return p.second == c; })) amiss = true, more[c] = 1;
-          }
-          if (!has || amiss) more[from] = more[own] = 1;   // (a byte each: two lanes may both set one)
-        }
+      compute::lanes(C, [&](std::size_t c) {
+        const std::vector<std::uint32_t> now = holders(q, std::uint32_t(c));
+        if (now == lies[c]) return;
+        more[c] = 1;   // (a byte each: two lanes may both set one)
+        std::vector<std::uint32_t> moved;
+        std::set_symmetric_difference(now.begin(), now.end(), lies[c].begin(), lies[c].end(), std::back_inserter(moved));
+        for (const std::uint32_t t : moved) more[t] = 1;
       });
-      bool any = false;
+    bool any = false;
       for (std::uint32_t c = 0; c < C; ++c)
-        if (more[c] && code[c] < 5) ++code[c], any = true;
+        if (more[c] && code[c] != capsule::widerCode(code[c])) code[c] = capsule::widerCode(code[c]), any = true;
       if (!any) break;
     }
     std::vector<std::uint8_t> bitsOf(C);
@@ -234,6 +247,9 @@ class Cpu final : public Backend {
       out[i] = at.try_emplace(std::string(reinterpret_cast<const char*>(mem_.at(toMem_[i])), D * sizeof(float)), std::uint32_t(at.size())).first->second;
     return out;
   }
+  float inner(std::uint32_t a, std::uint32_t b) const override {
+    return kern::inner(mem_.at(toMem_[a]), mem_.at(toMem_[b]), mem_.dims());   // compute's fused kernel
+  }
   std::vector<float> radii() const override {
     std::vector<float> out(toMem_.size());
     for (std::size_t i = 0; i < toMem_.size(); ++i) out[i] = mem_.radius[toMem_[i]];
@@ -241,6 +257,35 @@ class Cpu final : public Backend {
   }
   std::vector<std::uint8_t> letGo(bool centred = true) const override {
     const std::vector<std::uint8_t> gone = geo::letGo(mem_, centred);
+    std::vector<std::uint8_t> out(given_facts_.size(), 0);
+    for (std::size_t k = 0; k < given_facts_.size(); ++k) {
+      const auto at = std::lower_bound(mem_.facts.begin(), mem_.facts.end(), given_facts_[k]);
+      if (at != mem_.facts.end() && *at == given_facts_[k]) out[k] = gone[std::size_t(at - mem_.facts.begin())];
+    }
+    return out;
+  }
+  std::vector<std::uint8_t> implied() const override {
+    const int D = mem_.dims();
+    const auto inside = [&](std::uint32_t a, std::uint32_t t) {   // a's point in t's cap, t's cap the wider
+      if (a == t || !mem_.wide[t] || !(mem_.radius[t] < mem_.radius[a])) return false;
+      return geo::depth(double(kern::inner(mem_.at(a), mem_.at(t), D)), mem_.radius[t], true, D) > 0;
+    };
+    const std::size_t F = mem_.facts.size();
+    std::vector<std::uint8_t> gone(F, 0);
+    std::map<std::pair<std::string, std::uint32_t>, std::vector<std::uint32_t>> toSame, fromSame;
+    for (std::uint32_t i = 0; i < F; ++i) {
+      const geo::Fact& f = mem_.facts[i];
+      const std::string turns(reinterpret_cast<const char*>(f.turn), f.n * sizeof(geo::Turn));
+      toSame[{turns, f.o}].push_back(i), fromSame[{turns, f.s}].push_back(i);
+    }
+    for (const auto& [k, fs] : toSame)
+      for (const std::uint32_t i : fs)
+        for (const std::uint32_t j : fs)
+          if (inside(mem_.facts[i].s, mem_.facts[j].s)) gone[i] = 1;
+    for (const auto& [k, fs] : fromSame)
+      for (const std::uint32_t i : fs)
+        for (const std::uint32_t j : fs)
+          if (inside(mem_.facts[i].o, mem_.facts[j].o)) gone[i] = 1;
     std::vector<std::uint8_t> out(given_facts_.size(), 0);
     for (std::size_t k = 0; k < given_facts_.size(); ++k) {
       const auto at = std::lower_bound(mem_.facts.begin(), mem_.facts.end(), given_facts_[k]);
@@ -265,9 +310,13 @@ class Cpu final : public Backend {
 };
 
 // The backends there are, by name; the first is the default.
-inline std::vector<std::string> backends() { return {"cpu"}; }
+// PROTOTYPE: concepts as product states (product_backend.hpp), where SYNAPTIC_PRODUCT=1.
+inline std::shared_ptr<Backend> productBackend();
+inline std::vector<std::string> backends() { return {"cpu", "geometric", "product"}; }
 inline std::shared_ptr<Backend> backend(const std::string& name = "cpu") {
-  if (name == "cpu") return std::make_shared<Cpu>();
+  if (name == "product" || (name == "cpu" && std::getenv("SYNAPTIC_PRODUCT") && std::string(std::getenv("SYNAPTIC_PRODUCT")) == "1"))
+    return productBackend();
+  if (name == "cpu" || name == "geometric") return std::make_shared<Cpu>();   // geometric: never the prototype
   std::string there;
   for (const auto& b : backends()) there += (there.empty() ? "" : ", ") + b;
   throw std::invalid_argument("no backend \"" + name + "\" (there is: " + there + ")");
