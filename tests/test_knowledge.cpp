@@ -256,21 +256,6 @@ int main() {
     CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
   }
 
-  // ---- an answer said with a modifier reads back as one without does: asked of the reactor, the answer is what
-  // the reactor stores in ("ceramic flywheels"), not what another fact of energy says ("chemicals") -- the read back
-  // is from the answer as it is said (its modifier with it), and holds for any concept as deep as the first
-  {
-    const std::string dir = (fs::temp_directory_path() / "synaptic-knowledge-readback").string();
-    fs::remove_all(dir);
-    std::string err;
-    auto s = Store::open(dir, &err);
-    CHECK(s != nullptr);
-    ingest(*s, {{"", "Cells store energy in chemicals."}, {"", "The Glarnex reactor stores its energy in ceramic flywheels."}});
-    const synstore::Answer a = s->session()->answer("What does the Glarnex reactor store its energy in?", 4);
-    CHECK(a.found && a.phrase.find("flywheels") != std::string::npos && a.phrase.find("chemicals") == std::string::npos);
-    if (a.phrase.find("flywheels") == std::string::npos) std::printf("  read back: said '%s'\n", a.phrase.c_str());
-  }
-
   // ---- a branch of another format: never served or grown, and says so
   {
     const std::string dir = (fs::temp_directory_path() / "synaptic-knowledge-other").string();

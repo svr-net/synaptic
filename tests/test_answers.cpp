@@ -2,6 +2,7 @@
 // subject -- never of a pair nothing denies (before the fix, "zebra eat lion?" answered no because some other
 // verb was denied somewhere, the one denial part being every verb's) -- and every denial written still answers no.
 #include <cstdio>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -112,6 +113,31 @@ int main() {
     for (int i = 0; i < 20; ++i) in.run("k" + std::to_string(i) + " ?? k" + std::to_string(299 - i));
     std::printf("  actors after 20 searches of 300 concepts: %zu\n", in.actors().actors());
     CHECK(in.actors().actors() <= 4 * (in.actors().workers() + 1));
+  }
+
+  // ---- an operator and its inverse over a concept said with a modifier (meaning, not what was said: nothing here is
+  // read out of a text). A fact of a modified concept is a reflection to that concept as modified: the inverse
+  // operator reaches the fact's subject from it so modified, and from the bare concept it does not. Two subjects the
+  // inverse reaches equally deep are both reached -- which is listed first is the order of their names, and decides
+  // nothing: each reads back.
+  {
+    synaptic::Interpreter in(5);
+    in.run("energy store@in chemical\nenergy store@in flywheel+ceramic\nreactor+glarnex store@in flywheel+ceramic\n");
+    const auto names = [&](const std::string& q) {
+      std::set<std::string> out;
+      for (const auto& [depth, n] : in.answersOf(synaptic::read(q).front()))
+        if (depth > 0) out.insert(n);
+      return out;
+    };
+    CHECK(names("reactor+glarnex store@in ?").count("flywheel") == 1);
+    CHECK(names("? store@in flywheel+ceramic") == (std::set<std::string>{"energy", "reactor"}));   // the inverse, from the concept as modified
+    CHECK(names("? store@in flywheel").count("reactor") == 0);                                     // not from the bare concept
+    const synaptic::Statement ofReactor = synaptic::read("reactor+glarnex store@in ?").front(), ofEnergy = synaptic::read("energy store@in ?").front();
+    CHECK(in.readsBack(ofReactor, "flywheel", {"ceramic"}));   // the inverse from the answer as modified reaches the reactor ...
+    CHECK(in.readsBack(ofEnergy, "flywheel", {"ceramic"}));    // ... and energy, as deep: no order of names decides
+    CHECK(!in.readsBack(ofReactor, "flywheel"));               // the bare concept is not what the fact is of
+    CHECK(in.readsBack(ofEnergy, "chemical"));
+    CHECK(!in.readsBack(ofReactor, "chemical"));               // the inverse from chemical does not reach the reactor
   }
 
   if (fails) std::printf("answers: %d checks failed\n", fails);
