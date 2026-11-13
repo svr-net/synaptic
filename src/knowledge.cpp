@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "synaptic/knowledge.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -306,8 +307,12 @@ class Ingest final : public synstore::Ingestor {
   bool committed_ = false;
 
   void flush(bool final) {
+    const auto t0 = std::chrono::steady_clock::now();   // TRACE (temporary)
     read();
-    in_->fuse();   // the skills the batch's facts close, fused as they are read (incremental: the new facts alone)
+    const auto t1 = std::chrono::steady_clock::now();
+    in_->fuse();
+    if (std::getenv("SYNAPTIC_TRACE"))
+      std::fprintf(stderr, "trace flush: read %.1f s, fuse %.1f s\n", std::chrono::duration<double>(t1 - t0).count(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count());   // the skills the batch's facts close, fused as they are read (incremental: the new facts alone)
     unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
     if (!final && unwritten_ < kWriteEvery) return;
     unwritten_ = 0;

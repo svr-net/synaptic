@@ -45,6 +45,7 @@
 #include <array>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -802,6 +803,7 @@ class Interpreter : private code::Host {
   // way -- each step's turned point lands at the centre of the next concept's cap -- and the fused skills join the
   // memory's definitions in the order of their names, whatever order the actors' answers came in. Returns how many.
   std::size_t fuse() {
+    const auto t0 = std::chrono::steady_clock::now();   // TRACE (temporary)
     compileDefinitions(), canonical();
     learnNow(), lexicons();   // the geometry the actors' turns confirm a chain by
     const std::vector<Fact> all = everything();   // a fused operator's compiled facts too (composed now): it fuses on
@@ -846,6 +848,8 @@ class Interpreter : private code::Host {
         if (!defs_.count(n) && !partAt_.count(n)) made.emplace(std::move(n), std::move(c));
     for (auto& [n, c] : made) defs_.emplace(n, std::move(c));
     if (!made.empty()) learned_ = false;
+    if (std::getenv("SYNAPTIC_TRACE"))   // TRACE (temporary)
+      std::fprintf(stderr, "trace fuse: %zu chains looked at, %zu skills fused, %.1f s\n", work.size(), made.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     return made.size();
   }
   // How one concept is related to another, as the reasoning engine finds it (reason): its deepest chain from the
@@ -1757,6 +1761,8 @@ class Interpreter : private code::Host {
       }
       if (!more) break;
     }
+    if (std::getenv("SYNAPTIC_TRACE"))   // TRACE (temporary)
+      std::fprintf(stderr, "trace compile: %zu definitions (%zu kept), %zu base facts, %zu fresh, %zu composed facts\n", defs_.size(), kept.size(), facts_.size(), fresh_.size(), compiledFacts_.size());
     compileWhole_ = false;
     for (auto it = composedAs_.begin(); it != composedAs_.end();)   // (a definition gone: what it was composed as too)
       it = defs_.count(it->first) ? std::next(it) : composedAs_.erase(it);
