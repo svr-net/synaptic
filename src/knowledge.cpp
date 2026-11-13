@@ -277,12 +277,75 @@ class Session final : public synstore::Session {
   std::unordered_map<std::uint64_t, std::string> names_;   // an answer's id: the answer, as spelled
 };
 
+// Facts read in (a file added from the chat) written into the capsule on `branch` as it is: each fact's reflection
+// between the points it names, a concept the capsule does not hold placed at its name's place (compute's identity: where
+// learning starts a new concept) with a cap of its point alone, an operator it does not hold named. No point the capsule
+// holds moves, and nothing is learned again: what was read answers at once, and the next ingest learns it with the rest.
+// False where the capsule cannot be read or has no geometry; `out`: the capsule written.
+bool addedAsIs(GitStore* git, const std::string& branch, Interpreter& in, const std::vector<Statement>& said,
+               std::vector<GitStore::Put> also, const std::string& message, capsule::Capsule& out) {
+  capsule::Capsule c;
+  std::string err;
+  if (!capsule::read(*git, branch, c, &err) || !c.geometry.of(c.concepts.size())) return false;
+  capsule::Geometry& g = c.geometry;
+  const int D = int(g.dims());
+  std::unordered_map<std::string, std::uint32_t> at, op;
+  for (std::uint32_t i = 0; i < c.concepts.size(); ++i) at.emplace(c.concepts[i], i);
+  for (const auto& [n, to] : c.aliases) at.emplace(n, to);
+  for (std::uint32_t i = 0; i < c.operators.size(); ++i) op.emplace(c.operators[i], i);
+  c.said.resize(c.concepts.size());
+  const auto conceptOf = [&](const std::string& n) {
+    if (const auto it = at.find(n); it != at.end()) return it->second;
+    const std::uint32_t i = std::uint32_t(c.concepts.size());
+    c.concepts.push_back(n);
+    const std::string spelled = in.saidAs(n);
+    c.said.push_back(spelled == n ? std::string() : spelled);
+    g.point.resize(std::size_t(i + 1) * std::size_t(D));
+    float* x = &g.point[std::size_t(i) * std::size_t(D)];
+    compute::identity::placeIn(n, x, D);
+    double xx = 0;
+    for (int k = 0; k < D; ++k) xx += double(x[k]) * x[k];
+    g.radius.push_back(capsule::radiusOf(xx)), g.wide.push_back(0);
+    if (!g.bitsOf.empty()) g.bitsOf.push_back(32);
+    g.bits = 32;
+    return at[n] = i;
+  };
+  const auto operatorOf = [&](const std::string& n) {
+    if (const auto it = op.find(n); it != op.end()) return it->second;
+    c.operators.push_back(n);
+    return op[n] = std::uint32_t(c.operators.size() - 1);
+  };
+  std::set<std::string> have;
+  const auto keyOf = [](const capsule::Fact& f) {
+    std::string k = std::to_string(f.s) + ' ' + std::to_string(f.o);
+    for (int t = 0; t < f.n; ++t) k += ' ' + std::to_string(f.turn[t].part) + (f.turn[t].back ? "^" : "");
+    return k;
+  };
+  for (const capsule::Fact& f : c.facts) have.insert(keyOf(f));
+  for (const Statement& st : said) {
+    std::string s, o;
+    std::vector<std::pair<std::string, bool>> turns;
+    if (!in.factNamed(st, s, o, turns) || turns.size() > std::size_t(capsule::kTurns)) continue;
+    capsule::Fact f;
+    f.s = conceptOf(s), f.o = conceptOf(o), f.n = std::uint8_t(turns.size());
+    for (std::size_t t = 0; t < turns.size(); ++t) f.turn[t] = {operatorOf(turns[t].first), turns[t].second};
+    if (f.s != f.o && have.insert(keyOf(f)).second) c.facts.push_back(f);
+  }
+  capsule::canonical(c);
+  also.push_back({capsule::kPath, capsule::encode(c)});
+  also.push_back({capsule::kCodecPath, capsule::kCodec});
+  if (!git->commit(branch, also, {}, message, nullptr, &err)) throw std::runtime_error(message + ": commit failed: " + err);
+  out = std::move(c);
+  return true;
+}
+
 // The memory written into as text is read: records in batches, each batch's facts written, the memory learned and kept
 // within its bound once enough has been read since it last was -- and read on from the capsule kept, so what is not
 // kept (the facts, the caps grouped) is let go -- and when the ingest finishes, its commits squashed into one.
 class Ingest final : public synstore::Ingestor {
  public:
-  Ingest(GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)) {
+  Ingest(GitStore* git, std::string branch, bool asIs = false)
+      : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)), asIs_(asIs) {
     base_ = git_->tip(branch_);
   }
   void mark(const std::string& key, const std::string& value) { marks_[key] = value; }
@@ -307,6 +370,10 @@ class Ingest final : public synstore::Ingestor {
   std::size_t bytes_ = 0, unwritten_ = 0, read_ = 0;   // read_: this ingest's text, for what it says as it keeps (never kept)
   std::map<std::string, std::string> marks_;
   bool committed_ = false;
+  // a file added from the chat (Store::ingest(true)): its facts written into the capsule as it is (addedAsIs), each
+  // new concept at its name's place -- no relearning of the store for one small file; the next ingest learns them
+  bool asIs_ = false;
+  std::vector<Statement> told_;
 
   void flush(bool final) {
     // the batch's facts read. No skill is fused here: a capsule keeps none (they follow from the facts), so what an
@@ -318,7 +385,15 @@ class Ingest final : public synstore::Ingestor {
     std::vector<GitStore::Put> also;
     for (const auto& [key, value] : marks_) also.push_back({"p/" + key, value});
     marks_.clear();
-    capsule::Capsule kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning");
+    capsule::Capsule kept;
+    if (asIs_ && addedAsIs(git_, branch_, *in_, told_, also, "ingest: added", kept)) {
+      told_.clear();
+      in_ = std::make_unique<Interpreter>(kSeed);
+      if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
+      committed_ = true;
+      return;
+    }
+    kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning");
     const Interpreter::Fit& f = in_->fit();
     std::fprintf(stderr, "kept: %zu bytes (this ingest read %zu bytes of text so far): %zu concepts, %zu facts; %zu facts let go "
                  "(their meaning said by a wider concept's)\n", f.bytes, read_, f.concepts, f.facts, f.letGo);
@@ -335,6 +410,7 @@ class Ingest final : public synstore::Ingestor {
     for (const auto& doc : got)
       for (const auto& f : doc) {
         in_->tell(f.fact);
+        if (asIs_) told_.push_back(f.fact);
         in_->sayAs(f.fact.subject.name, f.subject), in_->sayAs(f.fact.object.name, f.object);
       }
   }
@@ -404,7 +480,7 @@ std::unique_ptr<synstore::Ingestor> Store::ingest(bool ui) {
   if (ui && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
   const std::string branch = ui ? kLocal : kMain;
   require(git, branch);
-  return std::make_unique<Ingest>(git, branch);
+  return std::make_unique<Ingest>(git, branch, ui);
 }
 void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value) {
   auto* i = dynamic_cast<Ingest*>(&ingest);
