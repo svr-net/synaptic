@@ -282,8 +282,12 @@ class Session final : public synstore::Session {
 // kept (the facts, the caps grouped) is let go -- and when the ingest finishes, its commits squashed into one.
 class Ingest final : public synstore::Ingestor {
  public:
-  Ingest(GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)) {
+  // `adding`: what is read is kept on the capsule as it is (Interpreter::keptOn) -- a document dropped into the chat,
+  // a little said to a large memory -- where a corpus read in is kept whole, learned with all there is.
+  Ingest(GitStore* git, std::string branch, bool adding = false)
+      : git_(git), branch_(std::move(branch)), in_(memoryOf(git_, branch_)), adding_(adding) {
     base_ = git_->tip(branch_);
+    in_->addingOn(adding_);
   }
   void mark(const std::string& key, const std::string& value) { marks_[key] = value; }
   synstore::NodeId append(const synstore::Record& rec) override {
@@ -307,6 +311,7 @@ class Ingest final : public synstore::Ingestor {
   std::size_t bytes_ = 0, unwritten_ = 0, read_ = 0;   // read_: this ingest's text, for what it says as it keeps (never kept)
   std::map<std::string, std::string> marks_;
   bool committed_ = false;
+  bool adding_ = false;
 
   void flush(bool final) {
     // the batch's facts read. No skill is fused here: a capsule keeps none (they follow from the facts), so what an
@@ -323,6 +328,7 @@ class Ingest final : public synstore::Ingestor {
     std::fprintf(stderr, "kept: %zu bytes (this ingest read %zu bytes of text so far): %zu concepts, %zu facts; %zu facts let go "
                  "(their meaning said by a wider concept's)\n", f.bytes, read_, f.concepts, f.facts, f.letGo);
     in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
+    in_->addingOn(adding_);
     if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
     committed_ = true;
   }
@@ -404,7 +410,7 @@ std::unique_ptr<synstore::Ingestor> Store::ingest(bool ui) {
   if (ui && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
   const std::string branch = ui ? kLocal : kMain;
   require(git, branch);
-  return std::make_unique<Ingest>(git, branch);
+  return std::make_unique<Ingest>(git, branch, ui);
 }
 void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value) {
   auto* i = dynamic_cast<Ingest*>(&ingest);

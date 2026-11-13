@@ -665,14 +665,70 @@ class Interpreter : private code::Host {
       fit_.bytes = capsule::encode(taken_).size(), fit_.concepts = taken_.concepts.size(), fit_.facts = taken_.facts.size();
       return taken_;
     }
+    if (addingOn_ && addedOnly_ && taken_.geometry.of(taken_.concepts.size())) return keptOn();
     learnNow();
     capsule::Capsule out = grouped();
     fit_.bytes = capsule::encode(out).size(), fit_.concepts = out.concepts.size(), fit_.facts = out.facts.size();
     return out;
   }
+  // A memory that keeps what is added to it on what it was taken from (the owner's: incremental, no processing over
+  // and over) -- for a little said to a large memory: a document dropped into the chat. See keptOn.
+  void addingOn(bool on = true) { addingOn_ = on; }
 
  private:
   Fit fit_;
+  bool addingOn_ = false;    // facts written are kept on the capsule taken (keptOn), not by keeping the whole anew
+  bool addedOnly_ = false;   // ... while nothing but facts has been written since it was taken (none taken out, no definition)
+  // The capsule taken with what was written since added to it, and nothing of it touched: no point of it moved, no cap
+  // changed, no fact let go, nothing grouped or packed again. A fact written is one more reflection between two points
+  // (each fact its own). A concept the capsule did not hold is given its name's place -- where learning begins every
+  // concept -- and the cap of its point alone, in floats; an operator is its name. What a new concept is alike to, and
+  // which caps come to hold it, is learned when the memory is next kept whole (an ingest of a corpus, compact).
+  capsule::Capsule keptOn() {
+    canonical();
+    capsule::Capsule c = taken_;
+    capsule::Geometry& g = c.geometry;
+    const std::size_t D = g.dims();
+    if (g.bitsOf.empty()) g.bitsOf.assign(c.concepts.size(), std::uint8_t(g.bits));
+    std::unordered_map<std::string, std::uint32_t> cAt, pAt;
+    for (std::uint32_t i = 0; i < c.concepts.size(); ++i) cAt.emplace(c.concepts[i], i);
+    for (const auto& [n, i] : c.aliases) cAt.emplace(n, i);
+    for (std::uint32_t j = 0; j < c.operators.size(); ++j) pAt.emplace(c.operators[j], j);
+    const auto conceptOf = [&](std::uint32_t i) {
+      const std::string& n = concept_[i];
+      const auto [at, fresh] = cAt.try_emplace(n, std::uint32_t(c.concepts.size()));
+      if (fresh) {
+        c.concepts.push_back(n);
+        const auto said = said_.find(n);
+        c.said.resize(c.concepts.size() - 1), c.said.push_back(said != said_.end() && said->second != n ? said->second : std::string());
+        g.point.resize(c.concepts.size() * D);
+        float* x = &g.point[(c.concepts.size() - 1) * D];
+        compute::identity::placeIn(n, x, int(D));
+        double xx = 0;
+        for (std::size_t d = 0; d < D; ++d) xx += double(x[d]) * double(x[d]);
+        g.radius.push_back(capsule::radiusOf(xx)), g.wide.push_back(0), g.bitsOf.push_back(32), g.bits = 32;
+      }
+      return at->second;
+    };
+    const auto partOf = [&](std::uint32_t j) {
+      const auto [at, fresh] = pAt.try_emplace(part_[j], std::uint32_t(c.operators.size()));
+      if (fresh) c.operators.push_back(part_[j]);
+      return at->second;
+    };
+    std::unordered_set<std::string> had;
+    for (const Fact& f : c.facts) had.insert(key(f));
+    const std::size_t was = c.facts.size();
+    for (Fact f : facts_) {
+      f.s = conceptOf(f.s), f.o = conceptOf(f.o);
+      for (int t = 0; t < f.n; ++t) f.turn[t].part = partOf(f.turn[t].part);
+      if (had.insert(key(f)).second) c.facts.push_back(f);
+    }
+    capsule::canonical(c);
+    fit_ = Fit{};
+    fit_.bytes = capsule::encode(c).size(), fit_.concepts = c.concepts.size(), fit_.facts = c.facts.size();
+    (void)was;
+    return c;
+  }
   capsule::Capsule taken_;   // the capsule this memory was taken from, as it was ...
   bool asTaken_ = false;     // ... while nothing kept has been written since (a fact, a definition, a spelling)
   // The memory's names and facts as a capsule, in their canonical order: no geometry yet.
@@ -805,7 +861,8 @@ class Interpreter : private code::Host {
     if (c.geometry.of(c.concepts.size()) ? false : !c.geometry.point.empty()) return false;   // a geometry of other concepts
     Interpreter next(seed_, backend_, rt_);
     capsule::canonical(c);
-    if (c.geometry.of(c.concepts.size())) next.taken_ = c, next.asTaken_ = true;   // (one of no geometry is learned, and kept anew)
+    next.addingOn_ = addingOn_;
+    if (c.geometry.of(c.concepts.size())) next.taken_ = c, next.asTaken_ = next.addedOnly_ = true;   // (one of no geometry is learned, and kept anew)
     next.concept_ = std::move(c.concepts), next.part_ = std::move(c.operators), next.facts_ = std::move(c.facts);
     next.held_ = next.facts_;
     for (std::uint32_t i = 0; i < next.concept_.size(); ++i) {
@@ -1081,7 +1138,7 @@ class Interpreter : private code::Host {
       if (!seen_.erase(k)) return;
       const auto gone = [&](const Fact& x) { return key(x) == k; };
       std::erase_if(facts_, gone), std::erase_if(fresh_, gone), std::erase_if(held_, gone);
-      ordered_ = false, asTaken_ = false;
+      ordered_ = false, asTaken_ = false, addedOnly_ = false;
     } catch (const Unknown&) {
     }
   }
@@ -1706,7 +1763,7 @@ class Interpreter : private code::Host {
       c = chain(s.op, [&](const std::string& n) { return partMade(n); });
     }
     defs_[s.name] = std::move(c);
-    learned_ = false, settled_ = false, asTaken_ = false;   // compiled at the next learning
+    learned_ = false, settled_ = false, asTaken_ = false, addedOnly_ = false;   // compiled at the next learning
     return s.name + " := " + said(defs_.at(s.name));
   }
   static bool mentions(const Operator& op, const std::string& name) {
