@@ -68,7 +68,15 @@
 #include "parallel.hpp"
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
+#if __has_include("product_cga.hpp")   // the product-state prototype, where compute has it
 #include "synaptic/product_backend.hpp"
+#else
+namespace synaptic {
+inline std::shared_ptr<Backend> productBackend() {
+  throw std::invalid_argument("no backend \"product\": this compute has no product_cga.hpp");
+}
+}  // namespace synaptic
+#endif
 #include "synaptic/code.hpp"
 #include "synaptic/syntax.hpp"
 
