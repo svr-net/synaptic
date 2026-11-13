@@ -30,7 +30,7 @@ add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)

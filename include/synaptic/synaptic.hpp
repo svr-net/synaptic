@@ -985,7 +985,9 @@ class Interpreter : private code::Host {
   std::unordered_map<std::string, Chain> defs_;              // the definitions, as written or found
   std::unordered_map<std::string, std::uint32_t> compiled_;  // ... those compiled: the part each is learned as
   std::vector<Fact> facts_;                // the facts written, each once
-  std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out again at every learning, never kept
+  std::vector<Fact> compiledFacts_;        // the definitions' compiled facts: worked out as facts come, never kept
+  std::map<std::string, Chain> composedAs_;   // each definition compiled: the chain it was composed as
+  bool compileWhole_ = true;               // the next compiling composes every definition whole
   std::vector<Fact> fresh_;                // the facts written since the last learning (learned until known)
   std::vector<Fact> held_;                 // the facts the capsule read on held: what the store answers already, kept first
   // what the memory denies: each verb denied of a subject (a turn of the verb, then the denial's) -- the tests a denial
@@ -1619,63 +1621,145 @@ class Interpreter : private code::Host {
     return all;
   }
   // Each definition compiled into an operator of its own: the facts its terms compose (the subject of the first's,
-  // through each term's object, to the last's), each a fact of the definition's own part, learned with the rest. Worked
-  // out again from the facts written at every learning, so a definition said again composes as it now says (#13), and
-  // never kept: an image keeps the facts written, and these follow from them. A definition no facts compose into is
-  // read through its terms alone.
+  // through each term's object, to the last's), each a fact of the definition's own part, learned with the rest. Never
+  // kept: an image keeps the facts written, and these follow from them. A definition no facts compose into is read
+  // through its terms alone.
+  //
+  // Incremental (the owner's: as meaning grows): what was composed is kept between calls, with the chain each
+  // definition was composed as. A definition composed before and unchanged composes only the paths through a fact new
+  // since (fresh_: written or composed since the last learning) -- that fact's pairs extended right through the later
+  // terms and left through the earlier ones, so what is composed is what a whole composition would give. A definition
+  // new or said again (#13: it composes as it now says) is composed whole, its old facts let go; a memory taken whole
+  // (compileWhole_) is composed whole.
+  static bool sameChain(const Chain& a, const Chain& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+      if (!std::equal(a[i].begin(), a[i].end(), b[i].begin(), b[i].end(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; }))
+        return false;
+    return true;
+  }
   void compileDefinitions() {
+    using Pairs = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
     std::unordered_set<std::string> had;
     for (const Fact& f : compiledFacts_) had.insert(key(f));
-    compiledFacts_.clear();
-    std::unordered_set<std::string> made, now;   // now: the definitions compiled in this call
-    // the facts by what they say (FactIndex: a router on the versor's grade, a skip list in each), read once a call --
-    // a compiled fact added as it is made: what a term says is looked up, not scanned for
-    FactIndex said;
-    const auto index = [&](const Fact& f) { said.add(f.turn, f.n, f.s, f.o); };
-    for (const Fact& f : facts_) index(f);
+    // what stays: every definition composed before as it is now said -- unless the memory is to be composed whole
+    std::unordered_set<std::string> kept;
+    if (!compileWhole_)
+      for (const auto& [n, c] : defs_)
+        if (const auto it = composedAs_.find(n); it != composedAs_.end() && sameChain(it->second, c) && compiled_.count(n)) kept.insert(n);
+    {
+      std::unordered_set<std::uint32_t> keptParts;
+      for (const std::string& n : kept) keptParts.insert(compiled_.at(n));
+      std::vector<Fact> stay;
+      for (const Fact& f : compiledFacts_)
+        if (f.n == 1 && keptParts.count(f.turn[0].part)) stay.push_back(f);
+      compiledFacts_ = std::move(stay);
+    }
+    std::unordered_set<std::string> made, now(kept.begin(), kept.end());   // now: the definitions composed as they stand
+    for (const Fact& f : compiledFacts_) made.insert(key(f));
+    // the facts by what they say (FactIndex: a router on the versor's grade, a skip list in each) -- all of them, and
+    // those new since the last learning; a compiled fact joins both as it is made
+    FactIndex said, fresh;
+    for (const Fact& f : facts_) said.add(f.turn, f.n, f.s, f.o);
+    for (const Fact& f : compiledFacts_) said.add(f.turn, f.n, f.s, f.o);
+    for (const Fact& f : fresh_) fresh.add(f.turn, f.n, f.s, f.o);
+    const auto termKey = [](const Turns& t) {
+      std::string k;
+      for (const Turn& x : t) k += std::to_string(x.part) + (x.back ? "^ " : " ");
+      return k;
+    };
+    const auto look = [&](const FactIndex& ix, const Turns& t) {   // a term's pairs, either way it is said
+      Pairs out;
+      const Turns back = inverse(t);
+      if (const auto* p = ix.find(t.data(), int(t.size()))) out = *p;
+      const bool same = std::equal(t.begin(), t.end(), back.begin(), back.end(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; });
+      if (!same)
+        if (const auto* p = ix.find(back.data(), int(back.size())))
+          for (const auto& [a, b] : *p) out.push_back({b, a});
+      return out;
+    };
     // in passes, each in one order, run to run, until a pass composes nothing more: a definition through another
     // (eat . hold.fill) composes once that other's facts are there, whatever order their names come in
     for (int pass = 0; pass <= kFusedTerms; ++pass) {
-    bool more = false;
-    for (const std::string& n : sortedKeys(defs_)) {
-      if (now.count(n)) continue;
-      const Chain& c = defs_.at(n);
-      auto pairs = [&](const Turns& t) {   // the facts a term says: (subject, object), either way it is said
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> out;   // (a step itself a compiled operator included)
-        const Turns back = inverse(t);
-        if (const auto* p = said.find(t.data(), int(t.size()))) out = *p;
-        const bool same = std::equal(t.begin(), t.end(), back.begin(), back.end(), [](const Turn& x, const Turn& y) { return x.part == y.part && x.back == y.back; });
-        if (!same)
-          if (const auto* p = said.find(back.data(), int(back.size())))
-            for (const auto& [a, b] : *p) out.push_back({b, a});
-        return out;
+      bool more = false;
+      // a pass's term lookups, once each for every definition that has the term
+      std::unordered_map<std::string, Pairs> allOf, freshOf;
+      std::unordered_map<std::string, std::unordered_multimap<std::uint32_t, std::uint32_t>> bySubject, byObject;
+      const auto all = [&](const Turns& t) -> const Pairs& {
+        auto [it, f] = allOf.try_emplace(termKey(t));
+        if (f) it->second = look(said, t);
+        return it->second;
       };
-      std::vector<std::pair<std::uint32_t, std::uint32_t>> through = pairs(c.front());
-      for (std::size_t k = 1; k < c.size() && !through.empty(); ++k) {
-        std::unordered_multimap<std::uint32_t, std::uint32_t> step;
-        for (const auto& [a, b] : pairs(c[k])) step.emplace(a, b);
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> next;
-        for (const auto& [x, z] : through) {
-          const auto [lo, hi] = step.equal_range(z);
-          for (auto it = lo; it != hi; ++it) next.push_back({x, it->second});
+      const auto onward = [&](const Turns& t) -> const std::unordered_multimap<std::uint32_t, std::uint32_t>& {
+        auto [it, f] = bySubject.try_emplace(termKey(t));
+        if (f)
+          for (const auto& [a, b] : all(t)) it->second.emplace(a, b);
+        return it->second;
+      };
+      const auto backward = [&](const Turns& t) -> const std::unordered_multimap<std::uint32_t, std::uint32_t>& {
+        auto [it, f] = byObject.try_emplace(termKey(t));
+        if (f)
+          for (const auto& [a, b] : all(t)) it->second.emplace(b, a);
+        return it->second;
+      };
+      // pairs (first, at) composed through the terms from `from` on to the last
+      const auto right = [&](const Chain& c, Pairs through, std::size_t from) {
+        for (std::size_t k = from; k < c.size() && !through.empty(); ++k) {
+          const auto& step = onward(c[k]);
+          Pairs next;
+          for (const auto& [x, z] : through) {
+            const auto [lo, hi] = step.equal_range(z);
+            for (auto it = lo; it != hi; ++it) next.push_back({x, it->second});
+          }
+          std::sort(next.begin(), next.end()), next.erase(std::unique(next.begin(), next.end()), next.end());
+          through = std::move(next);
         }
-        std::sort(next.begin(), next.end()), next.erase(std::unique(next.begin(), next.end()), next.end());
-        through = std::move(next);
+        return through;
+      };
+      for (const std::string& n : sortedKeys(defs_)) {
+        const Chain& c = defs_.at(n);
+        const bool before = now.count(n) > 0;   // composed before: only the paths through a new fact
+        Pairs through;
+        if (!before) {
+          through = right(c, all(c.front()), 1);
+        } else {
+          for (std::size_t i = 0; i < c.size(); ++i) {
+            auto [it, f] = freshOf.try_emplace(termKey(c[i]));
+            if (f) it->second = look(fresh, c[i]);
+            if (it->second.empty()) continue;
+            Pairs part = right(c, it->second, i + 1);   // (x at term i, the last's object)
+            for (std::size_t k = i; k-- > 0 && !part.empty();) {   // back through the earlier terms
+              const auto& step = backward(c[k]);
+              Pairs next;
+              for (const auto& [x, z] : part) {
+                const auto [lo, hi] = step.equal_range(x);
+                for (auto it2 = lo; it2 != hi; ++it2) next.push_back({it2->second, z});
+              }
+              std::sort(next.begin(), next.end()), next.erase(std::unique(next.begin(), next.end()), next.end());
+              part = std::move(next);
+            }
+            through.insert(through.end(), part.begin(), part.end());
+          }
+        }
+        through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
+        if (through.empty()) continue;   // composing nothing (new) yet: perhaps in a later pass
+        const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);
+        compiled_[n] = part;
+        if (!before) now.insert(n), composedAs_[n] = c;
+        for (const auto& [x, y] : through) {
+          Fact f;
+          f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
+          if (!made.insert(key(f)).second) continue;
+          more = true;
+          compiledFacts_.push_back(f), said.add(f.turn, f.n, f.s, f.o), fresh.add(f.turn, f.n, f.s, f.o), ordered_ = false;
+          if (!had.count(key(f))) fresh_.push_back(f);   // composed for the first time: learned until known
+        }
       }
-      through.erase(std::remove_if(through.begin(), through.end(), [](const auto& p) { return p.first == p.second; }), through.end());
-      if (through.empty()) continue;   // composing nothing yet: perhaps in a later pass
-      const std::uint32_t part = compiled_.count(n) ? compiled_.at(n) : partMade(n);
-      compiled_[n] = part, now.insert(n), more = true;
-      for (const auto& [x, y] : through) {
-        Fact f;
-        f.s = x, f.o = y, f.n = 1, f.turn[0] = {part, false};
-        if (!made.insert(key(f)).second) continue;
-        compiledFacts_.push_back(f), index(f), ordered_ = false;
-        if (!had.count(key(f))) fresh_.push_back(f);   // composed for the first time: learned until known
-      }
+      if (!more) break;
     }
-    if (!more) break;
-    }
+    compileWhole_ = false;
+    for (auto it = composedAs_.begin(); it != composedAs_.end();)   // (a definition gone: what it was composed as too)
+      it = defs_.count(it->first) ? std::next(it) : composedAs_.erase(it);
     // composing nothing now: read through its terms alone -- but a fused operator read on from a capsule keeps what it
     // learned, its facts let go with the capsule
     for (const std::string& n : sortedKeys(defs_))
