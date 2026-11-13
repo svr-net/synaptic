@@ -201,8 +201,8 @@ cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest 
 cmake -S . -B build -DCOMPUTE_DIR=../compute -DSYNAPTIC_WEBGPU=ON ...   # with the webgpu backend (cargo builds it)
 ```
 
-No GitHub Actions workflow runs here (the owner's: no workflows). Before a pull request merges, these pass on the
-machine that made it, against compute's and store's `main`:
+CI runs these on every push and pull request (`.github/workflows/test.yml`; the owner's: use CI pipelines), against
+compute's and store's `main` cloned with the `KNOWLEDGE_TOKEN` secret; a pull request merges once they pass:
 
 - the tests (above), and `./build/synaptic run examples/medicine.syn`;
 - the same on Alpine (musl), as the static binary runs:

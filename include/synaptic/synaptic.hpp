@@ -68,7 +68,15 @@
 #include "parallel.hpp"
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
+#if __has_include("product_cga.hpp")   // the product-state prototype, where compute has it
 #include "synaptic/product_backend.hpp"
+#else
+namespace synaptic {
+inline std::shared_ptr<Backend> productBackend() {
+  throw std::invalid_argument("no backend \"product\": this compute has no product_cga.hpp");
+}
+}  // namespace synaptic
+#endif
 #include "synaptic/code.hpp"
 #include "synaptic/syntax.hpp"
 
@@ -336,9 +344,53 @@ class Interpreter : private code::Host {
             first.insert(t.first);
             break;
           }
+    std::vector<std::string> from;   // the skills that may begin here, in the order of their names
     for (const std::string& n : sortedKeys(defs_)) {
       const Chain& ch = defs_.at(n);
-      if (ch.empty() || ch[0].empty() || !first.count(ch[0][0].part)) continue;
+      if (!ch.empty() && !ch[0].empty() && first.count(ch[0][0].part)) from.push_back(n);
+    }
+    // Their steps read side by side, on the lanes, before they are followed (a read only reads the memory; the same
+    // reads, each once, their answers taken in the same order below): level by level -- the steps a skill's next term
+    // takes from where its terms so far arrive, as contextAt follows them -- until no skill asks a step not yet read.
+    if (centredOnce_) {
+      std::vector<Chain> terms;
+      for (const std::string& n : from) {
+        Operator op;
+        op.terms.push_back(Term{n});
+        terms.push_back(unfolded(readChain(op)));
+      }
+      for (;;) {
+        std::set<Step> ask;
+        for (const Chain& ch : terms) {
+          std::vector<std::uint32_t> at = {c};
+          for (const Turns& t : ch) {
+            std::vector<std::uint32_t> next;
+            bool read = true;
+            for (const std::uint32_t x : at) {
+              Step k{x, {}};
+              for (const Turn& y : t) k.second.push_back({y.part, y.back});
+              const auto it = centredOnce_->find(k);
+              if (it == centredOnce_->end()) ask.insert(std::move(k)), read = false;
+              else
+                for (const std::uint32_t o : it->second)
+                  if (std::find(next.begin(), next.end(), o) == next.end()) next.push_back(o);
+            }
+            if (!read || next.empty()) break;
+            at = std::move(next);
+          }
+        }
+        if (ask.empty()) break;
+        const std::vector<Step> steps(ask.begin(), ask.end());
+        std::vector<std::vector<std::uint32_t>> got(steps.size());
+        compute::lanes(steps.size(), [&](std::size_t i) {
+          Turns t;
+          for (const auto& [part, back] : steps[i].second) t.push_back({part, back});
+          got[i] = centredRead(steps[i].first, t);
+        });
+        for (std::size_t i = 0; i < steps.size(); ++i) centredOnce_->emplace(steps[i], std::move(got[i]));
+      }
+    }
+    for (const std::string& n : from) {
       Operator op;
       op.terms.push_back(Term{n});
       for (Reached& r : contextAt(op, c)) add(std::move(r));

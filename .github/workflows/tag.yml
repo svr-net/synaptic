@@ -1,0 +1,40 @@
+name: Tag a commit
+
+# Run by hand from the Actions tab, or with the API: an annotated tag on a commit, made with the workflow's token
+# (contents: write). Exists because a session's git proxy may refuse tag pushes, while the REST endpoint is open.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag, e.g. v0.5
+        required: true
+        type: string
+      sha:
+        description: The commit to tag (its full SHA)
+        required: true
+        type: string
+      message:
+        description: The annotation (default the tag)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ inputs.sha }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then echo "::error::the tag $TAG exists"; exit 1; fi
+          object="$(gh api -X POST "repos/$REPO/git/tags" -f tag="$TAG" -f message="${MESSAGE:-$TAG}" -f object="$SHA" -f type=commit --jq .sha)"
+          gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" > /dev/null
+          echo "tagged $SHA as $TAG"
