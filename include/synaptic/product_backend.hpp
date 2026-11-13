@@ -104,7 +104,7 @@ class Product final : public Backend {
     for (std::size_t at = 0; at < program.size() && r.ok; ++at) {
       const prog::Instr& in = program[at];
       switch (in.op) {
-        case prog::Op::Keep: case prog::Op::Meet: case prog::Op::Union: case prog::Op::SnapAll: case prog::Op::Check:
+        case prog::Op::Keep: case prog::Op::Meet: case prog::Op::Union: case prog::Op::SnapAll: case prog::Op::Check: case prog::Op::CheckAny:
           r.ok = false;   // (the canvas: not in product states yet)
           break;
         case prog::Op::Load:

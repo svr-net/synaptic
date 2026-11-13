@@ -465,6 +465,7 @@ class Interpreter : private code::Host {
       learnNow(), lexicons();
       std::vector<std::uint32_t> known;
       std::vector<prog::Program> sides;   // each a program ending in an Ask (or a Union of Asks)
+      std::vector<std::uint32_t> sideOf;  // ... the concept each side is from
       std::uint32_t from = kNone;
       Turns readTurns;
       bool askSubject = false;
@@ -496,7 +497,7 @@ class Interpreter : private code::Host {
           one.push_back({prog::Op::Ask});
           if (j) one.push_back({prog::Op::Union});
         }
-        sides.push_back(std::move(one));
+        sides.push_back(std::move(one)), sideOf.push_back(c);
         known.push_back(c);
       }
       const auto met = [&](const prog::Program& a, const prog::Program& b) {   // a program: what a and b both reach
@@ -532,6 +533,8 @@ class Interpreter : private code::Host {
         p.push_back({prog::Op::Check, from});
         append(p, askSubject ? readTurns : inverse(readTurns));
       }
+      for (std::size_t i = 0; i < sides.size(); ++i)   // ... and to every concept kept, by the answer's own operators
+        if (keep[i]) p.push_back({prog::Op::CheckAny, sideOf[i]});
       const prog::Run r = backend_->run(p);
       if (!r.ok) return out;
       for (const auto& [d, c] : r.ranked) {
@@ -2325,6 +2328,7 @@ class Interpreter : private code::Host {
         case prog::Op::Union: out += "Union"; break;
         case prog::Op::SnapAll: out += "SnapAll"; break;
         case prog::Op::Check: out += "Check " + concept_[i.at]; break;
+        case prog::Op::CheckAny: out += "CheckAny " + concept_[i.at]; break;
       }
     }
     return out;
