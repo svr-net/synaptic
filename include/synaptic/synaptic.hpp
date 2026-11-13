@@ -393,7 +393,13 @@ class Interpreter : private code::Host {
   // A rule of the program run, compiled (code.hpp's Automaton).
   std::shared_ptr<const code::Automaton> automatonOf(const std::string& r) { return code_.automaton(r); }
   // A query's answers by name, deepest first.
-  std::vector<std::string> answersTo(const Statement& s) { return ranked(s); }
+  std::vector<std::string> answersTo(const Statement& s) {   // (a name the memory holds as no concept: none)
+    try {
+      return ranked(s);
+    } catch (const Unknown&) {
+      return {};
+    }
+  }
   // A query's answers with how deep each lies (all of them).
   std::vector<std::pair<float, std::string>> answersDeep(const Statement& s) {
     learnNow(), lexicons();

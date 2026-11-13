@@ -27,6 +27,17 @@ int main() {
   CHECK(said("humidity be amount") == "Humidity is amount");
   CHECK(said("plants+green use sunlight") == "Green plants uses sunlight");   // no number agreement yet
   CHECK(said("panthers beat seahawks") == "Panthers beat seahawks");          // a verb the program does not teach: as written
+  // a word the English program holds as an operator, not a concept ("tense": kills tense present), read in a text:
+  // its base form is the word itself, nothing thrown (the 13 MB harness corpus once aborted on one)
+  {
+    bool threw = false;
+    try {
+      synaptic::english::factsOf("Word vectors capture properties such as gender tense plurality and capital city of");
+    } catch (...) {
+      threw = true;
+    }
+    CHECK(!threw);
+  }
   if (fails) std::printf("say: %d checks failed\n", fails);
   else std::printf("say: all checks passed\n");
   return fails ? 1 : 0;
