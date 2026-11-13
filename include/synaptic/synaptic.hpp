@@ -804,9 +804,16 @@ class Interpreter : private code::Host {
   // memory's definitions in the order of their names, whatever order the actors' answers came in. Returns how many.
   std::size_t fuse() {
     const auto t0 = std::chrono::steady_clock::now();   // TRACE (temporary)
-    compileDefinitions(), canonical();
     learnNow(), lexicons();   // the geometry the actors' turns confirm a chain by
-    const std::vector<Fact> all = everything();   // a fused operator's compiled facts too (composed now): it fuses on
+    const std::vector<Fact>& all = facts_;   // the facts said: a skill is reused through its terms, never composed
+    // the skills fused so far by their last term (a skill fuses on: v.w and a fact of u after it, v.w.u), and the verbs
+    // each concept is arrived at by (a skill's term before the last arrives at the fact it goes on from)
+    std::unordered_map<std::uint32_t, std::vector<std::string>> endingIn;
+    for (const auto& [n, c] : defs_)
+      if (fused(n) && !c.empty() && c.back().size() == 1 && !c.back()[0].back) endingIn[c.back()[0].part].push_back(n);
+    std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>> arrivedBy;
+    for (const Fact& f : all)
+      if (f.n == 1 && !f.turn[0].back) arrivedBy[f.o].insert(f.turn[0].part);
     std::unordered_multimap<std::uint32_t, std::uint32_t> bySubject, byObject;
     for (std::uint32_t i = 0; i < all.size(); ++i) bySubject.emplace(all[i].s, i), byObject.emplace(all[i].o, i);
     const auto plain = [&](const Fact& f) {
@@ -818,12 +825,24 @@ class Interpreter : private code::Host {
     for (std::uint32_t i = 0; i < all.size(); ++i) {
       if (!considered_.insert(key(all[i])).second || !plain(all[i])) continue;
       const Fact& f = all[i];
-      for (auto [lo, hi] = bySubject.equal_range(f.o); lo != hi; ++lo) work[place[f.o]].push_back({i, lo->second});
-      for (auto [lo, hi] = byObject.equal_range(f.s); lo != hi; ++lo) work[place[f.s]].push_back({lo->second, i});
+      // (a chain whose skill, and every skill it fuses on into, is held already: not asked again)
+      const auto wanted = [&](const Fact& x, const Fact& y) {
+        const std::string n = part_[x.turn[0].part] + "." + part_[y.turn[0].part];
+        if (!defs_.count(n) && !partAt_.count(n)) return true;
+        const auto e = endingIn.find(x.turn[0].part);
+        if (e != endingIn.end())
+          for (const std::string& k : e->second)
+            if (const std::string m = k + "." + part_[y.turn[0].part]; !defs_.count(m) && !partAt_.count(m)) return true;
+        return false;
+      };
+      for (auto [lo, hi] = bySubject.equal_range(f.o); lo != hi; ++lo)
+        if (plain(all[lo->second]) && wanted(f, all[lo->second])) work[place[f.o]].push_back({i, lo->second});
+      for (auto [lo, hi] = byObject.equal_range(f.s); lo != hi; ++lo)
+        if (plain(all[lo->second]) && wanted(all[lo->second], f)) work[place[f.s]].push_back({lo->second, i});
     }
     std::vector<actors::Future<std::vector<std::pair<std::string, Chain>>>> answers;
     for (auto& [region, chains] : work)
-      answers.push_back(rt_->ask<Fusing>(region, [this, &all, &plain, chains = std::move(chains)](Fusing&) {
+      answers.push_back(rt_->ask<Fusing>(region, [this, &all, &plain, &endingIn, &arrivedBy, chains = std::move(chains)](Fusing&) {
         std::vector<std::pair<std::string, Chain>> out;
         std::set<std::string> done;                       // a skill a chain has confirmed: one confirms it
         std::unordered_map<std::uint32_t, bool> landed;   // a fact's step, read once: its turned point at its object's centre
@@ -836,9 +855,23 @@ class Interpreter : private code::Host {
         for (const auto& [i, j] : chains) {
           const Fact &f = all[i], &g = all[j];
           if (!plain(f) || !plain(g) || g.o == f.s || g.o == f.o) continue;
-          std::string n = part_[f.turn[0].part] + "." + part_[g.turn[0].part];
-          if (std::count(n.begin(), n.end(), '.') >= kFusedTerms || done.count(n) || defs_.count(n) || partAt_.count(n)) continue;
-          if (lands(i) && lands(j)) done.insert(n), out.push_back({std::move(n), Chain{{f.turn[0]}, {g.turn[0]}}});
+          // the skill of the two, and each skill ending in f's verb fused on by g's -- where its term before the last
+          // arrives at f's subject
+          std::vector<std::pair<std::string, Chain>> could = {{part_[f.turn[0].part] + "." + part_[g.turn[0].part], Chain{{f.turn[0]}, {g.turn[0]}}}};
+          if (const auto e = endingIn.find(f.turn[0].part); e != endingIn.end())
+            for (const std::string& k : e->second) {
+              const Chain& c = defs_.at(k);
+              if (c.size() < 2 || c[c.size() - 2].size() != 1) continue;
+              const auto a = arrivedBy.find(f.s);
+              if (a == arrivedBy.end() || !a->second.count(c[c.size() - 2][0].part)) continue;
+              Chain on = c;
+              on.push_back({g.turn[0]});
+              could.push_back({k + "." + part_[g.turn[0].part], std::move(on)});
+            }
+          for (auto& [n, c] : could) {
+            if (std::count(n.begin(), n.end(), '.') >= kFusedTerms || done.count(n) || defs_.count(n) || partAt_.count(n)) continue;
+            if (lands(i) && lands(j)) done.insert(n), out.push_back({std::move(n), std::move(c)});
+          }
         }
         return out;
       }));
@@ -846,7 +879,7 @@ class Interpreter : private code::Host {
     for (auto& a : answers)
       for (auto& [n, c] : a.get())
         if (!defs_.count(n) && !partAt_.count(n)) made.emplace(std::move(n), std::move(c));
-    for (auto& [n, c] : made) defs_.emplace(n, std::move(c));
+    for (auto& [n, c] : made) defs_.emplace(n, std::move(c)), partMade(n);   // a skill an operator of its own: reused
     if (!made.empty()) learned_ = false;
     if (std::getenv("SYNAPTIC_TRACE"))   // TRACE (temporary)
       std::fprintf(stderr, "trace fuse: %zu chains looked at, %zu skills fused, %.1f s\n", work.size(), made.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
@@ -1594,7 +1627,31 @@ class Interpreter : private code::Host {
   // ---- running
   prog::Run runs(const prog::Program& p) {
     learnNow();
-    return backend_->run(p);
+    return backend_->run(reused(p));
+  }
+  // A turn by a skill reasoning fused, reused (never composed into facts): its terms in turn, each through the cap the
+  // point lies deepest in (Ask, Snap: as a read goes through a definition) -- its versors composed as the read goes.
+  // Undone, its terms undone in reverse. A skill's term a skill itself: reused in its turn.
+  prog::Program reused(const prog::Program& p) const {
+    bool any = false;
+    for (const prog::Instr& in : p)
+      if (in.op == prog::Op::Turn && in.at < part_.size() && fused(part_[in.at]) && defs_.count(part_[in.at]) && !compiled_.count(part_[in.at])) any = true;
+    if (!any) return p;
+    prog::Program out;
+    for (const prog::Instr& in : p) {
+      const bool skill = in.op == prog::Op::Turn && in.at < part_.size() && fused(part_[in.at]) && defs_.count(part_[in.at]) && !compiled_.count(part_[in.at]);
+      if (!skill) {
+        out.push_back(in);
+        continue;
+      }
+      Chain c = defs_.at(part_[in.at]);
+      if (in.back) {
+        std::reverse(c.begin(), c.end());
+        for (Turns& t : c) t = inverse(t);
+      }
+      append(out, c);
+    }
+    return reused(out);
   }
   // The memory settled before reads: the facts written since learned into it (only what they touch moves: the
   // backend's learn), or -- taken from a capsule and not written since -- its geometry given as it was kept.
@@ -1721,6 +1778,7 @@ class Interpreter : private code::Host {
         return through;
       };
       for (const std::string& n : sortedKeys(defs_)) {
+        if (fused(n)) continue;   // a skill reasoning fused is reused through its terms (reused): never composed
         const Chain& c = defs_.at(n);
         const bool before = now.count(n) > 0;   // composed before: only the paths through a new fact
         Pairs through;
@@ -1769,7 +1827,7 @@ class Interpreter : private code::Host {
     // composing nothing now: read through its terms alone -- but a fused operator read on from a capsule keeps what it
     // learned, its facts let go with the capsule
     for (const std::string& n : sortedKeys(defs_))
-      if (!now.count(n) && !fused(n)) compiled_.erase(n);
+      if (!now.count(n)) compiled_.erase(n);
   }
 
   // A query run, its answers without the concept it asks about: a composition goes through the concepts between its

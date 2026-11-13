@@ -7,8 +7,9 @@
 //     memory; a kept capsule read back and kept again is no larger;
 //   * a capsule is judged by reasoning too: each fact read both ways, and where a fact goes on from its object, the
 //     step on (s v o, o w x: s v w ? -- x), both ways;
-//   * reasoning grows operators: a fact going on from another's object is fused into one operator (v.w), compiled,
-//     kept in the capsule, held by a memory read on from it, and fused on (v.w.u);
+//   * reasoning grows operators: a fact going on from another's object is fused into one operator (v.w), reused
+//     through its terms (never composed into facts), not kept, fused again by a memory read on from it, and fused on
+//     (v.w.u);
 //   * what the store already answers stays answered when many more facts are read on.
 #include <algorithm>
 #include <cstdio>
@@ -111,13 +112,15 @@ int main() {
     CHECK(r.fit().facts == 3 && r.fit().letGo == 0);
   }
 
-  // ---- reasoning grows operators: fused, compiled, not kept (it follows from the facts), fused again on reading on
+  // ---- reasoning grows operators: fused, reused (its versors composed as a read goes, never into facts), not kept
+  // (it follows from the facts), fused again on reading on
   {
     synaptic::Interpreter g(5);
     g.run("ant eat leaf\nleaf hold water\nfrog live pond\n");
     CHECK(g.fuse() == 1);
     g.run("learn");
-    CHECK(g.compiled("eat.hold"));
+    const auto has = [](synaptic::Interpreter& in, const std::string& n) { const auto k = in.skills(); return std::find(k.begin(), k.end(), n) != k.end(); };
+    CHECK(has(g, "eat.hold") && !g.compiled("eat.hold"));   // a skill held, and reused: no facts composed for it
     const auto first = [](synaptic::Interpreter& in, const std::string& q) { const auto out = in.run(q); return out.empty() ? std::string() : out.back(); };
     CHECK(first(g, "ant ?? water").rfind("eat.hold ", 0) == 0);   // reasoning takes the fused operator as one step
     const capsule::Capsule c = g.kept();
@@ -127,10 +130,11 @@ int main() {
     h.run("water fill lake\nbee visit flower\n");
     CHECK(h.fuse() >= 2);   // fused again from the facts read on, and on from it
     h.run("learn");
-    CHECK(h.compiled("eat.hold") && h.compiled("hold.fill"));
+    CHECK(has(h, "eat.hold") && has(h, "hold.fill"));
     CHECK(h.fuse() >= 1);   // and fused on from those (eat.hold.fill)
     h.run("learn");
-    CHECK(h.compiled("eat.hold.fill"));
+    CHECK(has(h, "eat.hold.fill"));
+    CHECK(first(h, "ant eat.hold.fill ?").rfind("lake", 0) == 0);   // reused: its three versors in turn
     CHECK(g.fuse() == 0);   // nothing fused twice
   }
 
