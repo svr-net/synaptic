@@ -68,7 +68,15 @@
 #include "parallel.hpp"
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
+#if __has_include("product_cga.hpp")   // the product-state prototype, where compute has it
 #include "synaptic/product_backend.hpp"
+#else
+namespace synaptic {
+inline std::shared_ptr<Backend> productBackend() {
+  throw std::invalid_argument("no backend \"product\": this compute has no product_cga.hpp");
+}
+}  // namespace synaptic
+#endif
 #include "synaptic/code.hpp"
 #include "synaptic/syntax.hpp"
 
@@ -886,7 +894,6 @@ class Interpreter : private code::Host {
  private:
   bool asAsked_ = false;
   std::size_t fuse(const std::unordered_set<std::uint32_t>* at) {
-    const auto t0 = std::chrono::steady_clock::now();   // TRACE (temporary)
     learnNow(), lexicons();   // the geometry the actors' turns confirm a chain by
     const std::vector<Fact>& all = facts_;   // the facts said: a skill is reused through its terms, never composed
     // the skills fused so far by their last term (a skill fuses on: v.w and a fact of u after it, v.w.u), and the verbs
@@ -973,8 +980,6 @@ class Interpreter : private code::Host {
         if (!defs_.count(n) && !partAt_.count(n)) made.emplace(std::move(n), std::move(c));
     for (auto& [n, c] : made) defs_.emplace(n, std::move(c)), partMade(n);   // a skill an operator of its own: reused
     if (!made.empty()) learned_ = false;
-    if (std::getenv("SYNAPTIC_TRACE"))   // TRACE (temporary)
-      std::fprintf(stderr, "trace fuse: %zu chains looked at, %zu skills fused, %.1f s\n", work.size(), made.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     return made.size();
   }
 
@@ -1065,6 +1070,25 @@ class Interpreter : private code::Host {
       std::erase_if(facts_, gone), std::erase_if(fresh_, gone), std::erase_if(held_, gone);
       ordered_ = false;
     } catch (const Unknown&) {
+    }
+  }
+  // A fact as a capsule names it: its subject, its object, and its turns' operators by name (each undone or not) -- as
+  // tell() and retract() compile it. False where it is no fact, or names what the memory does not hold.
+  bool factNamed(const Statement& s, std::string& subject, std::string& object, std::vector<std::pair<std::string, bool>>& turns) {
+    if (s.kind != Statement::Fact || s.subject.query || s.object.query) return false;
+    try {
+      Turns t = modTurns(s.subject, false);
+      const Turns v = flat(readChain(s.op));
+      t.insert(t.end(), v.begin(), v.end());
+      const Turns om = inverse(modTurns(s.object, false));
+      t.insert(t.end(), om.begin(), om.end());
+      if (t.empty() || t.size() > std::size_t(kTurns)) return false;
+      subject = concept_[conceptFound(s.subject.name)], object = concept_[conceptFound(s.object.name)];
+      turns.clear();
+      for (const Turn& x : t) turns.push_back({part_[x.part], x.back});
+      return true;
+    } catch (const Unknown&) {
+      return false;
     }
   }
   std::string saidAs(const std::string& name) const {

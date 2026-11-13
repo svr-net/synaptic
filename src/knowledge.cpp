@@ -165,9 +165,8 @@ class Session final : public synstore::Session {
  public:
   explicit Session(std::unique_ptr<Interpreter> in) : in_(std::move(in)) {
     // the skills its facts close are fused as it is asked, at the concepts a question names (a capsule keeps none: they
-    // follow from the facts) -- none as it opens, unless SYNAPTIC_FUSE_ALL (to compare the two: temporary)
-    if (const char* all = std::getenv("SYNAPTIC_FUSE_ALL"); all && *all) in_->fuse();
-    else in_->fusingAsAsked();
+    // follow from the facts) -- none as it opens
+    in_->fusingAsAsked();
     const capsule::Capsule c = in_->names();   // its words alone: no geometry packed to read them
     mods_ = modifiersOf(c);
     const auto spell = [&](const std::string& name) {
@@ -415,6 +414,7 @@ void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::
 std::string Store::serve_branch() { return present(impl_->git.get(), kLocal) ? kLocal : kMain; }
 std::unique_ptr<synstore::Session> Store::session() { return open_session(impl_->git.get(), serve_branch()); }
 
+bool taught(GitStore* git, const std::string& branch, Interpreter& in, const Statement& fact, const Statement& said, bool letGo);
 void Store::witness(const std::string& question, std::uint64_t lead, bool accepted) {
   GitStore* git = impl_->git.get();
   const std::string branch = serve_branch();
@@ -438,12 +438,60 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
     fact.subject = k.back ? answer : k.read.subject, fact.object = k.back ? k.read.object : answer;
   }
   if (fact.subject.query || fact.object.query) return;   // asked through another clause: no one fact to keep
-  if (!so) {   // rejected: the fact let go, its denial kept
-    in->retract(fact);
-    fact.op.terms.front().denied = !fact.op.terms.front().denied;
-  }
-  in->tell(fact);
+  Statement said = fact;   // what is kept: the fact, or (rejected) its denial in place of it
+  if (!so) said.op.terms.front().denied = !said.op.terms.front().denied;
+  // A fact between concepts the store holds, by operators it holds, goes into the capsule as it is kept: one more
+  // reflection between points it already has (each fact its own: no point moves, nothing is learned again), so a read
+  // answers it at once; the next ingest learns it with the rest. Else the memory is kept whole.
+  if (taught(git, branch, *in, fact, said, !so)) return;
+  if (!so) in->retract(fact);
+  in->tell(said);
   keep(git, branch, *in, {}, accepted ? "witness: kept" : "witness: denied");
+}
+// The taught fact (and, `letGo`, the fact it denies taken out) written into the capsule on `branch` as it is: false where
+// the capsule does not hold every name the fact has, or cannot be read.
+bool taught(GitStore* git, const std::string& branch, Interpreter& in, const Statement& fact, const Statement& said, bool letGo) {
+  capsule::Capsule c;
+  std::string err;
+  if (!capsule::read(*git, branch, c, &err)) return false;
+  const auto indexOf = [](const std::vector<std::string>& names, const std::string& n) -> std::uint32_t {
+    const auto it = std::lower_bound(names.begin(), names.end(), n);
+    return it != names.end() && *it == n ? std::uint32_t(it - names.begin()) : std::uint32_t(-1);
+  };
+  const auto conceptOf = [&](const std::string& n) {
+    const std::uint32_t at = indexOf(c.concepts, n);
+    if (at != std::uint32_t(-1)) return at;
+    for (const auto& [a, to] : c.aliases)
+      if (a == n) return to;
+    return std::uint32_t(-1);
+  };
+  const auto inCapsule = [&](const Statement& st, capsule::Fact& f) {
+    std::string s, o;
+    std::vector<std::pair<std::string, bool>> turns;
+    if (!in.factNamed(st, s, o, turns) || turns.size() > std::size_t(capsule::kTurns)) return false;
+    f = capsule::Fact{};
+    f.s = conceptOf(s), f.o = conceptOf(o), f.n = std::uint8_t(turns.size());
+    if (f.s == std::uint32_t(-1) || f.o == std::uint32_t(-1)) return false;
+    for (std::size_t t = 0; t < turns.size(); ++t) {
+      const std::uint32_t p = indexOf(c.operators, turns[t].first);
+      if (p == std::uint32_t(-1)) return false;
+      f.turn[t] = {p, turns[t].second};
+    }
+    return true;
+  };
+  const auto same = [](const capsule::Fact& a, const capsule::Fact& b) {
+    if (a.s != b.s || a.o != b.o || a.n != b.n) return false;
+    for (int t = 0; t < a.n; ++t)
+      if (a.turn[t].part != b.turn[t].part || a.turn[t].back != b.turn[t].back) return false;
+    return true;
+  };
+  capsule::Fact keepIt, goes;
+  if (!inCapsule(said, keepIt) || (letGo && !inCapsule(fact, goes))) return false;
+  if (letGo) std::erase_if(c.facts, [&](const capsule::Fact& f) { return same(f, goes); });
+  if (std::none_of(c.facts.begin(), c.facts.end(), [&](const capsule::Fact& f) { return same(f, keepIt); })) c.facts.push_back(keepIt);
+  if (!capsule::write(*git, branch, std::move(c), letGo ? "witness: denied" : "witness: kept", nullptr, &err))
+    throw std::runtime_error("witness: commit failed: " + err);
+  return true;
 }
 
 void Store::compact() {
