@@ -164,7 +164,10 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
 class Session final : public synstore::Session {
  public:
   explicit Session(std::unique_ptr<Interpreter> in) : in_(std::move(in)) {
-    in_->fuse();   // the skills its facts close, fused as it opens (a capsule keeps none: they follow from the facts)
+    // the skills its facts close are fused as it is asked, at the concepts a question names (a capsule keeps none: they
+    // follow from the facts) -- none as it opens, unless SYNAPTIC_FUSE_ALL (to compare the two: temporary)
+    if (const char* all = std::getenv("SYNAPTIC_FUSE_ALL"); all && *all) in_->fuse();
+    else in_->fusingAsAsked();
     const capsule::Capsule c = in_->names();   // its words alone: no geometry packed to read them
     mods_ = modifiersOf(c);
     const auto spell = [&](const std::string& name) {
