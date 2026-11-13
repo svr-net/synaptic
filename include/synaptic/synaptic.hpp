@@ -842,7 +842,6 @@ class Interpreter : private code::Host {
  private:
   bool asAsked_ = false;
   std::size_t fuse(const std::unordered_set<std::uint32_t>* at) {
-    const auto t0 = std::chrono::steady_clock::now();   // TRACE (temporary)
     learnNow(), lexicons();   // the geometry the actors' turns confirm a chain by
     const std::vector<Fact>& all = facts_;   // the facts said: a skill is reused through its terms, never composed
     // the skills fused so far by their last term (a skill fuses on: v.w and a fact of u after it, v.w.u), and the verbs
@@ -929,8 +928,6 @@ class Interpreter : private code::Host {
         if (!defs_.count(n) && !partAt_.count(n)) made.emplace(std::move(n), std::move(c));
     for (auto& [n, c] : made) defs_.emplace(n, std::move(c)), partMade(n);   // a skill an operator of its own: reused
     if (!made.empty()) learned_ = false;
-    if (std::getenv("SYNAPTIC_TRACE"))   // TRACE (temporary)
-      std::fprintf(stderr, "trace fuse: %zu chains looked at, %zu skills fused, %.1f s\n", work.size(), made.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     return made.size();
   }
 
