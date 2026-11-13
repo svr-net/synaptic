@@ -153,7 +153,7 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
     }
     for (const auto& [depth, head] : in.answersOf(a.read)) got.found.push_back(modified(in, a, depth, head, mods));
     if (got.found.empty()) continue;
-    got.back = in.readsBack(a.read, got.found.front().head);
+    got.back = in.readsBack(a.read, got.found.front().head, got.found.front().mods);
     if (best.any && (best.back > got.back || (best.back == got.back && got.found.front().depth <= best.found.front().depth))) continue;
     got.ask = std::move(a), got.any = true;
     best = std::move(got);
@@ -197,7 +197,7 @@ class Session final : public synstore::Session {
         // asked) are each as much the answer: said together ("feldspar and quartz")
         std::vector<std::string> also;
         for (std::size_t j = 1; j < a.found.size() && a.found[j].depth == a.found.front().depth; ++j)
-          if (a.back == in_->readsBack(a.ask.read, a.found[j].head)) also.push_back(spelled(*in_, a.found[j]));
+          if (a.back == in_->readsBack(a.ask.read, a.found[j].head, a.found[j].mods)) also.push_back(spelled(*in_, a.found[j]));
         for (std::size_t j = 0; j < also.size(); ++j) out.phrase += (j + 1 < also.size() ? ", " : " and ") + also[j];
         // confident: the answer holds across the whole of the asked concept, not only at its centre
         out.confident = in_->settled(a.ask.read, a.found.front().head), out.stage = out.confident ? 2 : 1;

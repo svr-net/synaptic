@@ -835,17 +835,24 @@ class Interpreter : private code::Host {
     }
   }
   // A query's answers by name, deepest first (at most three); none where it names what the memory does not hold.
-  // Whether an answer reads back: the query asked the other way, from the answer, answers first the concept it was
-  // asked of. A concept many points land inside answers many reads and reads back to few of them; a fact's answer
+  // Whether an answer reads back: the query asked the other way, from the answer, answers the concept it was asked
+  // of, as deep as any. A concept many points land inside answers many reads and reads back to few of them; a fact's answer
   // reads back. (A query through another, or of nothing named, reads back as it is.)
-  bool readsBack(const Statement& q, const std::string& answer) {
+  bool readsBack(const Statement& q, const std::string& answer, const std::vector<std::string>& mods = {}) {
     if (q.kind != Statement::Query || q.subject.query || q.object.query) return true;
     Statement back = q;
     const std::string asked = q.askSubject ? q.object.name : q.subject.name;
-    if (q.askSubject) back.askSubject = false, back.subject = Concept{answer, {}, nullptr}, back.object = q.object;
-    else back.askSubject = true, back.object = Concept{answer, {}, nullptr}, back.subject = q.subject;
+    // (the answer with the modifiers it is said with here: a fact said of "ceramic flywheels" is read back from them)
+    if (q.askSubject) back.askSubject = false, back.subject = Concept{answer, mods, nullptr}, back.object = q.object;
+    else back.askSubject = true, back.object = Concept{answer, mods, nullptr}, back.subject = q.subject;
+    // (among the answers as deep as the first: those are each as much the answer, and which of them is listed first
+    // is only the order of their names -- no order decides)
     const auto found = answersOf(back);
-    return !found.empty() && found.front().second == asked;
+    for (const auto& [depth, name] : found) {
+      if (depth != found.front().first) break;
+      if (name == asked) return true;
+    }
+    return false;
   }
   std::vector<std::pair<float, std::string>> answersOf(const Statement& q) {
     std::vector<std::pair<float, std::string>> out;
