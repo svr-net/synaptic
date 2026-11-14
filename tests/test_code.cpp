@@ -231,7 +231,7 @@ cure := k . cause
       std::string w;
       for (int i = 0; i < 120; ++i) w += "w ";
       CHECK(one(r, "parse stars \"" + w + "\"") == "no parse");
-      CHECK(one(r, "parse stars \"" + w + "zz\"").rfind("[w; w; ", 0) == 0);
+      CHECK(one(r, "parse stars \"" + w + "zz\"") != "no parse");   // read, however many words (which star takes them: a tie)
     }
     CHECK(refused("parse np \"" + [] {
             std::string w;

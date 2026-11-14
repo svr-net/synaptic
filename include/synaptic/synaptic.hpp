@@ -22,10 +22,9 @@
 //              where the memory holds the way); where they find nothing, through its compiled operator -- the one
 //              turn that generalizes past the facts it was learned from. The reasoning engine takes it as one step.
 //
-// The machine's kernels -- run, simulate, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp:
-// the CPU's fused kernels, the widest the CPU has; or the GPU's, compute's simulated QPU). The memory's space grows as learning needs: 2^n = exp(n ln 2)
-// dimensions, n qubits learned -- a qubit more tried once learning stops short of knowing the facts, kept while it
-// helps (compute's learnGrowing); the machine compiled for every space, the memory running in its own.
+// The machine's kernels -- run, learn -- are the backend's, given to the interpreter (synaptic/backend.hpp: compute's
+// adaptive operator network, its scans on an injectable device -- the CPU's fused kernels, or a GPU's). The memory's
+// space is 2^n dimensions, n the fewest qubits whose code holds every concept with room.
 //
 // The work is orchestrated by virtual actors (synaptic/actors.hpp), in parallel, asynchronously, with no lock: a
 // program's writes are taken in order, on the program's own thread; the reads between two writes -- queries, tests,
@@ -68,15 +67,6 @@
 #include "parallel.hpp"
 #include "synaptic/actors.hpp"
 #include "synaptic/backend.hpp"
-#if __has_include("product_cga.hpp")   // the product-state prototype, where compute has it
-#include "synaptic/product_backend.hpp"
-#else
-namespace synaptic {
-inline std::shared_ptr<Backend> productBackend() {
-  throw std::invalid_argument("no backend \"product\": this compute has no product_cga.hpp");
-}
-}  // namespace synaptic
-#endif
 #include "synaptic/code.hpp"
 #include "synaptic/syntax.hpp"
 
@@ -123,7 +113,7 @@ struct Lexicon {
 
 using capsule::Turns;
 
-// The facts by what they say: a router on the grade of each fact's versor (how many reflections its turns compose),
+// The facts by what they say: a router on the grade of each fact's operator (how many turns it composes),
 // and in each grade a skip list of the turns, in their order (part, then whether undone), each with the (subject,
 // object) pairs said by it. A node's height is the trailing zeros of its turns' hash (FNV-1a): the same whatever order
 // the facts come in, and no random draw. A lookup walks the grade's skip list from its top lane down: O(log n).
@@ -259,8 +249,8 @@ class Interpreter : private code::Host {
   std::vector<Statement> quoted(const std::string& r, const std::vector<std::string>& words) { return code_.quoted(r, words); }
   // ---- skills (the owner's: a skill a generic inference engine in elliptic CGA, the memory its input): an operator --
   // a definition, a fused one, or terms composed -- run on the memory's concepts. Each step turns every concept reached
-  // so far by the step's term, and reaches every cap the turned point lands in at its centre (where a fact's
-  // reflection sends its subject): a context branches as the facts do. Nothing of a run is kept.
+  // so far by the step's term, and reaches every cap the turned point lands in at its centre (where a fact's rotation
+  // sends its subject): a context branches as the facts do. Nothing of a run is kept.
   // A step of a program as elliptic CGA alone (what programs pass among themselves): the cap it starts from, the turns,
   // the cap the turned point lands at the centre of -- no name. Said in English only at the edge (factOf, the decoder).
   struct Reached {
@@ -602,9 +592,8 @@ class Interpreter : private code::Host {
     return out;
   }
   // A query's answers where the turned point lands at the centre of the answer's cap, within a float's error (the
-  // kernels' own bound, slack(D)): where a fact's reflection sends its subject (a fact's object), not a cap it only lies
-  // within. Measured on the sentence rule's automaton (8,433 steps): true steps land at depth 1.000000000, the nearest
-  // other cap at 0.99986 -- the bound tells them apart, 64 times it did not.
+  // kernels' own bound, slack(D)): in the answer's core, where its own facts land (a fact's rotation sends its subject
+  // there), not a cap it only lies within.
   std::vector<std::string> answersAtCentre(const Statement& s) {
     learnNow(), lexicons();
     std::vector<std::string> out;
@@ -779,12 +768,9 @@ class Interpreter : private code::Host {
   // ---- the memory as it is kept: grouped by meaning, with no bound of bytes (the owner's: the compression adapts) --
   // the more the memory groups (concepts at one point are one) and the more its compiled operators come to answer,
   // the less a capsule keeps of what was read.
-  // What the last kept() kept: its bytes, its concepts and facts, and the facts let go because a wider concept's fact
-  // says their meaning -- worked out as it is kept and said, never kept. (No read of a fact back: the capsule is judged
-  // by its meaning, not by saying back what it was told.)
+  // What the last kept() kept: its bytes, its concepts and facts -- worked out as it is kept and said, never kept.
   struct Fit {
     std::size_t bytes = 0, concepts = 0, facts = 0;
-    std::size_t letGo = 0;   // the facts let go: their meaning said by a wider concept's
   };
   const Fit& fit() const { return fit_; }
   // The memory as a capsule: grouped by meaning (grouped), its geometry learned from what is kept.
@@ -896,27 +882,16 @@ class Interpreter : private code::Host {
     Interpreter kept(seed_, backend_->another(), rt_);
     if (!kept.take(std::move(c))) return capsule::Capsule{};
     kept.held_.clear();
-    capsule::Capsule out = kept.lettingGo();
-    fit_.letGo = kept.fit_.letGo;
-    return out;
+    return kept.learnedFromBase();
   }
-  // The memory as a capsule, each meaning once (the owner's): learned from its base facts alone -- a fused skill's
-  // compiled facts are worked out again from those at every learning, so none may stand in for one -- and a fact let
-  // go where a wider concept, whose cap holds the narrower's point, has the same said of it (Backend::implied); every
-  // concept's point and cap as learned with them all.
-  capsule::Capsule lettingGo() {
+  // The memory as a capsule, learned from its base facts alone -- a fused skill's compiled facts are worked out again
+  // from those at every learning, so none may stand in for one -- every concept's point and cap as learned whole.
+  capsule::Capsule learnedFromBase() {
     learnNow();
     capsule::Capsule c = unlearned();
-    fit_.letGo = 0;
     if (concept_.empty() || facts_.empty()) return memory();
     backend_->learn(concept_, part_, facts_, true);
-    const std::vector<std::uint8_t> go = backend_->implied();
     c.geometry = backend_->geometry();
-    std::vector<Fact> keep;
-    for (std::size_t i = 0; i < c.facts.size(); ++i)
-      if (i >= go.size() || !go[i]) keep.push_back(c.facts[i]);
-    fit_.letGo = c.facts.size() - keep.size();
-    c.facts = std::move(keep);
     learned_ = false;   // the backend holds the base facts alone now: learned again before the next read
     return c;
   }
@@ -1400,7 +1375,7 @@ class Interpreter : private code::Host {
     for (const Turns& t : c) unfold(t);
     return out;
   }
-  // The concepts concept c turned by t lands at the centre of the caps of (a fact's reflection, not a cap it lies in).
+  // The concepts concept c turned by t lands at the centre of the caps of (a fact's rotation, not a cap it lies in).
   // (Within one question's context the memory does not change, and its skills share their steps -- kill.spread and
   // kill.cause both turn the concept by kill -- so a step read there is read once: centredOnce_, set by contextFor.)
   using Step = std::pair<std::uint32_t, std::vector<std::pair<std::uint32_t, bool>>>;
@@ -1705,7 +1680,7 @@ class Interpreter : private code::Host {
   std::uint32_t partMade(const std::string& n) {
     if (auto it = partAt_.find(n); it != partAt_.end()) return it->second;
     if (auto it = partAlias_.find(n); it != partAlias_.end()) return it->second;
-    const std::uint32_t at = std::uint32_t(part_.size());   // an operator is its facts' reflections: a name, no spheres
+    const std::uint32_t at = std::uint32_t(part_.size());   // an operator is its facts' rotations: a name, no spheres
     partAt_.emplace(n, at), part_.push_back(n), lexicons_ = false, settled_ = false, ordered_ = false;
     return at;
   }
