@@ -204,12 +204,17 @@ int main() {
     }
     CHECK(held == 0);
     std::string blob, meta;   // every segment's every part
-    for (const auto& seg : capsule::segments(*git, "main", &err))
-      for (const std::uint32_t p : seg.parts) {
+    for (const auto& seg : capsule::segments(*git, "main", &err)) {
+      std::vector<std::string> paths;
+      for (const std::uint32_t p : seg.parts) paths.push_back(capsule::segmentPath(seg, p));
+      for (const std::uint32_t p : seg.indexed) paths.push_back(capsule::indexPath(seg, p));
+      if (seg.defs) paths.push_back(capsule::defsPath(seg));
+      for (const auto& path : paths) {
         std::string part;
-        git->readBlob("main", capsule::segmentPath(seg.level, seg.seq, p), &part, &err);
+        git->readBlob("main", path, &part, &err);
         blob += part;
       }
+    }
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);

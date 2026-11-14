@@ -67,13 +67,14 @@ class Backend {
                     const Geometry& g) = 0;
   // The memory's geometry, in the order of its names: each concept's point and cap.
   virtual Geometry geometry() = 0;
-  // Each concept's place (concepts said only alike have one place: one meaning) and its cap's radius.
+  // Each concept's place (concepts said only alike have one place: one meaning).
   virtual std::vector<std::uint32_t> places() const = 0;
-  virtual std::vector<float> radii() const = 0;
   // The inner product of two concepts' points.
   virtual float inner(std::uint32_t a, std::uint32_t b) const = 0;
   virtual int qubits() const = 0;
   virtual prog::Run run(const prog::Program& p) const = 0;
+  // The concepts the runs since the last call turned from or checked (by name), each once: where reasoning went.
+  virtual std::vector<std::string> reached() = 0;
 };
 
 
@@ -87,8 +88,11 @@ inline void chooseDevice() {
 }
 
 class Operators final : public Backend {
-  // The network is learned when a read first needs it, not as facts are written or a capsule is taken: an ingest only
-  // writes, and keeping a capsule needs none of it. Learning and taking only say what the network is to be.
+  // The network is laid out (each verb's facts in stages) when a read first needs it, not as facts are written or a
+  // capsule is taken: an ingest only writes, and keeping a capsule needs none of it. Learning and taking only say what
+  // the network is to be. Each stage's rotation is learned when a read first turns through it, and held within the
+  // memory budget (compute's operators::budget(), SYNAPTIC_MEMORY_LIMIT): past it, the least recently read are let go
+  // and learned again when needed -- slower, never stopped.
   mutable compute::operators::Network net_;
   mutable std::vector<compute::operators::Fact> pending_;   // facts written since it was learned, to add (only their verbs)
   mutable bool whole_ = true;                               // learned again from all its facts instead
@@ -100,6 +104,9 @@ class Operators final : public Backend {
   std::vector<compute::operators::Fact> facts_;                          // the network's facts, sorted, once each
   std::vector<compute::operators::Fact> given_;                          // the facts last given, in the order given
   std::vector<compute::operators::Fact> learned_;                        // ... and each read without the far end's modifiers
+  // each concept of the network: whether a run since reached() reached it (set by runs side by side: no lock)
+  mutable std::unique_ptr<std::atomic<std::uint8_t>[]> reached_;
+  mutable std::size_t reachedN_ = 0;
 
   // A row of turns as a key: each turn's part (the memory's number) and whether it is undone.
   static std::string key(const std::vector<std::pair<std::uint32_t, bool>>& turns) {
@@ -152,8 +159,8 @@ class Operators final : public Backend {
     return std::tie(a.s, a.o, a.verb) < std::tie(b.s, b.o, b.verb);
   }
   static bool same(const compute::operators::Fact& a, const compute::operators::Fact& b) { return a.s == b.s && a.o == b.o && a.verb == b.verb; }
-  // The network as learning and taking said it is to be, learned now where it is not yet: the first read to need it
-  // learns it, while any other reading at once waits on a flag (no lock). Reads run only between writes.
+  // The network as learning and taking said it is to be, laid out now where it is not yet: the first read to need it
+  // lays it out, while any other reading at once waits on a flag (no lock). Reads run only between writes.
   void ready() const {
     if (ready_.load(std::memory_order_acquire)) return;
     for (bool free = false; !busy_.compare_exchange_weak(free, true, std::memory_order_acquire); free = false) {
@@ -167,6 +174,11 @@ class Operators final : public Backend {
       else if (!pending_.empty() || net_.word.size() != names.size())
         compute::operators::add(net_, names, pending_, verbAt_.size());
       pending_.clear(), whole_ = false;
+      if (reachedN_ != names_.size()) {   // (what was reached kept: concepts keep their numbers)
+        auto more = std::make_unique<std::atomic<std::uint8_t>[]>(names_.size());
+        for (std::size_t i = 0; i < names_.size(); ++i) more[i].store(i < reachedN_ ? reached_[i].load() : 0);
+        reached_ = std::move(more), reachedN_ = names_.size();
+      }
       ready_.store(true, std::memory_order_release);
     }
     busy_.store(false, std::memory_order_release);
@@ -174,6 +186,7 @@ class Operators final : public Backend {
   void forget() {
     net_ = {}, pending_.clear(), whole_ = true, ready_ = false;
     names_.clear(), conceptAt_.clear(), partAt_.clear(), verbAt_.clear(), parts_.clear(), facts_.clear();
+    reached_.reset(), reachedN_ = 0;
   }
 
  public:
@@ -235,16 +248,13 @@ class Operators final : public Backend {
     }
     return out;
   }
-  std::vector<float> radii() const override {
-    ready();
-    std::vector<float> out(toMem_.size());
-    for (std::size_t i = 0; i < toMem_.size(); ++i) out[i] = float(net_.radius[toMem_[i]]);
-    return out;
-  }
   float inner(std::uint32_t a, std::uint32_t b) const override {
     ready();
-    return kern::inner(net_.at(toMem_[a]), net_.at(toMem_[b]), int(net_.D));
+    std::vector<float> x(net_.D), y(net_.D);
+    net_.pointOf(toMem_[a], x.data()), net_.pointOf(toMem_[b], y.data());
+    return kern::inner(x.data(), y.data(), int(net_.D));
   }
+  std::vector<std::string> reached() override;
   prog::Run run(const prog::Program& program) const override {
     ready();
     prog::Program p = program;
@@ -268,12 +278,21 @@ class Operators final : public Backend {
       return out;
     };
     prog::Run r = compute::operators::run(net_, p, resolve, ways);
+    for (const std::uint32_t c : r.reached)
+      if (c < reachedN_) reached_[c].store(1, std::memory_order_relaxed);
     if (r.from != kNone) r.from = toInterp_[r.from];
     for (auto& [d, c] : r.ranked) c = toInterp_[c];
     std::sort(r.ranked.begin(), r.ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
     return r;
   }
 };
+
+inline std::vector<std::string> Operators::reached() {
+  std::vector<std::string> out;
+  for (std::size_t i = 0; i < reachedN_; ++i)
+    if (reached_[i].exchange(0, std::memory_order_relaxed)) out.push_back(names_[i]);
+  return out;
+}
 
 inline std::shared_ptr<Backend> backend() { return std::make_shared<Operators>(); }
 

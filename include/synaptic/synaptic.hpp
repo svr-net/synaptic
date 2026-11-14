@@ -1,11 +1,11 @@
 // synaptic -- an elliptic CGA programming language: meaning is the memory, reasoning is the program.
 //
-// The memory is the network of svr-net/compute (network_cga.hpp): concepts are points of the elliptic conformal model,
-// each with its cap -- a hypersphere neuron -- and operators are parts, each kSpheres spheres to reflect in. A
-// statement compiles to a program of compute's machine (program_cga.hpp) or to a fact:
+// The memory is svr-net/compute's adaptive operator network (operators_cga.hpp): concepts are points of the elliptic
+// conformal model (codewords), operators are parts -- each verb's rotations, learned from its facts, with the caps its
+// facts land in. A statement compiles to a program of compute's machine (program_cga.hpp) or to a fact:
 //
-//   a fact     s v o        a write: the equation "s, turned by v, lies in o's cap", learned (both ways) by the
-//                           network's fused kernels before the next read
+//   a fact     s v o        a write: the equation "s, turned by v, lies in o's cap", learned (both ways) when a read
+//                           first turns through v
 //   a query    s v ?        Load s, Turn by v, Ask: the caps the point lies in, deepest first
 //              ? v o        Load o, Turn by v's inverse, Ask
 //   a test     s v o?       Load s, Turn by v, Test o -- and by v's denial: yes, no, or unknown
@@ -34,10 +34,11 @@
 //
 // The language grows itself: a name a write uses for the first time is a new concept or operator, a definition a new
 // operator, and every write what it learns. A name a read uses that the memory does not hold is read as the name
-// nearest it in the network's space, when it lies inside that name's cell (compute::network::Lexicon).
+// nearest it, when it lies inside that name's cell (Lexicon).
 //
-// What the memory keeps -- its image -- is names, caps, operators, the facts (each once, as indices) and the
-// definitions: meaning only, no text of any source, no count of anything.
+// What the memory keeps -- its image -- is names, operators, the facts (each once, as indices) and the definitions:
+// meaning only, no text of any source, no count of anything. (A session holds only what its questions reached:
+// knowledge.cpp.)
 #pragma once
 
 #include <algorithm>
@@ -933,6 +934,37 @@ class Interpreter : private code::Host {
     return true;
   }
 
+  // What the store says of concepts reasoning reached, read into this memory as it reads on (a session reads the
+  // store concept by concept): its names, operators, aliases, definitions and facts added, each once, as facts the
+  // store holds already (held) -- nothing learned until a read needs it, and then only the verbs they touch.
+  void absorb(const capsule::Capsule& c) {
+    std::vector<std::uint32_t> cTo(c.concepts.size()), pTo(c.operators.size());
+    for (std::size_t i = 0; i < c.concepts.size(); ++i) {
+      cTo[i] = conceptMade(c.concepts[i]);
+      if (i < c.said.size() && !c.said[i].empty()) said_.emplace(c.concepts[i], c.said[i]);
+    }
+    for (std::size_t j = 0; j < c.operators.size(); ++j) pTo[j] = partMade(c.operators[j]);
+    for (const auto& [name, at] : c.aliases)
+      if (!conceptAt_.count(name)) conceptAlias_.emplace(name, cTo[at]);
+    for (auto [name, chain] : c.definitions) {
+      for (Turns& t : chain)
+        for (Turn& x : t) x.part = pTo[x.part];
+      defs_.emplace(name, std::move(chain));
+    }
+    for (const auto& [name, part] : c.compiled) compiled_.emplace(name, pTo[part]);
+    for (Fact f : c.facts) {
+      f.s = cTo[f.s], f.o = cTo[f.o];
+      for (int t = 0; t < f.n; ++t) f.turn[t].part = pTo[f.turn[t].part];
+      if (seen_.insert(key(f)).second) facts_.push_back(f), fresh_.push_back(f), held_.push_back(f);
+    }
+    learned_ = false, settled_ = false, ordered_ = false, lexicons_ = false, asTaken_ = false;
+  }
+  // The concepts the reads since the last call reached (by name): where reasoning went.
+  std::vector<std::string> reached() { return backend_->reached(); }
+  // What this memory holds: its facts, and its names (concepts and operators).
+  std::size_t factsHeld() const { return facts_.size(); }
+  std::size_t namesHeld() const { return concept_.size() + part_.size(); }
+
   // ---- statements made by another reader of the memory (English: synaptic/english.hpp), run as a program's are
   // A statement run: a write written ("" -- or why not), a read answered, as the program's line for it would say.
   std::string tell(const Statement& s) {
@@ -1202,13 +1234,14 @@ class Interpreter : private code::Host {
   }
   // A fact as a capsule names it: its subject, its object, and its turns' operators by name (each undone or not) -- as
   // tell() and retract() compile it. False where it is no fact, or names what the memory does not hold.
-  bool factNamed(const Statement& s, std::string& subject, std::string& object, std::vector<std::pair<std::string, bool>>& turns) {
+  bool factNamed(const Statement& s, std::string& subject, std::string& object, std::vector<std::pair<std::string, bool>>& turns,
+                 bool make = false) {   // make: operators it does not hold yet (a denial's) named as a write would make them
     if (s.kind != Statement::Fact || s.subject.query || s.object.query) return false;
     try {
-      Turns t = modTurns(s.subject, false);
-      const Turns v = flat(readChain(s.op));
+      Turns t = modTurns(s.subject, make);
+      const Turns v = flat(make ? chain(s.op, [&](const std::string& n) { return partMade(n); }) : readChain(s.op));
       t.insert(t.end(), v.begin(), v.end());
-      const Turns om = inverse(modTurns(s.object, false));
+      const Turns om = inverse(modTurns(s.object, make));
       t.insert(t.end(), om.begin(), om.end());
       if (t.empty() || t.size() > std::size_t(kTurns)) return false;
       subject = concept_[conceptFound(s.subject.name)], object = concept_[conceptFound(s.object.name)];

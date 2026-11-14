@@ -31,6 +31,8 @@ namespace synaptic::knowledge {
 bool present(synstore::GitStore* git, const std::string& branch);
 // The format a branch must hold to be served or grown.
 const char* format();
+// Whether this engine reads a store kept in `codec` (its own, or one an earlier engine kept).
+bool readable(const std::string& codec);
 
 // A session over a branch's capsule: answer, and name what an answer's support names.
 std::unique_ptr<synstore::Session> open_session(synstore::GitStore* git, const std::string& branch);
@@ -67,6 +69,10 @@ class Store {
   void witness(const std::string& question, std::uint64_t answerId, bool accepted);
   // The store as its knowledge alone: no history, one pack.
   void compact();
+  // Every branch kept in an earlier segment format given this one's object index, so sessions read it concept by
+  // concept: in passes within SYNAPTIC_MEMORY_LIMIT, resumable. (An ingest does it at its first write.) Not while
+  // another process writes the store.
+  void upgrade();
   struct Branch {
     std::string name;
     bool present = false;

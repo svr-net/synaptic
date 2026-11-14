@@ -54,13 +54,6 @@ std::unique_ptr<Interpreter> memoryOf(GitStore* git, const std::string& branch) 
   }
   return in;
 }
-// The memory committed onto `branch` as its whole capsule, grouped by meaning (it holds the whole store: a verdict's
-// change), in place of every segment.
-void keep(GitStore* git, const std::string& branch, Interpreter& in, const std::string& message) {
-  std::string err;
-  if (!capsule::write(*git, branch, in.kept(), message, &err)) throw std::runtime_error(message + ": commit failed: " + err);
-}
-
 std::uint64_t identity(std::string_view s) { return compute::identity::identify(s); }
 std::string verbKey(const Operator& op) {
   const Term& t = op.terms.front();
@@ -156,22 +149,39 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
   return best;
 }
 
+// A session: questions asked of the store. Over a store read concept by concept (capsule::Reader), its memory holds
+// only what reasoning has reached: each concept a virtual actor of the session, activated -- its facts read from the
+// store's index into the memory -- when a question names it or a read reaches it, and let go when the memory passes its
+// budget (the concepts the latest question did not reach). Nothing is read as it opens. A question is answered, the
+// concepts its reads reached and the memory does not hold yet are activated, and it is answered again -- until it
+// reaches nothing new, or the budget is reached (then it is answered with what is held: slower and narrower, never
+// stopped). The budget: SYNAPTIC_MEMORY_LIMIT (MiB, default 1024) -- half the memory read in, a quarter the rotations
+// learned (compute's operators::budget()), a quarter the store's parts read (the Reader's).
+//
+// A store not read concept by concept (one an earlier engine kept, until an ingest upgrades it) is read whole, as a
+// memory given whole is (the witness's tests).
 class Session final : public synstore::Session {
  public:
-  explicit Session(std::unique_ptr<Interpreter> in) : in_(std::move(in)) {
-    // the skills its facts close are fused as it is asked, at the concepts a question names (a capsule keeps none: they
-    // follow from the facts) -- none as it opens
-    in_->fusingAsAsked();
-    const capsule::Capsule c = in_->names();   // its words alone: no geometry packed to read them
-    mods_ = modifiersOf(c);
-    const auto spell = [&](const std::string& name) {
-      std::size_t a = 0;
-      for (std::size_t b; (b = name.find(' ', a)) != std::string::npos; a = b + 1) spelled_.insert(english::lower(name.substr(a, b - a)));
-      spelled_.insert(english::lower(name.substr(a)));
-    };
-    for (std::size_t i = 0; i < c.concepts.size(); ++i) spell(c.concepts[i]), spell(c.said[i]);
-    for (const auto& n : c.operators) spell(n[0] == '+' || n[0] == '@' ? n.substr(1) : n);
+  Session(GitStore* git, const std::string& branch) {
+    const std::size_t limit = memoryLimit();
+    compute::operators::budget() = limit / 4;
+    reader_ = std::make_unique<capsule::Reader>(*git, branch, limit / 4);
+    working_ = limit / 2;
+    if (!reader_->indexed()) {
+      std::fprintf(stderr, "session: the store on '%s' (%s) is read whole -- an ingest upgrades it to be read concept by concept\n",
+                   branch.c_str(), reader_->codec().c_str());
+      whole(memoryOf(git, branch)), reader_.reset();
+      return;
+    }
+    afresh();
   }
+  explicit Session(std::unique_ptr<Interpreter> in) { whole(std::move(in)); }
+  // The memory a question is answered in, its concepts activated as answering it reaches them.
+  Interpreter& memoryFor(std::string_view question) {
+    answer(question, 8);
+    return *in_;
+  }
+  const Modifiers& modifiers() const { return mods_; }
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
   // ---- the canvas (SYNAPTIC_CANVAS: being measured against the answers as they are; architecture/06)
   static bool canvasOn() {
@@ -207,6 +217,25 @@ class Session final : public synstore::Session {
     return true;
   }
   synstore::Answer answer(std::string_view query, std::size_t k) override {
+    if (!reader_) return answerNow(query, k);
+    ++tick_;
+    if (bytes() > working_) letGo();
+    activate(namesOf(query));
+    in_->reached();   // (what reads before this question reached: not this question's)
+    synstore::Answer out = answerNow(query, k);
+    for (int round = 0; round < kRounds; ++round) {
+      std::vector<std::string> more;
+      for (std::string& n : in_->reached()) {
+        const auto it = active_.find(n);
+        if (it == active_.end()) more.push_back(std::move(n));
+        else it->second = tick_;
+      }
+      if (more.empty() || !activate(more)) break;
+      out = answerNow(query, k);
+    }
+    return out;
+  }
+  synstore::Answer answerNow(std::string_view query, std::size_t k) {
     synstore::Answer out;
     if (related(query, out)) return out;
     const Answered a = answered(*in_, query, mods_);
@@ -247,7 +276,8 @@ class Session final : public synstore::Session {
     // the words the question names that the memory spells nowhere
     for (const auto& words : english::sentencesOf(query))
       for (const auto& w : words)
-        if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && !spelled_.count(l)) out.missing.push_back(w);
+        if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && !spelled_.count(l) && !(reader_ && reader_->holds(l)))
+          out.missing.push_back(w);
     return out;
   }
   // Where the question's reads answer nothing: the context the memory gives at the concepts it names (the skills
@@ -307,7 +337,88 @@ class Session final : public synstore::Session {
   }
 
  private:
+  static constexpr int kRounds = 3;                 // a question answered again at most this often, as it reaches on
+  static constexpr std::size_t kFactBytes = 700;    // what a fact held takes, its copies and indexes with it (measured)
+  static constexpr std::size_t kNameBytes = 200;    // ... and a name
+  static std::size_t memoryLimit() {
+    const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT");
+    const long mib = e ? std::atol(e) : 0;
+    return std::size_t(mib > 0 ? mib : 1024) << 20;
+  }
+  std::size_t bytes() const { return in_->factsHeld() * kFactBytes + in_->namesHeld() * kNameBytes; }
+  // A memory given whole: its words and modifiers read from it at once.
+  void whole(std::unique_ptr<Interpreter> in) {
+    in_ = std::move(in);
+    in_->fusingAsAsked();   // the skills its facts close are fused as it is asked, at the concepts a question names
+    learnWords(in_->names());
+  }
+  void learnWords(const capsule::Capsule& c) {
+    for (auto& [n, m] : modifiersOf(c).subject) mods_.subject[n].insert(m.begin(), m.end());
+    for (auto& [n, m] : modifiersOf(c).object) mods_.object[n].insert(m.begin(), m.end());
+    const auto spell = [&](const std::string& name) {
+      std::size_t a = 0;
+      for (std::size_t b; (b = name.find(' ', a)) != std::string::npos; a = b + 1) spelled_.insert(english::lower(name.substr(a, b - a)));
+      spelled_.insert(english::lower(name.substr(a)));
+    };
+    for (std::size_t i = 0; i < c.concepts.size(); ++i) spell(c.concepts[i]), spell(i < c.said.size() ? c.said[i] : std::string());
+    for (const auto& n : c.operators) spell(n[0] == '+' || n[0] == '@' ? n.substr(1) : n);
+  }
+  // An empty memory: the store's definitions alone, no concept active.
+  void afresh() {
+    in_ = std::make_unique<Interpreter>(kSeed);
+    in_->fusingAsAsked();
+    active_.clear(), mods_ = Modifiers{}, spelled_.clear();
+    const capsule::Capsule d = reader_->definitions();
+    in_->absorb(d), learnWords(d);
+  }
+  // Past the budget: every concept let go but those the latest question reached, which are read in again.
+  void letGo() {
+    std::vector<std::string> keep;
+    for (const auto& [n, t] : active_)
+      if (t + 1 >= tick_) keep.push_back(n);
+    afresh();
+    activate(keep);
+    if (bytes() > working_) afresh();
+  }
+  // The concepts `names` activated where they are not: what the store says of each read into the memory. False where
+  // nothing was (none new, or the budget reached).
+  bool activate(const std::vector<std::string>& names) {
+    std::vector<std::string> fresh;
+    for (const std::string& n : names)
+      if (!n.empty() && active_.try_emplace(n, tick_).second) fresh.push_back(n);
+    if (fresh.empty() || bytes() > working_) return false;
+    const std::size_t most = std::max<std::size_t>(64, working_ / kFactBytes / 8);   // a concept of more facts: its first
+    const capsule::Capsule c = reader_->about(fresh, most);
+    if (c.concepts.empty()) return false;
+    in_->absorb(c), learnWords(c);
+    return true;
+  }
+  // The names a question may mean: its words and runs of up to four of them, and what its reads ask of.
+  static std::vector<std::string> namesOf(std::string_view query) {
+    std::vector<std::string> out;
+    for (const auto& words : english::sentencesOf(query)) {
+      std::vector<std::string> w;
+      for (const auto& x : words) w.push_back(english::lower(x));
+      for (std::size_t i = 0; i < w.size(); ++i) {
+        std::string n;
+        for (std::size_t j = i; j < w.size() && j < i + 4; ++j) {
+          n += (j > i ? " " : "") + w[j];
+          if (j > i || !english::Grammar::functionWords().count(n)) out.push_back(n);
+        }
+      }
+    }
+    for (const english::Ask& a : english::asksOf(query))
+      for (const std::string* n : {&a.read.subject.name, &a.read.object.name, &a.known, &a.knownLemma, &a.tested}) out.push_back(*n);
+    if (const auto r = english::relationOf(query)) out.push_back(r->subject.name), out.push_back(r->object.name);
+    std::sort(out.begin(), out.end()), out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+  }
+
+  std::unique_ptr<capsule::Reader> reader_;   // the store, read concept by concept (none: a memory given whole)
   std::unique_ptr<Interpreter> in_;
+  std::unordered_map<std::string, std::uint64_t> active_;   // each concept active: the question that last reached it
+  std::uint64_t tick_ = 0;                                  // the questions asked
+  std::size_t working_ = 0;
   Modifiers mods_;
   std::unordered_set<std::string> spelled_;
   std::unordered_map<std::uint64_t, std::string> names_;   // an answer's id: the answer, as spelled
@@ -380,10 +491,12 @@ class Ingest final : public synstore::Ingestor {
 
 bool present(GitStore* git, const std::string& branch) { return git->branchExists(branch) && capsule::kept(*git, branch); }
 const char* format() { return capsule::kCodec; }
+bool readable(const std::string& codec) { return codec == capsule::kCodec || codec == capsule::kSegments1 || codec == capsule::kOlder; }
 
 std::unique_ptr<synstore::Session> open_session(GitStore* git, const std::string& branch) {
   require(git, branch);
-  return std::make_unique<Session>(memoryOf(git, branch));
+  if (!git->branchExists(branch) || !capsule::kept(*git, branch)) return std::make_unique<Session>(std::make_unique<Interpreter>(kSeed));
+  return std::make_unique<Session>(git, branch);
 }
 
 ConversedAnswer converse(synstore::Session& session, const std::string& query, std::size_t k, const std::vector<std::string>& context) {
@@ -450,13 +563,14 @@ void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::
 std::string Store::serve_branch() { return present(impl_->git.get(), kLocal) ? kLocal : kMain; }
 std::unique_ptr<synstore::Session> Store::session() { return open_session(impl_->git.get(), serve_branch()); }
 
-bool taught(GitStore* git, const std::string& branch, Interpreter& in, const Statement& fact, const Statement& said, bool letGo);
 void Store::witness(const std::string& question, std::uint64_t lead, bool accepted) {
   GitStore* git = impl_->git.get();
   const std::string branch = serve_branch();
   require(git, branch);
-  auto in = memoryOf(git, branch);
-  const Answered a = answered(*in, question, modifiersOf(in->names()));
+  if (!git->branchExists(branch) || !capsule::kept(*git, branch)) return;
+  Session session(git, branch);
+  Interpreter& in = session.memoryFor(question);   // the question's concepts, as answering it reaches them
+  const Answered a = answered(in, question, session.modifiers());
   if (!a.any) return;   // only what the store answers now, first, is judged
   const english::Ask& k = a.ask;
   Statement fact;
@@ -476,60 +590,27 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   if (fact.subject.query || fact.object.query) return;   // asked through another clause: no one fact to keep
   Statement said = fact;   // what is kept: the fact, or (rejected) its denial in place of it
   if (!so) said.op.terms.front().denied = !said.op.terms.front().denied;
-  // A fact between concepts the store holds, by operators it holds, goes into the capsule as it is kept: one more fact
-  // (no point moves: points are fixed by names); the network learns it when the capsule is next taken. Else the memory
-  // is kept whole.
-  if (taught(git, branch, *in, fact, said, !so)) return;
-  if (!so) in->retract(fact);
-  in->tell(said);
-  keep(git, branch, *in, accepted ? "witness: kept" : "witness: denied");
-}
-// The taught fact (and, `letGo`, the fact it denies taken out) written into the capsule on `branch` as it is: false where
-// the capsule does not hold every name the fact has, or cannot be read.
-bool taught(GitStore* git, const std::string& branch, Interpreter& in, const Statement& fact, const Statement& said, bool letGo) {
-  capsule::Capsule c;
+  // the fact kept added to the store, and (rejected) the fact it denies taken out where it is: the subject's parts alone,
+  // never the whole store
+  const auto named = [&](const Statement& st, capsule::NamedFact& f) {
+    return in.factNamed(st, f.s, f.o, f.turns, true) && f.turns.size() <= std::size_t(capsule::kTurns);
+  };
+  capsule::NamedFact keepIt, goes;
+  if (!named(said, keepIt) || (!so && !named(fact, goes))) return;
   std::string err;
-  if (!capsule::read(*git, branch, c, &err)) return false;
-  const auto indexOf = [](const std::vector<std::string>& names, const std::string& n) -> std::uint32_t {
-    const auto it = std::lower_bound(names.begin(), names.end(), n);
-    return it != names.end() && *it == n ? std::uint32_t(it - names.begin()) : std::uint32_t(-1);
-  };
-  const auto conceptOf = [&](const std::string& n) {
-    const std::uint32_t at = indexOf(c.concepts, n);
-    if (at != std::uint32_t(-1)) return at;
-    for (const auto& [a, to] : c.aliases)
-      if (a == n) return to;
-    return std::uint32_t(-1);
-  };
-  const auto inCapsule = [&](const Statement& st, capsule::Fact& f) {
-    std::string s, o;
-    std::vector<std::pair<std::string, bool>> turns;
-    if (!in.factNamed(st, s, o, turns) || turns.size() > std::size_t(capsule::kTurns)) return false;
-    f = capsule::Fact{};
-    f.s = conceptOf(s), f.o = conceptOf(o), f.n = std::uint8_t(turns.size());
-    if (f.s == std::uint32_t(-1) || f.o == std::uint32_t(-1)) return false;
-    for (std::size_t t = 0; t < turns.size(); ++t) {
-      const std::uint32_t p = indexOf(c.operators, turns[t].first);
-      if (p == std::uint32_t(-1)) return false;
-      f.turn[t] = {p, turns[t].second};
-    }
-    return true;
-  };
-  const auto same = [](const capsule::Fact& a, const capsule::Fact& b) {
-    if (a.s != b.s || a.o != b.o || a.n != b.n) return false;
-    for (int t = 0; t < a.n; ++t)
-      if (a.turn[t].part != b.turn[t].part || a.turn[t].back != b.turn[t].back) return false;
-    return true;
-  };
-  capsule::Fact keepIt, goes;
-  if (!inCapsule(said, keepIt) || (letGo && !inCapsule(fact, goes))) return false;
-  if (letGo) std::erase_if(c.facts, [&](const capsule::Fact& f) { return same(f, goes); });
-  if (std::none_of(c.facts.begin(), c.facts.end(), [&](const capsule::Fact& f) { return same(f, keepIt); })) c.facts.push_back(keepIt);
-  if (!capsule::write(*git, branch, std::move(c), letGo ? "witness: denied" : "witness: kept", nullptr, &err))
+  if (!capsule::amend(*git, branch, so ? nullptr : &goes, &keepIt, accepted ? "witness: kept" : "witness: denied", &err))
     throw std::runtime_error("witness: commit failed: " + err);
-  return true;
 }
 
+void Store::upgrade() {
+  const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT");
+  const long mib = e ? std::atol(e) : 0;
+  const std::size_t memory = std::size_t(mib > 0 ? mib : 1024) << 19;   // half of it
+  for (const char* b : {kMain, kLocal}) {
+    std::string err;
+    if (impl_->git->branchExists(b) && !capsule::upgrade(*impl_->git, b, memory, &err)) throw std::runtime_error("upgrade " + std::string(b) + ": " + err);
+  }
+}
 void Store::compact() {
   std::string err;
   if (!impl_->git->compact(&err)) throw std::runtime_error(err);
@@ -546,17 +627,31 @@ std::vector<Store::Branch> Store::stat() {
   }
   return out;
 }
+// What a branch holds, read a part at a time (never the store at once): its bytes; its facts, concepts, operators and
+// aliases as its segments' parts hold them (a fact said in two segments not yet merged, or a concept named in two parts,
+// is in each); its definitions. Worked out as asked, never kept.
 Summary Store::summary(const std::string& branch) {
   Summary s;
-  capsule::Capsule c;
+  GitStore& git = *impl_->git;
+  if (!git.branchExists(branch) || !capsule::kept(git, branch)) return s;
   std::string err;
-  if (!capsule::read(*impl_->git, branch, c, &err)) return s;
-  s.bytes = capsule::bytes(*impl_->git, branch);
-  s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
-  s.aliases = c.aliases.size();
-  if (c.geometry.of(c.concepts.size())) {
-    s.qubits = c.geometry.qubits, s.bits = c.geometry.bits;
-    s.wide = std::uint64_t(std::count(c.geometry.wide.begin(), c.geometry.wide.end(), std::uint8_t(1)));
+  s.bytes = capsule::bytes(git, branch);
+  if (capsule::codecOf(git, branch) == capsule::kOlder) {
+    capsule::Capsule c;
+    if (!capsule::read(git, branch, c, &err)) return s;
+    s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
+    s.aliases = c.aliases.size();
+    return s;
+  }
+  for (const capsule::Segment& seg : capsule::segments(git, branch, &err)) {
+    for (const std::uint32_t p : seg.parts) {
+      capsule::Capsule c;
+      if (!capsule::readPart(git, branch, seg, p, c, &err)) continue;
+      s.concepts += c.concepts.size(), s.operators += c.operators.size(), s.facts += c.facts.size(), s.aliases += c.aliases.size();
+      s.definitions += c.definitions.size();
+    }
+    capsule::Capsule d;
+    if (seg.defs && capsule::readDefs(git, branch, seg, d, &err)) s.definitions += d.definitions.size();
   }
   return s;
 }
