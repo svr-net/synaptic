@@ -66,6 +66,7 @@ class Grammar {
   // where the memory holds it as no form.
   std::string base(const std::string& word) {
     if (const auto it = bases_.find(word); it != bases_.end()) return it->second;
+    if (bases_.size() >= (std::size_t(1) << 16)) bases_.clear();   // words are without end in real text; this cache is not
     std::string out = word;
     if (in_.holds(word)) {
       Statement q;

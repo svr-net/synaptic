@@ -141,6 +141,44 @@ int main() {
     }
     std::filesystem::remove_all(dir);
   }
+  // segments: a capsule split by its facts' subjects and merged back is the same capsule; written a segment a time, the
+  // store merges as its levels fill and keeps each fact once; a store kept as one blob is read, and turned into a
+  // segment at the first write
+  {
+    std::vector<capsule::Capsule> parts = capsule::split(a);
+    std::size_t facts = 0;
+    for (const auto& part : parts) facts += part.facts.size();
+    CHECK(facts == a.facts.size());
+    CHECK(capsule::encode(capsule::merged(parts)) == bytes);
+    const std::string dir = (std::filesystem::temp_directory_path() / "capsule-segments-test").string();
+    std::filesystem::remove_all(dir);
+    std::string err;
+    auto git = synstore::GitStore::open(dir, "", &err);
+    CHECK(git != nullptr);
+    if (git) {
+      CHECK(git->commit("main", {{capsule::kPath, bytes}, {capsule::kCodecPath, capsule::kOlder}}, {}, "an older store", nullptr, &err));
+      capsule::Capsule back;
+      CHECK(capsule::kept(*git, "main") && capsule::read(*git, "main", back, &err) && capsule::encode(back) == bytes);
+      for (std::size_t k = 0; k < capsule::kFanIn * capsule::kFanIn + 1; ++k) {   // the same facts again, and one more each time
+        const std::string fresh = "c" + std::to_string(k);
+        capsule::Capsule more = made({{"penicillin", "kill", "bacteria"}, {"bacteria", "cause", "infection"}, {fresh.c_str(), "kill", "bacteria"}});
+        CHECK(capsule::append(*git, "main", more, {}, "a segment", &err));
+      }
+      std::string blob;
+      CHECK(!git->readBlob("main", capsule::kPath, &blob, &err));   // the older blob turned into a segment
+      std::map<int, std::size_t> levels;
+      for (const auto& seg : capsule::segments(*git, "main", &err)) ++levels[seg.level];
+      for (const auto& [level, n] : levels) CHECK(n < capsule::kFanIn);   // every full level merged into the next
+      CHECK(levels.size() >= 2);
+      capsule::Capsule whole;
+      CHECK(capsule::read(*git, "main", whole, &err));
+      CHECK(whole.facts.size() == a.facts.size() + capsule::kFanIn * capsule::kFanIn + 1);   // each fact once
+      CHECK(whole.definitions.at("cure").size() == 2);
+      CHECK(capsule::write(*git, "main", a, "the whole capsule", &err));
+      CHECK(capsule::segments(*git, "main", &err).size() == 1 && capsule::read(*git, "main", back, &err) && capsule::encode(back) == bytes);
+    }
+    std::filesystem::remove_all(dir);
+  }
   if (fails) std::printf("capsule: %d checks failed\n", fails);
   else std::printf("capsule: all checks passed\n");
   return fails ? 1 : 0;
