@@ -117,7 +117,7 @@ int main() {
   }
 
   // ---- an operator and its inverse over a concept said with a modifier (meaning, not what was said: nothing here is
-  // read out of a text). A fact of a modified concept is a reflection to that concept as modified: the inverse
+  // read out of a text). A fact of a modified concept is said to that concept as modified: the inverse
   // operator reaches the fact's subject from it so modified, and from the bare concept it does not. Two subjects the
   // inverse reaches equally deep are both reached -- which is listed first is the order of their names, and decides
   // nothing: each reads back.

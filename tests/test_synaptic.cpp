@@ -122,8 +122,8 @@ cure := kill . cause
     CHECK(first(said("aspirin cure ?")) == "infection");
     CHECK(said("penicillin ?? quorvelline") == "unknown: quorvelline");
   }
-  CHECK(med.machine().name().rfind("cpu", 0) == 0);   // the backend it was given
-  CHECK(said("space") == "6 qubits, 64 dimensions");   // a small memory its facts all known in the first space: no growth
+  CHECK(med.machine().name().rfind("operators", 0) == 0);   // the backend: the adaptive operator network
+  CHECK(said("space") == "7 qubits, 128 dimensions");      // a small memory: the fewest qubits whose code holds it with room
 
   // ---- the actors: a program's reads all at once, said in the order they stand -- the same as each alone
   {

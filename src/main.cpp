@@ -7,9 +7,8 @@
 //   synaptic source --image FILE              an image -- a capsule -- as a program of the language: its definitions
 //                                            and facts, a statement a line; run on an empty memory, the same capsule
 //   synaptic repl [--image FILE]              statements read and run a line at a time
-//   synaptic backends                         the backends there are, and the one this CPU runs
+//   synaptic backends                         the backend this binary runs (the adaptive operator network)
 //
-// --backend NAME gives the interpreter its machine (cpu: compute's geometric learning on its fused kernels).
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -30,7 +29,7 @@ std::string slurp(const std::string& path) {
 
 int usage() {
   std::fprintf(stderr,
-               "usage: synaptic run [--image FILE] [--backend NAME] PROGRAM... | synaptic compile [--image FILE] PROGRAM | "
+               "usage: synaptic run [--image FILE] PROGRAM... | synaptic compile [--image FILE] PROGRAM | "
                "synaptic source --image FILE | synaptic repl [--image FILE] | synaptic backends\n");
   return 2;
 }
@@ -40,27 +39,20 @@ int usage() {
 int main(int argc, char** argv) {
   if (argc < 2) return usage();
   const std::string cmd = argv[1];
-  std::string image, machine = synaptic::backends().front();
+  std::string image;
   std::vector<std::string> files;
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--image" && i + 1 < argc) image = argv[++i];
-    else if (a == "--backend" && i + 1 < argc) machine = argv[++i];
     else files.push_back(a);
   }
   try {
     if (cmd == "backends") {
-      for (const auto& b : synaptic::backends()) {
-        try {
-          std::printf("%s: %s\n", b.c_str(), synaptic::backend(b)->name().c_str());
-        } catch (const std::exception& e) {
-          std::printf("%s: none here (%s)\n", b.c_str(), e.what());
-        }
-      }
+      std::printf("%s\n", synaptic::backend()->name().c_str());
       std::printf("actors: %zu workers, and every thread that waits\n", synaptic::actors::Runtime::defaultWorkers());
       return 0;
     }
-    synaptic::Interpreter in(1, synaptic::backend(machine));
+    synaptic::Interpreter in(1, synaptic::backend());
     if (!image.empty()) {
       std::ifstream probe(image);
       if (probe && !in.load(image)) throw std::runtime_error(image + " is not a synaptic image of this machine");

@@ -1,25 +1,25 @@
 # synaptic
 
-> **Learning is geometric (2026-11-10).** The owner's rule on method (CLAUDE.md) replaced the learning this README
-> still describes in places: there is no step length, no rival, no loss, no budget, no simulator. A fact is one
-> reflection in the sphere bisecting its subject and object; a concept's point starts at its name's place and is
-> moved by what is said of it; a capsule keeps names and facts only, and within a bound is grouped by meaning. The
-> design, the owner's decisions and the measurements are in **compute/LEARNING.md**; what is done and what is not, in
-> **HANDOVER.md**. The sections on backends (the GPU's is not ported), the space growing (not built), learning and
-> the capsule's format below predate this and are to be rewritten.
+An elliptic CGA programming language and the knowledge engine behind the chat (svr-net/ui). **Meaning is the memory,
+and reasoning is the program.** Its statements say what the memory knows; its code (below, and
+[`LANGUAGE.md`](LANGUAGE.md)) says what a program does with it.
 
-An elliptic CGA programming language. **Meaning is the memory, and reasoning is the program.** Its statements say what
-the memory knows; its code (below, and [`LANGUAGE.md`](LANGUAGE.md)) says what a program does with it.
+The memory is svr-net/compute's **adaptive operator network** (`compute/operators_cga.hpp`), in the sphere of the
+elliptic conformal model, S^(2^n − 1):
+- **Concept:** a point -- the codeword of a maximum-orthonormality code its name picks, never moved -- and a cap, which
+  holds what lands on it, both ways. Its core (as near as its own facts land) is depth 1.
+- **Operator:** a verb's rotations. Its facts are split into stages that are matchings (no subject twice, no object
+  twice), and each stage's rotation is the nearest rotation carrying them, in the subspace they span.
+- **Statement:** a write, learned into the network, or a read. A read compiles to a program for compute's machine
+  (`program_cga.hpp`), run on the network (`operators_program.hpp`).
 
-Everything lives in one space: the sphere of the elliptic conformal model, S^(2^n − 1), with n = 6 qubits by default.
-- **Concept:** a point with its cap, a hypersphere neuron.
-- **Operator:** a part, made of spheres to reflect in.
-- **Statement:** either a write, learned into the memory, or a read. A read compiles to a program for the machine in [svr-net/compute](https://github.com/svr-net/compute) (`program_cga.hpp`), which runs on compute's fused CPU kernels or on its simulated QPU on the GPU.
+Learning is geometric and in closed form: the facts determine the rotations and caps directly. No training, loss,
+gradient, rate, budget or sampling (CLAUDE.md).
 
 ## The language
 
 ```
-# facts: writes, learned into the memory (both ways) before the next read
+# facts: writes, learned into the memory before the next read
 penicillin kill bacteria
 bacteria cause infection
 fleming discover penicillin
@@ -27,7 +27,7 @@ penicillin discover@in 1928       # a role: the preposition is an operator of it
 antibiotic kill! virus            # a denial: so is "not"
 plant+green use sunlight          # a modified concept: the modifier is an operator ("+green")
 
-# queries: what the concept's point, turned, lies in -- deepest first
+# queries: the caps the concept's point, turned, lands in -- deepest first
 penicillin kill ?                 # Load penicillin; Turn kill; Ask
 ? discover penicillin             # the inverse: Load penicillin; Turn discover^; Ask
 ? make (? discover^ fleming)      # a query fed on as a concept: its answer snapped to
@@ -41,67 +41,45 @@ cure := kill . cause              # read through the concept between them: kill 
 penicillin cure ?                 # Load penicillin; Turn kill; Ask; Snap; Turn cause; Ask -> infection
 ```
 
+A modifier only narrows: a fact is read too by an operator that does not know the far end's modifiers (decoding,
+without the object's; encoding, without the subject's).
+
 ## The reasoning engine
 
 ```
-penicillin ?? infection           # the reasoning engine: chains of operators from one to the other
+penicillin ?? infection           # chains of operators from one to the other
                                   #   -> kill . cause (depth 1.00, whole); ...
 explains := fleming ?? mould      # ... and the best one grown into an operator of its own
                                   #   -> explains := discover . make^
 fleming explains ?                # -> mould
 ```
 
-- **The reasoning engine:**
-  - It searches level by level through the memory's concepts, trying each verb both ways.
-  - Each step goes to every cap the turned point lands in: the caps are what the facts say, so each is an answer, and a verb of many objects is followed to each.
-  - It keeps the deepest chains, at most `kTurns` steps. A level is searched while some path on it lies deeper than the deepest chain found; a step's depth is at most 1, so a longer chain is never deeper than its path so far.
-  - It uses a beam: of the concepts a level reaches, only the deepest go on, as many as the operators each is tried by. Only those kept count as reached.
-  - It ranks the chains at least half as deep as the deepest: shortest first, then those that take the subject's whole cap inside the target's (`whole`; otherwise `in part`), then by how deep each step lands (the product).
-  - `whole` is exact: a turn keeps a cap a cap (its centre turned, its angle kept), so the turned cap lies inside the target's when the angle between the centres and the cap's own angle, together, are within the target's.
-  - There is no Monte Carlo simulator (`?~`, `sample`): draws and their shares are statistics, not elliptic CGA (the owner's rule on method).
-
-## The space grows
-
-The memory's space is 2^n dimensions, and n adapts. It starts at 6 qubits, 64 dimensions, and goes up to 10.
-- A qubit more is tried only where more of what the caps should hold lies beyond a stranger than within.
-- It is kept only where the caps then hold at least twice as much. That is compute's `learnGrowing`.
-- `space` tells the memory's: `6 qubits, 64 dimensions`.
-
-## Backends
-
-The machine and the learning are behind an interface the interpreter is given (`synaptic/backend.hpp`).
-- **CPU:** compute's fused kernels (`kernels_cga.hpp`: inner, inners, add, reflectIn), built three ways (plain x86-64, AVX2, AVX-512), the widest the CPU supports chosen at start.
-- **GPU** (`-DSYNAPTIC_QPU=ON`, needs cargo): compute's GPU fused kernels (`qpu.hpp`, WGSL `inners` and `tops`, through wgpu). Learning gives them its largest scan, each concept's nearest stranger; the CPU decides exactly, so the memory learned is the same bit for bit. Used only where the machine has a GPU of its own (`QPU=any` allows a software one, `QPU=off` none). Not measured on a real GPU.
-
-## Orchestration: virtual actors
-
-synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, and with no lock anywhere, only compare-exchange, spin-waits and, for an idle worker, the OS's futex.
-- **Idle:** a worker with nothing to do spins briefly, then parks on the runtime's work epoch (`std::atomic::wait`), and the next message wakes it. An idle runtime burns no core.
-- **Virtual:** an actor is addressed by its type and a key. It is made by the first message sent to it and is there from then on.
-- **Turns:** each actor takes its messages one at a time, in the order they came, so nothing it holds is touched by two threads at once. Different actors' turns run at the same time on every core.
-- **Messages:** `tell` sends one and goes on; `ask` sends one and returns a Future. A thread waiting on a Future runs other actors' turns meanwhile, so it never sleeps on a lock.
-- **Writes and reads:** a program's writes are taken in order. The reads between two writes (queries, tests, reasoning) go out to actors all at once, and their answers are given in the order the reads stand. A read only reads the memory, and the memory is learned before the reads go out.
-- **Reasoning:** the engine's search spreads the concepts a level reaches over a few actors (twice the threads), every concept of a level at once. The actors hold nothing, so a few serve any memory.
+- It searches level by level through the memory's concepts, trying each verb both ways; each step goes to every cap
+  the turned point lands in, so a verb of many objects is followed to each.
+- It keeps the deepest chains, at most `kTurns` steps, with a beam of the deepest concepts a level reaches.
+- It ranks the chains at least half as deep as the deepest: shortest first, then those whose carried point lands
+  inside the target's cap (`whole`; otherwise `in part`), then by how deep each step lands.
 
 ## Statements
 
 | Statement | Form | What it does |
 |---|---|---|
-| fact | `s v o` (optionally ended by `.`) | a write: "s, turned by v, lies in o's cap" |
-| query | `s v ?` / `? v o` | a read: the caps the turned point lies in, deepest first (never the concept asked about) |
-| test | `s v o?` | a read: is the turned point inside o's cap, by v and, where the memory denies v of s, by v's denial |
+| fact | `s v o` (optionally ended by `.`) | a write |
+| query | `s v ?` / `? v o` | a read: the caps the turned point lands in, deepest first (never the concept asked about) |
+| test | `s v o?` | a read: does the turned point land in o's cap, by v and, where the memory denies v of s, by v's denial |
 | definition | `n := v . w` | a new operator, a composition |
 | reasoning | `s ?? o` | the chains of operators from s to o |
 | growth | `n := s ?? o` | the best chain found, defined as a new operator |
 | learn | `learn` | learn what was written, now (a read learns first anyway) |
-| space | `space` | the memory's space: its qubits, 2^n dimensions |
+| space | `space` | the memory's space: its qubits, 2^n dimensions (the fewest whose code holds every concept with room) |
 
 ## Code: the programmatic layer
 
-Beside the statements above, which say what the memory knows, synaptic has a code layer that says what a program does
-with it. It takes from F# (bindings, functions, `|>`, `>>`, `match`), from .NET's expression trees (a query is a tree
-until it is run; `<@ … @>` holds any statement as data) and from ANTLR (grammar rules that read sentences into writes and
-questions into reads). [`LANGUAGE.md`](LANGUAGE.md) has all of it; [`examples/code.syn`](examples/code.syn) runs it.
+Beside the statements, a code layer says what a program does with the memory. It takes from F# (bindings, functions,
+`|>`, `>>`, `match`), from .NET's expression trees (a query is a tree until it is run; `<@ … @>` holds any statement as
+data) and from ANTLR (grammar rules that read sentences into writes and questions into reads; a rule compiles to an
+automaton, itself a memory of the network). [`LANGUAGE.md`](LANGUAGE.md) has all of it; [`examples/code.syn`](examples/code.syn)
+runs it.
 
 ```
 let causes = kill >> cause            # an operator, bound (never kept)
@@ -114,79 +92,54 @@ parse question "What does penicilin kill?"               # bacteria: penicilin r
 ```
 
 Nothing of the code is kept: its bindings, strings, functions and rules live in the interpreter, never in the image.
-
-The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp). Statements are separated by newlines or `;`. A fact's `.` may end it with another fact following on the same line. A comment runs from `#` to the end of the line.
+The grammar is in [`include/synaptic/syntax.hpp`](include/synaptic/syntax.hpp).
 
 ## It grows itself
 
-- **New names:** a name a write uses for the first time is a new concept or a new operator. Roles (`!`, `@in`) start as rotations of their own.
-- **Definitions:** each one is a new operator. A fact said through a defined operator trains the operators it is made of.
-- **Reasoning:** the engine finds chains of operators linking two concepts, and can define the best one as a new operator (`n := s ?? o`).
-- **Compiling:** a definition is compiled into an operator of its own, a part learned from the composition of the facts the memory holds. For example, penicillin kill bacteria and bacteria cause infection give penicillin cure infection.
-  - It is worked out again at every learn from the facts written, so it grows with the memory, and a definition said again composes as it now says (its compiled operator learned anew). The compiled facts are never kept: the image holds the facts written, and these follow from them.
-  - A name the memory holds as a verb of its own cannot be defined, nor can a definition through itself.
-  - A read goes through the definition's terms first, which is exact where the memory holds the way. Where they find nothing, it goes through the compiled operator, the one turn that generalizes past the facts it was learned from.
-  - The reasoning engine takes a compiled operator as a single step, so once `cure` exists, `penicillin ?? infection` finds `cure` itself.
-- **Writes:** every write is learned by the network's fused kernels.
-  - A fact written into a memory already learned is learned until it is known: beside as many of the memory's facts (drawn evenly, so what is known stays known), from a step of its own. The memory's own learning checks itself on a sample of 512 facts and its step has shrunk by then, so on its own it would leave a new fact in a larger memory unlearned (`tests/test_learning.cpp`).
-  - More new facts than that sample (an ingest's write: all its facts new) are learned with the whole memory in one learning, from a step's first length, as a first learning is.
-- **Misspelt names:** a name a read uses that the memory doesn't hold is read as the nearest name in the network's space, if it lies inside that name's cell. A name nothing is near is unknown.
+- **New names:** a name a write uses for the first time is a new concept (its codeword) or a new operator.
+- **Writes:** facts written into a memory already learned wake only their verbs: those verbs' facts are matched into
+  stages again and their rotations relearned; no point moves.
+- **Definitions:** each is a new operator, compiled into one of its own from the composition of the facts the memory
+  holds, worked out again at every learn. A read goes through the definition's terms first, then the compiled operator.
+- **Reasoning:** `n := s ?? o` defines the best chain as a new operator.
+
+## Orchestration: virtual actors
+
+synaptic's work runs on virtual actors (`include/synaptic/actors.hpp`): in parallel, asynchronously, with no lock --
+compare-exchange, spin-waits and, for an idle worker, the OS's futex. A program's writes are taken in order; the reads
+between two writes go out to actors all at once, their answers given in the order the reads stand.
+
+## The backend and its device
+
+`synaptic/backend.hpp` holds the one backend, the operator network, behind the interface the interpreter is given.
+Its scans (every read's Ask) run on compute's injectable device (`operators::device()`): the CPU's fused kernels by
+default; with `-DSYNAPTIC_QPU=ON` (needs cargo), the process's GPU where it has one of its own (`QPU=any` allows a
+software one, `QPU=off` none). The device only filters; every decision is taken exactly on the CPU, so answers are the
+same on every device.
 
 ## The command
 
 ```
-synaptic run [--image FILE] PROGRAM...   # run programs ('-': standard input), one line per read; with an image,
-                                         # the memory is read from it first and kept to it after
+synaptic run [--image FILE] PROGRAM...   # run programs ('-': standard input), one line per read
 synaptic compile PROGRAM                 # the programs a file compiles to, as the machine's instructions
 synaptic repl [--image FILE]             # statements read and run one line at a time
-synaptic backends                        # the backends there are, the one this CPU runs, and the actors' workers
+synaptic backends                        # the backend, its scan device, and the actors' workers
 ```
-
-The image keeps names, caps, operators, the facts (each once, as indices) and the definitions. That is meaning only: no text of any source and no count of anything (see [CLAUDE.md](CLAUDE.md)).
-- **No order of writing:** names are kept sorted and facts grouped by concept, and a new name's first point is drawn from the name itself. So the same facts written in any order, or repeated, give the same memory and the same image, byte for byte (`tests/test_rule.cpp`). Nothing kept can tell the order a source's clauses came in.
-- **Read back whole or not at all:** every count and index is checked against the file, and a broken image is refused with the memory left as it was. An image is written beside its path first, then moved into place (`tests/test_image.cpp`).
 
 ## The knowledge engine: English, read and asked
 
-synaptic is the one engine behind the chat (svr-net/ui). `synaptic/english.hpp` reads English with svr-net/store's
-grammar. A text's clauses become the memory's facts: verbs, denials, roles and modifiers, as the language writes them. A
-question becomes the read it asks: a query, a test, or a clause fed through another. A query's answer is the concept
-whose cap the read's point lies deepest in, across the reads the question may mean ("what is the largest planet": what
-it is, or what is it). It is said with its own modifiers: those whose turn, undone, takes the point deepest into its cap.
-A question of how two concepts are related ("How is penicillin related to disease?") is answered by the reasoning
-engine (`s ?? o`): the deepest chain from the one to the other, each step its verb and the concept it reaches ("kill
-bacteria, then spread disease"), confident where most of the asked concept's cap lands inside the other. Asking writes
-nothing: a chain is not grown into an operator from a question (in the language, `n := s ?? o` grows one). It is confident when it holds across the whole asked concept: compute's simulator runs the read on points drawn from
-that concept's cap, and this answer must lead the next by more than two standard errors.
-`synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, meaning only, on a branch of the store.
-`capsule/capsule.hpp` is its format (`capsule-meaning-2`): concepts and how each is spelled, operators, definitions,
-each fact once grouped by concept, and the network -- names sorted, so the same meaning is the same bytes;
-`capsule/kept.hpp` keeps it on a branch (`capsule`, its codec at `c/codec`). A capsule reads and answers nothing.
+`synaptic/english.hpp` reads English with the English program (its rules run on a memory of their own). A text's
+clauses become facts: verbs, denials, roles and modifiers. A question becomes the read it asks: a query, a test, or a
+clause fed through another. A question of how two concepts are related is answered by the reasoning engine.
 
-A store's capsule is kept within a thousandth of the text read (64 KiB at the least), compressed as far as the source
-allows. The first that fits:
+`synaptic/knowledge.hpp` keeps the memory as a capsule, the unit of knowledge, on a branch of the store.
+`capsule/capsule.hpp` is its format: concepts and how each is spelled, operators, definitions, and each fact once,
+grouped by concept -- names sorted, so the same meaning is the same bytes. No geometry is kept: the points follow from
+the names and the rotations and caps from the facts, learned again when a capsule is taken. Concepts said only alike are
+one concept, the others' names read as it.
 
-1. the whole memory, its points and spheres in the fewest bits a coordinate (2, 3, 4, 6, 8, 12, 16, or as floats) that still
-   read every one of a sample of reads the way the whole memory reads them -- the answer first, and for an answer with
-   modifiers, read without them and said with them. The reads are reasoning's: what the store already answers (the
-   facts the capsule read on held), facts drawn evenly, each both ways, and each one's step on, where a fact goes on
-   from its object (s v o, o w x: s v w ? -- x);
-2. its facts left out: all but those it denies, then all;
-3. the most bits that fit;
-4. grouped by meaning. The concepts and operators of what the store already answers are kept first, then the largest
-   caps. A concept not kept is kept as where it lies -- a kept concept turned by
-   kept operators, the one of its own facts whose turned point lies nearest its own (its point expands from theirs when
-   read) -- or else read as the kept cap its point lies inside, nearest first. The operators that turn the sphere furthest are kept, the roles always, each also read by those acting most
-   like it. An operator is four reflections, so its spheres may be letters of an alphabet: M spheres (compute's
-   `alphabetOf`) compose M^4 operators, each kept as its four letters. The bits, the operators' share of the room, the
-   names' share and the alphabet (none, 16, 64, 256) are found by trying: the way that answers most of the sampled
-   reads.
-
-The space grows (2^n dimensions, n learned) only while the bound can hold it. Each write reads on from the capsule it
-kept and nothing else. `synaptic-engine ingest` reports each write: its bytes against the bound, its bits, and how many
-of the sampled reads the whole memory and the capsule answer. It answers sessions and keeps verdicts as meaning: an answer accepted, its fact; rejected, its
-denial. `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
-compact, witness.
+`synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
+compact, witness. An answer accepted keeps its fact; rejected, its denial.
 
 No text, no title, no order of reading and no count is kept. `tests/test_knowledge.cpp` checks that no sentence or
 title of what was read lies in any blob of the store, and that the same records in another order keep the same capsule
@@ -194,25 +147,13 @@ byte for byte.
 
 ## Building
 
-The language is header-only on top of svr-net/compute. The knowledge engine also needs svr-net/store and libgit2. All are sibling checkouts by default:
+Header-only on top of svr-net/compute; the knowledge engine also needs svr-net/store and libgit2. All are sibling
+checkouts by default:
 
 ```
-cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j   # the tests side by side
-cmake -S . -B build -DCOMPUTE_DIR=../compute -DSYNAPTIC_WEBGPU=ON ...   # with the webgpu backend (cargo builds it)
+cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest --test-dir build -j
+cmake -S . -B build-qpu -DCOMPUTE_DIR=../compute -DSYNAPTIC_QPU=ON && cmake --build build-qpu -j   # with the GPU path
 ```
 
-CI runs these on every push and pull request (`.github/workflows/test.yml`; the owner's: use CI pipelines), against
-compute's and store's `main` cloned with the `KNOWLEDGE_TOKEN` secret; a pull request merges once they pass:
-
-- the tests (above), and `./build/synaptic run examples/medicine.syn`;
-- the same on Alpine (musl), as the static binary runs:
-  `docker run --rm -v "$PWD/..:/w" -w /w/synaptic alpine:3.20 sh -c 'apk add -q build-base cmake pkgconf libgit2-dev && cmake -S . -B build-alpine -DCOMPUTE_DIR=../compute && cmake --build build-alpine -j && ctest --test-dir build-alpine -j'`;
-- the sanitizers, each in its own build: `-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined
-  -fno-omit-frame-pointer -fno-sanitize-recover=undefined"`, then `-fsanitize=thread`; `ctest -E learning` (the learning
-  test takes minutes under a sanitizer);
-- the webgpu backend on a GPU or lavapipe (`mesa-vulkan-drivers`): `-DSYNAPTIC_WEBGPU=ON`, `QPU_REQUIRE=1 ctest`,
-  `./build/synaptic run --backend webgpu examples/medicine.syn`.
-
-ui builds its engine against this repository's `main` (its `scripts/publish-engine.sh`). A merged branch is deleted by
-the repository's setting (Automatically delete head branches); tags are made on GitHub (a Claude session's git proxy
-cannot push them).
+CI runs the tests on every push and pull request (`.github/workflows/test.yml`), against compute's and store's `main`.
+ui builds its engine against this repository's `main` (its `scripts/publish-engine.sh`).

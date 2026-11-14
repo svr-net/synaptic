@@ -1,20 +1,17 @@
-// capsule -- the unit of knowledge, in the form of meaning: geometry of the elliptic conformal model.
+// capsule -- the unit of knowledge, in the form of meaning.
 //
-// A capsule holds what is said of what, in the elliptic CGA space: each concept a point X = x + e on the unit sphere
-// of 2^n dimensions and the cap around it (S = c + cos rho e), and each fact -- once, in which role and with which
-// polarity (its operator's turns: a verb, its denial "!", its role "@in") -- the reflection in the sphere that bisects
-// its subject's point and its object's: it follows from the two points, so a fact names them. The concepts' and the
-// operators' names are labels: what an answer is said with. The definitions said of operators are kept beside them.
-// It holds no text and no order of anything said: names sorted, facts grouped by concept, so the same meaning, said in
-// any order or many times, is the same capsule, byte for byte. It counts nothing and links to nothing.
+// A capsule holds what is said of what: its concepts' and operators' names, and each fact -- once, in which role and
+// with which polarity (its operator's turns: a verb, its denial "!", its role "@in") -- between two concepts. Its
+// geometry follows from that: in the engine's operator network (compute/operators_cga.hpp) a concept's point is the
+// codeword its name picks, a verb's rotations and the concepts' caps follow from the facts -- so the engine keeps no
+// geometry in a capsule (`geometry` empty) and learns it again from the facts when it takes one. (A capsule an older
+// engine kept with its points may still hold them; they are read and not used.) The names are labels: what an answer is
+// said with. The definitions said of operators are kept beside them. It holds no text and no order of anything said:
+// names sorted, facts grouped by concept, so the same meaning, said in any order or many times, is the same capsule,
+// byte for byte. It counts nothing and links to nothing.
 //
-// Each point is kept in the fewest bits a coordinate it needs (2 to 16, or as floats): so that, read both ways, every
-// fact is answered and nothing answers that the floats' memory does not; its cap as it is for the points so kept. A memory taken from a capsule reads its geometry as it is: nothing is
-// learned again until something is written.
-//
-// Within a bound (a thousandth of the text read) a capsule is grouped by meaning: the concepts at one point are one
-// concept, the others' names read as it (`aliases`), their facts one fact; and of the facts between them, as many
-// as the bound holds.
+// A capsule is grouped by meaning: concepts said only alike are one concept, the others' names read as it (`aliases`),
+// their facts one fact.
 //
 // A capsule does not read, learn or answer: the engine (synaptic/knowledge.hpp) does, and the store (svr-net/store) keeps
 // it (capsule/kept.hpp).
@@ -90,8 +87,8 @@ struct Capsule {
   std::vector<std::string> operators;              // names, sorted: verbs, roles ("!", "@in"), modifiers ("+green")
   std::map<std::string, Chain> definitions;        // an operator defined as others composed
   std::map<std::string, std::uint32_t> compiled;   // a definition's own operator
-  std::vector<Fact> facts;                         // each once, grouped by concept: a reflection between two points
-  Geometry geometry;                               // the points and the caps (none: a capsule not learned yet)
+  std::vector<Fact> facts;                         // each once, grouped by concept: what is said of what
+  Geometry geometry;                               // none: it follows from the names and facts (an older capsule's: read, not used)
 };
 
 // What the canonical order moved: each old concept's and operator's new place.

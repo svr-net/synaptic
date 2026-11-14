@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 find_package(Threads REQUIRED)
 
-# The machine it compiles to: svr-net/compute's geometric learning and machine on its fused kernels (a sibling
+# The machine it compiles to: svr-net/compute's adaptive operator network and machine on its fused kernels (a sibling
 # checkout by default).
 set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
 
@@ -16,8 +16,8 @@ add_library(synaptic_lang INTERFACE)
 target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
-# The GPU's fused kernels for learning's largest scan (compute/qpu.hpp: compute/webgpu/native, Rust on wgpu, built
-# with cargo). Without it, or where the machine has no GPU of its own, everything runs on the CPU's fused kernels.
+# The operator network's scans on a GPU (compute/qpu.hpp: compute/webgpu/native, Rust on wgpu, built with cargo).
+# Without it, or where the machine has no GPU of its own, the scans run on the CPU's fused kernels.
 option(SYNAPTIC_QPU "Build with compute's GPU kernels (needs cargo)" OFF)
 if(SYNAPTIC_QPU)
   set(COMPUTE_QPU ON CACHE BOOL "" FORCE)

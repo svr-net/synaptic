@@ -318,10 +318,9 @@ class Session final : public synstore::Session {
   std::unordered_map<std::uint64_t, std::string> names_;   // an answer's id: the answer, as spelled
 };
 
-// Facts read in (a file added from the chat) written into the capsule on `branch` as it is: each fact's reflection
-// between the points it names, a concept the capsule does not hold placed at its name's place (compute's identity: where
-// learning starts a new concept) with a cap of its point alone, an operator it does not hold named. No point the capsule
-// holds moves, and nothing is learned again: what was read answers at once, and the next ingest learns it with the rest.
+// Facts read in (a file added from the chat) written into the capsule on `branch` as it is: each fact between the
+// concepts it names, a concept or operator the capsule does not hold named. Nothing kept is learned again here: the
+// network learns the new facts when the capsule is next taken (only their verbs are touched), and they answer then.
 // False where the capsule cannot be read or has no geometry; `out`: the capsule written.
 bool addedAsIs(GitStore* git, const std::string& branch, Interpreter& in, const std::vector<Statement>& said,
                std::vector<GitStore::Put> also, const std::string& message, capsule::Capsule& out) {
@@ -436,8 +435,8 @@ class Ingest final : public synstore::Ingestor {
     }
     kept = keep(git_, branch_, *in_, std::move(also), "ingest: meaning");
     const Interpreter::Fit& f = in_->fit();
-    std::fprintf(stderr, "kept: %zu bytes (this ingest read %zu bytes of text so far): %zu concepts, %zu facts; %zu facts let go "
-                 "(their meaning said by a wider concept's)\n", f.bytes, read_, f.concepts, f.facts, f.letGo);
+    std::fprintf(stderr, "kept: %zu bytes (this ingest read %zu bytes of text so far): %zu concepts, %zu facts\n", f.bytes, read_,
+                 f.concepts, f.facts);
     in_ = std::make_unique<Interpreter>(kSeed);   // read on from what was kept, and nothing else
     if (!in_->take(std::move(kept))) throw std::runtime_error("the capsule kept on '" + branch_ + "' does not read back");
     committed_ = true;
@@ -557,9 +556,9 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   if (fact.subject.query || fact.object.query) return;   // asked through another clause: no one fact to keep
   Statement said = fact;   // what is kept: the fact, or (rejected) its denial in place of it
   if (!so) said.op.terms.front().denied = !said.op.terms.front().denied;
-  // A fact between concepts the store holds, by operators it holds, goes into the capsule as it is kept: one more
-  // reflection between points it already has (each fact its own: no point moves, nothing is learned again), so a read
-  // answers it at once; the next ingest learns it with the rest. Else the memory is kept whole.
+  // A fact between concepts the store holds, by operators it holds, goes into the capsule as it is kept: one more fact
+  // (no point moves: points are fixed by names); the network learns it when the capsule is next taken. Else the memory
+  // is kept whole.
   if (taught(git, branch, *in, fact, said, !so)) return;
   if (!so) in->retract(fact);
   in->tell(said);
