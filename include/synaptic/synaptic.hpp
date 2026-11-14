@@ -84,10 +84,23 @@ struct Lexicon {
   // each name's nearest other name's inner product with it: worked out the first time a word reads as that name (a
   // fused scan of compute's), published to every thread (NaN: not yet)
   mutable std::vector<float> other_;
+  std::unordered_map<std::string, std::uint32_t> at_;   // each name's place in `point`, as last built
+  // The names' places: a name it had keeps its place (copied), only a new name's is worked out -- a memory read on a
+  // concept at a time builds again often.
   void build(const std::vector<std::string>& of) {
+    std::vector<float> was;
+    was.swap(point);
     names = of.size(), point.assign(names * kDims, 0.0f);
     other_.assign(names, std::numeric_limits<float>::quiet_NaN());
-    compute::lanes(names, [&](std::size_t i) { compute::identity::place(of[i], &point[i * kDims]); });
+    std::vector<std::uint32_t> from(names, kNone);
+    for (std::size_t i = 0; i < names; ++i)
+      if (const auto it = at_.find(of[i]); it != at_.end()) from[i] = it->second;
+    compute::lanes(names, [&](std::size_t i) {
+      if (from[i] != kNone) std::copy(&was[std::size_t(from[i]) * kDims], &was[std::size_t(from[i]) * kDims] + kDims, &point[i * kDims]);
+      else compute::identity::place(of[i], &point[i * kDims]);
+    });
+    at_.clear(), at_.reserve(names);
+    for (std::uint32_t i = 0; i < names; ++i) at_.emplace(of[i], i);
   }
   // The name `word` reads as (its place in `build`'s names), or kNone.
   std::uint32_t find(std::string_view word) const {
