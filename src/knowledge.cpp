@@ -602,6 +602,15 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
     throw std::runtime_error("witness: commit failed: " + err);
 }
 
+std::size_t Store::parts(const std::string& branch) {
+  GitStore& git = *impl_->git;
+  if (!git.branchExists(branch) || !capsule::kept(git, branch)) return 0;
+  if (capsule::codecOf(git, branch) == capsule::kOlder) return 1;
+  std::string err;
+  std::size_t n = 0;
+  for (const capsule::Segment& s : capsule::segments(git, branch, &err)) n += s.parts.size();
+  return n;
+}
 void Store::upgrade() {
   const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT");
   const long mib = e ? std::atol(e) : 0;
