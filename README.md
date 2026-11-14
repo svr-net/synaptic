@@ -138,8 +138,22 @@ grouped by concept -- names sorted, so the same meaning is the same bytes. No ge
 the names and the rotations and caps from the facts, learned again when a capsule is taken. Concepts said only alike are
 one concept, the others' names read as it.
 
+`capsule/kept.hpp` keeps it on the branch as segments (codec `capsule-segments-2`): each write a segment, split into
+parts by its facts' subjects (a concept's part is its name's hash modulo the segment's width), with an object index
+beside them (each object concept and the hashes of the subjects that say something of it: where to look, not the
+facts again) and the definitions apart. Segments of a level merge four at a time into one of the next, four times as
+wide, residue by residue and committed as they go: a part stays about the same size however large the store, and a
+merge holds a few parts at a time.
+
+A session reads the store concept by concept (`capsule::Reader`): nothing as it opens. Each concept is a virtual actor
+of the session, activated -- its facts read through the index into the session's memory -- when a question names it or
+a read reaches it, and let go when the memory passes its budget (`SYNAPTIC_MEMORY_LIMIT`, MiB). A question is answered,
+the concepts its reads reached are activated, and it is answered again until it reaches nothing new. A store of the
+earlier segment format is read whole until it is upgraded (`synaptic-engine upgrade`, or an ingest's first write).
+
 `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
-compact, witness. An answer accepted keeps its fact; rejected, its denial.
+compact, upgrade, witness. An answer accepted keeps its fact; rejected, its denial -- written where they are (the
+subject's parts), never the whole store.
 
 No text, no title, no order of reading and no count is kept. `tests/test_knowledge.cpp` checks that no sentence or
 title of what was read lies in any blob of the store, and that the same records in another order keep the same capsule

@@ -16,6 +16,7 @@
 //                                       program for each read instead. What it writes is not kept.
 //   facts                               the served capsule's facts, one per line: id, the fact in its own words
 //   compact                             the store as its knowledge alone: no history, one pack
+//   upgrade                             a store of an earlier segment format indexed, to be read concept by concept
 //   witness +|- HEXID QUESTION...       the answer HEXID accepted (+: its fact kept) or rejected (-: its denial)
 //   words                               the English program's function words, one per line
 // Every command but words takes --local <repo>. Built as `synaptic_engine_main` into ui's one binary, and as
@@ -44,7 +45,7 @@ using synaptic::knowledge::Store;
 constexpr const char* kUsage =
     "synaptic knowledge -- the engine over a store of capsules\n"
     "usage: <command> --local <repo>\n"
-    "  ingest [--ui] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact |\n"
+    "  ingest [--ui] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade |\n"
     "  capsule | interpret [--compile] [PROGRAM...] |\n"
     "  witness +|- HEXID QUESTION... | words\n";
 
@@ -239,6 +240,7 @@ int synaptic_engine_main(int argc, char** argv) {
     if (a.command == "capsule") return capsuleSource(a);
     if (a.command == "interpret") return interpret(a);
     if (a.command == "compact") return open(a)->compact(), 0;
+    if (a.command == "upgrade") return open(a)->upgrade(), 0;
     if (a.command == "witness") {
       if (a.pos.size() < 3 || (a.pos[0] != "+" && a.pos[0] != "-")) throw std::runtime_error("witness: +|- HEXID QUESTION...");
       std::string q;
