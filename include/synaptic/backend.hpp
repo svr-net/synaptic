@@ -67,9 +67,8 @@ class Backend {
                     const Geometry& g) = 0;
   // The memory's geometry, in the order of its names: each concept's point and cap.
   virtual Geometry geometry() = 0;
-  // Each concept's place (concepts said only alike have one place: one meaning) and its cap's radius.
+  // Each concept's place (concepts said only alike have one place: one meaning).
   virtual std::vector<std::uint32_t> places() const = 0;
-  virtual std::vector<float> radii() const = 0;
   // The inner product of two concepts' points.
   virtual float inner(std::uint32_t a, std::uint32_t b) const = 0;
   virtual int qubits() const = 0;
@@ -87,8 +86,11 @@ inline void chooseDevice() {
 }
 
 class Operators final : public Backend {
-  // The network is learned when a read first needs it, not as facts are written or a capsule is taken: an ingest only
-  // writes, and keeping a capsule needs none of it. Learning and taking only say what the network is to be.
+  // The network is laid out (each verb's facts in stages) when a read first needs it, not as facts are written or a
+  // capsule is taken: an ingest only writes, and keeping a capsule needs none of it. Learning and taking only say what
+  // the network is to be. Each stage's rotation is learned when a read first turns through it, and held within the
+  // memory budget (compute's operators::budget(), SYNAPTIC_MEMORY_LIMIT): past it, the least recently read are let go
+  // and learned again when needed -- slower, never stopped.
   mutable compute::operators::Network net_;
   mutable std::vector<compute::operators::Fact> pending_;   // facts written since it was learned, to add (only their verbs)
   mutable bool whole_ = true;                               // learned again from all its facts instead
@@ -152,8 +154,8 @@ class Operators final : public Backend {
     return std::tie(a.s, a.o, a.verb) < std::tie(b.s, b.o, b.verb);
   }
   static bool same(const compute::operators::Fact& a, const compute::operators::Fact& b) { return a.s == b.s && a.o == b.o && a.verb == b.verb; }
-  // The network as learning and taking said it is to be, learned now where it is not yet: the first read to need it
-  // learns it, while any other reading at once waits on a flag (no lock). Reads run only between writes.
+  // The network as learning and taking said it is to be, laid out now where it is not yet: the first read to need it
+  // lays it out, while any other reading at once waits on a flag (no lock). Reads run only between writes.
   void ready() const {
     if (ready_.load(std::memory_order_acquire)) return;
     for (bool free = false; !busy_.compare_exchange_weak(free, true, std::memory_order_acquire); free = false) {
@@ -235,15 +237,11 @@ class Operators final : public Backend {
     }
     return out;
   }
-  std::vector<float> radii() const override {
-    ready();
-    std::vector<float> out(toMem_.size());
-    for (std::size_t i = 0; i < toMem_.size(); ++i) out[i] = float(net_.radius[toMem_[i]]);
-    return out;
-  }
   float inner(std::uint32_t a, std::uint32_t b) const override {
     ready();
-    return kern::inner(net_.at(toMem_[a]), net_.at(toMem_[b]), int(net_.D));
+    std::vector<float> x(net_.D), y(net_.D);
+    net_.pointOf(toMem_[a], x.data()), net_.pointOf(toMem_[b], y.data());
+    return kern::inner(x.data(), y.data(), int(net_.D));
   }
   prog::Run run(const prog::Program& program) const override {
     ready();
