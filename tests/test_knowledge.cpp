@@ -203,8 +203,13 @@ int main() {
       }
     }
     CHECK(held == 0);
-    std::string blob, meta;
-    git->readBlob("main", capsule::kPath, &blob, &err);
+    std::string blob, meta;   // every segment's every part
+    for (const auto& seg : capsule::segments(*git, "main", &err))
+      for (const std::uint32_t p : seg.parts) {
+        std::string part;
+        git->readBlob("main", capsule::segmentPath(seg.level, seg.seq, p), &part, &err);
+        blob += part;
+      }
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
@@ -218,7 +223,9 @@ int main() {
     std::string ea, eb, err;
     auto ga = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-order-a").string(), "", &err);
     auto gb = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-order-b").string(), "", &err);
-    ga->readBlob("main", capsule::kPath, &ea, &err), gb->readBlob("main", capsule::kPath, &eb, &err);
+    capsule::Capsule ca, cb;   // the store read whole: each fact once, in the canonical order
+    CHECK(capsule::read(*ga, "main", ca, &err) && capsule::read(*gb, "main", cb, &err));
+    ea = capsule::encode(ca), eb = capsule::encode(cb);
     CHECK(!ea.empty() && ea == eb);
   }
 
