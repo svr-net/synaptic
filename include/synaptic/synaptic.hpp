@@ -428,6 +428,124 @@ class Interpreter : private code::Host {
   // The context at the concepts a question names, in elliptic CGA to the end: each concept's steps, by how near the
   // cap each reaches lies to the question's other concepts (how deep its point lies in theirs: the machine's Test),
   // nearest first -- then decoded once: each step a fact, said by the decoder. At most `most`.
+  // ---- the canvas (architecture/06: a question answered from all sides at once), as one program of the machine. A
+  // question is what it asks and the concepts it names. Each named concept is a side: its read's operator where the
+  // question says one (turned forwards from the concept, or back with the inverse where what is asked is the subject),
+  // else any of the concept's own operators, either way (Union of each). The sides are met (Meet): what is asked is what
+  // every side reaches, each at the shallower of its depths. Then each answer is checked back the other way along the
+  // read (Check): from the answer, the inverse operator must land in the concept it was read from. Programs only: the
+  // machine's Load, Turn, Ask, Keep, Meet, Union, Check, on compute's fused kernels.
+  struct CanvasAnswer {
+    std::vector<std::string> answers;   // every concept as deep as the deepest (no order of names chooses)
+    float depth = 0;
+    prog::Program program;              // what ran
+  };
+  // A side of any operator: concept c's own facts' operators, each a turn from c (a fact read from its object: undone).
+  std::vector<Turns> sidesOf(std::uint32_t c) const {
+    std::vector<Turns> steps;
+    std::set<std::vector<std::pair<std::uint32_t, bool>>> seen;
+    for (const Fact& f : facts_) {
+      if ((f.s != c && f.o != c) || f.n == 0) continue;
+      if (std::all_of(f.turn, f.turn + f.n, [&](const Turn& t) { return part_[t.part][0] == '+'; })) continue;
+      Turns t(f.turn, f.turn + f.n);
+      if (f.o == c) t = inverse(std::move(t));
+      std::vector<std::pair<std::uint32_t, bool>> k;
+      for (const Turn& x : t) k.push_back({x.part, x.back});
+      if (seen.insert(k).second) steps.push_back(std::move(t));
+    }
+    return steps;
+  }
+  // Which sides belong to the question is the geometry's to say: a side is kept where it meets the read's side on its
+  // own (one program each: the read's side, Keep, the side, Meet) -- or, with no read, where it meets some other side.
+  // A side that reaches none of what the others reach is about something else in the question, and is let be. The
+  // sides kept are then met together, and each answer checked back along the read.
+  CanvasAnswer canvasAnswer(const Statement* read, const std::vector<std::string>& named) {
+    CanvasAnswer out;
+    try {
+      learnNow(), lexicons();
+      std::vector<std::uint32_t> known;
+      std::vector<prog::Program> sides;   // each a program ending in an Ask (or a Union of Asks)
+      std::vector<std::uint32_t> sideOf;  // ... the concept each side is from
+      std::uint32_t from = kNone;
+      Turns readTurns;
+      bool askSubject = false;
+      prog::Program readSide;
+      if (read) {   // the question's own read: its operator, from its known concept
+        const Concept& k = read->askSubject ? read->object : read->subject;
+        if (k.query) return out;
+        from = conceptFound(k.name), askSubject = read->askSubject;
+        readTurns = flat(readChain(read->op));
+        readSide.push_back({prog::Op::Load, from});
+        append(readSide, askSubject ? inverse(readTurns) : readTurns);
+        readSide.push_back({prog::Op::Ask});
+        known.push_back(from);
+      }
+      for (const std::string& n : named) {   // each other concept named: any of its operators, either way
+        std::uint32_t c = kNone;
+        try {
+          c = conceptFound(n);
+        } catch (const Unknown&) {
+        }
+        if (c == kNone || std::find(known.begin(), known.end(), c) != known.end()) continue;
+        const std::vector<Turns> steps = sidesOf(c);
+        if (steps.empty()) continue;
+        prog::Program one;
+        for (std::size_t j = 0; j < steps.size(); ++j) {
+          if (j) one.push_back({prog::Op::Keep});
+          one.push_back({prog::Op::Load, c});
+          append(one, steps[j]);
+          one.push_back({prog::Op::Ask});
+          if (j) one.push_back({prog::Op::Union});
+        }
+        sides.push_back(std::move(one)), sideOf.push_back(c);
+        known.push_back(c);
+      }
+      const auto met = [&](const prog::Program& a, const prog::Program& b) {   // a program: what a and b both reach
+        prog::Program p = a;
+        p.push_back({prog::Op::Keep});
+        p.insert(p.end(), b.begin(), b.end());
+        p.push_back({prog::Op::Meet});
+        return p;
+      };
+      const auto meets = [&](const prog::Program& a, const prog::Program& b) {
+        const prog::Run r = backend_->run(met(a, b));
+        return r.ok && std::any_of(r.ranked.begin(), r.ranked.end(), [&](const auto& x) {
+                 return x.first > 0 && std::find(known.begin(), known.end(), x.second) == known.end();
+               });
+      };
+      std::vector<std::uint8_t> keep(sides.size(), 0);
+      compute::lanes(sides.size(), [&](std::size_t i) {   // each side, on its own, against the read's (or each other's)
+        if (read) keep[i] = meets(readSide, sides[i]);
+        else
+          for (std::size_t j = 0; j < sides.size() && !keep[i]; ++j)
+            if (j != i) keep[i] = meets(sides[i], sides[j]);
+      });
+      prog::Program& p = out.program;
+      std::size_t n = 0;
+      if (read) p = readSide, n = 1;
+      for (std::size_t i = 0; i < sides.size(); ++i) {
+        if (!keep[i]) continue;
+        p = n ? met(p, sides[i]) : sides[i];
+        ++n;
+      }
+      if (n < 2) return out;   // one side alone is a read, not a canvas
+      if (from != kNone) {     // each answer checked back along the read
+        p.push_back({prog::Op::Check, from});
+        append(p, askSubject ? readTurns : inverse(readTurns));
+      }
+      for (std::size_t i = 0; i < sides.size(); ++i)   // ... and to every concept kept, by the answer's own operators
+        if (keep[i]) p.push_back({prog::Op::CheckAny, sideOf[i]});
+      const prog::Run r = backend_->run(p);
+      if (!r.ok) return out;
+      for (const auto& [d, c] : r.ranked) {
+        if (d != r.ranked.front().first || d <= 0) break;
+        if (std::find(known.begin(), known.end(), c) == known.end()) out.answers.push_back(concept_[c]);
+      }
+      out.depth = out.answers.empty() ? 0 : r.ranked.front().first;
+    } catch (const Unknown&) {
+    }
+    return out;
+  }
   std::vector<Statement> contextFor(const std::vector<std::string>& names, std::size_t most) {
     std::vector<Statement> out;
     try {
@@ -2205,6 +2323,12 @@ class Interpreter : private code::Host {
         case prog::Op::Ask: out += "Ask"; break;
         case prog::Op::Snap: out += "Snap"; break;
         case prog::Op::Test: out += "Test " + concept_[i.at]; break;
+        case prog::Op::Keep: out += "Keep"; break;
+        case prog::Op::Meet: out += "Meet"; break;
+        case prog::Op::Union: out += "Union"; break;
+        case prog::Op::SnapAll: out += "SnapAll"; break;
+        case prog::Op::Check: out += "Check " + concept_[i.at]; break;
+        case prog::Op::CheckAny: out += "CheckAny " + concept_[i.at]; break;
       }
     }
     return out;

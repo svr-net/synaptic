@@ -178,10 +178,49 @@ class Session final : public synstore::Session {
     for (const auto& n : c.operators) spell(n[0] == '+' || n[0] == '@' ? n.substr(1) : n);
   }
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
+  // ---- the canvas (SYNAPTIC_CANVAS: being measured against the answers as they are; architecture/06)
+  static bool canvasOn() {
+    const char* c = std::getenv("SYNAPTIC_CANVAS");
+    return c && *c;
+  }
+  // The words of a question the memory holds as concepts, function words aside, each once.
+  std::vector<std::string> namedIn(std::string_view query) const {
+    std::vector<std::string> named;
+    for (const auto& words : english::sentencesOf(query))
+      for (const auto& w : words)
+        if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && in_->holds(l) &&
+                                                     std::find(named.begin(), named.end(), l) == named.end())
+          named.push_back(l);
+    return named;
+  }
+  // The question met from all sides as one program of the machine: its read (if any) and every other concept it names.
+  // Found: the answer said with the concepts met, uncertain, its source the program's sides.
+  bool canvas(const Statement* read, const std::vector<std::string>& named, synstore::Answer& out) {
+    const Interpreter::CanvasAnswer c = in_->canvasAnswer(read, named);
+    if (c.answers.empty()) return false;
+    std::vector<std::string> said;
+    for (const std::string& a : c.answers) said.push_back(in_->saidAs(a));
+    std::sort(said.begin(), said.end()), said.erase(std::unique(said.begin(), said.end()), said.end());
+    std::string phrase;
+    for (std::size_t i = 0; i < said.size() && i < 4; ++i) phrase += (i ? (i + 1 == std::min<std::size_t>(said.size(), 4) ? " and " : ", ") : "") + said[i];
+    out.found = true, out.confident = false, out.stage = 1, out.phrase = phrase, out.terms = named;
+    out.source = "canvas: met from " ;
+    for (std::size_t i = 0; i < named.size(); ++i) out.source += (i ? ", " : "") + in_->saidAs(named[i]);
+    out.support.clear();
+    const std::uint64_t id = identity("canvas " + out.source + " " + phrase);
+    names_[id] = phrase, out.support.push_back({id, c.depth});
+    return true;
+  }
   synstore::Answer answer(std::string_view query, std::size_t k) override {
     synstore::Answer out;
     if (related(query, out)) return out;
     const Answered a = answered(*in_, query, mods_);
+    if (a.any && !a.ask.polar && canvasOn()) {   // the read's answers narrowed by every other concept the question names
+      std::vector<std::string> others;
+      for (const std::string& n : namedIn(query))
+        if (n != a.ask.knownLemma && n != a.ask.known) others.push_back(n);
+      if (!others.empty() && canvas(&a.ask.read, others, out)) return out;
+    }
     if (a.any) {
       out.found = true, out.terms = {a.ask.known};
       if (a.ask.polar) {
@@ -229,6 +268,8 @@ class Session final : public synstore::Session {
           if (const std::string l = english::lower(w); !english::Grammar::functionWords().count(l) && in_->holds(l) &&
                                                        std::find(named.begin(), named.end(), l) == named.end())
             named.push_back(l);
+    // (SYNAPTIC_CANVAS, being measured: what every concept the question names reaches, met -- architecture/06)
+    if (canvasOn() && named.size() >= 2 && canvas(nullptr, named, out)) return;
     // the context in elliptic CGA to the end (Interpreter::contextFor), decoded once: each fact said by the decoder
     std::vector<std::string> facts;
     for (const Statement& f : in_->contextFor(named, 4 * std::max<std::size_t>(k, 1))) {

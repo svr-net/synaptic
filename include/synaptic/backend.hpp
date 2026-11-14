@@ -298,7 +298,7 @@ class Cpu final : public Backend {
   prog::Run run(const prog::Program& program) const override {
     prog::Program p = program;
     for (prog::Instr& in : p) {
-      if (in.op == prog::Op::Load || in.op == prog::Op::Test) in.at = toMem_.at(in.at);
+      if (in.op == prog::Op::Load || in.op == prog::Op::Test || in.op == prog::Op::Check || in.op == prog::Op::CheckAny) in.at = toMem_.at(in.at);
       else if (in.op == prog::Op::Turn) in.at = toPart_.at(in.at);
     }
     prog::Run r = prog::run(mem_, p);
