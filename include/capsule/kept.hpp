@@ -682,8 +682,10 @@ class Reader {
     return merged(std::move(all));
   }
   // What the store says of `names` (as above), at most `most` facts of each name (all of them where 0) -- the first in
-  // the canonical order, the same on every read.
-  Capsule about(const std::vector<std::string>& names, std::size_t most = 0) {
+  // the canonical order, the same on every read; and of what others say of a name, read from at most `reach` parts
+  // (all of them where 0) -- the first in the segments' and parts' order, the same on every read: a common word is
+  // said of by subjects in most of a store's parts.
+  Capsule about(const std::vector<std::string>& names, std::size_t most = 0, std::size_t reach = 0) {
     std::vector<Capsule> found;
     std::unordered_set<std::string> asked;
     std::vector<std::string> todo(names.begin(), names.end());
@@ -708,6 +710,7 @@ class Reader {
         mine.facts.push_back(f);
       };
       const std::uint64_t h = nameHash(name);
+      std::size_t reached = 0;   // the parts read for what is said of it by others
       for (const Segment& s : segs_) {
         const std::uint32_t p = std::uint32_t(h % s.width);
         if (const Capsule* part = has(s.parts, p) ? partAt(s, p) : nullptr) {
@@ -731,8 +734,10 @@ class Reader {
         for (const std::uint32_t sh : it->second) ps.push_back(sh % s.width);
         std::sort(ps.begin(), ps.end()), ps.erase(std::unique(ps.begin(), ps.end()), ps.end());
         for (const std::uint32_t q : ps) {
+          if ((most && mine.facts.size() >= most) || (reach && reached >= reach)) break;
           const Capsule* part = has(s.parts, q) ? partAt(s, q) : nullptr;
           if (!part) continue;
+          ++reached;
           const std::uint32_t c = find(*part, name);
           if (c == kNone) continue;
           for (const Fact& f : part->facts)
