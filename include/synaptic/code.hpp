@@ -548,7 +548,28 @@ class Evaluator {
   }
 
   // ---- a grammar's rules: a sentence's words matched, then the actions run (a match tried and let go does nothing)
-  static std::vector<std::string> words(std::string_view t) {   // words; '?' and '!' each one; the rest of the marks none
+  // A text with its typographic marks as the plain ones: a curly apostrophe an apostrophe, a hyphen's other spellings
+  // a hyphen, and a dash, a curly or angled quote and an ellipsis a space -- marks, never letters of a word (every
+  // other byte above ASCII is a letter of some script).
+  static std::string plain(std::string_view t) {
+    std::string out;
+    out.reserve(t.size());
+    for (std::size_t i = 0; i < t.size(); ++i) {
+      const auto b = [&](std::size_t k) { return i + k < t.size() ? static_cast<unsigned char>(t[i + k]) : 0u; };
+      if (b(0) == 0xE2 && b(1) == 0x80) {
+        const unsigned c = b(2);
+        if (c == 0x98 || c == 0x99) { out += '\''; i += 2; continue; }                       // ‘ ’
+        if (c == 0x90 || c == 0x91) { out += '-'; i += 2; continue; }                         // ‐ ‑
+        if ((c >= 0x92 && c <= 0x95) || (c >= 0x9A && c <= 0x9F) || c == 0xA6) { out += ' '; i += 2; continue; }   // – — ― ‚ “ ” „ ‟ …
+      }
+      if (b(0) == 0xC2 && (b(1) == 0xAB || b(1) == 0xBB)) { out += ' '; i += 1; continue; }   // « »
+      out += t[i];
+    }
+    return out;
+  }
+  static std::vector<std::string> words(std::string_view text) {   // words; '?' and '!' each one; the rest of the marks none
+    const std::string held = plain(text);
+    const std::string_view t = held;
     std::vector<std::string> out;
     for (std::size_t i = 0; i < t.size();) {
       const auto u = static_cast<unsigned char>(t[i]);
