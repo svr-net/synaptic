@@ -29,7 +29,9 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
   rotations, a quarter for parts read. A verdict amends the subject's parts and appends its fact.
   - Within the budget a question works with a span of its own (`Session`: `kSpanFacts` 32,000 facts held;
     `kReachParts` 128 parts read of what others say of a concept; names read four at a time, so the span stops the
-    reading too). Its time follows what it reaches, not the store's size nor how long the session has run.
+    reading too). Its time follows what it reaches, not the store's size nor how long the session has run. Past the
+    span the session starts clean: reading back in what the last question reached made the next one slow (on the
+    deployed store, a simple question after a broad one took 8-16 s).
   - A read looks its landing up: a stage keeps where each of its ends' points lands among its ends (compute's
     `Operator::land`), so the machine turns no point of 2^n coordinates.
 - **The capsule keeps names and facts only** (`capsule/capsule.hpp`): no geometry, since the points follow from the names
@@ -57,6 +59,22 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
 
 ## What that does not show, and what is not done
 
+- Reading English, of readings as deep: the one that reads its words in the fewest, longest phrases (each state of
+  a rule's automaton is of its phrase, a concept of the automaton's memory; a step is near where the next state lies
+  in the cap of the last one's phrase), then the states' own inner products as before. Before, the states' inner
+  products alone chose -- codewords' noise -- and a defining sentence was cut where a later clause could begin: "DNA
+  is a double stranded molecule held together by weak hydrogen bonds" was read as "DNA be double". It is now "DNA be
+  double stranded molecule" and "molecule hold @by weak hydrogen bonds" (a rule for what is said of a copula's object
+  by a verb's form after it). Reading 19 MB took 36 s here (before: minutes; a step's nearness is one read, kept).
+- What it still reads wrongly: a word of a class is never a name, so a noun that is also a listed verb ("release",
+  "forms", "causes") is read as the verb; a participle or an adjective after a copula is an identity ("DNA be
+  packaged", "sun be rising"); a noun phrase's head is its last word ("macromolecule capable"). On the 19 MB sample
+  "What is DNA?" now says "macromolecule capable, focused and double stranded molecule" -- better, not good.
+- Words: a run of marks alone ("--", "-") and a mark at a word's end are no part of a name, nor is "!"; a dash, a
+  curly or angled quote and an ellipsis are marks, a curly apostrophe an apostrophe. A store read before this keeps
+  such names until it is rebuilt from its sources (`scripts/ingest.sh --rebuild`).
+- "Confident" says a read's answer is a stated fact (its point lands in the answer's cap), not that it is the best
+  thing to say: of a concept's stated facts each lands as deep, and the order of names picks which are said.
 - A question reads within its span: a concept said of by subjects in more than 128 of the store's parts is answered
   from the first of them in the store's order, and a question whose reasoning reaches past 32,000 facts with what is
   held by then. Which facts those are is the store's order, not their worth: nothing ranks them.

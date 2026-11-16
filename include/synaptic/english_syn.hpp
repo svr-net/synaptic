@@ -57,6 +57,14 @@ also be adverb; often be adverb; usually be adverb; always be adverb; sometimes 
 just be adverb; even be adverb; however be adverb; therefore be adverb; thus be adverb; still be adverb
 already be adverb; far be adverb; quite be adverb; rather be adverb; too be adverb; mostly be adverb; mainly be adverb
 typically be adverb; commonly be adverb; called be adverb; known be adverb; else be adverb
+probably be adverb; actually be adverb; almost be adverb; nearly be adverb; really be adverb; highly be adverb
+merely be adverb; simply be adverb; currently be adverb; recently be adverb; particularly be adverb
+especially be adverb; extremely be adverb; largely be adverb; primarily be adverb; essentially be adverb
+basically be adverb; widely be adverb; roughly be adverb; approximately be adverb; exactly be adverb
+directly be adverb; completely be adverb; entirely be adverb; relatively be adverb; slightly be adverb
+significantly be adverb; increasingly be adverb; normally be adverb; frequently be adverb; rarely be adverb
+originally be adverb; previously be adverb; eventually be adverb; finally be adverb; clearly be adverb
+certainly be adverb; perhaps be adverb; now be adverb; actively be adverb; fairly be adverb; truly be adverb
 
 # ---- verbs: the forms of the common ones, each a verb and a form of its verb ("kills be verb; kills form kill"): what
 # is read is written in the form it is a form of; the verb itself a base ("kill be base")
@@ -597,6 +605,7 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | c:copula a:adverb* o:np v:verbal r:word? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f o v) ps]
   | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
   | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>]
   | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
