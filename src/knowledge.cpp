@@ -3,7 +3,6 @@
 #include <algorithm>
 #include "synaptic/knowledge.hpp"
 
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -156,7 +155,9 @@ Answered answered(Interpreter& in, std::string_view question, const Modifiers& m
 // concepts its reads reached and the memory does not hold yet are activated, and it is answered again -- until it
 // reaches nothing new, or the budget is reached (then it is answered with what is held: slower and narrower, never
 // stopped). The budget: SYNAPTIC_MEMORY_LIMIT (MiB, default 1024) -- half the memory read in, a quarter the rotations
-// learned (compute's operators::budget()), a quarter the store's parts read (the Reader's).
+// learned (compute's operators::budget()), a quarter the store's parts read (the Reader's). Within it, a question
+// works with a span of its own (kSpanFacts, kReachParts): the time it takes follows what it reaches, not the store's
+// size nor how long the session has run.
 //
 // A store not read concept by concept (one an earlier engine kept, until an ingest upgrades it) is read whole, as a
 // memory given whole is (the witness's tests).
@@ -166,7 +167,7 @@ class Session final : public synstore::Session {
     const std::size_t limit = memoryLimit();
     compute::operators::budget() = limit / 4;
     reader_ = std::make_unique<capsule::Reader>(*git, branch, limit / 4);
-    working_ = limit / 2;
+    working_ = std::min(limit / 2, kSpanFacts * kFactBytes);
     if (!reader_->indexed()) {
       std::fprintf(stderr, "session: the store on '%s' (%s) is read whole -- an ingest upgrades it to be read concept by concept\n",
                    branch.c_str(), reader_->codec().c_str());
@@ -340,6 +341,13 @@ class Session final : public synstore::Session {
   static constexpr int kRounds = 3;                 // a question answered again at most this often, as it reaches on
   static constexpr std::size_t kFactBytes = 700;    // what a fact held takes, its copies and indexes with it (measured)
   static constexpr std::size_t kNameBytes = 200;    // ... and a name
+  // What a question works with, however large the store or the budget: the memory is learned again as concepts are
+  // activated, so the time a question takes grows with the facts held -- and a common word is said of by most of a
+  // store. Past kSpanFacts held, the concepts the latest question did not reach are let go before the next; of what
+  // others say of a concept, at most kReachParts parts of the store are read (the first in the store's order).
+  static constexpr std::size_t kSpanFacts = 32000;
+  static constexpr std::size_t kReachParts = 128;
+  static constexpr std::size_t kNamesAtOnce = 4;
   static std::size_t memoryLimit() {
     const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT");
     const long mib = e ? std::atol(e) : 0;
@@ -368,8 +376,8 @@ class Session final : public synstore::Session {
     in_ = std::make_unique<Interpreter>(kSeed);
     in_->fusingAsAsked();
     active_.clear(), mods_ = Modifiers{}, spelled_.clear();
-    const capsule::Capsule d = reader_->definitions();
-    in_->absorb(d), learnWords(d);
+    if (!defs_) defs_ = std::make_unique<capsule::Capsule>(reader_->definitions());   // (read once: a session reads one tip)
+    in_->absorb(*defs_), learnWords(*defs_);
   }
   // Past the budget: every concept let go but those the latest question reached, which are read in again.
   void letGo() {
@@ -386,12 +394,15 @@ class Session final : public synstore::Session {
     std::vector<std::string> fresh;
     for (const std::string& n : names)
       if (!n.empty() && active_.try_emplace(n, tick_).second) fresh.push_back(n);
-    if (fresh.empty() || bytes() > working_) return false;
     const std::size_t most = std::max<std::size_t>(64, working_ / kFactBytes / 8);   // a concept of more facts: its first
-    const capsule::Capsule c = reader_->about(fresh, most);
-    if (c.concepts.empty()) return false;
-    in_->absorb(c), learnWords(c);
-    return true;
+    bool any = false;   // a few names at a time, so that the budget stops the reading too, not only what follows it
+    for (std::size_t at = 0; at < fresh.size() && bytes() <= working_; at += kNamesAtOnce) {
+      const std::vector<std::string> some(fresh.begin() + std::ptrdiff_t(at), fresh.begin() + std::ptrdiff_t(std::min(fresh.size(), at + kNamesAtOnce)));
+      const capsule::Capsule c = reader_->about(some, most, kReachParts);
+      if (c.concepts.empty()) continue;
+      in_->absorb(c), learnWords(c), any = true;
+    }
+    return any;
   }
   // The names a question may mean: its words and runs of up to four of them, and what its reads ask of.
   static std::vector<std::string> namesOf(std::string_view query) {
@@ -415,6 +426,7 @@ class Session final : public synstore::Session {
   }
 
   std::unique_ptr<capsule::Reader> reader_;   // the store, read concept by concept (none: a memory given whole)
+  std::unique_ptr<capsule::Capsule> defs_;    // its definitions
   std::unique_ptr<Interpreter> in_;
   std::unordered_map<std::string, std::uint64_t> active_;   // each concept active: the question that last reached it
   std::uint64_t tick_ = 0;                                  // the questions asked
