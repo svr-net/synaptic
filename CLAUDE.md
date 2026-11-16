@@ -40,24 +40,31 @@
 - **Conformal mappings, not rotations only.** The operators are the conformal mappings of the sphere -- rotations,
   and dilations about a point -- so that one mapping may carry many points into one cap. How strongly a mapping
   contracts toward a cap is geometry, never a count.
-- **A verb is a versor determined by the operators its facts say.** A concept's point is found through the inverse
-  versors of what is said of it; a concept's cap is the sphere its facts' mapped points lie in. Points follow from
-  operators, never from a name, a spelling, a hash or an order.
+- **A verb is a versor determined by the operators its facts say.** A concept's cap is the sphere its facts' mapped
+  points lie in. A concept's point is a frame to compute in: no meaning is read from where a point lies, only from
+  what operators carry into which caps. (The same facts are carried exactly by many geometries, which differ in ways
+  no observer's versor undoes: svr-net/compute `tests/test_structure.cpp`.)
 - **A capsule is knowledge as operators.** It keeps the mappings that relate concepts, each meaning once: the same
   relation said by many sources is one capsule, never copies, never a count.
 - **Capsules are grouped and related by operators.** By composition (mappings that chain, V2 V1, are themselves a
-  mapping) and by alignment (how alike two relations are: the inner product of their planes, their bivectors). Never
-  by a name, a hash, a spelling, an order or a count.
-- **Reasoning is navigation by conformal mappings.** From the concepts a question names, mappings are composed; each
-  step's direction is chosen by alignment toward what the question asks. Understanding is reaching the composed
-  mapping that carries the question's start into its target's cap. The answer is that chain, said back.
+  mapping) and by incidence (what they carry into which caps). Never by a name, a hash, a spelling, an order, a count,
+  or where points lie.
+- **Reasoning is navigation by conformal mappings.** From the concepts a question names, mappings are composed; a way
+  is decided by incidence and composition alone -- which compositions carry the question's start into its target's
+  cap -- the same in every geometry that carries the facts. Understanding is reaching the composed mapping that
+  carries the question's start into its target's cap. The answer is that chain, said back.
 - **Answering is applying operators.** A question is a composition of versors applied to points; whether an answer
   holds is a cap test (X . S >= 0) on the mapped point.
 - **The state as of 2026-11-16 (checked against the code): not met.** Facts are grouped by a hash of the name
   (svr-net/synaptic `include/capsule/kept.hpp`, `partOf`); a concept's point is the codeword its name picks
   (svr-net/compute `operators_cga.hpp`, `build`); verbs are rotations only, split into matchings of at most 32 facts
-  and applied as matrices, not built as versors; reasoning chains are searched, not directed by alignment. Until it is
-  built, every report states this rule "not met".
+  and applied as matrices, not built as versors; the engine reasons by searching stages, not by composing versors
+  into caps (svr-net/compute `conformal_cga.hpp`, `navigate`, does, as a prototype the engine does not use yet).
+  Until it is built, every report states this rule "not met".
+- **Changed by the owner, 2026-11-16:** steps are no longer chosen by alignment (the inner product of relations'
+  planes), capsules no longer related by it, and points are a frame, not meaning: alignment depends on where points
+  lie, which the facts do not fix (r = -0.005 between two geometries carrying the same facts exactly), while the
+  ways composition finds are the same in every such geometry (1,260 of 1,260).
 
 ## How every rule in this file is followed (binding; no exceptions)
 

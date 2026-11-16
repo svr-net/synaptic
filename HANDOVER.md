@@ -8,7 +8,7 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
 **Against the owner's rules (checked 2026-11-16, `CLAUDE.md`):** grouped by meaning -- not met (facts grouped by a
 hash of the name, `include/capsule/kept.hpp`, `partOf`); learning is geometric -- partly met (a concept's point is its
 name's codeword, compute `operators_cga.hpp`, `build`); meaning and reasoning -- not met (verbs are rotations, not
-conformal mappings; capsules are not grouped or related by operators; reasoning is not directed by alignment). The
+conformal mappings; capsules are not grouped or related by operators; reasoning does not compose versors into caps). The
 design below describes the code as it is, not as the rules require.
 
 - **One backend: the adaptive operator network** (`include/synaptic/backend.hpp`, class `Operators`, over compute's
