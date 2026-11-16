@@ -557,7 +557,14 @@ class Evaluator {
         while (j < t.size() && (std::isalnum(static_cast<unsigned char>(t[j])) || t[j] == '_' || t[j] == '-' || t[j] == '\'' ||
                                 static_cast<unsigned char>(t[j]) >= 0x80))
           ++j;
-        out.emplace_back(t.substr(i, j - i)), i = j;
+        // a word is letters or digits, with marks only inside it: a run of marks alone ("--", "-") is no word, and
+        // the marks at a word's ends ("-like", "word--") are not of it
+        std::size_t a = i, b = j;
+        const auto mark = [&](std::size_t k) { return t[k] == '-' || t[k] == '\'' || t[k] == '_'; };
+        while (a < b && mark(a)) ++a;
+        while (b > a && mark(b - 1)) --b;
+        if (b > a) out.emplace_back(t.substr(a, b - a));
+        i = j;
       } else {
         if (t[i] == '?' || t[i] == '!') out.emplace_back(1, t[i]);
         ++i;

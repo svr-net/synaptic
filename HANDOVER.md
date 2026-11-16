@@ -29,7 +29,9 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
   rotations, a quarter for parts read. A verdict amends the subject's parts and appends its fact.
   - Within the budget a question works with a span of its own (`Session`: `kSpanFacts` 32,000 facts held;
     `kReachParts` 128 parts read of what others say of a concept; names read four at a time, so the span stops the
-    reading too). Its time follows what it reaches, not the store's size nor how long the session has run.
+    reading too). Its time follows what it reaches, not the store's size nor how long the session has run. Past the
+    span the session starts clean: reading back in what the last question reached made the next one slow (on the
+    deployed store, a simple question after a broad one took 8-16 s).
   - A read looks its landing up: a stage keeps where each of its ends' points lands among its ends (compute's
     `Operator::land`), so the machine turns no point of 2^n coordinates.
 - **The capsule keeps names and facts only** (`capsule/capsule.hpp`): no geometry, since the points follow from the names
@@ -57,6 +59,12 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
 
 ## What that does not show, and what is not done
 
+- Reading English cuts a defining sentence where a later clause can begin: "DNA is a double stranded molecule held
+  together by weak hydrogen bonds" is read as "DNA be double" and "molecule hold together", so what DNA is said to be
+  is lost before anything is asked ("DNA is a molecule" alone is read rightly). Of 8 "DNA be" facts in a 19 MB
+  sample, none says what DNA is. This, more than the choice among facts, is what a poor answer on a large store shows.
+- Words: a run of marks alone ("--", "-") and a mark at a word's end are no longer part of a name, nor is "!". A
+  store read before this keeps such names until it is rebuilt from its sources (`scripts/ingest.sh --rebuild`).
 - A question reads within its span: a concept said of by subjects in more than 128 of the store's parts is answered
   from the first of them in the store's order, and a question whose reasoning reaches past 32,000 facts with what is
   held by then. Which facts those are is the store's order, not their worth: nothing ranks them.

@@ -379,15 +379,10 @@ class Session final : public synstore::Session {
     if (!defs_) defs_ = std::make_unique<capsule::Capsule>(reader_->definitions());   // (read once: a session reads one tip)
     in_->absorb(*defs_), learnWords(*defs_);
   }
-  // Past the budget: every concept let go but those the latest question reached, which are read in again.
-  void letGo() {
-    std::vector<std::string> keep;
-    for (const auto& [n, t] : active_)
-      if (t + 1 >= tick_) keep.push_back(n);
-    afresh();
-    activate(keep);
-    if (bytes() > working_) afresh();
-  }
+  // Past the span: every concept let go. The next question activates what it names and reaches, from the parts the
+  // reader still holds -- reading back in what the last question reached (hundreds of concepts, for a broad one) cost
+  // the next question more than its own answer did, whatever it asked.
+  void letGo() { afresh(); }
   // The concepts `names` activated where they are not: what the store says of each read into the memory. False where
   // nothing was (none new, or the budget reached).
   bool activate(const std::vector<std::string>& names) {
