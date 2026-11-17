@@ -327,7 +327,11 @@ class Session : public synstore::Session {
     out.confident = a.how == "cap test";
     out.stage = out.confident ? 2 : 1;
     out.phrase = said;
-    out.source = a.chain;
+    // the link it was read from, said as words (synstore::Answer: "Alexander Fleming discover penicillin"): each fact
+    // the answer says, its subject, its verb in its role and polarity, its object, as the text wrote each
+    for (const auto& f : a.facts)
+      out.source += (out.source.empty() ? "" : "; ") + built.space.concepts[f.s].said + " " + f.op.said() + " " + built.space.concepts[f.o].said;
+    if (out.source.empty()) out.source = a.chain;
     for (const auto& words : synaptic::english::sentencesOf(said))
       for (const auto& w : words)
         if (w != "commasep") out.terms.push_back(w);
