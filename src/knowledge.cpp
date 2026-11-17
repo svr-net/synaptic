@@ -586,12 +586,12 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   operators::store::keepVerdict(*git, branch, f.s, f.op, f.o, accepted);
 }
 
-// The parts the store on `branch` is kept in: its operators' blobs, by the store's listing alone.
+// The parts the store on `branch` is kept in: its concepts' files, by the store's listing alone.
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!operators::store::present(git, branch)) return 0;
   std::string err;
-  return git.list(branch, operators::store::kFactsDir, &err).size() + 1;
+  return git.list(branch, operators::store::kConceptsDir, &err).size() + 1;
 }
 // Nothing to upgrade: the operator store has one format.
 void Store::upgrade() {}
@@ -621,9 +621,7 @@ Summary Store::summary(const std::string& branch) {
   const operators::store::Held h = operators::store::Held::read(git, branch);
   s.concepts = h.facts.concepts.size(), s.operators = h.facts.ops.size(), s.facts = h.factCount();
   std::string err, b;
-  if (git.readBlob(branch, operators::store::kConcepts, &b, &err)) s.bytes += b.size();
-  for (const auto& path : git.list(branch, operators::store::kFactsDir, &err))
-    if (git.readBlob(branch, path, &b, &err)) s.bytes += b.size();
+  git.readAll(branch, operators::store::kConceptsDir, [&](const std::string&, std::string_view x) { s.bytes += x.size(); }, &err);
   return s;
 }
 // A branch's facts as statements of the language, a line each.

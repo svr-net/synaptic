@@ -1,20 +1,21 @@
-// operators/store.hpp -- the knowledge store as operators: facts grouped by operator, each once, on a branch of the git
-// store; and a question answered by the programs of the facts that touch the concepts it names, built for it.
+// operators/store.hpp -- the knowledge store as operators: facts grouped by concept, each once, on a branch of the git
+// store; and a question answered by the programs of the concepts it names (each concept's own, under each operator).
 //
-// On the branch (format "operators-1", at c/codec):
-//   o/concepts         a concept a line: its name (with its modifiers), its name without them, how a text says it
-//   o/f/<operator>     an operator's facts, a line each: subject and object, by name; its first line the operator
-//                      (verb, role, denied). <operator> is the operator's own key, spelled for a path.
-// Every blob is sorted (concepts by name, facts by their names): the store depends on what was said, never on the
-// order it was read in -- the same records in any order, the same store byte for byte.
+// On the branch (format "operators-2", at c/codec):
+//   o/c/<concept>      a concept: its first line its name (with its modifiers), its name without them, how a text says
+//                      it; then its facts as their subject, a line each: the operator (verb, role, denied) and the
+//                      object, by name. <concept> is the concept's name spelled for a path. A fact is kept once, with
+//                      its subject: the facts naming a concept as their object are found when the store is read.
+// Every blob is sorted (facts by what they say): the store depends on what was said, never on the order it was read in
+// -- the same records in any order, the same store byte for byte.
 //   p/<key>            how far an ingest has read a source (scripts resume from it)
-// Nothing else: no text, no document, no order of reading, no link to a source, no count. Grouped by meaning: each
-// operator's facts together, found through the concepts they touch (incidence), never by a name's hash.
+// Nothing else: no text, no document, no order of reading, no link to a source, no count. Grouped by concept -- the unit
+// a program is made of -- and found through the concepts a question names, never by a name's hash.
 //
 // Ingest reads texts with synaptic's English program (english::factsOf), as the capsule store did, and adds each fact
-// once to its operator. A session reads the facts once, then for each question: the concepts it names (the way in, by
-// name), the facts touching them, their programs (build.hpp: each operator in a frame of its own, its versor from its
-// facts, its caps those its facts carry into), and the answer by cap tests and composition (answer.hpp).
+// once to its subject. A session reads every concept's file in one walk of the tree, then for each question: the
+// concepts it names (the way in, by name), their programs (concept.hpp: each concept's facts under each operator, as
+// its span's geometry), and the answer by cap tests and composition (answer.hpp).
 #pragma once
 
 #include <chrono>
@@ -40,13 +41,12 @@
 
 namespace operators::store {
 
-inline constexpr const char* kCodec = "operators-1";
+inline constexpr const char* kCodec = "operators-2";
 inline constexpr const char* kCodecPath = "c/codec";
-inline constexpr const char* kConcepts = "o/concepts";
-inline constexpr const char* kFacts = "o/f/";
-inline constexpr const char* kFactsDir = "o/f";   // as GitStore::list takes it: a directory, no trailing slash
+inline constexpr const char* kConcept = "o/c/";
+inline constexpr const char* kConceptsDir = "o/c";   // as GitStore::list and readAll take it: no trailing slash
 
-// An operator's key spelled for a path: letters, digits, '.', '_' and '-' as they are, every other byte %XX.
+// A concept's name spelled for a path: letters, digits, '.', '_' and '-' as they are, every other byte %XX.
 inline std::string pathOf(const std::string& key) {
   static const char* hex = "0123456789ABCDEF";
   std::string out;
@@ -75,6 +75,7 @@ struct Held {
   std::map<std::string, std::uint32_t> byName;
   std::map<std::string, std::vector<std::uint32_t>> byBase, byLower;
   std::map<std::string, std::set<std::pair<std::uint32_t, std::uint32_t>>> seen;   // each operator's facts, once
+  std::set<std::uint32_t> changed;   // concepts whose files are to be written: new, said anew, given or losing a fact
 
   std::uint32_t conceptId(const std::string& name, const std::string& base, const std::string& said) {
     if (const auto it = byName.find(name); it != byName.end()) {
@@ -82,12 +83,13 @@ struct Held {
       // in sort order
       std::string& now = facts.concepts[it->second].said;
       const std::string& candidate = said.empty() ? name : said;
-      if (now != name && (candidate == name || candidate < now)) now = candidate;
+      if (now != name && (candidate == name || candidate < now)) now = candidate, changed.insert(it->second);
       return it->second;
     }
     const auto id = std::uint32_t(facts.concepts.size());
     facts.concepts.push_back({name, base, said.empty() ? name : said});
     byName[name] = id, byBase[base].push_back(id), byLower[lowered(name)].push_back(id);
+    changed.insert(id);
     return id;
   }
   // One fact, once: whether it is new.
@@ -96,55 +98,9 @@ struct Held {
     if (!seen[key].insert({s, o}).second) return false;
     auto& slot = facts.ops[key];
     slot.first = op, slot.second.push_back({s, o});
+    outOf(s).push_back({key, o});
+    changed.insert(s);
     return true;
-  }
-
-  // Read from a branch: its concepts, then every operator's facts.
-  static Held read(synstore::GitStore& git, const std::string& branch) {
-    Held h;
-    std::string text, err;
-    if (git.readBlob(branch, kConcepts, &text, &err)) {
-      std::istringstream in(text);
-      for (std::string line; std::getline(in, line);) {
-        const auto f = fields(line);
-        if (f.size() >= 3) h.conceptId(f[0], f[1], f[2]);
-        else if (!f.empty()) h.conceptId(f[0], f[0], f[0]);
-      }
-    }
-    const std::vector<std::string> files = git.list(branch, kFactsDir, &err);
-    std::vector<std::string> blobs(files.size());
-    for (std::size_t i = 0; i < files.size(); ++i) git.readBlob(branch, files[i], &blobs[i], &err);
-    for (const std::string& b : blobs) {
-      std::istringstream in(b);
-      std::string line;
-      if (!std::getline(in, line)) continue;
-      const auto head = fields(line);
-      Name op{head.size() > 0 ? head[0] : "", head.size() > 1 ? head[1] : "", head.size() > 2 && head[2] == "1"};
-      while (std::getline(in, line)) {
-        const auto f = fields(line);
-        if (f.size() < 2) continue;
-        const auto s = h.byName.find(f[0]), o = h.byName.find(f[1]);
-        if (s != h.byName.end() && o != h.byName.end()) h.add(op, s->second, o->second);
-      }
-    }
-    return h;
-  }
-  std::string conceptsBlob() const {
-    std::vector<std::string> lines;
-    for (const Concept& c : facts.concepts) lines.push_back(c.name + "\t" + c.base + "\t" + c.said);
-    std::sort(lines.begin(), lines.end());
-    std::string out;
-    for (const auto& l : lines) out += l + "\n";
-    return out;
-  }
-  std::string factsBlob(const std::string& key) const {
-    const auto& [op, fs] = facts.ops.at(key);
-    std::vector<std::string> lines;
-    for (const auto& [s, o] : fs) lines.push_back(facts.concepts[s].name + "\t" + facts.concepts[o].name);
-    std::sort(lines.begin(), lines.end());
-    std::string out = op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0") + "\n";
-    for (const auto& l : lines) out += l + "\n";
-    return out;
   }
   // One fact taken out (a verdict's rejection): whether it was held.
   bool remove(const Name& op, std::uint32_t s, std::uint32_t o) {
@@ -153,12 +109,70 @@ struct Held {
     if (it == facts.ops.end() || !seen[key].erase({s, o})) return false;
     auto& fs = it->second.second;
     fs.erase(std::remove(fs.begin(), fs.end(), std::pair<std::uint32_t, std::uint32_t>{s, o}), fs.end());
+    auto& out = outOf(s);
+    out.erase(std::remove(out.begin(), out.end(), std::pair<std::string, std::uint32_t>{key, o}), out.end());
+    changed.insert(s);
     return true;
+  }
+
+  // Read from a branch: every concept's file, in one walk of the tree; their facts once every concept is known.
+  static Held read(synstore::GitStore& git, const std::string& branch) {
+    Held h;
+    std::vector<std::string> blobs;
+    std::string err;
+    git.readAll(branch, kConceptsDir, [&](const std::string&, std::string_view b) { blobs.emplace_back(b); }, &err);
+    std::vector<std::uint32_t> ids(blobs.size());
+    for (std::size_t i = 0; i < blobs.size(); ++i) {
+      const std::size_t nl = blobs[i].find('\n');
+      const auto f = fields(blobs[i].substr(0, nl));
+      ids[i] = h.conceptId(f[0], f.size() > 1 ? f[1] : f[0], f.size() > 2 ? f[2] : f[0]);
+    }
+    for (std::size_t i = 0; i < blobs.size(); ++i) {
+      std::istringstream in(blobs[i]);
+      std::string line;
+      std::getline(in, line);
+      while (std::getline(in, line)) {
+        const auto f = fields(line);
+        if (f.size() < 4) continue;
+        const auto o = h.byName.find(f[3]);
+        if (o != h.byName.end()) h.add(Name{f[0], f[1], f[2] == "1"}, ids[i], o->second);
+      }
+    }
+    h.changed.clear();
+    return h;
+  }
+  // A concept's file: the concept, then its facts as their subject, sorted.
+  std::string conceptBlob(std::uint32_t c) const {
+    const Concept& k = facts.concepts[c];
+    std::vector<std::string> lines;
+    if (c < out_.size())
+      for (const auto& [key, o] : out_[c]) {
+        const Name& op = facts.ops.at(key).first;
+        lines.push_back(op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0") + "\t" + facts.concepts[o].name);
+      }
+    std::sort(lines.begin(), lines.end());
+    std::string out = k.name + "\t" + k.base + "\t" + k.said + "\n";
+    for (const auto& l : lines) out += l + "\n";
+    return out;
+  }
+  // The changed concepts' files, to commit (and the changes forgotten).
+  std::vector<synstore::GitStore::Put> changedPuts() {
+    std::vector<synstore::GitStore::Put> puts;
+    for (std::uint32_t c : changed) puts.push_back({std::string(kConcept) + pathOf(facts.concepts[c].name), conceptBlob(c)});
+    changed.clear();
+    return puts;
   }
   std::size_t factCount() const {
     std::size_t n = 0;
     for (const auto& [k, op] : facts.ops) n += op.second.size();
     return n;
+  }
+
+ private:
+  std::vector<std::vector<std::pair<std::string, std::uint32_t>>> out_;   // a concept's facts as subject: (operator, object)
+  std::vector<std::pair<std::string, std::uint32_t>>& outOf(std::uint32_t s) {
+    if (out_.size() <= s) out_.resize(std::size_t(s) + 1);
+    return out_[s];
   }
 };
 
@@ -168,7 +182,7 @@ inline bool present(synstore::GitStore& git, const std::string& branch) {
   return git.branchExists(branch) && git.readBlob(branch, kCodecPath, &codec, &err) && codec == kCodec;
 }
 
-// ---- ingest: texts read into facts, each added once to its operator
+// ---- ingest: texts read into facts, each added once to its subject
 
 class Ingest : public synstore::Ingestor {
  public:
@@ -194,28 +208,26 @@ class Ingest : public synstore::Ingestor {
   synstore::GitStore* git_;
   std::string branch_, base_;
   Held held_;
-  std::set<std::string> dirty_;   // operators given facts since the last commit
   std::vector<std::string> batch_;
   std::size_t bytes_ = 0, unwritten_ = 0, read_ = 0;
   std::map<std::string, std::string> marks_;
-  bool committed_ = false, conceptsDirty_ = false;
+  bool committed_ = false;
 
   void flush(bool final) {
     read();
     unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
     if (!final && unwritten_ < kWriteEvery) return;
     unwritten_ = 0;
-    std::vector<synstore::GitStore::Put> puts;
+    const std::size_t changed = held_.changed.size();
+    std::vector<synstore::GitStore::Put> puts = held_.changedPuts();
     if (!present(*git_, branch_)) puts.push_back({kCodecPath, kCodec});
-    if (conceptsDirty_) puts.push_back({kConcepts, held_.conceptsBlob()});
-    for (const std::string& k : dirty_) puts.push_back({std::string(kFacts) + pathOf(k), held_.factsBlob(k)});
     for (const auto& [key, value] : marks_) puts.push_back({"p/" + key, value});
     if (puts.empty()) return;
     std::string err;
     if (!git_->commit(branch_, puts, {}, "ingest: meaning", nullptr, &err)) throw std::runtime_error("ingest: commit failed: " + err);
-    std::fprintf(stderr, "written: %zu operators given facts; the store holds %zu concepts, %zu facts in %zu operators (this ingest read %zu bytes of text so far)\n",
-                 dirty_.size(), held_.facts.concepts.size(), held_.factCount(), held_.facts.ops.size(), read_);
-    dirty_.clear(), marks_.clear(), conceptsDirty_ = false, committed_ = true;
+    std::fprintf(stderr, "written: %zu concepts' files; the store holds %zu concepts, %zu facts in %zu operators (this ingest read %zu bytes of text so far)\n",
+                 changed, held_.facts.concepts.size(), held_.factCount(), held_.facts.ops.size(), read_);
+    marks_.clear(), committed_ = true;
   }
   // A concept as a text says it: its modifiers (as english::phrase orders them), then its head as the text spells it.
   static std::string saidAs(const synaptic::Concept& c, const std::string& head) {
@@ -234,12 +246,9 @@ class Ingest : public synstore::Ingestor {
         if (st.op.terms.size() != 1 || st.op.terms[0].inner || st.op.terms[0].verb.empty()) continue;
         if (st.subject.name.empty() || st.object.name.empty() || st.subject.query || st.object.query) continue;
         const auto& t = st.op.terms[0];
-        const std::size_t before = held_.facts.concepts.size();
         const std::uint32_t s = held_.conceptId(synaptic::english::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject));
         const std::uint32_t o = held_.conceptId(synaptic::english::phrase(st.object), st.object.name, saidAs(st.object, f.object));
-        conceptsDirty_ = conceptsDirty_ || held_.facts.concepts.size() != before;
-        const Name op{t.verb, t.role, t.denied};
-        if (held_.add(op, s, o)) dirty_.insert(op.key());
+        held_.add(Name{t.verb, t.role, t.denied}, s, o);
       }
   }
 };
@@ -252,21 +261,17 @@ inline bool keepVerdict(synstore::GitStore& git, const std::string& branch, cons
   if (si == h.byName.end() || oi == h.byName.end()) return false;
   Name denial = op;
   denial.denied = !op.denied;
-  std::vector<synstore::GitStore::Put> puts;
   if (accepted) {
     if (!h.add(op, si->second, oi->second)) return false;   // held already: nothing to keep
-    puts.push_back({std::string(kFacts) + pathOf(op.key()), h.factsBlob(op.key())});
-    if (h.remove(denial, si->second, oi->second))
-      puts.push_back({std::string(kFacts) + pathOf(denial.key()), h.factsBlob(denial.key())});
+    h.remove(denial, si->second, oi->second);
   } else {
     const bool was = h.remove(op, si->second, oi->second);
     const bool denied = h.add(denial, si->second, oi->second);
     if (!was && !denied) return false;
-    if (was) puts.push_back({std::string(kFacts) + pathOf(op.key()), h.factsBlob(op.key())});
-    puts.push_back({std::string(kFacts) + pathOf(denial.key()), h.factsBlob(denial.key())});
   }
   std::string err;
-  if (!git.commit(branch, puts, {}, accepted ? "witness: kept" : "witness: denied", nullptr, &err)) throw std::runtime_error("witness: commit failed: " + err);
+  if (!git.commit(branch, h.changedPuts(), {}, accepted ? "witness: kept" : "witness: denied", nullptr, &err))
+    throw std::runtime_error("witness: commit failed: " + err);
   return true;
 }
 

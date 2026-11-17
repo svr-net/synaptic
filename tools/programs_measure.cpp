@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
   std::vector<std::pair<std::size_t, std::string>> small;
   for (const auto& [key, op] : held.facts.ops) small.push_back({op.second.size(), key});
   std::sort(small.begin(), small.end());
-  const std::vector<std::string> paths = git->list(branch, "o/f", &err);
+  const std::vector<std::string> paths = git->list(branch, "o/c", &err);
   std::vector<std::string> read;
   for (const std::string& p : paths) if (read.size() < 20000) read.push_back(p);
   t0 = clock::now();
