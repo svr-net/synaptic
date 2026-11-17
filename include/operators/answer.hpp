@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -211,7 +212,11 @@ class Answerer {
   // anything: decided by incidence alone -- no ranking, no count.
   Answer navigate(const std::vector<std::uint32_t>& named) {
     Answer a;
+    const auto t0 = std::chrono::steady_clock::now();
     const auto all = programs_.all();
+    if (std::getenv("OPERATORS_EXPLAIN"))
+      std::fprintf(stderr, "  navigation: %zu programs built in %.0f ms\n", all.size(),
+                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     // the fused path (fast.hpp): the space's points packed once, each program packed when first used, all the named
     // concepts carried through it in one batch
     auto& packed = packed_;

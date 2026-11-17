@@ -17,6 +17,7 @@
 // facts, its caps those its facts carry into), and the answer by cap tests and composition (answer.hpp).
 #pragma once
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
@@ -286,6 +287,14 @@ class Session : public synstore::Session {
   }
 
   synstore::Answer answer(std::string_view query, std::size_t k) override {
+    const auto t0 = std::chrono::steady_clock::now();
+    synstore::Answer out = answerOf(query, k);
+    if (std::getenv("OPERATORS_EXPLAIN"))
+      std::fprintf(stderr, "answer: %.0f ms (%s)\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
+                   out.found ? out.source.substr(0, 60).c_str() : "nothing");
+    return out;
+  }
+  synstore::Answer answerOf(std::string_view query, std::size_t k) {
     synstore::Answer out;
     const std::string q(query);
     for (const auto& words : synaptic::english::sentencesOf(q))   // the question's words the store holds no concept of
@@ -304,19 +313,25 @@ class Session : public synstore::Session {
       std::size_t n = 0;
       const Facts first = around(named, n);
       if (!n) break;
-      Built b = build(first, 0, false, false);
-      Programs ps(b.keys, std::move(b.programs));
+      struct {
+        Space space;
+      } b;
+      b.space.concepts = first.concepts, b.space.index();
+      Programs ps = lazily(first);
       Answerer inner(b.space, ps);
       for (std::uint32_t c : inner.clausesAnswered(q))
         if (named.insert(held_.byName.at(b.space.concepts[c].name)).second) grew = true;
     }
-    const Facts near = around(named, count);
+    Facts near = around(named, count);
     if (std::getenv("OPERATORS_EXPLAIN"))
       std::fprintf(stderr, "store: %zu concepts, %zu operators; the question names %zu concepts, touching %zu facts\n", held_.facts.concepts.size(),
                    held_.facts.ops.size(), named.size(), count);
     if (!count) return out;
-    Built built = build(near, 0, false, false);
-    Programs programs(built.keys, std::move(built.programs));
+    struct {
+      Space space;
+    } built;   // the concepts' names (the way in and out); the programs built as the reads ask for them
+    built.space.concepts = near.concepts, built.space.index();
+    Programs programs = lazily(near);
     Answerer answerer(built.space, programs);
     const operators::Answer a = answerer.ask(q);
     const std::string said = answerer.said(a);

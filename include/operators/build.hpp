@@ -36,10 +36,48 @@ struct Built {
   double error = 0;                         // the facts' mean carry angle, settled
 };
 
-// Each operator in a frame of its own: a point for each concept its facts name (drawn at random: a frame, it means
+// One operator in a frame of its own: a point for each concept its facts name (drawn at random: a frame, it means
 // nothing), twice its span in dimensions (a power of two; `dims` where given), so its one rotation can carry every fact;
-// its versor from the facts (turn.hpp), its caps those its facts carry into. Operators share concepts, never frames:
-// what relates them is which concepts each carries into which caps. log: say what was built (to stderr).
+// its versor from the facts (turn.hpp), its caps those its facts carry into. `seed` draws its frame.
+inline OperatorProgram programOf(const Name& name, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& fs, std::size_t dims, std::uint64_t seed,
+                                 Turn* turn = nullptr, double* carried = nullptr) {
+  std::map<std::uint32_t, std::uint32_t> local;   // concept: its place in this frame
+  std::vector<std::uint32_t> ids;
+  for (const auto& [a, b] : fs)
+    for (const std::uint32_t c : {a, b})
+      if (local.emplace(c, std::uint32_t(ids.size())).second) ids.push_back(c);
+  std::size_t D = dims ? dims : 64;
+  while (!dims && D < 2 * ids.size()) D *= 2;
+  std::mt19937_64 rng(seed);
+  std::normal_distribution<double> g;
+  std::vector<Coords> pts(ids.size(), Coords(D));
+  for (Coords& v : pts) {
+    double l = 0;
+    for (double& x : v) x = g(rng), l += x * x;
+    for (double& x : v) x /= std::sqrt(l);
+  }
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> lf;
+  for (const auto& [a, b] : fs) lf.push_back({local.at(a), local.at(b)});
+  Turn t = turnOf(lf, pts, D);
+  OperatorProgram p;
+  p.name = name, p.D = D, p.m = t.m, p.Q = t.Q, p.R = t.R;   // the versor as its rotation (OperatorProgram::act)
+  for (std::size_t j = 0; j < ids.size(); ++j) p.points.push_back({ids[j], conformal::point(pts[j])});
+  std::sort(p.points.begin(), p.points.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+  std::map<std::uint32_t, std::vector<Vec>> into;
+  double sum = 0;
+  for (std::size_t f = 0; f < fs.size(); ++f) {
+    const Vec y = p.act(conformal::point(pts[lf[f].first]));
+    sum += conformal::angle(y, conformal::point(pts[lf[f].second]));
+    into[fs[f].second].push_back(y);
+  }
+  for (auto& [c, ys] : into) p.caps.push_back({c, capAround(ys, D)});
+  if (turn) *turn = std::move(t);
+  if (carried) *carried = sum;
+  return p;
+}
+
+// Every operator in a frame of its own (programOf). Operators share concepts, never frames: what relates them is which
+// concepts each carries into which caps. log: say what was built (to stderr).
 inline Built build(const Facts& facts, std::size_t dims, bool /*solve: one frame an operator, nothing to settle*/, bool log) {
   Built built;
   Space& s = built.space;
@@ -50,36 +88,7 @@ inline Built build(const Facts& facts, std::size_t dims, bool /*solve: one frame
   std::vector<double> carried(n, 0.0);
   compute::lanes(n, [&](std::size_t i) {
     const auto& [name, fs] = facts.ops.at(built.keys[i]);
-    std::map<std::uint32_t, std::uint32_t> local;   // concept: its place in this frame
-    std::vector<std::uint32_t> ids;
-    for (const auto& [a, b] : fs)
-      for (const std::uint32_t c : {a, b})
-        if (local.emplace(c, std::uint32_t(ids.size())).second) ids.push_back(c);
-    std::size_t D = dims ? dims : 64;
-    while (!dims && D < 2 * ids.size()) D *= 2;
-    std::mt19937_64 rng(1 + i);
-    std::normal_distribution<double> g;
-    std::vector<Coords> pts(ids.size(), Coords(D));
-    for (Coords& v : pts) {
-      double l = 0;
-      for (double& x : v) x = g(rng), l += x * x;
-      for (double& x : v) x /= std::sqrt(l);
-    }
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> lf;
-    for (const auto& [a, b] : fs) lf.push_back({local.at(a), local.at(b)});
-    Turn t = turnOf(lf, pts, D);
-    OperatorProgram& p = built.programs[i];
-    p.name = name, p.D = D, p.versor = versorOf(t);
-    for (std::size_t j = 0; j < ids.size(); ++j) p.points.push_back({ids[j], conformal::point(pts[j])});
-    std::sort(p.points.begin(), p.points.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
-    std::map<std::uint32_t, std::vector<Vec>> into;
-    for (std::size_t f = 0; f < fs.size(); ++f) {
-      const Vec y = conformal::image(p.versor, conformal::point(pts[lf[f].first]));
-      carried[i] += conformal::angle(y, conformal::point(pts[lf[f].second]));
-      into[fs[f].second].push_back(y);
-    }
-    for (auto& [c, ys] : into) p.caps.push_back({c, capAround(ys, D)});
-    built.turns[i] = std::move(t);
+    built.programs[i] = programOf(name, fs, dims, 1 + i, &built.turns[i], &carried[i]);
   });
   double sum = 0, facts_ = 0;
   for (std::size_t i = 0; i < n; ++i) sum += carried[i], facts_ += double(facts.ops.at(built.keys[i]).second.size());
@@ -87,6 +96,26 @@ inline Built build(const Facts& facts, std::size_t dims, bool /*solve: one frame
   if (log) std::fprintf(stderr, "operator-factory: %zu operators, each in a frame of its own; facts carried within %.4f rad on average\n", n, built.error);
   s.index();
   return built;
+}
+
+// Programs built as they are asked for, from the facts given: the reads ask for the operators they name, one at a time,
+// and only navigation asks for every one -- so a question that its own verb answers builds that verb's program alone.
+inline Programs lazily(const Facts& facts) {
+  auto keys = std::make_shared<std::map<std::string, std::uint64_t>>();
+  std::uint64_t i = 0;
+  for (const auto& [key, op] : facts.ops) keys->emplace(key, 1 + i++);
+  return Programs(
+      [&facts, keys](const std::string& key) -> std::optional<OperatorProgram> {
+        const auto it = keys->find(key);
+        if (it == keys->end()) return std::nullopt;
+        const auto& [name, fs] = facts.ops.at(key);
+        return programOf(name, fs, 0, it->second);
+      },
+      [&facts] {
+        std::vector<std::string> ks;
+        for (const auto& [key, op] : facts.ops) ks.push_back(key);
+        return ks;
+      }());
 }
 
 }  // namespace operators
