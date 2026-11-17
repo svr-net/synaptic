@@ -66,6 +66,14 @@
   lie, which the facts do not fix (r = -0.005 between two geometries carrying the same facts exactly), while the
   ways composition finds are the same in every such geometry (1,260 of 1,260).
 
+## The owner's rule on GitHub Actions (binding; 2026-11-17)
+
+- **No GitHub Actions in any repository.** No workflow is kept, triggered, dispatched, waited on or relied on. Tests
+  run by hand, on a machine, before a pull request merges; ui's engine is published by `scripts/publish-engine.sh`.
+  This replaces "use CI pipelines" (2026-11-13).
+- **A push starts any workflow the pushed commit holds.** So nothing is pushed to a branch whose tip holds
+  `.github/workflows`; a commit that removes them starts nothing.
+
 ## How every rule in this file is followed (binding; no exceptions)
 
 - **Every rule here is followed in every change, every report and every repository, without exception.** No "for
