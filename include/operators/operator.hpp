@@ -386,6 +386,12 @@ class Programs {
       if (const OperatorProgram* p = conceptMake_(k, c)) out.push_back(p);
     return out;
   }
+  // The operators a concept takes part in (every program's, where they are an operator's whole).
+  std::vector<Name> taking(std::uint32_t c) {
+    std::vector<Name> out;
+    for (const OperatorProgram* p : around(c)) out.push_back(p->name);
+    return out;
+  }
   explicit Programs(const std::string& out) {
     std::ifstream f(out + "/programs.txt");
     for (std::string line; std::getline(f, line);)

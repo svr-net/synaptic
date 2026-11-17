@@ -1,0 +1,267 @@
+// operators/program.hpp -- programs as one interface, and programs made of programs.
+//
+// Every program answers the same three things: what it carries a concept into (its point mapped, the caps it lands in),
+// what it carries into a concept's cap, and whether it carries one concept into another's cap (X . S >= 0). The
+// stored programs (each concept's, under each operator) are the leaves; every other program is built by injecting
+// programs into it:
+//
+//   Operator(n)        an operator over every concept: the stored program of the concept it is asked at, injected
+//   Then(a, b)         b after a: the composed mapping (V2 V1) -- what b carries what a carried into
+//   Closure(a)         a composed with itself, step on step, until a step carries into nothing not reached before
+//   Around(both)       every operator a concept takes part in: what it carries the concept into (and, both, what it
+//                      carries into it) -- the concept's relations, by incidence
+//
+// and a question is a program of reads (Query): Read (one read under one program), FirstOf (the first that answers),
+// Navigate (what the named concepts' relations meet in). The answerer builds the question's program and runs it.
+#pragma once
+
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "operator.hpp"
+
+namespace operators::program {
+
+using Concepts = std::vector<std::uint32_t>;
+
+class Program {
+ public:
+  virtual ~Program() = default;
+  virtual Concepts carry(std::uint32_t start) const = 0;
+  virtual Concepts carriedInto(std::uint32_t target) const = 0;
+  virtual bool test(std::uint32_t a, std::uint32_t b) const = 0;
+  virtual bool holds(std::uint32_t c) const = 0;   // whether the concept is in it at all
+};
+using P = std::shared_ptr<const Program>;
+// The stored program of a concept under an operator (none where the concept takes no part in it).
+using Resolver = std::function<const OperatorProgram*(const Name&, std::uint32_t)>;
+// The operators a concept takes part in.
+using Taking = std::function<std::vector<Name>(std::uint32_t)>;
+
+inline Concepts merged(Concepts a, const Concepts& b) {
+  a.insert(a.end(), b.begin(), b.end());
+  std::sort(a.begin(), a.end());
+  a.erase(std::unique(a.begin(), a.end()), a.end());
+  return a;
+}
+
+// An operator over every concept: each concept's own stored program, injected as it is asked at.
+class Operator : public Program {
+ public:
+  Operator(Name n, Resolver r, const Space& s) : n_(std::move(n)), r_(std::move(r)), s_(s) {}
+  Concepts carry(std::uint32_t x) const override {
+    const OperatorProgram* p = r_(n_, x);
+    return p ? operators::carry(*p, s_, x) : Concepts{};
+  }
+  Concepts carriedInto(std::uint32_t t) const override {
+    const OperatorProgram* p = r_(n_, t);
+    return p ? operators::carriedInto(*p, s_, t) : Concepts{};
+  }
+  bool test(std::uint32_t a, std::uint32_t b) const override {
+    if (const OperatorProgram* p = r_(n_, a); p && operators::test(*p, s_, a, b)) return true;
+    const OperatorProgram* q = r_(n_, b);
+    return q && operators::test(*q, s_, a, b);
+  }
+  bool holds(std::uint32_t c) const override { return r_(n_, c) != nullptr; }
+  const Name& name() const { return n_; }
+  // the one program it is, where the programs are an operator's whole (not a concept's): else none
+  const OperatorProgram* whole(bool perConcept, std::uint32_t at) const { return perConcept ? nullptr : r_(n_, at); }
+
+ private:
+  Name n_;
+  Resolver r_;
+  const Space& s_;
+};
+
+// b after a: what b carries what a carried into (the mappings composed).
+class Then : public Program {
+ public:
+  Then(P a, P b) : a_(std::move(a)), b_(std::move(b)) {}
+  Concepts carry(std::uint32_t x) const override {
+    Concepts out;
+    for (std::uint32_t y : a_->carry(x)) out = merged(std::move(out), b_->carry(y));
+    return out;
+  }
+  Concepts carriedInto(std::uint32_t t) const override {
+    Concepts out;
+    for (std::uint32_t y : b_->carriedInto(t)) out = merged(std::move(out), a_->carriedInto(y));
+    return out;
+  }
+  bool test(std::uint32_t a, std::uint32_t b) const override {
+    const Concepts c = carry(a);
+    return std::binary_search(c.begin(), c.end(), b);
+  }
+  bool holds(std::uint32_t c) const override { return a_->holds(c); }
+
+ private:
+  P a_, b_;
+};
+
+// a composed with itself until a step carries into nothing not reached before: each concept reached, with the steps
+// that first reached it. Ended by what the caps hold, not by a bound. Where the programs are an operator's whole, its
+// own chain (operator.hpp: each step contracted into the cap it reached).
+class Closure : public Program {
+ public:
+  Closure(P step, const Space& s, std::function<const OperatorProgram*(std::uint32_t)> whole = {})
+      : step_(std::move(step)), s_(s), whole_(std::move(whole)) {}
+  std::vector<std::pair<std::uint32_t, std::size_t>> reach(std::uint32_t start) const {
+    if (whole_) {
+      const OperatorProgram* p = whole_(start);
+      return p ? chain(*p, s_, start) : std::vector<std::pair<std::uint32_t, std::size_t>>{};
+    }
+    std::vector<std::pair<std::uint32_t, std::size_t>> out;
+    std::set<std::uint32_t> seen = {start};
+    Concepts front = {start};
+    for (std::size_t steps = 1; !front.empty(); ++steps) {
+      Concepts next;
+      for (std::uint32_t x : front)
+        for (std::uint32_t c : step_->carry(x))
+          if (seen.insert(c).second) out.push_back({c, steps}), next.push_back(c);
+      front = std::move(next);
+    }
+    return out;
+  }
+  // the shortest way from `from` to any of `to`: each concept on it, from the first step (empty: none)
+  Concepts way(const Concepts& from, const std::set<std::uint32_t>& to) const {
+    std::map<std::uint32_t, std::uint32_t> parent;
+    Concepts front = from;
+    for (std::uint32_t f : from) parent[f] = f;
+    while (!front.empty()) {
+      Concepts next;
+      for (std::uint32_t x : front)
+        for (std::uint32_t c : step_->carry(x)) {
+          if (parent.count(c)) continue;
+          parent[c] = x, next.push_back(c);
+          if (to.count(c)) {
+            Concepts w;
+            for (std::uint32_t y = c; parent.at(y) != y; y = parent.at(y)) w.push_back(y);
+            w.push_back([&] { std::uint32_t y = c; while (parent.at(y) != y) y = parent.at(y); return y; }());
+            std::reverse(w.begin(), w.end());
+            return w;
+          }
+        }
+      front = std::move(next);
+    }
+    return {};
+  }
+  Concepts carry(std::uint32_t x) const override {
+    Concepts out;
+    for (const auto& [c, n] : reach(x)) out.push_back(c);
+    std::sort(out.begin(), out.end());
+    return out;
+  }
+  Concepts carriedInto(std::uint32_t t) const override {   // what reaches t: the step's carrying-into, closed
+    Concepts out;
+    std::set<std::uint32_t> seen = {t};
+    Concepts front = {t};
+    while (!front.empty()) {
+      Concepts next;
+      for (std::uint32_t x : front)
+        for (std::uint32_t c : step_->carriedInto(x))
+          if (seen.insert(c).second) out.push_back(c), next.push_back(c);
+      front = std::move(next);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  }
+  bool test(std::uint32_t a, std::uint32_t b) const override {
+    const Concepts c = carry(a);
+    return std::binary_search(c.begin(), c.end(), b);
+  }
+  bool holds(std::uint32_t c) const override { return step_->holds(c); }
+
+ private:
+  P step_;
+  const Space& s_;
+  std::function<const OperatorProgram*(std::uint32_t)> whole_;
+};
+
+// Every operator a concept takes part in, injected: what they carry it into, and (both) what they carry into it.
+class Around : public Program {
+ public:
+  Around(Resolver r, Taking taking, const Space& s, bool both) : r_(std::move(r)), taking_(std::move(taking)), s_(s), both_(both) {}
+  Concepts carry(std::uint32_t x) const override {
+    Concepts out;
+    for (const Name& n : taking_(x)) {
+      const Operator op(n, r_, s_);
+      out = merged(std::move(out), op.carry(x));
+      if (both_) out = merged(std::move(out), op.carriedInto(x));
+    }
+    return out;
+  }
+  Concepts carriedInto(std::uint32_t t) const override {
+    Concepts out;
+    for (const Name& n : taking_(t)) {
+      const Operator op(n, r_, s_);
+      out = merged(std::move(out), op.carriedInto(t));
+      if (both_) out = merged(std::move(out), op.carry(t));
+    }
+    return out;
+  }
+  bool test(std::uint32_t a, std::uint32_t b) const override {
+    for (const Name& n : taking_(a))
+      if (Operator(n, r_, s_).test(a, b)) return true;
+    return false;
+  }
+  bool holds(std::uint32_t c) const override { return !taking_(c).empty(); }
+  // the operator under which a carries into b (for saying a way back)
+  std::optional<Name> by(std::uint32_t a, std::uint32_t b) const {
+    for (const Name& n : taking_(a)) {
+      const Operator op(n, r_, s_);
+      const Concepts c = op.carry(a);
+      if (std::find(c.begin(), c.end(), b) != c.end() && op.test(a, b)) return n;
+    }
+    return std::nullopt;
+  }
+
+ private:
+  Resolver r_;
+  Taking taking_;
+  const Space& s_;
+  bool both_;
+};
+
+// ---- a question as a program of reads
+
+template <class A>
+class Query {
+ public:
+  virtual ~Query() = default;
+  virtual std::optional<A> run() const = 0;
+};
+template <class A>
+using Q = std::shared_ptr<const Query<A>>;
+
+// A query from a function (a read under a program; navigation).
+template <class A>
+class Read : public Query<A> {
+ public:
+  explicit Read(std::function<std::optional<A>()> f) : f_(std::move(f)) {}
+  std::optional<A> run() const override { return f_(); }
+
+ private:
+  std::function<std::optional<A>()> f_;
+};
+// The first of its queries that answers.
+template <class A>
+class FirstOf : public Query<A> {
+ public:
+  explicit FirstOf(std::vector<Q<A>> qs) : qs_(std::move(qs)) {}
+  std::optional<A> run() const override {
+    for (const auto& q : qs_)
+      if (auto a = q->run()) return a;
+    return std::nullopt;
+  }
+
+ private:
+  std::vector<Q<A>> qs_;
+};
+
+}  // namespace operators::program
