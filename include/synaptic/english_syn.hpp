@@ -643,6 +643,23 @@ rule qcore =
   | "how" a:auxiliary s:np x:adverb* v:verbal o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
   | "how" a:auxiliary s:np x:adverb* v:word o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
   | "how" a:auxiliary s:np x:adverb* v:verbal -> [<@ s v@by ? @>; <@ s v ? @>]
+  | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
+  | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
+  | "when" c:copula s:np sp:pp+ v:verbal -> <@ s v@in ? @>
+  | "when" c:copula s:np sp:pp+ v:word -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np sp:pp+ v:verbal -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np sp:pp+ v:word -> <@ s v@in ? @>
+  | "where" a:auxiliary s:np sp:pp* v:verbal o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
+  | "where" a:auxiliary s:np sp:pp* v:word o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
+  | "where" a:auxiliary s:np "and" s2:np v:verbal o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
+  | "where" a:auxiliary s:np "and" s2:np v:word o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
+  | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:word -> <@ s v ? @>
+  | s:np sp:pp* c:copula x:adverb* "called" w:wh? -> [<@ s be ? @>; <@ ? be s @>]
+  | w:wh kp:pp+ v:verbal o:np -> <@ ? v o @>
+  | w:wh kp:pp+ v:word o:np -> <@ ? v o @>
+  | w:wh k:np x:adverb+ v:verbal o:np -> <@ ? v o @>
+  | w:wh k:np x:adverb+ v:word o:np -> <@ ? v o @>
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
