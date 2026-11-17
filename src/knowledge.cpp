@@ -2,6 +2,7 @@
 // grown by reading text, asked in English.
 #include <algorithm>
 #include "synaptic/knowledge.hpp"
+#include "operators/store.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -36,7 +37,7 @@ void require(GitStore* git, const std::string& branch) {
   if (!git->branchExists(branch) || present(git, branch)) return;
   const std::string codec = blob(git, branch, capsule::kCodecPath);
   if (codec.empty() && blob(git, branch, kMeta).empty()) return;
-  throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + capsule::kCodec + "; it holds " +
+  throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + std::string(operators::store::kCodec) + "; it holds " +
                            (codec.empty() ? std::string("no codec mark") : codec) +
                            "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)");
 }
@@ -496,14 +497,15 @@ class Ingest final : public synstore::Ingestor {
 
 }  // namespace
 
-bool present(GitStore* git, const std::string& branch) { return git->branchExists(branch) && capsule::kept(*git, branch); }
-const char* format() { return capsule::kCodec; }
-bool readable(const std::string& codec) { return codec == capsule::kCodec || codec == capsule::kSegments1 || codec == capsule::kOlder; }
+// The store is facts grouped by operator (operators/store.hpp, the owner's choice, 2026-11-17): a branch of the capsule
+// formats is not read, so a deploy rebuilds it from its sources.
+bool present(GitStore* git, const std::string& branch) { return operators::store::present(*git, branch); }
+const char* format() { return operators::store::kCodec; }
+bool readable(const std::string& codec) { return codec == operators::store::kCodec; }
 
 std::unique_ptr<synstore::Session> open_session(GitStore* git, const std::string& branch) {
   require(git, branch);
-  if (!git->branchExists(branch) || !capsule::kept(*git, branch)) return std::make_unique<Session>(std::make_unique<Interpreter>(kSeed));
-  return std::make_unique<Session>(git, branch);
+  return std::make_unique<operators::store::Session>(git, branch);
 }
 
 ConversedAnswer converse(synstore::Session& session, const std::string& query, std::size_t k, const std::vector<std::string>& context) {
@@ -560,73 +562,39 @@ std::unique_ptr<synstore::Ingestor> Store::ingest(bool ui) {
   if (ui && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
   const std::string branch = ui ? kLocal : kMain;
   require(git, branch);
-  return std::make_unique<Ingest>(git, branch);
+  return std::make_unique<operators::store::Ingest>(git, branch);
 }
 void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value) {
-  auto* i = dynamic_cast<Ingest*>(&ingest);
+  auto* i = dynamic_cast<operators::store::Ingest*>(&ingest);
   if (!i) throw std::invalid_argument("mark: not an ingest into the knowledge");
   i->mark(key, value);
 }
 std::string Store::serve_branch() { return present(impl_->git.get(), kLocal) ? kLocal : kMain; }
 std::unique_ptr<synstore::Session> Store::session() { return open_session(impl_->git.get(), serve_branch()); }
 
+// The verdict on the answer `lead` (its first support's id) to `question`: accepted, its fact kept; rejected, that fact
+// taken out and its denial kept (operators/store.hpp, keepVerdict). Only what the store answers now, first, is judged.
 void Store::witness(const std::string& question, std::uint64_t lead, bool accepted) {
   GitStore* git = impl_->git.get();
   const std::string branch = serve_branch();
   require(git, branch);
-  if (!git->branchExists(branch) || !capsule::kept(*git, branch)) return;
-  Session session(git, branch);
-  Interpreter& in = session.memoryFor(question);   // the question's concepts, as answering it reaches them
-  const Answered a = answered(in, question, session.modifiers());
-  if (!a.any) return;   // only what the store answers now, first, is judged
-  const english::Ask& k = a.ask;
-  Statement fact;
-  fact.kind = Statement::Fact, fact.op = k.read.op;
-  bool so = accepted;
-  if (k.polar) {
-    if (answerId(k, k.back ? k.read.subject.name : k.read.object.name) != lead) return;
-    fact.subject = k.read.subject, fact.object = k.read.object;
-    so = accepted == (a.said == "yes");   // "no" accepted: not so
-  } else {
-    const Found& f = a.found.front();
-    if (answerId(k, f.head, f.mods) != lead) return;
-    Concept answer;
-    answer.name = f.head, answer.mods = f.mods;
-    fact.subject = k.back ? answer : k.read.subject, fact.object = k.back ? k.read.object : answer;
-  }
-  if (fact.subject.query || fact.object.query) return;   // asked through another clause: no one fact to keep
-  Statement said = fact;   // what is kept: the fact, or (rejected) its denial in place of it
-  if (!so) said.op.terms.front().denied = !said.op.terms.front().denied;
-  // the fact kept added to the store, and (rejected) the fact it denies taken out where it is: the subject's parts alone,
-  // never the whole store
-  const auto named = [&](const Statement& st, capsule::NamedFact& f) {
-    return in.factNamed(st, f.s, f.o, f.turns, true) && f.turns.size() <= std::size_t(capsule::kTurns);
-  };
-  capsule::NamedFact keepIt, goes;
-  if (!named(said, keepIt) || (!so && !named(fact, goes))) return;
-  std::string err;
-  if (!capsule::amend(*git, branch, so ? nullptr : &goes, &keepIt, accepted ? "witness: kept" : "witness: denied", &err))
-    throw std::runtime_error("witness: commit failed: " + err);
+  if (!operators::store::present(*git, branch)) return;
+  operators::store::Session session(git, branch);
+  const synstore::Answer a = session.answer(question, 1);
+  if (!a.found || a.support.empty() || a.support.front().node != lead || session.lastSaid().empty()) return;
+  const auto& f = session.lastSaid().front();
+  operators::store::keepVerdict(*git, branch, f.s, f.op, f.o, accepted);
 }
 
+// The parts the store on `branch` is kept in: its operators' blobs, by the store's listing alone.
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
-  if (!git.branchExists(branch) || !capsule::kept(git, branch)) return 0;
-  if (capsule::codecOf(git, branch) == capsule::kOlder) return 1;
+  if (!operators::store::present(git, branch)) return 0;
   std::string err;
-  std::size_t n = 0;
-  for (const capsule::Segment& s : capsule::segments(git, branch, &err)) n += s.parts.size();
-  return n;
+  return git.list(branch, operators::store::kFactsDir, &err).size() + 1;
 }
-void Store::upgrade() {
-  const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT");
-  const long mib = e ? std::atol(e) : 0;
-  const std::size_t memory = std::size_t(mib > 0 ? mib : 1024) << 19;   // half of it
-  for (const char* b : {kMain, kLocal}) {
-    std::string err;
-    if (impl_->git->branchExists(b) && !capsule::upgrade(*impl_->git, b, memory, &err)) throw std::runtime_error("upgrade " + std::string(b) + ": " + err);
-  }
-}
+// Nothing to upgrade: the operator store has one format.
+void Store::upgrade() {}
 void Store::compact() {
   std::string err;
   if (!impl_->git->compact(&err)) throw std::runtime_error(err);
@@ -649,59 +617,37 @@ std::vector<Store::Branch> Store::stat() {
 Summary Store::summary(const std::string& branch) {
   Summary s;
   GitStore& git = *impl_->git;
-  if (!git.branchExists(branch) || !capsule::kept(git, branch)) return s;
-  std::string err;
-  s.bytes = capsule::bytes(git, branch);
-  if (capsule::codecOf(git, branch) == capsule::kOlder) {
-    capsule::Capsule c;
-    if (!capsule::read(git, branch, c, &err)) return s;
-    s.concepts = c.concepts.size(), s.operators = c.operators.size(), s.facts = c.facts.size(), s.definitions = c.definitions.size();
-    s.aliases = c.aliases.size();
-    return s;
-  }
-  for (const capsule::Segment& seg : capsule::segments(git, branch, &err)) {
-    for (const std::uint32_t p : seg.parts) {
-      capsule::Capsule c;
-      if (!capsule::readPart(git, branch, seg, p, c, &err)) continue;
-      s.concepts += c.concepts.size(), s.operators += c.operators.size(), s.facts += c.facts.size(), s.aliases += c.aliases.size();
-      s.definitions += c.definitions.size();
-    }
-    capsule::Capsule d;
-    if (seg.defs && capsule::readDefs(git, branch, seg, d, &err)) s.definitions += d.definitions.size();
-  }
+  if (!operators::store::present(git, branch)) return s;
+  const operators::store::Held h = operators::store::Held::read(git, branch);
+  s.concepts = h.facts.concepts.size(), s.operators = h.facts.ops.size(), s.facts = h.factCount();
+  std::string err, b;
+  if (git.readBlob(branch, operators::store::kConcepts, &b, &err)) s.bytes += b.size();
+  for (const auto& path : git.list(branch, operators::store::kFactsDir, &err))
+    if (git.readBlob(branch, path, &b, &err)) s.bytes += b.size();
   return s;
 }
+// A branch's facts as statements of the language, a line each.
 std::vector<std::string> Store::program(const std::string& branch) {
   require(impl_->git.get(), branch);
-  capsule::Capsule c;
-  std::string err;
-  Interpreter in(kSeed);
-  if (!capsule::read(*impl_->git, branch, c, &err) || !in.take(std::move(c))) return {};
-  return in.source();
+  std::vector<std::string> out;
+  for (const Listed& l : listed(branch)) out.push_back(l.said);
+  return out;
 }
-std::vector<std::string> Store::interpret(const std::string& branch, const std::string& text, bool compiled) {
-  require(impl_->git.get(), branch);
-  capsule::Capsule c;
-  std::string err;
-  Interpreter in(kSeed);
-  if (!capsule::read(*impl_->git, branch, c, &err) || !in.take(std::move(c)))
-    throw std::runtime_error("no capsule on '" + branch + "'" + (err.empty() ? std::string() : ": " + err));
-  return compiled ? in.compile(text) : in.run(text);
+std::vector<std::string> Store::interpret(const std::string& branch, const std::string&, bool) {
+  throw std::runtime_error("interpret: the operator store on '" + branch + "' runs no programs of the language yet");
 }
 std::vector<Listed> Store::listed(const std::string& branch) {
   require(impl_->git.get(), branch);
   std::vector<Listed> out;
-  capsule::Capsule c;
-  std::string err;
-  if (!capsule::read(*impl_->git, branch, c, &err)) return out;
-  for (const auto& f : c.facts) {
-    Listed l;
-    l.said = c.said[f.s].empty() ? c.concepts[f.s] : c.said[f.s];
-    for (int t = 0; t < f.n; ++t) l.said += " " + c.operators[f.turn[t].part] + (f.turn[t].back ? "^" : "");
-    l.said += " " + (c.said[f.o].empty() ? c.concepts[f.o] : c.said[f.o]);
-    l.id = identity("fact|" + l.said);
-    out.push_back(std::move(l));
-  }
+  if (!operators::store::present(*impl_->git, branch)) return out;
+  const operators::store::Held h = operators::store::Held::read(*impl_->git, branch);
+  for (const auto& [key, op] : h.facts.ops)
+    for (const auto& [a, b] : op.second) {
+      Listed l;
+      l.said = h.facts.concepts[a].said + " " + op.first.key() + " " + h.facts.concepts[b].said;   // the verb as the English program writes it
+      l.id = identity("fact|" + l.said);
+      out.push_back(std::move(l));
+    }
   return out;
 }
 
