@@ -586,12 +586,12 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   operators::store::keepVerdict(*git, branch, f.s, f.op, f.o, accepted);
 }
 
-// The parts the store on `branch` is kept in: its concepts' files, by the store's listing alone.
+// The concepts the store on `branch` holds: its concepts' files, by the store's listing alone.
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!operators::store::present(git, branch)) return 0;
   std::string err;
-  return git.list(branch, operators::store::kConceptsDir, &err).size() + 1;
+  return git.list(branch, operators::store::kConceptsDir, &err).size();   // a concept a file
 }
 // Nothing to upgrade: the operator store has one format.
 void Store::upgrade() {}

@@ -348,6 +348,12 @@ class Session : public synstore::Session {
         if (op.second[f].second != op.second[f].first) touching_[op.second[f].second].push_back({o, f});
       }
     }
+    for (const Concept& c : held_.facts.concepts) {   // every word a concept's name holds (the question's way in)
+      std::string w;
+      for (const char ch : lowered(c.name) + " ")
+        if (ch == ' ') { if (!w.empty()) words_.insert(w), w.clear(); }
+        else w += ch;
+    }
     // one frame of names for the session; the stored programs, each activated as a read first asks for it
     space_.concepts = held_.facts.concepts, space_.index();
     std::size_t mib = 1024;
@@ -373,7 +379,7 @@ class Session : public synstore::Session {
       for (const auto& w : words) {
         const std::string l = lowered(w);
         if (l == "commasep" || synaptic::english::Grammar::functionWords().count(l)) continue;
-        if (!held_.byLower.count(l) && !held_.byBase.count(w) && !held_.byBase.count(l)) out.missing.push_back(w);
+        if (!words_.count(l)) out.missing.push_back(w);
       }
     if (const auto rel = synaptic::english::relationOf(q)) return related(*rel);
     return answerByConcepts(q, k, std::move(out));
@@ -403,10 +409,10 @@ class Session : public synstore::Session {
     out.found = true;
     out.confident = a.how == "cap test";
     out.stage = out.confident ? 2 : 1;
+    out.how = a.how, out.chain = a.chain;
     out.phrase = said;
-    for (const auto& f : a.facts)
-      out.source += (out.source.empty() ? "" : "; ") + space_.concepts[f.s].said + " " + f.op.said() + " " + space_.concepts[f.o].said;
-    if (out.source.empty()) out.source = a.chain;
+    for (const auto& f : a.facts)   // the facts it says; none where no one fact says it (navigation, a chain, a "no")
+      if (a.polar != "no") out.source += (out.source.empty() ? "" : "; ") + space_.concepts[f.s].said + " " + f.op.said() + " " + space_.concepts[f.o].said;
     for (const auto& words : synaptic::english::sentencesOf(said))
       for (const auto& w : words)
         if (w != "commasep") out.terms.push_back(w);
@@ -421,7 +427,8 @@ class Session : public synstore::Session {
     operators::Answer a;
     if (!answerer_->related(rel, a)) return out;
     out.found = out.confident = true, out.stage = 2;
-    out.phrase = a.relation, out.source = a.chain, out.terms = {rel.subject.name};
+    out.how = "related", out.chain = a.chain;
+    out.phrase = a.relation, out.source = a.chain, out.terms = {rel.subject.name};   // the way's facts, each a cap test
     out.support.push_back({synstore::NodeId(a.concepts.front()) + 1, 1.0f});
     return out;
   }
@@ -445,6 +452,7 @@ class Session : public synstore::Session {
   std::vector<std::string> keys_;
   std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>> touching_;   // concept: (operator, fact)
   std::map<std::string, std::uint32_t> opIndex_;
+  std::set<std::string> words_;
   Space space_;
   std::unique_ptr<Programs> programs_;
   std::unique_ptr<Answerer> answerer_;
