@@ -464,7 +464,7 @@ class Session : public synstore::Session {
   std::vector<std::string> keys_;
   std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>> touching_;   // concept: (operator, fact)
   std::map<std::string, std::uint32_t> opIndex_;
-  bool perQuestion_ = false;
+  bool perQuestion_ = false, dense_ = std::getenv("OPERATORS_CONCEPT_DENSE") != nullptr;
   Space space_;
   std::unique_ptr<Programs> programs_;
   std::unique_ptr<Answerer> answerer_;
@@ -494,9 +494,17 @@ class Session : public synstore::Session {
       if (o == oi->second) mine.push_back(fs[f]);
     Actor a;
     if (!mine.empty()) {
-      a.program = conceptProgramOf(name, mine, c);
-      const OperatorProgram& p = *a.program;
-      a.bytes = 8 * ((p.points.size() + p.caps.size()) * (p.D + 1) + p.Q.size() + p.R.size()) + 64;
+      if (dense_) {   // the same program in the frame of its concepts' axes (to check the span's form against)
+        a.program = conceptProgramOf(name, mine, c);
+        const OperatorProgram& p = *a.program;
+        a.bytes = 8 * ((p.points.size() + p.caps.size()) * (p.D + 1) + p.Q.size() + p.R.size()) + 64;
+      } else {
+        a.program.emplace();
+        a.program->name = name;
+        auto t = std::make_shared<ConceptTurn>(compileConcept(mine, c));
+        a.bytes = sizeof(ConceptTurn) + 4 * (t->objects.size() + t->subjects.size()) + 64;
+        a.program->turned = std::move(t);
+      }
     }
     lru_.push_front(id);
     a.used = lru_.begin();

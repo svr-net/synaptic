@@ -444,6 +444,7 @@ inline SpanRotation rotationOnAxes(const std::vector<std::pair<std::uint32_t, st
 // One concept's facts under one operator (every fact names `c`: c -> o_i, s_j -> c): their summed mapping is
 // M = a e_c^T + e_c b^T (a = sum e_o, b = sum e_s), of rank two at most, so its nearest rotation comes from a 2 x 2 core
 // -- closed, however many facts the concept has (a hub's hundreds the same as one).
+inline SpanRotation rotationOfFactors(const std::vector<Vector>& X, const std::vector<Vector>& Y, std::size_t n);
 inline SpanRotation rotationOfConcept(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& facts, std::uint32_t c, std::size_t n) {
   Vector a(n, 0.0), b(n, 0.0), ec(n, 0.0);
   ec[c] = 1;
@@ -456,6 +457,12 @@ inline SpanRotation rotationOfConcept(const std::vector<std::pair<std::uint32_t,
   std::vector<Vector> X, Y;   // M = sum_k X_k Y_k^T: objects' side X, subjects' side Y
   if (out) X.push_back(a), Y.push_back(ec);
   if (in) X.push_back(ec), Y.push_back(b);
+  return rotationOfFactors(X, Y, n);
+}
+
+// The nearest rotation to M = sum_k X_k Y_k^T (objects' side X, subjects' side Y; each n long) of low rank: from the
+// small core of their spans' coordinates.
+inline SpanRotation rotationOfFactors(const std::vector<Vector>& X, const std::vector<Vector>& Y, std::size_t n) {
   const Rows QX = orthonormalBasis(X), QY = orthonormalBasis(Y);
   const std::vector<Vector> cx = coordinates(QX, X), cy = coordinates(QY, Y);
   const std::size_t rx = QX.size(), ry = QY.size();

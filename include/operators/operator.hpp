@@ -24,12 +24,14 @@
 
 #include "parallel.hpp"
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "conformal_cga.hpp"
+#include "concept.hpp"
 
 namespace operators {
 
@@ -61,6 +63,8 @@ struct OperatorProgram {
   // a program is saved (turn.hpp, versorOf).
   std::size_t m = 0;
   std::vector<double> Q, R;
+  // A concept's program held as its span's geometry (concept.hpp): where set, carry, carriedInto and test are its own.
+  std::shared_ptr<const ConceptTurn> turned;
   // The program's mapping of X (a point or a cap: its first D coordinates turned, its e part kept); `back`: undone.
   Vec act(const Vec& X, bool back = false) const {
     if (m == 0) return versor.by.empty() ? X : cga::image(back ? cga::undone(versor) : versor, X);
@@ -134,6 +138,7 @@ class Space {
 // The concepts into whose caps (under this operator) it carries `start`'s point (none: a concept its facts never name
 // is not in its frame).
 inline std::vector<std::uint32_t> carry(const OperatorProgram& p, const Space&, std::uint32_t start) {
+  if (p.turned) return p.turned->carry(start);
   const Vec* x = p.pointOf(start);
   if (!x) return {};
   const Vec y = p.act(*x);
@@ -147,6 +152,7 @@ inline std::vector<std::uint32_t> carry(const OperatorProgram& p, const Space&, 
 // spheres (no e part), which keep every cap's inside its inside, so the cap's image is taken as it is (deciding the side
 // by the centre's image, conformal_cga.hpp's carriedCap, misjudges a cap of radius 0 and turns it inside out).
 inline std::vector<std::uint32_t> carriedInto(const OperatorProgram& p, const Space&, std::uint32_t target) {
+  if (p.turned) return p.turned->carriedInto(target);
   const Vec* S = p.capOf(target);
   if (!S) return {};
   const Vec back = p.act(*S, true);
@@ -157,6 +163,7 @@ inline std::vector<std::uint32_t> carriedInto(const OperatorProgram& p, const Sp
 }
 // Whether it carries `a`'s point into `b`'s cap.
 inline bool test(const OperatorProgram& p, const Space&, std::uint32_t a, std::uint32_t b) {
+  if (p.turned) return p.turned->test(a, b);
   const Vec* S = p.capOf(b);
   const Vec* x = p.pointOf(a);
   return S && x && cga::inside(p.act(*x), *S);

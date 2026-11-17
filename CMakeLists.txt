@@ -57,6 +57,8 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
   add_executable(synaptic-engine tools/engine.cpp)
   target_compile_definitions(synaptic-engine PRIVATE SYNAPTIC_ENGINE_MAIN)
   target_link_libraries(synaptic-engine synaptic_knowledge)
+  add_executable(programs-measure tools/programs_measure.cpp)   # compiling every concept's programs vs reading them back
+  target_link_libraries(programs-measure synaptic_knowledge)
   add_executable(test_knowledge tests/test_knowledge.cpp)
   target_link_libraries(test_knowledge synaptic_knowledge)
   add_test(NAME knowledge COMMAND test_knowledge)
