@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -16,6 +17,7 @@
 
 #include "fast.hpp"
 #include "operator.hpp"
+#include "program.hpp"
 #include "synaptic/english.hpp"
 
 namespace operators {
@@ -55,69 +57,44 @@ class Answerer {
       byLower_[l].push_back(i);
     }
   }
-  // How two concepts are related: the shortest way from one to the other through the programs' facts (each step what a
-  // program carries a concept into: incidence), every step confirmed by its cap test, said back -- "kill bacteria, then
-  // spread disease" -- with its source, each fact in the text's words ("Penicillin kill bacteria; bacteria spread disease").
+  // How two concepts are related: the shortest way from one to the other by the programs (Closure of Around: each
+  // step what some operator carries a concept into, incidence), every step confirmed by its operator's cap test, said
+  // back -- "kill bacteria, then spread disease" -- with its source ("Penicillin kill bacteria; bacteria spread disease").
   bool related(const synaptic::Statement& rel, Answer& out) {
     const auto from = s.named(synaptic::english::phrase(rel.subject), rel.subject.name);
     const auto to = s.named(synaptic::english::phrase(rel.object), rel.object.name);
     if (from.empty() || to.empty()) return false;
-    const std::set<std::uint32_t> target(to.begin(), to.end());
-    struct Step {
-      std::uint32_t at;
-      std::int64_t parent;
-      const OperatorProgram* by;
-    };
-    std::vector<Step> steps;
-    std::map<std::uint32_t, std::size_t> reached;
-    std::vector<std::size_t> front;
-    for (std::uint32_t f : from) reached[f] = steps.size(), front.push_back(steps.size()), steps.push_back({f, -1, nullptr});
-    const auto all = programs_.all();
-    std::int64_t hit = -1;
-    while (!front.empty() && hit < 0) {   // until the target is reached or no new concept is: no bound
-      std::vector<std::size_t> next;
-      for (std::size_t i : front) {
-        for (const OperatorProgram* p : all)
-          for (std::uint32_t c : carry(*p, s, steps[i].at)) {
-            if (reached.count(c)) continue;
-            reached[c] = steps.size(), next.push_back(steps.size()), steps.push_back({c, std::int64_t(i), p});
-            if (target.count(c) && hit < 0) hit = std::int64_t(steps.size() - 1);
-          }
-      }
-      front = std::move(next);
-    }
-    if (hit < 0) return false;
-    std::vector<std::size_t> way;
-    for (std::int64_t i = hit; steps[std::size_t(i)].parent >= 0; i = steps[std::size_t(i)].parent) way.push_back(std::size_t(i));
-    std::reverse(way.begin(), way.end());
-    std::string phrase, source, at = s.concepts[from.front()].said;
-    for (std::size_t i : way) {
-      const Step& st = steps[i];
-      const std::string verb = st.by->name.said(), there = s.concepts[st.at].said;
-      if (!test(*st.by, s, steps[std::size_t(st.parent)].at, st.at)) return false;   // each step a cap test
+    const auto forward = std::make_shared<const program::Around>(resolver(), taking(), s, false);
+    const program::Closure ways(forward, s);
+    const program::Concepts way = ways.way(from, std::set<std::uint32_t>(to.begin(), to.end()));
+    if (way.size() < 2) return false;
+    std::string phrase, source, at = s.concepts[way[0]].said;
+    for (std::size_t i = 1; i < way.size(); ++i) {
+      const auto op = forward->by(way[i - 1], way[i]);   // the operator of this step, its cap test held
+      if (!op) return false;
+      const std::string verb = op->said(), there = s.concepts[way[i]].said;
       phrase += (phrase.empty() ? "" : ", then ") + verb + " " + there;
       source += (source.empty() ? "" : "; ") + at + " " + verb + " " + there;
       at = there;
     }
-    out.concepts = {steps[std::size_t(hit)].at};
+    out.concepts = {way.back()};
     out.how = "related", out.chain = source, out.relation = phrase;
     return true;
   }
   std::string said(const Answer& a) const {
     if (!a.relation.empty()) return a.relation; return a.polar.empty() ? listed(s, a.concepts) : a.polar; }
 
-// One read of the question, under one operator: the answer the program gives, or none.
   // What a clause asks ("the animal that chased the mouse": ? chase mouse): its answers, by its operator's cap tests.
   std::vector<std::uint32_t> clauseAnswers(const synaptic::Statement& inner) {
     if (inner.op.terms.empty() || inner.op.terms[0].inner) return {};
     const bool back = inner.askSubject;
     const synaptic::Concept& k = back ? inner.object : inner.subject;
     const auto& t = inner.op.terms[0];
-    const OperatorProgram* p = programs_.find(Name{t.verb, t.role, t.denied});
-    if (!p) return {};
+    const program::Operator op(Name{t.verb, t.role, t.denied}, resolver(), s);
     std::vector<std::uint32_t> out;
     std::set<std::uint32_t> seen;
-    for (const std::uint32_t i : s.named(synaptic::english::phrase(k), k.name)) add(out, seen, back ? carriedInto(*p, s, i) : carry(*p, s, i), {i});
+    for (const std::uint32_t i : s.named(synaptic::english::phrase(k), k.name))
+      if (op.holds(i)) add(out, seen, back ? op.carriedInto(i) : op.carry(i), {i});
     return out;
   }
   // Every clause a question's reads feed on, answered: what the session adds the facts of before it answers.
@@ -131,30 +108,37 @@ class Answerer {
     return out;
   }
 
+  // One read of the question under one operator's program: the answer it gives, or none.
   std::optional<Answer> answer(const synaptic::english::Ask& x, const Name& n, const char* pass) {
     std::vector<std::uint32_t> starts = s.named(x.known, x.knownLemma);
     if (const synaptic::Concept& k = x.back ? x.read.object : x.read.subject; starts.empty() && k.query) starts = clauseAnswers(*k.query);
-    const OperatorProgram* p = programs_.find(n);
+    const auto op = std::make_shared<const program::Operator>(n, resolver(), s);
+    bool held = false;
+    for (std::uint32_t i : starts) held = held || op->holds(i);
     if (explain)
       std::fprintf(stderr, "  %-6s %s [%s] %s %s  -- concept %s, program %s\n", pass, x.polar ? "test " : x.back ? "? v o" : "s v ?", n.key().c_str(),
-                   x.known.c_str(), x.polar ? x.tested.c_str() : "", starts.empty() ? "NOT HELD" : "held", p ? "held" : "NOT HELD");
-    if (starts.empty() || !p) return std::nullopt;
+                   x.known.c_str(), x.polar ? x.tested.c_str() : "", starts.empty() ? "NOT HELD" : "held", held ? "held" : "NOT HELD");
+    if (starts.empty()) return std::nullopt;
     Answer a;
     if (x.polar) {
       const std::vector<std::uint32_t> tested = s.named(x.tested, x.read.object.name);
       if (tested.empty()) return std::nullopt;
+      for (std::size_t j = 0; j < tested.size() && !held; ++j) held = op->holds(tested[j]);   // the operator held there
+      if (!held) return std::nullopt;
       a.polar = "no", a.how = "cap test";
       for (std::uint32_t i : starts)
         for (std::uint32_t j : tested)
-          if (test(*p, s, i, j)) a.polar = "yes", a.chain = s.concepts[i].said + " -" + n.said() + "-> " + s.concepts[j].said, a.facts.push_back({i, j, n});
-    if (a.facts.empty()) a.facts.push_back({starts[0], tested[0], n});
+          if (op->holds(i) && op->test(i, j)) a.polar = "yes", a.chain = s.concepts[i].said + " -" + n.said() + "-> " + s.concepts[j].said, a.facts.push_back({i, j, n});
+      if (a.facts.empty()) a.facts.push_back({starts[0], tested[0], n});
       if (a.chain.empty()) a.chain = s.concepts[starts[0]].said + " -" + n.said() + "-> " + s.concepts[tested[0]].said + " (not carried)";
       return a;
     }
+    if (!held) return std::nullopt;
     std::set<std::uint32_t> seen;
     for (std::uint32_t i : starts) {
+      if (!op->holds(i)) continue;
       const std::size_t before = a.concepts.size();
-      add(a.concepts, seen, x.back ? carriedInto(*p, s, i) : carry(*p, s, i), starts);
+      add(a.concepts, seen, x.back ? op->carriedInto(i) : op->carry(i), starts);
       for (std::size_t k = before; k < a.concepts.size(); ++k)
         a.facts.push_back(x.back ? Answer::Said{a.concepts[k], i, n} : Answer::Said{i, a.concepts[k], n});
     }
@@ -164,17 +148,22 @@ class Answerer {
       return a;
     }
     if (x.back) return std::nullopt;
-    for (std::uint32_t i : starts)
-      for (const auto& [c, steps] : chain(*p, s, i))
+    // the operator composed with itself (Closure): what its steps reach
+    for (std::uint32_t i : starts) {
+      if (!op->holds(i)) continue;
+      const program::Closure closure(op, s, programs_.perConcept() ? std::function<const OperatorProgram*(std::uint32_t)>{}
+                                                                  : [this, n](std::uint32_t c) { return programs_.find(n, c); });
+      for (const auto& [c, steps] : closure.reach(i))
         if (std::find(starts.begin(), starts.end(), c) == starts.end() && seen.insert(c).second) {
           a.concepts.push_back(c);
           a.chain += (a.chain.empty() ? "" : "; ") + s.concepts[i].said + " -(" + n.said() + ")^" + std::to_string(steps) + "-> " + s.concepts[c].said;
         }
+    }
     if (a.concepts.empty()) return std::nullopt;
     a.how = "chain";
     return a;
   }
-  
+
   // The concepts a question names: its longest runs of words (up to four) that are a concept's name, not only function
   // words -- the way in, by name, and nothing more.
   std::vector<std::uint32_t> namedIn(const std::string& q) const {
@@ -210,8 +199,19 @@ class Answerer {
   // (its cap carried back, every point tested). The answer is what is reached from every named concept that reaches
   // anything: decided by incidence alone -- no ranking, no count.
   Answer navigate(const std::vector<std::uint32_t>& named) {
+    if (programs_.perConcept()) {   // each named concept's relations (Around: every operator it takes part in, both ways)
+      const program::Around relations(resolver(), taking(), s, true);
+      std::vector<std::set<std::uint32_t>> R(named.size());
+      for (std::size_t j = 0; j < named.size(); ++j)
+        for (std::uint32_t c : relations.carry(named[j])) R[j].insert(c);
+      return meetOf(named, std::move(R));
+    }
     Answer a;
+    const auto t0 = std::chrono::steady_clock::now();
     const auto all = programs_.all();
+    if (std::getenv("OPERATORS_EXPLAIN"))
+      std::fprintf(stderr, "  navigation: %zu programs built in %.0f ms\n", all.size(),
+                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     // the fused path (fast.hpp): the space's points packed once, each program packed when first used, all the named
     // concepts carried through it in one batch
     auto& packed = packed_;
@@ -243,6 +243,11 @@ class Answerer {
         }
       }
     }
+    return meetOf(named, std::move(R));
+  }
+  // What every named concept that reaches anything reaches (else what any two of them do): incidence alone.
+  Answer meetOf(const std::vector<std::uint32_t>& named, std::vector<std::set<std::uint32_t>> R) {
+    Answer a;
     std::vector<std::set<std::uint32_t>> reach;
     std::vector<std::uint32_t> from;
     for (std::size_t j = 0; j < named.size(); ++j) {
@@ -280,20 +285,24 @@ class Answerer {
       Answer n = navigateNamed(q);
       if (!n.concepts.empty()) return n;
     }
+    // the question as a program of reads, the first that answers: the reads as said; then the verb in each role the
+    // question did not say (synaptic's wider reads); the converse (a passive's agent is the active subject: "? v o" as
+    // "o v@by ?", "s v ?" as "? v@by s", and a passive's question asked of the active); the verb with no role; for a
+    // verb said with none, the verb in each role; then navigation from the concepts it names.
+    using R = program::Read<Answer>;
+    std::vector<program::Q<Answer>> reads;
     const std::vector<synaptic::english::Ask> asks = synaptic::english::asksOf(q);
     const auto nameOf = [](const synaptic::english::Ask& x) {
       const auto& t = x.read.op.terms[0];
       return Name{t.verb, t.role, t.denied};
     };
+    const auto read = [&](const synaptic::english::Ask& x, const Name& n, const char* pass) {
+      reads.push_back(std::make_shared<R>([this, x, n, pass] { return answer(x, n, pass); }));
+    };
     for (const auto& x : asks)
-      if (!x.wider)
-        if (auto a = answer(x, nameOf(x), "said")) return *a;
+      if (!x.wider) read(x, nameOf(x), "said");
     for (const auto& x : asks)
-      if (x.wider)
-        if (auto a = answer(x, nameOf(x), "wider")) return *a;
-    // The converse (a passive's agent is the active subject: "X was coached by Y" is "Y coached X"): a question of the
-    // active verb asked of the passive's mapping undone -- "? v o" as "o v@by ?", "s v ?" as "? v@by s" -- and a
-    // question of the passive ("s v@by ?") asked of the active ("? v s"). The same facts, read the other way round.
+      if (x.wider) read(x, nameOf(x), "wider");
     for (const auto& x : asks)
       if (!x.wider && !x.polar) {
         Name n = nameOf(x);
@@ -302,22 +311,27 @@ class Answerer {
         else continue;
         synaptic::english::Ask y = x;
         y.back = !x.back;
-        if (auto a = answer(y, n, "converse")) return *a;
+        read(y, n, "converse");
       }
     for (const auto& x : asks)
       if (!x.wider && !nameOf(x).role.empty()) {
         Name n = nameOf(x);
         n.role.clear();
-        if (auto a = answer(x, n, "noRole")) return *a;
+        read(x, n, "noRole");
       }
     for (const auto& x : asks)
       if (!x.wider && !x.polar && nameOf(x).role.empty())
         for (const std::string& r : synaptic::english::Grammar::prepositions()) {
           Name n = nameOf(x);
           n.role = r;
-          if (auto a = answer(x, n, "role")) return *a;
+          read(x, n, "role");
         }
-    return navigateNamed(q);
+    reads.push_back(std::make_shared<R>([this, q]() -> std::optional<Answer> {
+      Answer n = navigateNamed(q);
+      if (n.concepts.empty()) return std::nullopt;
+      return n;
+    }));
+    return program::FirstOf<Answer>(std::move(reads)).run().value_or(Answer{});
   }
   Answer navigateNamed(const std::string& q) {
     const auto named = namedIn(q);
@@ -330,6 +344,8 @@ class Answerer {
   }
 
  private:
+  program::Resolver resolver() { return [this](const Name& n, std::uint32_t c) { return programs_.find(n, c); }; }
+  program::Taking taking() { return [this](std::uint32_t c) { return programs_.taking(c); }; }
   const Space& s;
   Programs& programs_;
   std::map<const OperatorProgram*, fast::Packed> packed_;

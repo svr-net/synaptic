@@ -59,7 +59,9 @@ inline void packPoints(Packed& f, const OperatorProgram& p) {
   }
 }
 
+inline Packed packOwn(const OperatorProgram& p);
 inline Packed pack(const OperatorProgram& p, std::size_t D) {
+  if (p.m > 0) return packOwn(p);
   Packed f;
   f.D = D, f.W = padded(D);
   // the span of the reflections: an orthonormal basis (Gram-Schmidt in doubles)
@@ -176,6 +178,29 @@ inline bool load(Packed& f, const std::string& path) {
   return bool(in);
 }
 
+// A program packed from its own turn (OperatorProgram::Q, R): nothing to rebuild.
+inline Packed packOwn(const OperatorProgram& p) {
+  Packed f;
+  f.D = p.D, f.W = padded(p.D), f.m = p.m;
+  f.Q.assign(f.m * f.W, 0.0f), f.R.assign(f.m * f.m, 0.0f);
+  for (std::size_t j = 0; j < f.m; ++j)
+    for (std::size_t i = 0; i < p.D; ++i) f.Q[j * f.W + i] = float(p.Q[j * p.D + i]);
+  for (std::size_t a = 0; a < f.m; ++a)
+    for (std::size_t b = 0; b < f.m; ++b) f.R[a * f.m + b] = float(p.R[b * f.m + a]);
+  for (const auto& [c, S] : p.caps) {
+    double l = 0;
+    for (std::size_t i = 0; i < p.D; ++i) l += S[i] * S[i];
+    l = std::sqrt(l);
+    std::vector<float> row(f.W, 0.0f);
+    for (std::size_t i = 0; i < p.D; ++i) row[i] = float(S[i] / l);
+    f.centres.insert(f.centres.end(), row.begin(), row.end());
+    f.cosRho.push_back(S[p.D] / l);
+  }
+  f.margin.assign(p.caps.size(), 4 * k::slack(int(f.W)) * float(1 + f.m));
+  packPoints(f, p);
+  return f;
+}
+
 // Points (rows of W floats) carried by the packed program: Y = X + (C R^T - C) Q, C = X Q^T.
 inline std::vector<float> carryRows(const Packed& f, const float* X, std::size_t n) {
   std::vector<float> Y(n * f.W);
@@ -218,7 +243,7 @@ inline std::vector<std::vector<std::uint32_t>> carryMany(const OperatorProgram& 
       const double v = double(dots[j * p.caps.size() + c]) - f.cosRho[c];
       bool in = v >= 0;
       if (std::fabs(v) <= f.margin[c]) {
-        if (exact.empty()) exact = cga::image(p.versor, p.points[row[j]].second);
+        if (exact.empty()) exact = p.act(p.points[row[j]].second);
         in = cga::inside(exact, p.caps[c].second);
       }
       if (in) out[which[j]].push_back(p.caps[c].first);
@@ -232,7 +257,7 @@ inline std::vector<std::vector<std::uint32_t>> carryMany(const OperatorProgram& 
 inline std::vector<std::uint32_t> carriedIntoFast(const OperatorProgram& p, const Packed& f, std::uint32_t target) {
   const Vec* S = p.capOf(target);
   if (!S) return {};
-  const Vec back = cga::image(cga::undone(p.versor), *S);
+  const Vec back = p.act(*S, true);
   double l = 0;
   for (std::size_t i = 0; i < f.D; ++i) l += back[i] * back[i];
   l = std::sqrt(l);

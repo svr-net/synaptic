@@ -203,10 +203,9 @@ int main() {
       }
     }
     CHECK(held == 0);
-    std::string blob, meta;   // the store's every blob: its concepts and every operator's facts
+    std::string blob, meta;   // the store's every blob: every concept's file
     std::string part;
-    if (git->readBlob("main", "o/concepts", &part, &err)) blob += part;
-    for (const auto& path : git->list("main", "o/f", &err))
+    for (const auto& path : git->list("main", "o/c", &err))
       if (git->readBlob("main", path, &part, &err)) blob += part;
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");

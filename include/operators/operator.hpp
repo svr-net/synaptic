@@ -19,13 +19,19 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <functional>
+#include <optional>
+
+#include "parallel.hpp"
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "conformal_cga.hpp"
+#include "concept.hpp"
 
 namespace operators {
 
@@ -51,6 +57,39 @@ struct OperatorProgram {
   std::vector<std::pair<std::uint32_t, Vec>> points;  // (concept, its point in this operator's frame), by concept: the
                                                       // concepts its facts name, and no others
   std::vector<std::pair<std::uint32_t, Vec>> caps;    // (concept, its cap under this operator), by concept
+  // The versor as the rotation it is (its reflections all lie in the span of its facts' points): that span's basis Q
+  // (m rows of D) and the rotation R there (m x m, column-major), the identity elsewhere. Acting through them is the
+  // versor's own action, exactly (tests: 0 of 300 answers differ); the reflections themselves are written out only where
+  // a program is saved (turn.hpp, versorOf).
+  std::size_t m = 0;
+  std::vector<double> Q, R;
+  // A concept's program held as its span's geometry (concept.hpp): where set, carry, carriedInto and test are its own.
+  std::shared_ptr<const ConceptTurn> turned;
+  // and the programs that carry into it: the concepts whose own program under this operator carries them into its cap
+  std::vector<std::shared_ptr<const ConceptTurn>> into;
+  // The program's mapping of X (a point or a cap: its first D coordinates turned, its e part kept); `back`: undone.
+  Vec act(const Vec& X, bool back = false) const {
+    if (m == 0) return versor.by.empty() ? X : cga::image(back ? cga::undone(versor) : versor, X);
+    std::vector<double> c(m, 0.0), y(m, 0.0);
+    for (std::size_t j = 0; j < m; ++j) {
+      const double* q = &Q[j * D];
+      double d = 0;
+      for (std::size_t i = 0; i < D; ++i) d += q[i] * X[i];
+      c[j] = d;
+    }
+    for (std::size_t r = 0; r < m; ++r) {
+      double v = 0;
+      for (std::size_t k = 0; k < m; ++k) v += (back ? R[r * m + k] : R[k * m + r]) * c[k];
+      y[r] = v - c[r];
+    }
+    Vec out = X;
+    for (std::size_t j = 0; j < m; ++j)
+      if (y[j] != 0) {
+        const double* q = &Q[j * D];
+        for (std::size_t i = 0; i < D; ++i) out[i] += y[j] * q[i];
+      }
+    return out;
+  }
   const Vec* pointOf(std::uint32_t c) const {
     const auto it = std::lower_bound(points.begin(), points.end(), c, [](const auto& x, std::uint32_t k) { return x.first < k; });
     return it != points.end() && it->first == c ? &it->second : nullptr;
@@ -101,9 +140,10 @@ class Space {
 // The concepts into whose caps (under this operator) it carries `start`'s point (none: a concept its facts never name
 // is not in its frame).
 inline std::vector<std::uint32_t> carry(const OperatorProgram& p, const Space&, std::uint32_t start) {
+  if (p.turned) return p.turned->carry(start);
   const Vec* x = p.pointOf(start);
   if (!x) return {};
-  const Vec y = cga::image(p.versor, *x);
+  const Vec y = p.act(*x);
   std::vector<std::uint32_t> out;
   for (const auto& [c, S] : p.caps)
     if (c != start && cga::inside(y, S)) out.push_back(c);
@@ -114,9 +154,16 @@ inline std::vector<std::uint32_t> carry(const OperatorProgram& p, const Space&, 
 // spheres (no e part), which keep every cap's inside its inside, so the cap's image is taken as it is (deciding the side
 // by the centre's image, conformal_cga.hpp's carriedCap, misjudges a cap of radius 0 and turns it inside out).
 inline std::vector<std::uint32_t> carriedInto(const OperatorProgram& p, const Space&, std::uint32_t target) {
+  if (p.turned) {   // its own carried into its own cap (c -v-> c), and every program carrying into it
+    std::vector<std::uint32_t> out;
+    for (const auto& t : p.into)
+      if (t->c != target && t->test(t->c, target)) out.push_back(t->c);
+    std::sort(out.begin(), out.end());
+    return out;
+  }
   const Vec* S = p.capOf(target);
   if (!S) return {};
-  const Vec back = cga::image(cga::undone(p.versor), *S);
+  const Vec back = p.act(*S, true);
   std::vector<std::uint32_t> out;
   for (const auto& [c, x] : p.points)
     if (c != target && cga::inside(x, back)) out.push_back(c);
@@ -124,9 +171,15 @@ inline std::vector<std::uint32_t> carriedInto(const OperatorProgram& p, const Sp
 }
 // Whether it carries `a`'s point into `b`'s cap.
 inline bool test(const OperatorProgram& p, const Space&, std::uint32_t a, std::uint32_t b) {
+  if (p.turned) {
+    if (a == p.turned->c) return p.turned->test(a, b);
+    for (const auto& t : p.into)
+      if (t->c == a) return t->test(a, b);
+    return false;
+  }
   const Vec* S = p.capOf(b);
   const Vec* x = p.pointOf(a);
-  return S && x && cga::inside(cga::image(p.versor, *x), *S);
+  return S && x && cga::inside(p.act(*x), *S);
 }
 
 // ---- dilations: a fact's whole mapping (the owner's rule: conformal mappings, rotations and dilations about a point,
@@ -172,7 +225,7 @@ inline std::vector<Contraction> contractions(const OperatorProgram& p) {
 }
 // The fact's whole mapping of x into the program's cap i: the rotation, then cap i's dilation.
 inline Vec factImage(const OperatorProgram& p, const std::vector<Contraction>& k, std::size_t i, const Vec& x) {
-  const Vec y = cga::image(p.versor, x);
+  const Vec y = p.act(x);
   return k[i].lambda < 1 ? cga::image(cga::dilation(k[i].centre, k[i].lambda), y) : y;
 }
 
@@ -189,7 +242,7 @@ inline std::vector<std::pair<std::uint32_t, std::size_t>> chain(const OperatorPr
   for (std::size_t step = 1; !front.empty(); ++step) {
     std::vector<Vec> next;
     for (const Vec& at : front) {
-      const Vec y = cga::image(p.versor, at);
+      const Vec y = p.act(at);
       for (std::size_t i = 0; i < p.caps.size(); ++i) {
         const auto c = p.caps[i].first;
         if (seen.count(c) || !cga::inside(y, p.caps[i].second)) continue;
@@ -307,9 +360,37 @@ inline OperatorProgram loadProgram(const std::string& path) {
 // The programs a factory made, loaded as they are asked for: OUT/programs.txt, a line each ("key\tfile").
 class Programs {
  public:
+  using Maker = std::function<std::optional<OperatorProgram>(const std::string& key)>;
+  // Programs made as they are first asked for (build.hpp, lazily): `make` builds one, `keys` are those it can build.
+  Programs(Maker make, std::vector<std::string> keys) : make_(std::move(make)), keys_(std::move(keys)) {}
   // Programs held in memory (built.hpp's), by their operators' keys.
   Programs(const std::vector<std::string>& keys, std::vector<OperatorProgram> programs) {
     for (std::size_t i = 0; i < keys.size(); ++i) loaded_.emplace(keys[i], std::move(programs[i]));
+  }
+  // Programs one a concept and operator (the session's actors): `make(key, c)` activates the program of the facts of
+  // operator `key` naming concept c (none where none does); `touching(c)` names the operators whose facts name c.
+  using ConceptMaker = std::function<const OperatorProgram*(const std::string& key, std::uint32_t c)>;
+  using Touching = std::function<std::vector<std::string>(std::uint32_t c)>;
+  Programs(ConceptMaker make, Touching touching) : conceptMake_(std::move(make)), touching_(std::move(touching)) {}
+  bool perConcept() const { return bool(conceptMake_); }
+  // The program carrying from or into `c` under `n`: in a session of concept programs, c's own; else n's.
+  const OperatorProgram* find(const Name& n, std::uint32_t c) {
+    if (conceptMake_) return conceptMake_(n.key(), c);
+    return find(n);
+  }
+  // Every program carrying from or into `c`: c's own under each operator naming it; else every program.
+  std::vector<const OperatorProgram*> around(std::uint32_t c) {
+    if (!conceptMake_) return all();
+    std::vector<const OperatorProgram*> out;
+    for (const std::string& k : touching_(c))
+      if (const OperatorProgram* p = conceptMake_(k, c)) out.push_back(p);
+    return out;
+  }
+  // The operators a concept takes part in (every program's, where they are an operator's whole).
+  std::vector<Name> taking(std::uint32_t c) {
+    std::vector<Name> out;
+    for (const OperatorProgram* p : around(c)) out.push_back(p->name);
+    return out;
   }
   explicit Programs(const std::string& out) {
     std::ifstream f(out + "/programs.txt");
@@ -317,8 +398,13 @@ class Programs {
       if (const auto t = line.find('\t'); t != std::string::npos) files_[line.substr(0, t)] = out + "/" + line.substr(t + 1);
   }
   const OperatorProgram* find(const Name& n) {
+    if (conceptMake_) return nullptr;   // concept programs are found by a concept
     const std::string k = n.key();
     if (const auto it = loaded_.find(k); it != loaded_.end()) return &it->second;
+    if (make_) {
+      if (auto p = make_(k)) return &loaded_.emplace(k, std::move(*p)).first->second;
+      return nullptr;
+    }
     if (files_.empty()) return nullptr;
     const auto f = files_.find(k);
     if (f == files_.end()) return nullptr;
@@ -337,6 +423,17 @@ class Programs {
   // Every program, loaded once.
   std::vector<const OperatorProgram*> all() {
     std::vector<const OperatorProgram*> out;
+    if (make_) {   // every one it can build, built once (on every core: they are independent)
+      std::vector<std::string> missing;
+      for (const auto& k : keys_)
+        if (!loaded_.count(k)) missing.push_back(k);
+      std::vector<std::optional<OperatorProgram>> made(missing.size());
+      compute::lanes(missing.size(), [&](std::size_t i) { made[i] = make_(missing[i]); });
+      for (std::size_t i = 0; i < missing.size(); ++i)
+        if (made[i]) loaded_.emplace(missing[i], std::move(*made[i]));
+      for (const auto& [k, p] : loaded_) out.push_back(&p);
+      return out;
+    }
     if (files_.empty()) {
       for (const auto& [k, p] : loaded_) out.push_back(&p);
       return out;
@@ -351,6 +448,10 @@ class Programs {
  private:
   std::map<std::string, std::string> files_;
   std::map<std::string, OperatorProgram> loaded_;
+  Maker make_;
+  std::vector<std::string> keys_;
+  ConceptMaker conceptMake_;
+  Touching touching_;
 };
 
 }  // namespace operators
