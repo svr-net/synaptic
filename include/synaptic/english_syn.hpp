@@ -629,7 +629,20 @@ rule which =
   | k:np "that" v:verbal d:determiner* o:np -> ? v o
   | k:np "that" v:word d:determiner* o:np -> ? v o
   | k:np "which" v:verbal d:determiner* o:np -> ? v o
+# A question asked after a preposition ("In what Super Bowl did Rivera play?", "At what university is Bellomy Field
+# located?") reads the verb in that role, and the verb alone where the facts give it none; one whose answer is two
+# prepositions on ("characterized by the presence of what?") the verb in the last role, then the first; how something
+# is done ("How does a neon light produce visible light?"), what it is done by.
 rule qcore =
+  | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np c:copula s:np x:adverb* v:word -> [<@ s v@p ? @>; <@ s v ? @>]
+  | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:verbal o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:word o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:verbal -> [<@ s v@by ? @>; <@ s v ? @>]
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>

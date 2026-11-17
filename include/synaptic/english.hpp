@@ -128,8 +128,10 @@ inline void written(Statement& s) {
     }
   };
   lowered(s.subject), lowered(s.object);
-  for (Term& t : s.op.terms)
+  for (Term& t : s.op.terms) {
     if (!t.inner && !t.verb.empty()) t.verb = g.base(lower(t.verb));
+    t.role = lower(t.role);   // a role as its preposition, whatever case the sentence gave it ("In what ...": "in")
+  }
 }
 
 // A text's sentences, each its words as they are spelled: a sentence ends at '.', '!', '?', ';' or ':' before a space or the
