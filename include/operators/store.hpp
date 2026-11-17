@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -284,6 +285,16 @@ class Session : public synstore::Session {
         if (op.second[f].second != op.second[f].first) touching_[op.second[f].second].push_back({o, f});
       }
     }
+    perQuestion_ = std::getenv("OPERATORS_PER_QUESTION") != nullptr;
+    if (!perQuestion_) {   // one frame of names for the session; its programs the concepts' own, activated as asked
+      space_.concepts = held_.facts.concepts, space_.index();
+      std::size_t mib = 1024;
+      if (const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT")) mib = std::max<std::size_t>(1, std::strtoull(e, nullptr, 10));
+      limit_ = mib << 18;   // a quarter of the budget for the active programs
+      programs_ = std::make_unique<Programs>([this](const std::string& k, std::uint32_t c) { return activate(k, c); },
+                                             [this](std::uint32_t c) { return operatorsOf(c); });
+      answerer_ = std::make_unique<Answerer>(space_, *programs_);
+    }
   }
 
   synstore::Answer answer(std::string_view query, std::size_t k) override {
@@ -304,6 +315,7 @@ class Session : public synstore::Session {
         if (!held_.byLower.count(l) && !held_.byBase.count(w) && !held_.byBase.count(l)) out.missing.push_back(w);
       }
     if (const auto rel = synaptic::english::relationOf(q)) return related(*rel);
+    if (!perQuestion_) return answerByConcepts(q, k, std::move(out));
     std::size_t count = 0;
     auto named = namedBy(q);
     // a clause's answer fed on ("the animal that chased the mouse"): answered first, and the facts touching its
@@ -354,6 +366,41 @@ class Session : public synstore::Session {
       const std::uint32_t c = held_.byName.at(built.space.concepts[a.concepts[i]].name);
       out.support.push_back({synstore::NodeId(c) + 1, 1.0f});
     }
+    return out;
+  }
+  // A question answered by the named concepts' own programs: each (operator, concept) program an actor, activated the
+  // first time a read asks for it and let go, least recently used first, past the memory budget -- between questions,
+  // never while one is answered.
+  synstore::Answer answerByConcepts(const std::string& q, std::size_t k, synstore::Answer out) {
+    deactivate();
+    auto named = namedBy(q);
+    for (bool grew = true; grew;) {   // a clause's answers fed on, until no clause adds a concept
+      grew = false;
+      for (std::uint32_t c : answerer_->clausesAnswered(q))
+        if (named.insert(c).second) grew = true;
+    }
+    std::size_t count = 0;
+    for (std::uint32_t n : named) count += touching_[n].size();
+    if (std::getenv("OPERATORS_EXPLAIN"))
+      std::fprintf(stderr, "store: %zu concepts, %zu operators; the question names %zu concepts, touching %zu facts; %zu programs active\n",
+                   held_.facts.concepts.size(), held_.facts.ops.size(), named.size(), count, active_.size());
+    if (!count) return out;
+    const operators::Answer a = answerer_->ask(q);
+    const std::string said = answerer_->said(a);
+    last_.clear();
+    for (const auto& f : a.facts) last_.push_back({space_.concepts[f.s].name, space_.concepts[f.o].name, f.op});
+    if (said.empty()) return out;
+    out.found = true;
+    out.confident = a.how == "cap test";
+    out.stage = out.confident ? 2 : 1;
+    out.phrase = said;
+    for (const auto& f : a.facts)
+      out.source += (out.source.empty() ? "" : "; ") + space_.concepts[f.s].said + " " + f.op.said() + " " + space_.concepts[f.o].said;
+    if (out.source.empty()) out.source = a.chain;
+    for (const auto& words : synaptic::english::sentencesOf(said))
+      for (const auto& w : words)
+        if (w != "commasep") out.terms.push_back(w);
+    for (std::size_t i = 0; i < a.concepts.size() && i < k; ++i) out.support.push_back({synstore::NodeId(a.concepts[i]) + 1, 1.0f});
     return out;
   }
   // How two concepts are related: the way from the one to the other through the facts (by incidence, no bound), then
@@ -416,6 +463,63 @@ class Session : public synstore::Session {
   std::vector<Said> last_;
   std::vector<std::string> keys_;
   std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>> touching_;   // concept: (operator, fact)
+  std::map<std::string, std::uint32_t> opIndex_;
+  bool perQuestion_ = false;
+  Space space_;
+  std::unique_ptr<Programs> programs_;
+  std::unique_ptr<Answerer> answerer_;
+  // the active programs: (operator, concept) -> its program (none where no fact of the operator names the concept)
+  struct Actor {
+    std::optional<OperatorProgram> program;
+    std::list<std::pair<std::uint32_t, std::uint32_t>>::iterator used;
+    std::size_t bytes = 0;
+  };
+  std::map<std::pair<std::uint32_t, std::uint32_t>, Actor> active_;
+  std::list<std::pair<std::uint32_t, std::uint32_t>> lru_;   // most recently used first
+  std::size_t bytes_ = 0, limit_ = 0;
+
+  const OperatorProgram* activate(const std::string& key, std::uint32_t c) {
+    if (opIndex_.empty())
+      for (std::uint32_t o = 0; o < keys_.size(); ++o) opIndex_[keys_[o]] = o;
+    const auto oi = opIndex_.find(key);
+    if (oi == opIndex_.end() || c >= touching_.size()) return nullptr;
+    const std::pair<std::uint32_t, std::uint32_t> id{oi->second, c};
+    if (const auto it = active_.find(id); it != active_.end()) {
+      lru_.splice(lru_.begin(), lru_, it->second.used);
+      return it->second.program ? &*it->second.program : nullptr;
+    }
+    const auto& [name, fs] = held_.facts.ops.at(key);
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> mine;
+    for (const auto& [o, f] : touching_[c])
+      if (o == oi->second) mine.push_back(fs[f]);
+    Actor a;
+    if (!mine.empty()) {
+      a.program = conceptProgramOf(name, mine, c);
+      const OperatorProgram& p = *a.program;
+      a.bytes = 8 * ((p.points.size() + p.caps.size()) * (p.D + 1) + p.Q.size() + p.R.size()) + 64;
+    }
+    lru_.push_front(id);
+    a.used = lru_.begin();
+    bytes_ += a.bytes;
+    auto& slot = active_.emplace(id, std::move(a)).first->second;
+    return slot.program ? &*slot.program : nullptr;
+  }
+  // Let go of the least recently used programs past the budget (between questions: none is in use).
+  void deactivate() {
+    while (bytes_ > limit_ && !lru_.empty()) {
+      const auto it = active_.find(lru_.back());
+      bytes_ -= it->second.bytes;
+      active_.erase(it), lru_.pop_back();
+    }
+  }
+  std::vector<std::string> operatorsOf(std::uint32_t c) const {
+    std::set<std::uint32_t> os;
+    if (c < touching_.size())
+      for (const auto& [o, f] : touching_[c]) os.insert(o);
+    std::vector<std::string> out;
+    for (std::uint32_t o : os) out.push_back(keys_[o]);
+    return out;
+  }
 
   void named(const std::string& phrase, const std::string& base, std::set<std::uint32_t>& out) const {
     if (const auto it = held_.byName.find(phrase); it != held_.byName.end()) { out.insert(it->second); return; }

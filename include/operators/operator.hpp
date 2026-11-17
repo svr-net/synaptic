@@ -347,12 +347,32 @@ class Programs {
   Programs(const std::vector<std::string>& keys, std::vector<OperatorProgram> programs) {
     for (std::size_t i = 0; i < keys.size(); ++i) loaded_.emplace(keys[i], std::move(programs[i]));
   }
+  // Programs one a concept and operator (the session's actors): `make(key, c)` activates the program of the facts of
+  // operator `key` naming concept c (none where none does); `touching(c)` names the operators whose facts name c.
+  using ConceptMaker = std::function<const OperatorProgram*(const std::string& key, std::uint32_t c)>;
+  using Touching = std::function<std::vector<std::string>(std::uint32_t c)>;
+  Programs(ConceptMaker make, Touching touching) : conceptMake_(std::move(make)), touching_(std::move(touching)) {}
+  bool perConcept() const { return bool(conceptMake_); }
+  // The program carrying from or into `c` under `n`: in a session of concept programs, c's own; else n's.
+  const OperatorProgram* find(const Name& n, std::uint32_t c) {
+    if (conceptMake_) return conceptMake_(n.key(), c);
+    return find(n);
+  }
+  // Every program carrying from or into `c`: c's own under each operator naming it; else every program.
+  std::vector<const OperatorProgram*> around(std::uint32_t c) {
+    if (!conceptMake_) return all();
+    std::vector<const OperatorProgram*> out;
+    for (const std::string& k : touching_(c))
+      if (const OperatorProgram* p = conceptMake_(k, c)) out.push_back(p);
+    return out;
+  }
   explicit Programs(const std::string& out) {
     std::ifstream f(out + "/programs.txt");
     for (std::string line; std::getline(f, line);)
       if (const auto t = line.find('\t'); t != std::string::npos) files_[line.substr(0, t)] = out + "/" + line.substr(t + 1);
   }
   const OperatorProgram* find(const Name& n) {
+    if (conceptMake_) return nullptr;   // concept programs are found by a concept
     const std::string k = n.key();
     if (const auto it = loaded_.find(k); it != loaded_.end()) return &it->second;
     if (make_) {
@@ -404,6 +424,8 @@ class Programs {
   std::map<std::string, OperatorProgram> loaded_;
   Maker make_;
   std::vector<std::string> keys_;
+  ConceptMaker conceptMake_;
+  Touching touching_;
 };
 
 }  // namespace operators
