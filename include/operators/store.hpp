@@ -1,21 +1,23 @@
-// operators/store.hpp -- the knowledge store as operators: facts grouped by concept, each once, on a branch of the git
-// store; and a question answered by the programs of the concepts it names (each concept's own, under each operator).
+// operators/store.hpp -- the knowledge store as programs: each concept's programs, one an operator, on a branch of the
+// git store; and a question answered by those programs, as they are stored.
 //
-// On the branch (format "operators-2", at c/codec):
-//   o/c/<concept>      a concept: its first line its name (with its modifiers), its name without them, how a text says
-//                      it; then its facts as their subject, a line each: the operator (verb, role, denied) and the
-//                      object, by name. <concept> is the concept's name spelled for a path. A fact is kept once, with
-//                      its subject: the facts naming a concept as their object are found when the store is read.
-// Every blob is sorted (facts by what they say): the store depends on what was said, never on the order it was read in
-// -- the same records in any order, the same store byte for byte.
+// On the branch (format "operators-3", at c/codec):
+//   o/c/<concept>      a concept's programs. Its first line: its name without modifiers and how a text says it, each
+//                      left empty where it is the name's own (the last word; the name itself). Then a program for each
+//                      operator the concept is the subject of:
+//                        =<TAB>verb<TAB>role<TAB>denied<TAB>the program's numbers (concept.hpp, written): the span's
+//                                    basis, the rotation there, the caps -- the operator itself
+//                        <TAB>concept  each concept it carries into, a line each (by name: the way to it)
+//                      <concept> is the concept's name spelled for a path.
+// A program is stored once, with its subject; the programs carrying into a concept are found by incidence when the
+// store is read. Every blob is sorted: the store depends on what was said, never on the order it was read in.
 //   p/<key>            how far an ingest has read a source (scripts resume from it)
-// Nothing else: no text, no document, no order of reading, no link to a source, no count. Grouped by concept -- the unit
-// a program is made of -- and found through the concepts a question names, never by a name's hash.
+// Nothing else: no text, no fact said in words, no document, no order of reading, no link to a source, no count.
 //
-// Ingest reads texts with synaptic's English program (english::factsOf), as the capsule store did, and adds each fact
-// once to its subject. A session reads every concept's file in one walk of the tree, then for each question: the
-// concepts it names (the way in, by name), their programs (concept.hpp: each concept's facts under each operator, as
-// its span's geometry), and the answer by cap tests and composition (answer.hpp).
+// Ingest reads texts with synaptic's English program (english::factsOf), compiles each concept's programs from what it
+// reads (concept.hpp, compileConcept) and writes the programs it changed. A session reads every concept's programs in
+// one walk of the tree and answers by them alone: the concepts a question names (the way in, by name), their programs,
+// cap tests and composition (answer.hpp).
 #pragma once
 
 #include <chrono>
@@ -35,13 +37,14 @@
 #include "parallel.hpp"
 #include "operators/answer.hpp"
 #include "operators/build.hpp"
+#include "operators/concept.hpp"
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
 
 namespace operators::store {
 
-inline constexpr const char* kCodec = "operators-2";
+inline constexpr const char* kCodec = "operators-3";
 inline constexpr const char* kCodecPath = "c/codec";
 inline constexpr const char* kConcept = "o/c/";
 inline constexpr const char* kConceptsDir = "o/c";   // as GitStore::list and readAll take it: no trailing slash
@@ -53,6 +56,17 @@ inline std::string pathOf(const std::string& key) {
   for (const unsigned char c : key) {
     if (std::isalnum(c) || c == '.' || c == '_' || c == '-') out += char(c);
     else out += '%', out += hex[c >> 4], out += hex[c & 15];
+  }
+  return out;
+}
+// A path spelled back as the name it spells (pathOf undone).
+inline std::string nameOf(const std::string& path) {
+  std::string out;
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    if (path[i] == '%' && i + 2 < path.size()) {
+      const auto hex = [](char c) { return c >= 'A' ? c - 'A' + 10 : c - '0'; };
+      out += char(hex(path[i + 1]) * 16 + hex(path[i + 2])), i += 2;
+    } else out += path[i];
   }
   return out;
 }
@@ -75,7 +89,9 @@ struct Held {
   std::map<std::string, std::uint32_t> byName;
   std::map<std::string, std::vector<std::uint32_t>> byBase, byLower;
   std::map<std::string, std::set<std::pair<std::uint32_t, std::uint32_t>>> seen;   // each operator's facts, once
-  std::set<std::uint32_t> changed;   // concepts whose files are to be written: new, said anew, given or losing a fact
+  std::set<std::uint32_t> changed;   // concepts whose programs are to be written: new, said anew, given or losing a fact
+  // each concept's program under each operator it is the subject of: (operator, concept) -> the program
+  std::map<std::pair<std::string, std::uint32_t>, std::shared_ptr<const ConceptTurn>> programs;
 
   std::uint32_t conceptId(const std::string& name, const std::string& base, const std::string& said) {
     if (const auto it = byName.find(name); it != byName.end()) {
@@ -102,6 +118,14 @@ struct Held {
     changed.insert(s);
     return true;
   }
+  // What a stored program carries into, as it was read (nothing to write).
+  void addRead(const Name& op, std::uint32_t s, std::uint32_t o) {
+    const std::string key = op.key();
+    if (!seen[key].insert({s, o}).second) return;
+    auto& slot = facts.ops[key];
+    slot.first = op, slot.second.push_back({s, o});
+    outOf(s).push_back({key, o});
+  }
   // One fact taken out (a verdict's rejection): whether it was held.
   bool remove(const Name& op, std::uint32_t s, std::uint32_t o) {
     const std::string key = op.key();
@@ -111,51 +135,85 @@ struct Held {
     fs.erase(std::remove(fs.begin(), fs.end(), std::pair<std::uint32_t, std::uint32_t>{s, o}), fs.end());
     auto& out = outOf(s);
     out.erase(std::remove(out.begin(), out.end(), std::pair<std::string, std::uint32_t>{key, o}), out.end());
+    if (std::none_of(out.begin(), out.end(), [&](const auto& x) { return x.first == key; })) programs.erase({key, s});   // its last
     changed.insert(s);
     return true;
   }
 
-  // Read from a branch: every concept's file, in one walk of the tree; their facts once every concept is known.
+  // Read from a branch: every concept's programs, in one walk of the tree; what they carry into once every concept is
+  // known.
   static Held read(synstore::GitStore& git, const std::string& branch) {
     Held h;
-    std::vector<std::string> blobs;
+    std::vector<std::pair<std::string, std::string>> blobs;   // (concept name, its programs)
     std::string err;
-    git.readAll(branch, kConceptsDir, [&](const std::string&, std::string_view b) { blobs.emplace_back(b); }, &err);
+    const std::size_t dir = std::string(kConcept).size();
+    git.readAll(branch, kConceptsDir, [&](const std::string& path, std::string_view b) { blobs.push_back({nameOf(path.substr(dir)), std::string(b)}); }, &err);
     std::vector<std::uint32_t> ids(blobs.size());
     for (std::size_t i = 0; i < blobs.size(); ++i) {
-      const std::size_t nl = blobs[i].find('\n');
-      const auto f = fields(blobs[i].substr(0, nl));
-      ids[i] = h.conceptId(f[0], f.size() > 1 ? f[1] : f[0], f.size() > 2 ? f[2] : f[0]);
+      const std::string& name = blobs[i].first;
+      const auto f = fields(blobs[i].second.substr(0, blobs[i].second.find('\n')));
+      std::string base = f.size() > 0 ? f[0] : "", said = f.size() > 1 ? f[1] : "";
+      if (base.empty()) base = name.substr(name.rfind(' ') == std::string::npos ? 0 : name.rfind(' ') + 1);
+      if (said.empty()) said = name;
+      ids[i] = h.conceptId(name, base, said);
     }
     for (std::size_t i = 0; i < blobs.size(); ++i) {
-      std::istringstream in(blobs[i]);
+      std::istringstream in(blobs[i].second);
       std::string line;
       std::getline(in, line);
+      std::shared_ptr<ConceptTurn> t;
+      Name op;
+      const auto done = [&]() {
+        if (!t) return;
+        std::sort(t->objects.begin(), t->objects.end());
+        h.programs[{op.key(), ids[i]}] = t;
+        for (std::uint32_t o : t->objects) h.addRead(op, ids[i], o);
+        t.reset();
+      };
       while (std::getline(in, line)) {
-        const auto f = fields(line);
-        if (f.size() < 4) continue;
-        const auto o = h.byName.find(f[3]);
-        if (o != h.byName.end()) h.add(Name{f[0], f[1], f[2] == "1"}, ids[i], o->second);
+        if (line.rfind("=\t", 0) == 0) {
+          done();
+          const auto f = fields(line);
+          if (f.size() < 5) continue;
+          op = Name{f[1], f[2], f[3] == "1"};
+          t = std::make_shared<ConceptTurn>();
+          t->c = ids[i];
+          if (!readInto(*t, f[4])) t.reset();
+        } else if (t && !line.empty() && line[0] == '\t') {
+          if (const auto o = h.byName.find(line.substr(1)); o != h.byName.end()) t->objects.push_back(o->second);
+        }
       }
+      done();
     }
     h.changed.clear();
     return h;
   }
-  // A concept's file: the concept, then its facts as their subject, sorted.
-  std::string conceptBlob(std::uint32_t c) const {
+  // A concept's programs, compiled from what it is said to carry into under each operator, and written: its first
+  // line, then each program's numbers and the concepts it carries into, sorted.
+  std::string conceptBlob(std::uint32_t c) {
     const Concept& k = facts.concepts[c];
-    std::vector<std::string> lines;
+    const std::string last = k.name.substr(k.name.rfind(' ') == std::string::npos ? 0 : k.name.rfind(' ') + 1);
+    std::string out = (k.base == last ? std::string() : k.base) + "\t" + (k.said == k.name ? std::string() : k.said) + "\n";
+    std::map<std::string, std::vector<std::pair<std::uint32_t, std::uint32_t>>> byOp;
     if (c < out_.size())
-      for (const auto& [key, o] : out_[c]) {
-        const Name& op = facts.ops.at(key).first;
-        lines.push_back(op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0") + "\t" + facts.concepts[o].name);
-      }
-    std::sort(lines.begin(), lines.end());
-    std::string out = k.name + "\t" + k.base + "\t" + k.said + "\n";
-    for (const auto& l : lines) out += l + "\n";
+      for (const auto& [key, o] : out_[c]) byOp[key].push_back({c, o});
+    std::vector<std::pair<std::string, std::string>> parts;   // (sort key, text)
+    for (const auto& [key, fs] : byOp) {
+      const Name& op = facts.ops.at(key).first;
+      auto t = std::make_shared<ConceptTurn>(compileConcept(fs, c));
+      std::vector<std::string> names;
+      for (std::uint32_t o : t->objects) names.push_back(facts.concepts[o].name);
+      std::sort(names.begin(), names.end());
+      std::string text = "=\t" + op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0") + "\t" + written(*t) + "\n";
+      for (const auto& n : names) text += "\t" + n + "\n";
+      parts.push_back({op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0"), text});
+      programs[{key, c}] = std::move(t);
+    }
+    std::sort(parts.begin(), parts.end());
+    for (const auto& [sortKey, text] : parts) out += text;
     return out;
   }
-  // The changed concepts' files, to commit (and the changes forgotten).
+  // The changed concepts' programs, to commit (and the changes forgotten).
   std::vector<synstore::GitStore::Put> changedPuts() {
     std::vector<synstore::GitStore::Put> puts;
     for (std::uint32_t c : changed) puts.push_back({std::string(kConcept) + pathOf(facts.concepts[c].name), conceptBlob(c)});
@@ -290,16 +348,14 @@ class Session : public synstore::Session {
         if (op.second[f].second != op.second[f].first) touching_[op.second[f].second].push_back({o, f});
       }
     }
-    perQuestion_ = std::getenv("OPERATORS_PER_QUESTION") != nullptr;
-    if (!perQuestion_) {   // one frame of names for the session; its programs the concepts' own, activated as asked
-      space_.concepts = held_.facts.concepts, space_.index();
-      std::size_t mib = 1024;
-      if (const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT")) mib = std::max<std::size_t>(1, std::strtoull(e, nullptr, 10));
-      limit_ = mib << 18;   // a quarter of the budget for the active programs
-      programs_ = std::make_unique<Programs>([this](const std::string& k, std::uint32_t c) { return activate(k, c); },
-                                             [this](std::uint32_t c) { return operatorsOf(c); });
-      answerer_ = std::make_unique<Answerer>(space_, *programs_);
-    }
+    // one frame of names for the session; the stored programs, each activated as a read first asks for it
+    space_.concepts = held_.facts.concepts, space_.index();
+    std::size_t mib = 1024;
+    if (const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT")) mib = std::max<std::size_t>(1, std::strtoull(e, nullptr, 10));
+    limit_ = mib << 18;   // a quarter of the budget for the active programs
+    programs_ = std::make_unique<Programs>([this](const std::string& k, std::uint32_t c) { return activate(k, c); },
+                                           [this](std::uint32_t c) { return operatorsOf(c); });
+    answerer_ = std::make_unique<Answerer>(space_, *programs_);
   }
 
   synstore::Answer answer(std::string_view query, std::size_t k) override {
@@ -320,58 +376,7 @@ class Session : public synstore::Session {
         if (!held_.byLower.count(l) && !held_.byBase.count(w) && !held_.byBase.count(l)) out.missing.push_back(w);
       }
     if (const auto rel = synaptic::english::relationOf(q)) return related(*rel);
-    if (!perQuestion_) return answerByConcepts(q, k, std::move(out));
-    std::size_t count = 0;
-    auto named = namedBy(q);
-    // a clause's answer fed on ("the animal that chased the mouse"): answered first, and the facts touching its
-    // answers added, until no clause adds a concept
-    for (bool grew = true; grew;) {
-      grew = false;
-      std::size_t n = 0;
-      const Facts first = around(named, n);
-      if (!n) break;
-      struct {
-        Space space;
-      } b;
-      b.space.concepts = first.concepts, b.space.index();
-      Programs ps = lazily(first);
-      Answerer inner(b.space, ps);
-      for (std::uint32_t c : inner.clausesAnswered(q))
-        if (named.insert(held_.byName.at(b.space.concepts[c].name)).second) grew = true;
-    }
-    Facts near = around(named, count);
-    if (std::getenv("OPERATORS_EXPLAIN"))
-      std::fprintf(stderr, "store: %zu concepts, %zu operators; the question names %zu concepts, touching %zu facts\n", held_.facts.concepts.size(),
-                   held_.facts.ops.size(), named.size(), count);
-    if (!count) return out;
-    struct {
-      Space space;
-    } built;   // the concepts' names (the way in and out); the programs built as the reads ask for them
-    built.space.concepts = near.concepts, built.space.index();
-    Programs programs = lazily(near);
-    Answerer answerer(built.space, programs);
-    const operators::Answer a = answerer.ask(q);
-    const std::string said = answerer.said(a);
-    last_.clear();   // the facts this answer says, by name: what a verdict on it is kept as
-    for (const auto& f : a.facts) last_.push_back({built.space.concepts[f.s].name, built.space.concepts[f.o].name, f.op});
-    if (said.empty()) return out;
-    out.found = true;
-    out.confident = a.how == "cap test";
-    out.stage = out.confident ? 2 : 1;
-    out.phrase = said;
-    // the link it was read from, said as words (synstore::Answer: "Alexander Fleming discover penicillin"): each fact
-    // the answer says, its subject, its verb in its role and polarity, its object, as the text wrote each
-    for (const auto& f : a.facts)
-      out.source += (out.source.empty() ? "" : "; ") + built.space.concepts[f.s].said + " " + f.op.said() + " " + built.space.concepts[f.o].said;
-    if (out.source.empty()) out.source = a.chain;
-    for (const auto& words : synaptic::english::sentencesOf(said))
-      for (const auto& w : words)
-        if (w != "commasep") out.terms.push_back(w);
-    for (std::size_t i = 0; i < a.concepts.size() && i < k; ++i) {
-      const std::uint32_t c = held_.byName.at(built.space.concepts[a.concepts[i]].name);
-      out.support.push_back({synstore::NodeId(c) + 1, 1.0f});
-    }
-    return out;
+    return answerByConcepts(q, k, std::move(out));
   }
   // A question answered by the named concepts' own programs: each (operator, concept) program an actor, activated the
   // first time a read asks for it and let go, least recently used first, past the memory budget -- between questions,
@@ -408,45 +413,16 @@ class Session : public synstore::Session {
     for (std::size_t i = 0; i < a.concepts.size() && i < k; ++i) out.support.push_back({synstore::NodeId(a.concepts[i]) + 1, 1.0f});
     return out;
   }
-  // How two concepts are related: the way from the one to the other through the facts (by incidence, no bound), then
-  // the programs of the facts along it, each step confirmed by its cap test and said back.
+  // How two concepts are related: the way from the one to the other by the stored programs (each step what a program
+  // carries a concept into: incidence), each step confirmed by its cap test and said back.
   synstore::Answer related(const synaptic::Statement& rel) {
     synstore::Answer out;
-    std::set<std::uint32_t> from, to;
-    named(synaptic::english::phrase(rel.subject), rel.subject.name, from);
-    named(synaptic::english::phrase(rel.object), rel.object.name, to);
-    if (from.empty() || to.empty()) return out;
-    std::map<std::uint32_t, std::uint32_t> parent;
-    std::vector<std::uint32_t> front(from.begin(), from.end());
-    for (std::uint32_t f : from) parent[f] = f;
-    std::int64_t hit = -1;
-    while (!front.empty() && hit < 0) {
-      std::vector<std::uint32_t> next;
-      for (std::uint32_t x : front)
-        for (const auto& [o, f] : touching_[x]) {
-          const auto& fact = held_.facts.ops.at(keys_[o]).second[f];
-          if (fact.first != x || parent.count(fact.second)) continue;   // forward: what x is said to do
-          parent[fact.second] = x, next.push_back(fact.second);
-          if (to.count(fact.second) && hit < 0) hit = fact.second;
-        }
-      front = std::move(next);
-    }
-    if (hit < 0) return out;
-    std::set<std::uint32_t> way;
-    for (std::uint32_t c = std::uint32_t(hit);; c = parent.at(c)) {
-      way.insert(c);
-      if (parent.at(c) == c) break;
-    }
-    std::size_t count = 0;
-    const Facts near = around(way, count);
-    Built built = build(near, 0, false, false);
-    Programs programs(built.keys, std::move(built.programs));
-    Answerer answerer(built.space, programs);
+    deactivate();
     operators::Answer a;
-    if (!answerer.related(rel, a)) return out;
+    if (!answerer_->related(rel, a)) return out;
     out.found = out.confident = true, out.stage = 2;
     out.phrase = a.relation, out.source = a.chain, out.terms = {rel.subject.name};
-    out.support.push_back({synstore::NodeId(held_.byName.at(built.space.concepts[a.concepts.front()].name)) + 1, 1.0f});
+    out.support.push_back({synstore::NodeId(a.concepts.front()) + 1, 1.0f});
     return out;
   }
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
@@ -469,7 +445,6 @@ class Session : public synstore::Session {
   std::vector<std::string> keys_;
   std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>> touching_;   // concept: (operator, fact)
   std::map<std::string, std::uint32_t> opIndex_;
-  bool perQuestion_ = false, dense_ = std::getenv("OPERATORS_CONCEPT_DENSE") != nullptr;
   Space space_;
   std::unique_ptr<Programs> programs_;
   std::unique_ptr<Answerer> answerer_;
@@ -493,23 +468,25 @@ class Session : public synstore::Session {
       lru_.splice(lru_.begin(), lru_, it->second.used);
       return it->second.program ? &*it->second.program : nullptr;
     }
-    const auto& [name, fs] = held_.facts.ops.at(key);
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> mine;
-    for (const auto& [o, f] : touching_[c])
-      if (o == oi->second) mine.push_back(fs[f]);
+    // the program stored for c under this operator, and the stored programs carrying into it
     Actor a;
-    if (!mine.empty()) {
-      if (dense_) {   // the same program in the frame of its concepts' axes (to check the span's form against)
-        a.program = conceptProgramOf(name, mine, c);
-        const OperatorProgram& p = *a.program;
-        a.bytes = 8 * ((p.points.size() + p.caps.size()) * (p.D + 1) + p.Q.size() + p.R.size()) + 64;
-      } else {
-        a.program.emplace();
-        a.program->name = name;
-        auto t = std::make_shared<ConceptTurn>(compileConcept(mine, c));
-        a.bytes = sizeof(ConceptTurn) + 4 * (t->objects.size() + t->subjects.size()) + 64;
-        a.program->turned = std::move(t);
+    const auto own = held_.programs.find({key, c});
+    std::vector<std::shared_ptr<const ConceptTurn>> into;
+    const auto& fs = held_.facts.ops.at(key).second;
+    for (const auto& [o, f] : touching_[c])
+      if (o == oi->second && fs[f].second == c && fs[f].first != c)
+        if (const auto it = held_.programs.find({key, fs[f].first}); it != held_.programs.end()) into.push_back(it->second);
+    if (own != held_.programs.end() || !into.empty()) {
+      a.program.emplace();
+      a.program->name = held_.facts.ops.at(key).first;
+      if (own != held_.programs.end()) a.program->turned = own->second;
+      else {
+        auto none = std::make_shared<ConceptTurn>();   // c carries into nothing under it: only carried into
+        none->c = c;
+        a.program->turned = std::move(none);
       }
+      a.program->into = std::move(into);
+      a.bytes = 64 + 16 * a.program->into.size();
     }
     lru_.push_front(id);
     a.used = lru_.begin();

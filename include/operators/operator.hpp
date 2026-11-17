@@ -65,6 +65,8 @@ struct OperatorProgram {
   std::vector<double> Q, R;
   // A concept's program held as its span's geometry (concept.hpp): where set, carry, carriedInto and test are its own.
   std::shared_ptr<const ConceptTurn> turned;
+  // and the programs that carry into it: the concepts whose own program under this operator carries them into its cap
+  std::vector<std::shared_ptr<const ConceptTurn>> into;
   // The program's mapping of X (a point or a cap: its first D coordinates turned, its e part kept); `back`: undone.
   Vec act(const Vec& X, bool back = false) const {
     if (m == 0) return versor.by.empty() ? X : cga::image(back ? cga::undone(versor) : versor, X);
@@ -152,7 +154,13 @@ inline std::vector<std::uint32_t> carry(const OperatorProgram& p, const Space&, 
 // spheres (no e part), which keep every cap's inside its inside, so the cap's image is taken as it is (deciding the side
 // by the centre's image, conformal_cga.hpp's carriedCap, misjudges a cap of radius 0 and turns it inside out).
 inline std::vector<std::uint32_t> carriedInto(const OperatorProgram& p, const Space&, std::uint32_t target) {
-  if (p.turned) return p.turned->carriedInto(target);
+  if (p.turned) {   // its own carried into its own cap (c -v-> c), and every program carrying into it
+    std::vector<std::uint32_t> out;
+    for (const auto& t : p.into)
+      if (t->c != target && t->test(t->c, target)) out.push_back(t->c);
+    std::sort(out.begin(), out.end());
+    return out;
+  }
   const Vec* S = p.capOf(target);
   if (!S) return {};
   const Vec back = p.act(*S, true);
@@ -163,7 +171,12 @@ inline std::vector<std::uint32_t> carriedInto(const OperatorProgram& p, const Sp
 }
 // Whether it carries `a`'s point into `b`'s cap.
 inline bool test(const OperatorProgram& p, const Space&, std::uint32_t a, std::uint32_t b) {
-  if (p.turned) return p.turned->test(a, b);
+  if (p.turned) {
+    if (a == p.turned->c) return p.turned->test(a, b);
+    for (const auto& t : p.into)
+      if (t->c == a) return t->test(a, b);
+    return false;
+  }
   const Vec* S = p.capOf(b);
   const Vec* x = p.pointOf(a);
   return S && x && cga::inside(p.act(*x), *S);
