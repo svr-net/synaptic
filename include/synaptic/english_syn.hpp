@@ -597,7 +597,11 @@ rule np =
 # open; a sentence's clauses read one after another (more), and what no clause reads is let go
 rule pp =
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
+# a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
+# and what it does so -- the second verb's object, and its roles
 rule vp =
+  | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
@@ -632,7 +636,8 @@ rule which =
 # A question asked after a preposition ("In what Super Bowl did Rivera play?", "At what university is Bellomy Field
 # located?") reads the verb in that role, and the verb alone where the facts give it none; one whose answer is two
 # prepositions on ("characterized by the presence of what?") the verb in the last role, then the first; how something
-# is done ("How does a neon light produce visible light?"), what it is done by.
+# is done ("How does a neon light produce visible light?"), what it is done by; what a subject does to something, a
+# role said after it ("What do green plants make from sunlight?"), the verb's object.
 rule qcore =
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
@@ -643,6 +648,7 @@ rule qcore =
   | "how" a:auxiliary s:np x:adverb* v:verbal o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
   | "how" a:auxiliary s:np x:adverb* v:word o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
   | "how" a:auxiliary s:np x:adverb* v:verbal -> [<@ s v@by ? @>; <@ s v ? @>]
+  | w:wh a:auxiliary s:np x:adverb* v:verbal ps:qpp+ -> [<@ s v ? @>]
   | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
   | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
   | "when" c:copula s:np sp:pp+ v:verbal -> <@ s v@in ? @>
