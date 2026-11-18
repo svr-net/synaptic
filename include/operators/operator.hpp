@@ -122,9 +122,14 @@ class Space {
       if (const auto it = byBase_.find(to); it != byBase_.end()) byBase_.emplace(a, it->second);
     }
   }
+  // Where a space's concepts are found as they are asked for (a store read lazily), not indexed up front: the
+  // concepts a phrase names (its base name for the rest), and those whose name, lowercased, is a phrase.
+  std::function<std::vector<std::uint32_t>(const std::string& phrase, const std::string& base)> resolve;
+  std::function<std::vector<std::uint32_t>(const std::string& lowered)> lowered;
   // The concepts a question's words name: the phrase itself where the space holds it, else every concept said of
   // its base name, with whatever modifiers.
   std::vector<std::uint32_t> named(const std::string& phrase, const std::string& base) const {
+    if (resolve) return resolve(phrase, base);
     if (const auto it = byName_.find(phrase); it != byName_.end()) return {it->second};
     if (const auto it = byBase_.find(base); it != byBase_.end()) return it->second;
     return {};

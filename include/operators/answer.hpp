@@ -183,8 +183,11 @@ class Answerer {
         bool content = false;
         for (std::size_t k = 0; k < n; ++k) phrase += (k ? " " : "") + w[i + k], content = content || !fw.count(w[i + k]);
         if (!content) continue;
-        if (const auto it = byLower_.find(phrase); it != byLower_.end()) {
-          for (std::uint32_t c : it->second)
+        std::vector<std::uint32_t> got;
+        if (s.lowered) got = s.lowered(phrase);
+        else if (const auto it = byLower_.find(phrase); it != byLower_.end()) got = it->second;
+        if (!got.empty()) {
+          for (std::uint32_t c : got)
             if (std::find(out.begin(), out.end(), c) == out.end()) out.push_back(c);
           took = n;
         }

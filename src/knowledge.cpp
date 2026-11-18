@@ -591,10 +591,13 @@ std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!operators::store::present(git, branch)) return 0;
   std::string err;
-  return git.list(branch, operators::store::kConceptsDir, &err).size();   // a concept a file
+  const auto dir = git.dir(branch, operators::store::kConceptsDir, &err);   // a concept a file: the directory's own count
+  return dir ? dir->size() : 0;
 }
-// Nothing to upgrade: the operator store has one format.
-void Store::upgrade() {}
+// A store of the format before (operators-3) written in this one, in place, on each branch that holds one.
+void Store::upgrade() {
+  for (const char* b : {kMain, kLocal}) operators::store::upgrade(*impl_->git, b);
+}
 void Store::compact() {
   std::string err;
   if (!impl_->git->compact(&err)) throw std::runtime_error(err);
