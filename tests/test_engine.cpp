@@ -24,6 +24,10 @@
 //     cap tests reach a depth, those of its first step where the step's own mapping carries the start;
 //   * a walk composes and decomposes: its steps' product carries the start where the walk stands; every concept it
 //     stands on decomposes into a way of hops, each from where the last ended, from the start to that concept;
+//   * each object's cap is about its own axis, its radius real: cos rho = 1/sqrt(N) for N objects (c not one of
+//     them), c's mapped point on its rim -- every object's cap holds it, by its coordinate there -- and no other
+//     concept's mapped point in any (the geometry decides what a program carries into, not a list);
+//   * a walk's step follows the coordinates at least 1/32 of the strongest, and at most kWalkWidth of them;
 //   * a walk's step on a device: every micro program it wakes packed once, turned in one dispatch (compute's kernel,
 //     here its arithmetic in doubles), the images put back together exactly as each is on the CPU, forward and undone
 //     (each program carrying into the concept too); and, built with compute's GPU (SYNAPTIC_QPU) where the process has
@@ -381,6 +385,51 @@ bool kernelInDoubles(const std::vector<float>& rec, const std::vector<std::uint3
   }
   return true;
 }
+// A walk's step follows at most kWalkWidth coordinates, the strongest, and every one at least 1/32 of the strongest.
+void walkWidth() {
+  Point P;
+  for (std::uint32_t i = 0; i < 10000; ++i) P[i] = 1.0 + (i % 997) * 1e-3;   // 10,000 coordinates, all above the floor
+  P[20000] = 1e-3;                                                           // and one under it
+  const auto on = program::followed(P);
+  bool strongest = on.size() == program::kWalkWidth && std::is_sorted(on.begin(), on.end());
+  double least = 1e9;
+  for (std::uint32_t x : on) least = std::min(least, P.at(x));
+  for (const auto& [x, w] : P)
+    if (!std::binary_search(on.begin(), on.end(), x)) strongest = strongest && w <= least;
+  CHECK(strongest);
+  Point Q = {{1, 1.0}, {2, 0.5}, {3, 0.01}};
+  CHECK(program::followed(Q) == std::vector<std::uint32_t>({1, 2}));
+}
+
+void objectCaps() {
+  std::mt19937_64 rng(37);
+  for (int round = 0; round < 30; ++round) {
+    const std::uint32_t C = 6 + std::uint32_t(rng() % 25);
+    const Pairs fs = drawFacts(rng, C, 4 + rng() % 30, round % 2 == 1);
+    std::set<std::uint32_t> named;
+    for (const auto& [a, b] : fs) named.insert(a), named.insert(b);
+    for (const std::uint32_t c : named) {
+      Pairs own;
+      for (const auto& f : fs)
+        if (f.first == c) own.push_back(f);
+      if (own.empty()) continue;
+      const ConceptTurn t = compileConcept(own, c);
+      if (!t.capO) continue;
+      if (!t.isObject(c)) CHECK(std::fabs(t.cosO - 1 / std::sqrt(double(t.objects.size()))) < 1e-12);
+      bool rim = true, none = true;
+      for (const std::uint32_t o : t.objects) {
+        if (o == c) continue;
+        rim = rim && t.test(c, o);
+        for (const auto& [a, w] : t.image(c))
+          if (a == o) rim = rim && std::fabs(w - t.cosO) < 1e-12;   // on the rim: its coordinate is the cap's cos rho
+        for (const std::uint32_t x : named)
+          if (x != c && x != o) none = none && !t.test(x, o);
+      }
+      CHECK(rim && none);
+    }
+  }
+}
+
 void walkOnDevice() {
   std::mt19937_64 rng(31);
   std::vector<OperatorProgram> programs;   // a concept's micro program, and those carrying into it
@@ -455,6 +504,8 @@ int main() {
   compositions();
   fastIsExact();
   carriedPoints();
+  objectCaps();
+  walkWidth();
   walkOnDevice();
   names();
   if (fails) std::printf("engine: %d of %d checks failed\n", fails, checks);

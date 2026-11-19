@@ -60,14 +60,20 @@ using Taking = std::function<std::vector<Name>(std::uint32_t)>;
 // The reasoning walk: told where it stands after each step (the carried point, or a closure's front) -- the actors (the
 // concepts' micro programs) there active, those it has left let go.
 using Walk = std::function<void(const Point&)>;
-// A coordinate under this share of the strongest is not followed: its actor is not woken for it.
+// A coordinate under this share of the strongest is not followed: its actor is not woken for it. Nor past the strongest
+// kWalkWidth: a step's memory bounded wherever a walk crosses many hubs (the 160 golden questions' widest step: 1,006).
 inline constexpr double kFollowed = 1.0 / 32;
+inline constexpr std::size_t kWalkWidth = 4096;
 inline std::vector<std::uint32_t> followed(const Point& P) {
   double top = 0;
   for (const auto& [x, w] : P) top = std::max(top, std::fabs(w));
-  std::vector<std::uint32_t> out;
+  std::vector<std::pair<double, std::uint32_t>> kept;
   for (const auto& [x, w] : P)
-    if (w != 0 && std::fabs(w) >= kFollowed * top) out.push_back(x);
+    if (w != 0 && std::fabs(w) >= kFollowed * top) kept.push_back({-std::fabs(w), x});
+  if (kept.size() > kWalkWidth) std::partial_sort(kept.begin(), kept.begin() + kWalkWidth, kept.end()), kept.resize(kWalkWidth);
+  std::vector<std::uint32_t> out;
+  for (const auto& [w, x] : kept) out.push_back(x);
+  std::sort(out.begin(), out.end());
   return out;
 }
 
