@@ -16,6 +16,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
@@ -51,6 +52,11 @@ using P = std::shared_ptr<const Program>;
 using Resolver = std::function<const OperatorProgram*(const Name&, std::uint32_t)>;
 // The operators a concept takes part in.
 using Taking = std::function<std::vector<Name>(std::uint32_t)>;
+// The reasoning walk: told where it stands after each step (the carried point, or a closure's front) -- the actors (the
+// concepts' micro programs) there active, those it has left let go.
+using Walk = std::function<void(const Point&)>;
+// A coordinate under this share of the strongest is not followed: its actor is not woken for it.
+inline constexpr double kFollowed = 1.0 / 32;
 
 inline Concepts merged(Concepts a, const Concepts& b) {
   a.insert(a.end(), b.begin(), b.end());
@@ -62,7 +68,7 @@ inline Concepts merged(Concepts a, const Concepts& b) {
 // An operator over every concept: each concept's own stored program, injected as it is asked at.
 class Operator : public Program {
  public:
-  Operator(Name n, Resolver r, const Space& s) : n_(std::move(n)), r_(std::move(r)), s_(s) {}
+  Operator(Name n, Resolver r, const Space& s, Walk w = {}) : n_(std::move(n)), r_(std::move(r)), s_(s), w_(std::move(w)) {}
   Concepts carry(std::uint32_t x) const override {
     const OperatorProgram* p = r_(n_, x);
     return p ? operators::carry(*p, s_, x) : Concepts{};
@@ -77,13 +83,19 @@ class Operator : public Program {
     return q && operators::test(*q, s_, a, b);
   }
   bool holds(std::uint32_t c) const override { return r_(n_, c) != nullptr; }
-  // each coordinate's concept mapped by its own micro program, weighted by the coordinate (the mapping is linear)
+  // each coordinate's concept mapped by its own micro program, weighted by the coordinate (the mapping is linear); a
+  // coordinate too weak to follow wakes no actor; the walk then stands where the point was carried
   Point carried(const Point& from, bool back = false) const override {
+    double top = 0;
+    for (const auto& [x, w] : from) top = std::max(top, std::fabs(w));
     Point out;
     for (const auto& [x, w] : from)
-      if (const OperatorProgram* p = r_(n_, x))
-        for (const auto& [axis, v] : imageOf(*p, x, back)) out[axis] += w * v;
-    return unitOf(std::move(out));
+      if (std::fabs(w) >= kFollowed * top)
+        if (const OperatorProgram* p = r_(n_, x))
+          for (const auto& [axis, v] : imageOf(*p, x, back)) out[axis] += w * v;
+    out = unitOf(std::move(out));
+    if (w_) w_(out);
+    return out;
   }
   const Name& name() const { return n_; }
   // the one program it is, where the programs are an operator's whole (not a concept's): else none
@@ -93,6 +105,7 @@ class Operator : public Program {
   Name n_;
   Resolver r_;
   const Space& s_;
+  Walk w_;
 };
 
 // b after a: what b carries what a carried into (the mappings composed).
@@ -128,8 +141,8 @@ class Then : public Program {
 // own chain (operator.hpp: each step contracted into the cap it reached).
 class Closure : public Program {
  public:
-  Closure(P step, const Space& s, std::function<const OperatorProgram*(std::uint32_t)> whole = {})
-      : step_(std::move(step)), s_(s), whole_(std::move(whole)) {}
+  Closure(P step, const Space& s, std::function<const OperatorProgram*(std::uint32_t)> whole = {}, Walk w = {})
+      : step_(std::move(step)), s_(s), whole_(std::move(whole)), w_(std::move(w)) {}
   std::vector<std::pair<std::uint32_t, std::size_t>> reach(std::uint32_t start) const {
     if (whole_) {
       const OperatorProgram* p = whole_(start);
@@ -139,6 +152,11 @@ class Closure : public Program {
     std::set<std::uint32_t> seen = {start};
     Concepts front = {start};
     for (std::size_t steps = 1; !front.empty(); ++steps) {
+      if (w_) {   // the walk stands on the front
+        Point at;
+        for (std::uint32_t x : front) at[x] = 1;
+        w_(unitOf(std::move(at)));
+      }
       Concepts next;
       for (std::uint32_t x : front)
         for (std::uint32_t c : step_->carry(x))
@@ -153,6 +171,11 @@ class Closure : public Program {
     Concepts front = from;
     for (std::uint32_t f : from) parent[f] = f;
     while (!front.empty()) {
+      if (w_) {
+        Point at;
+        for (std::uint32_t x : front) at[x] = 1;
+        w_(unitOf(std::move(at)));
+      }
       Concepts next;
       for (std::uint32_t x : front)
         for (std::uint32_t c : step_->carry(x)) {
@@ -200,6 +223,7 @@ class Closure : public Program {
   P step_;
   const Space& s_;
   std::function<const OperatorProgram*(std::uint32_t)> whole_;
+  Walk w_;
 };
 
 // Every operator a concept takes part in, injected: what they carry it into, and (both) what they carry into it.

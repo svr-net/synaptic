@@ -627,7 +627,8 @@ class Session : public synstore::Session {
     if (const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT")) mib = std::max<std::size_t>(1, std::strtoull(e, nullptr, 10));
     limit_ = mib << 18;   // a quarter of the budget for the active programs
     programs_ = std::make_unique<Programs>([this](const std::string& k, std::uint32_t c) { return activate(k, c); },
-                                           [this](std::uint32_t c) { return operatorsOf(c); });
+                                           [this](std::uint32_t c) { return operatorsOf(c); },
+                                           [this](const Point& P) { at(P); });
     answerer_ = std::make_unique<Answerer>(space_, *programs_);
   }
 
@@ -642,7 +643,7 @@ class Session : public synstore::Session {
   synstore::Answer answerOf(std::string_view query, std::size_t k) {
     synstore::Answer out;
     const std::string q(query);
-    deactivate();
+    rest();
     for (const auto& words : synaptic::english::sentencesOf(q))   // the question's words no concept's name holds
       for (const auto& w : words) {
         const std::string l = lowered(w);
@@ -652,9 +653,7 @@ class Session : public synstore::Session {
     if (const auto rel = synaptic::english::relationOf(q)) return related(*rel);
     return answerByConcepts(q, k, std::move(out));
   }
-  // A question answered by the concepts' own programs: each (operator, concept) program an actor, activated the first
-  // time a read asks for it and let go, least recently used first, past the memory budget -- between questions, never
-  // while one is answered.
+  // A question answered by the concepts' own programs, each (concept, operator) program an actor woken by the walk.
   synstore::Answer answerByConcepts(const std::string& q, std::size_t k, synstore::Answer out) {
     auto named = namedBy(q);
     for (bool grew = true; grew;) {   // a clause's answers fed on, until no clause adds a concept
@@ -666,8 +665,8 @@ class Session : public synstore::Session {
     for (std::uint32_t n : named)
       if (const Entry* e = entry(n)) touching += e->out.size() + e->in.size();
     if (std::getenv("OPERATORS_EXPLAIN"))
-      std::fprintf(stderr, "store: %zu concepts; the question names %zu, in %zu programs; %zu concepts read, %zu programs active\n", lazy_.stored(),
-                   named.size(), touching, space_.concepts.size(), active_.size());
+      std::fprintf(stderr, "store: %zu concepts; the question names %zu, in %zu programs; %zu concepts read, %zu actors held\n", lazy_.stored(),
+                   named.size(), touching, space_.concepts.size(), actors_.size());
     if (!touching) return out;
     const operators::Answer a = answerer_->ask(q);
     const std::string said = answerer_->said(a);
@@ -686,6 +685,9 @@ class Session : public synstore::Session {
         if (w != "commasep") out.terms.push_back(w);
     for (std::size_t i = 0; i < a.concepts.size() && i < k; ++i)   // each answer's weight: how deep the carried point lies on it
       out.support.push_back({nodeOf(space_.concepts[a.concepts[i]].name), i < a.depth.size() ? float(a.depth[i]) : 1.0f});
+    if (std::getenv("OPERATORS_EXPLAIN"))
+      std::fprintf(stderr, "walk: %zu steps; actors made %zu, woken %zu, left %zu, dropped %zu; %zu held\n", walked_.steps, walked_.made,
+                   walked_.woken, walked_.left, walked_.dropped, actors_.size());
     return out;
   }
   // How two concepts are related: the way from the one to the other by the stored programs (each step what a program
@@ -714,6 +716,18 @@ class Session : public synstore::Session {
     Name op;
   };
   const std::vector<Said>& lastSaid() const { return last_; }
+  // What the last question's walk did with the actors: steps it took; actors made (first reached), woken (reached again,
+  // idle till then), left (the walk moved off their concept), dropped (idle, past the memory budget).
+  struct Walked {
+    std::size_t steps = 0, made = 0, woken = 0, left = 0, dropped = 0;
+  };
+  const Walked& walked() const { return walked_; }
+  std::size_t held() const { return actors_.size(); }
+  // whether the concept's actors are active (the walk stands on it)
+  bool active(const std::string& concept_) const {
+    const auto it = id_.find(concept_);
+    return it != id_.end() && on_.count(it->second);
+  }
 
  private:
   Lazy lazy_;
@@ -723,14 +737,19 @@ class Session : public synstore::Session {
   std::unique_ptr<Programs> programs_;
   std::unique_ptr<Answerer> answerer_;
   std::map<std::pair<std::string, std::uint32_t>, std::shared_ptr<const ConceptTurn>> turns_;   // programs read
-  // the active programs: (operator, concept) -> its program (none where no fact of the operator names the concept)
+  // The actors: a concept's micro program under an operator (none where no fact of the operator names the concept).
+  // Virtual: made the first time the walk reaches it, active while the walk stands on its concept, idle once the walk
+  // has left -- kept warm for the next walk -- and dropped, the longest idle first, past the memory budget.
+  using ActorKey = std::pair<std::uint32_t, std::string>;
   struct Actor {
     std::optional<OperatorProgram> program;
-    std::list<std::pair<std::string, std::uint32_t>>::iterator used;
+    std::list<ActorKey>::iterator used;
     std::size_t bytes = 0;
   };
-  std::map<std::pair<std::string, std::uint32_t>, Actor> active_;
-  std::list<std::pair<std::string, std::uint32_t>> lru_;   // most recently used first
+  std::map<ActorKey, Actor> actors_;
+  std::list<ActorKey> lru_;   // most recently used first
+  std::set<std::uint32_t> on_;   // the concepts the walk stands on: their actors active
+  Walked walked_;
   std::size_t bytes_ = 0, limit_ = 0;
   static constexpr std::size_t kReadAtOnce = 400000;   // files read and held before they are let go (between questions)
 
@@ -786,13 +805,17 @@ class Session : public synstore::Session {
     turns_.emplace(std::make_pair(key, c), t);
     return t;
   }
+  // The walk reaches c under `key`: its actor active (made where it was not yet).
   const OperatorProgram* activate(const std::string& key, std::uint32_t c) {
-    const std::pair<std::string, std::uint32_t> id{key, c};
-    if (const auto it = active_.find(id); it != active_.end()) {
+    const ActorKey id{c, key};
+    const bool reached = on_.insert(c).second;
+    if (const auto it = actors_.find(id); it != actors_.end()) {
       lru_.splice(lru_.begin(), lru_, it->second.used);
+      if (reached && it->second.program) ++walked_.woken;
       return it->second.program ? &*it->second.program : nullptr;
     }
     Actor a;
+    a.bytes = 48;
     const Entry* e = entry(c);
     if (e && e->ops.count(key)) {
       const Name op = e->ops.at(key);
@@ -815,24 +838,43 @@ class Session : public synstore::Session {
           a.program->turned = std::move(none);
         }
         a.program->into = std::move(into);
-        a.bytes = 64 + 16 * a.program->into.size();
+        a.bytes += 16 + 16 * a.program->into.size();
+        ++walked_.made;
       }
     }
     lru_.push_front(id);
     a.used = lru_.begin();
     bytes_ += a.bytes;
-    auto& slot = active_.emplace(id, std::move(a)).first->second;
+    auto& slot = actors_.emplace(id, std::move(a)).first->second;
     return slot.program ? &*slot.program : nullptr;
   }
-  // Let go of the least recently used programs past the budget, and of the files read past what is held at once
-  // (between questions: none is in use; the frame of names stays).
-  void deactivate() {
-    while (bytes_ > limit_ && !lru_.empty()) {
-      const auto it = active_.find(lru_.back());
-      bytes_ -= it->second.bytes;
-      active_.erase(it), lru_.pop_back();
+  // The walk now stands where P lies: the actors of the concepts it left idle, the idle past the budget dropped.
+  void at(const Point& P) {
+    ++walked_.steps;
+    std::set<std::uint32_t> now;
+    for (const auto& [c, w] : P)
+      if (w != 0) now.insert(c);
+    for (const std::uint32_t c : on_)
+      if (!now.count(c))
+        for (auto it = actors_.lower_bound({c, std::string()}); it != actors_.end() && it->first.first == c; ++it)
+          if (it->second.program) ++walked_.left;
+    on_ = std::move(now);
+    drop();
+  }
+  void drop() {
+    for (auto it = lru_.end(); bytes_ > limit_ && it != lru_.begin();) {
+      if (on_.count((--it)->first)) continue;
+      const auto a = actors_.find(*it);
+      bytes_ -= a->second.bytes, ++walked_.dropped;
+      actors_.erase(a), it = lru_.erase(it);
     }
-    if (lazy_.loaded() > kReadAtOnce) active_.clear(), lru_.clear(), bytes_ = 0, turns_.clear(), lazy_.forget();
+  }
+  // Between questions: the walk stands nowhere (every actor idle), and the files read past what is held at once let go
+  // (the frame of names stays).
+  void rest() {
+    at({});
+    if (lazy_.loaded() > kReadAtOnce) actors_.clear(), lru_.clear(), bytes_ = 0, turns_.clear(), lazy_.forget();
+    walked_ = {};
   }
   std::vector<std::string> operatorsOf(std::uint32_t c) {
     std::vector<std::string> out;

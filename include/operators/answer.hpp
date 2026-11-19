@@ -66,7 +66,7 @@ class Answerer {
     const auto to = s.named(synaptic::english::phrase(rel.object), rel.object.name);
     if (from.empty() || to.empty()) return false;
     const auto forward = std::make_shared<const program::Around>(resolver(), taking(), s, false);
-    const program::Closure ways(forward, s);
+    const program::Closure ways(forward, s, {}, walk());
     const program::Concepts way = ways.way(from, std::set<std::uint32_t>(to.begin(), to.end()));
     if (way.size() < 2) return false;
     std::string phrase, source, at = s.concepts[way[0]].said;
@@ -113,7 +113,7 @@ class Answerer {
   std::optional<Answer> answer(const synaptic::english::Ask& x, const Name& n, const char* pass) {
     std::vector<std::uint32_t> starts = s.named(x.known, x.knownLemma);
     if (const synaptic::Concept& k = x.back ? x.read.object : x.read.subject; starts.empty() && k.query) starts = clauseAnswers(*k.query);
-    const auto op = std::make_shared<const program::Operator>(n, resolver(), s);
+    const auto op = std::make_shared<const program::Operator>(n, resolver(), s, walk());
     bool held = false;
     for (std::uint32_t i : starts) held = held || op->holds(i);
     if (explain)
@@ -159,7 +159,7 @@ class Answerer {
     for (std::uint32_t i : starts) {
       if (!op->holds(i)) continue;
       const program::Closure closure(op, s, programs_.perConcept() ? std::function<const OperatorProgram*(std::uint32_t)>{}
-                                                                  : [this, n](std::uint32_t c) { return programs_.find(n, c); });
+                                                                  : [this, n](std::uint32_t c) { return programs_.find(n, c); }, walk());
       for (const auto& [c, steps] : closure.reach(i))
         if (std::find(starts.begin(), starts.end(), c) == starts.end() && seen.insert(c).second) {
           a.concepts.push_back(c);
@@ -230,10 +230,17 @@ class Answerer {
   Answer navigate(const std::vector<std::uint32_t>& named) {
     if (programs_.perConcept()) {   // each named concept's relations (Around: every operator it takes part in, both ways)
       const program::Around relations(resolver(), taking(), s, true);
+      Point at;   // the walk stands on the named concepts, then on what their relations meet at
+      for (std::uint32_t c : named) at[c] = 1;
+      programs_.walked(unitOf(std::move(at)));
       std::vector<std::set<std::uint32_t>> R(named.size());
       for (std::size_t j = 0; j < named.size(); ++j)
         for (std::uint32_t c : relations.carry(named[j])) R[j].insert(c);
-      return meetOf(named, std::move(R));
+      Answer a = meetOf(named, std::move(R));
+      Point met;
+      for (std::uint32_t c : a.concepts) met[c] = 1;
+      programs_.walked(unitOf(std::move(met)));
+      return a;
     }
     Answer a;
     const auto t0 = std::chrono::steady_clock::now();
@@ -374,6 +381,7 @@ class Answerer {
 
  private:
   program::Resolver resolver() { return [this](const Name& n, std::uint32_t c) { return programs_.find(n, c); }; }
+  program::Walk walk() { return [this](const Point& P) { programs_.walked(P); }; }
   program::Taking taking() { return [this](std::uint32_t c) { return programs_.taking(c); }; }
   const Space& s;
   Programs& programs_;

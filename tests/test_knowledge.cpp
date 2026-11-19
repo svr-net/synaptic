@@ -12,12 +12,15 @@
 //   * the owner's rule: no sentence of any record, and no title, in any blob of the store; the capsule within its bound,
 //     max(64 KiB, the text read / 1000), and the text read said in the meta;
 //   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
-//   * the chat's own branch (local), marks, and a branch of another format refused.
+//   * the chat's own branch (local), marks, and a branch of another format refused;
+//   * the actors follow the walk: made the first time it reaches them, woken (not made again) the next, the asked
+//     concept's actor left once the point is carried off it, the answer's active -- and the answers alike either way.
 #include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
 
+#include "operators/store.hpp"
 #include "synaptic/knowledge.hpp"
 #include "synstore/git_store.hpp"
 
@@ -111,6 +114,27 @@ int main() {
     CHECK(!a.found && !a.missing.empty());
   }
   CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
+
+  // ---- the actors follow the reasoning walk
+  {
+    auto own = store->session();
+    auto* s = dynamic_cast<operators::store::Session*>(own.get());
+    CHECK(s != nullptr);
+    if (s) {
+      const synstore::Answer first = s->answer("What does penicillin kill?", 4);
+      const auto w1 = s->walked();
+      CHECK(first.found && w1.steps > 0 && w1.made > 0 && w1.left > 0);
+      CHECK(!s->lastSaid().empty() && !s->active(s->lastSaid()[0].s) && s->active(s->lastSaid()[0].o));
+      const std::string bacteria = s->lastSaid().empty() ? "" : s->lastSaid()[0].o;
+      s->answer("What did the dog chase?", 4);   // the walk elsewhere: where it stood, idle
+      CHECK(!bacteria.empty() && !s->active(bacteria) && !s->lastSaid().empty() && s->active(s->lastSaid()[0].o));
+      const synstore::Answer again = s->answer("What does penicillin kill?", 4);
+      const auto w2 = s->walked();
+      CHECK(again.phrase == first.phrase && again.support.size() == first.support.size());
+      CHECK(w2.made == 0 && w2.woken > 0);   // warm: reached again, nothing made
+      CHECK(s->held() > 0);
+    }
+  }
 
   // ---- what something is, either way; an answer said with its own modifiers; confident across the asked concept
   {

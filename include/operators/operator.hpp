@@ -407,7 +407,13 @@ class Programs {
   // operator `key` naming concept c (none where none does); `touching(c)` names the operators whose facts name c.
   using ConceptMaker = std::function<const OperatorProgram*(const std::string& key, std::uint32_t c)>;
   using Touching = std::function<std::vector<std::string>(std::uint32_t c)>;
-  Programs(ConceptMaker make, Touching touching) : conceptMake_(std::move(make)), touching_(std::move(touching)) {}
+  // `walked(P)`: the reasoning walk now stands where P lies -- the actors there active, the others let go.
+  using Walked = std::function<void(const Point&)>;
+  Programs(ConceptMaker make, Touching touching, Walked walked = {})
+      : conceptMake_(std::move(make)), touching_(std::move(touching)), walked_(std::move(walked)) {}
+  void walked(const Point& P) {
+    if (walked_) walked_(P);
+  }
   bool perConcept() const { return bool(conceptMake_); }
   // The program carrying from or into `c` under `n`: in a session of concept programs, c's own; else n's.
   const OperatorProgram* find(const Name& n, std::uint32_t c) {
@@ -488,6 +494,7 @@ class Programs {
   std::vector<std::string> keys_;
   ConceptMaker conceptMake_;
   Touching touching_;
+  Walked walked_;
 };
 
 }  // namespace operators
