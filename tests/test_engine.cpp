@@ -1,0 +1,252 @@
+// The answer engine's programs (include/operators: what ui's server answers with), checked as properties that hold
+// for every fact set drawn (fixed seeds), not for one example each:
+//
+//   * an operator's program (build.hpp, programOf) recalls every fact it was made from: the subject's point, carried,
+//     lies in the object's cap;
+//   * its three reads agree: carry(a) holds t exactly where test(a, t), carriedInto(t) holds a exactly where test(a, t)
+//     (a concept never itself);
+//   * its mapping is a versor: undone it gives every point back; it keeps every inner product; the reflections written
+//     for it (turn.hpp, versorOf) act exactly as the rotation they are written from;
+//   * a concept's own program (concept.hpp, compileConcept: three dimensions at most) answers exactly as the
+//     operator's whole program does at that concept -- carry, carriedInto, test; and what it writes reads back the same;
+//   * a cap made about mapped points (capAround) holds every one of them;
+//   * composed programs (program.hpp): Then is the second read after the first, both ways; Closure reaches exactly
+//     what applying the operator again and again reaches; an operator's chain (operator.hpp) reaches every concept a
+//     chain of facts leads to, and nothing else;
+//   * the fused path (fast.hpp: the points packed, many carried in one batch) answers exactly as the exact path --
+//     carry and carriedInto, every concept -- and what it saves it loads back;
+//   * the space's names: a phrase found as itself, else by its base name; an alias read as its concept.
+#include <algorithm>
+#include <cstdio>
+#include <map>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "operators/build.hpp"
+#include "operators/concept.hpp"
+#include "operators/fast.hpp"
+#include "operators/operator.hpp"
+#include "operators/program.hpp"
+#include "operators/turn.hpp"
+
+static int fails = 0, checks = 0;
+#define CHECK(c)                                                                          \
+  do {                                                                                    \
+    ++checks;                                                                             \
+    if (!(c)) std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c), ++fails;           \
+  } while (0)
+
+using namespace operators;
+using Pairs = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+namespace cga = compute::conformal;
+
+namespace {
+
+Pairs drawFacts(std::mt19937_64& rng, std::uint32_t concepts, std::size_t n, bool hub) {
+  n = std::min<std::size_t>(n, hub ? 3 * (concepts - 1) - 3 : concepts * (concepts - 1) / 2);   // no more than there can be
+  std::set<std::pair<std::uint32_t, std::uint32_t>> fs;
+  while (fs.size() < n) {
+    const std::uint32_t s = std::uint32_t(rng() % concepts), o = hub ? std::uint32_t(rng() % 3) : std::uint32_t(rng() % concepts);
+    if (s != o) fs.insert({s, o});
+  }
+  return Pairs(fs.begin(), fs.end());
+}
+std::set<std::uint32_t> setOf(const std::vector<std::uint32_t>& v) { return std::set<std::uint32_t>(v.begin(), v.end()); }
+
+void programsRecallAndAgree() {
+  std::mt19937_64 rng(21);
+  Space space;
+  for (int round = 0; round < 12; ++round) {
+    const std::uint32_t C = 8 + std::uint32_t(rng() % 40);
+    const Pairs fs = drawFacts(rng, C, 5 + rng() % 40, round % 3 == 0);
+    Turn turn;
+    const OperatorProgram p = programOf(Name{"v", "", false}, fs, 0, 0, &turn);
+    // every fact recalled
+    bool recalled = true;
+    for (const auto& [s, o] : fs) recalled = recalled && test(p, space, s, o);
+    CHECK(recalled);
+    // the three reads agree, everywhere in the program's frame
+    bool agree = true;
+    for (const auto& [a, xa] : p.points) {
+      std::set<std::uint32_t> want;
+      for (const auto& [t, S] : p.caps)
+        if (t != a && test(p, space, a, t)) want.insert(t);
+      agree = agree && setOf(carry(p, space, a)) == want;
+    }
+    for (const auto& [t, S] : p.caps) {
+      std::set<std::uint32_t> want;
+      for (const auto& [a, xa] : p.points)
+        if (a != t && test(p, space, a, t)) want.insert(a);
+      agree = agree && setOf(carriedInto(p, space, t)) == want;
+    }
+    CHECK(agree);
+    // a versor: undone gives every point back, keeps inner products; the written reflections act as the rotation
+    double back = 0, kept = 0, written = 0;
+    const Versor V = versorOf(turn);
+    for (std::size_t i = 0; i < p.points.size(); ++i) {
+      const Vec& x = p.points[i].second;
+      const Vec y = p.act(x), z = p.act(y, true);
+      for (std::size_t k = 0; k < x.size(); ++k) back = std::max(back, std::fabs(z[k] - x[k]));
+      const Vec& x2 = p.points[(i + 1) % p.points.size()].second;
+      kept = std::max(kept, std::fabs(cga::inner(p.act(x), p.act(x2)) - cga::inner(x, x2)));
+      const Vec w = cga::image(V, x);
+      for (std::size_t k = 0; k < x.size(); ++k) written = std::max(written, std::fabs(w[k] - y[k]));
+    }
+    CHECK(back < 1e-9);
+    CHECK(kept < 1e-9);
+    CHECK(written < 1e-9);
+    // a cap made about mapped points holds every one
+    std::vector<Vec> ys;
+    for (const auto& [a, x] : p.points) ys.push_back(p.act(x));
+    const Vec cap = capAround(ys, p.D);
+    bool holds = true;
+    for (const Vec& y : ys) holds = holds && cga::inside(y, cap);
+    CHECK(holds);
+  }
+}
+
+// A concept's own program, three dimensions at most, against the operator's whole program at that concept.
+void conceptProgramsAreTheWhole() {
+  std::mt19937_64 rng(22);
+  Space space;
+  for (int round = 0; round < 10; ++round) {
+    const std::uint32_t C = 6 + std::uint32_t(rng() % 25);
+    const Pairs fs = drawFacts(rng, C, 4 + rng() % 30, round % 2 == 1);
+    std::set<std::uint32_t> named;
+    for (const auto& [s, o] : fs) named.insert(s), named.insert(o);
+    for (const std::uint32_t c : named) {
+      Pairs mine;   // the facts naming c
+      for (const auto& f : fs)
+        if (f.first == c || f.second == c) mine.push_back(f);
+      const ConceptTurn t = compileConcept(mine, c);
+      const OperatorProgram whole = programOf(Name{"v", "", false}, mine, 0, 0, nullptr, nullptr, &c);
+      CHECK(setOf(t.carry(c)) == setOf(carry(whole, space, c)));
+      // what is carried into c's cap, by the facts naming c
+      std::set<std::uint32_t> into;
+      for (const auto& [a, x] : whole.points)
+        if (a != c && test(whole, space, a, c)) into.insert(a);
+      std::set<std::uint32_t> mineInto;
+      for (const auto& [a, x] : whole.points)
+        if (a != c && t.test(a, c)) mineInto.insert(a);
+      CHECK(mineInto == into);
+      // what it writes, it reads back: the same answers (the written program is its numbers; which concepts it names
+      // -- its own, its objects and subjects -- is kept beside it, as the store's index keeps it)
+      ConceptTurn again;
+      CHECK(readInto(again, written(t)));
+      again.c = t.c, again.objects = t.objects, again.subjects = t.subjects;
+      CHECK(setOf(again.carry(c)) == setOf(t.carry(c)));
+    }
+  }
+}
+
+// Composition: Then, Closure, and an operator's chain against stepwise application.
+void compositions() {
+  std::mt19937_64 rng(23);
+  Space space;
+  for (int round = 0; round < 8; ++round) {
+    const std::uint32_t C = 10 + std::uint32_t(rng() % 20);
+    const Pairs fv = drawFacts(rng, C, 8 + rng() % 20, false), fw = drawFacts(rng, C, 8 + rng() % 20, false);
+    const OperatorProgram pv = programOf(Name{"v", "", false}, fv, 0, 0), pw = programOf(Name{"w", "", false}, fw, 0, 0);
+    const program::Resolver res = [&](const Name& n, std::uint32_t c) -> const OperatorProgram* {
+      const OperatorProgram& p = n.verb == "v" ? pv : pw;
+      return p.pointOf(c) || p.capOf(c) ? &p : nullptr;
+    };
+    const auto V = std::make_shared<const program::Operator>(Name{"v", "", false}, res, space);
+    const auto W = std::make_shared<const program::Operator>(Name{"w", "", false}, res, space);
+    const program::Then VW(V, W);
+    for (std::uint32_t x = 0; x < C; ++x) {
+      std::set<std::uint32_t> want;   // w after v: every concept w carries what v carried x into
+      for (const std::uint32_t y : V->carry(x))
+        for (const std::uint32_t z : W->carry(y)) want.insert(z);
+      CHECK(setOf(VW.carry(x)) == want);
+      std::set<std::uint32_t> back;   // and back: what v carries into what w carries into x
+      for (const std::uint32_t y : W->carriedInto(x))
+        for (const std::uint32_t z : V->carriedInto(y)) back.insert(z);
+      CHECK(setOf(VW.carriedInto(x)) == back);
+    }
+    // the closure: what applying v again and again reaches, from each concept
+    const program::Closure closure(V, space);
+    for (std::uint32_t x = 0; x < C; ++x) {
+      std::set<std::uint32_t> seen = {x}, front = {x}, want;
+      while (!front.empty()) {
+        std::set<std::uint32_t> next;
+        for (const std::uint32_t y : front)
+          for (const std::uint32_t z : V->carry(y))
+            if (seen.insert(z).second) next.insert(z), want.insert(z);
+        front = std::move(next);
+      }
+      std::set<std::uint32_t> got;
+      for (const auto& [c, steps] : closure.reach(x)) got.insert(c);
+      CHECK(got == want);
+    }
+  }
+  // an operator's chain: a line of facts a -> b -> c -> d reaches each in turn, and nothing off the line
+  {
+    const Pairs line = {{0, 1}, {1, 2}, {2, 3}, {5, 6}};
+    const OperatorProgram p = programOf(Name{"v", "", false}, line, 0, 0);
+    Space s;
+    const auto reached = chain(p, s, 0);
+    std::map<std::uint32_t, std::size_t> steps(reached.begin(), reached.end());
+    CHECK(steps.size() == 3 && steps[1] == 1 && steps[2] == 2 && steps[3] == 3);
+    CHECK(!steps.count(5) && !steps.count(6));
+    CHECK(chain(p, s, 99).empty());   // a concept the program does not name: nothing
+  }
+}
+
+// The fused path against the exact one: the same concepts, every start and every target.
+void fastIsExact() {
+  std::mt19937_64 rng(24);
+  Space space;
+  for (int round = 0; round < 10; ++round) {
+    const std::uint32_t C = 8 + std::uint32_t(rng() % 40);
+    const Pairs fs = drawFacts(rng, C, 5 + rng() % 40, round % 3 == 0);
+    const OperatorProgram p = programOf(Name{"v", "", false}, fs, 0, 0);
+    fast::Packed f = fast::pack(p, p.D);
+    std::vector<std::uint32_t> starts;
+    for (std::uint32_t c = 0; c < C; ++c) starts.push_back(c);
+    const auto many = fast::carryMany(p, f, starts);
+    bool same = many.size() == starts.size();
+    for (std::size_t i = 0; same && i < starts.size(); ++i) same = setOf(many[i]) == setOf(carry(p, space, starts[i]));
+    CHECK(same);
+    bool sameInto = true;
+    for (const auto& [t, S] : p.caps) sameInto = sameInto && setOf(fast::carriedIntoFast(p, f, t)) == setOf(carriedInto(p, space, t));
+    CHECK(sameInto);
+    const std::string path = "test_engine_" + std::to_string(round) + ".fast";
+    fast::save(f, path);
+    fast::Packed g;
+    CHECK(fast::load(g, path));
+    std::remove(path.c_str());
+    const auto again = fast::carryMany(p, g, starts);
+    bool reloaded = again.size() == many.size();
+    for (std::size_t i = 0; reloaded && i < many.size(); ++i) reloaded = setOf(again[i]) == setOf(many[i]);
+    CHECK(reloaded);
+  }
+  fast::Packed none;
+  CHECK(!fast::load(none, "no-such-file.fast"));
+}
+
+void names() {
+  Space s;
+  s.concepts = {{"dead organisms", "organisms", "dead organisms"}, {"organisms", "organisms", "Organisms"}, {"plants", "plants", "plants"}};
+  s.aliases = {{"flora", "plants"}};
+  s.index();
+  CHECK(s.named("dead organisms", "organisms") == std::vector<std::uint32_t>({0}));
+  CHECK(s.named("living organisms", "organisms") == std::vector<std::uint32_t>({0, 1}));   // by its base name
+  CHECK(s.named("flora", "flora") == std::vector<std::uint32_t>({2}));                     // an alias
+  CHECK(s.named("rocks", "rocks").empty());
+}
+
+}  // namespace
+
+int main() {
+  programsRecallAndAgree();
+  conceptProgramsAreTheWhole();
+  compositions();
+  fastIsExact();
+  names();
+  if (fails) std::printf("engine: %d of %d checks failed\n", fails, checks);
+  else std::printf("engine: %d checks passed\n", checks);
+  return fails ? 1 : 0;
+}
