@@ -19,6 +19,9 @@
 //     square to one another (a rotation); a concept's image lies on its objects, each at one positive depth, its
 //     inverse image on its subjects; a carried point composes (Then is the second mapping after the first, its inverse
 //     the first undone after the second); a whole program's image is its own act;
+//   * chained mappings fuse: a Then's fused map carries a start where its two mappings carry it one after the other, a
+//     fused chain is its maps applied in turn; a closure's walk, chaining the step with itself, gives each concept its
+//     cap tests reach a depth, those of its first step where the step's own mapping carries the start;
 //   * the space's names: a phrase found as itself, else by its base name; an alias read as its concept.
 #include <algorithm>
 #include <cstdio>
@@ -293,6 +296,30 @@ void carriedPoints() {
     for (const auto& [k, v] : two) diff = std::max(diff, std::fabs(v - (each.count(k) ? each.at(k) : 0.0)));
     for (const auto& [k, v] : each) diff = std::max(diff, std::fabs(v - (two.count(k) ? two.at(k) : 0.0)));
     CHECK(diff < 1e-12);
+    {
+      const std::vector<std::uint32_t> on = {fs.front().first};
+      const Point f = unitOf(VW.fused(on)(start));
+      double d = 0;
+      for (const auto& [k, v] : f) d = std::max(d, std::fabs(v - (two.count(k) ? two.at(k) : 0.0)));
+      for (const auto& [k, v] : two) d = std::max(d, std::fabs(v - (f.count(k) ? f.at(k) : 0.0)));
+      CHECK(d < 1e-12);
+      const Fused A = V->fused(on), B = W->fused(A.reach());
+      const Point chained = A.then(B)(start), inTurn = B(A(start));
+      double e = 0;
+      for (const auto& [k, v] : chained) e = std::max(e, std::fabs(v - (inTurn.count(k) ? inTurn.at(k) : 0.0)));
+      CHECK(e < 1e-12 && chained.size() == inTurn.size());
+      const program::Closure closure(V, space);
+      const auto reached = closure.reach(fs.front().first);
+      const auto depth = closure.walk(fs.front().first, reached);
+      const Point one = V->carried(start);
+      bool first = true, within = true;
+      for (const auto& [c, n] : reached) {
+        if (n == 1) first = first && depth.count(c) && std::fabs(depth.at(c) - (one.count(c) ? one.at(c) : 0.0)) < 1e-12;
+        within = within && (!depth.count(c) || std::fabs(depth.at(c)) <= 1 + 1e-12);
+      }
+      CHECK(first && within);
+      for (const auto& [c, d2] : depth) CHECK(std::find_if(reached.begin(), reached.end(), [&](const auto& r) { return r.first == c; }) != reached.end());
+    }
     const Point backTwo = VW.carried(start, true), backEach = V->carried(W->carried(start, true), true);
     CHECK(std::fabs(dot(backTwo, backEach) - (backTwo.empty() ? 0.0 : 1.0)) < 1e-9);
     // a whole program's image of a concept is its act on the concept's point, on the concepts' axes

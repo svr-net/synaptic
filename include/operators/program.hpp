@@ -46,6 +46,11 @@ class Program {
     (void)from, (void)back;
     return {};
   }
+  // The program's mapping on the axes `on`, fused into one map (back: its inverse); none where it maps no point.
+  virtual Fused fused(const std::vector<std::uint32_t>& on, bool back = false) const {
+    (void)on, (void)back;
+    return {};
+  }
 };
 using P = std::shared_ptr<const Program>;
 // The stored program of a concept under an operator (none where the concept takes no part in it).
@@ -57,6 +62,14 @@ using Taking = std::function<std::vector<Name>(std::uint32_t)>;
 using Walk = std::function<void(const Point&)>;
 // A coordinate under this share of the strongest is not followed: its actor is not woken for it.
 inline constexpr double kFollowed = 1.0 / 32;
+inline std::vector<std::uint32_t> followed(const Point& P) {
+  double top = 0;
+  for (const auto& [x, w] : P) top = std::max(top, std::fabs(w));
+  std::vector<std::uint32_t> out;
+  for (const auto& [x, w] : P)
+    if (w != 0 && std::fabs(w) >= kFollowed * top) out.push_back(x);
+  return out;
+}
 
 inline Concepts merged(Concepts a, const Concepts& b) {
   a.insert(a.end(), b.begin(), b.end());
@@ -86,16 +99,16 @@ class Operator : public Program {
   // each coordinate's concept mapped by its own micro program, weighted by the coordinate (the mapping is linear); a
   // coordinate too weak to follow wakes no actor; the walk then stands where the point was carried
   Point carried(const Point& from, bool back = false) const override {
-    double top = 0;
-    for (const auto& [x, w] : from) top = std::max(top, std::fabs(w));
-    Point out;
-    for (const auto& [x, w] : from)
-      if (std::fabs(w) >= kFollowed * top)
-        if (const OperatorProgram* p = r_(n_, x))
-          for (const auto& [axis, v] : imageOf(*p, x, back)) out[axis] += w * v;
-    out = unitOf(std::move(out));
+    Point out = unitOf(fused(followed(from), back)(from));
     if (w_) w_(out);
     return out;
+  }
+  Fused fused(const std::vector<std::uint32_t>& on, bool back = false) const override {
+    Fused f;
+    for (const std::uint32_t x : on)
+      if (const OperatorProgram* p = r_(n_, x))
+        if (Point img = imageOf(*p, x, back); !img.empty()) f.image[x] = std::move(img);
+    return f;
   }
   const Name& name() const { return n_; }
   // the one program it is, where the programs are an operator's whole (not a concept's): else none
@@ -115,6 +128,16 @@ class Then : public Program {
   // the composed mapping V_b V_a; undone, V_a^-1 V_b^-1
   Point carried(const Point& from, bool back = false) const override {
     return back ? a_->carried(b_->carried(from, true), true) : b_->carried(a_->carried(from));
+  }
+  // the two mappings fused into one: b's on the axes it follows where a carries `on`, after a's (undone: a's inverse
+  // after b's)
+  Fused fused(const std::vector<std::uint32_t>& on, bool back = false) const override {
+    Point all;
+    for (const std::uint32_t x : on) all[x] = 1;
+    const P& first = back ? b_ : a_;
+    const P& second = back ? a_ : b_;
+    const Fused F = first->fused(on, back);
+    return F.then(second->fused(followed(F(all)), back));
   }
   Concepts carry(std::uint32_t x) const override {
     Concepts out;
@@ -143,6 +166,34 @@ class Closure : public Program {
  public:
   Closure(P step, const Space& s, std::function<const OperatorProgram*(std::uint32_t)> whole = {}, Walk w = {})
       : step_(std::move(step)), s_(s), whole_(std::move(whole)), w_(std::move(w)) {}
+  // The walk of the step chained with itself: each step's mapping fused onto the walk's (M <- V M, on the axes the
+  // carried point follows), the start carried by the fused map; each concept the cap tests reach with the point's
+  // coordinate on it at the step that first reached it (its depth). The walk is told where it stands at each step.
+  std::map<std::uint32_t, double> walk(std::uint32_t start, const std::vector<std::pair<std::uint32_t, std::size_t>>& reached) const {
+    std::size_t last = 0;
+    for (const auto& [c, n] : reached) last = std::max(last, n);
+    std::map<std::uint32_t, double> depth;
+    Fused M;
+    M.image[start] = {{start, 1.0}};
+    for (std::size_t k = 1; k <= last; ++k) {
+      const Point P0 = unitOf(M({{start, 1.0}}));
+      const Fused V = step_->fused(followed(P0));
+      Fused next;
+      for (const auto& [x, img] : M.image) {   // only the followed axes carried on
+        Point kept;
+        for (const auto& [axis, w] : img)
+          if (V.image.count(axis)) kept[axis] = w;
+        if (!kept.empty()) next.image[x] = std::move(kept);
+      }
+      M = next.then(V);
+      const Point P = unitOf(M({{start, 1.0}}));
+      if (w_) w_(P);
+      for (const auto& [c, n] : reached)
+        if (n == k)
+          if (const auto it = P.find(c); it != P.end()) depth[c] = it->second;
+    }
+    return depth;
+  }
   std::vector<std::pair<std::uint32_t, std::size_t>> reach(std::uint32_t start) const {
     if (whole_) {
       const OperatorProgram* p = whole_(start);
@@ -152,11 +203,6 @@ class Closure : public Program {
     std::set<std::uint32_t> seen = {start};
     Concepts front = {start};
     for (std::size_t steps = 1; !front.empty(); ++steps) {
-      if (w_) {   // the walk stands on the front
-        Point at;
-        for (std::uint32_t x : front) at[x] = 1;
-        w_(unitOf(std::move(at)));
-      }
       Concepts next;
       for (std::uint32_t x : front)
         for (std::uint32_t c : step_->carry(x))

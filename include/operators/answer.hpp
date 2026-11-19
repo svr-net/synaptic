@@ -98,6 +98,18 @@ class Answerer {
       if (op.holds(i)) add(out, seen, back ? op.carriedInto(i) : op.carry(i), {i});
     return out;
   }
+  // A clause's point: the concept it names carried by its operator's mapping (back where it asks the subject) -- what a
+  // question asked through it chains its own mapping onto.
+  Point clausePoint(const synaptic::Statement& inner) {
+    if (inner.op.terms.empty() || inner.op.terms[0].inner) return {};
+    const synaptic::Concept& k = inner.askSubject ? inner.object : inner.subject;
+    const auto& t = inner.op.terms[0];
+    const program::Operator op(Name{t.verb, t.role, t.denied}, resolver(), s, walk());
+    Point from;
+    for (const std::uint32_t i : s.named(synaptic::english::phrase(k), k.name))
+      if (op.holds(i)) from[i] = 1;
+    return from.empty() ? Point{} : op.carried(unitOf(std::move(from)), inner.askSubject);
+  }
   // Every clause a question's reads feed on, answered: what the session adds the facts of before it answers.
   std::vector<std::uint32_t> clausesAnswered(const std::string& q) {
     std::vector<std::uint32_t> out;
@@ -112,7 +124,9 @@ class Answerer {
   // One read of the question under one operator's program: the answer it gives, or none.
   std::optional<Answer> answer(const synaptic::english::Ask& x, const Name& n, const char* pass) {
     std::vector<std::uint32_t> starts = s.named(x.known, x.knownLemma);
-    if (const synaptic::Concept& k = x.back ? x.read.object : x.read.subject; starts.empty() && k.query) starts = clauseAnswers(*k.query);
+    const synaptic::Concept& known = x.back ? x.read.object : x.read.subject;
+    const bool chained = starts.empty() && known.query;   // asked through a clause: its mapping, then this one
+    if (chained) starts = clauseAnswers(*known.query);
     const auto op = std::make_shared<const program::Operator>(n, resolver(), s, walk());
     bool held = false;
     for (std::uint32_t i : starts) held = held || op->holds(i);
@@ -144,10 +158,12 @@ class Answerer {
         a.facts.push_back(x.back ? Answer::Said{a.concepts[k], i, n} : Answer::Said{i, a.concepts[k], n});
     }
     if (!a.concepts.empty()) {
-      // the start's point carried by the operator's conformal mapping: the answers the cap tests found, deepest first
+      // the start's point carried by the operator's conformal mapping -- chained onto the clause's, where the question
+      // is asked through one: the answers the cap tests found, deepest first
       Point from;
+      const Point clause = chained ? clausePoint(*known.query) : Point{};
       for (std::uint32_t i : starts)
-        if (op->holds(i)) from[i] = 1;
+        if (op->holds(i)) from[i] = chained && clause.count(i) ? clause.at(i) : 1.0;
       const Point to = op->carried(unitOf(std::move(from)), x.back);
       byDepth(a, to);
       a.how = "cap test";
@@ -155,18 +171,23 @@ class Answerer {
       return a;
     }
     if (x.back) return std::nullopt;
-    // the operator composed with itself (Closure): what its steps reach
+    // the operator chained with itself (Closure): what its steps reach, each as deep as the walk's fused mappings
+    // carry the start onto it
+    Point to;
     for (std::uint32_t i : starts) {
       if (!op->holds(i)) continue;
       const program::Closure closure(op, s, programs_.perConcept() ? std::function<const OperatorProgram*(std::uint32_t)>{}
                                                                   : [this, n](std::uint32_t c) { return programs_.find(n, c); }, walk());
-      for (const auto& [c, steps] : closure.reach(i))
+      const auto reached = closure.reach(i);
+      for (const auto& [c, steps] : reached)
         if (std::find(starts.begin(), starts.end(), c) == starts.end() && seen.insert(c).second) {
           a.concepts.push_back(c);
           a.chain += (a.chain.empty() ? "" : "; ") + s.concepts[i].said + " -(" + n.said() + ")^" + std::to_string(steps) + "-> " + s.concepts[c].said;
         }
+      for (const auto& [c, d] : closure.walk(i, reached)) to[c] = std::max(to.count(c) ? to[c] : 0.0, d);
     }
     if (a.concepts.empty()) return std::nullopt;
+    byDepth(a, to);
     a.how = "chain";
     return a;
   }

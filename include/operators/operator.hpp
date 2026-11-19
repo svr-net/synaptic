@@ -218,6 +218,32 @@ inline Point unitOf(Point P) {
   return P;
 }
 
+// Mappings fused into one: each axis's image, a sparse linear map over the concept axes. A walk's mappings are fused
+// as they are chained (b after a: each axis's image under a carried by b), so the whole walk is one map, and the start
+// carried by it lands where the walk ends.
+struct Fused {
+  std::map<std::uint32_t, Point> image;   // an axis -> its image (an axis absent: mapped to nothing)
+  Point operator()(const Point& P) const {
+    Point out;
+    for (const auto& [x, w] : P)
+      if (const auto it = image.find(x); it != image.end())
+        for (const auto& [axis, v] : it->second) out[axis] += w * v;
+    return out;
+  }
+  Fused then(const Fused& b) const {   // b after this
+    Fused f;
+    for (const auto& [x, img] : image)
+      if (Point y = b(img); !y.empty()) f.image[x] = std::move(y);
+    return f;
+  }
+  std::vector<std::uint32_t> reach() const {   // the axes the images lie on
+    std::set<std::uint32_t> on;
+    for (const auto& [x, img] : image)
+      for (const auto& [axis, w] : img) on.insert(axis);
+    return {on.begin(), on.end()};
+  }
+};
+
 // ---- dilations: a fact's whole mapping (the owner's rule: conformal mappings, rotations and dilations about a point,
 // so that one mapping may carry many points into one cap; how strongly it contracts is geometry, never a count)
 //
