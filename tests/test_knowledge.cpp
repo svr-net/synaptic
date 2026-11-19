@@ -12,7 +12,8 @@
 //   * the owner's rule: no sentence of any record, and no title, in any blob of the store; the capsule within its bound,
 //     max(64 KiB, the text read / 1000), and the text read said in the meta;
 //   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
-//   * the chat's own branch (local), marks, and a branch of another format refused;
+//   * the chat's own branch (local), marks; a store of the format before refused until upgraded, then answered alike;
+//     a branch of another format refused;
 //   * the actors follow the walk: made the first time it reaches them, woken (not made again) the next, the asked
 //     concept's actor left once the point is carried off it, the answer's active -- and the answers alike either way.
 #include <cstdio>
@@ -284,6 +285,39 @@ int main() {
     std::string mark, err;
     auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-ui").string(), "", &err);
     CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
+  }
+
+  // ---- a store of the format before (operators-4: each program's numbers stored with it): refused until upgraded, then
+  // answered alike, the numbers gone
+  {
+    const std::string dir = (fs::temp_directory_path() / "synaptic-knowledge-v4").string();
+    fs::remove_all(dir);
+    std::string err;
+    {
+      auto g = synstore::GitStore::open(dir, "", &err);
+      const std::string nums = "2 1 0 0 0 1 0 2 1 0 0 1 0 1 1 0 1 0 1 0 1 0 0 0 0 1";
+      g->commit("main", {{"c/codec", "operators-4"},
+                         {"o/c/penicillin", "\t\n=\tkill\t\t0\t" + nums + "\n\tbacteria\n"},
+                         {"o/c/bacteria", "\t\n<\tkill\t\t0\n\tpenicillin\n=\tcause\t\t0\t" + nums + "\n\tinfection\n"},
+                         {"o/c/infection", "\t\n<\tcause\t\t0\n\tbacteria\n"},
+                         {"o/w/penicillin", "penicillin\n"}, {"o/w/bacteria", "bacteria\n"}, {"o/w/infection", "infection\n"}},
+                {}, "a store of operators-4", nullptr, &err);
+    }
+    auto v4 = Store::open(dir, &err);
+    bool refused = false;
+    try {
+      v4->session();
+    } catch (const std::exception& e) {
+      refused = std::string(e.what()).find("upgrade it") != std::string::npos;
+    }
+    CHECK(refused);
+    v4->upgrade();
+    CHECK(v4->session()->answer("What does penicillin kill?", 4).phrase == "bacteria");
+    CHECK(v4->session()->answer("What does penicillin cause?", 4).phrase == "infection");   // composed, as before
+    auto g = synstore::GitStore::open(dir, "", &err);
+    std::string codec, pen;
+    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "operators-5");
+    CHECK(g->readBlob("main", "o/c/penicillin", &pen, &err) && pen == "\t\n=\tkill\t\t0\n\tbacteria\n");
   }
 
   // ---- a branch of another format: never served or grown, and says so

@@ -1,13 +1,14 @@
 // operators/store.hpp -- the knowledge store as programs: each concept's programs, one an operator, on a branch of the
 // git store, read concept by concept as questions ask for them; and a question answered by those programs.
 //
-// On the branch (format "operators-4", at c/codec):
+// On the branch (format "operators-5", at c/codec):
 //   o/c/<concept>      a concept's file. Its first line: its name without modifiers and how a text says it, each left
 //                      empty where it is the name's own (the last word; the name itself). Then a program for each
 //                      operator the concept is the subject of:
-//                        =<TAB>verb<TAB>role<TAB>denied<TAB>the program's numbers (concept.hpp, written): the span's
-//                                    basis, the rotation there, the caps -- the operator itself
+//                        =<TAB>verb<TAB>role<TAB>denied   the operator
 //                        <TAB>concept  each concept it carries into, a line each (by name: the way to it)
+//                      No number is stored: a program is compiled from what it carries into when it is read
+//                      (concept.hpp, compileConcept: microseconds, against milliseconds to read the file).
 //                      and, for each operator whose programs carry into the concept, the way to them:
 //                        <<TAB>verb<TAB>role<TAB>denied
 //                        <TAB>concept  each concept whose program under it carries into this one
@@ -52,7 +53,8 @@
 
 namespace operators::store {
 
-inline constexpr const char* kCodec = "operators-4";
+inline constexpr const char* kCodec = "operators-5";
+inline constexpr const char* kCodecV4 = "operators-4";   // the format before: each program's numbers stored with it
 inline constexpr const char* kCodecV3 = "operators-3";   // the format before: every concept's programs, no way back
 inline constexpr const char* kCodecPath = "c/codec";
 inline constexpr const char* kConcept = "o/c/";
@@ -123,7 +125,6 @@ struct Entry {
   std::map<std::string, Name> ops;                         // every operator either side names, by its key
   std::map<std::string, std::set<std::string>> out, in;    // by operator key: the objects its program carries into;
                                                            // the subjects whose programs carry into it
-  std::map<std::string, std::string> numbers;              // by operator key: its program's numbers as stored
 };
 inline std::string opFields(const Name& op) { return op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0"); }
 inline Entry parseEntry(const std::string& name, const std::string& blob) {
@@ -144,25 +145,18 @@ inline Entry parseEntry(const std::string& name, const std::string& blob) {
       const Name op{f[1], f[2], f[3] == "1"};
       const std::string key = op.key();
       e.ops[key] = op;
-      if (line[0] == '=') {
-        if (f.size() > 4) e.numbers[key] = f[4];
-        into = &e.out[key];
-      } else into = &e.in[key];
+      into = line[0] == '=' ? &e.out[key] : &e.in[key];   // (a number field, of the format before, is not read)
     } else if (into && !line.empty() && line[0] == '\t') into->insert(line.substr(1));
   }
   return e;
 }
-// A concept's file: its programs compiled from what they carry into (concept.hpp: they depend on which concepts stand
-// where, not on their names), then the ways back, each part sorted.
+// A concept's file: its programs, each by what it carries into, then the ways back, each part sorted.
 inline std::string entryBlob(const Entry& e) {
   std::string out = (e.base == lastWord(e.name) ? std::string() : e.base) + "\t" + (e.said == e.name ? std::string() : e.said) + "\n";
   std::vector<std::pair<std::string, std::string>> parts;
   for (const auto& [key, objects] : e.out) {
     if (objects.empty()) continue;
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> fs;
-    std::uint32_t i = 1;
-    for (const std::string& o : objects) fs.push_back({0, o == e.name ? 0 : i++});
-    std::string text = "=\t" + opFields(e.ops.at(key)) + "\t" + written(compileConcept(fs, 0)) + "\n";
+    std::string text = "=\t" + opFields(e.ops.at(key)) + "\n";
     for (const std::string& o : objects) text += "\t" + o + "\n";
     parts.push_back({"=" + opFields(e.ops.at(key)), text});
   }
@@ -244,7 +238,7 @@ class Lazy {
     if (!S || !O) return false;
     const std::string key = op.key();
     if (!S->out[key].insert(o).second) return false;
-    S->ops[key] = op, S->numbers.erase(key), dirty_.insert(s);
+    S->ops[key] = op, dirty_.insert(s);
     if (s != o) O->ops[key] = op, O->in[key].insert(s), dirty_.insert(o);
     return true;
   }
@@ -252,7 +246,7 @@ class Lazy {
     Entry *S = find(s), *O = find(o);
     const std::string key = op.key();
     if (!S || !O || !S->out[key].erase(o)) return false;
-    S->numbers.erase(key), dirty_.insert(s);
+    dirty_.insert(s);
     if (s != o) O->in[key].erase(s), dirty_.insert(o);
     return true;
   }
@@ -286,8 +280,6 @@ struct Held {
   std::map<std::string, std::vector<std::uint32_t>> byBase, byLower;
   std::map<std::string, std::set<std::pair<std::uint32_t, std::uint32_t>>> seen;   // each operator's facts, once
   std::set<std::uint32_t> changed;   // concepts whose programs are to be written: new, said anew, given or losing a fact
-  // each concept's program under each operator it is the subject of: (operator, concept) -> the program
-  std::map<std::pair<std::string, std::uint32_t>, std::shared_ptr<const ConceptTurn>> programs;
 
   std::uint32_t conceptId(const std::string& name, const std::string& base, const std::string& said) {
     if (const auto it = byName.find(name); it != byName.end()) {
@@ -331,7 +323,6 @@ struct Held {
     fs.erase(std::remove(fs.begin(), fs.end(), std::pair<std::uint32_t, std::uint32_t>{s, o}), fs.end());
     auto& out = outOf(s);
     out.erase(std::remove(out.begin(), out.end(), std::pair<std::string, std::uint32_t>{key, o}), out.end());
-    if (std::none_of(out.begin(), out.end(), [&](const auto& x) { return x.first == key; })) programs.erase({key, s});   // its last
     changed.insert(s);
     return true;
   }
@@ -357,55 +348,36 @@ struct Held {
       std::istringstream in(blobs[i].second);
       std::string line;
       std::getline(in, line);
-      std::shared_ptr<ConceptTurn> t;
-      Name op;
-      const auto done = [&]() {
-        if (!t) return;
-        std::sort(t->objects.begin(), t->objects.end());
-        h.programs[{op.key(), ids[i]}] = t;
-        for (std::uint32_t o : t->objects) h.addRead(op, ids[i], o);
-        t.reset();
-      };
+      std::optional<Name> op;   // the program being read: what it carries into is its facts
       while (std::getline(in, line)) {
         if (line.rfind("=\t", 0) == 0) {
-          done();
           const auto f = fields(line);
-          if (f.size() < 5) continue;
-          op = Name{f[1], f[2], f[3] == "1"};
-          t = std::make_shared<ConceptTurn>();
-          t->c = ids[i];
-          if (!readInto(*t, f[4])) t.reset();
+          op.reset();
+          if (f.size() >= 4) op = Name{f[1], f[2], f[3] == "1"};
         } else if (line.rfind("<\t", 0) == 0) {
-          done();   // a way back: read from the programs themselves
-        } else if (t && !line.empty() && line[0] == '\t') {
-          if (const auto o = h.byName.find(line.substr(1)); o != h.byName.end()) t->objects.push_back(o->second);
+          op.reset();   // a way back: read from the programs themselves
+        } else if (op && !line.empty() && line[0] == '\t') {
+          if (const auto o = h.byName.find(line.substr(1)); o != h.byName.end()) h.addRead(*op, ids[i], o->second);
         }
       }
-      done();
     }
     h.changed.clear();
     return h;
   }
-  // A concept's programs, compiled from what it is said to carry into under each operator, and written: its first
-  // line, then each program's numbers and the concepts it carries into, sorted.
+  // A concept's file: its first line, then each program (its operator) and the concepts it carries into, sorted.
   std::string conceptBlob(std::uint32_t c) {
     const Concept& k = facts.concepts[c];
     const std::string last = k.name.substr(k.name.rfind(' ') == std::string::npos ? 0 : k.name.rfind(' ') + 1);
     std::string out = (k.base == last ? std::string() : k.base) + "\t" + (k.said == k.name ? std::string() : k.said) + "\n";
-    std::map<std::string, std::vector<std::pair<std::uint32_t, std::uint32_t>>> byOp;
+    std::map<std::string, std::set<std::string>> byOp;   // by operator: the names of what it carries into
     if (c < out_.size())
-      for (const auto& [key, o] : out_[c]) byOp[key].push_back({c, o});
+      for (const auto& [key, o] : out_[c]) byOp[key].insert(facts.concepts[o].name);
     std::vector<std::pair<std::string, std::string>> parts;   // (sort key, text)
-    for (const auto& [key, fs] : byOp) {
+    for (const auto& [key, names] : byOp) {
       const Name& op = facts.ops.at(key).first;
-      auto t = std::make_shared<ConceptTurn>(compileConcept(fs, c));
-      std::vector<std::string> names;
-      for (std::uint32_t o : t->objects) names.push_back(facts.concepts[o].name);
-      std::sort(names.begin(), names.end());
-      std::string text = "=\t" + op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0") + "\t" + written(*t) + "\n";
+      std::string text = "=\t" + opFields(op) + "\n";
       for (const auto& n : names) text += "\t" + n + "\n";
-      parts.push_back({op.verb + "\t" + op.role + "\t" + (op.denied ? "1" : "0"), text});
-      programs[{key, c}] = std::move(t);
+      parts.push_back({opFields(op), text});
     }
     std::sort(parts.begin(), parts.end());
     for (const auto& [sortKey, text] : parts) out += text;
@@ -443,12 +415,34 @@ inline std::string codecOf(synstore::GitStore& git, const std::string& branch) {
   return codec;
 }
 
-// ---- upgrade: a store of the format before (every concept's programs, no way back, no word index) written in this
-// one, in place: the same programs, each concept's file given the ways back to the programs carrying into it, and the
-// words' files. Streamed: one walk of the concepts' files gathers the ways back (names interned once, as numbers),
-// a second rewrites each file as it is read -- never the store held whole -- committed in parts.
+// ---- upgrade: a store of an earlier format written in this one, in place, streamed (never the store held whole) and
+// committed in parts. From operators-4: each concept's file again without its programs' numbers. From operators-3
+// (every concept's programs, no way back, no word index): the same programs, each concept's file given the ways back
+// to the programs carrying into it, and the words' files -- one walk of the concepts' files gathers the ways back
+// (names interned once, as numbers), a second rewrites each file as it is read.
 inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
-  if (codecOf(git, branch) != kCodecV3) return false;
+  const std::string from = codecOf(git, branch);
+  const std::size_t part = 200000;
+  if (from == kCodecV4) {
+    std::vector<synstore::GitStore::Put> puts;
+    std::string err;
+    std::size_t written = 0;
+    const auto commit = [&] {
+      if (!puts.empty() && !git.commit(branch, puts, {}, "upgrade: the programs' numbers dropped", nullptr, &err))
+        throw std::runtime_error("upgrade: commit failed: " + err);
+      puts.clear();
+    };
+    const std::size_t dir = std::string(kConcept).size();
+    git.readAll(branch, kConceptsDir, [&](const std::string& path, std::string_view b) {
+      puts.push_back({path, entryBlob(parseEntry(nameOf(path.substr(dir)), std::string(b)))});
+      if (++written % part == 0) commit();
+    }, &err);
+    puts.push_back({kCodecPath, kCodec});
+    commit();
+    if (say) std::fprintf(say, "upgrade: %zu concepts: the store is %s\n", written, kCodec);
+    return true;
+  }
+  if (from != kCodecV3) return false;
   std::vector<std::string> names, keys;
   std::unordered_map<std::string, std::uint32_t> nameIx, keyIx;
   std::map<std::string, Name> opOf;
@@ -482,7 +476,6 @@ inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FIL
   std::vector<std::string> bases(names.size());
   std::vector<synstore::GitStore::Put> puts;
   std::size_t written = 0;
-  const std::size_t part = 200000;
   const auto commit = [&](const char* what) {
     if (puts.empty()) return;
     if (!git.commit(branch, puts, {}, what, nullptr, &err)) throw std::runtime_error("upgrade: commit failed: " + err);
@@ -512,7 +505,7 @@ inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FIL
     if (++w % part == 0) commit("upgrade: the words");
   }
   puts.push_back({kCodecPath, kCodec});
-  commit("upgrade: operators-4");
+  commit("upgrade: the format");
   if (say) std::fprintf(say, "upgrade: %zu concepts, %zu words: the store is %s\n", written, words.size(), kCodec);
   return true;
 }
@@ -785,19 +778,15 @@ class Session : public synstore::Session {
           if (const auto id = idOf(name)) out.push_back(*id);
     return out;
   }
-  // A program as stored (its numbers; compiled from what it carries into where none are stored), placed in the frame.
+  // A program compiled from what it carries into as stored, placed in the frame.
   std::shared_ptr<const ConceptTurn> turnOf(const std::string& key, std::uint32_t c, const Entry& e) {
     if (const auto it = turns_.find({key, c}); it != turns_.end()) return it->second;
     const auto objects = e.out.find(key);
     if (objects == e.out.end() || objects->second.empty()) return nullptr;
-    auto t = std::make_shared<ConceptTurn>();
-    const auto num = e.numbers.find(key);
-    if (num == e.numbers.end() || !readInto(*t, num->second)) {
-      std::vector<std::pair<std::uint32_t, std::uint32_t>> fs;
-      std::uint32_t i = 1;
-      for (const std::string& o : objects->second) fs.push_back({0, o == e.name ? 0 : i++});
-      *t = compileConcept(fs, 0);
-    }
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> fs;   // compiled in its own frame (0: c), then placed
+    std::uint32_t i = 1;
+    for (const std::string& o : objects->second) fs.push_back({0, o == e.name ? 0 : i++});
+    auto t = std::make_shared<ConceptTurn>(compileConcept(fs, 0));
     t->c = c, t->objects.clear();
     for (const std::string& o : objects->second)
       if (const auto id = idOf(o)) t->objects.push_back(*id);

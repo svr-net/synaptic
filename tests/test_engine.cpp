@@ -140,12 +140,11 @@ void conceptProgramsAreTheWhole() {
       for (const auto& [a, x] : whole.points)
         if (a != c && t.test(a, c)) mineInto.insert(a);
       CHECK(mineInto == into);
-      // what it writes, it reads back: the same answers (the written program is its numbers; which concepts it names
-      // -- its own, its objects and subjects -- is kept beside it, as the store's index keeps it)
-      ConceptTurn again;
-      CHECK(readInto(again, written(t)));
-      again.c = t.c, again.objects = t.objects, again.subjects = t.subjects;
-      CHECK(setOf(again.carry(c)) == setOf(t.carry(c)));
+      // as the store compiles it when it is read (no numbers are stored: from c's objects alone), it carries c alike
+      Pairs own;
+      for (const auto& f : mine)
+        if (f.first == c) own.push_back(f);
+      if (!own.empty()) CHECK(setOf(compileConcept(own, c).carry(c)) == setOf(t.carry(c)));
     }
   }
 }

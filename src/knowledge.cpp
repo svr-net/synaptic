@@ -28,9 +28,11 @@ void require(GitStore* git, const std::string& branch) {
   if (!git->branchExists(branch) || present(git, branch)) return;
   const std::string codec = blob(git, branch, operators::store::kCodecPath);
   if (codec.empty() && blob(git, branch, kMeta).empty()) return;
+  const bool earlier = codec == operators::store::kCodecV3 || codec == operators::store::kCodecV4;
   throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + std::string(operators::store::kCodec) + "; it holds " +
                            (codec.empty() ? std::string("no codec mark") : codec) +
-                           "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)");
+                           (earlier ? "): upgrade it in place (synaptic upgrade)"
+                                    : "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)"));
 }
 
 std::uint64_t identity(std::string_view s) { return compute::identity::identify(s); }
@@ -134,7 +136,7 @@ std::size_t Store::parts(const std::string& branch) {
   const auto dir = git.dir(branch, operators::store::kConceptsDir, &err);   // a concept a file: the directory's own count
   return dir ? dir->size() : 0;
 }
-// A store of the format before (operators-3) written in this one, in place, on each branch that holds one.
+// A store of an earlier format (operators-3, operators-4) written in this one, in place, on each branch that holds one.
 void Store::upgrade() {
   for (const char* b : {kMain, kLocal}) operators::store::upgrade(*impl_->git, b);
 }

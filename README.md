@@ -138,9 +138,9 @@ grouped by concept -- names sorted, so the same meaning is the same bytes. No ge
 the names and the rotations and caps from the facts, learned again when a capsule is taken. Concepts said only alike are
 one concept, the others' names read as it.
 
-The knowledge store keeps its own format, not capsules (`include/operators/store.hpp`, codec `operators-4`): a file a
-concept (`o/c/<concept>`), holding each operator's program the concept is the subject of -- the span's basis, the
-rotation there, its caps -- and the concepts each program carries into, and back, the concepts whose programs carry
+The knowledge store keeps its own format, not capsules (`include/operators/store.hpp`, codec `operators-5`): a file a
+concept (`o/c/<concept>`), holding each operator's program the concept is the subject of -- by the concepts it
+carries into: its span, rotation and caps are compiled from them when the file is read, no number stored -- and back, the concepts whose programs carry
 into it; and the way in by words (`o/w/<word>`). A program is stored once, with its subject. A session reads a
 concept's file the first time a question reaches it, never the store at once; an ingest and a verdict read and write
 only the files a fact touches.

@@ -27,7 +27,7 @@ design below describes the code as it is, not as the rules require.
   - Concepts said only alike (exactly the same facts) are one place: one meaning, the others aliases.
   - `learn` is incremental (only the touched verbs' rotations are let go); learned whole it equals `build()` from the
   names and facts.
-- **The store is read concept by concept** (`include/operators/store.hpp`, codec `operators-4`): a file a concept,
+- **The store is read concept by concept** (`include/operators/store.hpp`, codec `operators-5`): a file a concept,
   holding the programs it is the subject of and the ways back to the programs that carry into it, and a word index
   (`o/w/<word>`). A session reads a concept's file the first time a question reaches it; an ingest and a verdict write
   only the files a fact touches. (The earlier capsule-segments format and its reader, `capsule/kept.hpp`, are deleted:

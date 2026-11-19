@@ -133,54 +133,6 @@ struct ConceptTurn {
   }
 };
 
-// A program written as its numbers: the span's dimensions and basis, the rotation's span and the rotation, the two
-// caps -- the operator itself; what it carries into is named beside it (store.hpp).
-inline std::string written(const ConceptTurn& t) {
-  std::string out;
-  char b[40];
-  const auto num = [&](double x) { std::snprintf(b, sizeof b, "%.17g", x), out += (out.empty() ? "" : " "), out += b; };
-  num(double(t.k));
-  for (std::size_t r = 0; r < t.k; ++r)
-    for (int i = 0; i < 3; ++i) num(t.G[r][i]);
-  num(double(t.v));
-  for (std::size_t j = 0; j < t.v; ++j)
-    for (std::size_t r = 0; r < t.k; ++r) num(t.B[j][r]);
-  for (std::size_t i = 0; i < t.v; ++i)
-    for (std::size_t j = 0; j < t.v; ++j) num(t.R[i][j]);
-  num(t.capO ? 1 : 0);
-  for (int r = 0; r < 3; ++r) num(t.mO[r]);
-  num(t.cosO), num(t.capC ? 1 : 0);
-  for (int r = 0; r < 3; ++r) num(t.mC[r]);
-  num(t.cosC);
-  return out;
-}
-inline bool readInto(ConceptTurn& t, const std::string& text) {
-  std::istringstream in(text);
-  double x = 0;
-  const auto get = [&]() { return bool(in >> x); };
-  if (!get()) return false;
-  t.k = std::size_t(x);
-  for (std::size_t r = 0; r < t.k; ++r)
-    for (int i = 0; i < 3; ++i) { if (!get()) return false; t.G[r][i] = x; }
-  if (!get()) return false;
-  t.v = std::size_t(x);
-  for (std::size_t j = 0; j < t.v; ++j)
-    for (std::size_t r = 0; r < t.k; ++r) { if (!get()) return false; t.B[j][r] = x; }
-  for (std::size_t i = 0; i < t.v; ++i)
-    for (std::size_t j = 0; j < t.v; ++j) { if (!get()) return false; t.R[i][j] = x; }
-  if (!get()) return false;
-  t.capO = x != 0;
-  for (int r = 0; r < 3; ++r) { if (!get()) return false; t.mO[r] = x; }
-  if (!get()) return false;
-  t.cosO = x;
-  if (!get()) return false;
-  t.capC = x != 0;
-  for (int r = 0; r < 3; ++r) { if (!get()) return false; t.mC[r] = x; }
-  if (!get()) return false;
-  t.cosC = x;
-  return t.k <= 3 && t.v <= 3;
-}
-
 // Compile the program of operator facts `fs` (each naming c) at c.
 inline ConceptTurn compileConcept(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& fs, std::uint32_t c) {
   ConceptTurn t;
