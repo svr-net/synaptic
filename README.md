@@ -9,7 +9,7 @@ elliptic conformal model, S^(2^n − 1):
 - **Concept:** a point -- the codeword of a maximum-orthonormality code its name picks, never moved -- and a cap, which
   holds what lands on it, both ways. Its core (as near as its own facts land) is depth 1.
 - **Operator:** a verb's rotations. Its facts are split into stages that are matchings (no subject twice, no object
-  twice), and each stage's versor is the nearest orthogonal map carrying them (a rotation, or with a reflection where facts swap two concepts), in the subspace they span.
+  twice), and each stage's rotation is the nearest rotation carrying them, in the subspace they span.
 - **Statement:** a write, learned into the network, or a read. A read compiles to a program for compute's machine
   (`program_cga.hpp`), run on the network (`operators_program.hpp`).
 

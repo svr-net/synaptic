@@ -4,7 +4,7 @@
 // (operators_program.hpp), on the CPU's fused kernels (kernels_cga.hpp) and, where the process has a GPU of its own,
 // with the network's scans on it (qpu.hpp). Elliptic CGA only: a concept's point is a codeword of a
 // maximum-orthonormality code, fixed by its name; an operator (its turns in a row) is a verb's rotations, each the
-// nearest versor (a rotation, or with a reflection where facts swap two concepts) carrying a matching of its facts (no stage carries one subject to two objects or two subjects to
+// nearest rotation carrying a matching of its facts (no stage carries one subject to two objects or two subjects to
 // one object); a concept's cap holds what lands on it, both ways. The facts determine the geometry directly.
 //
 // Learning is incremental: facts written wake only their verbs (compute's operators::add); a memory learned whole is

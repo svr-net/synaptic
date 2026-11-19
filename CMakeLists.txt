@@ -29,12 +29,8 @@ endif()
 add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
-# The grammar skill's generator: `grammar KITTREDGE_FARLEY.txt include/synaptic/english_syn.hpp > include/synaptic/grammar_syn.hpp`
-# (the book on svr-net/knowledge's `grammars` branch). Its output is committed; the engine needs no book to build.
-add_executable(grammar tools/grammar.cpp)
-
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose grammar)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
