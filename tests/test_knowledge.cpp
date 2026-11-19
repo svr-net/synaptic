@@ -14,6 +14,9 @@
 //   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
 //   * the chat's own branch (local), marks; a store of the format before refused until upgraded, then answered alike;
 //     a branch of another format refused;
+//   * read: a verb whose base is also a noun, by its listed forms (Pelmark exports copper: what does Pelmark export?),
+//     the base still a thing's name (the export of copper); "have" a verb of its own (birds have feathers), still an
+//     auxiliary before a verb (penicillin has killed bacteria); "lay" its own verb (birds lay eggs);
 //   * the actors follow the walk: made the first time it reaches them, woken (not made again) the next, the asked
 //     concept's actor left once the point is carried off it, the answer's active -- and the answers alike either way.
 #include <cstdio>
@@ -115,6 +118,30 @@ int main() {
     CHECK(!a.found && !a.missing.empty());
   }
   CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
+
+  // ---- read: verbs by their forms, "have", "lay"
+  {
+    auto r2 = fresh("synaptic-knowledge-read");
+    ingest(*r2, {{"", "Pelmark exports copper. The export of tin feeds the town. Birds have feathers. A spider has eight legs. "
+                      "Streptomycin has killed bacteria. Birds lay eggs. Corvane borders the Silver Sea."}});
+    auto q = r2->session();
+    const auto says2 = [&](const std::string& question, const std::string& want) {
+      const synstore::Answer a = q->answer(question, 4);
+      const bool ok = a.found && a.phrase == want;
+      if (!ok) std::printf("  %s -> \"%s\", want \"%s\"\n", question.c_str(), a.phrase.c_str(), want.c_str());
+      return ok;
+    };
+    CHECK(says2("What does Pelmark export?", "copper"));
+    CHECK(says2("What does Corvane border?", "Silver Sea"));
+    CHECK(says2("What do birds have?", "feathers"));
+    CHECK(says2("What has eight legs?", "spider"));
+    CHECK(says2("What has streptomycin killed?", "bacteria"));
+    CHECK(says2("What do birds lay?", "eggs"));
+    bool exportNamed = false;   // the base, unlisted, still names a thing
+    for (const auto& f : q->answer("What feeds the town?", 4).support)
+      for (const auto& n : q->name(f.node, 1)) exportNamed = exportNamed || n.find("export") != std::string::npos;
+    CHECK(exportNamed);
+  }
 
   // ---- the actors follow the reasoning walk
   {

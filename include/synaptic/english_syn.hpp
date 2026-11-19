@@ -322,7 +322,7 @@ chosen form choose; driven be verb; driven form drive; fallen be verb; fallen fo
 spoken be verb; spoken form speak; begun be verb; begun form begin; drawn be verb
 drawn form draw; thrown be verb; thrown form throw; worn be verb; worn form wear; undergone be verb
 undergone form undergo; arose be verb; arose form arise; arisen be verb; arisen form arise; bound be verb
-bound form bind; lay be verb; lay form lie; lain be verb; lain form lie; dealt be verb
+bound form bind; lain be verb; lain form lie; dealt be verb
 dealt form deal; sought be verb; sought form seek; withdrew be verb; withdrew form withdraw; overcame be verb
 overcame form overcome; shrank be verb; shrank form shrink; sank be verb; sank form sink; sang be verb; sang form sing
 rang be verb; rang form ring; bit be verb; bit form bite; bitten be verb; bitten form bite; hidden be verb
@@ -530,6 +530,80 @@ varies tense present; vibrates tense present; waits tense present; walks tense p
 warms tense present; washes tense present; watches tense present; wears tense present; weathers tense present
 weighs tense present; wins tense present; works tense present; writes tense present; yields tense present
 
+# the forms of verbs whose base is also a common noun or adjective (export, border, direct, study, ...): only the
+# forms are listed, so the base still names a thing (a word of a class is never a word of no class); a form that is
+# as often a plural noun (studies, awards, designs) is not listed either
+locates be verb; locates form locate; located be verb; located form locate; locating be verb; locating form locate
+establishes be verb; establishes form establish; established be verb; established form establish; establishing be verb
+establishing form establish; introduces be verb; introduces form introduce; introduced be verb
+introduced form introduce; introducing be verb; introducing form introduce; publishes be verb; publishes form publish
+published be verb; published form publish; publishing be verb; publishing form publish; occupies be verb
+occupies form occupy; occupied be verb; occupied form occupy; occupying be verb; occupying form occupy
+retains be verb; retains form retain; retained be verb; retained form retain; retaining be verb; retaining form retain
+incorporates be verb; incorporates form incorporate; incorporated be verb; incorporated form incorporate
+incorporating be verb; incorporating form incorporate; deploys be verb; deploys form deploy; deployed be verb
+deployed form deploy; deploying be verb; deploying form deploy; collaborates be verb; collaborates form collaborate
+collaborated be verb; collaborated form collaborate; collaborating be verb; collaborating form collaborate
+organizes be verb; organizes form organize; organized be verb; organized form organize; organizing be verb
+organizing form organize; organises be verb; organises form organise; organised be verb; organised form organise
+organising be verb; organising form organise; conquers be verb; conquers form conquer; conquered be verb
+conquered form conquer; conquering be verb; conquering form conquer; nominates be verb; nominates form nominate
+nominated be verb; nominated form nominate; nominating be verb; nominating form nominate; illustrates be verb
+illustrates form illustrate; illustrated be verb; illustrated form illustrate; illustrating be verb
+illustrating form illustrate; earns be verb; earns form earn; earned be verb; earned form earn; earning be verb
+earning form earn; acquires be verb; acquires form acquire; acquired be verb; acquired form acquire; acquiring be verb
+acquiring form acquire; narrates be verb; narrates form narrate; narrated be verb; narrated form narrate
+narrating be verb; narrating form narrate; employs be verb; employs form employ; employed be verb
+employed form employ; employing be verb; employing form employ; abandons be verb; abandons form abandon
+abandoned be verb; abandoned form abandon; abandoning be verb; abandoning form abandon; marries be verb
+marries form marry; married be verb; married form marry; marrying be verb; marrying form marry; inspires be verb
+inspires form inspire; inspired be verb; inspired form inspire; inspiring be verb; inspiring form inspire
+descends be verb; descends form descend; descended be verb; descended form descend; descending be verb
+descending form descend; settles be verb; settles form settle; settled be verb; settled form settle; settling be verb
+settling form settle; dedicates be verb; dedicates form dedicate; dedicated be verb; dedicated form dedicate
+dedicating be verb; dedicating form dedicate; arrives be verb; arrives form arrive; arrived be verb
+arrived form arrive; arriving be verb; arriving form arrive; accompanies be verb; accompanies form accompany
+accompanied be verb; accompanied form accompany; accompanying be verb; accompanying form accompany; relocates be verb
+relocates form relocate; relocated be verb; relocated form relocate; relocating be verb; relocating form relocate
+governs be verb; governs form govern; governed be verb; governed form govern; governing be verb; governing form govern
+merges be verb; merges form merge; merged be verb; merged form merge; merging be verb; merging form merge
+originates be verb; originates form originate; originated be verb; originated form originate; originating be verb
+originating form originate; participates be verb; participates form participate; participated be verb
+participated form participate; participating be verb; participating form participate; preserves be verb
+preserves form preserve; preserved be verb; preserved form preserve; preserving be verb; preserving form preserve
+celebrates be verb; celebrates form celebrate; celebrated be verb; celebrated form celebrate; celebrating be verb
+celebrating form celebrate; attends be verb; attends form attend; attended be verb; attended form attend
+attending be verb; attending form attend; achieves be verb; achieves form achieve; achieved be verb
+achieved form achieve; achieving be verb; achieving form achieve; completes be verb; completes form complete
+completed be verb; completed form complete; completing be verb; completing form complete; owns be verb; owns form own
+owned be verb; owned form own; owning be verb; owning form own; launched be verb; launched form launch
+launching be verb; launching form launch; debuted be verb; debuted form debut; debuting be verb; debuting form debut
+erects be verb; erects form erect; erected be verb; erected form erect; erecting be verb; erecting form erect
+awarded be verb; awarded form award; awarding be verb; awarding form award; purchased be verb; purchased form purchase
+purchasing be verb; purchasing form purchase; hosted be verb; hosted form host; hosting be verb; hosting form host
+designed be verb; designed form design; designing be verb; designing form design; commanded be verb
+commanded form command; commanding be verb; commanding form command; sponsored be verb; sponsored form sponsor
+sponsoring be verb; sponsoring form sponsor; signed be verb; signed form sign; signing be verb; signing form sign
+visited be verb; visited form visit; visiting be verb; visiting form visit; captured be verb; captured form capture
+capturing be verb; capturing form capture; exports be verb; exports form export; exported be verb
+exported form export; exporting be verb; exporting form export; borders be verb; borders form border; bordered be verb
+bordered form border; bordering be verb; bordering form border; directs be verb; directs form direct; directed be verb
+directed form direct; directing be verb; directing form direct; studied be verb; studied form study; studying be verb
+studying form study; recorded be verb; recorded form record; listed be verb; listed form list; opened be verb
+opened form open; finishes be verb; finishes form finish; finished be verb; finished form finish; finishing be verb
+finishing form finish; based be verb; based form base; founded be verb; founded form found; founding be verb
+founding form found
+locates tense present; establishes tense present; introduces tense present; publishes tense present
+occupies tense present; retains tense present; incorporates tense present; deploys tense present
+collaborates tense present; organizes tense present; organises tense present; conquers tense present
+nominates tense present; illustrates tense present; earns tense present; acquires tense present
+narrates tense present; employs tense present; abandons tense present; marries tense present; inspires tense present
+descends tense present; settles tense present; dedicates tense present; arrives tense present
+accompanies tense present; relocates tense present; governs tense present; merges tense present
+originates tense present; participates tense present; preserves tense present; celebrates tense present
+attends tense present; achieves tense present; completes tense present; owns tense present; erects tense present
+exports tense present; borders tense present; directs tense present; finishes tense present
+
 # ---- the verbs those are forms of: each a base
 accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
 attach be base; attract be base; begin be base; believe be base; belong be base; bind be base; bite be base
@@ -576,6 +650,14 @@ mediate be base; sustain be base; relate be base; link be base; refer be base; r
 emerge be base; mature be base; decay be base; recycle be base; refract be base
 resemble be base; interact be base; detach be base; split be base; replicate be base; mate be base
 manufacture be base; synthesize be base
+# "lay" its own verb (birds lay eggs), not read as lie's past
+lay be base; lays be verb; lays form lay; laying be verb; laying form lay; lays tense present
+locate be base; establish be base; introduce be base; publish be base; occupy be base; retain be base
+incorporate be base; deploy be base; collaborate be base; organize be base; organise be base; conquer be base
+nominate be base; illustrate be base; earn be base; acquire be base; narrate be base; employ be base; abandon be base
+marry be base; inspire be base; descend be base; settle be base; dedicate be base; arrive be base; accompany be base
+relocate be base; govern be base; merge be base; originate be base; participate be base; preserve be base
+celebrate be base; attend be base; achieve be base
 injure be base; inhale be base; exhale be base; respire be base
 ferment be base; oxidize be base; precipitate be base; crystallize be base; weather be base; lift be base
 rotate be base; revolve be base
@@ -600,6 +682,10 @@ rule pp =
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
 # and what it does so -- the second verb's object, and its roles
 rule vp =
+  # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
+  | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>]
+  | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>]
+  | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>]
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
@@ -698,12 +784,15 @@ rule qcore =
   | "where" c:copula s:np v:word -> <@ s v@in ? @>
   | "where" a:auxiliary s:np v:word -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np x:adverb* v:word p:preposition -> <@ s v@p ? @>
+  | w:wh a:auxiliary s:np x:adverb* "have" -> <@ s have ? @>
   | w:wh a:auxiliary s:np x:adverb* v:word -> <@ s v ? @>
   | w:wh k:np kp:pp* v:word o:np -> <@ ? v o @>
   | w:wh k:np kp:pp* v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh k:np kp:pp* c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
+  | w:wh "has" o:np -> <@ ? have o @>
+  | w:wh "have" o:np -> <@ ? have o @>
   | w:wh v:word o:np -> <@ ? v o @>
   | w:wh v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh k:np c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
