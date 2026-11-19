@@ -57,6 +57,14 @@ also be adverb; often be adverb; usually be adverb; always be adverb; sometimes 
 just be adverb; even be adverb; however be adverb; therefore be adverb; thus be adverb; still be adverb
 already be adverb; far be adverb; quite be adverb; rather be adverb; too be adverb; mostly be adverb; mainly be adverb
 typically be adverb; commonly be adverb; called be adverb; known be adverb; else be adverb
+probably be adverb; actually be adverb; almost be adverb; nearly be adverb; really be adverb; highly be adverb
+merely be adverb; simply be adverb; currently be adverb; recently be adverb; particularly be adverb
+especially be adverb; extremely be adverb; largely be adverb; primarily be adverb; essentially be adverb
+basically be adverb; widely be adverb; roughly be adverb; approximately be adverb; exactly be adverb
+directly be adverb; completely be adverb; entirely be adverb; relatively be adverb; slightly be adverb
+significantly be adverb; increasingly be adverb; normally be adverb; frequently be adverb; rarely be adverb
+originally be adverb; previously be adverb; eventually be adverb; finally be adverb; clearly be adverb
+certainly be adverb; perhaps be adverb; now be adverb; actively be adverb; fairly be adverb; truly be adverb
 
 # ---- verbs: the forms of the common ones, each a verb and a form of its verb ("kills be verb; kills form kill"): what
 # is read is written in the form it is a form of; the verb itself a base ("kill be base")
@@ -589,7 +597,11 @@ rule np =
 # open; a sentence's clauses read one after another (more), and what no clause reads is let go
 rule pp =
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
+# a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
+# and what it does so -- the second verb's object, and its roles
 rule vp =
+  | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
@@ -597,6 +609,7 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | c:copula a:adverb* o:np v:verbal r:word? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f o v) ps]
   | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
   | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>]
   | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
@@ -620,7 +633,39 @@ rule which =
   | k:np "that" v:verbal d:determiner* o:np -> ? v o
   | k:np "that" v:word d:determiner* o:np -> ? v o
   | k:np "which" v:verbal d:determiner* o:np -> ? v o
+# A question asked after a preposition ("In what Super Bowl did Rivera play?", "At what university is Bellomy Field
+# located?") reads the verb in that role, and the verb alone where the facts give it none; one whose answer is two
+# prepositions on ("characterized by the presence of what?") the verb in the last role, then the first; how something
+# is done ("How does a neon light produce visible light?"), what it is done by; what a subject does to something, a
+# role said after it ("What do green plants make from sunlight?"), the verb's object.
 rule qcore =
+  | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np c:copula s:np x:adverb* v:word -> [<@ s v@p ? @>; <@ s v ? @>]
+  | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:verbal o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:word o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:verbal -> [<@ s v@by ? @>; <@ s v ? @>]
+  | w:wh a:auxiliary s:np x:adverb* v:verbal ps:qpp+ -> [<@ s v ? @>]
+  | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
+  | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
+  | "when" c:copula s:np sp:pp+ v:verbal -> <@ s v@in ? @>
+  | "when" c:copula s:np sp:pp+ v:word -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np sp:pp+ v:verbal -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np sp:pp+ v:word -> <@ s v@in ? @>
+  | "where" a:auxiliary s:np sp:pp* v:verbal o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
+  | "where" a:auxiliary s:np sp:pp* v:word o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
+  | "where" a:auxiliary s:np "and" s2:np v:verbal o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
+  | "where" a:auxiliary s:np "and" s2:np v:word o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
+  | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:word -> <@ s v ? @>
+  | s:np sp:pp* c:copula x:adverb* "called" w:wh? -> [<@ s be ? @>; <@ ? be s @>]
+  | w:wh kp:pp+ v:verbal o:np -> <@ ? v o @>
+  | w:wh kp:pp+ v:word o:np -> <@ ? v o @>
+  | w:wh k:np x:adverb+ v:verbal o:np -> <@ ? v o @>
+  | w:wh k:np x:adverb+ v:word o:np -> <@ ? v o @>
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>

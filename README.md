@@ -169,5 +169,6 @@ cmake -S . -B build -DCOMPUTE_DIR=../compute && cmake --build build -j && ctest 
 cmake -S . -B build-qpu -DCOMPUTE_DIR=../compute -DSYNAPTIC_QPU=ON && cmake --build build-qpu -j   # with the GPU path
 ```
 
-CI runs the tests on every push and pull request (`.github/workflows/test.yml`), against compute's and store's `main`.
+The tests run by hand before a pull request merges (`ctest`), against compute's and store's `main` (the owner,
+2026-11-17: no GitHub Actions in any repository; the workflows are removed).
 ui builds its engine against this repository's `main` (its `scripts/publish-engine.sh`).

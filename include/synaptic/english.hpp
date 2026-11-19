@@ -128,8 +128,10 @@ inline void written(Statement& s) {
     }
   };
   lowered(s.subject), lowered(s.object);
-  for (Term& t : s.op.terms)
+  for (Term& t : s.op.terms) {
     if (!t.inner && !t.verb.empty()) t.verb = g.base(lower(t.verb));
+    t.role = lower(t.role);   // a role as its preposition, whatever case the sentence gave it ("In what ...": "in")
+  }
 }
 
 // A text's sentences, each its words as they are spelled: a sentence ends at '.', '!', '?', ';' or ':' before a space or the
@@ -140,7 +142,8 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
   const auto flush = [&](std::size_t to) {
     if (to > from) {
       std::vector<std::string> w = code::Evaluator::wordsOf(text.substr(from, to - from));
-      w.erase(std::remove(w.begin(), w.end(), std::string("?")), w.end());   // a question's mark ends it, nothing more
+      // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
+      w.erase(std::remove_if(w.begin(), w.end(), [](const std::string& x) { return x == "?" || x == "!"; }), w.end());
       if (!w.empty()) out.push_back(std::move(w));
     }
     from = to;

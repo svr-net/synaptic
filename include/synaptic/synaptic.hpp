@@ -1469,7 +1469,9 @@ class Interpreter : private code::Host {
     std::vector<std::string> classes;                                          // the classes its steps read
     std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, float>>> step;   // what a turn found ("p\tL": states, how deep)
     std::unordered_map<std::uint32_t, bool> ends;                              // what a test of "accept" found
-    std::unordered_map<std::uint64_t, float> near;                             // two states' points' inner product
+    std::unordered_map<std::uint64_t, float> near;                             // how deep a state lies in the last one's phrase
+    std::vector<std::string> phrase;                                           // each state's phrase, by name ("" : none)
+    std::unordered_map<std::uint64_t, float> close;                            // two states' points' inner product
     std::unordered_map<std::string, std::map<std::string, float>> deep;        // a word's depth in each label's cap
     std::vector<std::string> labels;                                           // the classes its steps read, all
     std::unordered_set<std::string> reads;                                     // ... as a set: a label no step reads finds nothing
@@ -1518,14 +1520,34 @@ class Interpreter : private code::Host {
     if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
     return wk.step[k] = stepAnswer(wk, p, L);
   }
-  // How near two states' points lie: their inner product in the automaton's memory.
+  // How near a state lies to the one before it: how deep its point, turned by "phrase", lies in the cap of that
+  // state's phrase (a read of the automaton's memory) -- inside it where the two read words of one phrase, in no cap of
+  // it where a new phrase begins. So of readings as deep, the one that reads its words in the fewest, longest phrases
+  // is the nearest: "a double stranded molecule held together" is one noun phrase and what is said of it, not a
+  // clause ended at "double" and another begun. (Two states' own points, codewords their names pick, lie as near as
+  // any two: their inner product chose between such readings by nothing.)
   float nearness(Walker& wk, std::uint32_t p, std::uint32_t q) {
     const std::uint64_t k = std::uint64_t(p) << 32 | q;
     if (const auto it = wk.near.find(k); it != wk.near.end()) return it->second;
+    float d = 0.0f;
+    if (p < wk.phrase.size() && q < wk.phrase.size() && !wk.phrase[p].empty() && wk.m->verb("phrase")) {
+      Statement of;
+      of.kind = Statement::Query, of.subject.name = stateName(q);
+      of.op.terms.push_back(Term{"phrase"});
+      for (const auto& [depth, name] : wk.m->answersDeep(of))
+        if (name == wk.phrase[p]) d = std::max(d, depth);
+    }
+    return wk.near[k] = d;
+  }
+  // Two states' own points' inner product in the automaton's memory: what chooses between readings as deep and of
+  // phrases as long (which star of `a* b*` takes a run of words), so that one reading is read, not every one.
+  float closeness(Walker& wk, std::uint32_t p, std::uint32_t q) {
+    const std::uint64_t k = std::uint64_t(p) << 32 | q;
+    if (const auto it = wk.close.find(k); it != wk.close.end()) return it->second;
     wk.m->learnNow();
     const auto &cp = wk.m->conceptAt_.find(stateName(p)), &cq = wk.m->conceptAt_.find(stateName(q));
     const float d = cp == wk.m->conceptAt_.end() || cq == wk.m->conceptAt_.end() ? 0.0f : wk.m->backend_->inner(cp->second, cq->second);
-    return wk.near[k] = d;
+    return wk.close[k] = d;
   }
   bool ending(Walker& wk, std::uint32_t q) {
     if (const auto it = wk.ends.find(q); it != wk.ends.end()) return it->second;
@@ -1548,6 +1570,21 @@ class Interpreter : private code::Host {
       }
       for (std::size_t q = 0; q < a.accept.size(); ++q)
         if (a.accept[q]) prog += stateName(std::uint32_t(q)) + " be accept\n";
+      // each state is of its phrase: the alternative it reads a word of, within the rules that one is read within (a
+      // noun phrase of a clause's subject, say) -- a concept of the automaton's memory, its cap what its states land in
+      std::map<std::string, std::string> phraseAt;
+      wk.phrase.assign(a.states.size(), std::string());
+      for (std::size_t q = 1; q < a.states.size(); ++q) {
+        const auto& stack = a.states[q].stack;
+        if (stack.empty()) continue;
+        std::string k;
+        for (std::size_t d = 0; d + 1 < stack.size(); ++d)
+          k += std::to_string(stack[d].rule) + ',' + std::to_string(stack[d].alt) + ',' + std::to_string(stack[d].elem) + ';';
+        k += std::to_string(stack.back().rule) + ',' + std::to_string(stack.back().alt);
+        const std::string name = phraseAt.try_emplace(k, "f" + std::to_string(phraseAt.size())).first->second;
+        wk.phrase[q] = name;
+        prog += stateName(std::uint32_t(q)) + " phrase " + name + "\n";
+      }
       wk.m = std::make_unique<Interpreter>(seed_, backend_->another(), std::make_shared<actors::Runtime>(0));
       wk.m->run(prog);
       wk.classes.assign(cls.begin(), cls.end());
@@ -1628,7 +1665,7 @@ class Interpreter : private code::Host {
         const code::Automaton::State& st = a.states[q];
         const auto& f = st.stack.back();
         const code::Element& e = a.rules[f.rule]->body->alts[f.alt][f.elem];
-        const double dn = nearness(wk, p, q);
+        const double dn = closeness(wk, p, q);
         if (!e.word.empty()) {   // the rule's own word, at its own point
           out.push_back(e.word), fit += dq + 1.0, near += dn;
           on(q, depth + 1);
@@ -1675,11 +1712,14 @@ class Interpreter : private code::Host {
     // forward, every state each word may be read at, and the ways there lying deepest: the sum, over the reading's
     // words, of the inner products of each word's point with the cap it is read by and of each turned state with the
     // cap it lands in -- one inner product in the space of the whole reading (each word's its own summand); of ways as
-    // deep, the one whose states lie nearest each other in turn (the sum of each state's inner product with the next).
-    // Ways alike in both are all kept: no order chooses between them.
+    // deep, the one whose states keep to their phrases longest (nearness: the fewest, longest phrases); of those, the
+    // one whose states' points lie nearest each other in turn (the sum of each state's inner product with the next).
+    // Ways alike in all three are all kept: no order chooses between them.
     struct Way {
-      double fit = 0, near = 0;   // how deep the reading lies; how near each of its states lies to the next
+      double fit = 0, near = 0, close = 0;   // how deep the reading lies; how its states keep to their phrases; how near their points lie
       std::set<std::uint32_t> from;
+      bool over(const Way& o) const { return fit > o.fit || (fit == o.fit && (near > o.near || (near == o.near && close > o.close))); }
+      bool like(const Way& o) const { return fit == o.fit && near == o.near && close == o.close; }
     };
     std::vector<std::map<std::uint32_t, Way>> at(n + 1);
     at[0][0] = {};
@@ -1687,19 +1727,19 @@ class Interpreter : private code::Host {
       for (const auto& [p, wp] : at[i])
         for (const auto& [L, dw] : deep[i])
           for (const auto& [q, dq] : stepped(wk, p, L)) {
-            const double fit = wp.fit + dw + dq, near = wp.near + nearness(wk, p, q);
+            const Way way{wp.fit + dw + dq, wp.near + nearness(wk, p, q), wp.close + closeness(wk, p, q), {p}};
             const auto it = at[i + 1].find(q);
-            if (it == at[i + 1].end() || fit > it->second.fit || (fit == it->second.fit && near > it->second.near)) at[i + 1][q] = {fit, near, {p}};
-            else if (fit == it->second.fit && near == it->second.near) it->second.from.insert(p);
+            if (it == at[i + 1].end() || way.over(it->second)) at[i + 1][q] = way;
+            else if (way.like(it->second)) it->second.from.insert(p);
           }
       if (at[i + 1].empty()) return {};
     }
     std::set<std::uint32_t> ends;   // the states ending the deepest readings in the cap of "accept"
-    double best = 0, nearest = 0;
+    Way best;
     for (const auto& [q, w] : at[n])
       if (ending(wk, q)) {
-        if (ends.empty() || w.fit > best || (w.fit == best && w.near > nearest)) ends = {q}, best = w.fit, nearest = w.near;
-        else if (w.fit == best && w.near == nearest) ends.insert(q);
+        if (ends.empty() || w.over(best)) ends = {q}, best = w;
+        else if (w.like(best)) ends.insert(q);
       }
     std::vector<std::vector<std::uint32_t>> out;   // every reading that deep, back from its end
     std::vector<std::uint32_t> path(n);

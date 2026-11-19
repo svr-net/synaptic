@@ -203,34 +203,29 @@ int main() {
       }
     }
     CHECK(held == 0);
-    std::string blob, meta;   // every segment's every part
-    for (const auto& seg : capsule::segments(*git, "main", &err)) {
-      std::vector<std::string> paths;
-      for (const std::uint32_t p : seg.parts) paths.push_back(capsule::segmentPath(seg, p));
-      for (const std::uint32_t p : seg.indexed) paths.push_back(capsule::indexPath(seg, p));
-      if (seg.defs) paths.push_back(capsule::defsPath(seg));
-      for (const auto& path : paths) {
-        std::string part;
-        git->readBlob("main", path, &part, &err);
-        blob += part;
-      }
-    }
+    std::string blob, meta;   // the store's every blob: every concept's file
+    std::string part;
+    for (const auto& path : git->list("main", "o/c", &err))
+      if (git->readBlob("main", path, &part, &err)) blob += part;
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
   }
 
-  // ---- the same records in another order: the same capsule, byte for byte
+  // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
   {
     auto a = fresh("synaptic-knowledge-order-a"), b = fresh("synaptic-knowledge-order-b");
     std::vector<synstore::Record> other(kRecords.rbegin(), kRecords.rend());
     ingest(*a, kRecords), ingest(*b, other);
-    std::string ea, eb, err;
+    std::string err;
     auto ga = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-order-a").string(), "", &err);
     auto gb = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-order-b").string(), "", &err);
-    capsule::Capsule ca, cb;   // the store read whole: each fact once, in the canonical order
-    CHECK(capsule::read(*ga, "main", ca, &err) && capsule::read(*gb, "main", cb, &err));
-    ea = capsule::encode(ca), eb = capsule::encode(cb);
+    std::string ea, eb, x;
+    for (auto* g : {ga.get(), gb.get()}) {
+      std::string& e = g == ga.get() ? ea : eb;
+      for (const auto& path : g->list("main", "", &err))
+        if (g->readBlob("main", path, &x, &err)) e += path + "\n" + x;
+    }
     CHECK(!ea.empty() && ea == eb);
   }
 
