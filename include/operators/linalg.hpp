@@ -141,7 +141,9 @@ inline Rows nearestRotation(const Rows& M) {
 // One-sided Jacobi on the columns of A (n columns of length r, column-major), returning W (n x n) with A W = U S: the
 // columns turned in pairs until each pair is orthogonal to the precision a double holds. Pairs are taken in rounds of
 // disjoint pairs (a round-robin tournament), each round's pairs on every core at once; the columns' squared lengths
-// are carried along rather than summed again.
+// are carried along rather than summed again. A column carrying nothing of the matrix at double precision (its squared
+// length under 1e-28 of the whole's) is left as it is: it would otherwise turn by rounding alone, without end (an
+// ordinary fact set -- 34 facts over 31 concepts -- once hung here; compute's svd keeps the same guard).
 inline std::vector<Vector> jacobi(std::vector<Vector>& A) {
   const std::size_t n = A.size();
   std::vector<Vector> W(n, Vector(n, 0.0));
@@ -151,6 +153,9 @@ inline std::vector<Vector> jacobi(std::vector<Vector>& A) {
   for (std::size_t c = 0; c < n; ++c)
     for (double x : A[c]) len[c] += x * x;
   const double eps = std::numeric_limits<double>::epsilon();
+  double whole = 0;
+  for (double l : len) whole += l;
+  const double nothing = whole * 1e-28;
   const std::size_t players = n + (n & 1);   // a bye when odd
   std::vector<std::size_t> seat(players);
   for (std::size_t i = 0; i < players; ++i) seat[i] = i;
@@ -158,7 +163,7 @@ inline std::vector<Vector> jacobi(std::vector<Vector>& A) {
     Vector &x = A[p], &y = A[q];
     double g = 0;
     for (std::size_t i = 0; i < x.size(); ++i) g += x[i] * y[i];
-    if (g == 0 || std::fabs(g) <= eps * std::sqrt(len[p] * len[q])) return false;
+    if (len[p] <= nothing || len[q] <= nothing || g == 0 || std::fabs(g) <= eps * std::sqrt(len[p] * len[q])) return false;
     const double zeta = (len[q] - len[p]) / (2 * g);
     const double t = (zeta >= 0 ? 1.0 : -1.0) / (std::fabs(zeta) + std::sqrt(1 + zeta * zeta));
     const double c = 1 / std::sqrt(1 + t * t), s = c * t;

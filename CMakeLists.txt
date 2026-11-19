@@ -29,12 +29,8 @@ endif()
 add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
-# The grammar skill's generator: `grammar KITTREDGE_FARLEY.txt include/synaptic/english_syn.hpp > include/synaptic/grammar_syn.hpp`
-# (the book on svr-net/knowledge's `grammars` branch). Its output is committed; the engine needs no book to build.
-add_executable(grammar tools/grammar.cpp)
-
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose grammar)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose engine)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
@@ -46,6 +42,11 @@ foreach(t ${tests})
     add_test(NAME ${t} COMMAND test_${t})
   endif()
 endforeach()
+
+# The owner's rule on method, checked mechanically: no ML method, model, tokenizer, weights or randomness in the code,
+# and the programs built linked against no ML runtime.
+add_executable(test_policy tests/test_policy.cpp)
+add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:synaptic>)
 
 # The knowledge engine: English read into the memory by the English program (english_syn.hpp), kept as capsules in the
 # store (svr-net/store: its git store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.
@@ -69,4 +70,8 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
   add_executable(test_capsule tests/test_capsule.cpp)   # the unit of knowledge: its bytes, its order, kept in the store
   target_link_libraries(test_capsule synaptic_knowledge)
   add_test(NAME capsule COMMAND test_capsule)
+  # the engine as a command, end to end over a store of its own (what ui's server runs)
+  add_test(NAME cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh $<TARGET_FILE:synaptic-engine>)
+  # and the engine linked against no ML runtime
+  add_test(NAME policy-engine COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:synaptic-engine>)
 endif()

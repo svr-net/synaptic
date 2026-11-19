@@ -25,7 +25,6 @@
 #include <vector>
 
 #include "synaptic/english_syn.hpp"
-#include "synaptic/grammar_syn.hpp"
 #include "synaptic/synaptic.hpp"
 #include "synaptic/syntax.hpp"
 
@@ -45,18 +44,11 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
   return o;
 }
 
-// The English program whole: the grammar skill (grammar_syn.hpp, generated from a reference grammar: its word classes,
-// verb forms and building blocks) and the program written on it (english_syn.hpp), as one program of the language.
-inline const std::string& englishProgram() {
-  static const std::string p = std::string(kGrammar) + "\n" + kEnglish;
-  return p;
-}
-
 // The grammar: the English program run on a memory of its own (no actor threads: it is read on the thread that reads).
 // One a thread, made as that thread first reads.
 class Grammar {
  public:
-  Grammar() : in_(1, backend(), std::make_shared<actors::Runtime>(0)) { in_.run(englishProgram()); }
+  Grammar() : in_(1, backend(), std::make_shared<actors::Runtime>(0)) { in_.run(kEnglish); }
   static Grammar& here() {
     thread_local Grammar g;
     return g;
@@ -94,7 +86,7 @@ class Grammar {
   static const std::set<std::string>& functionWords() {
     static const std::set<std::string> words = [] {
       std::set<std::string> out;
-      for (const Statement& s : synaptic::read(englishProgram(), std::set<std::string>{}))
+      for (const Statement& s : synaptic::read(kEnglish, std::set<std::string>{}))
         if (s.kind == Statement::Fact) out.insert(s.subject.name);   // a word of any class
       return out;
     }();
@@ -104,7 +96,7 @@ class Grammar {
   static const std::vector<std::string>& prepositions() {
     static const std::vector<std::string> words = [] {
       std::vector<std::string> out;
-      for (const Statement& s : synaptic::read(englishProgram(), std::set<std::string>{}))
+      for (const Statement& s : synaptic::read(kEnglish, std::set<std::string>{}))
         if (s.kind == Statement::Fact && s.object.name == "preposition") out.push_back(s.subject.name);
       return out;
     }();
