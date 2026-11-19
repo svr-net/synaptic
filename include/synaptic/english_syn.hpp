@@ -594,12 +594,17 @@ rule np =
   | p:possessive ms:word* h:word -> concept h ms
 
 # ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's object, what its prepositions
-# open; a sentence's clauses read one after another (more), and what no clause reads is let go
+# open; a sentence's clauses read one after another (more), and what no clause reads is let go. Among its ways, the
+# grammar skill's building blocks (grammar_syn.hpp, generated from a reference grammar): the passive, the compound
+# predicate, the relative clause of the subject (a sentence's first clause only) and of the predicate's noun
 rule pp =
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
 # and what it does so -- the second verb's object, and its roles
 rule vp =
+  | p:passive -> p
+  | p:predicates -> p
+  | p:objectRelative -> p
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
@@ -623,6 +628,7 @@ rule clause =
 rule more =
   | j* c:clause -> c
 rule sentence =
+  | c:relativeClause ms:more* t* -> [c; ms]
   | j* c:clause ms:more* t* -> [c; ms]
 
 # ---- a question: the read its gap asks
