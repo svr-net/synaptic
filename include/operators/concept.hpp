@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -72,6 +73,27 @@ struct ConceptTurn {
     return in(y, own ? mC : mO, own ? cosC : cosO);
   }
   bool hasCap(std::uint32_t o) const { return o == c ? capC : capO && isObject(o); }
+  // x's axis mapped by this program (back: by its inverse), as a point over the concept axes: e_x, plus what the rotation
+  // moves its part in the span by, written back on the axes the span is made of (e_c, each object, each subject). The
+  // same span and rotation the cap tests use, so a point carried through it lands where they say. Empty where the
+  // program does not hold x.
+  std::vector<std::pair<std::uint32_t, double>> image(std::uint32_t x, bool back = false) const {
+    std::vector<std::pair<std::uint32_t, double>> out;
+    if (!holds(x)) return out;
+    double p[3], y[3], du[3] = {};
+    part(x == c, isObject(x), x != c && isSubject(x), p);
+    turn(p, y, back);
+    for (std::size_t r = 0; r < k; ++r)
+      for (int i = 0; i < 3; ++i) du[i] += (y[r] - p[r]) * G[r][i];
+    std::map<std::uint32_t, double> m;
+    m[x] += 1;
+    m[c] += du[0];
+    for (std::uint32_t o : objects) m[o] += du[1];
+    for (std::uint32_t s : subjects) m[s] += du[2];
+    for (const auto& [axis, w] : m)
+      if (w != 0) out.push_back({axis, w});
+    return out;
+  }
   // the concepts into whose caps it carries `start` (sorted)
   std::vector<std::uint32_t> carry(std::uint32_t start) const {
     std::vector<std::uint32_t> out;

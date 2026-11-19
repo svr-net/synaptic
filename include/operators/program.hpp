@@ -38,6 +38,13 @@ class Program {
   virtual Concepts carriedInto(std::uint32_t target) const = 0;
   virtual bool test(std::uint32_t a, std::uint32_t b) const = 0;
   virtual bool holds(std::uint32_t c) const = 0;   // whether the concept is in it at all
+  // The point `from` carried by the program's conformal mapping (back: by its inverse), a unit point over the concept
+  // axes: what reasoning is driven by. Its coordinate on an answer's axis is how deep the composed mapping carries the
+  // start there. A program that maps no point gives none.
+  virtual Point carried(const Point& from, bool back = false) const {
+    (void)from, (void)back;
+    return {};
+  }
 };
 using P = std::shared_ptr<const Program>;
 // The stored program of a concept under an operator (none where the concept takes no part in it).
@@ -70,6 +77,14 @@ class Operator : public Program {
     return q && operators::test(*q, s_, a, b);
   }
   bool holds(std::uint32_t c) const override { return r_(n_, c) != nullptr; }
+  // each coordinate's concept mapped by its own micro program, weighted by the coordinate (the mapping is linear)
+  Point carried(const Point& from, bool back = false) const override {
+    Point out;
+    for (const auto& [x, w] : from)
+      if (const OperatorProgram* p = r_(n_, x))
+        for (const auto& [axis, v] : imageOf(*p, x, back)) out[axis] += w * v;
+    return unitOf(std::move(out));
+  }
   const Name& name() const { return n_; }
   // the one program it is, where the programs are an operator's whole (not a concept's): else none
   const OperatorProgram* whole(bool perConcept, std::uint32_t at) const { return perConcept ? nullptr : r_(n_, at); }
@@ -84,6 +99,10 @@ class Operator : public Program {
 class Then : public Program {
  public:
   Then(P a, P b) : a_(std::move(a)), b_(std::move(b)) {}
+  // the composed mapping V_b V_a; undone, V_a^-1 V_b^-1
+  Point carried(const Point& from, bool back = false) const override {
+    return back ? a_->carried(b_->carried(from, true), true) : b_->carried(a_->carried(from));
+  }
   Concepts carry(std::uint32_t x) const override {
     Concepts out;
     for (std::uint32_t y : a_->carry(x)) out = merged(std::move(out), b_->carry(y));

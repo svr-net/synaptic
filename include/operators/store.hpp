@@ -684,7 +684,8 @@ class Session : public synstore::Session {
     for (const auto& words : synaptic::english::sentencesOf(said))
       for (const auto& w : words)
         if (w != "commasep") out.terms.push_back(w);
-    for (std::size_t i = 0; i < a.concepts.size() && i < k; ++i) out.support.push_back({nodeOf(space_.concepts[a.concepts[i]].name), 1.0f});
+    for (std::size_t i = 0; i < a.concepts.size() && i < k; ++i)   // each answer's weight: how deep the carried point lies on it
+      out.support.push_back({nodeOf(space_.concepts[a.concepts[i]].name), i < a.depth.size() ? float(a.depth[i]) : 1.0f});
     return out;
   }
   // How two concepts are related: the way from the one to the other by the stored programs (each step what a program

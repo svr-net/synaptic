@@ -187,6 +187,37 @@ inline bool test(const OperatorProgram& p, const Space&, std::uint32_t a, std::u
   return S && x && cga::inside(p.act(*x), *S);
 }
 
+// A point over the concept axes: each concept's coordinate (its axis is the concept: a frame, meaning nothing by itself).
+using Point = std::map<std::uint32_t, double>;
+// x's axis mapped by program p (back: by its inverse), as a point over the concept axes. A concept's own micro program
+// (p.turned) maps it in its span; a program over the whole operator maps it in its own frame, whose axes are the concepts
+// its facts name. Empty where p does not name x.
+inline Point imageOf(const OperatorProgram& p, std::uint32_t x, bool back = false) {
+  Point out;
+  if (p.turned) {
+    for (const auto& [axis, w] : p.turned->image(x, back)) out[axis] = w;
+    return out;
+  }
+  const Vec* X = p.pointOf(x);
+  if (!X) return out;
+  const Vec Y = p.act(*X, back);
+  for (const auto& [named, A] : p.points)   // each concept's axis in the frame: where its point's coordinate is 1
+    for (std::size_t j = 0; j + 1 < A.size(); ++j)
+      if (A[j] == 1.0 && Y[j] != 0) {
+        out[named] = Y[j];
+        break;
+      }
+  return out;
+}
+// A carried point said as a point of the sphere: its coordinates made a unit vector (nothing where it is nothing).
+inline Point unitOf(Point P) {
+  double n = 0;
+  for (const auto& [axis, w] : P) n += w * w;
+  if (n > 0)
+    for (auto& [axis, w] : P) w /= std::sqrt(n);
+  return P;
+}
+
 // ---- dilations: a fact's whole mapping (the owner's rule: conformal mappings, rotations and dilations about a point,
 // so that one mapping may carry many points into one cap; how strongly it contracts is geometry, never a count)
 //

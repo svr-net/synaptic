@@ -15,6 +15,10 @@
 //     chain of facts leads to, and nothing else;
 //   * the fused path (fast.hpp: the points packed, many carried in one batch) answers exactly as the exact path --
 //     carry and carriedInto, every concept -- and what it saves it loads back;
+//   * the conformal mapping reasoning carries: a micro program maps each axis it holds to a unit point and keeps axes
+//     square to one another (a rotation); a concept's image lies on its objects, each at one positive depth, its
+//     inverse image on its subjects; a carried point composes (Then is the second mapping after the first, its inverse
+//     the first undone after the second); a whole program's image is its own act;
 //   * the space's names: a phrase found as itself, else by its base name; an alias read as its concept.
 #include <algorithm>
 #include <cstdio>
@@ -227,6 +231,80 @@ void fastIsExact() {
   CHECK(!fast::load(none, "no-such-file.fast"));
 }
 
+double dot(const Point& a, const Point& b) {
+  double t = 0;
+  for (const auto& [k, v] : a)
+    if (const auto it = b.find(k); it != b.end()) t += v * it->second;
+  return t;
+}
+void carriedPoints() {
+  std::mt19937_64 rng(25);
+  Space space;
+  for (int round = 0; round < 10; ++round) {
+    const std::uint32_t C = 6 + std::uint32_t(rng() % 25);
+    const Pairs fs = drawFacts(rng, C, 4 + rng() % 30, round % 2 == 1);
+    std::set<std::uint32_t> named;
+    for (const auto& [a, b] : fs) named.insert(a), named.insert(b);
+    for (const std::uint32_t c : named) {
+      Pairs mine;
+      for (const auto& f : fs)
+        if (f.first == c || f.second == c) mine.push_back(f);
+      const ConceptTurn t = compileConcept(mine, c);
+      // a rotation: every image unit, images of two axes square to one another (as the axes are)
+      std::vector<Point> img;
+      std::vector<std::uint32_t> held = {c};
+      held.insert(held.end(), t.objects.begin(), t.objects.end());
+      held.insert(held.end(), t.subjects.begin(), t.subjects.end());
+      std::sort(held.begin(), held.end()), held.erase(std::unique(held.begin(), held.end()), held.end());
+      for (const std::uint32_t x : held) {
+        Point P;
+        for (const auto& [axis, w] : t.image(x)) P[axis] = w;
+        img.push_back(P);
+      }
+      bool rotation = true;
+      for (std::size_t i = 0; i < img.size(); ++i)
+        for (std::size_t j = 0; j < img.size(); ++j) rotation = rotation && std::fabs(dot(img[i], img[j]) - (i == j ? 1.0 : 0.0)) < 1e-9;
+      CHECK(rotation);
+      // the concept's image on its objects, one positive depth each; its inverse image on its subjects
+      Point fwd, bwd;
+      for (const auto& [axis, w] : t.image(c)) fwd[axis] = w;
+      for (const auto& [axis, w] : t.image(c, true)) bwd[axis] = w;
+      bool onObjects = true;
+      for (const std::uint32_t o : t.objects)
+        if (o != c) onObjects = onObjects && fwd[o] > 0 && std::fabs(fwd[o] - fwd[t.objects.front() == c && t.objects.size() > 1 ? t.objects[1] : t.objects.front()]) < 1e-12;
+      CHECK(onObjects);
+      bool onSubjects = true;
+      for (const std::uint32_t x : t.subjects)
+        if (!t.isObject(x)) onSubjects = onSubjects && bwd[x] > 0;
+      CHECK(onSubjects);
+    }
+    // composition: Then carries a point as one mapping after the other, and back as each undone in reverse
+    const OperatorProgram pv = programOf(Name{"v", "", false}, fs, 0, 0), pw = programOf(Name{"w", "", false}, drawFacts(rng, C, 4 + rng() % 30, false), 0, 0);
+    const program::Resolver res = [&](const Name& n, std::uint32_t x) -> const OperatorProgram* {
+      const OperatorProgram& p = n.verb == "v" ? pv : pw;
+      return p.pointOf(x) ? &p : nullptr;
+    };
+    const auto V = std::make_shared<const program::Operator>(Name{"v", "", false}, res, space);
+    const auto W = std::make_shared<const program::Operator>(Name{"w", "", false}, res, space);
+    const program::Then VW(V, W);
+    const Point start = {{fs.front().first, 1.0}};
+    const Point two = VW.carried(start), each = W->carried(V->carried(start));
+    double diff = 0;
+    for (const auto& [k, v] : two) diff = std::max(diff, std::fabs(v - (each.count(k) ? each.at(k) : 0.0)));
+    for (const auto& [k, v] : each) diff = std::max(diff, std::fabs(v - (two.count(k) ? two.at(k) : 0.0)));
+    CHECK(diff < 1e-12);
+    const Point backTwo = VW.carried(start, true), backEach = V->carried(W->carried(start, true), true);
+    CHECK(std::fabs(dot(backTwo, backEach) - (backTwo.empty() ? 0.0 : 1.0)) < 1e-9);
+    // a whole program's image of a concept is its act on the concept's point, on the concepts' axes
+    const std::uint32_t x = pv.points.front().first;
+    const Point im = imageOf(pv, x);
+    const Vec Y = pv.act(*pv.pointOf(x));
+    double n = 0;
+    for (std::size_t j = 0; j + 1 < Y.size(); ++j) n += Y[j] * Y[j];
+    CHECK(std::fabs(dot(im, im) - n) < 1e-9);
+  }
+}
+
 void names() {
   Space s;
   s.concepts = {{"dead organisms", "organisms", "dead organisms"}, {"organisms", "organisms", "Organisms"}, {"plants", "plants", "plants"}};
@@ -245,6 +323,7 @@ int main() {
   conceptProgramsAreTheWhole();
   compositions();
   fastIsExact();
+  carriedPoints();
   names();
   if (fails) std::printf("engine: %d of %d checks failed\n", fails, checks);
   else std::printf("engine: %d checks passed\n", checks);

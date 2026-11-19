@@ -32,6 +32,7 @@ struct Answer {
     Name op;
   };
   std::vector<Said> facts;   // the facts the answer says (subject, operator, object), its first answer's first
+  std::vector<double> depth;  // each concept's depth: the carried point's coordinate on its axis (empty: none carried)
 };
 
 inline std::string listed(const Space& s, const std::vector<std::uint32_t>& cs) {
@@ -143,6 +144,12 @@ class Answerer {
         a.facts.push_back(x.back ? Answer::Said{a.concepts[k], i, n} : Answer::Said{i, a.concepts[k], n});
     }
     if (!a.concepts.empty()) {
+      // the start's point carried by the operator's conformal mapping: the answers the cap tests found, deepest first
+      Point from;
+      for (std::uint32_t i : starts)
+        if (op->holds(i)) from[i] = 1;
+      const Point to = op->carried(unitOf(std::move(from)), x.back);
+      byDepth(a, to);
       a.how = "cap test";
       a.chain = x.back ? listed(s, a.concepts) + " -" + n.said() + "-> " + listed(s, starts) : listed(s, starts) + " -" + n.said() + "-> " + listed(s, a.concepts);
       return a;
@@ -164,6 +171,25 @@ class Answerer {
     return a;
   }
 
+  // An answer's concepts ordered by how deep the carried point lies on each one's axis (deepest first; ties as they
+  // stand), each fact with its concept, and each concept's depth kept.
+  static void byDepth(Answer& a, const Point& to) {
+    const auto at = [&](std::uint32_t c) {
+      const auto it = to.find(c);
+      return it == to.end() ? 0.0 : it->second;
+    };
+    std::stable_sort(a.concepts.begin(), a.concepts.end(), [&](std::uint32_t x, std::uint32_t y) { return at(x) > at(y); });
+    std::stable_sort(a.facts.begin(), a.facts.end(), [&](const Answer::Said& x, const Answer::Said& y) {
+      const auto pos = [&](const Answer::Said& f) {
+        return std::size_t(std::find(a.concepts.begin(), a.concepts.end(), f.o) != a.concepts.end()
+                               ? std::find(a.concepts.begin(), a.concepts.end(), f.o) - a.concepts.begin()
+                               : std::find(a.concepts.begin(), a.concepts.end(), f.s) - a.concepts.begin());
+      };
+      return pos(x) < pos(y);
+    });
+    a.depth.clear();
+    for (std::uint32_t c : a.concepts) a.depth.push_back(at(c));
+  }
   // The concepts a question names: its longest runs of words (up to four) that are a concept's name, not only function
   // words -- the way in, by name, and nothing more.
   std::vector<std::uint32_t> namedIn(const std::string& q) const {
