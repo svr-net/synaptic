@@ -3,7 +3,8 @@
 # end to end over a store of its own, each command checked by what it says and what it leaves in the store:
 #   help and words; ingest (into main, into local with --ui, a mark committed with --mark); stat; serve (an answer,
 #   and a question the store cannot answer); session (the JSON protocol: ready, answer, converse, an unknown op, close);
-#   facts and size; witness (+ keeps the answer, - keeps its denial); compact (the answers survive it); and every misuse
+#   a question no one fact answers, composed (penicillin kills bacteria, bacteria cause infection: what penicillin
+#   causes) and decomposed into its facts; facts and size; witness (+ keeps the answer, - keeps its denial); compact (the answers survive it); and every misuse
 #   refused with a message and a failing exit: no --local, an unknown command, witness without its arguments.
 #
 #   tests/test_cli.sh ENGINE
@@ -43,6 +44,9 @@ ans="$("$engine" serve --local "$store" "What does penicillin kill?" 2>/dev/null
 ok "serve answers from the facts" '[[ "${ans,,}" == *bacteria* ]]'
 none="$("$engine" serve --local "$store" "What does quorvelline eat?" 2>/dev/null)"
 ok "serve says nothing of what the store does not hold" '[[ "${none,,}" != *bacteria* ]]'
+
+comp="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tWhat does penicillin cause?\nclose' | sed -n 2p)"
+ok "a composed answer: penicillin causes infection, by the way kill bacteria, then cause infection" '[[ "$comp" == *\"answer\":\"infection\"* && "$comp" == *"kill bacteria; bacteria cause infection"* ]]'
 
 # session: the protocol, a JSON line a request
 sess="$(printf 'answer\t4\tWhat does penicillin kill?\nconverse\t4\tWhat does it cause?\tWhat does penicillin kill?\nbogus\t1\tx\nclose\n' | "$engine" session --local "$store" 2>/dev/null)"

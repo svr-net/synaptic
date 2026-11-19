@@ -22,6 +22,8 @@
 //   * chained mappings fuse: a Then's fused map carries a start where its two mappings carry it one after the other, a
 //     fused chain is its maps applied in turn; a closure's walk, chaining the step with itself, gives each concept its
 //     cap tests reach a depth, those of its first step where the step's own mapping carries the start;
+//   * a walk composes and decomposes: its steps' product carries the start where the walk stands; every concept it
+//     stands on decomposes into a way of hops, each from where the last ended, from the start to that concept;
 //   * the space's names: a phrase found as itself, else by its base name; an alias read as its concept.
 #include <algorithm>
 #include <cstdio>
@@ -319,6 +321,27 @@ void carriedPoints() {
       }
       CHECK(first && within);
       for (const auto& [c, d2] : depth) CHECK(std::find_if(reached.begin(), reached.end(), [&](const auto& r) { return r.first == c; }) != reached.end());
+    }
+    {
+      program::Composed w(start);
+      w.then({{Name{"v", "", false}, V->fused(program::followed(w.at()))}});
+      w.then({{Name{"w", "", false}, W->fused(program::followed(w.at()))}});
+      const Point f = unitOf(w.fused()(w.points.front()));
+      double d = 0;
+      for (const auto& [k, v] : w.at()) d = std::max(d, std::fabs(v - (f.count(k) ? f.at(k) : 0.0)));
+      for (const auto& [k, v] : f) d = std::max(d, std::fabs(v - (w.at().count(k) ? w.at().at(k) : 0.0)));
+      CHECK(d < 1e-12);
+      bool ways = true;
+      for (const auto& [c, v] : w.at()) {
+        const auto way = w.decompose(c);
+        if (way.empty()) {
+          ways = ways && c == fs.front().first;   // only the start is where it was
+          continue;
+        }
+        ways = ways && way.front().from == fs.front().first && way.back().to == c && way.size() <= 2;
+        for (std::size_t h = 1; h < way.size(); ++h) ways = ways && way[h].from == way[h - 1].to;
+      }
+      CHECK(ways);
     }
     const Point backTwo = VW.carried(start, true), backEach = V->carried(W->carried(start, true), true);
     CHECK(std::fabs(dot(backTwo, backEach) - (backTwo.empty() ? 0.0 : 1.0)) < 1e-9);

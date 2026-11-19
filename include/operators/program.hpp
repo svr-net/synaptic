@@ -121,6 +121,62 @@ class Operator : public Program {
   Walk w_;
 };
 
+// A walk composed of mappings and kept as its factors, so that it decomposes. Each step superposes the mappings of the
+// operators the walk's concepts take part in (a part an operator's, on the axes the point follows); the start is carried
+// by their product. Decomposed, the way the walk carried the start onto a concept: back from the last step, at each the
+// concept and operator that carried the most of the point onto it (either sign) (none where its own axis carried it on).
+struct Composed {
+  struct Part {
+    Name op;
+    Fused map;
+  };
+  struct Hop {
+    std::uint32_t from, to;
+    Name op;
+  };
+  std::vector<std::vector<Part>> steps;
+  std::vector<Point> points;   // the start, then the start carried by each step (unit)
+
+  explicit Composed(Point start) { points.push_back(unitOf(std::move(start))); }
+  const Point& at() const { return points.back(); }
+  void then(std::vector<Part> step) {
+    Point P;
+    for (const Part& p : step)
+      for (const auto& [axis, w] : p.map(at())) P[axis] += w;
+    points.push_back(unitOf(std::move(P)));
+    steps.push_back(std::move(step));
+  }
+  // the walk fused: the product of its steps (each the sum of its parts)
+  Fused fused() const {
+    Fused F;
+    for (const auto& [x, w] : points.front()) F.image[x] = {{x, 1.0}};
+    for (const auto& step : steps) {
+      Fused sum;
+      for (const Part& p : step)
+        for (const auto& [x, img] : p.map.image)
+          for (const auto& [axis, w] : img) sum.image[x][axis] += w;
+      F = F.then(sum);
+    }
+    return F;
+  }
+  std::vector<Hop> decompose(std::uint32_t y) const {
+    std::vector<Hop> way;
+    for (std::size_t k = steps.size(); k-- > 0;) {
+      const Point& P = points[k];
+      double best = 0;
+      std::optional<Hop> h;
+      for (const Part& p : steps[k])
+        for (const auto& [x, img] : p.map.image)
+          if (const auto it = img.find(y); it != img.end())
+            if (const auto px = P.find(x); px != P.end() && std::fabs(px->second * it->second) > best)
+              best = std::fabs(px->second * it->second), h = x == y ? std::nullopt : std::optional<Hop>(Hop{x, y, p.op});
+      if (h) way.push_back(*h), y = h->from;
+    }
+    std::reverse(way.begin(), way.end());
+    return way;
+  }
+};
+
 // b after a: what b carries what a carried into (the mappings composed).
 class Then : public Program {
  public:

@@ -192,6 +192,86 @@ class Answerer {
     return a;
   }
 
+  // A read its operator does not hold at the concept it names, answered by composing mappings: the start carried by
+  // every mapping its concepts take part in (parts: no denial; asked what it is, only what it is), step by step, until the point lies on concepts the asked operator holds
+  // (or adds no concept: the walk ends where the geometry does), then by the asked operator's own. Each answer the
+  // cap tests give where the walk's end point lands is decomposed into the way the walk carried the start onto it, every hop of it confirmed by
+  // its operator's cap test, and said back.
+  std::optional<Answer> composed(const synaptic::english::Ask& x, const Name& n) {
+    const std::vector<std::uint32_t> starts = s.named(x.known, x.knownLemma);
+    if (starts.empty()) return std::nullopt;
+    const program::Operator op(n, resolver(), s, walk());
+    for (std::uint32_t i : starts)
+      if (op.holds(i)) return std::nullopt;   // held: the reads answer it, or nothing does
+    Point start;
+    for (std::uint32_t i : starts) start[i] = 1;
+    program::Composed w(start);
+    std::set<std::uint32_t> seen(starts.begin(), starts.end());
+    std::vector<std::uint32_t> held;
+    for (std::size_t k = 0; k < kComposedSteps; ++k) {
+      const std::vector<std::uint32_t> on = program::followed(w.at());
+      for (std::uint32_t c : on)
+        if (!std::count(starts.begin(), starts.end(), c) && op.holds(c)) held.push_back(c);
+      if (!held.empty()) break;
+      w.then(parts(on, x.back, n.verb == "be" && n.role.empty()));
+      programs_.walked(w.at());
+      std::size_t grew = 0;
+      for (std::uint32_t c : program::followed(w.at())) grew += seen.insert(c).second;
+      if (!grew) break;
+    }
+    if (held.empty()) return std::nullopt;
+    w.then({{n, op.fused(held, x.back)}});
+    programs_.walked(w.at());
+    Answer a;
+    Point to;
+    const std::vector<std::uint32_t> landed = program::followed(w.at());   // where the walk's end point lies
+    std::map<std::uint32_t, std::vector<program::Composed::Hop>> ways;
+    std::set<std::uint32_t> got;
+    for (std::uint32_t h : held)
+      for (std::uint32_t c : x.back ? op.carriedInto(h) : op.carry(h)) {
+        if (std::count(starts.begin(), starts.end(), c) || got.count(c) || !std::binary_search(landed.begin(), landed.end(), c)) continue;
+        const auto way = w.decompose(c);
+        bool sound = !way.empty() && std::count(starts.begin(), starts.end(), way.front().from) && way.back().to == c;
+        for (const auto& hop : way)
+          sound = sound && program::Operator(hop.op, resolver(), s).test(x.back ? hop.to : hop.from, x.back ? hop.from : hop.to);
+        if (!sound) continue;
+        got.insert(c), a.concepts.push_back(c), ways[c] = way;
+        if (const auto it = w.at().find(c); it != w.at().end()) to[c] = it->second;
+      }
+    if (a.concepts.empty()) return std::nullopt;
+    byDepth(a, to);
+    for (std::uint32_t c : a.concepts) {   // each answer's way, deepest first, its facts in the walk's order
+      const auto& way = ways.at(c);
+      std::string said = s.concepts[way.front().from].said;
+      for (const auto& hop : way) {
+        said += " -" + hop.op.said() + "-> " + s.concepts[hop.to].said;
+        a.facts.push_back(x.back ? Answer::Said{hop.to, hop.from, hop.op} : Answer::Said{hop.from, hop.to, hop.op});
+      }
+      a.chain += (a.chain.empty() ? "" : "; ") + said;
+    }
+    a.how = "composed";
+    return a;
+  }
+  // One step of a composed walk: each operator the concepts `on` take part in, its mapping on them -- a part each. A
+  // denial carries nothing on (what is not done leads nowhere); what something is composes only through what it is.
+  std::vector<program::Composed::Part> parts(const std::vector<std::uint32_t>& on, bool back, bool onlyBe) {
+    std::map<std::string, program::Composed::Part> by;
+    for (std::uint32_t c : on)
+      for (const Name& m : programs_.taking(c)) {
+        if (m.denied || (onlyBe && !(m.verb == "be" && m.role.empty()))) continue;
+        Fused f = program::Operator(m, resolver(), s).fused({c}, back);
+        if (f.image.empty()) continue;
+        auto& p = by[m.key()];
+        p.op = m;
+        p.map.image[c] = std::move(f.image[c]);
+      }
+    std::vector<program::Composed::Part> out;
+    for (auto& [k, p] : by) out.push_back(std::move(p));
+    return out;
+  }
+  // a guard, as jacobi's: a composed walk ends where its point adds no concept, or held; never past this many steps
+  static constexpr std::size_t kComposedSteps = 6;
+
   // An answer's concepts ordered by how deep the carried point lies on each one's axis (deepest first; ties as they
   // stand), each fact with its concept, and each concept's depth kept.
   static void byDepth(Answer& a, const Point& to) {
@@ -383,6 +463,8 @@ class Answerer {
           n.role = r;
           read(x, n, "role");
         }
+    for (const auto& x : asks)   // what no read answers directly: the mappings composed to where it is asked
+      if (!x.wider && !x.polar) reads.push_back(std::make_shared<R>([this, x, nameOf] { return composed(x, nameOf(x)); }));
     reads.push_back(std::make_shared<R>([this, q]() -> std::optional<Answer> {
       Answer n = navigateNamed(q);
       if (n.concepts.empty()) return std::nullopt;
