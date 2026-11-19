@@ -190,12 +190,24 @@ inline bool test(const OperatorProgram& p, const Space&, std::uint32_t a, std::u
 // A point over the concept axes: each concept's coordinate (its axis is the concept: a frame, meaning nothing by itself).
 using Point = std::map<std::uint32_t, double>;
 // x's axis mapped by program p (back: by its inverse), as a point over the concept axes. A concept's own micro program
-// (p.turned) maps it in its span; a program over the whole operator maps it in its own frame, whose axes are the concepts
-// its facts name. Empty where p does not name x.
+// (p.turned) maps it in its span; undone, so does each program carrying into it (p.into: its subjects', whose inverse
+// carries x back onto them) -- each moving x by its own share. A program over the whole operator maps it in its own
+// frame, whose axes are the concepts its facts name. Empty where p does not name x.
 inline Point imageOf(const OperatorProgram& p, std::uint32_t x, bool back = false) {
   Point out;
   if (p.turned) {
-    for (const auto& [axis, w] : p.turned->image(x, back)) out[axis] = w;
+    const auto moved = [&](const ConceptTurn& t) {   // the image less x itself (its own coordinate there or not)
+      const auto img = t.image(x, back);
+      if (img.empty()) return;
+      out[x] -= 1;
+      for (const auto& [axis, w] : img) out[axis] += w;
+    };
+    moved(*p.turned);
+    if (back)
+      for (const auto& t : p.into) moved(*t);
+    if (out.empty()) return out;
+    out[x] += 1;
+    for (auto it = out.begin(); it != out.end();) it = it->second == 0 ? out.erase(it) : std::next(it);
     return out;
   }
   const Vec* X = p.pointOf(x);
