@@ -14,6 +14,12 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
     stages whose facts start from the concept read, and a concept the verb says nothing of gets no landing.
   - Each stage holds a cap on each of its ends, from where its own facts land there, drawn so the worst landing is
     halfway to the edge; its core is depth 1, so a stated fact lands "at the centre", as the grammar's walks need.
+    An end keeps one cap a way (decoding and encoding), and no cap is wider than the code's bound: a fact a stage's
+    versor does not carry is a miss, never a cap widened to hold it (and with it every other end's reads).
+  - A stage's versor may be odd (a rotation with a reflection): facts that swap two concepts ("a married b", "b married
+    a") are carried only so. Forced to a rotation, one broke and its widened cap answered "b and f" (compute's tests).
+  - Stages are numbered in 32 bits (a hub of K facts has K stages; 16 bits wrapped past 65,535) and found by index:
+    staging a hub of 66,000 facts takes 0.3 s (it took 13.7 s), a read finds its stages without a look through all.
   - A stage's rotation is kept in its ends' coefficients (a few KB) and learned when a read first turns through it,
     held within `SYNAPTIC_MEMORY_LIMIT` (MiB, default 1024): past it, the least recently read are let go and learned
     again when needed -- slower, never stopped. A point is kept as its codeword's index and made when needed.
