@@ -18,7 +18,6 @@
 #include <string>
 #include <vector>
 
-#include "capsule/kept.hpp"
 #include "synaptic/knowledge.hpp"
 #include "synstore/git_store.hpp"
 

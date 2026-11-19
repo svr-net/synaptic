@@ -30,7 +30,7 @@ add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose engine)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose engine capsule)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
@@ -67,9 +67,6 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
   add_executable(test_knowledge tests/test_knowledge.cpp)
   target_link_libraries(test_knowledge synaptic_knowledge)
   add_test(NAME knowledge COMMAND test_knowledge)
-  add_executable(test_capsule tests/test_capsule.cpp)   # the unit of knowledge: its bytes, its order, kept in the store
-  target_link_libraries(test_capsule synaptic_knowledge)
-  add_test(NAME capsule COMMAND test_capsule)
   # the engine as a command, end to end over a store of its own (what ui's server runs)
   add_test(NAME cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh $<TARGET_FILE:synaptic-engine>)
   # and the engine linked against no ML runtime

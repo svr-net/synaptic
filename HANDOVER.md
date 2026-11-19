@@ -6,7 +6,7 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
 ## The state (2026-11-15)
 
 **Against the owner's rules (checked 2026-11-16, `CLAUDE.md`):** grouped by meaning -- not met (facts grouped by a
-hash of the name, `include/capsule/kept.hpp`, `partOf`); learning is geometric -- partly met (a concept's point is its
+name: a file a concept, `include/operators/store.hpp`, `o/c/<concept>`); learning is geometric -- partly met (a concept's point is its
 name's codeword, compute `operators_cga.hpp`, `build`); meaning and reasoning -- not met (verbs are rotations, not
 conformal mappings; capsules are not grouped or related by operators; reasoning does not compose versors into caps). The
 design below describes the code as it is, not as the rules require.
@@ -27,12 +27,11 @@ design below describes the code as it is, not as the rules require.
   - Concepts said only alike (exactly the same facts) are one place: one meaning, the others aliases.
   - `learn` is incremental (only the touched verbs' rotations are let go); learned whole it equals `build()` from the
   names and facts.
-- **The store is read concept by concept** (`capsule/kept.hpp`, codec `capsule-segments-2`): segments split by subject,
-  widening four times a merged level; an object index beside each (object concept -> hashes of the subjects that say
-  something of it); definitions apart; merges residue by residue, committed as they go. A session activates the
-  concepts a question names and those its reads reach (each a virtual actor of the session), answering again until
-  nothing new is reached, and lets go past `SYNAPTIC_MEMORY_LIMIT`: half for what is read in, a quarter for learned
-  rotations, a quarter for parts read. A verdict amends the subject's parts and appends its fact.
+- **The store is read concept by concept** (`include/operators/store.hpp`, codec `operators-4`): a file a concept,
+  holding the programs it is the subject of and the ways back to the programs that carry into it, and a word index
+  (`o/w/<word>`). A session reads a concept's file the first time a question reaches it; an ingest and a verdict write
+  only the files a fact touches. (The earlier capsule-segments format and its reader, `capsule/kept.hpp`, are deleted:
+  nothing live used them.)
   - Within the budget a question works with a span of its own (`Session`: `kSpanFacts` 32,000 facts held;
     `kReachParts` 128 parts read of what others say of a concept; names read four at a time, so the span stops the
     reading too). Its time follows what it reaches, not the store's size nor how long the session has run. Past the

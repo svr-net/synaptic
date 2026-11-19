@@ -13,8 +13,8 @@
 // A capsule is grouped by meaning: concepts said only alike are one concept, the others' names read as it (`aliases`),
 // their facts one fact.
 //
-// A capsule does not read, learn or answer: the engine (synaptic/knowledge.hpp) does, and the store (svr-net/store) keeps
-// it (capsule/kept.hpp).
+// A capsule does not read, learn or answer: it is the language's image -- what an interpreter keeps of its memory and
+// takes back (synaptic.hpp). The knowledge store keeps facts in its own format (operators/store.hpp).
 #pragma once
 
 #include <algorithm>
