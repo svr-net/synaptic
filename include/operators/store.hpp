@@ -47,6 +47,7 @@
 #include "operators/answer.hpp"
 #include "operators/build.hpp"
 #include "operators/concept.hpp"
+#include "operators/gpu.hpp"
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -619,6 +620,7 @@ class Session : public synstore::Session {
     std::size_t mib = 1024;
     if (const char* e = std::getenv("SYNAPTIC_MEMORY_LIMIT")) mib = std::max<std::size_t>(1, std::strtoull(e, nullptr, 10));
     limit_ = mib << 18;   // a quarter of the budget for the active programs
+    if (const std::string gpu = useGpu(); !gpu.empty() && std::getenv("OPERATORS_EXPLAIN")) std::fprintf(stderr, "walk: on %s\n", gpu.c_str());
     programs_ = std::make_unique<Programs>([this](const std::string& k, std::uint32_t c) { return activate(k, c); },
                                            [this](std::uint32_t c) { return operatorsOf(c); },
                                            [this](const Point& P) { at(P); });

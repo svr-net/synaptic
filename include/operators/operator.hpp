@@ -32,6 +32,7 @@
 
 #include "conformal_cga.hpp"
 #include "concept.hpp"
+#include "webgpu/kernels.hpp"
 
 namespace operators {
 
@@ -221,6 +222,76 @@ inline Point imageOf(const OperatorProgram& p, std::uint32_t x, bool back = fals
       }
   return out;
 }
+// ---- many micro programs turned at once: a walk's step on a device (a GPU's fused kernel, compute/qpu.hpp)
+//
+// The device: every program's record (compute::qpu::kernels::kTurnFloats each: its span's basis, the rotation's span
+// and the rotation), every item (its record, its code: bit 0 the concept is c, 1 an object, 2 a subject, 3 undone),
+// turned in one dispatch into what each turn moves its concept by, in u = (e_c, a, b): 4 floats an item. False where it
+// could not (each is then turned on the CPU). None set: the CPU's.
+using Turner = std::function<bool(const std::vector<float>& records, const std::vector<std::uint32_t>& items, std::vector<float>& du)>;
+inline Turner& turner() {
+  static Turner t;
+  return t;
+}
+inline void recordOf(const ConceptTurn& t, float* r) {   // the kernel's layout (compute/webgpu/kernels.hpp, kTurns)
+  r[0] = float(t.k), r[1] = float(t.v);
+  for (std::size_t i = 0; i < 3; ++i)
+    for (std::size_t j = 0; j < 3; ++j) r[2 + 3 * i + j] = float(t.G[i][j]), r[11 + 3 * i + j] = float(t.B[i][j]), r[20 + 3 * i + j] = float(t.R[i][j]);
+}
+// The images of many (program, concept) at once, as imageOf gives each: on the device where one is set -- every micro
+// program each image turns by (its own; undone, those carrying into it too) one item of one dispatch -- else each on
+// the CPU. A float's rounding (below 1e-6) is no coordinate.
+inline std::vector<Point> imagesOf(const std::vector<std::pair<const OperatorProgram*, std::uint32_t>>& at, bool back) {
+  std::vector<Point> out(at.size());
+  const Turner& device = turner();
+  if (device) {
+    constexpr std::size_t F = compute::qpu::kernels::kTurnFloats;
+    std::vector<float> records;
+    std::vector<std::uint32_t> items;
+    std::map<const ConceptTurn*, std::uint32_t> placed;
+    std::vector<std::pair<std::size_t, const ConceptTurn*>> of;   // each item: its image, its program
+    for (std::size_t i = 0; i < at.size(); ++i) {
+      const auto& [p, x] = at[i];
+      if (!p->turned) continue;   // a whole operator's program: on the CPU, below
+      const auto item = [&](const ConceptTurn& t) {
+        if (!t.holds(x)) return;
+        auto [it, fresh] = placed.emplace(&t, std::uint32_t(placed.size()));
+        if (fresh) records.resize(records.size() + F), recordOf(t, &records[records.size() - F]);
+        const std::uint32_t code = (x == t.c ? 1u : 0u) | (t.isObject(x) ? 2u : 0u) | (x != t.c && t.isSubject(x) ? 4u : 0u) | (back ? 8u : 0u);
+        items.push_back(it->second), items.push_back(code), of.push_back({i, &t});
+      };
+      item(*p->turned);
+      if (back)
+        for (const auto& t : p->into) item(*t);
+    }
+    std::vector<float> du;
+    if (!of.empty() && device(records, items, du)) {
+      std::vector<bool> moved(at.size(), false);
+      for (std::size_t j = 0; j < of.size(); ++j) {
+        const auto& [i, t] = of[j];
+        Point& P = out[i];
+        const float* d = &du[4 * j];
+        P[t->c] += d[0];
+        for (std::uint32_t o : t->objects) P[o] += d[1];
+        for (std::uint32_t s : t->subjects) P[s] += d[2];
+        moved[i] = true;
+      }
+      for (std::size_t i = 0; i < at.size(); ++i) {
+        if (!at[i].first->turned) {
+          out[i] = imageOf(*at[i].first, at[i].second, back);
+          continue;
+        }
+        if (!moved[i]) continue;
+        out[i][at[i].second] += 1;
+        for (auto it = out[i].begin(); it != out[i].end();) it = std::fabs(it->second) < 1e-6 ? out[i].erase(it) : std::next(it);
+      }
+      return out;
+    }
+  }
+  for (std::size_t i = 0; i < at.size(); ++i) out[i] = imageOf(*at[i].first, at[i].second, back);
+  return out;
+}
+
 // A carried point said as a point of the sphere: its coordinates made a unit vector (nothing where it is nothing).
 inline Point unitOf(Point P) {
   double n = 0;

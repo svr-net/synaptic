@@ -254,17 +254,23 @@ class Answerer {
   }
   // One step of a composed walk: each operator the concepts `on` take part in, its mapping on them -- a part each. A
   // denial carries nothing on (what is not done leads nowhere); what something is composes only through what it is.
+  // Every micro program the step wakes is turned at once (imagesOf: one dispatch on a device).
   std::vector<program::Composed::Part> parts(const std::vector<std::uint32_t>& on, bool back, bool onlyBe) {
-    std::map<std::string, program::Composed::Part> by;
+    std::vector<std::pair<const OperatorProgram*, std::uint32_t>> at;
+    std::vector<Name> ops;
     for (std::uint32_t c : on)
       for (const Name& m : programs_.taking(c)) {
         if (m.denied || (onlyBe && !(m.verb == "be" && m.role.empty()))) continue;
-        Fused f = program::Operator(m, resolver(), s).fused({c}, back);
-        if (f.image.empty()) continue;
-        auto& p = by[m.key()];
-        p.op = m;
-        p.map.image[c] = std::move(f.image[c]);
+        if (const OperatorProgram* p = programs_.find(m, c)) at.push_back({p, c}), ops.push_back(m);
       }
+    std::vector<Point> img = imagesOf(at, back);
+    std::map<std::string, program::Composed::Part> by;
+    for (std::size_t i = 0; i < at.size(); ++i) {
+      if (img[i].empty()) continue;
+      auto& p = by[ops[i].key()];
+      p.op = ops[i];
+      p.map.image[at[i].second] = std::move(img[i]);
+    }
     std::vector<program::Composed::Part> out;
     for (auto& [k, p] : by) out.push_back(std::move(p));
     return out;

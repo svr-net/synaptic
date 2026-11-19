@@ -103,11 +103,15 @@ class Operator : public Program {
     if (w_) w_(out);
     return out;
   }
+  // the micro programs of every concept `on` turned at once (imagesOf: one dispatch on a device)
   Fused fused(const std::vector<std::uint32_t>& on, bool back = false) const override {
-    Fused f;
+    std::vector<std::pair<const OperatorProgram*, std::uint32_t>> at;
     for (const std::uint32_t x : on)
-      if (const OperatorProgram* p = r_(n_, x))
-        if (Point img = imageOf(*p, x, back); !img.empty()) f.image[x] = std::move(img);
+      if (const OperatorProgram* p = r_(n_, x)) at.push_back({p, x});
+    std::vector<Point> img = imagesOf(at, back);
+    Fused f;
+    for (std::size_t i = 0; i < at.size(); ++i)
+      if (!img[i].empty()) f.image[at[i].second] = std::move(img[i]);
     return f;
   }
   const Name& name() const { return n_; }

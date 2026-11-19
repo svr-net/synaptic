@@ -24,6 +24,10 @@
 //     cap tests reach a depth, those of its first step where the step's own mapping carries the start;
 //   * a walk composes and decomposes: its steps' product carries the start where the walk stands; every concept it
 //     stands on decomposes into a way of hops, each from where the last ended, from the start to that concept;
+//   * a walk's step on a device: every micro program it wakes packed once, turned in one dispatch (compute's kernel,
+//     here its arithmetic in doubles), the images put back together exactly as each is on the CPU, forward and undone
+//     (each program carrying into the concept too); and, built with compute's GPU (SYNAPTIC_QPU) where the process has
+//     one (QPU=any: a software one), on it, to a float's rounding;
 //   * the space's names: a phrase found as itself, else by its base name; an alias read as its concept.
 #include <algorithm>
 #include <cstdio>
@@ -34,6 +38,7 @@
 #include <vector>
 
 #include "operators/build.hpp"
+#include "operators/gpu.hpp"
 #include "operators/concept.hpp"
 #include "operators/fast.hpp"
 #include "operators/operator.hpp"
@@ -354,6 +359,83 @@ void carriedPoints() {
   }
 }
 
+// The kernel's arithmetic (compute/webgpu/kernels.hpp, kTurns), in doubles: what a device gives back.
+bool kernelInDoubles(const std::vector<float>& rec, const std::vector<std::uint32_t>& items, std::vector<float>& du) {
+  du.assign(items.size() * 2, 0.0f);
+  for (std::size_t t = 0; t * 2 < items.size(); ++t) {
+    const float* x = &rec[items[2 * t] * compute::qpu::kernels::kTurnFloats];
+    const std::uint32_t code = items[2 * t + 1];
+    const std::size_t k = std::size_t(x[0]), v = std::size_t(x[1]);
+    const double ind[3] = {double(code & 1), double((code >> 1) & 1), double((code >> 2) & 1)};
+    double p[3] = {}, cv[3] = {}, rv[3] = {}, dy[3] = {}, d[3] = {};
+    for (std::size_t i = 0; i < k; ++i) p[i] = x[2 + 3 * i] * ind[0] + x[3 + 3 * i] * ind[1] + x[4 + 3 * i] * ind[2];
+    for (std::size_t j = 0; j < v; ++j)
+      for (std::size_t i = 0; i < k; ++i) cv[j] += x[11 + 3 * j + i] * p[i];
+    for (std::size_t i = 0; i < v; ++i)
+      for (std::size_t j = 0; j < v; ++j) rv[i] += ((code & 8) ? x[20 + 3 * j + i] : x[20 + 3 * i + j]) * cv[j];
+    for (std::size_t j = 0; j < v; ++j)
+      for (std::size_t i = 0; i < k; ++i) dy[i] += (rv[j] - cv[j]) * x[11 + 3 * j + i];
+    for (std::size_t i = 0; i < k; ++i)
+      for (int a = 0; a < 3; ++a) d[a] += dy[i] * x[2 + 3 * i + a];
+    for (int a = 0; a < 3; ++a) du[4 * t + a] = float(d[a]);
+  }
+  return true;
+}
+void walkOnDevice() {
+  std::mt19937_64 rng(31);
+  std::vector<OperatorProgram> programs;   // a concept's micro program, and those carrying into it
+  std::vector<std::pair<const OperatorProgram*, std::uint32_t>> at;
+  for (int round = 0; round < 40; ++round) {
+    const std::uint32_t C = 6 + std::uint32_t(rng() % 25);
+    const Pairs fs = drawFacts(rng, C, 4 + rng() % 30, round % 2 == 1);
+    std::set<std::uint32_t> named;
+    for (const auto& [a, b] : fs) named.insert(a), named.insert(b);
+    for (const std::uint32_t c : named) {
+      Pairs mine, own;
+      for (const auto& f : fs) {
+        if (f.first == c || f.second == c) mine.push_back(f);
+        if (f.first == c) own.push_back(f);
+      }
+      OperatorProgram p;
+      p.turned = std::make_shared<ConceptTurn>(compileConcept(own.empty() ? mine : own, c));
+      for (const auto& [s, o] : fs)
+        if (o == c && s != c) {
+          Pairs theirs;
+          for (const auto& f : fs)
+            if (f.first == s) theirs.push_back(f);
+          p.into.push_back(std::make_shared<ConceptTurn>(compileConcept(theirs, s)));
+        }
+      programs.push_back(std::move(p));
+    }
+  }
+  for (std::size_t i = 0; i < programs.size(); ++i) {
+    const ConceptTurn& t = *programs[i].turned;
+    at.push_back({&programs[i], t.c});
+    for (std::uint32_t o : t.objects) at.push_back({&programs[i], o});
+    for (std::uint32_t s : t.subjects) at.push_back({&programs[i], s});
+  }
+  const auto worst = [&](bool back) {
+    std::vector<Point> want;
+    for (const auto& [p, x] : at) want.push_back(imageOf(*p, x, back));
+    const std::vector<Point> got = imagesOf(at, back);
+    double w = 0;
+    for (std::size_t i = 0; i < at.size(); ++i) {
+      for (const auto& [k, v] : want[i]) w = std::max(w, std::fabs(v - (got[i].count(k) ? got[i].at(k) : 0.0)));
+      for (const auto& [k, v] : got[i]) w = std::max(w, std::fabs(v - (want[i].count(k) ? want[i].at(k) : 0.0)));
+    }
+    return w;
+  };
+  turner() = kernelInDoubles;   // the records and the items as a device reads them, its answers put back together
+  CHECK(worst(false) < 1e-6 && worst(true) < 1e-6);
+  turner() = nullptr;
+  if (const std::string gpu = useGpu(); !gpu.empty()) {
+    const double f = worst(false), b = worst(true);
+    std::printf("  a walk's step on %s: %zu turns in one dispatch, within %.1e of the CPU forward, %.1e undone\n", gpu.c_str(), at.size(), f, b);
+    CHECK(f < 1e-5 && b < 1e-5);
+    turner() = nullptr;
+  }
+}
+
 void names() {
   Space s;
   s.concepts = {{"dead organisms", "organisms", "dead organisms"}, {"organisms", "organisms", "Organisms"}, {"plants", "plants", "plants"}};
@@ -373,6 +455,7 @@ int main() {
   compositions();
   fastIsExact();
   carriedPoints();
+  walkOnDevice();
   names();
   if (fails) std::printf("engine: %d of %d checks failed\n", fails, checks);
   else std::printf("engine: %d checks passed\n", checks);
