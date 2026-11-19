@@ -292,6 +292,23 @@ inline std::vector<Point> imagesOf(const std::vector<std::pair<const OperatorPro
   return out;
 }
 
+// The dilation about the axis e_o on the sphere (conformal_cga.hpp, dilation): the point's angle from e_o, theta, to
+// theta' with tan(theta'/2) = lambda tan(theta/2), its part off e_o keeping its direction (and the point its length).
+inline Point dilatedAbout(Point P, std::uint32_t o, double lambda) {
+  if (lambda == 1.0) return P;
+  double n = 0;
+  for (const auto& [x, w] : P) n += w * w;
+  n = std::sqrt(n);
+  if (n == 0) return P;
+  const double c = std::max(-1.0, std::min(1.0, (P.count(o) ? P.at(o) : 0.0) / n));
+  const double theta = std::acos(c), s = std::sin(theta);
+  if (s < 1e-12) return P;   // on the axis, or opposite it: a dilation's fixed points
+  const double t = 2 * std::atan(lambda * std::tan(theta / 2));
+  for (auto& [x, w] : P) w = x == o ? n * std::cos(t) : w * std::sin(t) / s;
+  if (!P.count(o)) P[o] = n * std::cos(t);
+  return P;
+}
+
 // A carried point said as a point of the sphere: its coordinates made a unit vector (nothing where it is nothing).
 inline Point unitOf(Point P) {
   double n = 0;

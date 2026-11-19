@@ -96,6 +96,29 @@ struct ConceptTurn {
     return in(y, mC, cosC);
   }
   bool hasCap(std::uint32_t o) const { return o == c ? capC : capO && isObject(o); }
+  // The dilation of the fact c -v-> o (the owner's rule: its rotation, then the dilation about o's cap centre that draws
+  // the cap in): its cap's radius rho to rho* = min(rho, d/2), d the angle to the nearest other cap the program carries
+  // into -- another object's (its axis square to o's: 90 degrees) or c's own (about mC) -- so the program's contracted
+  // caps lie apart. lambda = tan(rho*/2) / tan(rho/2); 1 where nothing is drawn in. No cap test changes: a dilation about
+  // a cap's centre maps the cap onto the smaller one about the same centre.
+  double lambdaToward(std::uint32_t o) const {
+    if (!capO || !isObject(o) || o == c) return 1.0;
+    double d = M_PI;
+    for (std::uint32_t x : objects)
+      if (x != o && x != c) {
+        d = M_PI / 2;
+        break;
+      }
+    if (capC) {   // c's own cap's centre, written on u, and its coordinate on o's axis
+      double m[3] = {};
+      for (std::size_t r = 0; r < k; ++r)
+        for (int i = 0; i < 3; ++i) m[i] += mC[r] * G[r][i];
+      d = std::min(d, std::acos(std::max(-1.0, std::min(1.0, m[1] + (isSubject(o) ? m[2] : 0.0)))));
+    }
+    const double rho = std::acos(std::max(-1.0, std::min(1.0, cosO))), rhoStar = std::min(rho, d / 2);
+    const double edge = 1e-6;   // radians: below this a radius is a cap's point (operator.hpp, contractions)
+    return rho > edge && rhoStar > edge && rho - rhoStar > 1e-12 ? std::tan(rhoStar / 2) / std::tan(rho / 2) : 1.0;
+  }
   // x's axis mapped by this program (back: by its inverse), as a point over the concept axes: e_x, plus what the rotation
   // moves its part in the span by, written back on the axes the span is made of (e_c, each object, each subject). The
   // same span and rotation the cap tests use, so a point carried through it lands where they say. Empty where the

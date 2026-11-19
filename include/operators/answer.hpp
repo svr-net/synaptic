@@ -196,7 +196,8 @@ class Answerer {
   // every mapping its concepts take part in (parts: no denial; asked what it is, only what it is), step by step, until the point lies on concepts the asked operator holds
   // (or adds no concept: the walk ends where the geometry does), then by the asked operator's own. Each answer the
   // cap tests give where the walk's end point lands is decomposed into the way the walk carried the start onto it, every hop of it confirmed by
-  // its operator's cap test, and said back.
+  // its operator's cap test, and said back; each as deep as its way carries the start (alongWay: fact by fact, each
+  // fact's turn and its dilation).
   std::optional<Answer> composed(const synaptic::english::Ask& x, const Name& n) {
     const std::vector<std::uint32_t> starts = s.named(x.known, x.knownLemma);
     if (starts.empty()) return std::nullopt;
@@ -236,7 +237,7 @@ class Answerer {
           sound = sound && program::Operator(hop.op, resolver(), s).test(x.back ? hop.to : hop.from, x.back ? hop.from : hop.to);
         if (!sound) continue;
         got.insert(c), a.concepts.push_back(c), ways[c] = way;
-        if (const auto it = w.at().find(c); it != w.at().end()) to[c] = it->second;
+        to[c] = alongWay(way, x.back);
       }
     if (a.concepts.empty()) return std::nullopt;
     byDepth(a, to);
@@ -251,6 +252,26 @@ class Answerer {
     }
     a.how = "composed";
     return a;
+  }
+  // The start carried along a way, fact by fact: each hop the whole mapping of its fact -- its micro program's turn,
+  // then (forward) the dilation about the cap it lands in (ConceptTurn::lambdaToward; undone, it lands on a subject,
+  // where no fact made a cap) -- and its coordinate on the way's end at the last: how deep the way carries the start.
+  double alongWay(const std::vector<program::Composed::Hop>& way, bool back) {
+    if (way.empty()) return 0;
+    Point P = {{way.front().from, 1.0}};
+    for (const auto& hop : way) {
+      const OperatorProgram* p = programs_.find(hop.op, hop.from);
+      if (!p) return 0;
+      Point next;
+      for (const auto& [x, w] : P) {
+        const Point img = imageOf(*p, x, back);
+        if (img.empty()) next[x] += w;   // a concept the program does not hold: where it was
+        for (const auto& [axis, v] : img) next[axis] += w * v;
+      }
+      P = back || !p->turned ? std::move(next) : dilatedAbout(std::move(next), hop.to, p->turned->lambdaToward(hop.to));
+    }
+    const auto it = P.find(way.back().to);
+    return it == P.end() ? 0 : it->second;
   }
   // One step of a composed walk: each operator the concepts `on` take part in, its mapping on them -- a part each. A
   // denial carries nothing on (what is not done leads nowhere); what something is composes only through what it is.

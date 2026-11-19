@@ -27,6 +27,10 @@
 //   * each object's cap is about its own axis, its radius real: cos rho = 1/sqrt(N) for N objects (c not one of
 //     them), c's mapped point on its rim -- every object's cap holds it, by its coordinate there -- and no other
 //     concept's mapped point in any (the geometry decides what a program carries into, not a list);
+//   * a fact's whole mapping is its turn, then the dilation about its object's cap: for N >= 3 objects the cap drawn in
+//     from arccos(1/sqrt(N)) to 45 degrees (half the right angle to the next object's), lambda = tan(pi/8) / tan(rho/2),
+//     none for fewer; c's point lands 45 degrees from its object, still in that object's cap (no cap test changes) and
+//     in no other object's (the contracted caps apart); a dilation keeps a point's length and fixes its centre;
 //   * a walk's step follows the coordinates at least 1/32 of the strongest, and at most kWalkWidth of them;
 //   * a walk's step on a device: every micro program it wakes packed once, turned in one dispatch (compute's kernel,
 //     here its arithmetic in doubles), the images put back together exactly as each is on the CPU, forward and undone
@@ -401,6 +405,35 @@ void walkWidth() {
   CHECK(program::followed(Q) == std::vector<std::uint32_t>({1, 2}));
 }
 
+void dilations() {
+  for (std::uint32_t N = 1; N <= 9; ++N) {
+    Pairs fs;
+    for (std::uint32_t i = 1; i <= N; ++i) fs.push_back({0, i});
+    const ConceptTurn t = compileConcept(fs, 0);
+    const double rho = std::acos(1 / std::sqrt(double(N)));
+    for (std::uint32_t o = 1; o <= N; ++o) {
+      const double lambda = t.lambdaToward(o);
+      if (N < 3) {
+        CHECK(lambda == 1.0);
+        continue;
+      }
+      CHECK(std::fabs(lambda - std::tan(M_PI / 8) / std::tan(rho / 2)) < 1e-12);
+      Point img;
+      for (const auto& [a, w] : t.image(0)) img[a] = w;
+      const Point d = dilatedAbout(img, o, lambda);
+      double n = 0;
+      for (const auto& [a, w] : d) n += w * w;
+      CHECK(std::fabs(n - 1) < 1e-12 && std::fabs(d.at(o) - std::cos(M_PI / 4)) < 1e-12 && d.at(o) >= t.cosO);
+      bool apart = true;
+      for (std::uint32_t x = 1; x <= N; ++x)
+        if (x != o) apart = apart && d.at(x) < t.cosO;
+      CHECK(apart);
+    }
+  }
+  const Point e = dilatedAbout({{7, 2.0}}, 7, 0.3);   // its centre fixed
+  CHECK(e.size() == 1 && std::fabs(e.at(7) - 2.0) < 1e-15);
+}
+
 void objectCaps() {
   std::mt19937_64 rng(37);
   for (int round = 0; round < 30; ++round) {
@@ -505,6 +538,7 @@ int main() {
   fastIsExact();
   carriedPoints();
   objectCaps();
+  dilations();
   walkWidth();
   walkOnDevice();
   names();
