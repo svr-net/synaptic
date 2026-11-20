@@ -3,14 +3,14 @@
 // A fact "s p o" (predicate p, polarity 0 or pi, a weight) is the rotor exp(-theta/2 B) about the origin carrying s's
 // point onto o's (B the unit bivector of their plane, theta their geodesic angle), and its link P(s) ^ P(o) ^ einf:
 //
-//   deduction    a point P with amplitude a under p: every capsule s whose cap covers P (P's own, or a class induced over
-//                it) and each fact s p o: P carried by the rotor (R P ~R); it holds where the carried point lies in s's cap
+//   deduction    a point P with amplitude a under p (kAny: every relation, denials aside): the capsule P is at and each
+//                class it belongs to, wherever that capsule's cap covers P (the cap test decides), and each fact s p o: P carried by the rotor (R P ~R); it holds where the carried point lies in s's cap
 //                carried (R S ~R, the cap's OPNS sandwiched: the conformal test), and o is reached with amplitude
 //                a w e^(I polarity) / sqrt(k), k the facts s p has (the fan-out keeps the norm)
-//   abduction    the same back: the facts s p o whose object's cap covers P, P carried by the reverse (~R P R)
+//   abduction    the same back: the facts s p o into the capsule P is at, P carried by the reverse (~R P R)
 //   induction    induce_parent_cap: over the capsules phase-aligned with the first (cos dphi >= cos tolerance), the cap
 //                about their weighted mean direction as wide as the farthest member's cap reaches, its amplitude their
-//                sum; each member's link set to the line through it and the parent
+//                sum; each member's link set to the line through it and the parent, the parent one of its classes
 //   constraints  candidates kept only inside every inclusion sphere and outside every exclusion sphere
 //   fusion       past a budget, the most similar pair (similarity x alignment^2) fused into the cap enclosing both,
 //                amplitudes added; an antiphase pair whose sum is nothing cancels, both let go
@@ -55,6 +55,8 @@ inline std::string num(double x) {
 }
 inline std::string ampSaid(const MV& a) { return num(magnitude(a)) + "@" + num(phaseOf(a)); }
 
+inline constexpr std::uint16_t kAny = 0;   // a predicate that is every relation (denials aside)
+
 struct Fact {
   std::uint64_t s = 0;
   std::uint16_t p = 0;
@@ -73,6 +75,7 @@ class Store {
   std::size_t budget = 1u << 20;
   ReasoningTrace trace;
   std::map<std::uint16_t, std::string> predicates;   // each predicate's label (at the edge only), saved with the state
+  std::map<std::uint64_t, std::vector<std::uint64_t>> classes;   // each capsule's classes: whose facts reach it
 
   Capsule& put(const Capsule& c) { return caps_[c.id] = c; }
   bool has(std::uint64_t id) const { return caps_.count(id) != 0; }
@@ -84,21 +87,38 @@ class Store {
 
   MV rotorOf(const Fact& f) const { return space.rotorBetween(get(f.s).point(), get(f.o).point()); }
   MV linkOf(const Fact& f) const { return outer(outer(get(f.s).point(), get(f.o).point()), einf()); }
+  static bool under(const Fact& f, std::uint16_t p) { return p == kAny ? f.polarity == 0 : f.p == p; }
   std::size_t fanOut(std::uint64_t s, std::uint16_t p) const {
     std::size_t k = 0;
-    for (const Fact& f : facts_) k += f.s == s && f.p == p;
+    for (const Fact& f : facts_) k += f.s == s && under(f, p);
     return k;
+  }
+  // The capsules whose facts may reach point P of a branch at c: while P lies in c's cap, c and its classes (each still
+  // tested by its cap); once an instruction has moved P off it, the capsules whose caps cover P where it is now.
+  std::vector<std::uint64_t> reaching(std::uint64_t c, const MV& P) const {
+    std::vector<std::uint64_t> out;
+    if (caps_.count(c) && covers(get(c), P)) {
+      out.push_back(c);
+      if (const auto it = classes.find(c); it != classes.end())
+        for (std::uint64_t k : it->second)
+          if (caps_.count(k)) out.push_back(k);
+      return out;
+    }
+    for (const auto& [id, cap] : caps_)
+      if (covers(cap, P)) out.push_back(id);
+    return out;
   }
 
   // One step forward (read only: it writes to `t`).
   std::vector<Branch> deduce(const Branch& b, std::uint16_t p, ReasoningTrace& t) const {
     std::vector<Branch> out;
-    for (const auto& [sid, s] : caps_) {
-      if (sid != b.capsule && !covers(s, b.P)) continue;
+    for (const std::uint64_t sid : reaching(b.capsule, b.P)) {
+      const Capsule& s = get(sid);
+      if (!covers(s, b.P)) continue;
       const std::size_t k = fanOut(sid, p);
       if (!k) continue;
       for (const Fact& f : facts_) {
-        if (f.s != sid || f.p != p) continue;
+        if (f.s != sid || !under(f, p) || !caps_.count(f.o)) continue;
         const MV R = rotorOf(f);
         const MV P2 = space.apply(R, b.P), S2 = undual(sandwich(R, s.capOpns()));
         const double test = scalarProduct(P2, S2 * (1 / -scalarProduct(S2, einf())));
@@ -108,7 +128,7 @@ class Store {
               ": R P ~R, theta " + num(space.angle(s.point(), get(f.o).point())) + "; P'.S' " + num(test) + (holds ? " holds" : " fails") +
               "; amplitude " + ampSaid(a2));
         if (holds)
-          out.push_back({f.o, P2, a2, hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(f.o)});
+          out.push_back({f.o, P2, a2, hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(f.o)});
       }
     }
     return out;
@@ -117,9 +137,8 @@ class Store {
   std::vector<Branch> abduce(const Branch& b, std::uint16_t p, ReasoningTrace& t) const {
     std::vector<Branch> out;
     for (const Fact& f : facts_) {
-      if (f.p != p) continue;
+      if (f.o != b.capsule || !under(f, p) || !caps_.count(f.s)) continue;
       const Capsule& o = get(f.o);
-      if (f.o != b.capsule && !covers(o, b.P)) continue;
       const MV R = rotorOf(f);
       const MV P2 = space.apply(R, b.P, true), S2 = undual(sandwich(inverse(R), o.capOpns()));
       const double test = scalarProduct(P2, S2 * (1 / -scalarProduct(S2, einf())));
@@ -127,7 +146,7 @@ class Store {
       const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(fanOut(f.s, p))), f.polarity);
       t.add("abduce " + hex(b.capsule) + " <-p" + std::to_string(p) + "- " + hex(f.s) + ": ~R P R; P''.S'' " + num(test) + (holds ? " holds" : " fails") +
             "; amplitude " + ampSaid(a2));
-      if (holds) out.push_back({f.s, P2, a2, hex(f.s) + " -p" + std::to_string(p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(b.capsule)});
+      if (holds) out.push_back({f.s, P2, a2, hex(f.s) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(b.capsule)});
     }
     return out;
   }
@@ -158,7 +177,11 @@ class Store {
     for (const Capsule* c : in) label += (label.empty() ? "{" : ",") + c->label;
     parent.label = label + "}";
     put(parent);
-    for (const Capsule* c : in) get(c->id).setLink(outer(outer(c->point(), parent.point()), einf()));
+    for (const Capsule* c : in) {
+      get(c->id).setLink(outer(outer(c->point(), parent.point()), einf()));
+      auto& k = classes[c->id];
+      if (std::find(k.begin(), k.end(), id) == k.end()) k.push_back(id);
+    }
     trace.add("induce " + hex(id) + " over " + std::to_string(in.size()) + ": radius " + num(parent.rho) + ", amplitude " + ampSaid(a));
     return id;
   }
@@ -218,6 +241,8 @@ class Store {
       out << "capsule " << hex(id) << " " << c.actor << " " << b << " " << hexOf(c.state) << " " << c.label << "\n";
     }
     for (const auto& [p, label] : predicates) out << "predicate " << p << " " << label << "\n";
+    for (const auto& [m, ks] : classes)
+      for (std::uint64_t k : ks) out << "class " << hex(m) << " " << hex(k) << "\n";
     for (const Fact& f : facts_) {
       char x[40], y[40];
       std::snprintf(x, sizeof x, "%a", f.polarity), std::snprintf(y, sizeof y, "%a", f.weight);
@@ -231,7 +256,7 @@ class Store {
       return false;
     };
     if (!std::getline(in, line) || line != "qecga-state 1") return fail("not a qecga state");
-    caps_.clear(), facts_.clear(), predicates.clear();
+    caps_.clear(), facts_.clear(), predicates.clear(), classes.clear();
     while (std::getline(in, line)) {
       std::istringstream ls(line);
       std::string kind;
@@ -252,6 +277,10 @@ class Store {
         }
         std::getline(ls >> std::ws, c.label);
         caps_[c.id] = c;
+      } else if (kind == "class") {
+        std::string m, k;
+        ls >> m >> k;
+        classes[std::stoull(m, nullptr, 16)].push_back(std::stoull(k, nullptr, 16));
       } else if (kind == "predicate") {
         std::uint16_t p = 0;
         ls >> p;

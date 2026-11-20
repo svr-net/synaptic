@@ -17,14 +17,15 @@
 //   * read: a verb whose base is also a noun, by its listed forms (Pelmark exports copper: what does Pelmark export?),
 //     the base still a thing's name (the export of copper); "have" a verb of its own (birds have feathers), still an
 //     auxiliary before a verb (penicillin has killed bacteria); "lay" its own verb (birds lay eggs);
-//   * the actors follow the walk: made the first time it reaches them, woken (not made again) the next, the asked
-//     concept's actor left once the point is carried off it, the answer's active -- and the answers alike either way.
+//   * the session's reasoning is the actors' micro-programs over capsules: each answer said with the facts it decomposes
+//     into, the same answers and the same trace, line for line, in two sessions;
+//   * an earlier store (operators-4, operators-5) refused until upgraded, then answered as capsules, its old files gone.
 #include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-#include "operators/store.hpp"
+#include "qecga/live.hpp"
 #include "synaptic/knowledge.hpp"
 #include "synstore/git_store.hpp"
 
@@ -143,25 +144,27 @@ int main() {
     CHECK(exportNamed);
   }
 
-  // ---- the actors follow the reasoning walk
+  // ---- the actors' micro-programs: the same answers and the same trace in two sessions
   {
-    auto own = store->session();
-    auto* s = dynamic_cast<operators::store::Session*>(own.get());
-    CHECK(s != nullptr);
-    if (s) {
-      const synstore::Answer first = s->answer("What does penicillin kill?", 4);
-      const auto w1 = s->walked();
-      CHECK(first.found && w1.steps > 0 && w1.made > 0 && w1.left > 0);
-      CHECK(!s->lastSaid().empty() && !s->active(s->lastSaid()[0].s) && s->active(s->lastSaid()[0].o));
-      const std::string bacteria = s->lastSaid().empty() ? "" : s->lastSaid()[0].o;
-      s->answer("What did the dog chase?", 4);   // the walk elsewhere: where it stood, idle
-      CHECK(!bacteria.empty() && !s->active(bacteria) && !s->lastSaid().empty() && s->active(s->lastSaid()[0].o));
-      const synstore::Answer again = s->answer("What does penicillin kill?", 4);
-      const auto w2 = s->walked();
-      CHECK(again.phrase == first.phrase && again.support.size() == first.support.size());
-      CHECK(w2.made == 0 && w2.woken > 0);   // warm: reached again, nothing made
-      CHECK(s->held() > 0);
+    setenv("QECGA_TRACE", "1", 1);
+    std::vector<std::string> traces;
+    std::vector<std::string> phrases;
+    for (int round = 0; round < 2; ++round) {
+      auto own = store->session();
+      auto* s = dynamic_cast<qecga::live::Session*>(own.get());
+      CHECK(s != nullptr);
+      if (!s) break;
+      const synstore::Answer a = s->answer("What does penicillin kill?", 4);
+      CHECK(a.found && a.how == "cap test" && a.source.find("kill") != std::string::npos && !s->lastSaid().empty());
+      bool focus = false;
+      for (const auto& l : s->trace().lines) focus = focus || l.find("OP_CAP_FOCUS") != std::string::npos;
+      CHECK(focus);
+      std::string all;
+      for (const auto& l : s->trace().lines) all += l + "\n";
+      traces.push_back(all), phrases.push_back(a.phrase);
     }
+    CHECK(traces.size() == 2 && traces[0] == traces[1] && phrases[0] == phrases[1] && !traces[0].empty());
+    unsetenv("QECGA_TRACE");
   }
 
   // ---- what something is, either way; an answer said with its own modifiers; confident across the asked concept
@@ -256,7 +259,7 @@ int main() {
     CHECK(held == 0);
     std::string blob, meta;   // the store's every blob: every concept's file
     std::string part;
-    for (const auto& path : git->list("main", "o/c", &err))
+    for (const auto& path : git->list("main", "q/c", &err))
       if (git->readBlob("main", path, &part, &err)) blob += part;
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
@@ -314,8 +317,8 @@ int main() {
     CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
   }
 
-  // ---- a store of the format before (operators-4: each program's numbers stored with it): refused until upgraded, then
-  // answered alike, the numbers gone
+  // ---- a store of an earlier format (operators-4: facts by name): refused until upgraded, then answered as capsules,
+  // its old files gone
   {
     const std::string dir = (fs::temp_directory_path() / "synaptic-knowledge-v4").string();
     fs::remove_all(dir);
@@ -343,8 +346,9 @@ int main() {
     CHECK(v4->session()->answer("What does penicillin cause?", 4).phrase == "infection");   // composed, as before
     auto g = synstore::GitStore::open(dir, "", &err);
     std::string codec, pen;
-    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "operators-5");
-    CHECK(g->readBlob("main", "o/c/penicillin", &pen, &err) && pen == "\t\n=\tkill\t\t0\n\tbacteria\n");
+    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-1");
+    CHECK(!g->readBlob("main", "o/c/penicillin", &pen, &err));   // the old files gone
+    CHECK(g->list("main", "q/c", &err).size() == 3);            // a capsule each
   }
 
   // ---- a branch of another format: never served or grown, and says so

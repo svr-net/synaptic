@@ -4,8 +4,8 @@
 #   help and words; ingest (into main, into local with --ui, a mark committed with --mark); stat; serve (an answer,
 #   and a question the store cannot answer); session (the JSON protocol: ready, answer, converse, an unknown op, close);
 #   a question no one fact answers, composed (penicillin kills bacteria, bacteria cause infection: what penicillin
-#   causes), back (what kills what causes infection), and decomposed into its facts; a way's depth through a fan-out
-#   (its fact's dilation); facts and size; witness (+ keeps the answer, - keeps its denial); compact (the answers survive it); and every misuse
+#   causes), back (what kills what causes infection), and decomposed into its facts; a way through a fan-out (each
+#   hop's share of the start); facts and size; witness (+ keeps the answer, - keeps its denial); compact (the answers survive it); and every misuse
 #   refused with a message and a failing exit: no --local, an unknown command, witness without its arguments.
 #
 #   tests/test_cli.sh ENGINE
@@ -51,12 +51,12 @@ ok "a composed answer: penicillin causes infection, by the way kill bacteria, th
 back="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tWhat kills infection?\nclose' | sed -n 2p)"
 ok "composed back, each mapping undone by the programs carrying into it: what kills what causes infection" '[[ "$back" == *\"answer\":\"Penicillin\"* || "$back" == *\"answer\":\"penicillin\"* ]]'
 
-# a way through a fan-out: penicillin kills three things, so its fact into bacteria is its turn and the dilation drawing
-# bacteria's cap in to 45 degrees; the way's depth is cos 45 degrees (0.707), not the fan-out's 1/sqrt(3) (0.577)
+# a way through a fan-out: penicillin kills three things, so each fact carries 1/sqrt(3) of the start (the fan-out keeps the
+# norm), and the way on to infection carries the same
 printf 'Fan\tPenicillin kills bacteria. Penicillin kills fungi. Penicillin kills moulds. Bacteria cause infection.\n' >"$work/fan"
 "$engine" ingest --local "$work/fan.git" "$work/fan" >/dev/null 2>&1
 fan="$("$engine" session --local "$work/fan.git" 2>/dev/null <<<$'answer\t4\tWhat does penicillin cause?\nanswer\t4\tWhat does penicillin kill?\nclose')"
-ok "a way's depth through a fan-out: its fact's dilation draws it to cos 45 degrees" '[[ "$(sed -n 2p <<<"$fan")" == *\"answer\":\"infection\"*\"energy\":0.707107* ]]'
+ok "a way through a fan-out of three: 1/sqrt(3) of the start reaches infection" '[[ "$(sed -n 2p <<<"$fan")" == *\"answer\":\"infection\"*\"energy\":0.577350* ]]'
 ok "one hop into a fan-out of three: each answer at 1/sqrt(3)" '[[ "$(sed -n 3p <<<"$fan" | grep -o "0.577350" | wc -l)" -eq 3 ]]'
 
 # session: the protocol, a JSON line a request

@@ -83,11 +83,18 @@ class Runtime {
  public:
   Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64) : s_(s), threads_(std::max(1u, threads)), epochs_(epochs) {}
 
+  // The program from each start, amplitude 1/sqrt(n) each.
   std::vector<Answer> run(const Program& prog, const std::vector<std::uint64_t>& starts) {
+    std::vector<Answer> seeds;
+    const double w0 = 1 / std::sqrt(double(starts.size()));
+    for (std::uint64_t id : starts) seeds.push_back({id, amplitude(w0, 0), {hex(id)}});
+    return resume(prog, seeds);
+  }
+  // The program from seeds carried on from an earlier run: each its capsule, amplitude and path.
+  std::vector<Answer> resume(const Program& prog, const std::vector<Answer>& seeds) {
     std::vector<Message> queue;
     std::uint32_t seq = 0;
-    const double w0 = 1 / std::sqrt(double(starts.size()));
-    for (std::uint64_t id : starts) queue.push_back({0, s_.get(id).actor, seq++, 0, {id, s_.get(id).point(), amplitude(w0, 0), ""}, {hex(id)}});
+    for (const Answer& a : seeds) queue.push_back({0, s_.get(a.capsule).actor, seq++, 0, {a.capsule, s_.get(a.capsule).point(), a.a, ""}, a.path});
     std::vector<Answer> answers;
     for (std::uint32_t epoch = 0; epoch < epochs_ && !queue.empty(); ++epoch) {
       std::sort(queue.begin(), queue.end(), [](const Message& x, const Message& y) { return std::tie(x.receiver, x.seq) < std::tie(y.receiver, y.seq); });
