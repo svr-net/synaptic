@@ -128,15 +128,15 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   qecga::live::keepVerdict(*git, branch, f.s, f.p, f.o, accepted);
 }
 
-// The capsules the store on `branch` holds: their files, by the store's listing alone.
+// The regions the store on `branch` holds: their blobs, by the store's listing alone.
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!qecga::live::present(git, branch)) return 0;
   std::string err;
-  const auto dir = git.dir(branch, qecga::live::kCapsDir, &err);   // a capsule a file: the directory's own count
+  const auto dir = git.dir(branch, qecga::live::kRegionsDir, &err);   // a region a blob: the directory's own count
   return dir ? dir->size() : 0;
 }
-// A store of an earlier format (operators-3, -4, -5) written as capsules, in place, on each branch that holds one.
+// A store of an earlier format (operators-3, -4, -5, qecga-1) written as regions of capsules, in place, on each branch.
 void Store::upgrade() {
   for (const char* b : {kMain, kLocal}) qecga::live::upgrade(*impl_->git, b);
 }
@@ -165,12 +165,14 @@ Summary Store::summary(const std::string& branch) {
   if (!qecga::live::present(git, branch)) return s;
   std::string err;
   std::set<std::uint16_t> preds;
-  git.readAll(branch, qecga::live::kCapsDir, [&](const std::string& path, std::string_view x) {
-    qecga::live::Entry e;
+  git.readAll(branch, qecga::live::kRegionsDir, [&](const std::string& path, std::string_view x) {
+    std::vector<qecga::live::Entry> es;
     s.bytes += x.size();
-    if (!qecga::live::parseBlob(std::string(x), e, qecga::live::keyOfPath(path))) return;
-    ++s.concepts, s.facts += e.out.size();
-    for (const auto& [p, o, pol] : e.out) preds.insert(p);
+    if (!qecga::live::parseRegion(x, std::uint16_t(std::stoul(path.substr(path.size() - 4), nullptr, 16)), es)) return;
+    for (const auto& e : es) {
+      ++s.concepts, s.facts += e.out.size();
+      for (const auto& [p, o, pol] : e.out) preds.insert(p);
+    }
   }, &err);
   s.operators = preds.size();
   return s;
@@ -189,9 +191,10 @@ std::vector<Listed> Store::listed(const std::string& branch) {
   if (!qecga::live::present(git, branch)) return out;
   std::map<std::uint64_t, qecga::live::Entry> all;
   std::string err;
-  git.readAll(branch, qecga::live::kCapsDir, [&](const std::string& path, std::string_view x) {
-    qecga::live::Entry e;
-    if (qecga::live::parseBlob(std::string(x), e, qecga::live::keyOfPath(path))) all[e.cap.id] = std::move(e);
+  git.readAll(branch, qecga::live::kRegionsDir, [&](const std::string& path, std::string_view x) {
+    std::vector<qecga::live::Entry> es;
+    if (qecga::live::parseRegion(x, std::uint16_t(std::stoul(path.substr(path.size() - 4), nullptr, 16)), es))
+      for (auto& e : es) all[e.cap.id] = std::move(e);
   }, &err);
   qecga::live::Kept k(&git, branch);
   for (const auto& [id, e] : all)

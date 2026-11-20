@@ -201,7 +201,10 @@ class Grammar : public synaptic::code::Host {
       }
     std::vector<std::vector<std::uint32_t>> out;
     std::vector<std::uint32_t> path(n);
+    // readings alike in every measure are each as good as the others: kReadings of them at most (a long list of
+    // commas ties in more ways than a sentence has words)
     const std::function<void(std::size_t, std::uint32_t)> back = [&](std::size_t i, std::uint32_t q) {
+      if (out.size() >= kReadings) return;
       path[i - 1] = q;
       if (i == 1) return out.push_back(path);
       for (const std::uint32_t p : at[i].at(q).from) back(i - 1, p);
@@ -287,6 +290,7 @@ class Grammar : public synaptic::code::Host {
   // What is worked out once a word is only a read of the grammar's memory, which reading never changes: a cache that
   // reaches its bound is let go and worked out again as needed.
   static constexpr std::size_t kMemo = std::size_t(1) << 16;
+  static constexpr std::size_t kReadings = 16;
   template <class Map>
   static void bounded(Map& m) {
     if (m.size() >= kMemo) m.clear();

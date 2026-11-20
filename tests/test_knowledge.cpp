@@ -257,9 +257,9 @@ int main() {
       }
     }
     CHECK(held == 0);
-    std::string blob, meta;   // the store's every blob: every concept's file
+    std::string blob, meta;   // the store's every blob: every region of capsules
     std::string part;
-    for (const auto& path : git->list("main", "q/c", &err))
+    for (const auto& path : git->list("main", "q/r", &err))
       if (git->readBlob("main", path, &part, &err)) blob += part;
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
@@ -346,9 +346,9 @@ int main() {
     CHECK(v4->session()->answer("What does penicillin cause?", 4).phrase == "infection");   // composed, as before
     auto g = synstore::GitStore::open(dir, "", &err);
     std::string codec, pen;
-    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-1");
+    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-2");
     CHECK(!g->readBlob("main", "o/c/penicillin", &pen, &err));   // the old files gone
-    CHECK(g->list("main", "q/c", &err).size() == 3);            // a capsule each
+    CHECK(g->list("main", "q/r", &err).size() == 3);            // a region each: three heads
   }
 
   // ---- a branch of another format: never served or grown, and says so

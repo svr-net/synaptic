@@ -2,15 +2,16 @@
 // text read into capsules and facts, questions answered by the actors' micro-programs, verdicts kept, earlier stores
 // upgraded in place.
 //
-// On the branch (format "qecga-1", at c/codec):
-//   q/c/<key>    a capsule's file, by its 64-bit key [Domain | Predicate | Entity] in hex: its multivector exactly (hex
-//                floats: amplitude, point, orientation, link, cap), its actor and cap radius; its classes (whose facts
-//                reach it); its facts (each "s p o" kept with s: predicate, object, polarity) and the facts into it (with
-//                o: predicate, subject); and, at the edge only, the phrase that names it, its head word, how a text says it
-//   q/w/<word>   the way in from words: each capsule whose phrase holds the word -- key, phrase, head
+// On the branch (format "qecga-2", at c/codec):
+//   q/r/<domain> a region of the sphere: the capsules whose key [Domain | Predicate | Entity] has that domain, binary
+//                (parseRegion) -- each its phrase, what is not its own (head, spelling, radius, amplitude), its classes,
+//                its facts (each "s p o" kept with s: predicate, polarity, object) and the facts into it (with o). A
+//                capsule's multivector is not written: Capsule::make gives it again from its key, exactly.
 //   q/p          the predicates: each its number, verb and role
 //   p/<key>      how far an ingest has read a source
-// Every line sorted: the same records in any order give the same files (a key's fold shared by two phrases aside).
+// The way in from words is a head's region: its key's domain is the head folded.
+// A region's capsules in key order: the same records in any order give the same blobs (a key's fold shared by two
+// phrases aside).
 //
 // A concept's key: its head word folded into the domain field, its phrase into the entity field, so a domain is the
 // region of one head word. A fact "s be o" makes o a class of s and draws o's cap wide enough to cover s: what o has, s
@@ -37,6 +38,8 @@
 
 #include "parallel.hpp"
 #include "qecga/actors.hpp"
+#include <cstring>
+
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -45,13 +48,15 @@ namespace qecga::live {
 
 namespace en = synaptic::english;
 
-inline constexpr const char* kCodec = "qecga-1";
+inline constexpr const char* kCodec = "qecga-2";
 inline constexpr const char* kCodecPath = "c/codec";
-inline constexpr const char* kCapsDir = "q/c";
-inline constexpr const char* kWordsDir = "q/w";
+inline constexpr const char* kRegionsDir = "q/r";   // a region of the sphere a blob: its capsules, binary
 inline constexpr const char* kPredsPath = "q/p";
 inline constexpr double kRho = 0.005;   // a concept's own cap: its scope before any class draws it wider
-inline bool earlier(const std::string& codec) { return codec == "operators-3" || codec == "operators-4" || codec == "operators-5"; }
+// stores this binary rewrites in place: operators-3..5 (facts by name), qecga-1 (a file a capsule, a file a word)
+inline bool earlier(const std::string& codec) {
+  return codec == "operators-3" || codec == "operators-4" || codec == "operators-5" || codec == "qecga-1";
+}
 
 // ---- names at the edge
 
@@ -122,21 +127,7 @@ struct Entry {
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
   std::set<std::pair<std::uint16_t, std::uint64_t>> in;               // predicate, subject
 };
-// A capsule's file: its radius and amplitude where they are not the first ones -- its multivector follows from them (Capsule::make, exactly as it was
-// made) and is not written -- its phrase, its head and spelling where they are not the phrase's own, its classes and
-// facts both ways.
-inline std::string blobOf(const Entry& e) {
-  std::string s = "qecga-capsule 1\n";   // its key the file's name, its actor the key's last four bits
-  if (e.cap.rho != kRho) s += "rho " + fmt(e.cap.rho) + "\n";
-  if (std::fabs(e.cap.weight() - 1) > 1e-15 || std::fabs(e.cap.phase()) > 1e-15) s += "amp " + fmt(e.cap.weight()) + " " + fmt(e.cap.phase()) + "\n";
-  s += "phrase " + e.phrase + "\n";
-  if (e.head != lastWord(e.phrase)) s += "head " + e.head + "\n";
-  if (e.cap.label != e.phrase) s += "said " + e.cap.label + "\n";
-  for (std::uint64_t k : e.classes) s += "class " + hex(k) + "\n";
-  for (const auto& [p, o, pol] : e.out) s += "fact " + std::to_string(p) + " " + hex(o) + (pol != 0 ? " " + fmt(pol) : std::string()) + "\n";
-  for (const auto& [p, sub] : e.in) s += "into " + std::to_string(p) + " " + hex(sub) + "\n";
-  return s;
-}
+// ---- qecga-1, read for the upgrade: a file a capsule
 // A capsule file's key: the last 16 hex digits of its path.
 inline std::uint64_t keyOfPath(const std::string& path) { return path.size() >= 16 ? std::stoull(path.substr(path.size() - 16), nullptr, 16) : 0; }
 inline bool parseBlob(const std::string& blob, Entry& e, std::uint64_t id) {
@@ -191,6 +182,127 @@ inline bool parseBlob(const std::string& blob, Entry& e, std::uint64_t id) {
   return true;
 }
 
+// ---- a region's blob (qecga-2): the capsules whose key has one domain -- one region of the sphere (placeOf: the
+// domain's direction twice the rest) -- each its entity, phrase, what is not its own (head, spelling, radius,
+// amplitude), its classes and its facts both ways; integers as varints, a key as its domain, predicate field and entity.
+// Its multivector is not written: Capsule::make gives it again from the key, exactly as it was made.
+namespace bin {
+inline void var(std::string& s, std::uint64_t v) {
+  for (; v >= 0x80; v >>= 7) s += char(v | 0x80);
+  s += char(v);
+}
+inline void u32(std::string& s, std::uint32_t v) {
+  for (int i = 0; i < 4; ++i) s += char(v >> (8 * i));
+}
+inline void f64(std::string& s, double x) {
+  std::uint64_t v;
+  std::memcpy(&v, &x, 8);
+  for (int i = 0; i < 8; ++i) s += char(v >> (8 * i));
+}
+inline void str(std::string& s, const std::string& x) { var(s, x.size()), s += x; }
+inline void key(std::string& s, std::uint64_t id) {
+  const std::uint16_t d = field::domain(id);
+  s += char(d), s += char(d >> 8);
+  var(s, field::predicate(id)), u32(s, field::entity(id));
+}
+struct Reader {
+  std::string_view b;
+  std::size_t at = 0;
+  bool bad = false;
+  std::uint8_t byte() { return at < b.size() ? std::uint8_t(b[at++]) : (bad = true, 0); }
+  std::uint64_t var() {
+    std::uint64_t v = 0;
+    for (int sh = 0; sh < 64; sh += 7) {
+      const std::uint8_t c = byte();
+      v |= std::uint64_t(c & 0x7F) << sh;
+      if (!(c & 0x80)) break;
+    }
+    return v;
+  }
+  std::uint32_t u32() {
+    std::uint32_t v = 0;
+    for (int i = 0; i < 4; ++i) v |= std::uint32_t(byte()) << (8 * i);
+    return v;
+  }
+  double f64() {
+    std::uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) v |= std::uint64_t(byte()) << (8 * i);
+    double x;
+    std::memcpy(&x, &v, 8);
+    return x;
+  }
+  std::string str() {
+    const std::size_t n = var();
+    if (at + n > b.size()) return bad = true, std::string();
+    std::string s(b.substr(at, n));
+    at += n;
+    return s;
+  }
+  std::uint64_t key() {
+    std::uint16_t d = byte();
+    d |= std::uint16_t(byte()) << 8;
+    const auto p = std::uint16_t(var());
+    return field::pack(d, p, u32());
+  }
+};
+}  // namespace bin
+inline std::string regionPath(std::uint16_t domain) {
+  char b[16];
+  std::snprintf(b, sizeof b, "%04x", domain);
+  return std::string(kRegionsDir) + "/" + b;
+}
+inline std::string regionOf(const std::vector<const Entry*>& es) {
+  std::string s = "qr1";
+  bin::var(s, es.size());
+  for (const Entry* e : es) {
+    const Capsule& c = e->cap;
+    bin::var(s, field::predicate(c.id)), bin::u32(s, field::entity(c.id)), bin::str(s, e->phrase);
+    const bool head = e->head != lastWord(e->phrase), said = c.label != e->phrase, rho = c.rho != kRho,
+               amp = std::fabs(c.weight() - 1) > 1e-15 || std::fabs(c.phase()) > 1e-15;
+    s += char(head | said << 1 | rho << 2 | amp << 3);
+    if (head) bin::str(s, e->head);
+    if (said) bin::str(s, c.label);
+    if (rho) bin::f64(s, c.rho);
+    if (amp) bin::f64(s, c.weight()), bin::f64(s, c.phase());
+    bin::var(s, e->classes.size());
+    for (std::uint64_t k : e->classes) bin::key(s, k);
+    bin::var(s, e->out.size());
+    for (const auto& [p, o, pol] : e->out) bin::var(s, std::uint64_t(p) << 1 | (pol != 0)), bin::key(s, o);
+    bin::var(s, e->in.size());
+    for (const auto& [p, x] : e->in) bin::var(s, p), bin::key(s, x);
+  }
+  return s;
+}
+inline bool parseRegion(std::string_view blob, std::uint16_t domain, std::vector<Entry>& out) {
+  if (blob.substr(0, 3) != "qr1") return false;
+  bin::Reader r{blob, 3};
+  const std::size_t n = r.var();
+  for (std::size_t i = 0; i < n && !r.bad; ++i) {
+    Entry e;
+    const auto pf = std::uint16_t(r.var());
+    const std::uint64_t id = field::pack(domain, pf, r.u32());
+    e.phrase = r.str();
+    const std::uint8_t f = r.byte();
+    e.head = f & 1 ? r.str() : lastWord(e.phrase);
+    const std::string label = f & 2 ? r.str() : e.phrase;
+    const double rho = f & 4 ? r.f64() : kRho;
+    double w = 1, phase = 0;
+    if (f & 8) w = r.f64(), phase = r.f64();
+    e.cap = Capsule::make(Space{}, id, label, rho, phase, w, std::uint32_t(id % 16));
+    for (std::size_t k = r.var(); k-- && !r.bad;) e.classes.insert(r.key());
+    for (std::size_t k = r.var(); k-- && !r.bad;) {
+      const std::uint64_t pd = r.var();
+      e.out.insert({std::uint16_t(pd >> 1), r.key(), pd & 1 ? kPi : 0.0});
+    }
+    for (std::size_t k = r.var(); k-- && !r.bad;) {
+      const auto p = std::uint16_t(r.var());
+      e.in.insert({p, r.key()});
+    }
+    out.push_back(std::move(e));
+  }
+  return !r.bad;
+}
+
 struct WordLine {
   std::uint64_t id;
   std::string phrase, head;
@@ -204,11 +316,10 @@ class Kept {
 
   Kept(synstore::GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)) { open(); }
   void open() {
-    entries_.clear(), words_.clear(), dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
+    entries_.clear(), regions_.clear(), dirty_.clear(), predsDirty_ = false;
     preds_.clear(), byKey_.clear();
     std::string err, b;
-    caps_ = git_ ? git_->dir(branch_, kCapsDir, &err) : nullptr;
-    wordDir_ = git_ ? git_->dir(branch_, kWordsDir, &err) : nullptr;
+    dir_ = git_ ? git_->dir(branch_, kRegionsDir, &err) : nullptr;
     if (git_ && git_->readBlob(branch_, kPredsPath, &b, &err)) {
       std::istringstream in(b);
       for (std::string line; std::getline(in, line);) {
@@ -217,28 +328,35 @@ class Kept {
       }
     }
   }
-  std::size_t stored() const { return caps_ ? caps_->size() : 0; }
-  std::size_t loaded() const { return entries_.size() + words_.size(); }
+  std::size_t stored() const { return dir_ ? dir_->size() : 0; }   // regions
+  std::size_t loaded() const { return entries_.size(); }
 
+  // A region read whole the first time one of its capsules is reached.
+  const std::vector<std::uint64_t>& region(std::uint16_t d) {
+    if (const auto it = regions_.find(d); it != regions_.end()) return it->second;
+    std::vector<std::uint64_t>& ids = regions_[d];
+    std::string b;
+    std::vector<Entry> got;
+    if (dir_ && dir_->read(regionPath(d).substr(std::strlen(kRegionsDir) + 1), &b) && parseRegion(b, d, got))
+      for (Entry& e : got) ids.push_back(e.cap.id), entries_.emplace(e.cap.id, std::move(e));
+    return ids;
+  }
   Entry* find(std::uint64_t id) {
     if (const auto it = entries_.find(id); it != entries_.end()) return &it->second;
-    std::string b;
-    if (!caps_ || !caps_->read(hex(id), &b)) return nullptr;
-    Entry e;
-    if (!parseBlob(b, e, id)) return nullptr;
-    return &entries_.emplace(id, std::move(e)).first->second;
+    region(field::domain(id));
+    const auto it = entries_.find(id);
+    return it == entries_.end() ? nullptr : &it->second;
   }
-  const std::vector<WordLine>* word(const std::string& w) {
-    if (const auto it = words_.find(w); it != words_.end()) return &it->second;
-    std::string b;
-    if (!wordDir_ || !wordDir_->read(pathOf(w), &b)) return nullptr;
+  // The capsules whose head is `head`: in the region its fold names.
+  const std::vector<WordLine>* word(const std::string& head) {
+    if (const auto it = heads_.find(head); it != heads_.end()) return &it->second;
     std::vector<WordLine> lines;
-    std::istringstream in(b);
-    for (std::string line; std::getline(in, line);) {
-      const auto f = fieldsOf(line);
-      if (f.size() >= 2) lines.push_back({std::stoull(f[0], nullptr, 16), f[1], f.size() >= 3 ? f[2] : lastWord(f[1])});
+    for (std::uint64_t id : region(std::uint16_t(fold(head)))) {
+      const Entry& e = entries_.at(id);
+      if (e.head == head) lines.push_back({id, e.phrase, e.head});
     }
-    return &words_.emplace(w, std::move(lines)).first->second;
+    if (lines.empty()) return nullptr;
+    return &heads_.emplace(head, std::move(lines)).first->second;
   }
   // A predicate's number: verb and role folded (the next free number where two folds meet); 0 where it is not kept and
   // `make` is false.
@@ -246,6 +364,7 @@ class Kept {
     const std::string key = verb + "@" + role;
     if (const auto it = byKey_.find(key); it != byKey_.end()) return it->second;
     if (!make) return 0;
+    if (preds_.size() >= 65535) return 0;   // every predicate number taken: the fact is not kept
     std::uint16_t p = std::uint16_t(1 + fold(key) % 65535);
     while (preds_.count(p)) p = std::uint16_t(p % 65535 + 1);
     preds_[p] = {verb, role}, byKey_[key] = p, predsDirty_ = true;
@@ -271,12 +390,8 @@ class Kept {
     Entry& e = entries_[id];
     e.cap = Capsule::make(space, id, said.empty() ? phrase : said, kRho, 0, 1, std::uint32_t(id % 16));
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
+    regions_[field::domain(id)].push_back(id), heads_.erase(e.head);
     dirty_.insert(id);
-    for (const std::string& w : wordsOf(phrase)) {
-      if (!word(w)) words_[w];
-      words_[w].push_back({id, phrase, e.head});   // sorted when written
-      dirtyWords_.insert(w);
-    }
     return e;
   }
   // One fact, once: kept with its subject and, the way back, with its object. "s be o": o a class of s, its cap drawn
@@ -306,35 +421,36 @@ class Kept {
   }
   std::vector<synstore::GitStore::Put> puts() {
     std::vector<synstore::GitStore::Put> out;
-    for (std::uint64_t id : dirty_) out.push_back({std::string(kCapsDir) + "/" + hex(id), blobOf(entries_.at(id))});
-    for (const std::string& w : dirtyWords_) {
-      auto& lines = words_.at(w);
-      std::sort(lines.begin(), lines.end(), [](const WordLine& a, const WordLine& b) { return a.id < b.id; });
-      std::string b;
-      for (const WordLine& l : lines) b += hex(l.id) + "\t" + l.phrase + (l.head != lastWord(l.phrase) ? "\t" + l.head : std::string()) + "\n";
-      out.push_back({std::string(kWordsDir) + "/" + pathOf(w), b});
+    std::set<std::uint16_t> touched;
+    for (std::uint64_t id : dirty_) touched.insert(field::domain(id));
+    for (std::uint16_t d : touched) {   // a region written whole, its capsules in key order
+      std::vector<std::uint64_t> ids = region(d);
+      std::sort(ids.begin(), ids.end());
+      std::vector<const Entry*> es;
+      for (std::uint64_t id : ids) es.push_back(&entries_.at(id));
+      out.push_back({regionPath(d), regionOf(es)});
     }
     if (predsDirty_) {
       std::string b;
       for (const auto& [p, vr] : preds_) b += std::to_string(p) + "\t" + vr.first + "\t" + vr.second + "\n";
       out.push_back({kPredsPath, b});
     }
-    dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
+    dirty_.clear(), predsDirty_ = false;
     return out;
   }
   void forget() {
-    if (!dirty_.empty() || !dirtyWords_.empty()) return;
-    entries_.clear(), words_.clear();
+    if (!dirty_.empty()) return;
+    entries_.clear(), regions_.clear(), heads_.clear();
   }
 
  private:
   synstore::GitStore* git_;
   std::string branch_;
-  std::unique_ptr<synstore::GitStore::Dir> caps_, wordDir_;
+  std::unique_ptr<synstore::GitStore::Dir> dir_;
   std::map<std::uint64_t, Entry> entries_;
-  std::map<std::string, std::vector<WordLine>> words_;
+  std::map<std::uint16_t, std::vector<std::uint64_t>> regions_;   // each region read: its capsules
+  std::map<std::string, std::vector<WordLine>> heads_;
   std::set<std::uint64_t> dirty_;
-  std::set<std::string> dirtyWords_;
   std::map<std::uint16_t, std::pair<std::string, std::string>> preds_;
   std::map<std::string, std::uint16_t> byKey_;
   bool predsDirty_ = false;
@@ -394,9 +510,13 @@ class Ingest : public synstore::Ingestor {
         if (st.op.terms.size() != 1 || st.op.terms[0].inner || st.op.terms[0].verb.empty()) continue;
         if (st.subject.name.empty() || st.object.name.empty() || st.subject.query || st.object.query) continue;
         const auto& t = st.op.terms[0];
+        // a verb is a word of letters: a number, a code or a run of marks read in a verb's place is no relation
+        if (!std::all_of(t.verb.begin(), t.verb.end(), [](char c) { return (c >= 'a' && c <= 'z') || c == '-' || c == '\''; })) continue;
+        const std::uint16_t p = kept_.pred(t.verb, t.role, true);
+        if (!p) continue;
         const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
         const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
-        kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
+        kept_.add(s, p, o, t.denied ? kPi : 0.0);
       }
   }
   void flush(bool final) {
@@ -483,7 +603,7 @@ class Session : public synstore::Session {
     for (const auto& words : en::sentencesOf(q))
       for (const auto& w : words) {
         const std::string l = lowered(w);
-        if (l == "commasep" || en::Grammar::functionWords().count(l)) continue;
+        if (l == "," || en::Grammar::functionWords().count(l)) continue;
         if (!kept_.word(l)) out.missing.push_back(w);
       }
     last_.clear();
@@ -507,7 +627,7 @@ class Session : public synstore::Session {
     if (r.polar == "no" && !r.facts.empty()) last_.push_back({r.facts[0].s, r.facts[0].o, r.facts[0].p});
     for (const auto& words : en::sentencesOf(out.phrase))
       for (const auto& w : words)
-        if (w != "commasep") out.terms.push_back(w);
+        if (w != ",") out.terms.push_back(w);
     for (std::size_t i = 0; i < r.answers.size() && i < k; ++i) out.support.push_back({r.answers[i].capsule, float(magnitude(r.answers[i].a))});
     return out;
   }
@@ -587,12 +707,12 @@ class Session : public synstore::Session {
   }
   std::vector<std::uint64_t> named(const std::string& phrase, const std::string& base) {
     std::vector<std::uint64_t> out;
-    if (const auto* w = kept_.word(lowered(lastWord(phrase))))
+    if (const auto* w = kept_.word(base)) {   // the capsules of the head: the phrase itself, else every one
       for (const WordLine& l : *w)
         if (l.phrase == phrase && capsule(l.id)) return {l.id};
-    if (const auto* w = kept_.word(lowered(lastWord(base))))
       for (const WordLine& l : *w)
-        if (l.head == base && capsule(l.id)) out.push_back(l.id);
+        if (capsule(l.id)) out.push_back(l.id);
+    }
     return out;
   }
   bool holds(std::uint64_t id, std::uint16_t p) {
@@ -759,12 +879,16 @@ class Session : public synstore::Session {
         bool content = false;
         for (std::size_t k = 0; k < n; ++k) phrase += (k ? " " : "") + w[i + k], content = content || !fw.count(w[i + k]);
         if (!content) continue;
-        if (const auto* lines = kept_.word(w[i + n - 1]))
-          for (const WordLine& l : *lines)
-            if (lowered(l.phrase) == phrase && capsule(l.id)) {
-              if (std::find(out.begin(), out.end(), l.id) == out.end()) out.push_back(l.id);
-              took = n;
-            }
+        for (std::size_t h = 0; h < n; ++h) {   // its head: the last word, or the last words of a name
+          std::string head;
+          for (std::size_t k = h; k < n; ++k) head += (k > h ? " " : "") + w[i + k];
+          if (const auto* lines = kept_.word(head))
+            for (const WordLine& l : *lines)
+              if (lowered(l.phrase) == phrase && capsule(l.id)) {
+                if (std::find(out.begin(), out.end(), l.id) == out.end()) out.push_back(l.id);
+                took = n;
+              }
+        }
       }
       i += took ? took : 1;
     }
@@ -871,12 +995,31 @@ class Session : public synstore::Session {
 inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
   const std::string from = codecOf(git, branch);
   if (!earlier(from)) return false;
+  std::string err;
+  if (from == "qecga-1") {   // a file a capsule: the same capsules, each region one blob; the word index let go
+    std::map<std::uint16_t, std::vector<Entry>> by;
+    std::size_t n = 0;
+    git.readAll(branch, "q/c", [&](const std::string& path, std::string_view b) {
+      Entry e;
+      if (parseBlob(std::string(b), e, keyOfPath(path))) by[field::domain(e.cap.id)].push_back(std::move(e)), ++n;
+    }, &err);
+    std::vector<synstore::GitStore::Put> puts;
+    for (auto& [d, es] : by) {
+      std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
+      std::vector<const Entry*> ps;
+      for (const Entry& e : es) ps.push_back(&e);
+      puts.push_back({regionPath(d), regionOf(ps)});
+    }
+    puts.push_back({kCodecPath, kCodec});
+    if (!git.commit(branch, puts, {"q/c", "q/w"}, "upgrade: capsules by region", nullptr, &err)) throw std::runtime_error("upgrade: commit failed: " + err);
+    if (say) std::fprintf(say, "upgrade: %zu capsules from %s into %zu regions: the store is %s\n", n, from.c_str(), by.size(), kCodec);
+    return true;
+  }
   struct Was {
     std::string name, base, said;
     std::vector<std::tuple<std::string, std::string, bool, std::string>> facts;   // verb, role, denied, object name
   };
   std::vector<Was> all;
-  std::string err;
   git.readAll(branch, "o/c", [&](const std::string& path, std::string_view b) {
     Was w;
     w.name = nameOf(path.substr(4));
