@@ -47,6 +47,9 @@ endforeach()
 add_executable(qcga tools/qcga.cpp)
 target_link_libraries(qcga synaptic_lang)
 add_test(NAME qcga-cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_qcga_cli.sh $<TARGET_FILE:qcga>)
+# a golden set's passages and questions answered by it, words read at its edge by the English program
+add_executable(qcga-golden tools/qcga_golden.cpp)
+target_link_libraries(qcga-golden synaptic_lang)
 
 # The owner's rule on method, checked mechanically: no ML method, model, tokenizer, weights or randomness in the code,
 # and the programs built linked against no ML runtime.
