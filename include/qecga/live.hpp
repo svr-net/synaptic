@@ -20,7 +20,8 @@
 // A session reads a capsule's file the first time a question reaches it, into a working store the actors run on. A
 // question is answered by its reads (synaptic's English program), in turn, the first that answers -- the reads as said,
 // the verb in the roles the question did not say, the converse, the verb with no role, the verb in each role; then the
-// relations composed to where it is asked; then navigation from the concepts it names -- each a micro-program:
+// relations composed to where it is asked; then navigation from the concepts it names; then interference of every
+// concept it names, two steps by every rotor, the question's own verb in phase -- each a micro-program:
 // OP_CAP_FOCUS (what a subject does) or OP_ABDUCE_STEP (what does it to an object), and OP_INTERFERE_LOCAL. An answer's
 // path is its decomposition, each hop a fact said back.
 #pragma once
@@ -927,6 +928,88 @@ class Session : public synstore::Session {
     r.chain += " -> " + listed(std::vector<std::uint64_t>(meet.begin(), meet.end()));
     return r;
   }
+  // Interference (a micro-program over every concept the question names): each named capsule a branch of amplitude
+  // 1/sqrt(n); two steps, each every fact's rotor both ways (OP_CAP_FOCUS, OP_ABDUCE_STEP under kAny: each landing
+  // decided by the cap test, each branch's amplitude shared among its capsule's facts), a fact under the question's own
+  // verb carrying its branch in phase twice over; the branches landing at one capsule added (OP_INTERFERE_LOCAL). Kept:
+  // the capsules of the kind the question word asks (OP_CONSTRAIN: a number for when and how many, a name for who) that
+  // the question does not itself say. The answer: where the amplitudes add up most.
+  Result interfere(const std::string& q, const std::vector<en::Ask>& asks) {
+    Result r;
+    const auto& fw = en::Grammar::functionWords();
+    std::vector<std::string> words;
+    for (const auto& ws : en::sentencesOf(q))
+      for (const std::string& w : ws)
+        if (const std::string l = lowered(w); l != "," && !fw.count(l)) words.push_back(l);
+    const std::set<std::string> said(words.begin(), words.end());
+    const auto saysOnly = [&](const std::string& phrase) {
+      for (const std::string& w : wordsOf(phrase))
+        if (!said.count(w) && !fw.count(w)) return false;
+      return true;
+    };
+    std::vector<std::uint64_t> sources = namedIn(q);
+    for (const std::string& w : said)
+      if (const auto* lines = kept_.word(w))
+        for (const WordLine& l : *lines)
+          if (saysOnly(l.phrase) && capsule(l.id) && std::find(sources.begin(), sources.end(), l.id) == sources.end()) sources.push_back(l.id);
+    if (sources.empty()) return r;
+    std::set<std::string> verbs;
+    for (const en::Ask& x : asks) verbs.insert(x.verb);
+    for (const std::string& w : words) verbs.insert(en::Grammar::here().base(w));
+    const std::string first = lowered(en::sentencesOf(q).empty() ? std::string() : en::sentencesOf(q)[0][0]), ql = lowered(q);
+    const int kind = first == "when" || ql.find("how many") != std::string::npos || ql.find("how much") != std::string::npos ||
+                             ql.find("what year") != std::string::npos
+                         ? 1
+                         : first == "who" || first == "whom" ? 2 : 0;
+    const std::set<std::uint64_t> from(sources.begin(), sources.end());
+    std::map<std::uint64_t, Answer> landed;   // each capsule's branches added
+    std::vector<Answer> front = seedsOf(sources);
+    for (int k = 0; k < 2 && !front.empty(); ++k) {
+      std::map<std::uint64_t, Answer> next;
+      for (bool back : {false, true})
+        for (Answer a : step(front, kAny, back)) {
+          const auto hops = hopsOf(a);
+          if (hops.empty()) continue;
+          const auto pr = kept_.preds().find(hops.back().p);
+          if (pr != kept_.preds().end() && verbs.count(pr->second.first)) a.a = a.a * 2.0;
+          auto [it, fresh] = next.try_emplace(a.capsule, a);
+          if (!fresh) {
+            if (magnitude(a.a) > magnitude(it->second.a)) it->second.path = a.path;
+            it->second.a = it->second.a + a.a;
+          }
+        }
+      front.clear();
+      for (auto& [c, a] : next) {
+        if (!from.count(c)) {
+          auto [it, fresh] = landed.try_emplace(c, a);
+          if (!fresh) {
+            if (magnitude(a.a) > magnitude(it->second.a)) it->second.path = a.path;
+            it->second.a = it->second.a + a.a;
+          }
+        }
+        front.push_back(a);
+      }
+      std::stable_sort(front.begin(), front.end(), [](const Answer& x, const Answer& y) { return magnitude(x.a) > magnitude(y.a); });
+      if (front.size() > kWidth) front.resize(kWidth);
+    }
+    const Answer* best = nullptr;
+    for (const auto& [c, a] : landed) {
+      const std::string l = label(c);
+      if (kind == 1 && !std::any_of(l.begin(), l.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); })) continue;
+      if (kind == 2 && (l.empty() || !std::isupper(static_cast<unsigned char>(l[0])))) continue;
+      if (Entry* e = kept_.find(c); !e || saysOnly(e->phrase)) continue;
+      if (!best || magnitude(a.a) > magnitude(best->a)) best = &a;
+    }
+    if (!best) return r;
+    r.answers.push_back(*best);
+    for (const Hop& h : hopsOf(*best)) {
+      r.facts.push_back(h);
+      r.chain += (r.chain.empty() ? "" : "; ") + label(h.s) + " -" + kept_.verbSaid(h.p, h.denied ? kPi : 0) + "-> " + label(h.o);
+    }
+    r.how = "interference";
+    return r;
+  }
+
   // How two concepts are related: the shortest way from one to the other by any relation, each hop a fact.
   Result related(const synaptic::Statement& rel) {
     Result r;
@@ -986,7 +1069,8 @@ class Session : public synstore::Session {
       if (!x.wider && !x.polar) passes.push_back([&, x] { return composed(x, term(x).verb, term(x).role, term(x).denied); });
     for (const auto& pass : passes)
       if (auto r = pass()) return *r;
-    return navigate(q);
+    if (Result r = navigate(q); !r.answers.empty()) return r;
+    return interfere(q, asks);
   }
 };
 
