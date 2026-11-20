@@ -21,6 +21,7 @@
 
 #include <fstream>
 #include <map>
+#include <unordered_map>
 #include <sstream>
 #include <vector>
 
@@ -83,14 +84,20 @@ class Store {
   Capsule& get(std::uint64_t id) { return caps_.at(id); }
   const std::map<std::uint64_t, Capsule>& capsules() const { return caps_; }
   const std::vector<Fact>& facts() const { return facts_; }
-  void fact(const Fact& f) { facts_.push_back(f); }
+  void fact(const Fact& f) {
+    out_[f.s].push_back(facts_.size()), in_[f.o].push_back(facts_.size());
+    facts_.push_back(f);
+  }
+  // A capsule's facts, by subject and by object: indices into facts() (indexed, so a step costs what it touches).
+  const std::vector<std::size_t>& factsOf(std::uint64_t s) const { return at(out_, s); }
+  const std::vector<std::size_t>& factsInto(std::uint64_t o) const { return at(in_, o); }
 
   MV rotorOf(const Fact& f) const { return space.rotorBetween(get(f.s).point(), get(f.o).point()); }
   MV linkOf(const Fact& f) const { return outer(outer(get(f.s).point(), get(f.o).point()), einf()); }
   static bool under(const Fact& f, std::uint16_t p) { return p == kAny ? f.polarity == 0 : f.p == p; }
   std::size_t fanOut(std::uint64_t s, std::uint16_t p) const {
     std::size_t k = 0;
-    for (const Fact& f : facts_) k += f.s == s && under(f, p);
+    for (std::size_t i : factsOf(s)) k += under(facts_[i], p);
     return k;
   }
   // The capsules whose facts may reach point P of a branch at c: while P lies in c's cap, c and its classes (each still
@@ -117,8 +124,9 @@ class Store {
       if (!covers(s, b.P)) continue;
       const std::size_t k = fanOut(sid, p);
       if (!k) continue;
-      for (const Fact& f : facts_) {
-        if (f.s != sid || !under(f, p) || !caps_.count(f.o)) continue;
+      for (std::size_t i : factsOf(sid)) {
+        const Fact& f = facts_[i];
+        if (!under(f, p) || !caps_.count(f.o)) continue;
         const MV R = rotorOf(f);
         const MV P2 = space.apply(R, b.P), S2 = undual(sandwich(R, s.capOpns()));
         const double test = scalarProduct(P2, S2 * (1 / -scalarProduct(S2, einf())));
@@ -136,8 +144,9 @@ class Store {
   // One step back: the reverse versor.
   std::vector<Branch> abduce(const Branch& b, std::uint16_t p, ReasoningTrace& t) const {
     std::vector<Branch> out;
-    for (const Fact& f : facts_) {
-      if (f.o != b.capsule || !under(f, p) || !caps_.count(f.s)) continue;
+    for (std::size_t i : factsInto(b.capsule)) {
+      const Fact& f = facts_[i];
+      if (!under(f, p) || !caps_.count(f.s)) continue;
       const Capsule& o = get(f.o);
       const MV R = rotorOf(f);
       const MV P2 = space.apply(R, b.P, true), S2 = undual(sandwich(inverse(R), o.capOpns()));
@@ -211,6 +220,7 @@ class Store {
       if (magnitude(sum) < 1e-9 * (A.weight() + Bc.weight())) {
         caps_.erase(a);
         facts_.erase(std::remove_if(facts_.begin(), facts_.end(), [&](const Fact& f) { return f.s == a || f.o == a || f.s == b || f.o == b; }), facts_.end());
+        reindex();
         trace.add("fuse " + hex(a) + " + " + hex(b) + ": antiphase, cancelled");
         continue;
       }
@@ -226,6 +236,7 @@ class Store {
         if (f.o == b) f.o = a;
       }
       facts_.erase(std::remove_if(facts_.begin(), facts_.end(), [](const Fact& f) { return f.s == f.o; }), facts_.end());
+      reindex();
       trace.add("fuse " + hex(a) + " + " + hex(b) + " (score " + num(best) + "): radius " + num(F.rho) + ", amplitude " + ampSaid(sum));
     }
   }
@@ -256,7 +267,7 @@ class Store {
       return false;
     };
     if (!std::getline(in, line) || line != "qecga-state 1") return fail("not a qecga state");
-    caps_.clear(), facts_.clear(), predicates.clear(), classes.clear();
+    caps_.clear(), facts_.clear(), out_.clear(), in_.clear(), predicates.clear(), classes.clear();
     while (std::getline(in, line)) {
       std::istringstream ls(line);
       std::string kind;
@@ -291,7 +302,7 @@ class Store {
         ls >> s >> f.p >> o >> pol >> w;
         f.s = std::stoull(s, nullptr, 16), f.o = std::stoull(o, nullptr, 16);
         f.polarity = std::strtod(pol.c_str(), nullptr), f.weight = std::strtod(w.c_str(), nullptr);
-        facts_.push_back(f);
+        fact(f);
       } else if (!kind.empty()) {
         return fail("unknown line: " + kind);
       }
@@ -302,6 +313,16 @@ class Store {
  private:
   std::map<std::uint64_t, Capsule> caps_;
   std::vector<Fact> facts_;
+  std::unordered_map<std::uint64_t, std::vector<std::size_t>> out_, in_;
+  static const std::vector<std::size_t>& at(const std::unordered_map<std::uint64_t, std::vector<std::size_t>>& m, std::uint64_t k) {
+    static const std::vector<std::size_t> none;
+    const auto it = m.find(k);
+    return it == m.end() ? none : it->second;
+  }
+  void reindex() {
+    out_.clear(), in_.clear();
+    for (std::size_t i = 0; i < facts_.size(); ++i) out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i);
+  }
 };
 
 }  // namespace qecga

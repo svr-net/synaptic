@@ -25,6 +25,7 @@
 #pragma once
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -441,6 +442,15 @@ class Session : public synstore::Session {
   const ReasoningTrace& trace() const { return work_.trace; }
 
   synstore::Answer answer(std::string_view query, std::size_t k) override {
+    const auto t0 = std::chrono::steady_clock::now();
+    synstore::Answer out = answerOf(query, k);
+    if (std::getenv("QECGA_TIMING"))
+      std::fprintf(stderr, "answer: %.0f ms, %zu capsules held, %zu facts (%s)\n",
+                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), work_.capsules().size(),
+                   work_.facts().size(), out.found ? out.how.c_str() : "nothing");
+    return out;
+  }
+  synstore::Answer answerOf(std::string_view query, std::size_t k) {
     synstore::Answer out;
     const std::string q(query);
     rest();
@@ -538,8 +548,7 @@ class Session : public synstore::Session {
       if (const auto it = work_.classes.find(s.capsule); it != work_.classes.end())
         for (std::uint64_t c : std::vector<std::uint64_t>(it->second)) full(c);
       if (back)
-        for (const Fact& f : work_.facts())
-          if (f.o == s.capsule) full(f.s);
+        for (std::size_t i : std::vector<std::size_t>(work_.factsInto(s.capsule))) full(work_.facts()[i].s);
     }
     Program prog;
     prog.code = {{back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, p, 0}, {OP_INTERFERE_LOCAL, 0, 0}};
@@ -562,8 +571,10 @@ class Session : public synstore::Session {
   }
   bool holds(std::uint64_t id, std::uint16_t p) {
     full(id);
-    for (const Fact& f : work_.facts())
-      if ((f.s == id || f.o == id) && f.p == p) return true;
+    for (std::size_t i : work_.factsOf(id))
+      if (work_.facts()[i].p == p) return true;
+    for (std::size_t i : work_.factsInto(id))
+      if (work_.facts()[i].p == p) return true;
     return false;
   }
   std::vector<Hop> hopsOf(const Answer& a) const {
