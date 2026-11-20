@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "conformal.hpp"
 
@@ -43,6 +44,24 @@ struct Capsule {
     V3 w2 = add3(v, mul3(u, -dot3(v, u)));
     const MV B = outer(vec(u), vec(unit3(w2)));
     c.state = amplitude(w, phase) + sp.point(u) + B + sp.capOpns(u, rho);
+    c.refresh();
+    return c;
+  }
+  // A capsule of a meaning head h (a direction; hp the second direction of its plane) turned by its modifiers: each
+  // modifier m a rotor in the plane of h and m by kModTurn. Every grade relative to the head: its point and orientation
+  // the head's carried by those rotors, its link the line to the head (P ^ P_head ^ einf), its cap about its point.
+  static constexpr double kModTurn = 0.1;
+  static Capsule ofMeaning(const Space& sp, std::uint64_t id, V3 h, V3 hp, const std::vector<V3>& mods, std::string label, double rho,
+                           double phase = 0, double w = 1, std::uint32_t actor = 0) {
+    Capsule c;
+    c.id = id, c.label = std::move(label), c.rho = rho, c.actor = actor;
+    MV R = MV::scalar(1);
+    for (const V3& m : mods) R = Space::rotor(h, m, kModTurn) * R;
+    const MV PH = sp.point(h);
+    const MV P = sp.normalized(sandwich(R, PH));
+    V3 w2 = add3(unit3(hp), mul3(unit3(h), -dot3(unit3(hp), unit3(h))));
+    const MV BH = outer(vec(unit3(h)), vec(unit3(w2)));
+    c.state = amplitude(w, phase) + P + gradePart(sandwich(R, BH), 2) + outer(outer(P, PH), einf()) + sp.capOpns(Space::where(P), rho);
     c.refresh();
     return c;
   }

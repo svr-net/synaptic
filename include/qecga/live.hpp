@@ -2,11 +2,12 @@
 // text read into capsules and facts, questions answered by the actors' micro-programs, verdicts kept, earlier stores
 // upgraded in place.
 //
-// On the branch (format "qecga-2", at c/codec):
+// On the branch (format "qecga-3", at c/codec):
 //   q/r/<domain> a region of the sphere: the capsules whose key [Domain | Predicate | Entity] has that domain, binary
 //                (parseRegion) -- each its phrase, what is not its own (head, spelling, radius, amplitude), its classes,
 //                its facts (each "s p o" kept with s: predicate, polarity, object) and the facts into it (with o). A
-//                capsule's multivector is not written: Capsule::make gives it again from its key, exactly.
+//                capsule's multivector is not written: meaningCapsule gives it again from its phrase and head
+//                (relative to its meaning head), exactly.
 //   q/p          the predicates: each its number, verb and role
 //   p/<key>      how far an ingest has read a source
 // The way in from words is a head's region: its key's domain is the head folded.
@@ -49,14 +50,15 @@ namespace qecga::live {
 
 namespace en = synaptic::english;
 
-inline constexpr const char* kCodec = "qecga-2";
+inline constexpr const char* kCodec = "qecga-3";
 inline constexpr const char* kCodecPath = "c/codec";
 inline constexpr const char* kRegionsDir = "q/r";   // a region of the sphere a blob: its capsules, binary
 inline constexpr const char* kPredsPath = "q/p";
 inline constexpr double kRho = 0.005;   // a concept's own cap: its scope before any class draws it wider
-// stores this binary rewrites in place: operators-3..5 (facts by name), qecga-1 (a file a capsule, a file a word)
+// stores this binary rewrites in place: operators-3..5 (facts by name), qecga-1 (a file a capsule, a file a word),
+// qecga-2 (capsules placed by their keys alone)
 inline bool earlier(const std::string& codec) {
-  return codec == "operators-3" || codec == "operators-4" || codec == "operators-5" || codec == "qecga-1";
+  return codec == "operators-3" || codec == "operators-4" || codec == "operators-5" || codec == "qecga-1" || codec == "qecga-2";
 }
 
 // ---- names at the edge
@@ -105,6 +107,28 @@ inline std::uint64_t fold(const std::string& s) {
 }
 inline std::uint64_t keyFor(const std::string& phrase, const std::string& head) {
   return field::pack(std::uint16_t(fold(head)), 0, std::uint32_t(fold(phrase)));
+}
+// A word's direction on the sphere: its own fold alone.
+inline V3 wordDirection(const std::string& w) { return directionOf(mix(fold(w) ^ 0x57A7EULL)); }
+// A phrase's capsule relative to its meaning head (Capsule::ofMeaning): the head's direction and plane from the head's
+// words, one rotor for each of the phrase's other words (in their sorted order).
+inline Capsule meaningCapsule(std::uint64_t id, const std::string& phrase, const std::string& head, std::string label, double rho,
+                              double phase = 0, double w = 1) {
+  const std::string h = lowered(head);
+  std::vector<V3> mods;
+  const auto hw = wordsOf(h);
+  for (const std::string& m : wordsOf(phrase))
+    if (std::find(hw.begin(), hw.end(), m) == hw.end()) mods.push_back(wordDirection(m));
+  return Capsule::ofMeaning(Space{}, id, wordDirection(h), wordDirection(h + " plane"), mods, std::move(label), rho, phase, w, std::uint32_t(id % 16));
+}
+// The versor carrying a phrase's meaning head onto it: its modifiers' rotors (meaningCapsule's).
+inline MV modifierVersor(const std::string& phrase, const std::string& head) {
+  const std::string h = lowered(head);
+  const auto hw = wordsOf(h);
+  MV R = MV::scalar(1);
+  for (const std::string& m : wordsOf(phrase))
+    if (std::find(hw.begin(), hw.end(), m) == hw.end()) R = Space::rotor(wordDirection(h), wordDirection(m), Capsule::kModTurn) * R;
+  return R;
 }
 inline std::string fmt(double x) {
   char b[40];
@@ -177,7 +201,7 @@ inline bool parseBlob(const std::string& blob, Entry& e, std::uint64_t id) {
   if (!said) e.cap.label = e.phrase;
   if (!state) {
     const std::string label = e.cap.label;
-    e.cap = Capsule::make(Space{}, e.cap.id, label, e.cap.rho, phase, w, e.cap.actor);
+    e.cap = meaningCapsule(e.cap.id, e.phrase, e.head, label, e.cap.rho, phase, w);
   }
   e.cap.refresh();
   return true;
@@ -186,7 +210,7 @@ inline bool parseBlob(const std::string& blob, Entry& e, std::uint64_t id) {
 // ---- a region's blob (qecga-2): the capsules whose key has one domain -- one region of the sphere (placeOf: the
 // domain's direction twice the rest) -- each its entity, phrase, what is not its own (head, spelling, radius,
 // amplitude), its classes and its facts both ways; integers as varints, a key as its domain, predicate field and entity.
-// Its multivector is not written: Capsule::make gives it again from the key, exactly as it was made.
+// Its multivector is not written: meaningCapsule gives it again from its phrase and head, exactly as it was made.
 namespace bin {
 inline void var(std::string& s, std::uint64_t v) {
   for (; v >= 0x80; v >>= 7) s += char(v | 0x80);
@@ -289,7 +313,7 @@ inline bool parseRegion(std::string_view blob, std::uint16_t domain, std::vector
     const double rho = f & 4 ? r.f64() : kRho;
     double w = 1, phase = 0;
     if (f & 8) w = r.f64(), phase = r.f64();
-    e.cap = Capsule::make(Space{}, id, label, rho, phase, w, std::uint32_t(id % 16));
+    e.cap = meaningCapsule(id, e.phrase, e.head, label, rho, phase, w);
     for (std::size_t k = r.var(); k-- && !r.bad;) e.classes.insert(r.key());
     for (std::size_t k = r.var(); k-- && !r.bad;) {
       const std::uint64_t pd = r.var();
@@ -389,8 +413,8 @@ class Kept {
       return *e;
     }
     Entry& e = entries_[id];
-    e.cap = Capsule::make(space, id, said.empty() ? phrase : said, kRho, 0, 1, std::uint32_t(id % 16));
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
+    e.cap = meaningCapsule(id, phrase, e.head, said.empty() ? phrase : said, kRho);
     regions_[field::domain(id)].push_back(id), heads_.erase(e.head);
     dirty_.insert(id);
     return e;
@@ -708,11 +732,16 @@ class Session : public synstore::Session {
   }
   std::vector<std::uint64_t> named(const std::string& phrase, const std::string& base) {
     std::vector<std::uint64_t> out;
-    if (const auto* w = kept_.word(base)) {   // the capsules of the head: the phrase itself, else every one
-      for (const WordLine& l : *w)
-        if (l.phrase == phrase && capsule(l.id)) return {l.id};
-      for (const WordLine& l : *w)
-        if (capsule(l.id)) out.push_back(l.id);
+    // aligned through the meaning head: the capsules of the head, those whose head-to-phrase versor lies nearest the
+    // question's (<Vq ~Vt>_0 greatest; the phrase itself at 1)
+    if (const auto* w = kept_.word(base)) {
+      const MV Vq = modifierVersor(phrase, base);
+      double best = -2;
+      for (const WordLine& l : *w) {
+        const double a = scalarProduct(Vq, reverse(modifierVersor(l.phrase, l.head)));
+        if (a > best + 1e-12) out.clear(), best = a;
+        if (a > best - 1e-12 && capsule(l.id)) out.push_back(l.id);
+      }
     }
     return out;
   }
@@ -1080,23 +1109,38 @@ inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FIL
   const std::string from = codecOf(git, branch);
   if (!earlier(from)) return false;
   std::string err;
-  if (from == "qecga-1") {   // a file a capsule: the same capsules, each region one blob; the word index let go
-    std::map<std::uint16_t, std::vector<Entry>> by;
-    std::size_t n = 0;
-    git.readAll(branch, "q/c", [&](const std::string& path, std::string_view b) {
-      Entry e;
-      if (parseBlob(std::string(b), e, keyOfPath(path))) by[field::domain(e.cap.id)].push_back(std::move(e)), ++n;
-    }, &err);
-    std::vector<synstore::GitStore::Put> puts;
-    for (auto& [d, es] : by) {
-      std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
-      std::vector<const Entry*> ps;
-      for (const Entry& e : es) ps.push_back(&e);
-      puts.push_back({regionPath(d), regionOf(ps)});
+  if (from == "qecga-1" || from == "qecga-2") {   // the same capsules and facts, each capsule made again about its meaning head
+    std::vector<Entry> all;
+    if (from == "qecga-1")
+      git.readAll(branch, "q/c", [&](const std::string& path, std::string_view b) {
+        Entry e;
+        if (parseBlob(std::string(b), e, keyOfPath(path))) all.push_back(std::move(e));
+      }, &err);
+    else
+      git.readAll(branch, kRegionsDir, [&](const std::string& path, std::string_view b) {
+        parseRegion(b, std::uint16_t(std::stoul(path.substr(path.size() - 4), nullptr, 16)), all);
+      }, &err);
+    std::map<std::uint16_t, std::pair<std::string, std::string>> preds;
+    {
+      std::string b;
+      if (git.readBlob(branch, kPredsPath, &b, &err)) {
+        std::istringstream in(b);
+        for (std::string l; std::getline(in, l);)
+          if (const auto f = fieldsOf(l); f.size() >= 3) preds[std::uint16_t(std::stoul(f[0]))] = {f[1], f[2]};
+      }
     }
+    Kept k(nullptr, branch);   // in memory: every capsule made again, every fact added again, then written
+    std::map<std::uint64_t, std::uint64_t> id;
+    std::sort(all.begin(), all.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
+    for (const Entry& e : all) id[e.cap.id] = k.make(e.phrase, e.head, e.cap.label).cap.id;
+    for (const Entry& e : all)
+      for (const auto& [p, o, pol] : e.out)
+        if (const auto pr = preds.find(p); pr != preds.end() && id.count(o))
+          if (const std::uint16_t np = k.pred(pr->second.first, pr->second.second, true)) k.add(id.at(e.cap.id), np, id.at(o), pol);
+    std::vector<synstore::GitStore::Put> puts = k.puts();
     puts.push_back({kCodecPath, kCodec});
-    if (!git.commit(branch, puts, {"q/c", "q/w"}, "upgrade: capsules by region", nullptr, &err)) throw std::runtime_error("upgrade: commit failed: " + err);
-    if (say) std::fprintf(say, "upgrade: %zu capsules from %s into %zu regions: the store is %s\n", n, from.c_str(), by.size(), kCodec);
+    if (!git.commit(branch, puts, {"q/c", "q/w"}, "upgrade: capsules about their meaning heads", nullptr, &err)) throw std::runtime_error("upgrade: commit failed: " + err);
+    if (say) std::fprintf(say, "upgrade: %zu capsules from %s: the store is %s\n", all.size(), from.c_str(), kCodec);
     return true;
   }
   struct Was {
