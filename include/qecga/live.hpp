@@ -976,7 +976,15 @@ class Session : public synstore::Session {
         if (!said.count(w) && !fw.count(w)) return false;
       return true;
     };
-    std::vector<std::uint64_t> sources = namedIn(q);
+    // the question's capsules: every noun phrase it names, each aligned to the text through its meaning head
+    std::vector<std::uint64_t> sources;
+    for (const synaptic::Concept& c : en::conceptsOf(q))
+      for (std::uint64_t id : named(en::phrase(c), c.name))
+        if (std::find(sources.begin(), sources.end(), id) == sources.end()) sources.push_back(id);
+    // and the text's capsules the question says outright: its runs of words that are a capsule's phrase, and the
+    // capsules of a word it says whose every word it says
+    for (std::uint64_t id : namedIn(q))
+      if (std::find(sources.begin(), sources.end(), id) == sources.end()) sources.push_back(id);
     for (const std::string& w : said)
       if (const auto* lines = kept_.word(w))
         for (const WordLine& l : *lines)

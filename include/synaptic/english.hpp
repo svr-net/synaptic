@@ -254,6 +254,20 @@ inline std::string phrase(const Concept& c) {
   for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
   return out + c.name;
 }
+// The concepts a text names: every noun phrase of each sentence, whatever its form, as the memory is written in (its
+// names in lower case, a name spelled with capitals one name).
+inline std::vector<Concept> conceptsOf(std::string_view text) {
+  std::vector<Concept> out;
+  Grammar& g = Grammar::here();
+  for (const auto& words : sentencesOf(text))
+    for (Statement& s : readBoth(g, "concepts", words)) {
+      written(s);
+      if (!s.subject.name.empty() && std::none_of(out.begin(), out.end(), [&](const Concept& c) { return phrase(c) == phrase(s.subject); }))
+        out.push_back(s.subject);
+    }
+  return out;
+}
+
 // The reads a question asks, each as an Ask; where it names the role a verb opens (s v@p ?, ? v@p o), the verb in each
 // other role after them, `wider`.
 inline std::vector<Ask> asksOf(std::string_view question) {

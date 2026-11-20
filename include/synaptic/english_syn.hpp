@@ -740,6 +740,10 @@ rule later =
 rule phrases =
   | j* h:np ns:later+ t* -> map (fun x -> <@ h with x @>) ns
 
+# ---- every noun phrase of a sentence, each said of itself: the concepts a question names, whatever its form
+rule concepts =
+  | j* h:np ns:later* t* -> [<@ h with h @>; map (fun x -> <@ x with x @>) ns]
+
 # ---- a question: the read its gap asks
 rule qpp =
   | p:preposition o:np -> fun v -> <@ ? v@p o @>
