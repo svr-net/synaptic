@@ -371,7 +371,7 @@ void carriedPoints() {
 bool kernelInDoubles(const std::vector<float>& rec, const std::vector<std::uint32_t>& items, std::vector<float>& du) {
   du.assign(items.size() * 2, 0.0f);
   for (std::size_t t = 0; t * 2 < items.size(); ++t) {
-    const float* x = &rec[items[2 * t] * compute::qpu::kernels::kTurnFloats];
+    const float* x = &rec[items[2 * t] * kTurnFloats];
     const std::uint32_t code = items[2 * t + 1];
     const std::size_t k = std::size_t(x[0]), v = std::size_t(x[1]);
     const double ind[3] = {double(code & 1), double((code >> 1) & 1), double((code >> 2) & 1)};

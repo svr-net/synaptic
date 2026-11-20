@@ -32,7 +32,6 @@
 
 #include "conformal_cga.hpp"
 #include "concept.hpp"
-#include "webgpu/kernels.hpp"
 
 namespace operators {
 
@@ -224,10 +223,13 @@ inline Point imageOf(const OperatorProgram& p, std::uint32_t x, bool back = fals
 }
 // ---- many micro programs turned at once: a walk's step on a device (a GPU's fused kernel, compute/qpu.hpp)
 //
-// The device: every program's record (compute::qpu::kernels::kTurnFloats each: its span's basis, the rotation's span
+// The device: every program's record (kTurnFloats each: its span's basis, the rotation's span
 // and the rotation), every item (its record, its code: bit 0 the concept is c, 1 an object, 2 a subject, 3 undone),
 // turned in one dispatch into what each turn moves its concept by, in u = (e_c, a, b): 4 floats an item. False where it
 // could not (each is then turned on the CPU). None set: the CPU's.
+// A record's floats, as compute's kernel reads them (compute/webgpu/kernels.hpp, kTurnFloats: checked equal in gpu.hpp,
+// where the GPU is built in -- the engine on the CPU needs nothing of compute's GPU)
+inline constexpr std::size_t kTurnFloats = 40;
 using Turner = std::function<bool(const std::vector<float>& records, const std::vector<std::uint32_t>& items, std::vector<float>& du)>;
 inline Turner& turner() {
   static Turner t;
@@ -245,7 +247,7 @@ inline std::vector<Point> imagesOf(const std::vector<std::pair<const OperatorPro
   std::vector<Point> out(at.size());
   const Turner& device = turner();
   if (device) {
-    constexpr std::size_t F = compute::qpu::kernels::kTurnFloats;
+    constexpr std::size_t F = kTurnFloats;
     std::vector<float> records;
     std::vector<std::uint32_t> items;
     std::map<const ConceptTurn*, std::uint32_t> placed;

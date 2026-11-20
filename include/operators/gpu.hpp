@@ -10,6 +10,7 @@
 #if defined(COMPUTE_QPU)
 #include <cstdio>
 #include "qpu.hpp"
+static_assert(operators::kTurnFloats == compute::qpu::kernels::kTurnFloats, "a record as compute's kernel reads it");
 #endif
 
 namespace operators {
@@ -22,7 +23,7 @@ inline std::string useGpu() {
   turner() = [d](const std::vector<float>& records, const std::vector<std::uint32_t>& items, std::vector<float>& du) {
     du.resize(items.size() * 2);   // 4 floats an item, 2 words an item
     try {
-      d->turns(records.data(), records.size() / compute::qpu::kernels::kTurnFloats, items.data(), items.size() / 2, du.data());
+      d->turns(records.data(), records.size() / kTurnFloats, items.data(), items.size() / 2, du.data());
       return true;
     } catch (const std::exception& e) {
       std::fprintf(stderr, "gpu: %s -- the walk's turns on the CPU\n", e.what());
