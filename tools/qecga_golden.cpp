@@ -1,20 +1,20 @@
-// qcga-golden -- a golden set's passages and questions answered by the elliptic CGA meaning-capsule engine (qcga).
+// qecga-golden -- a golden set's passages and questions answered by the multivector elliptic CGA meaning-capsule engine.
 // Words are read only at its edge, by synaptic's English program: each passage's facts become capsules (a concept's
 // key: its head word folded into the domain field, its whole phrase into the entity field) and rotors (a verb and its
-// role, one predicate; a denial its polarity, pi); each question's read becomes a micro-program -- DEDUCE (what a
-// subject does) or ABDUCE (what does it to an object), the verb in the role the question gave, then in none -- run by
-// the actors from the concept it names. Its answers, strongest first, said back by name: one line a question.
+// role, one predicate; a denial its polarity, pi); each question's read becomes a micro-program -- OP_CAP_FOCUS (what a
+// subject does) or OP_ABDUCE_STEP (what does it to an object), the verb in the role the question gave, then in none -- run
+// by the actors from the concept it names. Its answers, strongest first, said back by label: one line a question.
 //
-//   qcga-golden CORPUS QUESTIONS        (one passage a line; one question a line)
+//   qecga-golden CORPUS QUESTIONS        (one passage a line; one question a line)
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <set>
 
-#include "qcga/actors.hpp"
+#include "qecga/actors.hpp"
 #include "synaptic/english.hpp"
 
-using namespace qcga;
+using namespace qecga;
 namespace en = synaptic::english;
 
 namespace {
@@ -29,7 +29,7 @@ struct Bridge {
   Store store;
   std::map<std::string, std::uint64_t> byPhrase;          // a concept's phrase -> its capsule
   std::map<std::string, std::vector<std::uint64_t>> byHead;
-  std::map<std::uint64_t, std::string> said;               // how a text spells it
+  std::set<std::uint64_t> taken;
   std::map<std::string, std::uint16_t> preds;              // verb@role -> predicate
 
   std::uint16_t pred(const std::string& verb, const std::string& role) {
@@ -38,9 +38,9 @@ struct Bridge {
   std::uint64_t capsule(const std::string& phrase, const std::string& head, const std::string& spelled) {
     if (const auto it = byPhrase.find(phrase); it != byPhrase.end()) return it->second;
     std::uint64_t id = field::pack(std::uint16_t(fold32(head)), 0, fold32(phrase));
-    while (said.count(id)) id = field::pack(field::domain(id), 0, field::entity(id) + 1);   // a fold shared: the next key
-    store.put(Capsule::at(id, 0.05, 0, 1, std::uint32_t(id % 16)));
-    byPhrase[phrase] = id, byHead[head].push_back(id), said[id] = spelled;
+    while (taken.count(id)) id = field::pack(field::domain(id), 0, field::entity(id) + 1);   // a fold shared: the next key
+    store.put(Capsule::make(store.space, id, spelled, 0.005, 0, 1, std::uint32_t(id % 16)));
+    byPhrase[phrase] = id, byHead[head].push_back(id), taken.insert(id);
     return id;
   }
   void read(const std::string& passage) {
@@ -69,18 +69,19 @@ struct Bridge {
       for (const std::string& role : {t.role, std::string()}) {
         const auto p = preds.find(t.verb + "@" + role);
         if (p == preds.end()) continue;
-        Program prog{{{x.back ? Op::Abduce : Op::Deduce, p->second}, {Op::Collect, 0}}, {}, {}};
+        Program prog;
+        prog.code = {{x.back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, p->second, 0}, {OP_INTERFERE_LOCAL, 0, 0}};
         const auto got = Runtime(store, 1).run(prog, starts);
         const double want = t.denied ? kPi : 0.0;   // a denial's answers are those reached denied
         if (x.polar) {
           const auto tested = named(x.tested, x.read.object.name);
           for (const Answer& a : got)
-            if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) return std::cos(std::arg(a.a) - want) > 0 ? "yes" : "no";
+            if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) return std::cos(phaseOf(a.a) - want) > 0 ? "yes" : "no";
           continue;
         }
         std::vector<std::string> out;
         for (const Answer& a : got)
-          if (std::cos(std::arg(a.a) - want) > 0 && out.size() < 4) out.push_back(said.at(a.capsule));
+          if (std::cos(phaseOf(a.a) - want) > 0 && out.size() < 4) out.push_back(store.get(a.capsule).label);
         if (out.empty()) continue;
         std::string s;
         for (std::size_t i = 0; i < out.size(); ++i) s += (i ? (i + 1 == out.size() ? " and " : ", ") : "") + out[i];
@@ -94,12 +95,12 @@ struct Bridge {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 3) return std::cerr << "qcga-golden CORPUS QUESTIONS\n", 2;
+  if (argc < 3) return std::cerr << "qecga-golden CORPUS QUESTIONS\n", 2;
   Bridge b;
   std::ifstream corpus(argv[1]), questions(argv[2]);
-  if (!corpus || !questions) return std::cerr << "qcga-golden: cannot read the corpus or the questions\n", 2;
+  if (!corpus || !questions) return std::cerr << "qecga-golden: cannot read the corpus or the questions\n", 2;
   for (std::string l; std::getline(corpus, l);) b.read(l);
-  std::cerr << "qcga-golden: " << b.store.capsules().size() << " capsules, " << b.store.facts().size() << " facts, " << b.preds.size()
+  std::cerr << "qecga-golden: " << b.store.capsules().size() << " capsules, " << b.store.facts().size() << " facts, " << b.preds.size()
             << " predicates\n";
   for (std::string q; std::getline(questions, q);) std::cout << b.answer(q) << "\n";
   return 0;
