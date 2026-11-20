@@ -82,12 +82,8 @@ class Store {
   std::string serve_branch();
   Summary summary(const std::string& branch);
   std::vector<Listed> listed(const std::string& branch);
-  // A branch's capsule as a program of the language: its definitions and facts, a statement a line -- run on an empty
-  // memory, it gives the capsule's memory again (Interpreter::source).
+  // A branch's facts, a statement a line, as the language writes them.
   std::vector<std::string> program(const std::string& branch);
-  // A program of the language run on a branch's capsule: its concepts are the program's, its reads answered a line
-  // each (`compiled`: the machine's program for each instead). What it writes is learned for the run and not kept.
-  std::vector<std::string> interpret(const std::string& branch, const std::string& text, bool compiled);
 
  private:
   struct Impl;

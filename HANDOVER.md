@@ -1,101 +1,61 @@
 # synaptic -- handover
 
-Elliptic CGA only: every part of the language and its memory is points, caps and versors of the elliptic conformal
-model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's rules).
+Encode and decode meaning with elliptic CGA micro programs, with reasoning driven by conformal mappings (CLAUDE.md, the
+owner's rule). No LLM of any kind, no word statistics, no training.
 
-## The state (2026-11-15)
+## The state (2026-11-20)
 
-**Against the owner's rules (checked 2026-11-16, `CLAUDE.md`):** grouped by meaning -- not met (facts grouped by a
-name: a file a concept, then `include/operators/store.hpp`; now capsules, `include/qecga/live.hpp`); learning is geometric -- partly met (a concept's point is its
-name's codeword, compute `operators_cga.hpp`, `build`); meaning and reasoning -- not met (verbs are rotations, not
-conformal mappings; capsules are not grouped or related by operators; reasoning does not compose versors into caps). The
-design below describes the code as it is, not as the rules require.
+- **One engine: qecga** (`include/qecga`). It handles the knowledge store, the reasoning and the English reader's
+  memory. It replaced the earlier engine and dependencies, which are deleted:
+  - the synaptic interpreter (`synaptic.hpp`), its backend and actor runtime;
+  - compute's adaptive operator network, its machine, its kernels and the GPU path;
+  - the legacy capsule format (`capsule/capsule.hpp`);
+  - the language's command-line interpreter and examples, and the `interpret` engine command.
+- **The store** (`live.hpp`, codec `qecga-1`):
+  - `q/c/<key>`: one capsule per file, its multivector held exactly, with its classes and its facts both ways;
+  - `q/w/<word>`: the word index;
+  - `q/p`: the predicates.
 
-- **One backend: the adaptive operator network** (`include/synaptic/backend.hpp`, class `Operators`, over compute's
-  `operators_cga.hpp` and `operators_program.hpp`). The geometric memory it replaced is deleted, with its GPU learning
-  scan, the product-state prototype and the meaning index.
-  - A concept's point is the codeword its name picks (a maximum-orthonormality code; qubits: the fewest whose code
-    holds every concept with room). A fact's operator is its turns as said, one key: a verb of the network.
-  - A verb's facts are split into matchings (no subject twice, no object twice), one rotation each; a read takes the
-    stages whose facts start from the concept read, and a concept the verb says nothing of gets no landing.
-  - Each stage holds a cap on each of its ends, from where its own facts land there, drawn so the worst landing is
-    halfway to the edge; its core is depth 1, so a stated fact lands "at the centre", as the grammar's walks need.
-  - A stage's rotation is kept in its ends' coefficients (a few KB) and learned when a read first turns through it,
-    held within `SYNAPTIC_MEMORY_LIMIT` (MiB, default 1024): past it, the least recently read are let go and learned
-    again when needed -- slower, never stopped. A point is kept as its codeword's index and made when needed.
-  - A modifier only narrows: each fact is also learned without the far end's modifiers.
-  - Concepts said only alike (exactly the same facts) are one place: one meaning, the others aliases.
-  - `learn` is incremental (only the touched verbs' rotations are let go); learned whole it equals `build()` from the
-  names and facts.
-- **The store is read capsule by capsule** (`include/qecga/live.hpp`, codec `qecga-1`): a file a concept, its capsule's
-  multivector with its classes and its facts both ways, and a word index (`q/w/<word>`); answers by the actors'
-  micro-programs (`include/qecga/actors.hpp`). The facts-by-name engine before it (`include/operators`) is removed;
-  `synaptic upgrade` rewrites its stores (operators-3, -4, -5) as capsules in place. A session reads a concept's file the first time a question reaches it; an ingest and a verdict write
-  only the files a fact touches. (The earlier capsule-segments format and its reader, `capsule/kept.hpp`, are deleted:
-  nothing live used them.)
-  - Within the budget a question works with a span of its own (`Session`: `kSpanFacts` 32,000 facts held;
-    `kReachParts` 128 parts read of what others say of a concept; names read four at a time, so the span stops the
-    reading too). Its time follows what it reaches, not the store's size nor how long the session has run. Past the
-    span the session starts clean: reading back in what the last question reached made the next one slow (on the
-    deployed store, a simple question after a broad one took 8-16 s).
-  - A read looks its landing up: a stage keeps where each of its ends' points lands among its ends (compute's
-    `Operator::land`), so the machine turns no point of 2^n coordinates.
-- **The capsule keeps names and facts only** (`capsule/capsule.hpp`): no geometry, since the points follow from the names
-  and the rotations and caps from the facts. A capsule an older engine kept with points is read; its points are not used.
-- **Scans on an injectable device** (compute's `operators::device()`): the CPU's fused kernels by default; with
-  `-DSYNAPTIC_QPU=ON`, a hardware GPU where the process has one (`QPU=any`: a software one too).
-- **The English program** runs on a memory of its own, also the operator network (`english.hpp`).
+  Earlier stores (`operators-3`, `-4`, `-5`) are upgraded in place.
+- **Answers** come from the actors' micro programs (`actors.hpp`). A session passes through the steps said, wider,
+  converse, no role, roles and composed, then navigates. A polar question says "no" where a denial holds at either end.
+- **The English reader** (`english.hpp`, its program `english_syn.hpp`) runs on `grammar.hpp`.
+  - Words, classes and verb forms are capsules, and lexicon facts are rotors.
+  - Class membership is the cap test of the point that "be" carries.
+  - Each rule's automaton is a store of states (capsules) and steps (rotors).
+  - The walk keeps the deepest readings ending in the cap of "accept". Ties go first to the fewest turned words (a word
+    read as itself rather than through a class), then to keeping to phrases, then to the states' points' inner products.
+  - Two grammar additions came with it. "have", "has" and "had" as verbs now also emit the facts of their prepositional
+    phrases. A question "S have ... what" asks `S have ?`.
 
-## Measured
+## Measured (2026-11-20)
 
-- synaptic's tests: 19 of 19 on the operator network; compute's 2 of 2 (3 of 3 with the GPU build).
-- The 13 MB store's facts (240,069): every stage learned in 2.8 s, holding 58 MB (the basis-kept form: 8.6 s, about
-  1.9 GB); every fact read back both ways with 0 misses, the same counts within an 8 MB budget.
-- A session on a 200 MB FineWeb store (3.3 M facts), four questions: 450 MB at its peak with a 512 MB budget, 164 MB
-  with 64 MB, the same answers as reading it whole (which took 2.75 GB; the basis-kept form about 9 GB, and took a NAS
-  down). Upgrading that store from the earlier format: 6 s, 103 MB.
-- ui's live end-to-end (`scripts/e2e-live.sh`, 40 golden questions a set): all checks pass; on the two-set store sciq
-  16/40 and squad 5/40 rendered answers hold the gold answer, on all twelve sets (`--full`) 11/40 and 3/40 -- the same
-  with and without the question's span; `--full`'s e2e 116 s with it, 647 s without (slowest question 1.8 s, 9.3 s).
-- A 92 MB FineWeb sample (20,000 documents, 1,280 parts), the chat's 18 sample questions: 0.1-0.3 s each (before the
-  span: 1-4 s; the time grew with the store, and the deployed store, 17,664 parts, did not answer at all); a relation
-  or a long open question about 2 s (before: 9 s, 24-30 s).
-- Ingest of the 12 golden sets' text (14 MB) into a fresh store: 2 min 28 s on 4 cores (the replaced backend: 4 min
-  23 s). Most of what remains is reading English.
+- **Tests:** synaptic's 7 suites pass: say, qecga (274 checks), qecga-cli (14), knowledge, cli (30), policy and
+  policy-engine.
+- **Reader vs the old interpreter** (`reader-dump`, every golden set's questions and passages):
+  - questions: 1,964 of 2,029 read identically;
+  - passages: 90% of the 244k facts identical.
 
-## What that does not show, and what is not done
+  The rest differ only where two readings tie in every measure. The old engine broke those ties by its codewords'
+  inner products, which was arbitrary.
+- **Golden sets** (the same passages and questions, the engine answering):
 
-- Reading English, of readings as deep: the one that reads its words in the fewest, longest phrases (each state of
-  a rule's automaton is of its phrase, a concept of the automaton's memory; a step is near where the next state lies
-  in the cap of the last one's phrase), then the states' own inner products as before. Before, the states' inner
-  products alone chose -- codewords' noise -- and a defining sentence was cut where a later clause could begin: "DNA
-  is a double stranded molecule held together by weak hydrogen bonds" was read as "DNA be double". It is now "DNA be
-  double stranded molecule" and "molecule hold @by weak hydrogen bonds" (a rule for what is said of a copula's object
-  by a verb's form after it). Reading 19 MB took 36 s here (before: minutes; a step's nearness is one read, kept).
-- What it still reads wrongly: a word of a class is never a name, so a noun that is also a listed verb ("release",
-  "forms", "causes") is read as the verb; a participle or an adjective after a copula is an identity ("DNA be
-  packaged", "sun be rising"); a noun phrase's head is its last word ("macromolecule capable"). On the 19 MB sample
-  "What is DNA?" now says "macromolecule capable, focused and double stranded molecule" -- better, not good.
-- Words: a run of marks alone ("--", "-") and a mark at a word's end are no part of a name, nor is "!"; a dash, a
-  curly or angled quote and an ellipsis are marks, a curly apostrophe an apostrophe. A store read before this keeps
-  such names until it is rebuilt from its sources (`scripts/ingest.sh --rebuild`).
-- "Confident" says a read's answer is a stated fact (its point lands in the answer's cap), not that it is the best
-  thing to say: of a concept's stated facts each lands as deep, and the order of names picks which are said.
-- A question reads within its span: a concept said of by subjects in more than 128 of the store's parts is answered
-  from the first of them in the store's order, and a question whose reasoning reaches past 32,000 facts with what is
-  held by then. Which facts those are is the store's order, not their worth: nothing ranks them.
-- Answers among a concept's stated facts are all as deep (each lands at its cap's core), so which are said is the
-  order of names ("What is DNA?": "accessible, acronym and almost"). On a large store this is most of what is wrong
-  with an answer; it is a question of design, for the owner.
-- A session holds what its questions reached, within the budget: a concept with more facts than an eighth of the
-  budget holds is read only so far (its first facts in the canonical order), and a question that reaches past the
-  budget is answered with what is held. The words a question names that no held name spells and no concept of the
-  store is named are reported missing (a word only inside a longer name not held counts missing).
-- The tools (`program`, `interpret`, `listed`, `facts`) still read a store whole: an operator's, not a session's.
-- Answer quality is low on the golden sets (2 of 10): reading English into facts is where it is lost.
-- Each meaning once beyond exact aliases: the replaced backend let go a narrower concept's fact where a wider concept
-  that the same was said of held it; the network has no such implication yet, so such facts are each kept.
-- Of readings as deep as each other, the grammar's walk picks by its states' nearness, which on fixed codewords is the
-  code's small noise: which star of `a* b*` takes a run of words is a tie (`tests/test_code.cpp` checks that it parses).
-- The GPU path is measured only on a software GPU (slower than the CPU's kernels, as expected); not on a real one.
-- A 50 GB ingest is not measured; at today's rate it would take days on 4 cores.
+  | reader | holds | y/n |
+  |---|---|---|
+  | new | 67/784 | 11/286 |
+  | old | 67/784 | 12/286 |
+
+  - Answer time on a small set's questions: 0.3 s against 2.9 s. The old reader's 1.8 s warm-up (learning its
+    operator network) is gone.
+  - Reading the 13 MB of golden passages: about 25 s on 4 cores against about 4 min.
+
+## What is not done
+
+- Answer quality is low on the golden sets: most is lost in reading English into facts. The reader's known faults:
+  - a noun that is also a listed verb is read as the verb;
+  - a participle after a copula is read as an identity;
+  - a noun phrase's head is its last word.
+- Readings that tie in every measure are still chosen by the states' inner products, which follow from where the
+  states' keys place them: a fixed choice, not a meaningful one.
+- The synaptic language (`syntax.hpp`, `code.hpp`, LANGUAGE.md) now runs only as the English program's rules. There is
+  no general interpreter for programs of the language.

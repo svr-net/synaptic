@@ -113,7 +113,7 @@ class Evaluator {
  public:
   explicit Evaluator(Host& host) : host_(host) {}
   Evaluator(const Evaluator&) = delete;
-  // The memory replaced under it (an image read back: Interpreter::load): its host and the program's bindings stay.
+  // The memory replaced under it: its host and the program's bindings stay.
   Evaluator& operator=(Evaluator&&) noexcept { return *this; }
   // The names the program's `let`s have bound.
   std::set<std::string> bound() const {

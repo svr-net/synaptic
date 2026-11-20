@@ -1,5 +1,11 @@
 # synaptic: semantic and programmatic code in one language
 
+> **Status (2026-11-20).** The language is now used for one program: the English program (`english_syn.hpp`). Its
+> facts are written into the qecga grammar memory (`qecga/grammar.hpp`), and its grammar rules compile into automata
+> walked there. The general interpreter, the image and compute's machine described below are deleted with the operator
+> network. What follows records the language's design; only its syntax (`syntax.hpp`) and code layer (`code.hpp`: rules,
+> functions, quotations) still run.
+
 The owner's direction:
 
 > "The synaptic elliptic CGA operator grammar language should be a mix of semantic and programmatic code, like ANTLR or
