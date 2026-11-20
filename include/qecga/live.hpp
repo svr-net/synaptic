@@ -610,7 +610,8 @@ class Session : public synstore::Session {
           r.facts = hops, r.chain = label(starts[0]) + " -" + verb + "-> " + label(a.capsule);
           return r;
         }
-      bool held = false;
+      bool held = false;   // "no" where the predicate holds at either end and carries the one not onto the other
+      for (std::uint64_t i : starts) held = held || holds(i, p);
       for (std::uint64_t t : tested) held = held || holds(t, p);
       if (!held) return std::nullopt;
       r.polar = "no", r.how = "cap test", r.chain = label(starts[0]) + " -" + verb + "-> " + label(tested[0]) + " (not carried)";
