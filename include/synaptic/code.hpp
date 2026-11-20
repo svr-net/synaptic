@@ -534,9 +534,15 @@ class Evaluator {
         if (a[0].kind != Value::Name) fail(line, std::string("concept names its head, not ") + what(a[0]));
         Value c;
         c.kind = Value::Concept, c.con.name = a[0].text;
-        if (a[1].kind == Value::List) {
-          for (auto it = a[1].items.rbegin(); it != a[1].items.rend(); ++it)
-            if (it->kind == Value::Name && it->text != c.con.name) c.con.mods.push_back(it->text);
+        if (a[1].kind == Value::List) {   // a list of names, however nested, in the order said
+          std::vector<std::string> said;
+          const std::function<void(const Value&)> flat = [&](const Value& v) {
+            if (v.kind == Value::Name) said.push_back(v.text);
+            for (const Value& x : v.items) flat(x);
+          };
+          flat(a[1]);
+          for (auto it = said.rbegin(); it != said.rend(); ++it)
+            if (*it != c.con.name) c.con.mods.push_back(*it);
         } else if (a[1].kind == Value::Name && a[1].text != c.con.name) {
           c.con.mods.push_back(a[1].text);
         }
@@ -586,7 +592,11 @@ class Evaluator {
         const auto mark = [&](std::size_t k) { return t[k] == '-' || t[k] == '\'' || t[k] == '_'; };
         while (a < b && mark(a)) ++a;
         while (b > a && mark(b - 1)) --b;
-        if (b > a) out.emplace_back(t.substr(a, b - a));
+        if (b > a) {   // a possessive's "'s" a word of its own ("Warsaw's": "Warsaw", "'s")
+          const std::string_view w = t.substr(a, b - a);
+          if (w.size() > 2 && (w.substr(w.size() - 2) == "'s" || w.substr(w.size() - 2) == "'S")) out.emplace_back(w.substr(0, w.size() - 2)), out.emplace_back("'s");
+          else out.emplace_back(w);
+        }
         i = j;
       } else {
         if (t[i] == '?' || t[i] == '!') out.emplace_back(1, t[i]);

@@ -18,7 +18,7 @@ many be determiner; few be determiner; several be determiner; most be determiner
 less be determiner; other be determiner; same be determiner; own be determiner; only be determiner; very be determiner
 my be determiner; one be determiner; two be determiner; three be determiner; first be determiner
 
-your be possessive; his be possessive; her be possessive; its be possessive; our be possessive; their be possessive
+'s be possessive; your be possessive; his be possessive; her be possessive; its be possessive; our be possessive; their be possessive
 
 in be preposition; on be preposition; at be preposition; by be preposition; for be preposition; with be preposition
 about be preposition; against be preposition; between be preposition; into be preposition; through be preposition
@@ -671,6 +671,7 @@ rule verbal =
 
 # ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers
 rule np =
+  | d:determiner* ms:word* n:number u:word -> concept u [ms; n]
   | d:determiner* ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:number -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
