@@ -674,40 +674,63 @@ rule np =
   | d:determiner* ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:number -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
+  | m:word d:number "," h:number -> concept h [d; m]
+  | "may" d:number "," h:number -> concept h [d; may]
 
+# a noun phrase after another in a list ("feldspar, quartz and mica")
+rule alsonp =
+  | "," a:np -> a
+  | "," "and" a:np -> a
+  | "and" a:np -> a
+  | "," "or" a:np -> a
+  | "or" a:np -> a
 # ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's object, what its prepositions
 # open; a sentence's clauses read one after another (more), and what no clause reads is let go
 rule pp =
-  | p:preposition o:np -> fun s v -> <@ s v@p o @>
+  | p:preposition o:np os:alsonp* -> fun s v -> [<@ s v@p o @>; map (fun x -> <@ s v@p x @>) os]
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
 # and what it does so -- the second verb's object, and its roles
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
-  | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
-  | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
-  | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
-  | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
-  | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
-  | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
-  | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | c:copula a:adverb* o:np v:verbal r:word? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f o v) ps]
-  | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
-  | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>]
-  | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | v:meaning o:np -> fun s -> [<@ s v o @>]
+  | "have" x:adverb* o:np os:alsonp* ps:pp* -> fun s l -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps; map (fun x -> <@ s have x @>) os; map (fun f -> f s have) l]
+  | "has" x:adverb* o:np os:alsonp* ps:pp* -> fun s l -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps; map (fun x -> <@ s have x @>) os; map (fun f -> f s have) l]
+  | "had" x:adverb* o:np os:alsonp* ps:pp* -> fun s l -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps; map (fun x -> <@ s have x @>) os; map (fun f -> f s have) l]
+  | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s l -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f s v) l]
+  | c:copula n:denial a:adverb* o:np os:alsonp* -> fun s l -> [<@ s be! o @>]
+  | c:copula a:adverb* v:verbal ps:pp+ -> fun s l -> [map (fun f -> f s v) ps; map (fun f -> f s v) l]
+  | a:auxiliary* n:denial x:adverb* v:verbal o:np os:alsonp* ps:pp* -> fun s l -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps; map (fun x -> <@ s v! x @>) os; map (fun x -> map (fun f -> f x v) ps) os; map (fun f -> f s v) l]
+  | a:auxiliary* x:adverb* v:verbal "and" y:adverb* w:verbal o:np os:alsonp* ps:pp* -> fun s l -> [<@ s w o @>; map (fun x -> <@ s w x @>) os; map (fun f -> f s w) ps; map (fun f -> f s w) l]
+  | a:auxiliary* c:copula x:adverb* r:word "to" w:verbal o:np os:alsonp* ps:pp* -> fun s l -> [<@ s w o @>; map (fun x -> <@ s w x @>) os; map (fun f -> f s w) ps; map (fun f -> f s w) l]
+  | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s l -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps; map (fun f -> f s v) l]
+  | a:auxiliary* x:adverb* v:verbal o:np os:alsonp* ps:pp* -> fun s l -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps; map (fun x -> <@ s v x @>) os; map (fun x -> map (fun f -> f x v) ps) os; map (fun f -> f s v) l]
+  | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s l -> [map (fun f -> f s v) ps; map (fun f -> f s v) l]
+  | c:copula a:adverb* o:np os:alsonp* v:verbal r:word? ps:pp+ -> fun s l -> [<@ s be o @>; map (fun f -> f o v) ps; map (fun x -> <@ s be x @>) os; map (fun x -> map (fun f -> f x v) ps) os; map (fun f -> f s v) l]
+  | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s l -> [<@ s be o @>; <@ s be o2 @>]
+  | c:copula a:adverb* o:np os:alsonp* ps:pp* -> fun s l -> [<@ s be o @>; map (fun x -> <@ s be x @>) os]
+  | a:auxiliary* x:adverb* v:verbal o:np os:alsonp* "to" w:verbal o2:np ps:pp* -> fun s l -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun x -> <@ s v x @>) os; map (fun f -> f s v) l]
+  | a:auxiliary* x:adverb* v:word o:np os:alsonp* "to" w:verbal o2:np ps:pp* -> fun s l -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun x -> <@ s v x @>) os; map (fun f -> f s v) l]
+  | c:copula a:adverb* v:word ps:pp+ -> fun s l -> [map (fun f -> f s v) ps; map (fun f -> f s v) l]
+  | a:auxiliary* n:denial x:adverb* v:word o:np os:alsonp* ps:pp* -> fun s l -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps; map (fun x -> <@ s v! x @>) os; map (fun x -> map (fun f -> f x v) ps) os; map (fun f -> f s v) l]
+  | a:auxiliary* x:adverb* v:word o:np os:alsonp* ps:pp* -> fun s l -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps; map (fun x -> <@ s v x @>) os; map (fun x -> map (fun f -> f x v) ps) os; map (fun f -> f s v) l]
+  | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s l -> [map (fun f -> f s v) ps; map (fun f -> f s v) l]
+  | v:meaning o:np os:alsonp* -> fun s l -> [<@ s v o @>; map (fun x -> <@ s v x @>) os; map (fun f -> f s v) l]
+# what a sentence says before its subject ("On May 21, 2013, NFL owners voted"): a role of its verb
+rule lead =
+  | p:preposition o:np "," -> fun s v -> <@ s v@p o @>
+# a noun phrase said again as another ("a clone, a genetically exact copy of an organism"): the one is the other
+rule appos =
+  | "," d:determiner+ a:np ap:pp* "," -> a
 rule clause =
-  | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
-  | s:np sp:pp* v:vp -> v s
+  | s:np ss:alsonp+ sp:pp* v:vp -> [v s []; map (fun x -> v x []) ss]
+  | l:lead+ s:np ss:alsonp* sp:pp* v:vp -> [v s l; map (fun x -> v x l) ss]
+  | s:np a:appos sp:pp* v:vp -> [v s []; <@ s be a @>]
+  | s:np "that" r:verbal y:adverb* rp:pp* v:vp -> [v s []; map (fun f -> f s r) rp]
+  | s:np "that" r:verbal ro:np rp:pp* v:vp -> [v s []; <@ s r ro @>; map (fun f -> f s r) rp]
+  | s:np sp:pp* v:vp -> v s []
 # the clauses of a sentence, each after the words before it that none reads
 rule more =
   | j* c:clause -> c
+  | j* s:np "," d:determiner+ a:np ap:pp* -> [<@ s be a @>; map (fun f -> f a be) ap]
 rule sentence =
   | j* c:clause ms:more* t* -> [c; ms]
 
@@ -788,7 +811,9 @@ rule qcore =
   | w:wh a:auxiliary s:np x:adverb* v:word -> <@ s v ? @>
   | w:wh k:np kp:pp* v:word o:np -> <@ ? v o @>
   | w:wh k:np kp:pp* v:word ps:qpp+ -> map (fun f -> f v) ps
+  | w:wh k:np kp:pp* c:copula a:adverb* v:verbal ps:qpp+ -> map (fun f -> f v) ps
   | w:wh k:np kp:pp* c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
+  | w:wh c:copula a:adverb* v:verbal ps:qpp+ -> map (fun f -> f v) ps
   | w:wh c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
   | w:wh "has" o:np -> <@ ? have o @>
@@ -804,6 +829,7 @@ rule qcore =
   | s:np sp:pp* "have" x:adverb* k:np? w:wh -> <@ s have ? @>
   | s:np sp:pp* "has" x:adverb* k:np? w:wh -> <@ s have ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:word k:np? w:wh -> <@ s v ? @>
+  | s:np sp:pp* c:copula x:adverb* v:verbal w:wh -> <@ s v ? @>
   | s:np sp:pp* c:copula x:adverb* v:word w:wh -> <@ s v ? @>
   | s:np c:copula k:np? w:wh -> [<@ s be ? @>]
   | s:np j* c:copula a:adverb* w:wh -> [<@ s be ? @>]
@@ -814,12 +840,15 @@ rule question =
 # ---- saying a fact (run forwards: each capture said with the fact's own words, each word as written)
 rule say =
   | s:np v:verb o:np -> s
+  | s:np v:verbal o:np -> s
   | s:np v:word o:np -> s
 rule sayAt =
   | s:np v:verb p:preposition o:np -> s
+  | s:np v:verbal p:preposition o:np -> s
   | s:np v:word p:preposition o:np -> s
 rule sayNot =
   | s:np "does" "not" v:base o:np -> s
+  | s:np "does" "not" v:verbal o:np -> s
   | s:np "does" "not" v:word o:np -> s
 rule sayBe =
   | s:np "is" o:np -> s

@@ -567,7 +567,7 @@ class Evaluator {
     }
     return out;
   }
-  static std::vector<std::string> words(std::string_view text) {   // words; '?' and '!' each one; the rest of the marks none
+  static std::vector<std::string> words(std::string_view text) {   // words; '?', '!' and ',' each one; the rest of the marks none
     const std::string held = plain(text);
     const std::string_view t = held;
     std::vector<std::string> out;
@@ -575,8 +575,10 @@ class Evaluator {
       const auto u = static_cast<unsigned char>(t[i]);
       if (std::isalnum(u) || t[i] == '_' || t[i] == '-' || t[i] == '\'' || u >= 0x80) {
         std::size_t j = i;
+        const auto digit = [&](std::size_t k) { return k < t.size() && std::isdigit(static_cast<unsigned char>(t[k])); };
         while (j < t.size() && (std::isalnum(static_cast<unsigned char>(t[j])) || t[j] == '_' || t[j] == '-' || t[j] == '\'' ||
-                                static_cast<unsigned char>(t[j]) >= 0x80))
+                                static_cast<unsigned char>(t[j]) >= 0x80 ||
+                                ((t[j] == ',' || t[j] == '.') && j > i && digit(j - 1) && digit(j + 1))))   // 4,530 and 2.5: one number
           ++j;
         // a word is letters or digits, with marks only inside it: a run of marks alone ("--", "-") is no word, and
         // the marks at a word's ends ("-like", "word--") are not of it
@@ -588,6 +590,8 @@ class Evaluator {
         i = j;
       } else {
         if (t[i] == '?' || t[i] == '!') out.emplace_back(1, t[i]);
+        // a comma, and a parenthesis either way, a mark of its own: where a phrase ends ("a clone, a copy", "X, Y and Z")
+        else if ((t[i] == ',' || t[i] == '(' || t[i] == ')') && !out.empty() && out.back() != ",") out.emplace_back(",");
         ++i;
       }
     }

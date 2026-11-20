@@ -26,6 +26,7 @@
 
 #include "qecga/grammar.hpp"
 #include "synaptic/english_syn.hpp"
+#include "synaptic/english_verbs.hpp"
 #include "synaptic/syntax.hpp"
 
 namespace synaptic::english {
@@ -49,7 +50,7 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
 // thread, made as that thread first reads.
 class Grammar {
  public:
-  Grammar() { g_.run(kEnglish); }
+  Grammar() { g_.run(kEnglish), g_.run(kEnglishVerbs); }
   static Grammar& here() {
     thread_local Grammar g;
     return g;
@@ -127,6 +128,8 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
       std::vector<std::string> w = code::Evaluator::wordsOf(text.substr(from, to - from));
       // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
       w.erase(std::remove_if(w.begin(), w.end(), [](const std::string& x) { return x == "?" || x == "!"; }), w.end());
+      while (!w.empty() && w.front() == ",") w.erase(w.begin());   // a comma ends a phrase: none before the first or after the last
+      while (!w.empty() && w.back() == ",") w.pop_back();
       if (!w.empty()) out.push_back(std::move(w));
     }
     from = to;
@@ -140,6 +143,21 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
   return out;
 }
 
+// A sentence read twice: its words as they run, the commas let go (a rule that reads across one), and with its commas
+// (a rule that reads them: a list, an apposition, a phrase before the subject); each statement once.
+inline std::vector<Statement> readBoth(Grammar& g, const std::string& rule, const std::vector<std::string>& words) {
+  std::vector<std::string> plain;
+  for (const std::string& w : words)
+    if (w != ",") plain.push_back(w);
+  std::vector<Statement> out = g.read(rule, plain);
+  if (plain.size() == words.size()) return out;
+  std::set<std::string> said;
+  for (const Statement& s : out) said.insert(source(s));
+  for (Statement& s : g.read(rule, words))
+    if (said.insert(source(s)).second) out.push_back(std::move(s));
+  return out;
+}
+
 // ---- a text's facts
 
 struct Fact {
@@ -150,7 +168,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
   std::vector<Fact> out;
   Grammar& g = Grammar::here();
   for (const auto& words : sentencesOf(text))
-    for (Statement& s : g.read("sentence", words)) {
+    for (Statement& s : readBoth(g, "sentence", words)) {
       if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || s.subject.name == s.object.name) continue;
       Fact f;
       proper(s.subject), proper(s.object);
@@ -212,7 +230,7 @@ inline std::vector<Statement> readsOf(std::string_view question, const std::stri
   std::vector<Statement> out;
   Grammar& g = Grammar::here();
   for (const auto& words : sentencesOf(question))
-    for (Statement& s : g.read(rule, words)) written(s), out.push_back(std::move(s));
+    for (Statement& s : readBoth(g, rule, words)) written(s), out.push_back(std::move(s));
   return out;
 }
 

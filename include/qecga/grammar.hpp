@@ -378,6 +378,8 @@ class Grammar : public synaptic::code::Host {
   std::vector<std::string> labelsOf(const Walker& wk, const std::string& word) {
     const std::string w = lower(word);
     std::vector<std::string> out = {"any", synaptic::code::literalOf(w)};
+    // a mark (a comma) is read only as itself: never a word of a phrase
+    if (std::none_of(w.begin(), w.end(), [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || static_cast<unsigned char>(ch) >= 0x80; })) return out;
     for (const std::string& c : wk.classes)
       if (c != "word" && is(w, c)) out.push_back(c);
     const bool number = !w.empty() && std::all_of(w.begin(), w.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) || ch == '.' || ch == ','; }) &&
