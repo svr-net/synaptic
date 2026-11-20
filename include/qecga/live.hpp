@@ -244,9 +244,8 @@ class Kept {
       return *e;
     }
     Entry& e = entries_[id];
+    e.cap = Capsule::make(space, id, said.empty() ? phrase : said, kRho, 0, 1, std::uint32_t(id % 16));
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
-    e.cap = Capsule::make(space, id, phraseDirection(wordsOf(phrase), lowered(e.head), id), said.empty() ? phrase : said, kRho, 0, 1,
-                          std::uint32_t(id % 16));
     dirty_.insert(id);
     for (const std::string& w : wordsOf(phrase)) {
       if (!word(w)) words_[w];
@@ -779,100 +778,6 @@ class Session : public synstore::Session {
     r.chain += " -> " + listed(std::vector<std::uint64_t>(meet.begin(), meet.end()));
     return r;
   }
-  // ---- decoding by alignment: the question laid over the encoded passages, the answer where the alignment carries its gap
-  // A verb's plane, a role's plane: unit bivectors placed by their words alone.
-  static MV verbPlane(const std::string& v) { return planeOf(wordDirection("verb " + v), wordDirection("verb' " + v)); }
-  static MV rolePlane(const std::string& r) { return planeOf(wordDirection("role " + r), wordDirection("role' " + r)); }
-  // The distance of a question's read (its known concept's point Pk, its verb, its role) from a fact whose known end is
-  // `end` and whose verb and role are p's: one multivector, each part in blades of its own --
-  //   grade 2   the logarithm of the rotor carrying Pk onto the end's point: how far the concepts lie
-  //   grade 3   the logarithm of the rotor turning the question verb's plane onto the fact's, times I: how far the verbs
-  //   blades e_ij+  half the logarithm of the rotor between the roles' planes, wedged with e+: how far the roles
-  //   grade 0   1 where the far end is not of the kind the question word asks (a number for when, a name for who)
-  // Its size is the alignment's: 0 where the question says what the fact says.
-  MV distance(const MV& Pk, std::uint64_t end, const std::string& verb, const std::string& role, std::uint16_t p, std::uint64_t far, int kind) {
-    const auto pr = kept_.preds().find(p);
-    if (pr == kept_.preds().end()) return MV::scalar(1e9);
-    MV D = logRotor(Space::rotor(Space::where(Pk), Space::where(work_.get(end).point()), work_.space.angle(Pk, work_.get(end).point())));
-    D = D + logRotor(rotorBetweenPlanes(verbPlane(verb), verbPlane(pr->second.first))) * MV::blade(PSEUDO);
-    D = D + outer(logRotor(rotorBetweenPlanes(rolePlane(role), rolePlane(pr->second.second))) * 0.5, MV::blade(EP));
-    if (kind) {
-      const std::string l = label(far);
-      const bool ok = kind == 1 ? std::any_of(l.begin(), l.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })
-                                : !l.empty() && std::isupper(static_cast<unsigned char>(l[0]));
-      if (!ok) D = D + MV::scalar(1);
-    }
-    return D;
-  }
-  // The read decoded: the facts within reach of its known concept's words, each at its distance; the nearest's far end,
-  // the question's point carried there -- by the alignment rotor onto the fact's known end, then by the fact's rotor
-  // (or its reverse) -- and tested in the far end's cap.
-  // The reads decoded together: for each read, the facts within reach of its known concept's words, each at its distance;
-  // every fact at the least distance answers -- its far end, the question's point carried there by the alignment rotor
-  // onto the fact's known end and then by the fact's rotor (or its reverse), tested in the far end's cap. A read the
-  // facts say exactly is at distance 0: the exact reads are this decoding's nearest case.
-  std::optional<Result> decode(const std::vector<en::Ask>& asks, const std::string& q) {
-    const std::string first = lowered(lastWord(en::sentencesOf(q).empty() ? std::string() : en::sentencesOf(q)[0][0]));
-    const std::string ql = lowered(q);
-    const int kind = first == "when" || ql.find("how many") != std::string::npos || ql.find("how much") != std::string::npos ||
-                             ql.find("what year") != std::string::npos
-                         ? 1
-                         : first == "who" || first == "whom" ? 2 : 0;
-    const auto& fw = en::Grammar::functionWords();
-    struct Near {
-      double d;
-      std::size_t fact;
-      std::uint64_t end, far;
-      MV Pk;
-      bool back;
-    };
-    std::vector<Near> all;
-    for (const en::Ask& x : asks) {
-      if (x.wider || x.polar || x.known.empty()) continue;
-      const synaptic::Term& t = x.read.op.terms[0];
-      const std::vector<std::string> words = wordsOf(lowered(x.known));
-      const MV Pk = work_.space.point(phraseDirection(words, lowered(lastWord(x.knownLemma)), 0));
-      std::set<std::uint64_t> seen;
-      for (const std::string& w : words) {
-        if (fw.count(w)) continue;
-        const auto* lines = kept_.word(w);
-        if (!lines || lines->size() > 512) continue;
-        for (const WordLine& l : *lines) {
-          if (!seen.insert(l.id).second || !full(l.id)) continue;
-          for (std::size_t i : x.back ? work_.factsInto(l.id) : work_.factsOf(l.id)) {
-            const Fact& f = work_.facts()[i];
-            if ((f.polarity != 0) != t.denied) continue;
-            const std::uint64_t far = x.back ? f.s : f.o;
-            if (!work_.has(far) || far == l.id) continue;
-            all.push_back({sizeOf(distance(Pk, l.id, x.verb, t.role, f.p, far, kind)), i, l.id, far, Pk, x.back});
-          }
-        }
-      }
-    }
-    if (all.empty()) return std::nullopt;
-    double best = 1e300;
-    for (const Near& n : all) best = std::min(best, n.d);
-    Result r;
-    std::set<std::uint64_t> took;
-    for (const Near& n : all) {
-      if (n.d > best + 1e-9 || took.count(n.far)) continue;
-      // the answer generated: Pk carried onto the end, then by the fact's turn (fused matrices), tested in the far cap
-      const MV A = Space::rotor(Space::where(n.Pk), Space::where(work_.get(n.end).point()), work_.space.angle(n.Pk, work_.get(n.end).point()));
-      const V5 P1 = unitWeight(VersorMap::of(A)(v5(n.Pk)));
-      const Store::Turn T = work_.turnOf(n.fact);
-      if (!covers(work_.get(n.far), unitWeight(n.back ? T.back(P1) : T.fwd(P1)))) continue;
-      const Fact& f = work_.facts()[n.fact];
-      took.insert(n.far);
-      r.answers.push_back({n.far, amplitude(1 / (1 + best), 0), {}});
-      r.facts.push_back({f.s, f.o, f.p, f.polarity != 0});
-      r.chain += (r.chain.empty() ? "" : "; ") + label(f.s) + " -" + kept_.verbSaid(f.p, f.polarity) + "-> " + label(f.o);
-    }
-    if (r.answers.empty()) return std::nullopt;
-    r.how = best < 1e-9 ? "cap test" : "aligned";
-    r.chain += " (distance " + num(best) + ")";
-    return r;
-  }
-
   // How two concepts are related: the shortest way from one to the other by any relation, each hop a fact.
   Result related(const synaptic::Statement& rel) {
     Result r;
@@ -930,16 +835,8 @@ class Session : public synstore::Session {
         for (const std::string& role : en::Grammar::prepositions()) passes.push_back([&, x, role] { return tryRead(x, role, x.back); });
     for (const auto& x : asks)
       if (!x.wider && !x.polar) passes.push_back([&, x] { return composed(x, term(x).verb, term(x).role, term(x).denied); });
-    // decoding by alignment: first (QECGA_DECODE=first), or where no read holds (QECGA_DECODE=fallback); off by default
-    // until it answers better than the reads (golden sets: fallback 72/635, first 66/635, off 73/635)
-    const char* mode = std::getenv("QECGA_DECODE");
-    const auto decoded = [&]() { return decode(asks, q); };
-    if (mode && std::string(mode) == "first")
-      if (auto r = decoded()) return *r;
     for (const auto& pass : passes)
       if (auto r = pass()) return *r;
-    if (mode && std::string(mode) == "fallback")
-      if (auto r = decoded()) return *r;
     return navigate(q);
   }
 };

@@ -21,7 +21,6 @@
 
 #include <cstdio>
 #include <string>
-#include <vector>
 
 #include "mv.hpp"
 
@@ -178,49 +177,6 @@ inline V3 placeOf(std::uint64_t id) {
   const V3 p = directionOf(mix(0x9E9EULL << 32 | field::predicate(id)));
   const V3 e = directionOf(mix(0xE7E7ULL << 32 | field::entity(id)) ^ id);
   return unit3(add3(add3(mul3(d, 2.0), mul3(p, 0.5)), mul3(e, 0.5)));
-}
-
-// A phrase's place: its words' directions combined, the head twice (each word's direction from its own fold alone),
-// and a trace of its key so that two phrases of the same words are two points. Phrases that share words lie near each
-// other, the nearer the more they share: a distance between two concepts is a distance between what they say.
-inline V3 wordDirection(const std::string& w) {
-  std::uint64_t h = 1469598103934665603ULL;
-  for (unsigned char c : w) h = (h ^ c) * 1099511628211ULL;
-  return directionOf(mix(h ^ 0x57A7EULL));
-}
-inline V3 phraseDirection(const std::vector<std::string>& words, const std::string& head, std::uint64_t key) {
-  V3 d{};
-  for (const std::string& w : words) d = add3(d, mul3(wordDirection(w), w == head ? 2.0 : 1.0));
-  if (words.empty()) d = wordDirection(head);
-  return unit3(add3(unit3(d), mul3(directionOf(mix(key)), 0.02)));
-}
-
-// ---- distances as multivectors
-// A rotor's logarithm: R = cos(t/2) - sin(t/2) B gives -t/2 B, a bivector whose size is half the angle it turns by.
-inline MV logRotor(const MV& R) {
-  const MV B = gradePart(R, 2);
-  const double s = std::sqrt(std::max(0.0, -scalarProduct(B, B))), c = R[0];
-  if (s < 1e-15) return MV{};
-  return B * (std::atan2(s, c) / s);
-}
-// The unit bivector of the plane through the origin spanned by a and b.
-inline MV planeOf(V3 a, V3 b) {
-  a = unit3(a);
-  V3 w = add3(unit3(b), mul3(a, -dot3(unit3(b), a)));
-  if (dot3(w, w) < 1e-24) w = std::fabs(a.x) < 0.9 ? V3{1, 0, 0} : V3{0, 1, 0}, w = add3(w, mul3(a, -dot3(w, a)));
-  return outer(vec(a), vec(unit3(w)));
-}
-// The rotor turning the unit plane B1 onto B2 (B^2 = -1): (1 - B2 B1), normalised.
-inline MV rotorBetweenPlanes(const MV& B1, const MV& B2) {
-  const MV R = MV::scalar(1) - B2 * B1;
-  const double n = std::sqrt(std::max(0.0, scalarProduct(R, reverse(R))));
-  return n > 1e-12 ? R * (1 / n) : MV::scalar(1);
-}
-// A multivector's size: the square root of the sum of its blades' squares.
-inline double sizeOf(const MV& m) {
-  double s = 0;
-  for (double x : m.c) s += x * x;
-  return std::sqrt(s);
 }
 
 }  // namespace qecga

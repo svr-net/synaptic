@@ -37,14 +37,9 @@ struct Capsule {
 
   static Capsule make(const Space& sp, std::uint64_t id, std::string label, double rho = 0.005, double phase = 0, double w = 1,
                       std::uint32_t actor = 0) {
-    return make(sp, id, placeOf(id), std::move(label), rho, phase, w, actor);
-  }
-  // placed at direction u (a phrase's: phraseDirection)
-  static Capsule make(const Space& sp, std::uint64_t id, V3 u, std::string label, double rho = 0.005, double phase = 0, double w = 1,
-                      std::uint32_t actor = 0) {
     Capsule c;
     c.id = id, c.label = std::move(label), c.rho = rho, c.actor = actor;
-    const V3 v = directionOf(mix(id ^ 0xB1B1B1B1ULL));
+    const V3 u = placeOf(id), v = directionOf(mix(id ^ 0xB1B1B1B1ULL));
     V3 w2 = add3(v, mul3(u, -dot3(v, u)));
     const MV B = outer(vec(u), vec(unit3(w2)));
     c.state = amplitude(w, phase) + sp.point(u) + B + sp.capOpns(u, rho);
