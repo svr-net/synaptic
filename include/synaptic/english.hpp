@@ -167,8 +167,14 @@ struct Fact {
 inline std::vector<Fact> factsOf(std::string_view text) {
   std::vector<Fact> out;
   Grammar& g = Grammar::here();
-  for (const auto& words : sentencesOf(text))
-    for (Statement& s : readBoth(g, "sentence", words)) {
+  for (const auto& words : sentencesOf(text)) {
+    std::vector<Statement> read = readBoth(g, "sentence", words);
+    // every noun phrase, each with the first -- where the sentence's clauses say nothing else between the two
+    std::set<std::pair<std::string, std::string>> linked;
+    for (const Statement& s : read) linked.insert({source(s.subject), source(s.object)}), linked.insert({source(s.object), source(s.subject)});
+    for (Statement& s : g.read("phrases", words))
+      if (!linked.count({source(s.subject), source(s.object)})) read.push_back(std::move(s));
+    for (Statement& s : read) {
       if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || s.subject.name == s.object.name) continue;
       Fact f;
       proper(s.subject), proper(s.object);
@@ -178,6 +184,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
       f.fact = std::move(s);
       out.push_back(std::move(f));
     }
+  }
   return out;
 }
 

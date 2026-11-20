@@ -734,6 +734,12 @@ rule more =
 rule sentence =
   | j* c:clause ms:more* t* -> [c; ms]
 
+# ---- every noun phrase a sentence names, whatever its clauses: each said with the first (a star: no order kept)
+rule later =
+  | j* n:np -> n
+rule phrases =
+  | j* h:np ns:later+ t* -> map (fun x -> <@ h with x @>) ns
+
 # ---- a question: the read its gap asks
 rule qpp =
   | p:preposition o:np -> fun v -> <@ ? v@p o @>

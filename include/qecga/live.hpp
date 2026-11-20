@@ -122,18 +122,30 @@ struct Entry {
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
   std::set<std::pair<std::uint16_t, std::uint64_t>> in;               // predicate, subject
 };
+// A capsule's file: its radius and amplitude where they are not the first ones -- its multivector follows from them (Capsule::make, exactly as it was
+// made) and is not written -- its phrase, its head and spelling where they are not the phrase's own, its classes and
+// facts both ways.
 inline std::string blobOf(const Entry& e) {
-  std::string s = "qecga-capsule 1\nkey " + hex(e.cap.id) + " actor " + std::to_string(e.cap.actor) + " rho " + fmt(e.cap.rho) + "\nstate " +
-                  hexOf(e.cap.state) + "\nphrase " + e.phrase + "\nhead " + e.head + "\nsaid " + e.cap.label + "\n";
+  std::string s = "qecga-capsule 1\n";   // its key the file's name, its actor the key's last four bits
+  if (e.cap.rho != kRho) s += "rho " + fmt(e.cap.rho) + "\n";
+  if (std::fabs(e.cap.weight() - 1) > 1e-15 || std::fabs(e.cap.phase()) > 1e-15) s += "amp " + fmt(e.cap.weight()) + " " + fmt(e.cap.phase()) + "\n";
+  s += "phrase " + e.phrase + "\n";
+  if (e.head != lastWord(e.phrase)) s += "head " + e.head + "\n";
+  if (e.cap.label != e.phrase) s += "said " + e.cap.label + "\n";
   for (std::uint64_t k : e.classes) s += "class " + hex(k) + "\n";
-  for (const auto& [p, o, pol] : e.out) s += "fact " + std::to_string(p) + " " + hex(o) + " " + fmt(pol) + "\n";
+  for (const auto& [p, o, pol] : e.out) s += "fact " + std::to_string(p) + " " + hex(o) + (pol != 0 ? " " + fmt(pol) : std::string()) + "\n";
   for (const auto& [p, sub] : e.in) s += "into " + std::to_string(p) + " " + hex(sub) + "\n";
   return s;
 }
-inline bool parseBlob(const std::string& blob, Entry& e) {
+// A capsule file's key: the last 16 hex digits of its path.
+inline std::uint64_t keyOfPath(const std::string& path) { return path.size() >= 16 ? std::stoull(path.substr(path.size() - 16), nullptr, 16) : 0; }
+inline bool parseBlob(const std::string& blob, Entry& e, std::uint64_t id) {
   std::istringstream in(blob);
   std::string line;
   if (!std::getline(in, line) || line != "qecga-capsule 1") return false;
+  e.cap.id = id, e.cap.actor = std::uint32_t(id % 16), e.cap.rho = kRho;
+  bool state = false, head = false, said = false;
+  double w = 1, phase = 0;
   while (std::getline(in, line)) {
     const std::size_t sp = line.find(' ');
     const std::string kind = line.substr(0, sp), rest = sp == std::string::npos ? "" : line.substr(sp + 1);
@@ -141,19 +153,26 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
     if (kind == "key") {
       std::string k, a, rho, w;
       r >> k >> a >> e.cap.actor >> rho >> w;
-      e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(w.c_str(), nullptr);
-    } else if (kind == "state") {
+      e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(w.c_str(), nullptr);   // a file written with its key
+    } else if (kind == "rho") {
+      e.cap.rho = std::strtod(rest.c_str(), nullptr);
+    } else if (kind == "state") {   // a file written before the multivector was left to its key
+      state = true;
       for (double& x : e.cap.state.c) {
         std::string v;
         r >> v;
         x = std::strtod(v.c_str(), nullptr);
       }
+    } else if (kind == "amp") {
+      std::string a, b;
+      r >> a >> b;
+      w = std::strtod(a.c_str(), nullptr), phase = std::strtod(b.c_str(), nullptr);
     } else if (kind == "phrase") e.phrase = rest;
-    else if (kind == "head") e.head = rest;
-    else if (kind == "said") e.cap.label = rest;
+    else if (kind == "head") e.head = rest, head = true;
+    else if (kind == "said") e.cap.label = rest, said = true;
     else if (kind == "class") e.classes.insert(std::stoull(rest, nullptr, 16));
     else if (kind == "fact") {
-      std::string p, o, pol;
+      std::string p, o, pol = "0";
       r >> p >> o >> pol;
       e.out.insert({std::uint16_t(std::stoul(p)), std::stoull(o, nullptr, 16), std::strtod(pol.c_str(), nullptr)});
     } else if (kind == "into") {
@@ -161,6 +180,12 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
       r >> p >> sub;
       e.in.insert({std::uint16_t(std::stoul(p)), std::stoull(sub, nullptr, 16)});
     }
+  }
+  if (!head) e.head = lastWord(e.phrase);
+  if (!said) e.cap.label = e.phrase;
+  if (!state) {
+    const std::string label = e.cap.label;
+    e.cap = Capsule::make(Space{}, e.cap.id, label, e.cap.rho, phase, w, e.cap.actor);
   }
   e.cap.refresh();
   return true;
@@ -200,7 +225,7 @@ class Kept {
     std::string b;
     if (!caps_ || !caps_->read(hex(id), &b)) return nullptr;
     Entry e;
-    if (!parseBlob(b, e)) return nullptr;
+    if (!parseBlob(b, e, id)) return nullptr;
     return &entries_.emplace(id, std::move(e)).first->second;
   }
   const std::vector<WordLine>* word(const std::string& w) {
@@ -211,7 +236,7 @@ class Kept {
     std::istringstream in(b);
     for (std::string line; std::getline(in, line);) {
       const auto f = fieldsOf(line);
-      if (f.size() >= 3) lines.push_back({std::stoull(f[0], nullptr, 16), f[1], f[2]});
+      if (f.size() >= 2) lines.push_back({std::stoull(f[0], nullptr, 16), f[1], f.size() >= 3 ? f[2] : lastWord(f[1])});
     }
     return &words_.emplace(w, std::move(lines)).first->second;
   }
@@ -286,7 +311,7 @@ class Kept {
       auto& lines = words_.at(w);
       std::sort(lines.begin(), lines.end(), [](const WordLine& a, const WordLine& b) { return a.id < b.id; });
       std::string b;
-      for (const WordLine& l : lines) b += hex(l.id) + "\t" + l.phrase + "\t" + l.head + "\n";
+      for (const WordLine& l : lines) b += hex(l.id) + "\t" + l.phrase + (l.head != lastWord(l.phrase) ? "\t" + l.head : std::string()) + "\n";
       out.push_back({std::string(kWordsDir) + "/" + pathOf(w), b});
     }
     if (predsDirty_) {
