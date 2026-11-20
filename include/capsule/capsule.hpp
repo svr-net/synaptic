@@ -14,7 +14,7 @@
 // their facts one fact.
 //
 // A capsule does not read, learn or answer: it is the language's image -- what an interpreter keeps of its memory and
-// takes back (synaptic.hpp). The knowledge store keeps facts in its own format (operators/store.hpp).
+// takes back (synaptic.hpp). The knowledge store keeps meaning capsules in its own format (qecga/live.hpp).
 #pragma once
 
 #include <algorithm>

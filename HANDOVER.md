@@ -6,7 +6,7 @@ model. No LLM of any kind, no word statistics, no counts (CLAUDE.md, the owner's
 ## The state (2026-11-15)
 
 **Against the owner's rules (checked 2026-11-16, `CLAUDE.md`):** grouped by meaning -- not met (facts grouped by a
-name: a file a concept, `include/operators/store.hpp`, `o/c/<concept>`); learning is geometric -- partly met (a concept's point is its
+name: a file a concept, then `include/operators/store.hpp`; now capsules, `include/qecga/live.hpp`); learning is geometric -- partly met (a concept's point is its
 name's codeword, compute `operators_cga.hpp`, `build`); meaning and reasoning -- not met (verbs are rotations, not
 conformal mappings; capsules are not grouped or related by operators; reasoning does not compose versors into caps). The
 design below describes the code as it is, not as the rules require.
@@ -27,9 +27,10 @@ design below describes the code as it is, not as the rules require.
   - Concepts said only alike (exactly the same facts) are one place: one meaning, the others aliases.
   - `learn` is incremental (only the touched verbs' rotations are let go); learned whole it equals `build()` from the
   names and facts.
-- **The store is read concept by concept** (`include/operators/store.hpp`, codec `operators-5`): a file a concept,
-  holding the programs it is the subject of and the ways back to the programs that carry into it, and a word index
-  (`o/w/<word>`). A session reads a concept's file the first time a question reaches it; an ingest and a verdict write
+- **The store is read capsule by capsule** (`include/qecga/live.hpp`, codec `qecga-1`): a file a concept, its capsule's
+  multivector with its classes and its facts both ways, and a word index (`q/w/<word>`); answers by the actors'
+  micro-programs (`include/qecga/actors.hpp`). The facts-by-name engine before it (`include/operators`) is removed;
+  `synaptic upgrade` rewrites its stores (operators-3, -4, -5) as capsules in place. A session reads a concept's file the first time a question reaches it; an ingest and a verdict write
   only the files a fact touches. (The earlier capsule-segments format and its reader, `capsule/kept.hpp`, are deleted:
   nothing live used them.)
   - Within the budget a question works with a span of its own (`Session`: `kSpanFacts` 32,000 facts held;

@@ -30,7 +30,7 @@ add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose engine capsule)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose capsule qecga)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
@@ -42,6 +42,14 @@ foreach(t ${tests})
     add_test(NAME ${t} COMMAND test_${t})
   endif()
 endforeach()
+
+# The multivector elliptic CGA meaning-capsule engine (include/qecga) from the command line, its scripts end to end, and
+# a golden set answered by it (words read at its edge by the English program)
+add_executable(qecga_cli tools/qecga_cli.cpp)
+target_link_libraries(qecga_cli synaptic_lang)
+add_test(NAME qecga-cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_qecga_cli.sh $<TARGET_FILE:qecga_cli>)
+add_executable(qecga-golden tools/qecga_golden.cpp)
+target_link_libraries(qecga-golden synaptic_lang)
 
 # The owner's rule on method, checked mechanically: no ML method, model, tokenizer, weights or randomness in the code,
 # and the programs built linked against no ML runtime.
@@ -62,8 +70,6 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
   add_executable(synaptic-engine tools/engine.cpp)
   target_compile_definitions(synaptic-engine PRIVATE SYNAPTIC_ENGINE_MAIN)
   target_link_libraries(synaptic-engine synaptic_knowledge)
-  add_executable(programs-measure tools/programs_measure.cpp)   # compiling every concept's programs vs reading them back
-  target_link_libraries(programs-measure synaptic_knowledge)
   add_executable(test_knowledge tests/test_knowledge.cpp)
   target_link_libraries(test_knowledge synaptic_knowledge)
   add_test(NAME knowledge COMMAND test_knowledge)

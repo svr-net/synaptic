@@ -2,7 +2,7 @@
 // grown by reading text, asked in English.
 #include <algorithm>
 #include "synaptic/knowledge.hpp"
-#include "operators/store.hpp"
+#include "qecga/live.hpp"
 
 #include <cstdio>
 #include <stdexcept>
@@ -26,10 +26,10 @@ std::string blob(GitStore* git, const std::string& branch, const std::string& pa
 // A branch that holds something other than a capsule of this format fails at once, saying what it holds.
 void require(GitStore* git, const std::string& branch) {
   if (!git->branchExists(branch) || present(git, branch)) return;
-  const std::string codec = blob(git, branch, operators::store::kCodecPath);
+  const std::string codec = blob(git, branch, qecga::live::kCodecPath);
   if (codec.empty() && blob(git, branch, kMeta).empty()) return;
-  const bool earlier = codec == operators::store::kCodecV3 || codec == operators::store::kCodecV4;
-  throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + std::string(operators::store::kCodec) + "; it holds " +
+  const bool earlier = qecga::live::earlier(codec);
+  throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + std::string(qecga::live::kCodec) + "; it holds " +
                            (codec.empty() ? std::string("no codec mark") : codec) +
                            (earlier ? "): upgrade it in place (synaptic upgrade)"
                                     : "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)"));
@@ -39,15 +39,15 @@ std::uint64_t identity(std::string_view s) { return compute::identity::identify(
 
 }  // namespace
 
-// The store is facts grouped by operator (operators/store.hpp, the owner's choice, 2026-11-17): a branch of the capsule
-// formats is not read, so a deploy rebuilds it from its sources.
-bool present(GitStore* git, const std::string& branch) { return operators::store::present(*git, branch); }
-const char* format() { return operators::store::kCodec; }
-bool readable(const std::string& codec) { return codec == operators::store::kCodec; }
+// The store is meaning capsules (qecga/live.hpp: the owner's elliptic CGA micro programs): an earlier store is upgraded
+// in place (operators-3, -4, -5), any other rebuilt from its sources.
+bool present(GitStore* git, const std::string& branch) { return qecga::live::present(*git, branch); }
+const char* format() { return qecga::live::kCodec; }
+bool readable(const std::string& codec) { return codec == qecga::live::kCodec; }
 
 std::unique_ptr<synstore::Session> open_session(GitStore* git, const std::string& branch) {
   require(git, branch);
-  return std::make_unique<operators::store::Session>(git, branch);
+  return std::make_unique<qecga::live::Session>(git, branch);
 }
 
 ConversedAnswer converse(synstore::Session& session, const std::string& query, std::size_t k, const std::vector<std::string>& context) {
@@ -104,41 +104,41 @@ std::unique_ptr<synstore::Ingestor> Store::ingest(bool ui) {
   if (ui && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
   const std::string branch = ui ? kLocal : kMain;
   require(git, branch);
-  return std::make_unique<operators::store::Ingest>(git, branch);
+  return std::make_unique<qecga::live::Ingest>(git, branch);
 }
 void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value) {
-  auto* i = dynamic_cast<operators::store::Ingest*>(&ingest);
+  auto* i = dynamic_cast<qecga::live::Ingest*>(&ingest);
   if (!i) throw std::invalid_argument("mark: not an ingest into the knowledge");
   i->mark(key, value);
 }
 std::string Store::serve_branch() { return present(impl_->git.get(), kLocal) ? kLocal : kMain; }
 std::unique_ptr<synstore::Session> Store::session() { return open_session(impl_->git.get(), serve_branch()); }
 
-// The verdict on the answer `lead` (its first support's id) to `question`: accepted, its fact kept; rejected, that fact
-// taken out and its denial kept (operators/store.hpp, keepVerdict). Only what the store answers now, first, is judged.
+// The verdict on the answer `lead` (its first support's key) to `question`: accepted, its fact kept; rejected, that fact
+// taken out and its denial kept (qecga/live.hpp, keepVerdict). Only what the store answers now, first, is judged.
 void Store::witness(const std::string& question, std::uint64_t lead, bool accepted) {
   GitStore* git = impl_->git.get();
   const std::string branch = serve_branch();
   require(git, branch);
-  if (!operators::store::present(*git, branch)) return;
-  operators::store::Session session(git, branch);
+  if (!qecga::live::present(*git, branch)) return;
+  qecga::live::Session session(git, branch);
   const synstore::Answer a = session.answer(question, 1);
   if (!a.found || a.support.empty() || a.support.front().node != lead || session.lastSaid().empty()) return;
   const auto& f = session.lastSaid().front();
-  operators::store::keepVerdict(*git, branch, f.s, f.op, f.o, accepted);
+  qecga::live::keepVerdict(*git, branch, f.s, f.p, f.o, accepted);
 }
 
-// The concepts the store on `branch` holds: its concepts' files, by the store's listing alone.
+// The capsules the store on `branch` holds: their files, by the store's listing alone.
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
-  if (!operators::store::present(git, branch)) return 0;
+  if (!qecga::live::present(git, branch)) return 0;
   std::string err;
-  const auto dir = git.dir(branch, operators::store::kConceptsDir, &err);   // a concept a file: the directory's own count
+  const auto dir = git.dir(branch, qecga::live::kCapsDir, &err);   // a capsule a file: the directory's own count
   return dir ? dir->size() : 0;
 }
-// A store of an earlier format (operators-3, operators-4) written in this one, in place, on each branch that holds one.
+// A store of an earlier format (operators-3, -4, -5) written as capsules, in place, on each branch that holds one.
 void Store::upgrade() {
-  for (const char* b : {kMain, kLocal}) operators::store::upgrade(*impl_->git, b);
+  for (const char* b : {kMain, kLocal}) qecga::live::upgrade(*impl_->git, b);
 }
 void Store::compact() {
   std::string err;
@@ -150,7 +150,7 @@ std::vector<Store::Branch> Store::stat() {
     Branch br;
     br.name = b, br.present = impl_->git->branchExists(b);
     if (br.present) {
-      br.tip = impl_->git->tip(b), br.codec = blob(impl_->git.get(), b, operators::store::kCodecPath);
+      br.tip = impl_->git->tip(b), br.codec = blob(impl_->git.get(), b, qecga::live::kCodecPath);
     }
     out.push_back(br);
   }
@@ -162,11 +162,17 @@ std::vector<Store::Branch> Store::stat() {
 Summary Store::summary(const std::string& branch) {
   Summary s;
   GitStore& git = *impl_->git;
-  if (!operators::store::present(git, branch)) return s;
-  const operators::store::Held h = operators::store::Held::read(git, branch);
-  s.concepts = h.facts.concepts.size(), s.operators = h.facts.ops.size(), s.facts = h.factCount();
-  std::string err, b;
-  git.readAll(branch, operators::store::kConceptsDir, [&](const std::string&, std::string_view x) { s.bytes += x.size(); }, &err);
+  if (!qecga::live::present(git, branch)) return s;
+  std::string err;
+  std::set<std::uint16_t> preds;
+  git.readAll(branch, qecga::live::kCapsDir, [&](const std::string&, std::string_view x) {
+    qecga::live::Entry e;
+    s.bytes += x.size();
+    if (!qecga::live::parseBlob(std::string(x), e)) return;
+    ++s.concepts, s.facts += e.out.size();
+    for (const auto& [p, o, pol] : e.out) preds.insert(p);
+  }, &err);
+  s.operators = preds.size();
   return s;
 }
 // A branch's facts as statements of the language, a line each.
@@ -182,12 +188,24 @@ std::vector<std::string> Store::interpret(const std::string& branch, const std::
 std::vector<Listed> Store::listed(const std::string& branch) {
   require(impl_->git.get(), branch);
   std::vector<Listed> out;
-  if (!operators::store::present(*impl_->git, branch)) return out;
-  const operators::store::Held h = operators::store::Held::read(*impl_->git, branch);
-  for (const auto& [key, op] : h.facts.ops)
-    for (const auto& [a, b] : op.second) {
+  GitStore& git = *impl_->git;
+  if (!qecga::live::present(git, branch)) return out;
+  std::map<std::uint64_t, qecga::live::Entry> all;
+  std::string err;
+  git.readAll(branch, qecga::live::kCapsDir, [&](const std::string&, std::string_view x) {
+    qecga::live::Entry e;
+    if (qecga::live::parseBlob(std::string(x), e)) all[e.cap.id] = std::move(e);
+  }, &err);
+  qecga::live::Kept k(&git, branch);
+  for (const auto& [id, e] : all)
+    for (const auto& [p, o, pol] : e.out) {
+      const auto it = all.find(o);
+      if (it == all.end()) continue;
       Listed l;
-      l.said = h.facts.concepts[a].said + " " + op.first.key() + " " + h.facts.concepts[b].said;   // the verb as the English program writes it
+      const auto& pr = k.preds();   // the verb as the English program writes it: "chase", "chase !", "live @in"
+      const auto v = pr.find(p);
+      const std::string key = v == pr.end() ? "?" : v->second.first + (pol != 0 ? " !" : "") + (v->second.second.empty() ? "" : " @" + v->second.second);
+      l.said = e.cap.label + " " + key + " " + it->second.cap.label;
       l.id = identity("fact|" + l.said);
       out.push_back(std::move(l));
     }

@@ -1,9 +1,8 @@
-// synaptic -- the knowledge: the engine over a store of facts grouped by operator (operators/store.hpp; the owner's
-// choice, 2026-11-17, in place of capsules grouped by a name's hash). Text is read into facts by synaptic's English program
-// (synaptic/english.hpp) and each fact kept once, with its operator, on a branch of the store (svr-net/store's git store);
-// a question is answered by the programs of the facts that touch the concepts it names, built for it (operators/build.hpp:
-// each operator a versor in a frame of its own, its caps those its facts carry into) -- by cap tests and composition
-// (operators/answer.hpp).
+// synaptic -- the knowledge: the engine over a store of meaning capsules (qecga/live.hpp: elliptic CGA multivectors, the
+// owner's rule). Text is read into facts by synaptic's English program (synaptic/english.hpp); each concept becomes a
+// capsule on a branch of the store (svr-net/store's git store), each fact a rotor between two capsules' points; a
+// question is answered by the actors' micro-programs over the capsules it reaches -- cap tests, composition, navigation
+// -- and every answer decomposes into the facts it was reached by.
 //
 // Branches: an ingest writes `main`; one from the chat writes `local`, seeded from main; a session serves `local` when
 // it holds a store, else `main`. Beside the facts: `p/<key>` (how far an ingest has read a source: scripts resume from

@@ -138,12 +138,13 @@ grouped by concept -- names sorted, so the same meaning is the same bytes. No ge
 the names and the rotations and caps from the facts, learned again when a capsule is taken. Concepts said only alike are
 one concept, the others' names read as it.
 
-The knowledge store keeps its own format, not capsules (`include/operators/store.hpp`, codec `operators-5`): a file a
-concept (`o/c/<concept>`), holding each operator's program the concept is the subject of -- by the concepts it
-carries into: its span, rotation and caps are compiled from them when the file is read, no number stored -- and back, the concepts whose programs carry
-into it; and the way in by words (`o/w/<word>`). A program is stored once, with its subject. A session reads a
-concept's file the first time a question reaches it, never the store at once; an ingest and a verdict read and write
-only the files a fact touches.
+The knowledge store keeps meaning capsules (`include/qecga/live.hpp`, codec `qecga-1`): a file a concept
+(`q/c/<key>`, its 64-bit key [Domain | Predicate | Entity]) holding its capsule -- one 32-blade multivector of the
+conformal algebra Cl(4,1): its amplitude (grades 0 and 5), its point on the elliptic sphere (1), its orientation (2),
+its link to a class (3), its cap (4) -- with its classes and its facts both ways, each fact a rotor between two points;
+and the way in by words (`q/w/<word>`). A session reads a capsule's file the first time a question reaches it, never
+the store at once, and answers by the virtual actors' micro-programs (`include/qecga/actors.hpp`); an ingest and a
+verdict read and write only the files a fact touches.
 
 `synaptic-engine` (tools/engine.cpp) is the command ui's server runs: ingest, session, serve, stat, size, facts,
 compact, upgrade, witness. An answer accepted keeps its fact; rejected, its denial -- written where they are (the
