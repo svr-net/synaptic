@@ -1,7 +1,7 @@
 // synaptic -- English, as a program of the language: what reads a text's sentences into facts and a question into the
-// read it asks. It is synaptic source, run on a memory of its own (english.hpp's Grammar): its facts teach the
+// read it asks. It is synaptic source, run on a memory of its own (qecga/grammar.hpp: capsules, caps and rotors): its facts teach the
 // closed classes of English words -- each word "be" its class, so a class is a cap of that memory and a word is of it
-// where its concept, turned by "be", lies in that cap (code.hpp's `x:class` capture, Interpreter::is) -- and its rules,
+// where its concept, turned by "be", lies in that cap (code.hpp's `x:class` capture, qecga/grammar.hpp) -- and its rules,
 // as in ANTLR, read the words: `x:word` is a word the program teaches no class of, `x:R` a match of rule R. The actions quote what
 // is read (<@ ... @>): the facts written into the store's memory, or the read a question asks of it. Nothing of a text
 // is kept but what the actions quote.
@@ -683,9 +683,9 @@ rule pp =
 # and what it does so -- the second verb's object, and its roles
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
-  | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>]
-  | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>]
-  | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>]
+  | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
+  | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
+  | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
@@ -801,6 +801,8 @@ rule qcore =
   | s:np sp:pp* a:auxiliary* x:adverb* v:word o:np p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:word p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* c:copula x:adverb* v:word p:preposition k:np? w:wh -> <@ s v@p ? @>
+  | s:np sp:pp* "have" x:adverb* k:np? w:wh -> <@ s have ? @>
+  | s:np sp:pp* "has" x:adverb* k:np? w:wh -> <@ s have ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:word k:np? w:wh -> <@ s v ? @>
   | s:np sp:pp* c:copula x:adverb* v:word w:wh -> <@ s v ? @>
   | s:np c:copula k:np? w:wh -> [<@ s be ? @>]

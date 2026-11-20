@@ -9,11 +9,7 @@
 //   stat                                the branches, their document counts and formats
 //   size                                the served capsule: its bytes against its bound and against the text read,
 //                                       concepts, operators, facts, the names grouped, its space and bits
-//   capsule                             the served capsule as a program of the language: its definitions and facts, a
-//                                       statement a line -- its concepts, readable, and runnable again
-//   interpret [--compile] [PROGRAM...]  the language's interpreter on the served capsule: PROGRAM's statements (or
-//                                       stdin's) run on its concepts, a line an answer; --compile: the machine's
-//                                       program for each read instead. What it writes is not kept.
+//   capsule                             the served capsule's facts as the language writes them, a statement a line
 //   facts                               the served capsule's facts, one per line: id, the fact in its own words
 //   compact                             the store as its knowledge alone: no history, one pack
 //   upgrade                             a store of an earlier segment format indexed, to be read concept by concept
@@ -46,7 +42,7 @@ constexpr const char* kUsage =
     "synaptic knowledge -- the engine over a store of capsules\n"
     "usage: <command> --local <repo>\n"
     "  ingest [--ui] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade |\n"
-    "  capsule | interpret [--compile] [PROGRAM...] |\n"
+    "  capsule |\n"
     "  witness +|- HEXID QUESTION... | words\n";
 
 struct Args {
@@ -198,15 +194,6 @@ int capsuleSource(const Args& a) {
   for (const auto& line : store->program(store->serve_branch())) std::printf("%s\n", line.c_str());
   return 0;
 }
-int interpret(const Args& a) {
-  auto store = open(a);
-  std::string text;
-  for (const auto& p : a.pos) text += p + "\n";
-  if (a.pos.empty())
-    for (std::string l; std::getline(std::cin, l);) text += l + "\n";
-  for (const auto& line : store->interpret(store->serve_branch(), text, a.flag.count("--compile") > 0)) std::printf("%s\n", line.c_str());
-  return 0;
-}
 int facts(const Args& a) {
   auto store = open(a);
   for (const auto& f : store->listed(store->serve_branch())) std::printf("%s\t%s\n", synstore::hex16(f.id).c_str(), f.said.c_str());
@@ -238,7 +225,6 @@ int synaptic_engine_main(int argc, char** argv) {
     if (a.command == "size") return size(a);
     if (a.command == "facts") return facts(a);
     if (a.command == "capsule") return capsuleSource(a);
-    if (a.command == "interpret") return interpret(a);
     if (a.command == "compact") return open(a)->compact(), 0;
     if (a.command == "upgrade") return open(a)->upgrade(), 0;
     if (a.command == "witness") {

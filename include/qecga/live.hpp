@@ -162,6 +162,7 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
       e.in.insert({std::uint16_t(std::stoul(p)), std::stoull(sub, nullptr, 16)});
     }
   }
+  e.cap.refresh();
   return true;
 }
 

@@ -182,9 +182,6 @@ std::vector<std::string> Store::program(const std::string& branch) {
   for (const Listed& l : listed(branch)) out.push_back(l.said);
   return out;
 }
-std::vector<std::string> Store::interpret(const std::string& branch, const std::string&, bool) {
-  throw std::runtime_error("interpret: the operator store on '" + branch + "' runs no programs of the language yet");
-}
 std::vector<Listed> Store::listed(const std::string& branch) {
   require(impl_->git.get(), branch);
   std::vector<Listed> out;

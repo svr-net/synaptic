@@ -1,0 +1,404 @@
+// qecga/grammar.hpp -- the English program's own memory, in the multivector elliptic CGA engine: what reads a text's
+// sentences and a question's words (english.hpp) without any other machine.
+//
+//   names       each name the program says (a word, a class, a verb's base, "present") a capsule, its point placed by the
+//               name's fold alone; each fact of the program ("kills be verb", "kills form kill", "kills tense present") the
+//               rotor carrying the subject's point onto the object's, under its verb as a predicate
+//   a class     a capsule whose cap a word of it lands in: a word is of a class where its point, carried by the rotors of
+//               its "be" facts, lies in that class's cap (the conformal test P . S >= 0) -- deduction, nothing looked up
+//   a rule      compiled by code.hpp into an automaton, then held as a memory of its own: each state a capsule, each step
+//               "p L q" a rotor under the label L, each accepting state carried by "be" into the cap of "accept", each state
+//               carried by "phrase" into the cap of the phrase it reads a word of
+//   a reading   a sentence's words read by carrying the states it is in by each word's labels; of the readings ending in
+//               the cap of "accept", the ones lying deepest (each word read by a class or its own word 1, by any word 0),
+//               then keeping to their phrases longest, then whose states' points lie nearest in turn (their inner products)
+//
+// The rules' actions run as code.hpp runs them (its Evaluator, this memory its host): they quote the facts a text says or
+// the read a question asks.
+#pragma once
+
+#include <algorithm>
+#include <cctype>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "qecga/store.hpp"
+#include "synaptic/code.hpp"
+
+namespace qecga {
+
+// Names as capsules and the facts between them as rotors under named predicates.
+class Names {
+ public:
+  explicit Names(std::uint16_t domain) : domain_(domain) {}
+  Store store;
+
+  std::uint64_t made(const std::string& n) {
+    if (const auto it = at_.find(n); it != at_.end()) return it->second;
+    std::uint64_t h = 1469598103934665603ULL;
+    for (unsigned char c : n) h = (h ^ c) * 1099511628211ULL;
+    std::uint64_t id = field::pack(domain_, 0, std::uint32_t(mix(h)));
+    while (store.has(id)) id = field::pack(domain_, 0, field::entity(id) + 1);   // a fold shared: the next key
+    store.put(Capsule::make(store.space, id, n));
+    at_[n] = id, name_[id] = n;
+    return id;
+  }
+  std::uint64_t found(const std::string& n) const {
+    const auto it = at_.find(n);
+    return it == at_.end() ? 0 : it->second;
+  }
+  bool holds(const std::string& n) const { return at_.count(n) != 0; }
+  const std::string& name(std::uint64_t id) const { return name_.at(id); }
+  std::uint16_t predicate(const std::string& v) {
+    if (const auto it = pred_.find(v); it != pred_.end()) return it->second;
+    const auto p = std::uint16_t(pred_.size() + 1);
+    store.predicates[p] = v;
+    return pred_[v] = p;
+  }
+  std::uint16_t predicateFound(const std::string& v) const {
+    const auto it = pred_.find(v);
+    return it == pred_.end() ? 0 : it->second;
+  }
+  void fact(const std::string& s, const std::string& v, const std::string& o) { store.fact({made(s), predicate(v), made(o), 0, 1}); }
+
+  // The capsules s's point lands in, carried by the rotors of its facts under v: each where the carried point lies in
+  // the capsule's cap (the conformal test); the reverse (abduced) carries o's point back by the reversed rotors.
+  std::vector<std::uint64_t> deduced(std::uint64_t s, const std::string& v) const { return step(s, v, false); }
+  std::vector<std::uint64_t> abduced(std::uint64_t o, const std::string& v) const { return step(o, v, true); }
+
+ private:
+  std::uint16_t domain_;
+  std::unordered_map<std::string, std::uint64_t> at_;
+  std::unordered_map<std::uint64_t, std::string> name_;
+  std::unordered_map<std::string, std::uint16_t> pred_;
+
+  std::vector<std::uint64_t> step(std::uint64_t from, const std::string& v, bool back) const {
+    std::vector<std::uint64_t> out;
+    const std::uint16_t p = predicateFound(v);
+    if (!p || !store.has(from)) return out;
+    ReasoningTrace quiet;
+    quiet.on = false;
+    const Branch b{from, store.get(from).point(), amplitude(1, 0), ""};
+    for (const Branch& r : back ? store.abduce(b, p, quiet) : store.deduce(b, p, quiet))
+      if (covers(store.get(r.capsule), r.P) && std::find(out.begin(), out.end(), r.capsule) == out.end()) out.push_back(r.capsule);
+    return out;
+  }
+};
+
+class Grammar : public synaptic::code::Host {
+ public:
+  Grammar() : lexicon_(0x6E61), code_(*this) {}   // the grammar's names: a domain of their own
+  Grammar(const Grammar&) = delete;
+
+  // A program run: its facts written into the grammar's memory, its rules (and any code) given to the code layer.
+  void run(std::string_view text) {
+    for (const synaptic::Statement& s : synaptic::read(text, code_.bound())) {
+      if (s.kind == synaptic::Statement::Code) {
+        code_.item(s.code, false);
+      } else if (s.kind == synaptic::Statement::Fact && s.op.terms.size() == 1 && !s.op.terms[0].inner && !s.subject.name.empty() &&
+                 !s.object.name.empty()) {
+        lexicon_.fact(s.subject.name, s.op.terms[0].verb, s.object.name);
+      }
+    }
+  }
+  std::vector<synaptic::Statement> quoted(const std::string& rule, const std::vector<std::string>& words) { return code_.quoted(rule, words); }
+  std::shared_ptr<const synaptic::code::Automaton> automatonOf(const std::string& rule) { return code_.automaton(rule); }
+  bool holds(const std::string& name) const { return lexicon_.holds(name); }
+
+  // What the memory's facts carry a name onto under a verb (each where the carried point lies in the answer's cap).
+  std::vector<std::string> answers(const std::string& s, const std::string& v) const {
+    std::vector<std::string> out;
+    if (const std::uint64_t id = lexicon_.found(s))
+      for (std::uint64_t c : lexicon_.deduced(id, v)) out.push_back(lexicon_.name(c));
+    return out;
+  }
+  std::vector<std::string> answersBack(const std::string& o, const std::string& v) const {
+    std::vector<std::string> out;
+    if (const std::uint64_t id = lexicon_.found(o))
+      for (std::uint64_t c : lexicon_.abduced(id, v)) out.push_back(lexicon_.name(c));
+    return out;
+  }
+
+  // Whether a word is of a class: its point, carried by "be", lies in the class's cap. Of no class named (""): whether
+  // "be" carries it anywhere at all.
+  bool is(const std::string& word, const std::string& cls) override {
+    const std::vector<std::string>& of = classesOf(lower(word));
+    return cls.empty() ? !of.empty() : std::find(of.begin(), of.end(), cls) != of.end();
+  }
+
+  // The present form of a verb: of the forms "form" carries back onto it, the one "tense" carries into the cap of
+  // "present"; the verb itself where there is none.
+  std::string present(const std::string& verb) const {
+    for (const std::string& f : answersBack(verb, "form")) {
+      const auto t = answers(f, "tense");
+      if (std::find(t.begin(), t.end(), "present") != t.end()) return f;
+    }
+    return verb;
+  }
+  // The form a word is a form of ("kills" -> "kill"): where "form" carries it; the word itself elsewhere.
+  std::string base(const std::string& word) const {
+    const auto b = answers(word, "form");
+    return b.empty() ? word : b.front();
+  }
+
+  // ---- a rule's automaton as a memory of its own
+  struct Walker {
+    Names m{0x5354};                                                           // the automaton's states and steps
+    std::vector<std::string> classes;                                          // the grammar's classes its steps read
+    std::vector<std::string> labels;                                           // every label its steps read
+    std::set<std::string> reads;
+    std::vector<std::uint64_t> state;                                          // each state's capsule
+    std::unordered_map<std::uint64_t, std::uint32_t> stateOf;
+    std::vector<std::string> phrase;                                           // each state's phrase ("": none)
+    std::map<std::pair<std::uint32_t, std::string>, std::vector<std::uint32_t>> step;
+    std::unordered_map<std::uint32_t, bool> ends;
+    std::unordered_map<std::uint64_t, double> near, close;
+    std::unordered_map<std::string, std::map<std::string, double>> deep;
+  };
+
+  std::vector<std::vector<std::uint32_t>> walk(const synaptic::code::Automaton& a, const std::vector<std::string>& words) override {
+    Walker& wk = walker(a);
+    bounded(wk.deep);
+    const std::size_t n = words.size();
+    std::vector<std::map<std::string, double>> deep(n);
+    for (std::size_t i = 0; i < n; ++i) deep[i] = depthsOf(wk, words[i]);
+    struct Way {
+      double fit = 0, near = 0, close = 0;
+      int turns = 0;   // the words read through a "be" rotor (a class), not at their own point
+      std::set<std::uint32_t> from;
+      bool over(const Way& o) const {
+        if (fit != o.fit) return fit > o.fit;
+        if (turns != o.turns) return turns < o.turns;
+        if (near != o.near) return near > o.near;
+        return close > o.close;
+      }
+      bool like(const Way& o) const { return fit == o.fit && turns == o.turns && near == o.near && close == o.close; }
+    };
+    std::vector<std::map<std::uint32_t, Way>> at(n + 1);
+    at[0][0] = {};
+    for (std::size_t i = 0; i < n; ++i) {
+      for (const auto& [p, wp] : at[i])
+        for (const auto& [L, dw] : deep[i])
+          for (const std::uint32_t q : stepped(wk, p, L)) {
+            const Way way{wp.fit + dw + 1.0, wp.near + nearness(wk, p, q), wp.close + closeness(wk, p, q), wp.turns + turned(wk, L), {p}};
+            const auto it = at[i + 1].find(q);
+            if (it == at[i + 1].end() || way.over(it->second)) at[i + 1][q] = way;
+            else if (way.like(it->second)) it->second.from.insert(p);
+          }
+      if (at[i + 1].empty()) return {};
+    }
+    std::set<std::uint32_t> ends;
+    Way best;
+    for (const auto& [q, w] : at[n])
+      if (ending(wk, q)) {
+        if (ends.empty() || w.over(best)) ends = {q}, best = w;
+        else if (w.like(best)) ends.insert(q);
+      }
+    std::vector<std::vector<std::uint32_t>> out;
+    std::vector<std::uint32_t> path(n);
+    const std::function<void(std::size_t, std::uint32_t)> back = [&](std::size_t i, std::uint32_t q) {
+      path[i - 1] = q;
+      if (i == 1) return out.push_back(path);
+      for (const std::uint32_t p : at[i].at(q).from) back(i - 1, p);
+    };
+    for (const std::uint32_t q : ends) back(n, q);
+    return out;
+  }
+
+  // A rule run forwards: from the start, each state a step carries the last onto that says a word -- the rule's own, or
+  // the next word of the capture it is an element of (`parts`). Of the sayings that say every part whole and end in the
+  // cap of "accept", those lying deepest (the mean over the words said), then whose states lie nearest in turn; sayings
+  // alike in both all given, each once.
+  std::vector<std::vector<std::string>> say(const synaptic::code::Automaton& a, const std::map<std::string, std::vector<std::string>>& parts) {
+    Walker& wk = walker(a);
+    bounded(wk.deep);
+    std::map<std::string, std::size_t> at;
+    for (const auto& [n, w] : parts) at[n] = 0;
+    std::vector<std::string> out;
+    double fit = 0, near = 0, best = 0, nearest = 0;
+    std::set<std::vector<std::string>> deepest;
+    const std::function<void(std::uint32_t, int)> on = [&](std::uint32_t p, int depth) {
+      bool whole = true;
+      for (const auto& [n, i] : at) whole = whole && i == parts.at(n).size();
+      if (whole && ending(wk, p) && !out.empty()) {
+        const double mean = fit / double(out.size()), meanNear = near / double(out.size());
+        if (deepest.empty() || mean > best || (mean == best && meanNear > nearest)) deepest = {out}, best = mean, nearest = meanNear;
+        else if (mean == best && meanNear == nearest) deepest.insert(out);
+      }
+      if (depth > 64) return;
+      std::set<std::uint32_t> next;
+      for (const std::string& L : wk.labels)
+        for (const std::uint32_t q : stepped(wk, p, L)) next.insert(q);
+      for (const std::uint32_t q : next) {
+        const synaptic::code::Automaton::State& st = a.states[q];
+        const auto& f = st.stack.back();
+        const synaptic::code::Element& e = a.rules[f.rule]->body->alts[f.alt][f.elem];
+        const double dn = closeness(wk, p, q);
+        if (!e.word.empty()) {
+          out.push_back(e.word), fit += 2.0, near += dn;
+          on(q, depth + 1);
+          out.pop_back(), fit -= 2.0, near -= dn;
+          continue;
+        }
+        const auto& top = st.stack.front();
+        const std::string& part = a.rules[top.rule]->body->alts[top.alt][top.elem].capture;
+        const auto it = at.find(part);
+        if (it == at.end() || it->second >= parts.at(part).size()) continue;
+        const std::string& w = parts.at(part)[it->second];
+        const std::map<std::string, double> ds = depthsOf(wk, w);
+        const auto dw = ds.find(st.label);
+        if (dw == ds.end()) continue;
+        ++it->second, out.push_back(w), fit += 1.0 + dw->second, near += dn;
+        on(q, depth + 1);
+        --it->second, out.pop_back(), fit -= 1.0 + dw->second, near -= dn;
+      }
+    };
+    on(0, 0);
+    return {deepest.begin(), deepest.end()};
+  }
+
+  // ---- the rest of the code layer's host: the English program runs no reads of its own
+  std::string reply(const synaptic::Statement&) override { return {}; }
+  std::vector<std::string> ranked(const synaptic::Statement& s) override {
+    if (s.op.terms.size() != 1 || s.op.terms[0].inner) return {};
+    const std::string& v = s.op.terms[0].verb;
+    return s.askSubject ? answersBack(s.object.name, v) : answers(s.subject.name, v);
+  }
+  std::string program(const synaptic::Statement& s) override { return synaptic::source(s); }
+  std::string named(const std::string& word, bool op) override {
+    if (op) return lexicon_.predicateFound(word) ? word : std::string();
+    return lexicon_.holds(word) ? word : std::string();
+  }
+  std::vector<synaptic::Statement> context(const synaptic::Operator&, const std::string&) override { return {}; }
+  std::vector<std::string> domain(const synaptic::Operator&) override { return {}; }
+  std::vector<std::string> skills() override { return {}; }
+
+ private:
+  Names lexicon_;
+  synaptic::code::Evaluator code_;
+  std::unordered_map<std::string, std::vector<std::string>> classes_;   // a word: the classes "be" carries it into
+  std::map<const synaptic::code::Automaton*, Walker> walkers_;
+
+  // What is worked out once a word is only a read of the grammar's memory, which reading never changes: a cache that
+  // reaches its bound is let go and worked out again as needed.
+  static constexpr std::size_t kMemo = std::size_t(1) << 16;
+  template <class Map>
+  static void bounded(Map& m) {
+    if (m.size() >= kMemo) m.clear();
+  }
+  static std::string lower(std::string w) {
+    for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return w;
+  }
+  const std::vector<std::string>& classesOf(const std::string& w) {
+    if (const auto it = classes_.find(w); it != classes_.end()) return it->second;
+    bounded(classes_);
+    return classes_[w] = answers(w, "be");
+  }
+  static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
+
+  Walker& walker(const synaptic::code::Automaton& a) {
+    Walker& wk = walkers_[&a];
+    if (!wk.state.empty()) return wk;
+    for (std::size_t q = 0; q < a.states.size(); ++q) {
+      const std::uint64_t id = wk.m.made(stateName(std::uint32_t(q)));
+      wk.state.push_back(id), wk.stateOf[id] = std::uint32_t(q);
+    }
+    std::set<std::string> cls, all;
+    for (const auto& [p, L, q] : a.steps) {
+      wk.m.fact(stateName(p), L, stateName(q));
+      all.insert(L);
+      if (L != "any" && L != "word" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0) cls.insert(L);
+    }
+    for (std::size_t q = 0; q < a.accept.size(); ++q)
+      if (a.accept[q]) wk.m.fact(stateName(std::uint32_t(q)), "be", "accept");
+    // each state is of its phrase: the alternative it reads a word of, within the rules that one is read within
+    std::map<std::string, std::string> phraseAt;
+    wk.phrase.assign(a.states.size(), std::string());
+    for (std::size_t q = 1; q < a.states.size(); ++q) {
+      const auto& stack = a.states[q].stack;
+      if (stack.empty()) continue;
+      std::string k;
+      for (std::size_t d = 0; d + 1 < stack.size(); ++d)
+        k += std::to_string(stack[d].rule) + ',' + std::to_string(stack[d].alt) + ',' + std::to_string(stack[d].elem) + ';';
+      k += std::to_string(stack.back().rule) + ',' + std::to_string(stack.back().alt);
+      const std::string name = phraseAt.try_emplace(k, "f" + std::to_string(phraseAt.size())).first->second;
+      wk.phrase[q] = name;
+      wk.m.fact(stateName(std::uint32_t(q)), "phrase", name);
+    }
+    wk.classes.assign(cls.begin(), cls.end());
+    wk.labels.assign(all.begin(), all.end()), wk.reads.insert(all.begin(), all.end());
+    return wk;
+  }
+  // The states a word of label L carries state p onto: the caps its point, turned by the steps' rotors, lands in.
+  const std::vector<std::uint32_t>& stepped(Walker& wk, std::uint32_t p, const std::string& L) {
+    static const std::vector<std::uint32_t> none;
+    if (!wk.reads.count(L)) return none;
+    const auto k = std::make_pair(p, L);
+    if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
+    std::vector<std::uint32_t> out;
+    for (std::uint64_t c : wk.m.deduced(wk.state[p], L))
+      if (const auto it = wk.stateOf.find(c); it != wk.stateOf.end()) out.push_back(it->second);
+    std::sort(out.begin(), out.end());
+    return wk.step[k] = std::move(out);
+  }
+  // Whether state q keeps to the phrase of the state p before it: "phrase" carries q into the cap of p's phrase.
+  double nearness(Walker& wk, std::uint32_t p, std::uint32_t q) {
+    const std::uint64_t k = std::uint64_t(p) << 32 | q;
+    if (const auto it = wk.near.find(k); it != wk.near.end()) return it->second;
+    double d = 0;
+    if (p < wk.phrase.size() && q < wk.phrase.size() && !wk.phrase[p].empty())
+      if (const std::uint64_t f = wk.m.found(wk.phrase[p])) {
+        const auto in = wk.m.deduced(wk.state[q], "phrase");
+        d = std::find(in.begin(), in.end(), f) != in.end() ? 1.0 : 0.0;
+      }
+    return wk.near[k] = d;
+  }
+  // Two states' points' inner product (the cosine of their geodesic angle): what chooses between readings alike in all else.
+  double closeness(Walker& wk, std::uint32_t p, std::uint32_t q) {
+    const std::uint64_t k = std::uint64_t(p) << 32 | q;
+    if (const auto it = wk.close.find(k); it != wk.close.end()) return it->second;
+    const Store& s = wk.m.store;
+    const double d = std::cos(s.space.angle(s.get(wk.state[p]).point(), s.get(wk.state[q]).point()));
+    return wk.close[k] = d;
+  }
+  bool ending(Walker& wk, std::uint32_t q) {
+    if (const auto it = wk.ends.find(q); it != wk.ends.end()) return it->second;
+    const std::uint64_t acc = wk.m.found("accept");
+    const auto in = acc ? wk.m.deduced(wk.state[q], "be") : std::vector<std::uint64_t>{};
+    return wk.ends[q] = std::find(in.begin(), in.end(), acc) != in.end();
+  }
+  // A word's labels as an automaton reads them: any word "any"; its own word; each class "be" carries it into; a
+  // number "number", else a word of no class "word"; a name of the grammar's memory "concept", a predicate "operator".
+  std::vector<std::string> labelsOf(const Walker& wk, const std::string& word) {
+    const std::string w = lower(word);
+    std::vector<std::string> out = {"any", synaptic::code::literalOf(w)};
+    for (const std::string& c : wk.classes)
+      if (c != "word" && is(w, c)) out.push_back(c);
+    const bool number = !w.empty() && std::all_of(w.begin(), w.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) || ch == '.' || ch == ','; }) &&
+                        std::isdigit(static_cast<unsigned char>(w[0]));
+    if (number) out.push_back("number");
+    else if (!is(w, "")) out.push_back("word");
+    if (!named(word, false).empty()) out.push_back("concept");
+    if (!named(word, true).empty()) out.push_back("operator");
+    return out;
+  }
+  // Whether label L reads a word through a turn: a class of the grammar's, which "be" carries the word into (its own
+  // word, an open label and "any" read it where it is).
+  static int turned(const Walker& wk, const std::string& L) { return std::binary_search(wk.classes.begin(), wk.classes.end(), L) ? 1 : 0; }
+  // How deep a word lies in each label's cap: a class "be" carries it into, its own word, the open labels -- at the
+  // centre, 1; "any", no cap of the word's -- 0.
+  const std::map<std::string, double>& depthsOf(Walker& wk, const std::string& word) {
+    if (const auto it = wk.deep.find(word); it != wk.deep.end()) return it->second;
+    std::map<std::string, double>& out = wk.deep[word];
+    for (const std::string& L : labelsOf(wk, word)) out[L] = L == "any" ? 0.0 : 1.0;
+    return out;
+  }
+};
+
+}  // namespace qecga

@@ -24,8 +24,8 @@
 #include <utility>
 #include <vector>
 
+#include "qecga/grammar.hpp"
 #include "synaptic/english_syn.hpp"
-#include "synaptic/synaptic.hpp"
 #include "synaptic/syntax.hpp"
 
 namespace synaptic::english {
@@ -44,44 +44,28 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
   return o;
 }
 
-// The grammar: the English program run on a memory of its own (no actor threads: it is read on the thread that reads).
-// One a thread, made as that thread first reads.
+// The grammar: the English program run on a memory of its own -- the multivector elliptic CGA engine's (qecga/grammar.hpp):
+// each word a capsule, each class a cap, each fact a rotor, each rule's automaton a memory of states and steps. One a
+// thread, made as that thread first reads.
 class Grammar {
  public:
-  Grammar() : in_(1, backend(), std::make_shared<actors::Runtime>(0)) { in_.run(kEnglish); }
+  Grammar() { g_.run(kEnglish); }
   static Grammar& here() {
     thread_local Grammar g;
     return g;
   }
   // What rule `rule` reads `words` as (code.hpp's quoted).
-  std::vector<Statement> read(const std::string& rule, const std::vector<std::string>& words) { return in_.quoted(rule, words); }
-  bool is(const std::string& word, const std::string& cls) { return in_.is(word, cls); }
-  // Rule `rule` said forwards with `parts` (Interpreter::say); the present form of a verb.
+  std::vector<Statement> read(const std::string& rule, const std::vector<std::string>& words) { return g_.quoted(rule, words); }
+  bool is(const std::string& word, const std::string& cls) { return g_.is(word, cls); }
+  // Rule `rule` said forwards with `parts`; the present form of a verb.
   std::vector<std::vector<std::string>> say(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
-    const auto a = in_.automatonOf(rule);
-    return a ? in_.say(*a, parts) : std::vector<std::vector<std::string>>{};
+    const auto a = g_.automatonOf(rule);
+    return a ? g_.say(*a, parts) : std::vector<std::vector<std::string>>{};
   }
-  std::string present(const std::string& verb) { return in_.present(verb); }
-  // The form a verb's word is a form of ("kills" -> "kill"): the grammar memory's answer to `word form ?`, the word itself
-  // where the memory holds it as no form.
-  std::string base(const std::string& word) {
-    if (const auto it = bases_.find(word); it != bases_.end()) return it->second;
-    if (bases_.size() >= (std::size_t(1) << 16)) bases_.clear();   // words are without end in real text; this cache is not
-    std::string out = word;
-    if (in_.holds(word)) {
-      Statement q;
-      q.kind = Statement::Query, q.subject.name = word;
-      q.op.terms.push_back(Term{"form"});
-      // the answer only where the memory says so of the word (a test), not where it is merely the cap nearest it
-      for (const std::string& b : in_.answersTo(q)) {
-        Statement t = q;
-        t.kind = Statement::Test, t.object.name = b;
-        if (in_.tell(t) == "yes") out = b;
-        break;
-      }
-    }
-    return bases_[word] = out;
-  }
+  std::string present(const std::string& verb) { return g_.present(verb); }
+  // The form a verb's word is a form of ("kills" -> "kill"): where the grammar's "form" carries it, the word itself
+  // where it carries it nowhere.
+  std::string base(const std::string& word) { return g_.base(word); }
   // The words the program teaches a class of (its function words): none is a concept of what is read.
   static const std::set<std::string>& functionWords() {
     static const std::set<std::string> words = [] {
@@ -104,8 +88,7 @@ class Grammar {
   }
 
  private:
-  Interpreter in_;
-  std::unordered_map<std::string, std::string> bases_;   // what base() found
+  qecga::Grammar g_;
 };
 
 // A name spelled with a capital, its modifiers so spelled before it, is one name ("Alexander Fleming"), as spelled.

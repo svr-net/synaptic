@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(synaptic VERSION 0.1.0 DESCRIPTION "synaptic: an elliptic CGA programming language" LANGUAGES CXX)
+project(synaptic VERSION 0.1.0 DESCRIPTION "synaptic: meaning encoded and decoded by elliptic CGA micro programs" LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -8,39 +8,19 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 find_package(Threads REQUIRED)
 
-# The machine it compiles to: svr-net/compute's adaptive operator network and machine on its fused kernels (a sibling
-# checkout by default).
+# svr-net/compute's lanes and token identity (a sibling checkout by default).
 set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
 
 add_library(synaptic_lang INTERFACE)
 target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
-# The operator network's scans on a GPU (compute/qpu.hpp: compute/webgpu/native, Rust on wgpu, built with cargo).
-# Without it, or where the machine has no GPU of its own, the scans run on the CPU's fused kernels.
-option(SYNAPTIC_QPU "Build with compute's GPU kernels (needs cargo)" OFF)
-if(SYNAPTIC_QPU)
-  set(COMPUTE_QPU ON CACHE BOOL "" FORCE)
-  set(COMPUTE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  add_subdirectory(${COMPUTE_DIR} compute EXCLUDE_FROM_ALL)
-  target_link_libraries(synaptic_lang INTERFACE compute::qpu)
-endif()
-
-add_executable(synaptic src/main.cpp)
-target_link_libraries(synaptic synaptic_lang)
-
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose capsule qecga)
+set(tests say qecga)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
-  if(t STREQUAL "learning")   # its parts each learn a memory of their own: run side by side (ctest -j)
-    foreach(part base batch single many)
-      add_test(NAME learning-${part} COMMAND test_learning ${part})
-    endforeach()
-  else()
-    add_test(NAME ${t} COMMAND test_${t})
-  endif()
+  add_test(NAME ${t} COMMAND test_${t})
 endforeach()
 
 # The multivector elliptic CGA meaning-capsule engine (include/qecga) from the command line, its scripts end to end, and
@@ -54,7 +34,7 @@ target_link_libraries(qecga-golden synaptic_lang)
 # The owner's rule on method, checked mechanically: no ML method, model, tokenizer, weights or randomness in the code,
 # and the programs built linked against no ML runtime.
 add_executable(test_policy tests/test_policy.cpp)
-add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:synaptic>)
+add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:qecga_cli>)
 
 # The knowledge engine: English read into the memory by the English program (english_syn.hpp), kept as capsules in the
 # store (svr-net/store: its git store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.
@@ -78,3 +58,7 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
   # and the engine linked against no ML runtime
   add_test(NAME policy-engine COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:synaptic-engine>)
 endif()
+
+# What the English program reads lines as, one line a fact or read (a reader's output compared byte for byte)
+add_executable(reader-dump tools/reader_dump.cpp)
+target_link_libraries(reader-dump synaptic_lang)

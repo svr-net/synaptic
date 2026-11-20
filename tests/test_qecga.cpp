@@ -6,6 +6,8 @@
 //     the geodesic angle; a rotor carries a onto b, keeps every angle and is undone by its reverse; theta adds; the
 //     orthogonal inversion keeps the sphere and tan(d'/2) tan(d/2) = tan^2(rho/2); the elliptic dilation keeps
 //     tan(d'/2) = exp(lambda) tan(d/2), composes as lambda adds and is undone; a rotor carries a cap onto a cap;
+//   * the fused kernel: every versor (rotor, reflection, inversion, dilation, forward and undone) compiled into its 5x5
+//     matrix carries points and caps exactly as its sandwich does, and the 5-term product is the full scalar product;
 //   * capsules: their multivector's grades are what they say (amplitude in grades 0 and 5, the point null in grade 1,
 //     a unit bivector in 2, the cap in 4); bit-fields round-trip, n bits address exp(n ln 2) = 2^n; a domain is a
 //     region; containment, overlap; antiphase equal capsules cancel, in-phase reinforce; alignment cos(dphi);
@@ -111,6 +113,30 @@ void conformal() {
     const auto [c2, r2] = sp.capOf(sandwich(Rac, sp.capOpns(a, 0.3)));
     CHECK(std::fabs(dot3(c2, c) - 1) < 1e-9 && std::fabs(r2 - 0.3) < 1e-9);
   }
+}
+
+void fusedKernel() {
+  Space sp;
+  sp.R = 1.5;
+  const V3 a = directionOf(11), b = directionOf(12);
+  std::vector<MV> versors = {Space::rotor(a, b, 0.9), Space::reflection(b), sp.inversion(a, 0.4), sp.dilation(b, -0.6), sp.dilation(a, 0.8)};
+  double worst = 0;
+  for (const MV& V : versors)
+    for (bool back : {false, true}) {
+      const MV W = back ? inverse(V) : V;
+      const VersorMap M = VersorMap::of(W);
+      for (std::uint64_t k = 20; k < 30; ++k) {
+        const MV P = sp.point(directionOf(k)), S = sp.capIpns(directionOf(k + 100), 0.3);
+        for (const MV& x : {P, S}) {
+          const MV full = gradePart(sandwich(W, x), 1);
+          const V5 fused = M(v5(x));
+          for (int i = 0; i < 5; ++i) worst = std::max(worst, std::fabs(fused.c[i] - v5(full).c[i]));
+        }
+        CHECK(std::fabs(mdot(v5(P), v5(S)) - scalarProduct(P, S)) < 1e-12);
+      }
+    }
+  CHECK(worst < 1e-9);
+  std::printf("  fused kernel: %zu versors, both ways, within %.1e of the sandwich\n", versors.size(), worst);
 }
 
 void capsules() {
@@ -298,6 +324,7 @@ void determinism() {
 int main() {
   algebra();
   conformal();
+  fusedKernel();
   capsules();
   reasoning();
   determinism();
