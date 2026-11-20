@@ -87,7 +87,22 @@ class Store {
   void fact(const Fact& f) {
     out_[f.s].push_back(facts_.size()), in_[f.o].push_back(facts_.size());
     facts_.push_back(f);
+    turns_.push_back(compile(f));
   }
+  // A fact's rotor compiled for the fused kernel: its 5x5 matrix each way (forward, and undone), and its angle.
+  struct Turn {
+    VersorMap fwd, back;
+    double theta = 0;
+    bool ok = false;
+  };
+  Turn compile(const Fact& f) const {
+    Turn t;
+    if (!caps_.count(f.s) || !caps_.count(f.o)) return t;
+    const MV R = rotorOf(f);
+    t.fwd = VersorMap::of(R), t.back = VersorMap::of(inverse(R)), t.theta = space.angle(get(f.s).point(), get(f.o).point()), t.ok = true;
+    return t;
+  }
+  Turn turnOf(std::size_t i) const { return turns_[i].ok ? turns_[i] : compile(facts_[i]); }
   // A capsule's facts, by subject and by object: indices into facts() (indexed, so a step costs what it touches).
   const std::vector<std::size_t>& factsOf(std::uint64_t s) const { return at(out_, s); }
   const std::vector<std::size_t>& factsInto(std::uint64_t o) const { return at(in_, o); }
@@ -119,24 +134,25 @@ class Store {
   // One step forward (read only: it writes to `t`).
   std::vector<Branch> deduce(const Branch& b, std::uint16_t p, ReasoningTrace& t) const {
     std::vector<Branch> out;
+    const V5 P = v5(b.P);
     for (const std::uint64_t sid : reaching(b.capsule, b.P)) {
       const Capsule& s = get(sid);
-      if (!covers(s, b.P)) continue;
+      if (!covers(s, P)) continue;
       const std::size_t k = fanOut(sid, p);
       if (!k) continue;
       for (std::size_t i : factsOf(sid)) {
         const Fact& f = facts_[i];
         if (!under(f, p) || !caps_.count(f.o)) continue;
-        const MV R = rotorOf(f);
-        const MV P2 = space.apply(R, b.P), S2 = undual(sandwich(R, s.capOpns()));
-        const double test = scalarProduct(P2, S2 * (1 / -scalarProduct(S2, einf())));
+        const Turn T = turnOf(i);   // R P ~R and R S ~R, each 25 multiply-adds (the fused kernel)
+        const V5 P2 = unitWeight(T.fwd(P)), S2 = unitWeight(T.fwd(s.s5));
+        const double test = mdot(P2, S2);
         const bool holds = test >= -kEps;
         const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(k)), f.polarity);
-        t.add("deduce " + hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(p) + "-> " + hex(f.o) +
-              ": R P ~R, theta " + num(space.angle(s.point(), get(f.o).point())) + "; P'.S' " + num(test) + (holds ? " holds" : " fails") +
-              "; amplitude " + ampSaid(a2));
+        if (t.on)
+          t.add("deduce " + hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(p) + "-> " + hex(f.o) +
+                ": R P ~R, theta " + num(T.theta) + "; P'.S' " + num(test) + (holds ? " holds" : " fails") + "; amplitude " + ampSaid(a2));
         if (holds)
-          out.push_back({f.o, P2, a2, hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(f.o)});
+          out.push_back({f.o, mv(P2), a2, hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(f.o)});
       }
     }
     return out;
@@ -144,18 +160,20 @@ class Store {
   // One step back: the reverse versor.
   std::vector<Branch> abduce(const Branch& b, std::uint16_t p, ReasoningTrace& t) const {
     std::vector<Branch> out;
+    const V5 P = v5(b.P);
     for (std::size_t i : factsInto(b.capsule)) {
       const Fact& f = facts_[i];
       if (!under(f, p) || !caps_.count(f.s)) continue;
       const Capsule& o = get(f.o);
-      const MV R = rotorOf(f);
-      const MV P2 = space.apply(R, b.P, true), S2 = undual(sandwich(inverse(R), o.capOpns()));
-      const double test = scalarProduct(P2, S2 * (1 / -scalarProduct(S2, einf())));
+      const Turn T = turnOf(i);   // ~R P R and ~R S R by the inverse matrix
+      const V5 P2 = unitWeight(T.back(P)), S2 = unitWeight(T.back(o.s5));
+      const double test = mdot(P2, S2);
       const bool holds = test >= -kEps;
       const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(fanOut(f.s, p))), f.polarity);
-      t.add("abduce " + hex(b.capsule) + " <-p" + std::to_string(p) + "- " + hex(f.s) + ": ~R P R; P''.S'' " + num(test) + (holds ? " holds" : " fails") +
-            "; amplitude " + ampSaid(a2));
-      if (holds) out.push_back({f.s, P2, a2, hex(f.s) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(b.capsule)});
+      if (t.on)
+        t.add("abduce " + hex(b.capsule) + " <-p" + std::to_string(p) + "- " + hex(f.s) + ": ~R P R; P''.S'' " + num(test) + (holds ? " holds" : " fails") +
+              "; amplitude " + ampSaid(a2));
+      if (holds) out.push_back({f.s, mv(P2), a2, hex(f.s) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(b.capsule)});
     }
     return out;
   }
@@ -267,7 +285,7 @@ class Store {
       return false;
     };
     if (!std::getline(in, line) || line != "qecga-state 1") return fail("not a qecga state");
-    caps_.clear(), facts_.clear(), out_.clear(), in_.clear(), predicates.clear(), classes.clear();
+    caps_.clear(), facts_.clear(), out_.clear(), in_.clear(), turns_.clear(), predicates.clear(), classes.clear();
     while (std::getline(in, line)) {
       std::istringstream ls(line);
       std::string kind;
@@ -287,6 +305,7 @@ class Store {
           x = std::strtod(v.c_str(), nullptr);
         }
         std::getline(ls >> std::ws, c.label);
+        c.refresh();
         caps_[c.id] = c;
       } else if (kind == "class") {
         std::string m, k;
@@ -320,9 +339,10 @@ class Store {
     return it == m.end() ? none : it->second;
   }
   void reindex() {
-    out_.clear(), in_.clear();
-    for (std::size_t i = 0; i < facts_.size(); ++i) out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i);
+    out_.clear(), in_.clear(), turns_.clear();
+    for (std::size_t i = 0; i < facts_.size(); ++i) out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i), turns_.push_back(compile(facts_[i]));
   }
+  std::vector<Turn> turns_;
 };
 
 }  // namespace qecga

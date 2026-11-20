@@ -110,6 +110,43 @@ struct Space {
   MV apply(const MV& V, const MV& P, bool back = false) const { return normalized(sandwich(back ? inverse(V) : V, P)); }
 };
 
+// ---- the fused kernel: a versor's action on grade 1 compiled once into a 5x5 matrix
+//
+// Points and IPNS caps are grade-1 vectors, and a versor acts on grade 1 linearly: V^ x V^-1 for x = sum x_i e_i is
+// sum x_i (V^ e_i V^-1). So a versor is compiled once -- each basis vector e1, e2, e3, e+, e- sandwiched -- into a 5x5
+// matrix, and every point or cap it carries afterwards costs 25 multiply-adds instead of two 32-blade products. The
+// conformal test P . S is then a 5-term metric product (e- negative), and a carried point's weight -P . einf is P- - P+.
+struct V5 {
+  double c[5] = {};   // e1 e2 e3 e+ e-
+};
+inline V5 v5(const MV& m) { return {{m[E1], m[E2], m[E3], m[EP], m[EM]}}; }
+inline MV mv(const V5& v) { return MV::vector(v.c[0], v.c[1], v.c[2], v.c[3], v.c[4]); }
+inline double mdot(const V5& a, const V5& b) { return a.c[0] * b.c[0] + a.c[1] * b.c[1] + a.c[2] * b.c[2] + a.c[3] * b.c[3] - a.c[4] * b.c[4]; }
+inline double weightOf(const V5& x) { return x.c[4] - x.c[3]; }   // -x . einf
+inline V5 unitWeight(V5 x) {
+  const double w = weightOf(x);
+  if (std::fabs(w) > 1e-300)
+    for (double& c : x.c) c /= w;
+  return x;
+}
+struct VersorMap {
+  double m[5][5] = {};
+  static VersorMap of(const MV& V) {
+    static constexpr unsigned basis[5] = {E1, E2, E3, EP, EM};
+    VersorMap M;
+    for (int j = 0; j < 5; ++j) {
+      const MV y = sandwich(V, MV::blade(basis[j]));
+      for (int i = 0; i < 5; ++i) M.m[i][j] = y[basis[i]];
+    }
+    return M;
+  }
+  V5 operator()(const V5& x) const {
+    V5 y;
+    for (int i = 0; i < 5; ++i) y.c[i] = m[i][0] * x.c[0] + m[i][1] * x.c[1] + m[i][2] * x.c[2] + m[i][3] * x.c[3] + m[i][4] * x.c[4];
+    return y;
+  }
+};
+
 // ---- deterministic directions from a key
 inline std::uint64_t mix(std::uint64_t z) {
   z += 0x9e3779b97f4a7c15ULL;

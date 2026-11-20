@@ -33,6 +33,7 @@ struct Capsule {
   std::uint32_t actor = 0;
   double rho = 0.005;   // its cap's geodesic radius
   MV state;
+  V5 p5, s5;            // its point and its cap's IPNS sphere as grade-1 vectors (the fused kernel's): kept with state
 
   static Capsule make(const Space& sp, std::uint64_t id, std::string label, double rho = 0.005, double phase = 0, double w = 1,
                       std::uint32_t actor = 0) {
@@ -42,8 +43,11 @@ struct Capsule {
     V3 w2 = add3(v, mul3(u, -dot3(v, u)));
     const MV B = outer(vec(u), vec(unit3(w2)));
     c.state = amplitude(w, phase) + sp.point(u) + B + sp.capOpns(u, rho);
+    c.refresh();
     return c;
   }
+  // the kernel's vectors read again from the multivector (after it is set whole: a load)
+  void refresh() { p5 = v5(point()), s5 = unitWeight(v5(capIpns())); }
   MV point() const { return gradePart(state, 1); }
   MV amp() const { return amplitudePart(state); }
   MV orientation() const { return gradePart(state, 2); }
@@ -57,10 +61,12 @@ struct Capsule {
   void place(const Space& sp, V3 u, double r) {   // a new point and cap (orientation and amplitude kept)
     rho = r;
     state = amp() + sp.point(u) + orientation() + link() + sp.capOpns(u, r);
+    refresh();
   }
 };
 
-inline bool covers(const Capsule& c, const MV& P) { return Space::covers(P, c.capIpns()); }
+inline bool covers(const Capsule& c, const V5& P) { return mdot(P, c.s5) >= -kEps; }   // P . S >= 0, five terms
+inline bool covers(const Capsule& c, const MV& P) { return covers(c, v5(P)); }
 inline bool contains(const Space& sp, const Capsule& a, const Capsule& b) { return sp.angle(a.point(), b.point()) + b.rho <= a.rho + kEps; }
 inline bool overlaps(const Space& sp, const Capsule& a, const Capsule& b) { return sp.angle(a.point(), b.point()) < a.rho + b.rho - kEps; }
 inline double overlapFraction(const Space& sp, const Capsule& a, const Capsule& b) {
