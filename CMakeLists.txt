@@ -30,7 +30,7 @@ add_executable(synaptic src/main.cpp)
 target_link_libraries(synaptic synaptic_lang)
 
 enable_testing()
-set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose engine capsule)
+set(tests synaptic actors learning rule image answers definitions reasoning code direction kept skills say compose engine capsule qcga)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)
@@ -42,6 +42,11 @@ foreach(t ${tests})
     add_test(NAME ${t} COMMAND test_${t})
   endif()
 endforeach()
+
+# The elliptic CGA meaning-capsule engine (include/qcga) from the command line, and its scripts end to end
+add_executable(qcga tools/qcga.cpp)
+target_link_libraries(qcga synaptic_lang)
+add_test(NAME qcga-cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_qcga_cli.sh $<TARGET_FILE:qcga>)
 
 # The owner's rule on method, checked mechanically: no ML method, model, tokenizer, weights or randomness in the code,
 # and the programs built linked against no ML runtime.
