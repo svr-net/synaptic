@@ -32,6 +32,7 @@
 
 #include "conformal_cga.hpp"
 #include "concept.hpp"
+#include "webgpu/kernels.hpp"
 
 namespace operators {
 
@@ -186,6 +187,162 @@ inline bool test(const OperatorProgram& p, const Space&, std::uint32_t a, std::u
   const Vec* x = p.pointOf(a);
   return S && x && cga::inside(p.act(*x), *S);
 }
+
+// A point over the concept axes: each concept's coordinate (its axis is the concept: a frame, meaning nothing by itself).
+using Point = std::map<std::uint32_t, double>;
+// x's axis mapped by program p (back: by its inverse), as a point over the concept axes. A concept's own micro program
+// (p.turned) maps it in its span; undone, so does each program carrying into it (p.into: its subjects', whose inverse
+// carries x back onto them) -- each moving x by its own share. A program over the whole operator maps it in its own
+// frame, whose axes are the concepts its facts name. Empty where p does not name x.
+inline Point imageOf(const OperatorProgram& p, std::uint32_t x, bool back = false) {
+  Point out;
+  if (p.turned) {
+    const auto moved = [&](const ConceptTurn& t) {   // the image less x itself (its own coordinate there or not)
+      const auto img = t.image(x, back);
+      if (img.empty()) return;
+      out[x] -= 1;
+      for (const auto& [axis, w] : img) out[axis] += w;
+    };
+    moved(*p.turned);
+    if (back)
+      for (const auto& t : p.into) moved(*t);
+    if (out.empty()) return out;
+    out[x] += 1;
+    for (auto it = out.begin(); it != out.end();) it = it->second == 0 ? out.erase(it) : std::next(it);
+    return out;
+  }
+  const Vec* X = p.pointOf(x);
+  if (!X) return out;
+  const Vec Y = p.act(*X, back);
+  for (const auto& [named, A] : p.points)   // each concept's axis in the frame: where its point's coordinate is 1
+    for (std::size_t j = 0; j + 1 < A.size(); ++j)
+      if (A[j] == 1.0 && Y[j] != 0) {
+        out[named] = Y[j];
+        break;
+      }
+  return out;
+}
+// ---- many micro programs turned at once: a walk's step on a device (a GPU's fused kernel, compute/qpu.hpp)
+//
+// The device: every program's record (compute::qpu::kernels::kTurnFloats each: its span's basis, the rotation's span
+// and the rotation), every item (its record, its code: bit 0 the concept is c, 1 an object, 2 a subject, 3 undone),
+// turned in one dispatch into what each turn moves its concept by, in u = (e_c, a, b): 4 floats an item. False where it
+// could not (each is then turned on the CPU). None set: the CPU's.
+using Turner = std::function<bool(const std::vector<float>& records, const std::vector<std::uint32_t>& items, std::vector<float>& du)>;
+inline Turner& turner() {
+  static Turner t;
+  return t;
+}
+inline void recordOf(const ConceptTurn& t, float* r) {   // the kernel's layout (compute/webgpu/kernels.hpp, kTurns)
+  r[0] = float(t.k), r[1] = float(t.v);
+  for (std::size_t i = 0; i < 3; ++i)
+    for (std::size_t j = 0; j < 3; ++j) r[2 + 3 * i + j] = float(t.G[i][j]), r[11 + 3 * i + j] = float(t.B[i][j]), r[20 + 3 * i + j] = float(t.R[i][j]);
+}
+// The images of many (program, concept) at once, as imageOf gives each: on the device where one is set -- every micro
+// program each image turns by (its own; undone, those carrying into it too) one item of one dispatch -- else each on
+// the CPU. A float's rounding (below 1e-6) is no coordinate.
+inline std::vector<Point> imagesOf(const std::vector<std::pair<const OperatorProgram*, std::uint32_t>>& at, bool back) {
+  std::vector<Point> out(at.size());
+  const Turner& device = turner();
+  if (device) {
+    constexpr std::size_t F = compute::qpu::kernels::kTurnFloats;
+    std::vector<float> records;
+    std::vector<std::uint32_t> items;
+    std::map<const ConceptTurn*, std::uint32_t> placed;
+    std::vector<std::pair<std::size_t, const ConceptTurn*>> of;   // each item: its image, its program
+    for (std::size_t i = 0; i < at.size(); ++i) {
+      const auto& [p, x] = at[i];
+      if (!p->turned) continue;   // a whole operator's program: on the CPU, below
+      const auto item = [&](const ConceptTurn& t) {
+        if (!t.holds(x)) return;
+        auto [it, fresh] = placed.emplace(&t, std::uint32_t(placed.size()));
+        if (fresh) records.resize(records.size() + F), recordOf(t, &records[records.size() - F]);
+        const std::uint32_t code = (x == t.c ? 1u : 0u) | (t.isObject(x) ? 2u : 0u) | (x != t.c && t.isSubject(x) ? 4u : 0u) | (back ? 8u : 0u);
+        items.push_back(it->second), items.push_back(code), of.push_back({i, &t});
+      };
+      item(*p->turned);
+      if (back)
+        for (const auto& t : p->into) item(*t);
+    }
+    std::vector<float> du;
+    if (!of.empty() && device(records, items, du)) {
+      std::vector<bool> moved(at.size(), false);
+      for (std::size_t j = 0; j < of.size(); ++j) {
+        const auto& [i, t] = of[j];
+        Point& P = out[i];
+        const float* d = &du[4 * j];
+        P[t->c] += d[0];
+        for (std::uint32_t o : t->objects) P[o] += d[1];
+        for (std::uint32_t s : t->subjects) P[s] += d[2];
+        moved[i] = true;
+      }
+      for (std::size_t i = 0; i < at.size(); ++i) {
+        if (!at[i].first->turned) {
+          out[i] = imageOf(*at[i].first, at[i].second, back);
+          continue;
+        }
+        if (!moved[i]) continue;
+        out[i][at[i].second] += 1;
+        for (auto it = out[i].begin(); it != out[i].end();) it = std::fabs(it->second) < 1e-6 ? out[i].erase(it) : std::next(it);
+      }
+      return out;
+    }
+  }
+  for (std::size_t i = 0; i < at.size(); ++i) out[i] = imageOf(*at[i].first, at[i].second, back);
+  return out;
+}
+
+// The dilation about the axis e_o on the sphere (conformal_cga.hpp, dilation): the point's angle from e_o, theta, to
+// theta' with tan(theta'/2) = lambda tan(theta/2), its part off e_o keeping its direction (and the point its length).
+inline Point dilatedAbout(Point P, std::uint32_t o, double lambda) {
+  if (lambda == 1.0) return P;
+  double n = 0;
+  for (const auto& [x, w] : P) n += w * w;
+  n = std::sqrt(n);
+  if (n == 0) return P;
+  const double c = std::max(-1.0, std::min(1.0, (P.count(o) ? P.at(o) : 0.0) / n));
+  const double theta = std::acos(c), s = std::sin(theta);
+  if (s < 1e-12) return P;   // on the axis, or opposite it: a dilation's fixed points
+  const double t = 2 * std::atan(lambda * std::tan(theta / 2));
+  for (auto& [x, w] : P) w = x == o ? n * std::cos(t) : w * std::sin(t) / s;
+  if (!P.count(o)) P[o] = n * std::cos(t);
+  return P;
+}
+
+// A carried point said as a point of the sphere: its coordinates made a unit vector (nothing where it is nothing).
+inline Point unitOf(Point P) {
+  double n = 0;
+  for (const auto& [axis, w] : P) n += w * w;
+  if (n > 0)
+    for (auto& [axis, w] : P) w /= std::sqrt(n);
+  return P;
+}
+
+// Mappings fused into one: each axis's image, a sparse linear map over the concept axes. A walk's mappings are fused
+// as they are chained (b after a: each axis's image under a carried by b), so the whole walk is one map, and the start
+// carried by it lands where the walk ends.
+struct Fused {
+  std::map<std::uint32_t, Point> image;   // an axis -> its image (an axis absent: mapped to nothing)
+  Point operator()(const Point& P) const {
+    Point out;
+    for (const auto& [x, w] : P)
+      if (const auto it = image.find(x); it != image.end())
+        for (const auto& [axis, v] : it->second) out[axis] += w * v;
+    return out;
+  }
+  Fused then(const Fused& b) const {   // b after this
+    Fused f;
+    for (const auto& [x, img] : image)
+      if (Point y = b(img); !y.empty()) f.image[x] = std::move(y);
+    return f;
+  }
+  std::vector<std::uint32_t> reach() const {   // the axes the images lie on
+    std::set<std::uint32_t> on;
+    for (const auto& [x, img] : image)
+      for (const auto& [axis, w] : img) on.insert(axis);
+    return {on.begin(), on.end()};
+  }
+};
 
 // ---- dilations: a fact's whole mapping (the owner's rule: conformal mappings, rotations and dilations about a point,
 // so that one mapping may carry many points into one cap; how strongly it contracts is geometry, never a count)
@@ -376,7 +533,13 @@ class Programs {
   // operator `key` naming concept c (none where none does); `touching(c)` names the operators whose facts name c.
   using ConceptMaker = std::function<const OperatorProgram*(const std::string& key, std::uint32_t c)>;
   using Touching = std::function<std::vector<std::string>(std::uint32_t c)>;
-  Programs(ConceptMaker make, Touching touching) : conceptMake_(std::move(make)), touching_(std::move(touching)) {}
+  // `walked(P)`: the reasoning walk now stands where P lies -- the actors there active, the others let go.
+  using Walked = std::function<void(const Point&)>;
+  Programs(ConceptMaker make, Touching touching, Walked walked = {})
+      : conceptMake_(std::move(make)), touching_(std::move(touching)), walked_(std::move(walked)) {}
+  void walked(const Point& P) {
+    if (walked_) walked_(P);
+  }
   bool perConcept() const { return bool(conceptMake_); }
   // The program carrying from or into `c` under `n`: in a session of concept programs, c's own; else n's.
   const OperatorProgram* find(const Name& n, std::uint32_t c) {
@@ -457,6 +620,7 @@ class Programs {
   std::vector<std::string> keys_;
   ConceptMaker conceptMake_;
   Touching touching_;
+  Walked walked_;
 };
 
 }  // namespace operators

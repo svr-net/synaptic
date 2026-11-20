@@ -3,15 +3,18 @@
 // The program of the facts of operator v naming concept c (c -v-> o, s -v-> c) has a frame of its own concepts, an axis
 // each (e_x: a frame, it means nothing). Its summed mapping is M = a e_c^T + e_c b^T, with a = sum of c's objects' axes
 // and b = sum of c's subjects' axes, so its nearest rotation moves only the span of e_c, a and b -- three dimensions at
-// most, however many facts the concept has -- and is the identity off it. Its caps' centres lie in that span too (a cap
-// is about the mean of its facts' mapped points: c's own, or its subjects', whose parts off the span sum to nothing). So
-// every cap test X . S >= 0 is decided there: a point's part in the span is fixed by where it stands -- c itself, one
-// of c's objects, one of its subjects -- its part off the span is turned by nothing and meets no cap's centre.
+// most, however many facts the concept has -- and is the identity off it. c's own cap is about the mean of its
+// subjects' mapped points, in that span (their parts off it sum to nothing); each object's cap is about the object's own
+// axis. So every cap test X . S >= 0 is decided from there: a point's part in the span is fixed by where it stands -- c itself,
+// one of c's objects, one of its subjects -- and what the turn moves it by, written back on e_c, a and b, gives its
+// coordinate on any object's axis; its part off the span is turned by nothing.
 //
 // The same program as the frame of axes (build.hpp, programOf) computes, exactly: its rotation from the same small core
 // (linalg.hpp, rotationOfFactors), in the span's coordinates instead of the frame's. Held: an orthonormal basis of the
 // span (as combinations of e_c, a, b), the rotation's span in it and the rotation there, and two caps -- each object's
-// (about c's mapped point) and c's own (about its subjects' mapped points). Nothing else: no fact, no count, no source;
+// (about the object's own axis e_o, X . e_o >= cos rho, as wide as c's mapped point needs: cos rho = 1/sqrt(N) for N
+// objects, so what the program carries c into is decided by the geometry) and c's own (about its subjects' mapped
+// points, in the span). Nothing else: no fact, no count, no source;
 // which concepts are c's objects and subjects is read from the facts the store holds.
 #pragma once
 
@@ -20,6 +23,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -36,7 +40,8 @@ struct ConceptTurn {
   std::size_t v = 0;                              // the rotation's span (<= 3), its basis B (rows, in g coordinates)
   double B[3][3] = {}, R[3][3] = {};              // and the rotation there (rows)
   bool capO = false, capC = false;                // each object's cap; c's own cap
-  double mO[3] = {}, cosO = 1, mC[3] = {}, cosC = 1;
+  double cosO = 1;                                // each object o's cap: about its own axis e_o, X . e_o >= cos rho
+  double mC[3] = {}, cosC = 1;                    // c's: about its subjects' mapped points, in the span
 
   bool isObject(std::uint32_t x) const { return std::binary_search(objects.begin(), objects.end(), x); }
   bool isSubject(std::uint32_t x) const { return std::binary_search(subjects.begin(), subjects.end(), x); }
@@ -61,17 +66,77 @@ struct ConceptTurn {
     const double slack = 64 * std::numeric_limits<double>::epsilon();
     return y[0] * m[0] + y[1] * m[1] + y[2] * m[2] - cosRho >= -slack;
   }
-  // whether x's mapped point lies in o's cap
+  // what turning x moves it by (back: undone), on u = (e_c, a, b): its mapped point is e_x + du_0 e_c + du_1 a + du_2 b
+  void moved(std::uint32_t x, double du[3], bool back = false) const {
+    double p[3], y[3];
+    part(x == c, isObject(x), x != c && isSubject(x), p);
+    turn(p, y, back);
+    du[0] = du[1] = du[2] = 0;
+    for (std::size_t r = 0; r < k; ++r)
+      for (int i = 0; i < 3; ++i) du[i] += (y[r] - p[r]) * G[r][i];
+  }
+  // whether x's mapped point lies in object o's cap: its coordinate on o's own axis reaches the cap's cos rho
+  bool inObjectCap(std::uint32_t x, std::uint32_t o, const double du[3]) const {
+    const double on = (x == o ? 1.0 : 0.0) + du[1] + (isSubject(o) ? du[2] : 0.0);
+    return on - cosO >= -64 * std::numeric_limits<double>::epsilon();
+  }
+  // whether x's mapped point lies in o's cap (a cap is where a fact made one: c's own, or an object's)
   bool test(std::uint32_t x, std::uint32_t o) const {
     if (!holds(x)) return false;
-    const bool own = o == c;
-    if (own ? !capC : !(capO && isObject(o))) return false;
+    if (o != c) {
+      if (!capO || !isObject(o)) return false;
+      double du[3];
+      moved(x, du);
+      return inObjectCap(x, o, du);
+    }
+    if (!capC) return false;
     double p[3], y[3];
     part(x == c, isObject(x), x != c && isSubject(x), p);
     turn(p, y);
-    return in(y, own ? mC : mO, own ? cosC : cosO);
+    return in(y, mC, cosC);
   }
   bool hasCap(std::uint32_t o) const { return o == c ? capC : capO && isObject(o); }
+  // The dilation of the fact c -v-> o (the owner's rule: its rotation, then the dilation about o's cap centre that draws
+  // the cap in): its cap's radius rho to rho* = min(rho, d/2), d the angle to the nearest other cap the program carries
+  // into -- another object's (its axis square to o's: 90 degrees) or c's own (about mC) -- so the program's contracted
+  // caps lie apart. lambda = tan(rho*/2) / tan(rho/2); 1 where nothing is drawn in. No cap test changes: a dilation about
+  // a cap's centre maps the cap onto the smaller one about the same centre.
+  double lambdaToward(std::uint32_t o) const {
+    if (!capO || !isObject(o) || o == c) return 1.0;
+    double d = M_PI;
+    for (std::uint32_t x : objects)
+      if (x != o && x != c) {
+        d = M_PI / 2;
+        break;
+      }
+    if (capC) {   // c's own cap's centre, written on u, and its coordinate on o's axis
+      double m[3] = {};
+      for (std::size_t r = 0; r < k; ++r)
+        for (int i = 0; i < 3; ++i) m[i] += mC[r] * G[r][i];
+      d = std::min(d, std::acos(std::max(-1.0, std::min(1.0, m[1] + (isSubject(o) ? m[2] : 0.0)))));
+    }
+    const double rho = std::acos(std::max(-1.0, std::min(1.0, cosO))), rhoStar = std::min(rho, d / 2);
+    const double edge = 1e-6;   // radians: below this a radius is a cap's point (operator.hpp, contractions)
+    return rho > edge && rhoStar > edge && rho - rhoStar > 1e-12 ? std::tan(rhoStar / 2) / std::tan(rho / 2) : 1.0;
+  }
+  // x's axis mapped by this program (back: by its inverse), as a point over the concept axes: e_x, plus what the rotation
+  // moves its part in the span by, written back on the axes the span is made of (e_c, each object, each subject). The
+  // same span and rotation the cap tests use, so a point carried through it lands where they say. Empty where the
+  // program does not hold x.
+  std::vector<std::pair<std::uint32_t, double>> image(std::uint32_t x, bool back = false) const {
+    std::vector<std::pair<std::uint32_t, double>> out;
+    if (!holds(x)) return out;
+    double du[3];
+    moved(x, du, back);
+    std::map<std::uint32_t, double> m;
+    m[x] += 1;
+    m[c] += du[0];
+    for (std::uint32_t o : objects) m[o] += du[1];
+    for (std::uint32_t s : subjects) m[s] += du[2];
+    for (const auto& [axis, w] : m)
+      if (w != 0) out.push_back({axis, w});
+    return out;
+  }
   // the concepts into whose caps it carries `start` (sorted)
   std::vector<std::uint32_t> carry(std::uint32_t start) const {
     std::vector<std::uint32_t> out;
@@ -79,10 +144,13 @@ struct ConceptTurn {
     double p[3], y[3];
     part(start == c, isObject(start), start != c && isSubject(start), p);
     turn(p, y);
-    const bool toO = capO && in(y, mO, cosO), toC = capC && start != c && in(y, mC, cosC);
-    if (toO)
+    const bool toC = capC && start != c && in(y, mC, cosC);
+    if (capO) {   // each object's cap, by the mapped point's coordinate on its own axis
+      double du[3];
+      moved(start, du);
       for (std::uint32_t o : objects)
-        if (o != start && o != c) out.push_back(o);
+        if (o != start && o != c && inObjectCap(start, o, du)) out.push_back(o);
+    }
     if (toC) out.insert(std::lower_bound(out.begin(), out.end(), c), c);
     return out;
   }
@@ -110,54 +178,6 @@ struct ConceptTurn {
     return out;
   }
 };
-
-// A program written as its numbers: the span's dimensions and basis, the rotation's span and the rotation, the two
-// caps -- the operator itself; what it carries into is named beside it (store.hpp).
-inline std::string written(const ConceptTurn& t) {
-  std::string out;
-  char b[40];
-  const auto num = [&](double x) { std::snprintf(b, sizeof b, "%.17g", x), out += (out.empty() ? "" : " "), out += b; };
-  num(double(t.k));
-  for (std::size_t r = 0; r < t.k; ++r)
-    for (int i = 0; i < 3; ++i) num(t.G[r][i]);
-  num(double(t.v));
-  for (std::size_t j = 0; j < t.v; ++j)
-    for (std::size_t r = 0; r < t.k; ++r) num(t.B[j][r]);
-  for (std::size_t i = 0; i < t.v; ++i)
-    for (std::size_t j = 0; j < t.v; ++j) num(t.R[i][j]);
-  num(t.capO ? 1 : 0);
-  for (int r = 0; r < 3; ++r) num(t.mO[r]);
-  num(t.cosO), num(t.capC ? 1 : 0);
-  for (int r = 0; r < 3; ++r) num(t.mC[r]);
-  num(t.cosC);
-  return out;
-}
-inline bool readInto(ConceptTurn& t, const std::string& text) {
-  std::istringstream in(text);
-  double x = 0;
-  const auto get = [&]() { return bool(in >> x); };
-  if (!get()) return false;
-  t.k = std::size_t(x);
-  for (std::size_t r = 0; r < t.k; ++r)
-    for (int i = 0; i < 3; ++i) { if (!get()) return false; t.G[r][i] = x; }
-  if (!get()) return false;
-  t.v = std::size_t(x);
-  for (std::size_t j = 0; j < t.v; ++j)
-    for (std::size_t r = 0; r < t.k; ++r) { if (!get()) return false; t.B[j][r] = x; }
-  for (std::size_t i = 0; i < t.v; ++i)
-    for (std::size_t j = 0; j < t.v; ++j) { if (!get()) return false; t.R[i][j] = x; }
-  if (!get()) return false;
-  t.capO = x != 0;
-  for (int r = 0; r < 3; ++r) { if (!get()) return false; t.mO[r] = x; }
-  if (!get()) return false;
-  t.cosO = x;
-  if (!get()) return false;
-  t.capC = x != 0;
-  for (int r = 0; r < 3; ++r) { if (!get()) return false; t.mC[r] = x; }
-  if (!get()) return false;
-  t.cosC = x;
-  return t.k <= 3 && t.v <= 3;
-}
 
 // Compile the program of operator facts `fs` (each naming c) at c.
 inline ConceptTurn compileConcept(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& fs, std::uint32_t c) {
@@ -227,10 +247,11 @@ inline ConceptTurn compileConcept(const std::vector<std::pair<std::uint32_t, std
   image(true, cInO, false, yc);
   bool otherObject = false;
   for (std::uint32_t o : t.objects) otherObject = otherObject || o != c;
-  if (otherObject) {   // each object's cap: about c's mapped point, of no width
-    t.capO = true;
-    for (int r = 0; r < 3; ++r) t.mO[r] = yc[r];
-    t.cosO = std::cos(chord(yc, t.mO));
+  if (otherObject) {   // each object's cap, about its own axis: as wide as c's mapped point needs (its coordinate
+    t.capO = true;     // there: cos rho = 1/sqrt(N) for N objects, c not among them) -- the fan-out exact
+    double du[3];
+    t.moved(c, du);
+    t.cosO = du[1];
   }
   if (!t.subjects.empty() || cInO) {   // c's own: about its subjects' mapped points (and its own, for c -v-> c)
     t.capC = true;

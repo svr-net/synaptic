@@ -12,13 +12,19 @@
 //   * the owner's rule: no sentence of any record, and no title, in any blob of the store; the capsule within its bound,
 //     max(64 KiB, the text read / 1000), and the text read said in the meta;
 //   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
-//   * the chat's own branch (local), marks, and a branch of another format refused.
+//   * the chat's own branch (local), marks; a store of the format before refused until upgraded, then answered alike;
+//     a branch of another format refused;
+//   * read: a verb whose base is also a noun, by its listed forms (Pelmark exports copper: what does Pelmark export?),
+//     the base still a thing's name (the export of copper); "have" a verb of its own (birds have feathers), still an
+//     auxiliary before a verb (penicillin has killed bacteria); "lay" its own verb (birds lay eggs);
+//   * the actors follow the walk: made the first time it reaches them, woken (not made again) the next, the asked
+//     concept's actor left once the point is carried off it, the answer's active -- and the answers alike either way.
 #include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-#include "capsule/kept.hpp"
+#include "operators/store.hpp"
 #include "synaptic/knowledge.hpp"
 #include "synstore/git_store.hpp"
 
@@ -112,6 +118,51 @@ int main() {
     CHECK(!a.found && !a.missing.empty());
   }
   CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
+
+  // ---- read: verbs by their forms, "have", "lay"
+  {
+    auto r2 = fresh("synaptic-knowledge-read");
+    ingest(*r2, {{"", "Pelmark exports copper. The export of tin feeds the town. Birds have feathers. A spider has eight legs. "
+                      "Streptomycin has killed bacteria. Birds lay eggs. Corvane borders the Silver Sea."}});
+    auto q = r2->session();
+    const auto says2 = [&](const std::string& question, const std::string& want) {
+      const synstore::Answer a = q->answer(question, 4);
+      const bool ok = a.found && a.phrase == want;
+      if (!ok) std::printf("  %s -> \"%s\", want \"%s\"\n", question.c_str(), a.phrase.c_str(), want.c_str());
+      return ok;
+    };
+    CHECK(says2("What does Pelmark export?", "copper"));
+    CHECK(says2("What does Corvane border?", "Silver Sea"));
+    CHECK(says2("What do birds have?", "feathers"));
+    CHECK(says2("What has eight legs?", "spider"));
+    CHECK(says2("What has streptomycin killed?", "bacteria"));
+    CHECK(says2("What do birds lay?", "eggs"));
+    bool exportNamed = false;   // the base, unlisted, still names a thing
+    for (const auto& f : q->answer("What feeds the town?", 4).support)
+      for (const auto& n : q->name(f.node, 1)) exportNamed = exportNamed || n.find("export") != std::string::npos;
+    CHECK(exportNamed);
+  }
+
+  // ---- the actors follow the reasoning walk
+  {
+    auto own = store->session();
+    auto* s = dynamic_cast<operators::store::Session*>(own.get());
+    CHECK(s != nullptr);
+    if (s) {
+      const synstore::Answer first = s->answer("What does penicillin kill?", 4);
+      const auto w1 = s->walked();
+      CHECK(first.found && w1.steps > 0 && w1.made > 0 && w1.left > 0);
+      CHECK(!s->lastSaid().empty() && !s->active(s->lastSaid()[0].s) && s->active(s->lastSaid()[0].o));
+      const std::string bacteria = s->lastSaid().empty() ? "" : s->lastSaid()[0].o;
+      s->answer("What did the dog chase?", 4);   // the walk elsewhere: where it stood, idle
+      CHECK(!bacteria.empty() && !s->active(bacteria) && !s->lastSaid().empty() && s->active(s->lastSaid()[0].o));
+      const synstore::Answer again = s->answer("What does penicillin kill?", 4);
+      const auto w2 = s->walked();
+      CHECK(again.phrase == first.phrase && again.support.size() == first.support.size());
+      CHECK(w2.made == 0 && w2.woken > 0);   // warm: reached again, nothing made
+      CHECK(s->held() > 0);
+    }
+  }
 
   // ---- what something is, either way; an answer said with its own modifiers; confident across the asked concept
   {
@@ -261,6 +312,39 @@ int main() {
     std::string mark, err;
     auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-ui").string(), "", &err);
     CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
+  }
+
+  // ---- a store of the format before (operators-4: each program's numbers stored with it): refused until upgraded, then
+  // answered alike, the numbers gone
+  {
+    const std::string dir = (fs::temp_directory_path() / "synaptic-knowledge-v4").string();
+    fs::remove_all(dir);
+    std::string err;
+    {
+      auto g = synstore::GitStore::open(dir, "", &err);
+      const std::string nums = "2 1 0 0 0 1 0 2 1 0 0 1 0 1 1 0 1 0 1 0 1 0 0 0 0 1";
+      g->commit("main", {{"c/codec", "operators-4"},
+                         {"o/c/penicillin", "\t\n=\tkill\t\t0\t" + nums + "\n\tbacteria\n"},
+                         {"o/c/bacteria", "\t\n<\tkill\t\t0\n\tpenicillin\n=\tcause\t\t0\t" + nums + "\n\tinfection\n"},
+                         {"o/c/infection", "\t\n<\tcause\t\t0\n\tbacteria\n"},
+                         {"o/w/penicillin", "penicillin\n"}, {"o/w/bacteria", "bacteria\n"}, {"o/w/infection", "infection\n"}},
+                {}, "a store of operators-4", nullptr, &err);
+    }
+    auto v4 = Store::open(dir, &err);
+    bool refused = false;
+    try {
+      v4->session();
+    } catch (const std::exception& e) {
+      refused = std::string(e.what()).find("upgrade it") != std::string::npos;
+    }
+    CHECK(refused);
+    v4->upgrade();
+    CHECK(v4->session()->answer("What does penicillin kill?", 4).phrase == "bacteria");
+    CHECK(v4->session()->answer("What does penicillin cause?", 4).phrase == "infection");   // composed, as before
+    auto g = synstore::GitStore::open(dir, "", &err);
+    std::string codec, pen;
+    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "operators-5");
+    CHECK(g->readBlob("main", "o/c/penicillin", &pen, &err) && pen == "\t\n=\tkill\t\t0\n\tbacteria\n");
   }
 
   // ---- a branch of another format: never served or grown, and says so
