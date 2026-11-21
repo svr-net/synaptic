@@ -84,10 +84,12 @@ class Store {
   Capsule& get(std::uint64_t id) { return caps_.at(id); }
   const std::map<std::uint64_t, Capsule>& capsules() const { return caps_; }
   const std::vector<Fact>& facts() const { return facts_; }
-  void fact(const Fact& f) {
+  // A fact kept; its turn compiled now (`compiled`), or where a step first takes it (turnOf: a store whose facts are many
+  // and whose steps take few of them -- a grammar's automaton).
+  void fact(const Fact& f, bool compiled = true) {
     out_[f.s].push_back(facts_.size()), in_[f.o].push_back(facts_.size());
     facts_.push_back(f);
-    turns_.push_back(compile(f));
+    if (compiled) turns_.resize(facts_.size() - 1), turns_.push_back(compile(f));   // none held for a fact compiled later
   }
   // A fact's rotor compiled for the fused kernel: its 5x5 matrix each way (forward, and undone), and its angle.
   struct Turn {
@@ -102,7 +104,7 @@ class Store {
     t.fwd = VersorMap::of(R), t.back = VersorMap::of(inverse(R)), t.theta = space.angle(get(f.s).point(), get(f.o).point()), t.ok = true;
     return t;
   }
-  Turn turnOf(std::size_t i) const { return turns_[i].ok ? turns_[i] : compile(facts_[i]); }
+  Turn turnOf(std::size_t i) const { return i < turns_.size() && turns_[i].ok ? turns_[i] : compile(facts_[i]); }
   // A capsule's facts, by subject and by object: indices into facts() (indexed, so a step costs what it touches).
   const std::vector<std::size_t>& factsOf(std::uint64_t s) const { return at(out_, s); }
   const std::vector<std::size_t>& factsInto(std::uint64_t o) const { return at(in_, o); }

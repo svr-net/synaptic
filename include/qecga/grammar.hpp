@@ -64,7 +64,7 @@ class Names {
     const auto it = pred_.find(v);
     return it == pred_.end() ? 0 : it->second;
   }
-  void fact(const std::string& s, const std::string& v, const std::string& o) { store.fact({made(s), predicate(v), made(o), 0, 1}); }
+  void fact(const std::string& s, const std::string& v, const std::string& o) { store.fact({made(s), predicate(v), made(o), 0, 1}, false); }
 
   // The capsules s's point lands in, carried by the rotors of its facts under v: each where the carried point lies in
   // the capsule's cap (the conformal test); the reverse (abduced) carries o's point back by the reversed rotors.
