@@ -707,6 +707,7 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s l -> [map (fun f -> f s v) ps; map (fun f -> f s v) l]
   | c:copula a:adverb* o:np os:alsonp* v:verbal r:word? ps:pp+ -> fun s l -> [<@ s be o @>; map (fun f -> f o v) ps; map (fun x -> <@ s be x @>) os; map (fun x -> map (fun f -> f x v) ps) os; map (fun f -> f s v) l]
   | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s l -> [<@ s be o @>; <@ s be o2 @>]
+  | c:copula a:adverb* o:np "that" w:verbal z:np zs:alsonp* ps:pp* -> fun s l -> [<@ s be o @>; <@ o w z @>; <@ s w z @>; map (fun x -> <@ o w x @>) zs; map (fun f -> f o w) ps; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np os:alsonp* ps:pp* -> fun s l -> [<@ s be o @>; map (fun x -> <@ s be x @>) os]
   | a:auxiliary* x:adverb* v:verbal o:np os:alsonp* "to" w:verbal o2:np ps:pp* -> fun s l -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun x -> <@ s v x @>) os; map (fun f -> f s v) l]
   | a:auxiliary* x:adverb* v:word o:np os:alsonp* "to" w:verbal o2:np ps:pp* -> fun s l -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun x -> <@ s v x @>) os; map (fun f -> f s v) l]
@@ -721,6 +722,14 @@ rule lead =
 # a noun phrase said again as another ("a clone, a genetically exact copy of an organism"): the one is the other
 rule appos =
   | "," d:determiner+ a:np ap:pp* "," -> a
+# what a sentence names a concept: "X is called Y", "X is known as Y", whatever stands between X and the copula; and
+# "examples of X include A, B and C" (each of them an X)
+rule naming =
+  | s:np j* c:copula a:adverb* "called" o:np -> [<@ s be o @>; <@ o be s @>]
+  | s:np j* c:copula a:adverb* "known" "as" o:np -> [<@ s be o @>; <@ o be s @>]
+  | s:np sp:pp* c:copula a:adverb* "named" o:np -> [<@ s be o @>; <@ o be s @>]
+  | "examples" "of" x:np v:verbal a:np as:alsonp* -> [<@ a be x @>; map (fun y -> <@ y be x @>) as]
+  | "examples" "of" x:np c:copula a:np as:alsonp* -> [<@ a be x @>; map (fun y -> <@ y be x @>) as]
 rule clause =
   | s:np ss:alsonp+ sp:pp* v:vp -> [v s []; map (fun x -> v x []) ss]
   | l:lead+ s:np ss:alsonp* sp:pp* v:vp -> [v s l; map (fun x -> v x l) ss]
@@ -734,6 +743,8 @@ rule more =
   | j* s:np "," d:determiner+ a:np ap:pp* -> [<@ s be a @>; map (fun f -> f a be) ap]
 rule sentence =
   | j* c:clause ms:more* t* -> [c; ms]
+rule namings =
+  | j* n:naming t* -> n
 
 # ---- every noun phrase a sentence names, whatever its clauses: each said with the first (a star: no order kept)
 rule later =

@@ -169,6 +169,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
   Grammar& g = Grammar::here();
   for (const auto& words : sentencesOf(text)) {
     std::vector<Statement> read = readBoth(g, "sentence", words);
+    for (Statement& s : readBoth(g, "namings", words)) read.push_back(std::move(s));   // what it names a concept, whatever else it reads
     // every noun phrase, each with the first -- where the sentence's clauses say nothing else between the two
     std::set<std::pair<std::string, std::string>> linked;
     for (const Statement& s : read) linked.insert({source(s.subject), source(s.object)}), linked.insert({source(s.object), source(s.subject)});
