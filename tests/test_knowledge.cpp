@@ -11,7 +11,7 @@
 //     changes nothing;
 //   * the owner's rule: no sentence of any record, and no title, in any blob of the store; the capsule within its bound,
 //     max(64 KiB, the text read / 1000), and the text read said in the meta;
-//   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
+//   * the flow infers what no fact states (horses graze as cows do, and cows eat grass: horses eat grass);
 //   * the chat's own branch (local), marks; a store of the format before refused until upgraded, then answered alike;
 //     a branch of another format refused;
 //   * read: a verb whose base is also a noun, by its listed forms (Pelmark exports copper: what does Pelmark export?),
@@ -297,6 +297,7 @@ int main() {
     CHECK(q->answer("What do lions eat?", 4).phrase == "zebras");
     const synstore::Answer horses = q->answer("What do horses eat?", 4);
     std::printf("  What do horses eat? -> \"%s\" (nothing says so)\n", horses.phrase.c_str());
+    CHECK(horses.phrase == "grass");   // horses graze as cows, sheep and goats do: moved near them, carried as they are
   }
 
   // ---- the chat's own branch: seeded from main, served once it holds a capsule; marks kept with what they mark

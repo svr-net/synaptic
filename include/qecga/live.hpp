@@ -21,7 +21,8 @@
 // A session reads a capsule's file the first time a question reaches it, into a working store the actors run on. A
 // question is answered by its reads (synaptic's English program), in turn, the first that answers -- the reads as said,
 // the verb in the roles the question did not say, the converse, the verb with no role, the verb in each role; then the
-// relations composed to where it is asked; then navigation from the concepts it names; then interference of every
+// relations composed to where it is asked; then navigation from the concepts it names; then the conformal flow of the
+// facts around the concept it asks of, over concepts moved by what they do (qecga/flow.hpp); then interference of every
 // concept it names, two steps by every rotor, the question's own verb in phase -- each a micro-program:
 // OP_CAP_FOCUS (what a subject does) or OP_ABDUCE_STEP (what does it to an object), and OP_INTERFERE_LOCAL. An answer's
 // path is its decomposition, each hop a fact said back.
@@ -40,6 +41,7 @@
 
 #include "parallel.hpp"
 #include "qecga/actors.hpp"
+#include "qecga/flow.hpp"
 #include <cstring>
 
 #include "synaptic/english.hpp"
@@ -957,6 +959,107 @@ class Session : public synstore::Session {
     r.chain += " -> " + listed(std::vector<std::uint64_t>(meet.begin(), meet.end()));
     return r;
   }
+  // ---- the conformal flow network (qecga/flow.hpp): every concept a point of the elliptic conformal model in kDims
+  // dimensions, moved by its verb facts; every fact a control point of its predicate's flow
+  static constexpr int kDims = 256;   // 2^8
+  static constexpr double kModifier = 0.3, kControlCap = 1.2;
+  std::map<std::uint64_t, flow::Vec> own_, moved_;
+  const flow::Vec& ownPoint(std::uint64_t id) {   // its meaning head turned toward its modifiers
+    if (const auto it = own_.find(id); it != own_.end()) return it->second;
+    flow::Vec u(kDims, 0.0);
+    if (Entry* e = kept_.find(id)) {
+      u = flow::direction(fold(lowered(e->head)), kDims);
+      const auto hw = wordsOf(e->head);
+      for (const std::string& m : wordsOf(e->phrase))
+        if (std::find(hw.begin(), hw.end(), m) == hw.end()) flow::add(u, flow::direction(fold(m), kDims), kModifier);
+      flow::unit(u);
+    }
+    return own_.emplace(id, std::move(u)).first->second;
+  }
+  static bool moves(const std::string& verb) { return verb != "be" && verb != "with"; }
+  const flow::Vec& pointOf(std::uint64_t id) {   // its own point moved by its verb facts toward their properties
+    if (const auto it = moved_.find(id); it != moved_.end()) return it->second;
+    flow::Vec u = ownPoint(id);
+    if (Entry* e = kept_.find(id)) {
+      const Entry x = *e;
+      for (const auto& [p, o, pol] : x.out)
+        if (const auto pr = kept_.preds().find(p); pol == 0 && pr != kept_.preds().end() && moves(pr->second.first) && kept_.find(o))
+          flow::add(u, flow::direction(fold("verb " + pr->second.first), kDims)), flow::add(u, ownPoint(o));
+      for (const auto& [p, s] : x.in)
+        if (const auto pr = kept_.preds().find(p); pr != kept_.preds().end() && moves(pr->second.first) && kept_.find(s))
+          flow::add(u, flow::direction(fold("verb^ " + pr->second.first), kDims)), flow::add(u, ownPoint(s));
+      flow::unit(u);
+    }
+    return moved_.emplace(id, std::move(u)).first->second;
+  }
+  // A read decoded by the flow: its known concept's point carried by the flow of the control points around it (its own,
+  // its head's capsules', those that share a fact's object or subject with it) under the read's predicate, else its verb
+  // in any role, else every predicate; the answer the control target nearest where it lands.
+  std::optional<Result> flowAnswer(const std::vector<en::Ask>& asks) {
+    std::optional<Result> best;
+    double bestDot = -2;
+    for (const en::Ask& x : asks) {
+      if (x.wider || x.polar || x.known.empty()) continue;
+      const auto ks = named(x.known, x.knownLemma);
+      if (ks.empty()) continue;
+      std::vector<std::uint64_t> around(ks);
+      const auto take = [&](std::uint64_t id) {
+        if (std::find(around.begin(), around.end(), id) == around.end() && capsule(id)) around.push_back(id);
+      };
+      if (const auto* lines = kept_.word(x.knownLemma))
+        for (const WordLine& l : *lines) take(l.id);
+      for (std::uint64_t k : ks) {   // those sharing a fact's other end with it: its movement brings them near
+        full(k);
+        std::vector<std::uint64_t> ends;
+        for (std::size_t i : work_.factsOf(k)) ends.push_back(work_.facts()[i].o);
+        for (std::size_t i : work_.factsInto(k)) ends.push_back(work_.facts()[i].s);
+        for (std::uint64_t e : ends) {
+          if (!full(e)) continue;
+          for (std::size_t i : std::vector<std::size_t>(work_.factsInto(e))) take(work_.facts()[i].s);
+          for (std::size_t i : std::vector<std::size_t>(work_.factsOf(e))) take(work_.facts()[i].o);
+        }
+      }
+      const std::string role = x.read.op.terms[0].role;
+      for (int level = 0; level < 3 && !best; ++level) {
+        std::vector<flow::Control> cps;
+        std::vector<std::pair<std::uint64_t, Hop>> targets;
+        for (std::uint64_t s : around) {
+          if (!full(s)) continue;
+          const auto& idx = x.back ? work_.factsInto(s) : work_.factsOf(s);
+          for (std::size_t i : std::vector<std::size_t>(idx)) {
+            const Fact& f = work_.facts()[i];
+            const auto pr = kept_.preds().find(f.p);
+            if (f.polarity != 0 || pr == kept_.preds().end()) continue;
+            if (level == 0 && (pr->second.first != x.verb || pr->second.second != role)) continue;
+            if (level == 1 && pr->second.first != x.verb) continue;
+            const std::uint64_t to = x.back ? f.s : f.o;
+            cps.push_back({&pointOf(s), &pointOf(to)});
+            targets.push_back({to, Hop{f.s, f.o, f.p, false}});
+          }
+        }
+        if (cps.empty()) continue;
+        for (std::uint64_t k : ks) {
+          bool held = false;
+          const flow::Vec y = flow::carried(cps, pointOf(k), kControlCap, held);
+          if (!held) continue;
+          for (const auto& [to, hop] : targets) {
+            if (std::find(ks.begin(), ks.end(), to) != ks.end()) continue;
+            if (const double d = flow::dot(y, pointOf(to)); d > bestDot) {
+              bestDot = d;
+              Result r;
+              r.answers.push_back({to, amplitude(d, 0), {}});
+              r.facts.push_back(hop);
+              r.chain = label(hop.s) + " -" + kept_.verbSaid(hop.p, 0) + "-> " + label(hop.o);
+              r.how = "flow";
+              best = r;
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   // Interference (a micro-program over every concept the question names): each named capsule a branch of amplitude
   // 1/sqrt(n); two steps, each every fact's rotor both ways (OP_CAP_FOCUS, OP_ABDUCE_STEP under kAny: each landing
   // decided by the cap test, each branch's amplitude shared among its capsule's facts), a fact under the question's own
@@ -1107,6 +1210,7 @@ class Session : public synstore::Session {
     for (const auto& pass : passes)
       if (auto r = pass()) return *r;
     if (Result r = navigate(q); !r.answers.empty()) return r;
+    if (auto r = flowAnswer(asks)) return *r;   // what no text stated: the conformal flow over the moved concepts
     return interfere(q, asks);
   }
 };
