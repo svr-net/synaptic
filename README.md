@@ -26,8 +26,17 @@ model is used.
   - Induction makes a parent cap over phase-aligned members.
   - Fusion and the saved state complete the store.
 - **`actors.hpp`:** micro programs (reflect, invert, dilate, bivector exponential, cap focus, abduce step, interfere,
-  constrain, induce, message) run by virtual actors on an (epoch, receiver, seq) scheduler. It is lock-free and gives
-  the same answer serially or in parallel.
+  constrain, induce, message, cap blend, round) run by virtual actors on an (epoch, receiver, seq) scheduler. It is
+  lock-free and gives the same answer serially or in parallel.
+  - `OP_CAP_BLEND d`: a branch's amplitude becomes the blend of domain d's capsules covering its point, each weighted by
+    its cap's conformal test P . S.
+  - `OP_ROUND k`: branches wait while the program's round k runs between epochs, until it reports it is done.
+- **`nested.hpp`:** an adaptive nested estimate (svr-net/compute's `anmc_cga.hpp`: VaR, ES, EPE, deterministic) run by the
+  actors.
+  - Its anchors are capsules: point, cap, and value as amplitude.
+  - Its proxy is an `OP_CAP_BLEND` program: compute's to 5e-13.
+  - Its refinement rounds are an `OP_ROUND` program: compute's estimate bit for bit, serial or parallel
+    (`tests/test_nested.cpp`).
 - **`grammar.hpp`:** the English program's own memory in the same engine.
   - Each word, class and verb form is a capsule, and each lexicon fact ("kills be verb", "kills form kill") is a rotor.
   - A word is of a class where its point, carried by "be", lies in the class's cap.

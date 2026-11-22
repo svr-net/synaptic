@@ -14,14 +14,24 @@
 //   OP_INDUCE_CAP         a parent cap induced over the capsules of every branch at this instruction in this epoch, all
 //                         actors' together (gathered between epochs); they go on as one branch, at the parent
 //   OP_EMIT_ACTOR_MSG     the branches sent, each to its capsule's owner, for the next epoch
+//   OP_CAP_BLEND d        each branch's amplitude made the blend of the amplitudes of domain d's capsules whose caps cover
+//                         its point, each weighted by its cap's conformal test P . S (positive inside, 0 at the rim: a
+//                         partition of unity read off the inner product); where no cap covers it, the amplitude of the
+//                         capsule whose test is greatest. Over the anchors of an adaptive nested estimate (qecga/nested.hpp)
+//                         it is that estimate's proxy
+//   OP_ROUND k            the branches wait here while the program's round k runs, once between each epoch and the next,
+//                         and go on once it reports it is done (a round: one step of an adaptive nested estimate,
+//                         compute's anmc_cga.hpp, or any work the program brings that changes state between epochs)
 //
 // and the end of the program collects the branches as answers. The scheduler: each epoch's messages ordered by
 // (epoch, receiver_id, sequence_id); each actor runs its own, writing only its own outbox, trace and requests; the outboxes
-// merged in receiver order, sequence ids given in that order; requests that change the store (OP_INDUCE_CAP) carried out
-// between epochs, in that order. So an epoch's actors may run on several threads with no lock, and the run -- answers and
-// every trace line -- is the same, serial or parallel.
+// merged in receiver order, sequence ids given in that order; requests that change state (OP_INDUCE_CAP, OP_ROUND) carried
+// out between epochs, in that order. So an epoch's actors may run on several threads with no lock, and the run -- answers
+// and every trace line -- is the same, serial or parallel.
 #pragma once
 
+#include <functional>
+#include <set>
 #include <thread>
 #include <tuple>
 
@@ -40,15 +50,17 @@ enum Op : std::uint8_t {
   OP_CONSTRAIN,
   OP_INDUCE_CAP,
   OP_EMIT_ACTOR_MSG,
+  OP_CAP_BLEND,
+  OP_ROUND,
 };
 inline const char* opName(Op o) {
-  static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS",
-                                "OP_ABDUCE_STEP", "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_ACTOR_MSG"};
+  static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
+                                "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_ACTOR_MSG", "OP_CAP_BLEND", "OP_ROUND"};
   return names[o];
 }
 struct Instr {
   Op op = OP_EMIT_ACTOR_MSG;
-  std::uint32_t a = 0;   // a predicate, or an index into the program's directions, caps, planes, constraint sets
+  std::uint32_t a = 0;   // a predicate, a domain, or an index into the program's directions, caps, planes, constraint sets, rounds
   double x = 0;          // an angle, or a dilation's lambda
 };
 struct Constraint {
@@ -60,6 +72,7 @@ struct Program {
   std::vector<std::pair<V3, double>> caps;   // centre, geodesic radius
   std::vector<std::pair<V3, V3>> planes;     // from, toward
   std::vector<Constraint> constraints;
+  std::vector<std::function<bool()>> rounds;   // OP_ROUND's: each run once between epochs; true while it goes on
 };
 
 struct Message {
@@ -96,6 +109,7 @@ class Runtime {
     std::uint32_t seq = 0;
     for (const Answer& a : seeds) queue.push_back({0, s_.get(a.capsule).actor, seq++, 0, {a.capsule, s_.get(a.capsule).point(), a.a, ""}, a.path});
     std::vector<Answer> answers;
+    done_.clear();
     for (std::uint32_t epoch = 0; epoch < epochs_ && !queue.empty(); ++epoch) {
       std::sort(queue.begin(), queue.end(), [](const Message& x, const Message& y) { return std::tie(x.receiver, x.seq) < std::tie(y.receiver, y.seq); });
       std::vector<std::uint32_t> actors;
@@ -106,11 +120,12 @@ class Runtime {
       std::vector<std::vector<Answer>> got(A);
       std::vector<ReasoningTrace> traces(A);
       std::vector<std::vector<InduceRequest>> induce(A);
+      std::vector<std::vector<std::uint32_t>> rounds(A);
       const auto work = [&](std::size_t k) {
         std::vector<Message> mine;
         for (const Message& m : queue)
           if (m.receiver == actors[k]) mine.push_back(m);
-        actor(prog, epoch, actors[k], mine, out[k], got[k], traces[k], induce[k]);
+        actor(prog, epoch, actors[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
       };
       if (threads_ == 1 || A == 1)
         for (std::size_t k = 0; k < A; ++k) work(k);
@@ -143,6 +158,14 @@ class Runtime {
         r.path.push_back("induced " + hex(parent));
         queue.push_back({epoch + 1, s_.get(parent).actor, next++, pc + 1, {parent, s_.get(parent).point(), r.sum, ""}, r.path});
       }
+      // each round asked for this epoch, once, in index order; one that reports it is done lets its branches go on
+      std::set<std::uint32_t> asked;
+      for (const auto& r : rounds) asked.insert(r.begin(), r.end());
+      for (std::uint32_t k : asked) {
+        const bool more = prog.rounds.at(k)();
+        s_.trace.add("epoch " + std::to_string(epoch) + ": round " + std::to_string(k) + (more ? " goes on" : " done"));
+        if (!more) done_.insert(k);
+      }
     }
     // answers at one capsule interfere
     std::sort(answers.begin(), answers.end(), [](const Answer& x, const Answer& y) { return x.capsule < y.capsule; });
@@ -163,9 +186,10 @@ class Runtime {
   Store& s_;
   unsigned threads_;
   std::uint32_t epochs_;
+  std::set<std::uint32_t> done_;   // the rounds done in this run (written between epochs only)
 
   void actor(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
-             std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce) const {
+             std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds) const {
     const std::string at = "epoch " + std::to_string(epoch) + " actor " + std::to_string(id) + ": ";
     std::stable_sort(inbox.begin(), inbox.end(), [](const Message& x, const Message& y) { return x.pc < y.pc; });
     for (std::size_t i = 0; i < inbox.size();) {
@@ -250,6 +274,40 @@ class Runtime {
               t.add(at + "emit " + hex(m.b.capsule) + " to actor " + std::to_string(m.receiver));
               out.push_back(std::move(m));
             }
+            set.clear();
+            stop = true;
+            break;
+          case OP_CAP_BLEND: {
+            const auto& all = s_.capsules();
+            const std::uint64_t from = field::pack(std::uint16_t(in.a), 0, 0);
+            for (Message& m : set) {
+              const V5 P = v5(m.b.P);
+              double wsum = 0, best = -1e300;
+              MV sum;
+              const Capsule* nearest = nullptr;
+              std::size_t covering = 0;
+              for (auto it = all.lower_bound(from); it != all.end() && field::domain(it->first) == in.a; ++it) {
+                const double test = mdot(P, it->second.s5);   // the conformal cap test
+                if (test > best) best = test, nearest = &it->second;
+                if (test > 0) wsum += test, sum = sum + it->second.amp() * test, ++covering;
+              }
+              if (wsum > 0) {
+                for (double& c : sum.c) c /= wsum;
+                m.b.a = sum;
+              } else if (nearest) {
+                m.b.a = nearest->amp();
+              }
+              if (t.on) t.add(at + "blend at " + hex(m.b.capsule) + " over " + std::to_string(covering) + " cap(s): " + ampSaid(m.b.a));
+            }
+            break;
+          }
+          case OP_ROUND:
+            if (done_.count(in.a)) break;   // the round is done: on to the next instruction
+            for (Message& m : set) {
+              m.pc = pc, m.receiver = s_.get(m.b.capsule).actor;   // waits here for the round, next epoch
+              out.push_back(std::move(m));
+            }
+            rounds.push_back(in.a);
             set.clear();
             stop = true;
             break;
