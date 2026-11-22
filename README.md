@@ -6,10 +6,10 @@ model is used.
 
 ## The engine: qecga (`include/qecga`)
 
-- **`mv.hpp`:** the conformal algebra Cl(4,1). A multivector has 32 blades over e1, e2, e3, e+ and e−. It provides the
+- **`mv.hpp`** (in svr-net/compute, `qecga/mv.hpp`, shared): the conformal algebra Cl(4,1). A multivector has 32 blades over e1, e2, e3, e+ and e−. It provides the
   geometric, outer and inner products, reverse, dual and inverse, and versor sandwiches. The pseudoscalar I (I² = −1)
   is central.
-- **`conformal.hpp`:** the elliptic space. Points lie on a sphere of radius R. A cap is an IPNS sphere, held as a grade-4
+- **`conformal.hpp`** (in svr-net/compute, `qecga/conformal.hpp`, shared): the elliptic space. Points lie on a sphere of radius R. A cap is an IPNS sphere, held as a grade-4
   OPNS. The versors that keep the sphere are rotors, reflections, inversions in orthogonal spheres and elliptic
   dilations. The fused kernel compiles a versor into its 5×5 matrix on grade 1.
 - **`capsule.hpp`:** a meaning capsule, one multivector per concept:
@@ -68,7 +68,8 @@ read lies in any blob of the store.
 
 ## Building
 
-Header-only, on svr-net/compute (lanes and token identity). The knowledge engine also needs svr-net/store and libgit2.
+Header-only, on svr-net/compute (lanes, token identity, and qecga's algebra core: `qecga/mv.hpp` and
+`qecga/conformal.hpp`). The knowledge engine also needs svr-net/store and libgit2.
 All are sibling checkouts by default:
 
 ```

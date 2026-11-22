@@ -18,7 +18,7 @@
 #include <algorithm>
 #include <string>
 
-#include "conformal.hpp"
+#include "qecga/conformal.hpp"   // qecga's algebra core, from svr-net/compute
 
 namespace qecga {
 
