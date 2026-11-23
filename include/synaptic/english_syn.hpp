@@ -13,6 +13,8 @@ inline constexpr const char* kEnglish = R"SYN(
 # ---- the closed classes: each word its one class
 # a verb's particle ("speed up reactions", "break down food"): part of its verb, never of its object
 up be particle; down be particle; out be particle
+# existential "there" ("there are 8 ounces in a cup"): it names nothing
+there be existential
 the be determiner; a be determiner; an be determiner; this be determiner; these be determiner; those be determiner
 some be determiner; any be determiner; every be determiner; each be determiner; all be determiner; both be determiner
 either be determiner; neither be determiner; another be determiner; such be determiner; much be determiner

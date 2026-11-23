@@ -14,6 +14,8 @@
 //   compact                             the store as its knowledge alone: no history, one pack
 //   upgrade                             a store of an earlier segment format indexed, to be read concept by concept
 //   witness +|- HEXID QUESTION...       the answer HEXID accepted (+: its fact kept) or rejected (-: its denial)
+//   judge                               "question<TAB>gold<TAB>answer" per line from stdin: the answer judged by meaning
+//                                       against the gold, one JSON line each (qecga/live.hpp, Session::judge)
 //   words                               the English program's function words, one per line
 // Every command but words takes --local <repo>. Built as `synaptic_engine_main` into ui's one binary, and as
 // `synaptic-engine` here.
@@ -30,6 +32,7 @@
 #include <vector>
 
 #include "parallel.hpp"
+#include "qecga/live.hpp"
 #include "synaptic/knowledge.hpp"
 #include "synaptic/english.hpp"
 #include "synstore/wire.hpp"
@@ -43,7 +46,7 @@ constexpr const char* kUsage =
     "usage: <command> --local <repo>\n"
     "  ingest [--ui] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade |\n"
     "  capsule |\n"
-    "  witness +|- HEXID QUESTION... | words\n";
+    "  witness +|- HEXID QUESTION... | judge | words\n";
 
 struct Args {
   std::string command;
@@ -135,6 +138,32 @@ int ingest(const Args& a) {
   std::fprintf(stderr, "ingested %zu record(s) into %s\n", n, ui ? "local" : "main");
   return 0;
 }
+int judge(const Args& a) {
+  auto store = open(a);
+  auto own = store->session();
+  auto* s = dynamic_cast<qecga::live::Session*>(own.get());
+  if (!s) {
+    std::fprintf(stderr, "judge: the store holds no capsules to judge by\n");
+    return 1;
+  }
+  const auto list = [](const std::vector<std::string>& v) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) out += (i ? "," : "") + synstore::jsonStr(v[i]);
+    return out + "]";
+  };
+  for (std::string line; std::getline(std::cin, line);) {
+    const auto t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
+    if (t2 == std::string::npos) {
+      std::printf("{\"error\":\"want question<TAB>gold<TAB>answer\"}\n");
+      continue;
+    }
+    const auto j = s->judge(line.substr(0, t1), line.substr(t1 + 1, t2 - t1 - 1), line.substr(t2 + 1));
+    std::printf("{\"meaning\":%s,\"said\":%s,\"answered\":%s,\"gold\":%s}\n", synstore::jsonStr(j.meaning).c_str(),
+                synstore::jsonStr(j.said).c_str(), list(j.answered).c_str(), list(j.gold).c_str());
+    std::fflush(stdout);
+  }
+  return 0;
+}
 int session(const Args& a) {
   auto store = open(a);
   synaptic::knowledge::Protocol p(store->session());
@@ -220,6 +249,7 @@ int synaptic_engine_main(int argc, char** argv) {
   try {
     if (a.command == "ingest") return ingest(a);
     if (a.command == "session") return session(a);
+    if (a.command == "judge") return judge(a);
     if (a.command == "serve") return serve(a);
     if (a.command == "stat") return stat(a);
     if (a.command == "size") return size(a);

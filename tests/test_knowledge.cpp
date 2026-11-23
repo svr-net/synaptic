@@ -169,6 +169,27 @@ int main() {
     CHECK(says3("What artery takes blood to the lungs?", ""));                 // none meets "lungs": nothing said
     CHECK(says3("Do dogs chase mice?", ""));                                   // not carried is not denied
     CHECK(says3("Do antibiotics kill viruses?", "no"));                        // the denial carried
+
+    // ---- an answer judged by meaning against the gold: one concept, or carried into its cap by "be"; the gold read in
+    // the question's frame; a list with a concept the gold does not mean is wrong; a word the store does not hold
+    // compares no meaning
+    auto* js = dynamic_cast<qecga::live::Session*>(q.get());
+    CHECK(js != nullptr);
+    if (js) {
+      const auto meant = [&](const std::string& question, const std::string& gold, const std::string& answer, const std::string& want) {
+        const auto j = js->judge(question, gold, answer);
+        if (j.meaning != want) std::printf("  judge(%s | %s | %s) -> %s, want %s\n", question.c_str(), gold.c_str(), answer.c_str(), j.meaning.c_str(), want.c_str());
+        return j.meaning == want;
+      };
+      CHECK(meant("What artery takes blood to the brain?", "carotid", "carotid artery", "right"));   // in the question's frame
+      CHECK(meant("What artery takes blood to the brain?", "carotid", "iliac artery", "wrong"));
+      CHECK(meant("What artery takes blood to the brain?", "carotid", "carotid artery and iliac artery", "wrong"));
+      CHECK(meant("What speeds up biochemical reactions?", "biochemical catalysts", "enzymes", "right"));   // enzymes be catalysts
+      CHECK(meant("What speeds up biochemical reactions?", "enzymes", "", "silent"));
+      CHECK(meant("What speeds up biochemical reactions?", "a quasar", "enzymes", "uncheckable"));   // the gold names nothing held
+      CHECK(meant("Do antibiotics kill viruses?", "no", "no", "right"));
+      CHECK(meant("Do antibiotics kill viruses?", "yes", "no", "wrong"));
+    }
   }
 
   // ---- the actors' micro-programs: the same answers and the same trace in two sessions
