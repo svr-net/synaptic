@@ -680,7 +680,11 @@ rule np =
 rule pp =
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
-# and what it does so -- the second verb's object, and its roles
+# and what it does so -- the second verb's object, and its roles. A relative clause ("enzymes are catalysts that speed
+# up reactions", "the heart pumps blood that carries oxygen"): what it says, of what it is said of -- and of the
+# subject, where the subject is that. Two verbs of one subject ("it enters the brain stem and influences activity in
+# the cerebellum"): each its object, the second its roles. A copula's roles ("aluminum is the most abundant metal in
+# the earth's crust"): where the subject is, what it is of.
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
@@ -689,6 +693,18 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
+  | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | c:copula a:adverb* o:np "that" w:word o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:word o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:word ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | c:copula a:adverb* o:np "which" w:word ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "and" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "and" w:word o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
   | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps]
@@ -697,7 +713,7 @@ rule vp =
   | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* o:np v:verbal r:word? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f o v) ps]
   | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
-  | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>]
+  | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
   | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
@@ -727,7 +743,7 @@ rule which =
 rule qcore =
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
-  | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s be@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np c:copula s:np x:adverb* v:word -> [<@ s v@p ? @>; <@ s v ? @>]
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
