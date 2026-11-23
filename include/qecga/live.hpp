@@ -537,20 +537,23 @@ class Session : public synstore::Session {
           if (!said.count(lowered(w))) return false;
       return true;
     };
+    // the gold's readings: bare (the concepts it names beyond the question), and in the question's frame -- the gold a
+    // modifier of a word the question says ("carotid", asked "what artery": the carotid artery), where the store holds
+    // that concept
+    std::vector<std::vector<std::uint64_t>> readings(1);
     std::vector<std::uint64_t> wanted;
-    const auto want = [&](std::uint64_t id) {
+    const auto want = [&](std::vector<std::uint64_t>& reading, std::uint64_t id) {
+      if (std::find(reading.begin(), reading.end(), id) == reading.end()) reading.push_back(id);
       if (std::find(wanted.begin(), wanted.end(), id) == wanted.end()) wanted.push_back(id), j.gold.push_back(label(id));
     };
     for (const auto& [id, phrase] : namedPhrases(gold))
-      if (!ofQuestion(phrase)) want(id);
-    // the gold read in the question's frame: the gold a modifier of a word the question says ("carotid", asked "what
-    // artery": the carotid artery), where the store holds that concept
+      if (!ofQuestion(phrase)) want(readings[0], id);
     for (const std::string& kind : said) {
       if (en::Grammar::functionWords().count(kind)) continue;
       const std::string framed = g + " " + kind;
       if (const auto* lines = kept_.word(kind))
         for (const WordLine& l : *lines)
-          if (lowered(l.phrase) == framed && capsule(l.id)) want(l.id);
+          if (lowered(l.phrase) == framed && capsule(l.id)) readings.emplace_back(), want(readings.back(), l.id);
     }
     if (std::getenv("QECGA_TRACE"))
       for (std::uint64_t id : wanted) std::fprintf(stderr, "judge: the gold means %s\n", label(id).c_str());
@@ -560,11 +563,23 @@ class Session : public synstore::Session {
     for (const auto& [id, phrase] : namedPhrases(answer))
       if (!ofQuestion(phrase)) says.push_back(id), j.answered.push_back(label(id));
     if (wanted.empty()) { j.meaning = "uncheckable"; return j; }
-    bool all = !says.empty();   // an answer naming nothing beyond the question says nothing the gold says
-    for (std::uint64_t a : says) {
-      bool one = false;
-      for (std::uint64_t w : wanted) one = one || sameMeaning(a, w);
-      all = all && one;
+    // right where, for one of the gold's readings, every concept the answer says means one of the reading's and every
+    // concept of the reading is meant by one the answer says: the whole gold, nothing more
+    bool all = false;
+    for (const auto& reading : readings) {
+      if (reading.empty() || says.empty()) continue;
+      bool both = true;
+      for (std::uint64_t a : says) {
+        bool one = false;
+        for (std::uint64_t w : reading) one = one || sameMeaning(a, w);
+        both = both && one;
+      }
+      for (std::uint64_t w : reading) {
+        bool one = false;
+        for (std::uint64_t a : says) one = one || sameMeaning(a, w);
+        both = both && one;
+      }
+      all = all || both;
     }
     j.meaning = all ? "right" : "wrong";
     return j;
@@ -974,14 +989,21 @@ class Session : public synstore::Session {
     if (r.how == "cap test") r.facts = std::move(facts);
     r.answers = std::move(kept);
   }
-  // One capsule, or carried into the other's cap by the store's "be", either way.
+  // The answer `a` means the gold `b`: one capsule, or a's own "be" fact carrying it into b's cap ("enzymes be
+  // catalysts") -- the fact the store holds, not a step that applies the facts of every capsule whose cap the point
+  // happens to lie in, and never the other way: b's "be" into a ("elevation be consistent") says a property of b.
   bool sameMeaning(std::uint64_t a, std::uint64_t b) {
     if (a == b) return true;
     const std::uint16_t be = kept_.pred("be", "", false);
     if (!be) return false;
-    for (const auto& [x, y] : {std::pair{a, b}, std::pair{b, a}})
-      for (const Answer& r : step(seedsOf({x}), be, false))
-        if (r.capsule == y && std::cos(phaseOf(r.a)) > 0) return true;   // not a denial
+    for (const auto& [x, y] : {std::pair{a, b}}) {
+      full(x);
+      for (const Answer& r : step(seedsOf({x}), be, false)) {
+        if (r.capsule != y || std::cos(phaseOf(r.a)) <= 0) continue;   // not carried there, or a denial
+        const auto hops = hopsOf(r);
+        if (!hops.empty() && hops.back().s == x && hops.back().o == y) return true;   // by x's own fact
+      }
+    }
     return false;
   }
   // How two concepts are related: the shortest way from one to the other by any relation, each hop a fact.
