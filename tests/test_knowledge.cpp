@@ -144,6 +144,33 @@ int main() {
     CHECK(exportNamed);
   }
 
+  // ---- a question read whole, an answer said only where it means what was asked: a relative clause, a copula's roles,
+  // a verb's particle and a second verb read into facts; an answer carried by the read's clause alone that meets
+  // nothing else the question names is not said; "no" only where the store carries the denial
+  {
+    auto w = fresh("synaptic-knowledge-whole");
+    ingest(*w, {{"", "Enzymes are biochemical catalysts that speed up biochemical reactions. Normandy is a region in France. "
+                     "The iliac artery takes blood to the legs. The carotid artery takes blood to the brain. "
+                     "The stomach breaks down food and absorbs water. Dogs chase cats. Antibiotics do not kill viruses."}});
+    auto q = w->session();
+    const auto says3 = [&](const std::string& question, const std::string& want) {
+      const synstore::Answer a = q->answer(question, 4);
+      std::string said = a.phrase;
+      for (char& c : said) c = char(std::tolower(static_cast<unsigned char>(c)));
+      const bool ok = want.empty() ? !a.found : a.found && said == want;
+      if (!ok) std::printf("  %s -> \"%s\" (found %d), want \"%s\"\n", question.c_str(), a.phrase.c_str(), a.found, want.c_str());
+      return ok;
+    };
+    CHECK(says3("What speeds up biochemical reactions?", "enzymes"));         // the relative clause, said of the subject
+    CHECK(says3("Where is Normandy?", "france"));                              // the copula's role
+    CHECK(says3("What does the stomach break down?", "food"));                 // the particle part of the verb
+    CHECK(says3("What does the stomach absorb?", "water"));                    // the second verb, of the same subject
+    CHECK(says3("What artery takes blood to the brain?", "carotid artery"));   // the answer that meets "brain"
+    CHECK(says3("What artery takes blood to the lungs?", ""));                 // none meets "lungs": nothing said
+    CHECK(says3("Do dogs chase mice?", ""));                                   // not carried is not denied
+    CHECK(says3("Do antibiotics kill viruses?", "no"));                        // the denial carried
+  }
+
   // ---- the actors' micro-programs: the same answers and the same trace in two sessions
   {
     setenv("QECGA_TRACE", "1", 1);

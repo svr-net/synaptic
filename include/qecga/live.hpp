@@ -801,12 +801,29 @@ class Session : public synstore::Session {
         }
       return false;
     };
+    // what a preposition of the question opens, beyond its read ("to the lungs"), naming nothing the store holds: no
+    // answer can meet it (a kind the question names, "what artery", may be one the store does not hold)
+    {
+      const auto& preps = en::Grammar::prepositions();
+      for (const auto& words : en::sentencesOf(q))
+        for (std::size_t i = 0; i + 1 < words.size(); ++i) {
+          if (std::find(preps.begin(), preps.end(), lowered(words[i])) == preps.end()) continue;
+          std::size_t j = i + 1;
+          while (j < words.size() && en::Grammar::functionWords().count(lowered(words[j]))) ++j;   // its determiners
+          for (; j < words.size() && words[j] != "commasep" && !en::Grammar::functionWords().count(lowered(words[j])); ++j)
+            if (spare(words[j]) && !kept_.word(lowered(words[j]))) {
+              if (std::getenv("QECGA_TRACE")) std::fprintf(stderr, "backwards: '%s' names nothing held\n", words[j].c_str());
+              r = Result{};
+              return;
+            }
+        }
+    }
     std::vector<std::uint64_t> asked;
     for (const auto& [n, phrase] : namedPhrases(q))
       if (!onWay.count(n) && spare(phrase)) asked.push_back(n);
     if (asked.empty()) return;   // the read took all the question says: its answer is the question's
     const std::set<std::uint64_t> anchors(asked.begin(), asked.end());
-    if (std::getenv("QECGA_TIES"))
+    if (std::getenv("QECGA_TRACE"))
       for (std::uint64_t n : anchors) std::fprintf(stderr, "backwards: anchor %s\n", label(n).c_str());
     // the rounds spent where the read's own amplitude is strongest: its kCandidates strongest candidates (a longer list
     // means nothing on its own), in the read's order
@@ -851,7 +868,6 @@ class Session : public synstore::Session {
         std::vector<Answer> next;
         for (bool back : {true, false})
           for (const Answer& a : step(c.front, kAny, back)) {
-            if (std::getenv("QECGA_TIES") && std::getenv("QECGA_REACH")) std::fprintf(stderr, "  reach %s (%s) %.3g\n", label(a.capsule).c_str(), back ? "back" : "on", magnitude(a.a));
             if (!c.seen.insert(a.capsule).second) continue;
             if (anchors.count(a.capsule)) {
               double& m = c.met[a.capsule];
@@ -877,10 +893,9 @@ class Session : public synstore::Session {
       if (!any) break;
     }
     const double lead = leader();
-    if (std::getenv("QECGA_TIES"))
+    if (std::getenv("QECGA_TRACE"))
       for (std::size_t i = 0; i < cs.size(); ++i) std::fprintf(stderr, "backwards: %s value %.6g\n", label(r.answers[i].capsule).c_str(), cs[i].value);
     if (lead <= 0) {
-      if (std::getenv("QECGA_SINGLE") && cs.size() == 1 && r.how == "cap test") return;
       r = Result{};
       return;
     }

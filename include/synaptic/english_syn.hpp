@@ -86,6 +86,7 @@ believed be verb; believed form believe; believes be verb; believes form believe
 believing form believe; belonged be verb; belonged form belong; belonging be verb; belonging form belong
 belongs be verb; belongs form belong; binded be verb; binded form bind; binding be verb; binding form bind
 binds be verb; binds form bind; breaked be verb; breaked form break; breaking be verb; breaking form break
+speeds be verb; speeds form speed; sped be verb; sped form speed; speeding be verb; speeding form speed
 breaks be verb; breaks form break; bringed be verb; bringed form bring; bringing be verb; bringing form bring
 brings be verb; brings form bring; builded be verb; builded form build; building be verb; building form build
 builds be verb; builds form build; burned be verb; burned form burn; burning be verb; burning form burn; burns be verb
@@ -468,7 +469,7 @@ absorbs tense present; accepts tense present; activates tense present; adapts te
 affects tense present; allows tense present; announces tense present; appears tense present; applies tense present
 arises tense present; asks tense present; associates tense present; attaches tense present; attracts tense present
 begins tense present; believes tense present; belongs tense present; bends tense present; binds tense present
-blooms tense present; boils tense present; breaks tense present; breathes tense present; breeds tense present
+speeds tense present; blooms tense present; boils tense present; breaks tense present; breathes tense present; breeds tense present
 brings tense present; broadcasts tense present; builds tense present; burns tense present; buys tense present
 calls tense present; carries tense present; catches tense present; causes tense present; changes tense present
 characterizes tense present; chases tense present; chooses tense present; circulates tense present
@@ -607,7 +608,7 @@ attends tense present; achieves tense present; completes tense present; owns ten
 exports tense present; borders tense present; directs tense present; finishes tense present
 
 # ---- the verbs those are forms of: each a base
-accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
+speed be base; accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
 attach be base; attract be base; begin be base; believe be base; belong be base; bind be base; bite be base
 break be base; bring be base; build be base; burn be base; buy be base; call be base; carry be base; catch be base
 cause be base; change be base; choose be base; classify be base; collect be base; combine be base; come be base
@@ -685,8 +686,8 @@ rule pp =
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
 # and what it does so -- the second verb's object, and its roles. A relative clause ("enzymes are catalysts that speed
-# up reactions", "the heart pumps blood that carries oxygen"): what it says, of what it is said of -- and of the
-# subject, where the subject is that. Two verbs of one subject ("it enters the brain stem and influences activity in
+# up reactions", "the heart pumps blood that carries oxygen"): what it says, of what it is said of -- of the subject,
+# where the subject is that. Two verbs of one subject ("it enters the brain stem and influences activity in
 # the cerebellum"): each its object, the second its roles. A copula's roles ("aluminum is the most abundant metal in
 # the earth's crust"): where the subject is, what it is of.
 rule vp =
@@ -697,14 +698,14 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
-  | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
-  | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
-  | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "that" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
-  | c:copula a:adverb* o:np "which" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
@@ -802,6 +803,7 @@ rule qcore =
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal k:np? w:wh -> <@ s v ? @>
   | "where" c:copula s:np v:word -> <@ s v@in ? @>
+  | "where" c:copula s:np -> [<@ s be@in ? @>; <@ s be@at ? @>]
   | "where" a:auxiliary s:np v:word -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np x:adverb* v:word p:preposition -> <@ s v@p ? @>
   | w:wh a:auxiliary s:np x:adverb* "have" -> <@ s have ? @>
@@ -813,6 +815,7 @@ rule qcore =
   | w:wh c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
   | w:wh "has" o:np -> <@ ? have o @>
   | w:wh "have" o:np -> <@ ? have o @>
+  | w:wh v:word y:particle o:np -> <@ ? v o @>
   | w:wh v:word o:np -> <@ ? v o @>
   | w:wh v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh k:np c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
