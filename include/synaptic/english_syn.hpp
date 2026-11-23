@@ -11,6 +11,8 @@ namespace synaptic::english {
 
 inline constexpr const char* kEnglish = R"SYN(
 # ---- the closed classes: each word its one class
+# a verb's particle ("speed up reactions", "break down food"): part of its verb, never of its object
+up be particle; down be particle; out be particle
 the be determiner; a be determiner; an be determiner; this be determiner; these be determiner; those be determiner
 some be determiner; any be determiner; every be determiner; each be determiner; all be determiner; both be determiner
 either be determiner; neither be determiner; another be determiner; such be determiner; much be determiner
@@ -666,6 +668,8 @@ restrict be base; exclude be base; lower be base; stretch be base; twist be base
 defeat be base; broadcast be base; announce be base; elect be base
 
 rule verbal =
+  | v:verb y:particle -> v
+  | v:base y:particle -> v
   | v:verb -> v
   | v:base -> v
 
@@ -697,10 +701,10 @@ rule vp =
   | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
   | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
-  | c:copula a:adverb* o:np "that" w:word o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "which" w:word o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "that" w:word ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
-  | c:copula a:adverb* o:np "which" w:word ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; <@ o w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
+  | c:copula a:adverb* o:np "which" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]

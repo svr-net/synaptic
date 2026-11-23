@@ -806,6 +806,8 @@ class Session : public synstore::Session {
       if (!onWay.count(n) && spare(phrase)) asked.push_back(n);
     if (asked.empty()) return;   // the read took all the question says: its answer is the question's
     const std::set<std::uint64_t> anchors(asked.begin(), asked.end());
+    if (std::getenv("QECGA_TIES"))
+      for (std::uint64_t n : anchors) std::fprintf(stderr, "backwards: anchor %s\n", label(n).c_str());
     // the rounds spent where the read's own amplitude is strongest: its kCandidates strongest candidates (a longer list
     // means nothing on its own), in the read's order
     if (r.answers.size() > kCandidates) {
@@ -849,6 +851,7 @@ class Session : public synstore::Session {
         std::vector<Answer> next;
         for (bool back : {true, false})
           for (const Answer& a : step(c.front, kAny, back)) {
+            if (std::getenv("QECGA_TIES") && std::getenv("QECGA_REACH")) std::fprintf(stderr, "  reach %s (%s) %.3g\n", label(a.capsule).c_str(), back ? "back" : "on", magnitude(a.a));
             if (!c.seen.insert(a.capsule).second) continue;
             if (anchors.count(a.capsule)) {
               double& m = c.met[a.capsule];
@@ -876,7 +879,11 @@ class Session : public synstore::Session {
     const double lead = leader();
     if (std::getenv("QECGA_TIES"))
       for (std::size_t i = 0; i < cs.size(); ++i) std::fprintf(stderr, "backwards: %s value %.6g\n", label(r.answers[i].capsule).c_str(), cs[i].value);
-    if (lead <= 0) { r = Result{}; return; }
+    if (lead <= 0) {
+      if (std::getenv("QECGA_SINGLE") && cs.size() == 1 && r.how == "cap test") return;
+      r = Result{};
+      return;
+    }
     std::vector<Answer> kept;
     std::vector<Hop> facts;
     for (std::size_t i = 0; i < cs.size(); ++i) {
