@@ -283,8 +283,14 @@ class Evaluator {
       Term x = t;
       if (t.inner) {
         x.inner = std::make_shared<synaptic::Operator>(op(*t.inner, env, line));
-      } else if (auto v = env.find(t.verb); v != env.end()) {
+      } else {
+        // a role bound to a preposition the rule read takes it, whether the verb is bound or said ("be@p")
         if (auto r = t.role.empty() ? env.end() : env.find(t.role); r != env.end() && r->second.kind == Value::Name) x.role = r->second.text;
+        const auto v = env.find(t.verb);
+        if (v == env.end()) {
+          out.terms.push_back(std::move(x));
+          continue;
+        }
         const Value& b = v->second;
         const bool verb = b.kind == Value::Operator && b.op.terms.size() == 1 && !b.op.terms[0].inner && !b.op.terms[0].denied &&
                           b.op.terms[0].role.empty() && !b.op.terms[0].inverse;

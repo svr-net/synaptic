@@ -481,7 +481,7 @@ class Session : public synstore::Session {
     last_.clear();
     Result r;
     if (const auto rel = en::relationOf(q)) r = related(*rel);
-    else r = ask(q);
+    else r = ask(q), backwards(r, q);
     if (r.answers.empty() && r.polar.empty()) return out;
     out.found = true, out.how = r.how, out.chain = r.chain;
     out.confident = r.how == "cap test" || r.how == "related", out.stage = out.confident ? 2 : 1;   // a way: every hop a cap test
@@ -639,13 +639,9 @@ class Session : public synstore::Session {
           r.facts = hops, r.chain = label(starts[0]) + " -" + verb + "-> " + label(a.capsule);
           return r;
         }
-      bool held = false;   // "no" where the predicate holds at either end and carries the one not onto the other
-      for (std::uint64_t i : starts) held = held || holds(i, p);
-      for (std::uint64_t t : tested) held = held || holds(t, p);
-      if (!held) return std::nullopt;
-      r.polar = "no", r.how = "cap test", r.chain = label(starts[0]) + " -" + verb + "-> " + label(tested[0]) + " (not carried)";
-      r.facts.push_back({starts[0], tested[0], p, false});
-      return r;
+      // Not carried is not denied: "no" only where the store carries the denial (the test above, at phase pi); a relation
+      // that carries the start elsewhere says nothing of the tested.
+      return std::nullopt;
     }
     const auto keep = [&](const std::vector<Answer>& got) {
       std::vector<Answer> out;
@@ -735,6 +731,12 @@ class Session : public synstore::Session {
 
   // The concepts a question names: its longest runs of words (up to four) that are a capsule's phrase.
   std::vector<std::uint64_t> namedIn(const std::string& q) {
+    std::vector<std::uint64_t> out;
+    for (const auto& [id, phrase] : namedPhrases(q)) out.push_back(id);
+    return out;
+  }
+  // The same, each with the phrase of the question it was named by.
+  std::vector<std::pair<std::uint64_t, std::string>> namedPhrases(const std::string& q) {
     std::vector<std::string> w;
     std::string cur;
     for (char c : q) {
@@ -743,7 +745,7 @@ class Session : public synstore::Session {
     }
     if (!cur.empty()) w.push_back(cur);
     const auto& fw = en::Grammar::functionWords();
-    std::vector<std::uint64_t> out;
+    std::vector<std::pair<std::uint64_t, std::string>> out;
     for (std::size_t i = 0; i < w.size();) {
       std::size_t took = 0;
       for (std::size_t n = std::min<std::size_t>(4, w.size() - i); n >= 1 && !took; --n) {
@@ -754,7 +756,7 @@ class Session : public synstore::Session {
         if (const auto* lines = kept_.word(w[i + n - 1]))
           for (const WordLine& l : *lines)
             if (lowered(l.phrase) == phrase && capsule(l.id)) {
-              if (std::find(out.begin(), out.end(), l.id) == out.end()) out.push_back(l.id);
+              if (std::none_of(out.begin(), out.end(), [&](const auto& x) { return x.first == l.id; })) out.push_back({l.id, phrase});
               took = n;
             }
       }
@@ -762,38 +764,150 @@ class Session : public synstore::Session {
     }
     return out;
   }
-  // Navigation: what every named concept's relations (both ways) reach, where at least two reach anything.
-  Result navigate(const std::string& q) {
-    Result r;
-    const auto named = namedIn(q);
-    std::vector<std::set<std::uint64_t>> reach;
-    std::vector<std::uint64_t> from;
-    for (std::uint64_t n : named) {
-      std::set<std::uint64_t> got;
-      for (bool back : {false, true})
-        for (const Answer& a : step(seedsOf({n}), kAny, back))
-          if (std::find(named.begin(), named.end(), a.capsule) == named.end()) got.insert(a.capsule);
-      if (!got.empty()) reach.push_back(std::move(got)), from.push_back(n);
+  // ---- answering backwards: compute's adaptive nested Monte Carlo (anmc_cga.hpp), its design here, deterministic.
+  // A read takes one clause of a question; what the question says besides it (the kind asked for, a place, what it is
+  // done to) are its anchors, each a capsule with its cap. Every candidate the read carried into a cap is carried back
+  // by the store's inverse versors (OP_ABDUCE_STEP) and on by its versors (OP_CAP_FOCUS), one step a round, each step a
+  // conformal mapping and a cap test; its value is the blend of the amplitudes with which its carried points land in
+  // the anchors' caps, each anchor once at its strongest. As in anmc's rounds, only the candidates the leader has not
+  // left behind go on -- their value and the amplitude still on their frontier (the most a later round can add, every
+  // step carrying at most the amplitude it was given) reaching the leader's. The answer is the leader, or those it
+  // cannot be told from; where no candidate lands in any anchor's cap, the clause answered another question, and
+  // nothing is said. No count, no sampling: amplitudes and cap tests only.
+  static constexpr std::size_t kRounds = 3, kBackWidth = 64, kCandidates = 32;
+  void backwards(Result& r, const std::string& q) {
+    if (r.answers.empty()) return;
+    std::set<std::uint64_t> onWay;
+    for (const Hop& h : r.facts) onWay.insert(h.s), onWay.insert(h.o);
+    // The words the question's reads use: their concepts' (a clause's too) and their verbs' forms.
+    std::set<std::string> used, verbs;
+    const std::function<void(const synaptic::Statement&)> use = [&](const synaptic::Statement& st) {
+      for (const synaptic::Concept* c : {&st.subject, &st.object}) {
+        for (const auto& words : en::sentencesOf(c->name)) used.insert(words.begin(), words.end());
+        used.insert(c->mods.begin(), c->mods.end());
+        if (c->query) use(*c->query);
+      }
+      for (const auto& t : st.op.terms)
+        if (!t.inner) verbs.insert(t.verb);
+    };
+    for (const synaptic::Statement& st : en::readsOf(q)) use(st);
+    const auto spare = [&](const std::string& phrase) {   // a word of the phrase no read used
+      for (const auto& words : en::sentencesOf(phrase))
+        for (const std::string& w : words) {
+          const std::string l = lowered(w);
+          if (l == "commasep" || en::Grammar::functionWords().count(l) || used.count(l)) continue;
+          if (verbs.count(l) || verbs.count(en::Grammar::here().base(l))) continue;
+          return true;
+        }
+      return false;
+    };
+    // what a preposition of the question opens, beyond its read ("to the lungs"), naming nothing the store holds: no
+    // answer can meet it (a kind the question names, "what artery", may be one the store does not hold)
+    {
+      const auto& preps = en::Grammar::prepositions();
+      for (const auto& words : en::sentencesOf(q))
+        for (std::size_t i = 0; i + 1 < words.size(); ++i) {
+          if (std::find(preps.begin(), preps.end(), lowered(words[i])) == preps.end()) continue;
+          std::size_t j = i + 1;
+          while (j < words.size() && en::Grammar::functionWords().count(lowered(words[j]))) ++j;   // its determiners
+          for (; j < words.size() && words[j] != "commasep" && !en::Grammar::functionWords().count(lowered(words[j])); ++j)
+            if (spare(words[j]) && !kept_.word(lowered(words[j]))) {
+              if (std::getenv("QECGA_TRACE")) std::fprintf(stderr, "backwards: '%s' names nothing held\n", words[j].c_str());
+              r = Result{};
+              return;
+            }
+        }
     }
-    if (reach.size() < 2) return r;
-    std::set<std::uint64_t> meet = reach[0];
-    for (std::size_t i = 1; i < reach.size(); ++i) {
-      std::set<std::uint64_t> both;
-      for (std::uint64_t c : meet)
-        if (reach[i].count(c)) both.insert(c);
-      meet = std::move(both);
+    std::vector<std::uint64_t> asked;
+    for (const auto& [n, phrase] : namedPhrases(q))
+      if (!onWay.count(n) && spare(phrase)) asked.push_back(n);
+    if (asked.empty()) return;   // the read took all the question says: its answer is the question's
+    const std::set<std::uint64_t> anchors(asked.begin(), asked.end());
+    if (std::getenv("QECGA_TRACE"))
+      for (std::uint64_t n : anchors) std::fprintf(stderr, "backwards: anchor %s\n", label(n).c_str());
+    // the rounds spent where the read's own amplitude is strongest: its kCandidates strongest candidates (a longer list
+    // means nothing on its own), in the read's order
+    if (r.answers.size() > kCandidates) {
+      std::vector<std::size_t> order(r.answers.size());
+      for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+      std::stable_sort(order.begin(), order.end(), [&](std::size_t x, std::size_t y) { return magnitude(r.answers[x].a) > magnitude(r.answers[y].a); });
+      order.resize(kCandidates);
+      std::sort(order.begin(), order.end());
+      std::vector<Answer> answers;
+      std::vector<Hop> facts;
+      for (std::size_t i : order) {
+        answers.push_back(r.answers[i]);
+        if (i < r.facts.size() && r.how != "composed" && r.how != "chain") facts.push_back(r.facts[i]);
+      }
+      r.answers = std::move(answers);
+      if (r.how != "composed" && r.how != "chain") r.facts = std::move(facts);
     }
-    if (meet.empty())
-      for (std::size_t i = 0; i < reach.size(); ++i)
-        for (std::size_t j = i + 1; j < reach.size(); ++j)
-          for (std::uint64_t c : reach[i])
-            if (reach[j].count(c)) meet.insert(c);
-    if (meet.empty()) return r;
-    for (std::uint64_t c : meet) r.answers.push_back({c, amplitude(1, 0), {}});
-    r.how = "navigation";
-    for (std::uint64_t n : from) r.chain += (r.chain.empty() ? "" : "; ") + label(n);
-    r.chain += " -> " + listed(std::vector<std::uint64_t>(meet.begin(), meet.end()));
-    return r;
+    struct Candidate {
+      std::vector<Answer> front;
+      std::set<std::uint64_t> seen;
+      std::map<std::uint64_t, double> met;   // anchor -> the strongest amplitude landing in its cap
+      double value = 0, still = 0;
+      bool open = true;
+    };
+    std::vector<Candidate> cs(r.answers.size());
+    for (std::size_t i = 0; i < cs.size(); ++i) {
+      const std::uint64_t id = r.answers[i].capsule;
+      cs[i].front = seedsOf({id}), cs[i].seen = {id}, cs[i].still = double(anchors.size());
+    }
+    const auto leader = [&] {
+      double lead = 0;
+      for (const Candidate& c : cs) lead = std::max(lead, c.value);
+      return lead;
+    };
+    for (std::size_t round = 0; round < kRounds; ++round) {
+      const double lead = leader();
+      bool any = false;
+      for (Candidate& c : cs) {
+        if (!c.open) continue;
+        if (lead > 0 && c.value + c.still < lead * (1 - 1e-9)) { c.open = false; continue; }   // left behind
+        std::vector<Answer> next;
+        for (bool back : {true, false})
+          for (const Answer& a : step(c.front, kAny, back)) {
+            if (!c.seen.insert(a.capsule).second) continue;
+            if (anchors.count(a.capsule)) {
+              double& m = c.met[a.capsule];
+              m = std::max(m, magnitude(a.a));
+            } else {
+              next.push_back(a);
+            }
+          }
+        double top = 0;   // the width bounded: the strongest kBackWidth, each at least 1/32 of the strongest
+        for (const Answer& a : next) top = std::max(top, magnitude(a.a));
+        std::vector<Answer> front;
+        for (const Answer& a : next)
+          if (magnitude(a.a) >= top / 32) front.push_back(a);
+        std::stable_sort(front.begin(), front.end(), [](const Answer& a, const Answer& b) { return magnitude(a.a) > magnitude(b.a); });
+        if (front.size() > kBackWidth) front.resize(kBackWidth);
+        c.front = std::move(front);
+        c.value = 0;
+        for (const auto& [anchor, m] : c.met) c.value += m;
+        c.still = c.front.empty() ? 0 : double(anchors.size() - c.met.size()) * magnitude(c.front.front().a);
+        c.open = !c.front.empty() && c.met.size() < anchors.size();
+        any = any || c.open;
+      }
+      if (!any) break;
+    }
+    const double lead = leader();
+    if (std::getenv("QECGA_TRACE"))
+      for (std::size_t i = 0; i < cs.size(); ++i) std::fprintf(stderr, "backwards: %s value %.6g\n", label(r.answers[i].capsule).c_str(), cs[i].value);
+    if (lead <= 0) {
+      r = Result{};
+      return;
+    }
+    std::vector<Answer> kept;
+    std::vector<Hop> facts;
+    for (std::size_t i = 0; i < cs.size(); ++i) {
+      if (cs[i].value < lead * (1 - 1e-9)) continue;
+      kept.push_back(r.answers[i]);
+      if (i < r.facts.size() && r.how != "composed" && r.how != "chain") facts.push_back(r.facts[i]);
+    }
+    if (r.how == "cap test") r.facts = std::move(facts);
+    r.answers = std::move(kept);
   }
   // How two concepts are related: the shortest way from one to the other by any relation, each hop a fact.
   Result related(const synaptic::Statement& rel) {
@@ -854,7 +968,8 @@ class Session : public synstore::Session {
       if (!x.wider && !x.polar) passes.push_back([&, x] { return composed(x, term(x).verb, term(x).role, term(x).denied); });
     for (const auto& pass : passes)
       if (auto r = pass()) return *r;
-    return navigate(q);
+    return {};   // no composition carries the question's start into a target's cap: nothing is said
+
   }
 };
 
