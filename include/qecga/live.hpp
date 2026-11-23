@@ -331,7 +331,7 @@ class Ingest : public synstore::Ingestor {
       throw std::runtime_error("ingest: '" + branch_ + "' holds a store of format " + codec + "; upgrade it first (synaptic upgrade)");
     base_ = git_->tip(branch_);
   }
-  void mark(const std::string& key, const std::string& value) { marks_[key] = value; }
+  void mark(const std::string& key, const std::string& value) { marks_[key] = value, at_ = value; }
   synstore::NodeId append(const synstore::Record& rec) override {
     batch_.push_back(rec.text);   // the text alone: a title is never read
     bytes_ += rec.text.size();
@@ -352,7 +352,20 @@ class Ingest : public synstore::Ingestor {
   std::vector<std::string> batch_;
   std::size_t bytes_ = 0, unwritten_ = 0, read_ = 0;
   std::map<std::string, std::string> marks_;
-  bool committed_ = false;
+  std::string at_;   // the source's last mark seen (a byte offset), for the progress line
+  bool committed_ = false, markKept_ = false;
+  std::chrono::steady_clock::time_point began_ = std::chrono::steady_clock::now(), said_ = began_;
+
+  // A progress line at most once a minute, so a long ingest shows it is moving between its commits (64 MiB apart).
+  void progress(bool always) {
+    const auto now = std::chrono::steady_clock::now();
+    if (!always && now - said_ < std::chrono::minutes(1)) return;
+    said_ = now;
+    const double s = std::chrono::duration<double>(now - began_).count();
+    std::fprintf(stderr, "progress: %zu bytes of text read (%.3f MB/s)%s%s; the store holds %zu capsules\n", read_,
+                 s > 0 ? double(read_) / s / 1e6 : 0.0, at_.empty() ? "" : ", the source at byte ", at_.c_str(),
+                 kept_.stored());
+  }
 
   static std::string saidAs(const synaptic::Concept& c, const std::string& head) {
     std::string out;
@@ -377,7 +390,10 @@ class Ingest : public synstore::Ingestor {
   void flush(bool final) {
     read();
     unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
-    if (!final && unwritten_ < kWriteEvery) return;
+    progress(false);
+    // The first batch is committed at once, so a new store is served within minutes, and the batch after the source's
+    // first mark, so how far it is in is kept early; then every kWriteEvery bytes.
+    if (!final && committed_ && (markKept_ || marks_.empty()) && unwritten_ < kWriteEvery) return;
     unwritten_ = 0;
     std::vector<synstore::GitStore::Put> puts = kept_.puts();
     const std::size_t files = puts.size();
@@ -388,6 +404,7 @@ class Ingest : public synstore::Ingestor {
     if (!git_->commit(branch_, puts, {}, "ingest: meaning", nullptr, &err)) throw std::runtime_error("ingest: commit failed: " + err);
     kept_.open();
     std::fprintf(stderr, "written: %zu files; the store holds %zu capsules (this ingest read %zu bytes of text so far)\n", files, kept_.stored(), read_);
+    markKept_ = markKept_ || !marks_.empty();
     marks_.clear(), committed_ = true;
   }
 };
