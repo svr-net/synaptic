@@ -774,7 +774,7 @@ class Session : public synstore::Session {
   // step carrying at most the amplitude it was given) reaching the leader's. The answer is the leader, or those it
   // cannot be told from; where no candidate lands in any anchor's cap, the clause answered another question, and
   // nothing is said. No count, no sampling: amplitudes and cap tests only.
-  static constexpr std::size_t kRounds = 3;
+  static constexpr std::size_t kRounds = 3, kBackWidth = 64, kCandidates = 32;
   void backwards(Result& r, const std::string& q) {
     if (r.answers.empty()) return;
     std::set<std::uint64_t> onWay;
@@ -806,6 +806,23 @@ class Session : public synstore::Session {
       if (!onWay.count(n) && spare(phrase)) asked.push_back(n);
     if (asked.empty()) return;   // the read took all the question says: its answer is the question's
     const std::set<std::uint64_t> anchors(asked.begin(), asked.end());
+    // the rounds spent where the read's own amplitude is strongest: its kCandidates strongest candidates (a longer list
+    // means nothing on its own), in the read's order
+    if (r.answers.size() > kCandidates) {
+      std::vector<std::size_t> order(r.answers.size());
+      for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+      std::stable_sort(order.begin(), order.end(), [&](std::size_t x, std::size_t y) { return magnitude(r.answers[x].a) > magnitude(r.answers[y].a); });
+      order.resize(kCandidates);
+      std::sort(order.begin(), order.end());
+      std::vector<Answer> answers;
+      std::vector<Hop> facts;
+      for (std::size_t i : order) {
+        answers.push_back(r.answers[i]);
+        if (i < r.facts.size() && r.how != "composed" && r.how != "chain") facts.push_back(r.facts[i]);
+      }
+      r.answers = std::move(answers);
+      if (r.how != "composed" && r.how != "chain") r.facts = std::move(facts);
+    }
     struct Candidate {
       std::vector<Answer> front;
       std::set<std::uint64_t> seen;
@@ -840,13 +857,13 @@ class Session : public synstore::Session {
               next.push_back(a);
             }
           }
-        double top = 0;   // the width bounded as composition bounds it: the strongest kWidth, each at least 1/32 of the strongest
+        double top = 0;   // the width bounded: the strongest kBackWidth, each at least 1/32 of the strongest
         for (const Answer& a : next) top = std::max(top, magnitude(a.a));
         std::vector<Answer> front;
         for (const Answer& a : next)
           if (magnitude(a.a) >= top / 32) front.push_back(a);
         std::stable_sort(front.begin(), front.end(), [](const Answer& a, const Answer& b) { return magnitude(a.a) > magnitude(b.a); });
-        if (front.size() > kWidth) front.resize(kWidth);
+        if (front.size() > kBackWidth) front.resize(kBackWidth);
         c.front = std::move(front);
         c.value = 0;
         for (const auto& [anchor, m] : c.met) c.value += m;
