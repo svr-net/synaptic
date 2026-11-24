@@ -335,6 +335,7 @@ int main(int argc, char** argv) {
     std::map<std::size_t, double> total;
     std::vector<std::map<std::size_t, double>> reached;   // what each read reached
     std::vector<std::map<std::size_t, std::size_t>> reachedFrom;
+    std::map<std::size_t, std::set<std::size_t>> via;   // for each concept reached: the concepts it was reached from
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;
@@ -382,6 +383,7 @@ int main(int argc, char** argv) {
           if ((back ? oi : si) == h) {
             const std::size_t other = back ? si : oi;
             offer(other, d * fit(h, other, back)), any = true;
+            if (!given.count(other)) via[other].insert(h);
             if (d == 1.0 && !given.count(other)) from_[other] = h * 65536 + lib[k].p;   // a fact of h itself, under one relation
           }
         return any;
