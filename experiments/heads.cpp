@@ -278,7 +278,13 @@ int main(int argc, char** argv) {
     std::string set, q, gold;
     std::getline(ss, set, '\t'), std::getline(ss, q, '\t'), std::getline(ss, gold, '\t');
     std::string said;
-    for (const en::Ask& x : en::asksOf(q)) {
+    const auto asks = en::asksOf(q);
+    // checking (step 6): the concepts the question itself names are what it says, not what it asks -- a result that is
+    // one of them answers nothing
+    std::set<std::size_t> given;
+    for (const en::Ask& x : asks)
+      for (std::size_t i : named(x.known, x.knownLemma)) given.insert(i);
+    for (const en::Ask& x : asks) {
       if (x.polar || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
       const auto& t = x.read.op.terms[0];
       const std::uint16_t p = kept.pred(t.verb, t.role, false);
@@ -288,12 +294,29 @@ int main(int argc, char** argv) {
       double best = 0;   // confidence: how deep the carried head lands (the cap test's value), never a count
       std::size_t pick = es.size();
       const auto offer = [&](std::size_t i, double d) {
+        if (given.count(i)) return;
         if (d > best) best = d, pick = i;
       };
+      for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
+        for (std::size_t h : known) {
+          if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
+            const Run r = run(lib[k].fwd, head[h]);
+            if (!r.ran) continue;
+            const MV X = gradePart(r.head, 1);
+            for (std::uint32_t i : near(dirOf(X)))
+              if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+          } else {   // ? v o: the inverse program on o's head; the concept in its domain lying deepest in the carried cap
+            const Run r = run(lib[k].back, head[h]);
+            if (!r.ran) continue;
+            for (std::uint32_t i : near(dirOf(gradePart(r.head, 1))))
+              if (i != h && lib[k].domain.holds(pointOf(i))) offer(i, depth(gradePart(head[i], 1), r.head));
+          }
+        }
       // matching by meaning (how a language model picks a skill, here by incidence): for "s v ?", every skill of any
       // relation whose domain holds s's head and whose program carries it where the asked verb's own versor carries it
-      // (into the same cap) -- the skill does what was asked; the asked relation's own skills always qualify
-      if (!x.back && verbV.count(p))
+      // (into the same cap) -- the skill does what was asked; asked only where the relation's own skills answer nothing,
+      // as a model uses the skill written for the task before one that merely fits it
+      if (pick == es.size() && !x.back && verbV.count(p))
         for (std::size_t h : known) {
           const V3 E = dirOf(gradePart(sandwich(verbV[p], head[h]), 1));   // where the asked verb carries this head
           for (std::size_t k = 0; k < lib.size(); ++k) {
@@ -308,21 +331,6 @@ int main(int argc, char** argv) {
             if (!agrees) continue;
             for (std::uint32_t i : near(d))
               if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
-          }
-        }
-      for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
-        for (std::size_t h : known) {
-          if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
-            const Run r = run(lib[k].fwd, head[h]);
-            if (!r.ran) continue;
-            const MV X = gradePart(r.head, 1);
-            for (std::uint32_t i : near(dirOf(X)))
-              if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
-          } else {   // ? v o: the inverse program on o's head; the concept in its domain lying deepest in the carried cap
-            const Run r = run(lib[k].back, head[h]);
-            if (!r.ran) continue;
-            for (std::uint32_t i : near(dirOf(gradePart(r.head, 1))))
-              if (i != h && lib[k].domain.holds(pointOf(i))) offer(i, depth(gradePart(head[i], 1), r.head));
           }
         }
       // composition: where no skill of the relation runs on the head, a skill of any relation whose domain holds it,
