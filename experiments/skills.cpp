@@ -84,14 +84,43 @@ int main(int argc, char** argv) {
     if (it != frameInv.end()) return it->second;
     return frameInv.emplace(p, VersorMap::of(inverse(frameV(p)))).first->second;
   };
-  std::vector<V5> placed(cs.size());
-  for (std::size_t i = 0; i < es.size(); ++i) {
-    V3 m{0, 0, 0};
-    bool any = false;
-    for (const auto& [p, o, pol] : es[i].out)
-      if (pol == 0 && at.count(o)) m = add3(m, dirOf(frameOf(p)(cs[at[o]].p))), any = true;
-    placed[at[es[i].cap.id]] = any && dot3(m, m) > 1e-18 ? v5(kSpace.point(unit3(m))) : cs[at[es[i].cap.id]].p;
+  // settled placement (the owner, 2026-11-24, an exception to the rule on method): every concept's point moves, pass
+  // after pass, to the blend of where its facts put it -- its objects carried back by its relations' inverse versors,
+  // its subjects carried forward by theirs -- and its own frame point, which keeps the space from collapsing onto one
+  // point. The passes stop when no point moves: a fixed point of the geometry, with no loss, gradient or learning rate.
+  std::map<std::uint16_t, VersorMap> frameFwd;
+  const auto forward = [&](std::uint16_t p) -> const VersorMap& {
+    auto it = frameFwd.find(p);
+    if (it != frameFwd.end()) return it->second;
+    return frameFwd.emplace(p, VersorMap::of(frameV(p))).first->second;
+  };
+  std::vector<std::vector<std::pair<std::uint16_t, std::uint32_t>>> outs(cs.size()), ins(cs.size());
+  for (const Entry& e : es)
+    for (const auto& [p, o, pol] : e.out)
+      if (pol == 0 && at.count(o)) outs[at[e.cap.id]].push_back({p, std::uint32_t(at[o])}), ins[at[o]].push_back({p, std::uint32_t(at[e.cap.id])});
+  std::vector<V3> pt(cs.size());
+  for (std::size_t i = 0; i < cs.size(); ++i) pt[i] = dirOf(cs[i].p);
+  const auto P5 = [&](V3 d) { return v5(kSpace.point(d)); };
+  // each pass in place (a point sees its neighbours' new points); where a point is now counts as one more place its
+  // facts put it, so a point whose facts cancel stays where it is rather than flipping across the sphere
+  for (int pass = 1;; ++pass) {
+    double moved = 0;
+    for (std::size_t i = 0; i < cs.size(); ++i) {
+      if (outs[i].empty() && ins[i].empty()) continue;
+      V3 m = add3(dirOf(cs[i].p), pt[i]);   // its frame, and where it is
+      for (const auto& [p, o] : outs[i]) m = add3(m, dirOf(frameOf(p)(P5(pt[o]))));
+      for (const auto& [p, sub] : ins[i]) m = add3(m, dirOf(forward(p)(P5(pt[sub]))));
+      if (dot3(m, m) < 1e-24) continue;
+      const V3 n = unit3(m);
+      moved = std::max(moved, angle(n, pt[i]));
+      pt[i] = n;
+    }
+    std::fprintf(stderr, "settling: pass %d, the farthest point moved %.3g rad\n", pass, moved);
+    if (moved < 1e-9) break;
   }
+  if (std::getenv("SKILLS_SETTLE_ONLY")) return 0;
+  std::vector<V5> placed(cs.size());
+  for (std::size_t i = 0; i < cs.size(); ++i) placed[i] = P5(pt[i]), cs[i].p = placed[i];
   // an object's own cap for agreement: as wide as the nearest other concept's point allows
   std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
   const double cell = 0.02;
