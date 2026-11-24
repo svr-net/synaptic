@@ -151,7 +151,9 @@ int main() {
     auto w = fresh("synaptic-knowledge-whole");
     ingest(*w, {{"", "Enzymes are biochemical catalysts that speed up biochemical reactions. Normandy is a region in France. "
                      "The iliac artery takes blood to the legs. The carotid artery takes blood to the brain. "
-                     "The stomach breaks down food and absorbs water. Dogs chase cats. Antibiotics do not kill viruses."}});
+                     "The stomach breaks down food and absorbs water. Dogs chase cats. Antibiotics do not kill viruses. "
+                     "The refurbishment affected the old cinema. Tamara de Lempicka was born in Warsaw. "
+                     "Single bonds are sigma bonds."}});
     auto q = w->session();
     const auto says3 = [&](const std::string& question, const std::string& want) {
       const synstore::Answer a = q->answer(question, 4);
@@ -169,6 +171,9 @@ int main() {
     CHECK(says3("What artery takes blood to the lungs?", ""));                 // none meets "lungs": nothing said
     CHECK(says3("Do dogs chase mice?", ""));                                   // not carried is not denied
     CHECK(says3("Do antibiotics kill viruses?", "no"));                        // the denial carried
+    CHECK(says3("What was affected by the refurbishment?", "old cinema"));     // read as a sentence with a gap
+    CHECK(says3("Where was Tamara de Lempicka born?", "warsaw"));              // the auxiliary put back after its subject
+    CHECK(says3("What are single bonds?", "sigma bonds"));                     // two concepts of one head are two
 
     // ---- an answer judged by meaning against the gold: one concept, or carried into its cap by "be"; the gold read in
     // the question's frame; a list with a concept the gold does not mean is wrong; a word the store does not hold

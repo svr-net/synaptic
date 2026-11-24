@@ -88,6 +88,7 @@ believed be verb; believed form believe; believes be verb; believes form believe
 believing form believe; belonged be verb; belonged form belong; belonging be verb; belonging form belong
 belongs be verb; belongs form belong; binded be verb; binded form bind; binding be verb; binding form bind
 binds be verb; binds form bind; breaked be verb; breaked form break; breaking be verb; breaking form break
+born be verb; born form bear; bore be verb; bore form bear; bears be verb; bears form bear
 speeds be verb; speeds form speed; sped be verb; sped form speed; speeding be verb; speeding form speed
 breaks be verb; breaks form break; bringed be verb; bringed form bring; bringing be verb; bringing form bring
 brings be verb; brings form bring; builded be verb; builded form build; building be verb; building form build
@@ -610,7 +611,7 @@ attends tense present; achieves tense present; completes tense present; owns ten
 exports tense present; borders tense present; directs tense present; finishes tense present
 
 # ---- the verbs those are forms of: each a base
-speed be base; accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
+bear be base; speed be base; accept be base; add be base; affect be base; allow be base; appear be base; apply be base; arise be base; ask be base
 attach be base; attract be base; begin be base; believe be base; belong be base; bind be base; bite be base
 break be base; bring be base; build be base; burn be base; buy be base; call be base; carry be base; catch be base
 cause be base; change be base; choose be base; classify be base; collect be base; combine be base; come be base

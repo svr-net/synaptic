@@ -595,13 +595,14 @@ class Session : public synstore::Session {
     std::vector<Answer> answers;
     std::vector<Hop> facts;
     std::string how, chain, polar, relation;
+    std::optional<synaptic::Statement> from;   // the read that answered: what of the question it took
   };
   Kept kept_;
   Store work_;
   std::set<std::uint64_t> full_;
   std::set<std::tuple<std::uint64_t, std::uint16_t, std::uint64_t, double>> facts_;
   std::vector<Said> last_;
-  static constexpr std::size_t kComposedSteps = 6, kWidth = 4096;
+  static constexpr std::size_t kComposedSteps = 6, kComposedHops = 2, kWidth = 4096;
 
   std::string label(std::uint64_t id) {
     if (work_.has(id)) return work_.get(id).label;
@@ -662,9 +663,11 @@ class Session : public synstore::Session {
     if (const auto* w = kept_.word(lowered(lastWord(phrase))))
       for (const WordLine& l : *w)
         if (l.phrase == phrase && capsule(l.id)) return {l.id};
+    // not held as said: the concept its modifiers turn, the head itself ("cardinal direction opposite": opposite) --
+    // never the head's other concepts, each turned by other modifiers ("exact opposite"), which mean something else
     if (const auto* w = kept_.word(lowered(lastWord(base))))
       for (const WordLine& l : *w)
-        if (l.head == base && capsule(l.id)) out.push_back(l.id);
+        if (l.phrase == base && capsule(l.id)) out.push_back(l.id);
     return out;
   }
   bool holds(std::uint64_t id, std::uint16_t p) {
@@ -706,9 +709,15 @@ class Session : public synstore::Session {
     std::vector<std::uint64_t> starts = named(x.known, x.knownLemma);
     const synaptic::Concept& known = x.back ? x.read.object : x.read.subject;
     if (starts.empty() && known.query) starts = clause(*known.query);
+    if (std::getenv("QECGA_TRACE")) {
+      std::string held;
+      for (std::uint64_t i : starts) held += (held.empty() ? "" : ", ") + label(i);
+      std::fprintf(stderr, "read: %s %s%s from '%s': %s\n", x.back ? "? " : "", verb.c_str(), role.empty() ? "" : ("@" + role).c_str(), x.known.c_str(), held.empty() ? "(no capsule)" : held.c_str());
+    }
     if (starts.empty()) return std::nullopt;
     const double want = denied ? kPi : 0.0;
     Result r;
+    r.from = x.read;
     if (x.polar) {
       const auto tested = named(x.tested, x.read.object.name);
       if (tested.empty()) return std::nullopt;
@@ -737,24 +746,9 @@ class Session : public synstore::Session {
       r.chain = back ? listed(ids) + " -" + verb + "-> " + listed(starts) : listed(starts) + " -" + verb + "-> " + listed(ids);
       return r;
     }
-    if (back) return std::nullopt;
-    // the predicate chained with itself: what its steps reach
-    std::set<std::uint64_t> seen(starts.begin(), starts.end());
-    std::vector<Answer> front = seedsOf(starts);
-    for (std::size_t steps = 1; steps <= kComposedSteps && !front.empty(); ++steps) {
-      std::vector<Answer> next;
-      for (const Answer& a : keep(step(front, p, false)))
-        if (seen.insert(a.capsule).second) next.push_back(a), r.answers.push_back(a);
-      front = std::move(next);
-    }
-    if (r.answers.empty()) return std::nullopt;
-    for (const Answer& a : r.answers) {
-      std::string way;
-      for (const Hop& h : hopsOf(a)) way += (way.empty() ? label(h.s) : std::string()) + " -" + verb + "-> " + label(h.o);
-      r.chain += (r.chain.empty() ? "" : "; ") + way;
-    }
-    r.how = "chain";
-    return r;
+    // no fact under the verb carries it: a verb chained with itself carries its meaning only where the verb is
+    // transitive, which no fact says -- not answered here (composition, below, may)
+    return std::nullopt;
   }
 
   // The relations composed to where p is asked: the start carried by every relation its capsules take part in (no
@@ -771,13 +765,16 @@ class Session : public synstore::Session {
     if (verb == "be" && role.empty() && !be) return std::nullopt;
     std::set<std::uint64_t> seen(starts.begin(), starts.end());
     std::vector<Answer> front = seedsOf(starts);
-    for (std::size_t k = 0; k < kComposedSteps && !front.empty(); ++k) {
+    // one relation, then the asked verb ("penicillin kills bacteria; bacteria cause infection"): a longer way runs through
+    // concepts that most of the store is said of, and carries no meaning of the question
+    for (std::size_t k = 0; k < kComposedHops && !front.empty(); ++k) {
       std::vector<Answer> held;
       for (const Answer& a : front)
         if (!seen.count(a.capsule) || k > 0)
           if (std::find(starts.begin(), starts.end(), a.capsule) == starts.end() && holds(a.capsule, p)) held.push_back(a);
       if (!held.empty()) {
         Result r;
+        r.from = x.read;
         const double want = denied ? kPi : 0.0;
         for (const Answer& a : step(held, p, x.back))
           if (std::find(starts.begin(), starts.end(), a.capsule) == starts.end() && std::cos(phaseOf(a.a) - want) > 0) r.answers.push_back(a);
@@ -870,7 +867,9 @@ class Session : public synstore::Session {
       for (const auto& t : st.op.terms)
         if (!t.inner) verbs.insert(t.verb);
     };
-    for (const synaptic::Statement& st : en::readsOf(q)) use(st);
+    if (r.from) use(*r.from);   // the read that answered: the rest of the question is what the answer must meet
+    else
+      for (const synaptic::Statement& st : en::readsOf(q)) use(st);
     const auto spare = [&](const std::string& phrase) {   // a word of the phrase no read used
       for (const auto& words : en::sentencesOf(phrase))
         for (const std::string& w : words) {
@@ -988,6 +987,7 @@ class Session : public synstore::Session {
     }
     if (r.how == "cap test") r.facts = std::move(facts);
     r.answers = std::move(kept);
+    if (r.answers.size() > 1) r = Result{};   // the rounds could not tell the leader from the others: undecided, not said
   }
   // The answer `a` means the gold `b`: one capsule, or a's own "be" fact carrying it into b's cap ("enzymes be
   // catalysts") -- the fact the store holds, not a step that applies the facts of every capsule whose cap the point
