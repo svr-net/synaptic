@@ -735,7 +735,14 @@ inline std::vector<Ask> asksOfUncached(std::string_view question) {
   // asked for (SYNAPTIC_QUESTIONS=rules)
   std::vector<Statement> reads = gapReadsOf(question), rules;
   static const bool byRules = [] { const char* r = std::getenv("SYNAPTIC_QUESTIONS"); return r && std::string(r) == "rules"; }();
-  if (byRules || !byProgram()) rules = readsOf(question);
+  // the rule grammar's question forms where asked for, or for a question the program reads nothing of (one asked
+  // inside another, "what chased the animal that chased the mouse"; a verb the grammar does not teach after "does")
+  bool any = false;
+  for (const Statement& st : reads) any = any || st.kind == Statement::Query || st.kind == Statement::Test;
+  bool nested = false;   // a relative clause inside the question: one question asked inside another
+  for (const auto& ws : sentencesOf(question))
+    for (std::size_t i = 1; i < ws.size(); ++i) nested = nested || lower(ws[i]) == "that" || (lower(ws[i]) == "which" && i > 1);
+  if (byRules || !byProgram() || !any || nested) rules = readsOf(question);
   reads.insert(reads.end(), rules.begin(), rules.end());
   for (const Statement& s : reads) {
     if (s.op.terms.empty() || s.op.terms[0].inner) continue;
