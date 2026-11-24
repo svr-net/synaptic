@@ -461,6 +461,11 @@ inline std::optional<Hop> hopOf(const std::string& how) {
 
 // ---- a session
 
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say = nullptr);
+}  // namespace qecga::live
+#include "qecga/answer.hpp"
+namespace qecga::live {
+
 class Session : public synstore::Session {
  public:
   Session(synstore::GitStore* git, const std::string& branch) : kept_(git && present(*git, branch) ? git : nullptr, branch) {
@@ -493,6 +498,24 @@ class Session : public synstore::Session {
         if (!kept_.word(l)) out.missing.push_back(w);
       }
     last_.clear();
+    // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators
+    // first: the region of the store it opens, settled, answered there (qecga/answer.hpp); QECGA_ANSWER=old answers
+    // only as before, =facts only by the facts
+    const char* mode = std::getenv("QECGA_ANSWER");
+    const std::string how = mode ? mode : "facts";
+    if (how != "old" && !en::relationOf(q)) {
+      bool polar = false;
+      for (const auto& x : en::asksOf(q)) polar = polar || x.polar;
+      if (!polar) {
+        std::string said = answering::answerFacts(kept_, q);
+        for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
+        if (!said.empty()) {
+          out.found = true, out.how = "facts", out.phrase = said, out.confident = true, out.stage = 2;
+          return out;
+        }
+        if (how == "facts") return out;
+      }
+    }
     Result r;
     if (const auto rel = en::relationOf(q)) r = related(*rel);
     else r = ask(q), backwards(r, q);
@@ -1098,7 +1121,7 @@ class Session : public synstore::Session {
 inline constexpr const char* kVerbsPath = "q/v";
 // The settling of any set of heads, in memory (the whole store, or the region of it a question opens): each head's point
 // and cap placed, each verb's versor into `verbsOut`.
-inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say = nullptr) {
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say) {
   const Space sp;
   std::unordered_map<std::uint64_t, std::uint32_t> at;
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = std::uint32_t(i);
