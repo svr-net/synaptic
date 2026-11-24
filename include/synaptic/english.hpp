@@ -11,6 +11,7 @@
 //               (s v@p ?), what something is (x be ?, ? be x), yes or no (s v o?); how two concepts are related (a ?? b).
 #pragma once
 
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <functional>
@@ -49,7 +50,21 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
 // thread, made as that thread first reads.
 class Grammar {
  public:
-  Grammar() { g_.run(kEnglish); }
+  Grammar() {
+    g_.run(kEnglish);
+    // English morphology: a word the program teaches nothing of is a verb where its form is a verb's -- "-ize",
+    // "-ised", "-ify" and their forms ("photosynthesize", "neutralizes", "quantified"; not "-ise": "exercise",
+    // "noise"), or a past or participle in
+    // "-ed" ("correlated", "imposed"; not "-eed": "seed", "speed"); every other untaught word is no verb
+    g_.formOf = [](const std::string& w) -> std::vector<std::string> {
+      const auto ends = [&](const char* e) { const std::size_t n = std::strlen(e); return w.size() > n + 2 && w.compare(w.size() - n, n, e) == 0; };
+      for (const char* e : {"ize", "izes", "ized", "izing", "ised", "ising", "ify", "ifies", "ified", "ifying"})
+        if (ends(e)) return {"verb"};
+      if (ends("ed") && !ends("eed")) return {"verb"};
+      if (ends("ly")) return {"adverb"};   // "genetically", "partially": an adverb, never a noun's head
+      return {};
+    };
+  }
   static Grammar& here() {
     thread_local Grammar g;
     return g;
@@ -97,12 +112,30 @@ inline void proper(Concept& c) {
   if (capital(c.name))
     while (!c.mods.empty() && capital(c.mods.front())) c.name = c.mods.front() + " " + c.name, c.mods.erase(c.mods.begin());
 }
+// A noun's singular: a plural names the concept its singular does ("immune systems", "immune system"), as a verb's
+// forms name its base. A noun the program teaches as invariant, or ending as no plural does ("-ss", "-us", "-is",
+// "-ics"), is itself; "-ies" its "-y"; "-sses", "-shes", "-ches", "-xes", "-zes" without their "-es"; else "-s" off.
+inline std::string singular(const std::string& w) {
+  const auto ends = [&](const char* e) { const std::size_t n = std::strlen(e); return w.size() > n && w.compare(w.size() - n, n, e) == 0; };
+  if (w.size() <= 3 || w.back() != 's' || w.find(' ') != std::string::npos) return w;
+  if (Grammar::here().is(w, "invariant")) return w;
+  if (ends("ss") || ends("us") || ends("is") || ends("ics") || ends("'s")) return w;
+  // the plurals in "-ves" of a singular in "-f" or "-fe" (a closed set; every other "-ves" is a "-ve" with "-s")
+  static const std::map<std::string, std::string> kVes = {
+      {"lives", "life"}, {"wives", "wife"}, {"knives", "knife"}, {"leaves", "leaf"}, {"wolves", "wolf"},
+      {"halves", "half"}, {"shelves", "shelf"}, {"selves", "self"}, {"calves", "calf"}, {"loaves", "loaf"},
+      {"thieves", "thief"}, {"elves", "elf"}, {"sheaves", "sheaf"}, {"scarves", "scarf"}, {"hooves", "hoof"}};
+  if (const auto it = kVes.find(w); it != kVes.end()) return it->second;
+  if (ends("ies") && w.size() > 4) return w.substr(0, w.size() - 3) + "y";
+  if (ends("sses") || ends("shes") || ends("ches") || ends("xes") || ends("zes")) return w.substr(0, w.size() - 2);
+  return w.substr(0, w.size() - 1);
+}
 // A statement's names in lower case and its verb in the form it is a form of: what the memory is written and asked in.
 inline void written(Statement& s) {
   Grammar& g = Grammar::here();
   const auto lowered = [](Concept& c) {
     proper(c);
-    c.name = lower(std::move(c.name));
+    c.name = singular(lower(std::move(c.name)));
     for (auto& m : c.mods) m = lower(std::move(m));
     if (c.query) {   // a clause's answer fed on: its statement written so too
       auto q = std::make_shared<Statement>(*c.query);
@@ -117,6 +150,41 @@ inline void written(Statement& s) {
   }
 }
 
+// A sentence's words, with what its marks say kept as words of their own: a comma ("_c") parts a list, an aside and
+// what it adds; an aside in brackets ("long-chain hydrocarbons (such as motor oils) are viscous") is let go; a blank
+// ("the concentration of _______ it produces") is the question's gap, "what".
+inline std::vector<std::string> wordsWithCommas(std::string_view t) {
+  std::string held;
+  int depth = 0;
+  for (std::size_t i = 0; i < t.size(); ++i) {
+    const char c = t[i];
+    if (c == '(' || c == '[') { ++depth; continue; }
+    if (c == ')' || c == ']') { if (depth > 0) --depth; continue; }
+    if (depth > 0) continue;
+    if (c == '_' && i + 2 < t.size() && t[i + 1] == '_' && t[i + 2] == '_') {
+      while (i + 1 < t.size() && t[i + 1] == '_') ++i;
+      held += " what ";
+      continue;
+    }
+    if (c == ',') {
+      const bool digits = i > 0 && i + 1 < t.size() && std::isdigit(static_cast<unsigned char>(t[i - 1])) &&
+                          std::isdigit(static_cast<unsigned char>(t[i + 1]));   // "300,000" is a number
+      held += digits ? std::string{} : std::string(" _c ");
+      continue;
+    }
+    held += c;
+  }
+  std::vector<std::string> out;
+  std::size_t from = 0;
+  for (std::size_t at; (at = held.find(" _c ", from)) != std::string::npos; from = at + 4) {
+    for (auto& w : code::Evaluator::wordsOf(std::string_view(held).substr(from, at - from))) out.push_back(std::move(w));
+    if (!out.empty() && out.back() != "_c") out.push_back("_c");
+  }
+  for (auto& w : code::Evaluator::wordsOf(std::string_view(held).substr(from))) out.push_back(std::move(w));
+  while (!out.empty() && out.back() == "_c") out.pop_back();
+  return out;
+}
+
 // A text's sentences, each its words as they are spelled: a sentence ends at '.', '!', '?', ';' or ':' before a space or the
 // end (a '.' between two digits is a number's), or at a line's end. '?' and '!' say nothing more.
 inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) {
@@ -124,9 +192,18 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
   std::size_t from = 0;
   const auto flush = [&](std::size_t to) {
     if (to > from) {
-      std::vector<std::string> w = code::Evaluator::wordsOf(text.substr(from, to - from));
+      std::vector<std::string> w = wordsWithCommas(text.substr(from, to - from));
       // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
       w.erase(std::remove_if(w.begin(), w.end(), [](const std::string& x) { return x == "?" || x == "!"; }), w.end());
+      // a section's number and heading before its first sentence ("4 Protein Metabolism Digestion of proteins
+      // begins ..."): the number, then words a capital starts, the last of them the sentence's first -- the heading
+      // says nothing
+      if (w.size() > 3 && std::isdigit(static_cast<unsigned char>(w[0][0]))) {
+        const auto capital = [](const std::string& x) { return !x.empty() && std::isupper(static_cast<unsigned char>(x[0])); };
+        std::size_t k = 1;
+        while (k < w.size() && capital(w[k])) ++k;
+        if (k >= 3 && k < w.size()) w.erase(w.begin(), w.begin() + std::ptrdiff_t(k - 1));
+      }
       if (!w.empty()) out.push_back(std::move(w));
     }
     from = to;

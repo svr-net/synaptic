@@ -180,6 +180,7 @@ class Kept {
   Kept(synstore::GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)) { open(); }
   void open() {
     entries_.clear(), words_.clear(), dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
+    verbsRead_ = false, settled_.clear();
     preds_.clear(), byKey_.clear();
     std::string err, b;
     caps_ = git_ ? git_->dir(branch_, kCapsDir, &err) : nullptr;
@@ -191,6 +192,29 @@ class Kept {
         if (f.size() >= 3) preds_[std::uint16_t(std::stoul(f[0]))] = {f[1], f[2]}, byKey_[f[1] + "@" + f[2]] = std::uint16_t(std::stoul(f[0]));
       }
     }
+  }
+  // the verbs' versors a store-wide settle wrote (q/v), read once; null where the store was never settled
+  const std::map<std::uint16_t, MV>* settledVerbs() {
+    if (!verbsRead_) {
+      verbsRead_ = true;
+      std::string b, err;
+      if (git_ && git_->readBlob(branch_, "q/v", &b, &err)) {
+        std::istringstream in(b);
+        for (std::string l; std::getline(in, l);) {
+          const auto f = fieldsOf(l);
+          if (f.size() < 2) continue;
+          MV U;
+          std::istringstream cs(f[1]);
+          for (double& c : U.c) {
+            std::string v;
+            cs >> v;
+            c = std::strtod(v.c_str(), nullptr);
+          }
+          settled_[std::uint16_t(std::stoul(f[0]))] = U;
+        }
+      }
+    }
+    return settled_.empty() ? nullptr : &settled_;
   }
   std::size_t stored() const { return caps_ ? caps_->size() : 0; }
   std::size_t loaded() const { return entries_.size() + words_.size(); }
@@ -233,14 +257,19 @@ class Kept {
     return std::string(polarity != 0 ? "not " : "") + it->second.first + (it->second.second.empty() ? "" : " " + it->second.second);
   }
 
-  // A concept as a text names it: read, or new (its words indexed); how it is said: the first spelling in sort order
-  // (or the phrase itself where a text spells it so).
+  // A concept as a text names it: read, or new (its words indexed); how it is said: the phrase itself where a text
+  // spells it so, else a spelling in lower case, else the first spelling in sort order.
   Entry& make(const std::string& phrase, const std::string& head, const std::string& said) {
     std::uint64_t id = keyFor(phrase, head);
     for (Entry* e; (e = find(id)) && e->phrase != phrase;) id = field::pack(field::domain(id), 0, field::entity(id) + 1);
     if (Entry* e = find(id)) {
       const std::string& candidate = said.empty() ? phrase : said;
-      if (e->cap.label != phrase && (candidate == phrase || candidate < e->cap.label)) e->cap.label = candidate, dirty_.insert(id);
+      // the phrase itself where a text spells it so; else a spelling in lower case (as a text says it mid-sentence)
+      // before one a capital starts; else the first in sort order
+      const auto plain = [](const std::string& w) { return lowered(w) == w; };
+      const bool better = candidate == phrase ||
+                          (plain(candidate) != plain(e->cap.label) ? plain(candidate) : candidate < e->cap.label);
+      if (e->cap.label != phrase && better) e->cap.label = candidate, dirty_.insert(id);
       return *e;
     }
     Entry& e = entries_[id];
@@ -306,6 +335,8 @@ class Kept {
   synstore::GitStore* git_;
   std::string branch_;
   std::unique_ptr<synstore::GitStore::Dir> caps_, wordDir_;
+  bool verbsRead_ = false;
+  std::map<std::uint16_t, MV> settled_;
   std::map<std::uint64_t, Entry> entries_;
   std::map<std::string, std::vector<WordLine>> words_;
   std::set<std::uint64_t> dirty_;
@@ -385,6 +416,15 @@ class Ingest : public synstore::Ingestor {
         const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
         const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
         kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
+        // a concept its modifiers turn is a kind of its head ("sexual reproduction" is a reproduction): what the
+        // reading says of it, kept as an operator of its own, "kind" -- not a "be" a text says, but the operator a
+        // question's kind ("what type of reproduction") is checked by
+        for (const auto* c : {&st.subject, &st.object})
+          if (!c->mods.empty() && !c->name.empty()) {
+            const std::uint64_t whole = c == &st.subject ? s : o;
+            const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
+            kept_.add(whole, kept_.pred("kind", "", true), kind, 0.0);
+          }
       }
   }
   void flush(bool final) {
@@ -447,6 +487,11 @@ inline std::optional<Hop> hopOf(const std::string& how) {
 
 // ---- a session
 
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say = nullptr);
+}  // namespace qecga::live
+#include "qecga/answer.hpp"
+namespace qecga::live {
+
 class Session : public synstore::Session {
  public:
   Session(synstore::GitStore* git, const std::string& branch) : kept_(git && present(*git, branch) ? git : nullptr, branch) {
@@ -476,13 +521,84 @@ class Session : public synstore::Session {
       for (const auto& w : words) {
         const std::string l = lowered(w);
         if (l == "commasep" || en::Grammar::functionWords().count(l)) continue;
-        if (!kept_.word(l)) out.missing.push_back(w);
+        if (!kept_.word(l) && !kept_.word(en::singular(l))) out.missing.push_back(w);   // a plural names its singular
       }
     last_.clear();
+    // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators:
+    // the region of the store it opens (settled, or answered on the store's settled geometry), answered there
+    // (qecga/answer.hpp), abstaining unless a fact of the asked relation backs the answer; where it abstains, the
+    // earlier path may answer by a composition of two or more facts. QECGA_ANSWER=old: only the earlier path;
+    // =fallback: the earlier path whole where the facts abstain
+    const char* mode = std::getenv("QECGA_ANSWER");
+    const std::string how = mode ? mode : "facts";
+    bool composedOnly = false;
+    if (how != "old" && !en::relationOf(q)) {
+      // the facts answer a question that asks what: not one that asks yes or no, nor one that asks of a denial ("what
+      // do antibiotics not kill") or of another clause's answer ("what chased the animal that chased the mouse") --
+      // those the earlier path answers whole
+      bool whole = false;
+      for (const auto& x : en::asksOf(q))
+        whole = whole || x.polar || (!x.read.op.terms.empty() && (x.read.op.terms[0].inner || x.read.op.terms[0].denied)) ||
+                x.read.subject.query || x.read.object.query;
+      // a missing word that is a verb the store relates by is no unknown concept ("border" in "what does Corvane
+      // border": the relation, not a thing)
+      std::set<std::string> verbs;
+      for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
+      bool unknown = false;
+      for (const std::string& w : out.missing) {
+        const std::string l = lowered(w);
+        unknown = unknown || !(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)));
+      }
+      if (!whole && unknown) {
+        // the question names what the store holds nothing of: no answer can be checked against that part of it
+        if (how == "facts") return out;
+      } else if (!whole) {
+        answering::Said told = answering::answerFacts(kept_, q);
+        // the draft verified by the actors (speculative decoding: drafting is the hard part, checking is a cap test):
+        // each fact behind the answer run as one step of the actors' micro-programs from its subject under its
+        // relation (OP_CAP_FOCUS, OP_INTERFERE_LOCAL); a concept the actors do not reach is not said
+        if (!told.ids.empty()) {
+          std::set<std::uint64_t> confirmed;
+          for (const auto& [fs, fp, fo] : told.facts)
+            for (const Answer& a : step(seedsOf({fs}), fp, false))
+              if (a.capsule == fo) confirmed.insert(fo), confirmed.insert(fs);
+          if (!confirmed.count(told.ids[0])) told = {};
+          else {
+            answering::Said kept;
+            kept.text = label(told.ids[0]), kept.ids.push_back(told.ids[0]);
+            for (std::size_t i = 1; i < told.ids.size(); ++i)
+              if (confirmed.count(told.ids[i])) kept.text += " and " + label(told.ids[i]), kept.ids.push_back(told.ids[i]);
+            for (const auto& f : told.facts)
+              if (confirmed.count(std::get<2>(f)) && confirmed.count(std::get<0>(f))) kept.facts.push_back(f);
+            told = std::move(kept);
+          }
+        }
+        if (!told.text.empty()) {
+          std::string said = told.text;
+          for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
+          out.found = true, out.how = "cap test", out.phrase = said, out.confident = true, out.stage = 2;
+          // a fan-out keeps the norm: n answers of one concept's facts each carry 1/sqrt(n) of it
+          const float share = float(1 / std::sqrt(double(told.ids.size())));
+          for (std::size_t i = 0; i < told.ids.size() && i < k; ++i) out.support.push_back({told.ids[i], share});
+          for (const auto& [s, p, o] : told.facts) {
+            out.source += (out.source.empty() ? "" : "; ") + label(s) + " " + kept_.verbSaid(p, 0) + " " + label(o);
+            last_.push_back({s, o, p});
+          }
+          out.chain = out.source;
+          for (const auto& words : en::sentencesOf(out.phrase))
+            for (const auto& w : words) out.terms.push_back(w);
+          return out;
+        }
+        if (how == "facts") composedOnly = true;   // the facts abstained: only a composition of facts may answer
+      }
+    }
     Result r;
     if (const auto rel = en::relationOf(q)) r = related(*rel);
     else r = ask(q), backwards(r, q);
     if (r.answers.empty() && r.polar.empty()) return out;
+    // where the facts abstained, the earlier path answers only by a composition of two or more facts (its single facts
+    // the facts-first answering has already weighed and declined)
+    if (composedOnly && r.polar.empty() && r.facts.size() < 2) return out;
     out.found = true, out.how = r.how, out.chain = r.chain;
     out.confident = r.how == "cap test" || r.how == "related", out.stage = out.confident ? 2 : 1;   // a way: every hop a cap test
     if (!r.polar.empty()) out.phrase = r.polar;
@@ -821,6 +937,7 @@ class Session : public synstore::Session {
       else if (!cur.empty()) w.push_back(cur), cur.clear();
     }
     if (!cur.empty()) w.push_back(cur);
+    for (auto& x : w) x = en::singular(x);   // a plural names its singular's concept, as the store writes it
     const auto& fw = en::Grammar::functionWords();
     std::vector<std::pair<std::uint64_t, std::string>> out;
     for (std::size_t i = 0; i < w.size();) {
@@ -1069,6 +1186,227 @@ class Session : public synstore::Session {
 
   }
 };
+
+// ---- settle: every head built from what is said of it (the owner, 2026-11-24). A head is a concept's whole capsule
+// multivector; until settled, its point and cap are where its key placed them -- a frame. Settling makes them meaning:
+//   a verb's versor   the normalized sum of the rotors its facts say (each carrying its subject's point to its object's)
+//   a head's point    pass after pass, in place, the blend of where its facts put it -- its objects carried back by its
+//                     verbs' inverse versors, its subjects carried forward by theirs -- and where it is, until no point
+//                     moves farther than the narrowest cap held (the owner's exception to the rule on method: settled
+//                     placement); the verbs then derived again from the settled points, and the points settled again,
+//                     until the verbs turn no point farther than that
+//   a head's cap      the sphere its facts' carried points lie in (and its own point)
+// Orientation, link and amplitude are kept. Each verb's versor is kept as a program, its plane and angle, at q/v.
+inline constexpr const char* kVerbsPath = "q/v";
+// The settling of any set of heads, in memory (the whole store, or the region of it a question opens): each head's point
+// and cap placed, each verb's versor into `verbsOut`.
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say) {
+  const Space sp;
+  std::unordered_map<std::uint64_t, std::uint32_t> at;
+  for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = std::uint32_t(i);
+  struct F {
+    std::uint32_t s, o;
+    std::uint16_t p;
+  };
+  std::vector<F> fs;
+  for (std::size_t i = 0; i < es.size(); ++i)
+    for (const auto& [p, o, pol] : es[i].out)
+      if (pol == 0 && at.count(o)) fs.push_back({std::uint32_t(i), at[o], p});   // a denial is its own operator
+  std::vector<std::vector<std::uint32_t>> outs(es.size()), ins(es.size());
+  for (std::uint32_t k = 0; k < fs.size(); ++k) outs[fs[k].s].push_back(k), ins[fs[k].o].push_back(k);
+  const auto dir = [](const MV& P) {
+    const V5 u = unitWeight(v5(P));
+    return unit3({u.c[0], u.c[1], u.c[2]});
+  };
+  const auto ang = [](V3 a, V3 b) { return std::acos(std::max(-1.0, std::min(1.0, dot3(a, b)))); };
+  std::vector<V3> pt(es.size());
+  for (std::size_t i = 0; i < es.size(); ++i) pt[i] = dir(es[i].cap.point());
+  std::map<std::uint16_t, MV> verb;
+  std::map<std::uint16_t, VersorMap> fwd, back;
+  const auto verbs = [&] {   // each verb's versor: the normalized sum of the rotors its facts say
+    std::map<std::uint16_t, MV> sum;
+    for (const F& f : fs) sum[f.p] = sum[f.p] + sp.rotor(pt[f.s], pt[f.o], ang(pt[f.s], pt[f.o]));
+    double changed = 0;
+    for (auto& [p, S] : sum) {
+      const double n = std::sqrt(std::fabs(norm2(S)));
+      const MV U = n > 1e-12 ? S * (1 / n) : MV::scalar(1);
+      if (const auto it = verb.find(p); it != verb.end()) changed = std::max(changed, 1 - std::fabs(scalarProduct(U, reverse(it->second))));
+      else changed = 1;
+      verb[p] = U, fwd[p] = VersorMap::of(U), back[p] = VersorMap::of(inverse(U));
+    }
+    return changed;
+  };
+  const auto P5 = [&](V3 d) { return v5(sp.point(d)); };
+  // settled: no point moves farther than the narrowest cap held -- a smaller move carries no point across any cap's
+  // rim, so no cap test, and no answer, changes (moves below it are the arithmetic's, not the meaning's)
+  double still = kPi;
+  for (const Entry& e : es) still = std::min(still, e.cap.rho);
+  for (int round = 1;; ++round) {
+    const double changed = verbs();
+    if (say) std::fprintf(say, "settle: round %d, the verbs changed by %.3g\n", round, changed);
+    if (changed < 1 - std::cos(still / 2)) break;   // the verbs turn no point farther than the narrowest cap
+    for (int pass = 1;; ++pass) {
+      double moved = 0;
+      for (std::size_t i = 0; i < es.size(); ++i) {
+        if (outs[i].empty() && ins[i].empty()) continue;
+        V3 m = pt[i];   // where it is
+        for (std::uint32_t k : outs[i]) {
+          const V5 X = back[fs[k].p](P5(pt[fs[k].o]));
+          m = add3(m, unit3({unitWeight(X).c[0], unitWeight(X).c[1], unitWeight(X).c[2]}));
+        }
+        for (std::uint32_t k : ins[i]) {
+          const V5 X = fwd[fs[k].p](P5(pt[fs[k].s]));
+          m = add3(m, unit3({unitWeight(X).c[0], unitWeight(X).c[1], unitWeight(X).c[2]}));
+        }
+        if (dot3(m, m) < 1e-24) continue;
+        const V3 n = unit3(m);
+        moved = std::max(moved, ang(n, pt[i]));
+        pt[i] = n;
+      }
+      if (say && (pass & (pass - 1)) == 0) std::fprintf(say, "settle: round %d, pass %d, the farthest point moved %.3g rad\n", round, pass, moved);
+      if (moved < still) break;
+    }
+  }
+  // each head's cap: the sphere its facts' carried points lie in, and its own point
+  for (std::size_t i = 0; i < es.size(); ++i) {
+    double rho = es[i].cap.rho;
+    for (std::uint32_t k : ins[i]) {
+      const V5 X = unitWeight(fwd[fs[k].p](P5(pt[fs[k].s])));
+      rho = std::max(rho, ang(pt[i], unit3({X.c[0], X.c[1], X.c[2]})) * (1 + 1e-9) + 1e-12);
+    }
+    es[i].cap.place(sp, pt[i], rho);
+  }
+  if (say) std::fprintf(say, "settle: %zu heads, %zu facts, %zu verbs\n", es.size(), fs.size(), verb.size());
+  if (verbsOut) *verbsOut = verb;
+}
+
+// ---- senses: a concept grouped by meaning, not by its name. Its neighbours (what its facts relate it to, either way;
+// its kinds aside) are grouped where a fact relates two of them without passing through it -- incidence among
+// capsules, no count, no threshold. Each group of more than one is a sense: a capsule of its own (the same phrase,
+// its own key) holding those facts, either way. A neighbour alone says nothing of which sense, and stays with the
+// concept. Parting again parts nothing: each sense's neighbours are one group, the concept keeps only lone ones.
+// Each new sense is returned: its key, the key of the concept it was parted from, its phrase (for the word index).
+struct Sense {
+  std::uint64_t id, of;
+  std::string phrase;
+};
+inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindOp, std::FILE* say = nullptr) {
+  std::vector<Sense> made;
+  std::unordered_map<std::uint64_t, std::size_t> idx;
+  for (std::size_t i = 0; i < es.size(); ++i) idx[es[i].cap.id] = i;
+  std::vector<std::set<std::size_t>> adj(es.size());
+  for (std::size_t i = 0; i < es.size(); ++i)
+    for (const auto& [p, o, pol] : es[i].out)
+      if (idx.count(o) && p != kindOp && idx[o] != i) adj[i].insert(idx[o]), adj[idx[o]].insert(i);
+  const std::size_t base = es.size();
+  std::size_t parted = 0;
+  for (std::size_t c = 0; c < base; ++c) {
+    if (adj[c].size() < 4) continue;   // two groups of two need four neighbours
+    std::map<std::size_t, int> comp;
+    int n = 0;
+    for (std::size_t s0 : adj[c])
+      if (!comp.count(s0)) {
+        std::vector<std::size_t> st{s0};
+        comp[s0] = n;
+        while (!st.empty()) {
+          const std::size_t k = st.back();
+          st.pop_back();
+          for (std::size_t j : adj[k])
+            if (j != c && adj[c].count(j) && !comp.count(j)) comp[j] = n, st.push_back(j);
+        }
+        ++n;
+      }
+    std::map<int, std::vector<std::size_t>> groups;
+    for (const auto& [i, k] : comp) groups[k].push_back(i);
+    std::vector<std::vector<std::size_t>> senses;
+    for (auto& [k, v] : groups)
+      if (v.size() > 1) senses.push_back(v);
+    if (senses.size() < 2) continue;   // one sense: the concept is whole
+    ++parted;
+    const std::uint64_t cid = es[c].cap.id;
+    for (std::size_t k = 0; k < senses.size(); ++k) {
+      std::uint64_t id = cid ^ (0x9E3779B97F4A7C15ull * (k + 1));
+      while (idx.count(id)) ++id;
+      Entry e;
+      e.cap = es[c].cap, e.cap.id = id, e.phrase = es[c].phrase, e.head = es[c].head;
+      std::set<std::uint64_t> members;
+      for (std::size_t i : senses[k]) members.insert(es[i].cap.id);
+      for (auto it = es[c].out.begin(); it != es[c].out.end();)   // its facts to this sense's neighbours
+        if (members.count(std::get<1>(*it))) {
+          const auto [p, o, pol] = *it;
+          e.out.insert(*it);
+          Entry& O = es[idx[o]];
+          O.in.erase({p, cid}), O.in.insert({p, id});
+          it = es[c].out.erase(it);
+        } else {
+          ++it;
+        }
+      for (std::size_t i : senses[k]) {   // this sense's neighbours' facts into it
+        std::vector<std::tuple<std::uint16_t, std::uint64_t, double>> moved;
+        for (const auto& f : es[i].out)
+          if (std::get<1>(f) == cid) moved.push_back(f);
+        for (const auto& f : moved) {
+          es[i].out.erase(f), es[i].out.insert({std::get<0>(f), id, std::get<2>(f)});
+          es[c].in.erase({std::get<0>(f), es[i].cap.id}), e.in.insert({std::get<0>(f), es[i].cap.id});
+        }
+      }
+      idx[id] = es.size(), made.push_back({id, cid, e.phrase});
+      es.push_back(std::move(e));
+    }
+  }
+  if (say) std::fprintf(say, "senses: %zu concepts parted into %zu senses\n", parted, made.size());
+  return made;
+}
+
+inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
+  if (!present(git, branch)) return false;
+  std::vector<Entry> es;
+  std::string err;
+  git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
+    Entry e;
+    if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
+  }, &err);
+  // a concept's senses parted first (grouped by meaning), each then settled by its own facts
+  std::uint16_t kindOp = 0;
+  {
+    std::string b;
+    if (git.readBlob(branch, kPredsPath, &b, &err)) {
+      std::istringstream in(b);
+      for (std::string line; std::getline(in, line);) {
+        const auto f = fieldsOf(line);
+        if (f.size() >= 2 && f[1] == "kind" && (f.size() < 3 || f[2].empty())) kindOp = std::uint16_t(std::stoul(f[0]));
+      }
+    }
+  }
+  const auto made = partSenses(es, kindOp, say);
+  std::map<std::uint16_t, MV> verb;
+  settleIn(es, &verb, say);
+  // each head's point and cap written back
+  std::vector<synstore::GitStore::Put> puts;
+  for (const Entry& e : es) puts.push_back({std::string(kCapsDir) + "/" + hex(e.cap.id), blobOf(e)});
+  {   // each new sense in the word index, beside the concept it was parted from
+    std::map<std::string, std::vector<std::tuple<std::uint64_t, std::string, std::string>>> add;
+    std::unordered_map<std::uint64_t, const Entry*> byId;
+    for (const Entry& e : es) byId[e.cap.id] = &e;
+    for (const Sense& m : made)
+      for (const std::string& w : wordsOf(m.phrase)) add[w].push_back({m.id, m.phrase, byId[m.id]->head});
+    for (auto& [w, lines] : add) {
+      std::string b, have;
+      if (git.readBlob(branch, std::string(kWordsDir) + "/" + pathOf(w), &have, &err)) b = have;
+      for (const auto& [id, phrase, head] : lines) b += hex(id) + "\t" + phrase + "\t" + head + "\n";
+      puts.push_back({std::string(kWordsDir) + "/" + pathOf(w), b});
+    }
+  }
+  std::string verbsBlob;   // each verb's versor as a program: OP_BIVECTOR_EXP's plane and angle
+  for (const auto& [p, U] : verb) {
+    const MV G = gradePart(U, 2);
+    const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G)));
+    verbsBlob += std::to_string(p) + "\t" + hexOf(U) + "\t" + fmt(2 * std::atan2(g, U[0])) + "\n";
+  }
+  puts.push_back({kVerbsPath, verbsBlob});
+  if (!git.commit(branch, puts, {}, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
+  return true;
+}
 
 // ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as
 // capsules in place, without reading any text again; the earlier files removed.

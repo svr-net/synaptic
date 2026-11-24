@@ -90,6 +90,7 @@ struct Answer {
   std::uint64_t capsule = 0;
   MV a;
   std::vector<std::string> path;
+  MV P;   // where the program carried the branch's point
 };
 
 class Runtime {
@@ -202,7 +203,7 @@ class Runtime {
         if (pc >= prog.code.size()) {
           for (const Message& m : set) {
             t.add(at + "collect " + hex(m.b.capsule) + " " + ampSaid(m.b.a));
-            got.push_back({m.b.capsule, m.b.a, m.path});
+            got.push_back({m.b.capsule, m.b.a, m.path, m.b.P});
           }
           break;
         }

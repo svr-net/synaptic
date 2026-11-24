@@ -298,8 +298,16 @@ class Grammar : public synaptic::code::Host {
   const std::vector<std::string>& classesOf(const std::string& w) {
     if (const auto it = classes_.find(w); it != classes_.end()) return it->second;
     bounded(classes_);
-    return classes_[w] = answers(w, "be");
+    std::vector<std::string> of = answers(w, "be");
+    if (of.empty() && formOf) of = formOf(w);   // a word the program teaches nothing of: the class its form says
+    return classes_[w] = std::move(of);
   }
+
+ public:
+  // the classes a word's form says, where the program teaches it none (the language's morphology; none by default)
+  std::function<std::vector<std::string>(const std::string&)> formOf;
+
+ private:
   static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
 
   Walker& walker(const synaptic::code::Automaton& a) {
