@@ -37,6 +37,7 @@
 
 #include "parallel.hpp"
 #include "qecga/actors.hpp"
+#include "qecga/kernels.hpp"
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -1236,7 +1237,6 @@ inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsO
     }
     return changed;
   };
-  const auto P5 = [&](V3 d) { return v5(sp.point(d)); };
   // settled: no point moves farther than the narrowest cap held -- a smaller move carries no point across any cap's
   // rim, so no cap test, and no answer, changes (moves below it are the arithmetic's, not the meaning's)
   double still = kPi;
@@ -1251,12 +1251,10 @@ inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsO
         if (outs[i].empty() && ins[i].empty()) continue;
         V3 m = pt[i];   // where it is
         for (std::uint32_t k : outs[i]) {
-          const V5 X = back[fs[k].p](P5(pt[fs[k].o]));
-          m = add3(m, unit3({unitWeight(X).c[0], unitWeight(X).c[1], unitWeight(X).c[2]}));
+          m = add3(m, carry(back[fs[k].p], pt[fs[k].o]));   // the fused kernel (compute/qecga/kernels.hpp)
         }
         for (std::uint32_t k : ins[i]) {
-          const V5 X = fwd[fs[k].p](P5(pt[fs[k].s]));
-          m = add3(m, unit3({unitWeight(X).c[0], unitWeight(X).c[1], unitWeight(X).c[2]}));
+          m = add3(m, carry(fwd[fs[k].p], pt[fs[k].s]));
         }
         if (dot3(m, m) < 1e-24) continue;
         const V3 n = unit3(m);
@@ -1271,8 +1269,7 @@ inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsO
   for (std::size_t i = 0; i < es.size(); ++i) {
     double rho = es[i].cap.rho;
     for (std::uint32_t k : ins[i]) {
-      const V5 X = unitWeight(fwd[fs[k].p](P5(pt[fs[k].s])));
-      rho = std::max(rho, ang(pt[i], unit3({X.c[0], X.c[1], X.c[2]})) * (1 + 1e-9) + 1e-12);
+      rho = std::max(rho, ang(pt[i], carry(fwd[fs[k].p], pt[fs[k].s])) * (1 + 1e-9) + 1e-12);
     }
     es[i].cap.place(sp, pt[i], rho);
   }

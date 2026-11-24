@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "qecga/actors.hpp"
+#include "qecga/kernels.hpp"
 #include "synaptic/english.hpp"
 
 namespace qecga::live::answering {
@@ -133,7 +134,9 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
         const MV S = lib[k].sum + R;
         const double n = std::sqrt(std::fabs(norm2(S)));
         if (n < 1e-9) continue;
-        if (capOf(oi).holds(dirOf(gradePart(sandwich(S * (1 / n), head[si]), 1)))) {
+        V3 to;   // the fused rotation (compute/qecga/kernels.hpp), else the general sandwich
+        if (!rotateDir(S, pointOf(si), &to)) to = dirOf(gradePart(sandwich(S * (1 / n), head[si]), 1));
+        if (capOf(oi).holds(to)) {
           lib[k].sum = S, lib[k].facts.push_back({si, oi}), done = true;
           break;
         }
@@ -308,6 +311,8 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     std::vector<std::map<std::size_t, std::size_t>> reachedFrom;
     std::vector<bool> backOf;   // each read: asked of its verb's object
     std::map<std::size_t, std::set<std::size_t>> via;
+    std::map<std::pair<std::uint16_t, bool>, std::pair<bool, VersorMap>> verbMaps;   // each verb compiled once
+    std::unordered_map<std::size_t, std::pair<bool, CapSphere>> spheres;              // each cap's sphere once
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
     std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
@@ -348,8 +353,13 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       // relation does is that cap test, from 1/2 (it holds) to 1 (the relation carries the concept to its centre)
       const auto fit = [&](std::size_t h, std::size_t other, bool back) {
         if (!verbV.count(p)) return 0.5;
-        const MV E = gradePart(sandwich(back ? reverse(verbV[p]) : verbV[p], head[h]), 1);
-        return 0.5 + 0.5 * std::max(0.0, std::min(1.0, depth(E, head[other])));
+        // the fused kernels: the verb compiled once into its 5x5 map, the cap's sphere made once
+        auto& M = verbMaps[{p, back}];
+        if (!M.first) M = {true, VersorMap::of(back ? reverse(verbV[p]) : verbV[p])};
+        const V3 E = carry(M.second, pointOf(h));
+        auto& C = spheres[other];
+        if (!C.first) C = {true, CapSphere::of(pointOf(other), es[other].cap.rho)};
+        return 0.5 + 0.5 * std::max(0.0, std::min(1.0, C.second.depth(E)));
       };
       const auto denied = [&](std::size_t si, std::uint16_t rel, std::size_t oi) {   // "s not v o" said too
         for (const auto& [pp, o, pol] : es[si].out)

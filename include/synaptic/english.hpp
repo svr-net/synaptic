@@ -373,7 +373,20 @@ inline std::vector<Statement> gapReadsOf(std::string_view question) {
 
 // The reads a question asks, each as an Ask; where it names the role a verb opens (s v@p ?, ? v@p o), the verb in each
 // other role after them, `wider`.
+inline std::vector<Ask> asksOfUncached(std::string_view question);
+// A question read once: the engine asks for a question's reads several times while it answers (the path it takes, the
+// region it opens, the answer), so the last questions' reads are kept here, in memory, while they are asked -- never
+// written anywhere, and dropped as new questions come.
 inline std::vector<Ask> asksOf(std::string_view question) {
+  thread_local std::vector<std::pair<std::string, std::vector<Ask>>> recent;
+  for (const auto& [q, a] : recent)
+    if (q == question) return a;
+  auto a = asksOfUncached(question);
+  if (recent.size() >= 8) recent.erase(recent.begin());
+  recent.emplace_back(std::string(question), a);
+  return a;
+}
+inline std::vector<Ask> asksOfUncached(std::string_view question) {
   std::vector<Ask> out, wider;
   // the question read as a sentence with a gap -- the sentence program reads more of it than a question rule -- then the
   // question rules' reads, tried in turn

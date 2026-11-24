@@ -55,7 +55,31 @@ ConversedAnswer converse(synstore::Session& session, const std::string& query, s
   // a referring word read as what the conversation's questions last named
   std::string resolved = query;
   std::vector<std::string> named;
-  for (auto it = context.rbegin(); it != context.rend() && named.empty(); ++it) named = english::named(*it);
+  for (auto it = context.rbegin(); it != context.rend() && named.empty(); ++it) {
+    named = english::named(*it);
+    // each concept as the conversation spelled it ("green plants", not the store's "green plant"), and none already
+    // within one named before it ("plant" in "green plants")
+    std::vector<std::string> spelled, words;
+    for (const auto& ws : english::sentencesOf(*it))
+      for (const auto& w : ws) words.push_back(w);
+    for (const std::string& n : named) {
+      const auto parts = english::sentencesOf(n);
+      const std::size_t len = parts.empty() ? 0 : parts[0].size();
+      std::string said = n;
+      for (std::size_t i = 0; len && i + len <= words.size(); ++i) {
+        std::string folded, original;
+        for (std::size_t k = 0; k < len; ++k) {
+          folded += (k ? " " : "") + english::singular(english::lower(words[i + k]));
+          original += (k ? " " : "") + english::lower(words[i + k]);
+        }
+        if (folded == english::lower(n) || original == english::lower(n)) { said = original; break; }
+      }
+      bool within = false;
+      for (const std::string& e : spelled) within = within || (" " + e + " ").find(" " + said + " ") != std::string::npos;
+      if (!within) spelled.push_back(said);
+    }
+    named = spelled;
+  }
   // a question that names something of its own says whose with "its" ("the reactor ... its energy"): not the conversation's
   const bool ownsPossessives = !english::named(query).empty();
   if (!named.empty()) {
