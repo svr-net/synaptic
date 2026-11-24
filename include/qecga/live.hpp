@@ -498,11 +498,12 @@ class Session : public synstore::Session {
         if (!kept_.word(l)) out.missing.push_back(w);
       }
     last_.clear();
-    // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators
-    // first: the region of the store it opens, settled, answered there (qecga/answer.hpp); QECGA_ANSWER=old answers
-    // only as before, =facts only by the facts
+    // QECGA_ANSWER=facts (or =fallback, then as before): a question that asks what (not yes or no, not how two concepts
+    // are related) answered by the facts' operators -- the region of the store it opens, settled, answered there
+    // (qecga/answer.hpp). Not yet the default (measured 2026-11-24 on the golden set: 54 right, 214 wrong against 30
+    // and 112; it does not abstain, and says no chain or ids)
     const char* mode = std::getenv("QECGA_ANSWER");
-    const std::string how = mode ? mode : "facts";
+    const std::string how = mode ? mode : "old";
     if (how != "old" && !en::relationOf(q)) {
       bool polar = false;
       for (const auto& x : en::asksOf(q)) polar = polar || x.polar;
