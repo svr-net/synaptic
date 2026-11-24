@@ -1075,8 +1075,9 @@ class Session : public synstore::Session {
 //   a verb's versor   the normalized sum of the rotors its facts say (each carrying its subject's point to its object's)
 //   a head's point    pass after pass, in place, the blend of where its facts put it -- its objects carried back by its
 //                     verbs' inverse versors, its subjects carried forward by theirs -- and where it is, until no point
-//                     moves (the owner's exception to the rule on method: settled placement); the verbs then derived
-//                     again from the settled points, and the points settled again, until the verbs no longer change
+//                     moves farther than the narrowest cap held (the owner's exception to the rule on method: settled
+//                     placement); the verbs then derived again from the settled points, and the points settled again,
+//                     until the verbs turn no point farther than that
 //   a head's cap      the sphere its facts' carried points lie in (and its own point)
 // Orientation, link and amplitude are kept. Each verb's versor is kept as a program, its plane and angle, at q/v.
 inline constexpr const char* kVerbsPath = "q/v";
@@ -1124,10 +1125,14 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
     return changed;
   };
   const auto P5 = [&](V3 d) { return v5(sp.point(d)); };
+  // settled: no point moves farther than the narrowest cap held -- a smaller move carries no point across any cap's
+  // rim, so no cap test, and no answer, changes (moves below it are the arithmetic's, not the meaning's)
+  double still = kPi;
+  for (const Entry& e : es) still = std::min(still, e.cap.rho);
   for (int round = 1;; ++round) {
     const double changed = verbs();
     if (say) std::fprintf(say, "settle: round %d, the verbs changed by %.3g\n", round, changed);
-    if (changed < 1e-9) break;
+    if (changed < 1 - std::cos(still / 2)) break;   // the verbs turn no point farther than the narrowest cap
     for (int pass = 1;; ++pass) {
       double moved = 0;
       for (std::size_t i = 0; i < es.size(); ++i) {
@@ -1147,7 +1152,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
         pt[i] = n;
       }
       if (say && (pass & (pass - 1)) == 0) std::fprintf(say, "settle: round %d, pass %d, the farthest point moved %.3g rad\n", round, pass, moved);
-      if (moved < 1e-9) break;
+      if (moved < still) break;
     }
   }
   // each head's cap: the sphere its facts' carried points lie in, and its own point; its point and cap written back
