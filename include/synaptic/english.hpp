@@ -125,7 +125,12 @@ inline std::string singular(const std::string& w) {
   static const std::map<std::string, std::string> kVes = {
       {"lives", "life"}, {"wives", "wife"}, {"knives", "knife"}, {"leaves", "leaf"}, {"wolves", "wolf"},
       {"halves", "half"}, {"shelves", "shelf"}, {"selves", "self"}, {"calves", "calf"}, {"loaves", "loaf"},
-      {"thieves", "thief"}, {"elves", "elf"}, {"sheaves", "sheaf"}, {"scarves", "scarf"}, {"hooves", "hoof"}};
+      {"thieves", "thief"}, {"elves", "elf"}, {"sheaves", "sheaf"}, {"scarves", "scarf"}, {"hooves", "hoof"},
+      // the plurals in "-uses" of a singular in "-us" (a closed set; "causes", "houses", "uses" are "-use" with "-s")
+      {"viruses", "virus"}, {"buses", "bus"}, {"bonuses", "bonus"}, {"campuses", "campus"}, {"statuses", "status"},
+      {"censuses", "census"}, {"fetuses", "fetus"}, {"geniuses", "genius"}, {"octopuses", "octopus"},
+      {"sinuses", "sinus"}, {"surpluses", "surplus"}, {"apparatuses", "apparatus"}, {"prospectuses", "prospectus"},
+      {"choruses", "chorus"}, {"citruses", "citrus"}, {"walruses", "walrus"}, {"cactuses", "cactus"}};
   if (const auto it = kVes.find(w); it != kVes.end()) return it->second;
   if (ends("ies") && w.size() > 4) return w.substr(0, w.size() - 3) + "y";
   if (ends("sses") || ends("shes") || ends("ches") || ends("xes") || ends("zes")) return w.substr(0, w.size() - 2);
@@ -248,7 +253,13 @@ inline Cls classOf(const std::string& word) {
 
 // A noun phrase from position i: determiners, then modifiers and a head (words, numbers; a verb's form only after a
 // determiner or a preposition and before a word: "most living things", "of moving particles"; adverbs passed over).
+inline bool hasVerb(const std::vector<Cls>& c) {
+  for (Cls x : c)
+    if (x == Cls::Verb || x == Cls::Copula || x == Cls::Auxiliary) return true;
+  return false;
+}
 inline bool nounAt(const std::vector<std::string>& w, const std::vector<Cls>& c, std::size_t& i, bool afterPrep, Concept* out) {
+  const bool verbless = !hasVerb(c);   // a sentence with no verb it knows: the word before a determiner is its verb
   std::size_t j = i;
   bool det = afterPrep;
   while (j < w.size() && (c[j] == Cls::Determiner || c[j] == Cls::Possessive)) ++j, det = true;
@@ -258,9 +269,10 @@ inline bool nounAt(const std::vector<std::string>& w, const std::vector<Cls>& c,
     if (c[j] == Cls::Number && !parts.empty()) { parts.push_back(w[j]); ++j; break; }
     // a word a determiner or possessive follows, after a noun, is the verb between them ("scientists base their
     // measurements", "Corvane borders the Silver Sea")
-    if (c[j] == Cls::Word && !parts.empty() && j + 1 < w.size() && (c[j + 1] == Cls::Determiner || c[j + 1] == Cls::Possessive)) break;
+    if (verbless && c[j] == Cls::Word && !parts.empty() && j + 1 < w.size() && (c[j + 1] == Cls::Determiner || c[j + 1] == Cls::Possessive)) break;
     // the same word again (a heading run into its sentence: "Gametogenesis ... Gametogenesis, the production")
     if (c[j] == Cls::Word && !parts.empty() && lower(parts.back()) == lower(w[j])) continue;
+    if (c[j] == Cls::Determiner && parts.size() == 1 && lower(parts[0]) == "qgap") continue;   // "what other thing"
     if (c[j] == Cls::Word || c[j] == Cls::Number) parts.push_back(w[j]);
     else if (c[j] == Cls::Adverb && j + 1 < w.size() && (c[j + 1] == Cls::Word || c[j + 1] == Cls::Adverb)) continue;
     else if (c[j] == Cls::Verb && (det || !parts.empty()) && j + 1 < w.size() && c[j + 1] == Cls::Word && parts.empty())
@@ -325,7 +337,7 @@ inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::ve
       out.push_back(k), i = j;
       continue;
     }
-    if (c[i] == Cls::Word && !out.empty() && out.back().kind == Chunk::Noun && i + 1 < w.size() &&
+    if (!hasVerb(c) && c[i] == Cls::Word && !out.empty() && out.back().kind == Chunk::Noun && i + 1 < w.size() &&
         (c[i + 1] == Cls::Determiner || c[i + 1] == Cls::Possessive)) {
       k.kind = Chunk::Verb, k.vg.verb = w[i];   // a verb the grammar does not teach, placed by what is around it
       out.push_back(k), ++i;
@@ -438,6 +450,18 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
     said(subs, k[v].vg, objs, ps);
     // what more the clause says, of whom
     while (j < k.size()) {
+      // ", which ..." after a role: said of that role's noun ("the process of gametogenesis, which is the production
+      // of what")
+      if (k[j].kind == Chunk::Comma && j + 2 < k.size() && k[j + 1].kind == Chunk::Which && k[j + 2].kind == Chunk::Verb && !ps.empty()) {
+        std::size_t m = j + 3;
+        std::vector<Concept> o2;
+        if (!k[j + 2].vg.passive && m < k.size() && k[m].kind == Chunk::Noun) o2 = k[m].nps, ++m;
+        std::vector<PP> p2;
+        while (m < k.size() && k[m].kind == Chunk::Prep) p2.push_back(k[m].pp), ++m;
+        said(ps.back().objs, k[j + 2].vg, o2, p2);
+        j = m;
+        continue;
+      }
       const bool rel = k[j].kind == Chunk::That || k[j].kind == Chunk::Which;
       const bool purpose = k[j].kind == Chunk::To;
       const bool second = k[j].kind == Chunk::And;
@@ -596,13 +620,71 @@ inline std::vector<Statement> gapReadsOf(std::string_view question) {
           v.push_back(words.at(1));
           v.insert(v.end(), words.begin() + k, words.end());
           if (where) v.push_back("in");
+          // the gap the verb's object, right after the verb ("what do waves deposit to form sandbars": waves deposit
+          // what), as well as at the end
+          {
+            std::vector<std::string> u(words.begin() + 2, words.begin() + k);
+            u.push_back(words.at(1)), u.push_back(words.at(k));
+            std::size_t m = k + 1;
+            while (m < words.size() && g.is(lower(words.at(m)), "particle")) u.push_back(words.at(m++));
+            if (where) u.push_back("in");
+            u.push_back(kGap);
+            u.insert(u.end(), words.begin() + std::ptrdiff_t(m), words.end());
+            if (m < words.size()) lists.push_back(std::move(u));
+          }
           v.push_back(kGap);
           lists.push_back(std::move(v));
         }
+        // a copula and no verb ("what is the most abundant metal of the earth's crust", "who is the head coach of the
+        // Broncos", "what is the mayor of Warsaw called"): what it names is the gap, as well as the gap it
+        if (g.is(w1, "copula")) {
+          bool verb = false;
+          for (std::size_t k = 2; k < words.size(); ++k) verb = verb || g.is(lower(words.at(k)), "verb");
+          std::vector<std::string> v(words.begin() + 2, words.end());
+          if (!v.empty() && lower(v.back()) == "called") v.pop_back();
+          if (!verb && !v.empty()) {
+            v.push_back(words.at(1));
+            if (where) v.push_back("in");
+            v.push_back(kGap);
+            lists.push_back(std::move(v));
+          }
+        }
       }
+    }
+    // how something is done ("how does a neon light produce visible light"): by what
+    if (w0 == "how" && words.size() > 3 && (g.is(lower(words.at(1)), "auxiliary") || g.is(lower(words.at(1)), "copula"))) {
+      std::vector<std::string> v(words.begin() + 2, words.end());
+      v.push_back("by"), v.push_back(kGap);
+      lists.push_back(std::move(v));
     }
     lists.push_back(words);
   }
+  // a yes / no question ("is columbus day a national holiday in the united states", "do antibiotics kill viruses"): the
+  // statement it tests, read with its auxiliary put back after its subject
+  if (byProgram())
+    for (auto words : sentencesOf(question)) {
+      if (words.size() < 3) continue;
+      const std::string w0 = lower(words.front());
+      if (!(g.is(w0, "copula") || g.is(w0, "auxiliary"))) continue;
+      bool wh = false;
+      for (const auto& w : words) wh = wh || g.is(lower(w), "wh");
+      if (wh) continue;
+      std::vector<reading::Cls> c;
+      for (const auto& w : words) c.push_back(reading::classOf(w));
+      std::size_t i = 1;
+      Concept subj;
+      if (!reading::nounAt(words, c, i, false, &subj)) continue;
+      std::vector<std::string> v(words.begin() + 1, words.begin() + std::ptrdiff_t(i));
+      if (g.is(w0, "copula") || (i < words.size() && !g.is(lower(words.at(i)), "verb") && !g.is(lower(words.at(i)), "base"))) v.push_back(words.front());
+      v.insert(v.end(), words.begin() + std::ptrdiff_t(i), words.end());
+      for (Statement& st : readProgram(v)) {
+        if (st.kind != Statement::Fact || st.op.terms.empty() || st.subject.name.empty() || st.object.name.empty()) continue;
+        st.kind = Statement::Test;
+        written(st);
+        out.push_back(std::move(st));
+        break;
+      }
+    }
   for (auto words : lists) {
     bool gap = std::find(words.begin(), words.end(), kGap) != words.end();
     for (auto& w : words) {
@@ -649,7 +731,11 @@ inline std::vector<Ask> asksOfUncached(std::string_view question) {
   std::vector<Ask> out, wider;
   // the question read as a sentence with a gap -- the sentence program reads more of it than a question rule -- then the
   // question rules' reads, tried in turn
-  std::vector<Statement> reads = gapReadsOf(question), rules = readsOf(question);
+  // the question read as a sentence with its gap, by the reading program; the rule grammar's question forms only where
+  // asked for (SYNAPTIC_QUESTIONS=rules)
+  std::vector<Statement> reads = gapReadsOf(question), rules;
+  static const bool byRules = [] { const char* r = std::getenv("SYNAPTIC_QUESTIONS"); return r && std::string(r) == "rules"; }();
+  if (byRules || !byProgram()) rules = readsOf(question);
   reads.insert(reads.end(), rules.begin(), rules.end());
   for (const Statement& s : reads) {
     if (s.op.terms.empty() || s.op.terms[0].inner) continue;
