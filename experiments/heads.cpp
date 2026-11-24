@@ -480,6 +480,67 @@ int main(int argc, char** argv) {
         }
       }
     }
+    // the gap settled against the whole question -- a diffusion model's parallel refinement, done as the owner's settled
+    // placement: the question's answer is a point (the mask), every read of the question a position whose distribution
+    // is what its facts reach, and every concept the question names that no read starts from a position too, its
+    // neighbours (what its own facts relate it to) -- so every part of the question constrains the answer at once, both
+    // ways. The gap starts at the blend of all of them; each pass, every position commits the concept whose cap holds
+    // the gap deepest (the cap test), and the gap moves to the blend of those commitments and of where it is; the
+    // passes stop when the commitments repeat (the gap no longer moves). The answer: the concept reached whose cap holds
+    // the settled gap deepest.
+    // (measured 2026-11-24: blending points reads meaning from where points lie -- a frame, by the owner's rule -- and
+    // lost answers on both stores; kept only as an experiment, HEADS_GAP)
+    if (pick < es.size() && !total.empty() && std::getenv("HEADS_GAP")) {
+      std::vector<std::vector<std::size_t>> pos;
+      for (const auto& r : reached) {
+        std::vector<std::size_t> c;
+        for (const auto& [i, d] : r)
+          if (total.count(i)) c.push_back(i);
+        if (!c.empty()) pos.push_back(std::move(c));
+      }
+      std::set<std::size_t> starts;
+      for (const auto& [i, hs] : via) starts.insert(hs.begin(), hs.end());
+      std::unordered_map<std::uint64_t, std::size_t> atq;
+      for (std::size_t i = 0; i < es.size(); ++i) atq[es[i].cap.id] = i;
+      for (std::size_t a : given) {
+        if (a >= es.size() || starts.count(a)) continue;
+        std::vector<std::size_t> nb;
+        for (const auto& [p, o, pol] : es[a].out)
+          if (atq.count(o) && !given.count(atq[o])) nb.push_back(atq[o]);
+        for (std::size_t i = 0; i < es.size(); ++i)
+          for (const auto& [p, o, pol] : es[i].out)
+            if (o == es[a].cap.id && !given.count(i)) nb.push_back(i);
+        if (!nb.empty()) pos.push_back(std::move(nb));
+      }
+      V3 g{0, 0, 0};
+      for (const auto& c : pos)
+        for (std::size_t i : c) g = add3(g, pointOf(i));
+      if (dot3(g, g) > 1e-24) {
+        g = unit3(g);
+        std::set<std::vector<std::size_t>> seen;
+        for (;;) {
+          std::vector<std::size_t> sel;
+          const MV G = kSpace.point(g);
+          for (const auto& c : pos) {
+            std::size_t b = c[0];
+            for (std::size_t i : c)
+              if (depth(G, head[i]) > depth(G, head[b])) b = i;
+            sel.push_back(b);
+          }
+          if (!seen.insert(sel).second) break;   // the commitments repeat: the gap is settled
+          V3 m = g;
+          for (std::size_t i : sel) m = add3(m, pointOf(i));
+          if (dot3(m, m) < 1e-24) break;
+          g = unit3(m);
+        }
+        const MV G = kSpace.point(g);
+        std::size_t b = es.size();
+        for (const auto& [i, t] : total)
+          if (b == es.size() || depth(G, head[i]) > depth(G, head[b])) b = i;
+        if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   gap settled: %zu positions, answer %s\n", pos.size(), es[b].cap.label.c_str());
+        pick = b, best = total[b];
+      }
+    }
     // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
     // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
     // separate reads, or separate concepts, reach are not one answer

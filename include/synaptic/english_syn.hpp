@@ -923,19 +923,24 @@ rule pp =
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
   | a:auxiliary* x:adverb* v:verbal os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
+  | a:auxiliary* x:adverb* v:word os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
   | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "and" w:word o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
   | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps]
@@ -943,6 +948,8 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
   | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
+  | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | v:meaning o:np -> fun s -> [<@ s v o @>]
 # an aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject
 # is, then what the clause says of it; a list of subjects, each what the clause says; what a subject is of ("the
@@ -965,6 +972,7 @@ rule qpp =
 # a concept another clause says something of ("the animal that chased the mouse"): that clause's answer, fed on
 rule which =
   | k:np "that" v:verbal d:determiner* o:np -> ? v o
+  | k:np "that" v:word d:determiner* o:np -> ? v o
   | k:np "which" v:verbal d:determiner* o:np -> ? v o
 # A question asked after a preposition ("In what Super Bowl did Rivera play?", "At what university is Bellomy Field
 # located?") reads the verb in that role, and the verb alone where the facts give it none; one whose answer is two
@@ -975,40 +983,62 @@ rule qcore =
   | s:np "_c" "which" c:copula x:np p:preposition w:wh -> [<@ s be@p ? @>; <@ x be@p ? @>]
   | s:np "_c" "which" c:copula w:wh -> [<@ s be ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:word -> <@ s v ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:word -> <@ s v ? @>
   | ss:nplist c:copula x:np p:preposition w:wh -> [map (fun s -> <@ s be@p ? @>) ss; <@ x be@p ? @>]
   | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
+  | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
+  | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
+  | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
   | w:wh c:copula k:np "for" x:np -> [<@ x be ? @>; <@ ? be x @>]
   | w:wh k:np "of" n:np c:copula x:adverb* v:verbal p:preposition y:np -> [<@ y be ? @>; <@ ? v@p y @>]
   | w:wh c:copula "by" "far" x:np -> [<@ ? be x @>]
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s be@p ? @>; <@ s v ? @>]
+  | p:preposition w:wh k:np c:copula s:np x:adverb* v:word -> [<@ s v@p ? @>; <@ s v ? @>]
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
   | "how" a:auxiliary s:np x:adverb* v:verbal o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
+  | "how" a:auxiliary s:np x:adverb* v:word o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
   | "how" a:auxiliary s:np x:adverb* v:verbal -> [<@ s v@by ? @>; <@ s v ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal ps:qpp+ -> [<@ s v ? @>]
   | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
+  | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
   | "when" c:copula s:np sp:pp+ v:verbal -> <@ s v@in ? @>
+  | "when" c:copula s:np sp:pp+ v:word -> <@ s v@in ? @>
   | "when" a:auxiliary s:np sp:pp+ v:verbal -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np sp:pp+ v:word -> <@ s v@in ? @>
   | "where" a:auxiliary s:np sp:pp* v:verbal o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
+  | "where" a:auxiliary s:np sp:pp* v:word o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
   | "where" a:auxiliary s:np "and" s2:np v:verbal o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
+  | "where" a:auxiliary s:np "and" s2:np v:word o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
   | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:word -> <@ s v ? @>
   | s:np sp:pp* c:copula x:adverb* "called" w:wh? -> [<@ s be ? @>; <@ ? be s @>]
   | w:wh kp:pp+ v:verbal o:np -> <@ ? v o @>
+  | w:wh kp:pp+ v:word o:np -> <@ ? v o @>
   | w:wh k:np x:adverb+ v:verbal o:np -> <@ ? v o @>
+  | w:wh k:np x:adverb+ v:word o:np -> <@ ? v o @>
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
   | w:wh v:verbal d:determiner* r:which -> <@ ? v r @>
+  | w:wh v:word d:determiner* r:which -> <@ ? v r @>
   | "when" c:copula s:np v:verbal -> <@ s v@in ? @>
   | "when" a:auxiliary s:np v:verbal d:determiner* o:np -> [<@ s v@in ? @>; <@ o v@in ? @>]
   | "when" a:auxiliary s:np v:verbal -> <@ s v@in ? @>
+  | "when" c:copula s:np v:word -> <@ s v@in ? @>
+  | "when" a:auxiliary s:np v:word -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np n:denial v:verbal -> <@ s v! ? @>
+  | w:wh a:auxiliary s:np n:denial v:word -> <@ s v! ? @>
   | "where" c:copula s:np v:verbal -> <@ s v@in ? @>
   | "where" a:auxiliary s:np v:verbal -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal p:preposition -> <@ s v@p ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal o:np p:preposition -> [<@ s v@p ? @>; <@ o v@p ? @>]
+  | w:wh a:auxiliary s:np x:adverb* v:word o:np p:preposition -> [<@ s v@p ? @>; <@ o v@p ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal -> <@ s v ? @>
   | w:wh k:np kp:pp* v:verbal o:np -> <@ ? v o @>
   | w:wh k:np kp:pp* v:verbal ps:qpp+ -> map (fun f -> f v) ps
@@ -1020,15 +1050,32 @@ rule qcore =
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal k:np? w:wh -> <@ s v ? @>
+  | "where" c:copula s:np v:word -> <@ s v@in ? @>
   | "where" c:copula s:np -> [<@ s be@in ? @>; <@ s be@at ? @>]
+  | "where" a:auxiliary s:np v:word -> <@ s v@in ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:word p:preposition -> <@ s v@p ? @>
   | w:wh a:auxiliary s:np x:adverb* "have" -> <@ s have ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:word -> <@ s v ? @>
+  | w:wh k:np kp:pp* v:word o:np -> <@ ? v o @>
+  | w:wh k:np kp:pp* v:word ps:qpp+ -> map (fun f -> f v) ps
+  | w:wh k:np kp:pp* c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
+  | w:wh c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
   | w:wh "has" o:np -> <@ ? have o @>
   | w:wh "have" o:np -> <@ ? have o @>
+  | w:wh v:word y:particle o:np -> <@ ? v o @>
+  | w:wh v:word o:np -> <@ ? v o @>
+  | w:wh v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh k:np c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
+  | a:auxiliary s:np v:word o:np -> <@ s v o ? @>
   | c:copula s:np o:np -> <@ s be o ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:word o:np p:preposition k:np? w:wh -> <@ s v@p ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:word p:preposition k:np? w:wh -> <@ s v@p ? @>
+  | s:np sp:pp* c:copula x:adverb* v:word p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* "have" x:adverb* k:np? w:wh -> <@ s have ? @>
   | s:np sp:pp* "has" x:adverb* k:np? w:wh -> <@ s have ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:word k:np? w:wh -> <@ s v ? @>
+  | s:np sp:pp* c:copula x:adverb* v:word w:wh -> <@ s v ? @>
   | s:np c:copula k:np? w:wh -> [<@ s be ? @>]
   | s:np j* c:copula a:adverb* w:wh -> [<@ s be ? @>]
 # a question, after any words before it that none reads ("Upon death of an organism, during composition, what ..."),
@@ -1038,10 +1085,13 @@ rule question =
 # ---- saying a fact (run forwards: each capture said with the fact's own words, each word as written)
 rule say =
   | s:np v:verb o:np -> s
+  | s:np v:word o:np -> s
 rule sayAt =
   | s:np v:verb p:preposition o:np -> s
+  | s:np v:word p:preposition o:np -> s
 rule sayNot =
   | s:np "does" "not" v:base o:np -> s
+  | s:np "does" "not" v:word o:np -> s
 rule sayBe =
   | s:np "is" o:np -> s
 rule sayNotBe =
