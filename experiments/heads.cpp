@@ -143,6 +143,8 @@ int main(int argc, char** argv) {
     }
   }
   std::fprintf(stderr, "%zu settled verbs read\n", fileVerbs.size());
+  // a concept's senses, where the dense store parts it (dense mode): its base capsule's key -> its senses' keys
+  std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> senseOf;
   // the answering, on any set of heads with its verbs' versors: the whole store as settled, or the region of the dense
   // store one question opens, settled on its own
   const auto solve = [&](std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, const std::vector<std::string>& lines, std::ostream& out) {
@@ -288,7 +290,12 @@ int main(int argc, char** argv) {
       const auto* lines = kept.word(lowered(lastWord(*w)));
       if (!lines) continue;
       for (const WordLine& l : *lines)
-        if (lowered(l.phrase) == lowered(*w) && at.count(l.id)) out.push_back(at[l.id]);
+        if (lowered(l.phrase) == lowered(*w) && at.count(l.id)) {
+          out.push_back(at[l.id]);
+          if (const auto it = senseOf.find(l.id); it != senseOf.end())
+            for (std::uint64_t sid : it->second)
+              if (at.count(sid)) out.push_back(at[sid]);
+        }
       if (!out.empty()) break;
     }
     return out;
@@ -507,11 +514,84 @@ int main(int argc, char** argv) {
   for (std::size_t i = 0; i < es.size(); ++i)
     for (const auto& [p, o, pol] : es[i].out)
       if (idx.count(o)) ins[idx[o]].push_back(i);
+  // a concept's senses, by incidence: its neighbours (what its facts relate it to, either way; its kinds aside) are
+  // grouped where a fact relates two of them without passing through it; each group of more than one is a sense, a
+  // capsule of its own holding those facts; a neighbour alone says nothing of which sense, and stays with the base
+  {
+    const std::uint16_t kindOp = kept.pred("kind", "", false);
+    std::vector<std::set<std::size_t>> adj(es.size());
+    for (std::size_t i = 0; i < es.size(); ++i)
+      for (const auto& [p, o, pol] : es[i].out)
+        if (idx.count(o) && p != kindOp && idx[o] != i) adj[i].insert(idx[o]), adj[idx[o]].insert(i);
+    const std::size_t base = es.size();
+    std::size_t parted = 0;
+    for (std::size_t c = 0; c < base; ++c) {
+      if (adj[c].size() < 4) continue;
+      std::map<std::size_t, int> comp;
+      int n = 0;
+      for (std::size_t s0 : adj[c])
+        if (!comp.count(s0)) {
+          std::vector<std::size_t> st{s0};
+          comp[s0] = n;
+          while (!st.empty()) {
+            const std::size_t k = st.back();
+            st.pop_back();
+            for (std::size_t j : adj[k])
+              if (j != c && adj[c].count(j) && !comp.count(j)) comp[j] = n, st.push_back(j);
+          }
+          ++n;
+        }
+      std::map<int, std::vector<std::size_t>> groups;
+      for (const auto& [i, k] : comp) groups[k].push_back(i);
+      std::vector<std::vector<std::size_t>> senses;
+      for (auto& [k, v] : groups)
+        if (v.size() > 1) senses.push_back(v);
+      if (senses.size() < 2) continue;   // one sense: the concept is whole
+      ++parted;
+      for (std::size_t k = 0; k < senses.size(); ++k) {
+        Entry e;
+        e.cap = es[c].cap, e.phrase = es[c].phrase, e.head = es[c].head;
+        std::uint64_t id = es[c].cap.id ^ (0x9E3779B97F4A7C15ull * (k + 1));
+        while (idx.count(id)) ++id;
+        e.cap.id = id;
+        const std::set<std::uint64_t> members = [&] {
+          std::set<std::uint64_t> m;
+          for (std::size_t i : senses[k]) m.insert(es[i].cap.id);
+          return m;
+        }();
+        for (auto it = es[c].out.begin(); it != es[c].out.end();)
+          if (members.count(std::get<1>(*it))) e.out.insert(*it), it = es[c].out.erase(it);
+          else ++it;
+        for (std::size_t i : senses[k]) {   // facts into the concept from this sense's neighbours: into the sense
+          std::vector<std::tuple<std::uint16_t, std::uint64_t, double>> moved;
+          for (const auto& f : es[i].out)
+            if (std::get<1>(f) == es[c].cap.id) moved.push_back(f);
+          for (const auto& f : moved) es[i].out.erase(f), es[i].out.insert({std::get<0>(f), id, std::get<2>(f)});
+        }
+        idx[id] = es.size(), senseOf[es[c].cap.id].push_back(id);
+        es.push_back(std::move(e));
+      }
+    }
+    ins.assign(es.size(), {});
+    for (std::size_t i = 0; i < es.size(); ++i)
+      for (const auto& [p, o, pol] : es[i].out)
+        if (idx.count(o)) ins[idx[o]].push_back(i);
+    std::fprintf(stderr, "senses: %zu concepts parted, %zu capsules\n", parted, es.size());
+  }
   const std::size_t hops = argc > 5 ? std::stoul(argv[5]) : 2;
   for (const std::string& line : lines) {
     std::stringstream ss(line);
     std::string set, q;
     std::getline(ss, set, '\t'), std::getline(ss, q, '\t');
+    std::string said_ = " ";
+    for (const auto& w : en::sentencesOf(q))
+      for (const auto& x : w) said_ += en::singular(lowered(x)) + " ";
+    const auto says = [&](const std::string& label) {   // a concept the question names, wherever it stands in it
+      std::string f;
+      for (const auto& w : en::sentencesOf(label))
+        for (const auto& x : w) f += (f.empty() ? "" : " ") + en::singular(lowered(x));
+      return !f.empty() && !en::Grammar::functionWords().count(f) && said_.find(" " + f + " ") != std::string::npos;
+    };
     std::set<std::size_t> region;
     std::vector<std::size_t> front;
     const auto start = [&](std::size_t i) { if (region.insert(i).second) front.push_back(i); };
@@ -519,7 +599,23 @@ int main(int argc, char** argv) {
       for (const std::string* w : {&x.known, &x.knownLemma})
         if (const auto* ls = kept.word(lowered(lastWord(*w))))
           for (const WordLine& l : *ls)
-            if (lowered(l.phrase) == lowered(*w) && idx.count(l.id)) start(idx[l.id]);
+            if (lowered(l.phrase) == lowered(*w) && idx.count(l.id)) {
+              start(idx[l.id]);
+              // its senses: those whose facts relate it to a concept the question names (incidence with the question);
+              // every sense where the question names none of theirs
+              const auto it = senseOf.find(l.id);
+              if (it == senseOf.end()) continue;
+              std::vector<std::size_t> met;
+              for (std::uint64_t sid : it->second) {
+                bool m = false;
+                for (const auto& [p, o, pol] : es[idx[sid]].out) m = m || (idx.count(o) && says(es[idx[o]].cap.label));
+                for (std::size_t j : ins[idx[sid]]) m = m || says(es[j].cap.label);
+                if (m) met.push_back(idx[sid]);
+              }
+              if (met.empty())
+                for (std::uint64_t sid : it->second) met.push_back(idx[sid]);
+              for (std::size_t j : met) start(j);
+            }
     for (std::size_t h = 0; h < hops; ++h) {
       std::vector<std::size_t> next;
       for (std::size_t i : front) {
