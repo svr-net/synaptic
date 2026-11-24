@@ -239,6 +239,27 @@ int main(int argc, char** argv) {
           if (const auto it = grid.find(key(d, dx, dy, dz)); it != grid.end()) out.insert(out.end(), it->second.begin(), it->second.end());
     return out;
   };
+  // the settled verbs' versors (synaptic settle writes them at q/v): what each relation does to any head
+  std::map<std::uint16_t, MV> verbV;
+  {
+    std::string b;
+    if (git->readBlob("main", kVerbsPath, &b, &err)) {
+      std::istringstream in(b);
+      for (std::string l; std::getline(in, l);) {
+        const auto f = fieldsOf(l);
+        if (f.size() < 2) continue;
+        MV U;
+        std::istringstream cs(f[1]);
+        for (double& c : U.c) {
+          std::string v;
+          cs >> v;
+          c = std::strtod(v.c_str(), nullptr);
+        }
+        verbV[std::uint16_t(std::stoul(f[0]))] = U;
+      }
+    }
+  }
+  std::fprintf(stderr, "%zu settled verbs read\n", verbV.size());
   const auto named = [&](const std::string& phrase, const std::string& hd) {
     std::vector<std::size_t> out;
     for (const std::string* w : {&phrase, &hd}) {
@@ -269,6 +290,26 @@ int main(int argc, char** argv) {
       const auto offer = [&](std::size_t i, double d) {
         if (d > best) best = d, pick = i;
       };
+      // matching by meaning (how a language model picks a skill, here by incidence): for "s v ?", every skill of any
+      // relation whose domain holds s's head and whose program carries it where the asked verb's own versor carries it
+      // (into the same cap) -- the skill does what was asked; the asked relation's own skills always qualify
+      if (!x.back && verbV.count(p))
+        for (std::size_t h : known) {
+          const V3 E = dirOf(gradePart(sandwich(verbV[p], head[h]), 1));   // where the asked verb carries this head
+          for (std::size_t k = 0; k < lib.size(); ++k) {
+            if (lib[k].p == p || !lib[k].domain.holds(pointOf(h))) continue;
+            const Run r = run(lib[k].fwd, head[h]);
+            if (!r.ran) continue;
+            const MV X = gradePart(r.head, 1);
+            const V3 d = dirOf(X);
+            bool agrees = false;   // the skill's result and the asked verb's land in one concept's cap
+            for (std::uint32_t i : near(d))
+              if (i != h && Cap{pointOf(i), es[i].cap.rho}.holds(d) && Cap{pointOf(i), es[i].cap.rho}.holds(E)) agrees = true;
+            if (!agrees) continue;
+            for (std::uint32_t i : near(d))
+              if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+          }
+        }
       for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
         for (std::size_t h : known) {
           if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
