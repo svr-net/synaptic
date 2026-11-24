@@ -4,7 +4,10 @@
 //   a byte       a fixed versor: byte k turns the planes e23, e31, e12 by (k + 1) frac(sqrt p) of a turn, p = 2, 3, 5
 //   a path       the point P0 carried by the composition of the last W bytes' versors (their product, as 5x5 maps)
 //   a cap        where a path point lands: it joins the held cap that covers it, or opens one as wide as the nearest
-//                held cap allows (never wider than RHO); an actor holds each cap
+//                held cap allows (half the way to its centre; a hemisphere when none is held). A cap is as wide as its
+//                programs agree: where a point lands in it and the next byte carries it to another cap than that same
+//                byte already carries the cap to, the cap narrows to just short of the point, which opens its own cap.
+//                No width is set by a number; an actor holds each cap
 //   a program    a step from one cap to the next: the byte's versor and the cap it carries into, held once, its
 //                strength the depth of the carried point in that cap (a cap test value, never a count)
 //   answering    the question's path; from the cap its last byte lands in, a wave carried along the held programs,
@@ -13,7 +16,7 @@
 //   judging      (the spec) the answer and the gold each composed after the question: the same meaning where both
 //                paths end in the same held cap
 //
-//   programs W RHO FLOOR RECORDS.tsv QS.tsv OUT.jsonl
+//   programs W FLOOR RECORDS.tsv QS.tsv OUT.jsonl
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -66,53 +69,75 @@ struct Cap {
   V5 s;   // its IPNS sphere
 };
 std::vector<Cap> caps;
-// a cell index over directions, only to find the caps near a point quickly; every decision is the cap test
-std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> cells;
-double kCell = 0.02;
-std::uint64_t cellOf(V3 d, int dx = 0, int dy = 0, int dz = 0) {
-  const auto q = [&](double x, int o) { return std::uint64_t(std::int64_t(std::floor(x / kCell)) + o + (1 << 20)) & 0x1FFFFF; };
+// cells over directions at levels of halving size, only to find the caps near a point quickly; a cap is filed at the
+// finest level whose cells are at least as wide as it, so it sits in the cell of its centre or a neighbour of every
+// point it covers. Every decision is the cap test.
+constexpr int kLevels = 24;
+double cellSize(int l) { return 2.0 / double(1u << l); }
+std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> cells[kLevels];
+bool occupied[kLevels] = {};
+std::uint64_t cellOf(int l, V3 d, int dx = 0, int dy = 0, int dz = 0) {
+  const double k = cellSize(l);
+  const auto q = [&](double x, int o) { return std::uint64_t(std::int64_t(std::floor(x / k)) + o + (1 << 20)) & 0x1FFFFF; };
   return q(d.x, dx) << 42 | q(d.y, dy) << 21 | q(d.z, dz);
+}
+int levelOf(double rho) {
+  int l = 0;
+  while (l + 1 < kLevels && cellSize(l + 1) >= rho) ++l;
+  return l;
 }
 V3 dirOf(const V5& x) {
   const V5 p = unitWeight(x);
   return unit3({p.c[0], p.c[1], p.c[2]});
 }
-double RHO = 0.02;
-// the held cap covering a point (the deepest), or -1; and the distance to the nearest centre
+double angleTo(V3 a, V3 b) { return std::acos(std::max(-1.0, std::min(1.0, dot3(a, b)))); }
+// the held cap covering a point (the deepest), or -1; the distance to the nearest centre seen
 int covering(const V5& X, double* nearest, double* depth) {
   const V3 d = dirOf(X);
   int best = -1;
   double bestDepth = -1e300;
-  *nearest = 1e300;
-  for (int dx = -1; dx <= 1; ++dx)
-    for (int dy = -1; dy <= 1; ++dy)
-      for (int dz = -1; dz <= 1; ++dz) {
-        const auto it = cells.find(cellOf(d, dx, dy, dz));
-        if (it == cells.end()) continue;
-        for (std::uint32_t i : it->second) {
-          const double a = std::acos(std::max(-1.0, std::min(1.0, dot3(d, caps[i].c))));
-          *nearest = std::min(*nearest, a);
-          const double test = mdot(unitWeight(X), caps[i].s);   // X . S >= 0: inside
-          if (test >= -1e-12 && test > bestDepth) best = int(i), bestDepth = test;
+  *nearest = kPi;
+  for (int l = 0; l < kLevels; ++l) {
+    if (!occupied[l]) continue;
+    for (int dx = -1; dx <= 1; ++dx)
+      for (int dy = -1; dy <= 1; ++dy)
+        for (int dz = -1; dz <= 1; ++dz) {
+          const auto it = cells[l].find(cellOf(l, d, dx, dy, dz));
+          if (it == cells[l].end()) continue;
+          for (std::uint32_t i : it->second) {
+            *nearest = std::min(*nearest, angleTo(d, caps[i].c));
+            const double test = mdot(unitWeight(X), caps[i].s);   // X . S >= 0: inside
+            if (test >= -1e-12 && test > bestDepth) best = int(i), bestDepth = test;
+          }
         }
-      }
+  }
   if (best >= 0) {   // depth: the test value against the test value at the centre, in (0, 1]
     const double r = 2 * kSpace.R * std::sin(caps[best].rho / 2);
-    *depth = bestDepth / (0.5 * r * r);
+    *depth = std::min(1.0, bestDepth / (0.5 * r * r));
   }
   return best;
 }
-int capAt(const V5& X, bool open, double* depth) {
-  double nearest, d = 0;
-  int c = covering(X, &nearest, &d);
-  if (c >= 0 || !open) return *depth = d, c;
+int open(const V5& X, double nearest) {
   const V3 dir = dirOf(X);
-  const double rho = std::min(RHO, nearest / 2);   // as wide as the nearest held cap allows
-  if (rho <= 1e-9) return *depth = 0, -1;
+  const double rho = std::max(1e-12, std::min(kPi / 2, nearest / 2));   // half the way to the nearest held centre
   caps.push_back({dir, rho, v5(kSpace.capIpns(dir, rho))});
-  cells[cellOf(dir)].push_back(std::uint32_t(caps.size() - 1));
-  *depth = 1;
+  const int l = levelOf(rho);
+  cells[l][cellOf(l, dir)].push_back(std::uint32_t(caps.size() - 1)), occupied[l] = true;
   return int(caps.size() - 1);
+}
+int capAt(const V5& X, bool opening, double* depth) {
+  double nearest, d = 0;
+  const int c = covering(X, &nearest, &d);
+  if (c >= 0 || !opening) return *depth = d, c;
+  *depth = 1;
+  return open(X, nearest);
+}
+// a cap narrowed to just short of a point it covered (its programs disagree there)
+void narrow(int c, const V5& X) {
+  const double a = angleTo(caps[c].c, dirOf(X));
+  if (a <= 1e-12) return;   // the point is its centre: it cannot be left out
+  caps[c].rho = std::min(caps[c].rho, a * (1 - 1e-9));
+  caps[c].s = v5(kSpace.capIpns(caps[c].c, caps[c].rho));
 }
 struct Step {
   std::uint8_t byte;
@@ -122,34 +147,57 @@ struct Step {
 std::vector<std::map<Step, double>> programs;   // per cap: its steps, each held once with its strength
 int W = 8;
 const V5 P0 = v5(kSpace.point({0.6, 0.48, 0.64}));
-// the caps a text's path lands in, one per byte (-1 where none is held and none may open)
-std::vector<int> path(const std::string& t, bool open, std::vector<double>* depths = nullptr) {
+// a text's path: the point after each byte, the window of its last W bytes' versors composed
+std::vector<V5> points(const std::string& t) {
   std::vector<M5> run(t.size() + 1), inv(t.size() + 1);
   run[0] = inv[0] = identity();
-  std::vector<int> out;
+  std::vector<V5> out;
   for (std::size_t i = 0; i < t.size(); ++i) {
     const std::uint8_t b = std::uint8_t(t[i]);
     run[i + 1] = mul(byteMap[b], run[i]), inv[i + 1] = mul(inv[i], byteInv[b]);
     const std::size_t from = i + 1 >= std::size_t(W) ? i + 1 - W : 0;
-    const M5 window = mul(run[i + 1], inv[from]);   // the last W bytes' versors composed
-    double d = 0;
-    out.push_back(capAt(window(P0), open, &d));
-    if (depths) depths->push_back(d);
+    out.push_back(mul(run[i + 1], inv[from])(P0));
+  }
+  return out;
+}
+// the held caps a text's path lands in (-1 where none covers it)
+std::vector<int> path(const std::string& t) {
+  std::vector<int> out;
+  for (const V5& X : points(t)) {
+    double d;
+    out.push_back(capAt(X, false, &d));
   }
   return out;
 }
 void read(const std::string& t) {
-  std::vector<double> depth;
-  const auto p = path(t, true, &depth);
-  if (programs.size() < caps.size()) programs.resize(caps.size());
-  for (std::size_t i = 1; i < p.size(); ++i) {
-    if (p[i - 1] < 0 || p[i] < 0) continue;
-    double& s = programs[p[i - 1]][{std::uint8_t(t[i]), std::uint32_t(p[i])}];
-    s = std::max(s, depth[i]);   // held once; its strength the deepest landing, never a count of landings
+  const auto X = points(t);
+  int prev = -1;
+  for (std::size_t i = 0; i < X.size(); ++i) {
+    double depth = 0;
+    int c = capAt(X.at(i), true, &depth);
+    if (programs.size() < caps.size()) programs.resize(caps.size());
+    if (prev >= 0) {
+      const std::uint8_t b = std::uint8_t(t.at(i));
+      auto& from = programs.at(prev);
+      bool disagree = false;
+      for (const auto& [step, s] : from) disagree = disagree || (step.byte == b && int(step.to) != c);
+      if (disagree && i >= 1) {   // the previous cap is too wide for one meaning: it narrows, the point opens its own
+        const int was = prev;
+        narrow(was, X.at(i - 1));
+        double nearest, d;
+        if (covering(X.at(i - 1), &nearest, &d) != was) {
+          prev = open(X.at(i - 1), nearest);
+          if (programs.size() < caps.size()) programs.resize(caps.size());
+        }
+      }
+      double& s = programs.at(prev)[{b, std::uint32_t(c)}];
+      s = std::max(s, depth);   // held once; its strength the deepest landing, never a count of landings
+    }
+    prev = c;
   }
 }
 std::string answer(const std::string& q, double floor) {
-  const auto p = path(q, false);
+  const auto p = path(q);
   if (p.empty() || p.back() < 0) return "";
   std::map<std::uint32_t, std::pair<double, std::string>> wave = {{std::uint32_t(p.back()), {1.0, ""}}};
   std::set<std::uint32_t> seen = {std::uint32_t(p.back())};
@@ -178,7 +226,7 @@ std::string answer(const std::string& q, double floor) {
   return best;
 }
 int endCap(const std::string& q, const std::string& a) {
-  const auto p = path(q + a, false);
+  const auto p = path(q + a);
   return p.empty() ? -1 : p.back();
 }
 std::string esc(const std::string& s) {
@@ -192,14 +240,14 @@ std::string esc(const std::string& s) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 7) {
-    std::fprintf(stderr, "usage: programs W RHO FLOOR RECORDS.tsv QS.tsv OUT.jsonl\n");
+  if (argc < 6) {
+    std::fprintf(stderr, "usage: programs W FLOOR RECORDS.tsv QS.tsv OUT.jsonl\n");
     return 2;
   }
-  W = std::atoi(argv[1]), RHO = std::atof(argv[2]), kCell = RHO;
-  const double floor = std::atof(argv[3]);
+  W = std::atoi(argv[1]);
+  const double floor = std::atof(argv[2]);
   bytes();
-  std::ifstream rec(argv[4]);
+  std::ifstream rec(argv[3]);
   std::size_t n = 0, bytesRead = 0;
   for (std::string line; std::getline(rec, line);) {
     const auto tab = line.find('\t');
@@ -208,9 +256,11 @@ int main(int argc, char** argv) {
   }
   std::size_t steps = 0;
   for (const auto& p : programs) steps += p.size();
-  std::fprintf(stderr, "read %zu records, %zu bytes: %zu caps, %zu programs\n", n, bytesRead, caps.size(), steps);
-  std::ifstream qs(argv[5]);
-  std::ofstream out(argv[6]);
+  double lo = kPi, hi = 0;
+  for (const Cap& c : caps) lo = std::min(lo, c.rho), hi = std::max(hi, c.rho);
+  std::fprintf(stderr, "read %zu records, %zu bytes: %zu caps (widths %.3g to %.3g rad), %zu programs\n", n, bytesRead, caps.size(), lo, hi, steps);
+  std::ifstream qs(argv[4]);
+  std::ofstream out(argv[5]);
   for (std::string line; std::getline(qs, line);) {
     std::stringstream ss(line);
     std::string set, q, gold;
