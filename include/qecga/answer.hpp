@@ -285,7 +285,9 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
     std::map<std::size_t, double> total;
     std::vector<std::map<std::size_t, double>> reached;   // what each read reached
     std::vector<std::map<std::size_t, std::size_t>> reachedFrom;
-    std::map<std::size_t, std::set<std::size_t>> via;   // for each concept reached: the concepts it was reached from
+    std::map<std::size_t, std::set<std::size_t>> via;
+    std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
+    std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;
@@ -337,6 +339,7 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
             // a fact of h itself, under one relation, whose object's cap holds where the asked verb carries h (the cap test
             // passes: fit above 1/2) -- the facts the relation itself bears out, which together are one answer
             if (d == 1.0 && !given.count(other) && fit(h, other, back) > 0.5) from_[other] = h * 65536 + lib[k].p;
+            if (d == 1.0 && !given.count(other) && lib[k].p == p && fit(h, other, back) > 0.5) backed.insert(other);
             if (std::getenv("HEADS_FIT")) std::fprintf(stderr, "fit %s -%s-> %s = %.3f (cap %.3f)\n", es[h].cap.label.c_str(), kept.verbSaid(p, 0).c_str(), es[other].cap.label.c_str(), fit(h, other, back), es[other].cap.rho);
           }
         return any;
@@ -458,6 +461,7 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
       for (const auto& [i, t] : total)
         for (std::size_t k = 0; k < parts.size(); ++k)
           if (parts[k].count(i)) support[i].insert(k);
+      for (const auto& [i, sp] : support) parts_[i] = sp.size();
       const auto outranks = [&](std::size_t a, std::size_t b) {   // a's support strictly holds b's
         const auto &A = support[a], &B = support[b];
         return A.size() > B.size() && std::includes(A.begin(), A.end(), B.begin(), B.end());
@@ -479,6 +483,11 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
     // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
     // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
     // separate reads, or separate concepts, reach are not one answer
+    // abstaining, as a model declines where its evidence is thin: the answer is said only where the operators back
+    // it -- a fact of the asked relation itself whose object's cap holds where the asked verb carries the question's
+    // concept, or two or more parts of the question reaching it; else nothing is said
+    if (pick < es.size() && !backed.count(pick) && !(parts_.count(pick) && parts_[pick] >= 2) && !std::getenv("QECGA_NO_ABSTAIN"))
+      pick = es.size();
     if (pick < es.size()) {
       std::size_t r0 = reached.size();
       for (std::size_t r = 0; r < reached.size(); ++r)
@@ -553,6 +562,12 @@ template <class KeptT>
 inline std::string answerFacts(KeptT& kept, const std::string& q) {
   std::vector<Entry> region = regionOf(kept, q, 1);
   if (region.empty()) return {};
+  // prefill and decode apart (disaggregation): where the store was settled as a whole, its points and verbs are used
+  // as they are -- the region is only read, never settled again; a store never settled settles the region itself
+  if (const auto* v = kept.settledVerbs()) {
+    std::map<std::uint16_t, MV> verbs = *v;
+    return solveOne(region, verbs, kept, q, {});
+  }
   std::map<std::uint16_t, MV> verbs;
   settleIn(region, &verbs);
   return solveOne(region, verbs, kept, q, {});

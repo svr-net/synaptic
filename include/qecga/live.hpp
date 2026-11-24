@@ -180,6 +180,7 @@ class Kept {
   Kept(synstore::GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)) { open(); }
   void open() {
     entries_.clear(), words_.clear(), dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
+    verbsRead_ = false, settled_.clear();
     preds_.clear(), byKey_.clear();
     std::string err, b;
     caps_ = git_ ? git_->dir(branch_, kCapsDir, &err) : nullptr;
@@ -191,6 +192,29 @@ class Kept {
         if (f.size() >= 3) preds_[std::uint16_t(std::stoul(f[0]))] = {f[1], f[2]}, byKey_[f[1] + "@" + f[2]] = std::uint16_t(std::stoul(f[0]));
       }
     }
+  }
+  // the verbs' versors a store-wide settle wrote (q/v), read once; null where the store was never settled
+  const std::map<std::uint16_t, MV>* settledVerbs() {
+    if (!verbsRead_) {
+      verbsRead_ = true;
+      std::string b, err;
+      if (git_ && git_->readBlob(branch_, "q/v", &b, &err)) {
+        std::istringstream in(b);
+        for (std::string l; std::getline(in, l);) {
+          const auto f = fieldsOf(l);
+          if (f.size() < 2) continue;
+          MV U;
+          std::istringstream cs(f[1]);
+          for (double& c : U.c) {
+            std::string v;
+            cs >> v;
+            c = std::strtod(v.c_str(), nullptr);
+          }
+          settled_[std::uint16_t(std::stoul(f[0]))] = U;
+        }
+      }
+    }
+    return settled_.empty() ? nullptr : &settled_;
   }
   std::size_t stored() const { return caps_ ? caps_->size() : 0; }
   std::size_t loaded() const { return entries_.size() + words_.size(); }
@@ -311,6 +335,8 @@ class Kept {
   synstore::GitStore* git_;
   std::string branch_;
   std::unique_ptr<synstore::GitStore::Dir> caps_, wordDir_;
+  bool verbsRead_ = false;
+  std::map<std::uint16_t, MV> settled_;
   std::map<std::uint64_t, Entry> entries_;
   std::map<std::string, std::vector<WordLine>> words_;
   std::set<std::uint64_t> dirty_;
