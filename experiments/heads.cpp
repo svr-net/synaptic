@@ -191,7 +191,11 @@ int main(int argc, char** argv) {
       const Run r = run(pr, head[si]);
       if (r.ran) carried.push_back(dirOf(gradePart(r.head, 1)));
     }
-    k.codomain = carried.empty() ? Cap{} : capOver(carried, 0);
+    // its codomain: the cap holding what it carries to and the caps of the objects it carries into (their points, their
+    // radius its floor) -- as its domain holds its subjects' caps
+    double floorO = 0;
+    for (const auto& [si, oi] : k.facts) carried.push_back(pointOf(oi)), floorO = std::max(floorO, es[oi].cap.rho);
+    k.codomain = carried.empty() ? Cap{} : capOver(carried, floorO);
     k.fwd = pr;
     // its inverse: the steps undone in reverse order, its domain then the codomain
     Program bk;
@@ -223,20 +227,33 @@ int main(int argc, char** argv) {
   std::size_t many = 0;
   for (const Skill& k : lib) many += k.facts.size() > 1;
   std::fprintf(stderr, "%zu heads, %zu facts: %zu skills (%zu from more than one fact), %zu facts split off by the check\n", es.size(), facts, lib.size(), many, split);
-  // an index of points, only to find candidates quickly; every decision is the cap test
-  const double cell = 0.02;
-  const auto key = [&](V3 d, int dx, int dy, int dz) {
+  // an index of caps, only to find candidates quickly; every decision is the cap test. Caps are banded by radius, each
+  // band a grid whose cell is as wide as its widest cap: a cap holding a point has its centre within one cell of it on
+  // every axis (a chord is never longer than its arc), so the neighbouring cells of each band hold every candidate
+  struct Band {
+    double cell;
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
+  };
+  std::vector<Band> bands;
+  const auto key = [](V3 d, double cell, int dx, int dy, int dz) {
     const auto q = [&](double x, int o) { return std::uint64_t(std::int64_t(std::floor(x / cell)) + o + (1 << 20)) & 0x1FFFFF; };
     return q(d.x, dx) << 42 | q(d.y, dy) << 21 | q(d.z, dz);
   };
-  std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
-  for (std::size_t i = 0; i < es.size(); ++i) grid[key(dirOf(gradePart(head[i], 1)), 0, 0, 0)].push_back(std::uint32_t(i));
+  for (std::size_t i = 0; i < es.size(); ++i) {
+    double cell = 0.02;
+    std::size_t b = 0;
+    while (cell < es[i].cap.rho && cell < 4) cell *= 2, ++b;
+    while (bands.size() <= b) bands.push_back({0.02 * std::pow(2.0, double(bands.size())), {}});
+    bands[b].grid[key(dirOf(gradePart(head[i], 1)), bands[b].cell, 0, 0, 0)].push_back(std::uint32_t(i));
+  }
   const auto near = [&](V3 d) {
     std::vector<std::uint32_t> out;
-    for (int dx = -1; dx <= 1; ++dx)
-      for (int dy = -1; dy <= 1; ++dy)
-        for (int dz = -1; dz <= 1; ++dz)
-          if (const auto it = grid.find(key(d, dx, dy, dz)); it != grid.end()) out.insert(out.end(), it->second.begin(), it->second.end());
+    for (const Band& bd : bands)
+      for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dz = -1; dz <= 1; ++dz)
+            if (const auto it = bd.grid.find(key(d, bd.cell, dx, dy, dz)); it != bd.grid.end())
+              out.insert(out.end(), it->second.begin(), it->second.end());
     return out;
   };
   // the settled verbs' versors (synaptic settle writes them at q/v): what each relation does to any head
@@ -337,14 +354,29 @@ int main(int argc, char** argv) {
         found[i] = std::max(found[i], d);
         here = i;
       };
+      // where a program's result lands: the concept, inside the program's codomain, whose cap holds the carried point
+      // deepest (the cap test's value) -- one landing per run of a program
+      const auto land = [&](const MV& X, const Cap& codomain, std::size_t from) {
+        std::size_t in = es.size();
+        for (std::uint32_t i : near(dirOf(X)))
+          if (i != from && !given.count(i) && codomain.holds(pointOf(i)) && depth(X, head[i]) > 0 &&
+              (in == es.size() || depth(X, head[i]) > depth(X, head[in])))
+            in = i;
+        if (std::getenv("HEADS_DIAG")) {
+          std::fprintf(stderr, "      land from %s:", es[from].cap.label.c_str());
+          for (std::uint32_t i : near(dirOf(X)))
+            if (depth(X, head[i]) > 0) std::fprintf(stderr, " [%s rho=%.3f d=%.3f cod=%d]", es[i].cap.label.c_str(), es[i].cap.rho, depth(X, head[i]), codomain.holds(pointOf(i)));
+          std::fprintf(stderr, "\n");
+        }
+        if (in < es.size()) offer(in, depth(X, head[in]));
+      };
       for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
         for (std::size_t h : known) {
           if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
             const Run r = run(lib[k].fwd, head[h]);
             if (!r.ran) continue;
             const MV X = gradePart(r.head, 1);
-            for (std::uint32_t i : near(dirOf(X)))
-              if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+            land(X, lib[k].codomain, h);
           } else {   // ? v o: the inverse program on o's head; the concept in its domain lying deepest in the carried cap
             const Run r = run(lib[k].back, head[h]);
             if (!r.ran) continue;
@@ -369,8 +401,7 @@ int main(int argc, char** argv) {
             for (std::uint32_t i : near(d))
               if (i != h && Cap{pointOf(i), es[i].cap.rho}.holds(d) && Cap{pointOf(i), es[i].cap.rho}.holds(E)) agrees = true;
             if (!agrees) continue;
-            for (std::uint32_t i : near(d))
-              if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+            land(X, lib[k].codomain, h);
           }
         }
       // composition: where no skill of the relation runs on the head, a skill of any relation whose domain holds it,
@@ -391,8 +422,7 @@ int main(int argc, char** argv) {
               const Run r2 = run(lib[k2].fwd, r1.head);
               if (!r2.ran) continue;
               const MV X = gradePart(r2.head, 1);
-              for (std::uint32_t i : near(dirOf(X)))
-                if (i != h && lib[k2].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+              land(X, lib[k2].codomain, h);
             }
           }
       // the reads meet: where several reads of one question carry heads into one concept, their depths add (the
