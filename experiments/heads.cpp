@@ -1,22 +1,29 @@
-// experiments/heads.cpp -- synaptic programs that start from a meaning head (the owner, 2026-11-24), beside the
-// engine and never part of it. It reads a store the engine ingested and:
+// experiments/heads.cpp -- skills extracted from source as qecga programs that start from a meaning head (the owner,
+// 2026-11-24), beside the engine and never part of it. The LLM way of extracting a skill, each step in qecga:
 //
-//   a head       a concept's meaning as a whole multivector: its full capsule state, every grade (amplitude and phase,
-//                point, orientation, link to its class, cap) -- the form a program uses
-//   a skill      adaptive, per relation: a fact's versor carries its subject's head toward its object's; a fact joins a
-//                skill of its relation where the skill, the fact's versor added to its sum, still carries the subject's
-//                head into the object's cap; else it opens one
-//   a program    each skill emitted as qecga instructions (OP_BIVECTOR_EXP on its versor's plane and angle), run on a
-//                head by sandwich -- V M ~V at each step, every grade of the meaning carried together
-//   answering    "s v ?": the program run on s's head; the answer the concept whose cap the carried head's point lies
-//                in most deeply. "? v o": the inverse program run on o's head; the concepts whose points lie in the
-//                carried head's cap, the deepest. Incidence only: no alignment (the owner, 2026-11-16)
+//   examples      facts "s v o": pairs of meaning heads (a concept's whole capsule multivector, settled from its facts)
+//   the shared    adaptive, per relation: a fact joins a skill where the skill, its versor added, still carries the
+//   transform     subject's head into the object's cap; else it opens one. The versor: the normalized sum of the
+//                 facts' rotors (no loss, no fitting)
+//   the program   qecga instructions: OP_CONSTRAIN (its domain), OP_BIVECTOR_EXP (its versor's plane and angle),
+//                 OP_EXP_DILATE (a contraction toward one object's cap, where every fact leads to that object)
+//   when it       its domain cap: the sphere its subjects' heads lie in -- it runs only on a head inside it
+//   applies
+//   what it       its codomain cap: the sphere its carried points lie in
+//   makes
+//   the check     every fact it was extracted from must land in its object's cap; a fact that does not is split off
+//                 into a skill of its own
+//   confidence    never a count: how deep the carried head lands in a cap (the cap test's value)
+//   composition   a program whose codomain meets another's domain chains with it (V2 V1), kept where a chain of the
+//                 source's facts passes through it
+//   retrieval     by incidence only: the skills whose domain cap holds the question's head
 //
 //   heads STORE QS.tsv OUT.tsv        QS: set<TAB>question<TAB>gold; OUT: question<TAB>gold<TAB>answer
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -47,24 +54,46 @@ double depth(const MV& point, const MV& head) {
   const V5 P = unitWeight(v5(point));
   return mdot(P, v5(Sn)) / (0.5 * r2);
 }
-// a program: qecga instructions, run on a head by sandwich at every step
-MV run(const Program& prog, MV head) {
-  for (const Instr& in : prog.code) {
-    if (in.op != OP_BIVECTOR_EXP) continue;   // the only instruction a skill emits so far
-    head = sandwich(Space::rotor(prog.planes.at(in.a).first, prog.planes.at(in.a).second, in.x), head);
-  }
-  return head;
-}
-struct Prog {
-  Program fwd, back;
+// a cap: centre and radius, and its IPNS sphere
+struct Cap {
+  V3 c{1, 0, 0};
+  double rho = 0;
+  MV ipns() const { return kSpace.capIpns(c, rho); }
+  bool holds(V3 d) const { return angle(c, d) <= rho * (1 + 1e-9) + 1e-12; }
 };
-// a versor as a program: its plane and angle, OP_BIVECTOR_EXP; the inverse the angle negated
-Prog programOf(const MV& sum) {
-  const MV U = sum * (1 / std::sqrt(std::fabs(norm2(sum))));
+Cap capOver(const std::vector<V3>& ds, double floor) {   // the smallest cap (about their mean) holding directions
+  Cap k;
+  V3 m{0, 0, 0};
+  for (const V3& d : ds) m = add3(m, d);
+  k.c = dot3(m, m) > 1e-24 ? unit3(m) : ds.at(0), k.rho = floor;
+  for (const V3& d : ds) k.rho = std::max(k.rho, angle(k.c, d) * (1 + 1e-9) + 1e-12);
+  return k;
+}
+// a skill's program, run on a head by sandwich at every step; empty where its domain does not hold the head
+struct Run {
+  bool ran = false;
+  MV head;
+};
+Run run(const Program& prog, MV head) {
+  for (const Instr& in : prog.code) {
+    if (in.op == OP_CONSTRAIN) {   // the domain: the head's point inside every include sphere
+      const V5 P = unitWeight(v5(gradePart(head, 1)));
+      for (const MV& S : prog.constraints.at(in.a).include)
+        if (mdot(P, unitWeight(v5(S))) < -1e-12) return {};
+    } else if (in.op == OP_BIVECTOR_EXP) {
+      head = sandwich(Space::rotor(prog.planes.at(in.a).first, prog.planes.at(in.a).second, in.x), head);
+    } else if (in.op == OP_EXP_DILATE) {
+      head = sandwich(kSpace.dilation(prog.caps.at(in.a).first, in.x), head);
+    }
+  }
+  return {true, head};
+}
+// a versor's plane and angle, for OP_BIVECTOR_EXP (none for the identity)
+bool planeOf(const MV& U, std::pair<V3, V3>* plane, double* theta) {
   const MV G = gradePart(U, 2);
-  const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G))), theta = 2 * std::atan2(g, U[0]);
-  Prog pr;
-  if (g < 1e-12) return pr;
+  const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G)));
+  *theta = 2 * std::atan2(g, U[0]);
+  if (g < 1e-12) return false;
   const MV Bh = G * (1 / g);
   V3 a{0, 0, 0};
   for (const V3 t : {V3{1, 0, 0}, V3{0, 1, 0}, V3{0, 0, 1}}) {
@@ -75,11 +104,10 @@ Prog programOf(const MV& sum) {
   a = unit3(a);
   const MV wv = lcont(vec(a), Bh);
   V3 w = unit3({wv[E1], wv[E2], wv[E3]});
-  const auto agree = [&](V3 to) { return scalarProduct(Space::rotor(a, to, theta), reverse(U)); };
+  const auto agree = [&](V3 to) { return scalarProduct(Space::rotor(a, to, *theta), reverse(U)); };
   if (agree(mul3(w, -1)) > agree(w)) w = mul3(w, -1);
-  pr.fwd.planes = {{a, w}}, pr.fwd.code = {{OP_BIVECTOR_EXP, 0, theta}};
-  pr.back.planes = {{a, w}}, pr.back.code = {{OP_BIVECTOR_EXP, 0, -theta}};
-  return pr;
+  *plane = {a, w};
+  return true;
 }
 }  // namespace
 
@@ -97,12 +125,19 @@ int main(int argc, char** argv) {
   std::unordered_map<std::uint64_t, std::size_t> at;
   std::vector<MV> head(es.size());
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i, head[i] = es[i].cap.state;
-  // adaptive skills over heads
+  // ---- adaptive skills over heads (the shared transformation)
   struct Skill {
+    std::uint16_t p;
     MV sum;
+    std::vector<std::pair<std::size_t, std::size_t>> facts;   // subject, object
+    Cap domain, codomain;
+    Program fwd, back;
   };
-  std::map<std::uint16_t, std::vector<Skill>> skills;
-  std::size_t facts = 0, joined = 0;
+  std::vector<Skill> lib;
+  std::map<std::uint16_t, std::vector<std::size_t>> ofRel;
+  std::size_t facts = 0;
+  const auto pointOf = [&](std::size_t i) { return dirOf(gradePart(head[i], 1)); };
+  const auto capOf = [&](std::size_t i) { return Cap{pointOf(i), es[i].cap.rho}; };
   for (const Entry& e : es)
     for (const auto& [p, o, pol] : e.out) {
       if (pol != 0 || !at.count(o)) continue;   // a denial is its own operator; not compiled here
@@ -110,22 +145,84 @@ int main(int argc, char** argv) {
       const MV R = kSpace.rotorBetween(gradePart(head[si], 1), gradePart(head[oi], 1));
       ++facts;
       bool done = false;
-      for (Skill& k : skills[p]) {
-        const MV S = k.sum + R;
+      for (std::size_t k : ofRel[p]) {
+        const MV S = lib[k].sum + R;
         const double n = std::sqrt(std::fabs(norm2(S)));
         if (n < 1e-9) continue;
-        if (depth(gradePart(sandwich(S * (1 / n), head[si]), 1), head[oi]) >= 0) {   // still into the object's cap
-          k.sum = S, done = true, ++joined;
+        if (capOf(oi).holds(dirOf(gradePart(sandwich(S * (1 / n), head[si]), 1)))) {
+          lib[k].sum = S, lib[k].facts.push_back({si, oi}), done = true;
           break;
         }
       }
-      if (!done) skills[p].push_back({R});
+      if (!done) ofRel[p].push_back(lib.size()), lib.push_back({p, R, {{si, oi}}, {}, {}, {}, {}});
     }
-  std::map<std::uint16_t, std::vector<Prog>> progs;
-  std::size_t n = 0;
-  for (const auto& [p, v] : skills)
-    for (const Skill& k : v) progs[p].push_back(programOf(k.sum)), ++n;
-  std::fprintf(stderr, "%zu heads, %zu facts, %zu joined a skill they agree with; %zu skill programs\n", es.size(), facts, joined, n);
+  // ---- the program, its domain, its codomain, the check
+  std::size_t split = 0;
+  const auto build = [&](Skill& k) {
+    const MV U = k.sum * (1 / std::sqrt(std::fabs(norm2(k.sum))));
+    std::vector<V3> subj;
+    for (const auto& [si, oi] : k.facts) subj.push_back(pointOf(si));
+    double floorRho = 0;
+    for (const auto& [si, oi] : k.facts) floorRho = std::max(floorRho, es[si].cap.rho);
+    k.domain = capOver(subj, floorRho);
+    Program pr;
+    pr.constraints = {{{k.domain.ipns()}, {}}};
+    pr.code.push_back({OP_CONSTRAIN, 0, 0});
+    std::pair<V3, V3> plane;
+    double theta;
+    if (planeOf(U, &plane, &theta)) pr.planes = {plane}, pr.code.push_back({OP_BIVECTOR_EXP, 0, theta});
+    // every fact to one object: contract toward its cap, so many subjects land in it (a conformal mapping, not a count)
+    bool one = true;
+    for (const auto& [si, oi] : k.facts) one = one && oi == k.facts[0].second;
+    if (one && k.facts.size() > 1) {
+      const std::size_t o = k.facts[0].second;
+      double far = 0;
+      for (const auto& [si, oi] : k.facts) {
+        const Run r = run(pr, head[si]);
+        if (r.ran) far = std::max(far, angle(pointOf(o), dirOf(gradePart(r.head, 1))));
+      }
+      if (far > es[o].cap.rho) {
+        pr.caps = {{pointOf(o), es[o].cap.rho}};
+        pr.code.push_back({OP_EXP_DILATE, 0, std::log(std::tan(es[o].cap.rho / 2) / std::tan(far / 2))});
+      }
+    }
+    std::vector<V3> carried;
+    for (const auto& [si, oi] : k.facts) {
+      const Run r = run(pr, head[si]);
+      if (r.ran) carried.push_back(dirOf(gradePart(r.head, 1)));
+    }
+    k.codomain = carried.empty() ? Cap{} : capOver(carried, 0);
+    k.fwd = pr;
+    // its inverse: the steps undone in reverse order, its domain then the codomain
+    Program bk;
+    bk.constraints = {{{k.codomain.ipns()}, {}}};
+    bk.code.push_back({OP_CONSTRAIN, 0, 0});
+    bk.planes = pr.planes, bk.caps = pr.caps;
+    for (auto it = pr.code.rbegin(); it != pr.code.rend(); ++it)
+      if (it->op != OP_CONSTRAIN) bk.code.push_back({it->op, it->a, -it->x});
+    k.back = bk;
+  };
+  for (std::size_t k = 0; k < lib.size(); ++k) build(lib[k]);
+  // the check: a fact its skill does not carry into its object's cap is split off into a skill of its own
+  for (std::size_t k = 0, n = lib.size(); k < n; ++k) {
+    std::vector<std::pair<std::size_t, std::size_t>> keep, off;
+    for (const auto& f : lib[k].facts) {
+      const Run r = run(lib[k].fwd, head[f.first]);
+      (r.ran && capOf(f.second).holds(dirOf(gradePart(r.head, 1))) ? keep : off).push_back(f);
+    }
+    if (off.empty() || keep.empty()) continue;
+    lib[k].facts = keep, lib[k].sum = MV{};
+    for (const auto& [si, oi] : keep) lib[k].sum = lib[k].sum + kSpace.rotorBetween(gradePart(head[si], 1), gradePart(head[oi], 1));
+    build(lib[k]);
+    for (const auto& [si, oi] : off) {
+      ofRel[lib[k].p].push_back(lib.size());
+      lib.push_back({lib[k].p, kSpace.rotorBetween(gradePart(head[si], 1), gradePart(head[oi], 1)), {{si, oi}}, {}, {}, {}, {}});
+      build(lib.back()), ++split;
+    }
+  }
+  std::size_t many = 0;
+  for (const Skill& k : lib) many += k.facts.size() > 1;
+  std::fprintf(stderr, "%zu heads, %zu facts: %zu skills (%zu from more than one fact), %zu facts split off by the check\n", es.size(), facts, lib.size(), many, split);
   // an index of points, only to find candidates quickly; every decision is the cap test
   const double cell = 0.02;
   const auto key = [&](V3 d, int dx, int dy, int dz) {
@@ -164,29 +261,51 @@ int main(int argc, char** argv) {
       if (x.polar || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
       const auto& t = x.read.op.terms[0];
       const std::uint16_t p = kept.pred(t.verb, t.role, false);
-      if (!p || !progs.count(p)) continue;
+      if (!p || !ofRel.count(p)) continue;
       const auto known = named(x.known, x.knownLemma);
       if (known.empty()) continue;
-      double best = 0;
+      double best = 0;   // confidence: how deep the carried head lands (the cap test's value), never a count
       std::size_t pick = es.size();
-      for (const Prog& pr : progs[p])
-        for (std::size_t k : known) {
-          if (!x.back) {   // s v ?: the program on s's head; the concept whose cap its point lies in most deeply
-            const MV H = run(pr.fwd, head[k]);
-            for (std::uint32_t i : near(dirOf(gradePart(H, 1))))
-              if (i != k) {
-                const double d = depth(gradePart(H, 1), head[i]);
-                if (d > best) best = d, pick = i;
-              }
-          } else {   // ? v o: the inverse program on o's head; the concept whose point lies deepest in its carried cap
-            const MV H = run(pr.back, head[k]);
-            for (std::uint32_t i : near(dirOf(gradePart(H, 1))))
-              if (i != k) {
-                const double d = depth(gradePart(head[i], 1), H);
-                if (d > best) best = d, pick = i;
-              }
+      const auto offer = [&](std::size_t i, double d) {
+        if (d > best) best = d, pick = i;
+      };
+      for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
+        for (std::size_t h : known) {
+          if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
+            const Run r = run(lib[k].fwd, head[h]);
+            if (!r.ran) continue;
+            const MV X = gradePart(r.head, 1);
+            for (std::uint32_t i : near(dirOf(X)))
+              if (i != h && lib[k].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+          } else {   // ? v o: the inverse program on o's head; the concept in its domain lying deepest in the carried cap
+            const Run r = run(lib[k].back, head[h]);
+            if (!r.ran) continue;
+            for (std::uint32_t i : near(dirOf(gradePart(r.head, 1))))
+              if (i != h && lib[k].domain.holds(pointOf(i))) offer(i, depth(gradePart(head[i], 1), r.head));
           }
         }
+      // composition: where no skill of the relation runs on the head, a skill of any relation whose domain holds it,
+      // then one of the asked relation whose domain meets its codomain (V2 V1) -- kept where a chain of the source's
+      // facts passes through both (an object of the first is a subject of the second)
+      if (pick == es.size() && !x.back)
+        for (std::size_t h : known)
+          for (std::size_t k1 = 0; k1 < lib.size(); ++k1) {
+            const Run r1 = run(lib[k1].fwd, head[h]);
+            if (!r1.ran) continue;
+            std::set<std::size_t> mid;
+            for (const auto& [si, oi] : lib[k1].facts) mid.insert(oi);
+            for (std::size_t k2 : ofRel[p]) {
+              if (angle(lib[k1].codomain.c, lib[k2].domain.c) > lib[k1].codomain.rho + lib[k2].domain.rho) continue;   // caps apart
+              bool chain = false;
+              for (const auto& [si, oi] : lib[k2].facts) chain = chain || mid.count(si);
+              if (!chain) continue;
+              const Run r2 = run(lib[k2].fwd, r1.head);
+              if (!r2.ran) continue;
+              const MV X = gradePart(r2.head, 1);
+              for (std::uint32_t i : near(dirOf(X)))
+                if (i != h && lib[k2].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
+            }
+          }
       if (pick < es.size()) {
         said = es[pick].cap.label;
         break;
