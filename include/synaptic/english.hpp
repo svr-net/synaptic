@@ -148,15 +148,17 @@ struct Fact {
 };
 inline std::vector<Fact> factsOf(std::string_view text) {
   std::vector<Fact> out;
+  const auto same = [](const Concept& a, const Concept& b) { return a.name == b.name && a.mods == b.mods; };
   Grammar& g = Grammar::here();
   for (const auto& words : sentencesOf(text))
     for (Statement& s : g.read("sentence", words)) {
-      if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || s.subject.name == s.object.name) continue;
+      // a fact of one concept with itself says nothing; two concepts of one head ("single bonds", "sigma bonds") are two
+      if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || same(s.subject, s.object)) continue;
       Fact f;
       proper(s.subject), proper(s.object);
       f.subject = s.subject.name, f.object = s.object.name;
       written(s);
-      if (s.subject.name == s.object.name) continue;
+      if (same(s.subject, s.object)) continue;
       f.fact = std::move(s);
       out.push_back(std::move(f));
     }
@@ -229,11 +231,78 @@ inline std::string phrase(const Concept& c) {
   for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
   return out + c.name;
 }
+// A question no question rule reads, read as a sentence with a gap: the wh-word ("what", "which", "who", "whom") the
+// gap where it stands, else -- the question ending on a preposition or an article ("Steam can vary in?", "Newton was
+// recognized by the?") -- a gap at its end. Each fact the sentence program reads whose subject or object is the gap
+// (or a concept the gap modifies: "which architectural building") is a read of the question.
+inline std::vector<Statement> gapReadsOf(std::string_view question) {
+  static const std::string kGap = "qgap";
+  std::vector<Statement> out;
+  Grammar& g = Grammar::here();
+  const auto isGap = [&](const Concept& c) {
+    return lower(c.name) == kGap || std::find_if(c.mods.begin(), c.mods.end(), [&](const std::string& m) { return lower(m) == kGap; }) != c.mods.end();
+  };
+  // a question's word lists read as sentences: the wh-word the gap where it stands; "where" / "when" the gap after "in";
+  // a question that puts its auxiliary before its subject ("Where was X born?", "What did England do in ...?") read
+  // with the auxiliary after each subject it may have (the subject a run of words before the verb), as it would be said
+  std::vector<std::vector<std::string>> lists;
+  for (auto words : sentencesOf(question)) {
+    if (words.empty()) continue;
+    const std::string w0 = lower(words.front());
+    const bool where = w0 == "where" || w0 == "when";
+    if ((w0 == "what" || w0 == "which" || w0 == "who" || w0 == "whom" || where) && words.size() > 2) {
+      const std::string w1 = lower(words.at(1));
+      if (g.is(w1, "auxiliary") || g.is(w1, "copula")) {   // inverted: wh aux subject ... -> subject aux ... gap
+        for (std::size_t k = 3; k < words.size(); ++k) {
+          const std::string next = lower(words.at(k));   // the subject ends where its verb begins
+          if (!g.is(next, "verb") && !g.is(next, "base")) continue;
+          std::vector<std::string> v(words.begin() + 2, words.begin() + k);
+          v.push_back(words.at(1));
+          v.insert(v.end(), words.begin() + k, words.end());
+          if (where) v.push_back("in");
+          v.push_back(kGap);
+          lists.push_back(std::move(v));
+        }
+      }
+    }
+    lists.push_back(words);
+  }
+  for (auto words : lists) {
+    bool gap = std::find(words.begin(), words.end(), kGap) != words.end();
+    for (auto& w : words) {
+      const std::string l = lower(w);
+      if (!gap && (l == "what" || l == "which" || l == "who" || l == "whom")) w = kGap, gap = true;
+    }
+    if (!gap && !words.empty()) {
+      const std::string l = lower(words.back());
+      if (g.is(l, "determiner")) words.pop_back();
+      if (!words.empty() && (g.is(lower(words.back()), "preposition") || g.is(lower(words.back()), "copula"))) words.push_back(kGap), gap = true;
+    }
+    if (!gap) continue;
+    for (Statement& st : g.read("sentence", words)) {
+      if (st.kind != Statement::Fact || st.op.terms.empty() || st.op.terms[0].inner) continue;
+      const bool s = isGap(st.subject), o = isGap(st.object);
+      if (s == o) continue;   // the gap on neither side, or both
+      Concept& known = s ? st.object : st.subject;
+      if (known.name.empty() || lower(known.name) == kGap) continue;
+      st.kind = Statement::Query, st.askSubject = s;
+      (s ? st.subject : st.object) = Concept{};
+      written(st);
+      out.push_back(std::move(st));
+    }
+  }
+  return out;
+}
+
 // The reads a question asks, each as an Ask; where it names the role a verb opens (s v@p ?, ? v@p o), the verb in each
 // other role after them, `wider`.
 inline std::vector<Ask> asksOf(std::string_view question) {
   std::vector<Ask> out, wider;
-  for (const Statement& s : readsOf(question)) {
+  // the question read as a sentence with a gap -- the sentence program reads more of it than a question rule -- then the
+  // question rules' reads, tried in turn
+  std::vector<Statement> reads = gapReadsOf(question), rules = readsOf(question);
+  reads.insert(reads.end(), rules.begin(), rules.end());
+  for (const Statement& s : reads) {
     if (s.op.terms.empty() || s.op.terms[0].inner) continue;
     const Term& t = s.op.terms[0];
     Ask a;
