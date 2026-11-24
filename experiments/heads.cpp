@@ -323,6 +323,7 @@ int main(int argc, char** argv) {
     double best = 0;
     std::size_t pick = es.size();
     std::map<std::size_t, double> total;
+    bool exact = false;
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;
@@ -349,6 +350,7 @@ int main(int argc, char** argv) {
       if (known.empty()) continue;
       std::size_t here = es.size();   // what this read finds
       std::map<std::size_t, double> found;   // each concept this read carries a head into, as deep as it lands
+      std::map<std::size_t, bool> stated;    // the concepts a fact of the read's head itself carries it into
       const auto offer = [&](std::size_t i, double d) {
         if (given.count(i)) return;
         found[i] = std::max(found[i], d);
@@ -372,6 +374,20 @@ int main(int argc, char** argv) {
       };
       for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
         for (std::size_t h : known) {
+          // a head the skill's own facts name: each such fact is an operator carrying its subject into its object's cap
+          // (the skill's check holds it), so the answers are those facts' other concepts, every one -- the cap test
+          // passes, fully; the skill's program generalises only to heads its facts do not name
+          bool named_ = false;
+          for (const auto& [si, oi] : lib[k].facts)
+            if ((x.back ? oi : si) == h) {
+              const Run r = run(x.back ? lib[k].back : lib[k].fwd, head[h]);
+              const std::size_t other = x.back ? si : oi;
+              if (r.ran && (x.back || capOf(oi).holds(dirOf(gradePart(r.head, 1))))) offer(other, 1.0), stated[other] = true, named_ = true;
+            }
+          if (std::getenv("HEADS_DIAG"))
+            for (const auto& [si, oi] : lib[k].facts)
+              if ((x.back ? oi : si) == h) std::fprintf(stderr, "      fact of skill %zu: %s -> %s\n", k, es[si].cap.label.c_str(), es[oi].cap.label.c_str());
+          if (named_) continue;
           if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
             const Run r = run(lib[k].fwd, head[h]);
             if (!r.ran) continue;
@@ -427,10 +443,18 @@ int main(int argc, char** argv) {
           }
       // the reads meet: where several reads of one question carry heads into one concept, their depths add (the
       // interference of branches meeting at one concept); the answer is the concept the reads together reach deepest
-      for (const auto& [i, d] : found)
+      // what facts state outranks what a program generalises: once any read is answered by its head's own facts, only
+      // facts answer
+      if (!stated.empty() && !exact) total.clear(), best = 0, pick = es.size(), exact = true;
+      for (const auto& [i, d] : found) {
+        if (exact && !stated.count(i)) continue;
         if ((total[i] += d) > best) best = total[i], pick = i;
+      }
     }
-    if (pick < es.size()) said = es[pick].cap.label;
+    // the answer: every concept the reads together reach as deep as the deepest (two facts' objects, "sperm and eggs")
+    if (pick < es.size())
+      for (const auto& [i, t] : total)
+        if (t >= best * (1 - 1e-12)) said += (said.empty() ? "" : " and ") + es[i].cap.label;
     for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
     out << q << '\t' << gold << '\t' << said << '\n';
   }
