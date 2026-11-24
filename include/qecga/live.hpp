@@ -533,10 +533,37 @@ class Session : public synstore::Session {
     const std::string how = mode ? mode : "facts";
     bool composedOnly = false;
     if (how != "old" && !en::relationOf(q)) {
-      bool polar = false;
-      for (const auto& x : en::asksOf(q)) polar = polar || x.polar;
-      if (!polar) {
-        const answering::Said told = answering::answerFacts(kept_, q);
+      // the facts answer a question that asks what: not one that asks yes or no, nor one that asks of a denial ("what
+      // do antibiotics not kill") or of another clause's answer ("what chased the animal that chased the mouse") --
+      // those the earlier path answers whole
+      bool whole = false;
+      for (const auto& x : en::asksOf(q))
+        whole = whole || x.polar || (!x.read.op.terms.empty() && (x.read.op.terms[0].inner || x.read.op.terms[0].denied)) ||
+                x.read.subject.query || x.read.object.query;
+      if (!whole && !out.missing.empty()) {
+        // the question names what the store holds nothing of: no answer can be checked against that part of it
+        if (how == "facts") return out;
+      } else if (!whole) {
+        answering::Said told = answering::answerFacts(kept_, q);
+        // the draft verified by the actors (speculative decoding: drafting is the hard part, checking is a cap test):
+        // each fact behind the answer run as one step of the actors' micro-programs from its subject under its
+        // relation (OP_CAP_FOCUS, OP_INTERFERE_LOCAL); a concept the actors do not reach is not said
+        if (!told.ids.empty()) {
+          std::set<std::uint64_t> confirmed;
+          for (const auto& [fs, fp, fo] : told.facts)
+            for (const Answer& a : step(seedsOf({fs}), fp, false))
+              if (a.capsule == fo) confirmed.insert(fo), confirmed.insert(fs);
+          if (!confirmed.count(told.ids[0])) told = {};
+          else {
+            answering::Said kept;
+            kept.text = label(told.ids[0]), kept.ids.push_back(told.ids[0]);
+            for (std::size_t i = 1; i < told.ids.size(); ++i)
+              if (confirmed.count(told.ids[i])) kept.text += " and " + label(told.ids[i]), kept.ids.push_back(told.ids[i]);
+            for (const auto& f : told.facts)
+              if (confirmed.count(std::get<2>(f)) && confirmed.count(std::get<0>(f))) kept.facts.push_back(f);
+            told = std::move(kept);
+          }
+        }
         if (!told.text.empty()) {
           std::string said = told.text;
           for (char& c : said) if (c == '\t' || c == '\n') c = ' ';

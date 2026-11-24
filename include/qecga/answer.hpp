@@ -261,7 +261,20 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
   {
     std::string said;
 
-    const auto asks = en::asksOf(q);
+    // the question's reads, and each passive read's active form too ("what was affected by the refurbishment": the
+    // refurbishment affected what) -- a passive's agent is the active subject
+    const auto asks = [&] {
+      auto v = en::asksOf(q);
+      const std::size_t n = v.size();
+      for (std::size_t i = 0; i < n; ++i) {
+        const en::Ask& x = v[i];
+        if (x.wider || x.polar || x.read.op.terms.empty() || x.read.op.terms[0].inner || x.read.op.terms[0].role != "by") continue;
+        en::Ask y = x;
+        y.back = !x.back, y.read.op.terms[0].role.clear();
+        v.push_back(std::move(y));
+      }
+      return v;
+    }();
     // checking (step 6): the concepts the question itself names are what it says, not what it asks -- a result that is
     // one of them answers nothing
     std::set<std::size_t> given;
