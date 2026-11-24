@@ -391,7 +391,10 @@ int main(int argc, char** argv) {
             const std::size_t other = back ? si : oi;
             offer(other, d * fit(h, other, back)), any = true;
             if (!given.count(other)) via[other].insert(h);
-            if (d == 1.0 && !given.count(other)) from_[other] = h * 65536 + lib[k].p;   // a fact of h itself, under one relation
+            // a fact of h itself, under one relation, whose object's cap holds where the asked verb carries h (the cap test
+            // passes: fit above 1/2) -- the facts the relation itself bears out, which together are one answer
+            if (d == 1.0 && !given.count(other) && fit(h, other, back) > 0.5) from_[other] = h * 65536 + lib[k].p;
+            if (std::getenv("HEADS_FIT")) std::fprintf(stderr, "fit %s -%s-> %s = %.3f (cap %.3f)\n", es[h].cap.label.c_str(), kept.verbSaid(p, 0).c_str(), es[other].cap.label.c_str(), fit(h, other, back), es[other].cap.rho);
           }
         return any;
       };
@@ -485,9 +488,15 @@ int main(int argc, char** argv) {
       for (std::size_t r = 0; r < reached.size(); ++r)
         if (reached[r].count(pick) && (r0 == reached.size() || reached[r].at(pick) > reached[r0].at(pick))) r0 = r;
       said = es[pick].cap.label;
+      // a part of the answer meets everything the answer does: every read that reaches the answer reaches it too
+      const auto meetsAll = [&](std::size_t i) {
+        for (const auto& r : reached)
+          if (r.count(pick) && !r.count(i)) return false;
+        return true;
+      };
       if (const auto f = reachedFrom[r0].find(pick); f != reachedFrom[r0].end())
         for (const auto& [i, h] : reachedFrom[r0])
-          if (i != pick && h == f->second && total.count(i)) said += " and " + es[i].cap.label;
+          if (i != pick && h == f->second && total.count(i) && meetsAll(i)) said += " and " + es[i].cap.label;
     }
     for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
     out << q << '\t' << gold << '\t' << said << '\n';
