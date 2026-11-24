@@ -214,7 +214,8 @@ int main(int argc, char** argv) {
       const Run r = run(lib[k].fwd, head[f.first]);
       (r.ran && capOf(f.second).holds(dirOf(gradePart(r.head, 1))) ? keep : off).push_back(f);
     }
-    if (off.empty() || keep.empty()) continue;
+    if (off.empty()) continue;
+    if (keep.empty()) keep.push_back(off.front()), off.erase(off.begin());   // none carried: each fact its own skill
     lib[k].facts = keep, lib[k].sum = MV{};
     for (const auto& [si, oi] : keep) lib[k].sum = lib[k].sum + kSpace.rotorBetween(gradePart(head[si], 1), gradePart(head[oi], 1));
     build(lib[k]);
@@ -305,9 +306,16 @@ int main(int argc, char** argv) {
       const auto ws = en::sentencesOf(q);
       std::string said_ = " ";
       for (const auto& w : ws)
-        for (const auto& x : w) said_ += lowered(x) + " ";
+        for (const auto& x : w) said_ += en::singular(lowered(x)) + " ";
+      if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   says:%s\n", said_.c_str());
+      const auto folded = [](const std::string& label) {
+        std::string o;
+        for (const auto& w : en::sentencesOf(label))
+          for (const auto& x : w) o += (o.empty() ? "" : " ") + en::singular(lowered(x));
+        return o;
+      };
       for (std::size_t i = 0; i < es.size(); ++i)
-        if (!es[i].cap.label.empty() && said_.find(" " + lowered(es[i].cap.label) + " ") != std::string::npos) given.insert(i);
+        if (!es[i].cap.label.empty() && said_.find(" " + folded(es[i].cap.label) + " ") != std::string::npos) given.insert(i);
     }
     const bool diag = std::getenv("HEADS_DIAG");
     if (diag) {
@@ -380,9 +388,11 @@ int main(int argc, char** argv) {
           bool named_ = false;
           for (const auto& [si, oi] : lib[k].facts)
             if ((x.back ? oi : si) == h) {
-              const Run r = run(x.back ? lib[k].back : lib[k].fwd, head[h]);
+              // the fact's own operator (the rotor from its subject to its object) carries its subject into its object's
+              // cap, by what it is
               const std::size_t other = x.back ? si : oi;
-              if (r.ran && (x.back || capOf(oi).holds(dirOf(gradePart(r.head, 1))))) offer(other, 1.0), stated[other] = true, named_ = true;
+              if (!given.count(other)) offer(other, 1.0), stated[other] = true;
+              named_ = true;
             }
           if (std::getenv("HEADS_DIAG"))
             for (const auto& [si, oi] : lib[k].facts)
@@ -449,6 +459,46 @@ int main(int argc, char** argv) {
       for (const auto& [i, d] : found) {
         if (exact && !stated.count(i)) continue;
         if ((total[i] += d) > best) best = total[i], pick = i;
+      }
+    }
+    // checking against the kind the question asks ("what type of reproduction", "what system"): where a candidate's
+    // own "be" fact carries it into that kind, only such candidates answer -- the result must fit what was asked
+    {
+      std::string kindWord;
+      for (const auto& w : en::sentencesOf(q))
+        for (std::size_t k = 0; k + 1 < w.size() && kindWord.empty(); ++k) {
+          const std::string l = lowered(w[k]);
+          if (l != "what" && l != "which") continue;
+          std::size_t j = k + 1;
+          std::string last;
+          const auto open = [&](std::size_t at) {
+            return at < w.size() && !en::Grammar::functionWords().count(lowered(w[at])) && !en::Grammar::here().is(lowered(w[at]), "verb");
+          };
+          while (open(j)) last = lowered(w[j]), ++j;
+          if ((last == "type" || last == "kind" || last == "sort" || last == "form") && j < w.size() && lowered(w[j]) == "of")
+            for (last.clear(), ++j; j < w.size() && open(j);) last = lowered(w[j]), ++j;
+          kindWord = last.empty() ? "" : en::singular(last);
+        }
+      const std::uint16_t be = kept.pred("be", "", false);
+      if (!kindWord.empty() && be && !total.empty()) {
+        std::set<std::size_t> kinds;
+        for (std::size_t i : named(kindWord, kindWord)) kinds.insert(i);
+        const auto fits = [&](std::size_t i) {
+          for (const auto& [p, o, pol] : es[i].out)
+            if (p == be && pol == 0 && at.count(o) && kinds.count(at[o])) return true;
+          return false;
+        };
+        bool any = false;
+        for (const auto& [i, t] : total) any = any || fits(i);
+        if (any) {
+          best = 0, pick = es.size();
+          for (auto it = total.begin(); it != total.end();)
+            if (!fits(it->first)) it = total.erase(it);
+            else {
+              if (it->second > best) best = it->second, pick = it->first;
+              ++it;
+            }
+        }
       }
     }
     // the answer: every concept the reads together reach as deep as the deepest (two facts' objects, "sperm and eggs")

@@ -11,6 +11,7 @@
 //               (s v@p ?), what something is (x be ?, ? be x), yes or no (s v o?); how two concepts are related (a ?? b).
 #pragma once
 
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <functional>
@@ -97,12 +98,30 @@ inline void proper(Concept& c) {
   if (capital(c.name))
     while (!c.mods.empty() && capital(c.mods.front())) c.name = c.mods.front() + " " + c.name, c.mods.erase(c.mods.begin());
 }
+// A noun's singular: a plural names the concept its singular does ("immune systems", "immune system"), as a verb's
+// forms name its base. A noun the program teaches as invariant, or ending as no plural does ("-ss", "-us", "-is",
+// "-ics"), is itself; "-ies" its "-y"; "-sses", "-shes", "-ches", "-xes", "-zes" without their "-es"; else "-s" off.
+inline std::string singular(const std::string& w) {
+  const auto ends = [&](const char* e) { const std::size_t n = std::strlen(e); return w.size() > n && w.compare(w.size() - n, n, e) == 0; };
+  if (w.size() <= 3 || w.back() != 's' || w.find(' ') != std::string::npos) return w;
+  if (Grammar::here().is(w, "invariant")) return w;
+  if (ends("ss") || ends("us") || ends("is") || ends("ics") || ends("'s")) return w;
+  // the plurals in "-ves" of a singular in "-f" or "-fe" (a closed set; every other "-ves" is a "-ve" with "-s")
+  static const std::map<std::string, std::string> kVes = {
+      {"lives", "life"}, {"wives", "wife"}, {"knives", "knife"}, {"leaves", "leaf"}, {"wolves", "wolf"},
+      {"halves", "half"}, {"shelves", "shelf"}, {"selves", "self"}, {"calves", "calf"}, {"loaves", "loaf"},
+      {"thieves", "thief"}, {"elves", "elf"}, {"sheaves", "sheaf"}, {"scarves", "scarf"}, {"hooves", "hoof"}};
+  if (const auto it = kVes.find(w); it != kVes.end()) return it->second;
+  if (ends("ies") && w.size() > 4) return w.substr(0, w.size() - 3) + "y";
+  if (ends("sses") || ends("shes") || ends("ches") || ends("xes") || ends("zes")) return w.substr(0, w.size() - 2);
+  return w.substr(0, w.size() - 1);
+}
 // A statement's names in lower case and its verb in the form it is a form of: what the memory is written and asked in.
 inline void written(Statement& s) {
   Grammar& g = Grammar::here();
   const auto lowered = [](Concept& c) {
     proper(c);
-    c.name = lower(std::move(c.name));
+    c.name = singular(lower(std::move(c.name)));
     for (auto& m : c.mods) m = lower(std::move(m));
     if (c.query) {   // a clause's answer fed on: its statement written so too
       auto q = std::make_shared<Statement>(*c.query);

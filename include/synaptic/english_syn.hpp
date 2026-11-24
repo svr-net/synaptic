@@ -43,6 +43,12 @@ will be auxiliary; would be auxiliary; can be auxiliary; could be auxiliary; may
 must be auxiliary; shall be auxiliary; should be auxiliary; cannot be auxiliary
 
 not be denial; never be denial; no be denial
+# nouns whose final "s" is their own, not a plural's: each names itself as it is spelled
+species be invariant; series be invariant; means be invariant; news be invariant; lens be invariant; gas be invariant
+bus be invariant; plus be invariant; atlas be invariant; bias be invariant; chaos be invariant; canvas be invariant
+alias be invariant; biceps be invariant; triceps be invariant; forceps be invariant; diabetes be invariant
+rabies be invariant; measles be invariant; herpes be invariant; feces be invariant; molasses be invariant
+headquarters be invariant; scissors be invariant; pants be invariant; clothes be invariant; mumps be invariant
 # a comma, as the reader keeps it ("_c"): it parts a list ("tree rings, ice cores, and varves") and an aside
 _c be comma
 
@@ -750,12 +756,14 @@ rule vp =
   | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | v:meaning o:np -> fun s -> [<@ s v o @>]
 # an aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject
-# is, then what the clause says of it; a list of subjects, each what the clause says
+# is, then what the clause says of it; a list of subjects, each what the clause says; what a subject is of ("the
+# products of photosynthesis are needed for cellular respiration"), said of it too
 rule clause =
   | s:np "_c" a:np ap:pp* "_c" v:vp -> [<@ s be a @>; map (fun f -> f s be) ap; map (fun f -> f a be) ap; v s]
   | ss:nplist sp:pp* v:vp -> map (fun s -> v s) ss
   | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
-  | s:np sp:pp* v:vp -> v s
+  | s:np sp:pp+ v:vp -> [v s; map (fun f -> f s be) sp]
+  | s:np v:vp -> v s
 # the clauses of a sentence, each after the words before it that none reads
 rule more =
   | j* c:clause -> c

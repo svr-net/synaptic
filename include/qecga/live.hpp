@@ -233,14 +233,19 @@ class Kept {
     return std::string(polarity != 0 ? "not " : "") + it->second.first + (it->second.second.empty() ? "" : " " + it->second.second);
   }
 
-  // A concept as a text names it: read, or new (its words indexed); how it is said: the first spelling in sort order
-  // (or the phrase itself where a text spells it so).
+  // A concept as a text names it: read, or new (its words indexed); how it is said: the phrase itself where a text
+  // spells it so, else a spelling in lower case, else the first spelling in sort order.
   Entry& make(const std::string& phrase, const std::string& head, const std::string& said) {
     std::uint64_t id = keyFor(phrase, head);
     for (Entry* e; (e = find(id)) && e->phrase != phrase;) id = field::pack(field::domain(id), 0, field::entity(id) + 1);
     if (Entry* e = find(id)) {
       const std::string& candidate = said.empty() ? phrase : said;
-      if (e->cap.label != phrase && (candidate == phrase || candidate < e->cap.label)) e->cap.label = candidate, dirty_.insert(id);
+      // the phrase itself where a text spells it so; else a spelling in lower case (as a text says it mid-sentence)
+      // before one a capital starts; else the first in sort order
+      const auto plain = [](const std::string& w) { return lowered(w) == w; };
+      const bool better = candidate == phrase ||
+                          (plain(candidate) != plain(e->cap.label) ? plain(candidate) : candidate < e->cap.label);
+      if (e->cap.label != phrase && better) e->cap.label = candidate, dirty_.insert(id);
       return *e;
     }
     Entry& e = entries_[id];
@@ -385,6 +390,15 @@ class Ingest : public synstore::Ingestor {
         const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
         const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
         kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
+        // a concept its modifiers turn is a kind of its head ("sexual reproduction" is a reproduction): what the
+        // reading says of it, kept as the fact "be" -- the operator a question's kind ("what type of reproduction")
+        // is checked by
+        for (const auto* c : {&st.subject, &st.object})
+          if (!c->mods.empty() && !c->name.empty()) {
+            const std::uint64_t whole = c == &st.subject ? s : o;
+            const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
+            kept_.add(whole, kept_.pred("be", "", true), kind, 0.0);
+          }
       }
   }
   void flush(bool final) {
@@ -821,6 +835,7 @@ class Session : public synstore::Session {
       else if (!cur.empty()) w.push_back(cur), cur.clear();
     }
     if (!cur.empty()) w.push_back(cur);
+    for (auto& x : w) x = en::singular(x);   // a plural names its singular's concept, as the store writes it
     const auto& fw = en::Grammar::functionWords();
     std::vector<std::pair<std::uint64_t, std::string>> out;
     for (std::size_t i = 0; i < w.size();) {
