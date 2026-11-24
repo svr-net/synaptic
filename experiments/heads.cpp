@@ -525,9 +525,11 @@ int main(int argc, char** argv) {
         for (const auto& [j, u] : total) beaten = beaten || (j != i && outranks(j, i));
         if (!beaten) top.push_back(i);
       }
-      std::size_t b = top.empty() ? pick : top[0];
+      // the reads' answer stands unless something outranks it: only a candidate more of the question reaches (its
+      // support holding the answer's and more) replaces it -- and among those, the reads' depth decides
+      std::size_t b = pick;
       for (std::size_t i : top)
-        if (total[i] > total[b]) b = i;
+        if (outranks(i, pick) && (b == pick || total[i] > total[b])) b = i;
       if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   refined: %zu parts, %zu undominated, answer %s\n", parts.size(), top.size(), es[b].cap.label.c_str());
       pick = b, best = total[b];
     }
