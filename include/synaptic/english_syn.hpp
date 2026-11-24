@@ -911,7 +911,6 @@ rule nplist =
 # open; a sentence's clauses read one after another (more), and what no clause reads is let go
 rule pp =
   | p:preposition m:verbal o:np -> fun s v -> <@ s v@p o @>
-  | p:preposition os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
 # after a preposition a form of a verb modifies what follows it ("of moving particles").
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
@@ -923,9 +922,6 @@ rule pp =
 # epididymis"): each an object of the verb.
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
-  | a:auxiliary* x:adverb* v:verbal os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:word os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
-  | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
@@ -990,7 +986,6 @@ rule qcore =
   | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:verbal -> <@ s v ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:word -> <@ s v ? @>
   | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:word -> <@ s v ? @>
-  | ss:nplist c:copula x:np p:preposition w:wh -> [map (fun s -> <@ s be@p ? @>) ss; <@ x be@p ? @>]
   | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
   | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
   | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
