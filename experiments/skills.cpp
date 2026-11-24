@@ -1,8 +1,12 @@
 // experiments/skills.cpp -- compiled programmatic skills extracted from source (the owner, 2026-11-24), beside the
 // engine and never part of it. It reads a store the engine ingested (its concepts and their facts) and:
 //
-//   a skill      each relation (a verb in a role) compiled to one versor: the normalized sum of the rotors its facts
-//                say (each carrying its subject's point toward its object's), as a 5x5 map -- no fitting, no loss
+//   placement    each relation a frame versor; a concept's point the blend of its objects' points carried back by the
+//                inverse versors of its relations, so concepts said alike land alike (how a language model comes to
+//                generalize, here one geometric construction: no fitting, no loss)
+//   a skill      adaptive: a fact joins a skill of its relation where the skill, the fact's rotor added to its sum,
+//                still carries the fact's subject into its object's own cap (as wide as the nearest concept allows);
+//                else it opens one. A skill is the normalized sum of its facts' rotors, compiled to a 5x5 map
 //   a cap        each concept's cap the sphere the skills' carried points lie in: the smallest cap holding every point
 //                carried into it, so every fact the source said holds by construction (a concept nothing is said into
 //                keeps a point-sized cap)
@@ -38,7 +42,6 @@ struct Concept {
 };
 std::vector<Concept> cs;
 std::unordered_map<std::uint64_t, std::size_t> at;
-std::map<std::uint16_t, VersorMap> skill;
 const Space kSpace{};
 V3 dirOf(const V5& x) {
   const V5 u = unitWeight(x);
@@ -64,37 +67,151 @@ int main(int argc, char** argv) {
     if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
   }, &err);
   for (const Entry& e : es) at[e.cap.id] = cs.size(), cs.push_back({e.cap.id, e.phrase, e.cap.label, e.cap.p5});
-  // a skill per relation: the normalized sum of the rotors its facts say
-  std::map<std::uint16_t, MV> sum;
-  std::size_t facts = 0;
+  // ---- placement by what is said of a concept (what makes a language model generalize, built from qecga only): each
+  // relation a frame versor; a concept's point the blend of its objects' points carried back by the inverse versors of
+  // its relations -- concepts said alike land alike. One construction, no fitting. A concept nothing is said of keeps
+  // its frame point.
+  std::map<std::uint16_t, MV> frame;
+  std::map<std::uint16_t, VersorMap> frameInv;
+  const auto frameV = [&](std::uint16_t p) -> const MV& {
+    auto it = frame.find(p);
+    if (it != frame.end()) return it->second;
+    const V3 a = directionOf(0xF00D0000ULL + p), b = directionOf(0xBEEF0000ULL + p);
+    return frame.emplace(p, Space::rotor(a, b, 2 * kPi * (0.5 + 0.5 * std::fabs(dot3(a, b))))).first->second;   // a frame only
+  };
+  const auto frameOf = [&](std::uint16_t p) -> const VersorMap& {
+    auto it = frameInv.find(p);
+    if (it != frameInv.end()) return it->second;
+    return frameInv.emplace(p, VersorMap::of(inverse(frameV(p)))).first->second;
+  };
+  std::vector<V5> placed(cs.size());
+  for (std::size_t i = 0; i < es.size(); ++i) {
+    V3 m{0, 0, 0};
+    bool any = false;
+    for (const auto& [p, o, pol] : es[i].out)
+      if (pol == 0 && at.count(o)) m = add3(m, dirOf(frameOf(p)(cs[at[o]].p))), any = true;
+    placed[at[es[i].cap.id]] = any && dot3(m, m) > 1e-18 ? v5(kSpace.point(unit3(m))) : cs[at[es[i].cap.id]].p;
+  }
+  // an object's own cap for agreement: as wide as the nearest other concept's point allows
+  std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
+  const double cell = 0.02;
+  const auto key = [&](V3 d, int dx, int dy, int dz) {
+    const auto q = [&](double x, int o) { return std::uint64_t(std::int64_t(std::floor(x / cell)) + o + (1 << 20)) & 0x1FFFFF; };
+    return q(d.x, dx) << 42 | q(d.y, dy) << 21 | q(d.z, dz);
+  };
+  for (std::size_t i = 0; i < cs.size(); ++i) grid[key(dirOf(cs[i].p), 0, 0, 0)].push_back(std::uint32_t(i));
+  std::vector<double> own(cs.size(), cell);
+  for (std::size_t i = 0; i < cs.size(); ++i) {
+    const V3 d = dirOf(cs[i].p);
+    for (int dx = -1; dx <= 1; ++dx)
+      for (int dy = -1; dy <= 1; ++dy)
+        for (int dz = -1; dz <= 1; ++dz)
+          if (const auto it = grid.find(key(d, dx, dy, dz)); it != grid.end())
+            for (std::uint32_t j : it->second)
+              if (j != i) own[i] = std::min(own[i], angle(d, dirOf(cs[j].p)) / 2);
+  }
+  // ---- adaptive skills: a fact joins a skill of its relation where that skill, the fact added, still carries the
+  // fact's subject into its object's own cap; else it opens a skill of its own. A skill holds as far as its facts agree.
+  struct Skill {
+    MV sum;
+    VersorMap map;
+  };
+  std::map<std::uint16_t, std::vector<Skill>> skills;
+  std::size_t facts = 0, joined = 0;
   for (const Entry& e : es)
     for (const auto& [p, o, pol] : e.out) {
       if (pol != 0 || !at.count(o)) continue;   // a denial is its own operator; not compiled here
-      const MV P = mv(cs[at[e.cap.id]].p), Q = mv(cs[at[o]].p);
-      sum[p] = sum[p] + kSpace.rotorBetween(P, Q), ++facts;
+      const std::size_t si = at[e.cap.id], oi = at[o];
+      // the fact's rotor: its relation's frame versor, then the correction that lands it on the object exactly
+      const MV P = mv(placed[si]), Q = mv(cs[oi].p), V = frameV(p);
+      const MV R = kSpace.rotorBetween(kSpace.apply(V, P), Q) * V;
+      ++facts;
+      bool done = false;
+      for (Skill& k : skills[p]) {
+        const MV S = k.sum + R;
+        const double n = std::sqrt(std::fabs(norm2(S)));
+        if (n < 1e-9) continue;
+        const MV U = S * (1 / n);
+        if (angle(dirOf(v5(kSpace.apply(U, P))), dirOf(cs[oi].p)) <= own[oi]) {
+          k.sum = S, k.map = VersorMap::of(U), done = true, ++joined;
+          break;
+        }
+      }
+      if (!done) skills[p].push_back({R, VersorMap::of(R)});
     }
-  for (auto& [p, S] : sum) {
-    const double n = std::sqrt(std::fabs(norm2(S)));
-    if (n > 1e-9) skill[p] = VersorMap::of(S * (1 / n));
-  }
+  std::size_t nskills = 0;
+  for (const auto& [p, v] : skills) nskills += v.size();
   // each concept's cap: the smallest holding every point the skills carry into it
   std::vector<std::vector<V3>> into(cs.size());
   for (const Entry& e : es)
-    for (const auto& [p, o, pol] : e.out)
-      if (pol == 0 && at.count(o) && skill.count(p)) into[at[o]].push_back(dirOf(skill[p](cs[at[e.cap.id]].p)));
+    for (const auto& [p, o, pol] : e.out) {
+      if (pol != 0 || !at.count(o) || !skills.count(p)) continue;
+      // the point the fact's own skill carries its subject to: the skill that carries it nearest its object
+      double bestA = kPi;
+      V3 bestD{1, 0, 0};
+      for (const Skill& k : skills[p]) {
+        const V3 d = dirOf(k.map(placed[at[e.cap.id]]));
+        const double a = angle(d, dirOf(cs[at[o]].p));
+        if (a < bestA) bestA = a, bestD = d;
+      }
+      into[at[o]].push_back(bestD);
+    }
   double widest = 0;
   for (std::size_t i = 0; i < cs.size(); ++i) {
     Concept& k = cs[i];
-    if (into[i].empty()) k.c = dirOf(k.p);
+    if (into[i].empty()) k.c = dirOf(k.p), k.rho = own[i];
     else {
       V3 m{0, 0, 0};
       for (const V3& d : into[i]) m = add3(m, d);
-      k.c = unit3(m);
+      k.c = unit3(m), k.rho = 1e-9;
       for (const V3& d : into[i]) k.rho = std::max(k.rho, angle(k.c, d) * (1 + 1e-9) + 1e-9);
     }
     k.s = v5(kSpace.capIpns(k.c, k.rho)), widest = std::max(widest, k.rho);
   }
-  std::fprintf(stderr, "%zu concepts, %zu facts, %zu skills; widest cap %.3f rad\n", cs.size(), facts, skill.size(), widest);
+  std::fprintf(stderr, "%zu facts, %zu joined a skill they agree with; %zu skills\n", facts, joined, nskills);
+  std::fprintf(stderr, "%zu concepts; widest cap %.3f rad\n", cs.size(), widest);
+  // indexes, only to find candidates quickly (every decision is the cap test): caps filed at the finest level of
+  // cells at least as wide as they are; placed points in one grid
+  constexpr int kLevels = 16;
+  const auto cellSize = [](int l) { return 2.0 / double(1u << l); };
+  std::vector<std::unordered_map<std::uint64_t, std::vector<std::uint32_t>>> capCells(kLevels);
+  const auto qkey = [](V3 d, double k, int dx, int dy, int dz) {
+    const auto q = [&](double x, int o) { return std::uint64_t(std::int64_t(std::floor(x / k)) + o + (1 << 20)) & 0x1FFFFF; };
+    return q(d.x, dx) << 42 | q(d.y, dy) << 21 | q(d.z, dz);
+  };
+  for (std::size_t i = 0; i < cs.size(); ++i) {
+    int l = 0;
+    while (l + 1 < kLevels && cellSize(l + 1) >= cs[i].rho) ++l;
+    capCells[l][qkey(cs[i].c, cellSize(l), 0, 0, 0)].push_back(std::uint32_t(i));
+  }
+  // the concepts whose cap holds a point
+  const auto capsHolding = [&](const V5& X) {
+    std::vector<std::uint32_t> out;
+    const V3 d = dirOf(X);
+    for (int l = 0; l < kLevels; ++l)
+      for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dz = -1; dz <= 1; ++dz)
+            if (const auto it = capCells[l].find(qkey(d, cellSize(l), dx, dy, dz)); it != capCells[l].end())
+              for (std::uint32_t i : it->second)
+                if (depth(X, cs[i]) >= 0) out.push_back(i);
+    return out;
+  };
+  const double pcell = 0.02;
+  std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> pointCells;
+  for (std::size_t i = 0; i < cs.size(); ++i) pointCells[qkey(dirOf(placed[i]), pcell, 0, 0, 0)].push_back(std::uint32_t(i));
+  // the concepts whose placed point lies within an angle of a direction
+  const auto pointsNear = [&](V3 d, double within) {
+    std::vector<std::uint32_t> out;
+    const int r = int(std::ceil(within / pcell)) + 1;
+    for (int dx = -r; dx <= r; ++dx)
+      for (int dy = -r; dy <= r; ++dy)
+        for (int dz = -r; dz <= r; ++dz)
+          if (const auto it = pointCells.find(qkey(d, pcell, dx, dy, dz)); it != pointCells.end())
+            for (std::uint32_t i : it->second)
+              if (angle(d, dirOf(placed[i])) <= within) out.push_back(i);
+    return out;
+  };
   const auto named = [&](const std::string& phrase, const std::string& head) {
     std::vector<std::size_t> out;
     for (const std::string* w : {&phrase, &head}) {
@@ -117,21 +234,23 @@ int main(int argc, char** argv) {
       if (x.polar || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
       const auto& t = x.read.op.terms[0];
       const std::uint16_t p = kept.pred(t.verb, t.role, false);
-      if (!p || !skill.count(p)) continue;
+      if (!p || !skills.count(p)) continue;
       const auto known = named(x.known, x.knownLemma);
       if (known.empty()) continue;
       double narrowest = kPi;
       std::size_t pick = cs.size();
-      if (!x.back) {   // s v ?: the narrowest cap holding s run through the skill
-        for (std::size_t s : known) {
-          const V5 X = skill[p](cs[s].p);
-          for (std::size_t i = 0; i < cs.size(); ++i)
-            if (i != s && depth(X, cs[i]) >= 0 && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
+      for (const Skill& k : skills[p]) {
+        if (!x.back) {   // s v ?: the narrowest cap holding s's placed point run through the skill
+          for (std::size_t s : known)
+            for (std::uint32_t i : capsHolding(k.map(placed[s])))
+              if (i != s && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
+        } else {   // ? v o: the concepts the skill carries into o's cap (found near the cap carried back), narrowest
+          const MV U = k.sum * (1 / std::sqrt(std::fabs(norm2(k.sum))));
+          const VersorMap back = VersorMap::of(inverse(U));
+          for (std::size_t o : known)
+            for (std::uint32_t i : pointsNear(dirOf(back(v5(kSpace.point(cs[o].c)))), cs[o].rho))
+              if (i != o && depth(k.map(placed[i]), cs[o]) >= 0 && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
         }
-      } else {   // ? v o: of the concepts the skill carries into o's cap, the one whose own cap is narrowest
-        for (std::size_t o : known)
-          for (std::size_t i = 0; i < cs.size(); ++i)
-            if (i != o && depth(skill[p](cs[i].p), cs[o]) >= 0 && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
       }
       if (pick < cs.size()) {
         said = cs[pick].said;
