@@ -391,13 +391,13 @@ class Ingest : public synstore::Ingestor {
         const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
         kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
         // a concept its modifiers turn is a kind of its head ("sexual reproduction" is a reproduction): what the
-        // reading says of it, kept as the fact "be" -- the operator a question's kind ("what type of reproduction")
-        // is checked by
+        // reading says of it, kept as an operator of its own, "kind" -- not a "be" a text says, but the operator a
+        // question's kind ("what type of reproduction") is checked by
         for (const auto* c : {&st.subject, &st.object})
           if (!c->mods.empty() && !c->name.empty()) {
             const std::uint64_t whole = c == &st.subject ? s : o;
             const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
-            kept_.add(whole, kept_.pred("be", "", true), kind, 0.0);
+            kept_.add(whole, kept_.pred("kind", "", true), kind, 0.0);
           }
       }
   }

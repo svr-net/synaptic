@@ -331,7 +331,8 @@ int main(int argc, char** argv) {
     double best = 0;
     std::size_t pick = es.size();
     std::map<std::size_t, double> total;
-    bool exact = false;
+    std::vector<std::map<std::size_t, double>> reached;   // what each read reached
+    std::vector<std::map<std::size_t, std::size_t>> reachedFrom;
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;
@@ -356,113 +357,77 @@ int main(int argc, char** argv) {
       if (!p || !ofRel.count(p)) continue;
       const auto known = named(x.known, x.knownLemma);
       if (known.empty()) continue;
-      std::size_t here = es.size();   // what this read finds
-      std::map<std::size_t, double> found;   // each concept this read carries a head into, as deep as it lands
-      std::map<std::size_t, bool> stated;    // the concepts a fact of the read's head itself carries it into
+      // answering is applying operators: a fact "s v o" is the operator (the rotor from s to o) that carries s into o's
+      // cap, so what a read reaches is what the facts' operators, alone or composed, carry its concept into -- never a
+      // concept that merely lies near where a generalised program lands. Skills and the settled verbs' versors decide
+      // which facts apply (by what their operators do, matching by meaning); the cap test decides that they hold.
+      std::map<std::size_t, double> found;   // each concept this read reaches, as deep as it lands (1: a fact holds)
+      std::map<std::size_t, std::size_t> from_;   // for a concept one fact reaches: the concept that fact is of
       const auto offer = [&](std::size_t i, double d) {
-        if (given.count(i)) return;
-        found[i] = std::max(found[i], d);
-        here = i;
+        if (!given.count(i)) found[i] = std::max(found[i], d);
       };
-      // where a program's result lands: the concept, inside the program's codomain, whose cap holds the carried point
-      // deepest (the cap test's value) -- one landing per run of a program
-      const auto land = [&](const MV& X, const Cap& codomain, std::size_t from) {
-        std::size_t in = es.size();
-        for (std::uint32_t i : near(dirOf(X)))
-          if (i != from && !given.count(i) && codomain.holds(pointOf(i)) && depth(X, head[i]) > 0 &&
-              (in == es.size() || depth(X, head[i]) > depth(X, head[in])))
-            in = i;
-        if (std::getenv("HEADS_DIAG")) {
-          std::fprintf(stderr, "      land from %s:", es[from].cap.label.c_str());
-          for (std::uint32_t i : near(dirOf(X)))
-            if (depth(X, head[i]) > 0) std::fprintf(stderr, " [%s rho=%.3f d=%.3f cod=%d]", es[i].cap.label.c_str(), es[i].cap.rho, depth(X, head[i]), codomain.holds(pointOf(i)));
-          std::fprintf(stderr, "\n");
-        }
-        if (in < es.size()) offer(in, depth(X, head[in]));
+      // how deep a fact lands: where the asked verb's settled versor carries the read's concept, tested in the fact's
+      // other concept's cap -- a fact holds (its own operator carries exactly), and how well it fits what the asked
+      // relation does is that cap test, from 1/2 (it holds) to 1 (the relation carries the concept to its centre)
+      const auto fit = [&](std::size_t h, std::size_t other, bool back) {
+        if (!verbV.count(p)) return 0.5;
+        const MV E = gradePart(sandwich(back ? reverse(verbV[p]) : verbV[p], head[h]), 1);
+        return 0.5 + 0.5 * std::max(0.0, std::min(1.0, depth(E, head[other])));
       };
-      for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
-        for (std::size_t h : known) {
-          // a head the skill's own facts name: each such fact is an operator carrying its subject into its object's cap
-          // (the skill's check holds it), so the answers are those facts' other concepts, every one -- the cap test
-          // passes, fully; the skill's program generalises only to heads its facts do not name
-          bool named_ = false;
-          for (const auto& [si, oi] : lib[k].facts)
-            if ((x.back ? oi : si) == h) {
-              // the fact's own operator (the rotor from its subject to its object) carries its subject into its object's
-              // cap, by what it is
-              const std::size_t other = x.back ? si : oi;
-              if (!given.count(other)) offer(other, 1.0), stated[other] = true;
-              named_ = true;
-            }
-          if (std::getenv("HEADS_DIAG"))
-            for (const auto& [si, oi] : lib[k].facts)
-              if ((x.back ? oi : si) == h) std::fprintf(stderr, "      fact of skill %zu: %s -> %s\n", k, es[si].cap.label.c_str(), es[oi].cap.label.c_str());
-          if (named_) continue;
-          if (!x.back) {   // s v ?: the program on s's head; the concept in its codomain whose cap holds it deepest
-            const Run r = run(lib[k].fwd, head[h]);
-            if (!r.ran) continue;
-            const MV X = gradePart(r.head, 1);
-            land(X, lib[k].codomain, h);
-          } else {   // ? v o: the inverse program on o's head; the concept in its domain lying deepest in the carried cap
-            const Run r = run(lib[k].back, head[h]);
-            if (!r.ran) continue;
-            for (std::uint32_t i : near(dirOf(gradePart(r.head, 1))))
-              if (i != h && lib[k].domain.holds(pointOf(i))) offer(i, depth(gradePart(head[i], 1), r.head));
+      const auto stated = [&](std::size_t k, std::size_t h, bool back, double d) {   // skill k's facts naming h
+        bool any = false;
+        for (const auto& [si, oi] : lib[k].facts)
+          if ((back ? oi : si) == h) {
+            const std::size_t other = back ? si : oi;
+            offer(other, d * fit(h, other, back)), any = true;
+            if (d == 1.0 && !given.count(other)) from_[other] = h * 65536 + lib[k].p;   // a fact of h itself, under one relation
           }
-        }
-      // matching by meaning (how a language model picks a skill, here by incidence): for "s v ?", every skill of any
-      // relation whose domain holds s's head and whose program carries it where the asked verb's own versor carries it
-      // (into the same cap) -- the skill does what was asked; asked only where the relation's own skills answer nothing,
-      // as a model uses the skill written for the task before one that merely fits it
-      if (here == es.size() && !x.back && verbV.count(p))
+        return any;
+      };
+      // the asked relation's own facts on the read's concept
+      for (std::size_t k : ofRel[p])
+        for (std::size_t h : known) stated(k, h, x.back, 1.0);
+      // matching by meaning: where the asked relation says nothing of the concept, the facts of any other relation
+      // whose skill carries the concept where the asked verb's own versor carries it (into one concept's cap) -- the
+      // skill does what was asked; for "? v o" the inverses (a versor's reverse undoes it)
+      if (found.empty() && verbV.count(p))
         for (std::size_t h : known) {
-          const V3 E = dirOf(gradePart(sandwich(verbV[p], head[h]), 1));   // where the asked verb carries this head
+          const MV& U = verbV[p];
+          const V3 E = dirOf(gradePart(sandwich(x.back ? reverse(U) : U, head[h]), 1));
           for (std::size_t k = 0; k < lib.size(); ++k) {
-            if (lib[k].p == p || !lib[k].domain.holds(pointOf(h))) continue;
-            const Run r = run(lib[k].fwd, head[h]);
+            if (lib[k].p == p) continue;
+            bool names = false;
+            for (const auto& [si, oi] : lib[k].facts) names = names || (x.back ? oi : si) == h;
+            if (!names) continue;
+            const Run r = run(x.back ? lib[k].back : lib[k].fwd, head[h]);
             if (!r.ran) continue;
-            const MV X = gradePart(r.head, 1);
-            const V3 d = dirOf(X);
-            bool agrees = false;   // the skill's result and the asked verb's land in one concept's cap
+            const V3 d = dirOf(gradePart(r.head, 1));
+            bool agrees = false;
             for (std::uint32_t i : near(d))
               if (i != h && Cap{pointOf(i), es[i].cap.rho}.holds(d) && Cap{pointOf(i), es[i].cap.rho}.holds(E)) agrees = true;
-            if (!agrees) continue;
-            land(X, lib[k].codomain, h);
+            if (agrees) stated(k, h, x.back, 1.0);
           }
         }
-      // composition: where no skill of the relation runs on the head, a skill of any relation whose domain holds it,
-      // then one of the asked relation whose domain meets its codomain (V2 V1) -- kept where a chain of the source's
-      // facts passes through both (an object of the first is a subject of the second)
-      if (here == es.size() && !x.back)
+      // composition: where nothing above reaches, two facts chained (V2 V1) -- the first of any relation from the
+      // concept, the second of the asked relation from where the first carried it; each fact's operator carries
+      // exactly, so the chain does -- half as deep as one fact, an answer only where no single fact gives one
+      if (found.empty())
         for (std::size_t h : known)
-          for (std::size_t k1 = 0; k1 < lib.size(); ++k1) {
-            const Run r1 = run(lib[k1].fwd, head[h]);
-            if (!r1.ran) continue;
-            std::set<std::size_t> mid;
-            for (const auto& [si, oi] : lib[k1].facts) mid.insert(oi);
-            for (std::size_t k2 : ofRel[p]) {
-              if (angle(lib[k1].codomain.c, lib[k2].domain.c) > lib[k1].codomain.rho + lib[k2].domain.rho) continue;   // caps apart
-              bool chain = false;
-              for (const auto& [si, oi] : lib[k2].facts) chain = chain || mid.count(si);
-              if (!chain) continue;
-              const Run r2 = run(lib[k2].fwd, r1.head);
-              if (!r2.ran) continue;
-              const MV X = gradePart(r2.head, 1);
-              land(X, lib[k2].codomain, h);
+          for (const Skill& k1 : lib)
+            for (const auto& [s1, o1] : k1.facts) {
+              if ((x.back ? o1 : s1) != h) continue;
+              const std::size_t mid = x.back ? s1 : o1;
+              if (given.count(mid)) continue;
+              for (std::size_t k2 : ofRel[p]) stated(k2, mid, x.back, 0.5);
             }
-          }
-      // the reads meet: where several reads of one question carry heads into one concept, their depths add (the
-      // interference of branches meeting at one concept); the answer is the concept the reads together reach deepest
-      // what facts state outranks what a program generalises: once any read is answered by its head's own facts, only
-      // facts answer
-      if (!stated.empty() && !exact) total.clear(), best = 0, pick = es.size(), exact = true;
-      for (const auto& [i, d] : found) {
-        if (exact && !stated.count(i)) continue;
+      // the reads meet: where several reads of one question reach one concept, their depths add (the interference of
+      // branches meeting at one concept); the answer is the concept the reads together reach deepest
+      for (const auto& [i, d] : found)
         if ((total[i] += d) > best) best = total[i], pick = i;
-      }
+      reached.push_back(found), reachedFrom.push_back(from_);
     }
     // checking against the kind the question asks ("what type of reproduction", "what system"): where a candidate's
-    // own "be" fact carries it into that kind, only such candidates answer -- the result must fit what was asked
+    // own "kind" or "be" fact carries it into that kind, only such candidates answer -- the result must fit what was asked
     {
       std::string kindWord;
       for (const auto& w : en::sentencesOf(q))
@@ -479,13 +444,13 @@ int main(int argc, char** argv) {
             for (last.clear(), ++j; j < w.size() && open(j);) last = lowered(w[j]), ++j;
           kindWord = last.empty() ? "" : en::singular(last);
         }
-      const std::uint16_t be = kept.pred("be", "", false);
-      if (!kindWord.empty() && be && !total.empty()) {
+      const std::uint16_t kindOp = kept.pred("kind", "", false), be = kept.pred("be", "", false);
+      if (!kindWord.empty() && (kindOp || be) && !total.empty()) {
         std::set<std::size_t> kinds;
         for (std::size_t i : named(kindWord, kindWord)) kinds.insert(i);
         const auto fits = [&](std::size_t i) {
           for (const auto& [p, o, pol] : es[i].out)
-            if (p == be && pol == 0 && at.count(o) && kinds.count(at[o])) return true;
+            if ((p == kindOp || p == be) && pol == 0 && at.count(o) && kinds.count(at[o])) return true;
           return false;
         };
         bool any = false;
@@ -501,10 +466,18 @@ int main(int argc, char** argv) {
         }
       }
     }
-    // the answer: every concept the reads together reach as deep as the deepest (two facts' objects, "sperm and eggs")
-    if (pick < es.size())
-      for (const auto& [i, t] : total)
-        if (t >= best * (1 - 1e-12)) said += (said.empty() ? "" : " and ") + es[i].cap.label;
+    // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
+    // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
+    // separate reads, or separate concepts, reach are not one answer
+    if (pick < es.size()) {
+      std::size_t r0 = reached.size();
+      for (std::size_t r = 0; r < reached.size(); ++r)
+        if (reached[r].count(pick) && (r0 == reached.size() || reached[r].at(pick) > reached[r0].at(pick))) r0 = r;
+      said = es[pick].cap.label;
+      if (const auto f = reachedFrom[r0].find(pick); f != reachedFrom[r0].end())
+        for (const auto& [i, h] : reachedFrom[r0])
+          if (i != pick && h == f->second && total.count(i)) said += " and " + es[i].cap.label;
+    }
     for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
     out << q << '\t' << gold << '\t' << said << '\n';
   }
