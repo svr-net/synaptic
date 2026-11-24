@@ -284,6 +284,14 @@ int main(int argc, char** argv) {
     std::set<std::size_t> given;
     for (const en::Ask& x : asks)
       for (std::size_t i : named(x.known, x.knownLemma)) given.insert(i);
+    {   // and every concept the question says, wherever it stands in it ("Ice cores, varves and what else ...?")
+      const auto ws = en::sentencesOf(q);
+      std::string said_ = " ";
+      for (const auto& w : ws)
+        for (const auto& x : w) said_ += lowered(x) + " ";
+      for (std::size_t i = 0; i < es.size(); ++i)
+        if (!es[i].cap.label.empty() && said_.find(" " + lowered(es[i].cap.label) + " ") != std::string::npos) given.insert(i);
+    }
     const bool diag = std::getenv("HEADS_DIAG");
     if (diag) {
       std::fprintf(stderr, "Q %s | gold %s\n", q.c_str(), gold.c_str());
@@ -297,6 +305,7 @@ int main(int argc, char** argv) {
     // never a count or an order); a read that only widens the verb's role is tried where no other read answers
     double best = 0;
     std::size_t pick = es.size();
+    std::map<std::size_t, double> total;
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;
@@ -322,9 +331,10 @@ int main(int argc, char** argv) {
       const auto known = named(x.known, x.knownLemma);
       if (known.empty()) continue;
       std::size_t here = es.size();   // what this read finds
+      std::map<std::size_t, double> found;   // each concept this read carries a head into, as deep as it lands
       const auto offer = [&](std::size_t i, double d) {
         if (given.count(i)) return;
-        if (d > best) best = d, pick = i;
+        found[i] = std::max(found[i], d);
         here = i;
       };
       for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
@@ -385,6 +395,10 @@ int main(int argc, char** argv) {
                 if (i != h && lib[k2].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
             }
           }
+      // the reads meet: where several reads of one question carry heads into one concept, their depths add (the
+      // interference of branches meeting at one concept); the answer is the concept the reads together reach deepest
+      for (const auto& [i, d] : found)
+        if ((total[i] += d) > best) best = total[i], pick = i;
     }
     if (pick < es.size()) said = es[pick].cap.label;
     for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
