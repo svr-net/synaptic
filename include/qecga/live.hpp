@@ -521,7 +521,7 @@ class Session : public synstore::Session {
       for (const auto& w : words) {
         const std::string l = lowered(w);
         if (l == "commasep" || en::Grammar::functionWords().count(l)) continue;
-        if (!kept_.word(l)) out.missing.push_back(w);
+        if (!kept_.word(l) && !kept_.word(en::singular(l))) out.missing.push_back(w);   // a plural names its singular
       }
     last_.clear();
     // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators:
