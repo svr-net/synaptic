@@ -117,6 +117,41 @@ inline void written(Statement& s) {
   }
 }
 
+// A sentence's words, with what its marks say kept as words of their own: a comma ("_c") parts a list, an aside and
+// what it adds; an aside in brackets ("long-chain hydrocarbons (such as motor oils) are viscous") is let go; a blank
+// ("the concentration of _______ it produces") is the question's gap, "what".
+inline std::vector<std::string> wordsWithCommas(std::string_view t) {
+  std::string held;
+  int depth = 0;
+  for (std::size_t i = 0; i < t.size(); ++i) {
+    const char c = t[i];
+    if (c == '(' || c == '[') { ++depth; continue; }
+    if (c == ')' || c == ']') { if (depth > 0) --depth; continue; }
+    if (depth > 0) continue;
+    if (c == '_' && i + 2 < t.size() && t[i + 1] == '_' && t[i + 2] == '_') {
+      while (i + 1 < t.size() && t[i + 1] == '_') ++i;
+      held += " what ";
+      continue;
+    }
+    if (c == ',') {
+      const bool digits = i > 0 && i + 1 < t.size() && std::isdigit(static_cast<unsigned char>(t[i - 1])) &&
+                          std::isdigit(static_cast<unsigned char>(t[i + 1]));   // "300,000" is a number
+      held += digits ? std::string{} : std::string(" _c ");
+      continue;
+    }
+    held += c;
+  }
+  std::vector<std::string> out;
+  std::size_t from = 0;
+  for (std::size_t at; (at = held.find(" _c ", from)) != std::string::npos; from = at + 4) {
+    for (auto& w : code::Evaluator::wordsOf(std::string_view(held).substr(from, at - from))) out.push_back(std::move(w));
+    if (!out.empty() && out.back() != "_c") out.push_back("_c");
+  }
+  for (auto& w : code::Evaluator::wordsOf(std::string_view(held).substr(from))) out.push_back(std::move(w));
+  while (!out.empty() && out.back() == "_c") out.pop_back();
+  return out;
+}
+
 // A text's sentences, each its words as they are spelled: a sentence ends at '.', '!', '?', ';' or ':' before a space or the
 // end (a '.' between two digits is a number's), or at a line's end. '?' and '!' say nothing more.
 inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) {
@@ -124,7 +159,7 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
   std::size_t from = 0;
   const auto flush = [&](std::size_t to) {
     if (to > from) {
-      std::vector<std::string> w = code::Evaluator::wordsOf(text.substr(from, to - from));
+      std::vector<std::string> w = wordsWithCommas(text.substr(from, to - from));
       // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
       w.erase(std::remove_if(w.begin(), w.end(), [](const std::string& x) { return x == "?" || x == "!"; }), w.end());
       if (!w.empty()) out.push_back(std::move(w));

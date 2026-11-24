@@ -43,6 +43,8 @@ will be auxiliary; would be auxiliary; can be auxiliary; could be auxiliary; may
 must be auxiliary; shall be auxiliary; should be auxiliary; cannot be auxiliary
 
 not be denial; never be denial; no be denial
+# a comma, as the reader keeps it ("_c"): it parts a list ("tree rings, ice cores, and varves") and an aside
+_c be comma
 
 that be conjunction; and be conjunction; or be conjunction; but be conjunction; nor be conjunction; so be conjunction
 yet be conjunction; because be conjunction; although be conjunction; though be conjunction; while be conjunction
@@ -677,24 +679,45 @@ rule verbal =
   | v:verb -> v
   | v:base -> v
 
-# ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers
+# ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers; a form of a verb
+# after a determiner modifies what follows it ("most living things"), its concept the head the rest names
 rule np =
+  | d:determiner+ m:verbal ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:number -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
 
+# a list of concepts ("tree rings, ice cores, and varves"): each one said what the list is said
+rule nplist =
+  | a:np "_c" b:np "_c" c:np "_c" d:np "_c" "and" e:np -> [a; b; c; d; e]
+  | a:np "_c" b:np "_c" c:np "_c" d:np "and" e:np -> [a; b; c; d; e]
+  | a:np "_c" b:np "_c" c:np "_c" "and" d:np -> [a; b; c; d]
+  | a:np "_c" b:np "_c" c:np "and" d:np -> [a; b; c; d]
+  | a:np "_c" b:np "_c" "and" c:np -> [a; b; c]
+  | a:np "_c" b:np "_c" "or" c:np -> [a; b; c]
+  | a:np "_c" b:np "and" c:np -> [a; b; c]
+  | a:np "_c" b:np "or" c:np -> [a; b; c]
+  | a:np "and" b:np -> [a; b]
+
 # ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's object, what its prepositions
 # open; a sentence's clauses read one after another (more), and what no clause reads is let go
 rule pp =
+  | p:preposition m:verbal o:np -> fun s v -> <@ s v@p o @>
+  | p:preposition os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
   | p:preposition o:np -> fun s v -> <@ s v@p o @>
+# after a preposition a form of a verb modifies what follows it ("of moving particles").
 # a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
 # and what it does so -- the second verb's object, and its roles. A relative clause ("enzymes are catalysts that speed
 # up reactions", "the heart pumps blood that carries oxygen"): what it says, of what it is said of -- of the subject,
 # where the subject is that. Two verbs of one subject ("it enters the brain stem and influences activity in
 # the cerebellum"): each its object, the second its roles. A copula's roles ("aluminum is the most abundant metal in
-# the earth's crust"): where the subject is, what it is of.
+# the earth's crust"): where the subject is, what it is of. A list of objects ("include the penis, testes, and
+# epididymis"): each an object of the verb.
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
+  | a:auxiliary* x:adverb* v:verbal os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
+  | a:auxiliary* x:adverb* v:word os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
+  | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
@@ -726,7 +749,11 @@ rule vp =
   | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | v:meaning o:np -> fun s -> [<@ s v o @>]
+# an aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject
+# is, then what the clause says of it; a list of subjects, each what the clause says
 rule clause =
+  | s:np "_c" a:np ap:pp* "_c" v:vp -> [<@ s be a @>; map (fun f -> f s be) ap; map (fun f -> f a be) ap; v s]
+  | ss:nplist sp:pp* v:vp -> map (fun s -> v s) ss
   | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
   | s:np sp:pp* v:vp -> v s
 # the clauses of a sentence, each after the words before it that none reads
@@ -749,6 +776,20 @@ rule which =
 # is done ("How does a neon light produce visible light?"), what it is done by; what a subject does to something, a
 # role said after it ("What do green plants make from sunlight?"), the verb's object.
 rule qcore =
+  | s:np "_c" "which" c:copula x:np p:preposition w:wh -> [<@ s be@p ? @>; <@ x be@p ? @>]
+  | s:np "_c" "which" c:copula w:wh -> [<@ s be ? @>]
+  | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:verbal -> <@ s v ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:word -> <@ s v ? @>
+  | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:word -> <@ s v ? @>
+  | ss:nplist c:copula x:np p:preposition w:wh -> [map (fun s -> <@ s be@p ? @>) ss; <@ x be@p ? @>]
+  | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
+  | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
+  | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
+  | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
+  | w:wh c:copula k:np "for" x:np -> [<@ x be ? @>; <@ ? be x @>]
+  | w:wh k:np "of" n:np c:copula x:adverb* v:verbal p:preposition y:np -> [<@ y be ? @>; <@ ? v@p y @>]
+  | w:wh c:copula "by" "far" x:np -> [<@ ? be x @>]
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s be@p ? @>; <@ s v ? @>]

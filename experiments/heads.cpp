@@ -284,18 +284,48 @@ int main(int argc, char** argv) {
     std::set<std::size_t> given;
     for (const en::Ask& x : asks)
       for (std::size_t i : named(x.known, x.knownLemma)) given.insert(i);
+    const bool diag = std::getenv("HEADS_DIAG");
+    if (diag) {
+      std::fprintf(stderr, "Q %s | gold %s\n", q.c_str(), gold.c_str());
+      std::string gl = lowered(gold);
+      for (const Entry& e : es)
+        for (const auto& [p, o, pol] : e.out)
+          if (at.count(o) && (lowered(es[at[o]].cap.label).find(gl) != std::string::npos || lowered(e.cap.label).find(gl) != std::string::npos))
+            std::fprintf(stderr, "   fact: %s  %s  %s\n", e.cap.label.c_str(), kept.verbSaid(p, 0).c_str(), es[at[o]].cap.label.c_str());
+    }
+    // every read of the question is tried, and the answer is the one carried deepest into a cap (the cap test's value,
+    // never a count or an order); a read that only widens the verb's role is tried where no other read answers
+    double best = 0;
+    std::size_t pick = es.size();
+    for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
+      if (x.wider != (pass == 1)) continue;
+      if (diag) {
+        const auto& t0 = x.read.op.terms.empty() ? synaptic::Term{} : x.read.op.terms[0];
+        const std::uint16_t p0 = x.read.op.terms.empty() ? 0 : kept.pred(t0.verb, t0.role, false);
+        std::fprintf(stderr, "   ask %s verb=%s@%s back=%d polar=%d known='%s'/'%s' pred=%u skills=%zu named=%zu\n", x.back ? "?vo" : "sv?",
+                     t0.verb.c_str(), t0.role.c_str(), x.back, x.polar, x.known.c_str(), x.knownLemma.c_str(), p0,
+                     ofRel.count(p0) ? ofRel[p0].size() : 0, named(x.known, x.knownLemma).size());
+        for (std::size_t h : named(x.known, x.knownLemma))
+          if (ofRel.count(p0))
+            for (std::size_t k : ofRel[p0]) {
+              const Run r = run(x.back ? lib[k].back : lib[k].fwd, head[h]);
+              std::fprintf(stderr, "      skill %zu (%zu facts, first %s->%s) holds=%d ran=%d\n", k, lib[k].facts.size(),
+                           es[lib[k].facts[0].first].cap.label.c_str(), es[lib[k].facts[0].second].cap.label.c_str(),
+                           (x.back ? lib[k].codomain : lib[k].domain).holds(pointOf(h)), r.ran);
+            }
+      }
       if (x.polar || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
       const auto& t = x.read.op.terms[0];
       const std::uint16_t p = kept.pred(t.verb, t.role, false);
       if (!p || !ofRel.count(p)) continue;
       const auto known = named(x.known, x.knownLemma);
       if (known.empty()) continue;
-      double best = 0;   // confidence: how deep the carried head lands (the cap test's value), never a count
-      std::size_t pick = es.size();
+      std::size_t here = es.size();   // what this read finds
       const auto offer = [&](std::size_t i, double d) {
         if (given.count(i)) return;
         if (d > best) best = d, pick = i;
+        here = i;
       };
       for (std::size_t k : ofRel[p])   // retrieval by incidence: the skill runs only where its domain holds the head
         for (std::size_t h : known) {
@@ -316,7 +346,7 @@ int main(int argc, char** argv) {
       // relation whose domain holds s's head and whose program carries it where the asked verb's own versor carries it
       // (into the same cap) -- the skill does what was asked; asked only where the relation's own skills answer nothing,
       // as a model uses the skill written for the task before one that merely fits it
-      if (pick == es.size() && !x.back && verbV.count(p))
+      if (here == es.size() && !x.back && verbV.count(p))
         for (std::size_t h : known) {
           const V3 E = dirOf(gradePart(sandwich(verbV[p], head[h]), 1));   // where the asked verb carries this head
           for (std::size_t k = 0; k < lib.size(); ++k) {
@@ -336,7 +366,7 @@ int main(int argc, char** argv) {
       // composition: where no skill of the relation runs on the head, a skill of any relation whose domain holds it,
       // then one of the asked relation whose domain meets its codomain (V2 V1) -- kept where a chain of the source's
       // facts passes through both (an object of the first is a subject of the second)
-      if (pick == es.size() && !x.back)
+      if (here == es.size() && !x.back)
         for (std::size_t h : known)
           for (std::size_t k1 = 0; k1 < lib.size(); ++k1) {
             const Run r1 = run(lib[k1].fwd, head[h]);
@@ -355,11 +385,8 @@ int main(int argc, char** argv) {
                 if (i != h && lib[k2].codomain.holds(pointOf(i))) offer(i, depth(X, head[i]));
             }
           }
-      if (pick < es.size()) {
-        said = es[pick].cap.label;
-        break;
-      }
     }
+    if (pick < es.size()) said = es[pick].cap.label;
     for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
     out << q << '\t' << gold << '\t' << said << '\n';
   }
