@@ -28,6 +28,7 @@
 #include "qecga/grammar.hpp"
 #include "synaptic/english_syn.hpp"
 #include "synaptic/syntax.hpp"
+#include "synaptic/reader.hpp"
 
 namespace synaptic::english {
 
@@ -217,6 +218,264 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
   return out;
 }
 
+// ---- the reading program (synaptic/reader.hpp): one pass of each step over a sentence's words, no rule search
+namespace reading {
+
+inline Cls classOf(const std::string& word) {
+  Grammar& g = Grammar::here();
+  const std::string w = lower(word);
+  if (w == "_c") return Cls::Comma;
+  if (w == "and") return Cls::And;
+  if (w == "or") return Cls::Or;
+  if (w == "that") return Cls::That;
+  if (w == "which" || w == "who") return Cls::Which;
+  if (w == "to") return Cls::To;
+  if (!w.empty() && std::isdigit(static_cast<unsigned char>(w[0]))) return Cls::Number;
+  if (g.is(w, "denial")) return Cls::Denial;
+  if (g.is(w, "copula")) return Cls::Copula;
+  if (g.is(w, "auxiliary")) return Cls::Auxiliary;
+  if (g.is(w, "determiner")) return Cls::Determiner;
+  if (g.is(w, "possessive")) return Cls::Possessive;
+  if (g.is(w, "preposition")) return Cls::Preposition;
+  if (g.is(w, "particle")) return Cls::Particle;
+  if (g.is(w, "pronoun") || g.is(w, "existential")) return Cls::Pronoun;
+  if (g.is(w, "wh") || g.is(w, "whereabout") || g.is(w, "meaning")) return Cls::Wh;
+  if (g.is(w, "conjunction")) return Cls::Other;
+  if (g.is(w, "adverb")) return Cls::Adverb;
+  if (g.is(w, "verb") || g.is(w, "base")) return Cls::Verb;
+  return Cls::Word;
+}
+
+// A noun phrase from position i: determiners, then modifiers and a head (words, numbers; a verb's form only after a
+// determiner or a preposition and before a word: "most living things", "of moving particles"; adverbs passed over).
+inline bool nounAt(const std::vector<std::string>& w, const std::vector<Cls>& c, std::size_t& i, bool afterPrep, Concept* out) {
+  std::size_t j = i;
+  bool det = afterPrep;
+  while (j < w.size() && (c[j] == Cls::Determiner || c[j] == Cls::Possessive)) ++j, det = true;
+  std::vector<std::string> parts;
+  for (; j < w.size(); ++j) {
+    // a number is a head ("8 ounces": ounces, 8 its modifier; "Equation 3.30": the phrase ends at the number)
+    if (c[j] == Cls::Number && !parts.empty()) { parts.push_back(w[j]); ++j; break; }
+    // a word a determiner or possessive follows, after a noun, is the verb between them ("scientists base their
+    // measurements", "Corvane borders the Silver Sea")
+    if (c[j] == Cls::Word && !parts.empty() && j + 1 < w.size() && (c[j + 1] == Cls::Determiner || c[j + 1] == Cls::Possessive)) break;
+    // the same word again (a heading run into its sentence: "Gametogenesis ... Gametogenesis, the production")
+    if (c[j] == Cls::Word && !parts.empty() && lower(parts.back()) == lower(w[j])) continue;
+    if (c[j] == Cls::Word || c[j] == Cls::Number) parts.push_back(w[j]);
+    else if (c[j] == Cls::Adverb && j + 1 < w.size() && (c[j + 1] == Cls::Word || c[j + 1] == Cls::Adverb)) continue;
+    else if (c[j] == Cls::Verb && (det || !parts.empty()) && j + 1 < w.size() && c[j + 1] == Cls::Word && parts.empty())
+      parts.push_back(w[j]);
+    else break;
+  }
+  if (parts.empty()) return false;
+  out->name = parts.back();
+  out->mods.clear();
+  for (std::size_t k = parts.size() - 1; k-- > 0;) out->mods.push_back(parts[k]);
+  i = j;
+  return true;
+}
+
+// Pass 2: the sentence as chunks.
+inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::vector<Cls>& c) {
+  std::vector<Chunk> out;
+  for (std::size_t i = 0; i < w.size();) {
+    Chunk k;
+    Concept np;
+    if (c[i] == Cls::Preposition) {
+      std::size_t j = i + 1;
+      if (j < w.size() && nounAt(w, c, j, true, &np)) {
+        k.kind = Chunk::Prep, k.pp.prep = lower(w[i]), k.pp.objs = {np};
+        out.push_back(k), i = j;
+        continue;
+      }
+      ++i;
+      continue;
+    }
+    if (c[i] == Cls::To) {   // "to" a verb (a purpose) or "to" a noun (a role)
+      std::size_t j = i + 1;
+      if (j < w.size() && nounAt(w, c, j, true, &np) && !(i + 1 < w.size() && c[i + 1] == Cls::Verb)) {
+        k.kind = Chunk::Prep, k.pp.prep = "to", k.pp.objs = {np};
+        out.push_back(k), i = j;
+        continue;
+      }
+      k.kind = Chunk::To, out.push_back(k), ++i;
+      continue;
+    }
+    if (c[i] == Cls::Auxiliary || c[i] == Cls::Copula || c[i] == Cls::Verb || c[i] == Cls::Denial ||
+        (c[i] == Cls::Adverb && i + 1 < w.size() && (c[i + 1] == Cls::Verb || c[i + 1] == Cls::Auxiliary || c[i + 1] == Cls::Copula || c[i + 1] == Cls::Denial))) {
+      // a verb group: auxiliaries, adverbs, a denial, a copula and / or a verb, a particle
+      std::size_t j = i;
+      std::string aux, verb;
+      bool copula = false, denied = false;
+      for (; j < w.size(); ++j) {
+        if (c[j] == Cls::Auxiliary) aux = lower(w[j]);
+        else if (c[j] == Cls::Adverb) continue;
+        else if (c[j] == Cls::Denial) denied = true;
+        else if (c[j] == Cls::Copula) copula = true;
+        else break;
+      }
+      if (j < w.size() && c[j] == Cls::Verb) verb = w[j++];
+      while (j < w.size() && c[j] == Cls::Particle) ++j;   // "break down": the particle is the verb's
+      if (verb.empty() && !copula) {
+        if (aux == "have" || aux == "has" || aux == "had") verb = aux;   // "birds have feathers": have as a verb
+        else { ++i; continue; }
+      }
+      k.kind = Chunk::Verb, k.vg.verb = verb.empty() ? "be" : verb, k.vg.copula = copula && verb.empty();
+      k.vg.passive = copula && !verb.empty(), k.vg.denied = denied;
+      out.push_back(k), i = j;
+      continue;
+    }
+    if (c[i] == Cls::Word && !out.empty() && out.back().kind == Chunk::Noun && i + 1 < w.size() &&
+        (c[i + 1] == Cls::Determiner || c[i + 1] == Cls::Possessive)) {
+      k.kind = Chunk::Verb, k.vg.verb = w[i];   // a verb the grammar does not teach, placed by what is around it
+      out.push_back(k), ++i;
+      continue;
+    }
+    if (nounAt(w, c, i, false, &np)) {
+      k.kind = Chunk::Noun, k.nps = {np};
+      out.push_back(k);
+      continue;
+    }
+    k.kind = c[i] == Cls::Comma ? Chunk::Comma : c[i] == Cls::And ? Chunk::And : c[i] == Cls::Or ? Chunk::Or
+             : c[i] == Cls::That ? Chunk::That : c[i] == Cls::Which ? Chunk::Which : Chunk::Other;
+    out.push_back(k), ++i;
+  }
+  // lists: a noun, then nouns after commas, the last after "and"/"or" ("tree rings, ice cores, and varves"; "sperm
+  // and eggs") -- in a preposition phrase too ("the production of sperm and eggs")
+  std::vector<Chunk> merged;
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    if (out[i].kind != Chunk::Noun && out[i].kind != Chunk::Prep) { merged.push_back(out[i]); continue; }
+    std::vector<Concept>& list = out[i].kind == Chunk::Noun ? out[i].nps : out[i].pp.objs;
+    std::size_t j = i + 1;
+    std::vector<Concept> more;
+    bool closed = false;
+    while (j < out.size()) {
+      std::size_t k = j;
+      if (out[k].kind == Chunk::Comma) ++k;
+      bool last = false;
+      if (k < out.size() && (out[k].kind == Chunk::And || out[k].kind == Chunk::Or)) ++k, last = true;
+      if (k >= out.size() || out[k].kind != Chunk::Noun || (k == j)) break;
+      if (!last && out[j].kind != Chunk::Comma) break;
+      // after a verb, a noun that its own verb follows (past its roles) is the next clause's subject, not a list's item:
+      // "... is called spermatogenesis and the production of eggs is called oogenesis"
+      bool verbBefore = false;
+      for (const Chunk& m : merged) verbBefore = verbBefore || m.kind == Chunk::Verb;
+      std::size_t after = k + 1;
+      while (after < out.size() && out[after].kind == Chunk::Prep) ++after;
+      if (verbBefore && after < out.size() && out[after].kind == Chunk::Verb) break;
+      more.insert(more.end(), out[k].nps.begin(), out[k].nps.end());
+      j = k + 1;
+      if (last) { closed = true; break; }
+    }
+    if (closed) list.insert(list.end(), more.begin(), more.end()), merged.push_back(out[i]), i = j - 1;
+    else merged.push_back(out[i]);
+  }
+  return merged;
+}
+
+inline Statement fact(const Concept& s, const std::string& verb, bool denied, const std::string& role, const Concept& o) {
+  Statement st;
+  st.kind = Statement::Fact, st.subject = s, st.object = o;
+  Term t;
+  t.verb = verb, t.denied = denied, t.role = role;
+  st.op.terms.push_back(t);
+  return st;
+}
+
+// Pass 3: each verb group with its subject and what follows it, written as facts.
+inline std::vector<Statement> clauses(std::vector<Chunk> k) {
+  std::vector<Statement> out;
+  // an aside after a noun ("gametogenesis, the production of sperm and eggs, involves ..."): what the noun is, and the
+  // aside's roles; the aside then let go
+  for (std::size_t i = 0; i + 3 < k.size(); ++i)
+    if (k[i].kind == Chunk::Noun && k[i + 1].kind == Chunk::Comma && k[i + 2].kind == Chunk::Noun) {
+      std::size_t j = i + 3;
+      std::vector<PP> ps;
+      while (j < k.size() && k[j].kind == Chunk::Prep) ps.push_back(k[j].pp), ++j;
+      if (j < k.size() && k[j].kind == Chunk::Comma) {
+        for (const Concept& s : k[i].nps)
+          for (const Concept& a : k[i + 2].nps) {
+            out.push_back(fact(s, "be", false, "", a));
+            for (const PP& p : ps)
+              for (const Concept& o : p.objs) out.push_back(fact(s, "be", false, p.prep, o)), out.push_back(fact(a, "be", false, p.prep, o));
+          }
+        k.erase(k.begin() + std::ptrdiff_t(i + 1), k.begin() + std::ptrdiff_t(j + 1));
+      }
+    }
+  const auto said = [&](const std::vector<Concept>& subs, const VG& v, const std::vector<Concept>& objs, const std::vector<PP>& ps) {
+    const std::string verb = v.copula ? "be" : v.verb;
+    for (const Concept& s : subs) {
+      for (const Concept& o : objs) out.push_back(fact(s, verb, v.denied, "", o));
+      if (v.denied) continue;
+      for (const PP& p : ps)
+        for (const Concept& x : p.objs) {
+          out.push_back(fact(s, verb, false, p.prep, x));
+          if (!v.passive)
+            for (const Concept& o : objs) out.push_back(fact(o, verb, false, p.prep, x));
+        }
+    }
+  };
+  std::size_t i = 0;
+  while (i < k.size()) {
+    // the next verb group, and the subject before it (with the subject's own roles: "the products of photosynthesis")
+    std::size_t v = i;
+    while (v < k.size() && k[v].kind != Chunk::Verb) ++v;
+    if (v >= k.size()) break;
+    std::size_t s = v;
+    std::vector<PP> sp;
+    while (s > i && k[s - 1].kind == Chunk::Prep) sp.insert(sp.begin(), k[s - 1].pp), --s;
+    if (s == i || k[s - 1].kind != Chunk::Noun) { i = v + 1; continue; }
+    const std::vector<Concept> subs = k[s - 1].nps;
+    for (const Concept& sub : subs)
+      for (const PP& p : sp)
+        for (const Concept& x : p.objs) out.push_back(fact(sub, "be", false, p.prep, x));
+    // what follows the verb: its objects (none for a passive), then its roles
+    std::size_t j = v + 1;
+    std::vector<Concept> objs;
+    if (!k[v].vg.passive && j < k.size() && k[j].kind == Chunk::Noun) objs = k[j].nps, ++j;
+    std::vector<PP> ps;
+    while (j < k.size() && k[j].kind == Chunk::Prep) ps.push_back(k[j].pp), ++j;
+    said(subs, k[v].vg, objs, ps);
+    // what more the clause says, of whom
+    while (j < k.size()) {
+      const bool rel = k[j].kind == Chunk::That || k[j].kind == Chunk::Which;
+      const bool purpose = k[j].kind == Chunk::To;
+      const bool second = k[j].kind == Chunk::And;
+      if (!(rel || purpose || second) || j + 1 >= k.size() || k[j + 1].kind != Chunk::Verb) break;
+      std::size_t m = j + 2;
+      std::vector<Concept> o2;
+      if (!k[j + 1].vg.passive && m < k.size() && k[m].kind == Chunk::Noun) o2 = k[m].nps, ++m;
+      std::vector<PP> p2;
+      while (m < k.size() && k[m].kind == Chunk::Prep) p2.push_back(k[m].pp), ++m;
+      // a relative clause is said of the object ("the heart pumps blood that carries oxygen"), of the subject after a
+      // copula ("enzymes are catalysts that speed up reactions"); a purpose and a second verb of the subject
+      const std::vector<Concept>& who = rel && !k[v].vg.copula && !objs.empty() ? objs : subs;
+      said(who, k[j + 1].vg, o2, p2);
+      j = m;
+    }
+    i = j;
+  }
+  return out;
+}
+
+}  // namespace reading
+
+// A sentence's words read by the program: its facts (and, for a question read with its gap, its reads).
+inline std::vector<Statement> readProgram(const std::vector<std::string>& words) {
+  std::vector<reading::Cls> c;
+  c.reserve(words.size());
+  for (const auto& w : words) c.push_back(reading::classOf(w));
+  return reading::clauses(reading::chunk(words, c));
+}
+// Whether sentences are read by the program (the default) or by the rule grammar's search (SYNAPTIC_READER=rules).
+inline bool byProgram() {
+  static const bool on = [] {
+    const char* r = std::getenv("SYNAPTIC_READER");
+    return !(r && std::string(r) == "rules");
+  }();
+  return on;
+}
+
 // ---- a text's facts
 
 struct Fact {
@@ -228,7 +487,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
   const auto same = [](const Concept& a, const Concept& b) { return a.name == b.name && a.mods == b.mods; };
   Grammar& g = Grammar::here();
   for (const auto& words : sentencesOf(text))
-    for (Statement& s : g.read("sentence", words)) {
+    for (Statement& s : byProgram() ? readProgram(words) : g.read("sentence", words)) {
       // a fact of one concept with itself says nothing; two concepts of one head ("single bonds", "sigma bonds") are two
       if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || same(s.subject, s.object)) continue;
       Fact f;
@@ -356,7 +615,7 @@ inline std::vector<Statement> gapReadsOf(std::string_view question) {
       if (!words.empty() && (g.is(lower(words.back()), "preposition") || g.is(lower(words.back()), "copula"))) words.push_back(kGap), gap = true;
     }
     if (!gap) continue;
-    for (Statement& st : g.read("sentence", words)) {
+    for (Statement& st : byProgram() ? readProgram(words) : g.read("sentence", words)) {
       if (st.kind != Statement::Fact || st.op.terms.empty() || st.op.terms[0].inner) continue;
       const bool s = isGap(st.subject), o = isGap(st.object);
       if (s == o) continue;   // the gap on neither side, or both
