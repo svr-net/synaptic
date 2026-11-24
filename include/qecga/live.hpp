@@ -1070,6 +1070,109 @@ class Session : public synstore::Session {
   }
 };
 
+// ---- settle: every head built from what is said of it (the owner, 2026-11-24). A head is a concept's whole capsule
+// multivector; until settled, its point and cap are where its key placed them -- a frame. Settling makes them meaning:
+//   a verb's versor   the normalized sum of the rotors its facts say (each carrying its subject's point to its object's)
+//   a head's point    pass after pass, in place, the blend of where its facts put it -- its objects carried back by its
+//                     verbs' inverse versors, its subjects carried forward by theirs -- and where it is, until no point
+//                     moves (the owner's exception to the rule on method: settled placement); the verbs then derived
+//                     again from the settled points, and the points settled again, until the verbs no longer change
+//   a head's cap      the sphere its facts' carried points lie in (and its own point)
+// Orientation, link and amplitude are kept. Each verb's versor is kept as a program, its plane and angle, at q/v.
+inline constexpr const char* kVerbsPath = "q/v";
+inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
+  if (!present(git, branch)) return false;
+  std::vector<Entry> es;
+  std::string err;
+  git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
+    Entry e;
+    if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
+  }, &err);
+  const Space sp;
+  std::unordered_map<std::uint64_t, std::uint32_t> at;
+  for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = std::uint32_t(i);
+  struct F {
+    std::uint32_t s, o;
+    std::uint16_t p;
+  };
+  std::vector<F> fs;
+  for (std::size_t i = 0; i < es.size(); ++i)
+    for (const auto& [p, o, pol] : es[i].out)
+      if (pol == 0 && at.count(o)) fs.push_back({std::uint32_t(i), at[o], p});   // a denial is its own operator
+  std::vector<std::vector<std::uint32_t>> outs(es.size()), ins(es.size());
+  for (std::uint32_t k = 0; k < fs.size(); ++k) outs[fs[k].s].push_back(k), ins[fs[k].o].push_back(k);
+  const auto dir = [](const MV& P) {
+    const V5 u = unitWeight(v5(P));
+    return unit3({u.c[0], u.c[1], u.c[2]});
+  };
+  const auto ang = [](V3 a, V3 b) { return std::acos(std::max(-1.0, std::min(1.0, dot3(a, b)))); };
+  std::vector<V3> pt(es.size());
+  for (std::size_t i = 0; i < es.size(); ++i) pt[i] = dir(es[i].cap.point());
+  std::map<std::uint16_t, MV> verb;
+  std::map<std::uint16_t, VersorMap> fwd, back;
+  const auto verbs = [&] {   // each verb's versor: the normalized sum of the rotors its facts say
+    std::map<std::uint16_t, MV> sum;
+    for (const F& f : fs) sum[f.p] = sum[f.p] + sp.rotor(pt[f.s], pt[f.o], ang(pt[f.s], pt[f.o]));
+    double changed = 0;
+    for (auto& [p, S] : sum) {
+      const double n = std::sqrt(std::fabs(norm2(S)));
+      const MV U = n > 1e-12 ? S * (1 / n) : MV::scalar(1);
+      if (const auto it = verb.find(p); it != verb.end()) changed = std::max(changed, 1 - std::fabs(scalarProduct(U, reverse(it->second))));
+      else changed = 1;
+      verb[p] = U, fwd[p] = VersorMap::of(U), back[p] = VersorMap::of(inverse(U));
+    }
+    return changed;
+  };
+  const auto P5 = [&](V3 d) { return v5(sp.point(d)); };
+  for (int round = 1;; ++round) {
+    const double changed = verbs();
+    if (say) std::fprintf(say, "settle: round %d, the verbs changed by %.3g\n", round, changed);
+    if (changed < 1e-9) break;
+    for (int pass = 1;; ++pass) {
+      double moved = 0;
+      for (std::size_t i = 0; i < es.size(); ++i) {
+        if (outs[i].empty() && ins[i].empty()) continue;
+        V3 m = pt[i];   // where it is
+        for (std::uint32_t k : outs[i]) {
+          const V5 X = back[fs[k].p](P5(pt[fs[k].o]));
+          m = add3(m, unit3({unitWeight(X).c[0], unitWeight(X).c[1], unitWeight(X).c[2]}));
+        }
+        for (std::uint32_t k : ins[i]) {
+          const V5 X = fwd[fs[k].p](P5(pt[fs[k].s]));
+          m = add3(m, unit3({unitWeight(X).c[0], unitWeight(X).c[1], unitWeight(X).c[2]}));
+        }
+        if (dot3(m, m) < 1e-24) continue;
+        const V3 n = unit3(m);
+        moved = std::max(moved, ang(n, pt[i]));
+        pt[i] = n;
+      }
+      if (say && (pass & (pass - 1)) == 0) std::fprintf(say, "settle: round %d, pass %d, the farthest point moved %.3g rad\n", round, pass, moved);
+      if (moved < 1e-9) break;
+    }
+  }
+  // each head's cap: the sphere its facts' carried points lie in, and its own point; its point and cap written back
+  std::vector<synstore::GitStore::Put> puts;
+  for (std::size_t i = 0; i < es.size(); ++i) {
+    double rho = es[i].cap.rho;
+    for (std::uint32_t k : ins[i]) {
+      const V5 X = unitWeight(fwd[fs[k].p](P5(pt[fs[k].s])));
+      rho = std::max(rho, ang(pt[i], unit3({X.c[0], X.c[1], X.c[2]})) * (1 + 1e-9) + 1e-12);
+    }
+    es[i].cap.place(sp, pt[i], rho);
+    puts.push_back({std::string(kCapsDir) + "/" + hex(es[i].cap.id), blobOf(es[i])});
+  }
+  std::string verbsBlob;   // each verb's versor as a program: OP_BIVECTOR_EXP's plane and angle
+  for (const auto& [p, U] : verb) {
+    const MV G = gradePart(U, 2);
+    const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G)));
+    verbsBlob += std::to_string(p) + "\t" + hexOf(U) + "\t" + fmt(2 * std::atan2(g, U[0])) + "\n";
+  }
+  puts.push_back({kVerbsPath, verbsBlob});
+  if (!git.commit(branch, puts, {}, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
+  if (say) std::fprintf(say, "settle: %zu heads, %zu facts, %zu verbs\n", es.size(), fs.size(), verb.size());
+  return true;
+}
+
 // ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as
 // capsules in place, without reading any text again; the earlier files removed.
 inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {

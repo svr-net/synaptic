@@ -140,6 +140,9 @@ std::size_t Store::parts(const std::string& branch) {
 void Store::upgrade() {
   for (const char* b : {kMain, kLocal}) qecga::live::upgrade(*impl_->git, b);
 }
+void Store::settle() {
+  for (const char* b : {kMain, kLocal}) qecga::live::settle(*impl_->git, b);
+}
 void Store::compact() {
   std::string err;
   if (!impl_->git->compact(&err)) throw std::runtime_error(err);

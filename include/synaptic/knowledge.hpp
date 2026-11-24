@@ -73,6 +73,9 @@ class Store {
   // concept: in passes within SYNAPTIC_MEMORY_LIMIT, resumable. (An ingest does it at its first write.) Not while
   // another process writes the store.
   void upgrade();
+  // Every head built from what is said of it: verbs' versors from their facts, points settled through them, caps the
+  // spheres their facts' carried points lie in (qecga/live.hpp settle).
+  void settle();
   struct Branch {
     std::string name;
     bool present = false;
