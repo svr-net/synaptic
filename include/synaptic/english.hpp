@@ -61,6 +61,7 @@ class Grammar {
       for (const char* e : {"ize", "izes", "ized", "izing", "ised", "ising", "ify", "ifies", "ified", "ifying"})
         if (ends(e)) return {"verb"};
       if (ends("ed") && !ends("eed")) return {"verb"};
+      if (ends("ly")) return {"adverb"};   // "genetically", "partially": an adverb, never a noun's head
       return {};
     };
   }

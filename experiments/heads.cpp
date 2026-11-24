@@ -480,66 +480,56 @@ int main(int argc, char** argv) {
         }
       }
     }
-    // the gap settled against the whole question -- a diffusion model's parallel refinement, done as the owner's settled
-    // placement: the question's answer is a point (the mask), every read of the question a position whose distribution
-    // is what its facts reach, and every concept the question names that no read starts from a position too, its
-    // neighbours (what its own facts relate it to) -- so every part of the question constrains the answer at once, both
-    // ways. The gap starts at the blend of all of them; each pass, every position commits the concept whose cap holds
-    // the gap deepest (the cap test), and the gap moves to the blend of those commitments and of where it is; the
-    // passes stop when the commitments repeat (the gap no longer moves). The answer: the concept reached whose cap holds
-    // the settled gap deepest.
-    // (measured 2026-11-24: blending points reads meaning from where points lie -- a frame, by the owner's rule -- and
-    // lost answers on both stores; kept only as an experiment, HEADS_GAP)
-    if (pick < es.size() && !total.empty() && std::getenv("HEADS_GAP")) {
-      std::vector<std::vector<std::size_t>> pos;
+    // refinement over operators (a diffusion model's parallel refinement, translated without reading meaning from where
+    // points lie): every part of the question is a constraint -- each read, by the concepts its facts reach; each
+    // concept the question names that no read starts from, by the concepts its own facts carry it into, alone or two
+    // composed. A candidate's support is the set of parts that reach it. One candidate outranks another only where its
+    // support holds all of the other's and more (inclusion: no count, no weight); among candidates none outranks, the
+    // reads' depth decides. Every part of the question meets the answer at once, as an LLM's attention does.
+    if (pick < es.size() && !total.empty()) {
+      std::unordered_map<std::uint64_t, std::size_t> atq;
+      for (std::size_t i = 0; i < es.size(); ++i) atq[es[i].cap.id] = i;
+      std::vector<std::set<std::size_t>> parts;   // what each part of the question reaches
       for (const auto& r : reached) {
-        std::vector<std::size_t> c;
-        for (const auto& [i, d] : r)
-          if (total.count(i)) c.push_back(i);
-        if (!c.empty()) pos.push_back(std::move(c));
+        std::set<std::size_t> c;
+        for (const auto& [i, d] : r) c.insert(i);
+        if (!c.empty()) parts.push_back(std::move(c));
       }
       std::set<std::size_t> starts;
       for (const auto& [i, hs] : via) starts.insert(hs.begin(), hs.end());
-      std::unordered_map<std::uint64_t, std::size_t> atq;
-      for (std::size_t i = 0; i < es.size(); ++i) atq[es[i].cap.id] = i;
+      std::vector<std::vector<std::size_t>> nb(es.size());   // facts either way
+      for (std::size_t i = 0; i < es.size(); ++i)
+        for (const auto& [p, o, pol] : es[i].out)
+          if (atq.count(o) && atq[o] != i) nb[i].push_back(atq[o]), nb[atq[o]].push_back(i);
       for (std::size_t a : given) {
         if (a >= es.size() || starts.count(a)) continue;
-        std::vector<std::size_t> nb;
-        for (const auto& [p, o, pol] : es[a].out)
-          if (atq.count(o) && !given.count(atq[o])) nb.push_back(atq[o]);
-        for (std::size_t i = 0; i < es.size(); ++i)
-          for (const auto& [p, o, pol] : es[i].out)
-            if (o == es[a].cap.id && !given.count(i)) nb.push_back(i);
-        if (!nb.empty()) pos.push_back(std::move(nb));
-      }
-      V3 g{0, 0, 0};
-      for (const auto& c : pos)
-        for (std::size_t i : c) g = add3(g, pointOf(i));
-      if (dot3(g, g) > 1e-24) {
-        g = unit3(g);
-        std::set<std::vector<std::size_t>> seen;
-        for (;;) {
-          std::vector<std::size_t> sel;
-          const MV G = kSpace.point(g);
-          for (const auto& c : pos) {
-            std::size_t b = c[0];
-            for (std::size_t i : c)
-              if (depth(G, head[i]) > depth(G, head[b])) b = i;
-            sel.push_back(b);
-          }
-          if (!seen.insert(sel).second) break;   // the commitments repeat: the gap is settled
-          V3 m = g;
-          for (std::size_t i : sel) m = add3(m, pointOf(i));
-          if (dot3(m, m) < 1e-24) break;
-          g = unit3(m);
+        std::set<std::size_t> c;
+        for (std::size_t m : nb[a]) {   // one fact, then two composed
+          if (!given.count(m)) c.insert(m);
+          for (std::size_t x : nb[m])
+            if (x != a && !given.count(x)) c.insert(x);
         }
-        const MV G = kSpace.point(g);
-        std::size_t b = es.size();
-        for (const auto& [i, t] : total)
-          if (b == es.size() || depth(G, head[i]) > depth(G, head[b])) b = i;
-        if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   gap settled: %zu positions, answer %s\n", pos.size(), es[b].cap.label.c_str());
-        pick = b, best = total[b];
+        if (!c.empty()) parts.push_back(std::move(c));
       }
+      std::map<std::size_t, std::set<std::size_t>> support;
+      for (const auto& [i, t] : total)
+        for (std::size_t k = 0; k < parts.size(); ++k)
+          if (parts[k].count(i)) support[i].insert(k);
+      const auto outranks = [&](std::size_t a, std::size_t b) {   // a's support strictly holds b's
+        const auto &A = support[a], &B = support[b];
+        return A.size() > B.size() && std::includes(A.begin(), A.end(), B.begin(), B.end());
+      };
+      std::vector<std::size_t> top;
+      for (const auto& [i, t] : total) {
+        bool beaten = false;
+        for (const auto& [j, u] : total) beaten = beaten || (j != i && outranks(j, i));
+        if (!beaten) top.push_back(i);
+      }
+      std::size_t b = top.empty() ? pick : top[0];
+      for (std::size_t i : top)
+        if (total[i] > total[b]) b = i;
+      if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   refined: %zu parts, %zu undominated, answer %s\n", parts.size(), top.size(), es[b].cap.label.c_str());
+      pick = b, best = total[b];
     }
     // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
     // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
@@ -584,69 +574,16 @@ int main(int argc, char** argv) {
   for (std::size_t i = 0; i < es.size(); ++i)
     for (const auto& [p, o, pol] : es[i].out)
       if (idx.count(o)) ins[idx[o]].push_back(i);
-  // a concept's senses, by incidence: its neighbours (what its facts relate it to, either way; its kinds aside) are
-  // grouped where a fact relates two of them without passing through it; each group of more than one is a sense, a
-  // capsule of its own holding those facts; a neighbour alone says nothing of which sense, and stays with the base
+  // a concept's senses, by incidence (the engine's own parting, live::partSenses), where the store is not settled yet
   {
-    const std::uint16_t kindOp = kept.pred("kind", "", false);
-    std::vector<std::set<std::size_t>> adj(es.size());
-    for (std::size_t i = 0; i < es.size(); ++i)
-      for (const auto& [p, o, pol] : es[i].out)
-        if (idx.count(o) && p != kindOp && idx[o] != i) adj[i].insert(idx[o]), adj[idx[o]].insert(i);
-    const std::size_t base = es.size();
-    std::size_t parted = 0;
-    for (std::size_t c = 0; c < base; ++c) {
-      if (adj[c].size() < 4) continue;
-      std::map<std::size_t, int> comp;
-      int n = 0;
-      for (std::size_t s0 : adj[c])
-        if (!comp.count(s0)) {
-          std::vector<std::size_t> st{s0};
-          comp[s0] = n;
-          while (!st.empty()) {
-            const std::size_t k = st.back();
-            st.pop_back();
-            for (std::size_t j : adj[k])
-              if (j != c && adj[c].count(j) && !comp.count(j)) comp[j] = n, st.push_back(j);
-          }
-          ++n;
-        }
-      std::map<int, std::vector<std::size_t>> groups;
-      for (const auto& [i, k] : comp) groups[k].push_back(i);
-      std::vector<std::vector<std::size_t>> senses;
-      for (auto& [k, v] : groups)
-        if (v.size() > 1) senses.push_back(v);
-      if (senses.size() < 2) continue;   // one sense: the concept is whole
-      ++parted;
-      for (std::size_t k = 0; k < senses.size(); ++k) {
-        Entry e;
-        e.cap = es[c].cap, e.phrase = es[c].phrase, e.head = es[c].head;
-        std::uint64_t id = es[c].cap.id ^ (0x9E3779B97F4A7C15ull * (k + 1));
-        while (idx.count(id)) ++id;
-        e.cap.id = id;
-        const std::set<std::uint64_t> members = [&] {
-          std::set<std::uint64_t> m;
-          for (std::size_t i : senses[k]) m.insert(es[i].cap.id);
-          return m;
-        }();
-        for (auto it = es[c].out.begin(); it != es[c].out.end();)
-          if (members.count(std::get<1>(*it))) e.out.insert(*it), it = es[c].out.erase(it);
-          else ++it;
-        for (std::size_t i : senses[k]) {   // facts into the concept from this sense's neighbours: into the sense
-          std::vector<std::tuple<std::uint16_t, std::uint64_t, double>> moved;
-          for (const auto& f : es[i].out)
-            if (std::get<1>(f) == es[c].cap.id) moved.push_back(f);
-          for (const auto& f : moved) es[i].out.erase(f), es[i].out.insert({std::get<0>(f), id, std::get<2>(f)});
-        }
-        idx[id] = es.size(), senseOf[es[c].cap.id].push_back(id);
-        es.push_back(std::move(e));
-      }
-    }
+    const auto made = partSenses(es, kept.pred("kind", "", false), stderr);
+    for (const Sense& m : made) senseOf[m.of].push_back(m.id);
+    idx.clear();
+    for (std::size_t i = 0; i < es.size(); ++i) idx[es[i].cap.id] = i;
     ins.assign(es.size(), {});
     for (std::size_t i = 0; i < es.size(); ++i)
       for (const auto& [p, o, pol] : es[i].out)
         if (idx.count(o)) ins[idx[o]].push_back(i);
-    std::fprintf(stderr, "senses: %zu concepts parted, %zu capsules\n", parted, es.size());
   }
   const std::size_t hops = argc > 5 ? std::stoul(argv[5]) : 2;
   for (const std::string& line : lines) {
@@ -665,6 +602,22 @@ int main(int argc, char** argv) {
     std::set<std::size_t> region;
     std::vector<std::size_t> front;
     const auto start = [&](std::size_t i) { if (region.insert(i).second) front.push_back(i); };
+    // every concept the question names, wherever it stands in it (not only where a read starts): the region opens from
+    // all of them, so every part of the question brings its facts
+    {
+      std::vector<std::string> ws;
+      for (const auto& w : en::sentencesOf(q))
+        for (const auto& x : w) ws.push_back(en::singular(lowered(x)));
+      for (std::size_t i = 0; i < ws.size(); ++i)
+        for (std::size_t n = 1; n <= 4 && i + n <= ws.size(); ++n) {
+          std::string ph;
+          for (std::size_t k = 0; k < n; ++k) ph += (k ? " " : "") + ws[i + k];
+          if (en::Grammar::functionWords().count(ph)) continue;
+          if (const auto* ls = kept.word(ws[i + n - 1]))
+            for (const WordLine& l : *ls)
+              if (lowered(l.phrase) == ph && idx.count(l.id)) start(idx[l.id]);
+        }
+    }
     for (const en::Ask& x : en::asksOf(q))
       for (const std::string* w : {&x.known, &x.knownLemma})
         if (const auto* ls = kept.word(lowered(lastWord(*w))))

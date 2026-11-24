@@ -1178,6 +1178,84 @@ inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsO
   if (verbsOut) *verbsOut = verb;
 }
 
+// ---- senses: a concept grouped by meaning, not by its name. Its neighbours (what its facts relate it to, either way;
+// its kinds aside) are grouped where a fact relates two of them without passing through it -- incidence among
+// capsules, no count, no threshold. Each group of more than one is a sense: a capsule of its own (the same phrase,
+// its own key) holding those facts, either way. A neighbour alone says nothing of which sense, and stays with the
+// concept. Parting again parts nothing: each sense's neighbours are one group, the concept keeps only lone ones.
+// Each new sense is returned: its key, the key of the concept it was parted from, its phrase (for the word index).
+struct Sense {
+  std::uint64_t id, of;
+  std::string phrase;
+};
+inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindOp, std::FILE* say = nullptr) {
+  std::vector<Sense> made;
+  std::unordered_map<std::uint64_t, std::size_t> idx;
+  for (std::size_t i = 0; i < es.size(); ++i) idx[es[i].cap.id] = i;
+  std::vector<std::set<std::size_t>> adj(es.size());
+  for (std::size_t i = 0; i < es.size(); ++i)
+    for (const auto& [p, o, pol] : es[i].out)
+      if (idx.count(o) && p != kindOp && idx[o] != i) adj[i].insert(idx[o]), adj[idx[o]].insert(i);
+  const std::size_t base = es.size();
+  std::size_t parted = 0;
+  for (std::size_t c = 0; c < base; ++c) {
+    if (adj[c].size() < 4) continue;   // two groups of two need four neighbours
+    std::map<std::size_t, int> comp;
+    int n = 0;
+    for (std::size_t s0 : adj[c])
+      if (!comp.count(s0)) {
+        std::vector<std::size_t> st{s0};
+        comp[s0] = n;
+        while (!st.empty()) {
+          const std::size_t k = st.back();
+          st.pop_back();
+          for (std::size_t j : adj[k])
+            if (j != c && adj[c].count(j) && !comp.count(j)) comp[j] = n, st.push_back(j);
+        }
+        ++n;
+      }
+    std::map<int, std::vector<std::size_t>> groups;
+    for (const auto& [i, k] : comp) groups[k].push_back(i);
+    std::vector<std::vector<std::size_t>> senses;
+    for (auto& [k, v] : groups)
+      if (v.size() > 1) senses.push_back(v);
+    if (senses.size() < 2) continue;   // one sense: the concept is whole
+    ++parted;
+    const std::uint64_t cid = es[c].cap.id;
+    for (std::size_t k = 0; k < senses.size(); ++k) {
+      std::uint64_t id = cid ^ (0x9E3779B97F4A7C15ull * (k + 1));
+      while (idx.count(id)) ++id;
+      Entry e;
+      e.cap = es[c].cap, e.cap.id = id, e.phrase = es[c].phrase, e.head = es[c].head;
+      std::set<std::uint64_t> members;
+      for (std::size_t i : senses[k]) members.insert(es[i].cap.id);
+      for (auto it = es[c].out.begin(); it != es[c].out.end();)   // its facts to this sense's neighbours
+        if (members.count(std::get<1>(*it))) {
+          const auto [p, o, pol] = *it;
+          e.out.insert(*it);
+          Entry& O = es[idx[o]];
+          O.in.erase({p, cid}), O.in.insert({p, id});
+          it = es[c].out.erase(it);
+        } else {
+          ++it;
+        }
+      for (std::size_t i : senses[k]) {   // this sense's neighbours' facts into it
+        std::vector<std::tuple<std::uint16_t, std::uint64_t, double>> moved;
+        for (const auto& f : es[i].out)
+          if (std::get<1>(f) == cid) moved.push_back(f);
+        for (const auto& f : moved) {
+          es[i].out.erase(f), es[i].out.insert({std::get<0>(f), id, std::get<2>(f)});
+          es[c].in.erase({std::get<0>(f), es[i].cap.id}), e.in.insert({std::get<0>(f), es[i].cap.id});
+        }
+      }
+      idx[id] = es.size(), made.push_back({id, cid, e.phrase});
+      es.push_back(std::move(e));
+    }
+  }
+  if (say) std::fprintf(say, "senses: %zu concepts parted into %zu senses\n", parted, made.size());
+  return made;
+}
+
 inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
   if (!present(git, branch)) return false;
   std::vector<Entry> es;
@@ -1186,11 +1264,37 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
     Entry e;
     if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
   }, &err);
+  // a concept's senses parted first (grouped by meaning), each then settled by its own facts
+  std::uint16_t kindOp = 0;
+  {
+    std::string b;
+    if (git.readBlob(branch, kPredsPath, &b, &err)) {
+      std::istringstream in(b);
+      for (std::string line; std::getline(in, line);) {
+        const auto f = fieldsOf(line);
+        if (f.size() >= 2 && f[1] == "kind" && (f.size() < 3 || f[2].empty())) kindOp = std::uint16_t(std::stoul(f[0]));
+      }
+    }
+  }
+  const auto made = partSenses(es, kindOp, say);
   std::map<std::uint16_t, MV> verb;
   settleIn(es, &verb, say);
   // each head's point and cap written back
   std::vector<synstore::GitStore::Put> puts;
   for (const Entry& e : es) puts.push_back({std::string(kCapsDir) + "/" + hex(e.cap.id), blobOf(e)});
+  {   // each new sense in the word index, beside the concept it was parted from
+    std::map<std::string, std::vector<std::tuple<std::uint64_t, std::string, std::string>>> add;
+    std::unordered_map<std::uint64_t, const Entry*> byId;
+    for (const Entry& e : es) byId[e.cap.id] = &e;
+    for (const Sense& m : made)
+      for (const std::string& w : wordsOf(m.phrase)) add[w].push_back({m.id, m.phrase, byId[m.id]->head});
+    for (auto& [w, lines] : add) {
+      std::string b, have;
+      if (git.readBlob(branch, std::string(kWordsDir) + "/" + pathOf(w), &have, &err)) b = have;
+      for (const auto& [id, phrase, head] : lines) b += hex(id) + "\t" + phrase + "\t" + head + "\n";
+      puts.push_back({std::string(kWordsDir) + "/" + pathOf(w), b});
+    }
+  }
   std::string verbsBlob;   // each verb's versor as a program: OP_BIVECTOR_EXP's plane and angle
   for (const auto& [p, U] : verb) {
     const MV G = gradePart(U, 2);

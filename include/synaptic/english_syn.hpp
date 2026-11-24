@@ -892,6 +892,7 @@ rule np =
   | d:determiner+ m:verbal ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:number -> concept h ms
+  | d:determiner* x:adverb+ ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
 
 # a list of concepts ("tree rings, ice cores, and varves"): each one said what the list is said
@@ -960,11 +961,14 @@ rule clause =
   | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
   | s:np sp:pp+ v:vp -> [v s; map (fun f -> f s be) sp]
   | s:np v:vp -> v s
-# the clauses of a sentence, each after the words before it that none reads
+# the clauses of a sentence, each after the words before it that none reads; an aside anywhere in it ("could a clone,
+# a genetically exact copy of an organism, be developed"), what its noun is
 rule more =
   | j* c:clause -> c
+  | j* s:np "_c" a:np ap:pp* "_c" -> [<@ s be a @>; map (fun f -> f a be) ap]
 rule sentence =
   | j* c:clause ms:more* t* -> [c; ms]
+  | j* s:np "_c" a:np ap:pp* "_c" t* -> [<@ s be a @>; map (fun f -> f a be) ap]
 
 # ---- a question: the read its gap asks
 rule qpp =
@@ -1021,6 +1025,7 @@ rule qcore =
   | w:wh kp:pp+ v:word o:np -> <@ ? v o @>
   | w:wh k:np x:adverb+ v:verbal o:np -> <@ ? v o @>
   | w:wh k:np x:adverb+ v:word o:np -> <@ ? v o @>
+  | w:wh k:np kp:pp+ "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
