@@ -50,7 +50,20 @@ inline Operator verbOf(const std::string& lemma, bool denied, const std::string&
 // thread, made as that thread first reads.
 class Grammar {
  public:
-  Grammar() { g_.run(kEnglish); }
+  Grammar() {
+    g_.run(kEnglish);
+    // English morphology: a word the program teaches nothing of is a verb where its form is a verb's -- "-ize",
+    // "-ised", "-ify" and their forms ("photosynthesize", "neutralizes", "quantified"; not "-ise": "exercise",
+    // "noise"), or a past or participle in
+    // "-ed" ("correlated", "imposed"; not "-eed": "seed", "speed"); every other untaught word is no verb
+    g_.formOf = [](const std::string& w) -> std::vector<std::string> {
+      const auto ends = [&](const char* e) { const std::size_t n = std::strlen(e); return w.size() > n + 2 && w.compare(w.size() - n, n, e) == 0; };
+      for (const char* e : {"ize", "izes", "ized", "izing", "ised", "ising", "ify", "ifies", "ified", "ifying"})
+        if (ends(e)) return {"verb"};
+      if (ends("ed") && !ends("eed")) return {"verb"};
+      return {};
+    };
+  }
   static Grammar& here() {
     thread_local Grammar g;
     return g;
@@ -181,6 +194,15 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
       std::vector<std::string> w = wordsWithCommas(text.substr(from, to - from));
       // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
       w.erase(std::remove_if(w.begin(), w.end(), [](const std::string& x) { return x == "?" || x == "!"; }), w.end());
+      // a section's number and heading before its first sentence ("4 Protein Metabolism Digestion of proteins
+      // begins ..."): the number, then words a capital starts, the last of them the sentence's first -- the heading
+      // says nothing
+      if (w.size() > 3 && std::isdigit(static_cast<unsigned char>(w[0][0]))) {
+        const auto capital = [](const std::string& x) { return !x.empty() && std::isupper(static_cast<unsigned char>(x[0])); };
+        std::size_t k = 1;
+        while (k < w.size() && capital(w[k])) ++k;
+        if (k >= 3 && k < w.size()) w.erase(w.begin(), w.begin() + std::ptrdiff_t(k - 1));
+      }
       if (!w.empty()) out.push_back(std::move(w));
     }
     from = to;

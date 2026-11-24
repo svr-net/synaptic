@@ -679,6 +679,207 @@ communicate be base; remember be base; activate be base; trigger be base; permit
 restrict be base; exclude be base; lower be base; stretch be base; twist be base; gain be base
 defeat be base; broadcast be base; announce be base; elect be base
 
+# ---- more verbs of English, each one no common noun is spelled as (their forms, their present, each a base)
+adopted be verb; adopted form adopt; adopting be verb; adopting form adopt; adopts be verb; adopts form adopt; adopts tense present; adopt be base
+advised be verb; advised form advise; advises be verb; advises form advise; advising be verb; advising form advise; advises tense present; advise be base
+afforded be verb; afforded form afford; affording be verb; affording form afford; affords be verb; affords form afford; affords tense present; afford be base
+agreed be verb; agreed form agree; agreeing be verb; agreeing form agree; agrees be verb; agrees form agree; agrees tense present; agree be base
+allocated be verb; allocated form allocate; allocates be verb; allocates form allocate; allocating be verb; allocating form allocate; allocates tense present; allocate be base
+altered be verb; altered form alter; altering be verb; altering form alter; alters be verb; alters form alter; alters tense present; alter be base
+amplified be verb; amplified form amplify; amplifies be verb; amplifies form amplify; amplifying be verb; amplifying form amplify; amplifies tense present; amplify be base
+analyzed be verb; analyzed form analyze; analyzes be verb; analyzes form analyze; analyzing be verb; analyzing form analyze; analyzes tense present; analyze be base
+analysed be verb; analysed form analyse; analyses be verb; analyses form analyse; analysing be verb; analysing form analyse; analyses tense present; analyse be base
+anticipated be verb; anticipated form anticipate; anticipates be verb; anticipates form anticipate; anticipating be verb; anticipating form anticipate; anticipates tense present; anticipate be base
+appointed be verb; appointed form appoint; appointing be verb; appointing form appoint; appoints be verb; appoints form appoint; appoints tense present; appoint be base
+arranged be verb; arranged form arrange; arranges be verb; arranges form arrange; arranging be verb; arranging form arrange; arranges tense present; arrange be base
+assembled be verb; assembled form assemble; assembles be verb; assembles form assemble; assembling be verb; assembling form assemble; assembles tense present; assemble be base
+asserted be verb; asserted form assert; asserting be verb; asserting form assert; asserts be verb; asserts form assert; asserts tense present; assert be base
+assessed be verb; assessed form assess; assesses be verb; assesses form assess; assessing be verb; assessing form assess; assesses tense present; assess be base
+assigned be verb; assigned form assign; assigning be verb; assigning form assign; assigns be verb; assigns form assign; assigns tense present; assign be base
+assisted be verb; assisted form assist; assisting be verb; assisting form assist; assists be verb; assists form assist; assists tense present; assist be base
+assumed be verb; assumed form assume; assumes be verb; assumes form assume; assuming be verb; assuming form assume; assumes tense present; assume be base
+attained be verb; attained form attain; attaining be verb; attaining form attain; attains be verb; attains form attain; attains tense present; attain be base
+attempted be verb; attempted form attempt; attempting be verb; attempting form attempt; attempts be verb; attempts form attempt; attempts tense present; attempt be base
+attenuated be verb; attenuated form attenuate; attenuates be verb; attenuates form attenuate; attenuating be verb; attenuating form attenuate; attenuates tense present; attenuate be base
+avoided be verb; avoided form avoid; avoiding be verb; avoiding form avoid; avoids be verb; avoids form avoid; avoids tense present; avoid be base
+became be verb; became form become; becomes be verb; becomes form become; becoming be verb; becoming form become; becomes tense present; become be base
+behaved be verb; behaved form behave; behaves be verb; behaves form behave; behaving be verb; behaving form behave; behaves tense present; behave be base
+bled be verb; bled form bleed; bleeding be verb; bleeding form bleed; bleeds be verb; bleeds form bleed; bleeds tense present; bleed be base
+calculated be verb; calculated form calculate; calculates be verb; calculates form calculate; calculating be verb; calculating form calculate; calculates tense present; calculate be base
+ceased be verb; ceased form cease; ceases be verb; ceases form cease; ceasing be verb; ceasing form cease; ceases tense present; cease be base
+cited be verb; cited form cite; cites be verb; cites form cite; citing be verb; citing form cite; cites tense present; cite be base
+climbed be verb; climbed form climb; climbing be verb; climbing form climb; climbs be verb; climbs form climb; climbs tense present; climb be base
+collapsed be verb; collapsed form collapse; collapses be verb; collapses form collapse; collapsing be verb; collapsing form collapse; collapses tense present; collapse be base
+commits be verb; commits form commit; committed be verb; committed form commit; committing be verb; committing form commit; commits tense present; commit be base
+complained be verb; complained form complain; complaining be verb; complaining form complain; complains be verb; complains form complain; complains tense present; complain be base
+compressed be verb; compressed form compress; compresses be verb; compresses form compress; compressing be verb; compressing form compress; compresses tense present; compress be base
+comprised be verb; comprised form comprise; comprises be verb; comprises form comprise; comprising be verb; comprising form comprise; comprises tense present; comprise be base
+computed be verb; computed form compute; computes be verb; computes form compute; computing be verb; computing form compute; computes tense present; compute be base
+concentrated be verb; concentrated form concentrate; concentrates be verb; concentrates form concentrate; concentrating be verb; concentrating form concentrate; concentrates tense present; concentrate be base
+concluded be verb; concluded form conclude; concludes be verb; concludes form conclude; concluding be verb; concluding form conclude; concludes tense present; conclude be base
+confered be verb; confered form confer; confering be verb; confering form confer; confers be verb; confers form confer; confers tense present; confer be base
+confirmed be verb; confirmed form confirm; confirming be verb; confirming form confirm; confirms be verb; confirms form confirm; confirms tense present; confirm be base
+considered be verb; considered form consider; considering be verb; considering form consider; considers be verb; considers form consider; considers tense present; consider be base
+constituted be verb; constituted form constitute; constitutes be verb; constitutes form constitute; constituting be verb; constituting form constitute; constitutes tense present; constitute be base
+constructed be verb; constructed form construct; constructing be verb; constructing form construct; constructs be verb; constructs form construct; constructs tense present; construct be base
+contributed be verb; contributed form contribute; contributes be verb; contributes form contribute; contributing be verb; contributing form contribute; contributes tense present; contribute be base
+conveyed be verb; conveyed form convey; conveying be verb; conveying form convey; conveys be verb; conveys form convey; conveys tense present; convey be base
+cooperated be verb; cooperated form cooperate; cooperates be verb; cooperates form cooperate; cooperating be verb; cooperating form cooperate; cooperates tense present; cooperate be base
+coordinated be verb; coordinated form coordinate; coordinates be verb; coordinates form coordinate; coordinating be verb; coordinating form coordinate; coordinates tense present; coordinate be base
+coped be verb; coped form cope; copes be verb; copes form cope; coping be verb; coping form cope; copes tense present; cope be base
+correlated be verb; correlated form correlate; correlates be verb; correlates form correlate; correlating be verb; correlating form correlate; correlates tense present; correlate be base
+cultivated be verb; cultivated form cultivate; cultivates be verb; cultivates form cultivate; cultivating be verb; cultivating form cultivate; cultivates tense present; cultivate be base
+degraded be verb; degraded form degrade; degrades be verb; degrades form degrade; degrading be verb; degrading form degrade; degrades tense present; degrade be base
+delivered be verb; delivered form deliver; delivering be verb; delivering form deliver; delivers be verb; delivers form deliver; delivers tense present; deliver be base
+demonstrated be verb; demonstrated form demonstrate; demonstrates be verb; demonstrates form demonstrate; demonstrating be verb; demonstrating form demonstrate; demonstrates tense present; demonstrate be base
+denied be verb; denied form deny; denies be verb; denies form deny; denying be verb; denying form deny; denies tense present; deny be base
+derived be verb; derived form derive; derives be verb; derives form derive; deriving be verb; deriving form derive; derives tense present; derive be base
+deserved be verb; deserved form deserve; deserves be verb; deserves form deserve; deserving be verb; deserving form deserve; deserves tense present; deserve be base
+devoted be verb; devoted form devote; devotes be verb; devotes form devote; devoting be verb; devoting form devote; devotes tense present; devote be base
+differentiated be verb; differentiated form differentiate; differentiates be verb; differentiates form differentiate; differentiating be verb; differentiating form differentiate; differentiates tense present; differentiate be base
+disappeared be verb; disappeared form disappear; disappearing be verb; disappearing form disappear; disappears be verb; disappears form disappear; disappears tense present; disappear be base
+discussed be verb; discussed form discuss; discusses be verb; discusses form discuss; discussing be verb; discussing form discuss; discusses tense present; discuss be base
+dismissed be verb; dismissed form dismiss; dismisses be verb; dismisses form dismiss; dismissing be verb; dismissing form dismiss; dismisses tense present; dismiss be base
+dominated be verb; dominated form dominate; dominates be verb; dominates form dominate; dominating be verb; dominating form dominate; dominates tense present; dominate be base
+educated be verb; educated form educate; educates be verb; educates form educate; educating be verb; educating form educate; educates tense present; educate be base
+elevated be verb; elevated form elevate; elevates be verb; elevates form elevate; elevating be verb; elevating form elevate; elevates tense present; elevate be base
+eliminated be verb; eliminated form eliminate; eliminates be verb; eliminates form eliminate; eliminating be verb; eliminating form eliminate; eliminates tense present; eliminate be base
+embraced be verb; embraced form embrace; embraces be verb; embraces form embrace; embracing be verb; embracing form embrace; embraces tense present; embrace be base
+emphasized be verb; emphasized form emphasize; emphasizes be verb; emphasizes form emphasize; emphasizing be verb; emphasizing form emphasize; emphasizes tense present; emphasize be base
+encoded be verb; encoded form encode; encodes be verb; encodes form encode; encoding be verb; encoding form encode; encodes tense present; encode be base
+encountered be verb; encountered form encounter; encountering be verb; encountering form encounter; encounters be verb; encounters form encounter; encounters tense present; encounter be base
+encouraged be verb; encouraged form encourage; encourages be verb; encourages form encourage; encouraging be verb; encouraging form encourage; encourages tense present; encourage be base
+endured be verb; endured form endure; endures be verb; endures form endure; enduring be verb; enduring form endure; endures tense present; endure be base
+engaged be verb; engaged form engage; engages be verb; engages form engage; engaging be verb; engaging form engage; engages tense present; engage be base
+enhanced be verb; enhanced form enhance; enhances be verb; enhances form enhance; enhancing be verb; enhancing form enhance; enhances tense present; enhance be base
+enjoyed be verb; enjoyed form enjoy; enjoying be verb; enjoying form enjoy; enjoys be verb; enjoys form enjoy; enjoys tense present; enjoy be base
+ensured be verb; ensured form ensure; ensures be verb; ensures form ensure; ensuring be verb; ensuring form ensure; ensures tense present; ensure be base
+evaluated be verb; evaluated form evaluate; evaluates be verb; evaluates form evaluate; evaluating be verb; evaluating form evaluate; evaluates tense present; evaluate be base
+examined be verb; examined form examine; examines be verb; examines form examine; examining be verb; examining form examine; examines tense present; examine be base
+exceeded be verb; exceeded form exceed; exceeding be verb; exceeding form exceed; exceeds be verb; exceeds form exceed; exceeds tense present; exceed be base
+excited be verb; excited form excite; excites be verb; excites form excite; exciting be verb; exciting form excite; excites tense present; excite be base
+executed be verb; executed form execute; executes be verb; executes form execute; executing be verb; executing form execute; executes tense present; execute be base
+expected be verb; expected form expect; expecting be verb; expecting form expect; expects be verb; expects form expect; expects tense present; expect be base
+exploited be verb; exploited form exploit; exploiting be verb; exploiting form exploit; exploits be verb; exploits form exploit; exploits tense present; exploit be base
+explored be verb; explored form explore; explores be verb; explores form explore; exploring be verb; exploring form explore; explores tense present; explore be base
+exposed be verb; exposed form expose; exposes be verb; exposes form expose; exposing be verb; exposing form expose; exposes tense present; expose be base
+extracted be verb; extracted form extract; extracting be verb; extracting form extract; extracts be verb; extracts form extract; extracts tense present; extract be base
+facilitated be verb; facilitated form facilitate; facilitates be verb; facilitates form facilitate; facilitating be verb; facilitating form facilitate; facilitates tense present; facilitate be base
+failed be verb; failed form fail; failing be verb; failing form fail; fails be verb; fails form fail; fails tense present; fail be base
+fulfiled be verb; fulfiled form fulfil; fulfiling be verb; fulfiling form fulfil; fulfils be verb; fulfils form fulfil; fulfils tense present; fulfil be base
+fulfilled be verb; fulfilled form fulfill; fulfilling be verb; fulfilling form fulfill; fulfills be verb; fulfills form fulfill; fulfills tense present; fulfill be base
+gathered be verb; gathered form gather; gathering be verb; gathering form gather; gathers be verb; gathers form gather; gathers tense present; gather be base
+ignored be verb; ignored form ignore; ignores be verb; ignores form ignore; ignoring be verb; ignoring form ignore; ignores tense present; ignore be base
+imagined be verb; imagined form imagine; imagines be verb; imagines form imagine; imagining be verb; imagining form imagine; imagines tense present; imagine be base
+implemented be verb; implemented form implement; implementing be verb; implementing form implement; implements be verb; implements form implement; implements tense present; implement be base
+implied be verb; implied form imply; implies be verb; implies form imply; implying be verb; implying form imply; implies tense present; imply be base
+imposed be verb; imposed form impose; imposes be verb; imposes form impose; imposing be verb; imposing form impose; imposes tense present; impose be base
+impressed be verb; impressed form impress; impresses be verb; impresses form impress; impressing be verb; impressing form impress; impresses tense present; impress be base
+improved be verb; improved form improve; improves be verb; improves form improve; improving be verb; improving form improve; improves tense present; improve be base
+induced be verb; induced form induce; induces be verb; induces form induce; inducing be verb; inducing form induce; induces tense present; induce be base
+infered be verb; infered form infer; infering be verb; infering form infer; infers be verb; infers form infer; infers tense present; infer be base
+informed be verb; informed form inform; informing be verb; informing form inform; informs be verb; informs form inform; informs tense present; inform be base
+inhabited be verb; inhabited form inhabit; inhabiting be verb; inhabiting form inhabit; inhabits be verb; inhabits form inhabit; inhabits tense present; inhabit be base
+initiated be verb; initiated form initiate; initiates be verb; initiates form initiate; initiating be verb; initiating form initiate; initiates tense present; initiate be base
+injected be verb; injected form inject; injecting be verb; injecting form inject; injects be verb; injects form inject; injects tense present; inject be base
+inserted be verb; inserted form insert; inserting be verb; inserting form insert; inserts be verb; inserts form insert; inserts tense present; insert be base
+insisted be verb; insisted form insist; insisting be verb; insisting form insist; insists be verb; insists form insist; insists tense present; insist be base
+inspected be verb; inspected form inspect; inspecting be verb; inspecting form inspect; inspects be verb; inspects form inspect; inspects tense present; inspect be base
+installed be verb; installed form install; installing be verb; installing form install; installs be verb; installs form install; installs tense present; install be base
+integrated be verb; integrated form integrate; integrates be verb; integrates form integrate; integrating be verb; integrating form integrate; integrates tense present; integrate be base
+intended be verb; intended form intend; intending be verb; intending form intend; intends be verb; intends form intend; intends tense present; intend be base
+interfered be verb; interfered form interfere; interferes be verb; interferes form interfere; interfering be verb; interfering form interfere; interferes tense present; interfere be base
+interpreted be verb; interpreted form interpret; interpreting be verb; interpreting form interpret; interprets be verb; interprets form interpret; interprets tense present; interpret be base
+interrupted be verb; interrupted form interrupt; interrupting be verb; interrupting form interrupt; interrupts be verb; interrupts form interrupt; interrupts tense present; interrupt be base
+invaded be verb; invaded form invade; invades be verb; invades form invade; invading be verb; invading form invade; invades tense present; invade be base
+invented be verb; invented form invent; inventing be verb; inventing form invent; invents be verb; invents form invent; invents tense present; invent be base
+invested be verb; invested form invest; investing be verb; investing form invest; invests be verb; invests form invest; invests tense present; invest be base
+investigated be verb; investigated form investigate; investigates be verb; investigates form investigate; investigating be verb; investigating form investigate; investigates tense present; investigate be base
+invited be verb; invited form invite; invites be verb; invites form invite; inviting be verb; inviting form invite; invites tense present; invite be base
+isolated be verb; isolated form isolate; isolates be verb; isolates form isolate; isolating be verb; isolating form isolate; isolates tense present; isolate be base
+justified be verb; justified form justify; justifies be verb; justifies form justify; justifying be verb; justifying form justify; justifies tense present; justify be base
+lending be verb; lending form lend; lends be verb; lends form lend; lent be verb; lent form lend; lends tense present; lend be base
+leting be verb; leting form let; lets be verb; lets form let; lets tense present; let be base
+managed be verb; managed form manage; manages be verb; manages form manage; managing be verb; managing form manage; manages tense present; manage be base
+manipulated be verb; manipulated form manipulate; manipulates be verb; manipulates form manipulate; manipulating be verb; manipulating form manipulate; manipulates tense present; manipulate be base
+mentioned be verb; mentioned form mention; mentioning be verb; mentioning form mention; mentions be verb; mentions form mention; mentions tense present; mention be base
+metabolized be verb; metabolized form metabolize; metabolizes be verb; metabolizes form metabolize; metabolizing be verb; metabolizing form metabolize; metabolizes tense present; metabolize be base
+mimicked be verb; mimicked form mimic; mimicking be verb; mimicking form mimic; mimics be verb; mimics form mimic; mimics tense present; mimic be base
+minimized be verb; minimized form minimize; minimizes be verb; minimizes form minimize; minimizing be verb; minimizing form minimize; minimizes tense present; minimize be base
+modified be verb; modified form modify; modifies be verb; modifies form modify; modifying be verb; modifying form modify; modifies tense present; modify be base
+modulated be verb; modulated form modulate; modulates be verb; modulates form modulate; modulating be verb; modulating form modulate; modulates tense present; modulate be base
+motivated be verb; motivated form motivate; motivates be verb; motivates form motivate; motivating be verb; motivating form motivate; motivates tense present; motivate be base
+neglected be verb; neglected form neglect; neglecting be verb; neglecting form neglect; neglects be verb; neglects form neglect; neglects tense present; neglect be base
+negotiated be verb; negotiated form negotiate; negotiates be verb; negotiates form negotiate; negotiating be verb; negotiating form negotiate; negotiates tense present; negotiate be base
+obeyed be verb; obeyed form obey; obeying be verb; obeying form obey; obeys be verb; obeys form obey; obeys tense present; obey be base
+operated be verb; operated form operate; operates be verb; operates form operate; operating be verb; operating form operate; operates tense present; operate be base
+opposed be verb; opposed form oppose; opposes be verb; opposes form oppose; opposing be verb; opposing form oppose; opposes tense present; oppose be base
+owed be verb; owed form owe; owes be verb; owes form owe; owing be verb; owing form owe; owes tense present; owe be base
+penetrated be verb; penetrated form penetrate; penetrates be verb; penetrates form penetrate; penetrating be verb; penetrating form penetrate; penetrates tense present; penetrate be base
+perceived be verb; perceived form perceive; perceives be verb; perceives form perceive; perceiving be verb; perceiving form perceive; perceives tense present; perceive be base
+persisted be verb; persisted form persist; persisting be verb; persisting form persist; persists be verb; persists form persist; persists tense present; persist be base
+possessed be verb; possessed form possess; possesses be verb; possesses form possess; possessing be verb; possessing form possess; possesses tense present; possess be base
+preceded be verb; preceded form precede; precedes be verb; precedes form precede; preceding be verb; preceding form precede; precedes tense present; precede be base
+pretended be verb; pretended form pretend; pretending be verb; pretending form pretend; pretends be verb; pretends form pretend; pretends tense present; pretend be base
+prevailed be verb; prevailed form prevail; prevailing be verb; prevailing form prevail; prevails be verb; prevails form prevail; prevails tense present; prevail be base
+proceeded be verb; proceeded form proceed; proceeding be verb; proceeding form proceed; proceeds be verb; proceeds form proceed; proceeds tense present; proceed be base
+prohibited be verb; prohibited form prohibit; prohibiting be verb; prohibiting form prohibit; prohibits be verb; prohibits form prohibit; prohibits tense present; prohibit be base
+prolonged be verb; prolonged form prolong; prolonging be verb; prolonging form prolong; prolongs be verb; prolongs form prolong; prolongs tense present; prolong be base
+promoted be verb; promoted form promote; promotes be verb; promotes form promote; promoting be verb; promoting form promote; promotes tense present; promote be base
+pronounced be verb; pronounced form pronounce; pronounces be verb; pronounces form pronounce; pronouncing be verb; pronouncing form pronounce; pronounces tense present; pronounce be base
+proposed be verb; proposed form propose; proposes be verb; proposes form propose; proposing be verb; proposing form propose; proposes tense present; propose be base
+proved be verb; proved form prove; proves be verb; proves form prove; proving be verb; proving form prove; proves tense present; prove be base
+pursued be verb; pursued form pursue; pursues be verb; pursues form pursue; pursuing be verb; pursuing form pursue; pursues tense present; pursue be base
+qualified be verb; qualified form qualify; qualifies be verb; qualifies form qualify; qualifying be verb; qualifying form qualify; qualifies tense present; qualify be base
+realized be verb; realized form realize; realizes be verb; realizes form realize; realizing be verb; realizing form realize; realizes tense present; realize be base
+rebuilding be verb; rebuilding form rebuild; rebuilds be verb; rebuilds form rebuild; rebuilt be verb; rebuilt form rebuild; rebuilds tense present; rebuild be base
+recalled be verb; recalled form recall; recalling be verb; recalling form recall; recalls be verb; recalls form recall; recalls tense present; recall be base
+recognized be verb; recognized form recognize; recognizes be verb; recognizes form recognize; recognizing be verb; recognizing form recognize; recognizes tense present; recognize be base
+recommended be verb; recommended form recommend; recommending be verb; recommending form recommend; recommends be verb; recommends form recommend; recommends tense present; recommend be base
+recovered be verb; recovered form recover; recovering be verb; recovering form recover; recovers be verb; recovers form recover; recovers tense present; recover be base
+recruited be verb; recruited form recruit; recruiting be verb; recruiting form recruit; recruits be verb; recruits form recruit; recruits tense present; recruit be base
+refused be verb; refused form refuse; refuses be verb; refuses form refuse; refusing be verb; refusing form refuse; refuses tense present; refuse be base
+reinforced be verb; reinforced form reinforce; reinforces be verb; reinforces form reinforce; reinforcing be verb; reinforcing form reinforce; reinforces tense present; reinforce be base
+rejected be verb; rejected form reject; rejecting be verb; rejecting form reject; rejects be verb; rejects form reject; rejects tense present; reject be base
+relaxed be verb; relaxed form relax; relaxes be verb; relaxes form relax; relaxing be verb; relaxing form relax; relaxes tense present; relax be base
+relieved be verb; relieved form relieve; relieves be verb; relieves form relieve; relieving be verb; relieving form relieve; relieves tense present; relieve be base
+remained be verb; remained form remain; remaining be verb; remaining form remain; remains be verb; remains form remain; remains tense present; remain be base
+rendered be verb; rendered form render; rendering be verb; rendering form render; renders be verb; renders form render; renders tense present; render be base
+renewed be verb; renewed form renew; renewing be verb; renewing form renew; renews be verb; renews form renew; renews tense present; renew be base
+resided be verb; resided form reside; resides be verb; resides form reside; residing be verb; residing form reside; resides tense present; reside be base
+resolved be verb; resolved form resolve; resolves be verb; resolves form resolve; resolving be verb; resolving form resolve; resolves tense present; resolve be base
+restored be verb; restored form restore; restores be verb; restores form restore; restoring be verb; restoring form restore; restores tense present; restore be base
+resumed be verb; resumed form resume; resumes be verb; resumes form resume; resuming be verb; resuming form resume; resumes tense present; resume be base
+retired be verb; retired form retire; retires be verb; retires form retire; retiring be verb; retiring form retire; retires tense present; retire be base
+revealed be verb; revealed form reveal; revealing be verb; revealing form reveal; reveals be verb; reveals form reveal; reveals tense present; reveal be base
+satisfied be verb; satisfied form satisfy; satisfies be verb; satisfies form satisfy; satisfying be verb; satisfying form satisfy; satisfies tense present; satisfy be base
+selected be verb; selected form select; selecting be verb; selecting form select; selects be verb; selects form select; selects tense present; select be base
+simulated be verb; simulated form simulate; simulates be verb; simulates form simulate; simulating be verb; simulating form simulate; simulates tense present; simulate be base
+specialized be verb; specialized form specialize; specializes be verb; specializes form specialize; specializing be verb; specializing form specialize; specializes tense present; specialize be base
+specified be verb; specified form specify; specifies be verb; specifies form specify; specifying be verb; specifying form specify; specifies tense present; specify be base
+stabilized be verb; stabilized form stabilize; stabilizes be verb; stabilizes form stabilize; stabilizing be verb; stabilizing form stabilize; stabilizes tense present; stabilize be base
+strengthened be verb; strengthened form strengthen; strengthening be verb; strengthening form strengthen; strengthens be verb; strengthens form strengthen; strengthens tense present; strengthen be base
+striven be verb; striven form strive; strives be verb; strives form strive; striving be verb; striving form strive; strove be verb; strove form strive; strives tense present; strive be base
+submits be verb; submits form submit; submitted be verb; submitted form submit; submitting be verb; submitting form submit; submits tense present; submit be base
+succeeded be verb; succeeded form succeed; succeeding be verb; succeeding form succeed; succeeds be verb; succeeds form succeed; succeeds tense present; succeed be base
+succumbed be verb; succumbed form succumb; succumbing be verb; succumbing form succumb; succumbs be verb; succumbs form succumb; succumbs tense present; succumb be base
+suffered be verb; suffered form suffer; suffering be verb; suffering form suffer; suffers be verb; suffers form suffer; suffers tense present; suffer be base
+summarized be verb; summarized form summarize; summarizes be verb; summarizes form summarize; summarizing be verb; summarizing form summarize; summarizes tense present; summarize be base
+suppressed be verb; suppressed form suppress; suppresses be verb; suppresses form suppress; suppressing be verb; suppressing form suppress; suppresses tense present; suppress be base
+suspected be verb; suspected form suspect; suspecting be verb; suspecting form suspect; suspects be verb; suspects form suspect; suspects tense present; suspect be base
+terminated be verb; terminated form terminate; terminates be verb; terminates form terminate; terminating be verb; terminating form terminate; terminates tense present; terminate be base
+threatened be verb; threatened form threaten; threatening be verb; threatening form threaten; threatens be verb; threatens form threaten; threatens tense present; threaten be base
+tolerated be verb; tolerated form tolerate; tolerates be verb; tolerates form tolerate; tolerating be verb; tolerating form tolerate; tolerates tense present; tolerate be base
+translated be verb; translated form translate; translates be verb; translates form translate; translating be verb; translating form translate; translates tense present; translate be base
+undertaken be verb; undertaken form undertake; undertakes be verb; undertakes form undertake; undertaking be verb; undertaking form undertake; undertook be verb; undertook form undertake; undertakes tense present; undertake be base
+united be verb; united form unite; unites be verb; unites form unite; uniting be verb; uniting form unite; unites tense present; unite be base
+utilized be verb; utilized form utilize; utilizes be verb; utilizes form utilize; utilizing be verb; utilizing form utilize; utilizes tense present; utilize be base
+verified be verb; verified form verify; verifies be verb; verifies form verify; verifying be verb; verifying form verify; verifies tense present; verify be base
+warned be verb; warned form warn; warning be verb; warning form warn; warns be verb; warns form warn; warns tense present; warn be base
+argued be verb; argued form argue; argues be verb; argues form argue; arguing be verb; arguing form argue; argues tense present; argue be base
+borrowed be verb; borrowed form borrow; borrowing be verb; borrowing form borrow; borrows be verb; borrows form borrow; borrows tense present; borrow be base
+accumulated be verb; accumulated form accumulate; accumulates be verb; accumulates form accumulate; accumulating be verb; accumulating form accumulate; accumulates tense present; accumulate be base
+
 rule verbal =
   | v:verb y:particle -> v
   | v:base y:particle -> v
@@ -722,38 +923,26 @@ rule pp =
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
   | a:auxiliary* x:adverb* v:verbal os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
-  | a:auxiliary* x:adverb* v:word os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
   | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
-  | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "that" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
-  | c:copula a:adverb* o:np "which" w:word y:particle? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
-  | a:auxiliary* x:adverb* v:verbal o:np "and" w:word o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
   | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps]
   | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | c:copula a:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | c:copula a:adverb* o:np v:verbal r:word? ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f o v) ps]
   | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
   | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
-  | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | v:meaning o:np -> fun s -> [<@ s v o @>]
 # an aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject
 # is, then what the clause says of it; a list of subjects, each what the clause says; what a subject is of ("the
@@ -776,7 +965,6 @@ rule qpp =
 # a concept another clause says something of ("the animal that chased the mouse"): that clause's answer, fed on
 rule which =
   | k:np "that" v:verbal d:determiner* o:np -> ? v o
-  | k:np "that" v:word d:determiner* o:np -> ? v o
   | k:np "which" v:verbal d:determiner* o:np -> ? v o
 # A question asked after a preposition ("In what Super Bowl did Rivera play?", "At what university is Bellomy Field
 # located?") reads the verb in that role, and the verb alone where the facts give it none; one whose answer is two
@@ -787,62 +975,40 @@ rule qcore =
   | s:np "_c" "which" c:copula x:np p:preposition w:wh -> [<@ s be@p ? @>; <@ x be@p ? @>]
   | s:np "_c" "which" c:copula w:wh -> [<@ s be ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:verbal -> <@ s v ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:verbal -> <@ s v ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:verbal "to" w2:word -> <@ s v ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:word "to" w2:word -> <@ s v ? @>
   | ss:nplist c:copula x:np p:preposition w:wh -> [map (fun s -> <@ s be@p ? @>) ss; <@ x be@p ? @>]
   | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
-  | s:np "that" r:verbal rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
-  | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:verbal w:wh -> <@ s v ? @>
-  | s:np "that" r:word rp:pp* a:auxiliary* x:adverb* v:word w:wh -> <@ s v ? @>
   | w:wh c:copula k:np "for" x:np -> [<@ x be ? @>; <@ ? be x @>]
   | w:wh k:np "of" n:np c:copula x:adverb* v:verbal p:preposition y:np -> [<@ y be ? @>; <@ ? v@p y @>]
   | w:wh c:copula "by" "far" x:np -> [<@ ? be x @>]
   | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:verbal o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
-  | p:preposition w:wh k:np a:auxiliary s:np x:adverb* v:word o:np? -> [<@ s v@p ? @>; <@ s v ? @>]
   | p:preposition w:wh k:np c:copula s:np x:adverb* v:verbal -> [<@ s v@p ? @>; <@ s be@p ? @>; <@ s v ? @>]
-  | p:preposition w:wh k:np c:copula s:np x:adverb* v:word -> [<@ s v@p ? @>; <@ s v ? @>]
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np q:preposition w:wh -> [<@ s v@q ? @>; <@ s v@p ? @>]
   | "how" a:auxiliary s:np x:adverb* v:verbal o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
-  | "how" a:auxiliary s:np x:adverb* v:word o:np -> [<@ s v@by ? @>; <@ o v@by ? @>]
   | "how" a:auxiliary s:np x:adverb* v:verbal -> [<@ s v@by ? @>; <@ s v ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal ps:qpp+ -> [<@ s v ? @>]
   | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
-  | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
   | "when" c:copula s:np sp:pp+ v:verbal -> <@ s v@in ? @>
-  | "when" c:copula s:np sp:pp+ v:word -> <@ s v@in ? @>
   | "when" a:auxiliary s:np sp:pp+ v:verbal -> <@ s v@in ? @>
-  | "when" a:auxiliary s:np sp:pp+ v:word -> <@ s v@in ? @>
   | "where" a:auxiliary s:np sp:pp* v:verbal o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
-  | "where" a:auxiliary s:np sp:pp* v:word o:np -> [<@ s v@in ? @>; <@ o v@in ? @>; <@ s v@at ? @>]
   | "where" a:auxiliary s:np "and" s2:np v:verbal o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
-  | "where" a:auxiliary s:np "and" s2:np v:word o:np -> [<@ s v@in ? @>; <@ s2 v@in ? @>; <@ o v@in ? @>]
   | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:verbal -> <@ s v ? @>
-  | w:wh a:auxiliary s:np sp:pp+ x:adverb* v:word -> <@ s v ? @>
   | s:np sp:pp* c:copula x:adverb* "called" w:wh? -> [<@ s be ? @>; <@ ? be s @>]
   | w:wh kp:pp+ v:verbal o:np -> <@ ? v o @>
-  | w:wh kp:pp+ v:word o:np -> <@ ? v o @>
   | w:wh k:np x:adverb+ v:verbal o:np -> <@ ? v o @>
-  | w:wh k:np x:adverb+ v:word o:np -> <@ ? v o @>
   | w:wh k:np "means" d:determiner* x:np -> [<@ ? be x @>; <@ x be ? @>]
   | w:wh k:np "is" "called" -> [<@ ? be k @>]
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal y* p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition w:wh k:np? ps:pp* -> <@ s v@p ? @>
   | w:wh v:verbal d:determiner* r:which -> <@ ? v r @>
-  | w:wh v:word d:determiner* r:which -> <@ ? v r @>
   | "when" c:copula s:np v:verbal -> <@ s v@in ? @>
   | "when" a:auxiliary s:np v:verbal d:determiner* o:np -> [<@ s v@in ? @>; <@ o v@in ? @>]
   | "when" a:auxiliary s:np v:verbal -> <@ s v@in ? @>
-  | "when" c:copula s:np v:word -> <@ s v@in ? @>
-  | "when" a:auxiliary s:np v:word -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np n:denial v:verbal -> <@ s v! ? @>
-  | w:wh a:auxiliary s:np n:denial v:word -> <@ s v! ? @>
   | "where" c:copula s:np v:verbal -> <@ s v@in ? @>
   | "where" a:auxiliary s:np v:verbal -> <@ s v@in ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal p:preposition -> <@ s v@p ? @>
   | w:wh a:auxiliary s:np x:adverb* v:verbal o:np p:preposition -> [<@ s v@p ? @>; <@ o v@p ? @>]
-  | w:wh a:auxiliary s:np x:adverb* v:word o:np p:preposition -> [<@ s v@p ? @>; <@ o v@p ? @>]
   | w:wh a:auxiliary s:np x:adverb* v:verbal -> <@ s v ? @>
   | w:wh k:np kp:pp* v:verbal o:np -> <@ ? v o @>
   | w:wh k:np kp:pp* v:verbal ps:qpp+ -> map (fun f -> f v) ps
@@ -854,32 +1020,15 @@ rule qcore =
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* c:copula x:adverb* v:verbal p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:verbal k:np? w:wh -> <@ s v ? @>
-  | "where" c:copula s:np v:word -> <@ s v@in ? @>
   | "where" c:copula s:np -> [<@ s be@in ? @>; <@ s be@at ? @>]
-  | "where" a:auxiliary s:np v:word -> <@ s v@in ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:word p:preposition -> <@ s v@p ? @>
   | w:wh a:auxiliary s:np x:adverb* "have" -> <@ s have ? @>
-  | w:wh a:auxiliary s:np x:adverb* v:word -> <@ s v ? @>
-  | w:wh k:np kp:pp* v:word o:np -> <@ ? v o @>
-  | w:wh k:np kp:pp* v:word ps:qpp+ -> map (fun f -> f v) ps
-  | w:wh k:np kp:pp* c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
-  | w:wh c:copula a:adverb* v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
   | w:wh "has" o:np -> <@ ? have o @>
   | w:wh "have" o:np -> <@ ? have o @>
-  | w:wh v:word y:particle o:np -> <@ ? v o @>
-  | w:wh v:word o:np -> <@ ? v o @>
-  | w:wh v:word ps:qpp+ -> map (fun f -> f v) ps
   | w:wh k:np c:copula a:adverb* x:np -> [<@ x be ? @>; <@ ? be x @>]
-  | a:auxiliary s:np v:word o:np -> <@ s v o ? @>
   | c:copula s:np o:np -> <@ s be o ? @>
-  | s:np sp:pp* a:auxiliary* x:adverb* v:word o:np p:preposition k:np? w:wh -> <@ s v@p ? @>
-  | s:np sp:pp* a:auxiliary* x:adverb* v:word p:preposition k:np? w:wh -> <@ s v@p ? @>
-  | s:np sp:pp* c:copula x:adverb* v:word p:preposition k:np? w:wh -> <@ s v@p ? @>
   | s:np sp:pp* "have" x:adverb* k:np? w:wh -> <@ s have ? @>
   | s:np sp:pp* "has" x:adverb* k:np? w:wh -> <@ s have ? @>
-  | s:np sp:pp* a:auxiliary* x:adverb* v:word k:np? w:wh -> <@ s v ? @>
-  | s:np sp:pp* c:copula x:adverb* v:word w:wh -> <@ s v ? @>
   | s:np c:copula k:np? w:wh -> [<@ s be ? @>]
   | s:np j* c:copula a:adverb* w:wh -> [<@ s be ? @>]
 # a question, after any words before it that none reads ("Upon death of an organism, during composition, what ..."),
@@ -889,13 +1038,10 @@ rule question =
 # ---- saying a fact (run forwards: each capture said with the fact's own words, each word as written)
 rule say =
   | s:np v:verb o:np -> s
-  | s:np v:word o:np -> s
 rule sayAt =
   | s:np v:verb p:preposition o:np -> s
-  | s:np v:word p:preposition o:np -> s
 rule sayNot =
   | s:np "does" "not" v:base o:np -> s
-  | s:np "does" "not" v:word o:np -> s
 rule sayBe =
   | s:np "is" o:np -> s
 rule sayNotBe =
