@@ -524,29 +524,45 @@ class Session : public synstore::Session {
         if (!kept_.word(l)) out.missing.push_back(w);
       }
     last_.clear();
-    // QECGA_ANSWER=facts (or =fallback, then as before): a question that asks what (not yes or no, not how two concepts
-    // are related) answered by the facts' operators -- the region of the store it opens, settled, answered there
-    // (qecga/answer.hpp). Not yet the default (measured 2026-11-24 on the golden set: 54 right, 214 wrong against 30
-    // and 112; it does not abstain, and says no chain or ids)
+    // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators:
+    // the region of the store it opens (settled, or answered on the store's settled geometry), answered there
+    // (qecga/answer.hpp), abstaining unless a fact of the asked relation backs the answer; where it abstains, the
+    // earlier path may answer by a composition of two or more facts. QECGA_ANSWER=old: only the earlier path;
+    // =fallback: the earlier path whole where the facts abstain
     const char* mode = std::getenv("QECGA_ANSWER");
-    const std::string how = mode ? mode : "old";
+    const std::string how = mode ? mode : "facts";
+    bool composedOnly = false;
     if (how != "old" && !en::relationOf(q)) {
       bool polar = false;
       for (const auto& x : en::asksOf(q)) polar = polar || x.polar;
       if (!polar) {
-        std::string said = answering::answerFacts(kept_, q);
-        for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
-        if (!said.empty()) {
-          out.found = true, out.how = "facts", out.phrase = said, out.confident = true, out.stage = 2;
+        const answering::Said told = answering::answerFacts(kept_, q);
+        if (!told.text.empty()) {
+          std::string said = told.text;
+          for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
+          out.found = true, out.how = "cap test", out.phrase = said, out.confident = true, out.stage = 2;
+          // a fan-out keeps the norm: n answers of one concept's facts each carry 1/sqrt(n) of it
+          const float share = float(1 / std::sqrt(double(told.ids.size())));
+          for (std::size_t i = 0; i < told.ids.size() && i < k; ++i) out.support.push_back({told.ids[i], share});
+          for (const auto& [s, p, o] : told.facts) {
+            out.source += (out.source.empty() ? "" : "; ") + label(s) + " " + kept_.verbSaid(p, 0) + " " + label(o);
+            last_.push_back({s, o, p});
+          }
+          out.chain = out.source;
+          for (const auto& words : en::sentencesOf(out.phrase))
+            for (const auto& w : words) out.terms.push_back(w);
           return out;
         }
-        if (how == "facts") return out;
+        if (how == "facts") composedOnly = true;   // the facts abstained: only a composition of facts may answer
       }
     }
     Result r;
     if (const auto rel = en::relationOf(q)) r = related(*rel);
     else r = ask(q), backwards(r, q);
     if (r.answers.empty() && r.polar.empty()) return out;
+    // where the facts abstained, the earlier path answers only by a composition of two or more facts (its single facts
+    // the facts-first answering has already weighed and declined)
+    if (composedOnly && r.polar.empty() && r.facts.size() < 2) return out;
     out.found = true, out.how = r.how, out.chain = r.chain;
     out.confident = r.how == "cap test" || r.how == "related", out.stage = out.confident ? 2 : 1;   // a way: every hop a cap test
     if (!r.polar.empty()) out.phrase = r.polar;

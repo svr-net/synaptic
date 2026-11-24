@@ -95,9 +95,17 @@ inline bool planeOf(const MV& U, std::pair<V3, V3>* plane, double* theta) {
 
 // One question answered on a set of heads (es: their capsules, settled; verbV: their verbs' versors; senseOf: a
 // concept's senses, where they are held apart from it). The answer said, or "" where nothing answers.
+// What an answer said: its words, its concepts (the answer first), and the facts that carried the question's
+// concept into them (subject, relation, object).
+struct Said {
+  std::string text;
+  std::vector<std::uint64_t> ids;
+  std::vector<std::tuple<std::uint64_t, std::uint16_t, std::uint64_t>> facts;
+};
 template <class KeptT>
-inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, KeptT& kept, const std::string& q,
-                            const std::unordered_map<std::uint64_t, std::vector<std::uint64_t>>& senseOf) {
+inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, KeptT& kept, const std::string& q,
+                      const std::unordered_map<std::uint64_t, std::vector<std::uint64_t>>& senseOf) {
+  Said told;
   std::unordered_map<std::uint64_t, std::size_t> at;
   std::vector<MV> head(es.size());
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i, head[i] = es[i].cap.state;
@@ -285,6 +293,7 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
     std::map<std::size_t, double> total;
     std::vector<std::map<std::size_t, double>> reached;   // what each read reached
     std::vector<std::map<std::size_t, std::size_t>> reachedFrom;
+    std::vector<bool> backOf;   // each read: asked of its verb's object
     std::map<std::size_t, std::set<std::size_t>> via;
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
     std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
@@ -329,10 +338,15 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
         const MV E = gradePart(sandwich(back ? reverse(verbV[p]) : verbV[p], head[h]), 1);
         return 0.5 + 0.5 * std::max(0.0, std::min(1.0, depth(E, head[other])));
       };
+      const auto denied = [&](std::size_t si, std::uint16_t rel, std::size_t oi) {   // "s not v o" said too
+        for (const auto& [pp, o, pol] : es[si].out)
+          if (pp == rel && pol != 0 && o == es[oi].cap.id) return true;
+        return false;
+      };
       const auto stated = [&](std::size_t k, std::size_t h, bool back, double d) {   // skill k's facts naming h
         bool any = false;
         for (const auto& [si, oi] : lib[k].facts)
-          if ((back ? oi : si) == h) {
+          if ((back ? oi : si) == h && !denied(si, lib[k].p, oi)) {
             const std::size_t other = back ? si : oi;
             offer(other, d * fit(h, other, back)), any = true;
             if (!given.count(other)) via[other].insert(h);
@@ -384,7 +398,7 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
       // branches meeting at one concept); the answer is the concept the reads together reach deepest
       for (const auto& [i, d] : found)
         if ((total[i] += d) > best) best = total[i], pick = i;
-      reached.push_back(found), reachedFrom.push_back(from_);
+      reached.push_back(found), reachedFrom.push_back(from_), backOf.push_back(x.back);
     }
     // checking against the kind the question asks ("what type of reproduction", "what system"): where a candidate's
     // own "kind" or "be" fact carries it into that kind, only such candidates answer -- the result must fit what was asked
@@ -486,13 +500,27 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
     // abstaining, as a model declines where its evidence is thin: the answer is said only where the operators back
     // it -- a fact of the asked relation itself whose object's cap holds where the asked verb carries the question's
     // concept, or two or more parts of the question reaching it; else nothing is said
-    if (pick < es.size() && !backed.count(pick) && !(parts_.count(pick) && parts_[pick] >= 2) && !std::getenv("QECGA_NO_ABSTAIN"))
-      pick = es.size();
+    {
+      const char* ab = std::getenv("QECGA_ABSTAIN");
+      const std::string rule = ab ? ab : "own";
+      const bool own = backed.count(pick), many = parts_.count(pick) && parts_[pick] >= 2;
+      const bool keep = rule == "none" || (rule == "own" && own) || (rule == "parts" && many) || (rule == "both" && own && many) ||
+                        (rule == "either" && (own || many));
+      if (pick < es.size() && !keep) pick = es.size();
+    }
     if (pick < es.size()) {
       std::size_t r0 = reached.size();
       for (std::size_t r = 0; r < reached.size(); ++r)
         if (reached[r].count(pick) && (r0 == reached.size() || reached[r].at(pick) > reached[r0].at(pick))) r0 = r;
       said = es[pick].cap.label;
+      const auto fact = [&](std::size_t i) {   // the fact of the read that reached i, said the way it holds
+        if (const auto f = reachedFrom[r0].find(i); f != reachedFrom[r0].end()) {
+          const std::size_t h = f->second / 65536;
+          const std::uint16_t rel = std::uint16_t(f->second % 65536);
+          told.facts.push_back(backOf[r0] ? std::tuple{es[i].cap.id, rel, es[h].cap.id} : std::tuple{es[h].cap.id, rel, es[i].cap.id});
+        }
+      };
+      told.ids.push_back(es[pick].cap.id), fact(pick);
       // a part of the answer meets everything the answer does: every read that reaches the answer reaches it too
       const auto meetsAll = [&](std::size_t i) {
         for (const auto& r : reached)
@@ -501,11 +529,18 @@ inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>&
       };
       if (const auto f = reachedFrom[r0].find(pick); f != reachedFrom[r0].end())
         for (const auto& [i, h] : reachedFrom[r0])
-          if (i != pick && h == f->second && total.count(i) && meetsAll(i)) said += " and " + es[i].cap.label;
+          if (i != pick && h == f->second && total.count(i) && meetsAll(i))
+            said += " and " + es[i].cap.label, told.ids.push_back(es[i].cap.id), fact(i);
     }
 
-    return said;
+    told.text = said;
+    return told;
   }
+}
+template <class KeptT>
+inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, KeptT& kept, const std::string& q,
+                            const std::unordered_map<std::uint64_t, std::vector<std::uint64_t>>& senseOf) {
+  return solveSaid(es, verbV, kept, q, senseOf).text;
 }
 
 // The region of a store a question opens: every concept it names (any run of up to four of its words a concept is
@@ -559,18 +594,18 @@ inline std::vector<Entry> regionOf(KeptT& kept, const std::string& q, std::size_
 // A question answered by the facts' operators: the region it opens, settled on its own (the owner's settled placement,
 // on the region), its skills built there, the question answered there. "" where nothing answers.
 template <class KeptT>
-inline std::string answerFacts(KeptT& kept, const std::string& q) {
+inline Said answerFacts(KeptT& kept, const std::string& q) {
   std::vector<Entry> region = regionOf(kept, q, 1);
   if (region.empty()) return {};
   // prefill and decode apart (disaggregation): where the store was settled as a whole, its points and verbs are used
   // as they are -- the region is only read, never settled again; a store never settled settles the region itself
   if (const auto* v = kept.settledVerbs()) {
     std::map<std::uint16_t, MV> verbs = *v;
-    return solveOne(region, verbs, kept, q, {});
+    return solveSaid(region, verbs, kept, q, {});
   }
   std::map<std::uint16_t, MV> verbs;
   settleIn(region, &verbs);
-  return solveOne(region, verbs, kept, q, {});
+  return solveSaid(region, verbs, kept, q, {});
 }
 
 }  // namespace qecga::live::answering
