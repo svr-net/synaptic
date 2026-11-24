@@ -540,7 +540,16 @@ class Session : public synstore::Session {
       for (const auto& x : en::asksOf(q))
         whole = whole || x.polar || (!x.read.op.terms.empty() && (x.read.op.terms[0].inner || x.read.op.terms[0].denied)) ||
                 x.read.subject.query || x.read.object.query;
-      if (!whole && !out.missing.empty()) {
+      // a missing word that is a verb the store relates by is no unknown concept ("border" in "what does Corvane
+      // border": the relation, not a thing)
+      std::set<std::string> verbs;
+      for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
+      bool unknown = false;
+      for (const std::string& w : out.missing) {
+        const std::string l = lowered(w);
+        unknown = unknown || !(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)));
+      }
+      if (!whole && unknown) {
         // the question names what the store holds nothing of: no answer can be checked against that part of it
         if (how == "facts") return out;
       } else if (!whole) {
