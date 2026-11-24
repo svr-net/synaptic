@@ -10,6 +10,8 @@
 //   a cap        each concept's cap the sphere the skills' carried points lie in: the smallest cap holding every point
 //                carried into it, so every fact the source said holds by construction (a concept nothing is said into
 //                keeps a point-sized cap)
+//   a program    each skill emitted as a qecga program the actors run: OP_BIVECTOR_EXP on its versor's plane and angle
+//                (its inverse: the same plane, the angle negated)
 //   answering    "s v ?": s's point run through v's skill; "? v o": every concept run through v's skill, kept where it
 //                lands in o's cap. The answer: the narrowest cap holding the carried point (the most specific concept it
 //                meets); none, nothing
@@ -103,7 +105,17 @@ int main(int argc, char** argv) {
   const auto P5 = [&](V3 d) { return v5(kSpace.point(d)); };
   // each pass in place (a point sees its neighbours' new points); where a point is now counts as one more place its
   // facts put it, so a point whose facts cancel stays where it is rather than flipping across the sphere
-  for (int pass = 1;; ++pass) {
+  // the settled points cached (a scratch file, SKILLS_SETTLED): the passes are long, and their fixed point is the same
+  const char* cache = std::getenv("SKILLS_SETTLED");
+  bool loaded = false;
+  if (cache)
+    if (std::FILE* f = std::fopen(cache, "rb")) {
+      std::uint64_t n = 0;
+      if (std::fread(&n, sizeof n, 1, f) == 1 && n == cs.size() && std::fread(pt.data(), sizeof(V3), n, f) == n) loaded = true;
+      std::fclose(f);
+      if (loaded) std::fprintf(stderr, "settled points read from %s\n", cache);
+    }
+  for (int pass = 1; !loaded; ++pass) {
     double moved = 0;
     for (std::size_t i = 0; i < cs.size(); ++i) {
       if (outs[i].empty() && ins[i].empty()) continue;
@@ -118,6 +130,11 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "settling: pass %d, the farthest point moved %.3g rad\n", pass, moved);
     if (moved < 1e-9) break;
   }
+  if (cache && !loaded)
+    if (std::FILE* f = std::fopen(cache, "wb")) {
+      const std::uint64_t n = cs.size();
+      std::fwrite(&n, sizeof n, 1, f), std::fwrite(pt.data(), sizeof(V3), n, f), std::fclose(f);
+    }
   if (std::getenv("SKILLS_SETTLE_ONLY")) return 0;
   std::vector<V5> placed(cs.size());
   for (std::size_t i = 0; i < cs.size(); ++i) placed[i] = P5(pt[i]), cs[i].p = placed[i];
@@ -170,6 +187,63 @@ int main(int argc, char** argv) {
     }
   std::size_t nskills = 0;
   for (const auto& [p, v] : skills) nskills += v.size();
+  // ---- each skill as a qecga program the actors run: its versor split into its plane and angle, OP_BIVECTOR_EXP
+  // (the plane from a toward w, turned by theta); its inverse, the same plane turned by -theta
+  struct Prog {
+    Program fwd, back;
+  };
+  const auto programOf = [&](const MV& sum) {
+    const MV U = sum * (1 / std::sqrt(std::fabs(norm2(sum))));
+    const MV G = gradePart(U, 2);
+    const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G))), theta = 2 * std::atan2(g, U[0]);
+    Prog pr;
+    if (g < 1e-12) return pr;   // the identity: a program of no steps
+    const MV Bh = G * (1 / g);
+    V3 a{0, 0, 0};
+    for (const V3 t : {V3{1, 0, 0}, V3{0, 1, 0}, V3{0, 0, 1}}) {
+      const MV v = lcont(vec(t), Bh);
+      const V3 d{v[E1], v[E2], v[E3]};
+      if (dot3(d, d) > dot3(a, a)) a = d;
+    }
+    a = unit3(a);
+    const MV wv = lcont(vec(a), Bh);
+    V3 w = unit3({wv[E1], wv[E2], wv[E3]});
+    // the sign of the plane: the one whose rotor is U
+    const auto agree = [&](V3 to) { return scalarProduct(Space::rotor(a, to, theta), reverse(U)); };
+    if (agree(mul3(w, -1)) > agree(w)) w = mul3(w, -1);
+    pr.fwd.planes = {{a, w}}, pr.fwd.code = {{OP_BIVECTOR_EXP, 0, theta}};
+    pr.back.planes = {{a, w}}, pr.back.code = {{OP_BIVECTOR_EXP, 0, -theta}};
+    return pr;
+  };
+  std::map<std::uint16_t, std::vector<Prog>> progs;
+  for (const auto& [p, v] : skills)
+    for (const Skill& k : v) progs[p].push_back(programOf(k.sum));
+  // the actors: a concept's capsule at its settled point; a temporary actor at a cap's centre for "? v o"
+  Store work;
+  const auto actorAt = [&](std::uint64_t id, V3 u, double rho) {
+    Capsule c = Capsule::make(kSpace, id, "", rho);
+    const V3 v = directionOf(mix(id ^ 0xB1B1B1B1ULL));
+    const MV B = outer(vec(u), vec(unit3(add3(v, mul3(u, -dot3(v, u))))));
+    c.state = amplitude(1, 0) + kSpace.point(u) + B + kSpace.capOpns(u, rho);
+    c.refresh();
+    work.put(c);
+    return id;
+  };
+  Runtime rt(work, 1);
+  const std::uint64_t kProbe = 0xFFFFFFFFFFFF0000ULL;   // the id of the temporary actor at a cap's centre
+  {   // the check: a skill run as a program carries a point where its compiled versor does
+    double worst = 0;
+    std::size_t checked = 0;
+    for (const auto& [p, v] : skills) {
+      for (std::size_t j = 0; j < v.size() && checked < 200; ++j, ++checked) {
+        const std::size_t i = checked * 7919 % cs.size();
+        const auto got = rt.run(progs[p][j].fwd, {actorAt(cs[i].id, dirOf(placed[i]), cs[i].rho)});
+        if (!got.empty()) worst = std::max(worst, angle(dirOf(v5(got[0].P)), dirOf(v[j].map(placed[i]))));
+      }
+      if (checked >= 200) break;
+    }
+    std::fprintf(stderr, "skills as programs: %zu checked, the farthest a program and its versor differ: %.3g rad\n", checked, worst);
+  }
   // each concept's cap: the smallest holding every point the skills carry into it
   std::vector<std::vector<V3>> into(cs.size());
   for (const Entry& e : es)
@@ -268,17 +342,25 @@ int main(int argc, char** argv) {
       if (known.empty()) continue;
       double narrowest = kPi;
       std::size_t pick = cs.size();
-      for (const Skill& k : skills[p]) {
-        if (!x.back) {   // s v ?: the narrowest cap holding s's placed point run through the skill
-          for (std::size_t s : known)
-            for (std::uint32_t i : capsHolding(k.map(placed[s])))
-              if (i != s && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
-        } else {   // ? v o: the concepts the skill carries into o's cap (found near the cap carried back), narrowest
-          const MV U = k.sum * (1 / std::sqrt(std::fabs(norm2(k.sum))));
-          const VersorMap back = VersorMap::of(inverse(U));
-          for (std::size_t o : known)
-            for (std::uint32_t i : pointsNear(dirOf(back(v5(kSpace.point(cs[o].c)))), cs[o].rho))
-              if (i != o && depth(k.map(placed[i]), cs[o]) >= 0 && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
+      for (const Prog& pr : progs[p]) {
+        if (!x.back) {   // s v ?: the skill's program run from s; the narrowest cap holding where it carried s
+          std::vector<std::uint64_t> seeds;
+          for (std::size_t s : known) seeds.push_back(actorAt(cs[s].id, dirOf(placed[s]), cs[s].rho));
+          for (const Answer& a : rt.run(pr.fwd, seeds))
+            for (std::uint32_t i : capsHolding(v5(a.P)))
+              if (cs[i].id != a.capsule && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
+        } else {   // ? v o: the inverse program run from o's cap; the concepts placed near where it lands, kept where
+                   // the skill's program carries them into o's cap
+          for (std::size_t o : known) {
+            const auto back = rt.run(pr.back, {actorAt(kProbe, cs[o].c, cs[o].rho)});
+            if (back.empty()) continue;
+            std::vector<std::uint64_t> seeds;
+            for (std::uint32_t i : pointsNear(dirOf(v5(back[0].P)), cs[o].rho))
+              if (i != o) seeds.push_back(actorAt(cs[i].id, dirOf(placed[i]), cs[i].rho));
+            if (seeds.empty()) continue;
+            for (const Answer& a : rt.run(pr.fwd, seeds))
+              if (depth(v5(a.P), cs[o]) >= 0 && cs[at[a.capsule]].rho < narrowest) narrowest = cs[at[a.capsule]].rho, pick = at[a.capsule];
+          }
         }
       }
       if (pick < cs.size()) {
