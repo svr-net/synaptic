@@ -1096,14 +1096,9 @@ class Session : public synstore::Session {
 //   a head's cap      the sphere its facts' carried points lie in (and its own point)
 // Orientation, link and amplitude are kept. Each verb's versor is kept as a program, its plane and angle, at q/v.
 inline constexpr const char* kVerbsPath = "q/v";
-inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
-  if (!present(git, branch)) return false;
-  std::vector<Entry> es;
-  std::string err;
-  git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
-    Entry e;
-    if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
-  }, &err);
+// The settling of any set of heads, in memory (the whole store, or the region of it a question opens): each head's point
+// and cap placed, each verb's versor into `verbsOut`.
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say = nullptr) {
   const Space sp;
   std::unordered_map<std::uint64_t, std::uint32_t> at;
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = std::uint32_t(i);
@@ -1170,8 +1165,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       if (moved < still) break;
     }
   }
-  // each head's cap: the sphere its facts' carried points lie in, and its own point; its point and cap written back
-  std::vector<synstore::GitStore::Put> puts;
+  // each head's cap: the sphere its facts' carried points lie in, and its own point
   for (std::size_t i = 0; i < es.size(); ++i) {
     double rho = es[i].cap.rho;
     for (std::uint32_t k : ins[i]) {
@@ -1179,8 +1173,24 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       rho = std::max(rho, ang(pt[i], unit3({X.c[0], X.c[1], X.c[2]})) * (1 + 1e-9) + 1e-12);
     }
     es[i].cap.place(sp, pt[i], rho);
-    puts.push_back({std::string(kCapsDir) + "/" + hex(es[i].cap.id), blobOf(es[i])});
   }
+  if (say) std::fprintf(say, "settle: %zu heads, %zu facts, %zu verbs\n", es.size(), fs.size(), verb.size());
+  if (verbsOut) *verbsOut = verb;
+}
+
+inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
+  if (!present(git, branch)) return false;
+  std::vector<Entry> es;
+  std::string err;
+  git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
+    Entry e;
+    if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
+  }, &err);
+  std::map<std::uint16_t, MV> verb;
+  settleIn(es, &verb, say);
+  // each head's point and cap written back
+  std::vector<synstore::GitStore::Put> puts;
+  for (const Entry& e : es) puts.push_back({std::string(kCapsDir) + "/" + hex(e.cap.id), blobOf(e)});
   std::string verbsBlob;   // each verb's versor as a program: OP_BIVECTOR_EXP's plane and angle
   for (const auto& [p, U] : verb) {
     const MV G = gradePart(U, 2);
@@ -1189,7 +1199,6 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   }
   puts.push_back({kVerbsPath, verbsBlob});
   if (!git.commit(branch, puts, {}, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
-  if (say) std::fprintf(say, "settle: %zu heads, %zu facts, %zu verbs\n", es.size(), fs.size(), verb.size());
   return true;
 }
 

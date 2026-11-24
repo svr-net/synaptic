@@ -27,6 +27,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "qecga/live.hpp"
@@ -122,6 +123,29 @@ int main(int argc, char** argv) {
     Entry e;
     if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
   }, &err);
+  std::map<std::uint16_t, MV> fileVerbs;
+  {
+    std::string b;
+    if (git->readBlob("main", kVerbsPath, &b, &err)) {
+      std::istringstream in(b);
+      for (std::string l; std::getline(in, l);) {
+        const auto f = fieldsOf(l);
+        if (f.size() < 2) continue;
+        MV U;
+        std::istringstream cs(f[1]);
+        for (double& c : U.c) {
+          std::string v;
+          cs >> v;
+          c = std::strtod(v.c_str(), nullptr);
+        }
+        fileVerbs[std::uint16_t(std::stoul(f[0]))] = U;
+      }
+    }
+  }
+  std::fprintf(stderr, "%zu settled verbs read\n", fileVerbs.size());
+  // the answering, on any set of heads with its verbs' versors: the whole store as settled, or the region of the dense
+  // store one question opens, settled on its own
+  const auto solve = [&](std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, const std::vector<std::string>& lines, std::ostream& out) {
   std::unordered_map<std::uint64_t, std::size_t> at;
   std::vector<MV> head(es.size());
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i, head[i] = es[i].cap.state;
@@ -258,26 +282,6 @@ int main(int argc, char** argv) {
     return out;
   };
   // the settled verbs' versors (synaptic settle writes them at q/v): what each relation does to any head
-  std::map<std::uint16_t, MV> verbV;
-  {
-    std::string b;
-    if (git->readBlob("main", kVerbsPath, &b, &err)) {
-      std::istringstream in(b);
-      for (std::string l; std::getline(in, l);) {
-        const auto f = fieldsOf(l);
-        if (f.size() < 2) continue;
-        MV U;
-        std::istringstream cs(f[1]);
-        for (double& c : U.c) {
-          std::string v;
-          cs >> v;
-          c = std::strtod(v.c_str(), nullptr);
-        }
-        verbV[std::uint16_t(std::stoul(f[0]))] = U;
-      }
-    }
-  }
-  std::fprintf(stderr, "%zu settled verbs read\n", verbV.size());
   const auto named = [&](const std::string& phrase, const std::string& hd) {
     std::vector<std::size_t> out;
     for (const std::string* w : {&phrase, &hd}) {
@@ -289,9 +293,7 @@ int main(int argc, char** argv) {
     }
     return out;
   };
-  std::ifstream qs(argv[2]);
-  std::ofstream out(argv[3]);
-  for (std::string line; std::getline(qs, line);) {
+  for (const std::string& line : lines) {
     std::stringstream ss(line);
     std::string set, q, gold;
     std::getline(ss, set, '\t'), std::getline(ss, q, '\t'), std::getline(ss, gold, '\t');
@@ -480,6 +482,64 @@ int main(int argc, char** argv) {
     }
     for (char& c : said) if (c == '\t' || c == '\n') c = ' ';
     out << q << '\t' << gold << '\t' << said << '\n';
+  }
+  };
+
+  std::vector<std::string> lines;
+  {
+    std::ifstream qs(argv[2]);
+    for (std::string l; std::getline(qs, l);) lines.push_back(l);
+  }
+  std::ofstream out(argv[3]);
+  const bool dense = argc > 4 && std::string(argv[4]) == "dense";
+  if (!dense) {
+    solve(es, fileVerbs, lines, out);
+    return 0;
+  }
+  // the dense store translated into capsule space, dynamically: for each question, the region its concepts open --
+  // the concepts it names and every concept within two facts of them, either way -- settled on its own (the owner's
+  // settled placement, on the region), its skills built there, the question answered there
+  std::unordered_map<std::uint64_t, std::size_t> idx;
+  for (std::size_t i = 0; i < es.size(); ++i) idx[es[i].cap.id] = i;
+  std::vector<std::vector<std::size_t>> ins(es.size());
+  for (std::size_t i = 0; i < es.size(); ++i)
+    for (const auto& [p, o, pol] : es[i].out)
+      if (idx.count(o)) ins[idx[o]].push_back(i);
+  const std::size_t hops = argc > 5 ? std::stoul(argv[5]) : 2;
+  for (const std::string& line : lines) {
+    std::stringstream ss(line);
+    std::string set, q;
+    std::getline(ss, set, '\t'), std::getline(ss, q, '\t');
+    std::set<std::size_t> region;
+    std::vector<std::size_t> front;
+    const auto start = [&](std::size_t i) { if (region.insert(i).second) front.push_back(i); };
+    for (const en::Ask& x : en::asksOf(q))
+      for (const std::string* w : {&x.known, &x.knownLemma})
+        if (const auto* ls = kept.word(lowered(lastWord(*w))))
+          for (const WordLine& l : *ls)
+            if (lowered(l.phrase) == lowered(*w) && idx.count(l.id)) start(idx[l.id]);
+    for (std::size_t h = 0; h < hops; ++h) {
+      std::vector<std::size_t> next;
+      for (std::size_t i : front) {
+        for (const auto& [p, o, pol] : es[i].out)
+          if (idx.count(o) && region.insert(idx[o]).second) next.push_back(idx[o]);
+        for (std::size_t j : ins[i])
+          if (region.insert(j).second) next.push_back(j);
+      }
+      front = std::move(next);
+    }
+    std::vector<Entry> local;
+    std::unordered_set<std::uint64_t> in;
+    for (std::size_t i : region) in.insert(es[i].cap.id);
+    for (std::size_t i : region) {
+      Entry e = es[i];
+      std::erase_if(e.out, [&](const auto& f) { return !in.count(std::get<1>(f)); });
+      local.push_back(std::move(e));
+    }
+    std::map<std::uint16_t, MV> localVerbs;
+    settleIn(local, &localVerbs);
+    std::fprintf(stderr, "region: %zu heads for %s\n", local.size(), q.substr(0, 60).c_str());
+    solve(local, localVerbs, {line}, out);
   }
   return 0;
 }
