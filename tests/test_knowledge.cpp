@@ -316,6 +316,18 @@ int main() {
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
+    // every verb a capsule in its actor's verb shard: no predicate table or verbs file beside them; a settle gives each
+    // verb its facts say the versor they build, kept in its capsule
+    std::string pq, vq;
+    const auto verbs = qecga::live::verbsOf(*git, "main");
+    CHECK(!verbs.empty() && !git->readBlob("main", "q/p", &pq, &err) && !git->readBlob("main", "q/v", &vq, &err));
+    bool unsettled = true;
+    for (const auto& [p, v] : verbs) unsettled = unsettled && !v.settled && !v.verb.empty();
+    CHECK(unsettled);
+    CHECK(qecga::live::settle(*git, "main", nullptr));
+    std::size_t built = 0;
+    for (const auto& [p, v] : qecga::live::verbsOf(*git, "main")) built += v.settled;
+    CHECK(built > 0 && qecga::live::verbsOf(*git, "main").size() == verbs.size());
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
