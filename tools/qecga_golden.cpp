@@ -3,7 +3,7 @@
 // key: its head word folded into the domain field, its whole phrase into the entity field) and rotors (a verb and its
 // role, one predicate; a denial its polarity, pi); each question's read becomes a micro-program -- OP_CAP_FOCUS (what a
 // subject does) or OP_ABDUCE_STEP (what does it to an object), the verb in the role the question gave, then in none -- run
-// by the actors from the concept it names. Its answers, strongest first, said back by label: one line a question.
+// by the agents from the concept it names. Its answers, strongest first, said back by label: one line a question.
 //
 //   qecga-golden CORPUS QUESTIONS        (one passage a line; one question a line)
 #include <fstream>
@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 
-#include "qecga/actors.hpp"
+#include "qecga/agents.hpp"
 #include "synaptic/english.hpp"
 
 using namespace qecga;

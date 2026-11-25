@@ -1,5 +1,5 @@
 // synaptic -- English read by a compiled program (the owner, 2026-11-24: "the grammar rewritten as compiled qecga
-// actor programs"): no rule search. The program runs once over a sentence, left to right, in three passes, each a
+// agent programs"): no rule search. The program runs once over a sentence, left to right, in three passes, each a
 // fixed sequence of steps; every decision about a word is a cap test in the grammar's own memory (qecga/grammar.hpp:
 // a word is of a class where its concept, turned by "be", lies in that class's cap -- Grammar::is), never a search over
 // alternatives. Reading is linear in the sentence's length.

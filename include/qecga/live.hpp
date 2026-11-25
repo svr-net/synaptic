@@ -1,10 +1,10 @@
 // qecga/live.hpp -- the knowledge store as meaning capsules on a branch of the git store, and the live engine over it:
-// text read into capsules and facts, questions answered by the actors' micro-programs, verdicts kept, earlier stores
+// text read into capsules and facts, questions answered by the agents' micro-programs, verdicts kept, earlier stores
 // upgraded in place.
 //
 // On the branch (format "qecga-1", at c/codec):
 //   q/c/<key>    a capsule's file, by its 64-bit key [Domain | Predicate | Entity] in hex: its multivector exactly (hex
-//                floats: amplitude, point, orientation, link, cap), its actor and cap radius; its classes (whose facts
+//                floats: amplitude, point, orientation, link, cap), its agent and cap radius; its classes (whose facts
 //                reach it); its facts (each "s p o" kept with s: predicate, object, polarity) and the facts into it (with
 //                o: predicate, subject); and, at the edge only, the phrase that names it, its head word, how a text says it
 //   q/w/<word>   the way in from words: each capsule whose phrase holds the word -- key, phrase, head
@@ -16,7 +16,7 @@
 // region of one head word. A fact "s be o" makes o a class of s and draws o's cap wide enough to cover s: what o has, s
 // has, where o's cap covers s's point (deduction tests it). Facts are rotors between points (qecga/store.hpp).
 //
-// A session reads a capsule's file the first time a question reaches it, into a working store the actors run on. A
+// A session reads a capsule's file the first time a question reaches it, into a working store the agents run on. A
 // question is answered by its reads (synaptic's English program), in turn, the first that answers -- the reads as said,
 // the verb in the roles the question did not say, the converse, the verb with no role, the verb in each role; then the
 // relations composed to where it is asked; then navigation from the concepts it names -- each a micro-program:
@@ -25,6 +25,7 @@
 #pragma once
 
 #include <array>
+#include <thread>
 #include <cctype>
 #include <chrono>
 #include <charconv>
@@ -39,7 +40,7 @@
 #include <vector>
 
 #include "parallel.hpp"
-#include "qecga/actors.hpp"
+#include "qecga/agents.hpp"
 #include "qecga/kernels.hpp"
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
@@ -248,15 +249,15 @@ inline std::vector<std::uint64_t> keysOf(const std::string& text) {
   return out;
 }
 
-// ---- shards: capsules grouped into a few large files, each owned by the capsule's virtual actor (qecga/actors.hpp:
-// every capsule has one, its key mod 16, as Capsule::make gives it) -- q/s/<actor>/<bucket>, the bucket the key's mix
+// ---- shards: capsules grouped into a few large files, each owned by the capsule's virtual agent (qecga/agents.hpp:
+// every capsule has one, its key mod 16, as Capsule::make gives it) -- q/s/<agent>/<bucket>, the bucket the key's mix
 // mod 256: 4,096 files at most, found from a key alone. A shard is its capsules' blobs one after another, by key.
 inline constexpr const char* kShardsDir = "q/s";
 inline constexpr double kCapFloor = 0.005;   // a capsule's cap as it starts (Capsule::make), and the narrowest a settle draws
-inline constexpr std::uint32_t kActors = 16, kBuckets = 256;
+inline constexpr std::uint32_t kAgents = 16, kBuckets = 256;
 inline std::string shardDirOf(std::uint64_t id) {
   char b[8];
-  std::snprintf(b, sizeof b, "%x", unsigned(id % kActors));
+  std::snprintf(b, sizeof b, "%x", unsigned(id % kAgents));
   return std::string(kShardsDir) + "/" + b;
 }
 inline std::string shardNameOf(std::uint64_t id) {
@@ -266,13 +267,13 @@ inline std::string shardNameOf(std::uint64_t id) {
 }
 inline std::string shardOf(std::uint64_t id) { return shardDirOf(id) + "/" + shardNameOf(id); }
 
-// ---- verbs as capsules: each verb (in a role: "kill", "discover@in") a capsule owned by its actor (its predicate mod 16),
-// kept in that actor's verb shard, q/s/<actor>/v -- what it is said as, and the operator it is: its versor, as a settle
+// ---- verbs as capsules: each verb (in a role: "kill", "discover@in") a capsule owned by its agent (its predicate mod 16),
+// kept in that agent's verb shard, q/s/<agent>/v -- what it is said as, and the operator it is: its versor, as a settle
 // built it from the rotors its facts say (with its angle, the program OP_BIVECTOR_EXP runs). A verb's capsule is all
 // that is kept of it: no count, no source; an earlier store's predicate table (q/p) and verbs file (q/v) are read and
 // moved into these.
 //   qv1
-//   k PRED ACTOR        its predicate, its actor
+//   k PRED AGENT        its predicate, its agent
 //   p VERB              how it is said
 //   r ROLE              the role a preposition gives it, where it has one
 //   x VERSOR ANGLE      a sense's versor (packedOf) and angle, one line each, where a settle built them
@@ -292,15 +293,15 @@ inline std::string verbAngle(const MV& U) {
   return fmt(2 * std::atan2(g, U[0]));
 }
 inline std::string verbBlobOf(std::uint16_t p, const VerbCap& v) {
-  std::string s = "qv1\nk " + std::to_string(p) + " " + std::to_string(p % kActors) + "\np " + v.verb + "\n";
+  std::string s = "qv1\nk " + std::to_string(p) + " " + std::to_string(p % kAgents) + "\np " + v.verb + "\n";
   if (!v.role.empty()) s += "r " + v.role + "\n";
   for (const MV& U : v.senses) s += "x " + packedOf(U) + " " + verbAngle(U) + "\n";
   return s;
 }
-// Every verb's capsule, one actor's shard after another (each sorted by predicate).
+// Every verb's capsule, one agent's shard after another (each sorted by predicate).
 inline std::map<std::string, std::string> verbShards(const std::map<std::uint16_t, VerbCap>& verbs) {
   std::map<std::string, std::string> out;
-  for (std::uint32_t a = 0; a < kActors; ++a) out[shardDirOf(a) + "/" + kVerbShard];   // every actor's, empty or not
+  for (std::uint32_t a = 0; a < kAgents; ++a) out[shardDirOf(a) + "/" + kVerbShard];   // every agent's, empty or not
   for (const auto& [p, v] : verbs) out[verbShardOf(p)] += verbBlobOf(p, v);
   return out;
 }
@@ -350,7 +351,7 @@ inline std::string exactOf(double x) {
   return std::string(b, r.ptr);
 }
 // A capsule's blob (format 3, compact): "qc3", then a line each, tagged --
-//   k KEY ACTOR RHO      its key (hex), its actor, its cap's radius
+//   k KEY AGENT RHO      its key (hex), its agent, its cap's radius
 //   m FREE               its state's free part, packed (packedOf): the rest is made again from it and the radius
 //   p PHRASE             the phrase it names
 //   h HEAD               its head, where it is not the phrase's last word
@@ -361,7 +362,7 @@ inline std::string exactOf(double x) {
 //                        in its subject
 // Earlier stores' blobs ("qecga-capsule 1": every line spelled out, the state whole) are still read.
 inline std::string blobOf(const Entry& e) {
-  std::string s = "qc3\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.actor) + " " + exactOf(e.cap.rho) + "\nm " +
+  std::string s = "qc3\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.agent) + " " + exactOf(e.cap.rho) + "\nm " +
                   packedOf(freePartOf(e.cap)) + "\np " + e.phrase + "\n";
   if (e.head != lastWord(e.phrase)) s += "h " + e.head + "\n";
   if (e.cap.label != e.phrase) s += "s " + e.cap.label + "\n";
@@ -393,7 +394,7 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
                                                              {"c", "class"}, {"f", "fact"}, {"i", "into"}};   // "i": format 3 before the way back was keys
       if (kind == "k") {
         std::string k, rho;
-        r >> k >> e.cap.actor >> rho;
+        r >> k >> e.cap.agent >> rho;
         e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(rho.c_str(), nullptr);
         continue;
       }
@@ -406,7 +407,7 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
     }
     if (kind == "key") {
       std::string k, a, rho, w;
-      r >> k >> a >> e.cap.actor >> rho >> w;
+      r >> k >> a >> e.cap.agent >> rho >> w;
       e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(w.c_str(), nullptr);
     } else if (kind == "state") {
       if (!multivectorOf(rest, &e.cap.state)) return false;
@@ -452,13 +453,13 @@ inline bool forEachCapsule(synstore::GitStore& git, const std::string& branch, c
   return ok;
 }
 
-// Every verb's capsule a branch keeps: its actors' verb shards, else an earlier store's predicate table and verbs file
+// Every verb's capsule a branch keeps: its agents' verb shards, else an earlier store's predicate table and verbs file
 // (*old: those files, to remove once the verbs are written as capsules).
 inline std::map<std::uint16_t, VerbCap> verbsOf(synstore::GitStore& git, const std::string& branch, std::vector<std::string>* old = nullptr) {
   std::map<std::uint16_t, VerbCap> out;
   std::string b, err;
   bool any = false;
-  for (std::uint32_t a = 0; a < kActors; ++a)
+  for (std::uint32_t a = 0; a < kAgents; ++a)
     if (git.readBlob(branch, shardDirOf(a) + "/" + kVerbShard, &b, &err)) verbsOfShard(b, &out), any = true;
   if (any) return out;
   if (git.readBlob(branch, kPredsPath, &b, &err)) {
@@ -517,7 +518,7 @@ class Kept {
   std::size_t stored() const {
     std::size_t n = caps_ ? caps_->size() : 0;
     std::string err;
-    for (std::uint32_t a = 0; a < kActors && git_; ++a) {
+    for (std::uint32_t a = 0; a < kAgents && git_; ++a) {
       char b[8];
       std::snprintf(b, sizeof b, "%x", a);
       if (const auto d = git_->dir(branch_, std::string(kShardsDir) + "/" + b, &err)) n += d->size();
@@ -528,7 +529,7 @@ class Kept {
 
   Entry* find(std::uint64_t id) {
     if (const auto it = entries_.find(id); it != entries_.end()) return &it->second;
-    loadShard(id);   // the whole shard its actor keeps it in, once
+    loadShard(id);   // the whole shard its agent keeps it in, once
     if (const auto it = entries_.find(id); it != entries_.end()) return &it->second;
     std::string b;   // an earlier store: a capsule a file
     if (!caps_ || !caps_->read(hex(id), &b)) return nullptr;
@@ -912,12 +913,12 @@ class Session : public synstore::Session {
         if (how == "facts") return out;
       } else if (!whole) {
         answering::Said told = answering::answerFacts(kept_, q);
-        // the draft verified by the actors (speculative decoding: drafting is the hard part, checking is a cap test):
-        // each fact behind the answer run as one step of the actors' micro-programs from its subject under its
-        // relation (OP_CAP_FOCUS, OP_INTERFERE_LOCAL); a concept the actors do not reach is not said
+        // the draft verified by the agents (speculative decoding: drafting is the hard part, checking is a cap test):
+        // each fact behind the answer run as one step of the agents' micro-programs from its subject under its
+        // relation (OP_CAP_FOCUS, OP_INTERFERE_LOCAL); a concept the agents do not reach is not said
         if (!told.ids.empty()) {
           std::set<std::uint64_t> confirmed;
-          // a concept not yet settled (an upload, a new ingest) is not in the settled geometry the actors step in: its
+          // a concept not yet settled (an upload, a new ingest) is not in the settled geometry the agents step in: its
           // fact is confirmed by its own operator, which carries its subject into its object's cap exactly
           const auto unsettled = [&](std::uint64_t id) {
             const Entry* e = kept_.find(id);
@@ -1124,7 +1125,7 @@ class Session : public synstore::Session {
       if (std::find(ks.begin(), ks.end(), c) == ks.end() && capsule(c)) ks.push_back(c);
     return true;
   }
-  // One step from seeds under p, forward or back, run by the actors: OP_CAP_FOCUS (OP_ABDUCE_STEP), OP_INTERFERE_LOCAL.
+  // One step from seeds under p, forward or back, run by the agents: OP_CAP_FOCUS (OP_ABDUCE_STEP), OP_INTERFERE_LOCAL.
   std::vector<Answer> step(const std::vector<Answer>& seeds, std::uint16_t p, bool back) {
     for (const Answer& s : seeds) {
       full(s.capsule);
@@ -1715,6 +1716,36 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
   };
   const auto fwdOf = [&](std::uint32_t k) -> const VersorMap& { return *fwdK[k]; };
   const auto backOf = [&](std::uint32_t k) -> const VersorMap& { return *backK[k]; };
+  // ---- the settle agent (qecga/agents.hpp) and the concept agents it drives: each concept owned by its agent (its
+  // key's), each pass a program delivered to every concept agent at once
+  std::vector<std::vector<std::uint32_t>> ofAgent(kAgents);
+  for (std::uint32_t i = 0; i < es.size(); ++i)
+    if (!outs[i].empty() || !ins[i].empty()) ofAgent[es[i].cap.agent % kAgents].push_back(i);
+  std::vector<V3> next;
+  std::vector<double> movedBy;
+  Store placedNone;
+  Runtime placing(placedNone, std::max(1u, std::thread::hardware_concurrency()));
+  Program passProgram;
+  passProgram.code = {{OP_PLACE, 0, 0}};
+  placing.serve(Kind::Concept, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
+                                   std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& msg : in) {
+      if (msg.pc >= prog.code.size()) continue;
+      if (prog.code[msg.pc].op != OP_PLACE) throw std::runtime_error("concept agent: no such op in a settle");
+      const std::uint32_t a = indexOf(id);
+      double far = 0;
+      for (std::uint32_t i : ofAgent[a]) {
+        V3 m = pt[i];   // where it is
+        for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));   // the fused kernel
+        for (std::uint32_t k : ins[i]) m = add3(m, carry(fwdOf(k), pt[fs[k].s]));
+        if (dot3(m, m) < 1e-24) continue;
+        const V3 n = unit3(m);
+        far = std::max(far, ang(n, pt[i]));
+        next[i] = n;
+      }
+      movedBy[a] = far;
+    }
+  });
   // settled: no point moves farther than the narrowest cap held -- a smaller move carries no point across any cap's
   // rim, so no cap test, and no answer, changes (moves below it are the arithmetic's, not the meaning's)
   double still = kPi;
@@ -1733,17 +1764,22 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       continue;
     }
     for (int pass = 1;; ++pass) {
+      // the settle agent's pass: one OP_PLACE to each concept agent, all on several threads; each moves every point it
+      // owns to the blend of where its facts put it, from where every point lay when the pass began, and writes only its
+      // own points (so no lock), and how far its farthest moved
+      next = pt;
+      movedBy.assign(kAgents, 0.0);
+      std::vector<Message> each;
+      for (std::uint32_t a = 0; a < kAgents; ++a)
+        if (!ofAgent[a].empty()) {
+          Message m;
+          m.receiver = agentId(Kind::Concept, a);
+          each.push_back(std::move(m));
+        }
+      placing.deliver(passProgram, std::move(each));
+      pt.swap(next);
       double moved = 0;
-      for (std::size_t i = 0; i < es.size(); ++i) {
-        if (outs[i].empty() && ins[i].empty()) continue;
-        V3 m = pt[i];   // where it is
-        for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));   // the fused kernel
-        for (std::uint32_t k : ins[i]) m = add3(m, carry(fwdOf(k), pt[fs[k].s]));
-        if (dot3(m, m) < 1e-24) continue;
-        const V3 n = unit3(m);
-        moved = std::max(moved, ang(n, pt[i]));
-        pt[i] = n;
-      }
+      for (double x : movedBy) moved = std::max(moved, x);
       if (say && (pass & (pass - 1)) == 0) std::fprintf(say, "settle: round %d, pass %d, the farthest point moved %.3g rad\n", round, pass, moved);
       if (moved < still) break;
     }
@@ -1863,7 +1899,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   settleIn(es, &verb, say);
   // each head's point and cap written back
   std::vector<synstore::GitStore::Put> puts;
-  {   // every capsule written into its actor's shards (an earlier store's capsule files removed)
+  {   // every capsule written into its agent's shards (an earlier store's capsule files removed)
     std::map<std::string, std::vector<const Entry*>> shards;
     for (const Entry& e : es) shards[shardOf(e.cap.id)].push_back(&e);
     for (auto& [path, list] : shards) {

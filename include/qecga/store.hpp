@@ -15,7 +15,7 @@
 //   fusion       past a budget, the most similar pair (similarity x alignment^2) fused into the cap enclosing both,
 //                amplitudes added; an antiphase pair whose sum is nothing cancels, both let go
 //
-// State: every capsule's multivector exactly (hex floats), its key, radius, actor and label, and every fact; read back,
+// State: every capsule's multivector exactly (hex floats), its key, radius, agent and label, and every fact; read back,
 // the same store bit for bit, and the same answers.
 #pragma once
 
@@ -179,7 +179,7 @@ class Store {
   }
 
   // The parent cap over the members phase-aligned with the first; 0 where fewer than two align.
-  std::uint64_t induce_parent_cap(std::vector<std::uint64_t> members, double tolerance = kPi / 4, std::uint32_t actor = 0) {
+  std::uint64_t induce_parent_cap(std::vector<std::uint64_t> members, double tolerance = kPi / 4, std::uint32_t agent = 0) {
     std::sort(members.begin(), members.end());
     members.erase(std::unique(members.begin(), members.end()), members.end());
     std::vector<const Capsule*> in;
@@ -194,7 +194,7 @@ class Store {
     std::uint64_t fold = 0xC1A55ULL;
     for (const Capsule* c : in) mean = add3(mean, mul3(unit3(Space::where(c->point())), c->weight())), a = a + c->amp(), fold = mix(fold ^ c->id);
     const std::uint64_t id = field::pack(field::domain(in.front()->id), field::kClass, std::uint32_t(fold));
-    Capsule parent = Capsule::make(space, id, "", 0.005, 0, 1, actor ? actor : in.front()->actor);
+    Capsule parent = Capsule::make(space, id, "", 0.005, 0, 1, agent ? agent : in.front()->agent);
     double rho = 0;
     const MV centre = space.point(mean);
     for (const Capsule* c : in) rho = std::max(rho, space.angle(centre, c->point()) + c->rho);
@@ -267,7 +267,7 @@ class Store {
     out << "space " << b << " " << budget << "\n";
     for (const auto& [id, c] : caps_) {
       std::snprintf(b, sizeof b, "%a", c.rho);
-      out << "capsule " << hex(id) << " " << c.actor << " " << b << " " << hexOf(c.state) << " " << c.label << "\n";
+      out << "capsule " << hex(id) << " " << c.agent << " " << b << " " << hexOf(c.state) << " " << c.label << "\n";
     }
     for (const auto& [p, label] : predicates) out << "predicate " << p << " " << label << "\n";
     for (const auto& [m, ks] : classes)
@@ -297,7 +297,7 @@ class Store {
       } else if (kind == "capsule") {
         std::string id, rho;
         Capsule c;
-        ls >> id >> c.actor >> rho;
+        ls >> id >> c.agent >> rho;
         c.id = std::stoull(id, nullptr, 16), c.rho = std::strtod(rho.c_str(), nullptr);
         for (double& x : c.state.c) {
           std::string v;

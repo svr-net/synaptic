@@ -8,7 +8,7 @@
 //   grade 4             its cap, OPNS: the semantic scope it covers
 //
 // Beside the multivector: its geodesic cap radius, its 64-bit key [Domain 16 | Predicate 16 | Entity 32], its label (how
-// a text says it -- at the edge only) and the actor that owns it.
+// a text says it -- at the edge only) and the agent that owns it.
 //
 // Between capsules: containment (one cap within the other), coverage (a point within a cap: P . S >= 0), overlap,
 // conformal similarity (1 + cos d) / 2, phase alignment <a b^>_0 / |a||b| = cos(dphi) (b^ conjugates: I is odd), interference (amplitudes added as
@@ -30,15 +30,15 @@ inline MV amplitudePart(const MV& m) { return gradePart(m, 0) + gradePart(m, 5);
 struct Capsule {
   std::uint64_t id = 0;
   std::string label;
-  std::uint32_t actor = 0;
+  std::uint32_t agent = 0;
   double rho = 0.005;   // its cap's geodesic radius
   MV state;
   V5 p5, s5;            // its point and its cap's IPNS sphere as grade-1 vectors (the fused kernel's): kept with state
 
   static Capsule make(const Space& sp, std::uint64_t id, std::string label, double rho = 0.005, double phase = 0, double w = 1,
-                      std::uint32_t actor = 0) {
+                      std::uint32_t agent = 0) {
     Capsule c;
-    c.id = id, c.label = std::move(label), c.rho = rho, c.actor = actor;
+    c.id = id, c.label = std::move(label), c.rho = rho, c.agent = agent;
     const V3 u = placeOf(id), v = directionOf(mix(id ^ 0xB1B1B1B1ULL));
     V3 w2 = add3(v, mul3(u, -dot3(v, u)));
     const MV B = outer(vec(u), vec(unit3(w2)));

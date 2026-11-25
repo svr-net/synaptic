@@ -19,12 +19,14 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "qecga/agents.hpp"
 #include "qecga/grammar.hpp"
 #include "synaptic/english_syn.hpp"
 #include "synaptic/syntax.hpp"
@@ -542,12 +544,56 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
 }  // namespace reading
 
 // A sentence's words read by the program: its facts (and, for a question read with its gap, its reads).
-inline std::vector<Statement> readProgram(const std::vector<std::string>& words) {
-  std::vector<reading::Cls> c;
-  c.reserve(words.size());
-  for (const auto& w : words) c.push_back(reading::classOf(w));
-  return reading::clauses(reading::chunk(words, c));
-}
+// The grammar agent (qecga/agents.hpp): a synaptic agent that owns the grammar's memory (Grammar::here, words as
+// capsules, classes as caps) and reads a sentence by its program -- OP_CLASSIFY (each word's class, a cap test),
+// OP_CHUNK, OP_CLAUSE -- the sentence (English, at the edge) its message, what each pass made held by the agent alone
+// between its steps. One a thread, as the grammar is.
+class GrammarAgent {
+ public:
+  static GrammarAgent& here() {
+    thread_local GrammarAgent a;
+    return a;
+  }
+  std::vector<Statement> read(const std::vector<std::string>& words) {
+    words_ = &words, classes_.clear(), chunks_.clear(), facts_.clear();
+    qecga::Message m;
+    m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
+    runtime_.deliver(program_, {m});
+    words_ = nullptr;
+    return std::move(facts_);
+  }
+
+ private:
+  qecga::Store none_;   // the agent's runtime holds no capsules: the grammar's memory is the agent's own
+  qecga::Runtime runtime_{none_};
+  qecga::Program program_;
+  const std::vector<std::string>* words_ = nullptr;
+  std::vector<reading::Cls> classes_;
+  std::vector<reading::Chunk> chunks_;
+  std::vector<Statement> facts_;
+  GrammarAgent() {
+    program_.code = {{qecga::OP_CLASSIFY, 0, 0}, {qecga::OP_CHUNK, 0, 0}, {qecga::OP_CLAUSE, 0, 0}};
+    runtime_.serve(qecga::Kind::Grammar, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
+                                                std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
+                                                std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (qecga::Message& m : in) {
+        if (m.pc >= prog.code.size()) continue;   // read
+        switch (prog.code[m.pc].op) {
+          case qecga::OP_CLASSIFY:
+            classes_.reserve(words_->size());
+            for (const auto& w : *words_) classes_.push_back(reading::classOf(w));
+            break;
+          case qecga::OP_CHUNK: chunks_ = reading::chunk(*words_, classes_); break;
+          case qecga::OP_CLAUSE: facts_ = reading::clauses(std::move(chunks_)); break;
+          default: throw std::runtime_error("grammar agent: no such op");
+        }
+        ++m.pc;
+        out.push_back(std::move(m));
+      }
+    });
+  }
+};
+inline std::vector<Statement> readProgram(const std::vector<std::string>& words) { return GrammarAgent::here().read(words); }
 // Whether sentences are read by the program (the default) or by the rule grammar's search (SYNAPTIC_READER=rules).
 inline bool byProgram() {
   static const bool on = [] {
@@ -800,11 +846,49 @@ inline std::vector<Ask> asksOfUncached(std::string_view question);
 // A question read once: the engine asks for a question's reads several times while it answers (the path it takes, the
 // region it opens, the answer), so the last questions' reads are kept here, in memory, while they are asked -- never
 // written anywhere, and dropped as new questions come.
+// The question agent (qecga/agents.hpp): a synaptic agent that holds the question forms (the gap rewrites, naming,
+// polar tests) and turns a question into the reads it asks by its program, OP_ASK. One a thread.
+class QuestionAgent {
+ public:
+  static QuestionAgent& here() {
+    thread_local QuestionAgent a;
+    return a;
+  }
+  std::vector<Ask> ask(std::string_view question);
+
+ private:
+  qecga::Store none_;
+  qecga::Runtime runtime_{none_};
+  qecga::Program program_;
+  std::string_view question_;
+  std::vector<Ask> reads_;
+  QuestionAgent() {
+    program_.code = {{qecga::OP_ASK, 0, 0}};
+    runtime_.serve(qecga::Kind::Question, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
+                                                 std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
+                                                 std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (qecga::Message& m : in) {
+        if (m.pc >= prog.code.size()) continue;
+        if (prog.code[m.pc].op != qecga::OP_ASK) throw std::runtime_error("question agent: no such op");
+        reads_ = asksOfUncached(question_);
+        ++m.pc;
+        out.push_back(std::move(m));
+      }
+    });
+  }
+};
+inline std::vector<Ask> QuestionAgent::ask(std::string_view question) {
+  question_ = question, reads_.clear();
+  qecga::Message m;
+  m.receiver = qecga::agentId(qecga::Kind::Question, 0);
+  runtime_.deliver(program_, {m});
+  return std::move(reads_);
+}
 inline std::vector<Ask> asksOf(std::string_view question) {
   thread_local std::vector<std::pair<std::string, std::vector<Ask>>> recent;
   for (const auto& [q, a] : recent)
     if (q == question) return a;
-  auto a = asksOfUncached(question);
+  auto a = QuestionAgent::here().ask(question);
   if (recent.size() >= 8) recent.erase(recent.begin());
   recent.emplace_back(std::string(question), a);
   return a;

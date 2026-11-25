@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # qecga_cli (tools/qecga_cli.cpp) end to end on a script: a capsule shown grade by grade; three hops deduced and abduced
-# back; a class induced over two branches on two actors, and what it has, its members have; two ways antiphase cancelling
+# back; a class induced over two branches on two agents, and what it has, its members have; two ways antiphase cancelling
 # (said in the trace); an exclusion sphere; the moving instructions (rotate onto another capsule, then its facts); fusion
 # within a budget; the state saved, loaded and answering alike; the same digest on one thread and four; a bad line
 # refused with a failing exit.
@@ -42,7 +42,7 @@ out="$(run "deduce velorin kill cause damage" "abduce liver damage cause kill")"
 ok "three hops deduced by rotors" '[[ "$out" == *"liver  |a| 1.000000  phase 0.000000  via velorin -kill-> tarsk; tarsk -cause-> fever; fever -damage-> liver"* ]]'
 ok "and abduced back by their reverses" '[[ "$out" == *"velorin  |a| 1.000000"* ]]'
 out="$(run "run flock : focus member emit interfere induce" "fact {robin,sparrow} have feathers" "deduce robin have" "deduce stone have")"
-ok "a class induced over branches on two actors" '[[ "$out" == *"{robin,sparrow}  |a| 1.414214"* ]]'
+ok "a class induced over branches on two agents" '[[ "$out" == *"{robin,sparrow}  |a| 1.414214"* ]]'
 ok "what the class has, its members have" '[[ "$out" == *"feathers  |a| 1.000000  phase 0.000000  via robin in {robin,sparrow} -have-> feathers"* ]]'
 ok "what lies outside it has nothing of it" '[[ "$(sed -n "/deduce from stone/{n;p}" <<<"$out")" == *"(nothing)"* ]]'
 out="$(run "deduce a r s" trace)"

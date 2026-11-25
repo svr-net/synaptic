@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "qecga/actors.hpp"
+#include "qecga/agents.hpp"
 #include "qecga/kernels.hpp"
 #include "synaptic/english.hpp"
 
@@ -299,6 +299,9 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
     std::map<std::size_t, std::set<std::size_t>> via;
     std::map<std::pair<std::uint16_t, bool>, std::vector<VersorMap>> verbMaps;   // each verb's senses compiled once
     std::unordered_map<std::size_t, std::pair<bool, CapSphere>> spheres;              // each cap's sphere once
+    std::map<std::tuple<std::size_t, std::uint16_t, bool>, std::vector<V3>> carried;   // the answer agent's: each concept as each verb's senses carry it
+    Store none;   // the agents of an answer hold no capsules of their own: the region's are read here
+    Runtime agents(none);
     std::set<std::size_t> properties;   // what a "be" read reached that is a property, not a thing
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
     std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
@@ -345,13 +348,44 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
           for (const MV& U : verbV[rel]) M.push_back(VersorMap::of(back ? reverse(U) : U));
         return M;
       };
+      // ---- the verb agents and the answer agent (qecga/agents.hpp): a concept carried by the asked verb is a program
+      // run on them -- the verb agent carries the concept's point by each of its senses (OP_VERB_CARRY, the fused 5x5
+      // maps) and sends each carried point to the answer agent, which keeps them (its own state) for the cap tests
+      const auto carriedBy = [&](std::size_t h, std::uint16_t rel, bool back) -> const std::vector<V3>& {
+        const auto key = std::tuple{h, rel, back};
+        if (const auto it = carried.find(key); it != carried.end()) return it->second;
+        auto& mine = carried[key];
+        if (!verbV.count(rel) || verbV[rel].empty()) return mine;
+        agents.serve(Kind::Verb, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& out,
+                                     std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+          for (const Message& m : in) {
+            const Instr& at = prog.code.at(m.pc);
+            if (at.op != OP_VERB_CARRY) throw std::runtime_error("verb agent: no such op");
+            for (const VersorMap& M : sensesOf(std::uint16_t(indexOf(id)), at.x != 0)) {
+              Message n = m;
+              n.b.P = mv(M(v5(m.b.P))), n.pc = m.pc + 1, n.receiver = agentId(Kind::Answer, 0);
+              out.push_back(std::move(n));
+            }
+          }
+        });
+        agents.serve(Kind::Answer, [&](const Program&, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>&,
+                                       std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+          for (const Message& m : in) mine.push_back(dirOfV5(v5(m.b.P)));   // what a sense carried the concept to
+        });
+        Program prog;
+        prog.code = {{OP_VERB_CARRY, rel, back ? 1.0 : 0.0}};
+        Message first;
+        first.receiver = agentId(Kind::Verb, rel), first.b.capsule = h, first.b.P = mv(pointV5(pointOf(h)));
+        agents.deliver(prog, {first});
+        return mine;
+      };
       const auto fit = [&](std::size_t h, std::size_t other, bool back) {
         if (!verbV.count(p) || verbV[p].empty()) return 0.5;
         // the deepest any sense of the verb carries the concept into the other's cap (its sphere made once)
         auto& C = spheres[other];
         if (!C.first) C = {true, CapSphere::of(pointOf(other), es[other].cap.rho)};
         double d = -1;
-        for (const VersorMap& M : sensesOf(p, back)) d = std::max(d, C.second.depth(carry(M, pointOf(h))));
+        for (const V3& E : carriedBy(h, p, back)) d = std::max(d, C.second.depth(E));
         return 0.5 + 0.5 * std::max(0.0, std::min(1.0, d));
       };
       const auto denied = [&](std::size_t si, std::uint16_t rel, std::size_t oi) {   // "s not v o" said too
@@ -408,8 +442,7 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
       // skill does what was asked; for "? v o" the inverses (a versor's reverse undoes it)
       if (found.empty() && verbV.count(p) && !verbV[p].empty())
         for (std::size_t h : known) {
-          std::vector<V3> Es;   // where each sense of the asked verb carries the concept
-          for (const VersorMap& M : sensesOf(p, x.back)) Es.push_back(carry(M, pointOf(h)));
+          const std::vector<V3>& Es = carriedBy(h, p, x.back);   // where each sense of the asked verb carries the concept
           for (std::size_t k = 0; k < lib.size(); ++k) {
             if (lib[k].p == p) continue;
             bool names = false;
@@ -443,128 +476,166 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
         if ((total[i] += d) > best) best = total[i], pick = i;
       reached.push_back(found), reachedFrom.push_back(from_), backOf.push_back(x.back);
     }
-    // checking against the kind the question asks ("what type of reproduction", "what system"): where a candidate's
-    // own "kind" or "be" fact carries it into that kind, only such candidates answer -- the result must fit what was asked
-    {
-      std::string kindWord;
-      for (const auto& w : en::sentencesOf(q))
-        for (std::size_t k = 0; k + 1 < w.size() && kindWord.empty(); ++k) {
-          const std::string l = lowered(w[k]);
-          if (l != "what" && l != "which") continue;
-          std::size_t j = k + 1;
-          std::string last;
-          const auto open = [&](std::size_t at) {
-            return at < w.size() && !en::Grammar::functionWords().count(lowered(w[at])) && !en::Grammar::here().is(lowered(w[at]), "verb");
+    // ---- the answer agent's program (qecga/agents.hpp): its candidates are its branches, one at each candidate's
+    // capsule, the reads' depth its amplitude; four steps choose among them in turn -- the kind the question asks,
+    // refinement by the question's parts, a thing before a property, abstaining where nothing backs the answer
+    const auto kindStep = [&] {
+      // checking against the kind the question asks ("what type of reproduction", "what system"): where a candidate's
+      // own "kind" or "be" fact carries it into that kind, only such candidates answer -- the result must fit what was asked
+      {
+        std::string kindWord;
+        for (const auto& w : en::sentencesOf(q))
+          for (std::size_t k = 0; k + 1 < w.size() && kindWord.empty(); ++k) {
+            const std::string l = lowered(w[k]);
+            if (l != "what" && l != "which") continue;
+            std::size_t j = k + 1;
+            std::string last;
+            const auto open = [&](std::size_t at) {
+              return at < w.size() && !en::Grammar::functionWords().count(lowered(w[at])) && !en::Grammar::here().is(lowered(w[at]), "verb");
+            };
+            while (open(j)) last = lowered(w[j]), ++j;
+            if ((last == "type" || last == "kind" || last == "sort" || last == "form") && j < w.size() && lowered(w[j]) == "of")
+              for (last.clear(), ++j; j < w.size() && open(j);) last = lowered(w[j]), ++j;
+            kindWord = last.empty() ? "" : en::singular(last);
+          }
+        const std::uint16_t kindOp = kept.pred("kind", "", false), be = kept.pred("be", "", false);
+        if (!kindWord.empty() && (kindOp || be) && !total.empty()) {
+          std::set<std::size_t> kinds;
+          for (std::size_t i : named(kindWord, kindWord)) kinds.insert(i);
+          const auto fits = [&](std::size_t i) {
+            for (const auto& [p, o, pol] : es[i].out)
+              if ((p == kindOp || p == be) && pol == 0 && at.count(o) && kinds.count(at[o])) return true;
+            return false;
           };
-          while (open(j)) last = lowered(w[j]), ++j;
-          if ((last == "type" || last == "kind" || last == "sort" || last == "form") && j < w.size() && lowered(w[j]) == "of")
-            for (last.clear(), ++j; j < w.size() && open(j);) last = lowered(w[j]), ++j;
-          kindWord = last.empty() ? "" : en::singular(last);
+          bool any = false;
+          for (const auto& [i, t] : total) any = any || fits(i);
+          if (any) {
+            best = 0, pick = es.size();
+            for (auto it = total.begin(); it != total.end();)
+              if (!fits(it->first)) it = total.erase(it);
+              else {
+                if (it->second > best) best = it->second, pick = it->first;
+                ++it;
+              }
+          }
         }
-      const std::uint16_t kindOp = kept.pred("kind", "", false), be = kept.pred("be", "", false);
-      if (!kindWord.empty() && (kindOp || be) && !total.empty()) {
-        std::set<std::size_t> kinds;
-        for (std::size_t i : named(kindWord, kindWord)) kinds.insert(i);
-        const auto fits = [&](std::size_t i) {
+      }
+    };
+    const auto refineStep = [&] {
+      // refinement over operators (a diffusion model's parallel refinement, translated without reading meaning from where
+      // points lie): every part of the question is a constraint -- each read, by the concepts its facts reach; each
+      // concept the question names that no read starts from, by the concepts its own facts carry it into, alone or two
+      // composed. A candidate's support is the set of parts that reach it. One candidate outranks another only where its
+      // support holds all of the other's and more (inclusion: no count, no weight); among candidates none outranks, the
+      // reads' depth decides. Every part of the question meets the answer at once, as an LLM's attention does.
+      if (pick < es.size() && !total.empty()) {
+        std::unordered_map<std::uint64_t, std::size_t> atq;
+        for (std::size_t i = 0; i < es.size(); ++i) atq[es[i].cap.id] = i;
+        std::vector<std::set<std::size_t>> parts;   // what each part of the question reaches
+        for (const auto& r : reached) {
+          std::set<std::size_t> c;
+          for (const auto& [i, d] : r) c.insert(i);
+          if (!c.empty()) parts.push_back(std::move(c));
+        }
+        std::set<std::size_t> starts;
+        for (const auto& [i, hs] : via) starts.insert(hs.begin(), hs.end());
+        std::vector<std::vector<std::size_t>> nb(es.size());   // facts either way
+        for (std::size_t i = 0; i < es.size(); ++i)
           for (const auto& [p, o, pol] : es[i].out)
-            if ((p == kindOp || p == be) && pol == 0 && at.count(o) && kinds.count(at[o])) return true;
-          return false;
+            if (atq.count(o) && atq[o] != i) nb[i].push_back(atq[o]), nb[atq[o]].push_back(i);
+        for (std::size_t a : given) {
+          if (a >= es.size() || starts.count(a)) continue;
+          std::set<std::size_t> c;
+          for (std::size_t m : nb[a]) {   // one fact, then two composed
+            if (!given.count(m)) c.insert(m);
+            for (std::size_t x : nb[m])
+              if (x != a && !given.count(x)) c.insert(x);
+          }
+          if (!c.empty()) parts.push_back(std::move(c));
+        }
+        std::map<std::size_t, std::set<std::size_t>> support;
+        for (const auto& [i, t] : total)
+          for (std::size_t k = 0; k < parts.size(); ++k)
+            if (parts[k].count(i)) support[i].insert(k);
+        for (const auto& [i, sp] : support) parts_[i] = sp.size();
+        const auto outranks = [&](std::size_t a, std::size_t b) {   // a's support strictly holds b's
+          const auto &A = support[a], &B = support[b];
+          return A.size() > B.size() && std::includes(A.begin(), A.end(), B.begin(), B.end());
         };
-        bool any = false;
-        for (const auto& [i, t] : total) any = any || fits(i);
-        if (any) {
+        std::vector<std::size_t> top;
+        for (const auto& [i, t] : total) {
+          bool beaten = false;
+          for (const auto& [j, u] : total) beaten = beaten || (j != i && outranks(j, i));
+          if (!beaten) top.push_back(i);
+        }
+        // the reads' answer stands unless something outranks it: only a candidate more of the question reaches (its
+        // support holding the answer's and more) replaces it -- and among those, the reads' depth decides
+        std::size_t b = pick;
+        for (std::size_t i : top)
+          if (outranks(i, pick) && (b == pick || total[i] > total[b])) b = i;
+        if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   refined: %zu parts, %zu undominated, answer %s\n", parts.size(), top.size(), es[b].cap.label.c_str());
+        pick = b, best = total[b];
+      }
+    };
+    const auto thingStep = [&] {
+      // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
+      // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
+      // separate reads, or separate concepts, reach are not one answer
+      // what something is is a thing before a property: where the reads reach a thing, the properties they reach are
+      // not the answer (they still answer where nothing but properties is reached)
+      if (pick < es.size() && !properties.empty()) {
+        bool thing = false;
+        for (const auto& [i, t] : total) thing = thing || !properties.count(i);
+        if (thing) {
           best = 0, pick = es.size();
           for (auto it = total.begin(); it != total.end();)
-            if (!fits(it->first)) it = total.erase(it);
+            if (properties.count(it->first)) it = total.erase(it);
             else {
               if (it->second > best) best = it->second, pick = it->first;
               ++it;
             }
         }
       }
-    }
-    // refinement over operators (a diffusion model's parallel refinement, translated without reading meaning from where
-    // points lie): every part of the question is a constraint -- each read, by the concepts its facts reach; each
-    // concept the question names that no read starts from, by the concepts its own facts carry it into, alone or two
-    // composed. A candidate's support is the set of parts that reach it. One candidate outranks another only where its
-    // support holds all of the other's and more (inclusion: no count, no weight); among candidates none outranks, the
-    // reads' depth decides. Every part of the question meets the answer at once, as an LLM's attention does.
-    if (pick < es.size() && !total.empty()) {
-      std::unordered_map<std::uint64_t, std::size_t> atq;
-      for (std::size_t i = 0; i < es.size(); ++i) atq[es[i].cap.id] = i;
-      std::vector<std::set<std::size_t>> parts;   // what each part of the question reaches
-      for (const auto& r : reached) {
-        std::set<std::size_t> c;
-        for (const auto& [i, d] : r) c.insert(i);
-        if (!c.empty()) parts.push_back(std::move(c));
+    };
+    const auto abstainStep = [&] {
+      // abstaining, as a model declines where its evidence is thin: the answer is said only where the operators back
+      // it -- a fact of the asked relation itself whose object's cap holds where the asked verb carries the question's
+      // concept, or two or more parts of the question reaching it; else nothing is said
+      {
+        const char* ab = std::getenv("QECGA_ABSTAIN");
+        const std::string rule = ab ? ab : "own";
+        const bool own = backed.count(pick), many = parts_.count(pick) && parts_[pick] >= 2;
+        const bool keep = rule == "none" || (rule == "own" && own) || (rule == "parts" && many) || (rule == "both" && own && many) ||
+                          (rule == "either" && (own || many));
+        if (pick < es.size() && !keep) pick = es.size();
       }
-      std::set<std::size_t> starts;
-      for (const auto& [i, hs] : via) starts.insert(hs.begin(), hs.end());
-      std::vector<std::vector<std::size_t>> nb(es.size());   // facts either way
-      for (std::size_t i = 0; i < es.size(); ++i)
-        for (const auto& [p, o, pol] : es[i].out)
-          if (atq.count(o) && atq[o] != i) nb[i].push_back(atq[o]), nb[atq[o]].push_back(i);
-      for (std::size_t a : given) {
-        if (a >= es.size() || starts.count(a)) continue;
-        std::set<std::size_t> c;
-        for (std::size_t m : nb[a]) {   // one fact, then two composed
-          if (!given.count(m)) c.insert(m);
-          for (std::size_t x : nb[m])
-            if (x != a && !given.count(x)) c.insert(x);
-        }
-        if (!c.empty()) parts.push_back(std::move(c));
-      }
-      std::map<std::size_t, std::set<std::size_t>> support;
-      for (const auto& [i, t] : total)
-        for (std::size_t k = 0; k < parts.size(); ++k)
-          if (parts[k].count(i)) support[i].insert(k);
-      for (const auto& [i, sp] : support) parts_[i] = sp.size();
-      const auto outranks = [&](std::size_t a, std::size_t b) {   // a's support strictly holds b's
-        const auto &A = support[a], &B = support[b];
-        return A.size() > B.size() && std::includes(A.begin(), A.end(), B.begin(), B.end());
-      };
-      std::vector<std::size_t> top;
-      for (const auto& [i, t] : total) {
-        bool beaten = false;
-        for (const auto& [j, u] : total) beaten = beaten || (j != i && outranks(j, i));
-        if (!beaten) top.push_back(i);
-      }
-      // the reads' answer stands unless something outranks it: only a candidate more of the question reaches (its
-      // support holding the answer's and more) replaces it -- and among those, the reads' depth decides
-      std::size_t b = pick;
-      for (std::size_t i : top)
-        if (outranks(i, pick) && (b == pick || total[i] > total[b])) b = i;
-      if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   refined: %zu parts, %zu undominated, answer %s\n", parts.size(), top.size(), es[b].cap.label.c_str());
-      pick = b, best = total[b];
-    }
-    // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
-    // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
-    // separate reads, or separate concepts, reach are not one answer
-    // what something is is a thing before a property: where the reads reach a thing, the properties they reach are
-    // not the answer (they still answer where nothing but properties is reached)
-    if (pick < es.size() && !properties.empty()) {
-      bool thing = false;
-      for (const auto& [i, t] : total) thing = thing || !properties.count(i);
-      if (thing) {
-        best = 0, pick = es.size();
-        for (auto it = total.begin(); it != total.end();)
-          if (properties.count(it->first)) it = total.erase(it);
-          else {
-            if (it->second > best) best = it->second, pick = it->first;
-            ++it;
-          }
-      }
-    }
-    // abstaining, as a model declines where its evidence is thin: the answer is said only where the operators back
-    // it -- a fact of the asked relation itself whose object's cap holds where the asked verb carries the question's
-    // concept, or two or more parts of the question reaching it; else nothing is said
+    };
     {
-      const char* ab = std::getenv("QECGA_ABSTAIN");
-      const std::string rule = ab ? ab : "own";
-      const bool own = backed.count(pick), many = parts_.count(pick) && parts_[pick] >= 2;
-      const bool keep = rule == "none" || (rule == "own" && own) || (rule == "parts" && many) || (rule == "both" && own && many) ||
-                        (rule == "either" && (own || many));
-      if (pick < es.size() && !keep) pick = es.size();
+      Program choose;
+      for (std::uint32_t k = 0; k < 4; ++k) choose.code.push_back({OP_ANSWER_STEP, k, 0});
+      const std::function<void()> steps[] = {kindStep, refineStep, thingStep, abstainStep};
+      agents.serve(Kind::Answer, [&](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                     std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+        if (in.empty()) return;
+        const std::uint32_t pc = in.front().pc;
+        total.clear();   // the candidates as the branches carry them
+        for (const Message& m : in) total[std::size_t(m.b.capsule)] = m.b.a[0];
+        if (pc >= prog.code.size()) return;
+        if (prog.code[pc].op != OP_ANSWER_STEP) throw std::runtime_error("answer agent: no such op");
+        steps[prog.code[pc].a]();
+        for (const auto& [i, t] : total) {   // what is left goes on to the next step
+          Message n;
+          n.receiver = agentId(Kind::Answer, 0), n.pc = pc + 1, n.b.capsule = i, n.b.a = MV::scalar(t);
+          out.push_back(std::move(n));
+        }
+      });
+      std::vector<Message> first;
+      for (const auto& [i, t] : total) {
+        Message m;
+        m.receiver = agentId(Kind::Answer, 0), m.b.capsule = i, m.b.a = MV::scalar(t);
+        first.push_back(std::move(m));
+      }
+      if (!first.empty()) agents.deliver(choose, std::move(first));
     }
     if (pick < es.size()) {
       std::size_t r0 = reached.size();

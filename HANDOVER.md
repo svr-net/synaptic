@@ -7,7 +7,7 @@ owner's rule). No LLM of any kind, no word statistics, no training.
 
 - **One engine: qecga** (`include/qecga`). It handles the knowledge store, the reasoning and the English reader's
   memory. It replaced the earlier engine and dependencies, which are deleted:
-  - the synaptic interpreter (`synaptic.hpp`), its backend and actor runtime;
+  - the synaptic interpreter (`synaptic.hpp`), its backend and agent runtime;
   - compute's adaptive operator network, its machine, its kernels and the GPU path;
   - the legacy capsule format (`capsule/capsule.hpp`);
   - the language's command-line interpreter and examples, and the `interpret` engine command.
@@ -17,7 +17,7 @@ owner's rule). No LLM of any kind, no word statistics, no training.
   - `q/p`: the predicates.
 
   Earlier stores (`operators-3`, `-4`, `-5`) are upgraded in place.
-- **Answers** come from the actors' micro programs (`actors.hpp`). A session passes through the steps said, wider,
+- **Answers** come from the agents' micro programs (`agents.hpp`). A session passes through the steps said, wider,
   converse, no role, roles and composed, then navigates. A polar question says "no" where a denial holds at either end.
 - **The English reader** (`english.hpp`, its program `english_syn.hpp`) runs on `grammar.hpp`.
   - Words, classes and verb forms are capsules, and lexicon facts are rotors.
