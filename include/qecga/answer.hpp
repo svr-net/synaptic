@@ -313,6 +313,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     std::map<std::size_t, std::set<std::size_t>> via;
     std::map<std::pair<std::uint16_t, bool>, std::pair<bool, VersorMap>> verbMaps;   // each verb compiled once
     std::unordered_map<std::size_t, std::pair<bool, CapSphere>> spheres;              // each cap's sphere once
+    std::set<std::size_t> properties;   // what a "be" read reached that is a property, not a thing
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
     std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
@@ -368,7 +369,8 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       };
       // a property, not a thing: a concept that takes part in no relation but "be", either way ("DNA is independent",
       // "DNA is similar across species") -- read off the store's own facts of it, by incidence alone; "what is X" asks
-      // for a thing X is ("DNA is a molecule that carries genetic information"), so a property answers no "be" read
+      // for a thing X is ("DNA is a molecule that carries genetic information"): where a read reaches things, its
+      // properties are not the answer (below)
       const std::uint16_t beOp = kept.pred("be", "", false);
       std::set<std::uint16_t> beFamily;   // "be" in any role ("be@across")
       for (const auto& [pp, vr] : kept.preds())
@@ -385,8 +387,9 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       const auto stated = [&](std::size_t k, std::size_t h, bool back, double d) {   // skill k's facts naming h
         bool any = false;
         for (const auto& [si, oi] : lib[k].facts)
-          if ((back ? oi : si) == h && !denied(si, lib[k].p, oi) && !(lib[k].p == beOp && !back && property(oi))) {
+          if ((back ? oi : si) == h && !denied(si, lib[k].p, oi)) {
             const std::size_t other = back ? si : oi;
+            if (lib[k].p == beOp && !back && property(oi)) properties.insert(oi);
             offer(other, d * fit(h, other, back)), any = true;
             if (!given.count(other)) via[other].insert(h);
             // a fact of h itself, under one relation, whose object's cap holds where the asked verb carries h (the cap test
@@ -536,6 +539,21 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     // the answer: the concept the reads reach deepest, and with it every concept the facts of the same concept reach
     // in the read that reached it deepest (one concept's facts naming several: "sperm and eggs") -- concepts that
     // separate reads, or separate concepts, reach are not one answer
+    // what something is is a thing before a property: where the reads reach a thing, the properties they reach are
+    // not the answer (they still answer where nothing but properties is reached)
+    if (pick < es.size() && !properties.empty()) {
+      bool thing = false;
+      for (const auto& [i, t] : total) thing = thing || !properties.count(i);
+      if (thing) {
+        best = 0, pick = es.size();
+        for (auto it = total.begin(); it != total.end();)
+          if (properties.count(it->first)) it = total.erase(it);
+          else {
+            if (it->second > best) best = it->second, pick = it->first;
+            ++it;
+          }
+      }
+    }
     // abstaining, as a model declines where its evidence is thin: the answer is said only where the operators back
     // it -- a fact of the asked relation itself whose object's cap holds where the asked verb carries the question's
     // concept, or two or more parts of the question reaching it; else nothing is said
