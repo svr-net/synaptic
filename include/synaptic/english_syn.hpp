@@ -475,6 +475,14 @@ announced be verb
 announced form announce; announces be verb; announces form announce; announcing be verb; announcing form announce
 elected be verb; elected form elect; electing be verb; electing form elect; elects be verb; elects form elect
 
+# ---- the irregular pasts and participles of the verbs above ("known form know", "given form give")
+borne be verb; borne form bear; bent be verb; bent form bend; broke be verb; broke form break
+bred be verb; bred form breed; burnt be verb; burnt form burn; gotten be verb; gotten form get
+known be verb; known form know; rung be verb; rung form ring
+shaken be verb; shaken form shake; shrunk be verb; shrunk form shrink; sung be verb; sung form sing
+sunk be verb; sunk form sink; stricken be verb; stricken form strike; underwent be verb; underwent form undergo
+withdrawn be verb; withdrawn form withdraw
+
 # ---- the present of each verb ("kills tense present"): the form an answer is said in
 absorbs tense present; accepts tense present; activates tense present; adapts tense present; adds tense present
 affects tense present; allows tense present; announces tense present; appears tense present; applies tense present

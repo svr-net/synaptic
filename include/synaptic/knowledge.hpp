@@ -1,7 +1,7 @@
 // synaptic -- the knowledge: the engine over a store of meaning capsules (qecga/live.hpp: elliptic CGA multivectors, the
 // owner's rule). Text is read into facts by synaptic's English program (synaptic/english.hpp); each concept becomes a
 // capsule on a branch of the store (svr-net/store's git store), each fact a rotor between two capsules' points; a
-// question is answered by the actors' micro-programs over the capsules it reaches -- cap tests, composition, navigation
+// question is answered by the agents' micro-programs over the capsules it reaches -- cap tests, composition, navigation
 // -- and every answer decomposes into the facts it was reached by.
 //
 // Branches: an ingest writes `main`; one from the chat writes `local`, seeded from main; a session serves `local` when

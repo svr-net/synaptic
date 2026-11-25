@@ -11,7 +11,7 @@
 //   * capsules: their multivector's grades are what they say (amplitude in grades 0 and 5, the point null in grade 1,
 //     a unit bivector in 2, the cap in 4); bit-fields round-trip, n bits address exp(n ln 2) = 2^n; a domain is a
 //     region; containment, overlap; antiphase equal capsules cancel, in-phase reinforce; alignment cos(dphi);
-//   * reasoning through the actors: three hops by OP_CAP_FOCUS; three back by OP_ABDUCE_STEP; two ways in phase
+//   * reasoning through the agents: three hops by OP_CAP_FOCUS; three back by OP_ABDUCE_STEP; two ways in phase
 //     reinforce at OP_INTERFERE_LOCAL and antiphase cancel (traced); what a class induced by OP_INDUCE_CAP has, its
 //     members have; OP_CONSTRAIN's spheres; OP_REFLECT, OP_INVERT, OP_EXP_DILATE, OP_BIVECTOR_EXP move a branch's point
 //     as their versors say; fusion within a budget, an antiphase pair cancelled;
@@ -20,7 +20,7 @@
 #include <cstdio>
 #include <sstream>
 
-#include "qecga/actors.hpp"
+#include "qecga/agents.hpp"
 
 using namespace qecga;
 
@@ -180,7 +180,7 @@ struct World {
 enum : std::uint16_t { kKill = 1, kCause, kDamage, kHave, kR, kS };
 Program steps(std::vector<std::uint16_t> preds, bool back = false) {
   Program p;
-  for (auto q : preds) p.code.push_back({back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, q, 0}), p.code.push_back({OP_EMIT_ACTOR_MSG, 0, 0}),
+  for (auto q : preds) p.code.push_back({back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, q, 0}), p.code.push_back({OP_EMIT_AGENT_MSG, 0, 0}),
       p.code.push_back({OP_INTERFERE_LOCAL, 0, 0});
   return p;
 }
@@ -307,7 +307,7 @@ void determinism() {
   bool identical = loaded.capsules().size() == fresh.s.capsules().size() && loaded.facts().size() == fresh.s.facts().size();
   for (const auto& [id, cap] : fresh.s.capsules())
     identical = identical && loaded.has(id) && loaded.get(id).state == cap.state && loaded.get(id).label == cap.label &&
-                loaded.get(id).rho == cap.rho && loaded.get(id).actor == cap.actor;
+                loaded.get(id).rho == cap.rho && loaded.get(id).agent == cap.agent;
   CHECK(identical && loaded.predicates == fresh.s.predicates);
   const auto again = Runtime(loaded, 2).run(p, {ids[0], ids[1]});
   bool sameAgain = again.size() == serial.size();
@@ -340,7 +340,30 @@ void capSphere() {
   CHECK(worst < 1e-9);
 }
 
+// Agent ids: a kind and an index in one id, a concept agent's id its index alone (so concept agents order as before);
+// an agent kind's handler served by the runtime in place of the concept agents' own.
+void agentIds() {
+  CHECK(agentId(Kind::Concept, 7) == 7 && kindOf(7) == Kind::Concept && indexOf(7) == 7);
+  const std::uint32_t v = agentId(Kind::Verb, 513);
+  CHECK(kindOf(v) == Kind::Verb && indexOf(v) == 513 && v > agentId(Kind::Concept, 0xFFFFFF));
+  CHECK(std::string(kindName(Kind::Grammar)) == "grammar");
+  Store st;
+  st.put(Capsule::make(st.space, 42, "a"));
+  Runtime rt(st);
+  std::size_t served = 0;
+  rt.serve(Kind::Concept, [&](const Program&, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>&,
+                              std::vector<Answer>& got, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    served += in.size();
+    for (const Message& m : in) got.push_back({m.b.capsule, m.b.a, m.path, m.b.P});
+  });
+  Program prog;
+  prog.code = {{OP_INTERFERE_LOCAL, 0, 0}};
+  const auto out = rt.run(prog, {42});
+  CHECK(served == 1 && out.size() == 1 && out[0].capsule == 42);
+}
+
 int main() {
+  agentIds();
   capSphere();
   algebra();
   conformal();

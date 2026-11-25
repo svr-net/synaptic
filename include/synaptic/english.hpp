@@ -19,12 +19,14 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "qecga/agents.hpp"
 #include "qecga/grammar.hpp"
 #include "synaptic/english_syn.hpp"
 #include "synaptic/syntax.hpp"
@@ -348,6 +350,9 @@ inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::ve
       }
       if (j < w.size() && c[j] == Cls::Verb) verb = w[j++];
       while (j < w.size() && c[j] == Cls::Particle) ++j;   // "break down": the particle is the verb's
+      // an adverb after the verb, before a preposition ("are found mainly in the skin"): the verb's, its role kept
+      if (!verb.empty())
+        while (j + 1 < w.size() && c[j] == Cls::Adverb && c[j + 1] == Cls::Preposition) ++j;
       if (verb.empty() && !copula) {
         if (aux == "have" || aux == "has" || aux == "had") verb = aux;   // "birds have feathers": have as a verb
         else { ++i; continue; }
@@ -464,7 +469,22 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
     // what follows the verb: its objects (none for a passive), then its roles
     std::size_t j = v + 1;
     std::vector<Concept> objs;
-    if (!k[v].vg.passive && j < k.size() && k[j].kind == Chunk::Noun) objs = k[j].nps, ++j;
+    // naming (a clause of type SVOC): a naming verb in the passive says what its subject is -- "the inside of the small
+    // intestine is called the lumen", "a copy of an organism is known as a clone": the subject be the name
+    if (k[v].vg.passive && !k[v].vg.denied) {
+      static const std::set<std::string> naming = {"call", "name", "term", "dub"};
+      const std::string b = Grammar::here().base(lower(k[v].vg.verb));
+      const bool as = j < k.size() && k[j].kind == Chunk::Prep && k[j].pp.prep == "as" && (naming.count(b) || b == "know");
+      if (as || (naming.count(b) && j < k.size() && k[j].kind == Chunk::Noun)) {
+        objs = as ? k[j].pp.objs : k[j].nps, ++j;
+        k[v].vg.verb = "be", k[v].vg.copula = true, k[v].vg.passive = false;
+      }
+    }
+    if (!k[v].vg.passive && objs.empty() && j < k.size() && k[j].kind == Chunk::Noun) objs = k[j].nps, ++j;
+    // "is known as", "is commonly called" ("known", "called" read as adverbs in the verb group): a copula and nothing
+    // more, then "as" -- a name too
+    if (k[v].vg.copula && !k[v].vg.denied && objs.empty() && j < k.size() && k[j].kind == Chunk::Prep && k[j].pp.prep == "as")
+      objs = k[j].pp.objs, ++j;
     std::vector<PP> ps;
     while (j < k.size() && k[j].kind == Chunk::Prep) ps.push_back(k[j].pp), ++j;
     said(subs, k[v].vg, objs, ps);
@@ -524,12 +544,56 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
 }  // namespace reading
 
 // A sentence's words read by the program: its facts (and, for a question read with its gap, its reads).
-inline std::vector<Statement> readProgram(const std::vector<std::string>& words) {
-  std::vector<reading::Cls> c;
-  c.reserve(words.size());
-  for (const auto& w : words) c.push_back(reading::classOf(w));
-  return reading::clauses(reading::chunk(words, c));
-}
+// The grammar agent (qecga/agents.hpp): a synaptic agent that owns the grammar's memory (Grammar::here, words as
+// capsules, classes as caps) and reads a sentence by its program -- OP_CLASSIFY (each word's class, a cap test),
+// OP_CHUNK, OP_CLAUSE -- the sentence (English, at the edge) its message, what each pass made held by the agent alone
+// between its steps. One a thread, as the grammar is.
+class GrammarAgent {
+ public:
+  static GrammarAgent& here() {
+    thread_local GrammarAgent a;
+    return a;
+  }
+  std::vector<Statement> read(const std::vector<std::string>& words) {
+    words_ = &words, classes_.clear(), chunks_.clear(), facts_.clear();
+    qecga::Message m;
+    m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
+    runtime_.deliver(program_, {m});
+    words_ = nullptr;
+    return std::move(facts_);
+  }
+
+ private:
+  qecga::Store none_;   // the agent's runtime holds no capsules: the grammar's memory is the agent's own
+  qecga::Runtime runtime_{none_};
+  qecga::Program program_;
+  const std::vector<std::string>* words_ = nullptr;
+  std::vector<reading::Cls> classes_;
+  std::vector<reading::Chunk> chunks_;
+  std::vector<Statement> facts_;
+  GrammarAgent() {
+    program_.code = {{qecga::OP_CLASSIFY, 0, 0}, {qecga::OP_CHUNK, 0, 0}, {qecga::OP_CLAUSE, 0, 0}};
+    runtime_.serve(qecga::Kind::Grammar, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
+                                                std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
+                                                std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (qecga::Message& m : in) {
+        if (m.pc >= prog.code.size()) continue;   // read
+        switch (prog.code[m.pc].op) {
+          case qecga::OP_CLASSIFY:
+            classes_.reserve(words_->size());
+            for (const auto& w : *words_) classes_.push_back(reading::classOf(w));
+            break;
+          case qecga::OP_CHUNK: chunks_ = reading::chunk(*words_, classes_); break;
+          case qecga::OP_CLAUSE: facts_ = reading::clauses(std::move(chunks_)); break;
+          default: throw std::runtime_error("grammar agent: no such op");
+        }
+        ++m.pc;
+        out.push_back(std::move(m));
+      }
+    });
+  }
+};
+inline std::vector<Statement> readProgram(const std::vector<std::string>& words) { return GrammarAgent::here().read(words); }
 // Whether sentences are read by the program (the default) or by the rule grammar's search (SYNAPTIC_READER=rules).
 inline bool byProgram() {
   static const bool on = [] {
@@ -647,6 +711,31 @@ inline std::vector<Statement> gapReadsOf(std::string_view question) {
   std::vector<std::vector<std::string>> lists;
   for (auto words : sentencesOf(question)) {
     if (words.empty()) continue;
+    // a question for a name (naming, a clause of type SVOC, asked): "what is the name of X", "what is another term for
+    // X", "what term means X", "what word describes X" -- what X is called: X is the gap
+    {
+      std::vector<std::string> lw;
+      for (const auto& w : words) lw.push_back(lower(w));
+      static const std::set<std::string> nameWords = {"name", "term", "word"};
+      std::size_t from = 0;
+      if (lw.size() > 4 && (lw[0] == "what" || lw[0] == "which") && g.is(lw[1], "copula")) {   // what is the/another name of|for X
+        std::size_t k = 2;
+        while (k < lw.size() && (g.is(lw[k], "determiner") || lw[k] == "another" || lw[k] == "other" || lw[k] == "scientific" ||
+                                 lw[k] == "common" || lw[k] == "technical" || lw[k] == "general"))
+          ++k;
+        if (k + 1 < lw.size() && nameWords.count(lw[k]) && (lw[k + 1] == "of" || lw[k + 1] == "for")) from = k + 2;
+      } else if (lw.size() > 3 && (lw[0] == "what" || lw[0] == "which") && nameWords.count(lw[1]) &&
+                 (lw[2] == "means" || lw[2] == "describes" || lw[2] == "refers")) {   // what term means X
+        from = lw[2] == "refers" && lw.size() > 4 && lw[3] == "to" ? 4 : 3;
+      }
+      if (from && from < words.size()) {
+        std::vector<std::string> v(words.begin() + std::ptrdiff_t(from), words.end());
+        while (!v.empty() && lower(v.back()) == "called") v.pop_back();
+        v.push_back("is"), v.push_back(kGap);
+        lists.push_back(std::move(v));
+        continue;
+      }
+    }
     const std::string w0 = lower(words.front());
     const bool where = w0 == "where" || w0 == "when";
     if ((w0 == "what" || w0 == "which" || w0 == "who" || w0 == "whom" || where) && words.size() > 2) {
@@ -757,11 +846,49 @@ inline std::vector<Ask> asksOfUncached(std::string_view question);
 // A question read once: the engine asks for a question's reads several times while it answers (the path it takes, the
 // region it opens, the answer), so the last questions' reads are kept here, in memory, while they are asked -- never
 // written anywhere, and dropped as new questions come.
+// The question agent (qecga/agents.hpp): a synaptic agent that holds the question forms (the gap rewrites, naming,
+// polar tests) and turns a question into the reads it asks by its program, OP_ASK. One a thread.
+class QuestionAgent {
+ public:
+  static QuestionAgent& here() {
+    thread_local QuestionAgent a;
+    return a;
+  }
+  std::vector<Ask> ask(std::string_view question);
+
+ private:
+  qecga::Store none_;
+  qecga::Runtime runtime_{none_};
+  qecga::Program program_;
+  std::string_view question_;
+  std::vector<Ask> reads_;
+  QuestionAgent() {
+    program_.code = {{qecga::OP_ASK, 0, 0}};
+    runtime_.serve(qecga::Kind::Question, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
+                                                 std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
+                                                 std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (qecga::Message& m : in) {
+        if (m.pc >= prog.code.size()) continue;
+        if (prog.code[m.pc].op != qecga::OP_ASK) throw std::runtime_error("question agent: no such op");
+        reads_ = asksOfUncached(question_);
+        ++m.pc;
+        out.push_back(std::move(m));
+      }
+    });
+  }
+};
+inline std::vector<Ask> QuestionAgent::ask(std::string_view question) {
+  question_ = question, reads_.clear();
+  qecga::Message m;
+  m.receiver = qecga::agentId(qecga::Kind::Question, 0);
+  runtime_.deliver(program_, {m});
+  return std::move(reads_);
+}
 inline std::vector<Ask> asksOf(std::string_view question) {
   thread_local std::vector<std::pair<std::string, std::vector<Ask>>> recent;
   for (const auto& [q, a] : recent)
     if (q == question) return a;
-  auto a = asksOfUncached(question);
+  auto a = QuestionAgent::here().ask(question);
   if (recent.size() >= 8) recent.erase(recent.begin());
   recent.emplace_back(std::string(question), a);
   return a;

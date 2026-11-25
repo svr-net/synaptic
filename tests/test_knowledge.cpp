@@ -17,7 +17,7 @@
 //   * read: a verb whose base is also a noun, by its listed forms (Pelmark exports copper: what does Pelmark export?),
 //     the base still a thing's name (the export of copper); "have" a verb of its own (birds have feathers), still an
 //     auxiliary before a verb (penicillin has killed bacteria); "lay" its own verb (birds lay eggs);
-//   * the session's reasoning is the actors' micro-programs over capsules: each answer said with the facts it decomposes
+//   * the session's reasoning is the agents' micro-programs over capsules: each answer said with the facts it decomposes
 //     into, the same answers and the same trace, line for line, in two sessions;
 //   * an earlier store (operators-4, operators-5) refused until upgraded, then answered as capsules, its old files gone.
 #include <cstdio>
@@ -197,7 +197,7 @@ int main() {
     }
   }
 
-  // ---- the actors' micro-programs: the same answers and the same trace in two sessions
+  // ---- the agents' micro-programs: the same answers and the same trace in two sessions
   {
     setenv("QECGA_TRACE", "1", 1);
     std::vector<std::string> traces;
@@ -316,18 +316,22 @@ int main() {
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
-    // every verb a capsule in its actor's verb shard: no predicate table or verbs file beside them; a settle gives each
+    // every verb a capsule in its agent's verb shard: no predicate table or verbs file beside them; a settle gives each
     // verb its facts say the versor they build, kept in its capsule
     std::string pq, vq;
     const auto verbs = qecga::live::verbsOf(*git, "main");
     CHECK(!verbs.empty() && !git->readBlob("main", "q/p", &pq, &err) && !git->readBlob("main", "q/v", &vq, &err));
     bool unsettled = true;
-    for (const auto& [p, v] : verbs) unsettled = unsettled && !v.settled && !v.verb.empty();
+    for (const auto& [p, v] : verbs) unsettled = unsettled && v.senses.empty() && !v.verb.empty();
     CHECK(unsettled);
     CHECK(qecga::live::settle(*git, "main", nullptr));
     std::size_t built = 0;
-    for (const auto& [p, v] : qecga::live::verbsOf(*git, "main")) built += v.settled;
+    for (const auto& [p, v] : qecga::live::verbsOf(*git, "main")) built += !v.senses.empty();
     CHECK(built > 0 && qecga::live::verbsOf(*git, "main").size() == verbs.size());
+    // each cap drawn again from the floor by what its facts now carry in: no cap an ingest grew wide is kept wide
+    double widest = 0;
+    qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&& e) { widest = std::max(widest, e.cap.rho); }, &err);
+    CHECK(widest < 0.5);
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
@@ -412,7 +416,7 @@ int main() {
     std::string codec, pen;
     CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-1");
     CHECK(!g->readBlob("main", "o/c/penicillin", &pen, &err));   // the old files gone
-    std::size_t caps = 0;                                        // a capsule each, in its actor's shard
+    std::size_t caps = 0;                                        // a capsule each, in its agent's shard
     qecga::live::forEachCapsule(*g, "main", [&](qecga::live::Entry&&) { ++caps; }, &err);
     CHECK(caps == 3 && g->list("main", "q/c", &err).empty());
     CHECK(v4->parts("main") == caps);                           // counted from its shards' capsules

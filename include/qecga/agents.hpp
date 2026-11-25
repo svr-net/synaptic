@@ -1,6 +1,22 @@
-// qecga/actors.hpp -- virtual actors running reasoning micro-programs under a deterministic scheduler.
+// qecga/agents.hpp -- synaptic agents: virtual actors, each of one purpose, running micro-programs under one
+// deterministic scheduler (the owner, 2026-11-25: "call them agents ... different purpose agents as virtual actor
+// synaptic agents, the grammar agent as well").
 //
-// Every capsule has an owning actor. A query is a micro-program over a set of branches (capsule, point, amplitude, path):
+// An agent is an identity (its kind and index, one 32-bit id), the state it alone owns, a mailbox, and its kind's
+// programs. Agents talk only by messages, and every message carries elliptic CGA objects. The kinds:
+//
+//   concept agents   the capsules of one shard each (their points, caps, facts): deduce, abduce, interfere (below)
+//   verb agents      one verb capsule each: its senses (versors)                       -- phase 2
+//   answer agents    one question's candidates while it runs: refine, join, abstain     -- phase 2
+//   grammar agent    the grammar memory (words as capsules, classes as caps): read a text into facts -- phase 3
+//   question agent   the question forms: a question into reads                          -- phase 3
+//   settle agent     placement as rounds over concept and verb agents                   -- phase 4
+//
+// A concept agent's id is its index alone (kind 0), so concept agents order as they always have. Each kind's handler
+// is registered with the runtime (serve); a message to a kind no handler serves is an error.
+//
+// Every capsule has an owning concept agent. A query is a micro-program over a set of branches (capsule, point,
+// amplitude, path):
 //
 //   OP_REFLECT n          each branch's point reflected in the plane through the origin normal to direction n
 //   OP_INVERT k           ... inverted in the sphere orthogonal to the space through cap k's circle
@@ -12,8 +28,8 @@
 //   OP_INTERFERE_LOCAL    the branches at one capsule added into one (amplitudes summed; a sum of nothing cancels)
 //   OP_CONSTRAIN k        branches kept only inside constraint set k's inclusion spheres and outside its exclusion spheres
 //   OP_INDUCE_CAP         a parent cap induced over the capsules of every branch at this instruction in this epoch, all
-//                         actors' together (gathered between epochs); they go on as one branch, at the parent
-//   OP_EMIT_ACTOR_MSG     the branches sent, each to its capsule's owner, for the next epoch
+//                         agents' together (gathered between epochs); they go on as one branch, at the parent
+//   OP_EMIT_AGENT_MSG     the branches sent, each to its capsule's owner, for the next epoch
 //   OP_CAP_BLEND d        each branch's amplitude made the blend of the amplitudes of domain d's capsules whose caps cover
 //                         its point, each weighted by its cap's conformal test P . S (positive inside, 0 at the rim: a
 //                         partition of unity read off the inner product); where no cap covers it, the amplitude of the
@@ -24,12 +40,15 @@
 //                         compute's anmc_cga.hpp, or any work the program brings that changes state between epochs)
 //
 // and the end of the program collects the branches as answers. The scheduler: each epoch's messages ordered by
-// (epoch, receiver_id, sequence_id); each actor runs its own, writing only its own outbox, trace and requests; the outboxes
+// (epoch, receiver_id, sequence_id); each agent runs its own, writing only its own outbox, trace and requests; the outboxes
 // merged in receiver order, sequence ids given in that order; requests that change state (OP_INDUCE_CAP, OP_ROUND) carried
-// out between epochs, in that order. So an epoch's actors may run on several threads with no lock, and the run -- answers
+// out between epochs, in that order. So an epoch's agents may run on several threads with no lock, and the run -- answers
 // and every trace line -- is the same, serial or parallel.
 #pragma once
 
+#include <array>
+#include <stdexcept>
+#include <string>
 #include <functional>
 #include <set>
 #include <thread>
@@ -49,17 +68,26 @@ enum Op : std::uint8_t {
   OP_INTERFERE_LOCAL,
   OP_CONSTRAIN,
   OP_INDUCE_CAP,
-  OP_EMIT_ACTOR_MSG,
+  OP_EMIT_AGENT_MSG,
   OP_CAP_BLEND,
   OP_ROUND,
+  OP_VERB_CARRY,   // a verb agent's: the branch's point carried by each of verb a's senses (x: 1 the inverses)
+  OP_ANSWER_STEP,  // an answer agent's: step a of choosing among its candidates (each a branch at its capsule)
+  OP_CLASSIFY,     // the grammar agent's: each word of a sentence its class, by cap test in the grammar's memory
+  OP_CHUNK,        // ... the classed words as chunks: noun phrases, roles, verb groups, lists, asides
+  OP_CLAUSE,       // ... each verb group with its subject and what follows: the sentence's facts, as operators
+  OP_ASK,          // the question agent's: a question into the reads it asks
+  OP_PLACE,        // a concept agent's, in a settle: each point it owns moved to the blend of where its facts put it
 };
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
-                                "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_ACTOR_MSG", "OP_CAP_BLEND", "OP_ROUND"};
+                                "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG", "OP_CAP_BLEND", "OP_ROUND",
+                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_CLASSIFY", "OP_CHUNK", "OP_CLAUSE", "OP_ASK",
+                                "OP_PLACE"};
   return names[o];
 }
 struct Instr {
-  Op op = OP_EMIT_ACTOR_MSG;
+  Op op = OP_EMIT_AGENT_MSG;
   std::uint32_t a = 0;   // a predicate, a domain, or an index into the program's directions, caps, planes, constraint sets, rounds
   double x = 0;          // an angle, or a dilation's lambda
 };
@@ -75,12 +103,22 @@ struct Program {
   std::vector<std::function<bool()>> rounds;   // OP_ROUND's: each run once between epochs; true while it goes on
 };
 
+// ---- agent identity: the kind in the id's top byte, the index in the rest
+enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5 };
+inline const char* kindName(Kind k) {
+  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle"};
+  return names[std::size_t(k)];
+}
+inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }
+inline Kind kindOf(std::uint32_t id) { return Kind(id >> 24); }
+inline std::uint32_t indexOf(std::uint32_t id) { return id & 0xFFFFFFu; }
+
 struct Message {
   std::uint32_t epoch = 0, receiver = 0, seq = 0, pc = 0;
   Branch b;
   std::vector<std::string> path;
 };
-struct InduceRequest {   // an actor's branches at an OP_INDUCE_CAP
+struct InduceRequest {   // an agent's branches at an OP_INDUCE_CAP
   std::uint32_t pc = 0;
   std::vector<std::uint64_t> members;
   MV sum;
@@ -95,7 +133,18 @@ struct Answer {
 
 class Runtime {
  public:
-  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64) : s_(s), threads_(std::max(1u, threads)), epochs_(epochs) {}
+  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64) : s_(s), threads_(std::max(1u, threads)), epochs_(epochs) {
+    serve(Kind::Concept, [this](const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
+                                std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds) {
+      conceptEpoch(prog, epoch, id, inbox, out, got, t, induce, rounds);
+    });
+  }
+  // An agent kind's handler: one epoch of one agent of that kind, on its inbox, writing only its own outbox, answers,
+  // trace and requests (so agents of any kinds run side by side on several threads with no lock).
+  using Handler = std::function<void(const Program&, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox,
+                                     std::vector<Message>& out, std::vector<Answer>& got, ReasoningTrace& t,
+                                     std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds)>;
+  void serve(Kind k, Handler h) { handlers_[std::size_t(k)] = std::move(h); }
 
   // The program from each start, amplitude 1/sqrt(n) each.
   std::vector<Answer> run(const Program& prog, const std::vector<std::uint64_t>& starts) {
@@ -108,15 +157,21 @@ class Runtime {
   std::vector<Answer> resume(const Program& prog, const std::vector<Answer>& seeds) {
     std::vector<Message> queue;
     std::uint32_t seq = 0;
-    for (const Answer& a : seeds) queue.push_back({0, s_.get(a.capsule).actor, seq++, 0, {a.capsule, s_.get(a.capsule).point(), a.a, ""}, a.path});
+    for (const Answer& a : seeds) queue.push_back({0, s_.get(a.capsule).agent, seq++, 0, {a.capsule, s_.get(a.capsule).point(), a.a, ""}, a.path});
+    return deliver(prog, std::move(queue));
+  }
+  // The program from messages addressed to agents of any kind (each its receiver, its instruction): a run that starts
+  // at a verb agent or an answer agent, not at a capsule's owner. The sequence ids are given here, in order.
+  std::vector<Answer> deliver(const Program& prog, std::vector<Message> queue) {
+    for (std::uint32_t k = 0; k < queue.size(); ++k) queue[k].epoch = 0, queue[k].seq = k;
     std::vector<Answer> answers;
     done_.clear();
     for (std::uint32_t epoch = 0; epoch < epochs_ && !queue.empty(); ++epoch) {
       std::sort(queue.begin(), queue.end(), [](const Message& x, const Message& y) { return std::tie(x.receiver, x.seq) < std::tie(y.receiver, y.seq); });
-      std::vector<std::uint32_t> actors;
+      std::vector<std::uint32_t> agents;
       for (const Message& m : queue)
-        if (actors.empty() || actors.back() != m.receiver) actors.push_back(m.receiver);
-      const std::size_t A = actors.size();
+        if (agents.empty() || agents.back() != m.receiver) agents.push_back(m.receiver);
+      const std::size_t A = agents.size();
       std::vector<std::vector<Message>> out(A);
       std::vector<std::vector<Answer>> got(A);
       std::vector<ReasoningTrace> traces(A);
@@ -125,8 +180,10 @@ class Runtime {
       const auto work = [&](std::size_t k) {
         std::vector<Message> mine;
         for (const Message& m : queue)
-          if (m.receiver == actors[k]) mine.push_back(m);
-        actor(prog, epoch, actors[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
+          if (m.receiver == agents[k]) mine.push_back(m);
+        const Handler& h = handlers_[std::size_t(kindOf(agents[k]))];
+        if (!h) throw std::runtime_error(std::string("agents: no handler serves the ") + kindName(kindOf(agents[k])) + " agents");
+        h(prog, epoch, agents[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
       };
       if (threads_ == 1 || A == 1)
         for (std::size_t k = 0; k < A; ++k) work(k);
@@ -145,7 +202,7 @@ class Runtime {
         for (auto& a : got[k]) answers.push_back(std::move(a));
         for (auto& m : out[k]) m.epoch = epoch + 1, m.seq = next++, queue.push_back(std::move(m));
       }
-      // the store changed between epochs: one parent induced over every actor's branches at each OP_INDUCE_CAP, in
+      // the store changed between epochs: one parent induced over every agent's branches at each OP_INDUCE_CAP, in
       // receiver order; it goes on as one branch (none where fewer than two capsules align)
       std::map<std::uint32_t, InduceRequest> byPc;
       for (std::size_t k = 0; k < A; ++k)
@@ -157,7 +214,7 @@ class Runtime {
         const std::uint64_t parent = s_.induce_parent_cap(r.members);
         if (!parent) continue;
         r.path.push_back("induced " + hex(parent));
-        queue.push_back({epoch + 1, s_.get(parent).actor, next++, pc + 1, {parent, s_.get(parent).point(), r.sum, ""}, r.path});
+        queue.push_back({epoch + 1, s_.get(parent).agent, next++, pc + 1, {parent, s_.get(parent).point(), r.sum, ""}, r.path});
       }
       // each round asked for this epoch, once, in index order; one that reports it is done lets its branches go on
       std::set<std::uint32_t> asked;
@@ -188,10 +245,12 @@ class Runtime {
   unsigned threads_;
   std::uint32_t epochs_;
   std::set<std::uint32_t> done_;   // the rounds done in this run (written between epochs only)
+  std::array<Handler, 6> handlers_;   // each agent kind's handler (the concept agents' served here)
 
-  void actor(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
+  // A concept agent's epoch: the micro-program's instructions on its branches.
+  void conceptEpoch(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
              std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds) const {
-    const std::string at = "epoch " + std::to_string(epoch) + " actor " + std::to_string(id) + ": ";
+    const std::string at = "epoch " + std::to_string(epoch) + " agent " + std::to_string(id) + ": ";
     std::stable_sort(inbox.begin(), inbox.end(), [](const Message& x, const Message& y) { return x.pc < y.pc; });
     for (std::size_t i = 0; i < inbox.size();) {
       std::size_t j = i;
@@ -262,7 +321,7 @@ class Runtime {
             set = std::move(next);
             break;
           }
-          case OP_INDUCE_CAP: {   // a request carried out between epochs, over every actor's branches here
+          case OP_INDUCE_CAP: {   // a request carried out between epochs, over every agent's branches here
             InduceRequest r{pc, {}, {}, set.empty() ? std::vector<std::string>{} : set.front().path};
             for (const Message& m : set) r.members.push_back(m.b.capsule), r.sum = r.sum + m.b.a;
             if (!set.empty()) induce.push_back(std::move(r));
@@ -270,10 +329,10 @@ class Runtime {
             stop = true;
             break;
           }
-          case OP_EMIT_ACTOR_MSG:
+          case OP_EMIT_AGENT_MSG:
             for (Message& m : set) {
-              m.pc = pc + 1, m.receiver = s_.get(m.b.capsule).actor;
-              t.add(at + "emit " + hex(m.b.capsule) + " to actor " + std::to_string(m.receiver));
+              m.pc = pc + 1, m.receiver = s_.get(m.b.capsule).agent;
+              t.add(at + "emit " + hex(m.b.capsule) + " to agent " + std::to_string(m.receiver));
               out.push_back(std::move(m));
             }
             set.clear();
@@ -306,7 +365,7 @@ class Runtime {
           case OP_ROUND:
             if (done_.count(in.a)) break;   // the round is done: on to the next instruction
             for (Message& m : set) {
-              m.pc = pc, m.receiver = s_.get(m.b.capsule).actor;   // waits here for the round, next epoch
+              m.pc = pc, m.receiver = s_.get(m.b.capsule).agent;   // waits here for the round, next epoch
               out.push_back(std::move(m));
             }
             rounds.push_back(in.a);

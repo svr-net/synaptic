@@ -10,7 +10,7 @@
 //   a cap        each concept's cap the sphere the skills' carried points lie in: the smallest cap holding every point
 //                carried into it, so every fact the source said holds by construction (a concept nothing is said into
 //                keeps a point-sized cap)
-//   a program    each skill emitted as a qecga program the actors run: OP_BIVECTOR_EXP on its versor's plane and angle
+//   a program    each skill emitted as a qecga program the agents run: OP_BIVECTOR_EXP on its versor's plane and angle
 //                (its inverse: the same plane, the angle negated)
 //   answering    "s v ?": s's point run through v's skill; "? v o": every concept run through v's skill, kept where it
 //                lands in o's cap. The answer: the narrowest cap holding the carried point (the most specific concept it
@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
     }
   std::size_t nskills = 0;
   for (const auto& [p, v] : skills) nskills += v.size();
-  // ---- each skill as a qecga program the actors run: its versor split into its plane and angle, OP_BIVECTOR_EXP
+  // ---- each skill as a qecga program the agents run: its versor split into its plane and angle, OP_BIVECTOR_EXP
   // (the plane from a toward w, turned by theta); its inverse, the same plane turned by -theta
   struct Prog {
     Program fwd, back;
@@ -216,9 +216,9 @@ int main(int argc, char** argv) {
   std::map<std::uint16_t, std::vector<Prog>> progs;
   for (const auto& [p, v] : skills)
     for (const Skill& k : v) progs[p].push_back(programOf(k.sum));
-  // the actors: a concept's capsule at its settled point; a temporary actor at a cap's centre for "? v o"
+  // the agents: a concept's capsule at its settled point; a temporary agent at a cap's centre for "? v o"
   Store work;
-  const auto actorAt = [&](std::uint64_t id, V3 u, double rho) {
+  const auto agentAt = [&](std::uint64_t id, V3 u, double rho) {
     Capsule c = Capsule::make(kSpace, id, "", rho);
     const V3 v = directionOf(mix(id ^ 0xB1B1B1B1ULL));
     const MV B = outer(vec(u), vec(unit3(add3(v, mul3(u, -dot3(v, u))))));
@@ -228,14 +228,14 @@ int main(int argc, char** argv) {
     return id;
   };
   Runtime rt(work, 1);
-  const std::uint64_t kProbe = 0xFFFFFFFFFFFF0000ULL;   // the id of the temporary actor at a cap's centre
+  const std::uint64_t kProbe = 0xFFFFFFFFFFFF0000ULL;   // the id of the temporary agent at a cap's centre
   {   // the check: a skill run as a program carries a point where its compiled versor does
     double worst = 0;
     std::size_t checked = 0;
     for (const auto& [p, v] : skills) {
       for (std::size_t j = 0; j < v.size() && checked < 200; ++j, ++checked) {
         const std::size_t i = checked * 7919 % cs.size();
-        const auto got = rt.run(progs[p][j].fwd, {actorAt(cs[i].id, dirOf(placed[i]), cs[i].rho)});
+        const auto got = rt.run(progs[p][j].fwd, {agentAt(cs[i].id, dirOf(placed[i]), cs[i].rho)});
         if (!got.empty()) worst = std::max(worst, angle(dirOf(v5(got[0].P)), dirOf(v[j].map(placed[i]))));
       }
       if (checked >= 200) break;
@@ -343,18 +343,18 @@ int main(int argc, char** argv) {
       for (const Prog& pr : progs[p]) {
         if (!x.back) {   // s v ?: the skill's program run from s; the narrowest cap holding where it carried s
           std::vector<std::uint64_t> seeds;
-          for (std::size_t s : known) seeds.push_back(actorAt(cs[s].id, dirOf(placed[s]), cs[s].rho));
+          for (std::size_t s : known) seeds.push_back(agentAt(cs[s].id, dirOf(placed[s]), cs[s].rho));
           for (const Answer& a : rt.run(pr.fwd, seeds))
             for (std::uint32_t i : capsHolding(v5(a.P)))
               if (cs[i].id != a.capsule && cs[i].rho < narrowest) narrowest = cs[i].rho, pick = i;
         } else {   // ? v o: the inverse program run from o's cap; the concepts placed near where it lands, kept where
                    // the skill's program carries them into o's cap
           for (std::size_t o : known) {
-            const auto back = rt.run(pr.back, {actorAt(kProbe, cs[o].c, cs[o].rho)});
+            const auto back = rt.run(pr.back, {agentAt(kProbe, cs[o].c, cs[o].rho)});
             if (back.empty()) continue;
             std::vector<std::uint64_t> seeds;
             for (std::uint32_t i : pointsNear(dirOf(v5(back[0].P)), cs[o].rho))
-              if (i != o) seeds.push_back(actorAt(cs[i].id, dirOf(placed[i]), cs[i].rho));
+              if (i != o) seeds.push_back(agentAt(cs[i].id, dirOf(placed[i]), cs[i].rho));
             if (seeds.empty()) continue;
             for (const Answer& a : rt.run(pr.fwd, seeds))
               if (depth(v5(a.P), cs[o]) >= 0 && cs[at[a.capsule]].rho < narrowest) narrowest = cs[at[a.capsule]].rho, pick = at[a.capsule];

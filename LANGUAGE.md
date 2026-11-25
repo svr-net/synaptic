@@ -22,7 +22,7 @@ compute's machine (`Load`, `Turn`, `Ask`, `Snap`, `Test`), or a fact the network
 
 Any program written before the code layer means exactly what it meant. A statement is code only when it says so: it
 uses a string, `|>`, `>>`, `->`, `=`, `|`, `[`, `]`, `<@` or `@>`, `if … then`, `match … with`, or it names something a
-`let` bound. Writes and code items are taken in order. The reads between them still run all at once on the actors.
+`let` bound. Writes and code items are taken in order. The reads between them still run all at once on the agents.
 
 ## From F#: values, functions, pipelines
 
@@ -132,7 +132,7 @@ any write's are.
 - **No recursion between functions** (`let rec`). Rules can name themselves and each other, up to 32 deep.
 - **No left recursion in rules.** A rule that starts with itself fails; write it right-recursive.
 - **Patterns are names, strings and `_` only.** There is no taking a list apart.
-- **Code runs on the program's own thread.** A `map` over many reads runs them one after another, not on the actors.
+- **Code runs on the program's own thread.** A `map` over many reads runs them one after another, not on the agents.
 - **In the repl, a statement is one line.** Write a `match` on one line there.
 - **Rules are not yet operators in the space.** Matching is symbolic; only typed captures read words through the
   network's space. The further step in the other handover is a rule compiled to a composition of versors, one
