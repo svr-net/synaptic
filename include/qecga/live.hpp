@@ -531,7 +531,10 @@ class Session : public synstore::Session {
     // earlier path may answer by a composition of two or more facts. QECGA_ANSWER=old: only the earlier path;
     // =fallback: the earlier path whole where the facts abstain
     const char* mode = std::getenv("QECGA_ANSWER");
-    const std::string how = mode ? mode : "facts";
+    // facts-first answers on a store settled as a whole (its points and verbs, q/v); a store not yet settled -- one
+    // being built, whose every question would settle its region first, too slow on a large store -- is answered the
+    // earlier way until `synaptic settle` has run (prefill before decode)
+    const std::string how = mode ? mode : kept_.settledVerbs() ? "facts" : "old";
     bool composedOnly = false;
     if (how != "old" && !en::relationOf(q)) {
       // the facts answer a question that asks what: not one that asks yes or no, nor one that asks of a denial ("what
