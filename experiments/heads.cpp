@@ -51,18 +51,9 @@ int main(int argc, char** argv) {
   forEachCapsule(*git, "main", [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
   std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
   std::map<std::uint16_t, MV> fileVerbs;
-  {
-    std::string b;
-    if (git->readBlob("main", kVerbsPath, &b, &err)) {
-      std::istringstream in(b);
-      for (std::string l; std::getline(in, l);) {
-        const auto f = fieldsOf(l);
-        if (f.size() < 2) continue;
-        MV U;
-        if (multivectorOf(f[1], &U)) fileVerbs[std::uint16_t(std::stoul(f[0]))] = U;
-      }
-    }
-  }
+  for (const auto& [p, v] : verbsOf(*git, "main"))
+    if (v.settled) fileVerbs[p] = v.U;
+
   std::fprintf(stderr, "%zu settled verbs read\n", fileVerbs.size());
   // a concept's senses, where the dense store parts it (dense mode): its base capsule's key -> its senses' keys
   std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> senseOf;

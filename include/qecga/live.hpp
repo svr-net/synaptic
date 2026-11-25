@@ -263,6 +263,62 @@ inline std::string shardNameOf(std::uint64_t id) {
   return b;
 }
 inline std::string shardOf(std::uint64_t id) { return shardDirOf(id) + "/" + shardNameOf(id); }
+
+// ---- verbs as capsules: each verb (in a role: "kill", "discover@in") a capsule owned by its actor (its predicate mod 16),
+// kept in that actor's verb shard, q/s/<actor>/v -- what it is said as, and the operator it is: its versor, as a settle
+// built it from the rotors its facts say (with its angle, the program OP_BIVECTOR_EXP runs). A verb's capsule is all
+// that is kept of it: no count, no source; an earlier store's predicate table (q/p) and verbs file (q/v) are read and
+// moved into these.
+//   qv1
+//   k PRED ACTOR        its predicate, its actor
+//   p VERB              how it is said
+//   r ROLE              the role a preposition gives it, where it has one
+//   x VERSOR ANGLE      its versor (packedOf) and angle, where a settle built it
+inline constexpr const char* kVerbShard = "v";
+struct VerbCap {
+  std::string verb, role;
+  MV U;
+  bool settled = false;
+};
+inline std::string verbShardOf(std::uint16_t p) { return shardDirOf(p) + "/" + kVerbShard; }
+inline std::string verbAngle(const MV& U) {
+  const MV G = gradePart(U, 2);
+  const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G)));
+  return fmt(2 * std::atan2(g, U[0]));
+}
+inline std::string verbBlobOf(std::uint16_t p, const VerbCap& v) {
+  std::string s = "qv1\nk " + std::to_string(p) + " " + std::to_string(p % kActors) + "\np " + v.verb + "\n";
+  if (!v.role.empty()) s += "r " + v.role + "\n";
+  if (v.settled) s += "x " + packedOf(v.U) + " " + verbAngle(v.U) + "\n";
+  return s;
+}
+// Every verb's capsule, one actor's shard after another (each sorted by predicate).
+inline std::map<std::string, std::string> verbShards(const std::map<std::uint16_t, VerbCap>& verbs) {
+  std::map<std::string, std::string> out;
+  for (std::uint32_t a = 0; a < kActors; ++a) out[shardDirOf(a) + "/" + kVerbShard];   // every actor's, empty or not
+  for (const auto& [p, v] : verbs) out[verbShardOf(p)] += verbBlobOf(p, v);
+  return out;
+}
+inline void verbsOfShard(std::string_view text, std::map<std::uint16_t, VerbCap>* out) {
+  std::istringstream in{std::string(text)};
+  std::uint16_t p = 0;
+  bool at = false;
+  for (std::string line; std::getline(in, line);) {
+    if (line == "qv1") { at = false; continue; }
+    const std::size_t sp = line.find(' ');
+    if (sp == std::string::npos) continue;
+    const std::string tag = line.substr(0, sp), rest = line.substr(sp + 1);
+    if (tag == "k") p = std::uint16_t(std::stoul(rest)), at = true, (*out)[p];
+    else if (!at) continue;
+    else if (tag == "p") (*out)[p].verb = rest;
+    else if (tag == "r") (*out)[p].role = rest;
+    else if (tag == "x") {
+      const std::size_t e = rest.find(' ');
+      VerbCap& v = (*out)[p];
+      v.settled = multivectorOf(rest.substr(0, e), &v.U);
+    }
+  }
+}
 // A shard's capsules, each read as its own blob ("qc3" opens each).
 // How many capsules a shard holds: its lines that are "qc3" alone (each capsule's first line; no other line is).
 inline std::size_t capsulesInShard(std::string_view text) {
@@ -391,6 +447,36 @@ inline bool forEachCapsule(synstore::GitStore& git, const std::string& branch, c
   return ok;
 }
 
+// Every verb's capsule a branch keeps: its actors' verb shards, else an earlier store's predicate table and verbs file
+// (*old: those files, to remove once the verbs are written as capsules).
+inline std::map<std::uint16_t, VerbCap> verbsOf(synstore::GitStore& git, const std::string& branch, std::vector<std::string>* old = nullptr) {
+  std::map<std::uint16_t, VerbCap> out;
+  std::string b, err;
+  bool any = false;
+  for (std::uint32_t a = 0; a < kActors; ++a)
+    if (git.readBlob(branch, shardDirOf(a) + "/" + kVerbShard, &b, &err)) verbsOfShard(b, &out), any = true;
+  if (any) return out;
+  if (git.readBlob(branch, kPredsPath, &b, &err)) {
+    if (old) old->push_back(kPredsPath);
+    std::istringstream in(b);
+    for (std::string line; std::getline(in, line);) {
+      const auto f = fieldsOf(line);
+      if (f.size() >= 2) out[std::uint16_t(std::stoul(f[0]))].verb = f[1], out[std::uint16_t(std::stoul(f[0]))].role = f.size() > 2 ? f[2] : "";
+    }
+  }
+  if (git.readBlob(branch, "q/v", &b, &err)) {
+    if (old) old->push_back("q/v");
+    std::istringstream in(b);
+    for (std::string l; std::getline(in, l);) {
+      const auto f = fieldsOf(l);
+      if (f.size() < 2) continue;
+      VerbCap& v = out[std::uint16_t(std::stoul(f[0]))];
+      v.settled = multivectorOf(f[1], &v.U);
+    }
+  }
+  return out;
+}
+
 struct WordLine {
   std::uint64_t id;
   std::string phrase, head;
@@ -406,36 +492,22 @@ class Kept {
   void open() {
     entries_.clear(), words_.clear(), dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
     loaded_.clear(), shardIds_.clear(), shardDirs_.clear(), old_.clear(), dels_.clear();
-    verbsRead_ = false, settled_.clear();
+    settled_.clear();
     preds_.clear(), byKey_.clear();
     std::string err, b;
     caps_ = git_ ? git_->dir(branch_, kCapsDir, &err) : nullptr;
     wordDir_ = git_ ? git_->dir(branch_, kWordsDir, &err) : nullptr;
-    if (git_ && git_->readBlob(branch_, kPredsPath, &b, &err)) {
-      std::istringstream in(b);
-      for (std::string line; std::getline(in, line);) {
-        const auto f = fieldsOf(line);
-        if (f.size() >= 3) preds_[std::uint16_t(std::stoul(f[0]))] = {f[1], f[2]}, byKey_[f[1] + "@" + f[2]] = std::uint16_t(std::stoul(f[0]));
+    if (git_) {   // every verb's capsule: what it is said as, and its versor where a settle built it
+      oldVerbs_.clear();
+      for (auto& [p, v] : verbsOf(*git_, branch_, &oldVerbs_)) {
+        preds_[p] = {v.verb, v.role}, byKey_[v.verb + "@" + v.role] = p;
+        if (v.settled) settled_[p] = v.U;
       }
+      predsDirty_ = !oldVerbs_.empty();   // an earlier store's: written as capsules with the next write
     }
   }
-  // the verbs' versors a store-wide settle wrote (q/v), read once; null where the store was never settled
-  const std::map<std::uint16_t, MV>* settledVerbs() {
-    if (!verbsRead_) {
-      verbsRead_ = true;
-      std::string b, err;
-      if (git_ && git_->readBlob(branch_, "q/v", &b, &err)) {
-        std::istringstream in(b);
-        for (std::string l; std::getline(in, l);) {
-          const auto f = fieldsOf(l);
-          if (f.size() < 2) continue;
-          MV U;
-          if (multivectorOf(f[1], &U)) settled_[std::uint16_t(std::stoul(f[0]))] = U;
-        }
-      }
-    }
-    return settled_.empty() ? nullptr : &settled_;
-  }
+  // the verbs' versors a store-wide settle wrote into their capsules; null where the store was never settled
+  const std::map<std::uint16_t, MV>* settledVerbs() { return settled_.empty() ? nullptr : &settled_; }
   // The parts the store is kept in: its shard files, and an earlier store's capsule files (the listing alone).
   std::size_t stored() const {
     std::size_t n = caps_ ? caps_->size() : 0;
@@ -581,10 +653,16 @@ class Kept {
       for (const WordLine& l : lines) b += hex(l.id) + "\t" + l.phrase + "\t" + l.head + "\n";
       out.push_back({std::string(kWordsDir) + "/" + pathOf(w), b});
     }
-    if (predsDirty_) {
-      std::string b;
-      for (const auto& [p, vr] : preds_) b += std::to_string(p) + "\t" + vr.first + "\t" + vr.second + "\n";
-      out.push_back({kPredsPath, b});
+    if (predsDirty_) {   // every verb's capsule, its versor kept where a settle built it
+      std::map<std::uint16_t, VerbCap> vs;
+      for (const auto& [p, vr] : preds_) {
+        VerbCap& v = vs[p];
+        v.verb = vr.first, v.role = vr.second;
+        if (const auto it = settled_.find(p); it != settled_.end()) v.U = it->second, v.settled = true;
+      }
+      for (auto& [path, text] : verbShards(vs)) out.push_back({path, text});
+      for (const std::string& o : oldVerbs_) dels_.push_back(o);
+      oldVerbs_.clear();
     }
     dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
     return out;
@@ -609,8 +687,8 @@ class Kept {
   std::map<std::string, std::unique_ptr<synstore::GitStore::Dir>> shardDirs_;
   std::set<std::uint64_t> old_;                                      // read from an earlier store's capsule files
   std::vector<std::string> dels_;
-  bool verbsRead_ = false;
   std::map<std::uint16_t, MV> settled_;
+  std::vector<std::string> oldVerbs_;                                // an earlier store's q/p and q/v
   std::map<std::uint64_t, Entry> entries_;
   std::map<std::string, std::vector<WordLine>> words_;
   std::set<std::uint64_t> dirty_;
@@ -1482,7 +1560,6 @@ class Session : public synstore::Session {
 //                     until the verbs turn no point farther than that
 //   a head's cap      the sphere its facts' carried points lie in (and its own point)
 // Orientation, link and amplitude are kept. Each verb's versor is kept as a program, its plane and angle, at q/v.
-inline constexpr const char* kVerbsPath = "q/v";
 // The settling of any set of heads, in memory (the whole store, or the region of it a question opens): each head's point
 // and cap placed, each verb's versor into `verbsOut`.
 // place = false: the verbs derived once from the points as they are, and the caps drawn -- no point moved
@@ -1649,16 +1726,10 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
   // a concept's senses parted first (grouped by meaning), each then settled by its own facts
   std::uint16_t kindOp = 0;
-  {
-    std::string b;
-    if (git.readBlob(branch, kPredsPath, &b, &err)) {
-      std::istringstream in(b);
-      for (std::string line; std::getline(in, line);) {
-        const auto f = fieldsOf(line);
-        if (f.size() >= 2 && f[1] == "kind" && (f.size() < 3 || f[2].empty())) kindOp = std::uint16_t(std::stoul(f[0]));
-      }
-    }
-  }
+  std::vector<std::string> oldVerbs;
+  std::map<std::uint16_t, VerbCap> verbs = verbsOf(git, branch, &oldVerbs);
+  for (const auto& [p, v] : verbs)
+    if (v.verb == "kind" && v.role.empty()) kindOp = p;
   const auto made = partSenses(es, kindOp, say);
   std::map<std::uint16_t, MV> verb;
   settleIn(es, &verb, say);
@@ -1685,14 +1756,15 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       puts.push_back({std::string(kWordsDir) + "/" + pathOf(w), b});
     }
   }
-  std::string verbsBlob;   // each verb's versor as a program: OP_BIVECTOR_EXP's plane and angle
-  for (const auto& [p, U] : verb) {
-    const MV G = gradePart(U, 2);
-    const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G)));
-    verbsBlob += std::to_string(p) + "\t" + packedOf(U) + "\t" + fmt(2 * std::atan2(g, U[0])) + "\n";
+  // each verb's capsule given the versor its facts built (as a program: OP_BIVECTOR_EXP's plane and angle); a verb no
+  // fact says any more keeps none
+  for (auto& [p, v] : verbs) {
+    const auto it = verb.find(p);
+    v.settled = it != verb.end();
+    if (v.settled) v.U = it->second;
   }
-  puts.push_back({kVerbsPath, verbsBlob});
-  std::vector<std::string> dels;
+  for (auto& [path, text] : verbShards(verbs)) puts.push_back({path, text});
+  std::vector<std::string> dels = oldVerbs;
   if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
   if (!git.commit(branch, puts, dels, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
   return true;

@@ -321,7 +321,27 @@ void determinism() {
 
 }  // namespace
 
+// A capsule's cap sphere, made by the fused kernel from its point and radius, is the one its multivector's cap says
+// (undual of its grade 4), at unit weight -- on spheres of two radii, made and placed again.
+void capSphere() {
+  double worst = 0;
+  for (const double R : {1.0, 1.5}) {
+    Space sp;
+    sp.R = R;
+    for (std::uint64_t k = 1; k <= 300; ++k) {
+      Capsule c = Capsule::make(sp, k * 2654435761ULL, "c", 0.004 + 0.002 * double(k % 300), 0, 1, std::uint32_t(k % 16));
+      for (int round = 0; round < 2; ++round) {
+        const V5 slow = unitWeight(v5(c.capIpns()));
+        for (int i = 0; i < 5; ++i) worst = std::max(worst, std::fabs(c.s5.c[i] - slow.c[i]));
+        c.place(sp, directionOf(k * 7 + 1), 0.01 + 0.001 * double(k % 500));
+      }
+    }
+  }
+  CHECK(worst < 1e-9);
+}
+
 int main() {
+  capSphere();
   algebra();
   conformal();
   fusedKernel();
