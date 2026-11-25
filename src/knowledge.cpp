@@ -157,8 +157,7 @@ std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!qecga::live::present(git, branch)) return 0;
   std::string err;
-  const auto dir = git.dir(branch, qecga::live::kCapsDir, &err);   // a capsule a file: the directory's own count
-  return dir ? dir->size() : 0;
+  return qecga::live::Kept(&git, branch).stored();   // its shard files (and an earlier store's capsule files)
 }
 // A store of an earlier format (operators-3, -4, -5) written as capsules, in place, on each branch that holds one.
 void Store::upgrade() {
@@ -192,10 +191,9 @@ Summary Store::summary(const std::string& branch) {
   if (!qecga::live::present(git, branch)) return s;
   std::string err;
   std::set<std::uint16_t> preds;
-  git.readAll(branch, qecga::live::kCapsDir, [&](const std::string&, std::string_view x) {
-    qecga::live::Entry e;
-    s.bytes += x.size();
-    if (!qecga::live::parseBlob(std::string(x), e)) return;
+  for (const char* dir : {qecga::live::kShardsDir, qecga::live::kCapsDir})   // the bytes its capsule files hold
+    git.readAll(branch, dir, [&](const std::string&, std::string_view x) { s.bytes += x.size(); }, &err);
+  qecga::live::forEachCapsule(git, branch, [&](qecga::live::Entry&& e) {
     ++s.concepts, s.facts += e.out.size();
     for (const auto& [p, o, pol] : e.out) preds.insert(p);
   }, &err);
@@ -216,10 +214,7 @@ std::vector<Listed> Store::listed(const std::string& branch) {
   if (!qecga::live::present(git, branch)) return out;
   std::map<std::uint64_t, qecga::live::Entry> all;
   std::string err;
-  git.readAll(branch, qecga::live::kCapsDir, [&](const std::string&, std::string_view x) {
-    qecga::live::Entry e;
-    if (qecga::live::parseBlob(std::string(x), e)) all[e.cap.id] = std::move(e);
-  }, &err);
+  qecga::live::forEachCapsule(git, branch, [&](qecga::live::Entry&& e) { all[e.cap.id] = std::move(e); }, &err);
   qecga::live::Kept k(&git, branch);
   for (const auto& [id, e] : all)
     for (const auto& [p, o, pol] : e.out) {

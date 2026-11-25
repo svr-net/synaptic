@@ -48,10 +48,7 @@ int main(int argc, char** argv) {
   if (!git) return std::fprintf(stderr, "%s\n", err.c_str()), 1;
   Kept kept(git.get(), "main");
   std::vector<Entry> es;
-  git->readAll("main", kCapsDir, [&](const std::string&, std::string_view b) {
-    Entry e;
-    if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
-  }, &err);
+  forEachCapsule(*git, "main", [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
   std::map<std::uint16_t, MV> fileVerbs;
   {
     std::string b;

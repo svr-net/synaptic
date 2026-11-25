@@ -380,8 +380,10 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
         if (!full) return false;
         for (const auto& [pp, o, pol] : full->out)
           if (!beFamily.count(pp)) return false;
-        for (const auto& [pp, sub] : full->in)
-          if (!beFamily.count(pp)) return false;
+        for (std::uint64_t sub : full->in)   // each fact into it, read from its subject
+          if (const Entry* se = kept.find(sub))
+            for (const auto& [pp, o, pol] : se->out)
+              if (o == es[i].cap.id && !beFamily.count(pp)) return false;
         return true;
       };
       // a concept not yet settled (added after the store was settled: a chat upload, a new ingest) still lies where its
@@ -638,7 +640,7 @@ inline std::vector<Entry> regionOf(KeptT& kept, const std::string& q, std::size_
       if (!e) continue;
       for (const auto& [p, o, pol] : e->out)
         if (in.insert(o).second) next.push_back(o);
-      for (const auto& [p, s] : e->in)
+      for (std::uint64_t s : e->in)
         if (in.insert(s).second) next.push_back(s);
     }
     front = std::move(next);
@@ -648,7 +650,7 @@ inline std::vector<Entry> regionOf(KeptT& kept, const std::string& q, std::size_
     if (const Entry* e = kept.find(id)) {
       Entry c = *e;
       std::erase_if(c.out, [&](const auto& f) { return !in.count(std::get<1>(f)); });
-      std::erase_if(c.in, [&](const auto& f) { return !in.count(f.second); });
+      std::erase_if(c.in, [&](std::uint64_t sub) { return !in.count(sub); });
       out.push_back(std::move(c));
     }
   return out;
