@@ -387,7 +387,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       // a concept not yet settled (added after the store was settled: a chat upload, a new ingest) still lies where its
       // key placed it; the settled geometry cannot test its facts' fit, so a fact of it is backed by its own operator,
       // which carries its subject into its object's cap exactly
-      const auto unsettled = [&](std::size_t i) { return angle(pointOf(i), placeOf(es[i].cap.id)) < 1e-9; };
+      const auto unsettled = [&](std::size_t i) { return angle(pointOf(i), placeOf(es[i].cap.id)) < 1e-6; };   // acos resolves no finer than ~1.5e-8
       const auto stated = [&](std::size_t k, std::size_t h, bool back, double d) {   // skill k's facts naming h
         bool any = false;
         for (const auto& [si, oi] : lib[k].facts)
@@ -402,7 +402,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
               from_[other] = h * 65536 + lib[k].p;
             if (d == 1.0 && !given.count(other) && lib[k].p == p && (fit(h, other, back) > 0.5 || unsettled(h) || unsettled(other)))
               backed.insert(other);
-            if (std::getenv("HEADS_FIT")) std::fprintf(stderr, "fit %s -%s-> %s = %.3f (cap %.3f)\n", es[h].cap.label.c_str(), kept.verbSaid(p, 0).c_str(), es[other].cap.label.c_str(), fit(h, other, back), es[other].cap.rho);
+            if (std::getenv("HEADS_FIT")) std::fprintf(stderr, "fit %s -%s-> %s = %.3f (cap %.3f) unsettled %d %d (%.3g)\n", es[h].cap.label.c_str(), kept.verbSaid(p, 0).c_str(), es[other].cap.label.c_str(), fit(h, other, back), es[other].cap.rho, unsettled(h), unsettled(other), angle(pointOf(h), placeOf(es[h].cap.id)));
           }
         return any;
       };
