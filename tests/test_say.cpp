@@ -55,6 +55,20 @@ int main() {
       asked = asked || (!a.wider && synaptic::source(a.read) == "? occur@when cycle+cell");
     CHECK(asked);
   }
+  // naming (a clause of type SVOC): a naming verb in the passive, or "is known as", says what its subject is; a
+  // question for a name asks what the named thing is; an adverb between a verb and its role keeps the role
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf("The cavity of the intestine is called the lumen. A copy is known as a clone. "
+                                                    "Nerve cells are found mainly in the skin."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("cavity be lumen") && got.count("copy be clone") && got.count("cell+nerve find@in skin"));
+    bool asked = false;
+    for (const auto& a : synaptic::english::asksOf("What is another name for the vertebral column?"))
+      asked = asked || synaptic::source(a.read) == "column+vertebral be ?";
+    CHECK(asked);
+    CHECK(synaptic::english::Grammar::here().base("known") == "know");   // an irregular participle taught
+  }
   if (fails) std::printf("say: %d checks failed\n", fails);
   else std::printf("say: all checks passed\n");
   return fails ? 1 : 0;

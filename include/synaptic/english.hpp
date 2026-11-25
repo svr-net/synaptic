@@ -348,6 +348,9 @@ inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::ve
       }
       if (j < w.size() && c[j] == Cls::Verb) verb = w[j++];
       while (j < w.size() && c[j] == Cls::Particle) ++j;   // "break down": the particle is the verb's
+      // an adverb after the verb, before a preposition ("are found mainly in the skin"): the verb's, its role kept
+      if (!verb.empty())
+        while (j + 1 < w.size() && c[j] == Cls::Adverb && c[j + 1] == Cls::Preposition) ++j;
       if (verb.empty() && !copula) {
         if (aux == "have" || aux == "has" || aux == "had") verb = aux;   // "birds have feathers": have as a verb
         else { ++i; continue; }
@@ -464,7 +467,22 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
     // what follows the verb: its objects (none for a passive), then its roles
     std::size_t j = v + 1;
     std::vector<Concept> objs;
-    if (!k[v].vg.passive && j < k.size() && k[j].kind == Chunk::Noun) objs = k[j].nps, ++j;
+    // naming (a clause of type SVOC): a naming verb in the passive says what its subject is -- "the inside of the small
+    // intestine is called the lumen", "a copy of an organism is known as a clone": the subject be the name
+    if (k[v].vg.passive && !k[v].vg.denied) {
+      static const std::set<std::string> naming = {"call", "name", "term", "dub"};
+      const std::string b = Grammar::here().base(lower(k[v].vg.verb));
+      const bool as = j < k.size() && k[j].kind == Chunk::Prep && k[j].pp.prep == "as" && (naming.count(b) || b == "know");
+      if (as || (naming.count(b) && j < k.size() && k[j].kind == Chunk::Noun)) {
+        objs = as ? k[j].pp.objs : k[j].nps, ++j;
+        k[v].vg.verb = "be", k[v].vg.copula = true, k[v].vg.passive = false;
+      }
+    }
+    if (!k[v].vg.passive && objs.empty() && j < k.size() && k[j].kind == Chunk::Noun) objs = k[j].nps, ++j;
+    // "is known as", "is commonly called" ("known", "called" read as adverbs in the verb group): a copula and nothing
+    // more, then "as" -- a name too
+    if (k[v].vg.copula && !k[v].vg.denied && objs.empty() && j < k.size() && k[j].kind == Chunk::Prep && k[j].pp.prep == "as")
+      objs = k[j].pp.objs, ++j;
     std::vector<PP> ps;
     while (j < k.size() && k[j].kind == Chunk::Prep) ps.push_back(k[j].pp), ++j;
     said(subs, k[v].vg, objs, ps);
@@ -647,6 +665,31 @@ inline std::vector<Statement> gapReadsOf(std::string_view question) {
   std::vector<std::vector<std::string>> lists;
   for (auto words : sentencesOf(question)) {
     if (words.empty()) continue;
+    // a question for a name (naming, a clause of type SVOC, asked): "what is the name of X", "what is another term for
+    // X", "what term means X", "what word describes X" -- what X is called: X is the gap
+    {
+      std::vector<std::string> lw;
+      for (const auto& w : words) lw.push_back(lower(w));
+      static const std::set<std::string> nameWords = {"name", "term", "word"};
+      std::size_t from = 0;
+      if (lw.size() > 4 && (lw[0] == "what" || lw[0] == "which") && g.is(lw[1], "copula")) {   // what is the/another name of|for X
+        std::size_t k = 2;
+        while (k < lw.size() && (g.is(lw[k], "determiner") || lw[k] == "another" || lw[k] == "other" || lw[k] == "scientific" ||
+                                 lw[k] == "common" || lw[k] == "technical" || lw[k] == "general"))
+          ++k;
+        if (k + 1 < lw.size() && nameWords.count(lw[k]) && (lw[k + 1] == "of" || lw[k + 1] == "for")) from = k + 2;
+      } else if (lw.size() > 3 && (lw[0] == "what" || lw[0] == "which") && nameWords.count(lw[1]) &&
+                 (lw[2] == "means" || lw[2] == "describes" || lw[2] == "refers")) {   // what term means X
+        from = lw[2] == "refers" && lw.size() > 4 && lw[3] == "to" ? 4 : 3;
+      }
+      if (from && from < words.size()) {
+        std::vector<std::string> v(words.begin() + std::ptrdiff_t(from), words.end());
+        while (!v.empty() && lower(v.back()) == "called") v.pop_back();
+        v.push_back("is"), v.push_back(kGap);
+        lists.push_back(std::move(v));
+        continue;
+      }
+    }
     const std::string w0 = lower(words.front());
     const bool where = w0 == "where" || w0 == "when";
     if ((w0 == "what" || w0 == "which" || w0 == "who" || w0 == "whom" || where) && words.size() > 2) {
