@@ -366,10 +366,26 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
           if (pp == rel && pol != 0 && o == es[oi].cap.id) return true;
         return false;
       };
+      // a property, not a thing: a concept that takes part in no relation but "be", either way ("DNA is independent",
+      // "DNA is similar across species") -- read off the store's own facts of it, by incidence alone; "what is X" asks
+      // for a thing X is ("DNA is a molecule that carries genetic information"), so a property answers no "be" read
+      const std::uint16_t beOp = kept.pred("be", "", false);
+      std::set<std::uint16_t> beFamily;   // "be" in any role ("be@across")
+      for (const auto& [pp, vr] : kept.preds())
+        if (vr.first == "be" || vr.first == "kind") beFamily.insert(pp);
+      const auto property = [&](std::size_t i) {   // every fact of it, either way, a "be": it takes part in no relation
+        const Entry* full = kept.find(es[i].cap.id);
+        if (!full) return false;
+        for (const auto& [pp, o, pol] : full->out)
+          if (!beFamily.count(pp)) return false;
+        for (const auto& [pp, sub] : full->in)
+          if (!beFamily.count(pp)) return false;
+        return true;
+      };
       const auto stated = [&](std::size_t k, std::size_t h, bool back, double d) {   // skill k's facts naming h
         bool any = false;
         for (const auto& [si, oi] : lib[k].facts)
-          if ((back ? oi : si) == h && !denied(si, lib[k].p, oi)) {
+          if ((back ? oi : si) == h && !denied(si, lib[k].p, oi) && !(lib[k].p == beOp && !back && property(oi))) {
             const std::size_t other = back ? si : oi;
             offer(other, d * fit(h, other, back)), any = true;
             if (!given.count(other)) via[other].insert(h);
