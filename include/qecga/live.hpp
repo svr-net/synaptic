@@ -563,9 +563,19 @@ class Session : public synstore::Session {
         // relation (OP_CAP_FOCUS, OP_INTERFERE_LOCAL); a concept the actors do not reach is not said
         if (!told.ids.empty()) {
           std::set<std::uint64_t> confirmed;
-          for (const auto& [fs, fp, fo] : told.facts)
+          // a concept not yet settled (an upload, a new ingest) is not in the settled geometry the actors step in: its
+          // fact is confirmed by its own operator, which carries its subject into its object's cap exactly
+          const auto unsettled = [&](std::uint64_t id) {
+            const Entry* e = kept_.find(id);
+            if (!e) return false;
+            const MV P = e->cap.point();
+            return std::acos(std::clamp(dot3(unit3({P[E1], P[E2], P[E3]}), placeOf(id)), -1.0, 1.0)) < 1e-6;   // acos resolves no finer than ~1.5e-8
+          };
+          for (const auto& [fs, fp, fo] : told.facts) {
+            if (unsettled(fs) || unsettled(fo)) { confirmed.insert(fo), confirmed.insert(fs); continue; }
             for (const Answer& a : step(seedsOf({fs}), fp, false))
               if (a.capsule == fo) confirmed.insert(fo), confirmed.insert(fs);
+          }
           if (!confirmed.count(told.ids[0])) told = {};
           else {
             answering::Said kept;
