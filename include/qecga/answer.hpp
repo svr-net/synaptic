@@ -89,7 +89,7 @@ struct Said {
   std::vector<std::tuple<std::uint64_t, std::uint16_t, std::uint64_t>> facts;
 };
 template <class KeptT>
-inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, KeptT& kept, const std::string& q,
+inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, const std::string& q,
                       const std::unordered_map<std::uint64_t, std::vector<std::uint64_t>>& senseOf) {
   Said told;
   std::unordered_map<std::uint64_t, std::size_t> at;
@@ -297,7 +297,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     std::vector<std::map<std::size_t, std::size_t>> reachedFrom;
     std::vector<bool> backOf;   // each read: asked of its verb's object
     std::map<std::size_t, std::set<std::size_t>> via;
-    std::map<std::pair<std::uint16_t, bool>, std::pair<bool, VersorMap>> verbMaps;   // each verb compiled once
+    std::map<std::pair<std::uint16_t, bool>, std::vector<VersorMap>> verbMaps;   // each verb's senses compiled once
     std::unordered_map<std::size_t, std::pair<bool, CapSphere>> spheres;              // each cap's sphere once
     std::set<std::size_t> properties;   // what a "be" read reached that is a property, not a thing
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
@@ -338,15 +338,21 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       // how deep a fact lands: where the asked verb's settled versor carries the read's concept, tested in the fact's
       // other concept's cap -- a fact holds (its own operator carries exactly), and how well it fits what the asked
       // relation does is that cap test, from 1/2 (it holds) to 1 (the relation carries the concept to its centre)
+      // the asked verb's senses, each compiled once into its 5x5 map (the fused kernel), forward or back
+      const auto sensesOf = [&](std::uint16_t rel, bool back) -> const std::vector<VersorMap>& {
+        auto& M = verbMaps[{rel, back}];
+        if (M.empty())
+          for (const MV& U : verbV[rel]) M.push_back(VersorMap::of(back ? reverse(U) : U));
+        return M;
+      };
       const auto fit = [&](std::size_t h, std::size_t other, bool back) {
-        if (!verbV.count(p)) return 0.5;
-        // the fused kernels: the verb compiled once into its 5x5 map, the cap's sphere made once
-        auto& M = verbMaps[{p, back}];
-        if (!M.first) M = {true, VersorMap::of(back ? reverse(verbV[p]) : verbV[p])};
-        const V3 E = carry(M.second, pointOf(h));
+        if (!verbV.count(p) || verbV[p].empty()) return 0.5;
+        // the deepest any sense of the verb carries the concept into the other's cap (its sphere made once)
         auto& C = spheres[other];
         if (!C.first) C = {true, CapSphere::of(pointOf(other), es[other].cap.rho)};
-        return 0.5 + 0.5 * std::max(0.0, std::min(1.0, C.second.depth(E)));
+        double d = -1;
+        for (const VersorMap& M : sensesOf(p, back)) d = std::max(d, C.second.depth(carry(M, pointOf(h))));
+        return 0.5 + 0.5 * std::max(0.0, std::min(1.0, d));
       };
       const auto denied = [&](std::size_t si, std::uint16_t rel, std::size_t oi) {   // "s not v o" said too
         for (const auto& [pp, o, pol] : es[si].out)
@@ -400,11 +406,10 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       // matching by meaning: where the asked relation says nothing of the concept, the facts of any other relation
       // whose skill carries the concept where the asked verb's own versor carries it (into one concept's cap) -- the
       // skill does what was asked; for "? v o" the inverses (a versor's reverse undoes it)
-      if (found.empty() && verbV.count(p))
+      if (found.empty() && verbV.count(p) && !verbV[p].empty())
         for (std::size_t h : known) {
-          auto& M = verbMaps[{p, x.back}];   // the verb compiled once (the fused kernel), as fit does
-          if (!M.first) M = {true, VersorMap::of(x.back ? reverse(verbV[p]) : verbV[p])};
-          const V3 E = carry(M.second, pointOf(h));
+          std::vector<V3> Es;   // where each sense of the asked verb carries the concept
+          for (const VersorMap& M : sensesOf(p, x.back)) Es.push_back(carry(M, pointOf(h)));
           for (std::size_t k = 0; k < lib.size(); ++k) {
             if (lib[k].p == p) continue;
             bool names = false;
@@ -415,7 +420,8 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
             const V3 d = r.dir;
             bool agrees = false;
             for (std::uint32_t i : near(d))
-              if (i != h && Cap{pointOf(i), es[i].cap.rho}.holds(d) && Cap{pointOf(i), es[i].cap.rho}.holds(E)) agrees = true;
+              if (i != h && Cap{pointOf(i), es[i].cap.rho}.holds(d))
+                for (const V3& E : Es) agrees = agrees || Cap{pointOf(i), es[i].cap.rho}.holds(E);
             if (agrees) stated(k, h, x.back, 1.0);
           }
         }
@@ -590,7 +596,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
   }
 }
 template <class KeptT>
-inline std::string solveOne(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, KeptT& kept, const std::string& q,
+inline std::string solveOne(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, const std::string& q,
                             const std::unordered_map<std::uint64_t, std::vector<std::uint64_t>>& senseOf) {
   return solveSaid(es, verbV, kept, q, senseOf).text;
 }
@@ -652,13 +658,13 @@ inline Said answerFacts(KeptT& kept, const std::string& q) {
   // prefill and decode apart (disaggregation): where the store was settled as a whole, its points and verbs are used
   // as they are -- the region is only read, never settled again; a store never settled settles the region itself
   if (const auto* v = kept.settledVerbs()) {
-    std::map<std::uint16_t, MV> verbs = *v;
+    VerbSenses verbs = *v;
     return solveSaid(region, verbs, kept, q, {});
   }
   // a store never settled: every concept in it is unsettled, so each fact is backed by its own operator; the region's
   // verbs are derived once from its facts and no point is moved -- no settling per question, which on a large store
   // stalls the answer
-  std::map<std::uint16_t, MV> verbs;
+  VerbSenses verbs;
   settleIn(region, &verbs, nullptr, false);
   return solveSaid(region, verbs, kept, q, {});
 }

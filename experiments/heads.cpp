@@ -50,16 +50,16 @@ int main(int argc, char** argv) {
   std::vector<Entry> es;
   forEachCapsule(*git, "main", [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
   std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
-  std::map<std::uint16_t, MV> fileVerbs;
+  VerbSenses fileVerbs;
   for (const auto& [p, v] : verbsOf(*git, "main"))
-    if (v.settled) fileVerbs[p] = v.U;
+    if (!v.senses.empty()) fileVerbs[p] = v.senses;
 
   std::fprintf(stderr, "%zu settled verbs read\n", fileVerbs.size());
   // a concept's senses, where the dense store parts it (dense mode): its base capsule's key -> its senses' keys
   std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> senseOf;
   // the answering, on any set of heads with its verbs' versors: the whole store as settled, or the region of the dense
   // store one question opens, settled on its own
-  const auto solve = [&](std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV, const std::vector<std::string>& lines, std::ostream& out) {
+  const auto solve = [&](std::vector<Entry>& es, VerbSenses& verbV, const std::vector<std::string>& lines, std::ostream& out) {
     for (const std::string& line : lines) {
       std::stringstream ss(line);
       std::string set, q, gold;
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
       std::erase_if(e.out, [&](const auto& f) { return !in.count(std::get<1>(f)); });
       local.push_back(std::move(e));
     }
-    std::map<std::uint16_t, MV> localVerbs;
+    VerbSenses localVerbs;
     settleIn(local, &localVerbs);
     std::fprintf(stderr, "region: %zu heads for %s\n", local.size(), q.substr(0, 60).c_str());
     solve(local, localVerbs, {line}, out);

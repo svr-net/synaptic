@@ -322,12 +322,16 @@ int main() {
     const auto verbs = qecga::live::verbsOf(*git, "main");
     CHECK(!verbs.empty() && !git->readBlob("main", "q/p", &pq, &err) && !git->readBlob("main", "q/v", &vq, &err));
     bool unsettled = true;
-    for (const auto& [p, v] : verbs) unsettled = unsettled && !v.settled && !v.verb.empty();
+    for (const auto& [p, v] : verbs) unsettled = unsettled && v.senses.empty() && !v.verb.empty();
     CHECK(unsettled);
     CHECK(qecga::live::settle(*git, "main", nullptr));
     std::size_t built = 0;
-    for (const auto& [p, v] : qecga::live::verbsOf(*git, "main")) built += v.settled;
+    for (const auto& [p, v] : qecga::live::verbsOf(*git, "main")) built += !v.senses.empty();
     CHECK(built > 0 && qecga::live::verbsOf(*git, "main").size() == verbs.size());
+    // each cap drawn again from the floor by what its facts now carry in: no cap an ingest grew wide is kept wide
+    double widest = 0;
+    qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&& e) { widest = std::max(widest, e.cap.rho); }, &err);
+    CHECK(widest < 0.5);
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
