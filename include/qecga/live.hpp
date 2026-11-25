@@ -123,7 +123,7 @@ struct Entry {
   std::string phrase, head;
   std::set<std::uint64_t> classes;
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
-  std::set<std::pair<std::uint16_t, std::uint64_t>> in;               // predicate, subject
+  std::set<std::uint64_t> in;   // the subjects of facts into it: each fact kept once, in its subject; this the way back
 };
 // ---- a multivector written compactly and exactly: '@', the blades it holds (a 32-bit mask in hex), ':', and their
 // values -- the doubles' own eight bytes each, little-endian, in base64 -- only the blades that are not zero
@@ -204,6 +204,84 @@ inline MV stateOfFree(const MV& f, double rho) {
   return s + sp.point(u) + sp.capOpns(u, rho);
 }
 
+// Keys packed: each its eight bytes, little-endian, in base64 (as packedOf writes doubles).
+inline std::string base64Of(const std::string& bytes) {
+  static const char* k64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  for (std::size_t i = 0; i < bytes.size(); i += 3) {
+    const std::uint32_t n = (std::uint32_t(std::uint8_t(bytes[i])) << 16) |
+                            (i + 1 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 1])) << 8 : 0) |
+                            (i + 2 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 2])) : 0);
+    out += k64[(n >> 18) & 63], out += k64[(n >> 12) & 63];
+    out += i + 1 < bytes.size() ? k64[(n >> 6) & 63] : '=';
+    out += i + 2 < bytes.size() ? k64[n & 63] : '=';
+  }
+  return out;
+}
+inline std::string bytesOfBase64(const std::string& text) {
+  std::string bytes;
+  std::uint32_t acc = 0;
+  int bits = 0;
+  for (char c : text) {
+    const int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+    if (v < 0) continue;
+    acc = (acc << 6) | std::uint32_t(v), bits += 6;
+    if (bits >= 8) bits -= 8, bytes.push_back(char((acc >> bits) & 0xFF));
+  }
+  return bytes;
+}
+inline std::string keysPacked(const std::set<std::uint64_t>& keys) {
+  std::string bytes;
+  for (std::uint64_t k : keys)
+    for (int b = 0; b < 8; ++b) bytes.push_back(char((k >> (8 * b)) & 0xFF));
+  return base64Of(bytes);
+}
+inline std::vector<std::uint64_t> keysOf(const std::string& text) {
+  const std::string bytes = bytesOfBase64(text);
+  std::vector<std::uint64_t> out;
+  for (std::size_t at = 0; at + 8 <= bytes.size(); at += 8) {
+    std::uint64_t k = 0;
+    for (int b = 0; b < 8; ++b) k |= std::uint64_t(std::uint8_t(bytes[at + std::size_t(b)])) << (8 * b);
+    out.push_back(k);
+  }
+  return out;
+}
+
+// ---- shards: capsules grouped into a few large files, each owned by the capsule's virtual actor (qecga/actors.hpp:
+// every capsule has one, its key mod 16, as Capsule::make gives it) -- q/s/<actor>/<bucket>, the bucket the key's mix
+// mod 256: 4,096 files at most, found from a key alone. A shard is its capsules' blobs one after another, by key.
+inline constexpr const char* kShardsDir = "q/s";
+inline constexpr std::uint32_t kActors = 16, kBuckets = 256;
+inline std::string shardDirOf(std::uint64_t id) {
+  char b[8];
+  std::snprintf(b, sizeof b, "%x", unsigned(id % kActors));
+  return std::string(kShardsDir) + "/" + b;
+}
+inline std::string shardNameOf(std::uint64_t id) {
+  char b[8];
+  std::snprintf(b, sizeof b, "%02x", unsigned((mix(id) >> 56) % kBuckets));
+  return b;
+}
+inline std::string shardOf(std::uint64_t id) { return shardDirOf(id) + "/" + shardNameOf(id); }
+// A shard's capsules, each read as its own blob ("qc3" opens each).
+// How many capsules a shard holds: its lines that are "qc3" alone (each capsule's first line; no other line is).
+inline std::size_t capsulesInShard(std::string_view text) {
+  std::size_t n = text.starts_with("qc3\n") ? 1 : 0;
+  for (std::size_t at = text.find("\nqc3\n"); at != std::string_view::npos; at = text.find("\nqc3\n", at + 4)) ++n;
+  return n;
+}
+inline std::vector<std::string> blobsOfShard(std::string_view text) {
+  std::vector<std::string> out;
+  std::size_t at = 0;
+  while (at < text.size()) {
+    std::size_t next = text.find("\nqc3\n", at);
+    const std::size_t end = next == std::string_view::npos ? text.size() : next + 1;
+    out.emplace_back(text.substr(at, end - at));
+    at = end;
+  }
+  return out;
+}
+
 // A number written in the shortest form that reads back to the same double (exact).
 inline std::string exactOf(double x) {
   char b[40];
@@ -218,7 +296,8 @@ inline std::string exactOf(double x) {
 //   s SAID               how it is said, where that is not the phrase
 //   c CLASS              a class it is of (hex key)
 //   f PRED OBJ [POL]     a fact of it (the object's key in hex; the polarity where it is not 0)
-//   i PRED SUBJ          a fact into it (the subject's key)
+//   r KEYS               the subjects of facts into it, their keys packed (keysPacked): the fact itself is kept once,
+//                        in its subject
 // Earlier stores' blobs ("qecga-capsule 1": every line spelled out, the state whole) are still read.
 inline std::string blobOf(const Entry& e) {
   std::string s = "qc3\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.actor) + " " + exactOf(e.cap.rho) + "\nm " +
@@ -227,8 +306,13 @@ inline std::string blobOf(const Entry& e) {
   if (e.cap.label != e.phrase) s += "s " + e.cap.label + "\n";
   for (std::uint64_t k : e.classes) s += "c " + hex(k) + "\n";
   for (const auto& [p, o, pol] : e.out) s += "f " + std::to_string(p) + " " + hex(o) + (pol == 0 ? "" : " " + exactOf(pol)) + "\n";
-  for (const auto& [p, sub] : e.in) s += "i " + std::to_string(p) + " " + hex(sub) + "\n";
+  if (!e.in.empty()) s += "r " + keysPacked(e.in) + "\n";
   return s;
+}
+inline std::string shardText(const std::vector<const Entry*>& es) {
+  std::string out;
+  for (const Entry* e : es) out += blobOf(*e);
+  return out;
 }
 inline bool parseBlob(const std::string& blob, Entry& e) {
   std::istringstream in(blob);
@@ -245,7 +329,7 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
     std::istringstream r(rest);
     if (v3) {   // the compact tags, read as the spelled-out ones
       static const std::map<std::string, std::string> tag = {{"p", "phrase"}, {"h", "head"}, {"s", "said"},
-                                                             {"c", "class"}, {"f", "fact"}, {"i", "into"}};
+                                                             {"c", "class"}, {"f", "fact"}, {"i", "into"}};   // "i": format 3 before the way back was keys
       if (kind == "k") {
         std::string k, rho;
         r >> k >> e.cap.actor >> rho;
@@ -273,10 +357,12 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
       std::string p, o, pol;
       r >> p >> o >> pol;
       e.out.insert({std::uint16_t(std::stoul(p)), std::stoull(o, nullptr, 16), pol.empty() ? 0.0 : std::strtod(pol.c_str(), nullptr)});
-    } else if (kind == "into") {
+    } else if (kind == "into") {   // an earlier store's way back: the predicate and the subject
       std::string p, sub;
       r >> p >> sub;
-      e.in.insert({std::uint16_t(std::stoul(p)), std::stoull(sub, nullptr, 16)});
+      e.in.insert(std::stoull(sub, nullptr, 16));
+    } else if (kind == "r") {
+      for (std::uint64_t k : keysOf(rest)) e.in.insert(k);
     }
   }
   if (v3) {
@@ -286,6 +372,23 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
   if (byFree) e.cap.state = stateOfFree(free, e.cap.rho);
   e.cap.refresh();
   return true;
+}
+
+// Every capsule a branch holds, each once: its shards' and an earlier store's one-file-per-capsule ones.
+inline bool forEachCapsule(synstore::GitStore& git, const std::string& branch, const std::function<void(Entry&&)>& each,
+                           std::string* err) {
+  bool ok = true;
+  ok = git.readAll(branch, kShardsDir, [&](const std::string&, std::string_view b) {
+    for (const std::string& blob : blobsOfShard(b)) {
+      Entry e;
+      if (parseBlob(blob, e)) each(std::move(e));
+    }
+  }, err) && ok;
+  git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
+    Entry e;
+    if (parseBlob(std::string(b), e)) each(std::move(e));
+  }, err);
+  return ok;
 }
 
 struct WordLine {
@@ -302,6 +405,7 @@ class Kept {
   Kept(synstore::GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)) { open(); }
   void open() {
     entries_.clear(), words_.clear(), dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
+    loaded_.clear(), shardIds_.clear(), shardDirs_.clear(), old_.clear(), dels_.clear();
     verbsRead_ = false, settled_.clear();
     preds_.clear(), byKey_.clear();
     std::string err, b;
@@ -332,16 +436,45 @@ class Kept {
     }
     return settled_.empty() ? nullptr : &settled_;
   }
-  std::size_t stored() const { return caps_ ? caps_->size() : 0; }
+  // The parts the store is kept in: its shard files, and an earlier store's capsule files (the listing alone).
+  std::size_t stored() const {
+    std::size_t n = caps_ ? caps_->size() : 0;
+    std::string err;
+    for (std::uint32_t a = 0; a < kActors && git_; ++a) {
+      char b[8];
+      std::snprintf(b, sizeof b, "%x", a);
+      if (const auto d = git_->dir(branch_, std::string(kShardsDir) + "/" + b, &err)) n += d->size();
+    }
+    return n;
+  }
   std::size_t loaded() const { return entries_.size() + words_.size(); }
 
   Entry* find(std::uint64_t id) {
     if (const auto it = entries_.find(id); it != entries_.end()) return &it->second;
-    std::string b;
+    loadShard(id);   // the whole shard its actor keeps it in, once
+    if (const auto it = entries_.find(id); it != entries_.end()) return &it->second;
+    std::string b;   // an earlier store: a capsule a file
     if (!caps_ || !caps_->read(hex(id), &b)) return nullptr;
     Entry e;
     if (!parseBlob(b, e)) return nullptr;
+    shardIds_[shardOf(id)].insert(id), old_.insert(id);
     return &entries_.emplace(id, std::move(e)).first->second;
+  }
+  // The shard a key is kept in, read once: every capsule in it cached (those changed here kept as changed).
+  void loadShard(std::uint64_t id) {
+    const std::string path = shardOf(id);
+    if (!loaded_.insert(path).second || !git_) return;
+    std::string err, b;
+    const std::string dir = shardDirOf(id);
+    auto& d = shardDirs_[dir];
+    if (!d) d = git_->dir(branch_, dir, &err);
+    if (!d || !d->read(shardNameOf(id), &b)) return;
+    for (const std::string& blob : blobsOfShard(b)) {
+      Entry e;
+      if (!parseBlob(blob, e)) continue;
+      shardIds_[path].insert(e.cap.id);
+      entries_.try_emplace(e.cap.id, std::move(e));
+    }
   }
   const std::vector<WordLine>* word(const std::string& w) {
     if (const auto it = words_.find(w); it != words_.end()) return &it->second;
@@ -388,7 +521,9 @@ class Kept {
       if (e->cap.label != phrase && better) e->cap.label = candidate, dirty_.insert(id);
       return *e;
     }
+    loadShard(id);   // its shard read before it joins it, so the shard is written whole
     Entry& e = entries_[id];
+    shardIds_[shardOf(id)].insert(id);
     e.cap = Capsule::make(space, id, said.empty() ? phrase : said, kRho, 0, 1, std::uint32_t(id % 16));
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
     dirty_.insert(id);
@@ -405,7 +540,7 @@ class Kept {
     Entry *S = find(s), *O = find(o);
     if (!S || !O || s == o) return false;
     if (!S->out.insert({p, o, polarity}).second) return false;
-    O->in.insert({p, s});
+    O->in.insert(s);
     dirty_.insert(s), dirty_.insert(o);
     const auto it = preds_.find(p);
     if (polarity == 0 && it != preds_.end() && it->second.first == "be" && it->second.second.empty()) {
@@ -418,15 +553,27 @@ class Kept {
   bool remove(std::uint64_t s, std::uint16_t p, std::uint64_t o, double polarity) {
     Entry *S = find(s), *O = find(o);
     if (!S || !O || !S->out.erase({p, o, polarity})) return false;
-    bool other = false;   // the way back stays while a fact of the other polarity holds
-    for (const auto& [q, x, pol] : S->out) other = other || (q == p && x == o);
-    if (!other) O->in.erase({p, s});
+    bool other = false;   // the way back stays while another fact of the subject into it holds
+    for (const auto& [q, x, pol] : S->out) other = other || x == o;
+    if (!other) O->in.erase(s);
     dirty_.insert(s), dirty_.insert(o);
     return true;
   }
   std::vector<synstore::GitStore::Put> puts() {
     std::vector<synstore::GitStore::Put> out;
-    for (std::uint64_t id : dirty_) out.push_back({std::string(kCapsDir) + "/" + hex(id), blobOf(entries_.at(id))});
+    // each shard a changed capsule is kept in, written whole: every capsule of it, by key
+    std::set<std::string> shards;
+    for (std::uint64_t id : dirty_) {
+      loadShard(id);
+      shards.insert(shardOf(id)), shardIds_[shardOf(id)].insert(id);
+      if (old_.count(id)) dels_.push_back(std::string(kCapsDir) + "/" + hex(id));   // moved into its shard
+    }
+    for (const std::string& path : shards) {
+      std::vector<const Entry*> es;
+      for (std::uint64_t id : shardIds_[path])
+        if (const auto it = entries_.find(id); it != entries_.end()) es.push_back(&it->second);
+      out.push_back({path, shardText(es)});
+    }
     for (const std::string& w : dirtyWords_) {
       auto& lines = words_.at(w);
       std::sort(lines.begin(), lines.end(), [](const WordLine& a, const WordLine& b) { return a.id < b.id; });
@@ -442,15 +589,26 @@ class Kept {
     dirty_.clear(), dirtyWords_.clear(), predsDirty_ = false;
     return out;
   }
+  // The earlier store's capsule files moved into shards by the last puts(): to remove in the same commit.
+  std::vector<std::string> dels() {
+    std::vector<std::string> d;
+    d.swap(dels_);
+    return d;
+  }
   void forget() {
     if (!dirty_.empty() || !dirtyWords_.empty()) return;
-    entries_.clear(), words_.clear();
+    entries_.clear(), words_.clear(), loaded_.clear(), shardIds_.clear(), shardDirs_.clear(), old_.clear();
   }
 
  private:
   synstore::GitStore* git_;
   std::string branch_;
   std::unique_ptr<synstore::GitStore::Dir> caps_, wordDir_;
+  std::set<std::string> loaded_;                                     // the shards read
+  std::map<std::string, std::set<std::uint64_t>> shardIds_;          // each shard's capsules (read or made here)
+  std::map<std::string, std::unique_ptr<synstore::GitStore::Dir>> shardDirs_;
+  std::set<std::uint64_t> old_;                                      // read from an earlier store's capsule files
+  std::vector<std::string> dels_;
   bool verbsRead_ = false;
   std::map<std::uint16_t, MV> settled_;
   std::map<std::uint64_t, Entry> entries_;
@@ -557,7 +715,7 @@ class Ingest : public synstore::Ingestor {
     for (const auto& [key, value] : marks_) puts.push_back({"p/" + key, value});
     if (puts.empty()) return;
     std::string err;
-    if (!git_->commit(branch_, puts, {}, "ingest: meaning", nullptr, &err)) throw std::runtime_error("ingest: commit failed: " + err);
+    if (!git_->commit(branch_, puts, kept_.dels(), "ingest: meaning", nullptr, &err)) throw std::runtime_error("ingest: commit failed: " + err);
     kept_.open();
     std::fprintf(stderr, "written: %zu files; the store holds %zu capsules (this ingest read %zu bytes of text so far)\n", files, kept_.stored(), read_);
     markKept_ = markKept_ || !marks_.empty();
@@ -576,7 +734,8 @@ inline bool keepVerdict(synstore::GitStore& git, const std::string& branch, std:
   else changed = k.remove(s, p, o, 0) | k.add(s, p, o, kPi);
   if (!changed) return false;
   std::string err;
-  if (!git.commit(branch, k.puts(), {}, accepted ? "witness: kept" : "witness: denied", nullptr, &err))
+  auto puts = k.puts();
+  if (!git.commit(branch, puts, k.dels(), accepted ? "witness: kept" : "witness: denied", nullptr, &err))
     throw std::runtime_error("witness: commit failed: " + err);
   return true;
 }
@@ -871,11 +1030,11 @@ class Session : public synstore::Session {
     const Entry e = *kept_.find(id);
     for (const auto& [p, o, pol] : e.out)
       if (capsule(o) && facts_.insert({id, p, o, pol}).second) work_.fact({id, p, o, pol, 1});
-    for (const auto& [p, s] : e.in) {
+    for (std::uint64_t s : e.in) {   // each fact into it, read from its subject, where it is kept
       if (!capsule(s)) continue;
       Entry* se = kept_.find(s);
       for (const auto& [q, o, pol] : se->out)
-        if (q == p && o == id && facts_.insert({s, p, id, pol}).second) work_.fact({s, p, id, pol, 1});
+        if (o == id && facts_.insert({s, q, id, pol}).second) work_.fact({s, q, id, pol, 1});
     }
     auto& ks = work_.classes[id];
     for (std::uint64_t c : e.classes)
@@ -1456,10 +1615,10 @@ inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindO
       for (std::size_t i : senses[k]) members.insert(es[i].cap.id);
       for (auto it = es[c].out.begin(); it != es[c].out.end();)   // its facts to this sense's neighbours
         if (members.count(std::get<1>(*it))) {
-          const auto [p, o, pol] = *it;
+          const std::uint64_t o = std::get<1>(*it);
           e.out.insert(*it);
           Entry& O = es[idx[o]];
-          O.in.erase({p, cid}), O.in.insert({p, id});
+          O.in.erase(cid), O.in.insert(id);
           it = es[c].out.erase(it);
         } else {
           ++it;
@@ -1470,7 +1629,7 @@ inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindO
           if (std::get<1>(f) == cid) moved.push_back(f);
         for (const auto& f : moved) {
           es[i].out.erase(f), es[i].out.insert({std::get<0>(f), id, std::get<2>(f)});
-          es[c].in.erase({std::get<0>(f), es[i].cap.id}), e.in.insert({std::get<0>(f), es[i].cap.id});
+          es[c].in.erase(es[i].cap.id), e.in.insert(es[i].cap.id);
         }
       }
       idx[id] = es.size(), made.push_back({id, cid, e.phrase});
@@ -1485,10 +1644,9 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   if (!present(git, branch)) return false;
   std::vector<Entry> es;
   std::string err;
-  git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
-    Entry e;
-    if (parseBlob(std::string(b), e)) es.push_back(std::move(e));
-  }, &err);
+  forEachCapsule(git, branch, [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
+  // in key order, whatever shard each came from: the same store settles alike however it is filed
+  std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
   // a concept's senses parted first (grouped by meaning), each then settled by its own facts
   std::uint16_t kindOp = 0;
   {
@@ -1506,7 +1664,14 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   settleIn(es, &verb, say);
   // each head's point and cap written back
   std::vector<synstore::GitStore::Put> puts;
-  for (const Entry& e : es) puts.push_back({std::string(kCapsDir) + "/" + hex(e.cap.id), blobOf(e)});
+  {   // every capsule written into its actor's shards (an earlier store's capsule files removed)
+    std::map<std::string, std::vector<const Entry*>> shards;
+    for (const Entry& e : es) shards[shardOf(e.cap.id)].push_back(&e);
+    for (auto& [path, list] : shards) {
+      std::sort(list.begin(), list.end(), [](const Entry* a, const Entry* b) { return a->cap.id < b->cap.id; });
+      puts.push_back({path, shardText(list)});
+    }
+  }
   {   // each new sense in the word index, beside the concept it was parted from
     std::map<std::string, std::vector<std::tuple<std::uint64_t, std::string, std::string>>> add;
     std::unordered_map<std::uint64_t, const Entry*> byId;
@@ -1527,7 +1692,9 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
     verbsBlob += std::to_string(p) + "\t" + packedOf(U) + "\t" + fmt(2 * std::atan2(g, U[0])) + "\n";
   }
   puts.push_back({kVerbsPath, verbsBlob});
-  if (!git.commit(branch, puts, {}, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
+  std::vector<std::string> dels;
+  if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
+  if (!git.commit(branch, puts, dels, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
   return true;
 }
 

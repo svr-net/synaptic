@@ -312,8 +312,7 @@ int main() {
     CHECK(held == 0);
     std::string blob, meta;   // the store's every blob: every concept's file
     std::string part;
-    for (const auto& path : git->list("main", "q/c", &err))
-      if (git->readBlob("main", path, &part, &err)) blob += part;
+    git->readAll("main", "q/s", [&](const std::string&, std::string_view x) { blob += x; }, &err);   // its shards
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
@@ -401,7 +400,10 @@ int main() {
     std::string codec, pen;
     CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-1");
     CHECK(!g->readBlob("main", "o/c/penicillin", &pen, &err));   // the old files gone
-    CHECK(g->list("main", "q/c", &err).size() == 3);            // a capsule each
+    std::size_t caps = 0;                                        // a capsule each, in its actor's shard
+    qecga::live::forEachCapsule(*g, "main", [&](qecga::live::Entry&&) { ++caps; }, &err);
+    CHECK(caps == 3 && g->list("main", "q/c", &err).empty());
+    CHECK(v4->parts("main") == caps);                           // counted from its shards' capsules
   }
 
   // ---- a branch of another format: never served or grown, and says so
