@@ -666,8 +666,11 @@ inline Said answerFacts(KeptT& kept, const std::string& q) {
     std::map<std::uint16_t, MV> verbs = *v;
     return solveSaid(region, verbs, kept, q, {});
   }
+  // a store never settled: every concept in it is unsettled, so each fact is backed by its own operator; the region's
+  // verbs are derived once from its facts and no point is moved -- no settling per question, which on a large store
+  // stalls the answer
   std::map<std::uint16_t, MV> verbs;
-  settleIn(region, &verbs);
+  settleIn(region, &verbs, nullptr, false);
   return solveSaid(region, verbs, kept, q, {});
 }
 
