@@ -1735,7 +1735,7 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       const std::uint32_t a = indexOf(id);
       double far = 0;
       for (std::uint32_t i : ofAgent[a]) {
-        V3 m = pt[i];   // where it is
+        V3 m = placeOf(es[i].cap.id);   // its own frame point, which never moves (the rule: "... and its own frame point")
         for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));   // the fused kernel
         for (std::uint32_t k : ins[i]) m = add3(m, carry(fwdOf(k), pt[fs[k].s]));
         if (dot3(m, m) < 1e-24) continue;
