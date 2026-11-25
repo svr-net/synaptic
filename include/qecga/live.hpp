@@ -488,7 +488,7 @@ inline std::optional<Hop> hopOf(const std::string& how) {
 
 // ---- a session
 
-inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say = nullptr);
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say = nullptr, bool place = true);
 }  // namespace qecga::live
 #include "qecga/answer.hpp"
 namespace qecga::live {
@@ -531,10 +531,7 @@ class Session : public synstore::Session {
     // earlier path may answer by a composition of two or more facts. QECGA_ANSWER=old: only the earlier path;
     // =fallback: the earlier path whole where the facts abstain
     const char* mode = std::getenv("QECGA_ANSWER");
-    // facts-first answers on a store settled as a whole (its points and verbs, q/v); a store not yet settled -- one
-    // being built, whose every question would settle its region first, too slow on a large store -- is answered the
-    // earlier way until `synaptic settle` has run (prefill before decode)
-    const std::string how = mode ? mode : kept_.settledVerbs() ? "facts" : "old";
+    const std::string how = mode ? mode : "facts";
     bool composedOnly = false;
     if (how != "old" && !en::relationOf(q)) {
       // the facts answer a question that asks what: not one that asks yes or no, nor one that asks of a denial ("what
@@ -572,9 +569,9 @@ class Session : public synstore::Session {
             return std::acos(std::clamp(dot3(unit3({P[E1], P[E2], P[E3]}), placeOf(id)), -1.0, 1.0)) < 1e-6;   // acos resolves no finer than ~1.5e-8
           };
           for (const auto& [fs, fp, fo] : told.facts) {
-            if (unsettled(fs) || unsettled(fo)) { confirmed.insert(fo), confirmed.insert(fs); continue; }
-            for (const Answer& a : step(seedsOf({fs}), fp, false))
-              if (a.capsule == fo) confirmed.insert(fo), confirmed.insert(fs);
+            bool reached = false;
+            for (const Answer& a : step(seedsOf({fs}), fp, false)) reached = reached || a.capsule == fo;
+            if (reached || unsettled(fs) || unsettled(fo)) confirmed.insert(fo), confirmed.insert(fs);
           }
           if (!confirmed.count(told.ids[0])) told = {};
           else {
@@ -1214,7 +1211,8 @@ class Session : public synstore::Session {
 inline constexpr const char* kVerbsPath = "q/v";
 // The settling of any set of heads, in memory (the whole store, or the region of it a question opens): each head's point
 // and cap placed, each verb's versor into `verbsOut`.
-inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say) {
+// place = false: the verbs derived once from the points as they are, and the caps drawn -- no point moved
+inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsOut, std::FILE* say, bool place) {
   const Space sp;
   std::unordered_map<std::uint64_t, std::uint32_t> at;
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = std::uint32_t(i);
@@ -1257,7 +1255,7 @@ inline void settleIn(std::vector<Entry>& es, std::map<std::uint16_t, MV>* verbsO
   for (int round = 1;; ++round) {
     const double changed = verbs();
     if (say) std::fprintf(say, "settle: round %d, the verbs changed by %.3g\n", round, changed);
-    if (changed < 1 - std::cos(still / 2)) break;   // the verbs turn no point farther than the narrowest cap
+    if (!place || changed < 1 - std::cos(still / 2)) break;   // the verbs turn no point farther than the narrowest cap
     for (int pass = 1;; ++pass) {
       double moved = 0;
       for (std::size_t i = 0; i < es.size(); ++i) {
