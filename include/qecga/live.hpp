@@ -26,7 +26,9 @@
 
 #include <cctype>
 #include <chrono>
+#include <charconv>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
@@ -123,46 +125,165 @@ struct Entry {
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
   std::set<std::pair<std::uint16_t, std::uint64_t>> in;               // predicate, subject
 };
+// ---- a multivector written compactly and exactly: '@', the blades it holds (a 32-bit mask in hex), ':', and their
+// values -- the doubles' own eight bytes each, little-endian, in base64 -- only the blades that are not zero
+inline std::string packedOf(const MV& m) {
+  static const char* k64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::uint32_t mask = 0;
+  std::string bytes;
+  for (int i = 0; i < kBlades; ++i) {
+    const double x = m.c[std::size_t(i)];
+    if (x == 0) continue;
+    mask |= 1u << i;
+    std::uint64_t u;
+    std::memcpy(&u, &x, 8);
+    for (int b = 0; b < 8; ++b) bytes.push_back(char((u >> (8 * b)) & 0xFF));
+  }
+  char h[16];
+  std::snprintf(h, sizeof h, "%x", mask);
+  std::string out = std::string("@") + h + ":";
+  for (std::size_t i = 0; i < bytes.size(); i += 3) {
+    const std::uint32_t n = (std::uint32_t(std::uint8_t(bytes[i])) << 16) |
+                            (i + 1 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 1])) << 8 : 0) |
+                            (i + 2 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 2])) : 0);
+    out += k64[(n >> 18) & 63], out += k64[(n >> 12) & 63];
+    out += i + 1 < bytes.size() ? k64[(n >> 6) & 63] : '=';
+    out += i + 2 < bytes.size() ? k64[n & 63] : '=';
+  }
+  return out;
+}
+// A multivector read back: the compact form ('@mask:base64'), or the earlier one (32 hex floats, space-separated).
+inline bool multivectorOf(const std::string& text, MV* m) {
+  *m = MV{};
+  if (!text.empty() && text[0] == '@') {
+    const std::size_t colon = text.find(':');
+    if (colon == std::string::npos) return false;
+    const std::uint32_t mask = std::uint32_t(std::stoul(text.substr(1, colon - 1), nullptr, 16));
+    std::string bytes;
+    std::uint32_t acc = 0;
+    int bits = 0;
+    for (std::size_t i = colon + 1; i < text.size(); ++i) {
+      const char c = text[i];
+      int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+      if (v < 0) continue;   // '=' and anything else
+      acc = (acc << 6) | std::uint32_t(v), bits += 6;
+      if (bits >= 8) bits -= 8, bytes.push_back(char((acc >> bits) & 0xFF));
+    }
+    std::size_t at = 0;
+    for (int i = 0; i < kBlades; ++i) {
+      if (!(mask & (1u << i))) continue;
+      if (at + 8 > bytes.size()) return false;
+      std::uint64_t u = 0;
+      for (int b = 0; b < 8; ++b) u |= std::uint64_t(std::uint8_t(bytes[at + std::size_t(b)])) << (8 * b);
+      std::memcpy(&m->c[std::size_t(i)], &u, 8);
+      at += 8;
+    }
+    return true;
+  }
+  std::istringstream cs(text);
+  for (double& c : m->c) {
+    std::string v;
+    if (!(cs >> v)) return false;
+    c = std::strtod(v.c_str(), nullptr);
+  }
+  return true;
+}
+// A capsule's state, written by its free part only: its amplitude, orientation and link, and its point's direction
+// (e1 e2 e3). The rest -- the point's e+ and e-, and the whole cap (grade 4) -- follow from that direction and the cap's
+// radius, and are made again when it is read, as Capsule::place makes them.
+inline MV freePartOf(const Capsule& c) {
+  MV f = c.state - gradePart(c.state, 4);
+  f.c[EP] = 0, f.c[EM] = 0;
+  return f;
+}
+inline MV stateOfFree(const MV& f, double rho) {
+  static const Space sp;
+  const V3 u = unit3({f.c[E1], f.c[E2], f.c[E3]});
+  MV s = f;
+  s.c[E1] = 0, s.c[E2] = 0, s.c[E3] = 0;
+  return s + sp.point(u) + sp.capOpns(u, rho);
+}
+
+// A number written in the shortest form that reads back to the same double (exact).
+inline std::string exactOf(double x) {
+  char b[40];
+  const auto r = std::to_chars(b, b + sizeof b, x);
+  return std::string(b, r.ptr);
+}
+// A capsule's blob (format 3, compact): "qc3", then a line each, tagged --
+//   k KEY ACTOR RHO      its key (hex), its actor, its cap's radius
+//   m FREE               its state's free part, packed (packedOf): the rest is made again from it and the radius
+//   p PHRASE             the phrase it names
+//   h HEAD               its head, where it is not the phrase's last word
+//   s SAID               how it is said, where that is not the phrase
+//   c CLASS              a class it is of (hex key)
+//   f PRED OBJ [POL]     a fact of it (the object's key in hex; the polarity where it is not 0)
+//   i PRED SUBJ          a fact into it (the subject's key)
+// Earlier stores' blobs ("qecga-capsule 1": every line spelled out, the state whole) are still read.
 inline std::string blobOf(const Entry& e) {
-  std::string s = "qecga-capsule 1\nkey " + hex(e.cap.id) + " actor " + std::to_string(e.cap.actor) + " rho " + fmt(e.cap.rho) + "\nstate " +
-                  hexOf(e.cap.state) + "\nphrase " + e.phrase + "\nhead " + e.head + "\nsaid " + e.cap.label + "\n";
-  for (std::uint64_t k : e.classes) s += "class " + hex(k) + "\n";
-  for (const auto& [p, o, pol] : e.out) s += "fact " + std::to_string(p) + " " + hex(o) + " " + fmt(pol) + "\n";
-  for (const auto& [p, sub] : e.in) s += "into " + std::to_string(p) + " " + hex(sub) + "\n";
+  std::string s = "qc3\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.actor) + " " + exactOf(e.cap.rho) + "\nm " +
+                  packedOf(freePartOf(e.cap)) + "\np " + e.phrase + "\n";
+  if (e.head != lastWord(e.phrase)) s += "h " + e.head + "\n";
+  if (e.cap.label != e.phrase) s += "s " + e.cap.label + "\n";
+  for (std::uint64_t k : e.classes) s += "c " + hex(k) + "\n";
+  for (const auto& [p, o, pol] : e.out) s += "f " + std::to_string(p) + " " + hex(o) + (pol == 0 ? "" : " " + exactOf(pol)) + "\n";
+  for (const auto& [p, sub] : e.in) s += "i " + std::to_string(p) + " " + hex(sub) + "\n";
   return s;
 }
 inline bool parseBlob(const std::string& blob, Entry& e) {
   std::istringstream in(blob);
   std::string line;
-  if (!std::getline(in, line) || line != "qecga-capsule 1") return false;
+  if (!std::getline(in, line)) return false;
+  const bool v3 = line == "qc3";
+  if (!v3 && line != "qecga-capsule 1") return false;
+  MV free;
+  bool byFree = false, head = false, said = false;
   while (std::getline(in, line)) {
     const std::size_t sp = line.find(' ');
-    const std::string kind = line.substr(0, sp), rest = sp == std::string::npos ? "" : line.substr(sp + 1);
+    std::string kind = line.substr(0, sp);
+    const std::string rest = sp == std::string::npos ? "" : line.substr(sp + 1);
     std::istringstream r(rest);
+    if (v3) {   // the compact tags, read as the spelled-out ones
+      static const std::map<std::string, std::string> tag = {{"p", "phrase"}, {"h", "head"}, {"s", "said"},
+                                                             {"c", "class"}, {"f", "fact"}, {"i", "into"}};
+      if (kind == "k") {
+        std::string k, rho;
+        r >> k >> e.cap.actor >> rho;
+        e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(rho.c_str(), nullptr);
+        continue;
+      }
+      if (kind == "m") {
+        if (!multivectorOf(rest, &free)) return false;
+        byFree = true;
+        continue;
+      }
+      if (const auto t = tag.find(kind); t != tag.end()) kind = t->second;
+    }
     if (kind == "key") {
       std::string k, a, rho, w;
       r >> k >> a >> e.cap.actor >> rho >> w;
       e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(w.c_str(), nullptr);
     } else if (kind == "state") {
-      for (double& x : e.cap.state.c) {
-        std::string v;
-        r >> v;
-        x = std::strtod(v.c_str(), nullptr);
-      }
+      if (!multivectorOf(rest, &e.cap.state)) return false;
     } else if (kind == "phrase") e.phrase = rest;
-    else if (kind == "head") e.head = rest;
-    else if (kind == "said") e.cap.label = rest;
+    else if (kind == "head") e.head = rest, head = true;
+    else if (kind == "said") e.cap.label = rest, said = true;
     else if (kind == "class") e.classes.insert(std::stoull(rest, nullptr, 16));
     else if (kind == "fact") {
       std::string p, o, pol;
       r >> p >> o >> pol;
-      e.out.insert({std::uint16_t(std::stoul(p)), std::stoull(o, nullptr, 16), std::strtod(pol.c_str(), nullptr)});
+      e.out.insert({std::uint16_t(std::stoul(p)), std::stoull(o, nullptr, 16), pol.empty() ? 0.0 : std::strtod(pol.c_str(), nullptr)});
     } else if (kind == "into") {
       std::string p, sub;
       r >> p >> sub;
       e.in.insert({std::uint16_t(std::stoul(p)), std::stoull(sub, nullptr, 16)});
     }
   }
+  if (v3) {
+    if (!head) e.head = lastWord(e.phrase);
+    if (!said) e.cap.label = e.phrase;
+  }
+  if (byFree) e.cap.state = stateOfFree(free, e.cap.rho);
   e.cap.refresh();
   return true;
 }
@@ -205,13 +326,7 @@ class Kept {
           const auto f = fieldsOf(l);
           if (f.size() < 2) continue;
           MV U;
-          std::istringstream cs(f[1]);
-          for (double& c : U.c) {
-            std::string v;
-            cs >> v;
-            c = std::strtod(v.c_str(), nullptr);
-          }
-          settled_[std::uint16_t(std::stoul(f[0]))] = U;
+          if (multivectorOf(f[1], &U)) settled_[std::uint16_t(std::stoul(f[0]))] = U;
         }
       }
     }
@@ -1409,7 +1524,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   for (const auto& [p, U] : verb) {
     const MV G = gradePart(U, 2);
     const double g = std::sqrt(std::max(0.0, -scalarProduct(G, G)));
-    verbsBlob += std::to_string(p) + "\t" + hexOf(U) + "\t" + fmt(2 * std::atan2(g, U[0])) + "\n";
+    verbsBlob += std::to_string(p) + "\t" + packedOf(U) + "\t" + fmt(2 * std::atan2(g, U[0])) + "\n";
   }
   puts.push_back({kVerbsPath, verbsBlob});
   if (!git.commit(branch, puts, {}, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);

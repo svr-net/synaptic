@@ -61,13 +61,7 @@ int main(int argc, char** argv) {
         const auto f = fieldsOf(l);
         if (f.size() < 2) continue;
         MV U;
-        std::istringstream cs(f[1]);
-        for (double& c : U.c) {
-          std::string v;
-          cs >> v;
-          c = std::strtod(v.c_str(), nullptr);
-        }
-        fileVerbs[std::uint16_t(std::stoul(f[0]))] = U;
+        if (multivectorOf(f[1], &U)) fileVerbs[std::uint16_t(std::stoul(f[0]))] = U;
       }
     }
   }
