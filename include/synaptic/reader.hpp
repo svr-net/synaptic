@@ -9,7 +9,8 @@
 //   2  CHUNK    noun phrases (determiners, modifiers, head), preposition phrases, verb groups (auxiliaries, adverbs,
 //               denial, verb, particle), lists ("A, B, and C"), asides ("X, a Y of Z, ...")
 //   3  CLAUSE   each verb group with the subject before it and what follows it: its objects, its roles, a relative
-//               clause ("that"/"which"), a purpose ("to" V), a second verb ("and" V) -- each a fact, an operator:
+//               clause ("that"/"which"), a purpose ("to" V), a second verb ("and" V), a subordinate clause ("when",
+//               "because", "due to" ... : a role of the verb, its object the clause's subject) -- each a fact, an operator:
 //               "s v o", "s v@p o", "s not v o"
 //
 // What it writes is what the rule grammar's sentence rules wrote (english_syn.hpp: np, pp, vp, clause, sentence).
@@ -43,7 +44,7 @@ struct VG {
 };
 // A chunk: what pass 2 makes of a run of words.
 struct Chunk {
-  enum Kind { Noun, Prep, Verb, Comma, And, Or, That, Which, To, Other } kind = Other;
+  enum Kind { Noun, Prep, Verb, Comma, And, Or, That, Which, To, Sub, Other } kind = Other;   // Sub: "when", "because" ...
   std::vector<Concept> nps;    // Noun: one concept, or a list's
   PP pp;
   VG vg;

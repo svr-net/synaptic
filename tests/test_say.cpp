@@ -2,6 +2,7 @@
 // program's say rules, walked forwards through their automata's memory -- the verb in its present form, a denial with
 // "does not", a copula with "is", a role's preposition before its object.
 #include <cstdio>
+#include <set>
 #include <string>
 
 #include "synaptic/english.hpp"
@@ -37,6 +38,22 @@ int main() {
       threw = true;
     }
     CHECK(!threw);
+  }
+  // a subordinate clause opens a role of the verb before it, its object the clause's subject (each of a list); the
+  // clause read as its own, of its own subject -- in a text, and in the question that asks it
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf("Nitrogen oxides form when nitrogen and oxygen combine at high temperatures. "
+                                                    "Cancer is a disease that occurs when the cell cycle is no longer regulated."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("oxide+nitrogen form@when nitrogen") && got.count("oxide+nitrogen form@when oxygen"));
+    CHECK(got.count("nitrogen combine@at temperature+high") && got.count("oxygen combine@at temperature+high"));
+    CHECK(got.count("cancer be disease") && got.count("cancer occur@when cycle+cell"));
+    CHECK(!got.count("oxide+nitrogen combine@at temperature+high"));   // the clause is never said of the main subject
+    bool asked = false;
+    for (const auto& a : synaptic::english::asksOf("What disease occurs when the cell cycle is no longer regulated?"))
+      asked = asked || (!a.wider && synaptic::source(a.read) == "? occur@when cycle+cell");
+    CHECK(asked);
   }
   if (fails) std::printf("say: %d checks failed\n", fails);
   else std::printf("say: all checks passed\n");

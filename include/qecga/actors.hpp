@@ -210,8 +210,9 @@ class Runtime {
         const Instr& in = prog.code[pc];
         t.add(at + opName(in.op) + " " + std::to_string(in.a) + " " + num(in.x) + " over " + std::to_string(set.size()) + " branch(es)");
         std::vector<Message> next;
-        const auto moved = [&](const MV& V) {
-          for (Message& m : set) m.b.P = s_.space.apply(V, m.b.P);
+        const auto moved = [&](const MV& V) {   // the versor compiled once into its 5x5 map, each branch's point carried
+          const VersorMap M = VersorMap::of(V);   // by it (the fused kernel, compute/qecga/kernels.hpp)
+          for (Message& m : set) m.b.P = carryPoint(M, m.b.P);
         };
         switch (in.op) {
           case OP_REFLECT: moved(Space::reflection(prog.directions.at(in.a))); break;

@@ -293,6 +293,26 @@ inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::ve
   for (std::size_t i = 0; i < w.size();) {
     Chunk k;
     Concept np;
+    // a subordinate clause, after what it qualifies ("form when nitrogen and oxygen combine", "arises due to crossing
+    // over"): its word the role it opens ("due to", "because of": "due", "because")
+    if (i > 0 && !out.empty()) {
+      const std::string l = lower(w[i]), n = i + 1 < w.size() ? lower(w[i + 1]) : "";
+      static const std::set<std::string> subs = {"when", "whenever", "while", "because", "if", "unless"};
+      // "due to", "because of": a role whose objects are the noun (or list) after it ("arises due to crossing over")
+      if ((l == "due" && n == "to") || (l == "because" && n == "of")) {
+        std::size_t j = i + 2;
+        if (j < w.size() && nounAt(w, c, j, true, &np)) {
+          k.kind = Chunk::Prep, k.pp.prep = l, k.pp.objs = {np};
+          out.push_back(k), i = j;
+          continue;
+        }
+      }
+      if (subs.count(l)) {
+        k.kind = Chunk::Sub, k.pp.prep = l;
+        out.push_back(k), ++i;
+        continue;
+      }
+    }
     if (c[i] == Cls::Preposition) {
       std::size_t j = i + 1;
       if (j < w.size() && nounAt(w, c, j, true, &np)) {
@@ -448,8 +468,25 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
     std::vector<PP> ps;
     while (j < k.size() && k[j].kind == Chunk::Prep) ps.push_back(k[j].pp), ++j;
     said(subs, k[v].vg, objs, ps);
+    // a subordinate clause after the verb last said ("nitrogen oxides form when nitrogen and oxygen combine", "a
+    // disease that occurs when the cell cycle is no longer regulated"): a role of that verb, its object each noun the
+    // clause opens with (its subject, or a list "due to" names); the clause then read as a clause of its own
+    const auto subordinate = [&](const std::vector<Concept>& who, const VG& vg) {
+      if (j + 1 >= k.size() || k[j].kind != Chunk::Sub || k[j + 1].kind != Chunk::Noun) return false;
+      // its subject a list ("when nitrogen and oxygen combine"): every noun of it, the role's and the clause's
+      while (j + 3 < k.size() && k[j + 2].kind == Chunk::And && k[j + 3].kind == Chunk::Noun) {
+        for (const Concept& x : k[j + 3].nps) k[j + 1].nps.push_back(x);
+        k.erase(k.begin() + std::ptrdiff_t(j + 2), k.begin() + std::ptrdiff_t(j + 4));
+      }
+      PP role;
+      role.prep = k[j].pp.prep, role.objs = k[j + 1].nps;
+      if (!vg.denied) said(who, vg, {}, {role});
+      ++j;   // the clause's subject: where the next clause begins
+      return true;
+    };
+    bool sub = subordinate(subs, k[v].vg);
     // what more the clause says, of whom
-    while (j < k.size()) {
+    while (!sub && j < k.size()) {
       // ", which ..." after a role: said of that role's noun ("the process of gametogenesis, which is the production
       // of what")
       if (k[j].kind == Chunk::Comma && j + 2 < k.size() && k[j + 1].kind == Chunk::Which && k[j + 2].kind == Chunk::Verb && !ps.empty()) {
@@ -474,8 +511,10 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
       // a relative clause is said of the object ("the heart pumps blood that carries oxygen"), of the subject after a
       // copula ("enzymes are catalysts that speed up reactions"); a purpose and a second verb of the subject
       const std::vector<Concept>& who = rel && !k[v].vg.copula && !objs.empty() ? objs : subs;
-      said(who, k[j + 1].vg, o2, p2);
+      const VG vg2 = k[j + 1].vg;
+      said(who, vg2, o2, p2);
       j = m;
+      if (subordinate(who, vg2)) break;
     }
     i = j;
   }

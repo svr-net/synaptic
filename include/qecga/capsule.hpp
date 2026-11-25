@@ -18,7 +18,7 @@
 #include <algorithm>
 #include <string>
 
-#include "qecga/conformal.hpp"   // qecga's algebra core, from svr-net/compute
+#include "qecga/kernels.hpp"   // qecga's algebra core and its fused kernels, from svr-net/compute
 
 namespace qecga {
 
@@ -47,7 +47,14 @@ struct Capsule {
     return c;
   }
   // the kernel's vectors read again from the multivector (after it is set whole: a load)
-  void refresh() { p5 = v5(point()), s5 = unitWeight(v5(capIpns())); }
+  // the cap's sphere made by the fused kernel from its centre (the point) and radius -- what undual(capOpns) gives, in
+  // a few multiply-adds (compute/qecga/kernels.hpp, CapSphere; tests/test_qecga.cpp checks the two agree)
+  void refresh() {
+    p5 = v5(point());
+    const V5 u = unitWeight(p5);   // its Euclidean part: the sphere's radius R (|u|) and the direction
+    const double R = std::sqrt(u.c[0] * u.c[0] + u.c[1] * u.c[1] + u.c[2] * u.c[2]);
+    s5 = unitWeight(CapSphere::of(dirOfV5(p5), rho, R > 1e-300 ? R : 1.0).s);
+  }
   MV point() const { return gradePart(state, 1); }
   MV amp() const { return amplitudePart(state); }
   MV orientation() const { return gradePart(state, 2); }

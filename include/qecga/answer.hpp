@@ -27,22 +27,11 @@ inline V3 dirOf(const MV& point) {
   return unit3({u.c[0], u.c[1], u.c[2]});
 }
 inline double angle(V3 a, V3 b) { return std::acos(std::max(-1.0, std::min(1.0, dot3(a, b)))); }
-// how deep a point lies in a head's cap: the cap test X . S, against its value at the cap's centre (1 there, 0 at the rim)
-inline double depth(const MV& point, const MV& head) {
-  const MV S = undual(gradePart(head, 4));
-  const double w = -scalarProduct(S, einf());
-  if (std::fabs(w) < 1e-300) return -1;
-  const MV Sn = S * (1 / w);
-  const double r2 = scalarProduct(Sn, Sn);
-  if (r2 <= 0) return -1;
-  const V5 P = unitWeight(v5(point));
-  return mdot(P, v5(Sn)) / (0.5 * r2);
-}
 // a cap: centre and radius, and its IPNS sphere
 struct Cap {
   V3 c{1, 0, 0};
   double rho = 0;
-  MV ipns() const { return kSpace.capIpns(c, rho); }
+  V5 sphere() const { return unitWeight(CapSphere::of(c, rho).s); }   // its IPNS sphere, made by the fused kernel
   bool holds(V3 d) const { return angle(c, d) <= rho * (1 + 1e-9) + 1e-12; }
 };
 inline Cap capOver(const std::vector<V3>& ds, double floor) {   // the smallest cap (about their mean) holding directions
@@ -53,24 +42,20 @@ inline Cap capOver(const std::vector<V3>& ds, double floor) {   // the smallest 
   for (const V3& d : ds) k.rho = std::max(k.rho, angle(k.c, d) * (1 + 1e-9) + 1e-12);
   return k;
 }
-// a skill's program, run on a head by sandwich at every step; empty where its domain does not hold the head
+// a skill's program compiled once by the fused kernels (compute/qecga/kernels.hpp): its domain's sphere, and its steps
+// (a rotation, then a dilation toward a cap) composed into one 5x5 map -- each head then tested in five multiply-adds
+// and carried in one pass
+struct Fused {
+  V5 include;
+  VersorMap map = identityMap();
+};
 struct Run {
   bool ran = false;
-  MV head;
+  V3 dir{1, 0, 0};
 };
-inline Run run(const Program& prog, MV head) {
-  for (const Instr& in : prog.code) {
-    if (in.op == OP_CONSTRAIN) {   // the domain: the head's point inside every include sphere
-      const V5 P = unitWeight(v5(gradePart(head, 1)));
-      for (const MV& S : prog.constraints.at(in.a).include)
-        if (mdot(P, unitWeight(v5(S))) < -1e-12) return {};
-    } else if (in.op == OP_BIVECTOR_EXP) {
-      head = sandwich(Space::rotor(prog.planes.at(in.a).first, prog.planes.at(in.a).second, in.x), head);
-    } else if (in.op == OP_EXP_DILATE) {
-      head = sandwich(kSpace.dilation(prog.caps.at(in.a).first, in.x), head);
-    }
-  }
-  return {true, head};
+inline Run run(const Fused& f, V3 d) {   // the domain: the head's point inside its sphere, then carried
+  if (mdot(pointV5(d), f.include) < -1e-12) return {};
+  return {true, carry(f.map, d)};
 }
 // a versor's plane and angle, for OP_BIVECTOR_EXP (none for the identity)
 inline bool planeOf(const MV& U, std::pair<V3, V3>* plane, double* theta) {
@@ -116,7 +101,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     MV sum;
     std::vector<std::pair<std::size_t, std::size_t>> facts;   // subject, object
     Cap domain, codomain;
-    Program fwd, back;
+    Fused fwd, back;
   };
   std::vector<Skill> lib;
   std::map<std::uint16_t, std::vector<std::size_t>> ofRel;
@@ -152,12 +137,14 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     double floorRho = 0;
     for (const auto& [si, oi] : k.facts) floorRho = std::max(floorRho, es[si].cap.rho);
     k.domain = capOver(subj, floorRho);
-    Program pr;
-    pr.constraints = {{{k.domain.ipns()}, {}}};
-    pr.code.push_back({OP_CONSTRAIN, 0, 0});
+    Fused pr;
+    pr.include = k.domain.sphere();
     std::pair<V3, V3> plane;
-    double theta;
-    if (planeOf(U, &plane, &theta)) pr.planes = {plane}, pr.code.push_back({OP_BIVECTOR_EXP, 0, theta});
+    double theta = 0;
+    const bool turns = planeOf(U, &plane, &theta);
+    MV dil;
+    bool dilates = false;
+    if (turns) pr.map = VersorMap::of(Space::rotor(plane.first, plane.second, theta));
     // every fact to one object: contract toward its cap, so many subjects land in it (a conformal mapping, not a count)
     bool one = true;
     for (const auto& [si, oi] : k.facts) one = one && oi == k.facts[0].second;
@@ -165,18 +152,19 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       const std::size_t o = k.facts[0].second;
       double far = 0;
       for (const auto& [si, oi] : k.facts) {
-        const Run r = run(pr, head[si]);
-        if (r.ran) far = std::max(far, angle(pointOf(o), dirOf(gradePart(r.head, 1))));
+        const Run r = run(pr, pointOf(si));
+        if (r.ran) far = std::max(far, angle(pointOf(o), r.dir));
       }
       if (far > es[o].cap.rho) {
-        pr.caps = {{pointOf(o), es[o].cap.rho}};
-        pr.code.push_back({OP_EXP_DILATE, 0, std::log(std::tan(es[o].cap.rho / 2) / std::tan(far / 2))});
+        const double x = std::log(std::tan(es[o].cap.rho / 2) / std::tan(far / 2));
+        dil = kSpace.dilation(pointOf(o), -x), dilates = true;   // the inverse's, below
+        pr.map = compose(VersorMap::of(kSpace.dilation(pointOf(o), x)), pr.map);
       }
     }
     std::vector<V3> carried;
     for (const auto& [si, oi] : k.facts) {
-      const Run r = run(pr, head[si]);
-      if (r.ran) carried.push_back(dirOf(gradePart(r.head, 1)));
+      const Run r = run(pr, pointOf(si));
+      if (r.ran) carried.push_back(r.dir);
     }
     // its codomain: the cap holding what it carries to and the caps of the objects it carries into (their points, their
     // radius its floor) -- as its domain holds its subjects' caps
@@ -184,13 +172,11 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
     for (const auto& [si, oi] : k.facts) carried.push_back(pointOf(oi)), floorO = std::max(floorO, es[oi].cap.rho);
     k.codomain = carried.empty() ? Cap{} : capOver(carried, floorO);
     k.fwd = pr;
-    // its inverse: the steps undone in reverse order, its domain then the codomain
-    Program bk;
-    bk.constraints = {{{k.codomain.ipns()}, {}}};
-    bk.code.push_back({OP_CONSTRAIN, 0, 0});
-    bk.planes = pr.planes, bk.caps = pr.caps;
-    for (auto it = pr.code.rbegin(); it != pr.code.rend(); ++it)
-      if (it->op != OP_CONSTRAIN) bk.code.push_back({it->op, it->a, -it->x});
+    // its inverse: the steps undone in reverse order (the dilation's, then the rotation's), its domain the codomain
+    Fused bk;
+    bk.include = k.codomain.sphere();
+    if (dilates) bk.map = VersorMap::of(dil);
+    if (turns) bk.map = compose(VersorMap::of(Space::rotor(plane.first, plane.second, -theta)), bk.map);
     k.back = bk;
   };
   for (std::size_t k = 0; k < lib.size(); ++k) build(lib[k]);
@@ -198,8 +184,8 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
   for (std::size_t k = 0, n = lib.size(); k < n; ++k) {
     std::vector<std::pair<std::size_t, std::size_t>> keep, off;
     for (const auto& f : lib[k].facts) {
-      const Run r = run(lib[k].fwd, head[f.first]);
-      (r.ran && capOf(f.second).holds(dirOf(gradePart(r.head, 1))) ? keep : off).push_back(f);
+      const Run r = run(lib[k].fwd, pointOf(f.first));
+      (r.ran && capOf(f.second).holds(r.dir) ? keep : off).push_back(f);
     }
     if (off.empty()) continue;
     if (keep.empty()) keep.push_back(off.front()), off.erase(off.begin());   // none carried: each fact its own skill
@@ -328,7 +314,7 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
         for (std::size_t h : named(x.known, x.knownLemma))
           if (ofRel.count(p0))
             for (std::size_t k : ofRel[p0]) {
-              const Run r = run(x.back ? lib[k].back : lib[k].fwd, head[h]);
+              const Run r = run(x.back ? lib[k].back : lib[k].fwd, pointOf(h));
               std::fprintf(stderr, "      skill %zu (%zu facts, first %s->%s) holds=%d ran=%d\n", k, lib[k].facts.size(),
                            es[lib[k].facts[0].first].cap.label.c_str(), es[lib[k].facts[0].second].cap.label.c_str(),
                            (x.back ? lib[k].codomain : lib[k].domain).holds(pointOf(h)), r.ran);
@@ -416,16 +402,17 @@ inline Said solveSaid(std::vector<Entry>& es, std::map<std::uint16_t, MV>& verbV
       // skill does what was asked; for "? v o" the inverses (a versor's reverse undoes it)
       if (found.empty() && verbV.count(p))
         for (std::size_t h : known) {
-          const MV& U = verbV[p];
-          const V3 E = dirOf(gradePart(sandwich(x.back ? reverse(U) : U, head[h]), 1));
+          auto& M = verbMaps[{p, x.back}];   // the verb compiled once (the fused kernel), as fit does
+          if (!M.first) M = {true, VersorMap::of(x.back ? reverse(verbV[p]) : verbV[p])};
+          const V3 E = carry(M.second, pointOf(h));
           for (std::size_t k = 0; k < lib.size(); ++k) {
             if (lib[k].p == p) continue;
             bool names = false;
             for (const auto& [si, oi] : lib[k].facts) names = names || (x.back ? oi : si) == h;
             if (!names) continue;
-            const Run r = run(x.back ? lib[k].back : lib[k].fwd, head[h]);
+            const Run r = run(x.back ? lib[k].back : lib[k].fwd, pointOf(h));
             if (!r.ran) continue;
-            const V3 d = dirOf(gradePart(r.head, 1));
+            const V3 d = r.dir;
             bool agrees = false;
             for (std::uint32_t i : near(d))
               if (i != h && Cap{pointOf(i), es[i].cap.rho}.holds(d) && Cap{pointOf(i), es[i].cap.rho}.holds(E)) agrees = true;
