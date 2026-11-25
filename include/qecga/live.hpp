@@ -264,6 +264,12 @@ inline std::string shardNameOf(std::uint64_t id) {
 }
 inline std::string shardOf(std::uint64_t id) { return shardDirOf(id) + "/" + shardNameOf(id); }
 // A shard's capsules, each read as its own blob ("qc3" opens each).
+// How many capsules a shard holds: its lines that are "qc3" alone (each capsule's first line; no other line is).
+inline std::size_t capsulesInShard(std::string_view text) {
+  std::size_t n = text.starts_with("qc3\n") ? 1 : 0;
+  for (std::size_t at = text.find("\nqc3\n"); at != std::string_view::npos; at = text.find("\nqc3\n", at + 4)) ++n;
+  return n;
+}
 inline std::vector<std::string> blobsOfShard(std::string_view text) {
   std::vector<std::string> out;
   std::size_t at = 0;

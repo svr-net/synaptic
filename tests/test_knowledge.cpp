@@ -403,6 +403,7 @@ int main() {
     std::size_t caps = 0;                                        // a capsule each, in its actor's shard
     qecga::live::forEachCapsule(*g, "main", [&](qecga::live::Entry&&) { ++caps; }, &err);
     CHECK(caps == 3 && g->list("main", "q/c", &err).empty());
+    CHECK(v4->parts("main") == caps);                           // counted from its shards' capsules
   }
 
   // ---- a branch of another format: never served or grown, and says so

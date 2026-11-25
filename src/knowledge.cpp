@@ -157,7 +157,12 @@ std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!qecga::live::present(git, branch)) return 0;
   std::string err;
-  return qecga::live::Kept(&git, branch).stored();   // its shard files (and an earlier store's capsule files)
+  // the capsules it keeps: each shard's read for its capsules' first lines alone (nothing parsed), and an earlier
+  // store's capsule files, a capsule each
+  std::size_t n = 0;
+  git.readAll(branch, qecga::live::kShardsDir, [&](const std::string&, std::string_view x) { n += qecga::live::capsulesInShard(x); }, &err);
+  if (const auto d = git.dir(branch, qecga::live::kCapsDir, &err)) n += d->size();
+  return n;
 }
 // A store of an earlier format (operators-3, -4, -5) written as capsules, in place, on each branch that holds one.
 void Store::upgrade() {

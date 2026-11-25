@@ -66,8 +66,8 @@ class Store {
   void witness(const std::string& question, std::uint64_t answerId, bool accepted);
   // The store as its knowledge alone: no history, one pack.
   void compact();
-  // The concepts the store on `branch` holds, a file each, by the store's listing alone (nothing read) -- what a page
-  // shows of a store's size, at once at any size. 0: it holds nothing.
+  // The concepts the store on `branch` holds: each shard's capsules found by their first lines alone (nothing parsed),
+  // and an earlier store's capsule files, a capsule each -- what a page shows of a store's size. 0: it holds nothing.
   std::size_t parts(const std::string& branch);
   // Every branch kept in an earlier segment format given this one's object index, so sessions read it concept by
   // concept: in passes within SYNAPTIC_MEMORY_LIMIT, resumable. (An ingest does it at its first write.) Not while
