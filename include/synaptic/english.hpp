@@ -195,10 +195,12 @@ inline std::vector<std::string> wordsWithCommas(std::string_view t) {
 
 // A text's sentences, each its words as they are spelled: a sentence ends at '.', '!', '?', ';' or ':' before a space or the
 // end (a '.' between two digits is a number's), or at a line's end. '?' and '!' say nothing more.
-inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) {
+// colon: where given, whether each sentence ended at a ':' (what follows it then spells out what came before).
+inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text, std::vector<bool>* colon = nullptr) {
   std::vector<std::vector<std::string>> out;
   std::size_t from = 0;
   const auto flush = [&](std::size_t to) {
+    const bool atColon = to > from && text[to - 1] == ':';
     if (to > from) {
       std::vector<std::string> w = wordsWithCommas(text.substr(from, to - from));
       // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
@@ -212,7 +214,10 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text) 
         while (k < w.size() && capital(w[k])) ++k;
         if (k >= 3 && k < w.size()) w.erase(w.begin(), w.begin() + std::ptrdiff_t(k - 1));
       }
-      if (!w.empty()) out.push_back(std::move(w));
+      if (!w.empty()) {
+        out.push_back(std::move(w));
+        if (colon) colon->push_back(atColon);
+      }
     }
     from = to;
   };
@@ -613,8 +618,45 @@ inline std::vector<Fact> factsOf(std::string_view text) {
   std::vector<Fact> out;
   const auto same = [](const Concept& a, const Concept& b) { return a.name == b.name && a.mods == b.mods; };
   Grammar& g = Grammar::here();
-  for (const auto& words : sentencesOf(text))
-    for (Statement& s : byProgram() ? readProgram(words) : g.read("sentence", words)) {
+  std::vector<bool> colon;
+  const auto sentences = sentencesOf(text, &colon);
+  std::vector<Statement> before;   // the last sentence's facts
+  // a list after a colon, with no verb of its own ("three sites: A, B, and C"; "eight states had never reached the
+  // LLWS: Alaska, Colorado, and Kansas"): each item is one of what the clause before counted -- the concept a number
+  // modifies there (a cardinal word, or digits), else the last concept it names
+  const auto listed = [&](const std::vector<std::string>& words) {
+    std::vector<Statement> made;
+    std::vector<reading::Cls> c;
+    for (const auto& w : words) c.push_back(reading::classOf(w));
+    if (reading::hasVerb(c) || before.empty()) return made;
+    static const std::set<std::string> cardinal = {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                                                   "eleven", "twelve", "several", "many", "both"};
+    const auto counted = [&](const Concept& x) {
+      for (const auto& m : x.mods)
+        if (cardinal.count(lower(m)) || (!m.empty() && std::isdigit(static_cast<unsigned char>(m[0])))) return true;
+      return false;
+    };
+    const Concept* of = nullptr;
+    for (const Statement& st : before)
+      for (const Concept* x : {&st.subject, &st.object})
+        if (!of && !x->name.empty() && counted(*x)) of = x;
+    if (!of) of = &before.back().object;
+    if (of->name.empty()) return made;
+    Concept whole = *of;
+    std::erase_if(whole.mods, [&](const std::string& m) { return cardinal.count(lower(m)) || (!m.empty() && std::isdigit(static_cast<unsigned char>(m[0]))); });
+    for (const reading::Chunk& k : reading::chunk(words, c))
+      if (k.kind == reading::Chunk::Noun)
+        for (const Concept& item : k.nps) made.push_back(reading::fact(item, "be", false, "", whole));
+    return made;
+  };
+  for (std::size_t si = 0; si < sentences.size(); ++si) {
+    const auto& words = sentences[si];
+    std::vector<Statement> read = byProgram() ? readProgram(words) : g.read("sentence", words);
+    if (byProgram() && si > 0 && colon[si - 1] && read.empty()) read = listed(words);
+    before.clear();
+    for (const Statement& st : read)
+      if (st.kind == Statement::Fact) before.push_back(st);
+    for (Statement& s : read) {
       // a fact of one concept with itself says nothing; two concepts of one head ("single bonds", "sigma bonds") are two
       if (s.kind != Statement::Fact || s.subject.name.empty() || s.object.name.empty() || same(s.subject, s.object)) continue;
       Fact f;
@@ -625,6 +667,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
       f.fact = std::move(s);
       out.push_back(std::move(f));
     }
+  }
   return out;
 }
 

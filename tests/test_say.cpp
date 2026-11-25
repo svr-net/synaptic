@@ -69,6 +69,16 @@ int main() {
     CHECK(asked);
     CHECK(synaptic::english::Grammar::here().base("known") == "know");   // an irregular participle taught
   }
+  // a list after a colon, with no verb of its own: each item one of what the clause before counted (the concept a
+  // number modifies), else of its last concept
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf("Plants need three things: water, light, and carbon dioxide. "
+                                                    "Eight states had never reached the final: Alaska, Colorado, and Utah."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("water be thing") && got.count("light be thing") && got.count("dioxide+carbon be thing"));
+    CHECK(got.count("alaska be state") && got.count("utah be state") && !got.count("alaska be final"));
+  }
   if (fails) std::printf("say: %d checks failed\n", fails);
   else std::printf("say: all checks passed\n");
   return fails ? 1 : 0;
