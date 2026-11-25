@@ -1639,6 +1639,8 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   std::vector<Entry> es;
   std::string err;
   forEachCapsule(git, branch, [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
+  // in key order, whatever shard each came from: the same store settles alike however it is filed
+  std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
   // a concept's senses parted first (grouped by meaning), each then settled by its own facts
   std::uint16_t kindOp = 0;
   {

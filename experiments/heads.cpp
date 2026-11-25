@@ -49,6 +49,7 @@ int main(int argc, char** argv) {
   Kept kept(git.get(), "main");
   std::vector<Entry> es;
   forEachCapsule(*git, "main", [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
+  std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
   std::map<std::uint16_t, MV> fileVerbs;
   {
     std::string b;

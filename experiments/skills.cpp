@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
   Kept kept(git.get(), "main");
   std::vector<Entry> es;
   forEachCapsule(*git, "main", [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
+  std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
   for (const Entry& e : es) at[e.cap.id] = cs.size(), cs.push_back({e.cap.id, e.phrase, e.cap.label, e.cap.p5});
   // ---- placement by what is said of a concept (what makes a language model generalize, built from qecga only): each
   // relation a frame versor; a concept's point the blend of its objects' points carried back by the inverse versors of
