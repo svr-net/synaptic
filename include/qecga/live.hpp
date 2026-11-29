@@ -820,6 +820,7 @@ class Kept {
       const auto f = fieldsOf(line);
       if (f.size() >= 3 && !have.count(std::stoull(f[0], nullptr, 16))) lines.push_back({std::stoull(f[0], nullptr, 16), f[1], f[2]});
     }
+    if (file) std::sort(lines.begin(), lines.end(), [](const WordLine& a, const WordLine& b) { return a.id < b.id; });
     return &lines;
   }
   // A predicate's number: verb and role folded (the next free number where two folds meet); 0 where it is not kept and
@@ -969,6 +970,8 @@ class Kept {
       baseIds_.insert(id);
       entries_.emplace(id, std::move(e));
     }
+    for (auto& [w, lines] : words_)   // each word's concepts by key, as the word files held them
+      std::sort(lines.begin(), lines.end(), [](const WordLine& a, const WordLine& b) { return a.id < b.id; });
   }
   std::vector<std::string> dels_;
   VerbSenses settled_;
