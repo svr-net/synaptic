@@ -331,7 +331,7 @@ int main() {
     // each cap drawn again from the floor by what its facts now carry in: no cap an ingest grew wide is kept wide
     double widest = 0;
     qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&& e) { widest = std::max(widest, e.cap.rho); }, &err);
-    CHECK(widest <= kPi / 2 + 1e-9);   // no cap wider than the widest bound (half the angle to a nearest neighbour)
+    CHECK(widest <= qecga::kPi / 2 + 1e-9);   // no cap wider than the widest bound (half the angle to a nearest neighbour)
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
