@@ -156,11 +156,19 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!qecga::live::present(git, branch)) return 0;
-  std::string err;
-  // the capsules it keeps: each shard's read for its capsules' first lines alone (nothing parsed), and an earlier
-  // store's capsule files, a capsule each
-  std::size_t n = 0;
-  git.readAll(branch, qecga::live::kShardsDir, [&](const std::string&, std::string_view x) { n += qecga::live::capsulesInShard(x); }, &err);
+  std::string err, b;
+  // the capsules it keeps, each once: the base's keys, and each shard's capsule a settle has not taken in yet (its
+  // key read from its first lines), and an earlier store's capsule files
+  std::unordered_set<std::uint64_t> keys;
+  if (git.readBlob(branch, qecga::live::kBasePath, &b, &err))
+    for (std::uint64_t k : qecga::live::keysOfBase(b)) keys.insert(k);
+  git.readAll(branch, qecga::live::kShardsDir, [&](const std::string&, std::string_view x) {
+    for (std::size_t at = x.find("qc3\nk "); at != std::string_view::npos; at = x.find("qc3\nk ", at + 6)) {
+      const std::size_t from = at + 6, to = x.find(' ', from);
+      if (to != std::string_view::npos) keys.insert(std::stoull(std::string(x.substr(from, to - from)), nullptr, 16));
+    }
+  }, &err);
+  std::size_t n = keys.size();
   if (const auto d = git.dir(branch, qecga::live::kCapsDir, &err)) n += d->size();
   return n;
 }
