@@ -640,6 +640,17 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
   }
   return b;
 }
+// A base's keys alone (its dictionary passed over, nothing else read): what a page counts of a store's size.
+inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
+  base::Reader r{blob};
+  if (blob.substr(0, 4) != "qb1\n") return {};
+  r.at = 4;
+  for (std::size_t t = std::size_t(r.var()); t-- > 0 && r.ok;) r.str();
+  std::vector<std::uint64_t> keys(std::size_t(r.var()));
+  for (auto& k : keys) k = r.u64();
+  if (!r.ok) return {};
+  return keys;
+}
 // A base read back: every capsule as it was written, its way back built again from the facts.
 inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
   using namespace base;
