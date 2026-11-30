@@ -336,7 +336,9 @@ int main() {
     std::size_t n = 0;
     qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&&) { ++n; }, &err);
     std::string baseBlob;
-    CHECK(git->readBlob("main", qecga::live::kBasePath, &baseBlob, &err) && n > 0 && store->parts("main") == n);   // no cap wider than the widest bound (half the angle to a nearest neighbour)
+    CHECK(git->readBlob("main", qecga::live::kBasePath, &baseBlob, &err) && n > 0 && store->parts("main") == n);
+    // the base keeps no key it can make again: a concept's from its phrase and head, a sense's from its concept's
+    CHECK(baseBlob.substr(0, 4) == "qb4\n" && qecga::live::keysOfBase(baseBlob).size() == n);   // no cap wider than the widest bound (half the angle to a nearest neighbour)
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
