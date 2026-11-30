@@ -174,6 +174,12 @@ inline std::vector<std::string> wordsWithCommas(std::string_view t) {
       held += " what ";
       continue;
     }
+    // a word cut at a hyphen ("pre-, mid-, and 2 h postrace"; "pre- and post-treatment") names nothing on its own: let go
+    if (c == '-' && i > 0 && std::isalpha(static_cast<unsigned char>(t[i - 1])) &&
+        (i + 1 == t.size() || t[i + 1] == ',' || std::isspace(static_cast<unsigned char>(t[i + 1])))) {
+      while (!held.empty() && std::isalpha(static_cast<unsigned char>(held.back()))) held.pop_back();
+      continue;
+    }
     if (c == ',') {
       const bool digits = i > 0 && i + 1 < t.size() && std::isdigit(static_cast<unsigned char>(t[i - 1])) &&
                           std::isdigit(static_cast<unsigned char>(t[i + 1]));   // "300,000" is a number
@@ -284,6 +290,21 @@ inline bool nounAt(const std::vector<std::string>& w, const std::vector<Cls>& c,
     else if (c[j] == Cls::Adverb && j + 1 < w.size() && (c[j + 1] == Cls::Word || c[j + 1] == Cls::Adverb)) continue;
     else if (c[j] == Cls::Verb && (det || !parts.empty()) && j + 1 < w.size() && c[j + 1] == Cls::Word && parts.empty())
       parts.push_back(w[j]);
+    // after a preposition, a verb's form where no word of the phrase follows it -- the sentence ends, or a comma, "and",
+    // "or", a copula or another preposition does -- is a noun: "problems with sleep and energy was", "a solution to
+    // climate change." (a verb there would have nothing to say)
+    else if (c[j] == Cls::Verb && afterPrep && !verbless) {
+      const auto cap = [](const std::string& x) { return !x.empty() && std::isupper(static_cast<unsigned char>(x[0])); };
+      const bool end = j + 1 == w.size() || c[j + 1] == Cls::Comma;
+      const bool alone = parts.empty() && (end || c[j + 1] == Cls::And || c[j + 1] == Cls::Or || c[j + 1] == Cls::Copula ||
+                                           c[j + 1] == Cls::Preposition);
+      // after a word of the phrase, only where nothing could follow a verb (the end, a comma) or a name goes on ("the
+      // Chicago Bears in"): "of a base depends on" keeps its verb
+      const bool after = !parts.empty() && (end || (cap(w[j]) && cap(parts.back())));
+      if (!alone && !after) break;
+      parts.push_back(w[j]), ++j;
+      break;
+    }
     else break;
   }
   if (parts.empty()) return false;
@@ -434,7 +455,9 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
       std::size_t j = i + 3;
       std::vector<PP> ps;
       while (j < k.size() && k[j].kind == Chunk::Prep) ps.push_back(k[j].pp), ++j;
-      if (j < k.size() && k[j].kind == Chunk::Comma) {
+      // a list goes on after the second comma ("more energy, protein, fat, and saturated fat"): no aside
+      const bool list = j + 1 < k.size() && (k[j + 1].kind == Chunk::Noun || k[j + 1].kind == Chunk::And || k[j + 1].kind == Chunk::Or);
+      if (j < k.size() && k[j].kind == Chunk::Comma && !list) {
         for (const Concept& s : k[i].nps)
           for (const Concept& a : k[i + 2].nps) {
             out.push_back(fact(s, "be", false, "", a));
@@ -484,6 +507,16 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
         objs = as ? k[j].pp.objs : k[j].nps, ++j;
         k[v].vg.verb = "be", k[v].vg.copula = true, k[v].vg.passive = false;
       }
+    }
+    // "is able to transmit", "was unable to walk", "is likely to rain": the adjective says how the verb after it holds,
+    // not what the subject is -- no "be able"; the verb is the subject's (denied after "unable", "unwilling")
+    bool modalDenied = false;
+    if (k[v].vg.copula && !k[v].vg.denied && objs.empty() && j + 2 < k.size() && k[j].kind == Chunk::Noun &&
+        k[j].nps.size() == 1 && k[j].nps[0].mods.empty() && k[j + 1].kind == Chunk::To && k[j + 2].kind == Chunk::Verb) {
+      static const std::set<std::string> modal = {"able", "likely", "sure", "certain", "bound", "willing", "about", "set", "due"};
+      static const std::set<std::string> denying = {"unable", "unlikely", "unwilling"};
+      const std::string a = lower(k[j].nps[0].name);
+      if (modal.count(a) || denying.count(a)) modalDenied = denying.count(a) != 0, ++j;
     }
     if (!k[v].vg.passive && objs.empty() && j < k.size() && k[j].kind == Chunk::Noun) objs = k[j].nps, ++j;
     // "is known as", "is commonly called" ("known", "called" read as adverbs in the verb group): a copula and nothing
@@ -536,7 +569,8 @@ inline std::vector<Statement> clauses(std::vector<Chunk> k) {
       // a relative clause is said of the object ("the heart pumps blood that carries oxygen"), of the subject after a
       // copula ("enzymes are catalysts that speed up reactions"); a purpose and a second verb of the subject
       const std::vector<Concept>& who = rel && !k[v].vg.copula && !objs.empty() ? objs : subs;
-      const VG vg2 = k[j + 1].vg;
+      VG vg2 = k[j + 1].vg;
+      if (purpose && modalDenied) vg2.denied = true, modalDenied = false;
       said(who, vg2, o2, p2);
       j = m;
       if (subordinate(who, vg2)) break;
@@ -624,6 +658,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
   // a list after a colon, with no verb of its own ("three sites: A, B, and C"; "eight states had never reached the
   // LLWS: Alaska, Colorado, and Kansas"): each item is one of what the clause before counted -- the concept a number
   // modifies there (a cardinal word, or digits), else the last concept it names
+  std::size_t si = 0;
   const auto listed = [&](const std::vector<std::string>& words) {
     std::vector<Statement> made;
     std::vector<reading::Cls> c;
@@ -640,7 +675,20 @@ inline std::vector<Fact> factsOf(std::string_view text) {
     for (const Statement& st : before)
       for (const Concept* x : {&st.subject, &st.object})
         if (!of && !x->name.empty() && counted(*x)) of = x;
-    if (!of) of = &before.back().object;
+    // else the concept right before the colon ("at selected time points: pre-, mid-, and 2 h postrace"): the last noun
+    // the sentence names, at its end -- not whatever its last fact's object was
+    Concept last;
+    if (!of) {
+      const auto& pw = sentences[si - 1];
+      std::vector<reading::Cls> pc;
+      for (const auto& w : pw) pc.push_back(reading::classOf(w));
+      const auto pk = reading::chunk(pw, pc);
+      if (pk.empty()) return made;
+      if (pk.back().kind == reading::Chunk::Noun && !pk.back().nps.empty()) last = pk.back().nps.back();
+      else if (pk.back().kind == reading::Chunk::Prep && !pk.back().pp.objs.empty()) last = pk.back().pp.objs.back();
+      else return made;
+      of = &last;
+    }
     if (of->name.empty()) return made;
     Concept whole = *of;
     std::erase_if(whole.mods, [&](const std::string& m) { return cardinal.count(lower(m)) || (!m.empty() && std::isdigit(static_cast<unsigned char>(m[0]))); });
@@ -649,7 +697,7 @@ inline std::vector<Fact> factsOf(std::string_view text) {
         for (const Concept& item : k.nps) made.push_back(reading::fact(item, "be", false, "", whole));
     return made;
   };
-  for (std::size_t si = 0; si < sentences.size(); ++si) {
+  for (si = 0; si < sentences.size(); ++si) {
     const auto& words = sentences[si];
     std::vector<Statement> read = byProgram() ? readProgram(words) : g.read("sentence", words);
     if (byProgram() && si > 0 && colon[si - 1] && read.empty()) read = listed(words);
@@ -927,6 +975,22 @@ inline std::vector<Ask> QuestionAgent::ask(std::string_view question) {
   runtime_.deliver(program_, {m});
   return std::move(reads_);
 }
+// A definition asked: "What is DNA?", "What is a cell?", "What are enzymes?" -- the question names the concept and
+// nothing more (no "the", no superlative, no clause or role after it), so it asks what the concept is (X be ?), never
+// what is it (? be X): "mid be dna" says nothing of what DNA is. "What is the most abundant metal ...?" and "What is a
+// fiber that is found only in mammals?" say more than a name: not definitions.
+inline bool definitionAsked(std::string_view question) {
+  const auto ss = sentencesOf(question);
+  if (ss.size() != 1 || ss[0].size() < 3 || lower(ss[0][0]) != "what" || !Grammar::here().is(lower(ss[0][1]), "copula")) return false;
+  std::size_t i = 2;
+  if (lower(ss[0][i]) == "a" || lower(ss[0][i]) == "an") ++i;
+  const std::size_t n = ss[0].size() - i;
+  if (n < 1 || n > 3) return false;
+  for (; i < ss[0].size(); ++i)
+    if (reading::classOf(ss[0][i]) != reading::Cls::Word || lower(ss[0][i]) == "most") return false;
+  return true;
+}
+
 inline std::vector<Ask> asksOf(std::string_view question) {
   thread_local std::vector<std::pair<std::string, std::vector<Ask>>> recent;
   for (const auto& [q, a] : recent)
@@ -979,6 +1043,14 @@ inline std::vector<Ask> asksOfUncached(std::string_view question) {
     out.push_back(std::move(a));
   }
   out.insert(out.end(), std::make_move_iterator(wider.begin()), std::make_move_iterator(wider.end()));
+  // a definition asked ("What is DNA?"): what the concept is (X be ?), never what is it (? be X) -- see definitionAsked
+  {
+    const bool definition = definitionAsked(question);
+    if (definition)
+      std::erase_if(out, [](const Ask& a) {
+        return a.back && !a.polar && a.read.op.terms.size() == 1 && a.read.op.terms[0].verb == "be" && a.read.op.terms[0].role.empty();
+      });
+  }
   return out;
 }
 
