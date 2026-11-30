@@ -25,7 +25,9 @@
 #pragma once
 
 #include <array>
+#if !defined(__wasi__)
 #include <thread>
+#endif
 #include <cctype>
 #include <chrono>
 #include <charconv>
@@ -2089,7 +2091,11 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
   std::vector<V3> next;
   std::vector<double> movedBy;
   Store placedNone;
+#if defined(__wasi__)
+  Runtime placing(placedNone, 1);   // one thread (a browser's WebAssembly)
+#else
   Runtime placing(placedNone, std::max(1u, std::thread::hardware_concurrency()));
+#endif
   Program passProgram;
   passProgram.code = {{OP_PLACE, 0, 0}};
   placing.serve(Kind::Concept, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,

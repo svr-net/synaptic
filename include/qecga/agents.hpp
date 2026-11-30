@@ -51,7 +51,9 @@
 #include <string>
 #include <functional>
 #include <set>
+#if !defined(__wasi__)
 #include <thread>
+#endif
 #include <tuple>
 
 #include "store.hpp"
@@ -185,6 +187,9 @@ class Runtime {
         if (!h) throw std::runtime_error(std::string("agents: no handler serves the ") + kindName(kindOf(agents[k])) + " agents");
         h(prog, epoch, agents[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
       };
+#if defined(__wasi__)
+      for (std::size_t k = 0; k < A; ++k) work(k);   // one thread (a browser's WebAssembly): the same run, serially
+#else
       if (threads_ == 1 || A == 1)
         for (std::size_t k = 0; k < A; ++k) work(k);
       else {
@@ -195,6 +200,7 @@ class Runtime {
           });
         for (auto& th : pool) th.join();
       }
+#endif
       queue.clear();
       std::uint32_t next = 0;
       for (std::size_t k = 0; k < A; ++k) {
