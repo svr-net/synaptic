@@ -48,6 +48,7 @@ struct Chunk {
   std::vector<Concept> nps;    // Noun: one concept, or a list's
   PP pp;
   VG vg;
+  std::vector<std::pair<Concept, Concept>> names;   // "tissues called tendons": each name, and what it names
 };
 
 }  // namespace reading

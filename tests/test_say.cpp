@@ -99,6 +99,15 @@ int main() {
     CHECK(!got.count("focus+unrealistic be@to climate") && !got.count("focus be@to climate"));
     CHECK(!got.count("energy be protein"));   // a list, not an aside
   }
+  // a noun phrase, then "called" and a name: the name stands for the phrase, and is what it names
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf("Skeletal muscles are attached to the skeleton by tough connective tissues "
+                                                    "called tendons. Cells called neurons carry signals."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("muscle+skeletal attach@by tendon") && got.count("tendon be tissue+connective+tough"));
+    CHECK(got.count("neuron be cell") && got.count("neuron carry signal"));
+  }
   // a definition asked reads forward only: "What is DNA?" asks what DNA is, never what is DNA
   {
     namespace en = synaptic::english;

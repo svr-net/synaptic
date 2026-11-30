@@ -244,6 +244,9 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
               if (at.count(sid)) out.push_back(at[sid]);
         }
       if (!out.empty()) break;
+      // a phrase the store does not hold ("newer idea", "Norman religion") is not its head ("idea", "religion"): the
+      // head is another concept, and its facts say nothing of what was asked
+      if (lowered(phrase) != lowered(hd)) break;
     }
     return out;
   };
@@ -272,8 +275,13 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
     {   // and every concept the question says, wherever it stands in it ("Ice cores, varves and what else ...?")
       const auto ws = en::sentencesOf(q);
       std::string said_ = " ";
+      // only its content words name concepts: "does" is no "doe", "what" no concept
       for (const auto& w : ws)
-        for (const auto& x : w) said_ += en::singular(lowered(x)) + " ";
+        for (const auto& x : w) {
+          const auto c = en::reading::classOf(x);
+          const bool content = c == en::reading::Cls::Word || c == en::reading::Cls::Number || c == en::reading::Cls::Verb;
+          said_ += (content ? en::singular(lowered(x)) : std::string("|")) + " ";
+        }
       if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   says:%s\n", said_.c_str());
       const auto folded = [](const std::string& label) {
         std::string o;
@@ -304,7 +312,8 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
     Runtime agents(none);
     std::set<std::size_t> properties;   // what a "be" read reached that is a property, not a thing
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
-    std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
+    std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate
+    std::size_t questionParts_ = 0;                // how many parts of the question reach anything at all   // for each concept reached: the concepts it was reached from
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;
@@ -543,8 +552,10 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
         for (std::size_t i = 0; i < es.size(); ++i)
           for (const auto& [p, o, pol] : es[i].out)
             if (atq.count(o) && atq[o] != i) nb[i].push_back(atq[o]), nb[atq[o]].push_back(i);
+        std::set<std::string> asked;   // the verbs the question asks by: its verb is its operator, not a concept it names
+        for (const en::Ask& x : asks) asked.insert(lowered(x.verb));
         for (std::size_t a : given) {
-          if (a >= es.size() || starts.count(a)) continue;
+          if (a >= es.size() || starts.count(a) || asked.count(lowered(es[a].cap.label))) continue;
           std::set<std::size_t> c;
           for (std::size_t m : nb[a]) {   // one fact, then two composed
             if (!given.count(m)) c.insert(m);
@@ -558,6 +569,7 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
           for (std::size_t k = 0; k < parts.size(); ++k)
             if (parts[k].count(i)) support[i].insert(k);
         for (const auto& [i, sp] : support) parts_[i] = sp.size();
+        questionParts_ = parts.size();
         const auto outranks = [&](std::size_t a, std::size_t b) {   // a's support strictly holds b's
           const auto &A = support[a], &B = support[b];
           return A.size() > B.size() && std::includes(A.begin(), A.end(), B.begin(), B.end());
@@ -603,10 +615,16 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
       // concept, or two or more parts of the question reaching it; else nothing is said
       {
         const char* ab = std::getenv("QECGA_ABSTAIN");
-        const std::string rule = ab ? ab : "own";
+        const std::string rule = ab ? ab : "composed";
         const bool own = backed.count(pick), many = parts_.count(pick) && parts_[pick] >= 2;
+        // composed (the default): a question that composes two or more operators -- two or more of its parts reach
+        // something ("What in Fresno is the second most prominent racial group?": what is in Fresno, what is second) --
+        // is answered only by a concept two or more of them carry into, and by its own fact: the answer must lie in the
+        // caps of the composition, not of one operator alone ("incidence be second" says nothing of Fresno). A question
+        // of one operator is answered by its own fact.
+        const bool composed = own && (questionParts_ < 2 || many);
         const bool keep = rule == "none" || (rule == "own" && own) || (rule == "parts" && many) || (rule == "both" && own && many) ||
-                          (rule == "either" && (own || many));
+                          (rule == "either" && (own || many)) || (rule == "composed" && composed);
         if (pick < es.size() && !keep) pick = es.size();
       }
     };
