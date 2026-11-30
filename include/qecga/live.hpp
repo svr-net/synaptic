@@ -514,7 +514,8 @@ inline MV madeFree(std::uint64_t id, std::uint32_t agent, double e1, double e2, 
   f.c[E1] = e1, f.c[E2] = e2, f.c[E3] = e3;
   return f;
 }
-enum : std::uint8_t { kHead = 1, kSaid = 2, kFree = 4, kRaw = 8, kOrient = 16 };
+enum : std::uint8_t { kHead = 1, kSaid = 2, kFree = 4, kRaw = 8, kOrient = 16, kKeySense = 64, kKeyWhole = 128 };
+inline constexpr std::uint64_t kSenseMix = 0x9E3779B97F4A7C15ull;   // partSenses': a sense's key from its concept's
 }  // namespace base
 
 // The base of a store's capsules (each as a settle wrote it) and the verbs whose facts are kinds ("be", "kind").
@@ -577,11 +578,12 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
       if (tok.try_emplace(t, toks.size()).second) toks.push_back(t);
   // qb3: a point and a cap's radius as four-byte numbers (the point made unit as it is read; the radius rounded up, so
   // no point a fact carries into the cap falls out of it)
-  std::string b = "qb3\n";
+  // qb4: qb3's, and no key kept where it is made again -- a concept's from its phrase and head (keyFor), a sense's from
+  // its concept's and its number (partSenses)
+  std::string b = "qb4\n";
   putVar(b, toks.size());
   for (const std::string& t : toks) putStr(b, t);
   putVar(b, N);
-  for (std::size_t k = 0; k < N; ++k) putU64(b, es[order[k]].cap.id);
   const auto ref = [&](std::string& out, std::uint64_t key) {   // a concept's number + 1, or 0 and its key
     if (const auto it = at.find(key); it != at.end()) putVar(out, pos[it->second] + 1);
     else putVar(out, 0), putU64(out, key);
@@ -605,7 +607,19 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
     std::string joined;
     for (const std::string& t : tokensOf(e.phrase)) joined += (joined.empty() ? "" : " ") + t;
     if (joined != e.phrase) flags |= kRaw;
+    // its key: from its phrase; or a sense's, from its concept's (the one its orientation is made from) and its number
+    std::uint64_t senseNo = 0, bump = 0;
+    if (e.cap.id != keyFor(e.phrase, e.head)) {
+      bool sense = false;
+      if (orient >= 0)
+        for (std::uint64_t n = 0; n < 4096 && !sense; ++n)
+          for (std::uint64_t m = 0; m < 64 && !sense; ++m)
+            if ((es[std::size_t(orient)].cap.id ^ (kSenseMix * (n + 1))) + m == e.cap.id) senseNo = n, bump = m, sense = true;
+      flags |= sense ? kKeySense : kKeyWhole;
+    }
     putU8(b, std::uint8_t(agent)), putU8(b, flags);
+    if (flags & kKeySense) putVar(b, senseNo), putVar(b, bump);
+    if (flags & kKeyWhole) putU64(b, e.cap.id);
     putF32(b, float(free.c[E1])), putF32(b, float(free.c[E2])), putF32(b, float(free.c[E3])), putF32(b, up32(e.cap.rho));
     if (flags & kFree) putStr(b, packedOf(free));
     if (flags & kOrient) putVar(b, pos[std::size_t(orient)]);
@@ -646,7 +660,15 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
   return b;
 }
 // A base's keys alone (its dictionary passed over, nothing else read): what a page counts of a store's size.
+inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out);
 inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
+  if (blob.substr(0, 4) == "qb4\n") {   // its keys are made again from what it keeps: read it whole
+    std::vector<Entry> es;
+    std::vector<std::uint64_t> keys;
+    if (entriesOfBase(blob, &es))
+      for (const Entry& e : es) keys.push_back(e.cap.id);
+    return keys;
+  }
   base::Reader r{blob};
   if (blob.substr(0, 4) != "qb1\n" && blob.substr(0, 4) != "qb3\n") return {};
   r.at = 4;
@@ -660,64 +682,102 @@ inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
 inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
   using namespace base;
   Reader r{blob};
-  const bool f32 = blob.substr(0, 4) == "qb3\n";
-  if (!f32 && blob.substr(0, 4) != "qb1\n") return false;
+  const std::string_view v = blob.substr(0, 4);
+  const bool f32 = v == "qb3\n" || v == "qb4\n", keyless = v == "qb4\n";
+  if (!f32 && v != "qb1\n") return false;
   r.at = 4;
   std::vector<std::string> toks(std::size_t(r.var()));
   for (auto& t : toks) t = r.str();
   const std::size_t N = std::size_t(r.var());
-  std::vector<std::uint64_t> keys(N);
-  for (auto& k : keys) k = r.u64();
+  std::vector<std::uint64_t> keys(N, 0);
+  if (!keyless)
+    for (auto& k : keys) k = r.u64();
+  // every record first, its references as positions; the keys then, and every reference resolved
+  struct Ref { std::uint64_t pos = 0, key = 0; };   // pos: a concept's number + 1; 0: key, an outside key
+  struct Rec {
+    std::uint32_t agent = 0;
+    std::uint8_t flags = 0;
+    double e[3] = {0, 0, 0}, rho = 0;
+    std::string free;
+    std::int64_t orient = -1;
+    std::uint64_t senseNo = 0, bump = 0;
+    std::vector<std::pair<std::size_t, std::uint16_t>> ups;
+    std::vector<Ref> classes;
+    std::vector<std::tuple<std::uint16_t, Ref, double>> facts;
+  };
+  std::vector<Rec> rec(N);
   std::vector<std::int64_t> parent(N, -1);
   out->clear(), out->resize(N);
-  const auto ref = [&]() -> std::uint64_t { const std::uint64_t x = r.var(); return x ? keys.at(std::size_t(x - 1)) : r.u64(); };
+  const auto ref = [&]() { Ref x; x.pos = r.var(); if (!x.pos) x.key = r.u64(); return x; };
   for (std::size_t k = 0; k < N && r.ok; ++k) {
     Entry& e = (*out)[k];
-    const std::uint32_t agent = r.u8();
-    const std::uint8_t flags = r.u8();
-    double e1, e2, e3, rho;
+    Rec& c = rec[k];
+    c.agent = r.u8(), c.flags = r.u8();
+    if (c.flags & kKeySense) c.senseNo = r.var(), c.bump = r.var();
+    if (c.flags & kKeyWhole) keys[k] = r.u64();
     if (f32) {
-      e1 = r.f32(), e2 = r.f32(), e3 = r.f32(), rho = r.f32();
-      const V3 u = unit3({e1, e2, e3});
-      e1 = u.x, e2 = u.y, e3 = u.z;
+      c.e[0] = r.f32(), c.e[1] = r.f32(), c.e[2] = r.f32(), c.rho = r.f32();
+      const V3 u = unit3({c.e[0], c.e[1], c.e[2]});
+      c.e[0] = u.x, c.e[1] = u.y, c.e[2] = u.z;
     } else {
-      e1 = r.f64(), e2 = r.f64(), e3 = r.f64(), rho = r.f64();
+      c.e[0] = r.f64(), c.e[1] = r.f64(), c.e[2] = r.f64(), c.rho = r.f64();
     }
-    MV free = madeFree(keys[k], agent, e1, e2, e3);
-    if (flags & kFree && !multivectorOf(r.str(), &free)) return false;
-    if (flags & kOrient) free = madeFree(keys.at(std::size_t(r.var())), agent, e1, e2, e3);
-    if (flags & kRaw) e.phrase = r.str();
+    if (c.flags & kFree) c.free = r.str();
+    if (c.flags & kOrient) c.orient = std::int64_t(r.var());
+    if (c.flags & kRaw) e.phrase = r.str();
     else {
       const std::size_t n = std::size_t(r.var());
       for (std::size_t i = 0; i < n; ++i) e.phrase += (i ? " " : "") + toks.at(std::size_t(r.var()));
     }
-    e.head = flags & kHead ? r.str() : lastWord(e.phrase);
-    e.cap.label = flags & kSaid ? r.str() : e.phrase;
-    e.cap.id = keys[k], e.cap.agent = agent, e.cap.rho = rho;
-    e.cap.state = stateOfFree(free, rho);
-    e.cap.refresh();
+    e.head = c.flags & kHead ? r.str() : lastWord(e.phrase);
+    e.cap.label = c.flags & kSaid ? r.str() : e.phrase;
     const std::uint64_t back = r.var();
     parent[k] = back ? std::int64_t(k - back) : -1;
     const std::size_t ups = std::size_t(r.var());
-    for (std::size_t i = 0; i < ups; ++i) {
-      std::size_t d = std::size_t(r.var());
+    for (std::size_t i = 0; i < ups && r.ok; ++i) {
+      const std::size_t d = std::size_t(r.var());
+      c.ups.push_back({d, std::uint16_t(r.var())});
+    }
+    const std::size_t nc = std::size_t(r.var());
+    for (std::size_t i = 0; i < nc && r.ok; ++i) c.classes.push_back(ref());
+    const std::size_t nf = std::size_t(r.var());
+    for (std::size_t i = 0; i < nf && r.ok; ++i) {
       const std::uint16_t p = std::uint16_t(r.var());
+      const Ref o = ref();
+      const double pol = r.u8() ? r.f64() : 0.0;
+      c.facts.push_back({p, o, pol});
+    }
+  }
+  if (!r.ok) return false;
+  if (keyless) {   // the keys made again: each concept's from its phrase, then each sense's from its concept's
+    for (std::size_t k = 0; k < N; ++k)
+      if (!(rec[k].flags & (kKeySense | kKeyWhole))) keys[k] = keyFor((*out)[k].phrase, (*out)[k].head);
+    for (std::size_t k = 0; k < N; ++k)
+      if (rec[k].flags & kKeySense) {
+        if (rec[k].orient < 0 || std::size_t(rec[k].orient) >= N) return false;
+        keys[k] = (keys[std::size_t(rec[k].orient)] ^ (kSenseMix * (rec[k].senseNo + 1))) + rec[k].bump;
+      }
+  }
+  const auto key = [&](const Ref& x) { return x.pos ? keys.at(std::size_t(x.pos - 1)) : x.key; };
+  for (std::size_t k = 0; k < N; ++k) {
+    Entry& e = (*out)[k];
+    const Rec& c = rec[k];
+    MV free = madeFree(keys[k], c.agent, c.e[0], c.e[1], c.e[2]);
+    if (c.flags & kFree && !multivectorOf(c.free, &free)) return false;
+    if (c.flags & kOrient) free = madeFree(keys.at(std::size_t(c.orient)), c.agent, c.e[0], c.e[1], c.e[2]);
+    e.cap.id = keys[k], e.cap.agent = c.agent, e.cap.rho = c.rho;
+    e.cap.state = stateOfFree(free, c.rho);
+    e.cap.refresh();
+    for (const auto& [d0, p] : c.ups) {
+      std::size_t d = d0;
       std::int64_t x = parent[k];
       while (--d > 0 && x >= 0) x = parent[std::size_t(x)];
       if (x < 0) return false;
       e.out.insert({p, keys[std::size_t(x)], 0.0});
     }
-    const std::size_t nc = std::size_t(r.var());
-    for (std::size_t i = 0; i < nc; ++i) e.classes.insert(ref());
-    const std::size_t nf = std::size_t(r.var());
-    for (std::size_t i = 0; i < nf; ++i) {
-      const std::uint16_t p = std::uint16_t(r.var());
-      const std::uint64_t o = ref();
-      const double pol = r.u8() ? r.f64() : 0.0;
-      e.out.insert({p, o, pol});
-    }
+    for (const Ref& x : c.classes) e.classes.insert(key(x));
+    for (const auto& [p, o, pol] : c.facts) e.out.insert({p, key(o), pol});
   }
-  if (!r.ok) return false;
   std::unordered_map<std::uint64_t, std::size_t> at;
   for (std::size_t k = 0; k < N; ++k) at[keys[k]] = k;
   for (std::size_t k = 0; k < N; ++k)
