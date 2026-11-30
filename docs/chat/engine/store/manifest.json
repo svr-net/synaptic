@@ -1,0 +1,77 @@
+{
+ "version": "synaptic 58b4d41",
+ "files": [
+  {
+   "path": "c/codec",
+   "bytes": 7
+  },
+  {
+   "path": "q/b",
+   "bytes": 6670956
+  },
+  {
+   "path": "q/s/0/v",
+   "bytes": 80539
+  },
+  {
+   "path": "q/s/1/v",
+   "bytes": 80785
+  },
+  {
+   "path": "q/s/2/v",
+   "bytes": 86007
+  },
+  {
+   "path": "q/s/3/v",
+   "bytes": 76685
+  },
+  {
+   "path": "q/s/4/v",
+   "bytes": 86248
+  },
+  {
+   "path": "q/s/5/v",
+   "bytes": 80010
+  },
+  {
+   "path": "q/s/6/v",
+   "bytes": 81379
+  },
+  {
+   "path": "q/s/7/v",
+   "bytes": 85382
+  },
+  {
+   "path": "q/s/8/v",
+   "bytes": 80893
+  },
+  {
+   "path": "q/s/9/v",
+   "bytes": 86171
+  },
+  {
+   "path": "q/s/a/v",
+   "bytes": 84030
+  },
+  {
+   "path": "q/s/b/v",
+   "bytes": 82109
+  },
+  {
+   "path": "q/s/c/v",
+   "bytes": 85126
+  },
+  {
+   "path": "q/s/d/v",
+   "bytes": 84822
+  },
+  {
+   "path": "q/s/e/v",
+   "bytes": 81810
+  },
+  {
+   "path": "q/s/f/v",
+   "bytes": 83235
+  }
+ ]
+}

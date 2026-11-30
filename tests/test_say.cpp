@@ -79,6 +79,36 @@ int main() {
     CHECK(got.count("water be thing") && got.count("light be thing") && got.count("dioxide+carbon be thing"));
     CHECK(got.count("alaska be state") && got.count("utah be state") && !got.count("alaska be final"));
   }
+  // misreadings the site showed (2026-11-30): a colon's list is of the concept right before the colon, never the last
+  // fact's object, and a word cut at a hyphen is no item; "is able to" is no property; a verb's form after a
+  // preposition with nothing after it is a noun, never the sentence's verb
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf(
+             "The comet assay was used to assess DNA damage in leukocytes at selected time points: pre-, mid-, and 2 h postrace. "
+             "The virus was able to transmit from person to person. The patient was unable to walk to the door. "
+             "The prevalence of problems with sleep and energy was high. "
+             "There is a focus on nuclear power as a solution to climate change. "
+             "Recipes contained more energy, protein, fat, and saturated fat, and less fibre."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(!got.count("mid be dna") && !got.count("pre be dna") && !got.count("mid be point+time+selected"));
+    CHECK(got.count("postrace+h+2 be point+time+selected") && !got.count("postrace+h+2 be dna"));
+    CHECK(!got.count("virus be able") && got.count("virus transmit@from person"));
+    CHECK(!got.count("patient be unable") && !got.count("patient walk@to door"));
+    CHECK(!got.count("energy be high") && got.count("prevalence be high") && got.count("prevalence be@with energy"));
+    CHECK(!got.count("focus+unrealistic be@to climate") && !got.count("focus be@to climate"));
+    CHECK(!got.count("energy be protein"));   // a list, not an aside
+  }
+  // a definition asked reads forward only: "What is DNA?" asks what DNA is, never what is DNA
+  {
+    namespace en = synaptic::english;
+    CHECK(en::definitionAsked("What is DNA?") && en::definitionAsked("What is a cell?") && en::definitionAsked("What are enzymes?"));
+    CHECK(!en::definitionAsked("What is the most abundant metal of the earth's crust?"));
+    CHECK(!en::definitionAsked("What is a fiber that is found only in mammals?"));
+    bool back = false, fwd = false;
+    for (const auto& a : en::asksOf("What is DNA?")) (a.back ? back : fwd) = true;
+    CHECK(fwd && !back);
+  }
   if (fails) std::printf("say: %d checks failed\n", fails);
   else std::printf("say: all checks passed\n");
   return fails ? 1 : 0;

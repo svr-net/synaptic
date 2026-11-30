@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SYNAPTIC QA Chat</title>
+  <!-- Inline favicon so a dependency-free page makes no extra request and 404s nothing. -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='none' stroke='%2358a6ff' stroke-width='1.5'/><circle cx='8' cy='8' r='1.5' fill='%2358a6ff'/></svg>">
+  <link rel="preload" href="./fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+
+<div id="qa-app">
+
+  <header>
+    <!-- Knowledge-panel toggle: shown only on mobile, where the sidebar is a floating slide-over. -->
+    <button id="sidebar-toggle" class="btn btn-ghost sidebar-toggle" type="button"
+            aria-label="Show the knowledge panel" aria-controls="qa-sidebar" aria-expanded="false">☰</button>
+    <span class="hex">⬡</span>
+    <h1>SYNAPTIC QA Chat</h1>
+    <span class="badge">v0.3</span>
+    <span id="status-dot" class="status-dot dot-yellow" title="checking…"></span>
+    <a class="btn btn-ghost hdr-synaptic" href="./synaptic/index.html" title="How the engine answers">⬡ Synaptic</a>
+  </header>
+
+  <div id="engine-status" class="engine-toast" role="status" aria-live="polite">initialising…</div>
+
+  <main class="qa-main">
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <aside id="qa-sidebar" class="qa-sidebar">
+      <h3>Add a document</h3>
+      <div id="upload-zone" class="upload-zone">
+        <div class="upload-hint">Drop a <b>.txt</b> or <b>.md</b> file here, or</div>
+        <button id="upload-btn" class="btn btn-ghost upload-pick">⬆ Choose a file</button>
+        <input type="file" id="file-input" accept=".txt,.md,.markdown,.text,.csv,.log,text/*" multiple hidden>
+      </div>
+      <div id="upload-status" class="upload-status" style="display:none"></div>
+      <div class="side-note">
+        A file is read into facts — frames of elliptic CGA; its text and its name are kept nowhere — and
+        answers as soon as the engine has re-warmed.
+      </div>
+
+      <div class="side-sep"></div>
+
+      <h3>Knowledge</h3>
+      <div id="docs" class="doc-list"></div>
+
+      <div class="side-sep"></div>
+
+      <h3>Suggested questions</h3>
+      <div id="suggested" class="suggested"></div>
+    </aside>
+
+    <div class="qa-chat-panel">
+      <div id="chat-thread" class="chat-thread">
+        <div class="chat-welcome" id="welcome">
+          <div class="chat-welcome-icon">⬡</div>
+          <div class="chat-welcome-title">SYNAPTIC QA Chat</div>
+          <div class="chat-welcome-body">
+            No language model in the loop, and nothing counted or weighted: only elliptic conformal
+            geometric algebra. Every document in the knowledge store was read, clause by clause, into
+            what is said of what, by which verb — and then let go: no text, no title, no document is kept.
+            What is kept is programs: for each concept, one for each verb it is the subject of — the
+            rotation its facts determine and the caps it carries into — each kept once. A point on the
+            sphere is only a frame; meaning is what the programs carry into which caps. Your question is
+            read the same way: the concepts it names are read from the store, the verb it asks carries
+            them, and the answer is the concept whose cap they land in (X · S ≥ 0) — or, where no read
+            answers, what the concepts it names are all related to, marked uncertain. Deterministic,
+            nothing invented. When the store holds nothing on the question, it says so.
+          </div>
+        </div>
+      </div>
+      <div class="chat-input-area">
+        <div class="chat-input-row">
+          <textarea id="chat-input" class="chat-input" rows="1"
+                    placeholder="Ask a question…"></textarea>
+          <button id="btn-send" class="btn btn-primary chat-send-btn">QA</button>
+        </div>
+        <div class="chat-input-meta">
+          <span id="doc-count" class="status-text"></span>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
