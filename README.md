@@ -87,3 +87,9 @@ cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j
 
 The tests are run by hand before a pull request merges, against compute's and store's `main`. There are no GitHub
 Actions in any repository (the owner, 2026-11-17). ui builds its engine against this repository's `main`.
+
+## The site (GitHub Pages)
+
+`docs/` is the site served at svr-net.github.io/synaptic/: the chat and the doc pages, with this engine built as
+WebAssembly running in the visitor's browser on a copy of the golden store (svr-net/knowledge `stores/golden`). It is
+built by svr-net/ui `scripts/build-pages.sh` and tested by svr-net/ui `test/pages.mjs`; do not edit it by hand.
