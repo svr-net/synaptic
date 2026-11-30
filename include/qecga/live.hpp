@@ -2057,6 +2057,12 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
     return carry(VersorMap::of(S * (1 / (n > 1e-300 ? n : 1))), d);
   };
   bool split = false;   // first one versor a verb, settled as a whole; then its senses parted where caps would grow
+  // gradient seek by conformal mapping (the owner, 2026-11-30): each sense's versor steps from its last toward the one
+  // its facts' rotors sum to -- the step the versor D = U~ U^-1 between them, taken to a part of its angle in its own
+  // plane (exp(-s theta/2 B)) and composed, U <- D^s U -- by a part s it learns: halved where the step's bivector
+  // turns against the last step's (their inner product below zero), doubled (to the whole step) where it does not
+  struct VerbStep { MV last; double size = 1; };
+  std::map<std::uint16_t, std::vector<VerbStep>> verbStep;
   const auto verbs = [&] {
     if (split) bounds();
     std::map<std::uint16_t, std::vector<SenseOf>> made;
@@ -2098,12 +2104,29 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       S = std::move(kept);
       for (std::uint32_t k = 0; k < fs.size(); ++k)
         if (fs[k].p == p && nk[k] >= 0) nk[k] = renum[std::size_t(nk[k])];
-      for (SenseOf& x : S) {
-        const double n = std::sqrt(std::fabs(norm2(x.sum)));
-        x.U = n > 1e-12 ? x.sum * (1 / n) : MV::scalar(1);
-        x.f = VersorMap::of(x.U), x.b = VersorMap::of(inverse(x.U));
-      }
       const auto it = senses.find(p);
+      const bool same = it != senses.end() && it->second.size() == S.size();
+      auto& st = verbStep[p];
+      if (!same) st.assign(S.size(), {});
+      for (std::size_t j = 0; j < S.size(); ++j) {
+        SenseOf& x = S[j];
+        const double n = std::sqrt(std::fabs(norm2(x.sum)));
+        MV U = n > 1e-12 ? x.sum * (1 / n) : MV::scalar(1);
+        if (same) {
+          const MV old = it->second[j].U;
+          const MV D = U * inverse(old);   // the versor from the last to U
+          std::pair<V3, V3> plane;
+          double theta = 0;
+          if (answering::planeOf(D, &plane, &theta)) {
+            const MV B = gradePart(D, 2);   // the step's plane
+            if (std::fabs(norm2(st[j].last)) > 1e-24 && scalarProduct(B, reverse(st[j].last)) < 0) st[j].size *= 0.5;
+            else st[j].size = std::min(1.0, st[j].size * 2);
+            st[j].last = B;
+            U = Space::rotor(plane.first, plane.second, theta * st[j].size) * old;   // D^s U
+          }
+        }
+        x.U = U, x.f = VersorMap::of(x.U), x.b = VersorMap::of(inverse(x.U));
+      }
       if (it == senses.end() || it->second.size() != S.size()) changed = 1;
       else
         for (std::size_t j = 0; j < S.size(); ++j) changed = std::max(changed, 1 - std::fabs(scalarProduct(S[j].U, reverse(it->second[j].U))));
@@ -2136,6 +2159,11 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
 #endif
   Program passProgram;
   passProgram.code = {{OP_PLACE, 0, 0}};
+  // gradient seek by conformal mapping (the owner, 2026-11-30): each point is turned along its geodesic toward the
+  // blend of its own frame point and where its facts put it, by a part of the way it learns -- halved where it turns
+  // back on its last move, doubled (to the whole way) where it does not
+  std::vector<double> stepOf(es.size(), 1.0);
+  std::vector<MV> lastPlane(es.size());   // each point's last step's bivector
   placing.serve(Kind::Concept, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
                                    std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
     for (const Message& msg : in) {
@@ -2144,12 +2172,22 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       const std::uint32_t a = indexOf(id);
       double far = 0;
       for (std::uint32_t i : ofAgent[a]) {
-        V3 m = pt[i];   // where it is (the frame point, as the rule says, has no fixed point on S^2: see experiments/settle_n.cpp)
-        for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));   // the fused kernel
+        V3 m = placeOf(es[i].cap.id);   // its own frame point, and where its facts put it (the fused kernel)
+        for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));
         for (std::uint32_t k : ins[i]) m = add3(m, carry(fwdOf(k), pt[fs[k].s]));
         if (dot3(m, m) < 1e-24) continue;
-        const V3 n = unit3(m);
-        far = std::max(far, ang(n, pt[i]));
+        const V3 t = unit3(m), x = pt[i];
+        const double whole = ang(x, t);
+        if (whole < 1e-12) continue;
+        // the gradient's step: the rotor exp(-a/2 B) in the plane B of the point and where the blend puts it (the
+        // program OP_BIVECTOR_EXP runs), its part of the angle learned; applied by the sandwich (the fused 5x5 map)
+        const MV whole_ = Space::rotor(x, t, whole);
+        const MV B = gradePart(whole_, 2);
+        if (std::fabs(norm2(lastPlane[i])) > 1e-24 && scalarProduct(B, reverse(lastPlane[i])) < 0) stepOf[i] *= 0.5;
+        else stepOf[i] = std::min(1.0, stepOf[i] * 2);
+        lastPlane[i] = B;
+        const V3 n = carry(VersorMap::of(Space::rotor(x, t, whole * stepOf[i])), x);
+        far = std::max(far, ang(n, x));
         next[i] = n;
       }
       movedBy[a] = far;
