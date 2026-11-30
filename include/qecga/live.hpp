@@ -487,6 +487,8 @@ inline void putVar(std::string& b, std::uint64_t x) { while (x >= 128) b.push_ba
 inline void putU64(std::string& b, std::uint64_t x) { for (int i = 0; i < 8; ++i) b.push_back(char((x >> (8 * i)) & 255)); }
 inline void putF64(std::string& b, double d) { std::uint64_t x; std::memcpy(&x, &d, 8); putU64(b, x); }
 inline void putStr(std::string& b, const std::string& t) { putVar(b, t.size()); b += t; }
+inline void putF32(std::string& b, float f) { std::uint32_t x; std::memcpy(&x, &f, 4); for (int i = 0; i < 4; ++i) b.push_back(char((x >> (8 * i)) & 255)); }
+inline float up32(double d) { float f = float(d); if (double(f) < d) f = std::nextafter(f, 1e30f); return f; }   // never below d
 struct Reader {
   std::string_view b;
   std::size_t at = 0;
@@ -495,6 +497,7 @@ struct Reader {
   std::uint64_t var() { std::uint64_t x = 0; for (int sh = 0; sh < 64; sh += 7) { const std::uint8_t c = u8(); x |= std::uint64_t(c & 127) << sh; if (!(c & 128)) break; } return x; }
   std::uint64_t u64() { std::uint64_t x = 0; for (int i = 0; i < 8; ++i) x |= std::uint64_t(u8()) << (8 * i); return x; }
   double f64() { const std::uint64_t x = u64(); double d; std::memcpy(&d, &x, 8); return d; }
+  double f32() { std::uint32_t x = 0; for (int i = 0; i < 4; ++i) x |= std::uint32_t(u8()) << (8 * i); float f; std::memcpy(&f, &x, 4); return double(f); }
   std::string str() { const std::size_t n = std::size_t(var()); if (at + n > b.size()) { ok = false; return {}; } std::string t(b.substr(at, n)); at += n; return t; }
 };
 inline std::vector<std::string> tokensOf(const std::string& phrase) {
@@ -572,7 +575,9 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
   for (const Entry& e : es)
     for (const std::string& t : tokensOf(e.phrase))
       if (tok.try_emplace(t, toks.size()).second) toks.push_back(t);
-  std::string b = "qb1\n";
+  // qb3: a point and a cap's radius as four-byte numbers (the point made unit as it is read; the radius rounded up, so
+  // no point a fact carries into the cap falls out of it)
+  std::string b = "qb3\n";
   putVar(b, toks.size());
   for (const std::string& t : toks) putStr(b, t);
   putVar(b, N);
@@ -601,7 +606,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
     for (const std::string& t : tokensOf(e.phrase)) joined += (joined.empty() ? "" : " ") + t;
     if (joined != e.phrase) flags |= kRaw;
     putU8(b, std::uint8_t(agent)), putU8(b, flags);
-    putF64(b, free.c[E1]), putF64(b, free.c[E2]), putF64(b, free.c[E3]), putF64(b, e.cap.rho);
+    putF32(b, float(free.c[E1])), putF32(b, float(free.c[E2])), putF32(b, float(free.c[E3])), putF32(b, up32(e.cap.rho));
     if (flags & kFree) putStr(b, packedOf(free));
     if (flags & kOrient) putVar(b, pos[std::size_t(orient)]);
     if (flags & kRaw) putStr(b, e.phrase);
@@ -643,7 +648,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
 // A base's keys alone (its dictionary passed over, nothing else read): what a page counts of a store's size.
 inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
   base::Reader r{blob};
-  if (blob.substr(0, 4) != "qb1\n") return {};
+  if (blob.substr(0, 4) != "qb1\n" && blob.substr(0, 4) != "qb3\n") return {};
   r.at = 4;
   for (std::size_t t = std::size_t(r.var()); t-- > 0 && r.ok;) r.str();
   std::vector<std::uint64_t> keys(std::size_t(r.var()));
@@ -655,7 +660,8 @@ inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
 inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
   using namespace base;
   Reader r{blob};
-  if (blob.substr(0, 4) != "qb1\n") return false;
+  const bool f32 = blob.substr(0, 4) == "qb3\n";
+  if (!f32 && blob.substr(0, 4) != "qb1\n") return false;
   r.at = 4;
   std::vector<std::string> toks(std::size_t(r.var()));
   for (auto& t : toks) t = r.str();
@@ -669,7 +675,14 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
     Entry& e = (*out)[k];
     const std::uint32_t agent = r.u8();
     const std::uint8_t flags = r.u8();
-    const double e1 = r.f64(), e2 = r.f64(), e3 = r.f64(), rho = r.f64();
+    double e1, e2, e3, rho;
+    if (f32) {
+      e1 = r.f32(), e2 = r.f32(), e3 = r.f32(), rho = r.f32();
+      const V3 u = unit3({e1, e2, e3});
+      e1 = u.x, e2 = u.y, e3 = u.z;
+    } else {
+      e1 = r.f64(), e2 = r.f64(), e3 = r.f64(), rho = r.f64();
+    }
     MV free = madeFree(keys[k], agent, e1, e2, e3);
     if (flags & kFree && !multivectorOf(r.str(), &free)) return false;
     if (flags & kOrient) free = madeFree(keys.at(std::size_t(r.var())), agent, e1, e2, e3);
