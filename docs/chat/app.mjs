@@ -1,7 +1,7 @@
-// SYNAPTIC QA Chat: a thin view. The question goes to the server (POST /api/store/ask), which passes it to the binary's
-// chat session (`synaptic chat`): synaptic's engine reads it into the read it asks and its elliptic CGA network answers
-// it -- the fact it says its source -- and says whether it found one and why it is not confident. This page only draws
-// it.
+// SYNAPTIC QA Chat: a thin view. The question goes to the engine (POST /api/store/ask, answered in this page by the
+// engine in a Web Worker: site/web/static-api.mjs, site/engine.cpp): it reads the question into the read it asks, its
+// elliptic CGA operators answer it -- the fact it says its source -- and it says whether it found one and why it is not
+// confident. This page only draws it.
 
 const $ = (id) => document.getElementById(id);
 const state = { live: false, nodes: 0, files: [], suggested: [], from: [], history: [] };

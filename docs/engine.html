@@ -25,23 +25,22 @@
   <div class="page-hero">
     <div class="page-label"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg>The Engine</div>
     <h1>The Engine</h1>
-    <p class="lead story-lead">Four repositories, one binary, one server. Each part is built and tested in its own repository and used by the others as a component — no copy of any of them lives anywhere else.</p>
+    <p class="lead story-lead">Three repositories, one WebAssembly module, no server. The engine runs in your browser, on a copy of the store this site carries; nothing you ask leaves the page.</p>
   </div>
 
   <section class="section">
     <h2>The Components</h2>
     <div class="section-body">
-      <p class="story">Think of a workshop with four benches: one makes the measuring tools, one keeps the records, one does the reasoning, and one faces the customer.</p>
+      <p class="story">Think of a workshop with three benches: one makes the measuring tools, one keeps the records, one does the reasoning. Your browser is the shop floor they all work on.</p>
       <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Under the hood</span></summary>
       <ul class="def-list">
-        <li><span class="term">compute</span><span>the shared primitives: lanes over every core with no lock, a token's identity on the Clifford torus, timings' spread</span></li>
-        <li><span class="term">store</span><span>the git layer (libgit2) and the corpus tooling: distilling FineWeb text, the golden sets, the test harness</span></li>
-        <li><span class="term">synaptic</span><span>the engine, qecga: meaning capsules as multivectors of Cl(4,1), facts as rotors, micro programs run by virtual actors; the English program on a qecga memory of its own; and the knowledge engine on both — English read into capsules and asked in English</span></li>
-        <li><span class="term">ui</span><span>the server, the chat and these pages, the chat's side of the binary, and the deploy and ingest scripts</span></li>
+        <li><span class="term">compute</span><span>the shared primitives: the elliptic CGA kernels, lanes over every core where there are threads, timings' spread</span></li>
+        <li><span class="term">store</span><span>the store's files: git (libgit2) for a store on disk, and the same store held in memory for the browser</span></li>
+        <li><span class="term">synaptic</span><span>the engine, qecga: concepts as points and caps of Cl(4,1), facts as versors, the agents that run them; the English program on a qecga memory of its own; the chat's side; and this site</span></li>
       </ul>
-      <p>One script builds all of it into one static binary, <span class="mono">synaptic</span>, on Alpine with every
-      library linked in, tests the whole stack with it, and commits it to ui's <span class="mono">main</span> with the
-      change it serves. A server runs it from a plain checkout under pm2.</p>
+      <p>One script (<span class="mono">site/build-engine.sh</span>) compiles the engine, the chat and the store held in
+      memory into one module, <span class="mono">synaptic.wasm</span>. Another (<span class="mono">site/build.sh</span>)
+      puts it beside these pages and a copy of the store, and GitHub Pages serves the result as plain files.</p>
       </details>
     </div>
   </section>
@@ -49,14 +48,15 @@
   <section class="section">
     <h2>A Question's Path</h2>
     <div class="section-body">
-      <p class="story">From the moment you press enter, your question passes through four hands, and only one of them thinks.</p>
+      <p class="story">From the moment you press enter, your question passes through three hands, and only one of them thinks.</p>
       <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Under the hood</span></summary>
       <ol class="steps">
-        <li><div class="step-title">The page</div><p>sends the question and the conversation's last turns to the server, and draws what comes back.</p></li>
-        <li><div class="step-title">The server</div><p>decides nothing: it passes the request to the chat's session and the reply back. A cold session answers "warming" at once instead of holding the request.</p></li>
-        <li><div class="step-title">The session</div><p>one <span class="mono">synaptic chat</span> process beside the store, kept warm: it reads the question into the read it asks and runs it as a micro program: the concept it names carried by its verb's rotors, the capsules it lands in ranked by amplitude.</p></li>
-        <li><div class="step-title">The store</div><p>a file a capsule: a session reads a capsule's file the first time a question reaches it, never the store at once.</p></li>
+        <li><div class="step-title">The page</div><p>sends the question and the conversation's last turns as a request, and draws what comes back.</p></li>
+        <li><div class="step-title">The worker</div><p>a thread of your browser's that holds the engine: it decides nothing, it hands the request to the engine and the reply back.</p></li>
+        <li><div class="step-title">The engine</div><p>reads the question into the read it asks and runs it: the concepts it names carried by the versors of what is said of them, the answer where a cap test holds.</p></li>
       </ol>
+      <p>When the page opens, the worker fetches the engine and the store's files once, and the engine opens the store
+      in memory. From then on every answer is worked out on your device.</p>
       </details>
     </div>
   </section>

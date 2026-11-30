@@ -1,0 +1,23 @@
+{
+  "note": "UI metadata for the QA chat: the questions it may suggest. The server asks each once the engine is warm and the chat offers only those the store answers (GET /api/store/suggested), on the sidebar and when a question falls outside the corpus. The general-knowledge corpus is NOT here -- it lives in the dedicated git store (the system of record), populated by scripts/ingest.sh. Keep these broad and everyday: a general web-crawl corpus covers common topics far better than specialised ones, so avoid narrow questions the store is unlikely to answer.",
+  "suggested": [
+    "What is photosynthesis?",
+    "How does the water cycle work?",
+    "What is gravity?",
+    "Why do we need sleep?",
+    "How do plants grow?",
+    "What is the difference between weather and climate?",
+    "What is DNA?",
+    "What is an atom?",
+    "What is a volcano?",
+    "What is an earthquake?",
+    "What is climate?",
+    "What is the sun?",
+    "What is a black hole?",
+    "What is sleep?",
+    "What is a virus?",
+    "What is energy?",
+    "What is a planet?",
+    "What is a cell?"
+  ]
+}

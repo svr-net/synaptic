@@ -1,0 +1,324 @@
+// The synaptic engine built for a browser (WebAssembly, wasi): the chat's whole server side -- every /api/... route
+// the chat page asks (site/pages/app.mjs), with the JSON the chat's server sent -- over the chat the server ran (site/chat.cpp's Chat: the same
+// answers) and a store whose files the page gives it (store/src/mem_store.cpp: the store in memory, no git). The page
+// is a thin wrapper (site/web): it fetches the published files, seeds them here, and passes each request through.
+// What a visitor adds (an upload, an answer accepted or rejected) changes only this page's copy.
+//
+// Exports (a WASI reactor; strings in and out through the module's memory, each result valid until the next call):
+//   syn_alloc(n) / syn_free(p)   memory for what the page passes in
+//   syn_seed(path, bytes, n)     a file, before the store is opened: the store's own, or the site's ("site/...":
+//                                site/knowledge.json, the questions it may suggest; site/version, the build it is)
+//   syn_open()                   the store opened: {"ready":true,"nodes":N} or {"ready":false,"error":...}
+//   syn_api(request)             "METHOD PATH\nBODY" -> "STATUS JSON" (a three-digit HTTP status, a space, the body)
+//   syn_result_len()             the last result's length in bytes
+#include "chat.cpp"
+
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <sstream>
+
+namespace synstore {
+void memSeed(const std::string& branch, const std::string& path, std::string bytes);   // store/src/mem_store.cpp
+}
+
+// One thread (a browser's WebAssembly): a thread_local's destructor runs at exit, as any static's does.
+extern "C" int __cxa_atexit(void (*)(void*), void*, void*);
+extern "C" int __cxa_thread_atexit(void (*dtor)(void*), void* obj, void* dso) { return __cxa_atexit(dtor, obj, dso); }
+
+namespace {
+const std::string kRepo = "web";   // the store's name (no file: its files are in memory)
+std::unique_ptr<Store> gStore;
+std::unique_ptr<Chat> gChat;
+std::string gResult, gOpenError = "the store is not open";
+std::map<std::string, std::string> gSite;   // the site's files (site/...)
+
+const char* result(std::string s) {
+  gResult = std::move(s);
+  return gResult.c_str();
+}
+
+// ── JSON in: the little a request body holds (an object of strings, booleans and lists of strings) ──
+struct Json {
+  enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
+  bool b = false;
+  std::string s;
+  std::vector<Json> a;
+  std::vector<std::pair<std::string, Json>> o;
+  const Json* at(const std::string& k) const {
+    for (const auto& [key, v] : o)
+      if (key == k) return &v;
+    return nullptr;
+  }
+  std::string str(const std::string& k) const {
+    const Json* v = at(k);
+    return v && v->kind == Str ? v->s : v && v->kind == Num ? v->s : std::string();
+  }
+};
+struct Reader {
+  const std::string& t;
+  std::size_t i = 0;
+  void ws() {
+    while (i < t.size() && std::isspace(static_cast<unsigned char>(t[i]))) ++i;
+  }
+  [[noreturn]] void bad() { throw std::runtime_error("bad JSON"); }
+  void utf8(unsigned cp, std::string& out) {
+    if (cp < 0x80) out += char(cp);
+    else if (cp < 0x800) out += char(0xC0 | cp >> 6), out += char(0x80 | (cp & 63));
+    else if (cp < 0x10000) out += char(0xE0 | cp >> 12), out += char(0x80 | (cp >> 6 & 63)), out += char(0x80 | (cp & 63));
+    else out += char(0xF0 | cp >> 18), out += char(0x80 | (cp >> 12 & 63)), out += char(0x80 | (cp >> 6 & 63)), out += char(0x80 | (cp & 63));
+  }
+  unsigned hex4() {
+    if (i + 4 > t.size()) bad();
+    const unsigned v = std::stoul(t.substr(i, 4), nullptr, 16);
+    i += 4;
+    return v;
+  }
+  std::string text() {
+    if (t[i] != '"') bad();
+    std::string out;
+    for (++i; i < t.size() && t[i] != '"'; ++i) {
+      if (t[i] != '\\') { out += t[i]; continue; }
+      if (++i >= t.size()) bad();
+      switch (t[i]) {
+        case 'n': out += '\n'; break;
+        case 't': out += '\t'; break;
+        case 'r': out += '\r'; break;
+        case 'b': out += '\b'; break;
+        case 'f': out += '\f'; break;
+        case 'u': {
+          ++i;
+          unsigned cp = hex4();
+          if (cp >= 0xD800 && cp < 0xDC00 && i + 6 <= t.size() && t[i] == '\\' && t[i + 1] == 'u') {
+            i += 2;
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (hex4() - 0xDC00);
+          }
+          utf8(cp, out);
+          --i;
+          break;
+        }
+        default: out += t[i];
+      }
+    }
+    if (i >= t.size()) bad();
+    ++i;
+    return out;
+  }
+  Json value() {
+    ws();
+    if (i >= t.size()) bad();
+    Json v;
+    const char c = t[i];
+    if (c == '"') {
+      v.kind = Json::Str, v.s = text();
+    } else if (c == '[') {
+      v.kind = Json::Arr, ++i, ws();
+      if (i < t.size() && t[i] == ']') { ++i; return v; }
+      for (;;) {
+        v.a.push_back(value()), ws();
+        if (i < t.size() && t[i] == ',') { ++i; continue; }
+        if (i < t.size() && t[i] == ']') { ++i; break; }
+        bad();
+      }
+    } else if (c == '{') {
+      v.kind = Json::Obj, ++i, ws();
+      if (i < t.size() && t[i] == '}') { ++i; return v; }
+      for (;;) {
+        ws();
+        std::string k = text();
+        ws();
+        if (i >= t.size() || t[i++] != ':') bad();
+        v.o.emplace_back(std::move(k), value()), ws();
+        if (i < t.size() && t[i] == ',') { ++i; continue; }
+        if (i < t.size() && t[i] == '}') { ++i; break; }
+        bad();
+      }
+    } else if (t.compare(i, 4, "true") == 0) {
+      v.kind = Json::Bool, v.b = true, i += 4;
+    } else if (t.compare(i, 5, "false") == 0) {
+      v.kind = Json::Bool, i += 5;
+    } else if (t.compare(i, 4, "null") == 0) {
+      i += 4;
+    } else {
+      const std::size_t from = i;
+      while (i < t.size() && std::strchr("+-0123456789.eE", t[i])) ++i;
+      if (i == from) bad();
+      v.kind = Json::Num, v.s = t.substr(from, i - from);
+    }
+    return v;
+  }
+};
+Json parse(const std::string& t) {
+  if (glue::oneLine(t).empty()) return Json{Json::Obj};
+  Reader r{t};
+  Json v = r.value();
+  r.ws();
+  if (r.i != t.size()) r.bad();
+  return v;
+}
+
+// ── the store and the chat ──
+std::string serveBranch() { return gStore ? gStore->serve_branch() : std::string("main"); }
+// The chat's session, made again from the store as it now is (after an upload or a witness).
+std::string reopen() {
+  std::string err;
+  gChat.reset();
+  gStore = Store::open(kRepo, &err);
+  if (!gStore) return gOpenError = err, "{\"ready\":false,\"error\":" + glue::jsonText(err) + "}";
+  std::unique_ptr<synstore::Session> engine;
+  try {
+    engine = gStore->session();
+  } catch (const std::exception& e) {
+    gOpenError = e.what();
+    return "{\"ready\":false,\"error\":" + glue::jsonText(e.what()) + "}";
+  }
+  gChat = std::make_unique<Chat>(std::move(engine), kRepo);
+  return "{\"ready\":true,\"nodes\":" + std::to_string(gStore->parts(serveBranch())) + "}";
+}
+
+std::string reply(int status, const std::string& json) { return std::to_string(status) + " " + json; }
+std::string error(int status, const std::string& what) { return reply(status, "{\"error\":" + glue::jsonText(what) + "}"); }
+// {"status":"ready", ...the chat's own fields}
+std::string ready(const std::string& obj) {
+  return reply(200, obj.size() > 2 ? "{\"status\":\"ready\"," + obj.substr(1) : "{\"status\":\"ready\"}");
+}
+
+// The questions the chat may suggest: site/knowledge.json's "suggested".
+std::vector<std::string> suggestedQuestions() {
+  static std::vector<std::string> qs;
+  static bool read = false;
+  if (!read) {
+    read = true;
+    try {
+      const Json k = parse(gSite["site/knowledge.json"]);
+      if (const Json* s = k.at("suggested"))
+        for (const Json& q : s->a)
+          if (q.kind == Json::Str) qs.push_back(q.s);
+    } catch (const std::exception&) {
+    }
+  }
+  return qs;
+}
+
+// A document read into the visitor's copy, as `synaptic upload` reads one: its paragraphs one record, its text kept
+// nowhere. The number of paragraphs read.
+std::size_t readDocument(const std::string& text) {
+  std::vector<std::string> paragraphs;
+  std::string cur;
+  std::istringstream in{text};
+  for (std::string l; std::getline(in, l);) {
+    if (l.find_first_not_of(" \t\r\f\v") == std::string::npos) {
+      if (!glue::oneLine(cur).empty()) paragraphs.push_back(glue::oneLine(cur));
+      cur.clear();
+    } else {
+      cur += " " + l;
+    }
+  }
+  if (!glue::oneLine(cur).empty()) paragraphs.push_back(glue::oneLine(cur));
+  if (paragraphs.empty()) return 0;
+  std::string doc;
+  for (const auto& p : paragraphs) doc += (doc.empty() ? "" : "\n") + p;
+  auto ing = gStore->ingest(true);
+  ing->append({"", doc});
+  ing->finish();
+  reopen();
+  return paragraphs.size();
+}
+
+bool isLead(const std::string& s) {
+  if (s.empty() || s.size() > 16) return false;
+  for (char c : s)
+    if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
+  return true;
+}
+
+// One request, routed as the chat's server routed it.
+std::string route(const std::string& method, const std::string& path, const std::string& bodyText) {
+  if (method == "GET" && path == "/api/store/state")
+    return reply(200, gChat ? "{\"state\":\"ready\"}" : "{\"state\":\"error\",\"detail\":" + glue::jsonText(gOpenError) + "}");
+  if (!gChat) return error(503, gOpenError);
+  if (method == "GET" && path == "/api/store/info") {
+    const std::string serve = serveBranch();
+    std::string codec;
+    for (const auto& b : gStore->stat())
+      if (b.name == serve && b.present) codec = b.codec;
+    return reply(200, "{\"enabled\":true,\"nodes\":" + std::to_string(gStore->parts(serve)) + ",\"branch\":" +
+                          glue::jsonText(serve) + ",\"codec\":" + glue::jsonText(codec) + ",\"files\":[],\"version\":" +
+                          glue::jsonText(glue::oneLine(gSite["site/version"])) + ",\"where\":\"in this browser\"}");
+  }
+  if (method == "GET" && path == "/api/store/files") return reply(200, "{\"files\":[]}");
+  if (method == "GET" && path == "/api/store/suggested") {
+    std::vector<std::string> f{"suggested"};
+    for (const auto& q : suggestedQuestions()) f.push_back(q);
+    const std::string s = gChat->suggested(f);   // a slice at a time: the page asks again until they are known
+    if (s.find("\"pending\"") != std::string::npos) return reply(200, "{\"status\":\"warming\",\"state\":\"suggesting\"}");
+    return ready(s);
+  }
+  if (method != "POST") return error(404, "no such endpoint");
+  Json body;
+  try {
+    body = parse(bodyText);
+  } catch (const std::exception&) {
+    return error(400, "bad JSON");
+  }
+  if (path == "/api/store/ask") {
+    const std::string query = glue::oneLine(body.str("query"));
+    if (query.empty()) return error(400, "empty query");
+    std::vector<std::string> f{"ask", query};
+    if (const Json* h = body.at("history")) {
+      const std::size_t from = h->a.size() > 6 ? h->a.size() - 6 : 0;
+      for (std::size_t i = from; i < h->a.size(); ++i) {
+        const std::string t = glue::oneLine(h->a[i].kind == Json::Str ? h->a[i].s : "", 400);
+        if (!t.empty()) f.push_back(t);
+      }
+    }
+    const std::string a = gChat->ask(f);
+    if (a.rfind("{\"error\":", 0) == 0) return reply(503, "{\"error\":" + glue::jsonText("the answering engine failed: " + a) + "}");
+    return ready(a);
+  }
+  if (path == "/api/store/witness") {
+    const std::string query = glue::oneLine(body.str("query")), lead = body.str("lead");
+    if (query.empty() || !isLead(lead)) return error(400, "a question and its answer's concept are needed");
+    const Json* acc = body.at("accepted");
+    gStore->witness(query, std::strtoull(lead.c_str(), nullptr, 16), !(acc && acc->kind == Json::Bool && !acc->b));
+    reopen();
+    return reply(200, "{\"ok\":true}");
+  }
+  if (path == "/api/docs") {
+    const std::size_t n = readDocument(body.str("text"));
+    if (!n) return error(400, "the document has no text");
+    return reply(200, "{\"paragraphs\":" + std::to_string(n) + "}");
+  }
+  return error(404, "no such endpoint");
+}
+}  // namespace
+
+extern "C" {
+
+__attribute__((export_name("syn_alloc"))) char* syn_alloc(std::size_t n) { return static_cast<char*>(std::malloc(n + 1)); }
+__attribute__((export_name("syn_free"))) void syn_free(char* p) { std::free(p); }
+__attribute__((export_name("syn_result_len"))) std::size_t syn_result_len() { return gResult.size(); }
+
+__attribute__((export_name("syn_seed"))) void syn_seed(const char* path, const char* bytes, std::size_t n) {
+  const std::string p = path;
+  if (p.rfind("site/", 0) == 0) gSite[p] = std::string(bytes, n);
+  else synstore::memSeed("main", p, std::string(bytes, n));
+}
+
+__attribute__((export_name("syn_open"))) const char* syn_open() { return result(reopen()); }
+
+__attribute__((export_name("syn_api"))) const char* syn_api(const char* request) {
+  const std::string r = request;
+  const std::size_t nl = r.find('\n'), sp = r.find(' ');
+  const std::string head = r.substr(0, nl);
+  const std::string method = sp < head.size() ? head.substr(0, sp) : head;
+  std::string path = sp < head.size() ? head.substr(sp + 1) : "";
+  path = path.substr(0, path.find('?'));
+  try {
+    return result(route(method, path, nl == std::string::npos ? "" : r.substr(nl + 1)));
+  } catch (const std::exception& e) {
+    return result(error(500, e.what()));
+  }
+}
+
+}  // extern "C"

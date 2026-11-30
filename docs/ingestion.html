@@ -25,37 +25,32 @@
   <div class="page-hero">
     <div class="page-label"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v8" /><path d="m16 6-4 4-4-4" /><rect width="20" height="8" x="2" y="14" rx="2" /><path d="M6 18h.01" /><path d="M10 18h.01" /></svg>The Engine</div>
     <h1>Ingestion</h1>
-    <p class="lead story-lead">FineWeb-edu is hundreds of gigabytes of web text. Reading it is not one job but a long walk: a batch at a time, each step written down, so that a closed laptop, a reboot or a power cut costs nothing but the time to start again — from exactly where it stopped.</p>
+    <p class="lead story-lead">Reading is the same everywhere: text in, facts out, the text let go. The published store was read ahead of time; a document you add is read the same way, in your browser.</p>
   </div>
 
   <section class="section">
-    <h2>Streamed, a Batch at a Time</h2>
+    <h2>Read, Then Let Go</h2>
     <div class="section-body">
-      <p class="story">No file is ever loaded whole. The text flows past, is read into facts, and is gone; only the facts and a bookmark stay behind.</p>
-      <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Under the hood · Try it</span></summary>
-      <div class="pipeline"><span>FineWeb file</span><i>→</i><span>distill</span><i>→</i><span class="hl">ingest</span><i>→</i><span>commit + mark</span><i>→</i><span>mirror</span></div>
-      <p><span class="mono">synaptic distill</span> streams a file's documents and marks its position every 64 MiB.
-      <span class="mono">synaptic ingest</span> reads each batch's text into facts on all cores — the title never — and
-      writes each distinct fact into the capsules of its two ends — only the files a fact touches change; every 64 MiB of
-      text read, and when it finishes, the batch is committed with the position it reaches. Every ten minutes the
-      progress is said and the store pushed to its mirror. The app is never restarted for it: it sees the store's new
-      tip, opens a session on it beside the one answering, warms it, and swaps it in.</p>
-      <p>Learning has no passes, no step length and no budget: a new fact is a rotor between two points that are
-      already where their keys put them, with nothing else moved.</p>
-      <div class="widget" data-widget="segments"><div class="widget-head"><b><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.1 12 6" /><path d="m5.1 8-2.9-.8" /><path d="m6 12-1.9 2" /><path d="M7.2 2.2 8 5.1" /><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z" /></svg>Try it</b><span>Where a run resumes</span></div><div class="widget-body"><p class="w-fallback">A 2.5 GiB file whose store mark says 1,073,741,824 bytes resumes at that byte.</p></div><div class="widget-note">An illustration on a worked example: the rule is the engine's, the example is ours.</div></div>
+      <p class="story">No document is kept. The text flows past, is read into facts, and is gone; only the facts stay behind.</p>
+      <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Under the hood</span></summary>
+      <div class="pipeline"><span>text</span><i>→</i><span class="hl">read into facts</span><i>→</i><span>capsules</span><i>→</i><span>settle</span></div>
+      <p>Each clause the English program reads gives facts: a verb's subjects with its objects, what a preposition of
+      the verb opens, what a copula equates. Each distinct fact is kept once, in the concepts at its two ends; a fact
+      said again changes nothing.</p>
+      <p>Settling places the concepts: repeated geometric passes move every point to where its facts put it, until no
+      point moves. It has no step length and no budget.</p>
       </details>
     </div>
   </section>
 
   <section class="section">
-    <h2>Uploads and Rebuilds</h2>
+    <h2>Two Ways In</h2>
     <div class="section-body">
-      <p class="story">Two other ways in: a person adding a document from the chat, and the whole store read again after its format changes.</p>
+      <p class="story">The store you ask was built once, by the native engine; what you add goes in through the same reading.</p>
       <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Under the hood</span></summary>
       <ul class="def-list">
-        <li><span class="term">An upload</span><span>read into facts on the local branch as one document; its text and any name it had are kept nowhere</span></li>
-        <li><span class="term">A rebuild</span><span>after a format change: the store read again from every source file its manifest records, resumable like any ingest; an upload is not rebuilt, since nothing of it but its facts was kept</span></li>
-        <li><span class="term">The harness</span><span>the golden sets' passages and the chat harness's records, read into facts on their own branch for the tests, rebuilt only when the binary or the sets change</span></li>
+        <li><span class="term">The published store</span><span>the golden sets' passages read and settled by the native engine, then written as the compact base this site fetches</span></li>
+        <li><span class="term">An upload</span><span>a .txt or .md file read into facts in your copy, as one document; its text and its name are kept nowhere</span></li>
       </ul>
       </details>
     </div>

@@ -91,6 +91,6 @@ Actions in any repository (the owner, 2026-11-17). ui builds its engine against 
 ## The site (GitHub Pages)
 
 `docs/` is the site served at svr-net.github.io/synaptic/: the doc pages at its root (the home page) and the QA chat at
-`chat/`, with this engine built as
-WebAssembly running in the visitor's browser on a copy of the golden store (svr-net/knowledge `stores/golden`). It is
-built by svr-net/ui `scripts/build-pages.sh` and tested by svr-net/ui `test/pages.mjs`; do not edit it by hand.
+`chat/`, with this engine built as WebAssembly running in the visitor's browser on a copy of the golden store
+(svr-net/knowledge `stores/golden`). Its sources, build and test are in `site/` (see `site/README.md`); `docs/` is
+built by `site/build.sh` and is not edited by hand.
