@@ -1392,43 +1392,67 @@ class Session : public synstore::Session {
     // the gold's readings: bare (the concepts it names beyond the question), and in the question's frame -- the gold a
     // modifier of a word the question says ("carotid", asked "what artery": the carotid artery), where the store holds
     // that concept
-    std::vector<std::vector<std::uint64_t>> readings(1);
+    // a reading is concepts, each the senses one phrase was read into (a phrase's senses are alternatives: the
+    // concept is meant where any of its senses is)
+    using Concept_ = std::vector<std::uint64_t>;
+    std::vector<std::vector<Concept_>> readings(1);
     std::vector<std::uint64_t> wanted;
-    const auto want = [&](std::vector<std::uint64_t>& reading, std::uint64_t id) {
-      if (std::find(reading.begin(), reading.end(), id) == reading.end()) reading.push_back(id);
+    const auto group = [](std::vector<Concept_>& reading, std::map<std::string, std::size_t>& byPhrase, const std::string& phrase,
+                          std::uint64_t id) {
+      const auto [it, made] = byPhrase.try_emplace(lowered(phrase), reading.size());
+      if (made) reading.emplace_back();
+      Concept_& c = reading[it->second];
+      if (std::find(c.begin(), c.end(), id) == c.end()) c.push_back(id);
+    };
+    const auto want = [&](std::uint64_t id) {
       if (std::find(wanted.begin(), wanted.end(), id) == wanted.end()) wanted.push_back(id), j.gold.push_back(label(id));
     };
-    for (const auto& [id, phrase] : namedPhrases(gold))
-      if (!ofQuestion(phrase)) want(readings[0], id);
+    {
+      std::map<std::string, std::size_t> byPhrase;
+      for (const auto& [id, phrase] : namedPhrases(gold))
+        if (!ofQuestion(phrase)) group(readings[0], byPhrase, phrase, id), want(id);
+    }
     for (const std::string& kind : said) {
       if (en::Grammar::functionWords().count(kind)) continue;
       const std::string framed = g + " " + kind;
+      std::vector<Concept_> framedReading;
+      std::map<std::string, std::size_t> byPhrase;
       if (const auto* lines = kept_.word(kind))
         for (const WordLine& l : *lines)
-          if (lowered(l.phrase) == framed && capsule(l.id)) readings.emplace_back(), want(readings.back(), l.id);
+          if (lowered(l.phrase) == framed && capsule(l.id)) group(framedReading, byPhrase, l.phrase, l.id), want(l.id);
+      if (!framedReading.empty()) readings.push_back(std::move(framedReading));
     }
     if (std::getenv("QECGA_TRACE"))
       for (std::uint64_t id : wanted) std::fprintf(stderr, "judge: the gold means %s\n", label(id).c_str());
     if (!found) { j.meaning = wanted.empty() ? "uncheckable" : "silent"; return j; }
-    // what the answer says: the concepts its words name, beyond the question's
-    std::vector<std::uint64_t> says;
-    for (const auto& [id, phrase] : namedPhrases(answer))
-      if (!ofQuestion(phrase)) says.push_back(id), j.answered.push_back(label(id));
+    // what the answer says: the concepts its words name, beyond the question's, each with its senses
+    std::vector<Concept_> says;
+    {
+      std::map<std::string, std::size_t> byPhrase;
+      for (const auto& [id, phrase] : namedPhrases(answer))
+        if (!ofQuestion(phrase)) group(says, byPhrase, phrase, id), j.answered.push_back(label(id));
+    }
     if (wanted.empty()) { j.meaning = "uncheckable"; return j; }
+    const auto means = [&](const Concept_& a, const Concept_& w) {
+      for (std::uint64_t x : a)
+        for (std::uint64_t y : w)
+          if (sameMeaning(x, y)) return true;
+      return false;
+    };
     // right where, for one of the gold's readings, every concept the answer says means one of the reading's and every
     // concept of the reading is meant by one the answer says: the whole gold, nothing more
     bool all = false;
     for (const auto& reading : readings) {
       if (reading.empty() || says.empty()) continue;
       bool both = true;
-      for (std::uint64_t a : says) {
+      for (const Concept_& a : says) {
         bool one = false;
-        for (std::uint64_t w : reading) one = one || sameMeaning(a, w);
+        for (const Concept_& w : reading) one = one || means(a, w);
         both = both && one;
       }
-      for (std::uint64_t w : reading) {
+      for (const Concept_& w : reading) {
         bool one = false;
-        for (std::uint64_t a : says) one = one || sameMeaning(a, w);
+        for (const Concept_& a : says) one = one || means(a, w);
         both = both && one;
       }
       all = all || both;
@@ -1842,22 +1866,36 @@ class Session : public synstore::Session {
     r.answers = std::move(kept);
     if (r.answers.size() > 1) r = Result{};   // the rounds could not tell the leader from the others: undecided, not said
   }
-  // The answer `a` means the gold `b`: one capsule, or a's own "be" fact carrying it into b's cap ("enzymes be
-  // catalysts") -- the fact the store holds, not a step that applies the facts of every capsule whose cap the point
-  // happens to lie in, and never the other way: b's "be" into a ("elevation be consistent") says a property of b.
-  bool sameMeaning(std::uint64_t a, std::uint64_t b) {
-    if (a == b) return true;
-    const std::uint16_t be = kept_.pred("be", "", false);
-    if (!be) return false;
-    for (const auto& [x, y] : {std::pair{a, b}}) {
-      full(x);
-      for (const Answer& r : step(seedsOf({x}), be, false)) {
-        if (r.capsule != y || std::cos(phaseOf(r.a)) <= 0) continue;   // not carried there, or a denial
-        const auto hops = hopsOf(r);
-        if (!hops.empty() && hops.back().s == x && hops.back().o == y) return true;   // by x's own fact
-      }
+  // The answer `a` means the gold `b` -- compared in qecga space, by operators alone, never by spelling: one capsule; or
+  // a carried into b by its own "be" and "kind" operators, one or composed (V2 V1: "enzyme be catalyst", "smooth
+  // muscle kind muscle"); or b a kind of a by "kind" operators composed (the gold names a kind of what the answer
+  // names: "minor plates" for "plates"). A "be" from b into a is not the same meaning: it says a property of b
+  // ("elevation be consistent"). The operators are the facts the store holds (their caps carry no decision while the
+  // settled points coincide).
+  static constexpr int kMeaningHops = 3;
+  bool carriedBy(std::uint64_t from, std::uint64_t to, const std::set<std::uint16_t>& ops) {
+    std::set<std::uint64_t> seen{from};
+    std::vector<std::uint64_t> front{from};
+    for (int hop = 0; hop < kMeaningHops && !front.empty(); ++hop) {
+      std::vector<std::uint64_t> next;
+      for (std::uint64_t x : front)
+        if (const Entry* e = kept_.find(x))
+          for (const auto& [p, o, pol] : e->out) {
+            if (pol != 0 || !ops.count(p)) continue;
+            if (o == to) return true;
+            if (seen.insert(o).second) next.push_back(o);
+          }
+      front.swap(next);
     }
     return false;
+  }
+  bool sameMeaning(std::uint64_t a, std::uint64_t b) {
+    if (a == b) return true;
+    const std::uint16_t be = kept_.pred("be", "", false), kind = kept_.pred("kind", "", false);
+    std::set<std::uint16_t> beKind, kindOnly;
+    if (be) beKind.insert(be);
+    if (kind) beKind.insert(kind), kindOnly.insert(kind);
+    return (!beKind.empty() && carriedBy(a, b, beKind)) || (!kindOnly.empty() && carriedBy(b, a, kindOnly));
   }
   // How two concepts are related: the shortest way from one to the other by any relation, each hop a fact.
   Result related(const synaptic::Statement& rel) {
