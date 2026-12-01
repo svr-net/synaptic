@@ -1905,10 +1905,6 @@ k 33659 11
 p show
 r around
 qv1
-k 33691 11
-p banning
-r in
-qv1
 k 33739 11
 p live
 r by
@@ -2529,9 +2525,6 @@ qv1
 k 43675 11
 p smooth-sided
 qv1
-k 43707 11
-p requirement
-qv1
 k 43771 11
 p curated
 qv1
@@ -2921,6 +2914,10 @@ k 49339 11
 p phase
 r in
 qv1
+k 49355 11
+p do
+r between
+qv1
 k 49371 11
 p decrease
 r in
@@ -3289,11 +3286,16 @@ k 55483 11
 p posed
 r to
 qv1
+k 55563 11
+p favouring
+r without
+qv1
 k 55579 11
 p rugged
 qv1
 k 55611 11
-p oxidase
+p coated
+r at
 qv1
 k 55675 11
 p have
@@ -3399,10 +3401,6 @@ qv1
 k 57595 11
 p road
 r to
-qv1
-k 57627 11
-p distinct
-r as
 qv1
 k 57675 11
 p agers--adapted
@@ -3568,12 +3566,19 @@ k 59787 11
 p combine
 r for
 qv1
+k 59819 11
+p pretreated
+r with
+qv1
 k 59851 11
 p radiated
 qv1
 k 59867 11
 p differentiate
 r between
+qv1
+k 59883 11
+p institute
 qv1
 k 59899 11
 p mined
@@ -3880,8 +3885,7 @@ p ers
 r on
 qv1
 k 64811 11
-p normalize
-r to
+p favouring
 qv1
 k 64923 11
 p implicated

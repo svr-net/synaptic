@@ -1427,13 +1427,6 @@ qv1
 k 22492 12
 p continuous
 qv1
-k 22508 12
-p area
-qv1
-k 22604 12
-p done
-r in
-qv1
 k 22684 12
 p discarded
 r of
@@ -2959,8 +2952,8 @@ p minus
 r between
 qv1
 k 47532 12
-p possess
-r at
+p do
+r into
 qv1
 k 47548 12
 p precede
@@ -3249,8 +3242,8 @@ k 52556 12
 p propose
 qv1
 k 52588 12
-p forget
-r in
+p form
+r through
 qv1
 k 52636 12
 p mask-imageprojection-based
@@ -3467,8 +3460,8 @@ k 55564 12
 p sleep
 qv1
 k 55612 12
-p coated
-r at
+p wear
+r as
 qv1
 k 55628 12
 p record
@@ -4113,8 +4106,8 @@ p skilled
 r in
 qv1
 k 64812 12
-p lie
-r between
+p normalize
+r to
 qv1
 k 64908 12
 p improve

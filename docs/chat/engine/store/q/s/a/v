@@ -2237,6 +2237,9 @@ k 37866 10
 p information
 r to
 qv1
+k 37882 10
+p anthology
+qv1
 k 37914 10
 p exhibit
 r among
@@ -3130,6 +3133,9 @@ k 52058 10
 p estimate
 r with
 qv1
+k 52106 10
+p academy
+qv1
 k 52154 10
 p decrease
 r when
@@ -3346,8 +3352,7 @@ p 20x
 r as
 qv1
 k 55610 10
-p conduct
-r through
+p oxidase
 qv1
 k 55642 10
 p totalled

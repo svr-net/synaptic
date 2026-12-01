@@ -1662,10 +1662,6 @@ k 27752 8
 p recognize
 r with
 qv1
-k 27832 8
-p informative
-r for
-qv1
 k 27976 8
 p leave
 r at
@@ -3360,10 +3356,6 @@ qv1
 k 55928 8
 p imprint
 qv1
-k 56072 8
-p instead
-r in
-qv1
 k 56104 8
 p give
 r at
@@ -3488,6 +3480,9 @@ k 58216 8
 p recruit
 r during
 qv1
+k 58296 8
+p conference
+qv1
 k 58328 8
 p purported
 r to
@@ -3599,8 +3594,8 @@ k 59800 8
 p make
 qv1
 k 59816 8
-p pretreated
-r with
+p detailed
+r at
 qv1
 k 59848 8
 p disturbed

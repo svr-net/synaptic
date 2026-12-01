@@ -37,9 +37,6 @@ k 498 2
 p restore
 r at
 qv1
-k 514 2
-p drug-related
-qv1
 k 658 2
 p dating
 r from
@@ -208,6 +205,10 @@ qv1
 k 3058 2
 p extend
 r for
+qv1
+k 3122 2
+p continue
+r within
 qv1
 k 3186 2
 p qualify
@@ -622,8 +623,8 @@ p deserve
 r for
 qv1
 k 9746 2
-p implicated
-r into
+p do
+r since
 qv1
 k 9810 2
 p arise
@@ -677,9 +678,6 @@ k 10786 2
 p decode
 r on
 qv1
-k 10866 2
-p instead
-qv1
 k 10898 2
 p deliver
 r as
@@ -723,6 +721,10 @@ qv1
 k 11426 2
 p highlighted
 r like
+qv1
+k 11474 2
+p reconstitute
+r of
 qv1
 k 11506 2
 p poached
@@ -1259,8 +1261,7 @@ p compensate
 r for
 qv1
 k 19506 2
-p hour
-r for
+p nicknamed
 qv1
 k 19522 2
 p imply
@@ -1905,10 +1906,6 @@ k 29442 2
 p painted
 r by
 qv1
-k 29474 2
-p leadership
-r of
-qv1
 k 29490 2
 p lead
 r after
@@ -2531,10 +2528,6 @@ qv1
 k 39026 2
 p utilise
 qv1
-k 39042 2
-p social
-r of
-qv1
 k 39090 2
 p forestall
 r of
@@ -3127,10 +3120,6 @@ qv1
 k 49234 2
 p criterion
 qv1
-k 49330 2
-p send
-r via
-qv1
 k 49346 2
 p correlate
 r into
@@ -3166,6 +3155,9 @@ qv1
 k 50146 2
 p lift
 r from
+qv1
+k 50178 2
+p canberra
 qv1
 k 50210 2
 p fashioned
@@ -3917,6 +3909,10 @@ qv1
 k 62050 2
 p give
 r around
+qv1
+k 62098 2
+p make
+r among
 qv1
 k 62162 2
 p well-sampled

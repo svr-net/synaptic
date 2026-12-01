@@ -7,6 +7,10 @@ k 71 7
 p stay
 r within
 qv1
+k 103 7
+p prioritise
+r above
+qv1
 k 199 7
 p announce
 r as
@@ -1453,6 +1457,10 @@ k 23047 7
 p assayed
 r in
 qv1
+k 23063 7
+p optimize
+r for
+qv1
 k 23079 7
 p concerning
 r for
@@ -1755,10 +1763,6 @@ qv1
 k 27223 7
 p lead
 r at
-qv1
-k 27287 7
-p redeemed
-r via
 qv1
 k 27447 7
 p receive
@@ -3464,6 +3468,10 @@ k 54711 7
 p lipped
 r about
 qv1
+k 54743 7
+p level
+r on
+qv1
 k 54791 7
 p interact
 r via
@@ -4117,6 +4125,9 @@ qv1
 k 64631 7
 p polyunsaturated
 r of
+qv1
+k 64887 7
+p village
 qv1
 k 64935 7
 p measure
