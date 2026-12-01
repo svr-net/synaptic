@@ -74,12 +74,21 @@ class Geometry {
   }
   // The senses: each (verb, object) and its subjects; each verb's objects.
   void index() {
-    subjects_.clear(), objects_.clear(), versors_.clear(), parts_.clear(), basins_.clear();
-    for (const Fact& f : facts) subjects_[{f.verb, f.o}].push_back(f.s);
+    subjects_.clear(), objects_.clear(), versors_.clear(), parts_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
+    bySubject_.assign(X.size(), {});
+    for (std::uint32_t k = 0; k < facts.size(); ++k) subjects_[{facts[k].verb, facts[k].o}].push_back(facts[k].s), bySubject_[facts[k].s].push_back(k);
     for (auto& [k, ss] : subjects_) {
       std::sort(ss.begin(), ss.end()), ss.erase(std::unique(ss.begin(), ss.end()), ss.end());
       objects_[k.first].push_back(k.second);
     }
+  }
+  const std::vector<std::uint32_t>& factsOf(std::uint32_t s) const { static const std::vector<std::uint32_t> none; return s < bySubject_.size() ? bySubject_[s] : none; }
+  // the sense of (verb, o) carries concept i into o's cap -- the fused test, then the sense agent's program (lift, split,
+  // and the test again in the adapted sense)
+  bool holdsAdapted(std::uint32_t verb, std::uint32_t o, std::uint32_t i) {
+    if (!subjectsOf(verb, o) || carries(verb, o, i) < 0) return false;
+    lift(verb, o), splitDown(verb, o);
+    return adaptedDepth(verb, o, i) >= 0;
   }
   const std::vector<std::uint32_t>* objectsOf(std::uint32_t verb) const {
     const auto it = objects_.find(verb);
@@ -215,6 +224,126 @@ class Geometry {
       if (best >= 0) each(i, best);
     }
   }
+  // ---- adaptability during reasoning (a sense agent's program: OP_LIFT, OP_SPLIT, OP_BASIN). A sense whose basin
+  // holds a stranger -- a concept no fact of it says -- is tested in a higher sphere: each concept's point lifted to
+  // S^31 or S^63 as its settled direction and its key's frame direction in the coordinates added, in equal parts (room
+  // from the frame, the settle's structure kept). It rises to the lowest sphere whose basin holds no stranger; where
+  // even S^63's does, it is parted in two about its two farthest subjects, and each part again, until no part's basin
+  // holds one. Adapting only ever takes away what a sense carries: its own subjects stay carried.
+  static constexpr std::size_t kLifts[] = {16, 32, 64};
+  struct LiftedPart {
+    std::vector<std::uint32_t> ss;
+    std::vector<float> B;
+    double k2 = 1;
+  };
+  struct Adapted {
+    std::size_t dims = 0;              // 0: not adapted yet
+    bool clean = false;                // its basins hold no stranger
+    std::vector<LiftedPart> parts;
+  };
+  // a concept's point lifted to dims (16: its settled direction itself)
+  const float* lifted(std::uint32_t i, std::size_t dims) {
+    auto& L = lifted_[dims];
+    if (L.size() != X.size() * dims) {
+      L.assign(X.size() * dims, 0);
+      for (std::uint32_t c = 0; c < X.size(); ++c) {
+        const sp::Vec d = sp::direction(X[c]);
+        if (dims == kDims) { for (std::size_t a = 0; a < kDims; ++a) L[c * dims + a] = float(d[a]); continue; }
+        const sp::Vec f = sp::placeOf(ids[c], dims);
+        double n = 0;
+        for (std::size_t a = kDims; a < dims; ++a) n += f[a] * f[a];
+        n = std::sqrt(std::max(n, 1e-300));
+        const double h = std::sqrt(0.5);
+        for (std::size_t a = 0; a < kDims; ++a) L[c * dims + a] = float(h * d[a]);
+        for (std::size_t a = kDims; a < dims; ++a) L[c * dims + a] = float(h * f[a] / n);
+      }
+    }
+    return &L[std::size_t(i) * dims];
+  }
+  static double dotf(const float* a, const float* b, std::size_t n) {   // vectorized (SIMD natively and in WebAssembly)
+    float s = 0;
+    for (std::size_t k = 0; k < n; ++k) s += a[k] * b[k];
+    return double(s);
+  }
+  LiftedPart liftedPart(const std::vector<std::uint32_t>& ss, std::size_t dims) {
+    LiftedPart p{ss, std::vector<float>(dims, 0), 1};
+    for (std::uint32_t s : ss) { const float* x = lifted(s, dims); for (std::size_t a = 0; a < dims; ++a) p.B[a] += x[a]; }
+    double n = 0; for (float v : p.B) n += double(v) * v;
+    n = std::sqrt(std::max(n, 1e-300));
+    for (float& v : p.B) v = float(v / n);
+    double far = 0;
+    for (std::uint32_t s : ss) far = std::max(far, std::acos(std::clamp(dotf(lifted(s, dims), p.B.data(), dims), -1.0, 1.0)));
+    if (far > kRho * 0.999) { const double k = std::tan(kRho * 0.999 / 2) / std::tan(far / 2); p.k2 = k * k; }
+    return p;
+  }
+  static double liftedDepth(const LiftedPart& p, const float* x, std::size_t dims) {
+    static const double cosRho = std::cos(kRho);
+    const double c = std::clamp(dotf(x, p.B.data(), dims), -1.0, 1.0);
+    const double t2 = (1 - c) / std::max(1 + c, 1e-300) * p.k2;
+    return (1 - t2) / (1 + t2) - cosRho;
+  }
+  // a stranger in the part's basin: a concept, not the object nor one of its subjects, that it carries into the cap
+  bool stranger(const LiftedPart& p, std::uint32_t o, std::size_t dims) {
+    std::vector<std::uint32_t> mine = p.ss;
+    std::sort(mine.begin(), mine.end());
+    for (std::uint32_t i = 0; i < X.size(); ++i)
+      if (liftedDepth(p, lifted(i, dims), dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), i)) return true;
+    return false;
+  }
+  // OP_LIFT: the lowest sphere whose basin holds no stranger (S^63 where none does)
+  void lift(std::uint32_t verb, std::uint32_t o) {
+    Adapted& a = adapted_[{verb, o}];
+    if (a.dims) return;
+    const auto& ss = *subjectsOf(verb, o);
+    for (std::size_t dims : kLifts) {
+      LiftedPart p = liftedPart(ss, dims);
+      const bool dirty = ss.size() > 1 && stranger(p, o, dims);
+      a.dims = dims, a.parts = {std::move(p)}, a.clean = !dirty;
+      if (!dirty) return;
+    }
+  }
+  // OP_SPLIT: a basin still holding a stranger parted in two about its two farthest subjects, each part again
+  void splitDown(std::uint32_t verb, std::uint32_t o) {
+    Adapted& a = adapted_[{verb, o}];
+    if (a.clean || !a.dims) return;
+    const std::size_t dims = a.dims;
+    std::vector<LiftedPart> done, todo = std::move(a.parts);
+    while (!todo.empty()) {
+      LiftedPart p = std::move(todo.back());
+      todo.pop_back();
+      if (p.ss.size() < 2 || !stranger(p, o, dims)) { done.push_back(std::move(p)); continue; }
+      // the two farthest apart: the subject farthest from the blend, then the one farthest from it
+      std::uint32_t s1 = p.ss[0], s2 = p.ss[0];
+      double lo = 2;
+      for (std::uint32_t s : p.ss) if (const double c = dotf(lifted(s, dims), p.B.data(), dims); c < lo) lo = c, s1 = s;
+      lo = 2;
+      for (std::uint32_t s : p.ss) if (const double c = dotf(lifted(s, dims), lifted(s1, dims), dims); c < lo) lo = c, s2 = s;
+      std::vector<std::uint32_t> A, Bs;
+      for (std::uint32_t s : p.ss)
+        (dotf(lifted(s, dims), lifted(s1, dims), dims) >= dotf(lifted(s, dims), lifted(s2, dims), dims) ? A : Bs).push_back(s);
+      if (A.empty() || Bs.empty()) { for (std::uint32_t s : p.ss) done.push_back(liftedPart({s}, dims)); continue; }
+      todo.push_back(liftedPart(A, dims)), todo.push_back(liftedPart(Bs, dims));
+    }
+    a.parts = std::move(done), a.clean = true;
+  }
+  // OP_BASIN in the adapted sense: how deep concept i lies in its deepest part's basin
+  double adaptedDepth(std::uint32_t verb, std::uint32_t o, std::uint32_t i) {
+    const Adapted& a = adapted_[{verb, o}];
+    double best = -2;
+    for (const LiftedPart& p : a.parts) best = std::max(best, liftedDepth(p, lifted(i, a.dims), a.dims));
+    return best;
+  }
+  const Adapted* adaptedOf(std::uint32_t verb, std::uint32_t o) const {
+    const auto it = adapted_.find({verb, o});
+    return it == adapted_.end() ? nullptr : &it->second;
+  }
+  // each sense its agent's index (the sense agents of a session)
+  std::uint32_t senseIndex(std::uint32_t verb, std::uint32_t o) {
+    const auto [it, made] = senseIx_.try_emplace({verb, o}, std::uint32_t(senseKeys_.size()));
+    if (made) senseKeys_.push_back({verb, o});
+    return it->second;
+  }
+  std::pair<std::uint32_t, std::uint32_t> senseOf(std::uint32_t index) const { return senseKeys_.at(index); }
   // the versor's own cap test (what the fused one stands for; tests compare the two)
   double carriesByVersor(std::uint32_t verb, std::uint32_t o, std::uint32_t i) {
     if (!split()) return depth(sense(verb, o)(X[i]), cap(o));
@@ -268,7 +397,7 @@ class Geometry {
       if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", kDims - 1, round, farthest);
       if (farthest < kRho) break;
     }
-    versors_.clear(), parts_.clear(), basins_.clear();
+    versors_.clear(), parts_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
   }
 
   // ---- the points kept: those that moved from their frame points, each as its key and its direction (float32)
@@ -308,19 +437,24 @@ class Geometry {
       }
       if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(d);
     }
-    versors_.clear(), parts_.clear(), basins_.clear();
+    versors_.clear(), parts_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
     return true;
   }
 
  private:
   std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> subjects_;
   std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> objects_;
+  std::vector<std::vector<std::uint32_t>> bySubject_;   // each concept's facts, by subject
   struct PairHash {
     std::size_t operator()(const std::pair<std::uint32_t, std::uint32_t>& k) const { return (std::size_t(k.first) << 32) ^ k.second; }
   };
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, sp::Map, PairHash> versors_;
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, std::vector<Part>, PairHash> parts_;
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, Basin, PairHash> basins_;
+  std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, Adapted, PairHash> adapted_;
+  std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t, PairHash> senseIx_;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> senseKeys_;
+  std::map<std::size_t, std::vector<float>> lifted_;
   // which sign of a dilation's lambda contracts toward its centre (sphere.hpp's convention, found once)
   static double contract() {
     static const double sign = [] {

@@ -80,12 +80,15 @@ enum Op : std::uint8_t {
   OP_CLAUSE,       // ... each verb group with its subject and what follows: the sentence's facts, as operators
   OP_ASK,          // the question agent's: a question into the reads it asks
   OP_PLACE,        // a concept agent's, in a settle: each point it owns moved to the blend of where its facts put it
+  OP_BASIN,        // a sense agent's: the fused cap test -- the branch's concept in the sense's basin, and how deep
+  OP_LIFT,         // ... the sense's basin tested in S^15, S^31, S^63 in turn: the lowest that holds no stranger
+  OP_SPLIT,        // ... a basin still holding a stranger parted in two about its farthest subjects, each part again
 };
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG", "OP_CAP_BLEND", "OP_ROUND",
                                 "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_CLASSIFY", "OP_CHUNK", "OP_CLAUSE", "OP_ASK",
-                                "OP_PLACE"};
+                                "OP_PLACE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
   return names[o];
 }
 struct Instr {
@@ -106,9 +109,9 @@ struct Program {
 };
 
 // ---- agent identity: the kind in the id's top byte, the index in the rest
-enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5 };
+enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6 };
 inline const char* kindName(Kind k) {
-  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle"};
+  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle", "sense"};
   return names[std::size_t(k)];
 }
 inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }
@@ -251,7 +254,7 @@ class Runtime {
   unsigned threads_;
   std::uint32_t epochs_;
   std::set<std::uint32_t> done_;   // the rounds done in this run (written between epochs only)
-  std::array<Handler, 6> handlers_;   // each agent kind's handler (the concept agents' served here)
+  std::array<Handler, 7> handlers_;   // each agent kind's handler (the concept agents' served here)
 
   // A concept agent's epoch: the micro-program's instructions on its branches.
   void conceptEpoch(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,

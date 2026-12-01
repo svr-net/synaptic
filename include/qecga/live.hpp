@@ -1554,7 +1554,8 @@ class Session : public synstore::Session {
   // The question's own concepts answer nothing; the answers said deepest first, each by the operator that carried it.
   synstore::Answer answerOnSphere(const std::string& q, std::size_t k, synstore::Answer out) {
     nsphere::Geometry& g = *geo_;
-    struct Reached { double depth; std::uint32_t i; std::uint64_t s, o; std::uint16_t p; bool denied; std::uint64_t s0 = 0; std::uint16_t p0 = 0; bool d0 = false; int read = 0; };
+    struct Reached { double depth; std::uint32_t i; std::uint64_t s, o; std::uint16_t p; bool denied; std::uint64_t s0 = 0; std::uint16_t p0 = 0; bool d0 = false; int read = 0;
+                     std::uint32_t sv = 0, so = 0, tested = 0; };   // the sense that carried it (verb, object), the concept it tested
     std::vector<Reached> got;
     std::set<std::uint32_t> given;
     const auto indexOf = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
@@ -1582,16 +1583,16 @@ class Session : public synstore::Session {
               if (oi < 0) continue;
               if (g.subjectsOf(v, std::uint32_t(oi)) && g.carries(v, std::uint32_t(oi), kk) >= 0) polar = "yes";
               else if (g.subjectsOf(nsphere::verbKey(p, !t.denied), std::uint32_t(oi)) && g.carries(nsphere::verbKey(p, !t.denied), std::uint32_t(oi), kk) >= 0) polar = "no";
-              if (!polar.empty()) got.push_back({1, std::uint32_t(oi), id, oid, p, t.denied});
+              if (!polar.empty()) got.push_back({1, std::uint32_t(oi), id, oid, p, t.denied, 0, 0, false, 0, 0, 0, 0});
             }
           } else if (!x.back) {   // "s v ?"
             if (const auto* os = g.objectsOf(v))
               for (std::uint32_t o : *os)
                 if (!given.count(o))
-                  if (const double d = g.carries(v, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], p, t.denied, 0, 0, false, readNo});
+                  if (const double d = g.carries(v, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], p, t.denied, 0, 0, false, readNo, v, o, kk});
           } else if (g.subjectsOf(v, kk)) {   // "? v o": every concept the sense carries into o's cap
             g.eachCarried(v, kk, [&](std::uint32_t i, double d) {
-              if (i != kk && !given.count(i)) got.push_back({d, i, g.ids[i], id, p, t.denied, 0, 0, false, readNo});
+              if (i != kk && !given.count(i)) got.push_back({d, i, g.ids[i], id, p, t.denied, 0, 0, false, readNo, v, kk, i});
             });
           }
         }
@@ -1624,12 +1625,55 @@ class Session : public synstore::Session {
               for (std::uint32_t o : *os) {
                 if (given.count(o) || o == m) continue;
                 const double d2 = g.carriesPoint(v, o, P1);   // V2 V1 X_s, tested in o's cap
-                if (d2 >= 0) got.push_back({std::min(d1, d2), o, g.ids[m], g.ids[o], p, t.denied, id, std::uint16_t(v1 / 2), (v1 & 1) != 0}), chained = true,
+                if (d2 >= 0) got.push_back({std::min(d1, d2), o, g.ids[m], g.ids[o], p, t.denied, id, std::uint16_t(v1 / 2), (v1 & 1) != 0, 0, v, o, m}), chained = true,
                              last_.push_back({id, g.ids[m], std::uint16_t(v1 / 2)});
               }
             }
         }
       }
+    // ---- the sense agents (qecga/agents.hpp, Kind::Sense): each sense that carried a candidate runs its program --
+    // OP_LIFT (the lowest of S^15, S^31, S^63 whose basin holds no stranger), OP_SPLIT (a basin still holding one parted
+    // about its farthest subjects), OP_BASIN (the candidate's cap test in the adapted sense). A sense adapts once, on its
+    // first use in the session, and keeps what it found; a candidate it no longer carries is let go.
+    if (!got.empty() && !(std::getenv("QECGA_ADAPT") && std::string(std::getenv("QECGA_ADAPT")) == "0")) {
+      std::map<std::pair<std::uint32_t, std::uint32_t>, double> verdict;   // (sense agent, concept) -> depth
+      Store none;
+      Runtime senses(none, 1);   // one thread: the senses' adapted geometry is shared, kept as each agent finds it
+      senses.serve(Kind::Sense, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& outMsgs,
+                                    std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+        const auto [sv, so] = g.senseOf(qecga::indexOf(id));   // the agent's own index (not the concepts' lookup above)
+        for (Message& m : in) {
+          if (m.pc >= prog.code.size()) continue;
+          switch (prog.code[m.pc].op) {
+            case OP_LIFT: g.lift(sv, so); break;
+            case OP_SPLIT: g.splitDown(sv, so); break;
+            case OP_BASIN: verdict[{qecga::indexOf(id), std::uint32_t(m.b.capsule)}] = g.adaptedDepth(sv, so, std::uint32_t(m.b.capsule)); break;
+            default: throw std::runtime_error("sense agent: no such op");
+          }
+          ++m.pc;
+          outMsgs.push_back(std::move(m));
+        }
+      });
+      Program adapt;
+      adapt.code = {{OP_LIFT, 0, 0}, {OP_SPLIT, 0, 0}, {OP_BASIN, 0, 0}};
+      std::vector<Message> each;
+      std::set<std::pair<std::uint32_t, std::uint32_t>> asked;
+      for (const Reached& r : got) {
+        if (!g.subjectsOf(r.sv, r.so)) continue;
+        const std::uint32_t ix = g.senseIndex(r.sv, r.so);
+        if (!asked.insert({ix, r.tested}).second) continue;
+        Message m;
+        m.receiver = agentId(Kind::Sense, ix), m.b.capsule = r.tested;
+        each.push_back(std::move(m));
+      }
+      senses.deliver(adapt, std::move(each));
+      std::erase_if(got, [&](const Reached& r) {
+        if (!g.subjectsOf(r.sv, r.so)) return false;
+        const auto it = verdict.find({g.senseIndex(r.sv, r.so), r.tested});
+        return it != verdict.end() && it->second < 0;
+      });
+      if (got.empty() && !polar.empty()) polar.clear();
+    }
     if (got.empty()) return out;
     // QECGA_SELECT (an experiment): "deepest" -- only the concepts whose cap holds its carried point deepest;
     // "agree" -- where several reads reach something, only the concepts every one of them carries into a cap
@@ -2045,6 +2089,27 @@ class Session : public synstore::Session {
   bool sameMeaning(std::uint64_t a, std::uint64_t b) {
     if (a == b) return true;
     const std::uint16_t be = kept_.pred("be", "", false), kind = kept_.pred("kind", "", false);
+    // on S^15 (where the store holds it): compared by the senses' cap tests, adapted by the sense agents -- the gold's
+    // "be"/"kind" sense carries the answer into the gold's cap; or one of the answer's own "be"/"kind" facts carries it
+    // into m, whose sense then carries m into the gold's (V2 V1); or the answer's "kind" sense carries the gold into the
+    // answer's cap (the gold a kind of what the answer names)
+    if (geo_ && geo_->at.count(a) && geo_->at.count(b)) {
+      nsphere::Geometry& g = *geo_;
+      const std::uint32_t ia = g.at.at(a), ib = g.at.at(b);
+      std::vector<std::uint32_t> vs;
+      if (be) vs.push_back(nsphere::verbKey(be, false));
+      if (kind) vs.push_back(nsphere::verbKey(kind, false));
+      for (std::uint32_t v : vs)
+        if (g.holdsAdapted(v, ib, ia)) return true;
+      for (std::uint32_t k : g.factsOf(ia)) {
+        const nsphere::Fact& f = g.facts[k];
+        if (std::find(vs.begin(), vs.end(), f.verb) == vs.end() || f.o == ib) continue;
+        if (!g.holdsAdapted(f.verb, f.o, ia)) continue;
+        for (std::uint32_t v : vs)
+          if (g.holdsAdapted(v, ib, f.o)) return true;
+      }
+      return kind && g.holdsAdapted(nsphere::verbKey(kind, false), ia, ib);
+    }
     std::set<std::uint16_t> beKind, kindOnly;
     if (be) beKind.insert(be);
     if (kind) beKind.insert(kind), kindOnly.insert(kind);
