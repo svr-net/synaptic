@@ -1,5 +1,5 @@
-// What the ui's own C++ commands (docker/chat.cpp: chat, info, upload) share: the small JSON they speak, and the files
-// beside the store. The server (server/*.mjs) only passes requests to these commands and their replies back.
+// What the chat's C++ side (site/chat.cpp, and the browser build site/engine.cpp) shares: the small JSON it speaks, and
+// the files beside the store.
 #pragma once
 
 #include <cctype>
@@ -41,7 +41,7 @@ inline std::string oneLine(const std::string& s, std::size_t most = std::string:
 }
 
 // A file beside the store (`<repo><ext>`, the repo's trailing slashes dropped), and its lines, trimmed, the empty ones
-// left out (docker/chat.cpp).
+// left out (site/chat.cpp).
 std::string beside(const std::string& repo, const std::string& ext);
 std::vector<std::string> linesBeside(const std::string& repo, const std::string& ext);
 

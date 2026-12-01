@@ -61,8 +61,8 @@ std::unique_ptr<Store> fresh(const std::string& name) {
   if (!s) std::printf("open %s: %s\n", dir.c_str(), err.c_str());
   return s;
 }
-void ingest(Store& s, const std::vector<synstore::Record>& rs, bool ui = false) {
-  auto ing = s.ingest(ui);
+void ingest(Store& s, const std::vector<synstore::Record>& rs, bool local = false) {
+  auto ing = s.ingest(local);
   for (const auto& r : rs) ing->append(r);
   ing->finish();
 }
@@ -413,7 +413,7 @@ int main() {
 
   // ---- the chat's own branch: seeded from main, served once it holds a capsule; marks kept with what they mark
   {
-    auto u = fresh("synaptic-knowledge-ui");
+    auto u = fresh("synaptic-knowledge-local");
     {
       auto ing = u->ingest(false);
       ing->append(kRecords[0]);
@@ -425,7 +425,7 @@ int main() {
     CHECK(u->serve_branch() == "local");
     CHECK(u->session()->answer("What kills bacteria?", 4).found);
     std::string mark, err;
-    auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-ui").string(), "", &err);
+    auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-local").string(), "", &err);
     CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
   }
 

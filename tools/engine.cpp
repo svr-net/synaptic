@@ -1,8 +1,8 @@
-// synaptic's knowledge engine as a command (synaptic/knowledge.hpp): the store ui's server runs. One JSON line per
+// synaptic's knowledge engine as a command (synaptic/knowledge.hpp), over a store on disk. One JSON line per
 // session request (synstore/wire.hpp).
 //
-//   ingest [--ui] [--mark KEY] [FILE]   records ("title<TAB>text" per line) from FILE or stdin into main -- or local
-//                                       with --ui -- the text read, the title never; a line "\x1e<position>" (distill
+//   ingest [--local-branch] [--mark KEY] [FILE]  records ("title<TAB>text" per line) from FILE or stdin into main -- or local
+//                                       with --local-branch -- the text read, the title never; a line "\x1e<position>" (distill
 //                                       --marks) is a mark: with --mark, committed at p/<KEY> with the records before it
 //   session                             {"ready":true}, then TAB-delimited requests, one JSON line each
 //   serve [QUERY...]                    answer QUERY, or questions from stdin
@@ -18,8 +18,8 @@
 //   judge                               "question<TAB>gold<TAB>answer" per line from stdin: the answer judged by meaning
 //                                       against the gold, one JSON line each (qecga/live.hpp, Session::judge)
 //   words                               the English program's function words, one per line
-// Every command but words takes --local <repo>. Built as `synaptic_engine_main` into ui's one binary, and as
-// `synaptic-engine` here.
+// Every command but words takes --local <repo>. Built as `synaptic-engine` (SYNAPTIC_ENGINE_MAIN; without it, its
+// main is `synaptic_engine_main`, for a binary that embeds it).
 #include <atomic>
 #include <cstdio>
 #include <fstream>
@@ -45,7 +45,7 @@ using synaptic::knowledge::Store;
 constexpr const char* kUsage =
     "synaptic knowledge -- the engine over a store of capsules\n"
     "usage: <command> --local <repo>\n"
-    "  ingest [--ui] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade | settle |\n"
+    "  ingest [--local-branch] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade | settle |\n"
     "  capsule |\n"
     "  witness +|- HEXID QUESTION... | judge | words\n";
 
@@ -83,9 +83,9 @@ std::unique_ptr<Store> open(const Args& a) {
 
 int ingest(const Args& a) {
   auto store = open(a);
-  const bool ui = a.flag.count("--ui") > 0;
+  const bool local = a.flag.count("--local-branch") > 0;
   const std::string mark = opt(a, "--mark");   // the key the input's marks are committed under (p/<key>)
-  auto ing = store->ingest(ui);
+  auto ing = store->ingest(local);
   // The input read on while a batch is learned and kept, so what feeds it (distill) never waits on a full pipe: lines
   // held in a ring between the reader and the ingest -- each index an atomic only its side moves, each side spinning
   // while the ring is full or empty. No lock.
@@ -136,7 +136,7 @@ int ingest(const Args& a) {
     ++n;
   }
   ing->finish();
-  std::fprintf(stderr, "ingested %zu record(s) into %s\n", n, ui ? "local" : "main");
+  std::fprintf(stderr, "ingested %zu record(s) into %s\n", n, local ? "local" : "main");
   return 0;
 }
 int judge(const Args& a) {

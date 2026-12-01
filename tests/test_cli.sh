@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The knowledge engine as a command (tools/engine.cpp: what ui's server runs for ingests, questions and verdicts),
+# The knowledge engine as a command (tools/engine.cpp: ingests, questions and verdicts),
 # end to end over a store of its own, each command checked by what it says and what it leaves in the store:
-#   help and words; ingest (into main, into local with --ui, a mark committed with --mark); stat; serve (an answer,
+#   help and words; ingest (into main, into local with --local-branch, a mark committed with --mark); stat; serve (an answer,
 #   and a question the store cannot answer); session (the JSON protocol: ready, answer, converse, an unknown op, close);
 #   a question no one fact answers, composed (penicillin kills bacteria, bacteria cause infection: what penicillin
 #   causes), back (what kills what causes infection), and decomposed into its facts; a way through a fan-out (each
@@ -82,10 +82,10 @@ ok "facts lists what the store says, each once" '[[ "${facts,,}" == *penicillin*
 size="$("$engine" size --local "$store" 2>&1)"; rc=$?
 ok "size reports the served store" '[[ $rc -eq 0 && -n "$size" ]]'
 
-# ingest into local (--ui) leaves main as it was
+# ingest into local (--local-branch) leaves main as it was
 before="$(git --git-dir="$store" rev-parse main)"
-printf 'Up\tStreptomycin kills bacteria.\n' | "$engine" ingest --ui --local "$store" >/dev/null 2>&1
-ok "an ingest with --ui writes local, not main" '[[ "$(git --git-dir="$store" rev-parse main)" == "$before" && -n "$(git --git-dir="$store" rev-parse --verify -q local)" ]]'
+printf 'Up\tStreptomycin kills bacteria.\n' | "$engine" ingest --local-branch --local "$store" >/dev/null 2>&1
+ok "an ingest with --local-branch writes local, not main" '[[ "$(git --git-dir="$store" rev-parse main)" == "$before" && -n "$(git --git-dir="$store" rev-parse --verify -q local)" ]]'
 ans="$("$engine" serve --local "$store" "What kills bacteria?" 2>/dev/null)"
 ok "the served branch is local once it exists" '[[ "${ans,,}" == *streptomycin* || "${ans,,}" == *penicillin* ]]'
 

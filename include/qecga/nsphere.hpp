@@ -6,7 +6,11 @@
 // sense of v applied to s, answered by the objects whose cap holds where it lands; "? v o" by the concepts the sense of
 // (v, o) carries into o's cap; "s v o?" is that cap test. Points are found by the owner's gradient seek (2026-11-30): a
 // subject turned by a rotor toward the blend of its frame point and its fellow subjects, by a part of the way it
-// learns, until no point moves farther than the narrowest cap.
+// learns, until no point moves farther than the narrowest cap -- the concept agents doing it the kind tree's families
+// (`family`); a session places what was read since the settle the same way, the settled points held (placeUnsettled).
+// Adaptive S^n: a sense whose basin holds a concept no fact of it says (a stranger) is tested in S^31, S^63, ... for
+// as long as each doubling takes strangers away (OP_LIFT), and parted where one still does (OP_SPLIT); a concept's
+// frame point (its key's place, in any dimension) is where it starts, never what it means.
 //
 // Why S^15 and not S^2: a rotation carries one point to one place, so on S^2 a verb's senses either collapse their
 // subjects onto one point or, as dilations, carry thousands of unrelated concepts into a cap; on S^15 a dilated sense

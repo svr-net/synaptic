@@ -1,5 +1,5 @@
 // The chat's server, in the page: each request app.mjs makes to /api/... is passed as it is to the engine
-// (synaptic.wasm in a Web Worker, worker.mjs), which routes and answers it as server/server.mjs would. What a visitor
+// (synaptic.wasm in a Web Worker, worker.mjs), which routes and answers it (site/engine.cpp). What a visitor
 // adds changes only this page's copy of the store, and is gone when the page is closed.
 const base = new URL('./', import.meta.url);
 const worker = new Worker(new URL('worker.mjs', base), { type: 'module' });

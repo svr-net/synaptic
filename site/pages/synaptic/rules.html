@@ -25,7 +25,7 @@
   <div class="page-hero">
     <div class="page-label"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /><path d="m19 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" /><path d="m5 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M7 21h10" /></svg>The Engine</div>
     <h1>The Rules</h1>
-    <p class="lead story-lead">Every project has things it will not do. These are Synaptic's — written down, and the first of them checked by the build on every change, so they cannot be forgotten.</p>
+    <p class="lead story-lead">Every project has things it will not do. These are Synaptic's — written down, and checked by the tests run before every change merges, so they cannot be forgotten.</p>
   </div>
 
   <section class="section">
@@ -34,8 +34,8 @@
       <p class="story">The point of Synaptic is to show that meaning can be kept and reasoned over in elliptic conformal geometric algebra alone. Borrow a network trained elsewhere, train one here, or quietly count words, and that point is lost — so none of them is allowed in.</p>
       <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Under the hood</span></summary>
       <div class="callout"><div class="callout-title"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></svg>The hard rules</div><ul>
-        <li><strong>Elliptic CGA, exclusively</strong> — points and caps on the sphere, rotations (versors) and inner products. Nothing else computes meaning.</li>
-        <li><strong>No machine-learning methods</strong> — no training of any kind: no softmax, no loss, no sampled rivals, no gradient descent, no learning rate, step budget, schedule or temperature. The facts determine the geometry directly.</li>
+        <li><strong>Elliptic CGA, exclusively</strong> — points and caps on the sphere, conformal maps (rotations and dilations, as versors) and inner products. Nothing else computes meaning.</li>
+        <li><strong>No machine-learning methods</strong> — no training of any kind: no softmax, no loss, no sampled rivals, no learning rate, step budget, schedule or temperature. The facts determine the geometry directly; the one iteration is the owner's: points turned by conformal maps until none moves.</li>
         <li><strong>No external neural models, no LLM components or LLM terms</strong> — nothing downloaded, hosted, or called over a network; no tokenizer, embedder, decoder or weights.</li>
         <li><strong>No word statistics</strong> — no word counts, no word matching, no titles; learning counts nothing.</li>
         <li><strong>Answers come from the facts</strong> — the store keeps no document: meaning only, grouped by meaning, no link back to a source.</li>
@@ -69,16 +69,16 @@
         <details><summary>Count how many facts hold a word, to weigh rare words more</summary><p><span class="badge warn">not allowed</span> A statistic over words in place of the geometry. Facts are met grade by grade, never weighed.</p></details>
         <details><summary>Keep each document's sentences, scrambled, to answer better</summary><p><span class="badge warn">not allowed</span> Scrambled sentences can be put back: no source is kept, not even its clauses in order.</p></details>
         <details><summary>Keep a document's title to show where an answer came from</summary><p><span class="badge warn">not allowed</span> No title is read or kept, and a fact never names its sources.</p></details>
-        <details><summary>Carry each fact by the rotor between its two capsules' points, each fact kept once</summary><p><span class="badge ok">allowed</span> Required: the geometry the facts determine, each distinct fact once — nothing counted, nothing trained.</p></details>
-        <details><summary>Fit a verb's turn to its facts by gradient steps until a loss stops falling</summary><p><span class="badge warn">not allowed</span> A machine-learning method: a loss, a rate, a budget. A fact's rotor follows from its two points; nothing is fitted.</p></details>
+        <details><summary>Carry each fact by its verb's sense — one conformal map into its object's cap — each fact kept once</summary><p><span class="badge ok">allowed</span> Required: the geometry the facts determine, each distinct fact once — nothing counted, nothing trained.</p></details>
+        <details><summary>Fit a verb's map to its facts by gradient steps until a loss stops falling</summary><p><span class="badge warn">not allowed</span> A machine-learning method: a loss, a rate, a budget. A sense follows from its facts' points, and the points settle by conformal steps with no loss and no budget; nothing is fitted.</p></details>
         <details><summary>Estimate how sure an answer is from random draws</summary><p><span class="badge warn">not allowed</span> Sampling is statistics. Whether the carried point lies inside the answer's cap is exact geometry.</p></details>
         <details><summary>Fetch public dataset text to test the answers on</summary><p><span class="badge ok">allowed</span> Text is not a model; the golden sets live on their own branches of svr-net/knowledge and are read at test time.</p></details>
-        <details><summary>Keep a denied verb as an operator of its own</summary><p><span class="badge ok">allowed</span> Polarity as geometry: a denial is a fact at phase π, so what is denied never answers what is said.</p></details>
+        <details><summary>Keep a denied verb as an operator of its own</summary><p><span class="badge ok">allowed</span> Polarity as geometry: a denied verb has senses of its own, so what is denied never answers what is said.</p></details>
       </div>
       <details class="hood" open><summary class="turn"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></svg>Enforced</span></summary>
       <p>A guard fails the build if an external-model identifier appears in the tree or the binary; the geometry, the
       grammar and the store are built in their own repositories and used as components; and the golden sets are
-      reported on every build.</p>
+      measured by hand before every change merges — no workflow runs anywhere.</p>
       </details>
     </div>
   </section>
