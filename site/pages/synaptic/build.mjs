@@ -2,8 +2,9 @@
 //
 // Each page and section opens as a story in plain words, then turns to the technical part; the "Try it" widgets
 // (synaptic.js) illustrate the mechanisms on worked examples. Every claim is calibrated to what the code implements
-// today: synaptic's qecga engine (meaning capsules as elliptic CGA multivectors, facts as rotors, micro programs run by
-// virtual actors), the English program on a qecga memory of its own, the store's git layer, and the QA chat. The
+// today: synaptic's engine (concepts as points of adaptive S^n, facts as conformal maps -- each verb's senses, a rotor then
+// a dilation -- micro programs run by virtual agents), the English program on a qecga memory of its own, the store (one
+// base grouped by meaning, memory-mapped), and the QA chat. The
 // prose describes what the engine does, not the identifiers it does it with. Run `node site/pages/synaptic/build.mjs` to emit the static .html files beside this script; the generated HTML is committed, so the
 // pages are served with no build step.
 
@@ -527,10 +528,12 @@ pages.push({
     turn(),
     pipeline(['text', '*read into facts', 'capsules', 'settle']),
     `<p>Each clause the English program reads gives facts: a verb's subjects with its objects, what a preposition of
-      the verb opens, what a copula equates. Each distinct fact is kept once, in the concepts at its two ends; a fact
-      said again changes nothing.</p>`,
-    `<p>Settling places the concepts: repeated geometric passes move every point to where its facts put it, until no
-      point moves. It has no step length and no budget.</p>`,
+      the verb opens, what a copula equates, a quality a copula says. Each distinct fact is kept once, with its subject,
+      in the store's one base; a fact said again changes nothing.</p>`,
+    `<p>Settling places the concepts on the sphere: pass after pass, each point is turned along the sphere toward where
+      its facts put it, by a step it learns, until no point moves — no loss, no fixed rate, no budget. Each sense that
+      carries a concept no fact of it says is then lifted to a higher sphere, or parted. A concept read after the
+      settle is placed the same way when the store is opened.</p>`,
   ])}
 
 ${S('Two Ways In', [
@@ -548,15 +551,15 @@ pages.push({
   title: 'SYNAPTIC — The Rules',
   label: 'The Engine',
   h1: 'The Rules',
-  lead: 'Every project has things it will not do. These are Synaptic\'s — written down, and the first of them checked by '
-    + 'the build on every change, so they cannot be forgotten.',
+  lead: 'Every project has things it will not do. These are Synaptic\'s — written down, and checked by the tests run '
+    + 'before every change merges, so they cannot be forgotten.',
   body: `${S('Non-negotiable', [
     story('The point of Synaptic is to show that meaning can be kept and reasoned over in elliptic conformal geometric '
       + 'algebra alone. Borrow a network trained elsewhere, train one here, or quietly count words, and that point is lost — so none of them is allowed in.'),
     turn(),
     callout('The hard rules', [
-      '<strong>Elliptic CGA, exclusively</strong> — points and caps on the sphere, rotations (versors) and inner products. Nothing else computes meaning.',
-      '<strong>No machine-learning methods</strong> — no training of any kind: no softmax, no loss, no sampled rivals, no gradient descent, no learning rate, step budget, schedule or temperature. The facts determine the geometry directly.',
+      '<strong>Elliptic CGA, exclusively</strong> — points and caps on the sphere, conformal maps (rotations and dilations, as versors) and inner products. Nothing else computes meaning.',
+      '<strong>No machine-learning methods</strong> — no training of any kind: no softmax, no loss, no sampled rivals, no learning rate, step budget, schedule or temperature. The facts determine the geometry directly; the one iteration is the owner\'s: points turned by conformal maps until none moves.',
       '<strong>No external neural models, no LLM components or LLM terms</strong> — nothing downloaded, hosted, or called over a network; no tokenizer, embedder, decoder or weights.',
       '<strong>No word statistics</strong> — no word counts, no word matching, no titles; learning counts nothing.',
       '<strong>Answers come from the facts</strong> — the store keeps no document: meaning only, grouped by meaning, no link back to a source.',
@@ -583,16 +586,16 @@ ${S('Allowed or Not?', [
         <details><summary>Count how many facts hold a word, to weigh rare words more</summary><p><span class="badge warn">not allowed</span> A statistic over words in place of the geometry. Facts are met grade by grade, never weighed.</p></details>
         <details><summary>Keep each document's sentences, scrambled, to answer better</summary><p><span class="badge warn">not allowed</span> Scrambled sentences can be put back: no source is kept, not even its clauses in order.</p></details>
         <details><summary>Keep a document's title to show where an answer came from</summary><p><span class="badge warn">not allowed</span> No title is read or kept, and a fact never names its sources.</p></details>
-        <details><summary>Carry each fact by the rotor between its two capsules' points, each fact kept once</summary><p><span class="badge ok">allowed</span> Required: the geometry the facts determine, each distinct fact once — nothing counted, nothing trained.</p></details>
-        <details><summary>Fit a verb's turn to its facts by gradient steps until a loss stops falling</summary><p><span class="badge warn">not allowed</span> A machine-learning method: a loss, a rate, a budget. A fact's rotor follows from its two points; nothing is fitted.</p></details>
+        <details><summary>Carry each fact by its verb's sense — one conformal map into its object's cap — each fact kept once</summary><p><span class="badge ok">allowed</span> Required: the geometry the facts determine, each distinct fact once — nothing counted, nothing trained.</p></details>
+        <details><summary>Fit a verb's map to its facts by gradient steps until a loss stops falling</summary><p><span class="badge warn">not allowed</span> A machine-learning method: a loss, a rate, a budget. A sense follows from its facts' points, and the points settle by conformal steps with no loss and no budget; nothing is fitted.</p></details>
         <details><summary>Estimate how sure an answer is from random draws</summary><p><span class="badge warn">not allowed</span> Sampling is statistics. Whether the carried point lies inside the answer's cap is exact geometry.</p></details>
         <details><summary>Fetch public dataset text to test the answers on</summary><p><span class="badge ok">allowed</span> Text is not a model; the golden sets live on their own branches of svr-net/knowledge and are read at test time.</p></details>
-        <details><summary>Keep a denied verb as an operator of its own</summary><p><span class="badge ok">allowed</span> Polarity as geometry: a denial is a fact at phase π, so what is denied never answers what is said.</p></details>
+        <details><summary>Keep a denied verb as an operator of its own</summary><p><span class="badge ok">allowed</span> Polarity as geometry: a denied verb has senses of its own, so what is denied never answers what is said.</p></details>
       </div>`,
     turn('Enforced'),
     `<p>A guard fails the build if an external-model identifier appears in the tree or the binary; the geometry, the
       grammar and the store are built in their own repositories and used as components; and the golden sets are
-      reported on every build.</p>`,
+      measured by hand before every change merges — no workflow runs anywhere.</p>`,
   ])}`,
 });
 

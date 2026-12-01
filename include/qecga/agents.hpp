@@ -11,8 +11,9 @@
 //   store agent      the store's files: read (OP_LOAD), a batch's facts kept (OP_KEEP), written (OP_WRITE), a verdict
 //                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE)
 //   settle agent     a settle: senses parted (OP_PART), the points on S^n (OP_SPHERE) over the sense and concept agents
-//   concept agents   the capsules of one shard each (their points, caps, facts): deduce, abduce, interfere (below); in a
-//                    settle on S^n, their points placed (OP_PLACE)
+//   concept agents   in the knowledge's settle on S^n, one family of the kind tree each (live::familiesOf): its points
+//                    placed (OP_PLACE); in a qecga Store (the grammar's memory, the nested estimate, qecga_cli), the
+//                    capsules each owns: deduce, abduce, interfere (below)
 //   sense agents     one sense of a verb on S^n each: its blend (OP_BLEND), lifted (OP_LIFT), split (OP_SPLIT), its
 //                    basin's cap test (OP_BASIN)
 //   answer agent     a question answered on S^n (OP_NAMES, OP_SPHERE), its candidates chosen
@@ -24,8 +25,8 @@
 // A concept agent's id is its index alone (kind 0), so concept agents order as they always have. Each kind's handler
 // is registered with the runtime (serve); a message to a kind no handler serves is an error.
 //
-// Every capsule has an owning concept agent (in the engine's settle, its kind tree's family: never a hash of its key). A query is a micro-program over a set of branches (capsule, point,
-// amplitude, path):
+// Every capsule has an owning concept agent (in the knowledge's settle, its kind tree's family: never a hash of its key).
+// A query over a qecga Store is a micro-program over a set of branches (capsule, point, amplitude, path):
 //
 //   OP_REFLECT n          each branch's point reflected in the plane through the origin normal to direction n
 //   OP_INVERT k           ... inverted in the sphere orthogonal to the space through cap k's circle

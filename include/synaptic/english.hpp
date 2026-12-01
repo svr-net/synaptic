@@ -5,8 +5,9 @@
 // No rule of C++ reads English; no word is stemmed, no form is guessed.
 //
 //   a text      each sentence's facts: what a verb's subject does to its object, what its prepositions open (s v@in x),
-//               what a copula equates (s be o), a denial its verb's (s v! o); a noun phrase a concept turned by its
-//               modifiers (plants+green). Nothing else of a text is kept: not its words, not its order.
+//               what a copula equates (s be o), a quality a copula says of it (s be@quality elusive), a denial its
+//               verb's (s v! o); a noun phrase a concept turned by its modifiers (plants+green). Nothing else of a
+//               text is kept: not its words, not its order.
 //   a question  the read its gap asks: what a subject does (s v ?), what does it to an object (? v o), where or how
 //               (s v@p ?), what something is (x be ?, ? be x), yes or no (s v o?); how two concepts are related (a ?? b).
 #pragma once

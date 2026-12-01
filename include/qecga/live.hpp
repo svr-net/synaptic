@@ -1,27 +1,29 @@
-// qecga/live.hpp -- the knowledge store as meaning capsules on a branch of the git store, and the live engine over it:
-// text read into capsules and facts, questions answered by the agents' micro-programs, verdicts kept, earlier stores
-// upgraded in place.
+// qecga/live.hpp -- the knowledge store on a branch of the git store, and the engine over it: texts read into facts,
+// the store settled on S^n, questions answered by the senses' cap tests, verdicts kept, earlier stores upgraded -- every
+// step an agent's program (qecga/agents.hpp).
 //
-// On the branch (format "qecga-1", at c/codec):
-//   q/c/<key>    a capsule's file, by its 64-bit key [Domain | Predicate | Entity] in hex: its multivector exactly (hex
-//                floats: amplitude, point, orientation, link, cap), its agent and cap radius; its classes (whose facts
-//                reach it); its facts (each "s p o" kept with s: predicate, object, polarity) and the facts into it (with
-//                o: predicate, subject); and, at the edge only, the phrase that names it, its head word, how a text says it
-//   q/w/<word>   the way in from words: each capsule whose phrase holds the word -- key, phrase, head
-//   q/p          the predicates: each its number, verb and role
+// On the branch (codec "qecga-1", at c/codec):
+//   q/b          the base (qb7): the whole store in one file, grouped by meaning -- every concept in the order of its
+//                kind tree (the phrase that names it, its head, how it is said, its classes, its facts: predicate,
+//                object, polarity) and every verb (how it is said, its role). Written whole at every change; nothing
+//                is filed by a hash beside it, and no capsule keeps an agent
+//   q/n          every point the settle placed on S^n (nsphere.hpp: qn2, the dimension, then key and direction each)
+//   q/a          each sense's adaptation (qa1: the sphere it is tested in, its parts' subjects where it is parted)
 //   p/<key>      how far an ingest has read a source
-// Every line sorted: the same records in any order give the same files (a key's fold shared by two phrases aside).
+// No text, title, document, order of reading or count is kept. The engine reads each file memory-mapped
+// (synstore::GitStore::map). Earlier formats (one file per capsule, hash-filed shards, word files, a predicate table,
+// S^2 frames) are read and folded into the base at the next write.
 //
-// A concept's key: its head word folded into the domain field, its phrase into the entity field, so a domain is the
-// region of one head word. A fact "s be o" makes o a class of s and draws o's cap wide enough to cover s: what o has, s
-// has, where o's cap covers s's point (deduction tests it). Facts are rotors between points (qecga/store.hpp).
+// A concept's key: its head word folded into the domain field, its phrase into the entity field (it is found by its
+// phrase; it means nothing by where its key puts it). A fact "s v o" (v a verb in a role, or denied: an operator of its
+// own) is carried by v's sense for o on S^n: the rotor from the blend of the sense's subjects to o, then the dilation
+// about o that carries every subject into o's cap (nsphere.hpp). The settle places the points by the owner's gradient
+// seek; a session places what was read since the same way, the settled points held.
 //
-// A session reads a capsule's file the first time a question reaches it, into a working store the agents run on. A
-// question is answered by its reads (synaptic's English program), in turn, the first that answers -- the reads as said,
-// the verb in the roles the question did not say, the converse, the verb with no role, the verb in each role; then the
-// relations composed to where it is asked; then navigation from the concepts it names -- each a micro-program:
-// OP_CAP_FOCUS (what a subject does) or OP_ABDUCE_STEP (what does it to an object), and OP_INTERFERE_LOCAL. An answer's
-// path is its decomposition, each hop a fact said back.
+// A question (synaptic's English program reads it into its reads) is answered by the answer agent: each read a sense's
+// cap test -- "s v ?" each sense of v applied to s, "? v o" what the sense of (v, o) carries into o's cap, "s v o?" that
+// test -- or two senses composed (V2 V1); the sense agents adapt what they carry (lifted, split); the answer said only
+// where a stated fact backs it and it meets everything else the question names. The answer's facts are said back.
 #pragma once
 
 #include <array>
@@ -269,8 +271,6 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
   return true;
 }
 
-// Every verb's capsule a branch keeps: its agents' verb shards, else an earlier store's predicate table and verbs file
-// (*old: those files, to remove once the verbs are written as capsules).
 // An earlier store's verbs (its agents' verb shards, else its predicate table), each file read into *old.
 inline std::map<std::uint16_t, VerbCap> earlierVerbsOf(synstore::GitStore& git, const std::string& branch, std::vector<std::string>* old) {
   std::map<std::uint16_t, VerbCap> out;
@@ -293,9 +293,9 @@ inline std::map<std::uint16_t, VerbCap> earlierVerbsOf(synstore::GitStore& git, 
 
 
 
-// ---- the base (the owner, 2026-11-29: the store as gate programs): every capsule a settle settled, in one blob, in
-// the order of its kind tree -- each concept under the kind it is most specifically of, siblings by key -- written
-// compactly and exactly:
+// ---- the base (the owner, 2026-11-29, and the owner's choice of 2026-12-01: one file, grouped by meaning,
+// memory-mapped): every capsule the store holds and every verb, in one blob, in the order of the kind tree -- each
+// concept under the kind it is most specifically of, siblings by key -- written compactly and exactly:
 //   qb7, its verbs (each its number, how it is said, its role), a token dictionary (each token of a phrase once),
 //     then each concept: flags; its key where it is not made again (a concept's from its phrase and head, a sense's from its concept's and its number); its phrase
 //     as token numbers; its parent (how many concepts before it); its kind facts as "up k levels, verb" -- the kind
@@ -702,10 +702,9 @@ inline std::map<std::uint16_t, VerbCap> verbsOf(synstore::GitStore& git, const s
 struct WordLine {
   std::uint64_t id;
   std::string phrase, head;
-  bool base = false;   // built from the base as it was read: never written to a word file
 };
 
-// ---- the branch, read as it is reached and written as it changes
+// ---- the branch, as an ingest, a verdict and a session hold it
 
 // The store's capsules as an ingest, a verdict and a session work on them: every one the branch holds (holdingOf: its
 // base mapped, what an earlier store kept beside it taken in), the word index built from their phrases, the verbs.
@@ -722,7 +721,7 @@ class Kept {
     Holding h = holdingOf(*git_, branch_, &err);
     for (Entry& e : h.entries) {
       const std::uint64_t id = e.cap.id;
-      for (const std::string& w : wordsOf(e.phrase)) words_[w].push_back({id, e.phrase, e.head, true});
+      for (const std::string& w : wordsOf(e.phrase)) words_[w].push_back({id, e.phrase, e.head});
       entries_.emplace(id, std::move(e));
     }
     for (auto& [w, lines] : words_)   // each word's concepts by key
@@ -786,7 +785,7 @@ class Kept {
     for (const std::string& w : wordsOf(phrase)) {
       auto& lines = words_[w];
       lines.insert(std::upper_bound(lines.begin(), lines.end(), id, [](std::uint64_t k, const WordLine& l) { return k < l.id; }),
-                   {id, phrase, e.head, false});
+                   {id, phrase, e.head});
     }
     return e;
   }
@@ -991,7 +990,7 @@ class Ingest : public synstore::Ingestor {
     return std::max(1u, std::thread::hardware_concurrency());
 #endif
   }
-  // The store agent's OP_WRITE: the files its facts changed committed, with the source's marks.
+  // The store agent's OP_WRITE: the base written whole with what its facts changed, committed with the source's marks.
   void write() {
     unwritten_ = 0;
     std::vector<synstore::GitStore::Put> puts = kept_.puts();
@@ -1050,26 +1049,6 @@ inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, s
   return true;
 }
 
-// ---- a hop of an answer's path, read back from the trace's words: "<s> [in <class>] -p<n>[!]-> <o>"
-struct Hop {
-  std::uint64_t s = 0, o = 0;
-  std::uint16_t p = 0;
-  bool denied = false;
-};
-inline std::optional<Hop> hopOf(const std::string& how) {
-  const std::size_t arrow = how.find(" -p");
-  if (how.size() < 16 || arrow == std::string::npos) return std::nullopt;
-  const std::size_t end = how.find("-> ", arrow);
-  if (end == std::string::npos) return std::nullopt;
-  Hop h;
-  h.s = std::stoull(how.substr(0, 16), nullptr, 16);
-  std::string p = how.substr(arrow + 3, end - arrow - 3);
-  if (!p.empty() && p.back() == '!') h.denied = true, p.pop_back();
-  h.p = std::uint16_t(std::stoul(p));
-  h.o = std::stoull(how.substr(end + 3, 16), nullptr, 16);
-  return h;
-}
-
 // ---- a session
 
 
@@ -1099,10 +1078,10 @@ class Session : public synstore::Session {
     }
   }
   // The store agent's OP_LOAD in a session: every capsule the store holds and every fact, in the dimension the settle
-  // said (q/n; S^15 where nothing is settled yet): each point where the settle placed it, else its key's frame point
-  // there -- a capsule ingested or uploaded since the settle, or a store never settled, is in the geometry at once, in
-  // any dimension a sense is lifted to; the senses' adaptation where the store keeps it (a sense whose subjects have
-  // changed since adapts again on its first use).
+  // said (q/n; S^15 where nothing is settled yet): each point where the settle placed it; every other one (ingested or
+  // uploaded since, or never moved) placed by its facts by the settle's gradient seek, the settled points held, its key's
+  // frame point where it starts -- in any dimension a sense is lifted to; then the senses' adaptation where the store
+  // keeps it (a sense whose subjects have changed since adapts again on its first use).
   void loadGeometry(synstore::GitStore& git, const std::string& branch) {
     std::string err;
     const auto points = git.map(branch, nsphere::kPointsPath, &err);   // the settled points, read in place
@@ -1208,9 +1187,9 @@ class Session : public synstore::Session {
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
 
   // ---- judging an answer by meaning (the owner, 2026-11-23: compare meaning when testing the golden sets): what an
-  // answer to `question` says, against what `gold` says, each read into the store's concepts. Two concepts mean the same where they are one capsule, or
-  // the store's "be" carries the one's point into the other's cap, either way (a cap test on a conformal mapping;
-  // never a word or a spelling). The gold's meaning: the concepts it names beyond the question's. right: every concept
+  // answer to `question` says, against what `gold` says, each read into the store's concepts. Two concepts mean the
+  // same where they are one capsule, or the store's "be" or "kind" senses carry the one into the other's cap
+  // (sameMeaning: adapted cap tests on S^n, never a word or a spelling). The gold's meaning: the concepts it names beyond the question's. right: every concept
   // the answer says means one of the gold's; wrong: it says one that means none of them; silent: it says nothing;
   // uncheckable: the gold names no concept the store holds. A yes / no gold: the verdict said, or none.
   struct Judgement {
@@ -1347,7 +1326,7 @@ class Session : public synstore::Session {
     if (Entry* e = kept_.find(id)) return e->cap.label;
     return hex(id);
   }
-  // Between questions: the capsules read let go once more are held than a session keeps at once.
+  // Between questions: the store read again from its mapped base once more is held than a session keeps at once.
   void rest() {
     if (kept_.loaded() > 400000) kept_.forget();
   }
@@ -1560,7 +1539,7 @@ class Session : public synstore::Session {
         }
       }
     // ---- the sense agents (qecga/agents.hpp, Kind::Sense): each sense that carried a candidate runs its program --
-    // OP_LIFT (the lowest of S^15, S^31, S^63 whose basin holds no stranger), OP_SPLIT (a basin still holding one parted
+    // OP_LIFT (the base sphere, then each doubling for as long as it takes strangers away), OP_SPLIT (a basin still holding one parted
     // about its farthest subjects), OP_BASIN (the candidate's cap test in the adapted sense). A sense adapts once, on its
     // first use in the session, and keeps what it found; a candidate it no longer carries is let go.
     if (!got.empty()) {
@@ -1945,8 +1924,9 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   std::vector<std::string> earlier;
   std::map<std::uint16_t, VerbCap> verbs;
   // knowledge as conformal mappings of S^n (qecga/nsphere.hpp; S^15 as it starts), its points found by the owner's
-  // gradient seek; every sense of several subjects then adapted -- lifted to a higher sphere while lifting takes
-  // strangers out of its basin, split where it no longer does -- and kept with the points (the owner: adaptive S^n)
+  // gradient seek, the concept agents the kind tree's families; every sense of several subjects then adapted -- lifted
+  // to a higher sphere while lifting takes strangers out of its basin, split where it no longer does -- and kept with
+  // the points (the owner: adaptive S^n)
   nsphere::Geometry geo(nsphere::kDims);
   enum Step : std::uint32_t { kLoad, kPart, kSphere, kWrite };
   Program prog;
@@ -2011,8 +1991,8 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   return true;
 }
 
-// ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as
-// capsules in place, without reading any text again; the earlier files removed.
+// ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as one
+// base in place, without reading any text again; the earlier files removed.
 inline bool upgradeNow(synstore::GitStore& git, const std::string& branch, std::FILE* say);
 // by the store agent (OP_UPGRADE)
 inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {

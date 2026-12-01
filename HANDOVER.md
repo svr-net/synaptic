@@ -1,61 +1,67 @@
 # synaptic -- handover
 
-Encode and decode meaning with elliptic CGA micro programs, with reasoning driven by conformal mappings (CLAUDE.md, the
-owner's rule). No LLM of any kind, no word statistics, no training.
+Encode and decode meaning with elliptic CGA micro programs, with reasoning driven by conformal mappings
+(svr-net/knowledge `CLAUDE.md`, the owner's rules). No LLM of any kind, no word statistics, no training. Every status
+below was checked against the code on 2026-12-01; re-check it before repeating it.
 
-## The state (2026-11-20)
+## The state (2026-12-01)
 
-- **One engine: qecga** (`include/qecga`). It handles the knowledge store, the reasoning and the English reader's
-  memory. It replaced the earlier engine and dependencies, which are deleted:
-  - the synaptic interpreter (`synaptic.hpp`), its backend and agent runtime;
-  - compute's adaptive operator network, its machine, its kernels and the GPU path;
-  - the legacy capsule format (`capsule/capsule.hpp`);
-  - the language's command-line interpreter and examples, and the `interpret` engine command.
-- **The store** (`live.hpp`, codec `qecga-1`):
-  - `q/c/<key>`: one capsule per file, its multivector held exactly, with its classes and its facts both ways;
-  - `q/w/<word>`: the word index;
-  - `q/p`: the predicates.
+- **Knowledge on adaptive S^n** (`qecga/nsphere.hpp`):
+  - Concepts are points of S^15. A fact is carried by its verb's sense for its object: a rotor, then a dilation, into the object's cap.
+  - The settle places the points by the owner's gradient seek. Its concept agents are the kind tree's families.
+  - Senses carrying strangers are lifted (S^31, S^63, ...) or parted.
+  - A session places whatever was read since the settle the same way, holding the settled points.
+  - The S^2 engine, its answering paths, its settle and its switches are gone.
+- **The store** (`qecga/live.hpp`, codec `qecga-1`):
+  - Four files: `q/b` (qb7, the whole store in one file grouped by the kind tree, verbs included), `q/n` (points), `q/a` (adaptation) and `c/codec`.
+  - Read memory-mapped (`synstore::GitStore::map`) and written whole at every change.
+  - Nothing is hash-filed, no capsule keeps an agent, and no S^2 frame is kept.
+  - Earlier formats are read and folded in at the next write.
+- **Answering:**
+  - Each read is a sense's cap test, or two senses composed (forward or back).
+  - The sense agents adapt what they carried.
+  - The answer agent says an answer only where a stated fact backs it and it meets everything else the question names, including the modifiers a concept is held without.
+  - Equal depths from two senses of one concept are said by neither.
+  - Yes/no is the adapted sense's cap test.
+- **English** (`synaptic/english.hpp`, `english_syn.hpp` on `qecga/grammar.hpp`):
+  - The grammar, question and store agents read texts and questions by the English program's automata.
+  - A single plain word after any copula (or an auxiliary or degree word, or in a list) is a quality, `be@quality`.
+  - "What type/kind/part of X" asks no "be of X".
+- **Agents** (`qecga/agents.hpp`): every step is an agent's program. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock.
 
-  Earlier stores (`operators-3`, `-4`, `-5`) are upgraded in place.
-- **Answers** come from the agents' micro programs (`agents.hpp`). A session passes through the steps said, wider,
-  converse, no role, roles and composed, then navigates. A polar question says "no" where a denial holds at either end.
-- **The English reader** (`english.hpp`, its program `english_syn.hpp`) runs on `grammar.hpp`.
-  - Words, classes and verb forms are capsules, and lexicon facts are rotors.
-  - Class membership is the cap test of the point that "be" carries.
-  - Each rule's automaton is a store of states (capsules) and steps (rotors).
-  - The walk keeps the deepest readings ending in the cap of "accept". Ties go first to the fewest turned words (a word
-    read as itself rather than through a class), then to keeping to phrases, then to the states' points' inner products.
-  - Two grammar additions came with it. "have", "has" and "had" as verbs now also emit the facts of their prepositional
-    phrases. A question "S have ... what" asks `S have ?`.
+## Measured (2026-12-01)
 
-## Measured (2026-11-20)
+- **Tests:** 9 ctest suites pass: say, qecga (279 checks), nested, nsphere, qecga-cli, policy, knowledge, cli (31) and policy-engine.
+- **Golden** (881 comparable questions): 44 right, 49 wrong, 788 silent. 47% of the answers given are right. The S^2 engine it replaced scored 52 / 90.
+- **Speed:**
 
-- **Tests:** synaptic's 7 suites pass: say, qecga (274 checks), qecga-cli (14), knowledge, cli (30), policy and
-  policy-engine.
-- **Reader vs the old interpreter** (`reader-dump`, every golden set's questions and passages):
-  - questions: 1,964 of 2,029 read identically;
-  - passages: 90% of the 244k facts identical.
+  | Step | Time |
+  |---|---|
+  | Golden ingest plus settle | 114 s |
+  | Settle alone | 74 s |
+  | Session load (native) | about 1.5 s |
+  | Browser boot | 2–4 s |
+  | One-line upload into golden (native) | about 3 s |
 
-  The rest differ only where two readings tie in every measure. The old engine broke those ties by its codewords'
-  inner products, which was arbitrary.
-- **Golden sets** (the same passages and questions, the engine answering):
+- **Store size:** the golden store is 15 MB (`q/b` 5.3 MB, `q/n` 7.4 MB, `q/a` 3.0 MB).
+- **Site:** `site/test.mjs` answers 2,009 of 2,009 golden questions in the page exactly as the native engine does, and an upload is answered.
 
-  | reader | holds | y/n |
-  |---|---|---|
-  | new | 67/784 | 11/286 |
-  | old | 67/784 | 12/286 |
+## The rules (svr-net/knowledge `CLAUDE.md`), checked 2026-12-01
 
-  - Answer time on a small set's questions: 0.3 s against 2.9 s. The old reader's 1.8 s warm-up (learning its
-    operator network) is gone.
-  - Reading the 13 MB of golden passages: about 25 s on 4 cores against about 4 min.
+| Rule | Status | Where in the code |
+|---|---|---|
+| No source kept | met | `live.hpp`: `baseOf`; `q/n`, `q/a` |
+| Meaning only, grouped by meaning | met | `live.hpp`: `kindTree`, `baseOf`, `familiesOf` |
+| No links back to sources, no counts | met | |
+| Elliptic CGA only | met | `nsphere.hpp`: `sense`, `fusedDepth` |
+| No LLM or ML | met | |
+| Learning is geometric | met | `nsphere.hpp`: `settle` (the owner's exceptions of 2026-11-24 and 2026-11-30) |
+| Meaning and reasoning | met | `live.hpp`: `answerOnSphere` (compositions into caps); points are frames; unsettled concepts placed by their facts |
+| No GitHub Actions | met | only Pages' own build (the owner's exception, 2026-11-30); everything is tested by hand |
 
 ## What is not done
 
-- Answer quality is low on the golden sets: most is lost in reading English into facts. The reader's known faults:
-  - a noun that is also a listed verb is read as the verb;
-  - a participle after a copula is read as an identity;
-  - a noun phrase's head is its last word.
-- Readings that tie in every measure are still chosen by the states' inner products, which follow from where the
-  states' keys place them: a fixed choice, not a meaningful one.
-- The synaptic language (`syntax.hpp`, `code.hpp`, LANGUAGE.md) now runs only as the English program's rules. There is
-  no general interpreter for programs of the language.
+- **Answer quality is low.** Most questions get no answer. Most wrong answers come from misreading English (adversarial and web questions especially).
+- **A settle is still what moves old concepts.** New facts move only new concepts until the next settle. A store that was never settled is placed whole when it is opened.
+- **Uploads get slower as the store grows.** Every change rewrites the whole base.
+- **The families are only as good as the kind facts read.** Most of golden's 49,258 families are single concepts.
