@@ -14,6 +14,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -215,18 +216,30 @@ class Geometry {
   // cap test over the points, in turn -- vectorized by the compiler, and by WebAssembly's SIMD in a browser)
   template <class Each>
   void eachCarried(std::uint32_t verb, std::uint32_t o, Each&& each) {
+    // the fused cap test of every point, in chunks on the lanes (each its own depths), then said in the points' order
+    std::vector<double> depth(X.size(), -2);
     if (!split()) {
       const Basin& b = basin(verb, o);
-      for (std::uint32_t i = 0; i < X.size(); ++i)
-        if (const double d = fusedDepth(b, X[i]); d >= 0) each(i, d);
-      return;
+      overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
+        for (std::size_t i = lo; i < hi; ++i) depth[i] = fusedDepth(b, X[i]);
+      });
+    } else {
+      const auto& parts = partsOf(verb, o);
+      overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
+        for (std::size_t i = lo; i < hi; ++i)
+          for (const Part& part : parts) depth[i] = std::max(depth[i], fusedDepth(part.basin, X[i]));
+      });
     }
-    const auto& parts = partsOf(verb, o);
-    for (std::uint32_t i = 0; i < X.size(); ++i) {
-      double best = -2;
-      for (const Part& part : parts) best = std::max(best, fusedDepth(part.basin, X[i]));
-      if (best >= 0) each(i, best);
-    }
+    for (std::uint32_t i = 0; i < X.size(); ++i)
+      if (depth[i] >= 0) each(i, depth[i]);
+  }
+  // A fused kernel over every point, in chunks each claimed by a lane (qecga/agents.hpp: no lock, spin-wait and
+  // compare-exchange), each chunk writing only its own points' slots.
+  template <class F>
+  static void overPoints(std::size_t n, F&& f) {
+    constexpr std::size_t kChunk = 2048;
+    const std::size_t chunks = (n + kChunk - 1) / kChunk;
+    Lanes::here().forEach(chunks, [&](std::size_t c) { f(c * kChunk, std::min(n, (c + 1) * kChunk)); });
   }
   // ---- adaptability during reasoning (a sense agent's program: OP_LIFT, OP_SPLIT, OP_BASIN). A sense whose basin
   // holds a stranger -- a concept no fact of it says -- is tested in a higher sphere: each concept's point lifted to
@@ -250,17 +263,19 @@ class Geometry {
     auto& L = lifted_[dims];
     if (L.size() != X.size() * dims) {
       L.assign(X.size() * dims, 0);
-      for (std::uint32_t c = 0; c < X.size(); ++c) {
-        const sp::Vec d = sp::direction(X[c]);
-        if (dims == base) { for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(d[a]); continue; }
-        const sp::Vec f = sp::placeOf(ids[c], dims);
-        double n = 0;
-        for (std::size_t a = base; a < dims; ++a) n += f[a] * f[a];
-        n = std::sqrt(std::max(n, 1e-300));
-        const double h = std::sqrt(0.5);
-        for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(h * d[a]);
-        for (std::size_t a = base; a < dims; ++a) L[c * dims + a] = float(h * f[a] / n);
-      }
+      overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {   // each point its own row
+        for (std::size_t c = lo; c < hi; ++c) {
+          const sp::Vec d = sp::direction(X[c]);
+          if (dims == base) { for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(d[a]); continue; }
+          const sp::Vec f = sp::placeOf(ids[c], dims);
+          double n = 0;
+          for (std::size_t a = base; a < dims; ++a) n += f[a] * f[a];
+          n = std::sqrt(std::max(n, 1e-300));
+          const double h = std::sqrt(0.5);
+          for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(h * d[a]);
+          for (std::size_t a = base; a < dims; ++a) L[c * dims + a] = float(h * f[a] / n);
+        }
+      });
     }
     return &L[std::size_t(i) * dims];
   }
@@ -290,15 +305,26 @@ class Geometry {
   bool stranger(const LiftedPart& p, std::uint32_t o, std::size_t dims) {
     std::vector<std::uint32_t> mine = p.ss;
     std::sort(mine.begin(), mine.end());
-    for (std::uint32_t i = 0; i < X.size(); ++i)
-      if (liftedDepth(p, lifted(i, dims), dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), i)) return true;
-    return false;
+    const float* L = lifted(0, dims);   // the lifted points made first, then only read
+    std::atomic<bool> found{false};
+    overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
+      for (std::size_t i = lo; i < hi && !found.load(std::memory_order_relaxed); ++i)
+        if (liftedDepth(p, L + i * dims, dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), std::uint32_t(i)))
+          found.store(true, std::memory_order_relaxed);
+    });
+    return found.load();
   }
   std::vector<std::uint32_t> strangers(const LiftedPart& p, std::uint32_t o, std::size_t dims) {
     std::vector<std::uint32_t> mine = p.ss, out;
     std::sort(mine.begin(), mine.end());
+    const float* L = lifted(0, dims);   // the lifted points made first, then only read
+    std::vector<std::uint8_t> in(X.size(), 0);
+    overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
+      for (std::size_t i = lo; i < hi; ++i)
+        in[i] = liftedDepth(p, L + i * dims, dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), std::uint32_t(i));
+    });
     for (std::uint32_t i = 0; i < X.size(); ++i)
-      if (liftedDepth(p, lifted(i, dims), dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), i)) out.push_back(i);
+      if (in[i]) out.push_back(i);
     return out;
   }
   // OP_LIFT: the sense tested in its base sphere, then each doubling (base, 2 base, 4 base, ...) for as long as the

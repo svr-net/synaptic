@@ -62,9 +62,9 @@
 #include <string>
 #include <functional>
 #include <set>
+#include <atomic>
+#include <exception>
 #if !defined(__wasi__)
-#include <condition_variable>
-#include <mutex>
 #include <thread>
 #endif
 #include <tuple>
@@ -166,75 +166,115 @@ struct Answer {
   MV P;   // where the program carried the branch's point
 };
 
-#if !defined(__wasi__)
-// The runtime's workers, made once and kept for its life: each epoch's work handed to all of them, waited for. An agent
-// runs on the same worker every epoch (what a worker keeps of its own -- the grammar's memory -- stays warm).
-class Workers {
+// ---- the lanes: the process's workers, made once, running a parallel loop with no lock. A loop's items are claimed one
+// at a time by compare-exchange; each worker spin-waits on the loop's generation (then sleeps on it, an atomic wait --
+// no mutex), and the caller, working too, spin-waits until the last worker is through (an atomic count). One loop at a
+// time: a loop asked for while one runs (claimed by compare-exchange), or from inside one, runs on its caller alone.
+// Each item writes only its own: whatever the lanes, the result is the same. Under WebAssembly, one lane: the loop in turn.
+class Lanes {
  public:
-  explicit Workers(unsigned n) : n_(n) {}
-  Workers(const Workers&) = delete;
-  ~Workers() {
-    {
-      std::lock_guard<std::mutex> l(m_);
-      stop_ = true, ++gen_;
-    }
-    go_.notify_all();
-    for (auto& t : threads_) t.join();
+  static Lanes& here() {
+#if defined(__wasi__)
+    static Lanes l(1);
+#else
+    static Lanes l(std::max(1u, std::thread::hardware_concurrency()));
+#endif
+    return l;
   }
-  void run(const std::function<void(unsigned)>& f) {
-    if (threads_.empty())
-      for (unsigned t = 0; t < n_; ++t) threads_.emplace_back([this, t] { loop(t); });
-    std::unique_lock<std::mutex> l(m_);
-    f_ = &f, left_ = n_, error_ = nullptr, ++gen_;
-    go_.notify_all();
-    done_.wait(l, [&] { return left_ == 0; });
+  unsigned size() const { return n_; }
+  void forEach(std::size_t count, const std::function<void(std::size_t)>& f) {
+    bool idle = false;
+    if (count < 2 || n_ < 2 || inside() || !busy_.compare_exchange_strong(idle, true, std::memory_order_acquire)) {
+      for (std::size_t i = 0; i < count; ++i) f(i);
+      return;
+    }
+#if !defined(__wasi__)
+    if (threads_.empty()) {   // each worker starts from the generation before this loop's: it never misses the first
+      const std::uint64_t before = gen_.load(std::memory_order_acquire);
+      for (unsigned t = 1; t < n_; ++t) threads_.emplace_back([this, before] { loop(before); });
+    }
+#endif
+    f_ = &f, count_ = count, error_ = nullptr;
+    failed_.store(false, std::memory_order_relaxed), next_.store(0, std::memory_order_relaxed);
+    left_.store(n_ - 1, std::memory_order_relaxed);
+    gen_.fetch_add(1, std::memory_order_release);
+    gen_.notify_all();
+    work();
+    for (unsigned spin = 0; left_.load(std::memory_order_acquire) != 0; ++spin) relax(spin);
     f_ = nullptr;
-    if (error_) std::rethrow_exception(error_);
+    std::exception_ptr e = error_;
+    busy_.store(false, std::memory_order_release);
+    if (e) std::rethrow_exception(e);
+  }
+  ~Lanes() {
+#if !defined(__wasi__)
+    stop_.store(true, std::memory_order_release);
+    gen_.fetch_add(1, std::memory_order_release);
+    gen_.notify_all();
+    for (auto& t : threads_) t.join();
+#endif
   }
 
  private:
+  explicit Lanes(unsigned n) : n_(n) {}
   unsigned n_;
+#if !defined(__wasi__)
   std::vector<std::thread> threads_;
-  std::mutex m_;
-  std::condition_variable go_, done_;
-  const std::function<void(unsigned)>* f_ = nullptr;
-  unsigned left_ = 0;
-  std::uint64_t gen_ = 0;
-  bool stop_ = false;
+#endif
+  std::atomic<std::uint64_t> gen_{0};
+  std::atomic<std::size_t> next_{0};
+  std::atomic<unsigned> left_{0};
+  std::atomic<bool> busy_{false}, stop_{false}, failed_{false};
+  const std::function<void(std::size_t)>* f_ = nullptr;
+  std::size_t count_ = 0;
   std::exception_ptr error_;
-  void loop(unsigned t) {
-    std::uint64_t seen = 0;
-    for (;;) {
-      const std::function<void(unsigned)>* f;
-      {
-        std::unique_lock<std::mutex> l(m_);
-        go_.wait(l, [&] { return gen_ != seen; });
-        seen = gen_;
-        if (stop_) return;
-        f = f_;
-      }
-      std::exception_ptr e;
+  static bool& inside() {
+    thread_local bool in = false;
+    return in;
+  }
+  static void relax(unsigned spin) {
+#if !defined(__wasi__)
+    if (spin > 64) std::this_thread::yield();
+#else
+    (void)spin;
+#endif
+  }
+  std::size_t claim() {   // the next item, by compare-exchange (a lane that loses the race tries again)
+    std::size_t i = next_.load(std::memory_order_relaxed);
+    while (i < count_ && !next_.compare_exchange_weak(i, i + 1, std::memory_order_acq_rel, std::memory_order_relaxed)) {}
+    return i;
+  }
+  void work() {
+    inside() = true;
+    for (std::size_t i = claim(); i < count_; i = claim()) {
       try {
-        (*f)(t);
+        (*f_)(i);
       } catch (...) {
-        e = std::current_exception();
+        bool first = false;
+        if (failed_.compare_exchange_strong(first, true)) error_ = std::current_exception();
       }
-      std::lock_guard<std::mutex> l(m_);
-      if (e && !error_) error_ = e;
-      if (--left_ == 0) done_.notify_all();
+    }
+    inside() = false;
+  }
+#if !defined(__wasi__)
+  void loop(std::uint64_t seen) {
+    for (;;) {
+      for (unsigned spin = 0; gen_.load(std::memory_order_acquire) == seen; ++spin)
+        if (spin < 4096) relax(spin);
+        else gen_.wait(seen, std::memory_order_acquire);   // idle long: asleep on the generation, no lock
+      seen = gen_.load(std::memory_order_acquire);
+      if (stop_.load(std::memory_order_acquire)) return;
+      work();
+      left_.fetch_sub(1, std::memory_order_acq_rel);
     }
   }
-};
 #endif
+};
+
 
 class Runtime {
  public:
-  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64)
-      : s_(s), threads_(std::max(1u, threads)), epochs_(epochs)
-#if !defined(__wasi__)
-        , pool_(threads_)
-#endif
-  {
+  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64) : s_(s), threads_(std::max(1u, threads)), epochs_(epochs) {
     serve(Kind::Concept, [this](const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
                                 std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds) {
       conceptEpoch(prog, epoch, id, inbox, out, got, t, induce, rounds);
@@ -286,16 +326,10 @@ class Runtime {
         if (!h) throw std::runtime_error(std::string("agents: no handler serves the ") + kindName(kindOf(agents[k])) + " agents");
         h(prog, epoch, agents[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
       };
-#if defined(__wasi__)
-      for (std::size_t k = 0; k < A; ++k) work(k);   // one thread (a browser's WebAssembly): the same run, serially
-#else
       if (threads_ == 1 || A == 1)
         for (std::size_t k = 0; k < A; ++k) work(k);
       else
-        pool_.run([&](unsigned t) {   // worker t runs agents t, t + threads, ...: an agent on the same worker each epoch
-          for (std::size_t k = t; k < A; k += threads_) work(k);
-        });
-#endif
+        Lanes::here().forEach(A, work);   // each agent claimed by a lane, no lock (one lane under WebAssembly)
       queue.clear();
       std::uint32_t next = 0;
       for (std::size_t k = 0; k < A; ++k) {
@@ -346,10 +380,7 @@ class Runtime {
   unsigned threads_;
   std::uint32_t epochs_;
   std::set<std::uint32_t> done_;   // the rounds done in this run (written between epochs only)
-  std::array<Handler, 8> handlers_;
-#if !defined(__wasi__)
-  Workers pool_;
-#endif   // each agent kind's handler (the concept agents' served here)
+  std::array<Handler, 8> handlers_;   // each agent kind's handler (the concept agents' served here)
 
   // A concept agent's epoch: the micro-program's instructions on its branches.
   void conceptEpoch(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
