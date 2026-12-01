@@ -3,14 +3,25 @@
 // synaptic agents, the grammar agent as well").
 //
 // An agent is an identity (its kind and index, one 32-bit id), the state it alone owns, a mailbox, and its kind's
-// programs. Agents talk only by messages, and every message carries elliptic CGA objects. The kinds:
+// programs. Agents talk only by messages, and every message carries elliptic CGA objects. Everything the engine does is
+// an agent's program (the Op list below says each kind's ops):
 //
-//   concept agents   the capsules of one shard each (their points, caps, facts): deduce, abduce, interfere (below)
-//   verb agents      one verb capsule each: its senses (versors)                       -- phase 2
-//   answer agents    one question's candidates while it runs: refine, join, abstain     -- phase 2
-//   grammar agent    the grammar memory (words as capsules, classes as caps): read a text into facts -- phase 3
-//   question agent   the question forms: a question into reads                          -- phase 3
-//   settle agent     placement as rounds over concept and verb agents                   -- phase 4
+//   grammar agents   the grammar's memory, one a worker: a text into facts (OP_SENTENCES, OP_READ, OP_REFER)
+//   question agent   a question into the reads it asks (OP_ASK)
+//   store agent      the store's files: read (OP_LOAD), a batch's facts kept (OP_KEEP), written (OP_WRITE), a verdict
+//                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE)
+//   settle agent     a settle: senses parted (OP_PART), the rounds (OP_SETTLE) over the verb and concept agents, S^n
+//                    (OP_SPHERE) over the sense and concept agents
+//   verb agents      one verb each: its senses (versors) settled (OP_SENSES); a branch carried by them (OP_VERB_CARRY)
+//   concept agents   the capsules of one shard each (their points, caps, facts): deduce, abduce, interfere (below); in a
+//                    settle, their points placed (OP_PLACE) and caps drawn (OP_CAP)
+//   sense agents     one sense of a verb on S^n each: its blend (OP_BLEND), lifted (OP_LIFT), split (OP_SPLIT), its
+//                    basin's cap test (OP_BASIN)
+//   answer agent     a question answered (OP_NAMES, OP_SPHERE, OP_FACTS, OP_EARLIER), its candidates chosen
+//                    (OP_ANSWER_STEP), an answer judged by meaning (OP_JUDGE)
+//
+// What the agents read and do not own -- the store's capsules as loaded, the grammar's lexicon -- they read as it stood
+// when the epoch began; what each writes is its own, so an epoch's agents run on several workers with no lock.
 //
 // A concept agent's id is its index alone (kind 0), so concept agents order as they always have. Each kind's handler
 // is registered with the runtime (serve); a message to a kind no handler serves is an error.
@@ -52,6 +63,8 @@
 #include <functional>
 #include <set>
 #if !defined(__wasi__)
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 #endif
 #include <tuple>
@@ -75,10 +88,28 @@ enum Op : std::uint8_t {
   OP_ROUND,
   OP_VERB_CARRY,   // a verb agent's: the branch's point carried by each of verb a's senses (x: 1 the inverses)
   OP_ANSWER_STEP,  // an answer agent's: step a of choosing among its candidates (each a branch at its capsule)
-  OP_READ,         // the grammar agent's: a sentence's states carried by its words' rotors through a rule's automaton,
-                   // read where the last lands in the cap of "accept" -- the deepest reading's facts, as operators
+  OP_SENTENCES,    // the grammar agent's: a text into its sentences
+  OP_READ,         // ... a sentence's states carried by its words' rotors through a rule's automaton, read where the
+                   // last lands in the cap of "accept" -- the deepest reading's facts, as operators
+  OP_REFER,        // ... a text's facts written, a pronoun standing for what the text was last about
   OP_ASK,          // the question agent's: a question into the reads it asks
   OP_PLACE,        // a concept agent's, in a settle: each point it owns moved to the blend of where its facts put it
+  OP_CAP,          // ... each concept it owns its cap: the sphere its facts' carried points lie in
+  OP_SENSES,       // a verb agent's, in a settle: its facts into senses, each sense's versor stepped toward its facts'
+  OP_SETTLE,       // the settle agent's: a settle's rounds -- the verbs' senses, the concepts' passes, the caps -- in turn
+  OP_BLEND,        // a sense agent's, in a settle on S^n: the conformal blend of its subjects
+  OP_PART,         // the settle agent's: each concept's senses parted by incidence (live::partSenses)
+  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted (QECGA_SPHERE);
+                   // the answer agent's: a question answered on S^n (QECGA_ANSWER=sphere)
+  OP_NAMES,        // the answer agent's, on a question: the words it names that the store holds nothing of
+  OP_FACTS,        // ... answered by the facts' operators (the verb agents carry, OP_ANSWER_STEP chooses), checked
+  OP_EARLIER,      // ... answered by the concept agents' steps forward and back (a way, a relation, a yes or no)
+  OP_JUDGE,        // ... an answer judged by meaning against a gold one
+  OP_LOAD,         // the store agent's: the store's capsules read
+  OP_KEEP,         // ... a batch's facts kept, each once, in the texts' order
+  OP_WRITE,        // ... what the agents made written to the store
+  OP_VERDICT,      // ... a verdict on an answer kept: its fact, or its denial
+  OP_UPGRADE,      // ... a store of an earlier format written as capsules
   OP_BASIN,        // a sense agent's: the fused cap test -- the branch's concept in the sense's basin, and how deep
   OP_LIFT,         // ... the sense's basin tested in S^15, S^31, S^63 in turn: the lowest that holds no stranger
   OP_SPLIT,        // ... a basin still holding a stranger parted in two about its farthest subjects, each part again
@@ -86,8 +117,8 @@ enum Op : std::uint8_t {
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG", "OP_CAP_BLEND", "OP_ROUND",
-                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_READ", "OP_ASK",
-                                "OP_PLACE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
+                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
+                                "OP_PLACE", "OP_CAP", "OP_SENSES", "OP_SETTLE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_FACTS", "OP_EARLIER", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
   return names[o];
 }
 struct Instr {
@@ -108,9 +139,9 @@ struct Program {
 };
 
 // ---- agent identity: the kind in the id's top byte, the index in the rest
-enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6 };
+enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
 inline const char* kindName(Kind k) {
-  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle", "sense"};
+  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle", "sense", "store"};
   return names[std::size_t(k)];
 }
 inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }
@@ -135,9 +166,75 @@ struct Answer {
   MV P;   // where the program carried the branch's point
 };
 
+#if !defined(__wasi__)
+// The runtime's workers, made once and kept for its life: each epoch's work handed to all of them, waited for. An agent
+// runs on the same worker every epoch (what a worker keeps of its own -- the grammar's memory -- stays warm).
+class Workers {
+ public:
+  explicit Workers(unsigned n) : n_(n) {}
+  Workers(const Workers&) = delete;
+  ~Workers() {
+    {
+      std::lock_guard<std::mutex> l(m_);
+      stop_ = true, ++gen_;
+    }
+    go_.notify_all();
+    for (auto& t : threads_) t.join();
+  }
+  void run(const std::function<void(unsigned)>& f) {
+    if (threads_.empty())
+      for (unsigned t = 0; t < n_; ++t) threads_.emplace_back([this, t] { loop(t); });
+    std::unique_lock<std::mutex> l(m_);
+    f_ = &f, left_ = n_, error_ = nullptr, ++gen_;
+    go_.notify_all();
+    done_.wait(l, [&] { return left_ == 0; });
+    f_ = nullptr;
+    if (error_) std::rethrow_exception(error_);
+  }
+
+ private:
+  unsigned n_;
+  std::vector<std::thread> threads_;
+  std::mutex m_;
+  std::condition_variable go_, done_;
+  const std::function<void(unsigned)>* f_ = nullptr;
+  unsigned left_ = 0;
+  std::uint64_t gen_ = 0;
+  bool stop_ = false;
+  std::exception_ptr error_;
+  void loop(unsigned t) {
+    std::uint64_t seen = 0;
+    for (;;) {
+      const std::function<void(unsigned)>* f;
+      {
+        std::unique_lock<std::mutex> l(m_);
+        go_.wait(l, [&] { return gen_ != seen; });
+        seen = gen_;
+        if (stop_) return;
+        f = f_;
+      }
+      std::exception_ptr e;
+      try {
+        (*f)(t);
+      } catch (...) {
+        e = std::current_exception();
+      }
+      std::lock_guard<std::mutex> l(m_);
+      if (e && !error_) error_ = e;
+      if (--left_ == 0) done_.notify_all();
+    }
+  }
+};
+#endif
+
 class Runtime {
  public:
-  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64) : s_(s), threads_(std::max(1u, threads)), epochs_(epochs) {
+  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64)
+      : s_(s), threads_(std::max(1u, threads)), epochs_(epochs)
+#if !defined(__wasi__)
+        , pool_(threads_)
+#endif
+  {
     serve(Kind::Concept, [this](const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
                                 std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds) {
       conceptEpoch(prog, epoch, id, inbox, out, got, t, induce, rounds);
@@ -194,14 +291,10 @@ class Runtime {
 #else
       if (threads_ == 1 || A == 1)
         for (std::size_t k = 0; k < A; ++k) work(k);
-      else {
-        std::vector<std::thread> pool;
-        for (unsigned t = 0; t < threads_; ++t)
-          pool.emplace_back([&, t] {
-            for (std::size_t k = t; k < A; k += threads_) work(k);
-          });
-        for (auto& th : pool) th.join();
-      }
+      else
+        pool_.run([&](unsigned t) {   // worker t runs agents t, t + threads, ...: an agent on the same worker each epoch
+          for (std::size_t k = t; k < A; k += threads_) work(k);
+        });
 #endif
       queue.clear();
       std::uint32_t next = 0;
@@ -253,7 +346,10 @@ class Runtime {
   unsigned threads_;
   std::uint32_t epochs_;
   std::set<std::uint32_t> done_;   // the rounds done in this run (written between epochs only)
-  std::array<Handler, 7> handlers_;   // each agent kind's handler (the concept agents' served here)
+  std::array<Handler, 8> handlers_;
+#if !defined(__wasi__)
+  Workers pool_;
+#endif   // each agent kind's handler (the concept agents' served here)
 
   // A concept agent's epoch: the micro-program's instructions on its branches.
   void conceptEpoch(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,

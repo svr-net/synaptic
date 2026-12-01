@@ -202,83 +202,54 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text, 
   return out;
 }
 
-// The grammar agent (qecga/agents.hpp): a synaptic agent that owns the grammar's memory (Grammar::here: words as
+// ---- the grammar agent (qecga/agents.hpp): a synaptic agent that owns the grammar's memory (Grammar::here: words as
 // capsules, classes as caps, the English program's rules as automata whose states are capsules and whose steps are
-// rotors) and reads a sentence by its program, OP_READ: the sentence's states carried by each word's labels' rotors,
-// read where the last lands in the cap of "accept", the deepest reading's actions quoting its facts. The sentence
-// (English, at the edge) is its message. One a thread, as the grammar is.
-class GrammarAgent {
- public:
-  static GrammarAgent& here() {
-    thread_local GrammarAgent a;
-    return a;
-  }
-  // What rule `rule` reads `words` as: "sentence" a text's sentence, "listed" a list after a colon.
-  std::vector<Statement> read(const std::vector<std::string>& words, const std::string& rule = "sentence") {
-    words_ = &words, rule_ = &rule, facts_.clear();
-    qecga::Message m;
-    m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
-    runtime_.deliver(program_, {m});
-    words_ = nullptr, rule_ = nullptr;
-    return std::move(facts_);
-  }
-
- private:
-  qecga::Store none_;   // the agent's runtime holds no capsules: the grammar's memory is the agent's own
-  qecga::Runtime runtime_{none_};
-  qecga::Program program_;
-  const std::vector<std::string>* words_ = nullptr;
-  const std::string* rule_ = nullptr;
-  std::vector<Statement> facts_;
-  GrammarAgent() {
-    program_.code = {{qecga::OP_READ, 0, 0}};
-    runtime_.serve(qecga::Kind::Grammar, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
-                                                std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
-                                                std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (qecga::Message& m : in) {
-        if (m.pc >= prog.code.size()) continue;   // read
-        if (prog.code[m.pc].op != qecga::OP_READ) throw std::runtime_error("grammar agent: no such op");
-        facts_ = Grammar::here().read(*rule_, *words_);
-        ++m.pc;
-        out.push_back(std::move(m));
-      }
-    });
-  }
-};
-inline std::vector<Statement> readSentence(const std::vector<std::string>& words, const std::string& rule = "sentence") {
-  return GrammarAgent::here().read(words, rule);
-}
-
-// ---- a text's facts
+// rotors), one a thread as the grammar is. Its program on a text:
+//   OP_SENTENCES the text into its sentences (English, at the edge: its marks, its commas kept as words)
+//   OP_READ    each sentence's states carried by each word's labels' rotors, read where the last lands in the cap of
+//              "accept", the deepest reading's actions quoting its facts; after a colon, a list read first with the
+//              sentence before it -- each item one of what that sentence counted ("tallied"), else of the concept right
+//              before the colon ("listed")
+//   OP_REFER   each fact written: a pronoun stands for what the text was last about (the subject of its last sentence's
+//              first fact), held while the text is read and nowhere after; a fact of one concept with itself let go
+// and on one sentence (a question's, read with its gap), OP_READ alone.
 
 struct Fact {
   Statement fact;               // a write: s v o
   std::string subject, object;  // how the text spells each concept
 };
-inline std::vector<Fact> factsOf(std::string_view text) {
-  std::vector<Fact> out;
+// A text as the grammar agent reads it: its sentences, each one's reading, its facts.
+struct TextRead {
+  std::vector<std::vector<std::string>> sentences;
+  std::vector<bool> colon;
+  std::vector<std::vector<Statement>> reads;
+  std::vector<Fact> facts;
+};
+namespace grammar {
+inline void split(TextRead& t, std::string_view text) { t.colon.clear(), t.sentences = sentencesOf(text, &t.colon); }
+inline void read(TextRead& t) {
+  Grammar& g = Grammar::here();
+  t.reads.assign(t.sentences.size(), {});
+  for (std::size_t si = 0; si < t.sentences.size(); ++si) {
+    std::vector<Statement>& r = t.reads[si];
+    if (si > 0 && t.colon[si - 1]) {
+      std::vector<std::string> w = t.sentences[si - 1];
+      w.push_back("_k");
+      w.insert(w.end(), t.sentences[si].begin(), t.sentences[si].end());
+      r = g.read("tallied", w);
+      if (r.empty()) r = g.read("listed", w);
+    }
+    if (r.empty()) r = g.read("sentence", t.sentences[si]);
+  }
+}
+inline void refer(TextRead& t) {
   const auto same = [](const Concept& a, const Concept& b) { return a.name == b.name && a.mods == b.mods; };
   Grammar& g = Grammar::here();
-  std::vector<bool> colon;
-  const auto sentences = sentencesOf(text, &colon);
-  // the concept the text was last about (the subject of its last sentence's first fact): what a pronoun stands for
-  // ("The song is a hit. It was written by Goulding."), held while the text is read and nowhere after
+  t.facts.clear();
   Concept centre;
-  for (std::size_t si = 0; si < sentences.size(); ++si) {
-    // after a colon, a list ("three sites: A, B, and C"; "eight states had never reached the LLWS: Alaska, Colorado, and
-    // Kansas"): the sentence before, the colon ("_k") and the list read together -- each item one of what that sentence
-    // counted ("tallied"), else of the concept right before the colon ("listed"); what no list reads, a sentence
-    std::vector<Statement> read;
-    if (si > 0 && colon[si - 1]) {
-      std::vector<std::string> w = sentences[si - 1];
-      w.push_back("_k");
-      w.insert(w.end(), sentences[si].begin(), sentences[si].end());
-      read = readSentence(w, "tallied");
-      if (read.empty()) read = readSentence(w, "listed");
-    }
-    if (read.empty()) read = readSentence(sentences[si]);
+  for (std::vector<Statement>& r : t.reads) {
     Concept about;
-    for (Statement& s : read) {
+    for (Statement& s : r) {
       if (s.kind != Statement::Fact) continue;
       bool lost = false;
       for (Concept* c : {&s.subject, &s.object})
@@ -295,12 +266,92 @@ inline std::vector<Fact> factsOf(std::string_view text) {
       written(s);
       if (same(s.subject, s.object)) continue;
       f.fact = std::move(s);
-      out.push_back(std::move(f));
+      t.facts.push_back(std::move(f));
     }
     if (!about.name.empty()) centre = about;
   }
-  return out;
+  t.reads.clear(), t.sentences.clear(), t.colon.clear();   // what the text said is let go once its facts are written
 }
+// One message's op of the grammar agent's program on a text (its text the caller's), the message then on to the next.
+inline void step(const qecga::Program& prog, qecga::Message& m, TextRead& t, std::string_view text) {
+  switch (prog.code[m.pc].op) {
+    case qecga::OP_SENTENCES: split(t, text); break;
+    case qecga::OP_READ: read(t); break;
+    case qecga::OP_REFER: refer(t); break;
+    default: throw std::runtime_error("grammar agent: no such op");
+  }
+  ++m.pc;
+}
+inline const qecga::Program& textProgram() {
+  static const qecga::Program p = [] {
+    qecga::Program x;
+    x.code = {{qecga::OP_SENTENCES, 0, 0}, {qecga::OP_READ, 0, 0}, {qecga::OP_REFER, 0, 0}};
+    return x;
+  }();
+  return p;
+}
+}  // namespace grammar
+
+// The grammar agent of this thread, for a text or a sentence asked of it alone (a question's reads, a text added).
+class GrammarAgent {
+ public:
+  static GrammarAgent& here() {
+    thread_local GrammarAgent a;
+    return a;
+  }
+  // A text's facts: OP_SENTENCES, OP_READ, OP_REFER.
+  std::vector<Fact> facts(std::string_view text) {
+    text_ = text, sentence_ = nullptr;
+    TextRead t;
+    read_ = &t;
+    qecga::Message m;
+    m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
+    runtime_.deliver(grammar::textProgram(), {m});
+    read_ = nullptr;
+    return std::move(t.facts);
+  }
+  // What rule `rule` reads `words` as ("sentence"; "tallied" and "listed" a list after a colon): OP_READ alone.
+  std::vector<Statement> read(const std::vector<std::string>& words, const std::string& rule = "sentence") {
+    sentence_ = &words, rule_ = &rule, said_.clear();
+    qecga::Message m;
+    m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
+    runtime_.deliver(sentenceProgram_, {m});
+    sentence_ = nullptr, rule_ = nullptr;
+    return std::move(said_);
+  }
+
+ private:
+  qecga::Store none_;   // the agent's runtime holds no capsules: the grammar's memory is the agent's own
+  qecga::Runtime runtime_{none_};
+  qecga::Program sentenceProgram_;
+  std::string_view text_;
+  TextRead* read_ = nullptr;
+  const std::vector<std::string>* sentence_ = nullptr;
+  const std::string* rule_ = nullptr;
+  std::vector<Statement> said_;
+  GrammarAgent() {
+    sentenceProgram_.code = {{qecga::OP_READ, 0, 0}};
+    runtime_.serve(qecga::Kind::Grammar, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
+                                                std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
+                                                std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (qecga::Message& m : in) {
+        if (m.pc >= prog.code.size()) continue;   // read
+        if (sentence_) {
+          if (prog.code[m.pc].op != qecga::OP_READ) throw std::runtime_error("grammar agent: no such op on a sentence");
+          said_ = Grammar::here().read(*rule_, *sentence_), ++m.pc;
+        } else {
+          grammar::step(prog, m, *read_, text_);
+        }
+        out.push_back(std::move(m));
+      }
+    });
+  }
+};
+inline std::vector<Statement> readSentence(const std::vector<std::string>& words, const std::string& rule = "sentence") {
+  return GrammarAgent::here().read(words, rule);
+}
+// A text's facts, read by this thread's grammar agent.
+inline std::vector<Fact> factsOf(std::string_view text) { return GrammarAgent::here().facts(text); }
 
 // ---- a fact said (the English program's say rules run forwards): its subject and object as they are spelled, the
 // modifiers before their heads; its verb in its present form, or its base after "does not"; the rule by the fact's form.
