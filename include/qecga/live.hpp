@@ -2362,7 +2362,7 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
             U = Space::rotor(plane.first, plane.second, theta * st[j].size) * old;   // D^s U
           }
         }
-        x.U = U, x.f = VersorMap::of(x.U), x.b = VersorMap::of(inverse(x.U));
+        x.U = U, x.f = VersorMap::of(x.U), x.b = x.f.inverse();
       }
       if (it == senses.end() || it->second.size() != S.size()) changed = 1;
       else

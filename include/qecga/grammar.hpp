@@ -78,15 +78,8 @@ class Names {
   std::unordered_map<std::string, std::uint16_t> pred_;
 
   std::vector<std::uint64_t> step(std::uint64_t from, const std::string& v, bool back) const {
-    std::vector<std::uint64_t> out;
     const std::uint16_t p = predicateFound(v);
-    if (!p || !store.has(from)) return out;
-    ReasoningTrace quiet;
-    quiet.on = false;
-    const Branch b{from, store.get(from).point(), amplitude(1, 0), ""};
-    for (const Branch& r : back ? store.abduce(b, p, quiet) : store.deduce(b, p, quiet))
-      if (covers(store.get(r.capsule), r.P) && std::find(out.begin(), out.end(), r.capsule) == out.end()) out.push_back(r.capsule);
-    return out;
+    return p ? store.landed(from, p, back) : std::vector<std::uint64_t>{};
   }
 };
 
@@ -169,23 +162,35 @@ class Grammar : public synaptic::code::Host {
     std::vector<std::uint8_t> stepsMade;                                       // whether its steps' rotors are made
     std::unordered_map<std::uint64_t, std::uint32_t> stateOf;
     std::vector<std::string> phrase;                                           // each state's phrase ("": none)
-    std::map<std::string, std::string> phraseAt;                               // an alternative's place: its phrase
-    std::map<std::pair<std::uint32_t, std::string>, std::vector<std::uint32_t>> step;
+    std::vector<std::string> name;                                             // each state's name
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> step;      // (state, label): the states it carries onto
     std::unordered_map<std::uint32_t, bool> ends;
     std::unordered_map<std::uint64_t, double> near, close;
     std::unordered_map<std::string, std::map<std::string, double>> deep;
+    // labels as numbers: each label's name and whether it is read through a turn; each state's labels, once each; a
+    // word's labels and depths -- what the walk compares, numbers, never names
+    std::unordered_map<std::string, std::uint32_t> labelId;
+    std::vector<std::string> label;
+    std::vector<std::uint8_t> turns;
+    std::vector<std::vector<std::uint32_t>> labelsAt;
+    std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, double>>> deepIds;
+    std::uint32_t idOf(const std::string& L) {
+      if (const auto it = labelId.find(L); it != labelId.end()) return it->second;
+      label.push_back(L), turns.push_back(std::uint8_t(turned(L)));
+      return labelId[L] = std::uint32_t(label.size() - 1);
+    }
   };
 
   std::vector<std::vector<std::uint32_t>> walk(const synaptic::code::Automaton& a, const std::vector<std::string>& words) override {
     Walker& wk = walker(a);
-    bounded(wk.deep);
+    bounded(wk.deep), bounded(wk.deepIds);
     const std::size_t n = words.size();
-    std::vector<std::map<std::string, double>> deep(n);
-    for (std::size_t i = 0; i < n; ++i) deep[i] = depthsOf(wk, words[i]);
+    std::vector<const std::vector<std::pair<std::uint32_t, double>>*> deep(n);   // each word's labels, by number
+    for (std::size_t i = 0; i < n; ++i) deep[i] = &depthIds(wk, words[i]);
     struct Way {
       double fit = 0, near = 0, close = 0;
       int turns = 0;   // the words read through a "be" rotor (a class), not at their own point
-      std::set<std::uint32_t> from;
+      std::vector<std::uint32_t> from;   // the states before it, ascending
       bool over(const Way& o) const {
         if (fit != o.fit) return fit > o.fit;
         if (turns != o.turns) return turns < o.turns;
@@ -194,21 +199,25 @@ class Grammar : public synaptic::code::Host {
       }
       bool like(const Way& o) const { return fit == o.fit && turns == o.turns && near == o.near && close == o.close; }
     };
-    std::vector<std::map<std::uint32_t, Way>> at(n + 1);
+    std::vector<std::unordered_map<std::uint32_t, Way>> at(n + 1);   // the states each word may be read at, and how
     at[0][0] = {};
     for (std::size_t i = 0; i < n; ++i) {
       for (const auto& [p, wp] : at[i]) {
-        std::set<std::string> labels;   // the labels p has steps under that the word is read by
-        for (const auto& [L, q0] : a.from(p).steps)
-          if (deep[i].count(L)) labels.insert(L);
-        for (const std::string& L : labels)
-          for (const std::uint32_t q : stepped(wk, a, p, L)) {
-            const double dw = deep[i].at(L);
-            const Way way{wp.fit + dw + 1.0, wp.near + nearness(wk, p, q), wp.close + closeness(wk, p, q), wp.turns + turned(L), {p}};
+        stepsOf(wk, a, p);
+        for (const std::uint32_t L : wk.labelsAt[p]) {   // the labels p has steps under that the word is read by
+          const auto d = std::find_if(deep[i]->begin(), deep[i]->end(), [&](const auto& x) { return x.first == L; });
+          if (d == deep[i]->end()) continue;
+          for (const std::uint32_t q : stepped(wk, p, L)) {
+            const Way way{wp.fit + d->second + 1.0, wp.near + nearness(wk, p, q), wp.close + closeness(wk, p, q), wp.turns + wk.turns[L], {p}};
             const auto it = at[i + 1].find(q);
-            if (it == at[i + 1].end() || way.over(it->second)) at[i + 1][q] = way;
-            else if (way.like(it->second)) it->second.from.insert(p);
+            if (it == at[i + 1].end() || way.over(it->second)) {
+              at[i + 1][q] = way;
+            } else if (way.like(it->second)) {
+              auto& f = it->second.from;
+              if (const auto k = std::lower_bound(f.begin(), f.end(), p); k == f.end() || *k != p) f.insert(k, p);
+            }
           }
+        }
       }
       if (at[i + 1].empty()) return {};
     }
@@ -252,10 +261,9 @@ class Grammar : public synaptic::code::Host {
       }
       if (depth > 64) return;
       std::set<std::uint32_t> next;
-      std::set<std::string> labels;
-      for (const auto& [L, q] : a.from(p).steps) labels.insert(L);
-      for (const std::string& L : labels)
-        for (const std::uint32_t q : stepped(wk, a, p, L)) next.insert(q);
+      stepsOf(wk, a, p);
+      for (const std::uint32_t L : wk.labelsAt[p])
+        for (const std::uint32_t q : stepped(wk, p, L)) next.insert(q);
       for (const std::uint32_t q : next) {
         const synaptic::code::Automaton::State& st = a.state(q);
         const auto& f = st.stack.back();
@@ -352,7 +360,19 @@ class Grammar : public synaptic::code::Host {
   }
 
  private:
-  static std::string stateName(std::uint32_t q) { return "q" + std::to_string(q); }
+  // A state's name: the elements of the rules it is read within (each rule by its name, its alternative and element)
+  // and its turn -- what the state is, whatever sentence first reached it, so its capsule's point (and every reading's
+  // tie-break by it) is the same in any order of reading. Its phrase's name: the same, the last element left out.
+  static std::string frameName(const synaptic::code::Automaton& a, const synaptic::code::Automaton::Frame& f) {
+    return a.rule(f.rule)->source + "/" + std::to_string(f.alt) + "/" + std::to_string(f.elem);
+  }
+  static std::string stateName(const synaptic::code::Automaton& a, std::uint32_t q) {
+    if (q == 0) return "q";
+    const auto& st = a.state(q);
+    std::string n = "q";
+    for (const auto& f : st.stack) n += ";" + frameName(a, f);
+    return n + "#" + std::to_string(st.turn);
+  }
 
   Walker& walker(const synaptic::code::Automaton& a) {
     Walker& wk = walkers_[&a];
@@ -362,19 +382,19 @@ class Grammar : public synaptic::code::Host {
   // State q's capsule, and the fact that it is of its phrase: the alternative it reads a word of, within the rules that
   // one is read within.
   std::uint64_t made(Walker& wk, const synaptic::code::Automaton& a, std::uint32_t q) {
-    if (q >= wk.state.size()) wk.state.resize(q + 1, 0), wk.stepsMade.resize(q + 1, 0), wk.phrase.resize(q + 1);
+    if (q >= wk.state.size())
+      wk.state.resize(q + 1, 0), wk.stepsMade.resize(q + 1, 0), wk.phrase.resize(q + 1), wk.labelsAt.resize(q + 1), wk.name.resize(q + 1);
     if (wk.state[q]) return wk.state[q];
-    const std::uint64_t id = wk.m.made(stateName(q));
+    wk.name[q] = stateName(a, q);
+    const std::uint64_t id = wk.m.made(wk.name[q]);
     wk.state[q] = id, wk.stateOf[id] = q;
     const auto& stack = a.state(q).stack;
     if (q > 0 && !stack.empty()) {
-      std::string k;
-      for (std::size_t d = 0; d + 1 < stack.size(); ++d)
-        k += std::to_string(stack[d].rule) + ',' + std::to_string(stack[d].alt) + ',' + std::to_string(stack[d].elem) + ';';
-      k += std::to_string(stack.back().rule) + ',' + std::to_string(stack.back().alt);
-      const std::string name = wk.phraseAt.try_emplace(k, "f" + std::to_string(wk.phraseAt.size())).first->second;
-      wk.phrase[q] = name;
-      wk.m.fact(stateName(q), "phrase", name);
+      std::string f = "f";
+      for (std::size_t d = 0; d + 1 < stack.size(); ++d) f += ";" + frameName(a, stack[d]);
+      f += ";" + a.rule(stack.back().rule)->source + "/" + std::to_string(stack.back().alt);
+      wk.phrase[q] = f;
+      wk.m.fact(wk.name[q], "phrase", f);
     }
     return id;
   }
@@ -383,17 +403,22 @@ class Grammar : public synaptic::code::Host {
     made(wk, a, p);
     if (wk.stepsMade[p]) return;
     const synaptic::code::Automaton::From& f = a.from(p);
-    for (const auto& [L, q] : f.steps) made(wk, a, q), wk.m.fact(stateName(p), L, stateName(q));
-    if (f.accept) wk.m.fact(stateName(p), "be", "accept");
-    wk.stepsMade[p] = 1;
+    std::vector<std::uint32_t> ls;
+    for (const auto& [L, q] : f.steps) {
+      made(wk, a, q), wk.m.fact(wk.name[p], L, wk.name[q]);
+      const std::uint32_t id = wk.idOf(L);
+      if (std::find(ls.begin(), ls.end(), id) == ls.end()) ls.push_back(id);
+    }
+    if (f.accept) wk.m.fact(wk.name[p], "be", "accept");
+    wk.labelsAt[p] = std::move(ls), wk.stepsMade[p] = 1;
   }
-  // The states a word of label L carries state p onto: the caps its point, turned by the steps' rotors, lands in.
-  const std::vector<std::uint32_t>& stepped(Walker& wk, const synaptic::code::Automaton& a, std::uint32_t p, const std::string& L) {
-    const auto k = std::make_pair(p, L);
+  // The states a word of label L carries state p onto (p's steps made): the caps its point, turned by the steps'
+  // rotors, lands in.
+  const std::vector<std::uint32_t>& stepped(Walker& wk, std::uint32_t p, std::uint32_t L) {
+    const std::uint64_t k = std::uint64_t(p) << 32 | L;
     if (const auto it = wk.step.find(k); it != wk.step.end()) return it->second;
-    stepsOf(wk, a, p);
     std::vector<std::uint32_t> out;
-    for (std::uint64_t c : wk.m.deduced(wk.state[p], L))
+    for (std::uint64_t c : wk.m.deduced(wk.state[p], wk.label[L]))
       if (const auto it = wk.stateOf.find(c); it != wk.stateOf.end()) out.push_back(it->second);
     std::sort(out.begin(), out.end());
     return wk.step[k] = std::move(out);
@@ -452,6 +477,12 @@ class Grammar : public synaptic::code::Host {
     std::map<std::string, double>& out = wk.deep[word];
     for (const std::string& L : labelsOf(word)) out[L] = L == "any" ? 0.0 : 1.0;
     return out;
+  }
+  const std::vector<std::pair<std::uint32_t, double>>& depthIds(Walker& wk, const std::string& word) {
+    if (const auto it = wk.deepIds.find(word); it != wk.deepIds.end()) return it->second;
+    std::vector<std::pair<std::uint32_t, double>> out;
+    for (const auto& [L, d] : depthsOf(wk, word)) out.push_back({wk.idOf(L), d});
+    return wk.deepIds[word] = std::move(out);
   }
 };
 

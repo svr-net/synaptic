@@ -26,6 +26,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 #include "synaptic/syntax.hpp"
@@ -686,7 +687,7 @@ class Evaluator {
     Evaluator& ev;
     Automaton& a;
     std::map<const Fn*, std::uint32_t> ruleAt;
-    std::map<std::string, std::uint32_t> stateAt;
+    std::unordered_map<std::string, std::uint32_t> stateAt;
     std::map<std::pair<std::string, std::size_t>, std::pair<std::set<std::uint32_t>, bool>> advanced;
     std::uint32_t ruleOf(const std::shared_ptr<const Fn>& f) {
       if (const auto it = ruleAt.find(f.get()); it != ruleAt.end()) return it->second;
@@ -694,10 +695,14 @@ class Evaluator {
       return ruleAt[f.get()] = std::uint32_t(a.rules_.size() - 1);
     }
     const Element& elementAt(const Automaton::Frame& f) const { return a.rules_[f.rule]->body->alts[f.alt][f.elem]; }
+    // a stack's first frames as a key: each frame's rule, alternative and element, their bytes as they are
     static std::string key(const std::vector<Automaton::Frame>& s, std::size_t upTo) {
       std::string k;
-      for (std::size_t d = 0; d < upTo; ++d)
-        k += std::to_string(s[d].rule) + ',' + std::to_string(s[d].alt) + ',' + std::to_string(s[d].elem) + ';';
+      k.reserve(upTo * 12 + 8);
+      for (std::size_t d = 0; d < upTo; ++d) {
+        const std::uint32_t f[3] = {s[d].rule, std::uint32_t(s[d].alt), std::uint32_t(s[d].elem)};
+        k.append(reinterpret_cast<const char*>(f), sizeof f);
+      }
       return k;
     }
     std::shared_ptr<const Fn> ruleNamed(const std::string& n) const {
@@ -710,7 +715,8 @@ class Evaluator {
       return e.type;   // a class, "word", or "concept" / "operator": a word the memory names (the name nearest it)
     }
     std::uint32_t stateOf(const std::vector<Automaton::Frame>& s, int turn = 0) {
-      const std::string k = key(s, s.size()) + std::to_string(turn);
+      std::string k = key(s, s.size());
+      k.push_back(char(turn));
       if (const auto it = stateAt.find(k); it != stateAt.end()) return it->second;
       a.states_.push_back({s, labelOf(elementAt(s.back())), turn});
       return stateAt[k] = std::uint32_t(a.states_.size() - 1);
@@ -718,7 +724,9 @@ class Evaluator {
     // The states a word may next be read at, from element `i` of the top frame's alternative on (and whether the
     // sentence may end there).
     void advance(std::vector<Automaton::Frame> s, std::size_t i, std::set<std::uint32_t>& out, bool& end) {
-      const std::pair<std::string, std::size_t> memo = {key(s, s.size() - 1) + std::to_string(s.back().rule) + ',' + std::to_string(s.back().alt), i};
+      std::pair<std::string, std::size_t> memo = {key(s, s.size() - 1), i};
+      const std::uint32_t top[2] = {s.back().rule, std::uint32_t(s.back().alt)};
+      memo.first.append(reinterpret_cast<const char*>(top), sizeof top);
       if (const auto it = advanced.find(memo); it != advanced.end()) {
         out.insert(it->second.first.begin(), it->second.first.end()), end = end || it->second.second;
         return;
