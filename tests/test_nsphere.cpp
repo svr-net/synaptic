@@ -55,6 +55,50 @@ int main() {
   h.index();
   CHECK(h.read(g.blob()));
   for (std::uint64_t s : {a, b, c}) CHECK(h.carries(eats, h.at.at(moss), h.at.at(s)) >= 0);
+  // any base dimension: settled, its facts carried, its points and its senses' adaptation read back as written
+  for (std::size_t dims : {std::size_t(8), std::size_t(16), std::size_t(40)}) {
+    const auto facts = [&](ns::Geometry& x) {
+      for (std::uint64_t k = 1; k <= 300; ++k) x.fact(0x20000 + k, eat, 0xA0000 + k % 5, false);
+      for (std::uint64_t k = 1; k <= 60; ++k) x.fact(0x30000 + k, be, 0xB0000 + k % 3, false);
+    };
+    ns::Geometry w(dims);
+    facts(w);
+    w.settle();
+    w.adaptAll();
+    int carried = 0, all = 0;
+    for (std::uint64_t k = 1; k <= 300; ++k) {
+      const std::uint32_t s = w.at.at(0x20000 + k), o = w.at.at(0xA0000 + k % 5);
+      ++all, carried += w.carries(eats, o, s) >= 0 && w.adaptedDepth(eats, o, s) >= 0;
+    }
+    CHECK(carried == all);   // every fact carried, in the fused test and the adapted sense
+    CHECK(ns::Geometry::dimsOf(w.blob()) == dims);
+    ns::Geometry r(ns::Geometry::dimsOf(w.blob()));
+    facts(r);
+    r.index();
+    CHECK(r.read(w.blob()) && r.readAdapted(w.adaptedBlob()));
+    int same = 0, tested = 0;
+    for (std::uint32_t i = 0; i < r.X.size(); ++i)
+      for (std::uint64_t ob = 0; ob < 5; ++ob) {
+        const std::uint32_t o = r.at.at(0xA0000 + ob);
+        const double a = r.adaptedDepth(eats, o, i), b2 = w.adaptedDepth(eats, w.at.at(0xA0000 + ob), w.at.at(r.ids[i]));
+        ++tested, same += (a >= 0) == (b2 >= 0);
+        if (const auto* ad = r.adaptedOf(eats, o)) CHECK(ad->dims >= dims);
+      }
+    std::printf("S^%zu: %d of %d facts carried; adaptation read back: %d of %d verdicts as written\n", dims - 1, carried, all, same, tested);
+    CHECK(same == tested);
+  }
+  // a points file of the earlier format ("qn1", S^15) still reads
+  {
+    ns::Geometry w(16);
+    w.fact(0x1, eat, 0x2, false), w.fact(0x3, eat, 0x2, false);
+    w.settle();
+    std::string b = w.blob();
+    b[2] = '1';
+    ns::Geometry r(ns::Geometry::dimsOf(b));
+    r.fact(0x1, eat, 0x2, false), r.fact(0x3, eat, 0x2, false);
+    r.index();
+    CHECK(r.base == 16 && r.read(b));
+  }
   if (fails) std::printf("nsphere: %d checks failed\n", fails);
   else std::printf("nsphere: all checks passed\n");
   return fails ? 1 : 0;

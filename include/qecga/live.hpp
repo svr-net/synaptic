@@ -1225,14 +1225,16 @@ class Session : public synstore::Session {
     work_.trace.on = std::getenv("QECGA_TRACE") != nullptr;
     // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), where the store holds its points
     std::string b, err;
-    if (git && present(*git, branch) && git->readBlob(branch, nsphere::kPointsPath, &b, &err)) {
-      geo_ = std::make_unique<nsphere::Geometry>();
+    if (git && present(*git, branch) && git->readBlob(branch, nsphere::kPointsPath, &b, &err) && nsphere::Geometry::dimsOf(b)) {
+      geo_ = std::make_unique<nsphere::Geometry>(nsphere::Geometry::dimsOf(b));   // in the dimension the store says
       forEachCapsule(*git, branch, [&](Entry&& e) {
         geo_->add(e.cap.id);
         for (const auto& [p, o, pol] : e.out) geo_->fact(e.cap.id, p, o, pol != 0);
       }, &err);
       geo_->index();
       geo_->read(b);
+      std::string a;   // the senses' adaptation the settle found (lifted, split), where the store keeps it
+      if (git->readBlob(branch, nsphere::kAdaptedPath, &a, &err)) geo_->readAdapted(a);
     }
   }
   struct Said {
@@ -2582,14 +2584,18 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   settleIn(es, &verb, say, false);
   // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), its points found by the owner's gradient seek -- where
   // asked for (QECGA_SPHERE): on the golden set it does not yet answer better than the S^2 senses on their frame points
-  nsphere::Geometry geo;
-  const bool sphere = std::getenv("QECGA_SPHERE") != nullptr;
+  // QECGA_SPHERE=n: settled in S^(n-1), any n >= 3 (16 where no number is given); every sense of several subjects
+  // then adapted (lifted while lifting takes strangers away, split where it no longer does) and kept with the points
+  const char* sphereDims = std::getenv("QECGA_SPHERE");
+  const bool sphere = sphereDims != nullptr;
+  nsphere::Geometry geo(sphere && std::atoi(sphereDims) >= 3 ? std::size_t(std::atoi(sphereDims)) : nsphere::kDims);
   if (sphere) {
     for (const Entry& e : es) {
       geo.add(e.cap.id);
       for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
     }
     geo.settle(say);
+    geo.adaptAll(say);
   }
   // each head's point and cap written back
   std::vector<synstore::GitStore::Put> puts;
@@ -2600,7 +2606,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
     puts.push_back({kBasePath, baseOf(es, kindOps)});
   }
-  if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()});
+  if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()}), puts.push_back({nsphere::kAdaptedPath, geo.adaptedBlob()});
   (void)made;
   // each verb's capsule given the versor its facts built (as a program: OP_BIVECTOR_EXP's plane and angle); a verb no
   // fact says any more keeps none
@@ -2610,7 +2616,11 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   }
   for (auto& [path, text] : verbShards(verbs)) puts.push_back({path, text});
   std::vector<std::string> dels = oldVerbs;
-  if (!sphere && !git.list(branch, nsphere::kPointsPath, &err).empty()) dels.push_back(nsphere::kPointsPath);   // an earlier S^15 settle's points
+  if (!sphere)   // an earlier settle's S^n points and adaptation
+    for (const char* path : {nsphere::kPointsPath, nsphere::kAdaptedPath}) {
+      std::string x;
+      if (git.readBlob(branch, path, &x, &err)) dels.push_back(path);
+    }
   if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
   if (const auto d = git.dir(branch, kWordsDir, &err)) dels.push_back(kWordsDir);
   for (std::uint32_t a = 0; a < kAgents; ++a)   // each agent's capsule shards (its verb shard kept, written above)
