@@ -58,7 +58,6 @@ inline constexpr const char* kCodecPath = "c/codec";
 inline constexpr const char* kCapsDir = "q/c";
 inline constexpr const char* kWordsDir = "q/w";
 inline constexpr const char* kPredsPath = "q/p";
-inline constexpr double kRho = 0.005;   // a concept's own cap: its scope before any class draws it wider
 inline bool earlier(const std::string& codec) { return codec == "operators-3" || codec == "operators-4" || codec == "operators-5"; }
 
 // ---- names at the edge
@@ -123,93 +122,21 @@ inline std::vector<std::string> fieldsOf(const std::string& line, char sep = '\t
 
 // ---- a capsule's file
 
+// A capsule as the store keeps it: its key, its agent, how it is said. Its point is on S^n (q/n, or its key's frame
+// point there); nothing of an earlier S^2 frame is kept.
+struct Held {
+  std::uint64_t id = 0;
+  std::uint32_t agent = 0;
+  std::string label;
+};
 struct Entry {
-  Capsule cap;
+  Held cap;
   std::string phrase, head;
   std::set<std::uint64_t> classes;
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
   std::set<std::uint64_t> in;   // the subjects of facts into it: each fact kept once, in its subject; this the way back
 };
-// ---- a multivector written compactly and exactly: '@', the blades it holds (a 32-bit mask in hex), ':', and their
-// values -- the doubles' own eight bytes each, little-endian, in base64 -- only the blades that are not zero
-inline std::string packedOf(const MV& m) {
-  static const char* k64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::uint32_t mask = 0;
-  std::string bytes;
-  for (int i = 0; i < kBlades; ++i) {
-    const double x = m.c[std::size_t(i)];
-    if (x == 0) continue;
-    mask |= 1u << i;
-    std::uint64_t u;
-    std::memcpy(&u, &x, 8);
-    for (int b = 0; b < 8; ++b) bytes.push_back(char((u >> (8 * b)) & 0xFF));
-  }
-  char h[16];
-  std::snprintf(h, sizeof h, "%x", mask);
-  std::string out = std::string("@") + h + ":";
-  for (std::size_t i = 0; i < bytes.size(); i += 3) {
-    const std::uint32_t n = (std::uint32_t(std::uint8_t(bytes[i])) << 16) |
-                            (i + 1 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 1])) << 8 : 0) |
-                            (i + 2 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 2])) : 0);
-    out += k64[(n >> 18) & 63], out += k64[(n >> 12) & 63];
-    out += i + 1 < bytes.size() ? k64[(n >> 6) & 63] : '=';
-    out += i + 2 < bytes.size() ? k64[n & 63] : '=';
-  }
-  return out;
-}
-// A multivector read back: the compact form ('@mask:base64'), or the earlier one (32 hex floats, space-separated).
-inline bool multivectorOf(const std::string& text, MV* m) {
-  *m = MV{};
-  if (!text.empty() && text[0] == '@') {
-    const std::size_t colon = text.find(':');
-    if (colon == std::string::npos) return false;
-    const std::uint32_t mask = std::uint32_t(std::stoul(text.substr(1, colon - 1), nullptr, 16));
-    std::string bytes;
-    std::uint32_t acc = 0;
-    int bits = 0;
-    for (std::size_t i = colon + 1; i < text.size(); ++i) {
-      const char c = text[i];
-      int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
-      if (v < 0) continue;   // '=' and anything else
-      acc = (acc << 6) | std::uint32_t(v), bits += 6;
-      if (bits >= 8) bits -= 8, bytes.push_back(char((acc >> bits) & 0xFF));
-    }
-    std::size_t at = 0;
-    for (int i = 0; i < kBlades; ++i) {
-      if (!(mask & (1u << i))) continue;
-      if (at + 8 > bytes.size()) return false;
-      std::uint64_t u = 0;
-      for (int b = 0; b < 8; ++b) u |= std::uint64_t(std::uint8_t(bytes[at + std::size_t(b)])) << (8 * b);
-      std::memcpy(&m->c[std::size_t(i)], &u, 8);
-      at += 8;
-    }
-    return true;
-  }
-  std::istringstream cs(text);
-  for (double& c : m->c) {
-    std::string v;
-    if (!(cs >> v)) return false;
-    c = std::strtod(v.c_str(), nullptr);
-  }
-  return true;
-}
-// A capsule's state, written by its free part only: its amplitude, orientation and link, and its point's direction
-// (e1 e2 e3). The rest -- the point's e+ and e-, and the whole cap (grade 4) -- follow from that direction and the cap's
-// radius, and are made again when it is read, as Capsule::place makes them.
-inline MV freePartOf(const Capsule& c) {
-  MV f = c.state - gradePart(c.state, 4);
-  f.c[EP] = 0, f.c[EM] = 0;
-  return f;
-}
-inline MV stateOfFree(const MV& f, double rho) {
-  static const Space sp;
-  const V3 u = unit3({f.c[E1], f.c[E2], f.c[E3]});
-  MV s = f;
-  s.c[E1] = 0, s.c[E2] = 0, s.c[E3] = 0;
-  return s + sp.point(u) + sp.capOpns(u, rho);
-}
-
-// Keys packed: each its eight bytes, little-endian, in base64 (as packedOf writes doubles).
+// Keys packed: each its eight bytes, little-endian, in base64.
 inline std::string base64Of(const std::string& bytes) {
   static const char* k64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   std::string out;
@@ -253,10 +180,9 @@ inline std::vector<std::uint64_t> keysOf(const std::string& text) {
 }
 
 // ---- shards: capsules grouped into a few large files, each owned by the capsule's virtual agent (qecga/agents.hpp:
-// every capsule has one, its key mod 16, as Capsule::make gives it) -- q/s/<agent>/<bucket>, the bucket the key's mix
+// every capsule has one, its key mod 16) -- q/s/<agent>/<bucket>, the bucket the key's mix
 // mod 256: 4,096 files at most, found from a key alone. A shard is its capsules' blobs one after another, by key.
 inline constexpr const char* kShardsDir = "q/s";
-inline constexpr double kCapFloor = 0.005;   // a capsule's cap as it starts (Capsule::make), and the narrowest a settle draws
 inline constexpr std::uint32_t kAgents = 16, kBuckets = 256;
 inline std::string shardDirOf(std::uint64_t id) {
   char b[8];
@@ -311,19 +237,28 @@ inline void verbsOfShard(std::string_view text, std::map<std::uint16_t, VerbCap>
     else if (tag == "r") (*out)[p].role = rest;   // an earlier store's S^2 versor lines ("x") are let go
   }
 }
-// A shard's capsules, each read as its own blob ("qc3" opens each).
-// How many capsules a shard holds: its lines that are "qc3" alone (each capsule's first line; no other line is).
+// A shard's capsules, each read as its own blob: a line "qc4" (an earlier store's "qc3") opens each, and no other line
+// is one.
+inline std::size_t capsuleOpenerAt(std::string_view text, std::size_t from) {   // the next opener's line, or npos
+  for (std::size_t at = from; at < text.size();) {
+    if (text.substr(at, 4) == "qc4\n" || text.substr(at, 4) == "qc3\n") return at;
+    const std::size_t nl = text.find('\n', at);
+    if (nl == std::string_view::npos) break;
+    at = nl + 1;
+  }
+  return std::string_view::npos;
+}
 inline std::size_t capsulesInShard(std::string_view text) {
-  std::size_t n = text.starts_with("qc3\n") ? 1 : 0;
-  for (std::size_t at = text.find("\nqc3\n"); at != std::string_view::npos; at = text.find("\nqc3\n", at + 4)) ++n;
+  std::size_t n = 0;
+  for (std::size_t at = capsuleOpenerAt(text, 0); at != std::string_view::npos; at = capsuleOpenerAt(text, at + 4)) ++n;
   return n;
 }
 inline std::vector<std::string> blobsOfShard(std::string_view text) {
   std::vector<std::string> out;
   std::size_t at = 0;
   while (at < text.size()) {
-    std::size_t next = text.find("\nqc3\n", at);
-    const std::size_t end = next == std::string_view::npos ? text.size() : next + 1;
+    const std::size_t next = capsuleOpenerAt(text, at + 1);
+    const std::size_t end = next == std::string_view::npos ? text.size() : next;
     out.emplace_back(text.substr(at, end - at));
     at = end;
   }
@@ -337,8 +272,7 @@ inline std::string exactOf(double x) {
   return std::string(b, r.ptr);
 }
 // A capsule's blob (format 3, compact): "qc3", then a line each, tagged --
-//   k KEY AGENT RHO      its key (hex), its agent, its cap's radius
-//   m FREE               its state's free part, packed (packedOf): the rest is made again from it and the radius
+//   k KEY AGENT          its key (hex) and its agent
 //   p PHRASE             the phrase it names
 //   h HEAD               its head, where it is not the phrase's last word
 //   s SAID               how it is said, where that is not the phrase
@@ -346,10 +280,9 @@ inline std::string exactOf(double x) {
 //   f PRED OBJ [POL]     a fact of it (the object's key in hex; the polarity where it is not 0)
 //   r KEYS               the subjects of facts into it, their keys packed (keysPacked): the fact itself is kept once,
 //                        in its subject
-// Earlier stores' blobs ("qecga-capsule 1": every line spelled out, the state whole) are still read.
+// Earlier stores' blobs ("qecga-capsule 1", "qc3": an S^2 state, its radius and free part) are still read, those let go.
 inline std::string blobOf(const Entry& e) {
-  std::string s = "qc3\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.agent) + " " + exactOf(e.cap.rho) + "\nm " +
-                  packedOf(freePartOf(e.cap)) + "\np " + e.phrase + "\n";
+  std::string s = "qc4\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.agent) + "\np " + e.phrase + "\n";
   if (e.head != lastWord(e.phrase)) s += "h " + e.head + "\n";
   if (e.cap.label != e.phrase) s += "s " + e.cap.label + "\n";
   for (std::uint64_t k : e.classes) s += "c " + hex(k) + "\n";
@@ -366,10 +299,9 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
   std::istringstream in(blob);
   std::string line;
   if (!std::getline(in, line)) return false;
-  const bool v3 = line == "qc3";
+  const bool v3 = line == "qc3" || line == "qc4";
   if (!v3 && line != "qecga-capsule 1") return false;
-  MV free;
-  bool byFree = false, head = false, said = false;
+  bool head = false, said = false;
   while (std::getline(in, line)) {
     const std::size_t sp = line.find(' ');
     std::string kind = line.substr(0, sp);
@@ -379,24 +311,20 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
       static const std::map<std::string, std::string> tag = {{"p", "phrase"}, {"h", "head"}, {"s", "said"},
                                                              {"c", "class"}, {"f", "fact"}, {"i", "into"}};   // "i": format 3 before the way back was keys
       if (kind == "k") {
-        std::string k, rho;
-        r >> k >> e.cap.agent >> rho;
-        e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(rho.c_str(), nullptr);
+        std::string k;
+        r >> k >> e.cap.agent;
+        e.cap.id = std::stoull(k, nullptr, 16);
         continue;
       }
-      if (kind == "m") {
-        if (!multivectorOf(rest, &free)) return false;
-        byFree = true;
-        continue;
-      }
+      if (kind == "m") continue;   // qc3's S^2 free part
       if (const auto t = tag.find(kind); t != tag.end()) kind = t->second;
     }
     if (kind == "key") {
-      std::string k, a, rho, w;
-      r >> k >> a >> e.cap.agent >> rho >> w;
-      e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(w.c_str(), nullptr);
+      std::string k, a;
+      r >> k >> a >> e.cap.agent;
+      e.cap.id = std::stoull(k, nullptr, 16);
     } else if (kind == "state") {
-      if (!multivectorOf(rest, &e.cap.state)) return false;
+      // an earlier store's S^2 state: let go
     } else if (kind == "phrase") e.phrase = rest;
     else if (kind == "head") e.head = rest, head = true;
     else if (kind == "said") e.cap.label = rest, said = true;
@@ -417,8 +345,6 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
     if (!head) e.head = lastWord(e.phrase);
     if (!said) e.cap.label = e.phrase;
   }
-  if (byFree) e.cap.state = stateOfFree(free, e.cap.rho);
-  e.cap.refresh();
   return true;
 }
 
@@ -448,15 +374,15 @@ inline std::map<std::uint16_t, VerbCap> verbsOf(synstore::GitStore& git, const s
 // ---- the base (the owner, 2026-11-29: the store as gate programs): every capsule a settle settled, in one blob, in
 // the order of its kind tree -- each concept under the kind it is most specifically of, siblings by key -- written
 // compactly and exactly:
-//   qb1, a token dictionary (each token of a phrase once), the keys (each eight bytes), then each concept:
-//     its agent; its point (the three Euclidean components) and its cap's radius, as doubles; flags; its phrase as
-//     token numbers; its parent (how many concepts before it); its kind facts as "up k levels, verb" -- the kind each
-//     names is an ancestor on the tree, its program a prefix of the concept's, so no object is kept for it; its classes
-//     and every other fact as references (a concept's number, or an outside key); its head and how it is said where
-//     they differ from the phrase's
-//   An orientation and an amplitude are not kept: Capsule::make gives them again from the key (checked exactly as it
-//   is written; where they differ, the free part is kept). The way back and the word index are not kept: they are
-//   built again as the base is read. Nothing counted, no source.
+//   qb5, a token dictionary (each token of a phrase once), then each concept: its agent; flags; its key where it is
+//     not made again (a concept's from its phrase and head, a sense's from its concept's and its number); its phrase
+//     as token numbers; its parent (how many concepts before it); its kind facts as "up k levels, verb" -- the kind
+//     each names is an ancestor on the tree, its program a prefix of the concept's, so no object is kept for it; its
+//     classes and every other fact as references (a concept's number, or an outside key); its head and how it is said
+//     where they differ from the phrase's
+//   Its point is on S^n (q/n), not here. The way back and the word index are not kept: they are built again as the
+//   base is read. Nothing counted, no source. Earlier bases (qb1, qb3, qb4: an S^2 point and radius each) are read,
+//   those let go.
 inline constexpr const char* kBasePath = "q/b";
 namespace base {
 inline void putU8(std::string& b, std::uint8_t x) { b.push_back(char(x)); }
@@ -464,8 +390,6 @@ inline void putVar(std::string& b, std::uint64_t x) { while (x >= 128) b.push_ba
 inline void putU64(std::string& b, std::uint64_t x) { for (int i = 0; i < 8; ++i) b.push_back(char((x >> (8 * i)) & 255)); }
 inline void putF64(std::string& b, double d) { std::uint64_t x; std::memcpy(&x, &d, 8); putU64(b, x); }
 inline void putStr(std::string& b, const std::string& t) { putVar(b, t.size()); b += t; }
-inline void putF32(std::string& b, float f) { std::uint32_t x; std::memcpy(&x, &f, 4); for (int i = 0; i < 4; ++i) b.push_back(char((x >> (8 * i)) & 255)); }
-inline float up32(double d) { float f = float(d); if (double(f) < d) f = std::nextafter(f, 1e30f); return f; }   // never below d
 struct Reader {
   std::string_view b;
   std::size_t at = 0;
@@ -484,15 +408,14 @@ inline std::vector<std::string> tokensOf(const std::string& phrase) {
     if (i == phrase.size() || phrase[i] == ' ') { t.push_back(phrase.substr(from, i - from)); from = i + 1; }
   return t;
 }
-// The free part Capsule::make gives a key, with these Euclidean components: what a base keeps of a capsule.
-inline MV madeFree(std::uint64_t id, std::uint32_t agent, double e1, double e2, double e3) {
-  static const Space sp;
-  MV f = freePartOf(Capsule::make(sp, id, "", kRho, 0, 1, agent));
-  f.c[E1] = e1, f.c[E2] = e2, f.c[E3] = e3;
-  return f;
-}
-enum : std::uint8_t { kHead = 1, kSaid = 2, kFree = 4, kRaw = 8, kOrient = 16, kKeySense = 64, kKeyWhole = 128 };
+enum : std::uint8_t { kHead = 1, kSaid = 2, kFree = 4, kRaw = 8, kOrient = 16, kKeySense = 64, kKeyWhole = 128 };   // kFree, kOrient: qb4's
 inline constexpr std::uint64_t kSenseMix = 0x9E3779B97F4A7C15ull;   // partSenses': a sense's key from its concept's
+inline constexpr std::uint64_t kSenseUnmix = [] {   // its inverse mod 2^64 (it is odd): a sense's number read back
+  std::uint64_t x = kSenseMix;
+  for (int i = 0; i < 6; ++i) x *= 2 - kSenseMix * x;
+  return x;
+}();
+static_assert(kSenseMix * kSenseUnmix == 1);
 }  // namespace base
 
 // The base of a store's capsules (each as a settle wrote it) and the verbs whose facts are kinds ("be", "kind").
@@ -545,7 +468,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
   }
   std::vector<std::size_t> pos(N);
   for (std::size_t k = 0; k < N; ++k) pos[order[k]] = k;
-  std::unordered_map<std::string, std::vector<std::size_t>> byPhrase;   // a sense's orientation: its concept's key's
+  std::unordered_map<std::string, std::vector<std::size_t>> byPhrase;   // a sense's concept: one of its phrase
   for (std::size_t i = 0; i < N; ++i) byPhrase[es[i].phrase].push_back(i);
   // the dictionary
   std::map<std::string, std::size_t> tok;
@@ -553,11 +476,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
   for (const Entry& e : es)
     for (const std::string& t : tokensOf(e.phrase))
       if (tok.try_emplace(t, toks.size()).second) toks.push_back(t);
-  // qb3: a point and a cap's radius as four-byte numbers (the point made unit as it is read; the radius rounded up, so
-  // no point a fact carries into the cap falls out of it)
-  // qb4: qb3's, and no key kept where it is made again -- a concept's from its phrase and head (keyFor), a sense's from
-  // its concept's and its number (partSenses)
-  std::string b = "qb4\n";
+  std::string b = "qb5\n";
   putVar(b, toks.size());
   for (const std::string& t : toks) putStr(b, t);
   putVar(b, N);
@@ -567,39 +486,29 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
   };
   for (std::size_t k = 0; k < N; ++k) {
     const Entry& e = es[order[k]];
-    const MV free = freePartOf(e.cap);
     const std::uint32_t agent = e.cap.agent;
     std::uint8_t flags = 0;
-    const MV made = madeFree(e.cap.id, agent, free.c[E1], free.c[E2], free.c[E3]);
-    std::int64_t orient = -1;   // a sense parted from a concept keeps that concept's orientation: made from its key
-    if (std::memcmp(made.c.data(), free.c.data(), sizeof(double) * free.c.size()) != 0) {
-      for (std::size_t j : byPhrase[e.phrase]) {
-        const MV other = madeFree(es[j].cap.id, agent, free.c[E1], free.c[E2], free.c[E3]);
-        if (j != order[k] && std::memcmp(other.c.data(), free.c.data(), sizeof(double) * free.c.size()) == 0) { orient = std::int64_t(j); break; }
-      }
-      flags |= orient >= 0 ? kOrient : kFree;
-    }
     if (e.head != lastWord(e.phrase)) flags |= kHead;
     if (e.cap.label != e.phrase) flags |= kSaid;
     std::string joined;
     for (const std::string& t : tokensOf(e.phrase)) joined += (joined.empty() ? "" : " ") + t;
     if (joined != e.phrase) flags |= kRaw;
-    // its key: from its phrase; or a sense's, from its concept's (the one its orientation is made from) and its number
+    // its key: from its phrase; or a sense's, from the concept of its phrase it was parted from and its number
     std::uint64_t senseNo = 0, bump = 0;
+    std::int64_t of = -1;
     if (e.cap.id != keyFor(e.phrase, e.head)) {
-      bool sense = false;
-      if (orient >= 0)
-        for (std::uint64_t n = 0; n < 4096 && !sense; ++n)
-          for (std::uint64_t m = 0; m < 64 && !sense; ++m)
-            if ((es[std::size_t(orient)].cap.id ^ (kSenseMix * (n + 1))) + m == e.cap.id) senseNo = n, bump = m, sense = true;
-      flags |= sense ? kKeySense : kKeyWhole;
+      for (std::size_t j : byPhrase[e.phrase]) {
+        if (j == order[k] || of >= 0) continue;
+        for (std::uint64_t m = 0; m < 64 && of < 0; ++m) {
+          const std::uint64_t n1 = ((e.cap.id - m) ^ es[j].cap.id) * kSenseUnmix;   // (concept ^ mix (n + 1)) + m
+          if (n1 >= 1 && n1 <= 4096) senseNo = n1 - 1, bump = m, of = std::int64_t(j);
+        }
+      }
+      flags |= of >= 0 ? kKeySense : kKeyWhole;
     }
     putU8(b, std::uint8_t(agent)), putU8(b, flags);
-    if (flags & kKeySense) putVar(b, senseNo), putVar(b, bump);
+    if (flags & kKeySense) putVar(b, senseNo), putVar(b, bump), putVar(b, pos[std::size_t(of)]);
     if (flags & kKeyWhole) putU64(b, e.cap.id);
-    putF32(b, float(free.c[E1])), putF32(b, float(free.c[E2])), putF32(b, float(free.c[E3])), putF32(b, up32(e.cap.rho));
-    if (flags & kFree) putStr(b, packedOf(free));
-    if (flags & kOrient) putVar(b, pos[std::size_t(orient)]);
     if (flags & kRaw) putStr(b, e.phrase);
     else {
       const auto ts = tokensOf(e.phrase);
@@ -639,7 +548,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::set<std::uint
 // A base's keys alone (its dictionary passed over, nothing else read): what a page counts of a store's size.
 inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out);
 inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
-  if (blob.substr(0, 4) == "qb4\n") {   // its keys are made again from what it keeps: read it whole
+  if (blob.substr(0, 4) == "qb4\n" || blob.substr(0, 4) == "qb5\n") {   // its keys are made again from what it keeps: read it whole
     std::vector<Entry> es;
     std::vector<std::uint64_t> keys;
     if (entriesOfBase(blob, &es))
@@ -660,8 +569,8 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
   using namespace base;
   Reader r{blob};
   const std::string_view v = blob.substr(0, 4);
-  const bool f32 = v == "qb3\n" || v == "qb4\n", keyless = v == "qb4\n";
-  if (!f32 && v != "qb1\n") return false;
+  const bool qb5 = v == "qb5\n", f32 = v == "qb3\n" || v == "qb4\n", keyless = v == "qb4\n" || qb5;
+  if (!f32 && !qb5 && v != "qb1\n") return false;
   r.at = 4;
   std::vector<std::string> toks(std::size_t(r.var()));
   for (auto& t : toks) t = r.str();
@@ -674,9 +583,7 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
   struct Rec {
     std::uint32_t agent = 0;
     std::uint8_t flags = 0;
-    double e[3] = {0, 0, 0}, rho = 0;
-    std::string free;
-    std::int64_t orient = -1;
+    std::int64_t orient = -1;   // a sense's concept (qb5), or the concept qb4 made its S^2 orientation from
     std::uint64_t senseNo = 0, bump = 0;
     std::vector<std::pair<std::size_t, std::uint16_t>> ups;
     std::vector<Ref> classes;
@@ -691,16 +598,13 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
     Rec& c = rec[k];
     c.agent = r.u8(), c.flags = r.u8();
     if (c.flags & kKeySense) c.senseNo = r.var(), c.bump = r.var();
+    if (qb5 && (c.flags & kKeySense)) c.orient = std::int64_t(r.var());
     if (c.flags & kKeyWhole) keys[k] = r.u64();
-    if (f32) {
-      c.e[0] = r.f32(), c.e[1] = r.f32(), c.e[2] = r.f32(), c.rho = r.f32();
-      const V3 u = unit3({c.e[0], c.e[1], c.e[2]});
-      c.e[0] = u.x, c.e[1] = u.y, c.e[2] = u.z;
-    } else {
-      c.e[0] = r.f64(), c.e[1] = r.f64(), c.e[2] = r.f64(), c.rho = r.f64();
+    if (!qb5) {   // an earlier base's S^2 point and radius (and free part): let go
+      for (int i = 0; i < 4; ++i) f32 ? (void)r.f32() : (void)r.f64();
+      if (c.flags & kFree) r.str();
+      if (c.flags & kOrient) c.orient = std::int64_t(r.var());
     }
-    if (c.flags & kFree) c.free = r.str();
-    if (c.flags & kOrient) c.orient = std::int64_t(r.var());
     if (c.flags & kRaw) e.phrase = r.str();
     else {
       const std::size_t n = std::size_t(r.var());
@@ -739,12 +643,7 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out) {
   for (std::size_t k = 0; k < N; ++k) {
     Entry& e = (*out)[k];
     const Rec& c = rec[k];
-    MV free = madeFree(keys[k], c.agent, c.e[0], c.e[1], c.e[2]);
-    if (c.flags & kFree && !multivectorOf(c.free, &free)) return false;
-    if (c.flags & kOrient) free = madeFree(keys.at(std::size_t(c.orient)), c.agent, c.e[0], c.e[1], c.e[2]);
-    e.cap.id = keys[k], e.cap.agent = c.agent, e.cap.rho = c.rho;
-    e.cap.state = stateOfFree(free, c.rho);
-    e.cap.refresh();
+    e.cap.id = keys[k], e.cap.agent = c.agent;
     for (const auto& [d0, p] : c.ups) {
       std::size_t d = d0;
       std::int64_t x = parent[k];
@@ -798,7 +697,6 @@ struct WordLine {
 
 class Kept {
  public:
-  Space space;
 
   Kept(synstore::GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)) { open(); }
   void open() {
@@ -938,7 +836,7 @@ class Kept {
     loadShard(id);   // its shard read before it joins it, so the shard is written whole
     Entry& e = entries_[id];
     shardIds_[shardOf(id)].insert(id);
-    e.cap = Capsule::make(space, id, said.empty() ? phrase : said, kRho, 0, 1, std::uint32_t(id % 16));
+    e.cap = {id, std::uint32_t(id % 16), said.empty() ? phrase : said};
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
     dirty_.insert(id);
     for (const std::string& w : wordsOf(phrase)) {
