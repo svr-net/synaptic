@@ -491,14 +491,15 @@ pages.push({
       + 'None of it holds a sentence.'),
     turn(),
     defs([
-      ['<span class="mono">q/b</span>', 'the base: every concept in one compact file — the phrase that names it, and its facts, each the other end, the verb, the role and the polarity. No count of any kind, no source'],
+      ['<span class="mono">q/b</span>', 'the base: the whole store in one compact file, grouped by meaning — every concept in the order of its kind tree, with the phrase that names it and its facts (each the other end, the verb, the role and the polarity), and every verb, how it is said. Written whole at every change; nothing is filed by a hash beside it. No count of any kind, no source'],
       ['<span class="mono">q/n</span>', 'every concept\'s point on S<sup>n</sup>, as the settle placed it'],
       ['<span class="mono">q/a</span>', 'each sense\'s adaptation: the sphere it is tested in, and its parts\' subjects where it is parted'],
-      ['<span class="mono">q/s/&lt;n&gt;/v</span>', 'the verbs: how each is said, and its role'],
       ['<span class="mono">c/codec</span>', 'the format'],
     ]),
-    `<p>What this site answers from is the golden store: the golden test sets' passages, read into facts and settled
-      once, ahead of time. The passages themselves are not here.</p>`,
+    `<p>The engine reads each file memory-mapped: on a machine, an uncompressed image of it beside the store's
+      repository, read in place; in your browser, the bytes the page fetched. What this site answers from is the golden
+      store: the golden test sets' passages, read into facts and settled once, ahead of time. The passages themselves
+      are not here.</p>`,
   ])}
 
 ${S('Your Copy', [
