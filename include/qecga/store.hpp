@@ -98,8 +98,8 @@ class Store {
   Turn compile(const Fact& f) const {
     Turn t;
     if (!caps_.count(f.s) || !caps_.count(f.o)) return t;
-    const MV R = rotorOf(f);
-    t.fwd = VersorMap::of(R), t.back = VersorMap::of(inverse(R)), t.theta = space.angle(get(f.s).point(), get(f.o).point()), t.ok = true;
+    const MV &P = get(f.s).point(), &Q = get(f.o).point();   // rotorOf(f)'s map, built straight from its plane and angle
+    t.theta = space.angle(P, Q), t.fwd = VersorMap::rotation(Space::where(P), Space::where(Q), t.theta), t.back = t.fwd.inverse(), t.ok = true;
     return t;
   }
   Turn turnOf(std::size_t i) const { return turns_[i].ok ? turns_[i] : compile(facts_[i]); }
@@ -153,6 +153,40 @@ class Store {
                 ": R P ~R, theta " + num(T.theta) + "; P'.S' " + num(test) + (holds ? " holds" : " fails") + "; amplitude " + ampSaid(a2));
         if (holds)
           out.push_back({f.o, mv(P2), a2, hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(f.o)});
+      }
+    }
+    return out;
+  }
+  // Where a capsule's own point lands under predicate p (back: by the facts into it, undone): deduce and abduce fused,
+  // keeping only the capsules landed in -- each fact's map applied to the point and to its subject's cap, the cap test
+  // on what it carries, and the carried point in the capsule's cap; no branch, amplitude or trace made.
+  std::vector<std::uint64_t> landed(std::uint64_t from, std::uint16_t p, bool back) const {
+    std::vector<std::uint64_t> out;
+    if (!has(from)) return out;
+    const Capsule& c = get(from);
+    const V5 P = v5(c.point());
+    const auto in = [&](std::uint64_t id, const V5& at) {
+      if (covers(get(id), at) && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+    };
+    if (!back) {
+      for (const std::uint64_t sid : reaching(from, c.point())) {
+        const Capsule& s = get(sid);
+        if (!covers(s, P)) continue;
+        for (const std::size_t i : factsOf(sid)) {
+          const Fact& f = facts_[i];
+          if (!under(f, p) || !caps_.count(f.o)) continue;
+          const Turn T = turnOf(i);
+          const V5 P2 = unitWeight(T.fwd(P));
+          if (mdot(P2, unitWeight(T.fwd(s.s5))) >= -kEps) in(f.o, P2);
+        }
+      }
+    } else {
+      for (const std::size_t i : factsInto(from)) {
+        const Fact& f = facts_[i];
+        if (!under(f, p) || !caps_.count(f.s)) continue;
+        const Turn T = turnOf(i);
+        const V5 P2 = unitWeight(T.back(P));
+        if (mdot(P2, unitWeight(T.back(c.s5))) >= -kEps) in(f.s, P2);
       }
     }
     return out;

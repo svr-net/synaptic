@@ -1225,14 +1225,16 @@ class Session : public synstore::Session {
     work_.trace.on = std::getenv("QECGA_TRACE") != nullptr;
     // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), where the store holds its points
     std::string b, err;
-    if (git && present(*git, branch) && git->readBlob(branch, nsphere::kPointsPath, &b, &err)) {
-      geo_ = std::make_unique<nsphere::Geometry>();
+    if (git && present(*git, branch) && git->readBlob(branch, nsphere::kPointsPath, &b, &err) && nsphere::Geometry::dimsOf(b)) {
+      geo_ = std::make_unique<nsphere::Geometry>(nsphere::Geometry::dimsOf(b));   // in the dimension the store says
       forEachCapsule(*git, branch, [&](Entry&& e) {
         geo_->add(e.cap.id);
         for (const auto& [p, o, pol] : e.out) geo_->fact(e.cap.id, p, o, pol != 0);
       }, &err);
       geo_->index();
       geo_->read(b);
+      std::string a;   // the senses' adaptation the settle found (lifted, split), where the store keeps it
+      if (git->readBlob(branch, nsphere::kAdaptedPath, &a, &err)) geo_->readAdapted(a);
     }
   }
   struct Said {
@@ -2238,6 +2240,8 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
   struct SenseOf {
     MV sum, U;
     VersorMap f, b;
+    Carrier c;            // the sum's action on directions, made once while the sum stays as it is
+    bool fresh = false;
   };
   std::map<std::uint16_t, std::vector<SenseOf>> senses;
   std::vector<std::int32_t> sk(fs.size(), -1);   // each fact's sense (by position in its verb's senses)
@@ -2260,24 +2264,37 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       for (std::size_t x = a; x < b; ++x) objs.push_back(fs[order[x]].o);
       std::sort(objs.begin(), objs.end());
       objs.erase(std::unique(objs.begin(), objs.end()), objs.end());
-      std::map<std::array<int, 3>, std::vector<std::uint32_t>> grid;
-      for (std::uint32_t o : objs) grid[cell(pt[o])].push_back(o);
-      std::unordered_map<std::uint32_t, double> near;
+      const auto packed = [](int x, int y, int z) { return std::uint32_t((x * G + y) * G + z); };
+      std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> grid;
       for (std::uint32_t o : objs) {
         const auto c = cell(pt[o]);
+        grid[packed(c[0], c[1], c[2])].push_back(o);
+      }
+      std::unordered_map<std::uint32_t, double> near;
+      for (std::uint32_t o : objs) {
         double best = kPi;
-        // rings of cells outward: once a neighbour is met, one ring more holds anything nearer
-        for (int r = 0, met = -1; r <= G && (met < 0 || r <= met + 1); ++r) {
-          for (int x = c[0] - r; x <= c[0] + r; ++x)
-            for (int y = c[1] - r; y <= c[1] + r; ++y)
-              for (int z = c[2] - r; z <= c[2] + r; ++z) {
-                if (std::max({std::abs(x - c[0]), std::abs(y - c[1]), std::abs(z - c[2])}) != r) continue;
-                const auto it = grid.find({x, y, z});
-                if (it == grid.end()) continue;
-                for (std::uint32_t j : it->second)
-                  if (j != o) best = std::min(best, ang(pt[o], pt[j]));
+        if (objs.size() > 1) {   // one object alone has no neighbour
+          const auto c = cell(pt[o]);
+          const auto visit = [&](int x, int y, int z) {
+            const auto it = grid.find(packed(x, y, z));
+            if (it == grid.end()) return;
+            for (std::uint32_t j : it->second)
+              if (j != o) best = std::min(best, ang(pt[o], pt[j]));
+          };
+          // rings of cells outward, each only its shell (the cells r away), inside the grid: once a neighbour is met,
+          // one ring more holds anything nearer
+          for (int r = 0, met = -1; r <= G && (met < 0 || r <= met + 1); ++r) {
+            for (int x = std::max(0, c[0] - r); x <= std::min(G - 1, c[0] + r); ++x)
+              for (int y = std::max(0, c[1] - r); y <= std::min(G - 1, c[1] + r); ++y) {
+                if (std::abs(x - c[0]) == r || std::abs(y - c[1]) == r) {
+                  for (int z = std::max(0, c[2] - r); z <= std::min(G - 1, c[2] + r); ++z) visit(x, y, z);
+                } else {
+                  if (c[2] - r >= 0) visit(x, y, c[2] - r);
+                  if (r > 0 && c[2] + r < G) visit(x, y, c[2] + r);
+                }
               }
-          if (best < kPi && met < 0) met = r;
+            if (best < kPi && met < 0) met = r;
+          }
         }
         near[o] = best;
       }
@@ -2285,12 +2302,8 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       a = b;
     }
   };
-  const auto carried = [&](const MV& S, V3 d) {   // the fused rotation, else the sandwich
-    V3 to;
-    if (rotateDir(S, d, &to)) return to;
-    const double n = std::sqrt(std::fabs(norm2(S)));
-    return carry(VersorMap::of(S * (1 / (n > 1e-300 ? n : 1))), d);
-  };
+  std::map<std::uint16_t, std::vector<std::uint32_t>> factsOfVerb;   // each verb's facts
+  for (const std::uint32_t k : order) factsOfVerb[fs[k].p].push_back(k);
   bool split = false;   // first one versor a verb, settled as a whole; then its senses parted where caps would grow
   // gradient seek by conformal mapping (the owner, 2026-11-30): each sense's versor steps from its last toward the one
   // its facts' rotors sum to -- the step the versor D = U~ U^-1 between them, taken to a part of its angle in its own
@@ -2314,6 +2327,7 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
         auto& S = made[f.p];
         if (S.size() <= std::size_t(sk[k])) S.resize(std::size_t(sk[k]) + 1);
         S[std::size_t(sk[k])].sum = S[std::size_t(sk[k])].sum + sp.rotor(pt[f.s], pt[f.o], ang(pt[f.s], pt[f.o]));
+        S[std::size_t(sk[k])].fresh = false;
         nk[k] = sk[k];
       } else {
         rest.push_back(k);
@@ -2323,10 +2337,14 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       const F& f = fs[k];
       auto& S = made[f.p];
       std::int32_t at = -1;
-      for (std::size_t j = 0; j < S.size() && at < 0; ++j)
-        if (std::fabs(norm2(S[j].sum)) > 1e-24 && (!split || ang(carried(S[j].sum, pt[f.s]), pt[f.o]) <= bound[k])) at = std::int32_t(j);
+      for (std::size_t j = 0; j < S.size() && at < 0; ++j) {
+        SenseOf& x = S[j];
+        if (!x.fresh) x.c = Carrier::of(x.sum), x.fresh = true;   // the sum examined once, not once a fact
+        if (std::fabs(x.c.norm) > 1e-24 && (!split || ang(x.c(pt[f.s]), pt[f.o]) <= bound[k])) at = std::int32_t(j);
+      }
       if (at < 0) at = std::int32_t(S.size()), S.push_back({});
       S[std::size_t(at)].sum = S[std::size_t(at)].sum + sp.rotor(pt[f.s], pt[f.o], ang(pt[f.s], pt[f.o]));
+      S[std::size_t(at)].fresh = false;
       nk[k] = at;
     }
     double changed = 0;
@@ -2337,8 +2355,8 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       for (std::size_t j = 0; j < S.size(); ++j)
         if (std::fabs(norm2(S[j].sum)) > 1e-24) renum[j] = std::int32_t(kept.size()), kept.push_back(S[j]);
       S = std::move(kept);
-      for (std::uint32_t k = 0; k < fs.size(); ++k)
-        if (fs[k].p == p && nk[k] >= 0) nk[k] = renum[std::size_t(nk[k])];
+      for (const std::uint32_t k : factsOfVerb[p])
+        if (nk[k] >= 0) nk[k] = renum[std::size_t(nk[k])];
       const auto it = senses.find(p);
       const bool same = it != senses.end() && it->second.size() == S.size();
       auto& st = verbStep[p];
@@ -2360,7 +2378,7 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
             U = Space::rotor(plane.first, plane.second, theta * st[j].size) * old;   // D^s U
           }
         }
-        x.U = U, x.f = VersorMap::of(x.U), x.b = VersorMap::of(inverse(x.U));
+        x.U = U, x.f = VersorMap::of(x.U), x.b = x.f.inverse();
       }
       if (it == senses.end() || it->second.size() != S.size()) changed = 1;
       else
@@ -2582,14 +2600,18 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   settleIn(es, &verb, say, false);
   // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), its points found by the owner's gradient seek -- where
   // asked for (QECGA_SPHERE): on the golden set it does not yet answer better than the S^2 senses on their frame points
-  nsphere::Geometry geo;
-  const bool sphere = std::getenv("QECGA_SPHERE") != nullptr;
+  // QECGA_SPHERE=n: settled in S^(n-1), any n >= 3 (16 where no number is given); every sense of several subjects
+  // then adapted (lifted while lifting takes strangers away, split where it no longer does) and kept with the points
+  const char* sphereDims = std::getenv("QECGA_SPHERE");
+  const bool sphere = sphereDims != nullptr;
+  nsphere::Geometry geo(sphere && std::atoi(sphereDims) >= 3 ? std::size_t(std::atoi(sphereDims)) : nsphere::kDims);
   if (sphere) {
     for (const Entry& e : es) {
       geo.add(e.cap.id);
       for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
     }
     geo.settle(say);
+    geo.adaptAll(say);
   }
   // each head's point and cap written back
   std::vector<synstore::GitStore::Put> puts;
@@ -2600,7 +2622,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
     puts.push_back({kBasePath, baseOf(es, kindOps)});
   }
-  if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()});
+  if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()}), puts.push_back({nsphere::kAdaptedPath, geo.adaptedBlob()});
   (void)made;
   // each verb's capsule given the versor its facts built (as a program: OP_BIVECTOR_EXP's plane and angle); a verb no
   // fact says any more keeps none
@@ -2610,7 +2632,11 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   }
   for (auto& [path, text] : verbShards(verbs)) puts.push_back({path, text});
   std::vector<std::string> dels = oldVerbs;
-  if (!sphere && !git.list(branch, nsphere::kPointsPath, &err).empty()) dels.push_back(nsphere::kPointsPath);   // an earlier S^15 settle's points
+  if (!sphere)   // an earlier settle's S^n points and adaptation
+    for (const char* path : {nsphere::kPointsPath, nsphere::kAdaptedPath}) {
+      std::string x;
+      if (git.readBlob(branch, path, &x, &err)) dels.push_back(path);
+    }
   if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
   if (const auto d = git.dir(branch, kWordsDir, &err)) dels.push_back(kWordsDir);
   for (std::uint32_t a = 0; a < kAgents; ++a)   // each agent's capsule shards (its verb shard kept, written above)

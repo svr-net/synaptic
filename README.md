@@ -41,7 +41,8 @@ model is used.
   - Each word, class and verb form is a capsule, and each lexicon fact ("kills be verb", "kills form kill") is a rotor.
   - A word is of a class where its point, carried by "be", lies in the class's cap.
   - Each grammar rule compiles into an automaton held as a store of its own: states are capsules, and steps are rotors
-    under their labels.
+    under their labels. A state, its steps' rotors and its "be accept" are made the first time a sentence reaches it:
+    the rules are inlined within each other, so far more states exist than any sentence reaches.
   - A sentence is read by carrying the states it is in by each word's labels. Of the readings that end in the cap of
     "accept", the deepest wins. Ties go first to the reading with the fewest turned words, then to the one that keeps to
     its phrases, then to the one whose states' points lie nearest in turn.
@@ -58,9 +59,13 @@ model is used.
 `synaptic/english.hpp` reads English with the English program (`synaptic/english_syn.hpp`). The program is written in
 the synaptic language (`syntax.hpp`, `code.hpp`; see [`LANGUAGE.md`](LANGUAGE.md)), and its rules run on
 `qecga/grammar.hpp`.
-- **A text:** its clauses become facts (verbs, denials, roles and modifiers).
+- **A text:** the grammar agent (`OP_READ`) walks each sentence through the "sentence" rule's automaton; its clauses
+  become facts (verbs, denials, roles and modifiers). A pronoun stands for what the text was last about, held while the
+  text is read and nowhere after; a list after a colon is read with the sentence before it ("tallied", "listed").
 - **A question:** it becomes the read it asks: a query, a test, or a clause fed through another.
-- **No C++ rule reads English:** no word is stemmed, and no form is guessed.
+- **No C++ rule reads English:** sentence shapes are the program's rules; a word's class and form are what the
+  program teaches -- each word's own facts, else its ending's ("ed mark verb", "ies stem y", "ies be plural"), decided
+  by cap test in the grammar's memory.
 
 `synaptic-engine` (tools/engine.cpp) is the command ui's server runs. Its commands are ingest, session, serve, stat,
 size, facts, capsule, compact, upgrade and witness. An accepted answer keeps its fact, and a rejected one keeps its

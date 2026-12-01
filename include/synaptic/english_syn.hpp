@@ -49,16 +49,56 @@ bus be invariant; plus be invariant; atlas be invariant; bias be invariant; chao
 alias be invariant; biceps be invariant; triceps be invariant; forceps be invariant; diabetes be invariant
 rabies be invariant; measles be invariant; herpes be invariant; feces be invariant; molasses be invariant
 headquarters be invariant; scissors be invariant; pants be invariant; clothes be invariant; mumps be invariant
+# ---- endings: a word the program teaches nothing of is read by its ending -- the longest one taught here that it ends
+# in, where the word is longer than three letters and at least two longer than the ending. "mark": the class the ending
+# says, three letters before it at least ("-ize", "-ify", "-ed": a verb's form; "-ly": an adverb; "-eed", "-ing": none). "stem": what the ending stands
+# for in the word's stem ("none": nothing) -- a form's base ("neutralizes": "neutralize"; of two, "named": "nam" or
+# "name", the one taught as a base), a plural's singular. "plural": an ending a noun's plural may have ("-ss", "-us",
+# "-is", "-ics" stand for themselves: no plural's)
+ize be ending; ize mark verb; izes be ending; izes mark verb; izes stem ize; ized be ending; ized mark verb
+ized stem ize; izing be ending; izing mark verb; izing stem ize; ised be ending; ised mark verb; ised stem ise
+ising be ending; ising mark verb; ising stem ise; ify be ending; ify mark verb; ifies be ending; ifies mark verb
+ifies stem ify; ified be ending; ified mark verb; ified stem ify; ifying be ending; ifying mark verb; ifying stem ify
+ed be ending; ed mark verb; ed stem none; ed stem e; ied be ending; ied mark verb; ied stem y; eed be ending
+ing be ending; ing stem none; ing stem e
+ly be ending; ly mark adverb; ily be ending; ply be ending; aly be ending
+s be ending; s be plural; s stem none; ies be ending; ies be plural; ies stem y; sses be ending; sses be plural
+sses stem ss; shes be ending; shes be plural; shes stem sh; ches be ending; ches be plural; ches stem ch
+xes be ending; xes be plural; xes stem x; zes be ending; zes be plural; zes stem z; ss be ending; ss be plural
+ss stem ss; us be ending; us be plural; us stem us; is be ending; is be plural; is stem is; ics be ending
+ics be plural; ics stem ics; 's be ending; 's be plural; 's stem 's
+# plurals no ending says: each its singular ("-ves" of "-f", "-fe"; "-uses" of "-us")
+lives singular life; wives singular wife; knives singular knife; leaves singular leaf; wolves singular wolf
+halves singular half; shelves singular shelf; selves singular self; calves singular calf; loaves singular loaf
+thieves singular thief; elves singular elf; sheaves singular sheaf; scarves singular scarf; hooves singular hoof
+viruses singular virus; buses singular bus; bonuses singular bonus; campuses singular campus; statuses singular status
+censuses singular census; fetuses singular fetus; geniuses singular genius; octopuses singular octopus
+sinuses singular sinus; surpluses singular surplus; apparatuses singular apparatus; prospectuses singular prospectus
+choruses singular chorus; citruses singular citrus; walruses singular walrus; cactuses singular cactus
 # a comma, as the reader keeps it ("_c"): it parts a list ("tree rings, ice cores, and varves") and an aside
 _c be comma
 
-that be conjunction; and be conjunction; or be conjunction; but be conjunction; nor be conjunction; so be conjunction
+that be conjunction; and be conjunction; or be conjunction; and be joining; or be joining; plus be joining; but be conjunction; nor be conjunction; so be conjunction
 yet be conjunction; because be conjunction; although be conjunction; though be conjunction; while be conjunction
 if be conjunction; unless be conjunction; whether be conjunction; then be conjunction
 
 it be pronoun; they be pronoun; them be pronoun; he be pronoun; she be pronoun; him be pronoun; we be pronoun
 us be pronoun; you be pronoun; i be pronoun; me be pronoun; itself be pronoun; themselves be pronoun
 
+# a name given ("is called the lumen", "tissues called tendons"): the word that gives it
+called be naming; named be naming; termed be naming; dubbed be naming
+named be verb; termed be verb; dubbed be verb
+# how a verb holds ("is able to transmit"); "unable", "unwilling" deny it
+able be modal; likely be modal; sure be modal; certain be modal; willing be modal
+unable be unable; unlikely be unable; unwilling be unable
+# a clause after a verb that opens a role of it ("form when nitrogen and oxygen combine"): its word the role
+when be subordinate; whenever be subordinate; while be subordinate; because be subordinate; if be subordinate
+unless be subordinate
+# a number said in words, no determiner: a noun phrase's modifier or head ("four weeks", "in four"); the words that
+# count, these and the determiners that do, what a list after a colon counts
+four be numeral; five be numeral; six be numeral; seven be numeral; eight be numeral; nine be numeral; ten be numeral
+eleven be numeral; twelve be numeral
+two be cardinal; three be cardinal; several be cardinal; many be cardinal; both be cardinal
 # "when" and "where" ask where a verb's fact opens (its "in"): a class of their own, read by their own alternatives
 when be whereabout; where be whereabout
 # "means" says what a word is (its own alternative reads it): a class of its own, never a verb of a clause
@@ -68,7 +108,7 @@ which be wh; who be wh; whom be wh; whose be wh; what be wh; why be wh; how be w
 also be adverb; often be adverb; usually be adverb; always be adverb; sometimes be adverb; generally be adverb
 just be adverb; even be adverb; however be adverb; therefore be adverb; thus be adverb; still be adverb
 already be adverb; far be adverb; quite be adverb; rather be adverb; too be adverb; mostly be adverb; mainly be adverb
-typically be adverb; commonly be adverb; called be adverb; known be adverb; else be adverb
+typically be adverb; commonly be adverb; known be adverb; else be adverb; here be adverb
 probably be adverb; actually be adverb; almost be adverb; nearly be adverb; really be adverb; highly be adverb
 merely be adverb; simply be adverb; currently be adverb; recently be adverb; particularly be adverb
 especially be adverb; extremely be adverb; largely be adverb; primarily be adverb; essentially be adverb
@@ -894,85 +934,163 @@ rule verbal =
   | v:verb -> v
   | v:base -> v
 
-# ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers; a form of a verb
-# after a determiner modifies what follows it ("most living things"), its concept the head the rest names
+# ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers. A form of a verb
+# after a determiner modifies what follows it ("most living things"), or is the head where nothing follows ("took the
+# lead"); a number before the words is a modifier too ("2 h postrace")
 rule np =
-  | d:determiner+ m:verbal ms:word* h:word -> concept h ms
+  | d:determiner+ m:verbal ms:word* h:word -> concept h [m; ms]
   | d:determiner* ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:number -> concept h ms
+  | d:determiner* n:number ms:word* h:word -> concept h [n; ms]
+  | d:determiner* n:numeral ms:word* h:word -> concept h [n; ms]
+  | d:determiner* h:numeral -> concept h h
   | d:determiner* x:adverb+ ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
+  | d:determiner+ h:verbal -> concept h h
+# after a preposition, a verb's form (never its base: "to make ATP" is a purpose) begins a noun phrase ("at selected
+# time points") or ends one ("a solution to climate
+# change", "problems with sleep and energy")
+rule vnp =
+  | m:verb ms:word* h:word -> concept h [m; ms]
+  | ms:word+ h:verbal -> concept h ms
+# a verb's form alone, the first of a list ("with sleep and energy")
+rule vword =
+  | h:verbal -> concept h h
+# a noun phrase a determiner or a possessive opens: what may follow a verb the program does not teach
+rule dnp =
+  | d:determiner+ ms:word* h:word -> concept h ms
+  | p:possessive ms:word* h:word -> concept h ms
 
-# a list of concepts ("tree rings, ice cores, and varves"): each one said what the list is said
+# a list of concepts ("tree rings, ice cores, and varves", "sperm and eggs"): each one said what the list is said
+rule also =
+  | "_c" n:np -> n
 rule nplist =
-  | a:np "_c" b:np "_c" c:np "_c" d:np "_c" "and" e:np -> [a; b; c; d; e]
-  | a:np "_c" b:np "_c" c:np "_c" d:np "and" e:np -> [a; b; c; d; e]
-  | a:np "_c" b:np "_c" c:np "_c" "and" d:np -> [a; b; c; d]
-  | a:np "_c" b:np "_c" c:np "and" d:np -> [a; b; c; d]
-  | a:np "_c" b:np "_c" "and" c:np -> [a; b; c]
-  | a:np "_c" b:np "_c" "or" c:np -> [a; b; c]
-  | a:np "_c" b:np "and" c:np -> [a; b; c]
-  | a:np "_c" b:np "or" c:np -> [a; b; c]
-  | a:np "and" b:np -> [a; b]
+  | a:np ns:also* "_c"? j:joining z:np -> [a; ns; z]
+  | a:vnp ns:also* "_c"? j:joining z:np -> [a; ns; z]
+  | a:vword ns:also* "_c"? j:joining z:np -> [a; ns; z]
 
-# ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's object, what its prepositions
-# open; a sentence's clauses read one after another (more), and what no clause reads is let go
+# ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's objects, what its prepositions
+# open; a sentence's clauses read one after another (more), and what no clause reads is let go.
+# What a preposition opens, an adverb before it the verb's ("found mainly in the skin"); a list it opens, each; a name
+# given after it ("attached by tough connective tissues called tendons"), the name, and what the name is; a preposition
+# and "to" one role ("arises due to crossing over": "due")
 rule pp =
-  | p:preposition m:verbal o:np -> fun s v -> <@ s v@p o @>
-  | p:preposition o:np -> fun s v -> <@ s v@p o @>
-# after a preposition a form of a verb modifies what follows it ("of moving particles").
-# a purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
-# and what it does so -- the second verb's object, and its roles. A relative clause ("enzymes are catalysts that speed
-# up reactions", "the heart pumps blood that carries oxygen"): what it says, of what it is said of -- of the subject,
-# where the subject is that. Two verbs of one subject ("it enters the brain stem and influences activity in
-# the cerebellum"): each its object, the second its roles. A copula's roles ("aluminum is the most abundant metal in
-# the earth's crust"): where the subject is, what it is of. A list of objects ("include the penis, testes, and
-# epididymis"): each an object of the verb.
+  | x:adverb* p:preposition o:vnp -> fun s v -> <@ s v@p o @>
+  | x:adverb* p:preposition o:np -> fun s v -> <@ s v@p o @>
+  | x:adverb* p:preposition os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
+  | x:adverb* p:preposition o:np n:naming m:np -> fun s v -> [<@ s v@p m @>; <@ m be o @>]
+  | x:adverb* p:preposition "to" o:np -> fun s v -> <@ s v@p o @>
+  | x:adverb* p:preposition "to" os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
+# A purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
+# and what it does so (a verb with no object of its own: "come together to create continents and supercontinents").
+# A relative clause ("enzymes are catalysts that speed up reactions", "the heart pumps blood that
+# carries oxygen"): what it says, of what it is said of -- of the subject, where the subject is that; a participle after
+# the object ("replaced an earlier market built in 1808"), its roles of the object. Two verbs of one subject: each its
+# object, the second its roles. A copula's roles ("aluminum is the most abundant metal in the
+# earth's crust"): where the subject is, what it is of. A list of objects: each an object of the verb. A name given in
+# the passive ("is called the lumen", "was named MVP", "is known as a clone"): what the subject is. An auxiliary
+# before a copula ("can be found in", "will be the capital"). A copula and roles alone ("the museum is in Warsaw"):
+# where the subject is. A passive's purpose ("is used to make measurements"): what the subject does. "Is able to"
+# says how the verb after it holds, never what the subject is ("unable": the verb denied). A verb the program does not
+# teach: after an auxiliary or an adverb, or before an object a determiner opens.
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
-  | a:auxiliary* x:adverb* v:word o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal os:nplist ps:pp* -> fun s -> [<@ s v o @>; map (fun o2 -> <@ s w o2 @>) os; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:verbal "to" w:verbal os:nplist ps:pp* -> fun s -> [map (fun o2 -> <@ s w o2 @>) os; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:verbal "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" c2:copula y:adverb* w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | a:auxiliary* c:copula x:adverb* v:verbal "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* c:copula x:adverb* v:verbal "to" w:verbal os:nplist ps:pp* -> fun s -> [map (fun o2 -> <@ s w o2 @>) os; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ o w o2 @>; map (fun f -> f o w) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "and" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
-  | a:auxiliary* x:adverb* v:verbal o:np "and" w:word o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps; map (fun f -> f o2 w) ps]
-  | c:copula a:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np y:adverb* w:verbal ps:pp+ -> fun s -> [<@ s v o @>; map (fun f -> f o w) ps]
+  | a:auxiliary* c:copula x:adverb* n:naming o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps]
+  | a:auxiliary* c:copula x:adverb* "known" "as" o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps]
+  | c:copula m:modal "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s w o2 @>; map (fun f -> f s w) ps]
+  | c:copula m:modal "to" w:verbal ps:pp+ -> fun s -> [map (fun f -> f s w) ps]
+  | c:copula m:unable "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s w! o2 @>]
+  | c:copula m:unable "to" w:verbal ps:pp* -> fun s -> []
+  | a:auxiliary* c:copula x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | a:auxiliary* n:denial x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:verbal o:np "and" o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v o2 @>; map (fun f -> f s v) ps]
+  | a:auxiliary* x:adverb* v:verbal os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s v o @>) os; map (fun f -> f s v) ps]
   | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
-  | c:copula a:adverb* o:np "and" o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s be o2 @>]
-  | c:copula a:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
-  | a:auxiliary* n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
-  | a:auxiliary* x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
+  | a:auxiliary* c:copula x:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
+  | a:auxiliary* c:copula x:adverb* ps:pp+ -> fun s -> [map (fun f -> f s be) ps]
+  | a:auxiliary+ n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary+ x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | a:auxiliary+ x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | x:adverb+ v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
+  | x:adverb+ v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
+  | v:word o:dnp ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | v:meaning o:np -> fun s -> [<@ s v o @>]
-# an aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject
-# is, then what the clause says of it; a list of subjects, each what the clause says; what a subject is of ("the
-# products of photosynthesis are needed for cellular respiration"), said of it too
+# A subordinate clause after a verb ("nitrogen oxides form when nitrogen and oxygen combine", "a disease that occurs
+# when the cell cycle is no longer regulated"): a role of that verb, its object each subject of the clause; the clause
+# then said of its own subjects -- or nothing more, where its verb stands alone at the end ("when the sac breaks")
+rule since =
+  | k:subordinate x:np xp:pp* a:auxiliary* y:adverb* w:verbal -> fun s v -> [<@ s v@k x @>; map (fun f -> f x be) xp]
+  | k:subordinate x:np xp:pp* w:vp -> fun s v -> [<@ s v@k x @>; w x; map (fun f -> f x be) xp]
+  | k:subordinate xs:nplist xp:pp* w:vp -> fun s v -> [map (fun x -> <@ s v@k x @>) xs; map (fun x -> w x) xs; map (fun x -> map (fun f -> f x be) xp) xs]
+# An aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject is,
+# then what the clause says of it; a participle's aside ("Newcastle Mela, held on the late August weekend, is an
+# event"): its roles of the subject; any other aside between commas let go. A name given after the subject ("cells
+# called neurons carry signals"): the name, and what it is. A list of subjects: each what the clause says. What a
+# subject is of ("the products of photosynthesis are needed for cellular respiration"), said of it too. A pronoun: what
+# the text was last about (the reader's). "There is" a concept somewhere: where it is.
 rule clause =
   | s:np "_c" a:np ap:pp* "_c" v:vp -> [<@ s be a @>; map (fun f -> f s be) ap; map (fun f -> f a be) ap; v s]
-  | ss:nplist sp:pp* v:vp -> map (fun s -> v s) ss
-  | s:np "and" s2:np sp:pp* v:vp -> [v s; v s2]
+  | s:np "_c" w:verbal ap:pp* "_c" v:vp -> [map (fun f -> f s w) ap; v s]
+  | s:np "_c" j+ "_c" v:vp -> v s
+  | ss:nplist "_c" j+ "_c" v:vp -> map (fun s -> v s) ss
+  | s:np n:naming m:np v:vp -> [<@ m be s @>; v m]
+  | ss:nplist sp:pp* v:vp -> map (fun s -> [v s; map (fun f -> f s be) sp]) ss
   | s:np sp:pp+ v:vp -> [v s; map (fun f -> f s be) sp]
+  | s:np a:auxiliary* x:adverb* v:verbal ps:pp* k:since -> [map (fun f -> f s v) ps; k s v]
+  | s:np a:auxiliary* x:adverb* v:verbal o:np ps:pp* k:since -> [<@ s v o @>; map (fun f -> f s v) ps; k s v]
+  | s:np c:copula x:adverb* o:np "that" v:verbal ps:pp* k:since -> [<@ s be o @>; map (fun f -> f s v) ps; k s v]
+  | s:np c:copula x:adverb* o:np "that" v:word ps:pp* k:since -> [<@ s be o @>; map (fun f -> f s v) ps; k s v]
   | s:np v:vp -> v s
-# the clauses of a sentence, each after the words before it that none reads; an aside anywhere in it ("could a clone,
-# a genetically exact copy of an organism, be developed"), what its noun is
+  | p:pronoun v:vp -> v (concept p p)
+  | "there" c:copula x:adverb* o:np ps:pp+ -> map (fun f -> f o be) ps
+  | "there" c:copula x:adverb* os:nplist ps:pp+ -> map (fun o -> map (fun f -> f o be) ps) os
+# the clauses of a sentence, each after the words before it that none reads; an aside is read only between a subject
+# and its verb (clause): two nouns between commas elsewhere are as often a list's ("absorption, distribution,
+# metabolism and excretion") as an aside; a list no clause reads says nothing ("starring Tommy Lee Jones, Melanie
+# Griffith, Sean Bean and Sting")
 rule more =
   | j* c:clause -> c
-  | j* s:np "_c" a:np ap:pp* "_c" -> [<@ s be a @>; map (fun f -> f a be) ap]
+  | j* l:nplist -> []
 rule sentence =
   | j* c:clause ms:more* t* -> [c; ms]
-  | j* s:np "_c" a:np ap:pp* "_c" t* -> [<@ s be a @>; map (fun f -> f a be) ap]
+
+# ---- a list after a colon ("_k"), read with the sentence before it: each item one of what that sentence counted -- the
+# concept a number modifies ("plants need three things: water, light, and carbon dioxide") -- else of the concept right
+# before the colon ("at selected time points: pre-, mid-, and 2 h postrace")
+rule tally =
+  | n:number ms:word* h:word -> concept h ms
+  | d:cardinal ms:word* h:word -> concept h ms
+  | d:numeral ms:word* h:word -> concept h ms
+rule items =
+  | l:nplist -> l
+  | "and"? n:np -> [n]
+rule tallied =
+  | j* k:tally j* "_k" l:items -> map (fun x -> <@ x be k @>) l
+rule listed =
+  | j* o:np "_k" l:items -> map (fun x -> <@ x be o @>) l
+  | j* o:vnp "_k" l:items -> map (fun x -> <@ x be o @>) l
 
 # ---- a question: the read its gap asks
 rule qpp =

@@ -20,11 +20,13 @@
 
 #include <cctype>
 #include <functional>
+#include <deque>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 #include "synaptic/syntax.hpp"
@@ -60,11 +62,28 @@ struct Automaton {
     int turn = 0;               // a repeated element's two states, read in turn (no state steps into itself: a fact's
                                 // two ends are two points)
   };
-  std::vector<State> states;   // 0: where a sentence starts, reading nothing
-  std::vector<std::shared_ptr<const Fn>> rules;
-  std::vector<std::tuple<std::uint32_t, std::string, std::uint32_t>> steps;   // p L q
-  std::vector<std::uint8_t> accept;   // whether a sentence may end at the state
-  std::uint64_t print = 0;            // what it is, whoever compiled it: its steps and endings, hashed
+  // The steps from a state -- "p L q": from p, a word of class L is read at q -- and whether a sentence may end at it.
+  struct From {
+    std::vector<std::pair<std::string, std::uint32_t>> steps;
+    bool accept = false;
+  };
+  // A state's steps, worked out the first time a sentence reaches it: the rules are inlined within each other, so the
+  // automaton holds far more states than sentences reach, and only those reached are ever made.
+  const From& from(std::uint32_t p) const {
+    if (p >= froms_.size() || !made_[p]) expand_(p);
+    return froms_[p];
+  }
+  // The states made so far (a deque: a state's place never moves as more are made); 0: where a sentence starts.
+  const State& state(std::uint32_t q) const { return states_[q]; }
+  const std::shared_ptr<const Fn>& rule(std::uint32_t r) const { return rules_[r]; }
+
+ private:
+  friend class Evaluator;
+  mutable std::deque<State> states_;
+  mutable std::vector<std::shared_ptr<const Fn>> rules_;
+  mutable std::vector<From> froms_;
+  mutable std::vector<std::uint8_t> made_;
+  std::function<void(std::uint32_t)> expand_;
 };
 // What the code layer asks of the interpreter: a statement run, a query's answers, a statement's program.
 struct Host {
@@ -351,10 +370,14 @@ class Evaluator {
     switch (n.kind) {
       case Node::Name: return lookup(n.name, env);
       case Node::Text: return text(n.name);
-      case Node::List: {
+      case Node::List: {   // a list's items, a list among them spliced in: [a; bs; c] is a, each of bs, c
         Value l;
         l.kind = Value::List;
-        for (const Ptr& k : n.kids) l.items.push_back(eval(*k, env));
+        for (const Ptr& k : n.kids) {
+          Value v = eval(*k, env);
+          if (v.kind == Value::List) l.items.insert(l.items.end(), std::make_move_iterator(v.items.begin()), std::make_move_iterator(v.items.end()));
+          else l.items.push_back(std::move(v));
+        }
         return l;
       }
       case Node::Quote: return of(Value::Quote, statement(*n.stmt, env, n.line));
@@ -629,39 +652,28 @@ class Evaluator {
     const auto v = env_.find(r);
     if (v == env_.end() || v->second.kind != Value::Rule) return nullptr;
     auto a = std::make_shared<Automaton>();
-    Compiler c{*this, *a, {}, {}, {}};
-    c.ruleOf(v->second.fn);
-    a->states.push_back({});
-    std::vector<std::uint32_t> todo = {0};
-    std::set<std::uint32_t> done;
-    while (!todo.empty()) {
-      const std::uint32_t p = todo.back();
-      todo.pop_back();
-      if (!done.insert(p).second) continue;
+    auto c = std::make_shared<Compiler>(Compiler{*this, *a, {}, {}, {}});
+    c->ruleOf(v->second.fn);
+    a->states_.push_back({});
+    const std::shared_ptr<const Fn> top = v->second.fn;
+    a->expand_ = [c, top](std::uint32_t p) {
+      Automaton& at = c->a;
       std::set<std::uint32_t> next;
       bool end = false;
       if (p == 0) {
-        for (std::size_t alt = 0; alt < v->second.fn->body->alts.size(); ++alt) c.advance({{0, alt, 0}}, 0, next, end);
+        for (std::size_t alt = 0; alt < top->body->alts.size(); ++alt) c->advance({{0, alt, 0}}, 0, next, end);
       } else {
-        const auto stack = a->states[p].stack;
-        const Element& e = c.elementAt(stack.back());
-        if (e.repeat == '*' || e.repeat == '+') next.insert(c.stateOf(stack, 1 - a->states[p].turn));
-        c.advance(stack, stack.back().elem + 1, next, end);
+        const auto stack = at.states_[p].stack;
+        const Element& e = c->elementAt(stack.back());
+        if (e.repeat == '*' || e.repeat == '+') next.insert(c->stateOf(stack, 1 - at.states_[p].turn));
+        c->advance(stack, stack.back().elem + 1, next, end);
       }
-      if (a->accept.size() <= p) a->accept.resize(p + 1, 0);
-      a->accept[p] = end;
-      for (const std::uint32_t q : next) a->steps.push_back({p, a->states[q].label, q}), todo.push_back(q);
-    }
-    a->accept.resize(a->states.size(), 0);
-    std::uint64_t h = 1469598103934665603ull;   // FNV-1a over the steps and the endings, in their order
-    const auto mix = [&](std::string_view t) {
-      for (const char ch : t) h = (h ^ static_cast<unsigned char>(ch)) * 1099511628211ull;
-      h = (h ^ 0xffu) * 1099511628211ull;
+      if (at.froms_.size() < at.states_.size()) at.froms_.resize(at.states_.size()), at.made_.resize(at.states_.size(), 0);
+      Automaton::From& f = at.froms_[p];
+      f.accept = end;
+      for (const std::uint32_t q : next) f.steps.push_back({at.states_[q].label, q});
+      at.made_[p] = 1;
     };
-    for (const auto& [p, L, q] : a->steps) mix(std::to_string(p)), mix(L), mix(std::to_string(q));
-    for (std::size_t q = 0; q < a->accept.size(); ++q)
-      if (a->accept[q]) mix("accept " + std::to_string(q));
-    a->print = h;
     return automata_[r] = a;
   }
   // What rule `r` reads words as, the states the host walked them through (`path`, one a word) given: its action's value.
@@ -675,18 +687,22 @@ class Evaluator {
     Evaluator& ev;
     Automaton& a;
     std::map<const Fn*, std::uint32_t> ruleAt;
-    std::map<std::string, std::uint32_t> stateAt;
+    std::unordered_map<std::string, std::uint32_t> stateAt;
     std::map<std::pair<std::string, std::size_t>, std::pair<std::set<std::uint32_t>, bool>> advanced;
     std::uint32_t ruleOf(const std::shared_ptr<const Fn>& f) {
       if (const auto it = ruleAt.find(f.get()); it != ruleAt.end()) return it->second;
-      a.rules.push_back(f);
-      return ruleAt[f.get()] = std::uint32_t(a.rules.size() - 1);
+      a.rules_.push_back(f);
+      return ruleAt[f.get()] = std::uint32_t(a.rules_.size() - 1);
     }
-    const Element& elementAt(const Automaton::Frame& f) const { return a.rules[f.rule]->body->alts[f.alt][f.elem]; }
+    const Element& elementAt(const Automaton::Frame& f) const { return a.rules_[f.rule]->body->alts[f.alt][f.elem]; }
+    // a stack's first frames as a key: each frame's rule, alternative and element, their bytes as they are
     static std::string key(const std::vector<Automaton::Frame>& s, std::size_t upTo) {
       std::string k;
-      for (std::size_t d = 0; d < upTo; ++d)
-        k += std::to_string(s[d].rule) + ',' + std::to_string(s[d].alt) + ',' + std::to_string(s[d].elem) + ';';
+      k.reserve(upTo * 12 + 8);
+      for (std::size_t d = 0; d < upTo; ++d) {
+        const std::uint32_t f[3] = {s[d].rule, std::uint32_t(s[d].alt), std::uint32_t(s[d].elem)};
+        k.append(reinterpret_cast<const char*>(f), sizeof f);
+      }
       return k;
     }
     std::shared_ptr<const Fn> ruleNamed(const std::string& n) const {
@@ -699,22 +715,25 @@ class Evaluator {
       return e.type;   // a class, "word", or "concept" / "operator": a word the memory names (the name nearest it)
     }
     std::uint32_t stateOf(const std::vector<Automaton::Frame>& s, int turn = 0) {
-      const std::string k = key(s, s.size()) + std::to_string(turn);
+      std::string k = key(s, s.size());
+      k.push_back(char(turn));
       if (const auto it = stateAt.find(k); it != stateAt.end()) return it->second;
-      a.states.push_back({s, labelOf(elementAt(s.back())), turn});
-      return stateAt[k] = std::uint32_t(a.states.size() - 1);
+      a.states_.push_back({s, labelOf(elementAt(s.back())), turn});
+      return stateAt[k] = std::uint32_t(a.states_.size() - 1);
     }
     // The states a word may next be read at, from element `i` of the top frame's alternative on (and whether the
     // sentence may end there).
     void advance(std::vector<Automaton::Frame> s, std::size_t i, std::set<std::uint32_t>& out, bool& end) {
-      const std::pair<std::string, std::size_t> memo = {key(s, s.size() - 1) + std::to_string(s.back().rule) + ',' + std::to_string(s.back().alt), i};
+      std::pair<std::string, std::size_t> memo = {key(s, s.size() - 1), i};
+      const std::uint32_t top[2] = {s.back().rule, std::uint32_t(s.back().alt)};
+      memo.first.append(reinterpret_cast<const char*>(top), sizeof top);
       if (const auto it = advanced.find(memo); it != advanced.end()) {
         out.insert(it->second.first.begin(), it->second.first.end()), end = end || it->second.second;
         return;
       }
       std::set<std::uint32_t> got;
       bool ends = false;
-      const auto& alt = a.rules[s.back().rule]->body->alts[s.back().alt];
+      const auto& alt = a.rules_[s.back().rule]->body->alts[s.back().alt];
       if (i == alt.size()) {   // the alternative read whole: on in the rule it is read within
         s.pop_back();
         if (s.empty()) {
@@ -760,30 +779,30 @@ class Evaluator {
     const bool wa = d + 1 == sa.stack.size(), wb = d + 1 == sb.stack.size();
     if (wa != wb) return false;
     if (!wa) return true;
-    const Element& e = at.rules[fa.rule]->body->alts[fa.alt][fa.elem];
+    const Element& e = at.rule(fa.rule)->body->alts[fa.alt][fa.elem];
     return e.repeat == '*' || e.repeat == '+';
   }
   // The match of the rule at depth d that words [b, e) were read in, as the actions take it.
   std::shared_ptr<const Parsed> built(const Automaton& at, const std::vector<std::uint32_t>& path, const std::vector<std::string>& w,
                                       std::size_t d, std::size_t b, std::size_t e) {
     auto p = std::make_shared<Parsed>();
-    const Automaton::Frame& f = at.states[path[b]].stack[d];
-    p->rule = at.rules[f.rule], p->alt = f.alt;
-    const auto& alt = at.rules[f.rule]->body->alts[f.alt];
+    const Automaton::Frame& f = at.state(path[b]).stack[d];
+    p->rule = at.rule(f.rule), p->alt = f.alt;
+    const auto& alt = at.rule(f.rule)->body->alts[f.alt];
     for (std::size_t k = 0; k < alt.size(); ++k) {
       const Element& el = alt[k];
       if (el.capture.empty()) continue;
       Caught c;
       c.name = el.capture, c.list = el.repeat == '*' || el.repeat == '+';
       for (std::size_t i = b; i < e;) {
-        const auto& st = at.states[path[i]];
+        const auto& st = at.state(path[i]);
         if (st.stack[d].elem != k) { ++i; continue; }
         if (st.stack.size() == d + 1) {   // a word read at this element: itself, or the memory's name it reads as
           c.words.push_back(el.type == "concept" || el.type == "operator" ? host_.named(w[i], el.type == "operator") : w[i]), ++i;
           continue;
         }
         std::size_t j = i + 1;   // a match of the rule it names: the words read within it, in one match
-        while (j < e && at.states[path[j]].stack[d].elem == k && sameMatch(at, at.states[path[j - 1]], at.states[path[j]], d + 1)) ++j;
+        while (j < e && at.state(path[j]).stack[d].elem == k && sameMatch(at, at.state(path[j - 1]), at.state(path[j]), d + 1)) ++j;
         c.subs.push_back(built(at, path, w, d + 1, i, j));
         i = j;
       }

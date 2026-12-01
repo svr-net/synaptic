@@ -30,8 +30,9 @@
 namespace qecga::nsphere {
 namespace sp = qecga::sphere;
 
-constexpr std::size_t kDims = 16;            // S^15: a direction of R^16
+constexpr std::size_t kDims = 16;            // the base dimension by default: S^15, a direction of R^16 (any n >= 3 works)
 constexpr const char* kPointsPath = "q/n";   // the points that moved from their frame points (the rest are frames)
+constexpr const char* kAdaptedPath = "q/a";  // the senses' adaptation (the dimension each was tested in, its parts)
 constexpr double kRho = 0.005;               // a cap's radius: the floor a capsule's cap starts at
 
 // A null vector of weight 1 (the conformal point of a direction), and the cap test's depth: >= 0 inside.
@@ -57,6 +58,8 @@ inline std::uint32_t verbKey(std::uint16_t p, bool denied) { return std::uint32_
 
 class Geometry {
  public:
+  explicit Geometry(std::size_t dims = kDims) : base(std::max<std::size_t>(3, dims)) {}
+  std::size_t base;             // the dimension the points live in: S^(base-1), as settled (or as the store says)
   std::vector<std::uint64_t> ids;
   std::unordered_map<std::uint64_t, std::uint32_t> at;
   std::vector<sp::Vec> X;       // each concept's point (weight 1)
@@ -66,7 +69,7 @@ class Geometry {
   void add(std::uint64_t id) {
     if (at.count(id)) return;
     at[id] = std::uint32_t(ids.size()), ids.push_back(id);
-    X.push_back(sp::point(sp::placeOf(id, kDims)));
+    X.push_back(sp::point(sp::placeOf(id, base)));
   }
   void fact(std::uint64_t s, std::uint16_t p, std::uint64_t o, bool denied) {
     add(s), add(o);
@@ -113,7 +116,7 @@ class Geometry {
     double k2 = 1;          // the dilation's contraction, squared (1: a rotor alone)
   };
   Basin basinOf(const std::vector<std::uint32_t>& ss) const {
-    sp::Vec b(kDims + 1, 0);
+    sp::Vec b(base + 1, 0);
     for (std::uint32_t s : ss) b = plus(b, X[s]);
     Basin out{sp::point(sp::direction(b)), 1};
     double far = 0;
@@ -179,14 +182,14 @@ class Geometry {
   }
   sp::Map versorFor(const std::vector<std::uint32_t>& ss, std::uint32_t o) const {
     const sp::Vec c = sp::direction(X[o]);
-    sp::Vec b(kDims + 1, 0);
+    sp::Vec b(base + 1, 0);
     for (std::uint32_t s : ss) b = plus(b, X[s]);
     const sp::Versor R = sp::rotorBetween(sp::direction(b), c);
     double far = 0;   // the farthest a subject lies from the object once turned
     for (std::uint32_t s : ss) far = std::max(far, apart(normed(R(X[s])), X[o]));
     double lambda = 0;
     if (far > kRho * 0.999) lambda = contract() * std::log(std::tan(far / 2) / std::tan(kRho * 0.999 / 2));
-    return sp::Map::of(sp::compose(sp::dilation(c, lambda), R), kDims + 1);
+    return sp::Map::of(sp::compose(sp::dilation(c, lambda), R), base + 1);
   }
   // Whether the sense of (verb, o) carries concept i into o's cap, and how deep (and where: P, where given). Split
   // (QECGA_SPLIT, an experiment): the sense is its parts, each carrying only its own subjects; the deepest part's.
@@ -230,7 +233,7 @@ class Geometry {
   // from the frame, the settle's structure kept). It rises to the lowest sphere whose basin holds no stranger; where
   // even S^63's does, it is parted in two about its two farthest subjects, and each part again, until no part's basin
   // holds one. Adapting only ever takes away what a sense carries: its own subjects stay carried.
-  static constexpr std::size_t kLifts[] = {16, 32, 64};
+  // the strangers in a part's basin (none of its subjects, not its object), in key order
   struct LiftedPart {
     std::vector<std::uint32_t> ss;
     std::vector<float> B;
@@ -248,14 +251,14 @@ class Geometry {
       L.assign(X.size() * dims, 0);
       for (std::uint32_t c = 0; c < X.size(); ++c) {
         const sp::Vec d = sp::direction(X[c]);
-        if (dims == kDims) { for (std::size_t a = 0; a < kDims; ++a) L[c * dims + a] = float(d[a]); continue; }
+        if (dims == base) { for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(d[a]); continue; }
         const sp::Vec f = sp::placeOf(ids[c], dims);
         double n = 0;
-        for (std::size_t a = kDims; a < dims; ++a) n += f[a] * f[a];
+        for (std::size_t a = base; a < dims; ++a) n += f[a] * f[a];
         n = std::sqrt(std::max(n, 1e-300));
         const double h = std::sqrt(0.5);
-        for (std::size_t a = 0; a < kDims; ++a) L[c * dims + a] = float(h * d[a]);
-        for (std::size_t a = kDims; a < dims; ++a) L[c * dims + a] = float(h * f[a] / n);
+        for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(h * d[a]);
+        for (std::size_t a = base; a < dims; ++a) L[c * dims + a] = float(h * f[a] / n);
       }
     }
     return &L[std::size_t(i) * dims];
@@ -290,17 +293,31 @@ class Geometry {
       if (liftedDepth(p, lifted(i, dims), dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), i)) return true;
     return false;
   }
-  // OP_LIFT: the lowest sphere whose basin holds no stranger (S^63 where none does)
+  std::vector<std::uint32_t> strangers(const LiftedPart& p, std::uint32_t o, std::size_t dims) {
+    std::vector<std::uint32_t> mine = p.ss, out;
+    std::sort(mine.begin(), mine.end());
+    for (std::uint32_t i = 0; i < X.size(); ++i)
+      if (liftedDepth(p, lifted(i, dims), dims) >= 0 && i != o && !std::binary_search(mine.begin(), mine.end(), i)) out.push_back(i);
+    return out;
+  }
+  // OP_LIFT: the sense tested in its base sphere, then each doubling (base, 2 base, 4 base, ...) for as long as the
+  // doubling takes strangers away -- its strangers there a strict part of those below; it stays at the lowest whose
+  // basin holds none, or where a doubling takes none away (incidence, set inclusion: no count, no fixed top)
   void lift(std::uint32_t verb, std::uint32_t o) {
     Adapted& a = adapted_[{verb, o}];
     if (a.dims) return;
     const auto& ss = *subjectsOf(verb, o);
-    for (std::size_t dims : kLifts) {
-      LiftedPart p = liftedPart(ss, dims);
-      const bool dirty = ss.size() > 1 && stranger(p, o, dims);
-      a.dims = dims, a.parts = {std::move(p)}, a.clean = !dirty;
-      if (!dirty) return;
+    std::size_t dims = base;
+    LiftedPart p = liftedPart(ss, dims);
+    std::vector<std::uint32_t> was = ss.size() > 1 ? strangers(p, o, dims) : std::vector<std::uint32_t>{};
+    while (!was.empty()) {
+      LiftedPart q = liftedPart(ss, dims * 2);
+      std::vector<std::uint32_t> now = strangers(q, o, dims * 2);
+      const bool fewer = now.size() < was.size() && std::includes(was.begin(), was.end(), now.begin(), now.end());
+      if (!fewer) break;
+      dims *= 2, p = std::move(q), was = std::move(now);
     }
+    a.dims = dims, a.parts = {std::move(p)}, a.clean = was.empty();
   }
   // OP_SPLIT: a basin still holding a stranger parted in two about its two farthest subjects, each part again
   void splitDown(std::uint32_t verb, std::uint32_t o) {
@@ -367,14 +384,14 @@ class Geometry {
     index();
     const std::size_t N = X.size();
     std::vector<sp::Vec> frame(N);
-    for (std::size_t i = 0; i < N; ++i) frame[i] = sp::point(sp::placeOf(ids[i], kDims));
+    for (std::size_t i = 0; i < N; ++i) frame[i] = sp::point(sp::placeOf(ids[i], base));
     std::vector<double> part(N, 1.0);
-    std::vector<sp::Vec> last(N, sp::Vec(kDims + 1, 0));
+    std::vector<sp::Vec> last(N, sp::Vec(base + 1, 0));
     for (int round = 1;; ++round) {
       std::vector<sp::Vec> pull = frame;
       for (const auto& [k, ss] : subjects_) {
         if (ss.size() < 2) continue;
-        sp::Vec b(kDims + 1, 0);
+        sp::Vec b(base + 1, 0);
         for (std::uint32_t s : ss) b = plus(b, X[s]);
         const sp::Vec B = sp::point(sp::direction(b));
         for (std::uint32_t s : ss) pull[s] = plus(pull[s], B);
@@ -386,7 +403,7 @@ class Geometry {
         const double whole = apart(T, X[i]);
         if (whole < 1e-12) continue;
         sp::Vec step = T;
-        for (std::size_t a = 0; a <= kDims; ++a) step[a] -= X[i][a];
+        for (std::size_t a = 0; a <= base; ++a) step[a] -= X[i][a];
         if (sp::inner(step, last[i]) < 0) part[i] *= 0.5;
         else part[i] = std::min(1.0, part[i] * 2);
         last[i] = step;
@@ -394,50 +411,136 @@ class Geometry {
         X[i] = normed(sp::rotor(sp::direction(X[i]), t, a)(X[i]));
         farthest = std::max(farthest, a);
       }
-      if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", kDims - 1, round, farthest);
+      if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", base - 1, round, farthest);
       if (farthest < kRho) break;
     }
     versors_.clear(), parts_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
   }
 
-  // ---- the points kept: those that moved from their frame points, each as its key and its direction (float32)
+  // ---- the points kept (q/n, "qn2"): the base dimension, then each point that moved from its frame point -- its key and
+  // its direction (float32). A store of any dimension reads; "qn1" (S^15, written before dimensions were said) too.
   std::string blob() const {
-    std::string b = "qn1";
+    std::string b = "qn2";
     const auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
-    const std::uint32_t dims = kDims;
-    put(&dims, 4);
+    const std::uint32_t d = std::uint32_t(base);
+    put(&d, 4);
     std::vector<std::uint32_t> moved;
     for (std::uint32_t i = 0; i < X.size(); ++i)
-      if (apart(X[i], sp::point(sp::placeOf(ids[i], kDims))) > 1e-7) moved.push_back(i);
+      if (apart(X[i], sp::point(sp::placeOf(ids[i], base))) > 1e-7) moved.push_back(i);
     const std::uint32_t n = std::uint32_t(moved.size());
     put(&n, 4);
     for (std::uint32_t i : moved) {
       put(&ids[i], 8);
-      const sp::Vec d = sp::direction(X[i]);
-      for (std::size_t a = 0; a < kDims; ++a) {
-        const float f = float(d[a]);
+      const sp::Vec dir = sp::direction(X[i]);
+      for (std::size_t a = 0; a < base; ++a) {
+        const float f = float(dir[a]);
         put(&f, 4);
       }
     }
     return b;
   }
+  // The dimension a points file says (0: not a points file), read before the geometry is made.
+  static std::size_t dimsOf(std::string_view b) {
+    if (b.size() < 11 || (b.substr(0, 3) != "qn1" && b.substr(0, 3) != "qn2")) return 0;
+    std::uint32_t d = 0;
+    std::memcpy(&d, b.data() + 3, 4);
+    return d;
+  }
   bool read(std::string_view b) {
-    if (b.size() < 11 || b.substr(0, 3) != "qn1") return false;
-    std::uint32_t dims = 0, n = 0;
-    std::memcpy(&dims, b.data() + 3, 4), std::memcpy(&n, b.data() + 7, 4);
-    if (dims != kDims || b.size() < 11 + std::size_t(n) * (8 + 4 * kDims)) return false;
+    const std::size_t d = dimsOf(b);
+    if (!d || d != base) return false;
+    std::uint32_t n = 0;
+    std::memcpy(&n, b.data() + 7, 4);
+    if (b.size() < 11 + std::size_t(n) * (8 + 4 * d)) return false;
     const char* p = b.data() + 11;
     for (std::uint32_t k = 0; k < n; ++k) {
       std::uint64_t id;
       std::memcpy(&id, p, 8), p += 8;
-      sp::Vec d(kDims);
-      for (std::size_t a = 0; a < kDims; ++a) {
+      sp::Vec dir(d);
+      for (std::size_t a = 0; a < d; ++a) {
         float f;
-        std::memcpy(&f, p, 4), p += 4, d[a] = f;
+        std::memcpy(&f, p, 4), p += 4, dir[a] = f;
       }
-      if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(d);
+      if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(dir);
     }
     versors_.clear(), parts_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
+    return true;
+  }
+
+  // ---- the senses' adaptation kept (q/a, "qa1"): each adapted sense -- its verb, its object's key, the dimension it
+  // was tested in, its parts (each its subjects' keys). The settle adapts every sense of several subjects; a session
+  // starts from what it found, and adapts only the senses changed since (an upload's).
+  void adaptAll(std::FILE* say = nullptr) {
+    std::size_t done = 0, higher = 0, split = 0;
+    for (const auto& [k, ss] : subjects_) {
+      if (ss.size() < 2) continue;
+      lift(k.first, k.second), splitDown(k.first, k.second);
+      const Adapted& a = adapted_[k];
+      ++done, higher += a.dims > base, split += a.parts.size() > 1;
+    }
+    if (say) std::fprintf(say, "adapt: %zu senses of several subjects; %zu tested in a higher sphere, %zu split\n", done, higher, split);
+  }
+  std::string adaptedBlob() const {
+    std::string b = "qa1";
+    const auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> keys;
+    for (const auto& [k, a] : adapted_)
+      if (a.dims) keys.push_back(k);
+    std::sort(keys.begin(), keys.end());
+    const std::uint32_t n = std::uint32_t(keys.size());
+    put(&n, 4);
+    for (const auto& k : keys) {
+      const Adapted& a = adapted_.at(k);
+      const std::uint32_t d = std::uint32_t(a.dims), np = std::uint32_t(a.parts.size());
+      put(&k.first, 4), put(&ids[k.second], 8), put(&d, 4), put(&np, 4);
+      for (const LiftedPart& part : a.parts) {
+        const std::uint32_t ns = std::uint32_t(part.ss.size());
+        put(&ns, 4);
+        for (std::uint32_t s : part.ss) put(&ids[s], 8);
+      }
+    }
+    return b;
+  }
+  bool readAdapted(std::string_view b) {
+    if (b.size() < 7 || b.substr(0, 3) != "qa1") return false;
+    const char* p = b.data() + 3;
+    const char* end = b.data() + b.size();
+    const auto get = [&](void* to, std::size_t n) {
+      if (p + n > end) return false;
+      std::memcpy(to, p, n), p += n;
+      return true;
+    };
+    std::uint32_t n = 0;
+    if (!get(&n, 4)) return false;
+    for (std::uint32_t k = 0; k < n; ++k) {
+      std::uint32_t verb, d, np;
+      std::uint64_t oid;
+      if (!get(&verb, 4) || !get(&oid, 8) || !get(&d, 4) || !get(&np, 4)) return false;
+      Adapted a;
+      a.dims = d, a.clean = true;
+      bool known = at.count(oid) != 0;
+      std::vector<std::vector<std::uint32_t>> partsRead;
+      for (std::uint32_t q = 0; q < np; ++q) {
+        std::uint32_t ns;
+        if (!get(&ns, 4)) return false;
+        std::vector<std::uint32_t> ss;
+        for (std::uint32_t t = 0; t < ns; ++t) {
+          std::uint64_t sid;
+          if (!get(&sid, 8)) return false;
+          if (const auto it = at.find(sid); it != at.end()) ss.push_back(it->second);
+          else known = false;
+        }
+        partsRead.push_back(std::move(ss));
+      }
+      // kept only where its sense is as it was (the same subjects): a sense an upload changed adapts again
+      if (!known || !subjectsOf(verb, at.at(oid))) continue;
+      std::vector<std::uint32_t> all;
+      for (const auto& ss : partsRead) all.insert(all.end(), ss.begin(), ss.end());
+      std::sort(all.begin(), all.end());
+      if (all != *subjectsOf(verb, at.at(oid))) continue;
+      for (const auto& ss : partsRead) a.parts.push_back(liftedPart(ss, d));
+      adapted_[{verb, at.at(oid)}] = std::move(a);
+    }
     return true;
   }
 
@@ -458,7 +561,7 @@ class Geometry {
   // which sign of a dilation's lambda contracts toward its centre (sphere.hpp's convention, found once)
   static double contract() {
     static const double sign = [] {
-      sp::Vec c(kDims, 0), q(kDims, 0);
+      sp::Vec c(3, 0), q(3, 0);
       c[0] = 1, q[0] = std::cos(0.5), q[1] = std::sin(0.5);
       const sp::Vec Y = normed(sp::dilation(c, 1.0)(sp::point(q)));
       return sp::inner(Y, sp::point(c)) > sp::inner(sp::point(q), sp::point(c)) ? 1.0 : -1.0;

@@ -11,14 +11,15 @@
 //   * PAGES_NATIVE=QS.tsv,ANSWERS.jsonl[,N]: the first N questions (second column of QS.tsv) asked through the in-page
 //     API must give exactly the answers the native engine gave (ANSWERS.jsonl, one {found, answer} a line).
 //
-//   node site/test.mjs        (after site/build.sh; SITE_DIR=dir to test a site elsewhere than docs/)
+//   node site/test.mjs        (after site/build.sh; SITE_DIR=dir to test a site elsewhere than docs/; SITE_URL=url to
+//                              test a published site, e.g. https://svr-net.github.io/synaptic/)
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
 const root = normalize(process.env.SITE_DIR || join(import.meta.dirname, '..', 'docs'));
 const prefix = '/synaptic/';
-if (!existsSync(join(root, 'chat', 'engine', 'synaptic.wasm'))) { console.error(`pages: no ${root}/chat/engine/synaptic.wasm (run site/build.sh)`); process.exit(1); }
+if (!process.env.SITE_URL && !existsSync(join(root, 'chat', 'engine', 'synaptic.wasm'))) { console.error(`pages: no ${root}/chat/engine/synaptic.wasm (run site/build.sh)`); process.exit(1); }
 const MIME = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
 const server = createServer((req, res) => {
@@ -31,8 +32,10 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
   res.end(readFileSync(file));
 });
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const home = `http://127.0.0.1:${server.address().port}${prefix}`;
+// SITE_URL: the published site itself (https://svr-net.github.io/synaptic/), its own store -- nothing served here
+const live = process.env.SITE_URL;
+if (!live) await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const home = live ? live.replace(/\/?$/, '/') : `http://127.0.0.1:${server.address().port}${prefix}`;
 const site = home + 'chat/';
 
 // playwright-core where installed beside the test, else the machine's playwright
@@ -126,7 +129,7 @@ try {
   check(errors.length === 0, `no page error${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } finally {
   await browser.close();
-  server.close();
+  if (!live) server.close();
 }
 console.log(failed ? `pages: ${failed} failed` : 'pages: all passed');
 process.exit(failed ? 1 : 0);
