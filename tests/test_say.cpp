@@ -164,6 +164,17 @@ int main() {
     CHECK(got.count("structure be@quality elusive") && got.count("trap be@quality interferogenic") && !got.count("trap be interferogenic"));
     CHECK(got.count("enzyme be protein") && !got.count("enzyme be@quality protein"));
   }
+  // a quality after an auxiliary or a degree, and each of a list of qualities; a determiner's phrase stays an identity
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf("Such an economy would be much more sustainable. Hemp is strong and edible. "
+                                                    "The idea was controversial, mainstream and popular. The basic unit is a commune."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("economy be@quality sustainable") && got.count("hemp be@quality strong") && got.count("hemp be@quality edible"));
+    CHECK(got.count("idea be@quality controversial") && got.count("idea be@quality mainstream") && !got.count("idea be controversial"));
+    CHECK(got.count("unit+basic be commune"));
+    CHECK(synaptic::english::Grammar::here().is("done", "verb"));   // "harm could be done": a passive, no quality
+  }
   // a word's ending, as the English program teaches it: the class it marks, the stem it leaves -- a verb's base where
   // the stem is a base, a plural's singular; a word of three letters before "-ed" at least ("Fred" is no verb)
   {

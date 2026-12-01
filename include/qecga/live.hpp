@@ -1574,8 +1574,9 @@ class Session : public synstore::Session {
             for (std::uint64_t oid : named(en::phrase(x.read.object), x.read.object.name)) {
               const std::int64_t oi = indexOf(oid);
               if (oi < 0) continue;
-              if (g.subjectsOf(v, std::uint32_t(oi)) && g.carries(v, std::uint32_t(oi), kk) >= 0) polar = "yes";
-              else if (g.subjectsOf(nsphere::verbKey(p, !t.denied), std::uint32_t(oi)) && g.carries(nsphere::verbKey(p, !t.denied), std::uint32_t(oi), kk) >= 0) polar = "no";
+              // the adapted sense's cap test (lifted, split: a stranger to its facts is carried by neither)
+              if (g.holdsAdapted(v, std::uint32_t(oi), kk)) polar = "yes";
+              else if (g.holdsAdapted(nsphere::verbKey(p, !t.denied), std::uint32_t(oi), kk)) polar = "no";
               if (!polar.empty()) got.push_back({1, std::uint32_t(oi), id, oid, p, t.denied, 0, 0, false, 0, 0, 0, 0});
             }
           } else if (!x.back) {   // "s v ?"
@@ -1703,7 +1704,8 @@ class Session : public synstore::Session {
     if (got.empty()) return out;
     // ---- the answer agent's choice among what the senses reached (OP_ANSWER_STEP): the question's parts are its reads
     //   0 refine  the deepest of the first read that reaches anything stands, unless a candidate more of the question
-    //             reaches (its reads strictly holding the pick's) outranks it -- among those, the deepest
+    //             reaches (its reads strictly holding the pick's) outranks it -- among those, the deepest; none where
+    //             another sense of the question's concept carries another answer exactly as deep
     //   1 own     said only where a fact of the asked relation states it (a chain: both its facts); else nothing
     //   2 one     with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and
     //             sperm"): one concept's facts naming several, never what separate reads or concepts reach
@@ -1735,6 +1737,15 @@ class Session : public synstore::Session {
             for (std::size_t j = 0; j < got.size(); ++j)
               if (outranks(got[j].i, got[pick].i) && (b == pick || got[j].depth > got[b].depth)) b = j;
             pick = b;
+            // as deep as another sense of the question's concept carries another answer: nothing in the geometry tells
+            // the two apart, so neither is said (never decided by the keys' order)
+            const auto asked = [&](const Reached& r) {   // the question's concept the read started from
+              return r.read > 0 && asks[std::size_t(r.read - 1) % asks.size()].back ? r.o : r.s;
+            };
+            for (std::size_t j = 0; j < got.size() && pick < got.size(); ++j)
+              if (got[j].read == got[pick].read && asked(got[j]) != asked(got[pick]) && got[j].i != got[pick].i &&
+                  std::abs(got[j].depth - got[pick].depth) <= 1e-12 && !outranks(got[pick].i, got[j].i))
+                pick = got.size();
           },
           [&](std::uint32_t) {   // own
             if (pick < got.size() && !own(got[pick])) pick = got.size();
