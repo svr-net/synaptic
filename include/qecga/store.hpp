@@ -87,8 +87,11 @@ class Store {
   void fact(const Fact& f) {
     out_[f.s].push_back(facts_.size()), in_[f.o].push_back(facts_.size());
     facts_.push_back(f);
-    turns_.push_back(compile(f));
+    if (keepTurns) turns_.push_back(compile(f));
   }
+  // whether each fact's compiled rotor is kept (else compiled where it is used: the same matrices) -- off for a memory
+  // whose steps are each deduced once and their results kept (the English program's)
+  bool keepTurns = true;
   // A fact's rotor compiled for the fused kernel: its 5x5 matrix each way (forward, and undone), and its angle.
   struct Turn {
     VersorMap fwd, back;
@@ -102,7 +105,7 @@ class Store {
     t.theta = space.angle(P, Q), t.fwd = VersorMap::rotation(Space::where(P), Space::where(Q), t.theta), t.back = t.fwd.inverse(), t.ok = true;
     return t;
   }
-  Turn turnOf(std::size_t i) const { return turns_[i].ok ? turns_[i] : compile(facts_[i]); }
+  Turn turnOf(std::size_t i) const { return i < turns_.size() && turns_[i].ok ? turns_[i] : compile(facts_[i]); }
   // A capsule's facts, by subject and by object: indices into facts() (indexed, so a step costs what it touches).
   const std::vector<std::size_t>& factsOf(std::uint64_t s) const { return at(out_, s); }
   const std::vector<std::size_t>& factsInto(std::uint64_t o) const { return at(in_, o); }
@@ -374,7 +377,10 @@ class Store {
   }
   void reindex() {
     out_.clear(), in_.clear(), turns_.clear();
-    for (std::size_t i = 0; i < facts_.size(); ++i) out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i), turns_.push_back(compile(facts_[i]));
+    for (std::size_t i = 0; i < facts_.size(); ++i) {
+      out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i);
+      if (keepTurns) turns_.push_back(compile(facts_[i]));
+    }
   }
   std::vector<Turn> turns_;
 };

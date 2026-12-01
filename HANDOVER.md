@@ -27,7 +27,7 @@ below was checked against the code on 2026-12-01; re-check it before repeating i
   - The grammar, question and store agents read texts and questions by the English program's automata.
   - A single plain word after any copula (or an auxiliary or degree word, or in a list) is a quality, `be@quality`.
   - "What type/kind/part of X" asks no "be of X".
-- **Agents** (`qecga/agents.hpp`): every step is an agent's program. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock.
+- **Agents** (`qecga/agents.hpp`): every step is an agent's program, on `Agents` (24-byte notes) for the engine and `Runtime` for the Cl(4,1) core. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock. The settle's sense agents adapt in rounds, their cap tests answered together by a GEMM-tiled SIMD kernel (`nsphere.hpp`, `strangersOf`).
 
 ## Measured (2026-12-01)
 
@@ -37,9 +37,9 @@ below was checked against the code on 2026-12-01; re-check it before repeating i
 
   | Step | Time |
   |---|---|
-  | Golden ingest plus settle | 114 s |
-  | Settle alone | 74 s |
-  | Session load (native) | about 1.5 s |
+  | Golden ingest plus settle | 53 s |
+  | Settle alone | 23 s |
+  | Session load (native) | about 2.4 s (peak 317 MB; 573 MB after 2,009 questions) |
   | Browser boot | 2–4 s |
   | One-line upload into golden (native) | about 3 s |
 

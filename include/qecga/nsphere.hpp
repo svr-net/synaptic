@@ -26,6 +26,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -88,7 +89,7 @@ class Geometry {
   }
   // The senses: each (verb, object) and its subjects; each verb's objects.
   void index() {
-    subjects_.clear(), objects_.clear(), versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
+    subjects_.clear(), objects_.clear(), versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear(), panels_.clear();
     bySubject_.assign(X.size(), {}), byObject_.assign(X.size(), {});
     for (std::uint32_t k = 0; k < facts.size(); ++k)
       subjects_[{facts[k].verb, facts[k].o}].push_back(facts[k].s), bySubject_[facts[k].s].push_back(k), byObject_[facts[k].o].push_back(k);
@@ -255,21 +256,35 @@ class Geometry {
     for (std::size_t k = 0; k < n; ++k) s += a[k] * b[k];
     return double(s);
   }
+  // a point lifted to dims, read where it is held: the row table, else the packed panels (gathered into buf), else made
+  // alone (lifted) -- the same floats whichever holds it; the panels' read is the one safe on many lanes at once
+  const float* rowOf(std::uint32_t i, std::size_t dims, float* buf) {
+    if (const auto it = lifted_.find(dims); it != lifted_.end() && it->second.size() == X.size() * dims) return &it->second[std::size_t(i) * dims];
+    if (const auto it = panels_.find(dims); it != panels_.end() && !it->second.empty()) {
+      const float* P = it->second.data() + (std::size_t(i) / 8) * dims * 8 + i % 8;
+      for (std::size_t k = 0; k < dims; ++k) buf[k] = P[k * 8];
+      return buf;
+    }
+    return lifted(i, dims);
+  }
   LiftedPart liftedPart(const std::vector<std::uint32_t>& ss, std::size_t dims) {
     LiftedPart p{ss, std::vector<float>(dims, 0), 1};
-    for (std::uint32_t s : ss) { const float* x = lifted(s, dims); for (std::size_t a = 0; a < dims; ++a) p.B[a] += x[a]; }
+    std::vector<float> buf(dims);
+    for (std::uint32_t s : ss) { const float* x = rowOf(s, dims, buf.data()); for (std::size_t a = 0; a < dims; ++a) p.B[a] += x[a]; }
     double n = 0; for (float v : p.B) n += double(v) * v;
     n = std::sqrt(std::max(n, 1e-300));
     for (float& v : p.B) v = float(v / n);
     double far = 0;
-    for (std::uint32_t s : ss) far = std::max(far, std::acos(std::clamp(dotf(lifted(s, dims), p.B.data(), dims), -1.0, 1.0)));
+    for (std::uint32_t s : ss) far = std::max(far, std::acos(std::clamp(dotf(rowOf(s, dims, buf.data()), p.B.data(), dims), -1.0, 1.0)));
     if (far > kRho * 0.999) { const double k = std::tan(kRho * 0.999 / 2) / std::tan(far / 2); p.k2 = k * k; }
     return p;
   }
-  static double liftedDepth(const LiftedPart& p, const float* x, std::size_t dims) {
+  static double liftedDepth(const LiftedPart& p, const float* x, std::size_t dims) { return depthAt(dotf(x, p.B.data(), dims), p.k2); }
+  // the cap test's depth from the inner product c = <x, B> of a part's basin of contraction k2
+  static double depthAt(double dot, double k2) {
     static const double cosRho = std::cos(kRho);
-    const double c = std::clamp(dotf(x, p.B.data(), dims), -1.0, 1.0);
-    const double t2 = (1 - c) / std::max(1 + c, 1e-300) * p.k2;
+    const double c = std::clamp(dot, -1.0, 1.0);
+    const double t2 = (1 - c) / std::max(1 + c, 1e-300) * k2;
     return (1 - t2) / (1 + t2) - cosRho;
   }
   // a stranger in the part's basin: a concept, not the object nor one of its subjects, that it carries into the cap
@@ -409,24 +424,21 @@ class Geometry {
     std::vector<double> moved(kOwners, 0);
     Program prog;
     prog.code = {{OP_BLEND, 0, 0}, {OP_PLACE, 0, 0}};
-    Store none;
 #if defined(__wasi__)
-    Runtime agents(none, 1);
+    Agents agents(1);
 #else
-    Runtime agents(none, std::max(1u, std::thread::hardware_concurrency()));
+    Agents agents(std::max(1u, std::thread::hardware_concurrency()));
 #endif
-    agents.serve(Kind::Sense, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
-                                  std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (const Message& m : in) {
+    agents.serve(Kind::Sense, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& ) {
+      for (const Note& m : in) {
         if (m.pc >= pr.code.size() || pr.code[m.pc].op != OP_BLEND) throw std::runtime_error("sense agent: no such op in a settle");
         sp::Vec b(base + 1, 0);
         for (std::uint32_t s : *sensesHeld[indexOf(id)]) b = plus(b, X[s]);
         blend[indexOf(id)] = sp::point(sp::direction(b));
       }
     });
-    agents.serve(Kind::Concept, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
-                                    std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (const Message& m : in) {
+    agents.serve(Kind::Family, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& ) {
+      for (const Note& m : in) {
         if (m.pc >= pr.code.size() || pr.code[m.pc].op != OP_PLACE) throw std::runtime_error("concept agent: no such op in a settle");
         double farthest = 0;
         for (const std::uint32_t i : owned[indexOf(id)]) {
@@ -449,18 +461,18 @@ class Geometry {
       }
     });
     for (int round = 1;; ++round) {
-      std::vector<Message> each;
+      std::vector<Note> each;
       for (std::uint32_t j = 0; j < sensesHeld.size(); ++j) {
-        Message m;
+        Note m;
         m.receiver = agentId(Kind::Sense, j), m.pc = 0;
         each.push_back(std::move(m));
       }
       agents.deliver(prog, std::move(each));
-      std::vector<Message> owners;
+      std::vector<Note> owners;
       for (std::uint32_t a = 0; a < kOwners; ++a)
         if (!owned[a].empty()) {
-          Message m;
-          m.receiver = agentId(Kind::Concept, a), m.pc = 1;
+          Note m;
+          m.receiver = agentId(Kind::Family, a), m.pc = 1;
           owners.push_back(std::move(m));
         }
       moved.assign(kOwners, 0);
@@ -470,7 +482,7 @@ class Geometry {
       if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", base - 1, round, farthest);
       if (farthest < kRho) break;
     }
-    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
+    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear(), panels_.clear();
   }
 
   // ---- the points kept (q/n, "qn2"): the base dimension, then each point that moved from its frame point -- its key and
@@ -519,7 +531,7 @@ class Geometry {
       }
       if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(dir), placed[it->second] = 1;
     }
-    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
+    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear(), panels_.clear();
     return true;
   }
   // The points the store's settle did not place (added since, or never moved from their frame points) placed by the
@@ -538,38 +550,240 @@ class Geometry {
   // Every sense of several subjects adapted by its sense agent (qecga/agents.hpp): OP_LIFT, then OP_SPLIT -- on one
   // thread, the lifted points shared as each agent finds them.
   void adaptAll(std::FILE* say = nullptr) {
-    Program prog;
-    prog.code = {{OP_LIFT, 0, 0}, {OP_SPLIT, 0, 0}};
-    Store none;
-    Runtime agents(none, 1);
-    agents.serve(Kind::Sense, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& out,
-                                  std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-      const auto [v, o] = senseOf(indexOf(id));
-      for (Message& m : in) {
-        if (m.pc >= pr.code.size()) continue;
-        if (pr.code[m.pc].op == OP_LIFT) lift(v, o);
-        else if (pr.code[m.pc].op == OP_SPLIT) splitDown(v, o);
-        else throw std::runtime_error("sense agent: no such op in an adaptation");
-        ++m.pc;
-        out.push_back(std::move(m));
-      }
-    });
-    std::vector<Message> each;
+    // Every sense of several subjects a sense agent with its own state (its part, its candidate, its strangers, its
+    // parts to test and those done), stepping in rounds. Each round every agent still adapting asks one cap test of
+    // its basin -- every stranger in it (OP_LIFT) or whether there is one (OP_SPLIT) -- and one fused kernel answers
+    // them all in a single blocked sweep over the lifted points (strangersOf); each agent then decides, as lift() and
+    // splitDown() do, in the same order. What each agent writes is its own; the lifted tables a round reads are made
+    // before it. The result is what lift() then splitDown() give each sense alone.
+    enum Phase : std::uint8_t { kBase, kTry, kSplit, kDone };
+    struct Agent {
+      std::uint32_t v = 0, o = 0;
+      const std::vector<std::uint32_t>* ss = nullptr;
+      Phase phase = kBase;
+      std::size_t dims = 0;
+      LiftedPart p, q, cur;
+      std::vector<std::uint32_t> was;
+      std::vector<LiftedPart> todo, done;
+      Query ask;
+    };
+    std::vector<Agent> ag;
     for (const auto& [k, ss] : subjects_)
       if (ss.size() >= 2) {
-        Message m;
-        m.receiver = agentId(Kind::Sense, senseIndex(k.first, k.second));
-        each.push_back(std::move(m));
+        Agent a;
+        a.v = k.first, a.o = k.second, a.ss = &ss, a.dims = base;
+        ag.push_back(std::move(a));
       }
-    agents.deliver(prog, std::move(each));
-    std::size_t done = 0, higher = 0, split = 0;
-    for (const auto& [k, ss] : subjects_) {
-      if (ss.size() < 2) continue;
-      const Adapted& a = adapted_[k];
-      ++done, higher += a.dims > base, split += a.parts.size() > 1;
+    const auto finish = [](Agent& a, std::vector<LiftedPart> parts) { a.done = std::move(parts), a.phase = kDone; };
+    std::vector<std::uint32_t> active(ag.size());   // the agents still adapting
+    for (std::uint32_t k = 0; k < ag.size(); ++k) active[k] = k;
+    for (bool more = true; more;) {
+      // the dimensions this round reads, their lifted points packed first
+      std::set<std::size_t> need;
+      for (std::uint32_t k : active) {
+        Agent& a = ag[k];
+        if (a.phase == kBase || a.phase == kSplit) need.insert(a.dims);
+        if (a.phase == kTry) need.insert(a.dims * 2);
+      }
+      for (std::size_t d : need) panelsOf(d);
+      // each agent's question this round (its own state only)
+      Lanes::here().forEach(active.size(), [&](std::size_t n) {
+        Agent& a = ag[active[n]];
+        a.ask = {};
+        switch (a.phase) {
+          case kBase: a.p = liftedPart(*a.ss, a.dims), a.ask = {&a.p, a.o, a.dims, false}; break;
+          case kTry: a.q = liftedPart(*a.ss, a.dims * 2), a.ask = {&a.q, a.o, a.dims * 2, false}; break;
+          case kSplit:
+            while (!a.todo.empty() && a.todo.back().ss.size() < 2) a.done.push_back(std::move(a.todo.back())), a.todo.pop_back();
+            if (a.todo.empty()) { a.phase = kDone; break; }
+            a.cur = std::move(a.todo.back()), a.todo.pop_back(), a.ask = {&a.cur, a.o, a.dims, true};
+            break;
+          case kDone: break;
+        }
+      });
+      std::vector<Query*> asked;
+      for (std::uint32_t k : active)
+        if (ag[k].ask.part) asked.push_back(&ag[k].ask);
+      more = !asked.empty();
+      if (!more) break;
+      strangersOf(asked);
+      // each agent decides on its answer
+      Lanes::here().forEach(active.size(), [&](std::size_t n) {
+        Agent& a = ag[active[n]];
+        if (!a.ask.part) return;
+        switch (a.phase) {
+          case kBase:
+            a.was = std::move(a.ask.found);
+            if (a.was.empty()) finish(a, {std::move(a.p)});
+            else a.phase = kTry;
+            break;
+          case kTry: {
+            std::vector<std::uint32_t> now = std::move(a.ask.found);
+            const bool fewer = now.size() < a.was.size() && std::includes(a.was.begin(), a.was.end(), now.begin(), now.end());
+            if (!fewer) { a.todo.push_back(std::move(a.p)), a.phase = kSplit; break; }   // a stranger stays: parted
+            a.dims *= 2, a.p = std::move(a.q), a.was = std::move(now);
+            if (a.was.empty()) finish(a, {std::move(a.p)});
+            break;
+          }
+          case kSplit: {
+            if (!a.ask.hit) { a.done.push_back(std::move(a.cur)); break; }
+            const LiftedPart& p = a.cur;
+            const std::size_t dims = a.dims;
+            std::vector<float> bs(dims), b1(dims), b2(dims);
+            std::uint32_t s1 = p.ss[0], s2 = p.ss[0];
+            double lo = 2;
+            for (std::uint32_t s : p.ss) if (const double c = dotf(rowOf(s, dims, bs.data()), p.B.data(), dims); c < lo) lo = c, s1 = s;
+            const std::vector<float> r1(rowOf(s1, dims, b1.data()), rowOf(s1, dims, b1.data()) + dims);
+            lo = 2;
+            for (std::uint32_t s : p.ss) if (const double c = dotf(rowOf(s, dims, bs.data()), r1.data(), dims); c < lo) lo = c, s2 = s;
+            const std::vector<float> r2(rowOf(s2, dims, b2.data()), rowOf(s2, dims, b2.data()) + dims);
+            std::vector<std::uint32_t> A, Bs;
+            for (std::uint32_t s : p.ss) {
+              const float* x = rowOf(s, dims, bs.data());
+              (dotf(x, r1.data(), dims) >= dotf(x, r2.data(), dims) ? A : Bs).push_back(s);
+            }
+            if (A.empty() || Bs.empty()) { for (std::uint32_t s : p.ss) a.done.push_back(liftedPart({s}, dims)); break; }
+            a.todo.push_back(liftedPart(A, dims)), a.todo.push_back(liftedPart(Bs, dims));
+            break;
+          }
+          case kDone: break;
+        }
+      });
+      std::erase_if(active, [&](std::uint32_t k) { return ag[k].phase == kDone; });
     }
-    if (say) std::fprintf(say, "adapt: %zu senses of several subjects; %zu tested in a higher sphere, %zu split\n", done, higher, split);
+    std::size_t higher = 0, split = 0;
+    for (Agent& a : ag) {
+      Adapted& d = adapted_[{a.v, a.o}];
+      d.dims = a.dims, d.clean = true, d.parts = std::move(a.done);
+      higher += d.dims > base, split += d.parts.size() > 1;
+    }
+    if (say) std::fprintf(say, "adapt: %zu senses of several subjects; %zu tested in a higher sphere, %zu split\n", ag.size(), higher, split);
   }
+  // One cap test a sense agent asks of its basin: every stranger in it (`found`), or only whether there is one (`any`:
+  // `hit`, the sweep stopping at the first).
+  struct Query {
+    const LiftedPart* part = nullptr;
+    std::uint32_t o = 0;
+    std::size_t dims = 0;
+    bool any = false;
+    std::vector<std::uint32_t> found;
+    bool hit = false;
+  };
+  // The fused kernel answering many sense agents' cap tests at once -- a matrix product of the lifted points (N x d)
+  // with the basins' centres (d x Q), thresholded, tiled as a GEMM is: each lane takes a few basins; the points are
+  // swept in blocks sized to stay in cache, each block packed once into panels of 8 points laid out dimension by
+  // dimension; each panel met by 4 basins at a time in 32 accumulators (8 points x 4 basins), the 8 points' products
+  // side by side in vector registers. Every pair's inner product is summed over its dimensions in order, as dotf sums
+  // it: the same floats. Then the cap test: below its threshold by more than any rounding, outside; else tested exactly
+  // (liftedDepth). Each query's strangers come out in the points' order (as strangers() and stranger() give them).
+  // the lifted points packed once per dimension for the kernel: panels of 8 points, dimension by dimension (the last
+  // panel's missing points zero), made beside the lifted table and only read after
+  const float* panelsOf(std::size_t dims) {
+    auto& P = panels_[dims];
+    const std::size_t N = X.size(), panels = (N + 7) / 8;
+    if (P.size() != panels * dims * 8) {
+      P.assign(panels * dims * 8, 0.0f);
+      overPoints(panels, [&](std::size_t lo, std::size_t hi) {
+        std::vector<float> row(dims);
+        for (std::size_t pn = lo; pn < hi; ++pn)
+          for (std::size_t j = 0; j < 8 && pn * 8 + j < N; ++j) {
+            liftRow(pn * 8 + j, dims, row.data());
+            for (std::size_t k = 0; k < dims; ++k) P[(pn * dims + k) * 8 + j] = row[k];
+          }
+      });
+    }
+    return P.data();
+  }
+  // The micro-kernel: one panel of 8 points against 4 basins, 32 inner products in 4 eight-lane vectors (GCC and Clang
+  // vectors: AVX2 or SSE natively, chosen as the program starts; SIMD128 in WebAssembly) -- per dimension one load, 4
+  // broadcasts, 4 multiplies and 4 adds; each lane's sum taken over the dimensions in order, as dotf takes it (no fused
+  // multiply-add: the same products and sums on every target).
+  typedef float v4 __attribute__((vector_size(16)));
+  typedef std::int32_t i4 __attribute__((vector_size(16)));
+  // whether any of the 32 sums reaches its basin's threshold (lo: each basin's, rounded down to a float)
+  static bool reaches(const float (*acc)[8], const float* lo) {
+    i4 any = {};
+    for (int t = 0; t < 4; ++t) {
+      v4 x, y;
+      std::memcpy(&x, acc[t], 16), std::memcpy(&y, acc[t] + 4, 16);
+      const v4 w = v4{} + lo[t];
+      any |= (x >= w) | (y >= w);
+    }
+    std::uint64_t u[2];
+    std::memcpy(u, &any, 16);
+    return (u[0] | u[1]) != 0;
+  }
+  typedef float v8 __attribute__((vector_size(32)));
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+  __attribute__((target_clones("avx2", "default")))   // AVX2 where the CPU has it (no FMA: the same products and sums)
+#endif
+  static void tile(const float* a, const float* const* B, std::size_t dims, float (*acc)[8]) {
+    v8 s0 = {}, s1 = {}, s2 = {}, s3 = {};
+    for (std::size_t k = 0; k < dims; ++k, a += 8) {
+      v8 x;
+      std::memcpy(&x, a, 32);
+      s0 += x * (v8{} + B[0][k]), s1 += x * (v8{} + B[1][k]), s2 += x * (v8{} + B[2][k]), s3 += x * (v8{} + B[3][k]);
+    }
+    std::memcpy(acc[0], &s0, 32), std::memcpy(acc[1], &s1, 32), std::memcpy(acc[2], &s2, 32), std::memcpy(acc[3], &s3, 32);
+  }
+
+  void strangersOf(const std::vector<Query*>& qs) {
+    constexpr std::size_t kPerLane = 16, kTile = 4, kWide = 8;
+    std::map<std::size_t, std::vector<Query*>> byDims;
+    for (Query* q : qs) byDims[q->dims].push_back(q);
+    static const double T = std::tan(kRho / 2) * std::tan(kRho / 2);
+    for (auto& [dims, group] : byDims) {
+      const float* packed = panelsOf(dims);   // made before the sweep, then only read
+      const std::size_t N = X.size(), chunks = (group.size() + kPerLane - 1) / kPerLane;
+      const std::size_t block = std::max<std::size_t>(kWide, (std::size_t(1) << 15) / dims / kWide * kWide);   // ~128 KiB a block
+      Lanes::here().forEach(chunks, [&](std::size_t c) {
+        const std::size_t from = c * kPerLane, to = std::min(group.size(), from + kPerLane);
+        std::vector<std::vector<std::uint32_t>> mine(to - from);
+        std::vector<double> least(to - from);
+        for (std::size_t k = from; k < to; ++k) {
+          mine[k - from] = group[k]->part->ss;
+          std::sort(mine[k - from].begin(), mine[k - from].end());
+          const double r = T / group[k]->part->k2;
+          least[k - from] = (1 - r) / (1 + r) - 1e-6;
+        }
+        for (std::size_t b = 0; b < N; b += block) {
+          const std::size_t e = std::min(N, b + block), panels = (e - b + kWide - 1) / kWide;
+          bool open = false;   // any query of this lane still asking
+          for (std::size_t k = from; k < to; ++k) open = open || !(group[k]->any && group[k]->hit);
+          if (!open) break;
+          for (std::size_t q0 = from; q0 < to; q0 += kTile) {
+            const std::size_t qn = std::min(kTile, to - q0);
+            const float* Bq[kTile];
+            float lo[kTile];
+            for (std::size_t t = 0; t < kTile; ++t) {
+              const std::size_t at = q0 + std::min(t, qn - 1);
+              Bq[t] = group[at]->part->B.data();
+              lo[t] = std::nextafter(float(least[at - from]), -1e30f);   // never above the exact threshold
+            }
+            for (std::size_t pn = 0; pn < panels; ++pn) {
+              float acc[kTile][kWide];
+              tile(packed + (b / kWide + pn) * dims * kWide, Bq, dims, acc);
+              if (!reaches(acc, lo)) continue;   // no pair of the tile near its cap: all outside
+              for (std::size_t t = 0; t < qn; ++t) {
+                Query& q = *group[q0 + t];
+                if (q.any && q.hit) continue;
+                const auto& m = mine[q0 + t - from];
+                for (std::size_t j = 0; j < kWide; ++j) {
+                  const std::size_t x = b + pn * kWide + j;
+                  if (x >= e || double(acc[t][j]) < least[q0 + t - from]) continue;
+                  if (depthAt(double(acc[t][j]), q.part->k2) >= 0 && x != q.o && !std::binary_search(m.begin(), m.end(), std::uint32_t(x))) {
+                    if (q.any) { q.hit = true; break; }
+                    q.found.push_back(std::uint32_t(x));
+                  }
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+
   std::string adaptedBlob() const {
     std::string b = "qa1";
     const auto put = [&](const void* p, std::size_t n) { b.append(static_cast<const char*>(p), n); };
@@ -650,6 +864,7 @@ class Geometry {
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t, PairHash> senseIx_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> senseKeys_;
   std::map<std::size_t, std::vector<float>> lifted_;
+  std::map<std::size_t, std::vector<float>> panels_;   // the lifted points packed for strangersOf, by dimension
   std::map<std::size_t, std::unordered_map<std::uint32_t, std::vector<float>>> liftedRows_;   // single points lifted, no table made
   // which sign of a dilation's lambda contracts toward its centre (sphere.hpp's convention, found once)
   static double contract() {

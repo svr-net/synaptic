@@ -94,10 +94,11 @@ The knowledge itself lives on S^n (above).
 ## The agents (`qecga/agents.hpp`)
 
 grammar agents (`OP_SENTENCES`, `OP_READ`, `OP_REFER`), the question agent (`OP_ASK`), the store agent (`OP_LOAD`,
-`OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE`), the settle agent (`OP_PART`, `OP_SPHERE`), concept agents (`OP_PLACE`:
+`OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE`), the settle agent (`OP_PART`, `OP_SPHERE`), family agents (`OP_PLACE`:
 one family of the kind tree each), sense agents (`OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN`) and the answer agent
-(`OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE`). Each agent's messages are its run of the receiver-sorted queue;
-an epoch's agents run on lanes with no lock.
+(`OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE`). The engine's agents exchange 24-byte notes (`Agents`); the Cl(4,1) core's run on `Runtime`. Each agent's messages are its
+run of the receiver-sorted queue; an epoch's agents run on lanes with no lock. The settle's sense agents adapt in rounds,
+their cap tests answered together by a GEMM-tiled SIMD kernel (`strangersOf`).
 
 ## The engine and tools
 

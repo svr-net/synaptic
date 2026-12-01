@@ -35,7 +35,7 @@ namespace qecga {
 // Names as capsules and the facts between them as rotors under named predicates.
 class Names {
  public:
-  explicit Names(std::uint16_t domain) : domain_(domain) {}
+  explicit Names(std::uint16_t domain) : domain_(domain) { store.keepTurns = false; }   // each step deduced once, its result kept
   Store store;
 
   std::uint64_t made(const std::string& n) {

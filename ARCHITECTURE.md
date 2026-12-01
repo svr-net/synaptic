@@ -121,7 +121,7 @@ The points are placed so that the senses carry exactly what the facts say:
 - the rounds stop when no point moves farther than the narrowest cap (`kRho`). No loss, no fixed rate, no budget, no
   schedule -- the owner's exceptions of 2026-11-24 and 2026-11-30 (svr-net/knowledge `CLAUDE.md`).
 
-On the golden store (141,229 concepts, 49,258 families) the settle converges in about 40 rounds, 74 s.
+On the golden store (141,229 concepts, 49,258 families) the placement converges in about 44 rounds, about 9 s.
 
 A session places what the settle did not (concepts read since, or never moved) the same way, with the settled points
 held fixed (`placeUnsettled`): a new concept is answered from where its facts put it at once.
@@ -143,6 +143,28 @@ object's cap. The sense agent adapts:
 Adapting only ever takes away what a sense carries; its own subjects stay carried. The settle adapts every sense of
 several subjects (`adaptAll`) and keeps the result in `q/a`; a session adapts a sense changed since on its first use.
 Lifted points are made one at a time where a question reads them, and as one table only when a sense adapts.
+
+**The settle's adaptation, as sense agents in rounds** (`adaptAll`). Every sense of several subjects is an agent with
+its own state (its part, its candidate, its strangers, the parts still to test and those done). Each round, every
+agent still adapting asks one cap test of its basin -- every stranger in it (lifting) or whether there is one
+(splitting) -- and decides on the answer exactly as `lift` and `splitDown` do, in the same order; agents that are done
+leave the round. On golden: 51,017 agents, 594 rounds, most done within ten.
+
+**The batched stranger kernel** (`strangersOf`). A round's cap tests are a matrix product of the lifted points (N x d)
+with the basins' centres (d x Q), then a threshold -- computed as a GEMM is:
+
+- the lifted points of each dimension are **packed** once into panels of 8 points laid out dimension by dimension
+  (`panelsOf`), built straight from the lifting (no row table), shared read-only by every lane;
+- each lane takes 16 basins; the points are swept in **blocks** of about 128 KiB that stay in cache;
+- the **micro-kernel** (`tile`) meets one panel with 4 basins at a time: 32 inner products in four 8-lane vectors (GCC
+  and Clang vector types: AVX2 where the CPU has it, chosen when the program starts, else SSE; SIMD128 in WebAssembly),
+  one load, 4 broadcasts, 4 multiplies and 4 adds per dimension;
+- the **threshold** runs in the vector registers too (`reaches`): a tile none of whose 32 sums reaches its basin's
+  threshold (rounded down to a float) is skipped whole; a pair that does is tested exactly (`depthAt`).
+
+Each pair's inner product is summed over its dimensions in order, as `dotf` sums it, with no fused multiply-add, so
+every float is the one the one-at-a-time test computes; the threshold is a strict superset of the exact cap test. The
+adapted senses are byte-identical to `lift` then `splitDown` applied to each sense alone.
 
 ---
 
@@ -380,7 +402,8 @@ programs. Agents talk only by messages that carry elliptic CGA objects.
 | question agent | `OP_ASK` |
 | store agent | `OP_LOAD`, `OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE` |
 | settle agent | `OP_PART`, `OP_SPHERE` |
-| concept agents | `OP_PLACE` in a settle (one kind-tree family each); in a qecga Store: deduce, abduce, interfere |
+| family agents | `OP_PLACE` in a settle: one family of the kind tree each (`Kind::Family`) |
+| concept agents | in a qecga Store (the grammar's memory, the nested estimate, `qecga_cli`): deduce, abduce, interfere |
 | sense agents | `OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN` |
 | answer agent | `OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE` |
 
@@ -389,9 +412,16 @@ The qecga core's micro-program ops run over a Store of capsules: `OP_REFLECT`, `
 `OP_INDUCE_CAP`, `OP_EMIT_AGENT_MSG`, `OP_CAP_BLEND`, `OP_ROUND` (`qecga_cli` scripts them; `nested.hpp` runs compute's
 estimate with them).
 
-### 8.2 The runtime
+### 8.2 Two runtimes, one design
 
-- Deterministic epochs: each epoch's queue sorted by (receiver, sequence); each agent takes its own run of the sorted
+- **`Agents`** runs the engine's agents (grammar, question, store, settle, family, sense, answer). Its messages are
+  **notes**: epoch, receiver, sequence, program counter and the one thing a note is about -- a text, a concept, a sense
+  (24 bytes). It holds nothing while it delivers, so an agent may ask other agents of the same system within its turn
+  (the answer agent asks the sense agents). A session keeps one system (`answering_`: store, answer and sense agents),
+  registered once; an ingest, a settle and a verdict each run one.
+- **`Runtime`** runs the qecga core's micro-programs over a Store of Cl(4,1) capsules; its messages carry a branch
+  (the carried point and its amplitude) and its agents may induce, emit answers and trace.
+- In both, deterministic epochs: each epoch's queue sorted by (receiver, sequence); each agent takes its own run of the sorted
   queue; its handler runs its messages' ops and emits the next epoch's messages; outputs are gathered in receiver
   order. Serial or parallel, the same answers.
 - What the agents read and do not own (the store as loaded, the grammar's lexicon) they read as it stood when the
@@ -463,8 +493,8 @@ server:
 | Tests | ctest 9 suites (say, qecga 279 checks, nested, nsphere, qecga-cli, policy, knowledge, cli 31, policy-engine) |
 | Golden (881 comparable questions) | 44 right, 49 wrong, 788 silent (47% of answers right) |
 | Golden store | 141,229 concepts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) |
-| Ingest + settle (golden, 4 cores) | 114 s (settle 74 s, about 40 rounds) |
-| Session load (native) | about 1.5 s; browser boot 2-4 s |
+| Ingest + settle (golden, 4 cores) | 53 s (settle 23 s: placement about 9 s, adaptation about 10 s) |
+| Session load (native) | about 2.4 s, peak 317 MB; 2,009 questions in about 20 s, peak 573 MB; browser boot 2-4 s |
 | An upload (one line, golden store, native) | about 3 s |
 | Site | 2,009 of 2,009 golden questions answered in the page as natively |
 

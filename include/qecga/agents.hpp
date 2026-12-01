@@ -132,9 +132,9 @@ struct Program {
 };
 
 // ---- agent identity: the kind in the id's top byte, the index in the rest
-enum class Kind : std::uint8_t { Concept = 0, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
+enum class Kind : std::uint8_t { Concept = 0, Family = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
 inline const char* kindName(Kind k) {
-  static const char* names[] = {"concept", "", "answer", "grammar", "question", "settle", "sense", "store"};
+  static const char* names[] = {"concept", "family", "answer", "grammar", "question", "settle", "sense", "store"};
   return names[std::size_t(k)];
 }
 inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }
@@ -506,6 +506,62 @@ class Runtime {
       }
     }
   }
+};
+
+// ---- the engine's agents: the same agents and epochs, messages that carry only what they need
+// A note between the engine's agents (the grammar, question, store, settle, concept, sense and answer agents): whom it
+// is for, where it is in its program, its place in the epoch, and the one thing it is about -- a text, a concept, a
+// sense (24 bytes; the qecga core's Message carries a Cl(4,1) branch the engine's agents never use).
+struct Note {
+  std::uint32_t epoch = 0, receiver = 0, seq = 0, pc = 0;
+  std::uint64_t of = 0;
+};
+// Agents exchanging notes in deterministic epochs, as Runtime runs them: each epoch's notes sorted by (receiver,
+// sequence); each agent takes its own run of them and its kind's handler emits the next epoch's; the agents of an epoch
+// on the lanes (no lock), their notes gathered in receiver order -- the same outcome serially or on every core. It
+// holds nothing while it delivers, so an agent may ask other agents of the same system within its turn.
+class Agents {
+ public:
+  using Handler = std::function<void(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& out)>;
+  explicit Agents(unsigned threads = 1) : threads_(std::max(1u, threads)) {}
+  void serve(Kind k, Handler h) { handlers_[std::size_t(k)] = std::move(h); }
+  void deliver(const Program& prog, std::vector<Note> queue) const {
+    for (std::uint32_t k = 0; k < queue.size(); ++k) queue[k].epoch = 0, queue[k].seq = k;
+    for (std::uint32_t epoch = 0; !queue.empty(); ++epoch) {
+      std::sort(queue.begin(), queue.end(), [](const Note& x, const Note& y) { return std::tie(x.receiver, x.seq) < std::tie(y.receiver, y.seq); });
+      std::vector<std::uint32_t> agents;
+      std::vector<std::size_t> from;   // each agent's notes: a run of the sorted queue
+      for (std::size_t i = 0; i < queue.size(); ++i)
+        if (agents.empty() || agents.back() != queue[i].receiver) agents.push_back(queue[i].receiver), from.push_back(i);
+      from.push_back(queue.size());
+      const std::size_t A = agents.size();
+      std::vector<std::vector<Note>> out(A);
+      const auto work = [&](std::size_t k) {
+        std::vector<Note> mine(queue.begin() + std::ptrdiff_t(from[k]), queue.begin() + std::ptrdiff_t(from[k + 1]));
+        const Handler& h = handlers_[std::size_t(kindOf(agents[k]))];
+        if (!h) throw std::runtime_error(std::string("agents: no handler serves the ") + kindName(kindOf(agents[k])) + " agents");
+        h(prog, epoch, agents[k], mine, out[k]);
+      };
+      if (threads_ == 1 || A == 1)
+        for (std::size_t k = 0; k < A; ++k) work(k);
+      else
+        Lanes::here().forEach(A, work);
+      queue.clear();
+      std::uint32_t next = 0;
+      for (auto& o : out)
+        for (Note& n : o) n.epoch = epoch + 1, n.seq = next++, queue.push_back(n);
+    }
+  }
+  // one note to one agent, its program run to its end
+  void ask(const Program& prog, Kind k, std::uint32_t index = 0, std::uint64_t of = 0) const {
+    Note n;
+    n.receiver = agentId(k, index), n.of = of;
+    deliver(prog, {n});
+  }
+
+ private:
+  unsigned threads_;
+  std::array<Handler, 9> handlers_;
 };
 
 }  // namespace qecga

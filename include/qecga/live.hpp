@@ -834,6 +834,11 @@ class Kept {
   void forget() {
     if (!changed_) open();   // the base mapped again: only what was read since is let go
   }
+  // A session's Kept once its geometry holds the facts: each capsule's facts let go (the geometry is their one copy),
+  // its key, phrase, head and label kept for naming and saying.
+  void release() {
+    for (auto& [id, e] : entries_) std::set<std::tuple<std::uint16_t, std::uint64_t, double>>().swap(e.out), std::set<std::uint64_t>().swap(e.in), std::set<std::uint64_t>().swap(e.classes);
+  }
 
  private:
   synstore::GitStore* git_;
@@ -864,22 +869,20 @@ class Ingest : public synstore::Ingestor {
       throw std::runtime_error("ingest: '" + branch_ + "' holds a store of format " + codec + "; upgrade it first (synaptic upgrade)");
     base_ = git_->tip(branch_);
     program_.code = {{OP_SENTENCES, 0, 0}, {OP_READ, 0, 0}, {OP_REFER, 0, 0}, {OP_KEEP, 0, 0}, {OP_WRITE, 0, 0}};
-    agents_.serve(Kind::Grammar, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
-                                        std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (Message& m : in) {
-        const std::size_t i = std::size_t(m.b.capsule);
+    agents_.serve(Kind::Grammar, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+      for (Note& m : in) {
+        const std::size_t i = std::size_t(m.of);
         en::grammar::step(prog, m, reads_[i], batch_[i]);
         if (prog.code[m.pc].op == OP_KEEP) m.receiver = agentId(Kind::Store, 0);   // its facts read: to the store agent
         out.push_back(std::move(m));
       }
     });
-    agents_.serve(Kind::Store, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
-                                      std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    agents_.serve(Kind::Store, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
       if (in.empty()) return;
       if (prog.code[in.front().pc].op == OP_WRITE) return write();
       std::vector<std::size_t> texts;   // every text read arrives in one epoch: kept in the texts' order
-      for (const Message& m : in)
-        if (m.b.capsule != kNoText) texts.push_back(std::size_t(m.b.capsule));
+      for (const Note& m : in)
+        if (m.of != kNoText) texts.push_back(std::size_t(m.of));
       std::sort(texts.begin(), texts.end());
       for (const std::size_t i : texts) keep(reads_[i].facts);
       unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
@@ -887,7 +890,7 @@ class Ingest : public synstore::Ingestor {
       // The first batch is committed at once, so a new store is served within minutes, and the batch after the source's
       // first mark, so how far it is in is kept early; then every kWriteEvery bytes.
       if (!final_ && committed_ && (markKept_ || marks_.empty()) && unwritten_ < kWriteEvery) return;
-      Message w;
+      Note w;
       w.receiver = agentId(Kind::Store, 0), w.pc = 4;
       out.push_back(std::move(w));
     });
@@ -920,11 +923,10 @@ class Ingest : public synstore::Ingestor {
   bool final_ = false;
   std::vector<en::TextRead> reads_;   // each text's reading, while its batch is read
   Program program_;
-  Store none_;
 #if defined(__wasi__)
-  Runtime agents_{none_, 1};
+  Agents agents_{1};
 #else
-  Runtime agents_{none_, std::max(1u, std::thread::hardware_concurrency())};
+  Agents agents_{std::max(1u, std::thread::hardware_concurrency())};
 #endif
 
   // A progress line at most once a minute, so a long ingest shows it is moving between its commits (64 MiB apart).
@@ -968,16 +970,16 @@ class Ingest : public synstore::Ingestor {
   void flush(bool final) {
     final_ = final;
     reads_.assign(batch_.size(), {});
-    std::vector<Message> each;
+    std::vector<Note> each;
     const std::uint32_t readers = std::max<std::uint32_t>(1, std::uint32_t(std::min<std::size_t>(batch_.size(), agentsOfGrammar())));
     for (std::size_t i = 0; i < batch_.size(); ++i) {
-      Message m;
-      m.receiver = agentId(Kind::Grammar, std::uint32_t(i % readers)), m.b.capsule = i;
+      Note m;
+      m.receiver = agentId(Kind::Grammar, std::uint32_t(i % readers)), m.of = i;
       each.push_back(std::move(m));
     }
     if (each.empty()) {
-      Message m;
-      m.receiver = agentId(Kind::Store, 0), m.pc = 3, m.b.capsule = kNoText;
+      Note m;
+      m.receiver = agentId(Kind::Store, 0), m.pc = 3, m.of = kNoText;
       each.push_back(std::move(m));
     }
     agents_.deliver(program_, std::move(each));
@@ -1010,18 +1012,16 @@ class Ingest : public synstore::Ingestor {
 inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted);
 // The store agent's one op (qecga/agents.hpp): what it writes to the store, run as its program.
 inline void byStoreAgent(Op op, const std::function<void()>& work) {
-  Store none;
-  Runtime agents(none, 1);
+  Agents agents(1);
   Program prog;
   prog.code = {{op, 0, 0}};
-  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>&,
-                                std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-    for (const Message& m : in) {
+  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& ) {
+    for (const Note& m : in) {
       if (m.pc >= pr.code.size() || pr.code[m.pc].op != op) throw std::runtime_error("store agent: no such op");
       work();
     }
   });
-  Message m;
+  Note m;
   m.receiver = agentId(Kind::Store, 0);
   agents.deliver(prog, {m});
 }
@@ -1055,16 +1055,32 @@ inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, s
 class Session : public synstore::Session {
  public:
   Session(synstore::GitStore* git, const std::string& branch) : kept_(git && present(*git, branch) ? git : nullptr, branch) {
-    answering_.serve(Kind::Answer, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
-                                          std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    answering_.serve(Kind::Answer, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
       answerStep(prog, in, out);
+    });
+    // each sense of the store a sense agent, its program on a candidate it carried: OP_LIFT (the base sphere, then each
+    // doubling while it takes strangers away), OP_SPLIT (a basin still holding one parted), OP_BASIN (the candidate's cap
+    // test in the adapted sense, into the question's verdicts). One at a time: the adapted senses are the geometry's,
+    // kept as each agent finds them.
+    answering_.serve(Kind::Sense, [this](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& out) {
+      nsphere::Geometry& g = *geo_;
+      const auto [sv, so] = g.senseOf(qecga::indexOf(id));
+      for (Note& m : in) {
+        if (m.pc >= prog.code.size()) continue;
+        switch (prog.code[m.pc].op) {
+          case OP_LIFT: g.lift(sv, so); break;
+          case OP_SPLIT: g.splitDown(sv, so); break;
+          case OP_BASIN: (*verdict_)[{qecga::indexOf(id), std::uint32_t(m.of)}] = g.adaptedDepth(sv, so, std::uint32_t(m.of)); break;
+          default: throw std::runtime_error("sense agent: no such op");
+        }
+        ++m.pc;
+        out.push_back(m);
+      }
     });
     trace_.on = std::getenv("QECGA_TRACE") != nullptr;
     // the geometry the answer walks (qecga/nsphere.hpp), built by the store agent (OP_LOAD)
-    answering_.serve(Kind::Store, [this, git, branch](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in,
-                                                      std::vector<Message>&, std::vector<Answer>&, ReasoningTrace&,
-                                                      std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (const Message& m : in) {
+    answering_.serve(Kind::Store, [this, git, branch](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& ) {
+      for (const Note& m : in) {
         if (m.pc >= prog.code.size() || prog.code[m.pc].op != OP_LOAD) throw std::runtime_error("store agent: no such op in a session");
         loadGeometry(*git, branch);
       }
@@ -1072,7 +1088,7 @@ class Session : public synstore::Session {
     if (git && present(*git, branch)) {
       Program load;
       load.code = {{OP_LOAD, 0, 0}};
-      Message m;
+      Note m;
       m.receiver = agentId(Kind::Store, 0);
       answering_.deliver(load, {m});
     }
@@ -1101,6 +1117,7 @@ class Session : public synstore::Session {
       for (std::size_t i = 0; i < es.size(); ++i) geo_->family[es[i]->cap.id] = fam[i];
       geo_->placeUnsettled();
     }
+    kept_.release();   // the geometry holds the facts now: one copy
     if (const auto adapted = git.map(branch, nsphere::kAdaptedPath, &err)) geo_->readAdapted(adapted->bytes());
   }
   struct Said {
@@ -1127,7 +1144,7 @@ class Session : public synstore::Session {
     rest();
     Asking* const outer = asking_;   // a question asked while another is answered: that one's state kept
     asking_ = &a;
-    Message m;
+    Note m;
     m.receiver = agentId(Kind::Answer, 0);
     answering_.deliver(answerProgram(), {m});
     asking_ = outer;
@@ -1142,14 +1159,15 @@ class Session : public synstore::Session {
     return p;
   }
   // The answer agent's epoch: the op at the message, then the question on to the next op unless it was answered.
-  void answerStep(const Program& prog, std::vector<Message>& in, std::vector<Message>& out) {
-    for (Message& m : in) {
+  void answerStep(const Program& prog, std::vector<Note>& in, std::vector<Note>& out) {
+    for (Note& m : in) {
       if (m.pc >= prog.code.size()) continue;
       bool done = false;
       switch (prog.code[m.pc].op) {
         case OP_NAMES: namesOf(*asking_); break;
         case OP_SPHERE: onSphere(*asking_), done = true; break;
         case OP_JUDGE: judged_ = meaningOf(judging_[0], judging_[1], judging_[2]), done = true; break;
+        case OP_ANSWER_STEP: steps_[prog.code[m.pc].a](prog.code[m.pc].a); break;   // the choice among the candidates
         default: throw std::runtime_error("answer agent: no such op");
       }
       if (done) continue;
@@ -1199,7 +1217,7 @@ class Session : public synstore::Session {
   // judged by the answer agent's OP_JUDGE
   Judgement judge(const std::string& question, const std::string& gold, const std::string& answer) {
     judging_ = {question, gold, answer};
-    Message m;
+    Note m;
     m.receiver = agentId(Kind::Answer, 0);
     answering_.deliver(judgeProgram(), {m});
     return std::move(judged_);
@@ -1316,8 +1334,9 @@ class Session : public synstore::Session {
   std::unique_ptr<nsphere::Geometry> geo_;   // the store's points on S^n (frame points where not yet settled)
   ReasoningTrace trace_;
   std::vector<Said> last_;
-  Store none_;
-  Runtime answering_{none_, 1};   // the answer agent's runtime: a question, or a judgement, at a time
+  Agents answering_{1};   // the session's agents (store, answer, sense): a question, or a judgement, at a time
+  std::map<std::pair<std::uint32_t, std::uint32_t>, double>* verdict_ = nullptr;   // the sense agents' verdicts, this question
+  const std::function<void(std::uint32_t)>* steps_ = nullptr;                      // the answer agent's choosing steps, this question
   Asking* asking_ = nullptr;
   std::array<std::string, 3> judging_;
   Judgement judged_;
@@ -1328,7 +1347,7 @@ class Session : public synstore::Session {
   }
   // Between questions: the store read again from its mapped base once more is held than a session keeps at once.
   void rest() {
-    if (kept_.loaded() > 400000) kept_.forget();
+    if (kept_.loaded() > 400000) kept_.forget(), kept_.release();
   }
   bool capsule(std::uint64_t id) { return kept_.find(id) != nullptr; }
   // ---- answering on S^n (qecga/nsphere.hpp): a question is its reads, each a verb's senses applied to a point; an
@@ -1544,36 +1563,25 @@ class Session : public synstore::Session {
     // first use in the session, and keeps what it found; a candidate it no longer carries is let go.
     if (!got.empty()) {
       std::map<std::pair<std::uint32_t, std::uint32_t>, double> verdict;   // (sense agent, concept) -> depth
-      Store none;
-      Runtime senses(none, 1);   // one thread: the senses' adapted geometry is shared, kept as each agent finds it
-      senses.serve(Kind::Sense, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& outMsgs,
-                                    std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-        const auto [sv, so] = g.senseOf(qecga::indexOf(id));   // the agent's own index (not the concepts' lookup above)
-        for (Message& m : in) {
-          if (m.pc >= prog.code.size()) continue;
-          switch (prog.code[m.pc].op) {
-            case OP_LIFT: g.lift(sv, so); break;
-            case OP_SPLIT: g.splitDown(sv, so); break;
-            case OP_BASIN: verdict[{qecga::indexOf(id), std::uint32_t(m.b.capsule)}] = g.adaptedDepth(sv, so, std::uint32_t(m.b.capsule)); break;
-            default: throw std::runtime_error("sense agent: no such op");
-          }
-          ++m.pc;
-          outMsgs.push_back(std::move(m));
-        }
-      });
-      Program adapt;
-      adapt.code = {{OP_LIFT, 0, 0}, {OP_SPLIT, 0, 0}, {OP_BASIN, 0, 0}};
-      std::vector<Message> each;
+      auto* const outerVerdict = verdict_;   // a question asked within another's turn keeps that one's
+      verdict_ = &verdict;
+      static const Program adapt = [] {
+        Program x;
+        x.code = {{OP_LIFT, 0, 0}, {OP_SPLIT, 0, 0}, {OP_BASIN, 0, 0}};
+        return x;
+      }();
+      std::vector<Note> each;
       std::set<std::pair<std::uint32_t, std::uint32_t>> asked;
       for (const Reached& r : got) {
         if (!g.subjectsOf(r.sv, r.so)) continue;
         const std::uint32_t ix = g.senseIndex(r.sv, r.so);
         if (!asked.insert({ix, r.tested}).second) continue;
-        Message m;
-        m.receiver = agentId(Kind::Sense, ix), m.b.capsule = r.tested;
+        Note m;
+        m.receiver = agentId(Kind::Sense, ix), m.of = r.tested;
         each.push_back(std::move(m));
       }
-      senses.deliver(adapt, std::move(each));
+      answering_.deliver(adapt, std::move(each));
+      verdict_ = outerVerdict;
       std::erase_if(got, [&](const Reached& r) {
         if (!g.subjectsOf(r.sv, r.so)) return false;
         const auto it = verdict.find({g.senseIndex(r.sv, r.so), r.tested});
@@ -1719,23 +1727,15 @@ class Session : public synstore::Session {
             for (const auto& [phrase, ids] : anchors) every.insert(phrase);
             std::erase_if(got, [&](const Reached& r) { return meets[r.i] != every; });
           }};
-      Store none;
-      Runtime choosing(none, 1);
-      Program choose;
-      for (std::uint32_t k = 0; k < 4; ++k) choose.code.push_back({OP_ANSWER_STEP, k, 0});
-      choosing.serve(Kind::Answer, [&](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& outMsgs,
-                                       std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-        for (Message& m : in) {
-          if (m.pc >= prog.code.size()) continue;
-          if (prog.code[m.pc].op != OP_ANSWER_STEP) throw std::runtime_error("answer agent: no such op");
-          steps[prog.code[m.pc].a](prog.code[m.pc].a);
-          ++m.pc;
-          outMsgs.push_back(std::move(m));
-        }
-      });
-      Message m;
-      m.receiver = agentId(Kind::Answer, 0);
-      choosing.deliver(choose, {m});
+      static const Program choose = [] {
+        Program x;
+        for (std::uint32_t k = 0; k < 4; ++k) x.code.push_back({OP_ANSWER_STEP, k, 0});
+        return x;
+      }();
+      const auto* const outerSteps = steps_;
+      steps_ = steps;
+      answering_.ask(choose, Kind::Answer);
+      steps_ = outerSteps;
       if (got.empty()) return out;
     }
     if (trace_.on)   // the reasoning, as the trace says it: each sense's cap test on what it carried
@@ -1931,16 +1931,14 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   enum Step : std::uint32_t { kLoad, kPart, kSphere, kWrite };
   Program prog;
   prog.code = {{OP_LOAD, 0, 0}, {OP_PART, 0, 0}, {OP_SPHERE, 0, 0}, {OP_WRITE, 0, 0}};
-  const auto send = [](std::vector<Message>& out, Kind k, std::uint32_t pc) {
-    Message m;
+  const auto send = [](std::vector<Note>& out, Kind k, std::uint32_t pc) {
+    Note m;
     m.receiver = agentId(k, 0), m.pc = pc;
     out.push_back(std::move(m));
   };
-  Store none;
-  Runtime agents(none, 1);
-  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
-                                std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-    for (const Message& m : in) {
+  Agents agents(1);
+  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+    for (const Note& m : in) {
       if (m.pc >= pr.code.size()) continue;
       if (pr.code[m.pc].op == OP_LOAD) {
         Holding h = holdingOf(git, branch, &err);   // in key order: the same store settles alike however it was filed
@@ -1960,9 +1958,8 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       }
     }
   });
-  agents.serve(Kind::Settle, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
-                                 std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-    for (const Message& m : in) {
+  agents.serve(Kind::Settle, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+    for (const Note& m : in) {
       if (m.pc >= pr.code.size()) continue;
       switch (pr.code[m.pc].op) {
         case OP_PART:   // a concept's senses parted first (grouped by meaning), each then settled by its own facts
@@ -1985,7 +1982,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       }
     }
   });
-  std::vector<Message> start;
+  std::vector<Note> start;
   send(start, Kind::Store, kLoad);
   agents.deliver(prog, std::move(start));
   return true;
