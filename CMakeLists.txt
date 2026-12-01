@@ -16,7 +16,7 @@ target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
 enable_testing()
-set(tests say qecga nested)
+set(tests say qecga nested nsphere)
 foreach(t ${tests})
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} synaptic_lang)

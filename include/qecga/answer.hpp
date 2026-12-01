@@ -272,8 +272,13 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
     {   // and every concept the question says, wherever it stands in it ("Ice cores, varves and what else ...?")
       const auto ws = en::sentencesOf(q);
       std::string said_ = " ";
+      // only its content words name concepts: "does" is no "doe", "what" no concept
       for (const auto& w : ws)
-        for (const auto& x : w) said_ += en::singular(lowered(x)) + " ";
+        for (const auto& x : w) {
+          const auto c = en::reading::classOf(x);
+          const bool content = c == en::reading::Cls::Word || c == en::reading::Cls::Number || c == en::reading::Cls::Verb;
+          said_ += (content ? en::singular(lowered(x)) : std::string("|")) + " ";
+        }
       if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   says:%s\n", said_.c_str());
       const auto folded = [](const std::string& label) {
         std::string o;
@@ -304,7 +309,8 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
     Runtime agents(none);
     std::set<std::size_t> properties;   // what a "be" read reached that is a property, not a thing
     std::set<std::size_t> backed;   // what a fact of the asked relation itself bears out (its cap test passes)
-    std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate   // for each concept reached: the concepts it was reached from
+    std::map<std::size_t, std::size_t> parts_;   // how many parts of the question reach each candidate
+   // for each concept reached: the concepts it was reached from
     for (int pass = 0; pass < 2 && pick == es.size(); ++pass)
     for (const en::Ask& x : asks) {
       if (x.wider != (pass == 1)) continue;

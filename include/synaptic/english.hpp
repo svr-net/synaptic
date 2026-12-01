@@ -277,7 +277,10 @@ inline bool nounAt(const std::vector<std::string>& w, const std::vector<Cls>& c,
   bool det = afterPrep;
   while (j < w.size() && (c[j] == Cls::Determiner || c[j] == Cls::Possessive)) ++j, det = true;
   std::vector<std::string> parts;
+  static const std::set<std::string> naming = {"called", "named", "termed"};
   for (; j < w.size(); ++j) {
+    // "tissues called tendons": the phrase ends at the noun the name names (the chunker reads the name)
+    if (!parts.empty() && naming.count(lower(w[j]))) break;
     // a number is a head ("8 ounces": ounces, 8 its modifier; "Equation 3.30": the phrase ends at the number)
     if (c[j] == Cls::Number && !parts.empty()) { parts.push_back(w[j]); ++j; break; }
     // a word a determiner or possessive follows, after a noun, is the verb between them ("scientists base their
@@ -341,9 +344,22 @@ inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::ve
         continue;
       }
     }
+    // a noun phrase, then "called" / "named" / "termed" and a name ("tough connective tissues called tendons"): the name
+    // stands for the phrase, and is what it names
+    const auto named = [&](std::size_t& j, Concept& x) {
+      if (j + 1 >= w.size()) return;
+      const std::string l = lower(w[j]);
+      if (l != "called" && l != "named" && l != "termed") return;
+      std::size_t m = j + 1;
+      Concept name;
+      if (!nounAt(w, c, m, true, &name)) return;
+      k.names.push_back({name, x});
+      x = name, j = m;
+    };
     if (c[i] == Cls::Preposition) {
       std::size_t j = i + 1;
       if (j < w.size() && nounAt(w, c, j, true, &np)) {
+        named(j, np);
         k.kind = Chunk::Prep, k.pp.prep = lower(w[i]), k.pp.objs = {np};
         out.push_back(k), i = j;
         continue;
@@ -395,6 +411,7 @@ inline std::vector<Chunk> chunk(const std::vector<std::string>& w, const std::ve
       continue;
     }
     if (nounAt(w, c, i, false, &np)) {
+      named(i, np);
       k.kind = Chunk::Noun, k.nps = {np};
       out.push_back(k);
       continue;
@@ -448,6 +465,8 @@ inline Statement fact(const Concept& s, const std::string& verb, bool denied, co
 // Pass 3: each verb group with its subject and what follows it, written as facts.
 inline std::vector<Statement> clauses(std::vector<Chunk> k) {
   std::vector<Statement> out;
+  for (const Chunk& x : k)   // each name a phrase gave: the name is what it names ("tendons be tissues")
+    for (const auto& [name, what] : x.names) out.push_back(fact(name, "be", false, "", what));
   // an aside after a noun ("gametogenesis, the production of sperm and eggs, involves ..."): what the noun is, and the
   // aside's roles; the aside then let go
   for (std::size_t i = 0; i + 3 < k.size(); ++i)
