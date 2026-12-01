@@ -1881,8 +1881,9 @@ class Session : public synstore::Session {
       else if (!cur.empty()) w.push_back(cur), cur.clear();
     }
     if (!cur.empty()) w.push_back(cur);
-    for (auto& x : w) x = en::singular(x);   // a plural names its singular's concept, as the store writes it
     const auto& fw = en::Grammar::functionWords();
+    for (auto& x : w)   // a plural names its singular's concept, as the store writes it ("does" is no plural of "doe")
+      if (!fw.count(x)) x = en::singular(x);
     std::vector<std::pair<std::uint64_t, std::string>> out;
     for (std::size_t i = 0; i < w.size();) {
       std::size_t took = 0;

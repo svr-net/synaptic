@@ -60,6 +60,15 @@ ok "a way through a fan-out of three: composed into infection's cap" '[[ "$(sed 
 one="$(sed -n 3p <<<"$fan")"
 ok "one hop into a fan-out of three: each object's cap holds the carried point" '[[ "$(grep -o "\"node\"" <<<"$one" | wc -l)" -eq 3 && "$one" == *bacteria* && "$one" == *fungi* && "$one" == *moulds* ]]'
 
+# a document added to a settled store is answered at once (its concepts at their frame points); "does" names no doe
+printf 'Doe\tA doe eats grass. Penicillin kills bacteria.\n' >"$work/doe"
+"$engine" ingest --local "$work/doe.git" "$work/doe" >/dev/null 2>&1
+"$engine" settle --local "$work/doe.git" >/dev/null 2>&1
+printf 'Zorblat\tA zorblat eats blue moss.\n' >"$work/zor"
+"$engine" ingest --local "$work/doe.git" "$work/zor" >/dev/null 2>&1
+zor="$("$engine" session --local "$work/doe.git" 2>/dev/null <<<$'answer\t4\tWhat does a zorblat eat?\nclose' | sed -n 2p)"
+ok "a document added after a settle answers: what does a zorblat eat" '[[ "$zor" == *\"answer\":\"blue\ moss\"* ]]'
+
 # session: the protocol, a JSON line a request
 sess="$(printf 'answer\t4\tWhat does penicillin kill?\nconverse\t4\tWhat does it cause?\tWhat does penicillin kill?\nbogus\t1\tx\nclose\n' | "$engine" session --local "$store" 2>/dev/null)"
 ok "session says it is ready first" '[[ "$(head -1 <<<"$sess")" == *ready* ]]'
