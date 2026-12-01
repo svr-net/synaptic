@@ -1310,19 +1310,40 @@ class Session : public synstore::Session {
       answerStep(prog, in, out);
     });
     work_.trace.on = std::getenv("QECGA_TRACE") != nullptr;
-    // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), where the store holds its points
-    std::string b, err;
-    if (git && present(*git, branch) && git->readBlob(branch, nsphere::kPointsPath, &b, &err) && nsphere::Geometry::dimsOf(b)) {
-      geo_ = std::make_unique<nsphere::Geometry>(nsphere::Geometry::dimsOf(b));   // in the dimension the store says
-      forEachCapsule(*git, branch, [&](Entry&& e) {
-        geo_->add(e.cap.id);
-        for (const auto& [p, o, pol] : e.out) geo_->fact(e.cap.id, p, o, pol != 0);
-      }, &err);
-      geo_->index();
-      geo_->read(b);
-      std::string a;   // the senses' adaptation the settle found (lifted, split), where the store keeps it
-      if (git->readBlob(branch, nsphere::kAdaptedPath, &a, &err)) geo_->readAdapted(a);
+    // the geometry the answer walks (qecga/nsphere.hpp), built by the store agent (OP_LOAD)
+    answering_.serve(Kind::Store, [this, git, branch](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in,
+                                                      std::vector<Message>&, std::vector<Answer>&, ReasoningTrace&,
+                                                      std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (const Message& m : in) {
+        if (m.pc >= prog.code.size() || prog.code[m.pc].op != OP_LOAD) throw std::runtime_error("store agent: no such op in a session");
+        loadGeometry(*git, branch);
+      }
+    });
+    if (git && present(*git, branch)) {
+      Program load;
+      load.code = {{OP_LOAD, 0, 0}};
+      Message m;
+      m.receiver = agentId(Kind::Store, 0);
+      answering_.deliver(load, {m});
     }
+  }
+  // The store agent's OP_LOAD in a session: every capsule the store holds and every fact, in the dimension the settle
+  // said (q/n; S^15 where nothing is settled yet): each point where the settle placed it, else its key's frame point
+  // there -- a capsule ingested or uploaded since the settle, or a store never settled, is in the geometry at once, in
+  // any dimension a sense is lifted to; the senses' adaptation where the store keeps it (a sense whose subjects have
+  // changed since adapts again on its first use).
+  void loadGeometry(synstore::GitStore& git, const std::string& branch) {
+    std::string b, err;
+    const bool settled = git.readBlob(branch, nsphere::kPointsPath, &b, &err) && nsphere::Geometry::dimsOf(b);
+    geo_ = std::make_unique<nsphere::Geometry>(settled ? nsphere::Geometry::dimsOf(b) : nsphere::kDims);
+    forEachCapsule(git, branch, [&](Entry&& e) {
+      geo_->add(e.cap.id);
+      for (const auto& [p, o, pol] : e.out) geo_->fact(e.cap.id, p, o, pol != 0);
+    }, &err);
+    geo_->index();
+    if (settled) geo_->read(b);
+    std::string a;
+    if (git.readBlob(branch, nsphere::kAdaptedPath, &a, &err)) geo_->readAdapted(a);
   }
   struct Said {
     std::uint64_t s = 0, o = 0;
@@ -1411,12 +1432,15 @@ class Session : public synstore::Session {
     std::size_t& k = a.k;
     synstore::Answer& out = a.out;
     (void)k;
-    // on S^15: a question that names what the store holds nothing of is not answered (no answer can be checked against
-    // that part of it); a missing word that is a verb the store relates by is no unknown concept
+    // on S^n: a question that names what the store holds nothing of is not answered (no answer can be checked against
+    // that part of it); a missing word that is a verb the store relates by is no unknown concept, nor one that stands
+    // for a clause's answer fed on ("the animal that chased the mouse": the clause says which)
     if (geo_) {
+      bool fedOn = false;
+      for (const en::Ask& x : en::asksOf(q)) fedOn = fedOn || x.read.subject.query || x.read.object.query;
       std::set<std::string> verbs;
       for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
-      for (const std::string& w : out.missing) {
+      for (const std::string& w : fedOn ? std::vector<std::string>{} : out.missing) {
         const std::string l = lowered(w);
         if (!(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)))) return true;
       }
@@ -1752,6 +1776,50 @@ class Session : public synstore::Session {
   // answer holds where a cap test does. "s v ?": each sense of v applied to s, the objects whose cap holds where it
   // lands; "? v o": the concepts the sense of (v, o) carries into o's cap; "s v o?": that cap test (and the denial's).
   // The question's own concepts answer nothing; the answers said deepest first, each by the operator that carried it.
+  // How two concepts are related, on S^n: a fact's sense carrying a into b's cap, else a into some concept m's cap and
+  // m's sense carrying m into b's -- each step a stated fact whose sense holds (the cap test); the way said back.
+  synstore::Answer relatedOnSphere(const synaptic::Statement& rel, synstore::Answer out,
+                                   const std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>>& stated) {
+    nsphere::Geometry& g = *geo_;
+    const auto ix = [&](const synaptic::Concept& c) {
+      std::set<std::uint32_t> got;
+      for (std::uint64_t id : named(en::phrase(c), c.name))
+        if (const auto it = g.at.find(id); it != g.at.end()) got.insert(it->second);
+      return got;
+    };
+    const std::set<std::uint32_t> A = ix(rel.subject), B = ix(rel.object);
+    const auto holds = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) { return stated.count({s, verb, o}) && g.carries(verb, o, s) >= 0; };
+    const auto said = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) {
+      return label(g.ids[s]) + " " + kept_.verbSaid(std::uint16_t(verb / 2), (verb & 1) ? kPi : 0.0) + " " + label(g.ids[o]);
+    };
+    const auto verbOf = [&](std::uint32_t verb) { return kept_.verbSaid(std::uint16_t(verb / 2), (verb & 1) ? kPi : 0.0); };
+    for (std::uint32_t a : A) {
+      for (std::uint32_t k : g.factsOf(a)) {
+        const nsphere::Fact& f1 = g.facts[k];
+        if (!holds(a, f1.verb, f1.o)) continue;
+        if (B.count(f1.o)) {
+          out.found = out.confident = true, out.stage = 2, out.how = "related", out.phrase = verbOf(f1.verb) + " " + label(g.ids[f1.o]);
+          out.source = out.chain = said(a, f1.verb, f1.o);
+          last_.push_back({g.ids[a], g.ids[f1.o], std::uint16_t(f1.verb / 2)});
+          return out;
+        }
+      }
+      for (std::uint32_t k : g.factsOf(a)) {
+        const nsphere::Fact& f1 = g.facts[k];
+        if (!holds(a, f1.verb, f1.o)) continue;
+        for (std::uint32_t k2 : g.factsOf(f1.o)) {
+          const nsphere::Fact& f2 = g.facts[k2];
+          if (!B.count(f2.o) || !holds(f1.o, f2.verb, f2.o)) continue;
+          out.found = out.confident = true, out.stage = 2, out.how = "related";
+          out.phrase = verbOf(f1.verb) + " " + label(g.ids[f1.o]) + ", then " + verbOf(f2.verb) + " " + label(g.ids[f2.o]);
+          out.source = out.chain = said(a, f1.verb, f1.o) + "; " + said(f1.o, f2.verb, f2.o);
+          last_.push_back({g.ids[a], g.ids[f1.o], std::uint16_t(f1.verb / 2)}), last_.push_back({g.ids[f1.o], g.ids[f2.o], std::uint16_t(f2.verb / 2)});
+          return out;
+        }
+      }
+    }
+    return out;
+  }
   synstore::Answer answerOnSphere(const std::string& q, std::size_t k, synstore::Answer out) {
     nsphere::Geometry& g = *geo_;
     struct Reached { double depth; std::uint32_t i; std::uint64_t s, o; std::uint16_t p; bool denied; std::uint64_t s0 = 0; std::uint16_t p0 = 0; bool d0 = false; int read = 0;
@@ -1759,9 +1827,46 @@ class Session : public synstore::Session {
     std::vector<Reached> got;
     std::set<std::uint32_t> given;
     const auto indexOf = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> stated;   // every fact, as (subject, verb, object)
+    for (const nsphere::Fact& f : g.facts) stated.insert({f.s, f.verb, f.o});
+    // the concepts a read starts from: those its known side names -- or, a clause's answer fed on ("the animal that
+    // chased the mouse"), the concepts the clause's own sense carries into its cap and a fact of it states
+    const auto knownOf = [&](const en::Ask& x) -> std::vector<std::uint64_t> {
+      const synaptic::Concept& c = x.back ? x.read.object : x.read.subject;
+      if (!c.query) return named(x.known, x.knownLemma);
+      std::vector<std::uint64_t> found;
+      const synaptic::Statement& in = *c.query;
+      if (in.op.terms.empty() || in.op.terms[0].inner) return found;
+      const auto& ti = in.op.terms[0];
+      const std::uint16_t pi = kept_.pred(ti.verb, ti.role, false);
+      if (!pi) return found;
+      const std::uint32_t vi = nsphere::verbKey(pi, ti.denied);
+      if (in.askSubject) {
+        for (std::uint64_t oid : named(en::phrase(in.object), in.object.name)) {
+          const std::int64_t oi = indexOf(oid);
+          if (oi < 0 || !g.subjectsOf(vi, std::uint32_t(oi))) continue;
+          g.eachCarried(vi, std::uint32_t(oi), [&](std::uint32_t i, double) {
+            if (i != std::uint32_t(oi) && stated.count({i, vi, std::uint32_t(oi)})) found.push_back(g.ids[i]);
+          });
+        }
+      } else if (const auto* os = g.objectsOf(vi)) {
+        for (std::uint64_t sid : named(en::phrase(in.subject), in.subject.name)) {
+          const std::int64_t si = indexOf(sid);
+          if (si < 0) continue;
+          for (std::uint32_t o : *os)
+            if (stated.count({std::uint32_t(si), vi, o}) && g.carries(vi, o, std::uint32_t(si)) >= 0) found.push_back(g.ids[o]);
+        }
+      }
+      std::sort(found.begin(), found.end());
+      found.erase(std::unique(found.begin(), found.end()), found.end());
+      return found;
+    };
+    // how two concepts are related ("how is penicillin related to disease"): a sense carrying the one into the other's
+    // cap, or into a concept's cap from which a sense carries it into the other's -- each a stated fact, said back
+    if (const auto rel = en::relationOf(q)) return relatedOnSphere(*rel, std::move(out), stated);
     const auto asks = en::asksOf(q);
     for (const en::Ask& x : asks)
-      for (std::uint64_t id : named(x.known, x.knownLemma))
+      for (std::uint64_t id : knownOf(x))
         if (indexOf(id) >= 0) given.insert(std::uint32_t(indexOf(id)));
     std::string polar;
     int readNo = 0;
@@ -1771,12 +1876,23 @@ class Session : public synstore::Session {
         if (x.wider != (pass == 1) || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
         const auto& t = x.read.op.terms[0];
         const std::uint16_t p = kept_.pred(t.verb, t.role, false);
-        if (!p) continue;
+        const bool agent = x.back && t.role == "by";   // a passive's agent: read actively below, whatever "v@by" holds
+        if (!p && !agent) continue;
         const std::uint32_t v = nsphere::verbKey(p, t.denied);
-        for (std::uint64_t id : named(x.known, x.knownLemma)) {
+        for (std::uint64_t id : knownOf(x)) {
           const std::int64_t ki = indexOf(id);
           if (ki < 0) continue;
           const std::uint32_t kk = std::uint32_t(ki);
+          // a passive's agent asked of ("? v@by o": what was affected by the refurbishment): what o does, read actively
+          if (agent)
+            if (const std::uint16_t pa = kept_.pred(t.verb, "", false))
+              if (const auto* os = g.objectsOf(nsphere::verbKey(pa, t.denied))) {
+                const std::uint32_t va = nsphere::verbKey(pa, t.denied);
+                for (std::uint32_t o : *os)
+                  if (!given.count(o))
+                    if (const double d = g.carries(va, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], pa, t.denied, 0, 0, false, readNo, va, o, kk});
+              }
+          if (!p) continue;
           if (x.polar) {   // "s v o?": the sense of (v, o) carries s into o's cap -- yes; the denial's -- no
             for (std::uint64_t oid : named(en::phrase(x.read.object), x.read.object.name)) {
               const std::int64_t oi = indexOf(oid);
@@ -1810,7 +1926,7 @@ class Session : public synstore::Session {
         const std::uint32_t v = nsphere::verbKey(p, t.denied);
         const auto* os = g.objectsOf(v);
         if (!os) continue;
-        for (std::uint64_t id : named(x.known, x.knownLemma)) {
+        for (std::uint64_t id : knownOf(x)) {
           const std::int64_t ki = indexOf(id);
           if (ki < 0) continue;
           std::set<std::uint32_t> firstVerbs;   // the verbs s has facts of
@@ -1937,6 +2053,10 @@ class Session : public synstore::Session {
       choosing.deliver(choose, {m});
       if (got.empty()) return out;
     }
+    if (work_.trace.on)   // the reasoning, as the trace says it: each sense's cap test on what it carried
+      for (const Reached& r : got)
+        work_.trace.add("OP_BASIN " + label(r.s) + " -" + kept_.verbSaid(r.p, r.denied ? kPi : 0.0) + "-> " + label(r.o) + ": " +
+                        label(g.ids[r.i]) + " carried into the cap, depth " + num(r.depth));
     // deepest first; concepts equally deep said in their keys' order (the saying's order only, nothing decided by it)
     std::sort(got.begin(), got.end(), [&](const Reached& a, const Reached& b) { return a.depth != b.depth ? a.depth > b.depth : g.ids[a.i] < g.ids[b.i]; });
     std::set<std::uint32_t> said;
@@ -1945,7 +2065,7 @@ class Session : public synstore::Session {
       if (!polar.empty() || said.insert(r.i).second) {
         if (polar.empty()) out.phrase += (out.phrase.empty() ? "" : " and ") + label(g.ids[r.i]);
         std::string fact = label(r.s) + " " + kept_.verbSaid(r.p, r.denied ? kPi : 0.0) + " " + label(r.o);
-        if (r.s0) fact = label(r.s0) + " " + kept_.verbSaid(r.p0, r.d0 ? kPi : 0.0) + " " + label(r.s) + ", so " + fact;   // the chain, said back
+        if (r.s0) fact = label(r.s0) + " " + kept_.verbSaid(r.p0, r.d0 ? kPi : 0.0) + " " + label(r.s) + "; " + fact;   // the chain, said back
         out.source += (out.source.empty() ? "" : "; ") + fact;
         if (out.support.size() < std::max<std::size_t>(k, 1)) out.support.push_back({g.ids[r.i], float(r.depth)});
         last_.push_back({r.s, r.o, r.p});

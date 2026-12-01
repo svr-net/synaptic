@@ -210,7 +210,7 @@ int main() {
       const synstore::Answer a = s->answer("What does penicillin kill?", 4);
       CHECK(a.found && a.how == "cap test" && a.source.find("kill") != std::string::npos && !s->lastSaid().empty());
       bool focus = false;
-      for (const auto& l : s->trace().lines) focus = focus || l.find("OP_CAP_FOCUS") != std::string::npos;
+      for (const auto& l : s->trace().lines) focus = focus || l.find("OP_BASIN") != std::string::npos;
       CHECK(focus);
       std::string all;
       for (const auto& l : s->trace().lines) all += l + "\n";
