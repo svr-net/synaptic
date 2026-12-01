@@ -111,7 +111,7 @@ struct Cli {
         else if (w[i] == "agent") agent = std::uint32_t(std::stoul(w[i + 1])), given = true;
       }
       const std::uint64_t id = field::pack(std::uint16_t(std::stoul(w[1])), 0, std::uint32_t(std::stoul(w[2])));
-      store.put(Capsule::make(store.space, id, w[0], rho, phase, 1, given ? agent : std::uint32_t(id % 7)));
+      store.put(Capsule::make(store.space, id, w[0], rho, phase, 1, given ? agent : std::uint32_t(std::stoul(w[1]))));   // its agent: the domain it is said in, never a hash of its key
       ids[w[0]] = id;
       std::cout << w[0] << " = " << hex(id) << "\n";
     } else if (cmd == "fact") {

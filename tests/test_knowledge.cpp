@@ -313,7 +313,7 @@ int main() {
     // an ingest writes one base, grouped by meaning (its kind tree), its verbs in it: nothing filed by a hash beside it
     // (no capsule shards, verb shards, word files), no count of documents or bytes
     std::string blob, meta;
-    CHECK(git->readBlob("main", qecga::live::kBasePath, &blob, &err) && blob.substr(0, 4) == "qb6\n");
+    CHECK(git->readBlob("main", qecga::live::kBasePath, &blob, &err) && blob.substr(0, 4) == "qb7\n");
     CHECK(git->list("main", "q/s", &err).empty() && git->list("main", "q/w", &err).empty() && !git->readBlob("main", "meta", &meta, &err));
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
@@ -335,7 +335,18 @@ int main() {
     std::string baseBlob;
     CHECK(git->readBlob("main", qecga::live::kBasePath, &baseBlob, &err) && n > 0 && store->parts("main") == n);
     // the base keeps no key it can make again: a concept's from its phrase and head, a sense's from its concept's
-    CHECK(baseBlob.substr(0, 4) == "qb6\n" && qecga::live::keysOfBase(baseBlob).size() == n);
+    CHECK(baseBlob.substr(0, 4) == "qb7\n" && qecga::live::keysOfBase(baseBlob).size() == n);
+    // the concept agents are the kind tree's families: what is of one kind is owned together, never split by a hash
+    {
+      std::vector<qecga::live::Entry> es(4);
+      const char* names[] = {"animal", "dog", "cat", "rock"};
+      for (int i = 0; i < 4; ++i) es[std::size_t(i)].cap.id = std::uint64_t(10 + i), es[std::size_t(i)].phrase = names[i];
+      std::map<std::uint16_t, qecga::live::VerbCap> vs;
+      vs[1] = {"be", ""};
+      es[1].out.insert({1, 10, 0.0}), es[2].out.insert({1, 10, 0.0});   // dog be animal, cat be animal
+      const auto fam = qecga::live::familiesOf(es, vs);
+      CHECK(fam[0] == fam[1] && fam[1] == fam[2] && fam[3] != fam[0]);
+    }
     // the base mapped: its bytes in place, the same as read
     const auto mapped = git->map("main", qecga::live::kBasePath, &err);
     CHECK(mapped && mapped->bytes() == baseBlob);

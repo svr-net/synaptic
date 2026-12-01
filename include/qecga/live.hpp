@@ -122,11 +122,10 @@ inline std::vector<std::string> fieldsOf(const std::string& line, char sep = '\t
 
 // ---- a capsule's file
 
-// A capsule as the store keeps it: its key, its agent, how it is said. Its point is on S^n (q/n, or its key's frame
-// point there); nothing of an earlier S^2 frame is kept.
+// A capsule as the store keeps it: its key and how it is said. Its point is on S^n (q/n, or its key's frame point
+// there); the agent that owns it is its kind tree's family (familiesOf), never kept and never a hash of its key.
 struct Held {
   std::uint64_t id = 0;
-  std::uint32_t agent = 0;
   std::string label;
 };
 struct Entry {
@@ -136,20 +135,6 @@ struct Entry {
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
   std::set<std::uint64_t> in;   // the subjects of facts into it: each fact kept once, in its subject; this the way back
 };
-// Keys packed: each its eight bytes, little-endian, in base64.
-inline std::string base64Of(const std::string& bytes) {
-  static const char* k64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string out;
-  for (std::size_t i = 0; i < bytes.size(); i += 3) {
-    const std::uint32_t n = (std::uint32_t(std::uint8_t(bytes[i])) << 16) |
-                            (i + 1 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 1])) << 8 : 0) |
-                            (i + 2 < bytes.size() ? std::uint32_t(std::uint8_t(bytes[i + 2])) : 0);
-    out += k64[(n >> 18) & 63], out += k64[(n >> 12) & 63];
-    out += i + 1 < bytes.size() ? k64[(n >> 6) & 63] : '=';
-    out += i + 2 < bytes.size() ? k64[n & 63] : '=';
-  }
-  return out;
-}
 inline std::string bytesOfBase64(const std::string& text) {
   std::string bytes;
   std::uint32_t acc = 0;
@@ -162,12 +147,6 @@ inline std::string bytesOfBase64(const std::string& text) {
   }
   return bytes;
 }
-inline std::string keysPacked(const std::set<std::uint64_t>& keys) {
-  std::string bytes;
-  for (std::uint64_t k : keys)
-    for (int b = 0; b < 8; ++b) bytes.push_back(char((k >> (8 * b)) & 0xFF));
-  return base64Of(bytes);
-}
 inline std::vector<std::uint64_t> keysOf(const std::string& text) {
   const std::string bytes = bytesOfBase64(text);
   std::vector<std::uint64_t> out;
@@ -179,49 +158,23 @@ inline std::vector<std::uint64_t> keysOf(const std::string& text) {
   return out;
 }
 
-// ---- shards: capsules grouped into a few large files, each owned by the capsule's virtual agent (qecga/agents.hpp:
-// every capsule has one, its key mod 16) -- q/s/<agent>/<bucket>, the bucket the key's mix
-// mod 256: 4,096 files at most, found from a key alone. A shard is its capsules' blobs one after another, by key.
+// ---- an earlier store's shards, read to take them into the base and removed: capsules and verbs it filed by a hash
+// of their keys, q/s/<0-f>/<bucket> and q/s/<0-f>/v. Nothing is filed so any more (holdingOf, Kept).
 inline constexpr const char* kShardsDir = "q/s";
-inline constexpr std::uint32_t kAgents = 16, kBuckets = 256;
-inline std::string shardDirOf(std::uint64_t id) {
+inline constexpr std::uint32_t kAgents = 16;   // the earlier store's sixteen shard directories
+inline std::string shardDirOf(std::uint32_t a) {
   char b[8];
-  std::snprintf(b, sizeof b, "%x", unsigned(id % kAgents));
+  std::snprintf(b, sizeof b, "%x", a);
   return std::string(kShardsDir) + "/" + b;
 }
-inline std::string shardNameOf(std::uint64_t id) {
-  char b[8];
-  std::snprintf(b, sizeof b, "%02x", unsigned((mix(id) >> 56) % kBuckets));
-  return b;
-}
-inline std::string shardOf(std::uint64_t id) { return shardDirOf(id) + "/" + shardNameOf(id); }
 
-// ---- verbs as capsules: each verb (in a role: "kill", "discover@in") a capsule owned by its agent (its predicate mod 16),
-// kept in that agent's verb shard, q/s/<agent>/v -- what it is said as, and the operator it is: its versor, as a settle
-// built it from the rotors its facts say (with its angle, the program OP_BIVECTOR_EXP runs). A verb's capsule is all
-// that is kept of it: no count, no source; an earlier store's predicate table (q/p) and verbs file (q/v) are read and
-// moved into these.
-//   qv1
-//   k PRED AGENT        its predicate, its agent
-//   p VERB              how it is said
-//   r ROLE              the role a preposition gives it, where it has one
+// ---- a verb: how it is said, and the role a preposition gives it ("kill", "discover@in"); kept in the base (qb6 on).
+// An earlier store's verb shards (q/s/<0-f>/v: "qv1", then "k PRED AGENT", "p VERB", "r ROLE" lines) are read, and
+// removed when the base is next written.
 inline constexpr const char* kVerbShard = "v";
 struct VerbCap {
   std::string verb, role;
 };
-inline std::string verbShardOf(std::uint16_t p) { return shardDirOf(p) + "/" + kVerbShard; }
-inline std::string verbBlobOf(std::uint16_t p, const VerbCap& v) {
-  std::string s = "qv1\nk " + std::to_string(p) + " " + std::to_string(p % kAgents) + "\np " + v.verb + "\n";
-  if (!v.role.empty()) s += "r " + v.role + "\n";
-  return s;
-}
-// Every verb's capsule, one agent's shard after another (each sorted by predicate).
-inline std::map<std::string, std::string> verbShards(const std::map<std::uint16_t, VerbCap>& verbs) {
-  std::map<std::string, std::string> out;
-  for (std::uint32_t a = 0; a < kAgents; ++a) out[shardDirOf(a) + "/" + kVerbShard];   // every agent's, empty or not
-  for (const auto& [p, v] : verbs) out[verbShardOf(p)] += verbBlobOf(p, v);
-  return out;
-}
 inline void verbsOfShard(std::string_view text, std::map<std::uint16_t, VerbCap>* out) {
   std::istringstream in{std::string(text)};
   std::uint16_t p = 0;
@@ -248,11 +201,6 @@ inline std::size_t capsuleOpenerAt(std::string_view text, std::size_t from) {   
   }
   return std::string_view::npos;
 }
-inline std::size_t capsulesInShard(std::string_view text) {
-  std::size_t n = 0;
-  for (std::size_t at = capsuleOpenerAt(text, 0); at != std::string_view::npos; at = capsuleOpenerAt(text, at + 4)) ++n;
-  return n;
-}
 inline std::vector<std::string> blobsOfShard(std::string_view text) {
   std::vector<std::string> out;
   std::size_t at = 0;
@@ -265,36 +213,9 @@ inline std::vector<std::string> blobsOfShard(std::string_view text) {
   return out;
 }
 
-// A number written in the shortest form that reads back to the same double (exact).
-inline std::string exactOf(double x) {
-  char b[40];
-  const auto r = std::to_chars(b, b + sizeof b, x);
-  return std::string(b, r.ptr);
-}
-// A capsule's blob (format 3, compact): "qc3", then a line each, tagged --
-//   k KEY AGENT          its key (hex) and its agent
-//   p PHRASE             the phrase it names
-//   h HEAD               its head, where it is not the phrase's last word
-//   s SAID               how it is said, where that is not the phrase
-//   c CLASS              a class it is of (hex key)
-//   f PRED OBJ [POL]     a fact of it (the object's key in hex; the polarity where it is not 0)
-//   r KEYS               the subjects of facts into it, their keys packed (keysPacked): the fact itself is kept once,
-//                        in its subject
-// Earlier stores' blobs ("qecga-capsule 1", "qc3": an S^2 state, its radius and free part) are still read, those let go.
-inline std::string blobOf(const Entry& e) {
-  std::string s = "qc4\nk " + hex(e.cap.id) + " " + std::to_string(e.cap.agent) + "\np " + e.phrase + "\n";
-  if (e.head != lastWord(e.phrase)) s += "h " + e.head + "\n";
-  if (e.cap.label != e.phrase) s += "s " + e.cap.label + "\n";
-  for (std::uint64_t k : e.classes) s += "c " + hex(k) + "\n";
-  for (const auto& [p, o, pol] : e.out) s += "f " + std::to_string(p) + " " + hex(o) + (pol == 0 ? "" : " " + exactOf(pol)) + "\n";
-  if (!e.in.empty()) s += "r " + keysPacked(e.in) + "\n";
-  return s;
-}
-inline std::string shardText(const std::vector<const Entry*>& es) {
-  std::string out;
-  for (const Entry* e : es) out += blobOf(*e);
-  return out;
-}
+// An earlier store's capsule blob ("qc3", "qc4": a line each, tagged -- k KEY [AGENT ...], p PHRASE, h HEAD, s SAID,
+// c CLASS, f PRED OBJ [POL], r KEYS; or "qecga-capsule 1", every line spelled out), read when an earlier store is
+// opened and taken into the base; its agent and any S^2 state let go.
 inline bool parseBlob(const std::string& blob, Entry& e) {
   std::istringstream in(blob);
   std::string line;
@@ -312,7 +233,7 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
                                                              {"c", "class"}, {"f", "fact"}, {"i", "into"}};   // "i": format 3 before the way back was keys
       if (kind == "k") {
         std::string k;
-        r >> k >> e.cap.agent;
+        r >> k;   // its agent, as an earlier store kept it: let go
         e.cap.id = std::stoull(k, nullptr, 16);
         continue;
       }
@@ -320,8 +241,8 @@ inline bool parseBlob(const std::string& blob, Entry& e) {
       if (const auto t = tag.find(kind); t != tag.end()) kind = t->second;
     }
     if (kind == "key") {
-      std::string k, a;
-      r >> k >> a >> e.cap.agent;
+      std::string k;
+      r >> k;
       e.cap.id = std::stoull(k, nullptr, 16);
     } else if (kind == "state") {
       // an earlier store's S^2 state: let go
@@ -375,15 +296,16 @@ inline std::map<std::uint16_t, VerbCap> earlierVerbsOf(synstore::GitStore& git, 
 // ---- the base (the owner, 2026-11-29: the store as gate programs): every capsule a settle settled, in one blob, in
 // the order of its kind tree -- each concept under the kind it is most specifically of, siblings by key -- written
 // compactly and exactly:
-//   qb5, a token dictionary (each token of a phrase once), then each concept: its agent; flags; its key where it is
-//     not made again (a concept's from its phrase and head, a sense's from its concept's and its number); its phrase
+//   qb7, its verbs (each its number, how it is said, its role), a token dictionary (each token of a phrase once),
+//     then each concept: flags; its key where it is not made again (a concept's from its phrase and head, a sense's from its concept's and its number); its phrase
 //     as token numbers; its parent (how many concepts before it); its kind facts as "up k levels, verb" -- the kind
 //     each names is an ancestor on the tree, its program a prefix of the concept's, so no object is kept for it; its
 //     classes and every other fact as references (a concept's number, or an outside key); its head and how it is said
 //     where they differ from the phrase's
-//   Its point is on S^n (q/n), not here. The way back and the word index are not kept: they are built again as the
-//   base is read. Nothing counted, no source. Earlier bases (qb1, qb3, qb4: an S^2 point and radius each) are read,
-//   those let go.
+//   Its point is on S^n (q/n), not here; the agent that owns it is its kind tree's family (familiesOf), made again,
+//   never kept. The way back and the word index are not kept: they are built again as the base is read. Nothing
+//   counted, no source. Earlier bases (qb1-qb6: an S^2 point and radius, an agent a hash of the key) are read, those
+//   let go.
 inline constexpr const char* kBasePath = "q/b";
 namespace base {
 inline void putU8(std::string& b, std::uint8_t x) { b.push_back(char(x)); }
@@ -419,17 +341,16 @@ inline constexpr std::uint64_t kSenseUnmix = [] {   // its inverse mod 2^64 (it 
 static_assert(kSenseMix * kSenseUnmix == 1);
 }  // namespace base
 
-// The base of a store's capsules and its verbs: the whole store in one file, grouped by meaning (the kind tree).
-inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
-  using namespace base;
-  std::set<std::uint16_t> kindOps;   // the verbs whose facts are kinds ("be", "kind"): the tree's
+// The kind tree of a store's capsules (es in key order): each concept's parent the kind it is most specifically of (one
+// that is itself of another of its kinds) among the verbs whose facts are kinds ("be", "kind"), never a descendant of it;
+// ties by key. -1: a root.
+inline std::vector<std::int64_t> kindTree(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+  std::set<std::uint16_t> kindOps;
   for (const auto& [p, v] : verbs)
     if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
   std::unordered_map<std::uint64_t, std::size_t> at;
   for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i;
   const auto isKind = [&](const auto& f) { return std::get<2>(f) == 0 && kindOps.count(std::get<0>(f)) && at.count(std::get<1>(f)); };
-  // the tree: each concept's parent the kind it is most specifically of (one that is itself of another of its kinds),
-  // never a descendant of it; ties by key
   const std::size_t N = es.size();
   std::vector<std::int64_t> parent(N, -1);
   for (std::size_t i = 0; i < N; ++i) {
@@ -455,6 +376,34 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint
     for (std::int64_t x = parent[i]; x >= 0; x = parent[std::size_t(x)])
       if (!seen.insert(std::size_t(x)).second) { parent[i] = -1; break; }
   }
+  return parent;
+}
+// Each capsule's family: the root of its kind tree -- the concept agent that owns it (grouped by meaning, never by a
+// hash of its key). Families numbered in their roots' key order.
+inline std::vector<std::uint32_t> familiesOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+  const auto parent = kindTree(es, verbs);
+  std::vector<std::uint32_t> family(es.size());
+  std::unordered_map<std::size_t, std::uint32_t> number;
+  for (std::size_t i = 0; i < es.size(); ++i)   // es in key order: roots numbered in theirs
+    if (parent[i] < 0) number.emplace(i, std::uint32_t(number.size()));
+  for (std::size_t i = 0; i < es.size(); ++i) {
+    std::size_t r = i;
+    while (parent[r] >= 0) r = std::size_t(parent[r]);
+    family[i] = number.at(r);
+  }
+  return family;
+}
+// The base of a store's capsules and its verbs: the whole store in one file, grouped by meaning (the kind tree).
+inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+  using namespace base;
+  std::unordered_map<std::uint64_t, std::size_t> at;
+  for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i;
+  std::set<std::uint16_t> kindOps;   // the verbs whose facts are kinds: their objects ancestors, kept as "up k"
+  for (const auto& [p, v] : verbs)
+    if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
+  const auto isKind = [&](const auto& f) { return std::get<2>(f) == 0 && kindOps.count(std::get<0>(f)) && at.count(std::get<1>(f)); };
+  const std::size_t N = es.size();
+  const std::vector<std::int64_t> parent = kindTree(es, verbs);
   std::vector<std::vector<std::size_t>> kids(N);
   std::vector<std::size_t> roots;
   for (std::size_t i = 0; i < N; ++i) (parent[i] >= 0 ? kids[std::size_t(parent[i])] : roots).push_back(i);
@@ -480,7 +429,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint
   for (const Entry& e : es)
     for (const std::string& t : tokensOf(e.phrase))
       if (tok.try_emplace(t, toks.size()).second) toks.push_back(t);
-  std::string b = "qb6\n";
+  std::string b = "qb7\n";
   putVar(b, verbs.size());   // the verbs first: each its number, how it is said, its role
   for (const auto& [p, v] : verbs) putVar(b, p), putStr(b, v.verb), putStr(b, v.role);
   putVar(b, toks.size());
@@ -492,7 +441,6 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint
   };
   for (std::size_t k = 0; k < N; ++k) {
     const Entry& e = es[order[k]];
-    const std::uint32_t agent = e.cap.agent;
     std::uint8_t flags = 0;
     if (e.head != lastWord(e.phrase)) flags |= kHead;
     if (e.cap.label != e.phrase) flags |= kSaid;
@@ -512,7 +460,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint
       }
       flags |= of >= 0 ? kKeySense : kKeyWhole;
     }
-    putU8(b, std::uint8_t(agent)), putU8(b, flags);
+    putU8(b, flags);
     if (flags & kKeySense) putVar(b, senseNo), putVar(b, bump), putVar(b, pos[std::size_t(of)]);
     if (flags & kKeyWhole) putU64(b, e.cap.id);
     if (flags & kRaw) putStr(b, e.phrase);
@@ -554,7 +502,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint
 // A base's keys alone (its dictionary passed over, nothing else read): what a page counts of a store's size.
 inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::map<std::uint16_t, VerbCap>* verbs = nullptr);
 inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
-  if (blob.substr(0, 4) == "qb4\n" || blob.substr(0, 4) == "qb5\n" || blob.substr(0, 4) == "qb6\n") {   // its keys are made again from what it keeps: read it whole
+  if (blob.substr(0, 4) == "qb4\n" || blob.substr(0, 4) == "qb5\n" || blob.substr(0, 4) == "qb6\n" || blob.substr(0, 4) == "qb7\n") {   // its keys are made again from what it keeps: read it whole
     std::vector<Entry> es;
     std::vector<std::uint64_t> keys;
     if (entriesOfBase(blob, &es))
@@ -575,7 +523,7 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::m
   using namespace base;
   Reader r{blob};
   const std::string_view v = blob.substr(0, 4);
-  const bool qb6 = v == "qb6\n", qb5 = v == "qb5\n" || qb6, f32 = v == "qb3\n" || v == "qb4\n", keyless = v == "qb4\n" || qb5;
+  const bool qb7 = v == "qb7\n", qb6 = v == "qb6\n" || qb7, qb5 = v == "qb5\n" || qb6, f32 = v == "qb3\n" || v == "qb4\n", keyless = v == "qb4\n" || qb5;
   if (!f32 && !qb5 && v != "qb1\n") return false;
   r.at = 4;
   if (qb6)   // its verbs
@@ -594,7 +542,6 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::m
   // every record first, its references as positions; the keys then, and every reference resolved
   struct Ref { std::uint64_t pos = 0, key = 0; };   // pos: a concept's number + 1; 0: key, an outside key
   struct Rec {
-    std::uint32_t agent = 0;
     std::uint8_t flags = 0;
     std::int64_t orient = -1;   // a sense's concept (qb5), or the concept qb4 made its S^2 orientation from
     std::uint64_t senseNo = 0, bump = 0;
@@ -609,7 +556,8 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::m
   for (std::size_t k = 0; k < N && r.ok; ++k) {
     Entry& e = (*out)[k];
     Rec& c = rec[k];
-    c.agent = r.u8(), c.flags = r.u8();
+    if (!qb7) r.u8();   // an earlier base's agent, a hash of the key: let go
+    c.flags = r.u8();
     if (c.flags & kKeySense) c.senseNo = r.var(), c.bump = r.var();
     if (qb5 && (c.flags & kKeySense)) c.orient = std::int64_t(r.var());
     if (c.flags & kKeyWhole) keys[k] = r.u64();
@@ -656,7 +604,7 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::m
   for (std::size_t k = 0; k < N; ++k) {
     Entry& e = (*out)[k];
     const Rec& c = rec[k];
-    e.cap.id = keys[k], e.cap.agent = c.agent;
+    e.cap.id = keys[k];
     for (const auto& [d0, p] : c.ups) {
       std::size_t d = d0;
       std::int64_t x = parent[k];
@@ -692,7 +640,7 @@ inline Holding holdingOf(synstore::GitStore& git, const std::string& branch, std
     std::vector<Entry> es;
     if (entriesOfBase(m->bytes(), &es, &h.verbs))
       for (Entry& e : es) all[e.cap.id] = std::move(e);
-    current = m->bytes().substr(0, 4) == "qb6\n";
+    current = m->bytes().substr(0, 4) == "qb7\n";
   }
   for (std::uint32_t a = 0; a < kAgents; ++a)   // an earlier store's capsule shards (its verb shards read below)
     for (const std::string& path : git.list(branch, shardDirOf(a), err)) {
@@ -819,7 +767,7 @@ class Kept {
       return *e;
     }
     Entry& e = entries_[id];
-    e.cap = {id, std::uint32_t(id % 16), said.empty() ? phrase : said};
+    e.cap = {id, said.empty() ? phrase : said};
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
     changed_ = true;
     for (const std::string& w : wordsOf(phrase)) {
@@ -2019,15 +1967,18 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
           partSenses(es, kindOp, say);
           send(out, Kind::Settle, kSphere);
           break;
-        case OP_SPHERE:
+        case OP_SPHERE: {
           for (const Entry& e : es) {
             geo.add(e.cap.id);
             for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
           }
+          const auto fam = familiesOf(es, verbs);   // the concept agents: the kind tree's families
+          for (std::size_t i = 0; i < es.size(); ++i) geo.family[es[i].cap.id] = fam[i];
           geo.settle(say);
           geo.adaptAll(say);
           send(out, Kind::Store, kWrite);
           break;
+        }
         default: throw std::runtime_error("settle agent: no such op");
       }
     }
