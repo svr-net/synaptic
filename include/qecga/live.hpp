@@ -1875,8 +1875,6 @@ class Session : public synstore::Session {
       if (got.empty() && !polar.empty()) polar.clear();
     }
     if (got.empty()) return out;
-    // QECGA_SELECT (an experiment): "deepest" -- only the concepts whose cap holds its carried point deepest;
-    // "agree" -- where several reads reach something, only the concepts every one of them carries into a cap
     // ---- the answer agent's choice among what the senses reached (OP_ANSWER_STEP): the question's parts are its reads
     //   0 refine  the deepest of the first read that reaches anything stands, unless a candidate more of the question
     //             reaches (its reads strictly holding the pick's) outranks it -- among those, the deepest
