@@ -375,7 +375,7 @@ pages.push({
     defs([
       ['the sphere', 'S<sup>15</sup>, the unit sphere of a 16-dimensional space, in its conformal model: a point X a null vector, two points\' inner product minus half their chord, so their geodesic angle follows'],
       ['a cap', 'the sphere S about a point of angular radius ρ: a point inside when X·S ≥ 0, how deep read from the same product'],
-      ['a concept', 'a point and its cap; its 64-bit key gives it a frame point to start from (any dimension: a concept read since the last settle is answered there at once)'],
+      ['a concept', 'a point and its cap; its 64-bit key gives it a frame point to start from, in any dimension; a concept read since the last settle is placed by its facts as the store is opened, the settled points held'],
       ['a sense', 'for each verb and object, the rotor carrying its subjects\' conformal blend onto the object, then the dilation about the object, tan(d′/2) = λ tan(d/2), just strong enough to carry the farthest subject into the cap — one conformal map carrying many points into one cap'],
       ['a denial', 'the verb denied, a verb of its own with senses of its own'],
     ]),
@@ -475,7 +475,8 @@ ${S('A Question\'s Path', [
       ['The engine', 'reads the question into the read it asks and runs it: the concepts it names carried by the senses of its verb, the answer where a cap test holds and a fact says it.'],
     ]),
     `<p>When the page opens, the worker fetches the engine and the store's files once, and the engine opens the store
-      in memory and builds its geometry: every concept's settled point, every concept added since at its frame point.
+      in memory and builds its geometry: every concept's settled point, and every concept added since placed by its facts
+      (the same gradient seek as the settle, the settled points held).
       From then on every answer is worked out on your device.</p>`,
   ])}`,
 });
@@ -507,7 +508,7 @@ ${S('Your Copy', [
     story('The page keeps its own copy. You can teach it and correct it, and none of that reaches anyone else.'),
     turn(),
     defs([
-      ['A document you add', 'read into facts in your copy, its new concepts answered at their frame points at once; its text and its name are kept nowhere'],
+      ['A document you add', 'read into facts in your copy, its new concepts placed by their facts and answered at once; its text and its name are kept nowhere'],
       ['An answer you mark', 'right keeps its fact as taught; wrong keeps its denial, and the answer is no longer given'],
       ['When you close the page', 'your copy goes with it: the next visit starts from the published store'],
     ]),

@@ -344,7 +344,12 @@ static_assert(kSenseMix * kSenseUnmix == 1);
 // The kind tree of a store's capsules (es in key order): each concept's parent the kind it is most specifically of (one
 // that is itself of another of its kinds) among the verbs whose facts are kinds ("be", "kind"), never a descendant of it;
 // ties by key. -1: a root.
-inline std::vector<std::int64_t> kindTree(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+inline std::vector<std::int64_t> kindTree(const std::vector<const Entry*>& ps, const std::map<std::uint16_t, VerbCap>& verbs) {
+  struct View {   // es[i] read through the pointers
+    const std::vector<const Entry*>& p;
+    const Entry& operator[](std::size_t i) const { return *p[i]; }
+    std::size_t size() const { return p.size(); }
+  } es{ps};
   std::set<std::uint16_t> kindOps;
   for (const auto& [p, v] : verbs)
     if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
@@ -380,7 +385,7 @@ inline std::vector<std::int64_t> kindTree(const std::vector<Entry>& es, const st
 }
 // Each capsule's family: the root of its kind tree -- the concept agent that owns it (grouped by meaning, never by a
 // hash of its key). Families numbered in their roots' key order.
-inline std::vector<std::uint32_t> familiesOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+inline std::vector<std::uint32_t> familiesOf(const std::vector<const Entry*>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
   const auto parent = kindTree(es, verbs);
   std::vector<std::uint32_t> family(es.size());
   std::unordered_map<std::size_t, std::uint32_t> number;
@@ -393,6 +398,14 @@ inline std::vector<std::uint32_t> familiesOf(const std::vector<Entry>& es, const
   }
   return family;
 }
+inline std::vector<const Entry*> pointersOf(const std::vector<Entry>& es) {
+  std::vector<const Entry*> ps;
+  ps.reserve(es.size());
+  for (const Entry& e : es) ps.push_back(&e);
+  return ps;
+}
+inline std::vector<std::int64_t> kindTree(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) { return kindTree(pointersOf(es), verbs); }
+inline std::vector<std::uint32_t> familiesOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) { return familiesOf(pointersOf(es), verbs); }
 // The base of a store's capsules and its verbs: the whole store in one file, grouped by meaning (the kind tree).
 inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
   using namespace base;
@@ -1101,6 +1114,14 @@ class Session : public synstore::Session {
     });
     geo_->index();
     if (settled) geo_->read(points->bytes());
+    {   // what the settle did not place (read since, or never moved) placed by its facts, the settled points held; owned
+        // by the kind tree's families
+      std::vector<const Entry*> es;
+      kept_.forEachHeld([&](const Entry& e) { es.push_back(&e); });
+      const auto fam = familiesOf(es, kept_.verbs());
+      for (std::size_t i = 0; i < es.size(); ++i) geo_->family[es[i]->cap.id] = fam[i];
+      geo_->placeUnsettled();
+    }
     if (const auto adapted = git.map(branch, nsphere::kAdaptedPath, &err)) geo_->readAdapted(adapted->bytes());
   }
   struct Said {
@@ -1109,6 +1130,7 @@ class Session : public synstore::Session {
   };
   const std::vector<Said>& lastSaid() const { return last_; }
   const ReasoningTrace& trace() const { return trace_; }
+  const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
 
   synstore::Answer answer(std::string_view query, std::size_t k) override { return answerOf(query, k); }
   // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op

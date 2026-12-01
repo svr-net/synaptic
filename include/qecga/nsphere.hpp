@@ -75,7 +75,9 @@ class Geometry {
     if (at.count(id)) return;
     at[id] = std::uint32_t(ids.size()), ids.push_back(id);
     X.push_back(sp::point(sp::placeOf(id, base)));
+    placed.push_back(0);
   }
+  std::vector<char> placed;     // each point: placed by the store's settle (q/n)
   void fact(std::uint64_t s, std::uint16_t p, std::uint64_t o, bool denied) {
     add(s), add(o);
     if (s != o) facts.push_back({at[s], at[o], verbKey(p, denied)});
@@ -369,9 +371,12 @@ class Geometry {
   // (a family of the kind tree: `family`) turned toward the blend of its frame point and its senses' blends, by a part
   // it learns (OP_PLACE) -- each writing only its own, from where the points lay when the round began (so how the points
   // are owned changes nothing of where they settle).
-  void settle(std::FILE* say = nullptr) {
+  // movable: where given, only those points move (a session placing what was added since the settle, the settled points
+  // held where the settle put them); the senses blended are those a movable point is a subject of.
+  void settle(std::FILE* say = nullptr, const std::vector<char>* movable = nullptr) {
     index();
     const std::size_t N = X.size();
+    const auto moves = [&](std::uint32_t i) { return !movable || (*movable)[i]; };
     std::vector<sp::Vec> frame(N);
     for (std::size_t i = 0; i < N; ++i) frame[i] = sp::point(sp::placeOf(ids[i], base));
     std::vector<double> part(N, 1.0);
@@ -380,7 +385,7 @@ class Geometry {
     std::vector<const std::vector<std::uint32_t>*> sensesHeld;
     std::vector<std::vector<std::uint32_t>> sensesOf(N);
     for (const auto& [k, ss] : subjects_)
-      if (ss.size() >= 2) {
+      if (ss.size() >= 2 && std::any_of(ss.begin(), ss.end(), moves)) {
         for (std::uint32_t s : ss) sensesOf[s].push_back(std::uint32_t(sensesHeld.size()));
         sensesHeld.push_back(&ss);
       }
@@ -388,6 +393,7 @@ class Geometry {
     std::vector<std::vector<std::uint32_t>> owned;
     constexpr std::uint32_t kNoFamily = ~0u;
     for (std::uint32_t i = 0; i < N; ++i) {
+      if (!moves(i)) continue;
       const auto f = family.find(ids[i]);
       const std::uint32_t fam = f == family.end() ? kNoFamily : f->second;
       const auto [it, made] = agentOf.try_emplace(fam, std::uint32_t(owned.size()));
@@ -507,10 +513,19 @@ class Geometry {
         float f;
         std::memcpy(&f, p, 4), p += 4, dir[a] = f;
       }
-      if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(dir);
+      if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(dir), placed[it->second] = 1;
     }
     versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
     return true;
+  }
+  // The points the store's settle did not place (added since, or never moved from their frame points) placed by the
+  // same gradient seek, the settled points held: each turned toward the blend of its frame point and its fellow
+  // subjects' blends until none moves -- a concept read since the settle is answered from where its facts put it.
+  void placeUnsettled(std::FILE* say = nullptr) {
+    std::vector<char> movable(X.size(), 0);
+    bool any = false;
+    for (std::size_t i = 0; i < X.size(); ++i) movable[i] = !placed[i], any = any || movable[i];
+    if (any) settle(say, &movable);
   }
 
   // ---- the senses' adaptation kept (q/a, "qa1"): each adapted sense -- its verb, its object's key, the dimension it
