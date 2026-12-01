@@ -156,10 +156,13 @@ int main() {
   // phrase or a name stays what the subject is
   {
     std::set<std::string> got;
-    for (const auto& f : synaptic::english::factsOf("DNA is elusive. DNA is the carrier of genetic information. The capital of Poland is Warsaw."))
+    for (const auto& f : synaptic::english::factsOf("DNA is elusive. DNA is the carrier of genetic information. The capital of Poland is Warsaw. "
+                                                    "The structure remains elusive. The traps are interferogenic. Enzymes are proteins."))
       got.insert(synaptic::source(f.fact));
     CHECK(got.count("dna be@quality elusive") && !got.count("dna be elusive"));
     CHECK(got.count("dna be carrier") && got.count("capital be warsaw"));
+    CHECK(got.count("structure be@quality elusive") && got.count("trap be@quality interferogenic") && !got.count("trap be interferogenic"));
+    CHECK(got.count("enzyme be protein") && !got.count("enzyme be@quality protein"));
   }
   // a word's ending, as the English program teaches it: the class it marks, the stem it leaves -- a verb's base where
   // the stem is a base, a plural's singular; a word of three letters before "-ed" at least ("Fred" is no verb)

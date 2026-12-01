@@ -463,9 +463,9 @@ class Grammar : public synaptic::code::Host {
     if (number) out.push_back("number");
     else if (!is(w, "")) {
       out.push_back("word");
-      // a word as written in lower case, no name's capital: "plain" (a quality said of a subject: "DNA is elusive",
-      // never "the capital is Warsaw")
-      if (!word.empty() && std::islower(static_cast<unsigned char>(word[0]))) out.push_back("plain");
+      // a word as written in lower case, no name's capital, and no plural: "plain" (a quality said of a subject: "DNA
+      // is elusive", never "the capital is Warsaw" nor "enzymes are proteins")
+      if (!word.empty() && std::islower(static_cast<unsigned char>(word[0])) && singular(w) == w) out.push_back("plain");
     }
     if (!named(word, false).empty()) out.push_back("concept");
     if (!named(word, true).empty()) out.push_back("operator");

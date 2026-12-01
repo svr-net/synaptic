@@ -202,30 +202,29 @@ pages.push({
   h1: 'Meaning as Elliptic CGA Capsules',
   lead: 'Picture a librarian who never keeps a book and never counts a word. She reads each one, notes who did what to '
     + 'whom, and lets the book go. What she keeps is a map: every concept a point on a sphere with a region around it, '
-    + 'every fact a turn of the sphere from one point to another. Ask her something and she turns the point your '
-    + 'question names by its verb, and reads which regions it lands in. Synaptic is that librarian, and the map is made '
-    + 'of meaning capsules in elliptic conformal geometric algebra.',
+    + 'every verb a way of moving points into the regions its facts name. Ask her something and she moves the point your '
+    + 'question names by its verb, and reads which regions it lands in. Synaptic is that librarian, and the map is a '
+    + 'sphere of many dimensions in elliptic conformal geometric algebra.',
   body: `  <div class="stats">
     <div class="stat">${icon('archive-x')}<b>0</b><span>sentences, titles or documents kept</span></div>
-    <div class="stat">${icon('share-2')}<b>1</b><span>multivector per concept, one rotor per fact</span></div>
-    <div class="stat">${icon('file-text')}<b>32</b><span>blades in a capsule's multivector, Cl(4,1)</span></div>
+    <div class="stat">${icon('share-2')}<b>1</b><span>point per concept, one conformal map per verb and object</span></div>
+    <div class="stat">${icon('file-text')}<b>S<sup>15</sup></b><span>the sphere meaning starts on, lifted where a verb needs more room</span></div>
     <div class="stat">${icon('brain')}<b>0</b><span>counts or outside models in answering</span></div>
   </div>
 
 ${S('The Central Idea', [
     story('Every sentence says who did what to whom: Fleming discovered penicillin. Keep that, and let the sentence go. '
-      + 'Synaptic keeps it as geometry: a rotor turns Fleming\'s point onto the point of penicillin.'),
+      + 'Synaptic keeps it as geometry: the verb "discover" carries Fleming\'s point into the region of penicillin.'),
     turn(),
-    `<p>Each <strong>concept</strong> is a meaning capsule: one multivector of the conformal algebra Cl(4,1), 32 blades
-      over <span class="mono">e1, e2, e3, e+, e−</span>. Its grades hold its amplitude (0 and 5, a weight and a phase:
-      phase π is a denial), its <strong>point</strong> on the elliptic sphere (1), its orientation (2), its link to a
-      class (3) and its <strong>cap</strong> (4): the region it covers, a point inside when
-      <span class="mono">P·S ≥ 0</span>. A capsule's 64-bit key places its point: a domain a region of the sphere.</p>`,
-    `<p>Each <strong>fact</strong> is the rotor <span class="mono">R = exp(−θ/2 B)</span> carrying its subject's point
-      onto its object's. Nothing is trained: the facts are the geometry. A question becomes a <strong>micro
-      program</strong> run by virtual actors: the named concept's point is carried by the verb's rotors (deduction) or
-      their reverses (abduction), inversions and dilations reshape caps, and the conformal cap test decides which
-      capsules it lands in. Those answer, strongest first.</p>`,
+    `<p>Each <strong>concept</strong> is a point on the elliptic sphere S<sup>15</sup>, held as a null vector of its
+      conformal model, with a <strong>cap</strong> around it: the region it covers, a point inside when
+      <span class="mono">X·S ≥ 0</span>. A point by itself means nothing; it is a frame to compute in.</p>`,
+    `<p>What a concept means is what carries it where. For each verb and object, the facts determine a
+      <strong>sense</strong>: one conformal map — a rotation from its subjects' blend to the object, then a dilation
+      about the object just strong enough — that carries every subject the facts name into the object's cap. Nothing is
+      trained: the facts are the geometry. A question becomes a <strong>micro program</strong> run by agents: the named
+      concept's point carried by the verb's senses, composed where one is not enough, and the cap test deciding which
+      caps it lands in. Those answer, deepest first.</p>`,
     callout('What follows from building it this way', [
       '<strong>No outside model, no statistics, no training</strong> — English is read by a program whose words, classes and rule automata are themselves capsules and rotors; the geometry follows from the facts read, by versors, inner products and caps alone.',
       '<strong>No document kept</strong> — not its text, not its title, not its sentences or their order, not which documents stated a fact.',
@@ -236,8 +235,8 @@ ${S('The Central Idea', [
 ${S('The Pieces', [
     `<div class="cards">
         ${card('node', 'Model', 'Facts', 'What a clause states: a verb\'s subjects and objects, what its prepositions open, what a copula equates.')}
-        ${card('learning', 'Model', 'Capsules', 'A concept as one multivector, a fact as a rotor, caps as the regions that answer: how the facts are the geometry.')}
-        ${card('activation', 'Model', 'Asking', 'A question as a micro program: its concept carried by its verb\'s rotors, the cap test deciding where it lands.')}
+        ${card('learning', 'Model', 'Capsules', 'A concept as a point, a verb\'s facts as conformal maps, caps as the regions that answer: how the facts are the geometry.')}
+        ${card('activation', 'Model', 'Asking', 'A question as a micro program: its concept carried by its verb\'s senses, the cap test deciding where it lands.')}
         ${card('answer', 'Model', 'The Answer', 'The capsules reached, how sure the engine is of them, and what a verdict keeps.')}
         ${card('grammar', 'Model', 'The Grammar', 'Rules and closed word classes that read a clause\'s roles and a question\'s gap.')}
         ${card('engine', 'Engine', 'The Engine', 'compute, store and synaptic — one WebAssembly module in your browser, and a question\'s path through it.')}
@@ -253,7 +252,7 @@ pages.push({
   label: 'The Model',
   h1: 'Facts',
   lead: 'Read "the dog chased the cat" and you keep that the dog chased the cat. Read "the cat chased the mouse" and you '
-    + 'keep another fact about the same cat. Each becomes a rotor between two capsules — and nothing else of the sentence survives.',
+    + 'keep another fact about the same cat. Each becomes an operator between two concepts — and nothing else of the sentence survives.',
   body: `${S('A Clause, Read as Facts', [
     story('A sentence is a small play: an action and its cast. Synaptic writes down who did what to whom, and where and '
       + 'when if the sentence says, and never the order the sentences came in.'),
@@ -273,8 +272,8 @@ pages.push({
 ${S('Once, However Often', [
     story('A fact stated by a thousand documents is still one fact, like a fact stated once.'),
     turn(),
-    `<p>Each distinct fact is held once, in its subject's and its object's capsule files, as the keys of its two ends,
-      its predicate and its polarity. Nothing records which documents stated a fact or how many did.</p>`,
+    `<p>Each distinct fact is held once, with its subject's capsule, as the keys of its two ends, its predicate and its
+      polarity. Nothing records which documents stated a fact or how many did.</p>`,
   ])}`,
 });
 
@@ -284,28 +283,42 @@ pages.push({
   label: 'The Model',
   h1: 'Asking',
   lead: 'A question is a fact with a hole in it. "What do plants need?" names plants and need, and asks for the object. '
-    + 'Synaptic runs a micro program: the point of plants carried by the rotors of need, and the caps it lands in.',
+    + 'Synaptic runs a micro program: the point of plants carried by the senses of need, and the caps it lands in.',
   body: `${S('The Turn', [
-    story('Every fact is a way of moving around the sphere of meanings. Need takes plants to water and sunlight; the '
-      + 'same rotors, run backwards, take water to the things that need it.'),
+    story('Every verb is a way of moving around the sphere of meanings. Need, aimed at water, carries plants into '
+      + 'water\'s region; asking what needs water is asking which points that same map carries there.'),
     turn(),
-    `<p>A question's read becomes a micro program run by virtual actors from the concept it names. When the object is
-      asked, the concept's point is carried by the rotors of the verb's facts (<strong>deduction</strong>,
-      <span class="mono">R P R̃</span>); when the subject is asked ("What causes cancer?"), by their reverses
-      (<strong>abduction</strong>). A step holds where the carried point lies in the cap carried with it — the conformal
-      test <span class="mono">P·S ≥ 0</span>. "What is …" carries by <span class="mono">be</span>, both ways; "where"
-      and "when" by the verb in the role the gap may stand in (<span class="mono">discover@in</span>).</p>`,
-    `<p>When the role said finds nothing, the program widens: the verb in other roles, the converse, the verb in no
-      role, then composed steps through what the concept reaches. A fan-out divides a branch's amplitude by
-      <span class="mono">√k</span>, so a concept with many facts spreads its weight; a denial turns the phase by π.</p>`,
+    `<p>A question's read becomes a micro program run by agents from the concept it names. When the object is asked
+      ("What do plants need?"), each sense of the verb is applied to the concept's point, and the objects whose caps
+      hold where it lands answer. When the subject is asked ("What causes cancer?"), the sense of the verb aimed at that
+      object answers with every concept it carries into the object's cap. A yes-or-no question is that one cap test, and
+      its denial's. "Where" and "when" ask the verb in the role the gap may stand in
+      (<span class="mono">discover@in</span>).</p>`,
+    `<p>Where no one sense answers, two are <strong>composed</strong>: "What does penicillin cause?" carries penicillin
+      by a sense of what it does (kill, aimed at bacteria), then by cause, and infection's cap holds the result —
+      <span class="mono">V₂V₁X</span>. Asked the other way ("What kills infection?"), the asked verb comes first. "How is
+      a related to b" is the same search, said as the way it found. A denied verb is a verb of its own: what is denied
+      never answers what is said.</p>`,
+  ])}
+
+${S('Room to Tell Apart', [
+    story('A map that carries many things into one region can carry a stranger along with them. When it does, the '
+      + 'sphere gets more room, and if that is not enough, the map is split.'),
+    turn(),
+    `<p>A sense's <strong>basin</strong> is the cap of points it carries into its object's cap. Where a basin holds a
+      concept no fact says (a stranger), the sense is tested on S<sup>31</sup>, then S<sup>63</sup>, for as long as each
+      doubling takes strangers away; where one still holds a stranger, it is parted in two about its farthest subjects,
+      and each part again. Adapting only ever takes away what a sense carries: its own subjects stay carried.</p>`,
   ])}
 
 ${S('Fused, and Parallel', [
     story('Every step is the same small piece of geometry, done many times; so it is compiled once and run everywhere.'),
     turn(),
-    `<p>A rotor acts on points and caps linearly, so each fact's rotor is compiled once into a 5×5 matrix on grade 1:
-      a carried point costs 25 multiply-adds, and the cap test five. The actors run on an
-      (epoch, receiver, sequence) scheduler with no lock: the same answers serially or on every core.</p>`,
+    `<p>A rotation then a dilation turn a point's angle to the object in a fixed way, so a sense's whole cap test reads
+      from one inner product with its basin's centre — the same verdict and depth as applying the map. Testing every
+      concept against a sense is one pass over the points, split in chunks across every core, each claimed by
+      compare-exchange with no lock; the agents run on an (epoch, receiver, sequence) scheduler: the same answers
+      serially or in parallel.</p>`,
   ])}`,
 });
 
@@ -314,17 +327,20 @@ pages.push({
   title: 'SYNAPTIC — The Answer',
   label: 'The Model',
   h1: 'The Answer',
-  lead: 'The deepest cap answers, said as a text wrote it: "Who discovered penicillin?" — Alexander Fleming. Whether the '
-    + 'carried point lands inside the answer\'s cap says how sure the engine is.',
+  lead: 'The deepest cap answers, said as a text wrote it: "Who discovered penicillin?" — Alexander Fleming. An answer is '
+    + 'given only where the carried point lands inside the answer\'s cap and a fact says it.',
   body: `${S('Honest Tiers', [
     story('An answer that stands out from everything near it, one that only leads by a little, and none at all are '
       + 'different things, and the chat says which one you are looking at.'),
     turn(),
     defs([
-      ['confident', 'the point the question carried lands inside the answer\'s cap — the conformal cap test, exact'],
-      ['found', 'reached by a wider step (another role, the converse, a composed path): shown flagged'],
-      ['nothing', 'nothing is reached, or the question names nothing the store knows: the chat says it has nothing on that'],
+      ['a cap test', 'one sense carried the question\'s concept into the answer\'s cap, and a fact of the asked verb states it; said back as that fact'],
+      ['a chain', 'two senses composed carried it there, each step a stated fact; said back as both'],
+      ['nothing', 'nothing is reached, no fact backs what is, or the question names something the store knows nothing of: the chat says it has nothing on that'],
     ]),
+    `<p>Among what the senses reach, the answer agent keeps the deepest of the question's first read, unless a candidate
+      more of the question's reads reach outranks it; says it only where a fact states it; and names with it only the
+      others that the same fact's subject and verb state.</p>`,
   ])}
 
 ${S('Verdicts Teach', [
@@ -350,32 +366,28 @@ pages.push({
   title: 'SYNAPTIC — Capsules',
   label: 'The Model',
   h1: 'Capsules',
-  lead: 'A concept is one multivector, a fact is a rotor between two of them, and what answers is a region of the sphere '
-    + 'a capsule covers. All of it follows from the facts read, and changes as answers are judged.',
-  body: `${S('One Multivector a Concept', [
-    story('A concept is a place with a reach. A fact is a turn from one place to another. An answer is a region you land in.'),
+  lead: 'A concept is a point, a verb\'s facts are conformal maps that carry points into caps, and what answers is the '
+    + 'cap a question\'s point is carried into. All of it follows from the facts read, and changes as answers are judged.',
+  body: `${S('A Point a Concept', [
+    story('A concept is a place with a reach. A verb is a way of moving places into reaches. An answer is a region you land in.'),
     turn(),
     defs([
-      ['the algebra', 'Cl(4,1): e1, e2, e3, e+ (squares +1) and e− (squares −1); the null vectors e0 = ½(e− − e+) and e∞ = e− + e+; the pseudoscalar I, I² = −1, central — the complex unit of an amplitude'],
-      ['a point', 'P(u) = u + ½|u|² e∞ + e0, u on the elliptic sphere of radius R: two points\' inner product is minus half their chord, so their geodesic angle follows'],
-      ['a cap', 'the sphere S = P(c) − ½r² e∞ of chord radius r = 2R sin(ρ/2): a point inside when P·S ≥ 0; held dual, as grade 4'],
-      ['a capsule', 'amplitude (grades 0 and 5) + point (1) + orientation (2) + link to a class (3) + cap (4), one multivector; its 64-bit key [domain | predicate | entity] places its point, a domain a region'],
-      ['a fact', 'the rotor exp(−θ/2 B) carrying the subject\'s point onto the object\'s (B their plane, θ their angle); a denial its polarity, phase π'],
+      ['the sphere', 'S<sup>15</sup>, the unit sphere of a 16-dimensional space, in its conformal model: a point X a null vector, two points\' inner product minus half their chord, so their geodesic angle follows'],
+      ['a cap', 'the sphere S about a point of angular radius ρ: a point inside when X·S ≥ 0, how deep read from the same product'],
+      ['a concept', 'a point and its cap; its 64-bit key gives it a frame point to start from (any dimension: a concept read since the last settle is answered there at once)'],
+      ['a sense', 'for each verb and object, the rotor carrying its subjects\' conformal blend onto the object, then the dilation about the object, tan(d′/2) = λ tan(d/2), just strong enough to carry the farthest subject into the cap — one conformal map carrying many points into one cap'],
+      ['a denial', 'the verb denied, a verb of its own with senses of its own'],
     ]),
   ])}
 
-${S('Versors That Reason', [
-    story('Nothing is trained, and nothing is repeated until it settles. The facts are motions; reasoning composes them.'),
+${S('Settled by Its Facts', [
+    story('Nothing is trained. Each concept is moved to where what is said of it puts it, until nothing moves.'),
     turn(),
     defs([
-      ['deduction', 'a point carried by a fact\'s rotor, R P R̃, holding where it lands in the carried cap'],
-      ['abduction', 'the same back, by the reversed rotor'],
-      ['inversion', 'in a sphere orthogonal to the elliptic sphere: a cap\'s inside and outside exchanged about its rim'],
-      ['dilation', 'a reflection then an orthogonal inversion: tan(d′/2) = λ tan(d/2) about a pole — a cap widened or narrowed'],
-      ['induction', 'a parent cap over phase-aligned capsules: their weighted mean direction, as wide as the farthest member reaches; each member linked to it'],
+      ['placement', 'each pass turns every point along the geodesic toward the blend of its frame point and where its facts\' senses put it, by a step each point learns for itself (halved where its move reverses); the passes stop when no point moves and no sense turns a point farther than a cap'],
+      ['composition', 'senses that chain, V₂V₁, are themselves a conformal map: a question\'s way is decided by which compositions carry its start into its target\'s cap'],
+      ['adaptation', 'a sense whose basin holds a concept no fact says is lifted to S<sup>31</sup> or S<sup>63</sup>, or parted, until it carries only what its facts say'],
     ]),
-    `<p>Each is a versor, so it keeps the sphere and is undone by its reverse; compiled once into its 5×5 matrix on
-      grade 1, it carries points and caps at 25 multiply-adds each.</p>`,
   ])}
 
 ${S('What Is Learned, and What Is Never Counted', [
@@ -446,7 +458,7 @@ pages.push({
     defs([
       ['compute', 'the shared primitives: the elliptic CGA kernels, lanes over every core where there are threads, timings\' spread'],
       ['store', 'the store\'s files: git (libgit2) for a store on disk, and the same store held in memory for the browser'],
-      ['synaptic', 'the engine, qecga: concepts as points and caps of Cl(4,1), facts as versors, the agents that run them; the English program on a qecga memory of its own; the chat\'s side; and this site'],
+      ['synaptic', 'the engine, qecga: concepts as points and caps on S<sup>n</sup>, each verb\'s senses as conformal maps, the agents that run them; the English program on a qecga memory of its own; the chat\'s side; and this site'],
     ]),
     `<p>One script (<span class="mono">site/build-engine.sh</span>) compiles the engine, the chat and the store held in
       memory into one module, <span class="mono">synaptic.wasm</span>. Another (<span class="mono">site/build.sh</span>)
@@ -459,10 +471,11 @@ ${S('A Question\'s Path', [
     steps([
       ['The page', 'sends the question and the conversation\'s last turns as a request, and draws what comes back.'],
       ['The worker', 'a thread of your browser\'s that holds the engine: it decides nothing, it hands the request to the engine and the reply back.'],
-      ['The engine', 'reads the question into the read it asks and runs it: the concepts it names carried by the versors of what is said of them, the answer where a cap test holds.'],
+      ['The engine', 'reads the question into the read it asks and runs it: the concepts it names carried by the senses of its verb, the answer where a cap test holds and a fact says it.'],
     ]),
     `<p>When the page opens, the worker fetches the engine and the store's files once, and the engine opens the store
-      in memory. From then on every answer is worked out on your device.</p>`,
+      in memory and builds its geometry: every concept's settled point, every concept added since at its frame point.
+      From then on every answer is worked out on your device.</p>`,
   ])}`,
 });
 
@@ -471,15 +484,17 @@ pages.push({
   title: 'SYNAPTIC — The Store',
   label: 'The Engine',
   h1: 'The Store',
-  lead: 'The knowledge is a handful of files: the concepts, the facts said of them as operators, and the verbs. Nothing '
-    + 'in them holds a sentence, and nothing says where a fact came from.',
+  lead: 'The knowledge is a handful of files: the concepts, the facts said of them as operators, their points on the '
+    + 'sphere, and the verbs. Nothing in them holds a sentence, and nothing says where a fact came from.',
   body: `${S('Layout', [
     story('Open the store and you find a map of concepts, not a library: each concept once, and what is said of it. '
       + 'None of it holds a sentence.'),
     turn(),
     defs([
-      ['<span class="mono">q/b</span>', 'the base: every concept in one compact file — its point and cap on the sphere, the phrase that names it, and its facts, each the other end, the verb, the role and the polarity. No count of any kind, no source'],
-      ['<span class="mono">q/s/&lt;n&gt;/v</span>', 'the verbs: each verb\'s versors (its senses), as its facts determine them'],
+      ['<span class="mono">q/b</span>', 'the base: every concept in one compact file — the phrase that names it, and its facts, each the other end, the verb, the role and the polarity. No count of any kind, no source'],
+      ['<span class="mono">q/n</span>', 'every concept\'s point on S<sup>n</sup>, as the settle placed it'],
+      ['<span class="mono">q/a</span>', 'each sense\'s adaptation: the sphere it is tested in, and its parts\' subjects where it is parted'],
+      ['<span class="mono">q/s/&lt;n&gt;/v</span>', 'the verbs: how each is said, and its role'],
       ['<span class="mono">c/codec</span>', 'the format'],
     ]),
     `<p>What this site answers from is the golden store: the golden test sets' passages, read into facts and settled
@@ -490,7 +505,7 @@ ${S('Your Copy', [
     story('The page keeps its own copy. You can teach it and correct it, and none of that reaches anyone else.'),
     turn(),
     defs([
-      ['A document you add', 'read into facts in your copy; its text and its name are kept nowhere'],
+      ['A document you add', 'read into facts in your copy, its new concepts answered at their frame points at once; its text and its name are kept nowhere'],
       ['An answer you mark', 'right keeps its fact as taught; wrong keeps its denial, and the answer is no longer given'],
       ['When you close the page', 'your copy goes with it: the next visit starts from the published store'],
     ]),

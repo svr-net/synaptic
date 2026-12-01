@@ -36,7 +36,7 @@
       <ul class="def-list">
         <li><span class="term">compute</span><span>the shared primitives: the elliptic CGA kernels, lanes over every core where there are threads, timings' spread</span></li>
         <li><span class="term">store</span><span>the store's files: git (libgit2) for a store on disk, and the same store held in memory for the browser</span></li>
-        <li><span class="term">synaptic</span><span>the engine, qecga: concepts as points and caps of Cl(4,1), facts as versors, the agents that run them; the English program on a qecga memory of its own; the chat's side; and this site</span></li>
+        <li><span class="term">synaptic</span><span>the engine, qecga: concepts as points and caps on S<sup>n</sup>, each verb's senses as conformal maps, the agents that run them; the English program on a qecga memory of its own; the chat's side; and this site</span></li>
       </ul>
       <p>One script (<span class="mono">site/build-engine.sh</span>) compiles the engine, the chat and the store held in
       memory into one module, <span class="mono">synaptic.wasm</span>. Another (<span class="mono">site/build.sh</span>)
@@ -53,10 +53,11 @@
       <ol class="steps">
         <li><div class="step-title">The page</div><p>sends the question and the conversation's last turns as a request, and draws what comes back.</p></li>
         <li><div class="step-title">The worker</div><p>a thread of your browser's that holds the engine: it decides nothing, it hands the request to the engine and the reply back.</p></li>
-        <li><div class="step-title">The engine</div><p>reads the question into the read it asks and runs it: the concepts it names carried by the versors of what is said of them, the answer where a cap test holds.</p></li>
+        <li><div class="step-title">The engine</div><p>reads the question into the read it asks and runs it: the concepts it names carried by the senses of its verb, the answer where a cap test holds and a fact says it.</p></li>
       </ol>
       <p>When the page opens, the worker fetches the engine and the store's files once, and the engine opens the store
-      in memory. From then on every answer is worked out on your device.</p>
+      in memory and builds its geometry: every concept's settled point, every concept added since at its frame point.
+      From then on every answer is worked out on your device.</p>
       </details>
     </div>
   </section>

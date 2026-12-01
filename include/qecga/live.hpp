@@ -1692,9 +1692,15 @@ class Session : public synstore::Session {
           }
         }
       }
-    // composition: where no one sense answers "s v ?", two composed -- each sense of any verb s has facts of that
-    // carries s into a cap (V1 X_s, in m's cap), then each sense of v applied to that carried point (V2 V1 X_s): the
-    // objects whose caps hold it. The chain holds where both cap tests do; it is said back as the two facts.
+    // composition: where no one sense answers "s v ?", two composed -- each sense of a verb s does that carries s into
+    // a cap (V1 X_s, in m's cap), then each sense of v applied to that carried point (V2 V1 X_s): the objects whose caps
+    // hold it. The chain holds where both cap tests do; it is said back as the two facts. The step the question does
+    // not name is a doing: a verb in no role (a role's object is a circumstance of the verb, not what it acts on), and
+    // not "be" or "kind" (what a thing is says nothing of what it does)
+    const auto doing = [&](std::uint32_t verb) {
+      const auto it = kept_.preds().find(std::uint16_t(verb / 2));
+      return it != kept_.preds().end() && it->second.second.empty() && it->second.first != "be" && it->second.first != "kind";
+    };
     bool chained = false;
     if (got.empty() && polar.empty())
       for (const en::Ask& x : asks) {
@@ -1711,7 +1717,7 @@ class Session : public synstore::Session {
           std::set<std::uint32_t> firstVerbs;   // the verbs s has facts of
           for (std::uint32_t k : g.factsOf(std::uint32_t(ki))) firstVerbs.insert(g.facts[k].verb);
           for (std::uint32_t v1 : firstVerbs)
-            for (std::uint32_t m : *g.objectsOf(v1)) {
+            for (std::uint32_t m : doing(v1) ? *g.objectsOf(v1) : std::vector<std::uint32_t>{}) {
               const double d1 = g.carries(v1, m, std::uint32_t(ki));
               if (d1 < 0 || given.count(m)) continue;
               nsphere::sp::Vec P1;
@@ -1742,6 +1748,7 @@ class Session : public synstore::Session {
             const nsphere::Fact& f = g.facts[fk];
             if (f.s == o || given.count(f.s) || !g.subjectsOf(v, f.s)) continue;
             const std::uint32_t m = f.s, v2 = f.verb;
+            if (!doing(v2)) continue;
             g.eachCarried(v, m, [&](std::uint32_t xi, double d1) {
               if (xi == m || xi == o || given.count(xi) || !stated(xi, v, m)) return;
               nsphere::sp::Vec P1;
@@ -1802,7 +1809,12 @@ class Session : public synstore::Session {
     //   1 own     said only where a fact of the asked relation states it (a chain: both its facts); else nothing
     //   2 one     with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and
     //             sperm"): one concept's facts naming several, never what separate reads or concepts reach
+    //   3 meets   what the question names beyond the reads that answered it ("what part of the eye allows light to
+    //             enter": light) is what the answer must meet -- such a concept met where stated facts whose senses
+    //             carry it reach it from the answer (either way, kHops at most). Said: the answers that meet every
+    //             one; none where a preposition of the question opens a word the store holds nothing of
     if (polar.empty() && !got.empty()) {
+      constexpr int kHops = 3;
       const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
       const auto own = [&](const Reached& r) {
         if (!g.states(at(r.s), nsphere::verbKey(r.p, r.denied), at(r.o))) return false;
@@ -1836,11 +1848,78 @@ class Session : public synstore::Session {
               if (r.i == p.i) return false;
               return !(own(r) && r.s == p.s && r.p == p.p && r.denied == p.denied && r.s0 == p.s0 && support[r.i] == support[p.i]);
             });
+          },
+          [&](std::uint32_t) {   // meets
+            if (got.empty()) return;
+            std::set<std::string> used, verbs;   // the words the answering reads use: their concepts' and verbs' forms
+            const std::function<void(const synaptic::Statement&)> use = [&](const synaptic::Statement& st) {
+              for (const synaptic::Concept* c : {&st.subject, &st.object}) {
+                for (const auto& words : en::sentencesOf(c->name))
+                  for (const std::string& w : words) used.insert(lowered(w));
+                for (const std::string& m : c->mods) used.insert(lowered(m));
+                if (c->query) use(*c->query);
+              }
+              for (const auto& t : st.op.terms)
+                if (!t.inner) verbs.insert(t.verb);
+            };
+            for (const Reached& r : got)
+              if (r.read > 0) use(asks[std::size_t(r.read - 1) % asks.size()].read);
+              else for (const en::Ask& x : asks) use(x.read);
+            const auto spare = [&](const std::string& phrase) {   // a word of the phrase no answering read used
+              for (const auto& words : en::sentencesOf(phrase))
+                for (const std::string& w : words) {
+                  const std::string l = lowered(w);
+                  if (l == "commasep" || en::Grammar::functionWords().count(l) || used.count(l) || used.count(en::singular(l))) continue;
+                  if (verbs.count(l) || verbs.count(en::Grammar::here().base(l))) continue;
+                  return true;
+                }
+              return false;
+            };
+            const auto& preps = en::Grammar::prepositions();
+            for (const auto& words : en::sentencesOf(q))
+              for (std::size_t i = 0; i + 1 < words.size(); ++i) {
+                if (std::find(preps.begin(), preps.end(), lowered(words[i])) == preps.end()) continue;
+                std::size_t j = i + 1;
+                while (j < words.size() && en::Grammar::functionWords().count(lowered(words[j]))) ++j;   // its determiners
+                for (; j < words.size() && words[j] != "commasep" && !en::Grammar::functionWords().count(lowered(words[j])); ++j)
+                  if (spare(words[j]) && !kept_.word(lowered(words[j])) && !kept_.word(en::singular(lowered(words[j])))) return got.clear();
+              }
+            std::set<std::uint32_t> onWay(given.begin(), given.end());
+            for (const Reached& r : got)
+              for (std::uint64_t id : {r.s, r.o, r.s0})
+                if (id && g.at.count(id)) onWay.insert(g.at.at(id));
+            std::map<std::string, std::set<std::uint32_t>> anchors;   // each phrase: the concepts (senses) it names
+            for (const auto& [id, phrase] : namedPhrases(q))
+              if (g.at.count(id) && !onWay.count(g.at.at(id)) && spare(phrase)) anchors[phrase].insert(g.at.at(id));
+            if (anchors.empty()) return;
+            std::map<std::uint32_t, std::set<std::string>> meets;   // each answer: the phrases it meets
+            for (const Reached& r : got) {
+              if (meets.count(r.i)) continue;
+              std::set<std::uint32_t> reach{r.i};
+              std::vector<std::uint32_t> front{r.i};
+              for (int hop = 0; hop < kHops && !front.empty(); ++hop) {
+                std::vector<std::uint32_t> next;
+                for (std::uint32_t x : front) {
+                  for (std::uint32_t k : g.factsOf(x))
+                    if (!reach.count(g.facts[k].o) && g.carries(g.facts[k].verb, g.facts[k].o, x) >= 0) reach.insert(g.facts[k].o), next.push_back(g.facts[k].o);
+                  for (std::uint32_t k : g.factsInto(x))
+                    if (!reach.count(g.facts[k].s) && g.carries(g.facts[k].verb, x, g.facts[k].s) >= 0) reach.insert(g.facts[k].s), next.push_back(g.facts[k].s);
+                }
+                front = std::move(next);
+              }
+              auto& met = meets[r.i];
+              for (const auto& [phrase, ids] : anchors)
+                for (std::uint32_t a : ids)
+                  if (reach.count(a)) met.insert(phrase);
+            }
+            std::set<std::string> every;
+            for (const auto& [phrase, ids] : anchors) every.insert(phrase);
+            std::erase_if(got, [&](const Reached& r) { return meets[r.i] != every; });
           }};
       Store none;
       Runtime choosing(none, 1);
       Program choose;
-      for (std::uint32_t k = 0; k < 3; ++k) choose.code.push_back({OP_ANSWER_STEP, k, 0});
+      for (std::uint32_t k = 0; k < 4; ++k) choose.code.push_back({OP_ANSWER_STEP, k, 0});
       choosing.serve(Kind::Answer, [&](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& outMsgs,
                                        std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
         for (Message& m : in) {
