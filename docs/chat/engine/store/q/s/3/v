@@ -541,6 +541,10 @@ k 9731 3
 p follow
 r when
 qv1
+k 9747 3
+p implicated
+r into
+qv1
 k 9827 3
 p show
 r including
@@ -683,10 +687,6 @@ r of
 qv1
 k 12227 3
 p trade
-qv1
-k 12243 3
-p political
-r in
 qv1
 k 12275 3
 p trigger
@@ -1150,6 +1150,9 @@ qv1
 k 20819 3
 p continue
 r for
+qv1
+k 20851 3
+p vjm04
 qv1
 k 20899 3
 p candy
@@ -2798,10 +2801,6 @@ qv1
 k 49523 3
 p cryptosystem
 qv1
-k 49587 3
-p done
-r at
-qv1
 k 49603 3
 p cloned
 r of
@@ -2851,6 +2850,9 @@ qv1
 k 50819 3
 p halted
 r on
+qv1
+k 50835 3
+p colisée
 qv1
 k 50915 3
 p establish

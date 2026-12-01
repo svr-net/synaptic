@@ -8,8 +8,8 @@ p defeat
 r during
 qv1
 k 102 6
-p prioritise
-r above
+p do
+r to
 qv1
 k 246 6
 p disappear
@@ -190,6 +190,10 @@ qv1
 k 3958 6
 p formalize
 r against
+qv1
+k 3974 6
+p do
+r at
 qv1
 k 3990 6
 p point-based
@@ -1341,8 +1345,8 @@ k 22982 6
 p read
 qv1
 k 23062 6
-p optimize
-r for
+p do
+r over
 qv1
 k 23078 6
 p low
@@ -2885,10 +2889,6 @@ k 47382 6
 p secrete
 r by
 qv1
-k 47622 6
-p amp
-r by
-qv1
 k 47734 6
 p stimulate
 r at
@@ -3106,9 +3106,6 @@ qv1
 k 51142 6
 p incur
 r for
-qv1
-k 51174 6
-p reusing
 qv1
 k 51254 6
 p political
@@ -3663,8 +3660,8 @@ p applicable
 r to
 qv1
 k 59814 6
-p detailed
-r at
+p do
+r by
 qv1
 k 59894 6
 p opportunity

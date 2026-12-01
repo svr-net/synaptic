@@ -80,9 +80,6 @@ k 1217 1
 p indicate
 r for
 qv1
-k 1297 1
-p initiative
-qv1
 k 1425 1
 p yield
 r if
@@ -876,6 +873,10 @@ k 14481 1
 p determine
 r without
 qv1
+k 14513 1
+p prove
+r on
+qv1
 k 14529 1
 p coordinate
 r between
@@ -1135,6 +1136,9 @@ qv1
 k 18945 1
 p avoid
 r by
+qv1
+k 19089 1
+p motor
 qv1
 k 19233 1
 p incorporate
@@ -1956,9 +1960,6 @@ k 32865 1
 p carry
 r in
 qv1
-k 32913 1
-p proven
-qv1
 k 32929 1
 p book
 qv1
@@ -2133,6 +2134,10 @@ r of
 qv1
 k 35345 1
 p degrade
+qv1
+k 35425 1
+p do
+r through
 qv1
 k 35441 1
 p ordered
@@ -2914,6 +2919,10 @@ k 47377 1
 p throw
 r of
 qv1
+k 47537 1
+p regularize
+r by
+qv1
 k 47649 1
 p construct
 r during
@@ -3038,8 +3047,8 @@ p handled
 r with
 qv1
 k 49329 1
-p become
-r into
+p send
+r via
 qv1
 k 49489 1
 p succeed
@@ -3096,9 +3105,6 @@ qv1
 k 50657 1
 p need
 r between
-qv1
-k 50785 1
-p soccer
 qv1
 k 50833 1
 p see
@@ -3604,6 +3610,9 @@ k 59969 1
 p distinguish
 r from
 qv1
+k 59985 1
+p tour
+qv1
 k 60017 1
 p linear
 qv1
@@ -3709,8 +3718,8 @@ k 62081 1
 p quaking-induced
 qv1
 k 62097 1
-p make
-r among
+p back
+r of
 qv1
 k 62177 1
 p convey
@@ -3782,10 +3791,6 @@ qv1
 k 63361 1
 p possible
 r for
-qv1
-k 63441 1
-p social
-r from
 qv1
 k 63473 1
 p germinate

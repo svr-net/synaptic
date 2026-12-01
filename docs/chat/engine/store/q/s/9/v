@@ -1912,6 +1912,10 @@ k 30425 9
 p afflicted
 r of
 qv1
+k 30537 9
+p prove
+r after
+qv1
 k 30745 9
 p minimize
 r over
@@ -3506,8 +3510,8 @@ p robbed
 r of
 qv1
 k 55609 9
-p cheaply
-r by
+p conduct
+r through
 qv1
 k 55689 9
 p clause

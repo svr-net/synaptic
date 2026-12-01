@@ -22,10 +22,6 @@ k 468 4
 p reported
 r throughout
 qv1
-k 532 4
-p done
-r over
-qv1
 k 628 4
 p deposit
 qv1
@@ -622,8 +618,8 @@ p trans-saturated
 r with
 qv1
 k 10660 4
-p migrate
-r via
+p turn
+r over
 qv1
 k 10724 4
 p lift
@@ -1179,7 +1175,8 @@ p unite
 r with
 qv1
 k 19508 4
-p nicknamed
+p define
+r over
 qv1
 k 19524 4
 p afflicted
@@ -1393,6 +1390,10 @@ qv1
 k 22484 4
 p show
 r than
+qv1
+k 22532 4
+p do
+r in
 qv1
 k 22564 4
 p dominate
@@ -1700,6 +1701,10 @@ r from
 qv1
 k 27332 4
 p dispense
+qv1
+k 27492 4
+p do
+r on
 qv1
 k 27588 4
 p limited
@@ -2338,10 +2343,6 @@ qv1
 k 37380 4
 p blamed
 r for
-qv1
-k 37396 4
-p production
-r of
 qv1
 k 37444 4
 p hand-tagged
@@ -3532,7 +3533,7 @@ p encode
 r into
 qv1
 k 56612 4
-p done
+p combination
 qv1
 k 56708 4
 p accounted
@@ -3647,6 +3648,10 @@ qv1
 k 58180 4
 p facilitate
 r on
+qv1
+k 58196 4
+p do
+r with
 qv1
 k 58212 4
 p timoshenko

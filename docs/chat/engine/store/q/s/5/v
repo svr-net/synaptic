@@ -454,10 +454,6 @@ k 7173 5
 p speak
 r with
 qv1
-k 7253 5
-p informative
-r in
-qv1
 k 7349 5
 p hold
 r against
@@ -651,6 +647,10 @@ qv1
 k 10629 5
 p organize
 r without
+qv1
+k 10661 5
+p migrate
+r via
 qv1
 k 10725 5
 p controlled
@@ -1174,10 +1174,6 @@ k 19477 5
 p possess
 r of
 qv1
-k 19509 5
-p define
-r over
-qv1
 k 19525 5
 p affect
 r by
@@ -1552,6 +1548,10 @@ r of
 qv1
 k 25429 5
 p it's
+qv1
+k 25461 5
+p do
+r than
 qv1
 k 25493 5
 p gender
@@ -2390,6 +2390,9 @@ qv1
 k 38229 5
 p last
 r about
+qv1
+k 38453 5
+p conjecture
 qv1
 k 38469 5
 p validated
@@ -3543,8 +3546,9 @@ qv1
 k 56581 5
 p unbanked
 qv1
-k 56613 5
-p combination
+k 56677 5
+p track
+r to
 qv1
 k 56693 5
 p start

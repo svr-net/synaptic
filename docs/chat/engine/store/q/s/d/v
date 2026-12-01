@@ -110,10 +110,6 @@ k 2525 13
 p point
 r as
 qv1
-k 2541 13
-p education
-r in
-qv1
 k 2637 13
 p sit
 r with
@@ -124,10 +120,6 @@ qv1
 k 2765 13
 p challenging
 r for
-qv1
-k 2813 13
-p instead
-r to
 qv1
 k 2989 13
 p interpret
@@ -418,10 +410,6 @@ qv1
 k 8093 13
 p deploy
 r in
-qv1
-k 8141 13
-p oppose
-r without
 qv1
 k 8173 13
 p report
@@ -1358,6 +1346,10 @@ r in
 qv1
 k 23341 13
 p syntax-directed
+qv1
+k 23373 13
+p look
+r about
 qv1
 k 23405 13
 p calculate
@@ -2850,8 +2842,8 @@ k 47325 13
 p update
 qv1
 k 47533 13
-p dominate
-r above
+p possess
+r at
 qv1
 k 47565 13
 p volunteer
@@ -3358,10 +3350,6 @@ k 55405 13
 p mingled
 r to
 qv1
-k 55613 13
-p wear
-r as
-qv1
 k 55677 13
 p found
 r on
@@ -3530,8 +3518,8 @@ p association
 r of
 qv1
 k 57853 13
-p filter
-r on
+p do
+r of
 qv1
 k 57917 13
 p averaged
@@ -3941,7 +3929,8 @@ p understand
 r about
 qv1
 k 64813 13
-p favouring
+p lie
+r between
 qv1
 k 64877 13
 p mglur5

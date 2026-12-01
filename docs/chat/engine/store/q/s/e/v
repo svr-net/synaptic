@@ -170,6 +170,9 @@ k 3278 14
 p resulted
 r to
 qv1
+k 3294 14
+p speedway
+qv1
 k 3326 14
 p form
 r at
@@ -260,6 +263,9 @@ qv1
 k 4782 14
 p occurred
 r between
+qv1
+k 4846 14
+p ultramarathon
 qv1
 k 4942 14
 p characterize
@@ -1432,10 +1438,6 @@ k 23998 14
 p serve
 r at
 qv1
-k 24062 14
-p periodontal
-r like
-qv1
 k 24094 14
 p conserved
 r across
@@ -1644,9 +1646,6 @@ qv1
 k 27550 14
 p invite
 r of
-qv1
-k 27742 14
-p goalkeeper
 qv1
 k 27758 14
 p send
@@ -2825,10 +2824,6 @@ k 46574 14
 p blinded
 r to
 qv1
-k 46638 14
-p accumulate
-r from
-qv1
 k 46670 14
 p study
 r during
@@ -3476,6 +3471,10 @@ qv1
 k 57838 14
 p moor
 qv1
+k 57854 14
+p filter
+r on
+qv1
 k 57870 14
 p bad
 r for
@@ -3803,9 +3802,6 @@ qv1
 k 62990 14
 p invest
 r in
-qv1
-k 63054 14
-p corporation
 qv1
 k 63070 14
 p relevance
