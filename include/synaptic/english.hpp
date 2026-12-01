@@ -274,7 +274,7 @@ inline void refer(TextRead& t) {
   t.reads.clear(), t.sentences.clear(), t.colon.clear();   // what the text said is let go once its facts are written
 }
 // One message's op of the grammar agent's program on a text (its text the caller's), the message then on to the next.
-inline void step(const qecga::Program& prog, qecga::Message& m, TextRead& t, std::string_view text) {
+inline void step(const qecga::Program& prog, qecga::Note& m, TextRead& t, std::string_view text) {
   switch (prog.code[m.pc].op) {
     case qecga::OP_SENTENCES: split(t, text); break;
     case qecga::OP_READ: read(t); break;
@@ -305,7 +305,7 @@ class GrammarAgent {
     text_ = text, sentence_ = nullptr;
     TextRead t;
     read_ = &t;
-    qecga::Message m;
+    qecga::Note m;
     m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
     runtime_.deliver(grammar::textProgram(), {m});
     read_ = nullptr;
@@ -314,7 +314,7 @@ class GrammarAgent {
   // What rule `rule` reads `words` as ("sentence"; "tallied" and "listed" a list after a colon): OP_READ alone.
   std::vector<Statement> read(const std::vector<std::string>& words, const std::string& rule = "sentence") {
     sentence_ = &words, rule_ = &rule, said_.clear();
-    qecga::Message m;
+    qecga::Note m;
     m.receiver = qecga::agentId(qecga::Kind::Grammar, 0);
     runtime_.deliver(sentenceProgram_, {m});
     sentence_ = nullptr, rule_ = nullptr;
@@ -322,8 +322,7 @@ class GrammarAgent {
   }
 
  private:
-  qecga::Store none_;   // the agent's runtime holds no capsules: the grammar's memory is the agent's own
-  qecga::Runtime runtime_{none_};
+  qecga::Agents runtime_{};
   qecga::Program sentenceProgram_;
   std::string_view text_;
   TextRead* read_ = nullptr;
@@ -332,10 +331,8 @@ class GrammarAgent {
   std::vector<Statement> said_;
   GrammarAgent() {
     sentenceProgram_.code = {{qecga::OP_READ, 0, 0}};
-    runtime_.serve(qecga::Kind::Grammar, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
-                                                std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
-                                                std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (qecga::Message& m : in) {
+    runtime_.serve(qecga::Kind::Grammar, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Note>& in, std::vector<qecga::Note>& out) {
+      for (qecga::Note& m : in) {
         if (m.pc >= prog.code.size()) continue;   // read
         if (sentence_) {
           if (prog.code[m.pc].op != qecga::OP_READ) throw std::runtime_error("grammar agent: no such op on a sentence");
@@ -593,17 +590,14 @@ class QuestionAgent {
   std::vector<Ask> ask(std::string_view question);
 
  private:
-  qecga::Store none_;
-  qecga::Runtime runtime_{none_};
+  qecga::Agents runtime_{};
   qecga::Program program_;
   std::string_view question_;
   std::vector<Ask> reads_;
   QuestionAgent() {
     program_.code = {{qecga::OP_ASK, 0, 0}};
-    runtime_.serve(qecga::Kind::Question, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Message>& in,
-                                                 std::vector<qecga::Message>& out, std::vector<qecga::Answer>&, qecga::ReasoningTrace&,
-                                                 std::vector<qecga::InduceRequest>&, std::vector<std::uint32_t>&) {
-      for (qecga::Message& m : in) {
+    runtime_.serve(qecga::Kind::Question, [this](const qecga::Program& prog, std::uint32_t, std::uint32_t, std::vector<qecga::Note>& in, std::vector<qecga::Note>& out) {
+      for (qecga::Note& m : in) {
         if (m.pc >= prog.code.size()) continue;
         if (prog.code[m.pc].op != qecga::OP_ASK) throw std::runtime_error("question agent: no such op");
         reads_ = asksOfUncached(question_);
@@ -615,7 +609,7 @@ class QuestionAgent {
 };
 inline std::vector<Ask> QuestionAgent::ask(std::string_view question) {
   question_ = question, reads_.clear();
-  qecga::Message m;
+  qecga::Note m;
   m.receiver = qecga::agentId(qecga::Kind::Question, 0);
   runtime_.deliver(program_, {m});
   return std::move(reads_);
