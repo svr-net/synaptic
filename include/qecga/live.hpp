@@ -1263,7 +1263,17 @@ class Session : public synstore::Session {
       }
     last_.clear();
     const char* mode = std::getenv("QECGA_ANSWER");
-    if (geo_ && !(mode && std::string(mode) == "old")) return answerOnSphere(q, k, std::move(out));
+    // on S^15: a question that names what the store holds nothing of is not answered (no answer can be checked against
+    // that part of it); a missing word that is a verb the store relates by is no unknown concept
+    if (geo_ && mode && std::string(mode) == "sphere") {
+      std::set<std::string> verbs;
+      for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
+      for (const std::string& w : out.missing) {
+        const std::string l = lowered(w);
+        if (!(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)))) return out;
+      }
+      return answerOnSphere(q, k, std::move(out));
+    }
     // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators:
     // the region of the store it opens (settled, or answered on the store's settled geometry), answered there
     // (qecga/answer.hpp), abstaining unless a fact of the asked relation backs the answer; where it abstains, the
@@ -1308,7 +1318,14 @@ class Session : public synstore::Session {
           };
           for (const auto& [fs, fp, fo] : told.facts) {
             bool reached = false;
-            for (const Answer& a : step(seedsOf({fs}), fp, false)) reached = reached || a.capsule == fo;
+            static const bool sphereCheck = std::getenv("QECGA_CHECK") && std::string(std::getenv("QECGA_CHECK")) == "sphere";
+            if (sphereCheck && geo_ && geo_->at.count(fs) && geo_->at.count(fo)) {
+              // on S^15: the sense agents check the draft -- the fact's sense carries its subject into its object's
+              // cap, adapted (lifted, split) where its basin holds a stranger (qecga/nsphere.hpp)
+              reached = geo_->holdsAdapted(nsphere::verbKey(fp, false), geo_->at.at(fo), geo_->at.at(fs));
+            } else {
+              for (const Answer& a : step(seedsOf({fs}), fp, false)) reached = reached || a.capsule == fo;
+            }
             if (reached || unsettled(fs) || unsettled(fo)) confirmed.insert(fo), confirmed.insert(fs);
           }
           if (!confirmed.count(told.ids[0])) told = {};
@@ -2563,13 +2580,17 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   VerbSenses verb;
   // the verbs' senses on S^2 as the base keeps them, no point moved there (meaning is placed on S^15, below)
   settleIn(es, &verb, say, false);
-  // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp): its points found by the owner's gradient seek
+  // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), its points found by the owner's gradient seek -- where
+  // asked for (QECGA_SPHERE): on the golden set it does not yet answer better than the S^2 senses on their frame points
   nsphere::Geometry geo;
-  for (const Entry& e : es) {
-    geo.add(e.cap.id);
-    for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
+  const bool sphere = std::getenv("QECGA_SPHERE") != nullptr;
+  if (sphere) {
+    for (const Entry& e : es) {
+      geo.add(e.cap.id);
+      for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
+    }
+    geo.settle(say);
   }
-  geo.settle(say);
   // each head's point and cap written back
   std::vector<synstore::GitStore::Put> puts;
   {   // every capsule into the base (in its kind tree's order); the capsule shards and the word index it replaces
@@ -2579,7 +2600,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
       if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
     puts.push_back({kBasePath, baseOf(es, kindOps)});
   }
-  puts.push_back({nsphere::kPointsPath, geo.blob()});
+  if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()});
   (void)made;
   // each verb's capsule given the versor its facts built (as a program: OP_BIVECTOR_EXP's plane and angle); a verb no
   // fact says any more keeps none
@@ -2589,6 +2610,7 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   }
   for (auto& [path, text] : verbShards(verbs)) puts.push_back({path, text});
   std::vector<std::string> dels = oldVerbs;
+  if (!sphere && !git.list(branch, nsphere::kPointsPath, &err).empty()) dels.push_back(nsphere::kPointsPath);   // an earlier S^15 settle's points
   if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
   if (const auto d = git.dir(branch, kWordsDir, &err)) dels.push_back(kWordsDir);
   for (std::uint32_t a = 0; a < kAgents; ++a)   // each agent's capsule shards (its verb shard kept, written above)
