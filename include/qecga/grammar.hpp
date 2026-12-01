@@ -451,7 +451,8 @@ class Grammar : public synaptic::code::Host {
     return wk.ends[q] = std::find(in.begin(), in.end(), acc) != in.end();
   }
   // A word's labels as an automaton reads them: any word "any"; its own word; each class "be" carries it into; a
-  // number "number", else a word of no class "word"; a name of the grammar's memory "concept", a predicate "operator".
+  // number "number", else a word of no class "word" (and "plain" where no capital begins it); a name of the grammar's
+  // memory "concept", a predicate "operator".
   std::vector<std::string> labelsOf(const std::string& word) {
     const std::string w = lower(word);
     std::vector<std::string> out = {"any", synaptic::code::literalOf(w)};
@@ -460,7 +461,12 @@ class Grammar : public synaptic::code::Host {
     const bool number = !w.empty() && std::all_of(w.begin(), w.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) || ch == '.' || ch == ','; }) &&
                         std::isdigit(static_cast<unsigned char>(w[0]));
     if (number) out.push_back("number");
-    else if (!is(w, "")) out.push_back("word");
+    else if (!is(w, "")) {
+      out.push_back("word");
+      // a word as written in lower case, no name's capital: "plain" (a quality said of a subject: "DNA is elusive",
+      // never "the capital is Warsaw")
+      if (!word.empty() && std::islower(static_cast<unsigned char>(word[0]))) out.push_back("plain");
+    }
     if (!named(word, false).empty()) out.push_back("concept");
     if (!named(word, true).empty()) out.push_back("operator");
     return out;
@@ -468,7 +474,7 @@ class Grammar : public synaptic::code::Host {
   // Whether label L reads a word through a turn: a class of the grammar's, which "be" carries the word into (its own
   // word, an open label and "any" read it where it is).
   static int turned(const std::string& L) {
-    return L != "any" && L != "word" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 ? 1 : 0;
+    return L != "any" && L != "word" && L != "plain" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 ? 1 : 0;
   }
   // How deep a word lies in each label's cap: a class "be" carries it into, its own word, the open labels -- at the
   // centre, 1; "any", no cap of the word's -- 0.

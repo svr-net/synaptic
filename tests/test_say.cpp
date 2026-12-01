@@ -95,7 +95,7 @@ int main() {
     CHECK(got.count("postrace+h+2 be point+time+selected") && !got.count("postrace+h+2 be dna"));
     CHECK(!got.count("virus be able") && got.count("virus transmit@from person"));
     CHECK(!got.count("patient be unable") && !got.count("patient walk@to door"));
-    CHECK(!got.count("energy be high") && got.count("prevalence be high") && got.count("prevalence be@with energy"));
+    CHECK(!got.count("energy be high") && got.count("prevalence be@quality high") && got.count("prevalence be@with energy"));
     CHECK(!got.count("focus+unrealistic be@to climate") && !got.count("focus be@to climate"));
     CHECK(!got.count("energy be protein"));   // a list, not an aside
   }
@@ -151,6 +151,15 @@ int main() {
     CHECK(got.count("variation arise@due mutation"));
     CHECK(got.count("temple be film") && got.count("temple be@of doom"));
     CHECK(!got.count("absorption be distribution"));
+  }
+  // a quality is no identity (2026-12-01): a single plain word after "is" or "was" is "be@quality"; a determiner's
+  // phrase or a name stays what the subject is
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf("DNA is elusive. DNA is the carrier of genetic information. The capital of Poland is Warsaw."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("dna be@quality elusive") && !got.count("dna be elusive"));
+    CHECK(got.count("dna be carrier") && got.count("capital be warsaw"));
   }
   // a word's ending, as the English program teaches it: the class it marks, the stem it leaves -- a verb's base where
   // the stem is a base, a plural's singular; a word of three letters before "-ed" at least ("Fred" is no verb)

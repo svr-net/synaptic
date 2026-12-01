@@ -75,6 +75,8 @@ viruses singular virus; buses singular bus; bonuses singular bonus; campuses sin
 censuses singular census; fetuses singular fetus; geniuses singular genius; octopuses singular octopus
 sinuses singular sinus; surpluses singular surplus; apparatuses singular apparatus; prospectuses singular prospectus
 choruses singular chorus; citruses singular citrus; walruses singular walrus; cactuses singular cactus
+# a question's gap, as the reader keeps it ("qgap"): what the question asks, read where a concept is
+qgap be gap
 # a comma, as the reader keeps it ("_c"): it parts a list ("tree rings, ice cores, and varves") and an aside
 _c be comma
 
@@ -947,6 +949,8 @@ rule np =
   | d:determiner* x:adverb+ ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
   | d:determiner+ h:verbal -> concept h h
+  | g:gap -> concept g g
+  | d:determiner* g:gap ms:word* h:word -> concept h [g; ms]
 # after a preposition, a verb's form (never its base: "to make ATP" is a purpose) begins a noun phrase ("at selected
 # time points") or ends one ("a solution to climate
 # change", "problems with sleep and energy")
@@ -989,7 +993,9 @@ rule pp =
 # object, the second its roles. A copula's roles ("aluminum is the most abundant metal in the
 # earth's crust"): where the subject is, what it is of. A list of objects: each an object of the verb. A name given in
 # the passive ("is called the lumen", "was named MVP", "is known as a clone"): what the subject is. An auxiliary
-# before a copula ("can be found in", "will be the capital"). A copula and roles alone ("the museum is in Warsaw"):
+# before a copula ("can be found in", "will be the capital"). A single word after "is" or "was", no determiner before
+# it ("DNA is elusive", "the concentration was higher than ..."): a quality of the subject, an operator of its own
+# ("be@quality") -- never what the subject is ("DNA is the carrier of genetic information"). A copula and roles alone ("the museum is in Warsaw"):
 # where the subject is. A passive's purpose ("is used to make measurements"): what the subject does. "Is able to"
 # says how the verb after it holds, never what the subject is ("unable": the verb denied). A verb the program does not
 # teach: after an auxiliary or an adverb, or before an object a determiner opens.
@@ -1030,6 +1036,8 @@ rule vp =
   | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | a:auxiliary* c:copula x:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
   | a:auxiliary* c:copula x:adverb* ps:pp+ -> fun s -> [map (fun f -> f s be) ps]
+  | "is" x:adverb* q:plain ps:pp* -> fun s -> [<@ s be@quality q @>; map (fun f -> f s be) ps]
+  | "was" x:adverb* q:plain ps:pp* -> fun s -> [<@ s be@quality q @>; map (fun f -> f s be) ps]
   | a:auxiliary+ n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary+ x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary+ x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
