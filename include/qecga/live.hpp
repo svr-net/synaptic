@@ -1750,11 +1750,24 @@ class Session : public synstore::Session {
           [&](std::uint32_t) {   // meets
             if (got.empty()) return;
             std::set<std::string> used, verbs;   // the words the answering reads use: their concepts' and verbs' forms
+            // a concept the store holds only by its head ("the Norman religion": religion): its modifiers are no part
+            // of what answered, so the answer must meet them -- and none can where one names nothing the store holds
+            bool unheld = false;
+            const auto heldAsSaid = [&](const std::string& phrase) {
+              if (const auto* w = kept_.word(lowered(lastWord(phrase))))
+                for (const WordLine& l : *w)
+                  if (l.phrase == phrase) return true;
+              return false;
+            };
             const std::function<void(const synaptic::Statement&)> use = [&](const synaptic::Statement& st) {
               for (const synaptic::Concept* c : {&st.subject, &st.object}) {
                 for (const auto& words : en::sentencesOf(c->name))
                   for (const std::string& w : words) used.insert(lowered(w));
-                for (const std::string& m : c->mods) used.insert(lowered(m));
+                if (heldAsSaid(en::phrase(*c)))
+                  for (const std::string& m : c->mods) used.insert(lowered(m));
+                else
+                  for (const std::string& m : c->mods)
+                    if (!kept_.word(lowered(m)) && !kept_.word(en::singular(lowered(m)))) unheld = true;
                 if (c->query) use(*c->query);
               }
               for (const auto& t : st.op.terms)
@@ -1763,6 +1776,7 @@ class Session : public synstore::Session {
             for (const Reached& r : got)
               if (r.read > 0) use(asks[std::size_t(r.read - 1) % asks.size()].read);
               else for (const en::Ask& x : asks) use(x.read);
+            if (unheld) return got.clear();
             const auto spare = [&](const std::string& phrase) {   // a word of the phrase no answering read used
               for (const auto& words : en::sentencesOf(phrase))
                 for (const std::string& w : words) {
