@@ -1554,7 +1554,7 @@ class Session : public synstore::Session {
   // The question's own concepts answer nothing; the answers said deepest first, each by the operator that carried it.
   synstore::Answer answerOnSphere(const std::string& q, std::size_t k, synstore::Answer out) {
     nsphere::Geometry& g = *geo_;
-    struct Reached { double depth; std::uint32_t i; std::uint64_t s, o; std::uint16_t p; bool denied; std::uint64_t s0 = 0; std::uint16_t p0 = 0; bool d0 = false; };
+    struct Reached { double depth; std::uint32_t i; std::uint64_t s, o; std::uint16_t p; bool denied; std::uint64_t s0 = 0; std::uint16_t p0 = 0; bool d0 = false; int read = 0; };
     std::vector<Reached> got;
     std::set<std::uint32_t> given;
     const auto indexOf = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
@@ -1563,8 +1563,10 @@ class Session : public synstore::Session {
       for (std::uint64_t id : named(x.known, x.knownLemma))
         if (indexOf(id) >= 0) given.insert(std::uint32_t(indexOf(id)));
     std::string polar;
+    int readNo = 0;
     for (int pass = 0; pass < 2 && got.empty() && polar.empty(); ++pass)
       for (const en::Ask& x : asks) {
+        ++readNo;
         if (x.wider != (pass == 1) || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
         const auto& t = x.read.op.terms[0];
         const std::uint16_t p = kept_.pred(t.verb, t.role, false);
@@ -1586,11 +1588,11 @@ class Session : public synstore::Session {
             if (const auto* os = g.objectsOf(v))
               for (std::uint32_t o : *os)
                 if (!given.count(o))
-                  if (const double d = g.carries(v, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], p, t.denied});
+                  if (const double d = g.carries(v, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], p, t.denied, 0, 0, false, readNo});
           } else if (g.subjectsOf(v, kk)) {   // "? v o": every concept the sense carries into o's cap
-            for (std::uint32_t i = 0; i < g.ids.size(); ++i)
-              if (i != kk && !given.count(i))
-                if (const double d = g.carries(v, kk, i); d >= 0) got.push_back({d, i, g.ids[i], id, p, t.denied});
+            g.eachCarried(v, kk, [&](std::uint32_t i, double d) {
+              if (i != kk && !given.count(i)) got.push_back({d, i, g.ids[i], id, p, t.denied, 0, 0, false, readNo});
+            });
           }
         }
       }
@@ -1617,10 +1619,11 @@ class Session : public synstore::Session {
             for (std::uint32_t m : *g.objectsOf(v1)) {
               const double d1 = g.carries(v1, m, std::uint32_t(ki));
               if (d1 < 0 || given.count(m)) continue;
-              const nsphere::sp::Vec P1 = g.sense(v1, m)(g.X[std::uint32_t(ki)]);   // V1 X_s
+              nsphere::sp::Vec P1;
+              g.carries(v1, m, std::uint32_t(ki), &P1);   // V1 X_s
               for (std::uint32_t o : *os) {
                 if (given.count(o) || o == m) continue;
-                const double d2 = nsphere::depth(g.sense(v, o)(nsphere::normed(P1)), g.cap(o));   // V2 V1 X_s, tested in o's cap
+                const double d2 = g.carriesPoint(v, o, P1);   // V2 V1 X_s, tested in o's cap
                 if (d2 >= 0) got.push_back({std::min(d1, d2), o, g.ids[m], g.ids[o], p, t.denied, id, std::uint16_t(v1 / 2), (v1 & 1) != 0}), chained = true,
                              last_.push_back({id, g.ids[m], std::uint16_t(v1 / 2)});
               }
@@ -1628,7 +1631,43 @@ class Session : public synstore::Session {
         }
       }
     if (got.empty()) return out;
-    std::sort(got.begin(), got.end(), [](const Reached& a, const Reached& b) { return a.depth > b.depth; });
+    // QECGA_SELECT (an experiment): "deepest" -- only the concepts whose cap holds its carried point deepest;
+    // "agree" -- where several reads reach something, only the concepts every one of them carries into a cap
+    if (const char* sel = std::getenv("QECGA_SELECT"); sel && polar.empty()) {
+      const std::string how = sel;
+      if (how == "agree" || how == "both") {
+        std::map<int, std::set<std::uint32_t>> byRead;
+        for (const Reached& r : got) byRead[r.read].insert(r.i);
+        if (byRead.size() > 1) {
+          std::set<std::uint32_t> all = byRead.begin()->second;
+          for (const auto& [rd, is] : byRead) {
+            std::set<std::uint32_t> keep;
+            std::set_intersection(all.begin(), all.end(), is.begin(), is.end(), std::inserter(keep, keep.end()));
+            all = keep;
+          }
+          std::erase_if(got, [&](const Reached& r) { return !all.count(r.i); });
+          if (got.empty()) return out;
+        }
+      }
+      if (how == "stated" || how == "stated-deepest") {   // only what a fact's own operator carries (a chain: both facts)
+        std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> facts;
+        for (const nsphere::Fact& f : g.facts) facts.insert({f.s, f.verb, f.o});
+        const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
+        std::erase_if(got, [&](const Reached& r) {
+          const std::uint32_t v = nsphere::verbKey(r.p, r.denied);
+          if (!facts.count({at(r.s), v, at(r.o)})) return true;
+          return r.s0 && !facts.count({at(r.s0), nsphere::verbKey(r.p0, r.d0), at(r.s)});
+        });
+        if (got.empty()) return out;
+      }
+      if (how == "deepest" || how == "both" || how == "stated-deepest") {
+        double best = -1;
+        for (const Reached& r : got) best = std::max(best, r.depth);
+        std::erase_if(got, [&](const Reached& r) { return r.depth < best * (1 - 1e-6); });
+      }
+    }
+    // deepest first; concepts equally deep said in their keys' order (the saying's order only, nothing decided by it)
+    std::sort(got.begin(), got.end(), [&](const Reached& a, const Reached& b) { return a.depth != b.depth ? a.depth > b.depth : g.ids[a.i] < g.ids[b.i]; });
     std::set<std::uint32_t> said;
     out.found = true, out.confident = true, out.stage = chained ? 1 : 2, out.how = chained ? "chain" : "cap test";
     for (const Reached& r : got) {

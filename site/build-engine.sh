@@ -22,7 +22,7 @@ lib="$(dirname "$(command -v "$ZIG" || echo "$ZIG")")/lib"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-T=(-target wasm32-wasi -fwasm-exceptions -mexception-handling -O2)
+T=(-target wasm32-wasi -fwasm-exceptions -mexception-handling -msimd128 -O2)   # SIMD: 128-bit lanes for the inner products
 EH=(-std=c++20 -D_LIBCXXABI_HAS_NO_THREADS -D_LIBCXXABI_BUILDING_LIBRARY -D_LIBCPP_BUILDING_LIBRARY
     -D__setExceptionClass=__eh_setExceptionClass -D__getExceptionClass=__eh_getExceptionClass
     -D__isOurExceptionClass=__eh_isOurExceptionClass

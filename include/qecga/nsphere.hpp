@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -73,7 +74,7 @@ class Geometry {
   }
   // The senses: each (verb, object) and its subjects; each verb's objects.
   void index() {
-    subjects_.clear(), objects_.clear(), versors_.clear();
+    subjects_.clear(), objects_.clear(), versors_.clear(), parts_.clear(), basins_.clear();
     for (const Fact& f : facts) subjects_[{f.verb, f.o}].push_back(f.s);
     for (auto& [k, ss] : subjects_) {
       std::sort(ss.begin(), ss.end()), ss.erase(std::unique(ss.begin(), ss.end()), ss.end());
@@ -90,12 +91,84 @@ class Geometry {
   }
   sp::Vec cap(std::uint32_t i) const { return sp::rim(sp::direction(X[i]), kRho); }
 
+  // ---- a sense split by incidence: its parts, each a rotor and dilation carrying its own subjects into the cap and no
+  // concept no fact says. A part's basin is the cap about its subjects' blend that its versor carries into the object's
+  // cap (the rotor carries the blend to the object, the dilation contracts the cap of its farthest subject into the
+  // object's); a subject joins a part only where the joined basin holds no other concept, else it is a part of its own.
+  // A sense's basin: the cap about its subjects' blend B whose points it carries into the object's cap. The rotor turns
+  // X to the angle theta from the object that X has from B; the dilation takes theta to theta' with
+  // tan(theta'/2) = k tan(theta/2). So the cap test of the carried point is read from <X, B> alone -- the fused cap test,
+  // the same verdict and depth as applying the versor (tests/test_nsphere.cpp checks it), one inner product.
+  struct Basin {
+    sp::Vec B;
+    double k2 = 1;          // the dilation's contraction, squared (1: a rotor alone)
+  };
+  Basin basinOf(const std::vector<std::uint32_t>& ss) const {
+    sp::Vec b(kDims + 1, 0);
+    for (std::uint32_t s : ss) b = plus(b, X[s]);
+    Basin out{sp::point(sp::direction(b)), 1};
+    double far = 0;
+    for (std::uint32_t s : ss) far = std::max(far, apart(X[s], out.B));
+    if (far > kRho * 0.999) {
+      const double k = std::tan(kRho * 0.999 / 2) / std::tan(far / 2);
+      out.k2 = k * k;
+    }
+    return out;
+  }
+  static double fusedDepth(const Basin& b, const sp::Vec& P) {   // P a point of weight 1
+    static const double cosRho = std::cos(kRho);
+    const double c = std::clamp(sp::inner(P, b.B) + 1, -1.0, 1.0);   // cos theta
+    const double t2 = (1 - c) / std::max(1 + c, 1e-300) * b.k2;       // tan^2(theta'/2)
+    return (1 - t2) / (1 + t2) - cosRho;                              // cos theta' - cos rho
+  }
+  struct Part {
+    std::vector<std::uint32_t> subjects;
+    sp::Map V;
+    Basin basin;
+  };
+  const std::vector<Part>& partsOf(std::uint32_t verb, std::uint32_t o) {
+    const auto key = std::pair{verb, o};
+    if (const auto it = parts_.find(key); it != parts_.end()) return it->second;
+    const auto& ss = *subjectsOf(verb, o);
+    struct Grow { std::vector<std::uint32_t> ss; sp::Vec sum; };
+    std::vector<Grow> grown;
+    const auto basinHolds = [&](const std::vector<std::uint32_t>& members, const sp::Vec& sum) {   // another concept inside?
+      const sp::Vec B = sp::point(sp::direction(sum));
+      double far = 0;
+      for (std::uint32_t m : members) far = std::max(far, apart(X[m], B));
+      const double cosFar = std::cos(far);
+      for (std::uint32_t i = 0; i < X.size(); ++i)
+        if (sp::inner(X[i], B) + 1 >= cosFar - 1e-12 && i != o && std::find(members.begin(), members.end(), i) == members.end()) return true;
+      return false;
+    };
+    for (std::uint32_t s : ss) {
+      // the parts nearest s first (the computation's order; whether s joins is the basin's test alone)
+      std::vector<std::pair<double, std::size_t>> near;
+      for (std::size_t j = 0; j < grown.size(); ++j) near.push_back({-sp::inner(X[s], sp::point(sp::direction(grown[j].sum))), j});
+      std::sort(near.begin(), near.end());
+      bool joined = false;
+      for (std::size_t t = 0; t < near.size() && t < 3 && !joined; ++t) {
+        Grow& g = grown[near[t].second];
+        std::vector<std::uint32_t> m = g.ss;
+        m.push_back(s);
+        const sp::Vec sum = plus(g.sum, X[s]);
+        if (!basinHolds(m, sum)) g.ss = std::move(m), g.sum = sum, joined = true;
+      }
+      if (!joined) grown.push_back({{s}, X[s]});
+    }
+    std::vector<Part> out;
+    for (const Grow& g : grown) out.push_back({g.ss, versorFor(g.ss, o), basinOf(g.ss)});
+    return parts_[key] = std::move(out);
+  }
+
   // The sense of a verb for an object: the rotor from its subjects' conformal blend to the object, then the dilation
   // about the object just strong enough to carry every subject into the object's cap.
   const sp::Map& sense(std::uint32_t verb, std::uint32_t o) {
     const auto key = std::pair{verb, o};
     if (const auto it = versors_.find(key); it != versors_.end()) return it->second;
-    const auto& ss = *subjectsOf(verb, o);
+    return versors_[key] = versorFor(*subjectsOf(verb, o), o);
+  }
+  sp::Map versorFor(const std::vector<std::uint32_t>& ss, std::uint32_t o) const {
     const sp::Vec c = sp::direction(X[o]);
     sp::Vec b(kDims + 1, 0);
     for (std::uint32_t s : ss) b = plus(b, X[s]);
@@ -104,10 +177,59 @@ class Geometry {
     for (std::uint32_t s : ss) far = std::max(far, apart(normed(R(X[s])), X[o]));
     double lambda = 0;
     if (far > kRho * 0.999) lambda = contract() * std::log(std::tan(far / 2) / std::tan(kRho * 0.999 / 2));
-    return versors_[key] = sp::Map::of(sp::compose(sp::dilation(c, lambda), R), kDims + 1);
+    return sp::Map::of(sp::compose(sp::dilation(c, lambda), R), kDims + 1);
   }
-  // Whether the sense of (verb, o) carries concept i into o's cap, and how deep.
-  double carries(std::uint32_t verb, std::uint32_t o, std::uint32_t i) { return depth(sense(verb, o)(X[i]), cap(o)); }
+  // Whether the sense of (verb, o) carries concept i into o's cap, and how deep (and where: P, where given). Split
+  // (QECGA_SPLIT, an experiment): the sense is its parts, each carrying only its own subjects; the deepest part's.
+  double carries(std::uint32_t verb, std::uint32_t o, std::uint32_t i, sp::Vec* P = nullptr) {
+    if (!split()) {
+      if (P) *P = normed(sense(verb, o)(X[i]));   // the carried point itself, where a composition needs it
+      return fusedDepth(basin(verb, o), X[i]);
+    }
+    double best = -2;
+    for (const Part& part : partsOf(verb, o)) {
+      const double d = fusedDepth(part.basin, X[i]);
+      if (d > best) best = d, P ? (void)(*P = normed(part.V(X[i]))) : (void)0;
+    }
+    return best;
+  }
+  const Basin& basin(std::uint32_t verb, std::uint32_t o) {
+    const auto key = std::pair{verb, o};
+    if (const auto it = basins_.find(key); it != basins_.end()) return it->second;
+    return basins_[key] = basinOf(*subjectsOf(verb, o));
+  }
+  // every concept the sense of (verb, o) carries into o's cap, with its depth: one inner product a concept (the fused
+  // cap test over the points, in turn -- vectorized by the compiler, and by WebAssembly's SIMD in a browser)
+  template <class Each>
+  void eachCarried(std::uint32_t verb, std::uint32_t o, Each&& each) {
+    if (!split()) {
+      const Basin& b = basin(verb, o);
+      for (std::uint32_t i = 0; i < X.size(); ++i)
+        if (const double d = fusedDepth(b, X[i]); d >= 0) each(i, d);
+      return;
+    }
+    const auto& parts = partsOf(verb, o);
+    for (std::uint32_t i = 0; i < X.size(); ++i) {
+      double best = -2;
+      for (const Part& part : parts) best = std::max(best, fusedDepth(part.basin, X[i]));
+      if (best >= 0) each(i, best);
+    }
+  }
+  // the versor's own cap test (what the fused one stands for; tests compare the two)
+  double carriesByVersor(std::uint32_t verb, std::uint32_t o, std::uint32_t i) {
+    if (!split()) return depth(sense(verb, o)(X[i]), cap(o));
+    double best = -2;
+    for (const Part& part : partsOf(verb, o)) best = std::max(best, depth(part.V(X[i]), cap(o)));
+    return best;
+  }
+  // the same for a point already carried (a composition's second step)
+  double carriesPoint(std::uint32_t verb, std::uint32_t o, const sp::Vec& P) {
+    if (!split()) return fusedDepth(basin(verb, o), P);
+    double best = -2;
+    for (const Part& part : partsOf(verb, o)) best = std::max(best, fusedDepth(part.basin, P));
+    return best;
+  }
+  static bool split() { static const bool on = std::getenv("QECGA_SPLIT") != nullptr; return on; }
 
   // ---- the owner's gradient seek: each subject turned by a rotor toward the blend of its frame point and its fellow
   // subjects (of each sense it is a subject of), by a part of the way it learns (halved where it turns back, doubled
@@ -146,7 +268,7 @@ class Geometry {
       if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", kDims - 1, round, farthest);
       if (farthest < kRho) break;
     }
-    versors_.clear();
+    versors_.clear(), parts_.clear(), basins_.clear();
   }
 
   // ---- the points kept: those that moved from their frame points, each as its key and its direction (float32)
@@ -186,7 +308,7 @@ class Geometry {
       }
       if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(d);
     }
-    versors_.clear();
+    versors_.clear(), parts_.clear(), basins_.clear();
     return true;
   }
 
@@ -197,6 +319,8 @@ class Geometry {
     std::size_t operator()(const std::pair<std::uint32_t, std::uint32_t>& k) const { return (std::size_t(k.first) << 32) ^ k.second; }
   };
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, sp::Map, PairHash> versors_;
+  std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, std::vector<Part>, PairHash> parts_;
+  std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, Basin, PairHash> basins_;
   // which sign of a dilation's lambda contracts toward its centre (sphere.hpp's convention, found once)
   static double contract() {
     static const double sign = [] {
