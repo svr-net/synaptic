@@ -66,6 +66,9 @@ class Geometry {
   std::unordered_map<std::uint64_t, std::uint32_t> at;
   std::vector<sp::Vec> X;       // each concept's point (weight 1)
   std::vector<Fact> facts;
+  // each concept's family (its kind tree's root, live::familiesOf): the concept agent that owns it in a settle --
+  // grouped by meaning, never by a hash of its key; a concept no family is given for is owned with the others so
+  std::unordered_map<std::uint64_t, std::uint32_t> family;
 
   // Every concept and fact, as each is read (a concept's key, then its facts: predicate, object, polarity).
   void add(std::uint64_t id) {
@@ -363,8 +366,9 @@ class Geometry {
   // to the whole way where not), until no point moves farther than the narrowest cap. No budget, no schedule.
   // The settle, by agents (qecga/agents.hpp), a round at a time while a point moves as far as the narrowest cap: each
   // sense agent its blend -- the conformal blend of its subjects (OP_BLEND); then each concept agent the points it owns
-  // (by key, as a capsule's agent is) turned toward the blend of its frame point and its senses' blends, by a part it
-  // learns (OP_PLACE) -- each writing only its own, from where the points lay when the round began.
+  // (a family of the kind tree: `family`) turned toward the blend of its frame point and its senses' blends, by a part
+  // it learns (OP_PLACE) -- each writing only its own, from where the points lay when the round began (so how the points
+  // are owned changes nothing of where they settle).
   void settle(std::FILE* say = nullptr) {
     index();
     const std::size_t N = X.size();
@@ -380,9 +384,17 @@ class Geometry {
         for (std::uint32_t s : ss) sensesOf[s].push_back(std::uint32_t(sensesHeld.size()));
         sensesHeld.push_back(&ss);
       }
-    constexpr std::uint32_t kOwners = 16;
-    std::vector<std::vector<std::uint32_t>> owned(kOwners);
-    for (std::uint32_t i = 0; i < N; ++i) owned[ids[i] % kOwners].push_back(i);
+    std::map<std::uint32_t, std::uint32_t> agentOf;   // family -> its concept agent, in the families' order
+    std::vector<std::vector<std::uint32_t>> owned;
+    constexpr std::uint32_t kNoFamily = ~0u;
+    for (std::uint32_t i = 0; i < N; ++i) {
+      const auto f = family.find(ids[i]);
+      const std::uint32_t fam = f == family.end() ? kNoFamily : f->second;
+      const auto [it, made] = agentOf.try_emplace(fam, std::uint32_t(owned.size()));
+      if (made) owned.emplace_back();
+      owned[it->second].push_back(i);
+    }
+    const std::uint32_t kOwners = std::uint32_t(owned.size());
     std::vector<sp::Vec> blend(sensesHeld.size());
     std::vector<double> moved(kOwners, 0);
     Program prog;

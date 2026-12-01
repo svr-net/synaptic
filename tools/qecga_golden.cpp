@@ -39,7 +39,7 @@ struct Bridge {
     if (const auto it = byPhrase.find(phrase); it != byPhrase.end()) return it->second;
     std::uint64_t id = field::pack(std::uint16_t(fold32(head)), 0, fold32(phrase));
     while (taken.count(id)) id = field::pack(field::domain(id), 0, field::entity(id) + 1);   // a fold shared: the next key
-    store.put(Capsule::make(store.space, id, spelled, 0.005, 0, 1, std::uint32_t(id % 16)));
+    store.put(Capsule::make(store.space, id, spelled));   // one agent: never a hash of its key
     byPhrase[phrase] = id, byHead[head].push_back(id), taken.insert(id);
     return id;
   }

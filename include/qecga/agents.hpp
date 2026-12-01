@@ -24,7 +24,7 @@
 // A concept agent's id is its index alone (kind 0), so concept agents order as they always have. Each kind's handler
 // is registered with the runtime (serve); a message to a kind no handler serves is an error.
 //
-// Every capsule has an owning concept agent. A query is a micro-program over a set of branches (capsule, point,
+// Every capsule has an owning concept agent (in the engine's settle, its kind tree's family: never a hash of its key). A query is a micro-program over a set of branches (capsule, point,
 // amplitude, path):
 //
 //   OP_REFLECT n          each branch's point reflected in the plane through the origin normal to direction n
@@ -302,8 +302,10 @@ class Runtime {
     for (std::uint32_t epoch = 0; epoch < epochs_ && !queue.empty(); ++epoch) {
       std::sort(queue.begin(), queue.end(), [](const Message& x, const Message& y) { return std::tie(x.receiver, x.seq) < std::tie(y.receiver, y.seq); });
       std::vector<std::uint32_t> agents;
-      for (const Message& m : queue)
-        if (agents.empty() || agents.back() != m.receiver) agents.push_back(m.receiver);
+      std::vector<std::size_t> from;   // each agent's messages: a run of the sorted queue, from[k] to from[k + 1]
+      for (std::size_t i = 0; i < queue.size(); ++i)
+        if (agents.empty() || agents.back() != queue[i].receiver) agents.push_back(queue[i].receiver), from.push_back(i);
+      from.push_back(queue.size());
       const std::size_t A = agents.size();
       std::vector<std::vector<Message>> out(A);
       std::vector<std::vector<Answer>> got(A);
@@ -311,9 +313,7 @@ class Runtime {
       std::vector<std::vector<InduceRequest>> induce(A);
       std::vector<std::vector<std::uint32_t>> rounds(A);
       const auto work = [&](std::size_t k) {
-        std::vector<Message> mine;
-        for (const Message& m : queue)
-          if (m.receiver == agents[k]) mine.push_back(m);
+        std::vector<Message> mine(queue.begin() + std::ptrdiff_t(from[k]), queue.begin() + std::ptrdiff_t(from[k + 1]));
         const Handler& h = handlers_[std::size_t(kindOf(agents[k]))];
         if (!h) throw std::runtime_error(std::string("agents: no handler serves the ") + kindName(kindOf(agents[k])) + " agents");
         h(prog, epoch, agents[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
