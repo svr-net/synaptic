@@ -310,14 +310,15 @@ int main() {
       }
     }
     CHECK(held == 0);
-    std::string blob, meta;   // the store's every blob: every concept's file
-    std::string part;
-    git->readAll("main", "q/s", [&](const std::string&, std::string_view x) { blob += x; }, &err);   // its shards
-    CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
+    // an ingest writes one base, grouped by meaning (its kind tree), its verbs in it: nothing filed by a hash beside it
+    // (no capsule shards, verb shards, word files), no count of documents or bytes
+    std::string blob, meta;
+    CHECK(git->readBlob("main", qecga::live::kBasePath, &blob, &err) && blob.substr(0, 4) == "qb6\n");
+    CHECK(git->list("main", "q/s", &err).empty() && git->list("main", "q/w", &err).empty() && !git->readBlob("main", "meta", &meta, &err));
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
-    // every verb a capsule in its agent's verb shard: no predicate table or verbs file beside them; a settle keeps each
-    // verb as it is said and places every concept on S^n (q/n), each sense adapted (q/a)
+    // the verbs, in the base: no predicate table or verbs file; a settle keeps each verb as it is said and places every
+    // concept on S^n (q/n), each sense adapted (q/a)
     std::string pq, vq, qn, qa;
     const auto verbs = qecga::live::verbsOf(*git, "main");
     CHECK(!verbs.empty() && !git->readBlob("main", "q/p", &pq, &err) && !git->readBlob("main", "q/v", &vq, &err));
@@ -334,7 +335,10 @@ int main() {
     std::string baseBlob;
     CHECK(git->readBlob("main", qecga::live::kBasePath, &baseBlob, &err) && n > 0 && store->parts("main") == n);
     // the base keeps no key it can make again: a concept's from its phrase and head, a sense's from its concept's
-    CHECK(baseBlob.substr(0, 4) == "qb5\n" && qecga::live::keysOfBase(baseBlob).size() == n);
+    CHECK(baseBlob.substr(0, 4) == "qb6\n" && qecga::live::keysOfBase(baseBlob).size() == n);
+    // the base mapped: its bytes in place, the same as read
+    const auto mapped = git->map("main", qecga::live::kBasePath, &err);
+    CHECK(mapped && mapped->bytes() == baseBlob);
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
