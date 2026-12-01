@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <stdexcept>
+#include <unordered_set>
 
 #include "identity_cga.hpp"
 #include "synaptic/english.hpp"
@@ -163,8 +164,9 @@ std::size_t Store::parts(const std::string& branch) {
   if (git.readBlob(branch, qecga::live::kBasePath, &b, &err))
     for (std::uint64_t k : qecga::live::keysOfBase(b)) keys.insert(k);
   git.readAll(branch, qecga::live::kShardsDir, [&](const std::string&, std::string_view x) {
-    for (std::size_t at = x.find("qc3\nk "); at != std::string_view::npos; at = x.find("qc3\nk ", at + 6)) {
-      const std::size_t from = at + 6, to = x.find(' ', from);
+    for (std::size_t at = qecga::live::capsuleOpenerAt(x, 0); at != std::string_view::npos; at = qecga::live::capsuleOpenerAt(x, at + 4)) {
+      if (x.substr(at + 4, 2) != "k ") continue;
+      const std::size_t from = at + 6, to = x.find_first_of(" \n", from);
       if (to != std::string_view::npos) keys.insert(std::stoull(std::string(x.substr(from, to - from)), nullptr, 16));
     }
   }, &err);

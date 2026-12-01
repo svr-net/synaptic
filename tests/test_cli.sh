@@ -51,13 +51,23 @@ ok "a composed answer: penicillin causes infection, by the way kill bacteria, th
 back="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tWhat kills infection?\nclose' | sed -n 2p)"
 ok "composed back, each mapping undone by the programs carrying into it: what kills what causes infection" '[[ "$back" == *\"answer\":\"Penicillin\"* || "$back" == *\"answer\":\"penicillin\"* ]]'
 
-# a way through a fan-out: penicillin kills three things, so each fact carries 1/sqrt(3) of the start (the fan-out keeps the
-# norm), and the way on to infection carries the same
+# a way through a fan-out: penicillin kills three things, each carried into its own cap; the way on to infection is the
+# composed mapping through the one of them a sense of "cause" carries on
 printf 'Fan\tPenicillin kills bacteria. Penicillin kills fungi. Penicillin kills moulds. Bacteria cause infection.\n' >"$work/fan"
 "$engine" ingest --local "$work/fan.git" "$work/fan" >/dev/null 2>&1
 fan="$("$engine" session --local "$work/fan.git" 2>/dev/null <<<$'answer\t4\tWhat does penicillin cause?\nanswer\t4\tWhat does penicillin kill?\nclose')"
-ok "a way through a fan-out of three: 1/sqrt(3) of the start reaches infection" '[[ "$(sed -n 2p <<<"$fan")" == *\"answer\":\"infection\"*\"energy\":0.577350* ]]'
-ok "one hop into a fan-out of three: each answer at 1/sqrt(3)" '[[ "$(sed -n 3p <<<"$fan" | grep -o "0.577350" | wc -l)" -eq 3 ]]'
+ok "a way through a fan-out of three: composed into infection's cap" '[[ "$(sed -n 2p <<<"$fan")" == *\"answer\":\"infection\"*"kill bacteria; bacteria cause infection"* ]]'
+one="$(sed -n 3p <<<"$fan")"
+ok "one hop into a fan-out of three: each object's cap holds the carried point" '[[ "$(grep -o "\"node\"" <<<"$one" | wc -l)" -eq 3 && "$one" == *bacteria* && "$one" == *fungi* && "$one" == *moulds* ]]'
+
+# a document added to a settled store is answered at once (its concepts at their frame points); "does" names no doe
+printf 'Doe\tA doe eats grass. Penicillin kills bacteria.\n' >"$work/doe"
+"$engine" ingest --local "$work/doe.git" "$work/doe" >/dev/null 2>&1
+"$engine" settle --local "$work/doe.git" >/dev/null 2>&1
+printf 'Zorblat\tA zorblat eats blue moss.\n' >"$work/zor"
+"$engine" ingest --local "$work/doe.git" "$work/zor" >/dev/null 2>&1
+zor="$("$engine" session --local "$work/doe.git" 2>/dev/null <<<$'answer\t4\tWhat does a zorblat eat?\nclose' | sed -n 2p)"
+ok "a document added after a settle answers: what does a zorblat eat" '[[ "$zor" == *\"answer\":\"blue\ moss\"* ]]'
 
 # session: the protocol, a JSON line a request
 sess="$(printf 'answer\t4\tWhat does penicillin kill?\nconverse\t4\tWhat does it cause?\tWhat does penicillin kill?\nbogus\t1\tx\nclose\n' | "$engine" session --local "$store" 2>/dev/null)"

@@ -993,9 +993,10 @@ rule pp =
 # object, the second its roles. A copula's roles ("aluminum is the most abundant metal in the
 # earth's crust"): where the subject is, what it is of. A list of objects: each an object of the verb. A name given in
 # the passive ("is called the lumen", "was named MVP", "is known as a clone"): what the subject is. An auxiliary
-# before a copula ("can be found in", "will be the capital"). A single word after "is" or "was", no determiner before
-# it ("DNA is elusive", "the concentration was higher than ..."): a quality of the subject, an operator of its own
-# ("be@quality") -- never what the subject is ("DNA is the carrier of genetic information"). A copula and roles alone ("the museum is in Warsaw"):
+# before a copula ("can be found in", "will be the capital"). A single word after a copula, no determiner before it and
+# no plural ("DNA is elusive", "the structure remains elusive", "the traps are interferogenic"): a quality of the
+# subject, an operator of its own ("be@quality") -- never what the subject is ("DNA is the carrier of genetic
+# information", "enzymes are proteins"). A copula and roles alone ("the museum is in Warsaw"):
 # where the subject is. A passive's purpose ("is used to make measurements"): what the subject does. "Is able to"
 # says how the verb after it holds, never what the subject is ("unable": the verb denied). A verb the program does not
 # teach: after an auxiliary or an adverb, or before an object a determiner opens.
@@ -1036,8 +1037,7 @@ rule vp =
   | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | a:auxiliary* c:copula x:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
   | a:auxiliary* c:copula x:adverb* ps:pp+ -> fun s -> [map (fun f -> f s be) ps]
-  | "is" x:adverb* q:plain ps:pp* -> fun s -> [<@ s be@quality q @>; map (fun f -> f s be) ps]
-  | "was" x:adverb* q:plain ps:pp* -> fun s -> [<@ s be@quality q @>; map (fun f -> f s be) ps]
+  | c:copula x:adverb* q:plain ps:pp* -> fun s -> [<@ s be@quality q @>; map (fun f -> f s be) ps]
   | a:auxiliary+ n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary+ x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary+ x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]

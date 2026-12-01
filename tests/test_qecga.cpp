@@ -344,8 +344,8 @@ void capSphere() {
 // an agent kind's handler served by the runtime in place of the concept agents' own.
 void agentIds() {
   CHECK(agentId(Kind::Concept, 7) == 7 && kindOf(7) == Kind::Concept && indexOf(7) == 7);
-  const std::uint32_t v = agentId(Kind::Verb, 513);
-  CHECK(kindOf(v) == Kind::Verb && indexOf(v) == 513 && v > agentId(Kind::Concept, 0xFFFFFF));
+  const std::uint32_t v = agentId(Kind::Answer, 513);
+  CHECK(kindOf(v) == Kind::Answer && indexOf(v) == 513 && v > agentId(Kind::Concept, 0xFFFFFF));
   CHECK(std::string(kindName(Kind::Grammar)) == "grammar");
   Store st;
   st.put(Capsule::make(st.space, 42, "a"));

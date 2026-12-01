@@ -10,14 +10,12 @@
 //   question agent   a question into the reads it asks (OP_ASK)
 //   store agent      the store's files: read (OP_LOAD), a batch's facts kept (OP_KEEP), written (OP_WRITE), a verdict
 //                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE)
-//   settle agent     a settle: senses parted (OP_PART), the rounds (OP_SETTLE) over the verb and concept agents, S^n
-//                    (OP_SPHERE) over the sense and concept agents
-//   verb agents      one verb each: its senses (versors) settled (OP_SENSES); a branch carried by them (OP_VERB_CARRY)
+//   settle agent     a settle: senses parted (OP_PART), the points on S^n (OP_SPHERE) over the sense and concept agents
 //   concept agents   the capsules of one shard each (their points, caps, facts): deduce, abduce, interfere (below); in a
-//                    settle, their points placed (OP_PLACE) and caps drawn (OP_CAP)
+//                    settle on S^n, their points placed (OP_PLACE)
 //   sense agents     one sense of a verb on S^n each: its blend (OP_BLEND), lifted (OP_LIFT), split (OP_SPLIT), its
 //                    basin's cap test (OP_BASIN)
-//   answer agent     a question answered (OP_NAMES, OP_SPHERE, OP_FACTS, OP_EARLIER), its candidates chosen
+//   answer agent     a question answered on S^n (OP_NAMES, OP_SPHERE), its candidates chosen
 //                    (OP_ANSWER_STEP), an answer judged by meaning (OP_JUDGE)
 //
 // What the agents read and do not own -- the store's capsules as loaded, the grammar's lexicon -- they read as it stood
@@ -62,9 +60,9 @@
 #include <string>
 #include <functional>
 #include <set>
+#include <atomic>
+#include <exception>
 #if !defined(__wasi__)
-#include <condition_variable>
-#include <mutex>
 #include <thread>
 #endif
 #include <tuple>
@@ -86,24 +84,18 @@ enum Op : std::uint8_t {
   OP_EMIT_AGENT_MSG,
   OP_CAP_BLEND,
   OP_ROUND,
-  OP_VERB_CARRY,   // a verb agent's: the branch's point carried by each of verb a's senses (x: 1 the inverses)
   OP_ANSWER_STEP,  // an answer agent's: step a of choosing among its candidates (each a branch at its capsule)
   OP_SENTENCES,    // the grammar agent's: a text into its sentences
   OP_READ,         // ... a sentence's states carried by its words' rotors through a rule's automaton, read where the
                    // last lands in the cap of "accept" -- the deepest reading's facts, as operators
   OP_REFER,        // ... a text's facts written, a pronoun standing for what the text was last about
   OP_ASK,          // the question agent's: a question into the reads it asks
-  OP_PLACE,        // a concept agent's, in a settle: each point it owns moved to the blend of where its facts put it
-  OP_CAP,          // ... each concept it owns its cap: the sphere its facts' carried points lie in
-  OP_SENSES,       // a verb agent's, in a settle: its facts into senses, each sense's versor stepped toward its facts'
-  OP_SETTLE,       // the settle agent's: a settle's rounds -- the verbs' senses, the concepts' passes, the caps -- in turn
+  OP_PLACE,        // a concept agent's, in a settle on S^n: each point it owns moved by the conformal map its facts say
   OP_BLEND,        // a sense agent's, in a settle on S^n: the conformal blend of its subjects
   OP_PART,         // the settle agent's: each concept's senses parted by incidence (live::partSenses)
-  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted (QECGA_SPHERE);
-                   // the answer agent's: a question answered on S^n (QECGA_ANSWER=sphere)
+  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted;
+                   // the answer agent's: a question answered on S^n
   OP_NAMES,        // the answer agent's, on a question: the words it names that the store holds nothing of
-  OP_FACTS,        // ... answered by the facts' operators (the verb agents carry, OP_ANSWER_STEP chooses), checked
-  OP_EARLIER,      // ... answered by the concept agents' steps forward and back (a way, a relation, a yes or no)
   OP_JUDGE,        // ... an answer judged by meaning against a gold one
   OP_LOAD,         // the store agent's: the store's capsules read
   OP_KEEP,         // ... a batch's facts kept, each once, in the texts' order
@@ -117,8 +109,8 @@ enum Op : std::uint8_t {
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG", "OP_CAP_BLEND", "OP_ROUND",
-                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
-                                "OP_PLACE", "OP_CAP", "OP_SENSES", "OP_SETTLE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_FACTS", "OP_EARLIER", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
+                                "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
+                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
   return names[o];
 }
 struct Instr {
@@ -139,9 +131,9 @@ struct Program {
 };
 
 // ---- agent identity: the kind in the id's top byte, the index in the rest
-enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
+enum class Kind : std::uint8_t { Concept = 0, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
 inline const char* kindName(Kind k) {
-  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle", "sense", "store"};
+  static const char* names[] = {"concept", "", "answer", "grammar", "question", "settle", "sense", "store"};
   return names[std::size_t(k)];
 }
 inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }
@@ -166,75 +158,115 @@ struct Answer {
   MV P;   // where the program carried the branch's point
 };
 
-#if !defined(__wasi__)
-// The runtime's workers, made once and kept for its life: each epoch's work handed to all of them, waited for. An agent
-// runs on the same worker every epoch (what a worker keeps of its own -- the grammar's memory -- stays warm).
-class Workers {
+// ---- the lanes: the process's workers, made once, running a parallel loop with no lock. A loop's items are claimed one
+// at a time by compare-exchange; each worker spin-waits on the loop's generation (then sleeps on it, an atomic wait --
+// no mutex), and the caller, working too, spin-waits until the last worker is through (an atomic count). One loop at a
+// time: a loop asked for while one runs (claimed by compare-exchange), or from inside one, runs on its caller alone.
+// Each item writes only its own: whatever the lanes, the result is the same. Under WebAssembly, one lane: the loop in turn.
+class Lanes {
  public:
-  explicit Workers(unsigned n) : n_(n) {}
-  Workers(const Workers&) = delete;
-  ~Workers() {
-    {
-      std::lock_guard<std::mutex> l(m_);
-      stop_ = true, ++gen_;
-    }
-    go_.notify_all();
-    for (auto& t : threads_) t.join();
+  static Lanes& here() {
+#if defined(__wasi__)
+    static Lanes l(1);
+#else
+    static Lanes l(std::max(1u, std::thread::hardware_concurrency()));
+#endif
+    return l;
   }
-  void run(const std::function<void(unsigned)>& f) {
-    if (threads_.empty())
-      for (unsigned t = 0; t < n_; ++t) threads_.emplace_back([this, t] { loop(t); });
-    std::unique_lock<std::mutex> l(m_);
-    f_ = &f, left_ = n_, error_ = nullptr, ++gen_;
-    go_.notify_all();
-    done_.wait(l, [&] { return left_ == 0; });
+  unsigned size() const { return n_; }
+  void forEach(std::size_t count, const std::function<void(std::size_t)>& f) {
+    bool idle = false;
+    if (count < 2 || n_ < 2 || inside() || !busy_.compare_exchange_strong(idle, true, std::memory_order_acquire)) {
+      for (std::size_t i = 0; i < count; ++i) f(i);
+      return;
+    }
+#if !defined(__wasi__)
+    if (threads_.empty()) {   // each worker starts from the generation before this loop's: it never misses the first
+      const std::uint64_t before = gen_.load(std::memory_order_acquire);
+      for (unsigned t = 1; t < n_; ++t) threads_.emplace_back([this, before] { loop(before); });
+    }
+#endif
+    f_ = &f, count_ = count, error_ = nullptr;
+    failed_.store(false, std::memory_order_relaxed), next_.store(0, std::memory_order_relaxed);
+    left_.store(n_ - 1, std::memory_order_relaxed);
+    gen_.fetch_add(1, std::memory_order_release);
+    gen_.notify_all();
+    work();
+    for (unsigned spin = 0; left_.load(std::memory_order_acquire) != 0; ++spin) relax(spin);
     f_ = nullptr;
-    if (error_) std::rethrow_exception(error_);
+    std::exception_ptr e = error_;
+    busy_.store(false, std::memory_order_release);
+    if (e) std::rethrow_exception(e);
+  }
+  ~Lanes() {
+#if !defined(__wasi__)
+    stop_.store(true, std::memory_order_release);
+    gen_.fetch_add(1, std::memory_order_release);
+    gen_.notify_all();
+    for (auto& t : threads_) t.join();
+#endif
   }
 
  private:
+  explicit Lanes(unsigned n) : n_(n) {}
   unsigned n_;
+#if !defined(__wasi__)
   std::vector<std::thread> threads_;
-  std::mutex m_;
-  std::condition_variable go_, done_;
-  const std::function<void(unsigned)>* f_ = nullptr;
-  unsigned left_ = 0;
-  std::uint64_t gen_ = 0;
-  bool stop_ = false;
+#endif
+  std::atomic<std::uint64_t> gen_{0};
+  std::atomic<std::size_t> next_{0};
+  std::atomic<unsigned> left_{0};
+  std::atomic<bool> busy_{false}, stop_{false}, failed_{false};
+  const std::function<void(std::size_t)>* f_ = nullptr;
+  std::size_t count_ = 0;
   std::exception_ptr error_;
-  void loop(unsigned t) {
-    std::uint64_t seen = 0;
-    for (;;) {
-      const std::function<void(unsigned)>* f;
-      {
-        std::unique_lock<std::mutex> l(m_);
-        go_.wait(l, [&] { return gen_ != seen; });
-        seen = gen_;
-        if (stop_) return;
-        f = f_;
-      }
-      std::exception_ptr e;
+  static bool& inside() {
+    thread_local bool in = false;
+    return in;
+  }
+  static void relax(unsigned spin) {
+#if !defined(__wasi__)
+    if (spin > 64) std::this_thread::yield();
+#else
+    (void)spin;
+#endif
+  }
+  std::size_t claim() {   // the next item, by compare-exchange (a lane that loses the race tries again)
+    std::size_t i = next_.load(std::memory_order_relaxed);
+    while (i < count_ && !next_.compare_exchange_weak(i, i + 1, std::memory_order_acq_rel, std::memory_order_relaxed)) {}
+    return i;
+  }
+  void work() {
+    inside() = true;
+    for (std::size_t i = claim(); i < count_; i = claim()) {
       try {
-        (*f)(t);
+        (*f_)(i);
       } catch (...) {
-        e = std::current_exception();
+        bool first = false;
+        if (failed_.compare_exchange_strong(first, true)) error_ = std::current_exception();
       }
-      std::lock_guard<std::mutex> l(m_);
-      if (e && !error_) error_ = e;
-      if (--left_ == 0) done_.notify_all();
+    }
+    inside() = false;
+  }
+#if !defined(__wasi__)
+  void loop(std::uint64_t seen) {
+    for (;;) {
+      for (unsigned spin = 0; gen_.load(std::memory_order_acquire) == seen; ++spin)
+        if (spin < 4096) relax(spin);
+        else gen_.wait(seen, std::memory_order_acquire);   // idle long: asleep on the generation, no lock
+      seen = gen_.load(std::memory_order_acquire);
+      if (stop_.load(std::memory_order_acquire)) return;
+      work();
+      left_.fetch_sub(1, std::memory_order_acq_rel);
     }
   }
-};
 #endif
+};
+
 
 class Runtime {
  public:
-  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64)
-      : s_(s), threads_(std::max(1u, threads)), epochs_(epochs)
-#if !defined(__wasi__)
-        , pool_(threads_)
-#endif
-  {
+  Runtime(Store& s, unsigned threads = 1, std::uint32_t epochs = 64) : s_(s), threads_(std::max(1u, threads)), epochs_(epochs) {
     serve(Kind::Concept, [this](const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
                                 std::vector<Answer>& got, ReasoningTrace& t, std::vector<InduceRequest>& induce, std::vector<std::uint32_t>& rounds) {
       conceptEpoch(prog, epoch, id, inbox, out, got, t, induce, rounds);
@@ -286,16 +318,10 @@ class Runtime {
         if (!h) throw std::runtime_error(std::string("agents: no handler serves the ") + kindName(kindOf(agents[k])) + " agents");
         h(prog, epoch, agents[k], mine, out[k], got[k], traces[k], induce[k], rounds[k]);
       };
-#if defined(__wasi__)
-      for (std::size_t k = 0; k < A; ++k) work(k);   // one thread (a browser's WebAssembly): the same run, serially
-#else
       if (threads_ == 1 || A == 1)
         for (std::size_t k = 0; k < A; ++k) work(k);
       else
-        pool_.run([&](unsigned t) {   // worker t runs agents t, t + threads, ...: an agent on the same worker each epoch
-          for (std::size_t k = t; k < A; k += threads_) work(k);
-        });
-#endif
+        Lanes::here().forEach(A, work);   // each agent claimed by a lane, no lock (one lane under WebAssembly)
       queue.clear();
       std::uint32_t next = 0;
       for (std::size_t k = 0; k < A; ++k) {
@@ -346,10 +372,7 @@ class Runtime {
   unsigned threads_;
   std::uint32_t epochs_;
   std::set<std::uint32_t> done_;   // the rounds done in this run (written between epochs only)
-  std::array<Handler, 8> handlers_;
-#if !defined(__wasi__)
-  Workers pool_;
-#endif   // each agent kind's handler (the concept agents' served here)
+  std::array<Handler, 8> handlers_;   // each agent kind's handler (the concept agents' served here)
 
   // A concept agent's epoch: the micro-program's instructions on its branches.
   void conceptEpoch(const Program& prog, std::uint32_t epoch, std::uint32_t id, std::vector<Message>& inbox, std::vector<Message>& out,
