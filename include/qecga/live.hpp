@@ -1343,7 +1343,8 @@ class Session : public synstore::Session {
   // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op
   // answering it or passing it on:
   //   OP_NAMES    the words it names that the store holds nothing of
-  //   OP_SPHERE   on S^n, where asked (QECGA_ANSWER=sphere): the senses' walk, the sense agents adapting (answerOnSphere)
+  //   OP_SPHERE   on S^n, where the store holds its points: the adaptive senses' walk, the sense agents adapting
+  //               (answerOnSphere) -- the answer wherever the geometry is held
   //   OP_FACTS    a question that asks what: the facts' operators (qecga/answer.hpp: the verb agents carry, the answer
   //               agent chooses), the draft checked by the concept agents' steps (OP_CAP_FOCUS, OP_INTERFERE_LOCAL)
   //   OP_EARLIER  the earlier path: the concept agents' steps forward and back, a relation's way, a yes or no
@@ -1412,7 +1413,7 @@ class Session : public synstore::Session {
     (void)k;
     // on S^15: a question that names what the store holds nothing of is not answered (no answer can be checked against
     // that part of it); a missing word that is a verb the store relates by is no unknown concept
-    if (geo_ && a.mode && std::string(a.mode) == "sphere") {
+    if (geo_) {
       std::set<std::string> verbs;
       for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
       for (const std::string& w : out.missing) {
@@ -1876,38 +1877,67 @@ class Session : public synstore::Session {
     if (got.empty()) return out;
     // QECGA_SELECT (an experiment): "deepest" -- only the concepts whose cap holds its carried point deepest;
     // "agree" -- where several reads reach something, only the concepts every one of them carries into a cap
-    if (const char* sel = std::getenv("QECGA_SELECT"); sel && polar.empty()) {
-      const std::string how = sel;
-      if (how == "agree" || how == "both") {
-        std::map<int, std::set<std::uint32_t>> byRead;
-        for (const Reached& r : got) byRead[r.read].insert(r.i);
-        if (byRead.size() > 1) {
-          std::set<std::uint32_t> all = byRead.begin()->second;
-          for (const auto& [rd, is] : byRead) {
-            std::set<std::uint32_t> keep;
-            std::set_intersection(all.begin(), all.end(), is.begin(), is.end(), std::inserter(keep, keep.end()));
-            all = keep;
-          }
-          std::erase_if(got, [&](const Reached& r) { return !all.count(r.i); });
-          if (got.empty()) return out;
+    // ---- the answer agent's choice among what the senses reached (OP_ANSWER_STEP): the question's parts are its reads
+    //   0 refine  the deepest of the first read that reaches anything stands, unless a candidate more of the question
+    //             reaches (its reads strictly holding the pick's) outranks it -- among those, the deepest
+    //   1 own     said only where a fact of the asked relation states it (a chain: both its facts); else nothing
+    //   2 one     with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and
+    //             sperm"): one concept's facts naming several, never what separate reads or concepts reach
+    if (polar.empty() && !got.empty()) {
+      std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> facts;
+      for (const nsphere::Fact& f : g.facts) facts.insert({f.s, f.verb, f.o});
+      const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
+      const auto stated = [&](const Reached& r) {
+        if (!facts.count({at(r.s), nsphere::verbKey(r.p, r.denied), at(r.o)})) return false;
+        return !r.s0 || facts.count({at(r.s0), nsphere::verbKey(r.p0, r.d0), at(r.s)}) != 0;
+      };
+      std::map<std::uint32_t, std::set<int>> support;   // each candidate: the reads that reach it
+      for (const Reached& r : got) support[r.i].insert(r.read);
+      std::size_t pick = got.size();
+      const std::function<void(std::uint32_t)> steps[] = {
+          [&](std::uint32_t) {   // refine
+            int first = got.front().read;
+            for (const Reached& r : got) first = std::min(first, r.read);
+            for (std::size_t j = 0; j < got.size(); ++j)
+              if (got[j].read == first && (pick == got.size() || got[j].depth > got[pick].depth)) pick = j;
+            const auto outranks = [&](std::uint32_t x, std::uint32_t y) {
+              const auto &X = support[x], &Y = support[y];
+              return X.size() > Y.size() && std::includes(X.begin(), X.end(), Y.begin(), Y.end());
+            };
+            std::size_t b = pick;
+            for (std::size_t j = 0; j < got.size(); ++j)
+              if (outranks(got[j].i, got[pick].i) && (b == pick || got[j].depth > got[b].depth)) b = j;
+            pick = b;
+          },
+          [&](std::uint32_t) {   // own
+            if (pick < got.size() && !stated(got[pick])) pick = got.size();
+          },
+          [&](std::uint32_t) {   // one
+            if (pick == got.size()) return got.clear();
+            const Reached p = got[pick];
+            std::erase_if(got, [&](const Reached& r) {
+              if (r.i == p.i) return false;
+              return !(stated(r) && r.s == p.s && r.p == p.p && r.denied == p.denied && r.s0 == p.s0 && support[r.i] == support[p.i]);
+            });
+          }};
+      Store none;
+      Runtime choosing(none, 1);
+      Program choose;
+      for (std::uint32_t k = 0; k < 3; ++k) choose.code.push_back({OP_ANSWER_STEP, k, 0});
+      choosing.serve(Kind::Answer, [&](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& outMsgs,
+                                       std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+        for (Message& m : in) {
+          if (m.pc >= prog.code.size()) continue;
+          if (prog.code[m.pc].op != OP_ANSWER_STEP) throw std::runtime_error("answer agent: no such op");
+          steps[prog.code[m.pc].a](prog.code[m.pc].a);
+          ++m.pc;
+          outMsgs.push_back(std::move(m));
         }
-      }
-      if (how == "stated" || how == "stated-deepest") {   // only what a fact's own operator carries (a chain: both facts)
-        std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> facts;
-        for (const nsphere::Fact& f : g.facts) facts.insert({f.s, f.verb, f.o});
-        const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
-        std::erase_if(got, [&](const Reached& r) {
-          const std::uint32_t v = nsphere::verbKey(r.p, r.denied);
-          if (!facts.count({at(r.s), v, at(r.o)})) return true;
-          return r.s0 && !facts.count({at(r.s0), nsphere::verbKey(r.p0, r.d0), at(r.s)});
-        });
-        if (got.empty()) return out;
-      }
-      if (how == "deepest" || how == "both" || how == "stated-deepest") {
-        double best = -1;
-        for (const Reached& r : got) best = std::max(best, r.depth);
-        std::erase_if(got, [&](const Reached& r) { return r.depth < best * (1 - 1e-6); });
-      }
+      });
+      Message m;
+      m.receiver = agentId(Kind::Answer, 0);
+      choosing.deliver(choose, {m});
+      if (got.empty()) return out;
     }
     // deepest first; concepts equally deep said in their keys' order (the saying's order only, nothing decided by it)
     std::sort(got.begin(), got.end(), [&](const Reached& a, const Reached& b) { return a.depth != b.depth ? a.depth > b.depth : g.ids[a.i] < g.ids[b.i]; });
@@ -1932,9 +1962,11 @@ class Session : public synstore::Session {
   }
   std::vector<std::uint64_t> named(const std::string& phrase, const std::string& base) {
     std::vector<std::uint64_t> out;
+    // the phrase names its concept and each sense a settle parted from it (one phrase, several keys): every one
     if (const auto* w = kept_.word(lowered(lastWord(phrase))))
       for (const WordLine& l : *w)
-        if (l.phrase == phrase && capsule(l.id)) return {l.id};
+        if (l.phrase == phrase && capsule(l.id)) out.push_back(l.id);
+    if (!out.empty()) return out;
     // not held as said: the concept its modifiers turn, the head itself ("cardinal direction opposite": opposite) --
     // never the head's other concepts, each turned by other modifiers ("exact opposite"), which mean something else
     if (const auto* w = kept_.word(lowered(lastWord(base))))
@@ -2824,13 +2856,11 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   std::vector<std::string> oldVerbs;
   std::map<std::uint16_t, VerbCap> verbs;
   VerbSenses verb;
-  // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), its points found by the owner's gradient seek -- where
-  // asked for (QECGA_SPHERE): on the golden set it does not yet answer better than the S^2 senses on their frame points
-  // QECGA_SPHERE=n: settled in S^(n-1), any n >= 3 (16 where no number is given); every sense of several subjects
-  // then adapted (lifted while lifting takes strangers away, split where it no longer does) and kept with the points
-  const char* sphereDims = std::getenv("QECGA_SPHERE");
-  const bool sphere = sphereDims != nullptr;
-  nsphere::Geometry geo(sphere && std::atoi(sphereDims) >= 3 ? std::size_t(std::atoi(sphereDims)) : nsphere::kDims);
+  // knowledge as conformal mappings of S^n (qecga/nsphere.hpp; S^15 as it starts), its points found by the owner's
+  // gradient seek; every sense of several subjects then adapted -- lifted to a higher sphere while lifting takes
+  // strangers out of its basin, split where it no longer does -- and kept with the points (the owner: adaptive S^n)
+  const bool sphere = true;
+  nsphere::Geometry geo(nsphere::kDims);
   enum Step : std::uint32_t { kLoad, kPart, kSettle, kSphere, kWrite };
   Program prog;
   prog.code = {{OP_LOAD, 0, 0}, {OP_PART, 0, 0}, {OP_SETTLE, 0, 0}, {OP_SPHERE, 0, 0}, {OP_WRITE, 0, 0}};
