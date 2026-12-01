@@ -657,9 +657,21 @@ inline std::vector<Ask> asksOfUncached(std::string_view question) {
     for (std::size_t i = 1; i < ws.size(); ++i) nested = nested || lower(ws[i]) == "that" || (lower(ws[i]) == "which" && i > 1);
   if (!any || nested) rules = readsOf(question);
   reads.insert(reads.end(), rules.begin(), rules.end());
+  // "what type of drug", "which part of the eye": the answer is a kind or a part of what "of" opens -- never something
+  // said to be of it ("effectiveness is of the drug"); that read is not the question's, and what "of" opens is left for
+  // the answer to meet
+  bool kindAsked = false;
+  for (const auto& ws : sentencesOf(question))
+    for (std::size_t i = 0; i + 2 < ws.size(); ++i) {
+      const std::string w = lower(ws[i]), n = lower(ws[i + 1]);
+      if ((w == "what" || w == "which") && lower(ws[i + 2]) == "of" &&
+          (n == "type" || n == "types" || n == "kind" || n == "kinds" || n == "sort" || n == "part" || n == "parts" || n == "form"))
+        kindAsked = true;
+    }
   for (const Statement& s : reads) {
     if (s.op.terms.empty() || s.op.terms[0].inner) continue;
     const Term& t = s.op.terms[0];
+    if (kindAsked && s.kind == Statement::Query && s.askSubject && t.verb == "be" && t.role == "of") continue;
     Ask a;
     a.read = s, a.verb = t.verb;
     a.verbSaid = (t.denied ? "not " : "") + t.verb + (t.role.empty() ? "" : " " + t.role);

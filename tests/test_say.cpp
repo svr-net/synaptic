@@ -184,6 +184,15 @@ int main() {
     CHECK(g.singular("flies") == "fly" && g.singular("classes") == "class" && g.singular("lives") == "life" &&
           g.singular("boss") == "boss" && g.singular("species") == "species" && g.singular("gas") == "gas");
   }
+  // "what type of X", "which part of X": no read of something said to be of X
+  {
+    bool of = false, caused = false;
+    for (const auto& a : synaptic::english::asksOf("What type of drug sometimes causes blood glucose levels to be too high?")) {
+      of = of || synaptic::source(a.read) == "? be@of drug";
+      caused = caused || synaptic::source(a.read) == "? cause level+glucose+blood";
+    }
+    CHECK(!of && caused);
+  }
   // a definition asked reads forward only: "What is DNA?" asks what DNA is, never what is DNA
   {
     namespace en = synaptic::english;

@@ -110,7 +110,7 @@ which be wh; who be wh; whom be wh; whose be wh; what be wh; why be wh; how be w
 also be adverb; often be adverb; usually be adverb; always be adverb; sometimes be adverb; generally be adverb
 just be adverb; even be adverb; however be adverb; therefore be adverb; thus be adverb; still be adverb
 already be adverb; far be adverb; quite be adverb; rather be adverb; too be adverb; mostly be adverb; mainly be adverb
-typically be adverb; commonly be adverb; known be adverb; else be adverb; here be adverb
+typically be adverb; commonly be adverb; known be adverb; else be adverb; here be adverb; instead be adverb; meanwhile be adverb
 probably be adverb; actually be adverb; almost be adverb; nearly be adverb; really be adverb; highly be adverb
 merely be adverb; simply be adverb; currently be adverb; recently be adverb; particularly be adverb
 especially be adverb; extremely be adverb; largely be adverb; primarily be adverb; essentially be adverb
