@@ -33,7 +33,7 @@ void require(GitStore* git, const std::string& branch) {
   throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + std::string(qecga::live::kCodec) + "; it holds " +
                            (codec.empty() ? std::string("no codec mark") : codec) +
                            (earlier ? "): upgrade it in place (synaptic upgrade)"
-                                    : "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)"));
+                                    : "): wipe it and ingest again"));
 }
 
 std::uint64_t identity(std::string_view s) { return compute::identity::identify(s); }
@@ -122,12 +122,12 @@ std::unique_ptr<Store> Store::open(const std::string& local, std::string* err) {
   if (!impl->git) return nullptr;
   return std::unique_ptr<Store>(new Store(std::move(impl)));
 }
-std::unique_ptr<synstore::Ingestor> Store::ingest(bool ui) {
+std::unique_ptr<synstore::Ingestor> Store::ingest(bool local) {
   GitStore* git = impl_->git.get();
   std::string err;
   require(git, kMain);
-  if (ui && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
-  const std::string branch = ui ? kLocal : kMain;
+  if (local && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
+  const std::string branch = local ? kLocal : kMain;
   require(git, branch);
   return std::make_unique<qecga::live::Ingest>(git, branch);
 }

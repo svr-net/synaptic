@@ -37,7 +37,7 @@ add_executable(test_policy tests/test_policy.cpp)
 add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:qecga_cli>)
 
 # The knowledge engine: English read into the memory by the English program (english_syn.hpp), kept as capsules in the
-# store (svr-net/store: its git store, libgit2), asked in English -- what ui's server runs. Built where the store's checkout and libgit2 are.
+# store (svr-net/store: its git store, libgit2), asked in English -- the engine as a command (tools/engine.cpp). Built where the store's checkout and libgit2 are.
 set(STORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../store" CACHE PATH "the store component's checkout")
 find_package(PkgConfig)
 if(PkgConfig_FOUND)
@@ -53,7 +53,7 @@ if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
   add_executable(test_knowledge tests/test_knowledge.cpp)
   target_link_libraries(test_knowledge synaptic_knowledge)
   add_test(NAME knowledge COMMAND test_knowledge)
-  # the engine as a command, end to end over a store of its own (what ui's server runs)
+  # the engine as a command, end to end over a store of its own
   add_test(NAME cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh $<TARGET_FILE:synaptic-engine>)
   # and the engine linked against no ML runtime
   add_test(NAME policy-engine COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:synaptic-engine>)

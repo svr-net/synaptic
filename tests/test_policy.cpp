@@ -1,6 +1,6 @@
 // The owner's rule on method, checked mechanically (CLAUDE.md: "No LLM or machine-learning methods ... No external
 // model, embedding, tokenizer or weights"; "Elliptic CGA only"). The same check in compute, synaptic and store
-// (tests/test_policy.cpp, store's test/test_policy.cpp); ui's in test/policy.mjs.
+// (tests/test_policy.cpp, store's test/test_policy.cpp).
 //
 //   test_policy SOURCE_DIR [BINARY...]
 //

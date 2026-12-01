@@ -1,9 +1,11 @@
 # synaptic
 
-The knowledge engine behind the site at svr-net.github.io/synaptic/ (and ui's chat). Meaning is encoded and decoded by
+The knowledge engine behind the site at svr-net.github.io/synaptic/. Meaning is encoded and decoded by
 elliptic CGA micro programs, and reasoning is driven by conformal mappings (svr-net/knowledge `CLAUDE.md`, the owner's
 rules). Nothing is trained, sampled or learned by a loss. No outside model is used. Every step is a virtual agent's
 program.
+
+The whole design, in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md). Where things stand: [`HANDOVER.md`](HANDOVER.md).
 
 ## Knowledge: conformal mappings of adaptive S^n (`include/qecga/nsphere.hpp`)
 
@@ -99,7 +101,7 @@ an epoch's agents run on lanes with no lock.
 
 ## The engine and tools
 
-- `synaptic-engine` (`tools/engine.cpp`): `ingest [--ui] [--mark KEY] [FILE] | session | serve | stat | size | facts |
+- `synaptic-engine` (`tools/engine.cpp`): `ingest [--local-branch] [--mark KEY] [FILE] | session | serve | stat | size | facts |
   compact | upgrade | settle | capsule | witness +|- HEXID QUESTION | judge | words`, each `--local <repo>`. An accepted
   answer keeps its fact; a rejected one keeps its denial.
 - `qecga_cli`: the qecga core from a script. `qecga-golden`: one golden set on the qecga core. `reader-dump`: what the

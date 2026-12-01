@@ -7,7 +7,7 @@
 // Branches: an ingest writes `main`; one from the chat writes `local`, seeded from main; a session serves `local` when
 // it holds a store, else `main`. Beside the facts: `p/<key>` (how far an ingest has read a source: scripts resume from
 // it). A branch holding another format (a capsule store among them) is never served or grown: it says it is "not a store
-// of facts in this format" (what ui's deploy looks for to rebuild).
+// of facts in this format" (so a store of another format is ingested again, never served as empty).
 //
 // The same records in any order give the same store, byte for byte. A verdict on an answer is kept as meaning: accepted,
 // its fact kept; rejected, that fact taken out and its denial kept. Nothing is counted; no text, no order of reading, no
@@ -57,8 +57,8 @@ class Store {
  public:
   static std::unique_ptr<Store> open(const std::string& local, std::string* err);
   ~Store();
-  // Records streamed into `main` or, from the chat (`ui`), into `local`.
-  std::unique_ptr<synstore::Ingestor> ingest(bool ui);
+  // Records streamed into `main` or, from the chat (`local`), into `local`.
+  std::unique_ptr<synstore::Ingestor> ingest(bool local);
   // How far an ingest has read a source (`key`: letters, digits, '.', '_', '-'), committed with its next batch at p/<key>.
   static void mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value);
   std::unique_ptr<synstore::Session> session();
