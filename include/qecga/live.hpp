@@ -844,14 +844,14 @@ class Kept {
     return &entries_.emplace(id, std::move(e)).first->second;
   }
   // The shard a key is kept in, read once: every capsule in it cached (those changed here kept as changed).
-  void loadShard(std::uint64_t id) {
-    const std::string path = shardOf(id);
+  void loadShard(std::uint64_t id) { loadShardAt(shardDirOf(id), shardNameOf(id)); }
+  void loadShardAt(const std::string& dir, const std::string& name) {
+    const std::string path = dir + "/" + name;
     if (!loaded_.insert(path).second || !git_) return;
     std::string err, b;
-    const std::string dir = shardDirOf(id);
     auto& d = shardDirs_[dir];
     if (!d) d = git_->dir(branch_, dir, &err);
-    if (!d || !d->read(shardNameOf(id), &b)) return;
+    if (!d || !d->read(name, &b)) return;
     for (const std::string& blob : blobsOfShard(b)) {
       Entry e;
       if (!parseBlob(blob, e)) continue;
@@ -860,6 +860,28 @@ class Kept {
       if (baseIds_.erase(e.cap.id) && !dirty_.count(e.cap.id)) entries_[e.cap.id] = std::move(e);
       else entries_.try_emplace(e.cap.id, std::move(e));
     }
+  }
+  // Every capsule the store holds, in key order: the base as read, every shard's (each read once), an earlier store's
+  // capsule files.
+  template <class F>
+  void forEachHeld(F&& each) {
+    std::string err;
+    for (std::uint32_t a = 0; a < kAgents && git_; ++a) {
+      const std::string dir = shardDirOf(a);
+      for (const std::string& path : git_->list(branch_, dir, &err)) {
+        const std::string name = path.substr(path.rfind('/') + 1);
+        if (name != kVerbShard) loadShardAt(dir, name);
+      }
+    }
+    if (caps_ && git_)
+      git_->readAll(branch_, kCapsDir, [&](const std::string&, std::string_view b) {
+        Entry e;
+        if (parseBlob(std::string(b), e) && !entries_.count(e.cap.id)) {
+          shardIds_[shardOf(e.cap.id)].insert(e.cap.id), old_.insert(e.cap.id);
+          entries_.emplace(e.cap.id, std::move(e));
+        }
+      }, &err);
+    for (const auto& [id, e] : entries_) each(e);
   }
   const std::vector<WordLine>* word(const std::string& w) {
     const auto it = words_.find(w);
@@ -1295,10 +1317,10 @@ class Session : public synstore::Session {
     std::string b, err;
     const bool settled = git.readBlob(branch, nsphere::kPointsPath, &b, &err) && nsphere::Geometry::dimsOf(b);
     geo_ = std::make_unique<nsphere::Geometry>(settled ? nsphere::Geometry::dimsOf(b) : nsphere::kDims);
-    forEachCapsule(git, branch, [&](Entry&& e) {
+    kept_.forEachHeld([&](const Entry& e) {
       geo_->add(e.cap.id);
       for (const auto& [p, o, pol] : e.out) geo_->fact(e.cap.id, p, o, pol != 0);
-    }, &err);
+    });
     geo_->index();
     if (settled) geo_->read(b);
     std::string a;
@@ -1531,14 +1553,13 @@ class Session : public synstore::Session {
     if (kept_.loaded() > 400000) kept_.forget();
   }
   bool capsule(std::uint64_t id) { return kept_.find(id) != nullptr; }
-  // ---- answering on S^15 (qecga/nsphere.hpp): a question is its reads, each a verb's senses applied to a point; an
+  // ---- answering on S^n (qecga/nsphere.hpp): a question is its reads, each a verb's senses applied to a point; an
   // answer holds where a cap test does. "s v ?": each sense of v applied to s, the objects whose cap holds where it
   // lands; "? v o": the concepts the sense of (v, o) carries into o's cap; "s v o?": that cap test (and the denial's).
   // The question's own concepts answer nothing; the answers said deepest first, each by the operator that carried it.
   // How two concepts are related, on S^n: a fact's sense carrying a into b's cap, else a into some concept m's cap and
   // m's sense carrying m into b's -- each step a stated fact whose sense holds (the cap test); the way said back.
-  synstore::Answer relatedOnSphere(const synaptic::Statement& rel, synstore::Answer out,
-                                   const std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>>& stated) {
+  synstore::Answer relatedOnSphere(const synaptic::Statement& rel, synstore::Answer out) {
     nsphere::Geometry& g = *geo_;
     const auto ix = [&](const synaptic::Concept& c) {
       std::set<std::uint32_t> got;
@@ -1547,7 +1568,7 @@ class Session : public synstore::Session {
       return got;
     };
     const std::set<std::uint32_t> A = ix(rel.subject), B = ix(rel.object);
-    const auto holds = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) { return stated.count({s, verb, o}) && g.carries(verb, o, s) >= 0; };
+    const auto holds = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) { return g.states(s, verb, o) && g.carries(verb, o, s) >= 0; };
     const auto said = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) {
       return label(g.ids[s]) + " " + kept_.verbSaid(std::uint16_t(verb / 2), (verb & 1) ? kPi : 0.0) + " " + label(g.ids[o]);
     };
@@ -1586,8 +1607,7 @@ class Session : public synstore::Session {
     std::vector<Reached> got;
     std::set<std::uint32_t> given;
     const auto indexOf = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
-    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> stated;   // every fact, as (subject, verb, object)
-    for (const nsphere::Fact& f : g.facts) stated.insert({f.s, f.verb, f.o});
+    const auto stated = [&](std::uint32_t s, std::uint32_t v, std::uint32_t o) { return g.states(s, v, o); };
     // the concepts a read starts from: those its known side names -- or, a clause's answer fed on ("the animal that
     // chased the mouse"), the concepts the clause's own sense carries into its cap and a fact of it states
     const auto knownOf = [&](const en::Ask& x) -> std::vector<std::uint64_t> {
@@ -1605,7 +1625,7 @@ class Session : public synstore::Session {
           const std::int64_t oi = indexOf(oid);
           if (oi < 0 || !g.subjectsOf(vi, std::uint32_t(oi))) continue;
           g.eachCarried(vi, std::uint32_t(oi), [&](std::uint32_t i, double) {
-            if (i != std::uint32_t(oi) && stated.count({i, vi, std::uint32_t(oi)})) found.push_back(g.ids[i]);
+            if (i != std::uint32_t(oi) && stated(i, vi, std::uint32_t(oi))) found.push_back(g.ids[i]);
           });
         }
       } else if (const auto* os = g.objectsOf(vi)) {
@@ -1613,7 +1633,7 @@ class Session : public synstore::Session {
           const std::int64_t si = indexOf(sid);
           if (si < 0) continue;
           for (std::uint32_t o : *os)
-            if (stated.count({std::uint32_t(si), vi, o}) && g.carries(vi, o, std::uint32_t(si)) >= 0) found.push_back(g.ids[o]);
+            if (stated(std::uint32_t(si), vi, o) && g.carries(vi, o, std::uint32_t(si)) >= 0) found.push_back(g.ids[o]);
         }
       }
       std::sort(found.begin(), found.end());
@@ -1622,7 +1642,7 @@ class Session : public synstore::Session {
     };
     // how two concepts are related ("how is penicillin related to disease"): a sense carrying the one into the other's
     // cap, or into a concept's cap from which a sense carries it into the other's -- each a stated fact, said back
-    if (const auto rel = en::relationOf(q)) return relatedOnSphere(*rel, std::move(out), stated);
+    if (const auto rel = en::relationOf(q)) return relatedOnSphere(*rel, std::move(out));
     const auto asks = en::asksOf(q);
     for (const en::Ask& x : asks)
       for (std::uint64_t id : knownOf(x))
@@ -1689,8 +1709,7 @@ class Session : public synstore::Session {
           const std::int64_t ki = indexOf(id);
           if (ki < 0) continue;
           std::set<std::uint32_t> firstVerbs;   // the verbs s has facts of
-          for (const nsphere::Fact& f : g.facts)
-            if (f.s == std::uint32_t(ki)) firstVerbs.insert(f.verb);
+          for (std::uint32_t k : g.factsOf(std::uint32_t(ki))) firstVerbs.insert(g.facts[k].verb);
           for (std::uint32_t v1 : firstVerbs)
             for (std::uint32_t m : *g.objectsOf(v1)) {
               const double d1 = g.carries(v1, m, std::uint32_t(ki));
@@ -1719,11 +1738,12 @@ class Session : public synstore::Session {
           const std::int64_t oi = indexOf(id);
           if (oi < 0) continue;
           const std::uint32_t o = std::uint32_t(oi);
-          for (const nsphere::Fact& f : g.facts) {
-            if (f.o != o || f.s == o || given.count(f.s) || !g.subjectsOf(v, f.s)) continue;
+          for (std::uint32_t fk : g.factsInto(o)) {
+            const nsphere::Fact& f = g.facts[fk];
+            if (f.s == o || given.count(f.s) || !g.subjectsOf(v, f.s)) continue;
             const std::uint32_t m = f.s, v2 = f.verb;
             g.eachCarried(v, m, [&](std::uint32_t xi, double d1) {
-              if (xi == m || xi == o || given.count(xi) || !stated.count({xi, v, m})) return;
+              if (xi == m || xi == o || given.count(xi) || !stated(xi, v, m)) return;
               nsphere::sp::Vec P1;
               g.carries(v, m, xi, &P1);   // V1 X_x
               const double d2 = g.carriesPoint(v2, o, P1);   // V2 V1 X_x, tested in o's cap
@@ -1783,12 +1803,10 @@ class Session : public synstore::Session {
     //   2 one     with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and
     //             sperm"): one concept's facts naming several, never what separate reads or concepts reach
     if (polar.empty() && !got.empty()) {
-      std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> facts;
-      for (const nsphere::Fact& f : g.facts) facts.insert({f.s, f.verb, f.o});
       const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
-      const auto stated = [&](const Reached& r) {
-        if (!facts.count({at(r.s), nsphere::verbKey(r.p, r.denied), at(r.o)})) return false;
-        return !r.s0 || facts.count({at(r.s0), nsphere::verbKey(r.p0, r.d0), at(r.s)}) != 0;
+      const auto own = [&](const Reached& r) {
+        if (!g.states(at(r.s), nsphere::verbKey(r.p, r.denied), at(r.o))) return false;
+        return !r.s0 || g.states(at(r.s0), nsphere::verbKey(r.p0, r.d0), at(r.s));
       };
       std::map<std::uint32_t, std::set<int>> support;   // each candidate: the reads that reach it
       for (const Reached& r : got) support[r.i].insert(r.read);
@@ -1809,14 +1827,14 @@ class Session : public synstore::Session {
             pick = b;
           },
           [&](std::uint32_t) {   // own
-            if (pick < got.size() && !stated(got[pick])) pick = got.size();
+            if (pick < got.size() && !own(got[pick])) pick = got.size();
           },
           [&](std::uint32_t) {   // one
             if (pick == got.size()) return got.clear();
             const Reached p = got[pick];
             std::erase_if(got, [&](const Reached& r) {
               if (r.i == p.i) return false;
-              return !(stated(r) && r.s == p.s && r.p == p.p && r.denied == p.denied && r.s0 == p.s0 && support[r.i] == support[p.i]);
+              return !(own(r) && r.s == p.s && r.p == p.p && r.denied == p.denied && r.s0 == p.s0 && support[r.i] == support[p.i]);
             });
           }};
       Store none;

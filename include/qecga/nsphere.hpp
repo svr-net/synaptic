@@ -79,15 +79,23 @@ class Geometry {
   }
   // The senses: each (verb, object) and its subjects; each verb's objects.
   void index() {
-    subjects_.clear(), objects_.clear(), versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
-    bySubject_.assign(X.size(), {});
-    for (std::uint32_t k = 0; k < facts.size(); ++k) subjects_[{facts[k].verb, facts[k].o}].push_back(facts[k].s), bySubject_[facts[k].s].push_back(k);
+    subjects_.clear(), objects_.clear(), versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
+    bySubject_.assign(X.size(), {}), byObject_.assign(X.size(), {});
+    for (std::uint32_t k = 0; k < facts.size(); ++k)
+      subjects_[{facts[k].verb, facts[k].o}].push_back(facts[k].s), bySubject_[facts[k].s].push_back(k), byObject_[facts[k].o].push_back(k);
     for (auto& [k, ss] : subjects_) {
       std::sort(ss.begin(), ss.end()), ss.erase(std::unique(ss.begin(), ss.end()), ss.end());
       objects_[k.first].push_back(k.second);
     }
   }
   const std::vector<std::uint32_t>& factsOf(std::uint32_t s) const { static const std::vector<std::uint32_t> none; return s < bySubject_.size() ? bySubject_[s] : none; }
+  const std::vector<std::uint32_t>& factsInto(std::uint32_t o) const { static const std::vector<std::uint32_t> none; return o < byObject_.size() ? byObject_[o] : none; }
+  // a fact states "s verb o" (incidence: the facts of s, read)
+  bool states(std::uint32_t s, std::uint32_t verb, std::uint32_t o) const {
+    for (std::uint32_t k : factsOf(s))
+      if (facts[k].verb == verb && facts[k].o == o) return true;
+    return false;
+  }
   // the sense of (verb, o) carries concept i into o's cap -- the fused test, then the sense agent's program (lift, split,
   // and the test again in the adapted sense)
   bool holdsAdapted(std::uint32_t verb, std::uint32_t o, std::uint32_t i) {
@@ -202,26 +210,36 @@ class Geometry {
     bool clean = false;                // its basins hold no stranger
     std::vector<LiftedPart> parts;
   };
-  // a concept's point lifted to dims (16: its settled direction itself)
-  const float* lifted(std::uint32_t i, std::size_t dims) {
+  // a concept's point lifted to dims (base: its settled direction itself)
+  void liftRow(std::size_t c, std::size_t dims, float* row) const {
+    const sp::Vec d = sp::direction(X[c]);
+    if (dims == base) { for (std::size_t a = 0; a < base; ++a) row[a] = float(d[a]); return; }
+    const sp::Vec f = sp::placeOf(ids[c], dims);
+    double n = 0;
+    for (std::size_t a = base; a < dims; ++a) n += f[a] * f[a];
+    n = std::sqrt(std::max(n, 1e-300));
+    const double h = std::sqrt(0.5);
+    for (std::size_t a = 0; a < base; ++a) row[a] = float(h * d[a]);
+    for (std::size_t a = base; a < dims; ++a) row[a] = float(h * f[a] / n);
+  }
+  // every point lifted, one table (a sense adapting tests them all for strangers), each row on a lane
+  const float* liftedAll(std::size_t dims) {
     auto& L = lifted_[dims];
     if (L.size() != X.size() * dims) {
       L.assign(X.size() * dims, 0);
-      overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {   // each point its own row
-        for (std::size_t c = lo; c < hi; ++c) {
-          const sp::Vec d = sp::direction(X[c]);
-          if (dims == base) { for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(d[a]); continue; }
-          const sp::Vec f = sp::placeOf(ids[c], dims);
-          double n = 0;
-          for (std::size_t a = base; a < dims; ++a) n += f[a] * f[a];
-          n = std::sqrt(std::max(n, 1e-300));
-          const double h = std::sqrt(0.5);
-          for (std::size_t a = 0; a < base; ++a) L[c * dims + a] = float(h * d[a]);
-          for (std::size_t a = base; a < dims; ++a) L[c * dims + a] = float(h * f[a] / n);
-        }
+      overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
+        for (std::size_t c = lo; c < hi; ++c) liftRow(c, dims, &L[c * dims]);
       });
     }
-    return &L[std::size_t(i) * dims];
+    return L.data();
+  }
+  // one point lifted: from the table where it is made, else that point alone (a question reads a few points of an
+  // adapted sense; the session does not lift every point for them)
+  const float* lifted(std::uint32_t i, std::size_t dims) {
+    if (const auto it = lifted_.find(dims); it != lifted_.end() && it->second.size() == X.size() * dims) return &it->second[std::size_t(i) * dims];
+    auto& row = liftedRows_[dims][i];
+    if (row.size() != dims) row.resize(dims), liftRow(i, dims, row.data());
+    return row.data();
   }
   static double dotf(const float* a, const float* b, std::size_t n) {   // vectorized (SIMD natively and in WebAssembly)
     float s = 0;
@@ -249,7 +267,7 @@ class Geometry {
   bool stranger(const LiftedPart& p, std::uint32_t o, std::size_t dims) {
     std::vector<std::uint32_t> mine = p.ss;
     std::sort(mine.begin(), mine.end());
-    const float* L = lifted(0, dims);   // the lifted points made first, then only read
+    const float* L = liftedAll(dims);   // the lifted points made first, then only read
     std::atomic<bool> found{false};
     overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
       for (std::size_t i = lo; i < hi && !found.load(std::memory_order_relaxed); ++i)
@@ -261,7 +279,7 @@ class Geometry {
   std::vector<std::uint32_t> strangers(const LiftedPart& p, std::uint32_t o, std::size_t dims) {
     std::vector<std::uint32_t> mine = p.ss, out;
     std::sort(mine.begin(), mine.end());
-    const float* L = lifted(0, dims);   // the lifted points made first, then only read
+    const float* L = liftedAll(dims);   // the lifted points made first, then only read
     std::vector<std::uint8_t> in(X.size(), 0);
     overPoints(X.size(), [&](std::size_t lo, std::size_t hi) {
       for (std::size_t i = lo; i < hi; ++i)
@@ -316,9 +334,12 @@ class Geometry {
   }
   // OP_BASIN in the adapted sense: how deep concept i lies in its deepest part's basin
   double adaptedDepth(std::uint32_t verb, std::uint32_t o, std::uint32_t i) {
-    const Adapted& a = adapted_[{verb, o}];
+    Adapted& a = adapted_[{verb, o}];
     double best = -2;
-    for (const LiftedPart& p : a.parts) best = std::max(best, liftedDepth(p, lifted(i, a.dims), a.dims));
+    for (LiftedPart& p : a.parts) {
+      if (p.B.empty()) p = liftedPart(p.ss, a.dims);   // a part read from the store: its blend made on first use
+      best = std::max(best, liftedDepth(p, lifted(i, a.dims), a.dims));
+    }
     return best;
   }
   const Adapted* adaptedOf(std::uint32_t verb, std::uint32_t o) const {
@@ -427,7 +448,7 @@ class Geometry {
       if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", base - 1, round, farthest);
       if (farthest < kRho) break;
     }
-    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
+    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
   }
 
   // ---- the points kept (q/n, "qn2"): the base dimension, then each point that moved from its frame point -- its key and
@@ -476,7 +497,7 @@ class Geometry {
       }
       if (const auto it = at.find(id); it != at.end()) X[it->second] = sp::point(dir);
     }
-    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear();
+    versors_.clear(), basins_.clear(), adapted_.clear(), lifted_.clear(), liftedRows_.clear();
     return true;
   }
 
@@ -576,7 +597,7 @@ class Geometry {
       for (const auto& ss : partsRead) all.insert(all.end(), ss.begin(), ss.end());
       std::sort(all.begin(), all.end());
       if (all != *subjectsOf(verb, at.at(oid))) continue;
-      for (const auto& ss : partsRead) a.parts.push_back(liftedPart(ss, d));
+      for (auto& ss : partsRead) a.parts.push_back({std::move(ss), {}, 1});   // each part's blend made on first use
       adapted_[{verb, at.at(oid)}] = std::move(a);
     }
     return true;
@@ -585,9 +606,12 @@ class Geometry {
  private:
   std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> subjects_;
   std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> objects_;
-  std::vector<std::vector<std::uint32_t>> bySubject_;   // each concept's facts, by subject
+  std::vector<std::vector<std::uint32_t>> bySubject_, byObject_;   // each concept's facts, by subject and by object
   struct PairHash {
-    std::size_t operator()(const std::pair<std::uint32_t, std::uint32_t>& k) const { return (std::size_t(k.first) << 32) ^ k.second; }
+    std::size_t operator()(const std::pair<std::uint32_t, std::uint32_t>& k) const {   // 64-bit mixed, then folded (size_t is 32-bit in WebAssembly)
+      std::uint64_t x = (std::uint64_t(k.first) << 32 | k.second) * 0x9E3779B97F4A7C15ull;
+      return std::size_t(x ^ (x >> 32));
+    }
   };
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, sp::Map, PairHash> versors_;
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, Basin, PairHash> basins_;
@@ -595,6 +619,7 @@ class Geometry {
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t, PairHash> senseIx_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> senseKeys_;
   std::map<std::size_t, std::vector<float>> lifted_;
+  std::map<std::size_t, std::unordered_map<std::uint32_t, std::vector<float>>> liftedRows_;   // single points lifted, no table made
   // which sign of a dilation's lambda contracts toward its centre (sphere.hpp's convention, found once)
   static double contract() {
     static const double sign = [] {
