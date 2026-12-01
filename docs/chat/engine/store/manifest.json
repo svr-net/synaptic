@@ -1,5 +1,5 @@
 {
- "version": "synaptic 7661e49",
+ "version": "synaptic fd3a4f6",
  "files": [
   {
    "path": "c/codec",
@@ -7,71 +7,71 @@
   },
   {
    "path": "q/b",
-   "bytes": 7589681
+   "bytes": 7526228
   },
   {
    "path": "q/s/0/v",
-   "bytes": 2321058
+   "bytes": 2265475
   },
   {
    "path": "q/s/1/v",
-   "bytes": 699075
+   "bytes": 698515
   },
   {
    "path": "q/s/2/v",
-   "bytes": 741708
+   "bytes": 740880
   },
   {
    "path": "q/s/3/v",
-   "bytes": 525971
+   "bytes": 525484
   },
   {
    "path": "q/s/4/v",
-   "bytes": 663609
+   "bytes": 921940
   },
   {
    "path": "q/s/5/v",
-   "bytes": 1137611
+   "bytes": 1105126
   },
   {
    "path": "q/s/6/v",
-   "bytes": 746806
+   "bytes": 742159
   },
   {
    "path": "q/s/7/v",
-   "bytes": 724136
+   "bytes": 722193
   },
   {
    "path": "q/s/8/v",
-   "bytes": 1336192
+   "bytes": 1304418
   },
   {
    "path": "q/s/9/v",
-   "bytes": 951944
+   "bytes": 947771
   },
   {
    "path": "q/s/a/v",
-   "bytes": 2176219
+   "bytes": 1940268
   },
   {
    "path": "q/s/b/v",
-   "bytes": 904096
+   "bytes": 893349
   },
   {
    "path": "q/s/c/v",
-   "bytes": 754910
+   "bytes": 755373
   },
   {
    "path": "q/s/d/v",
-   "bytes": 1149871
+   "bytes": 1142868
   },
   {
    "path": "q/s/e/v",
-   "bytes": 1997078
+   "bytes": 1996008
   },
   {
    "path": "q/s/f/v",
-   "bytes": 866366
+   "bytes": 863557
   }
  ]
 }
