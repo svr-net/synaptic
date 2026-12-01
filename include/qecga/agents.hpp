@@ -10,14 +10,12 @@
 //   question agent   a question into the reads it asks (OP_ASK)
 //   store agent      the store's files: read (OP_LOAD), a batch's facts kept (OP_KEEP), written (OP_WRITE), a verdict
 //                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE)
-//   settle agent     a settle: senses parted (OP_PART), the rounds (OP_SETTLE) over the verb and concept agents, S^n
-//                    (OP_SPHERE) over the sense and concept agents
-//   verb agents      one verb each: its senses (versors) settled (OP_SENSES); a branch carried by them (OP_VERB_CARRY)
+//   settle agent     a settle: senses parted (OP_PART), the points on S^n (OP_SPHERE) over the sense and concept agents
 //   concept agents   the capsules of one shard each (their points, caps, facts): deduce, abduce, interfere (below); in a
-//                    settle, their points placed (OP_PLACE) and caps drawn (OP_CAP)
+//                    settle on S^n, their points placed (OP_PLACE)
 //   sense agents     one sense of a verb on S^n each: its blend (OP_BLEND), lifted (OP_LIFT), split (OP_SPLIT), its
 //                    basin's cap test (OP_BASIN)
-//   answer agent     a question answered (OP_NAMES, OP_SPHERE, OP_FACTS, OP_EARLIER), its candidates chosen
+//   answer agent     a question answered on S^n (OP_NAMES, OP_SPHERE), its candidates chosen
 //                    (OP_ANSWER_STEP), an answer judged by meaning (OP_JUDGE)
 //
 // What the agents read and do not own -- the store's capsules as loaded, the grammar's lexicon -- they read as it stood
@@ -86,24 +84,18 @@ enum Op : std::uint8_t {
   OP_EMIT_AGENT_MSG,
   OP_CAP_BLEND,
   OP_ROUND,
-  OP_VERB_CARRY,   // a verb agent's: the branch's point carried by each of verb a's senses (x: 1 the inverses)
   OP_ANSWER_STEP,  // an answer agent's: step a of choosing among its candidates (each a branch at its capsule)
   OP_SENTENCES,    // the grammar agent's: a text into its sentences
   OP_READ,         // ... a sentence's states carried by its words' rotors through a rule's automaton, read where the
                    // last lands in the cap of "accept" -- the deepest reading's facts, as operators
   OP_REFER,        // ... a text's facts written, a pronoun standing for what the text was last about
   OP_ASK,          // the question agent's: a question into the reads it asks
-  OP_PLACE,        // a concept agent's, in a settle: each point it owns moved to the blend of where its facts put it
-  OP_CAP,          // ... each concept it owns its cap: the sphere its facts' carried points lie in
-  OP_SENSES,       // a verb agent's, in a settle: its facts into senses, each sense's versor stepped toward its facts'
-  OP_SETTLE,       // the settle agent's: a settle's rounds -- the verbs' senses, the concepts' passes, the caps -- in turn
+  OP_PLACE,        // a concept agent's, in a settle on S^n: each point it owns moved by the conformal map its facts say
   OP_BLEND,        // a sense agent's, in a settle on S^n: the conformal blend of its subjects
   OP_PART,         // the settle agent's: each concept's senses parted by incidence (live::partSenses)
-  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted (QECGA_SPHERE);
-                   // the answer agent's: a question answered on S^n (QECGA_ANSWER=sphere)
+  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted;
+                   // the answer agent's: a question answered on S^n
   OP_NAMES,        // the answer agent's, on a question: the words it names that the store holds nothing of
-  OP_FACTS,        // ... answered by the facts' operators (the verb agents carry, OP_ANSWER_STEP chooses), checked
-  OP_EARLIER,      // ... answered by the concept agents' steps forward and back (a way, a relation, a yes or no)
   OP_JUDGE,        // ... an answer judged by meaning against a gold one
   OP_LOAD,         // the store agent's: the store's capsules read
   OP_KEEP,         // ... a batch's facts kept, each once, in the texts' order
@@ -117,8 +109,8 @@ enum Op : std::uint8_t {
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG", "OP_CAP_BLEND", "OP_ROUND",
-                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
-                                "OP_PLACE", "OP_CAP", "OP_SENSES", "OP_SETTLE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_FACTS", "OP_EARLIER", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
+                                "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
+                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
   return names[o];
 }
 struct Instr {
@@ -139,9 +131,9 @@ struct Program {
 };
 
 // ---- agent identity: the kind in the id's top byte, the index in the rest
-enum class Kind : std::uint8_t { Concept = 0, Verb = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
+enum class Kind : std::uint8_t { Concept = 0, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
 inline const char* kindName(Kind k) {
-  static const char* names[] = {"concept", "verb", "answer", "grammar", "question", "settle", "sense", "store"};
+  static const char* names[] = {"concept", "", "answer", "grammar", "question", "settle", "sense", "store"};
   return names[std::size_t(k)];
 }
 inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }

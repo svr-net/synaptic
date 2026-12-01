@@ -316,22 +316,18 @@ int main() {
     CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
-    // every verb a capsule in its agent's verb shard: no predicate table or verbs file beside them; a settle gives each
-    // verb its facts say the versor they build, kept in its capsule
-    std::string pq, vq;
+    // every verb a capsule in its agent's verb shard: no predicate table or verbs file beside them; a settle keeps each
+    // verb as it is said and places every concept on S^n (q/n), each sense adapted (q/a)
+    std::string pq, vq, qn, qa;
     const auto verbs = qecga::live::verbsOf(*git, "main");
     CHECK(!verbs.empty() && !git->readBlob("main", "q/p", &pq, &err) && !git->readBlob("main", "q/v", &vq, &err));
-    bool unsettled = true;
-    for (const auto& [p, v] : verbs) unsettled = unsettled && v.senses.empty() && !v.verb.empty();
-    CHECK(unsettled);
+    bool said = true;
+    for (const auto& [p, v] : verbs) said = said && !v.verb.empty();
+    CHECK(said);
     CHECK(qecga::live::settle(*git, "main", nullptr));
-    std::size_t built = 0;
-    for (const auto& [p, v] : qecga::live::verbsOf(*git, "main")) built += !v.senses.empty();
-    CHECK(built > 0 && qecga::live::verbsOf(*git, "main").size() == verbs.size());
-    // each cap drawn again from the floor by what its facts now carry in: no cap an ingest grew wide is kept wide
-    double widest = 0;
-    qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&& e) { widest = std::max(widest, e.cap.rho); }, &err);
-    CHECK(widest <= qecga::kPi / 2 + 1e-9);
+    CHECK(qecga::live::verbsOf(*git, "main").size() == verbs.size());
+    CHECK(git->readBlob("main", qecga::nsphere::kPointsPath, &qn, &err) && git->readBlob("main", qecga::nsphere::kAdaptedPath, &qa, &err));
+    CHECK(qecga::nsphere::Geometry::dimsOf(qn) >= qecga::nsphere::kDims);
     // after a settle the capsules are in the base: the store's size counts them, each once
     std::size_t n = 0;
     qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&&) { ++n; }, &err);

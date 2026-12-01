@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <stdexcept>
+#include <unordered_set>
 
 #include "identity_cga.hpp"
 #include "synaptic/english.hpp"
