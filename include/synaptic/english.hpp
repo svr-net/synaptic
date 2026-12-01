@@ -421,9 +421,9 @@ inline std::vector<Statement> gapReadsOf(std::string_view question) {
     if ((w0 == "what" || w0 == "which" || w0 == "who" || w0 == "whom" || where) && words.size() > 2) {
       const std::string w1 = lower(words.at(1));
       if (g.is(w1, "auxiliary") || g.is(w1, "copula")) {   // inverted: wh aux subject ... -> subject aux ... gap
-        // the subject ends where its verb begins; with no verb the program teaches, at the last word ("what does
-        // Pelmark export")
-        bool taught = false;
+        // the subject ends where its verb begins; with no verb the program teaches, after an auxiliary, at the last
+        // word ("what does Pelmark export"; never after a copula: "what are the two most common silicates")
+        bool taught = !g.is(w1, "auxiliary");
         for (std::size_t k = 3; k < words.size(); ++k) taught = taught || g.is(lower(words[k]), "verb") || g.is(lower(words[k]), "base");
         for (std::size_t k = 3; k < words.size(); ++k) {
           const std::string next = lower(words.at(k));

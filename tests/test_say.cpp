@@ -134,6 +134,24 @@ int main() {
     CHECK(got.count("tribute+fine find@in museum"));
     CHECK(!got.count("lee jones be melanie griffith"));
   }
+  // the shapes the golden questions were lost in (2026-12-01): a copula and roles alone; a passive's purpose; a
+  // purpose's list; a verb alone at a subordinate clause's end; "due to"; a list's roles; never a loose aside
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf(
+             "The museum is in Warsaw. An analytical balance is used to make sensitive measurements. "
+             "Microcontinents come together to create continents and supercontinents. Childbirth starts when the sac breaks. "
+             "Variation arises due to mutation. Indiana Jones and the Temple of Doom is a film. "
+             "Absorption, distribution, metabolism and excretion are studied."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("museum be@in warsaw"));
+    CHECK(got.count("balance+analytical make measurement+sensitive"));
+    CHECK(got.count("microcontinent create continent") && got.count("microcontinent create supercontinent"));
+    CHECK(got.count("childbirth start@when sac"));
+    CHECK(got.count("variation arise@due mutation"));
+    CHECK(got.count("temple be film") && got.count("temple be@of doom"));
+    CHECK(!got.count("absorption be distribution"));
+  }
   // a word's ending, as the English program teaches it: the class it marks, the stem it leaves -- a verb's base where
   // the stem is a base, a plural's singular; a word of three letters before "-ed" at least ("Fred" is no verb)
   {

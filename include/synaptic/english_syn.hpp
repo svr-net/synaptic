@@ -78,7 +78,7 @@ choruses singular chorus; citruses singular citrus; walruses singular walrus; ca
 # a comma, as the reader keeps it ("_c"): it parts a list ("tree rings, ice cores, and varves") and an aside
 _c be comma
 
-that be conjunction; and be conjunction; or be conjunction; and be joining; or be joining; but be conjunction; nor be conjunction; so be conjunction
+that be conjunction; and be conjunction; or be conjunction; and be joining; or be joining; plus be joining; but be conjunction; nor be conjunction; so be conjunction
 yet be conjunction; because be conjunction; although be conjunction; though be conjunction; while be conjunction
 if be conjunction; unless be conjunction; whether be conjunction; then be conjunction
 
@@ -947,10 +947,11 @@ rule np =
   | d:determiner* x:adverb+ ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
   | d:determiner+ h:verbal -> concept h h
-# after a preposition, a verb's form begins a noun phrase ("at selected time points") or ends one ("a solution to climate
+# after a preposition, a verb's form (never its base: "to make ATP" is a purpose) begins a noun phrase ("at selected
+# time points") or ends one ("a solution to climate
 # change", "problems with sleep and energy")
 rule vnp =
-  | m:verbal ms:word* h:word -> concept h [m; ms]
+  | m:verb ms:word* h:word -> concept h [m; ms]
   | ms:word+ h:verbal -> concept h ms
 # a verb's form alone, the first of a list ("with sleep and energy")
 rule vword =
@@ -971,20 +972,25 @@ rule nplist =
 # ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's objects, what its prepositions
 # open; a sentence's clauses read one after another (more), and what no clause reads is let go.
 # What a preposition opens, an adverb before it the verb's ("found mainly in the skin"); a list it opens, each; a name
-# given after it ("attached by tough connective tissues called tendons"), the name, and what the name is
+# given after it ("attached by tough connective tissues called tendons"), the name, and what the name is; a preposition
+# and "to" one role ("arises due to crossing over": "due")
 rule pp =
   | x:adverb* p:preposition o:vnp -> fun s v -> <@ s v@p o @>
   | x:adverb* p:preposition o:np -> fun s v -> <@ s v@p o @>
   | x:adverb* p:preposition os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
   | x:adverb* p:preposition o:np n:naming m:np -> fun s v -> [<@ s v@p m @>; <@ m be o @>]
+  | x:adverb* p:preposition "to" o:np -> fun s v -> <@ s v@p o @>
+  | x:adverb* p:preposition "to" os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
 # A purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
-# and what it does so. A relative clause ("enzymes are catalysts that speed up reactions", "the heart pumps blood that
+# and what it does so (a verb with no object of its own: "come together to create continents and supercontinents").
+# A relative clause ("enzymes are catalysts that speed up reactions", "the heart pumps blood that
 # carries oxygen"): what it says, of what it is said of -- of the subject, where the subject is that; a participle after
 # the object ("replaced an earlier market built in 1808"), its roles of the object. Two verbs of one subject: each its
 # object, the second its roles. A copula's roles ("aluminum is the most abundant metal in the
 # earth's crust"): where the subject is, what it is of. A list of objects: each an object of the verb. A name given in
 # the passive ("is called the lumen", "was named MVP", "is known as a clone"): what the subject is. An auxiliary
-# before a copula ("can be found in", "will be the capital"). "Is able to"
+# before a copula ("can be found in", "will be the capital"). A copula and roles alone ("the museum is in Warsaw"):
+# where the subject is. A passive's purpose ("is used to make measurements"): what the subject does. "Is able to"
 # says how the verb after it holds, never what the subject is ("unable": the verb denied). A verb the program does not
 # teach: after an auxiliary or an adverb, or before an object a determiner opens.
 rule vp =
@@ -993,10 +999,16 @@ rule vp =
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s v o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:verbal o:np "to" w:verbal os:nplist ps:pp* -> fun s -> [<@ s v o @>; map (fun o2 -> <@ s w o2 @>) os; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:verbal "to" w:verbal os:nplist ps:pp* -> fun s -> [map (fun o2 -> <@ s w o2 @>) os; map (fun f -> f s w) ps]
+  | a:auxiliary* x:adverb* v:verbal "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula n:denial a:adverb* o:np -> fun s -> [<@ s be! o @>]
   | c:copula a:adverb* o:np "that" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | c:copula a:adverb* o:np "that" c2:copula y:adverb* w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
+  | a:auxiliary* c:copula x:adverb* v:verbal "to" w:verbal o2:np ps:pp* -> fun s -> [<@ s w o2 @>; map (fun f -> f s w) ps]
+  | a:auxiliary* c:copula x:adverb* v:verbal "to" w:verbal os:nplist ps:pp* -> fun s -> [map (fun o2 -> <@ s w o2 @>) os; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:verbal ps:pp+ -> fun s -> [<@ s be o @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "that" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
   | c:copula a:adverb* o:np "which" w:word y:particle? o2:np ps:pp* -> fun s -> [<@ s be o @>; <@ s w o2 @>; map (fun f -> f s w) ps]
@@ -1017,6 +1029,7 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
   | a:auxiliary* c:copula x:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
+  | a:auxiliary* c:copula x:adverb* ps:pp+ -> fun s -> [map (fun f -> f s be) ps]
   | a:auxiliary+ n:denial x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v! o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary+ x:adverb* v:word o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary+ x:adverb* v:word ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
@@ -1026,10 +1039,11 @@ rule vp =
   | v:meaning o:np -> fun s -> [<@ s v o @>]
 # A subordinate clause after a verb ("nitrogen oxides form when nitrogen and oxygen combine", "a disease that occurs
 # when the cell cycle is no longer regulated"): a role of that verb, its object each subject of the clause; the clause
-# then said of its own subjects
+# then said of its own subjects -- or nothing more, where its verb stands alone at the end ("when the sac breaks")
 rule since =
-  | k:subordinate x:np w:vp -> fun s v -> [<@ s v@k x @>; w x]
-  | k:subordinate xs:nplist w:vp -> fun s v -> [map (fun x -> <@ s v@k x @>) xs; map (fun x -> w x) xs]
+  | k:subordinate x:np xp:pp* a:auxiliary* y:adverb* w:verbal -> fun s v -> [<@ s v@k x @>; map (fun f -> f x be) xp]
+  | k:subordinate x:np xp:pp* w:vp -> fun s v -> [<@ s v@k x @>; w x; map (fun f -> f x be) xp]
+  | k:subordinate xs:nplist xp:pp* w:vp -> fun s v -> [map (fun x -> <@ s v@k x @>) xs; map (fun x -> w x) xs; map (fun x -> map (fun f -> f x be) xp) xs]
 # An aside after the subject ("gametogenesis, the production of sperm and eggs, involves meiosis"): what the subject is,
 # then what the clause says of it; a participle's aside ("Newcastle Mela, held on the late August weekend, is an
 # event"): its roles of the subject; any other aside between commas let go. A name given after the subject ("cells
@@ -1042,7 +1056,7 @@ rule clause =
   | s:np "_c" j+ "_c" v:vp -> v s
   | ss:nplist "_c" j+ "_c" v:vp -> map (fun s -> v s) ss
   | s:np n:naming m:np v:vp -> [<@ m be s @>; v m]
-  | ss:nplist sp:pp* v:vp -> map (fun s -> v s) ss
+  | ss:nplist sp:pp* v:vp -> map (fun s -> [v s; map (fun f -> f s be) sp]) ss
   | s:np sp:pp+ v:vp -> [v s; map (fun f -> f s be) sp]
   | s:np a:auxiliary* x:adverb* v:verbal ps:pp* k:since -> [map (fun f -> f s v) ps; k s v]
   | s:np a:auxiliary* x:adverb* v:verbal o:np ps:pp* k:since -> [<@ s v o @>; map (fun f -> f s v) ps; k s v]
@@ -1052,16 +1066,15 @@ rule clause =
   | p:pronoun v:vp -> v (concept p p)
   | "there" c:copula x:adverb* o:np ps:pp+ -> map (fun f -> f o be) ps
   | "there" c:copula x:adverb* os:nplist ps:pp+ -> map (fun o -> map (fun f -> f o be) ps) os
-# the clauses of a sentence, each after the words before it that none reads; an aside anywhere in it ("could a clone,
-# a genetically exact copy of an organism, be developed"), what its noun is; a list no clause reads says nothing (its
-# names are no asides of each other: "starring Tommy Lee Jones, Melanie Griffith, Sean Bean and Sting")
+# the clauses of a sentence, each after the words before it that none reads; an aside is read only between a subject
+# and its verb (clause): two nouns between commas elsewhere are as often a list's ("absorption, distribution,
+# metabolism and excretion") as an aside; a list no clause reads says nothing ("starring Tommy Lee Jones, Melanie
+# Griffith, Sean Bean and Sting")
 rule more =
   | j* c:clause -> c
-  | j* s:np "_c" a:np ap:pp* "_c" -> [<@ s be a @>; map (fun f -> f a be) ap]
   | j* l:nplist -> []
 rule sentence =
   | j* c:clause ms:more* t* -> [c; ms]
-  | j* s:np "_c" a:np ap:pp* "_c" t* -> [<@ s be a @>; map (fun f -> f a be) ap]
 
 # ---- a list after a colon ("_k"), read with the sentence before it: each item one of what that sentence counted -- the
 # concept a number modifies ("plants need three things: water, light, and carbon dioxide") -- else of the concept right
