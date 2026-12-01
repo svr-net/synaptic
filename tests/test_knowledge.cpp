@@ -120,6 +120,32 @@ int main() {
   }
   CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
 
+  // ---- a concept read after the settle is placed by its facts at once, the settled points held: ampicillin, killing
+  // bacteria as penicillin and streptomycin do, leaves its key's frame point toward them
+  {
+    auto st = fresh("synaptic-knowledge-placed");
+    ingest(*st, {{"", "Penicillin kills bacteria. Streptomycin kills bacteria. Penicillin kills fungi. Streptomycin kills fungi."}});
+    st->settle();
+    ingest(*st, {{"", "Ampicillin kills bacteria. Ampicillin kills fungi."}});
+    auto q = st->session();
+    auto* js = dynamic_cast<qecga::live::Session*>(q.get());
+    const auto& g = js->geometry();
+    const auto idOf = [&](const char* w) -> std::int64_t {
+      for (std::size_t i = 0; i < g.ids.size(); ++i)
+        if (js->name(g.ids[i], 1) == std::vector<std::string>{w}) return std::int64_t(i);
+      return -1;
+    };
+    const std::int64_t amp = idOf("Ampicillin"), pen = idOf("Penicillin");
+    CHECK(amp >= 0 && pen >= 0);
+    if (amp >= 0 && pen >= 0) {
+      namespace ns = qecga::nsphere;
+      const auto frame = ns::sp::point(ns::sp::placeOf(g.ids[std::size_t(amp)], g.base));
+      CHECK(ns::apart(g.X[std::size_t(amp)], frame) > 1e-6);   // moved from its frame point
+      CHECK(ns::apart(g.X[std::size_t(amp)], g.X[std::size_t(pen)]) < ns::apart(frame, g.X[std::size_t(pen)]));   // toward its fellows
+    }
+    CHECK(q->answer("What kills bacteria?", 4).found);
+  }
+
   // ---- read: verbs by their forms, "have", "lay"
   {
     auto r2 = fresh("synaptic-knowledge-read");
