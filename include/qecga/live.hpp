@@ -1947,6 +1947,32 @@ class Session : public synstore::Session {
             }
         }
       }
+    // composed back: where no one sense answers "? v o", the asked sense first -- each concept m a sense of o carries
+    // into o's cap (a fact "m v2 o"), then each x the sense of (v, m) carries into m's cap: V2 V1 X_x, tested in o's cap
+    if (got.empty() && polar.empty())
+      for (const en::Ask& x : asks) {
+        if (x.wider || x.polar || !x.back || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
+        const auto& t = x.read.op.terms[0];
+        const std::uint16_t p = kept_.pred(t.verb, t.role, false);
+        if (!p) continue;
+        const std::uint32_t v = nsphere::verbKey(p, t.denied);
+        for (std::uint64_t id : knownOf(x)) {
+          const std::int64_t oi = indexOf(id);
+          if (oi < 0) continue;
+          const std::uint32_t o = std::uint32_t(oi);
+          for (const nsphere::Fact& f : g.facts) {
+            if (f.o != o || f.s == o || given.count(f.s) || !g.subjectsOf(v, f.s)) continue;
+            const std::uint32_t m = f.s, v2 = f.verb;
+            g.eachCarried(v, m, [&](std::uint32_t xi, double d1) {
+              if (xi == m || xi == o || given.count(xi) || !stated.count({xi, v, m})) return;
+              nsphere::sp::Vec P1;
+              g.carries(v, m, xi, &P1);   // V1 X_x
+              const double d2 = g.carriesPoint(v2, o, P1);   // V2 V1 X_x, tested in o's cap
+              if (d2 >= 0) got.push_back({std::min(d1, d2), xi, g.ids[m], id, std::uint16_t(v2 / 2), (v2 & 1) != 0, g.ids[xi], p, t.denied, 0, v2, o, m}), chained = true;
+            });
+          }
+        }
+      }
     // ---- the sense agents (qecga/agents.hpp, Kind::Sense): each sense that carried a candidate runs its program --
     // OP_LIFT (the lowest of S^15, S^31, S^63 whose basin holds no stranger), OP_SPLIT (a basin still holding one parted
     // about its farthest subjects), OP_BASIN (the candidate's cap test in the adapted sense). A sense adapts once, on its
