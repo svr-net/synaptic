@@ -1078,7 +1078,9 @@ inline std::string codecOf(synstore::GitStore& git, const std::string& branch) {
 }
 inline bool present(synstore::GitStore& git, const std::string& branch) { return codecOf(git, branch) == kCodec; }
 
-// ---- ingest: texts read into facts by the English program, each fact kept once
+// ---- ingest: texts read into facts by the English program, each fact kept once -- by agents (qecga/agents.hpp): the
+// grammar agents, one a worker, read each text (OP_SENTENCES, OP_READ, OP_REFER: english.hpp), side by side; the store
+// agent keeps each text's facts in the texts' order (OP_KEEP), and writes the store when a write is due (OP_WRITE)
 
 class Ingest : public synstore::Ingestor {
  public:
@@ -1087,6 +1089,34 @@ class Ingest : public synstore::Ingestor {
     if (!codec.empty() && codec != kCodec)
       throw std::runtime_error("ingest: '" + branch_ + "' holds a store of format " + codec + "; upgrade it first (synaptic upgrade)");
     base_ = git_->tip(branch_);
+    program_.code = {{OP_SENTENCES, 0, 0}, {OP_READ, 0, 0}, {OP_REFER, 0, 0}, {OP_KEEP, 0, 0}, {OP_WRITE, 0, 0}};
+    agents_.serve(Kind::Grammar, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                        std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (Message& m : in) {
+        const std::size_t i = std::size_t(m.b.capsule);
+        en::grammar::step(prog, m, reads_[i], batch_[i]);
+        if (prog.code[m.pc].op == OP_KEEP) m.receiver = agentId(Kind::Store, 0);   // its facts read: to the store agent
+        out.push_back(std::move(m));
+      }
+    });
+    agents_.serve(Kind::Store, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                      std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      if (in.empty()) return;
+      if (prog.code[in.front().pc].op == OP_WRITE) return write();
+      std::vector<std::size_t> texts;   // every text read arrives in one epoch: kept in the texts' order
+      for (const Message& m : in)
+        if (m.b.capsule != kNoText) texts.push_back(std::size_t(m.b.capsule));
+      std::sort(texts.begin(), texts.end());
+      for (const std::size_t i : texts) keep(reads_[i].facts);
+      unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
+      progress(false);
+      // The first batch is committed at once, so a new store is served within minutes, and the batch after the source's
+      // first mark, so how far it is in is kept early; then every kWriteEvery bytes.
+      if (!final_ && committed_ && (markKept_ || marks_.empty()) && unwritten_ < kWriteEvery) return;
+      Message w;
+      w.receiver = agentId(Kind::Store, 0), w.pc = 4;
+      out.push_back(std::move(w));
+    });
   }
   void mark(const std::string& key, const std::string& value) { marks_[key] = value, at_ = value; }
   synstore::NodeId append(const synstore::Record& rec) override {
@@ -1103,6 +1133,7 @@ class Ingest : public synstore::Ingestor {
 
  private:
   static constexpr std::size_t kWriteEvery = std::size_t(64) << 20;
+  static constexpr std::uint64_t kNoText = ~std::uint64_t(0);
   synstore::GitStore* git_;
   std::string branch_, base_;
   Kept kept_;
@@ -1112,6 +1143,15 @@ class Ingest : public synstore::Ingestor {
   std::string at_;   // the source's last mark seen (a byte offset), for the progress line
   bool committed_ = false, markKept_ = false;
   std::chrono::steady_clock::time_point began_ = std::chrono::steady_clock::now(), said_ = began_;
+  bool final_ = false;
+  std::vector<en::TextRead> reads_;   // each text's reading, while its batch is read
+  Program program_;
+  Store none_;
+#if defined(__wasi__)
+  Runtime agents_{none_, 1};
+#else
+  Runtime agents_{none_, std::max(1u, std::thread::hardware_concurrency())};
+#endif
 
   // A progress line at most once a minute, so a long ingest shows it is moving between its commits (64 MiB apart).
   void progress(bool always) {
@@ -1129,37 +1169,55 @@ class Ingest : public synstore::Ingestor {
     for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
     return out + (head.empty() ? c.name : head);
   }
-  void read() {
-    if (batch_.empty()) return;
-    std::vector<std::vector<en::Fact>> got(batch_.size());
-    compute::lanes(batch_.size(), [&](std::size_t i) { got[i] = en::factsOf(batch_[i]); });
-    for (const auto& doc : got)
-      for (const auto& f : doc) {
-        const auto& st = f.fact;
-        if (st.op.terms.size() != 1 || st.op.terms[0].inner || st.op.terms[0].verb.empty()) continue;
-        if (st.subject.name.empty() || st.object.name.empty() || st.subject.query || st.object.query) continue;
-        const auto& t = st.op.terms[0];
-        const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
-        const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
-        kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
-        // a concept its modifiers turn is a kind of its head ("sexual reproduction" is a reproduction): what the
-        // reading says of it, kept as an operator of its own, "kind" -- not a "be" a text says, but the operator a
-        // question's kind ("what type of reproduction") is checked by
-        for (const auto* c : {&st.subject, &st.object})
-          if (!c->mods.empty() && !c->name.empty()) {
-            const std::uint64_t whole = c == &st.subject ? s : o;
-            const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
-            kept_.add(whole, kept_.pred("kind", "", true), kind, 0.0);
-          }
-      }
+  // The store agent's OP_KEEP for one text: its facts, each kept once; a concept its modifiers turn is a kind of its
+  // head ("sexual reproduction" is a reproduction): kept as an operator of its own, "kind" -- not a "be" a text says,
+  // but the operator a question's kind ("what type of reproduction") is checked by.
+  void keep(const std::vector<en::Fact>& doc) {
+    for (const auto& f : doc) {
+      const auto& st = f.fact;
+      if (st.op.terms.size() != 1 || st.op.terms[0].inner || st.op.terms[0].verb.empty()) continue;
+      if (st.subject.name.empty() || st.object.name.empty() || st.subject.query || st.object.query) continue;
+      const auto& t = st.op.terms[0];
+      const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
+      const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
+      kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
+      for (const auto* c : {&st.subject, &st.object})
+        if (!c->mods.empty() && !c->name.empty()) {
+          const std::uint64_t whole = c == &st.subject ? s : o;
+          const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
+          kept_.add(whole, kept_.pred("kind", "", true), kind, 0.0);
+        }
+    }
   }
+  // A batch read and kept: each text to a grammar agent (one a worker), its facts then to the store agent; with no
+  // text, straight to the store agent (a final write).
   void flush(bool final) {
-    read();
-    unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
-    progress(false);
-    // The first batch is committed at once, so a new store is served within minutes, and the batch after the source's
-    // first mark, so how far it is in is kept early; then every kWriteEvery bytes.
-    if (!final && committed_ && (markKept_ || marks_.empty()) && unwritten_ < kWriteEvery) return;
+    final_ = final;
+    reads_.assign(batch_.size(), {});
+    std::vector<Message> each;
+    const std::uint32_t readers = std::max<std::uint32_t>(1, std::uint32_t(std::min<std::size_t>(batch_.size(), agentsOfGrammar())));
+    for (std::size_t i = 0; i < batch_.size(); ++i) {
+      Message m;
+      m.receiver = agentId(Kind::Grammar, std::uint32_t(i % readers)), m.b.capsule = i;
+      each.push_back(std::move(m));
+    }
+    if (each.empty()) {
+      Message m;
+      m.receiver = agentId(Kind::Store, 0), m.pc = 3, m.b.capsule = kNoText;
+      each.push_back(std::move(m));
+    }
+    agents_.deliver(program_, std::move(each));
+    reads_.clear();
+  }
+  static std::uint32_t agentsOfGrammar() {
+#if defined(__wasi__)
+    return 1;
+#else
+    return std::max(1u, std::thread::hardware_concurrency());
+#endif
+  }
+  // The store agent's OP_WRITE: the files its facts changed committed, with the source's marks.
+  void write() {
     unwritten_ = 0;
     std::vector<synstore::GitStore::Put> puts = kept_.puts();
     const std::size_t files = puts.size();
@@ -1175,9 +1233,34 @@ class Ingest : public synstore::Ingestor {
   }
 };
 
-// ---- a verdict on an answer, kept as meaning: accepted, its fact kept; rejected, that fact taken out, its denial kept
+inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted);
+// The store agent's one op (qecga/agents.hpp): what it writes to the store, run as its program.
+inline void byStoreAgent(Op op, const std::function<void()>& work) {
+  Store none;
+  Runtime agents(none, 1);
+  Program prog;
+  prog.code = {{op, 0, 0}};
+  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>&,
+                                std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& m : in) {
+      if (m.pc >= pr.code.size() || pr.code[m.pc].op != op) throw std::runtime_error("store agent: no such op");
+      work();
+    }
+  });
+  Message m;
+  m.receiver = agentId(Kind::Store, 0);
+  agents.deliver(prog, {m});
+}
+
+// ---- a verdict on an answer, kept as meaning by the store agent (OP_VERDICT): accepted, its fact kept; rejected,
+// that fact taken out, its denial kept
 
 inline bool keepVerdict(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted) {
+  bool kept = false;
+  byStoreAgent(OP_VERDICT, [&] { kept = keepVerdictNow(git, branch, s, p, o, accepted); });
+  return kept;
+}
+inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted) {
   if (!present(git, branch)) return false;
   Kept k(&git, branch);
   if (!k.find(s) || !k.find(o)) return false;
@@ -1222,6 +1305,10 @@ namespace qecga::live {
 class Session : public synstore::Session {
  public:
   Session(synstore::GitStore* git, const std::string& branch) : kept_(git && present(*git, branch) ? git : nullptr, branch) {
+    answering_.serve(Kind::Answer, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                          std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      answerStep(prog, in, out);
+    });
     work_.trace.on = std::getenv("QECGA_TRACE") != nullptr;
     // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), where the store holds its points
     std::string b, err;
@@ -1253,10 +1340,63 @@ class Session : public synstore::Session {
                    work_.facts().size(), out.found ? out.how.c_str() : "nothing");
     return out;
   }
-  synstore::Answer answerOf(std::string_view query, std::size_t k) {
+  // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op
+  // answering it or passing it on:
+  //   OP_NAMES    the words it names that the store holds nothing of
+  //   OP_SPHERE   on S^n, where asked (QECGA_ANSWER=sphere): the senses' walk, the sense agents adapting (answerOnSphere)
+  //   OP_FACTS    a question that asks what: the facts' operators (qecga/answer.hpp: the verb agents carry, the answer
+  //               agent chooses), the draft checked by the concept agents' steps (OP_CAP_FOCUS, OP_INTERFERE_LOCAL)
+  //   OP_EARLIER  the earlier path: the concept agents' steps forward and back, a relation's way, a yes or no
+  struct Asking {
+    std::string q;
+    std::size_t k = 0;
     synstore::Answer out;
-    const std::string q(query);
+    const char* mode = nullptr;
+    bool composedOnly = false;
+  };
+  synstore::Answer answerOf(std::string_view query, std::size_t k) {
+    Asking a;
+    a.q = std::string(query), a.k = k, a.mode = std::getenv("QECGA_ANSWER");
     rest();
+    Asking* const outer = asking_;   // a question asked while another is answered: that one's state kept
+    asking_ = &a;
+    Message m;
+    m.receiver = agentId(Kind::Answer, 0);
+    answering_.deliver(answerProgram(), {m});
+    asking_ = outer;
+    return std::move(a.out);
+  }
+  static const Program& answerProgram() {
+    static const Program p = [] {
+      Program x;
+      x.code = {{OP_NAMES, 0, 0}, {OP_SPHERE, 0, 0}, {OP_FACTS, 0, 0}, {OP_EARLIER, 0, 0}};
+      return x;
+    }();
+    return p;
+  }
+  // The answer agent's epoch: the op at the message, then the question on to the next op unless it was answered.
+  void answerStep(const Program& prog, std::vector<Message>& in, std::vector<Message>& out) {
+    for (Message& m : in) {
+      if (m.pc >= prog.code.size()) continue;
+      bool done = false;
+      switch (prog.code[m.pc].op) {
+        case OP_NAMES: namesOf(*asking_); break;
+        case OP_SPHERE: done = onSphere(*asking_); break;
+        case OP_FACTS: done = byFacts(*asking_); break;
+        case OP_EARLIER: earlier(*asking_), done = true; break;
+        case OP_JUDGE: judged_ = meaningOf(judging_[0], judging_[1], judging_[2]), done = true; break;
+        default: throw std::runtime_error("answer agent: no such op");
+      }
+      if (done) continue;
+      ++m.pc;
+      out.push_back(std::move(m));
+    }
+  }
+  void namesOf(Asking& a) {
+    std::string& q = a.q;
+    std::size_t& k = a.k;
+    synstore::Answer& out = a.out;
+    (void)k;
     for (const auto& words : en::sentencesOf(q))
       for (const auto& w : words) {
         const std::string l = lowered(w);
@@ -1264,25 +1404,38 @@ class Session : public synstore::Session {
         if (!kept_.word(l) && !kept_.word(en::singular(l))) out.missing.push_back(w);   // a plural names its singular
       }
     last_.clear();
-    const char* mode = std::getenv("QECGA_ANSWER");
+  }
+  bool onSphere(Asking& a) {
+    std::string& q = a.q;
+    std::size_t& k = a.k;
+    synstore::Answer& out = a.out;
+    (void)k;
     // on S^15: a question that names what the store holds nothing of is not answered (no answer can be checked against
     // that part of it); a missing word that is a verb the store relates by is no unknown concept
-    if (geo_ && mode && std::string(mode) == "sphere") {
+    if (geo_ && a.mode && std::string(a.mode) == "sphere") {
       std::set<std::string> verbs;
       for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
       for (const std::string& w : out.missing) {
         const std::string l = lowered(w);
-        if (!(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)))) return out;
+        if (!(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)))) return true;
       }
-      return answerOnSphere(q, k, std::move(out));
+      out = answerOnSphere(q, k, std::move(out));
+      return true;
     }
+    return false;
+  }
+  bool byFacts(Asking& a) {
+    std::string& q = a.q;
+    std::size_t& k = a.k;
+    synstore::Answer& out = a.out;
+    (void)k;
     // a question that asks what (not yes or no, not how two concepts are related) is answered by the facts' operators:
     // the region of the store it opens (settled, or answered on the store's settled geometry), answered there
     // (qecga/answer.hpp), abstaining unless a fact of the asked relation backs the answer; where it abstains, the
     // earlier path may answer by a composition of two or more facts. QECGA_ANSWER=old: only the earlier path;
     // =fallback: the earlier path whole where the facts abstain
-    const std::string how = mode ? mode : "facts";
-    bool composedOnly = false;
+    const std::string how = a.mode ? a.mode : "facts";
+    bool& composedOnly = a.composedOnly;
     if (how != "old" && !en::relationOf(q)) {
       // the facts answer a question that asks what: not one that asks yes or no, nor one that asks of a denial ("what
       // do antibiotics not kill") or of another clause's answer ("what chased the animal that chased the mouse") --
@@ -1302,7 +1455,7 @@ class Session : public synstore::Session {
       }
       if (!whole && unknown) {
         // the question names what the store holds nothing of: no answer can be checked against that part of it
-        if (how == "facts") return out;
+        if (how == "facts") return true;
       } else if (!whole) {
         answering::Said told = answering::answerFacts(kept_, q);
         // the draft verified by the agents (speculative decoding: drafting is the hard part, checking is a cap test):
@@ -1355,18 +1508,25 @@ class Session : public synstore::Session {
           out.chain = out.source;
           for (const auto& words : en::sentencesOf(out.phrase))
             for (const auto& w : words) out.terms.push_back(w);
-          return out;
+          return true;
         }
         if (how == "facts") composedOnly = true;   // the facts abstained: only a composition of facts may answer
       }
     }
+    return false;
+  }
+  void earlier(Asking& a) {
+    std::string& q = a.q;
+    std::size_t& k = a.k;
+    synstore::Answer& out = a.out;
+    (void)k;
     Result r;
     if (const auto rel = en::relationOf(q)) r = related(*rel);
     else r = ask(q), backwards(r, q);
-    if (r.answers.empty() && r.polar.empty()) return out;
+    if (r.answers.empty() && r.polar.empty()) return;
     // where the facts abstained, the earlier path answers only by a composition of two or more facts (its single facts
     // the facts-first answering has already weighed and declined)
-    if (composedOnly && r.polar.empty() && r.facts.size() < 2) return out;
+    if (a.composedOnly && r.polar.empty() && r.facts.size() < 2) return;
     out.found = true, out.how = r.how, out.chain = r.chain;
     out.confident = r.how == "cap test" || r.how == "related", out.stage = out.confident ? 2 : 1;   // a way: every hop a cap test
     if (!r.polar.empty()) out.phrase = r.polar;
@@ -1385,7 +1545,6 @@ class Session : public synstore::Session {
       for (const auto& w : words)
         if (w != "commasep") out.terms.push_back(w);
     for (std::size_t i = 0; i < r.answers.size() && i < k; ++i) out.support.push_back({r.answers[i].capsule, float(magnitude(r.answers[i].a))});
-    return out;
   }
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
 
@@ -1399,7 +1558,23 @@ class Session : public synstore::Session {
     std::string meaning, said;
     std::vector<std::string> gold, answered;
   };
+  // judged by the answer agent's OP_JUDGE
   Judgement judge(const std::string& question, const std::string& gold, const std::string& answer) {
+    judging_ = {question, gold, answer};
+    Message m;
+    m.receiver = agentId(Kind::Answer, 0);
+    answering_.deliver(judgeProgram(), {m});
+    return std::move(judged_);
+  }
+  static const Program& judgeProgram() {
+    static const Program p = [] {
+      Program x;
+      x.code = {{OP_JUDGE, 0, 0}};
+      return x;
+    }();
+    return p;
+  }
+  Judgement meaningOf(const std::string& question, const std::string& gold, const std::string& answer) {
     Judgement j;
     j.said = answer;
     const bool found = answer.find_first_not_of(" \t") != std::string::npos;
@@ -1511,6 +1686,11 @@ class Session : public synstore::Session {
   std::set<std::uint64_t> full_;
   std::set<std::tuple<std::uint64_t, std::uint16_t, std::uint64_t, double>> facts_;
   std::vector<Said> last_;
+  Store none_;
+  Runtime answering_{none_, 1};   // the answer agent's runtime: a question, or a judgement, at a time
+  Asking* asking_ = nullptr;
+  std::array<std::string, 3> judging_;
+  Judgement judged_;
   static constexpr std::size_t kComposedSteps = 6, kComposedHops = 2, kWidth = 4096;
 
   std::string label(std::uint64_t id) {
@@ -2237,105 +2417,108 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
   // sense of its own. A sense's versor is the normalized sum of the rotors its facts say. A concept's bound is half
   // the angle to the nearest other concept's point (a cap no wider than that holds no other concept), never below the
   // floor a capsule's cap starts at -- so where concepts lie close, caps stay narrow and a verb has more senses.
+  // ---- a settle, run by agents (qecga/agents.hpp): the settle agent sends each round's programs; each verb agent puts
+  // its own verb's facts into senses and steps their versors (OP_SENSES); each concept agent moves the points it owns
+  // (OP_PLACE) and draws their caps (OP_CAP). Each writes only what it owns -- a verb's senses and its facts' places, a
+  // concept's point and cap -- from what the last round left, so the agents run side by side, the run the same.
   struct SenseOf {
     MV sum, U;
     VersorMap f, b;
     Carrier c;            // the sum's action on directions, made once while the sum stays as it is
     bool fresh = false;
   };
-  std::map<std::uint16_t, std::vector<SenseOf>> senses;
+  struct VerbStep { MV last; double size = 1; };
+  // the verbs, one agent each (in predicate order): its facts (in their order), senses, versors' steps, last change
+  struct VerbAgent {
+    std::uint16_t p = 0;
+    std::vector<std::uint32_t> facts;
+    std::vector<SenseOf> senses;
+    std::vector<VerbStep> steps;
+    double changed = 0;
+  };
+  std::vector<VerbAgent> verbAgents;
+  {
+    std::vector<std::uint32_t> order(fs.size());
+    for (std::uint32_t k = 0; k < fs.size(); ++k) order[k] = k;
+    std::stable_sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) { return fs[a].p < fs[b].p; });
+    for (const std::uint32_t k : order) {
+      if (verbAgents.empty() || verbAgents.back().p != fs[k].p) verbAgents.push_back({}), verbAgents.back().p = fs[k].p;
+      verbAgents.back().facts.push_back(k);
+    }
+  }
   std::vector<std::int32_t> sk(fs.size(), -1);   // each fact's sense (by position in its verb's senses)
-  std::vector<std::uint32_t> order(fs.size());
-  for (std::uint32_t k = 0; k < fs.size(); ++k) order[k] = k;
-  std::stable_sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) { return fs[a].p < fs[b].p; });
+  std::vector<double> bound(fs.size(), kCapFloor);
+  bool split = false;   // first one versor a verb, settled as a whole; then its senses parted where caps would grow
   // each fact's bound: half the angle from its object to the nearest other object of its verb -- a verb's objects'
   // caps then overlap none of each other's points -- never below the floor a capsule's cap starts at
-  std::vector<double> bound(fs.size(), kCapFloor);
-  const auto bounds = [&] {
+  const auto bounds = [&](const VerbAgent& v) {
     constexpr int G = 32;
     const auto cell = [&](V3 d) {
       const auto q = [&](double x) { return std::min(G - 1, std::max(0, int((x + 1) * 0.5 * G))); };
       return std::array<int, 3>{q(d.x), q(d.y), q(d.z)};
     };
-    for (std::size_t a = 0; a < order.size();) {   // the facts of one verb at a time (order is by verb)
-      std::size_t b = a;
-      while (b < order.size() && fs[order[b]].p == fs[order[a]].p) ++b;
-      std::vector<std::uint32_t> objs;
-      for (std::size_t x = a; x < b; ++x) objs.push_back(fs[order[x]].o);
-      std::sort(objs.begin(), objs.end());
-      objs.erase(std::unique(objs.begin(), objs.end()), objs.end());
-      const auto packed = [](int x, int y, int z) { return std::uint32_t((x * G + y) * G + z); };
-      std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> grid;
-      for (std::uint32_t o : objs) {
-        const auto c = cell(pt[o]);
-        grid[packed(c[0], c[1], c[2])].push_back(o);
-      }
-      std::unordered_map<std::uint32_t, double> near;
-      for (std::uint32_t o : objs) {
-        double best = kPi;
-        if (objs.size() > 1) {   // one object alone has no neighbour
-          const auto c = cell(pt[o]);
-          const auto visit = [&](int x, int y, int z) {
-            const auto it = grid.find(packed(x, y, z));
-            if (it == grid.end()) return;
-            for (std::uint32_t j : it->second)
-              if (j != o) best = std::min(best, ang(pt[o], pt[j]));
-          };
-          // rings of cells outward, each only its shell (the cells r away), inside the grid: once a neighbour is met,
-          // one ring more holds anything nearer
-          for (int r = 0, met = -1; r <= G && (met < 0 || r <= met + 1); ++r) {
-            for (int x = std::max(0, c[0] - r); x <= std::min(G - 1, c[0] + r); ++x)
-              for (int y = std::max(0, c[1] - r); y <= std::min(G - 1, c[1] + r); ++y) {
-                if (std::abs(x - c[0]) == r || std::abs(y - c[1]) == r) {
-                  for (int z = std::max(0, c[2] - r); z <= std::min(G - 1, c[2] + r); ++z) visit(x, y, z);
-                } else {
-                  if (c[2] - r >= 0) visit(x, y, c[2] - r);
-                  if (r > 0 && c[2] + r < G) visit(x, y, c[2] + r);
-                }
-              }
-            if (best < kPi && met < 0) met = r;
-          }
-        }
-        near[o] = best;
-      }
-      for (std::size_t x = a; x < b; ++x) bound[order[x]] = std::max(kCapFloor, near[fs[order[x]].o] / 2);
-      a = b;
+    std::vector<std::uint32_t> objs;
+    for (const std::uint32_t k : v.facts) objs.push_back(fs[k].o);
+    std::sort(objs.begin(), objs.end());
+    objs.erase(std::unique(objs.begin(), objs.end()), objs.end());
+    const auto packed = [](int x, int y, int z) { return std::uint32_t((x * G + y) * G + z); };
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> grid;
+    for (std::uint32_t o : objs) {
+      const auto c = cell(pt[o]);
+      grid[packed(c[0], c[1], c[2])].push_back(o);
     }
+    std::unordered_map<std::uint32_t, double> near;
+    for (std::uint32_t o : objs) {
+      double best = kPi;
+      if (objs.size() > 1) {   // one object alone has no neighbour
+        const auto c = cell(pt[o]);
+        const auto visit = [&](int x, int y, int z) {
+          const auto it = grid.find(packed(x, y, z));
+          if (it == grid.end()) return;
+          for (std::uint32_t j : it->second)
+            if (j != o) best = std::min(best, ang(pt[o], pt[j]));
+        };
+        // rings of cells outward, each only its shell (the cells r away), inside the grid: once a neighbour is met,
+        // one ring more holds anything nearer
+        for (int r = 0, met = -1; r <= G && (met < 0 || r <= met + 1); ++r) {
+          for (int x = std::max(0, c[0] - r); x <= std::min(G - 1, c[0] + r); ++x)
+            for (int y = std::max(0, c[1] - r); y <= std::min(G - 1, c[1] + r); ++y) {
+              if (std::abs(x - c[0]) == r || std::abs(y - c[1]) == r) {
+                for (int z = std::max(0, c[2] - r); z <= std::min(G - 1, c[2] + r); ++z) visit(x, y, z);
+              } else {
+                if (c[2] - r >= 0) visit(x, y, c[2] - r);
+                if (r > 0 && c[2] + r < G) visit(x, y, c[2] + r);
+              }
+            }
+          if (best < kPi && met < 0) met = r;
+        }
+      }
+      near[o] = best;
+    }
+    for (const std::uint32_t k : v.facts) bound[k] = std::max(kCapFloor, near[fs[k].o] / 2);
   };
-  std::map<std::uint16_t, std::vector<std::uint32_t>> factsOfVerb;   // each verb's facts
-  for (const std::uint32_t k : order) factsOfVerb[fs[k].p].push_back(k);
-  bool split = false;   // first one versor a verb, settled as a whole; then its senses parted where caps would grow
-  // gradient seek by conformal mapping (the owner, 2026-11-30): each sense's versor steps from its last toward the one
-  // its facts' rotors sum to -- the step the versor D = U~ U^-1 between them, taken to a part of its angle in its own
-  // plane (exp(-s theta/2 B)) and composed, U <- D^s U -- by a part s it learns: halved where the step's bivector
-  // turns against the last step's (their inner product below zero), doubled (to the whole step) where it does not
-  struct VerbStep { MV last; double size = 1; };
-  std::map<std::uint16_t, std::vector<VerbStep>> verbStep;
-  const auto verbs = [&] {
-    if (split) bounds();
-    std::map<std::uint16_t, std::vector<SenseOf>> made;
-    std::vector<std::int32_t> nk(fs.size(), -1);
-    // first every fact that stays: in the sense it was in, while that sense's versor (as last built) still carries
-    // it into its object's bound; then each other fact, into the first sense (as summed so far) that so carries it,
-    // else a sense of its own
+  // A verb agent's OP_SENSES: first every fact that stays -- in the sense it was in, while that sense's versor (as
+  // last built) still carries it into its object's bound; then each other fact, into the first sense (as summed so
+  // far) that so carries it, else a sense of its own. A sense's versor is the normalized sum of its facts' rotors,
+  // stepped toward by gradient seek by conformal mapping (the owner, 2026-11-30): the step the versor D = U~ U^-1, taken
+  // to a part of its angle in its own plane and composed, U <- D^s U -- the part halved where the step's bivector turns
+  // against the last step's, doubled (to the whole step) where it does not.
+  const auto senses = [&](VerbAgent& v) {
+    if (split) bounds(v);
+    std::vector<SenseOf> S;
     std::vector<std::uint32_t> rest;
-    for (std::uint32_t k : order) {
+    for (const std::uint32_t k : v.facts) {
       const F& f = fs[k];
-      const auto it = senses.find(f.p);
-      if (sk[k] >= 0 && it != senses.end() && std::size_t(sk[k]) < it->second.size() &&
-          (!split || ang(carry(it->second[std::size_t(sk[k])].f, pt[f.s]), pt[f.o]) <= bound[k])) {
-        auto& S = made[f.p];
+      if (sk[k] >= 0 && std::size_t(sk[k]) < v.senses.size() && (!split || ang(carry(v.senses[std::size_t(sk[k])].f, pt[f.s]), pt[f.o]) <= bound[k])) {
         if (S.size() <= std::size_t(sk[k])) S.resize(std::size_t(sk[k]) + 1);
         S[std::size_t(sk[k])].sum = S[std::size_t(sk[k])].sum + sp.rotor(pt[f.s], pt[f.o], ang(pt[f.s], pt[f.o]));
         S[std::size_t(sk[k])].fresh = false;
-        nk[k] = sk[k];
       } else {
-        rest.push_back(k);
+        sk[k] = -1, rest.push_back(k);
       }
     }
-    for (std::uint32_t k : rest) {
+    for (const std::uint32_t k : rest) {
       const F& f = fs[k];
-      auto& S = made[f.p];
       std::int32_t at = -1;
       for (std::size_t j = 0; j < S.size() && at < 0; ++j) {
         SenseOf& x = S[j];
@@ -2345,161 +2528,209 @@ inline void settleIn(std::vector<Entry>& es, VerbSenses* verbsOut, std::FILE* sa
       if (at < 0) at = std::int32_t(S.size()), S.push_back({});
       S[std::size_t(at)].sum = S[std::size_t(at)].sum + sp.rotor(pt[f.s], pt[f.o], ang(pt[f.s], pt[f.o]));
       S[std::size_t(at)].fresh = false;
-      nk[k] = at;
+      sk[k] = at;
     }
-    double changed = 0;
-    for (auto& [p, S] : made) {
-      // senses no fact stays in are let go, the facts' places renumbered
-      std::vector<std::int32_t> renum(S.size(), -1);
-      std::vector<SenseOf> kept;
-      for (std::size_t j = 0; j < S.size(); ++j)
-        if (std::fabs(norm2(S[j].sum)) > 1e-24) renum[j] = std::int32_t(kept.size()), kept.push_back(S[j]);
-      S = std::move(kept);
-      for (const std::uint32_t k : factsOfVerb[p])
-        if (nk[k] >= 0) nk[k] = renum[std::size_t(nk[k])];
-      const auto it = senses.find(p);
-      const bool same = it != senses.end() && it->second.size() == S.size();
-      auto& st = verbStep[p];
-      if (!same) st.assign(S.size(), {});
-      for (std::size_t j = 0; j < S.size(); ++j) {
-        SenseOf& x = S[j];
-        const double n = std::sqrt(std::fabs(norm2(x.sum)));
-        MV U = n > 1e-12 ? x.sum * (1 / n) : MV::scalar(1);
-        if (same) {
-          const MV old = it->second[j].U;
-          const MV D = U * inverse(old);   // the versor from the last to U
-          std::pair<V3, V3> plane;
-          double theta = 0;
-          if (answering::planeOf(D, &plane, &theta)) {
-            const MV B = gradePart(D, 2);   // the step's plane
-            if (std::fabs(norm2(st[j].last)) > 1e-24 && scalarProduct(B, reverse(st[j].last)) < 0) st[j].size *= 0.5;
-            else st[j].size = std::min(1.0, st[j].size * 2);
-            st[j].last = B;
-            U = Space::rotor(plane.first, plane.second, theta * st[j].size) * old;   // D^s U
-          }
+    // senses no fact stays in are let go, the facts' places renumbered
+    std::vector<std::int32_t> renum(S.size(), -1);
+    std::vector<SenseOf> kept;
+    for (std::size_t j = 0; j < S.size(); ++j)
+      if (std::fabs(norm2(S[j].sum)) > 1e-24) renum[j] = std::int32_t(kept.size()), kept.push_back(S[j]);
+    S = std::move(kept);
+    for (const std::uint32_t k : v.facts)
+      if (sk[k] >= 0) sk[k] = renum[std::size_t(sk[k])];
+    const bool same = v.senses.size() == S.size();
+    if (!same) v.steps.assign(S.size(), {});
+    for (std::size_t j = 0; j < S.size(); ++j) {
+      SenseOf& x = S[j];
+      const double n = std::sqrt(std::fabs(norm2(x.sum)));
+      MV U = n > 1e-12 ? x.sum * (1 / n) : MV::scalar(1);
+      if (same) {
+        const MV old = v.senses[j].U;
+        const MV D = U * inverse(old);   // the versor from the last to U
+        std::pair<V3, V3> plane;
+        double theta = 0;
+        if (answering::planeOf(D, &plane, &theta)) {
+          const MV B = gradePart(D, 2);   // the step's plane
+          VerbStep& st = v.steps[j];
+          if (std::fabs(norm2(st.last)) > 1e-24 && scalarProduct(B, reverse(st.last)) < 0) st.size *= 0.5;
+          else st.size = std::min(1.0, st.size * 2);
+          st.last = B;
+          U = Space::rotor(plane.first, plane.second, theta * st.size) * old;   // D^s U
         }
-        x.U = U, x.f = VersorMap::of(x.U), x.b = x.f.inverse();
       }
-      if (it == senses.end() || it->second.size() != S.size()) changed = 1;
-      else
-        for (std::size_t j = 0; j < S.size(); ++j) changed = std::max(changed, 1 - std::fabs(scalarProduct(S[j].U, reverse(it->second[j].U))));
+      x.U = U, x.f = VersorMap::of(x.U), x.b = x.f.inverse();
     }
-    senses = std::move(made), sk = std::move(nk);
-    return changed;
+    v.changed = 0;
+    if (!same || v.senses.empty()) v.changed = 1;
+    else
+      for (std::size_t j = 0; j < S.size(); ++j) v.changed = std::max(v.changed, 1 - std::fabs(scalarProduct(S[j].U, reverse(v.senses[j].U))));
+    v.senses = std::move(S);
   };
   // each fact's sense's maps, found once a round (the passes then read them directly)
+  std::vector<std::uint32_t> verbOf(fs.size());
+  for (std::uint32_t v = 0; v < verbAgents.size(); ++v)
+    for (const std::uint32_t k : verbAgents[v].facts) verbOf[k] = v;
   std::vector<const VersorMap*> fwdK(fs.size()), backK(fs.size());
   const auto resolve = [&] {
     for (std::uint32_t k = 0; k < fs.size(); ++k) {
-      const SenseOf& x = senses[fs[k].p][std::size_t(sk[k])];
+      const SenseOf& x = verbAgents[verbOf[k]].senses[std::size_t(sk[k])];
       fwdK[k] = &x.f, backK[k] = &x.b;
     }
   };
   const auto fwdOf = [&](std::uint32_t k) -> const VersorMap& { return *fwdK[k]; };
   const auto backOf = [&](std::uint32_t k) -> const VersorMap& { return *backK[k]; };
-  // ---- the settle agent (qecga/agents.hpp) and the concept agents it drives: each concept owned by its agent (its
-  // key's), each pass a program delivered to every concept agent at once
-  std::vector<std::vector<std::uint32_t>> ofAgent(kAgents);
-  for (std::uint32_t i = 0; i < es.size(); ++i)
+  // each concept owned by its agent (its key's): the ones with facts placed, every one's cap drawn
+  std::vector<std::vector<std::uint32_t>> ofAgent(kAgents), allOf(kAgents);
+  for (std::uint32_t i = 0; i < es.size(); ++i) {
+    allOf[es[i].cap.agent % kAgents].push_back(i);
     if (!outs[i].empty() || !ins[i].empty()) ofAgent[es[i].cap.agent % kAgents].push_back(i);
+  }
   std::vector<V3> next;
   std::vector<double> movedBy;
-  Store placedNone;
-#if defined(__wasi__)
-  Runtime placing(placedNone, 1);   // one thread (a browser's WebAssembly)
-#else
-  Runtime placing(placedNone, std::max(1u, std::thread::hardware_concurrency()));
-#endif
-  Program passProgram;
-  passProgram.code = {{OP_PLACE, 0, 0}};
   // gradient seek by conformal mapping (the owner, 2026-11-30): each point is turned along its geodesic toward the
   // blend of its own frame point and where its facts put it, by a part of the way it learns -- halved where it turns
   // back on its last move, doubled (to the whole way) where it does not
   std::vector<double> stepOf(es.size(), 1.0);
   std::vector<MV> lastPlane(es.size());   // each point's last step's bivector
-  placing.serve(Kind::Concept, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
-                                   std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
-    for (const Message& msg : in) {
-      if (msg.pc >= prog.code.size()) continue;
-      if (prog.code[msg.pc].op != OP_PLACE) throw std::runtime_error("concept agent: no such op in a settle");
-      const std::uint32_t a = indexOf(id);
-      double far = 0;
-      for (std::uint32_t i : ofAgent[a]) {
-        V3 m = placeOf(es[i].cap.id);   // its own frame point, and where its facts put it (the fused kernel)
-        for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));
-        for (std::uint32_t k : ins[i]) m = add3(m, carry(fwdOf(k), pt[fs[k].s]));
-        if (dot3(m, m) < 1e-24) continue;
-        const V3 t = unit3(m), x = pt[i];
-        const double whole = ang(x, t);
-        if (whole < 1e-12) continue;
-        // the gradient's step: the rotor exp(-a/2 B) in the plane B of the point and where the blend puts it (the
-        // program OP_BIVECTOR_EXP runs), its part of the angle learned; applied by the sandwich (the fused 5x5 map)
-        const MV whole_ = Space::rotor(x, t, whole);
-        const MV B = gradePart(whole_, 2);
-        if (std::fabs(norm2(lastPlane[i])) > 1e-24 && scalarProduct(B, reverse(lastPlane[i])) < 0) stepOf[i] *= 0.5;
-        else stepOf[i] = std::min(1.0, stepOf[i] * 2);
-        lastPlane[i] = B;
-        const V3 n = carry(VersorMap::of(Space::rotor(x, t, whole * stepOf[i])), x);
-        far = std::max(far, ang(n, x));
-        next[i] = n;
-      }
-      movedBy[a] = far;
+  // A concept agent's OP_PLACE: each point it owns moved to the blend of where its facts put it, from where every point
+  // lay when the pass began; how far its farthest moved.
+  const auto placeAll = [&](std::uint32_t a) {
+    double far = 0;
+    for (std::uint32_t i : ofAgent[a]) {
+      V3 m = placeOf(es[i].cap.id);   // its own frame point, and where its facts put it (the fused kernel)
+      for (std::uint32_t k : outs[i]) m = add3(m, carry(backOf(k), pt[fs[k].o]));
+      for (std::uint32_t k : ins[i]) m = add3(m, carry(fwdOf(k), pt[fs[k].s]));
+      if (dot3(m, m) < 1e-24) continue;
+      const V3 t = unit3(m), x = pt[i];
+      const double whole = ang(x, t);
+      if (whole < 1e-12) continue;
+      // the gradient's step: the rotor exp(-a/2 B) in the plane B of the point and where the blend puts it, its part of
+      // the angle learned; applied by the sandwich (the fused 5x5 map)
+      const MV whole_ = Space::rotor(x, t, whole);
+      const MV B = gradePart(whole_, 2);
+      if (std::fabs(norm2(lastPlane[i])) > 1e-24 && scalarProduct(B, reverse(lastPlane[i])) < 0) stepOf[i] *= 0.5;
+      else stepOf[i] = std::min(1.0, stepOf[i] * 2);
+      lastPlane[i] = B;
+      const V3 n = carry(VersorMap::of(Space::rotor(x, t, whole * stepOf[i])), x);
+      far = std::max(far, ang(n, x));
+      next[i] = n;
     }
-  });
+    movedBy[a] = far;
+  };
+  // A concept agent's OP_CAP: each head's cap the sphere its facts' carried points lie in (each by its own fact's
+  // sense), and its own point -- from the floor, so a cap an earlier settle drew wide is drawn again from what its facts
+  // now say.
+  const auto capsOf = [&](std::uint32_t a) {
+    for (const std::uint32_t i : allOf[a]) {
+      double rho = kCapFloor;
+      for (std::uint32_t k : ins[i]) rho = std::max(rho, ang(pt[i], carry(fwdOf(k), pt[fs[k].s])) * (1 + 1e-9) + 1e-12);
+      es[i].cap.place(sp, pt[i], rho);
+    }
+  };
   // settled: no point moves farther than the narrowest cap held -- a smaller move carries no point across any cap's
   // rim, so no cap test, and no answer, changes (moves below it are the arithmetic's, not the meaning's)
   double still = kPi;
   for (const Entry& e : es) still = std::min(still, e.cap.rho);
-  for (int round = 1;; ++round) {
-    const double changed = verbs();
-    resolve();
-    if (say) {
-      std::size_t n = 0;
-      for (const auto& [p, S] : senses) n += S.size();
-      std::fprintf(say, "settle: round %d, %zu senses of %zu verbs, the verbs changed by %.3g\n", round, n, senses.size(), changed);
+  const auto sensesSaid = [&] {
+    std::size_t n = 0;
+    for (const VerbAgent& v : verbAgents) n += v.senses.size();
+    return n;
+  };
+  // The settle agent's OP_SETTLE, on its inbox (the start, or every reply of the agents it last sent to): the verbs'
+  // round (OP_SENSES to each verb agent) until no verb turns a point farther than the narrowest cap, first as one
+  // versor a verb, then its senses parted; between rounds, passes (OP_PLACE to each concept agent) until no point moves
+  // as far; then every cap drawn (OP_CAP to each concept agent).
+  enum Step : std::uint32_t { kSettle = 0, kSenses = 1, kPlace = 2, kCap = 3 };
+  Program settling;
+  settling.code = {{OP_SETTLE, 0, 0}, {OP_SENSES, 0, 0}, {OP_PLACE, 0, 0}, {OP_CAP, 0, 0}};
+  enum class Phase { Start, Senses, Place, Cap } phase = Phase::Start;
+  int round = 0, pass = 0;
+  const auto toAll = [&](Kind k, std::uint32_t n, std::uint32_t pc, std::vector<Message>& out, const std::vector<std::vector<std::uint32_t>>* only = nullptr) {
+    for (std::uint32_t a = 0; a < n; ++a)
+      if (!only || !(*only)[a].empty()) {
+        Message m;
+        m.receiver = agentId(k, a), m.pc = pc;
+        out.push_back(std::move(m));
+      }
+  };
+  const auto sendSenses = [&](std::vector<Message>& out) {
+    ++round, phase = Phase::Senses;
+    toAll(Kind::Verb, std::uint32_t(verbAgents.size()), kSenses, out);
+  };
+  const auto sendPass = [&](std::vector<Message>& out) {
+    ++pass, phase = Phase::Place;
+    next = pt, movedBy.assign(kAgents, 0.0);
+    toAll(Kind::Concept, kAgents, kPlace, out, &ofAgent);
+  };
+  const auto sendCaps = [&](std::vector<Message>& out) {
+    phase = Phase::Cap;
+    toAll(Kind::Concept, kAgents, kCap, out, &allOf);
+  };
+  const auto settleStep = [&](std::vector<Message>& out) {
+    if (phase == Phase::Start) return sendSenses(out);
+    if (phase == Phase::Senses) {
+      double changed = 0;
+      for (const VerbAgent& v : verbAgents) changed = std::max(changed, v.changed);
+      resolve();
+      if (say) std::fprintf(say, "settle: round %d, %zu senses of %zu verbs, the verbs changed by %.3g\n", round, sensesSaid(), verbAgents.size(), changed);
+      if (changed < 1 - std::cos(still / 2) || !place) {   // the verbs turn no point farther than the narrowest cap
+        if (split) return sendCaps(out);
+        split = true;   // settled as one versor a verb: now each verb's facts its caps would need wider are parted off
+        return sendSenses(out);
+      }
+      pass = 0;
+      return sendPass(out);
     }
-    if (changed < 1 - std::cos(still / 2) || !place) {   // the verbs turn no point farther than the narrowest cap
-      if (split) break;
-      split = true;   // settled as one versor a verb: now each verb's facts its caps would need wider are parted off
-      continue;
-    }
-    for (int pass = 1;; ++pass) {
-      // the settle agent's pass: one OP_PLACE to each concept agent, all on several threads; each moves every point it
-      // owns to the blend of where its facts put it, from where every point lay when the pass began, and writes only its
-      // own points (so no lock), and how far its farthest moved
-      next = pt;
-      movedBy.assign(kAgents, 0.0);
-      std::vector<Message> each;
-      for (std::uint32_t a = 0; a < kAgents; ++a)
-        if (!ofAgent[a].empty()) {
-          Message m;
-          m.receiver = agentId(Kind::Concept, a);
-          each.push_back(std::move(m));
-        }
-      placing.deliver(passProgram, std::move(each));
+    if (phase == Phase::Place) {
       pt.swap(next);
       double moved = 0;
       for (double x : movedBy) moved = std::max(moved, x);
       if (say && (pass & (pass - 1)) == 0) std::fprintf(say, "settle: round %d, pass %d, the farthest point moved %.3g rad\n", round, pass, moved);
-      if (moved < still) break;
+      if (moved < still) return sendSenses(out);
+      return sendPass(out);
     }
+  };
+  Store none;
+#if defined(__wasi__)
+  Runtime agents(none, 1, ~0u);   // one thread (a browser's WebAssembly)
+#else
+  Runtime agents(none, std::max(1u, std::thread::hardware_concurrency()), ~0u);
+#endif
+  const auto opAt = [&](const Program& prog, const Message& m, Op want, const char* who) {
+    if (m.pc >= prog.code.size() || prog.code[m.pc].op != want) throw std::runtime_error(std::string(who) + ": no such op in a settle");
+  };
+  agents.serve(Kind::Settle, [&](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                 std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& m : in) opAt(prog, m, OP_SETTLE, "settle agent");
+    if (!in.empty()) settleStep(out);   // every reply of a round arrives in one epoch: one step on them all
+  });
+  const auto reply = [](std::vector<Message>& out) {
+    Message m;
+    m.receiver = agentId(Kind::Settle, 0), m.pc = kSettle;
+    out.push_back(std::move(m));
+  };
+  agents.serve(Kind::Verb, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& out,
+                               std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& m : in) opAt(prog, m, OP_SENSES, "verb agent"), senses(verbAgents[indexOf(id)]), reply(out);
+  });
+  agents.serve(Kind::Concept, [&](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& out,
+                                  std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& m : in) {
+      if (m.pc < prog.code.size() && prog.code[m.pc].op == OP_PLACE) placeAll(indexOf(id)), reply(out);
+      else if (m.pc < prog.code.size() && prog.code[m.pc].op == OP_CAP) capsOf(indexOf(id));
+      else throw std::runtime_error("concept agent: no such op in a settle");
+    }
+  });
+  {
+    Message start;
+    start.receiver = agentId(Kind::Settle, 0), start.pc = kSettle;
+    agents.deliver(settling, {start});
   }
-  // each head's cap: the sphere its facts' carried points lie in (each by its own fact's sense), and its own point --
-  // from the floor, so a cap an earlier settle drew wide is drawn again from what its facts now say
-  for (std::size_t i = 0; i < es.size(); ++i) {
-    double rho = kCapFloor;
-    for (std::uint32_t k : ins[i]) rho = std::max(rho, ang(pt[i], carry(fwdOf(k), pt[fs[k].s])) * (1 + 1e-9) + 1e-12);
-    es[i].cap.place(sp, pt[i], rho);
-  }
-  if (say) {
-    std::size_t n = 0;
-    for (const auto& [p, S] : senses) n += S.size();
-    std::fprintf(say, "settle: %zu heads, %zu facts, %zu verbs, %zu senses\n", es.size(), fs.size(), senses.size(), n);
-  }
+  if (say) std::fprintf(say, "settle: %zu heads, %zu facts, %zu verbs, %zu senses\n", es.size(), fs.size(), verbAgents.size(), sensesSaid());
   if (verbsOut) {
     verbsOut->clear();
-    for (const auto& [p, S] : senses)
-      for (const SenseOf& x : S) (*verbsOut)[p].push_back(x.U);
+    for (const VerbAgent& v : verbAgents)
+      for (const SenseOf& x : v.senses) (*verbsOut)[v.p].push_back(x.U);
   }
 }
 
@@ -2581,23 +2812,18 @@ inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindO
   return made;
 }
 
+// A settle, by agents (qecga/agents.hpp): the store agent reads the store's capsules (OP_LOAD); the settle agent parts
+// each concept's senses (OP_PART), settles the verbs' senses on S^2 by its rounds over the verb and concept agents
+// (OP_SETTLE) and, where asked, the points on S^n by the sense and concept agents (OP_SPHERE); the store agent writes
+// what they made (OP_WRITE).
 inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
   if (!present(git, branch)) return false;
   std::vector<Entry> es;
   std::string err;
-  forEachCapsule(git, branch, [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
-  // in key order, whatever shard each came from: the same store settles alike however it is filed
-  std::sort(es.begin(), es.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
-  // a concept's senses parted first (grouped by meaning), each then settled by its own facts
   std::uint16_t kindOp = 0;
   std::vector<std::string> oldVerbs;
-  std::map<std::uint16_t, VerbCap> verbs = verbsOf(git, branch, &oldVerbs);
-  for (const auto& [p, v] : verbs)
-    if (v.verb == "kind" && v.role.empty()) kindOp = p;
-  const auto made = partSenses(es, kindOp, say);
+  std::map<std::uint16_t, VerbCap> verbs;
   VerbSenses verb;
-  // the verbs' senses on S^2 as the base keeps them, no point moved there (meaning is placed on S^15, below)
-  settleIn(es, &verb, say, false);
   // knowledge as conformal mappings of S^15 (qecga/nsphere.hpp), its points found by the owner's gradient seek -- where
   // asked for (QECGA_SPHERE): on the golden set it does not yet answer better than the S^2 senses on their frame points
   // QECGA_SPHERE=n: settled in S^(n-1), any n >= 3 (16 where no number is given); every sense of several subjects
@@ -2605,50 +2831,107 @@ inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE
   const char* sphereDims = std::getenv("QECGA_SPHERE");
   const bool sphere = sphereDims != nullptr;
   nsphere::Geometry geo(sphere && std::atoi(sphereDims) >= 3 ? std::size_t(std::atoi(sphereDims)) : nsphere::kDims);
-  if (sphere) {
-    for (const Entry& e : es) {
-      geo.add(e.cap.id);
-      for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
+  enum Step : std::uint32_t { kLoad, kPart, kSettle, kSphere, kWrite };
+  Program prog;
+  prog.code = {{OP_LOAD, 0, 0}, {OP_PART, 0, 0}, {OP_SETTLE, 0, 0}, {OP_SPHERE, 0, 0}, {OP_WRITE, 0, 0}};
+  const auto send = [](std::vector<Message>& out, Kind k, std::uint32_t pc) {
+    Message m;
+    m.receiver = agentId(k, 0), m.pc = pc;
+    out.push_back(std::move(m));
+  };
+  Store none;
+  Runtime agents(none, 1);
+  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& m : in) {
+      if (m.pc >= pr.code.size()) continue;
+      if (pr.code[m.pc].op == OP_LOAD) {
+        forEachCapsule(git, branch, [&](Entry&& e) { es.push_back(std::move(e)); }, &err);
+        // in key order, whatever shard each came from: the same store settles alike however it is filed
+        std::sort(es.begin(), es.end(), [](const Entry& x, const Entry& y) { return x.cap.id < y.cap.id; });
+        verbs = verbsOf(git, branch, &oldVerbs);
+        for (const auto& [p, v] : verbs)
+          if (v.verb == "kind" && v.role.empty()) kindOp = p;
+        send(out, Kind::Settle, kPart);
+      } else if (pr.code[m.pc].op == OP_WRITE) {
+        std::vector<synstore::GitStore::Put> puts;
+        {   // every capsule into the base (in its kind tree's order); the capsule shards and the word index it replaces
+            // removed -- the word index is built again from the base as it is read
+          std::set<std::uint16_t> kindOps;
+          for (const auto& [p, v] : verbs)
+            if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
+          puts.push_back({kBasePath, baseOf(es, kindOps)});
+        }
+        if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()}), puts.push_back({nsphere::kAdaptedPath, geo.adaptedBlob()});
+        // each verb's capsule given the versor its facts built (as a program: OP_BIVECTOR_EXP's plane and angle); a verb
+        // no fact says any more keeps none
+        for (auto& [p, v] : verbs) {
+          const auto it = verb.find(p);
+          v.senses = it != verb.end() ? it->second : Senses{};
+        }
+        for (auto& [path, text] : verbShards(verbs)) puts.push_back({path, text});
+        std::vector<std::string> dels = oldVerbs;
+        if (!sphere)   // an earlier settle's S^n points and adaptation
+          for (const char* path : {nsphere::kPointsPath, nsphere::kAdaptedPath}) {
+            std::string x;
+            if (git.readBlob(branch, path, &x, &err)) dels.push_back(path);
+          }
+        if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
+        if (const auto d = git.dir(branch, kWordsDir, &err)) dels.push_back(kWordsDir);
+        for (std::uint32_t a = 0; a < kAgents; ++a)   // each agent's capsule shards (its verb shard kept, written above)
+          for (const std::string& path : git.list(branch, shardDirOf(a), &err))
+            if (path.substr(path.rfind('/') + 1) != kVerbShard) dels.push_back(path);
+        if (!git.commit(branch, puts, dels, "settle: heads built from what is said of them", nullptr, &err))
+          throw std::runtime_error("settle: commit failed: " + err);
+      } else {
+        throw std::runtime_error("store agent: no such op in a settle");
+      }
     }
-    geo.settle(say);
-    geo.adaptAll(say);
-  }
-  // each head's point and cap written back
-  std::vector<synstore::GitStore::Put> puts;
-  {   // every capsule into the base (in its kind tree's order); the capsule shards and the word index it replaces
-      // removed -- the word index is built again from the base as it is read
-    std::set<std::uint16_t> kindOps;
-    for (const auto& [p, v] : verbs)
-      if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
-    puts.push_back({kBasePath, baseOf(es, kindOps)});
-  }
-  if (sphere) puts.push_back({nsphere::kPointsPath, geo.blob()}), puts.push_back({nsphere::kAdaptedPath, geo.adaptedBlob()});
-  (void)made;
-  // each verb's capsule given the versor its facts built (as a program: OP_BIVECTOR_EXP's plane and angle); a verb no
-  // fact says any more keeps none
-  for (auto& [p, v] : verbs) {
-    const auto it = verb.find(p);
-    v.senses = it != verb.end() ? it->second : Senses{};
-  }
-  for (auto& [path, text] : verbShards(verbs)) puts.push_back({path, text});
-  std::vector<std::string> dels = oldVerbs;
-  if (!sphere)   // an earlier settle's S^n points and adaptation
-    for (const char* path : {nsphere::kPointsPath, nsphere::kAdaptedPath}) {
-      std::string x;
-      if (git.readBlob(branch, path, &x, &err)) dels.push_back(path);
+  });
+  agents.serve(Kind::Settle, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>& out,
+                                 std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+    for (const Message& m : in) {
+      if (m.pc >= pr.code.size()) continue;
+      switch (pr.code[m.pc].op) {
+        case OP_PART:   // a concept's senses parted first (grouped by meaning), each then settled by its own facts
+          partSenses(es, kindOp, say);
+          send(out, Kind::Settle, kSettle);
+          break;
+        case OP_SETTLE:   // the verbs' senses on S^2 as the base keeps them, no point moved there (meaning is placed on S^n)
+          settleIn(es, &verb, say, false);
+          send(out, Kind::Settle, kSphere);
+          break;
+        case OP_SPHERE:
+          if (sphere) {
+            for (const Entry& e : es) {
+              geo.add(e.cap.id);
+              for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
+            }
+            geo.settle(say);
+            geo.adaptAll(say);
+          }
+          send(out, Kind::Store, kWrite);
+          break;
+        default: throw std::runtime_error("settle agent: no such op");
+      }
     }
-  if (const auto d = git.dir(branch, kCapsDir, &err)) dels.push_back(kCapsDir);
-  if (const auto d = git.dir(branch, kWordsDir, &err)) dels.push_back(kWordsDir);
-  for (std::uint32_t a = 0; a < kAgents; ++a)   // each agent's capsule shards (its verb shard kept, written above)
-    for (const std::string& path : git.list(branch, shardDirOf(a), &err))
-      if (path.substr(path.rfind('/') + 1) != kVerbShard) dels.push_back(path);
-  if (!git.commit(branch, puts, dels, "settle: heads built from what is said of them", nullptr, &err)) throw std::runtime_error("settle: commit failed: " + err);
+  });
+  std::vector<Message> start;
+  send(start, Kind::Store, kLoad);
+  agents.deliver(prog, std::move(start));
   return true;
 }
 
 // ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as
 // capsules in place, without reading any text again; the earlier files removed.
+inline bool upgradeNow(synstore::GitStore& git, const std::string& branch, std::FILE* say);
+// by the store agent (OP_UPGRADE)
 inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
+  bool done = false;
+  byStoreAgent(OP_UPGRADE, [&] { done = upgradeNow(git, branch, say); });
+  return done;
+}
+inline bool upgradeNow(synstore::GitStore& git, const std::string& branch, std::FILE* say) {
   const std::string from = codecOf(git, branch);
   if (!earlier(from)) return false;
   struct Was {

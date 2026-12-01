@@ -59,8 +59,10 @@ model is used.
 `synaptic/english.hpp` reads English with the English program (`synaptic/english_syn.hpp`). The program is written in
 the synaptic language (`syntax.hpp`, `code.hpp`; see [`LANGUAGE.md`](LANGUAGE.md)), and its rules run on
 `qecga/grammar.hpp`.
-- **A text:** the grammar agent (`OP_READ`) walks each sentence through the "sentence" rule's automaton; its clauses
-  become facts (verbs, denials, roles and modifiers). A pronoun stands for what the text was last about, held while the
+- **A text:** the grammar agents read it -- `OP_SENTENCES` (its sentences), `OP_READ` (each walked through the
+  "sentence" rule's automaton), `OP_REFER` (its facts written) -- and the store agent keeps each fact once (`OP_KEEP`);
+  its clauses become facts (verbs, denials, roles and modifiers). Every step of the engine is an agent's program
+  (`qecga/agents.hpp` lists the kinds and their ops). A pronoun stands for what the text was last about, held while the
   text is read and nowhere after; a list after a colon is read with the sentence before it ("tallied", "listed").
 - **A question:** it becomes the read it asks: a query, a test, or a clause fed through another.
 - **No C++ rule reads English:** sentence shapes are the program's rules; a word's class and form are what the

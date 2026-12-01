@@ -25,6 +25,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "qecga/agents.hpp"
 #include "qecga/sphere.hpp"
 
 namespace qecga::nsphere {
@@ -380,6 +381,10 @@ class Geometry {
   // ---- the owner's gradient seek: each subject turned by a rotor toward the blend of its frame point and its fellow
   // subjects (of each sense it is a subject of), by a part of the way it learns (halved where it turns back, doubled
   // to the whole way where not), until no point moves farther than the narrowest cap. No budget, no schedule.
+  // The settle, by agents (qecga/agents.hpp), a round at a time while a point moves as far as the narrowest cap: each
+  // sense agent its blend -- the conformal blend of its subjects (OP_BLEND); then each concept agent the points it owns
+  // (by key, as a capsule's agent is) turned toward the blend of its frame point and its senses' blends, by a part it
+  // learns (OP_PLACE) -- each writing only its own, from where the points lay when the round began.
   void settle(std::FILE* say = nullptr) {
     index();
     const std::size_t N = X.size();
@@ -387,30 +392,79 @@ class Geometry {
     for (std::size_t i = 0; i < N; ++i) frame[i] = sp::point(sp::placeOf(ids[i], base));
     std::vector<double> part(N, 1.0);
     std::vector<sp::Vec> last(N, sp::Vec(base + 1, 0));
-    for (int round = 1;; ++round) {
-      std::vector<sp::Vec> pull = frame;
-      for (const auto& [k, ss] : subjects_) {
-        if (ss.size() < 2) continue;
+    // the senses of several subjects, in their order; each subject's senses, in that order; each agent's points
+    std::vector<const std::vector<std::uint32_t>*> sensesHeld;
+    std::vector<std::vector<std::uint32_t>> sensesOf(N);
+    for (const auto& [k, ss] : subjects_)
+      if (ss.size() >= 2) {
+        for (std::uint32_t s : ss) sensesOf[s].push_back(std::uint32_t(sensesHeld.size()));
+        sensesHeld.push_back(&ss);
+      }
+    constexpr std::uint32_t kOwners = 16;
+    std::vector<std::vector<std::uint32_t>> owned(kOwners);
+    for (std::uint32_t i = 0; i < N; ++i) owned[ids[i] % kOwners].push_back(i);
+    std::vector<sp::Vec> blend(sensesHeld.size());
+    std::vector<double> moved(kOwners, 0);
+    Program prog;
+    prog.code = {{OP_BLEND, 0, 0}, {OP_PLACE, 0, 0}};
+    Store none;
+#if defined(__wasi__)
+    Runtime agents(none, 1);
+#else
+    Runtime agents(none, std::max(1u, std::thread::hardware_concurrency()));
+#endif
+    agents.serve(Kind::Sense, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
+                                  std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (const Message& m : in) {
+        if (m.pc >= pr.code.size() || pr.code[m.pc].op != OP_BLEND) throw std::runtime_error("sense agent: no such op in a settle");
         sp::Vec b(base + 1, 0);
-        for (std::uint32_t s : ss) b = plus(b, X[s]);
-        const sp::Vec B = sp::point(sp::direction(b));
-        for (std::uint32_t s : ss) pull[s] = plus(pull[s], B);
+        for (std::uint32_t s : *sensesHeld[indexOf(id)]) b = plus(b, X[s]);
+        blend[indexOf(id)] = sp::point(sp::direction(b));
       }
+    });
+    agents.serve(Kind::Concept, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>&,
+                                    std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      for (const Message& m : in) {
+        if (m.pc >= pr.code.size() || pr.code[m.pc].op != OP_PLACE) throw std::runtime_error("concept agent: no such op in a settle");
+        double farthest = 0;
+        for (const std::uint32_t i : owned[indexOf(id)]) {
+          sp::Vec pull = frame[i];
+          for (const std::uint32_t j : sensesOf[i]) pull = plus(pull, blend[j]);
+          const sp::Vec t = sp::direction(pull);
+          const sp::Vec T = sp::point(t);
+          const double whole = apart(T, X[i]);
+          if (whole < 1e-12) continue;
+          sp::Vec step = T;
+          for (std::size_t a = 0; a <= base; ++a) step[a] -= X[i][a];
+          if (sp::inner(step, last[i]) < 0) part[i] *= 0.5;
+          else part[i] = std::min(1.0, part[i] * 2);
+          last[i] = step;
+          const double a = whole * part[i];
+          X[i] = normed(sp::rotor(sp::direction(X[i]), t, a)(X[i]));
+          farthest = std::max(farthest, a);
+        }
+        moved[indexOf(id)] = farthest;
+      }
+    });
+    for (int round = 1;; ++round) {
+      std::vector<Message> each;
+      for (std::uint32_t j = 0; j < sensesHeld.size(); ++j) {
+        Message m;
+        m.receiver = agentId(Kind::Sense, j), m.pc = 0;
+        each.push_back(std::move(m));
+      }
+      agents.deliver(prog, std::move(each));
+      std::vector<Message> owners;
+      for (std::uint32_t a = 0; a < kOwners; ++a)
+        if (!owned[a].empty()) {
+          Message m;
+          m.receiver = agentId(Kind::Concept, a), m.pc = 1;
+          owners.push_back(std::move(m));
+        }
+      moved.assign(kOwners, 0);
+      agents.deliver(prog, std::move(owners));
       double farthest = 0;
-      for (std::size_t i = 0; i < N; ++i) {
-        const sp::Vec t = sp::direction(pull[i]);
-        const sp::Vec T = sp::point(t);
-        const double whole = apart(T, X[i]);
-        if (whole < 1e-12) continue;
-        sp::Vec step = T;
-        for (std::size_t a = 0; a <= base; ++a) step[a] -= X[i][a];
-        if (sp::inner(step, last[i]) < 0) part[i] *= 0.5;
-        else part[i] = std::min(1.0, part[i] * 2);
-        last[i] = step;
-        const double a = whole * part[i];
-        X[i] = normed(sp::rotor(sp::direction(X[i]), t, a)(X[i]));
-        farthest = std::max(farthest, a);
-      }
+      for (double x : moved) farthest = std::max(farthest, x);
       if (say) std::fprintf(say, "settle S^%zu: round %d, the farthest point moved %.3g rad\n", base - 1, round, farthest);
       if (farthest < kRho) break;
     }
@@ -470,11 +524,36 @@ class Geometry {
   // ---- the senses' adaptation kept (q/a, "qa1"): each adapted sense -- its verb, its object's key, the dimension it
   // was tested in, its parts (each its subjects' keys). The settle adapts every sense of several subjects; a session
   // starts from what it found, and adapts only the senses changed since (an upload's).
+  // Every sense of several subjects adapted by its sense agent (qecga/agents.hpp): OP_LIFT, then OP_SPLIT -- on one
+  // thread, the lifted points shared as each agent finds them.
   void adaptAll(std::FILE* say = nullptr) {
+    Program prog;
+    prog.code = {{OP_LIFT, 0, 0}, {OP_SPLIT, 0, 0}};
+    Store none;
+    Runtime agents(none, 1);
+    agents.serve(Kind::Sense, [&](const Program& pr, std::uint32_t, std::uint32_t id, std::vector<Message>& in, std::vector<Message>& out,
+                                  std::vector<Answer>&, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+      const auto [v, o] = senseOf(indexOf(id));
+      for (Message& m : in) {
+        if (m.pc >= pr.code.size()) continue;
+        if (pr.code[m.pc].op == OP_LIFT) lift(v, o);
+        else if (pr.code[m.pc].op == OP_SPLIT) splitDown(v, o);
+        else throw std::runtime_error("sense agent: no such op in an adaptation");
+        ++m.pc;
+        out.push_back(std::move(m));
+      }
+    });
+    std::vector<Message> each;
+    for (const auto& [k, ss] : subjects_)
+      if (ss.size() >= 2) {
+        Message m;
+        m.receiver = agentId(Kind::Sense, senseIndex(k.first, k.second));
+        each.push_back(std::move(m));
+      }
+    agents.deliver(prog, std::move(each));
     std::size_t done = 0, higher = 0, split = 0;
     for (const auto& [k, ss] : subjects_) {
       if (ss.size() < 2) continue;
-      lift(k.first, k.second), splitDown(k.first, k.second);
       const Adapted& a = adapted_[k];
       ++done, higher += a.dims > base, split += a.parts.size() > 1;
     }
