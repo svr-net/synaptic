@@ -75,9 +75,8 @@ enum Op : std::uint8_t {
   OP_ROUND,
   OP_VERB_CARRY,   // a verb agent's: the branch's point carried by each of verb a's senses (x: 1 the inverses)
   OP_ANSWER_STEP,  // an answer agent's: step a of choosing among its candidates (each a branch at its capsule)
-  OP_CLASSIFY,     // the grammar agent's: each word of a sentence its class, by cap test in the grammar's memory
-  OP_CHUNK,        // ... the classed words as chunks: noun phrases, roles, verb groups, lists, asides
-  OP_CLAUSE,       // ... each verb group with its subject and what follows: the sentence's facts, as operators
+  OP_READ,         // the grammar agent's: a sentence's states carried by its words' rotors through a rule's automaton,
+                   // read where the last lands in the cap of "accept" -- the deepest reading's facts, as operators
   OP_ASK,          // the question agent's: a question into the reads it asks
   OP_PLACE,        // a concept agent's, in a settle: each point it owns moved to the blend of where its facts put it
   OP_BASIN,        // a sense agent's: the fused cap test -- the branch's concept in the sense's basin, and how deep
@@ -87,7 +86,7 @@ enum Op : std::uint8_t {
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG", "OP_CAP_BLEND", "OP_ROUND",
-                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_CLASSIFY", "OP_CHUNK", "OP_CLAUSE", "OP_ASK",
+                                "OP_VERB_CARRY", "OP_ANSWER_STEP", "OP_READ", "OP_ASK",
                                 "OP_PLACE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
   return names[o];
 }

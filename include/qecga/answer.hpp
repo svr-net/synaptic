@@ -275,9 +275,7 @@ inline Said solveSaid(std::vector<Entry>& es, VerbSenses& verbV, KeptT& kept, co
       // only its content words name concepts: "does" is no "doe", "what" no concept
       for (const auto& w : ws)
         for (const auto& x : w) {
-          const auto c = en::reading::classOf(x);
-          const bool content = c == en::reading::Cls::Word || c == en::reading::Cls::Number || c == en::reading::Cls::Verb;
-          said_ += (content ? en::singular(lowered(x)) : std::string("|")) + " ";
+          said_ += (en::contentWord(x) ? en::singular(lowered(x)) : std::string("|")) + " ";
         }
       if (std::getenv("HEADS_DIAG")) std::fprintf(stderr, "   says:%s\n", said_.c_str());
       const auto folded = [](const std::string& label) {

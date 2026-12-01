@@ -108,6 +108,41 @@ int main() {
     CHECK(got.count("muscle+skeletal attach@by tendon") && got.count("tendon be tissue+connective+tough"));
     CHECK(got.count("neuron be cell") && got.count("neuron carry signal"));
   }
+  // the shapes the golden set's answers were lost in (2026-12-01): a pronoun stands for what the text was last about;
+  // "there is" says where; an aside between commas, a participle's or any other, keeps the subject's verb; adverbs
+  // before a role keep it; a word after a determiner is a noun; an untaught verb after an adverb; a name given in the
+  // passive; a list of objects, each an object; a list of names, no aside of each other
+  {
+    std::set<std::string> got;
+    for (const auto& f : synaptic::english::factsOf(
+             "The song is a hit. It was written by Goulding. There are pubs around the market. "
+             "Narrow alleys or chares, most of which can only be traversed by foot, still exist in abundance. "
+             "Newcastle Mela, held on the bank holiday weekend, is an annual event. The fair is held here annually in June. "
+             "The Broncos took the lead in the game. A steam turbine often exhausts into a surface condenser. "
+             "Von Miller was named MVP. Apollo 13 launched Lovell, Jack Swigert, and Fred Haise. "
+             "A fine tribute can be found in the museum. The film starred Tommy Lee Jones, Melanie Griffith, Sean Bean and Sting."))
+      got.insert(synaptic::source(f.fact));
+    CHECK(got.count("song write@by goulding") && !got.count("it write@by goulding"));
+    CHECK(got.count("pub be@around market"));
+    CHECK(got.count("alley+narrow exist@in abundance") && got.count("chare exist@in abundance"));
+    CHECK(got.count("newcastle mela be event+annual") && got.count("newcastle mela hold@on weekend+holiday+bank"));
+    CHECK(got.count("fair hold@in june"));
+    CHECK(got.count("bronco take lead") && got.count("bronco take@in game"));
+    CHECK(got.count("turbine+steam exhaust@into condenser+surface"));
+    CHECK(got.count("von miller be mvp"));
+    CHECK(got.count("13+apollo launch lovell") && got.count("13+apollo launch jack swigert") && got.count("13+apollo launch fred haise"));
+    CHECK(got.count("tribute+fine find@in museum"));
+    CHECK(!got.count("lee jones be melanie griffith"));
+  }
+  // a word's ending, as the English program teaches it: the class it marks, the stem it leaves -- a verb's base where
+  // the stem is a base, a plural's singular; a word of three letters before "-ed" at least ("Fred" is no verb)
+  {
+    auto& g = synaptic::english::Grammar::here();
+    CHECK(g.is("neutralizes", "verb") && g.base("neutralizes") == "neutralize" && g.base("exhausts") == "exhaust");
+    CHECK(g.is("correlated", "verb") && !g.is("fred", "verb") && !g.is("speed", "verb") && g.is("genetically", "adverb"));
+    CHECK(g.singular("flies") == "fly" && g.singular("classes") == "class" && g.singular("lives") == "life" &&
+          g.singular("boss") == "boss" && g.singular("species") == "species" && g.singular("gas") == "gas");
+  }
   // a definition asked reads forward only: "What is DNA?" asks what DNA is, never what is DNA
   {
     namespace en = synaptic::english;
