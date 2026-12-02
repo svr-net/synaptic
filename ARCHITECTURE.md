@@ -42,7 +42,7 @@ Three repositories make the engine:
 |---|---|
 | svr-net/compute | header-only primitives and **all the maths**, as optimised fused kernels (the owner's rule): lanes (`parallel.hpp`), token identity, the algebra -- Cl(4,1) (`qecga/mv.hpp`, `qecga/conformal.hpp`) and its fused kernels, a capsule's among them (`qecga/kernels.hpp`); S^n in its conformal model (`qecga/sphere.hpp`) and its fused kernels (`qecga/kernels_n.hpp`) |
 | svr-net/store | the git store over libgit2 (`GitStore`: branches, blobs, commits, `map`), the same store in memory for a browser (`src/mem_store.cpp`), and the corpus tooling (`synaptic_tools`) |
-| svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site -- programs, agents, data and the decisions taken on what compute's kernels return; it computes nothing itself (`tests/test_policy.cpp` fails on a maths function called in its production code) |
+| svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site -- programs, agents, data and the decisions taken on what compute's kernels return; it computes nothing itself (`tests/test_policy.cpp` fails on a maths function called anywhere in it) |
 
 svr-net/knowledge holds the rules and the published golden store (`stores/golden`) the site answers from.
 
@@ -55,10 +55,9 @@ Synaptic runs two geometric layers, both elliptic conformal geometric algebra:
 1. **The knowledge, on adaptive S^n** (`include/qecga/nsphere.hpp`, on compute's `qecga/sphere.hpp` and `qecga/kernels_n.hpp`). Concepts are
    points of S^15 (a 16-dimensional direction, its conformal point a null vector of R^{16,1}); verbs are conformal
    maps. This is where meaning is kept and reasoned over.
-2. **The qecga core, on S^2 in Cl(4,1)** (`capsule.hpp`, `store.hpp`, `agents.hpp`, `grammar.hpp`, `nested.hpp`, on
+2. **The qecga core, on S^2 in Cl(4,1)** (`capsule.hpp`, `store.hpp`, `agents.hpp`, `grammar.hpp`, on
    compute's `qecga/mv.hpp`, `qecga/conformal.hpp`, `qecga/kernels.hpp`). A capsule is one 32-blade multivector; a
-   fact is a rotor. This runs the English program's own memory (words, classes, rule automata), compute's nested
-   estimate, and `qecga_cli`. It is the micro-program machine; it does not hold the knowledge.
+   fact is a rotor. This runs the English program's own memory (words, classes, rule automata) and `qecga_cli`. It is the micro-program machine; it does not hold the knowledge.
 
 Both share the agent runtime (section 8).
 
@@ -407,14 +406,13 @@ programs. Agents talk only by messages that carry elliptic CGA objects.
 | store agent | `OP_LOAD`, `OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE` |
 | settle agent | `OP_PART`, `OP_SPHERE` |
 | family agents | `OP_PLACE` in a settle: one family of the kind tree each (`Kind::Family`) |
-| concept agents | in a qecga Store (the grammar's memory, the nested estimate, `qecga_cli`): deduce, abduce, interfere |
+| concept agents | in a qecga Store (the grammar's memory, `qecga_cli`): deduce, abduce, interfere |
 | sense agents | `OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN` |
 | answer agent | `OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE` |
 
 The qecga core's micro-program ops run over a Store of capsules: `OP_REFLECT`, `OP_INVERT`, `OP_EXP_DILATE`,
 `OP_BIVECTOR_EXP`, `OP_CAP_FOCUS` (deduction), `OP_ABDUCE_STEP` (abduction), `OP_INTERFERE_LOCAL`, `OP_CONSTRAIN`,
-`OP_INDUCE_CAP`, `OP_EMIT_AGENT_MSG`, `OP_CAP_BLEND`, `OP_ROUND` (`qecga_cli` scripts them; `nested.hpp` runs compute's
-estimate with them).
+`OP_INDUCE_CAP`, `OP_EMIT_AGENT_MSG` (`qecga_cli` scripts them).
 
 ### 8.2 Two runtimes, one design
 
@@ -487,7 +485,7 @@ server:
 | Learning is geometric | met | `Geometry::settle`, `placeUnsettled`, `lift`, `splitDown` |
 | Meaning and reasoning | met | `answerOnSphere`: senses and compositions into caps; points are frames |
 | No GitHub Actions | met | none; Pages' own build is the owner's exception; tests run by hand |
-| All maths in svr-net/compute, as fused kernels | met | compute `qecga/kernels_n.hpp`, `qecga/kernels.hpp`; no maths function called in synaptic's production code (`tests/test_policy.cpp`, check 5). Not counted as maths: integer key encoding and varints in the store's codec (`live.hpp`, `kSenseMix`), depth comparisons, and the tests' reference values |
+| All maths in svr-net/compute, as fused kernels | met | compute `qecga/kernels_n.hpp`, `qecga/kernels.hpp`, `arith.hpp` (keys, hashes, numbers), `check.hpp` (what tests compare by); no maths function called anywhere in synaptic, code or tests (`tests/test_policy.cpp`, check 5) |
 
 ---
 
@@ -495,7 +493,7 @@ server:
 
 | | |
 |---|---|
-| Tests | ctest 9 suites (say, qecga 279 checks, nested, nsphere, qecga-cli, policy, knowledge, cli 31, policy-engine) |
+| Tests | ctest 8 suites (say, qecga, nsphere, qecga-cli, policy, knowledge, cli 31, policy-engine) |
 | Golden (881 comparable questions) | 44 right, 49 wrong, 788 silent (47% of answers right) |
 | Golden store | 141,229 concepts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) |
 | Ingest + settle (golden, 4 cores) | 53–64 s (settle 22 s: placement about 9 s, adaptation about 10 s) |

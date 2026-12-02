@@ -33,6 +33,7 @@
 
 #include "qecga/agents.hpp"
 #include "qecga/kernels_n.hpp"   // every number of S^n: svr-net/compute's fused kernels (all maths lives there)
+#include "arith.hpp"   // compute: the senses' hash
 
 namespace qecga::nsphere {
 namespace sp = qecga::sphere;
@@ -601,8 +602,7 @@ class Geometry {
   std::vector<std::vector<std::uint32_t>> bySubject_, byObject_;   // each concept's facts, by subject and by object
   struct PairHash {
     std::size_t operator()(const std::pair<std::uint32_t, std::uint32_t>& k) const {   // 64-bit mixed, then folded (size_t is 32-bit in WebAssembly)
-      std::uint64_t x = (std::uint64_t(k.first) << 32 | k.second) * 0x9E3779B97F4A7C15ull;
-      return std::size_t(x ^ (x >> 32));
+      return compute::pairHash(k.first, k.second);
     }
   };
   std::unordered_map<std::pair<std::uint32_t, std::uint32_t>, sp::Map, PairHash> versors_;

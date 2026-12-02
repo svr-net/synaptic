@@ -43,6 +43,7 @@
 #include <string>
 #include <vector>
 
+#include "arith.hpp"   // compute: keys and hashes
 #include "parallel.hpp"
 #include "qecga/agents.hpp"
 #include "qecga/kernels.hpp"
@@ -332,13 +333,6 @@ inline std::vector<std::string> tokensOf(const std::string& phrase) {
   return t;
 }
 enum : std::uint8_t { kHead = 1, kSaid = 2, kFree = 4, kRaw = 8, kOrient = 16, kKeySense = 64, kKeyWhole = 128 };   // kFree, kOrient: qb4's
-inline constexpr std::uint64_t kSenseMix = 0x9E3779B97F4A7C15ull;   // partSenses': a sense's key from its concept's
-inline constexpr std::uint64_t kSenseUnmix = [] {   // its inverse mod 2^64 (it is odd): a sense's number read back
-  std::uint64_t x = kSenseMix;
-  for (int i = 0; i < 6; ++i) x *= 2 - kSenseMix * x;
-  return x;
-}();
-static_assert(kSenseMix * kSenseUnmix == 1);
 }  // namespace base
 
 // The kind tree of a store's capsules (es in key order): each concept's parent the kind it is most specifically of (one
@@ -467,7 +461,7 @@ inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint
       for (std::size_t j : byPhrase[e.phrase]) {
         if (j == order[k] || of >= 0) continue;
         for (std::uint64_t m = 0; m < 64 && of < 0; ++m) {
-          const std::uint64_t n1 = ((e.cap.id - m) ^ es[j].cap.id) * kSenseUnmix;   // (concept ^ mix (n + 1)) + m
+          const std::uint64_t n1 = compute::senseNumber(e.cap.id, es[j].cap.id, m);   // compute's: its number + 1
           if (n1 >= 1 && n1 <= 4096) senseNo = n1 - 1, bump = m, of = std::int64_t(j);
         }
       }
@@ -610,7 +604,7 @@ inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::m
     for (std::size_t k = 0; k < N; ++k)
       if (rec[k].flags & kKeySense) {
         if (rec[k].orient < 0 || std::size_t(rec[k].orient) >= N) return false;
-        keys[k] = (keys[std::size_t(rec[k].orient)] ^ (kSenseMix * (rec[k].senseNo + 1))) + rec[k].bump;
+        keys[k] = compute::senseKey(keys[std::size_t(rec[k].orient)], rec[k].senseNo, rec[k].bump);
       }
   }
   const auto key = [&](const Ref& x) { return x.pos ? keys.at(std::size_t(x.pos - 1)) : x.key; };
@@ -1880,7 +1874,7 @@ inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindO
     ++parted;
     const std::uint64_t cid = es[c].cap.id;
     for (std::size_t k = 0; k < senses.size(); ++k) {
-      std::uint64_t id = cid ^ (0x9E3779B97F4A7C15ull * (k + 1));
+      std::uint64_t id = compute::senseKey(cid, k);
       while (idx.count(id)) ++id;
       Entry e;
       e.cap = es[c].cap, e.cap.id = id, e.phrase = es[c].phrase, e.head = es[c].head;

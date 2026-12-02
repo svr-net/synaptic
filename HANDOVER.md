@@ -28,11 +28,11 @@ below was checked against the code on 2026-12-02; re-check it before repeating i
   - A single plain word after any copula (or an auxiliary or degree word, or in a list) is a quality, `be@quality`.
   - "What type/kind/part of X" asks no "be of X".
 - **Agents** (`qecga/agents.hpp`): every step is an agent's program, on `Agents` (24-byte notes) for the engine and `Runtime` for the Cl(4,1) core. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock. The settle's sense agents adapt in rounds, their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/kernels_n.hpp`, `strangersOf`).
-- **All maths is in svr-net/compute** (the owner's rule, restated 2026-12-02): the S^n kernels in `qecga/kernels_n.hpp` (blends, basins, the fused cap test, sense maps, the seek step, lifting, the stranger sweep, the split) and a capsule's in `qecga/kernels.hpp`. synaptic calls them; `tests/test_policy.cpp` fails on a maths function in its production code. Moving them changed no byte: golden's `q/b`, `q/n`, `q/a` and all 2,009 answers are identical.
+- **All maths is in svr-net/compute** (the owner's rule, restated 2026-12-02): the S^n kernels in `qecga/kernels_n.hpp` (blends, basins, the fused cap test, sense maps, the seek step, lifting, the stranger sweep, the split) and a capsule's in `qecga/kernels.hpp`. synaptic calls them; `tests/test_policy.cpp` fails on a maths function anywhere in it, code or tests. Moving them changed no byte: golden's `q/b`, `q/n`, `q/a` and all 2,009 answers are identical.
 
 ## Measured (2026-12-02)
 
-- **Tests:** 9 ctest suites pass: say, qecga (279 checks), nested, nsphere, qecga-cli, policy, knowledge, cli (31) and policy-engine.
+- **Tests:** 8 ctest suites pass: say, qecga, nsphere, qecga-cli, policy, knowledge, cli (31) and policy-engine.
 - **Golden** (881 comparable questions): 44 right, 49 wrong, 788 silent. 47% of the answers given are right. The S^2 engine it replaced scored 52 / 90.
 - **Speed:**
 

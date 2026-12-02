@@ -11,7 +11,7 @@ The whole design, in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md). Where things 
 
 Every number below is made by svr-net/compute's fused kernels (`qecga/kernels_n.hpp`, `qecga/kernels.hpp`): all maths
 lives there (the owner's rule). This repository holds the programs, the agents and the store, and decides on what the
-kernels return; `tests/test_policy.cpp` fails on a maths function called anywhere in its production code.
+kernels return; `tests/test_policy.cpp` fails on a maths function called anywhere in it, code or tests.
 
 - **A concept** is a point of S^15, a null vector of R^{16,1} (svr-net/compute `qecga/sphere.hpp`), with its cap: a point
   is inside when X . S >= 0. A point by itself means nothing; it is a frame to compute in. Its key gives it a frame point
@@ -92,7 +92,7 @@ The conformal algebra Cl(4,1) (compute `qecga/mv.hpp`, `qecga/conformal.hpp`, fu
 its micro-program engine: `capsule.hpp` (a concept as one multivector), `store.hpp` (facts as rotors: deduction,
 abduction, induction), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
 answers serially or in parallel), `grammar.hpp` (the English program's memory: words as capsules, classes as caps, each
-rule's automaton a store of states and steps) and `nested.hpp` (compute's adaptive nested estimate run by the agents).
+rule's automaton a store of states and steps).
 The knowledge itself lives on S^n (above).
 
 ## The agents (`qecga/agents.hpp`)
@@ -124,7 +124,7 @@ store, libgit2), sibling checkouts by default:
 cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j
 ```
 
-Suites: say, qecga, nested, nsphere, qecga-cli, policy, knowledge, cli (`tests/test_cli.sh`), policy-engine. They are
+Suites: say, qecga, nsphere, qecga-cli, policy, knowledge, cli (`tests/test_cli.sh`), policy-engine. They are
 run by hand before a pull request merges. There are no GitHub Actions in any repository (the owner, 2026-11-17).
 
 ## The site (GitHub Pages)

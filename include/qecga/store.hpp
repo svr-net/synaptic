@@ -25,6 +25,7 @@
 #include <sstream>
 #include <vector>
 
+#include "arith.hpp"   // compute: the trace's digest
 #include "capsule.hpp"
 
 namespace qecga {
@@ -36,12 +37,9 @@ struct ReasoningTrace {
     if (on) lines.push_back(std::move(l));
   }
   std::uint64_t digest() const {   // FNV-1a over the lines: the run's fingerprint
-    std::uint64_t h = 1469598103934665603ULL;
-    for (const auto& l : lines) {
-      for (unsigned char c : l) h = (h ^ c) * 1099511628211ULL;
-      h = (h ^ '\n') * 1099511628211ULL;
-    }
-    return h;
+    compute::Fnv h;   // compute's
+    for (const auto& l : lines) h.add(l), h.add('\n');
+    return h.h;
   }
 };
 inline std::string hex(std::uint64_t id) {
