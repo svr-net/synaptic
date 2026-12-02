@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <stdexcept>
+#include <unordered_set>
 
 #include "identity_cga.hpp"
 #include "synaptic/english.hpp"
@@ -32,7 +33,7 @@ void require(GitStore* git, const std::string& branch) {
   throw std::runtime_error("branch '" + branch + "' is not a store of facts in this format (" + std::string(qecga::live::kCodec) + "; it holds " +
                            (codec.empty() ? std::string("no codec mark") : codec) +
                            (earlier ? "): upgrade it in place (synaptic upgrade)"
-                                    : "): wipe it and ingest again (ui: scripts/wipe-knowledge.sh, then scripts/ingest.sh)"));
+                                    : "): wipe it and ingest again"));
 }
 
 std::uint64_t identity(std::string_view s) { return compute::identity::identify(s); }
@@ -55,7 +56,31 @@ ConversedAnswer converse(synstore::Session& session, const std::string& query, s
   // a referring word read as what the conversation's questions last named
   std::string resolved = query;
   std::vector<std::string> named;
-  for (auto it = context.rbegin(); it != context.rend() && named.empty(); ++it) named = english::named(*it);
+  for (auto it = context.rbegin(); it != context.rend() && named.empty(); ++it) {
+    named = english::named(*it);
+    // each concept as the conversation spelled it ("green plants", not the store's "green plant"), and none already
+    // within one named before it ("plant" in "green plants")
+    std::vector<std::string> spelled, words;
+    for (const auto& ws : english::sentencesOf(*it))
+      for (const auto& w : ws) words.push_back(w);
+    for (const std::string& n : named) {
+      const auto parts = english::sentencesOf(n);
+      const std::size_t len = parts.empty() ? 0 : parts[0].size();
+      std::string said = n;
+      for (std::size_t i = 0; len && i + len <= words.size(); ++i) {
+        std::string folded, original;
+        for (std::size_t k = 0; k < len; ++k) {
+          folded += (k ? " " : "") + english::singular(english::lower(words[i + k]));
+          original += (k ? " " : "") + english::lower(words[i + k]);
+        }
+        if (folded == english::lower(n) || original == english::lower(n)) { said = original; break; }
+      }
+      bool within = false;
+      for (const std::string& e : spelled) within = within || (" " + e + " ").find(" " + said + " ") != std::string::npos;
+      if (!within) spelled.push_back(said);
+    }
+    named = spelled;
+  }
   // a question that names something of its own says whose with "its" ("the reactor ... its energy"): not the conversation's
   const bool ownsPossessives = !english::named(query).empty();
   if (!named.empty()) {
@@ -97,12 +122,12 @@ std::unique_ptr<Store> Store::open(const std::string& local, std::string* err) {
   if (!impl->git) return nullptr;
   return std::unique_ptr<Store>(new Store(std::move(impl)));
 }
-std::unique_ptr<synstore::Ingestor> Store::ingest(bool ui) {
+std::unique_ptr<synstore::Ingestor> Store::ingest(bool local) {
   GitStore* git = impl_->git.get();
   std::string err;
   require(git, kMain);
-  if (ui && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
-  const std::string branch = ui ? kLocal : kMain;
+  if (local && !git->branchFrom(kLocal, kMain, &err)) throw std::runtime_error("seed local branch failed: " + err);
+  const std::string branch = local ? kLocal : kMain;
   require(git, branch);
   return std::make_unique<qecga::live::Ingest>(git, branch);
 }
@@ -128,17 +153,33 @@ void Store::witness(const std::string& question, std::uint64_t lead, bool accept
   qecga::live::keepVerdict(*git, branch, f.s, f.p, f.o, accepted);
 }
 
-// The regions the store on `branch` holds: their blobs, by the store's listing alone.
+// The capsules the store on `branch` holds: their files, by the store's listing alone.
 std::size_t Store::parts(const std::string& branch) {
   GitStore& git = *impl_->git;
   if (!qecga::live::present(git, branch)) return 0;
-  std::string err;
-  const auto dir = git.dir(branch, qecga::live::kRegionsDir, &err);   // a region a blob: the directory's own count
-  return dir ? dir->size() : 0;
+  std::string err, b;
+  // the capsules it keeps, each once: the base's keys, and an earlier store's capsule shards (each key read from its
+  // first lines) and capsule files not yet taken into the base
+  std::unordered_set<std::uint64_t> keys;
+  if (const auto m = git.map(branch, qecga::live::kBasePath, &err))
+    for (std::uint64_t k : qecga::live::keysOfBase(m->bytes())) keys.insert(k);
+  git.readAll(branch, qecga::live::kShardsDir, [&](const std::string&, std::string_view x) {
+    for (std::size_t at = qecga::live::capsuleOpenerAt(x, 0); at != std::string_view::npos; at = qecga::live::capsuleOpenerAt(x, at + 4)) {
+      if (x.substr(at + 4, 2) != "k ") continue;
+      const std::size_t from = at + 6, to = x.find_first_of(" \n", from);
+      if (to != std::string_view::npos) keys.insert(std::stoull(std::string(x.substr(from, to - from)), nullptr, 16));
+    }
+  }, &err);
+  std::size_t n = keys.size();
+  if (const auto d = git.dir(branch, qecga::live::kCapsDir, &err)) n += d->size();
+  return n;
 }
-// A store of an earlier format (operators-3, -4, -5, qecga-1) written as regions of capsules, in place, on each branch.
+// A store of an earlier format (operators-3, -4, -5) written as capsules, in place, on each branch that holds one.
 void Store::upgrade() {
   for (const char* b : {kMain, kLocal}) qecga::live::upgrade(*impl_->git, b);
+}
+void Store::settle() {
+  for (const char* b : {kMain, kLocal}) qecga::live::settle(*impl_->git, b);
 }
 void Store::compact() {
   std::string err;
@@ -165,14 +206,12 @@ Summary Store::summary(const std::string& branch) {
   if (!qecga::live::present(git, branch)) return s;
   std::string err;
   std::set<std::uint16_t> preds;
-  git.readAll(branch, qecga::live::kRegionsDir, [&](const std::string& path, std::string_view x) {
-    std::vector<qecga::live::Entry> es;
-    s.bytes += x.size();
-    if (!qecga::live::parseRegion(x, std::uint16_t(std::stoul(path.substr(path.size() - 4), nullptr, 16)), es)) return;
-    for (const auto& e : es) {
-      ++s.concepts, s.facts += e.out.size();
-      for (const auto& [p, o, pol] : e.out) preds.insert(p);
-    }
+  if (const auto m = git.map(branch, qecga::live::kBasePath, &err)) s.bytes += m->bytes().size();   // the base's bytes
+  for (const char* dir : {qecga::live::kShardsDir, qecga::live::kCapsDir})   // and an earlier store's capsule files'
+    git.readAll(branch, dir, [&](const std::string&, std::string_view x) { s.bytes += x.size(); }, &err);
+  qecga::live::forEachCapsule(git, branch, [&](qecga::live::Entry&& e) {
+    ++s.concepts, s.facts += e.out.size();
+    for (const auto& [p, o, pol] : e.out) preds.insert(p);
   }, &err);
   s.operators = preds.size();
   return s;
@@ -191,11 +230,7 @@ std::vector<Listed> Store::listed(const std::string& branch) {
   if (!qecga::live::present(git, branch)) return out;
   std::map<std::uint64_t, qecga::live::Entry> all;
   std::string err;
-  git.readAll(branch, qecga::live::kRegionsDir, [&](const std::string& path, std::string_view x) {
-    std::vector<qecga::live::Entry> es;
-    if (qecga::live::parseRegion(x, std::uint16_t(std::stoul(path.substr(path.size() - 4), nullptr, 16)), es))
-      for (auto& e : es) all[e.cap.id] = std::move(e);
-  }, &err);
+  qecga::live::forEachCapsule(git, branch, [&](qecga::live::Entry&& e) { all[e.cap.id] = std::move(e); }, &err);
   qecga::live::Kept k(&git, branch);
   for (const auto& [id, e] : all)
     for (const auto& [p, o, pol] : e.out) {

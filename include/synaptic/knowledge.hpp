@@ -1,13 +1,13 @@
 // synaptic -- the knowledge: the engine over a store of meaning capsules (qecga/live.hpp: elliptic CGA multivectors, the
 // owner's rule). Text is read into facts by synaptic's English program (synaptic/english.hpp); each concept becomes a
 // capsule on a branch of the store (svr-net/store's git store), each fact a rotor between two capsules' points; a
-// question is answered by the actors' micro-programs over the capsules it reaches -- cap tests, composition, navigation
+// question is answered by the agents' micro-programs over the capsules it reaches -- cap tests, composition, navigation
 // -- and every answer decomposes into the facts it was reached by.
 //
 // Branches: an ingest writes `main`; one from the chat writes `local`, seeded from main; a session serves `local` when
 // it holds a store, else `main`. Beside the facts: `p/<key>` (how far an ingest has read a source: scripts resume from
 // it). A branch holding another format (a capsule store among them) is never served or grown: it says it is "not a store
-// of facts in this format" (what ui's deploy looks for to rebuild).
+// of facts in this format" (so a store of another format is ingested again, never served as empty).
 //
 // The same records in any order give the same store, byte for byte. A verdict on an answer is kept as meaning: accepted,
 // its fact kept; rejected, that fact taken out and its denial kept. Nothing is counted; no text, no order of reading, no
@@ -57,8 +57,8 @@ class Store {
  public:
   static std::unique_ptr<Store> open(const std::string& local, std::string* err);
   ~Store();
-  // Records streamed into `main` or, from the chat (`ui`), into `local`.
-  std::unique_ptr<synstore::Ingestor> ingest(bool ui);
+  // Records streamed into `main` or, from the chat (`local`), into `local`.
+  std::unique_ptr<synstore::Ingestor> ingest(bool local);
   // How far an ingest has read a source (`key`: letters, digits, '.', '_', '-'), committed with its next batch at p/<key>.
   static void mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value);
   std::unique_ptr<synstore::Session> session();
@@ -66,13 +66,16 @@ class Store {
   void witness(const std::string& question, std::uint64_t answerId, bool accepted);
   // The store as its knowledge alone: no history, one pack.
   void compact();
-  // The concepts the store on `branch` holds, a file each, by the store's listing alone (nothing read) -- what a page
-  // shows of a store's size, at once at any size. 0: it holds nothing.
+  // The concepts the store on `branch` holds: each shard's capsules found by their first lines alone (nothing parsed),
+  // and an earlier store's capsule files, a capsule each -- what a page shows of a store's size. 0: it holds nothing.
   std::size_t parts(const std::string& branch);
   // Every branch kept in an earlier segment format given this one's object index, so sessions read it concept by
   // concept: in passes within SYNAPTIC_MEMORY_LIMIT, resumable. (An ingest does it at its first write.) Not while
   // another process writes the store.
   void upgrade();
+  // Every head built from what is said of it: verbs' versors from their facts, points settled through them, caps the
+  // spheres their facts' carried points lie in (qecga/live.hpp settle).
+  void settle();
   struct Branch {
     std::string name;
     bool present = false;

@@ -3,7 +3,7 @@
 // key: its head word folded into the domain field, its whole phrase into the entity field) and rotors (a verb and its
 // role, one predicate; a denial its polarity, pi); each question's read becomes a micro-program -- OP_CAP_FOCUS (what a
 // subject does) or OP_ABDUCE_STEP (what does it to an object), the verb in the role the question gave, then in none -- run
-// by the actors from the concept it names. Its answers, strongest first, said back by label: one line a question.
+// by the agents from the concept it names. Its answers, strongest first, said back by label: one line a question.
 //
 //   qecga-golden CORPUS QUESTIONS        (one passage a line; one question a line)
 #include <fstream>
@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 
-#include "qecga/actors.hpp"
+#include "qecga/agents.hpp"
 #include "synaptic/english.hpp"
 
 using namespace qecga;
@@ -39,7 +39,7 @@ struct Bridge {
     if (const auto it = byPhrase.find(phrase); it != byPhrase.end()) return it->second;
     std::uint64_t id = field::pack(std::uint16_t(fold32(head)), 0, fold32(phrase));
     while (taken.count(id)) id = field::pack(field::domain(id), 0, field::entity(id) + 1);   // a fold shared: the next key
-    store.put(Capsule::make(store.space, id, spelled, 0.005, 0, 1, std::uint32_t(id % 16)));
+    store.put(Capsule::make(store.space, id, spelled));   // one agent: never a hash of its key
     byPhrase[phrase] = id, byHead[head].push_back(id), taken.insert(id);
     return id;
   }
@@ -76,12 +76,12 @@ struct Bridge {
         if (x.polar) {
           const auto tested = named(x.tested, x.read.object.name);
           for (const Answer& a : got)
-            if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) return std::cos(phaseOf(a.a) - want) > 0 ? "yes" : "no";
+            if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) return inPhase(a.a, want) ? "yes" : "no";
           continue;
         }
         std::vector<std::string> out;
         for (const Answer& a : got)
-          if (std::cos(phaseOf(a.a) - want) > 0 && out.size() < 4) out.push_back(store.get(a.capsule).label);
+          if (inPhase(a.a, want) && out.size() < 4) out.push_back(store.get(a.capsule).label);
         if (out.empty()) continue;
         std::string s;
         for (std::size_t i = 0; i < out.size(); ++i) s += (i ? (i + 1 == out.size() ? " and " : ", ") : "") + out[i];

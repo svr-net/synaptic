@@ -1,17 +1,10 @@
 // The multivector elliptic CGA meaning-capsule engine (include/qecga), law by law and end to end:
-//   * the algebra Cl(4,1): e1..e3, e+ square to +1 and e- to -1, distinct vectors anticommute; e0, einf are null with
-//     e0 . einf = -1; I^2 = -1 and I commutes with every blade; the product is associative; the reverse reverses
-//     products; dual then undual is the identity; exp of a bivector (B^2 < 0, > 0, = 0) is a unit versor;
-//   * the conformal space: P . Q = -|u - v|^2 / 2; a cap's IPNS and its OPNS dual agree, and the cap test agrees with
-//     the geodesic angle; a rotor carries a onto b, keeps every angle and is undone by its reverse; theta adds; the
-//     orthogonal inversion keeps the sphere and tan(d'/2) tan(d/2) = tan^2(rho/2); the elliptic dilation keeps
-//     tan(d'/2) = exp(lambda) tan(d/2), composes as lambda adds and is undone; a rotor carries a cap onto a cap;
-//   * the fused kernel: every versor (rotor, reflection, inversion, dilation, forward and undone) compiled into its 5x5
-//     matrix carries points and caps exactly as its sandwich does, and the 5-term product is the full scalar product;
+//   * (the algebra Cl(4,1), its conformal space and the fused kernel are compute's, tested there:
+//     svr-net/compute tests/test_algebra.cpp, test_kernels.cpp)
 //   * capsules: their multivector's grades are what they say (amplitude in grades 0 and 5, the point null in grade 1,
-//     a unit bivector in 2, the cap in 4); bit-fields round-trip, n bits address exp(n ln 2) = 2^n; a domain is a
+//     a unit bivector in 2, the cap in 4); a domain is a
 //     region; containment, overlap; antiphase equal capsules cancel, in-phase reinforce; alignment cos(dphi);
-//   * reasoning through the actors: three hops by OP_CAP_FOCUS; three back by OP_ABDUCE_STEP; two ways in phase
+//   * reasoning through the agents: three hops by OP_CAP_FOCUS; three back by OP_ABDUCE_STEP; two ways in phase
 //     reinforce at OP_INTERFERE_LOCAL and antiphase cancel (traced); what a class induced by OP_INDUCE_CAP has, its
 //     members have; OP_CONSTRAIN's spheres; OP_REFLECT, OP_INVERT, OP_EXP_DILATE, OP_BIVECTOR_EXP move a branch's point
 //     as their versors say; fusion within a budget, an antiphase pair cancelled;
@@ -20,7 +13,8 @@
 #include <cstdio>
 #include <sstream>
 
-#include "qecga/actors.hpp"
+#include "check.hpp"   // compute: what a test compares by
+#include "qecga/agents.hpp"
 
 using namespace qecga;
 
@@ -33,123 +27,15 @@ static int fails = 0, checks = 0;
 
 namespace {
 
-bool near(const MV& a, const MV& b, double tol = 1e-9) {
-  for (int i = 0; i < kBlades; ++i)
-    if (std::fabs(a.c[std::size_t(i)] - b.c[std::size_t(i)]) > tol) return false;
-  return true;
-}
-double tanHalf(double x) { return std::tan(x / 2); }
-
-void algebra() {
-  const unsigned basis[5] = {E1, E2, E3, EP, EM};
-  for (int i = 0; i < 5; ++i) {
-    const MV ei = MV::blade(basis[i]);
-    CHECK(near(ei * ei, MV::scalar(kMetric[std::size_t(i)])));
-    for (int j = i + 1; j < 5; ++j) {
-      const MV ej = MV::blade(basis[j]);
-      CHECK(near(ei * ej, -(ej * ei)));
-    }
-  }
-  CHECK(near(e0() * e0(), MV()) && near(einf() * einf(), MV()) && std::fabs(scalarProduct(e0(), einf()) + 1) < 1e-15);
-  const MV& I = pseudoscalar();
-  CHECK(near(I * I, MV::scalar(-1)));
-  for (unsigned b = 0; b < kBlades; ++b) CHECK(near(I * MV::blade(b), MV::blade(b) * I));
-  // associativity and the reverse of a product, over mixed multivectors
-  MV x, y, z;
-  for (unsigned b = 0; b < kBlades; ++b) x.c[b] = std::sin(1.0 + b), y.c[b] = std::cos(2.0 * b), z.c[b] = 0.1 * double(b % 5) - 0.2;
-  CHECK(near((x * y) * z, x * (y * z), 1e-9));
-  CHECK(near(reverse(x * y), reverse(y) * reverse(x), 1e-9));
-  CHECK(near(undual(dual(x)), x, 1e-12));
-  // exp of bivectors: a unit versor each way
-  for (const MV& B : {outer(MV::blade(E1), MV::blade(E2)) * 0.7, outer(MV::blade(E1), MV::blade(EM)) * 0.4, outer(MV::blade(E1), einf()) * 0.3}) {
-    const MV R = expBivector(B);
-    CHECK(std::fabs(norm2(R) - 1) < 1e-12 || std::fabs(norm2(R)) < 1e-12 + 0 * norm2(R));
-    CHECK(near(R * inverse(R), MV::scalar(1), 1e-12));
-  }
-}
-
-void conformal() {
-  Space sp;
-  sp.R = 2.0;
-  const V3 a = directionOf(1), b = directionOf(2), c = directionOf(3);
-  const MV A = sp.point(a), B = sp.point(b), C = sp.point(c);
-  CHECK(std::fabs(scalarProduct(A, A)) < 1e-12);
-  const V3 ua = mul3(a, sp.R), ub = mul3(b, sp.R);
-  const V3 d = add3(ua, mul3(ub, -1));
-  CHECK(std::fabs(scalarProduct(A, B) + 0.5 * dot3(d, d)) < 1e-12);
-  CHECK(std::fabs(sp.kappa() - 0.25) < 1e-15);
-  // a cap: IPNS and OPNS agree; the test agrees with the angle
-  const double ang = sp.angle(A, B);
-  CHECK(Space::covers(B, sp.capIpns(a, ang + 1e-6)) && !Space::covers(B, sp.capIpns(a, ang - 1e-6)));
-  const auto [cc, rr] = sp.capOf(sp.capOpns(a, 0.4));
-  CHECK(std::fabs(dot3(cc, a) - 1) < 1e-12 && std::fabs(rr - 0.4) < 1e-9);
-  // a rotor: a onto b, angles kept, undone by its reverse; theta adds
-  const MV R = sp.rotorBetween(A, B);
-  CHECK(sp.angle(sp.apply(R, A), B) < 1e-9);
-  CHECK(std::fabs(sp.angle(sp.apply(R, A), sp.apply(R, C)) - sp.angle(A, C)) < 1e-9);
-  CHECK(sp.angle(sp.apply(R, sp.apply(R, C), true), C) < 1e-9);
-  CHECK(sp.angle(sp.apply(Space::rotor(a, c, 0.3), sp.apply(Space::rotor(a, c, 0.5), B)), sp.apply(Space::rotor(a, c, 0.8), B)) < 1e-9);
-  // the orthogonal inversion: the sphere kept, the inversion law
-  {
-    const double rho = 0.6;
-    const MV X = sandwich(sp.inversion(a, rho), B);
-    const MV Xn = X * (1 / -scalarProduct(X, einf()));
-    const V3 u = Space::where(Xn);
-    CHECK(std::fabs(std::sqrt(dot3(u, u)) - sp.R) < 1e-9);   // on the sphere still
-    const MV B2 = sp.apply(sp.inversion(a, rho), B);
-    CHECK(std::fabs(tanHalf(sp.angle(A, B2)) * tanHalf(sp.angle(A, B)) - tanHalf(rho) * tanHalf(rho)) < 1e-9);
-  }
-  // the elliptic dilation: its law, lambda adds, undone
-  for (double lambda : {-0.7, 0.5}) {
-    const MV D = sp.dilation(a, lambda);
-    const MV B2 = sp.apply(D, B);
-    CHECK(std::fabs(tanHalf(sp.angle(A, B2)) - std::exp(lambda) * tanHalf(sp.angle(A, B))) < 1e-9);
-    CHECK(sp.angle(sp.apply(D, B2, true), B) < 1e-9);
-  }
-  CHECK(sp.angle(sp.apply(sp.dilation(a, 0.4), sp.apply(sp.dilation(a, -0.9), B)), sp.apply(sp.dilation(a, -0.5), B)) < 1e-9);
-  // a rotor carries a cap onto a cap
-  {
-    const MV Rac = sp.rotorBetween(A, C);
-    const auto [c2, r2] = sp.capOf(sandwich(Rac, sp.capOpns(a, 0.3)));
-    CHECK(std::fabs(dot3(c2, c) - 1) < 1e-9 && std::fabs(r2 - 0.3) < 1e-9);
-  }
-}
-
-void fusedKernel() {
-  Space sp;
-  sp.R = 1.5;
-  const V3 a = directionOf(11), b = directionOf(12);
-  std::vector<MV> versors = {Space::rotor(a, b, 0.9), Space::reflection(b), sp.inversion(a, 0.4), sp.dilation(b, -0.6), sp.dilation(a, 0.8)};
-  double worst = 0;
-  for (const MV& V : versors)
-    for (bool back : {false, true}) {
-      const MV W = back ? inverse(V) : V;
-      const VersorMap M = VersorMap::of(W);
-      for (std::uint64_t k = 20; k < 30; ++k) {
-        const MV P = sp.point(directionOf(k)), S = sp.capIpns(directionOf(k + 100), 0.3);
-        for (const MV& x : {P, S}) {
-          const MV full = gradePart(sandwich(W, x), 1);
-          const V5 fused = M(v5(x));
-          for (int i = 0; i < 5; ++i) worst = std::max(worst, std::fabs(fused.c[i] - v5(full).c[i]));
-        }
-        CHECK(std::fabs(mdot(v5(P), v5(S)) - scalarProduct(P, S)) < 1e-12);
-      }
-    }
-  CHECK(worst < 1e-9);
-  std::printf("  fused kernel: %zu versors, both ways, within %.1e of the sandwich\n", versors.size(), worst);
-}
-
 void capsules() {
   Space sp;
   const std::uint64_t id = field::pack(7, 3, 99);
-  CHECK(field::domain(id) == 7 && field::predicate(id) == 3 && field::entity(id) == 99);
-  for (int n = 1; n <= 64; ++n) CHECK(std::fabs(field::capacity(n) / std::ldexp(1.0, n) - 1) < 1e-13);
   const Capsule k = Capsule::make(sp, id, "k", 0.2, 0.7, 1.5, 3);
-  CHECK(std::fabs(k.weight() - 1.5) < 1e-12 && std::fabs(k.phase() - 0.7) < 1e-12);
-  CHECK(std::fabs(scalarProduct(k.point(), k.point())) < 1e-12);
-  CHECK(std::fabs(norm2(k.orientation()) - 1) < 1e-12);   // a unit bivector: B ~B = 1
-  CHECK(std::fabs(sp.capOf(k.capOpns()).second - 0.2) < 1e-9 && covers(k, k.point()));
-  CHECK(near(gradePart(k.state, 3), MV()));
+  CHECK(compute::within(k.weight(), 1.5, 1e-12) && compute::within(k.phase(), 0.7, 1e-12));
+  CHECK(compute::within(scalarProduct(k.point(), k.point()), 0, 1e-12));
+  CHECK(compute::within(norm2(k.orientation()), 1, 1e-12));   // a unit bivector: B ~B = 1
+  CHECK(compute::within(sp.capOf(k.capOpns()).second, 0.2, 1e-9) && covers(k, k.point()));
+  CHECK(compute::near(gradePart(k.state, 3), MV()));
   // a domain is a region
   double same = 0, other = 0;
   for (std::uint32_t e = 0; e < 200; ++e) {
@@ -162,10 +48,10 @@ void capsules() {
   CHECK(contains(sp, big, small) && !contains(sp, small, big) && overlaps(sp, big, small));
   const Capsule up = Capsule::make(sp, field::pack(1, 0, 5), "up", 0.2), down = Capsule::make(sp, field::pack(1, 0, 5), "down", 0.2, kPi);
   CHECK(magnitude(interference(sp, up, down)) < 1e-12 && attenuates(sp, up, down));
-  CHECK(std::fabs(magnitude(interference(sp, up, up)) - 2) < 1e-12);
-  CHECK(std::fabs(alignment(up, down) + 1) < 1e-12 && std::fabs(tension(up, down) - 1) < 1e-12);
+  CHECK(compute::within(magnitude(interference(sp, up, up)), 2, 1e-12));
+  CHECK(compute::within(alignment(up, down), -1, 1e-12) && compute::within(tension(up, down), 1, 1e-12));
   const Capsule q = Capsule::make(sp, field::pack(1, 0, 5), "q", 0.2, kPi / 3);
-  CHECK(std::fabs(alignment(up, q) - 0.5) < 1e-12);
+  CHECK(compute::within(alignment(up, q), 0.5, 1e-12));
 }
 
 struct World {
@@ -180,7 +66,7 @@ struct World {
 enum : std::uint16_t { kKill = 1, kCause, kDamage, kHave, kR, kS };
 Program steps(std::vector<std::uint16_t> preds, bool back = false) {
   Program p;
-  for (auto q : preds) p.code.push_back({back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, q, 0}), p.code.push_back({OP_EMIT_ACTOR_MSG, 0, 0}),
+  for (auto q : preds) p.code.push_back({back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, q, 0}), p.code.push_back({OP_EMIT_AGENT_MSG, 0, 0}),
       p.code.push_back({OP_INTERFERE_LOCAL, 0, 0});
   return p;
 }
@@ -192,7 +78,7 @@ void reasoning() {
     w.fact(velorin, kKill, tarsk), w.fact(tarsk, kCause, fever), w.fact(fever, kDamage, liver);
     Runtime rt(w.s);
     const auto ans = rt.run(steps({kKill, kCause, kDamage}), {velorin});
-    CHECK(ans.size() == 1 && ans[0].capsule == liver && std::fabs(magnitude(ans[0].a) - 1) < 1e-9 && ans[0].path.size() == 4);
+    CHECK(ans.size() == 1 && ans[0].capsule == liver && compute::within(magnitude(ans[0].a), 1, 1e-9) && ans[0].path.size() == 4);
     const auto back = rt.run(steps({kDamage, kCause, kKill}, true), {liver});
     CHECK(back.size() == 1 && back[0].capsule == velorin);
   }
@@ -201,7 +87,7 @@ void reasoning() {
     const auto a = w.add(20, 1), b = w.add(21, 2), c = w.add(22, 3), d = w.add(23, 4);
     w.fact(a, kR, b), w.fact(a, kR, c), w.fact(b, kS, d), w.fact(c, kS, d, opposed);
     const auto ans = Runtime(w.s).run(steps({kR, kS}), {a});
-    if (!opposed) CHECK(ans.size() == 1 && ans[0].capsule == d && std::fabs(magnitude(ans[0].a) - std::sqrt(2.0)) < 1e-9);
+    if (!opposed) CHECK(ans.size() == 1 && ans[0].capsule == d && compute::within(magnitude(ans[0].a), compute::root(2.0), 1e-9));
     else {
       CHECK(ans.empty());
       bool traced = false;
@@ -307,7 +193,7 @@ void determinism() {
   bool identical = loaded.capsules().size() == fresh.s.capsules().size() && loaded.facts().size() == fresh.s.facts().size();
   for (const auto& [id, cap] : fresh.s.capsules())
     identical = identical && loaded.has(id) && loaded.get(id).state == cap.state && loaded.get(id).label == cap.label &&
-                loaded.get(id).rho == cap.rho && loaded.get(id).actor == cap.actor;
+                loaded.get(id).rho == cap.rho && loaded.get(id).agent == cap.agent;
   CHECK(identical && loaded.predicates == fresh.s.predicates);
   const auto again = Runtime(loaded, 2).run(p, {ids[0], ids[1]});
   bool sameAgain = again.size() == serial.size();
@@ -321,10 +207,50 @@ void determinism() {
 
 }  // namespace
 
+// A capsule's cap sphere, made by the fused kernel from its point and radius, is the one its multivector's cap says
+// (undual of its grade 4), at unit weight -- on spheres of two radii, made and placed again.
+void capSphere() {
+  double worst = 0;
+  for (const double R : {1.0, 1.5}) {
+    Space sp;
+    sp.R = R;
+    for (std::uint64_t k = 1; k <= 300; ++k) {
+      Capsule c = Capsule::make(sp, k * 2654435761ULL, "c", 0.004 + 0.002 * double(k % 300), 0, 1, std::uint32_t(k % 16));
+      for (int round = 0; round < 2; ++round) {
+        const V5 slow = unitWeight(v5(c.capIpns()));
+        for (int i = 0; i < 5; ++i) worst = std::max(worst, compute::gap(c.s5.c[i], slow.c[i]));
+        c.place(sp, directionOf(k * 7 + 1), 0.01 + 0.001 * double(k % 500));
+      }
+    }
+  }
+  CHECK(worst < 1e-9);
+}
+
+// Agent ids: a kind and an index in one id, a concept agent's id its index alone (so concept agents order as before);
+// an agent kind's handler served by the runtime in place of the concept agents' own.
+void agentIds() {
+  CHECK(agentId(Kind::Concept, 7) == 7 && kindOf(7) == Kind::Concept && indexOf(7) == 7);
+  const std::uint32_t v = agentId(Kind::Answer, 513);
+  CHECK(kindOf(v) == Kind::Answer && indexOf(v) == 513 && v > agentId(Kind::Concept, 0xFFFFFF));
+  CHECK(std::string(kindName(Kind::Grammar)) == "grammar");
+  Store st;
+  st.put(Capsule::make(st.space, 42, "a"));
+  Runtime rt(st);
+  std::size_t served = 0;
+  rt.serve(Kind::Concept, [&](const Program&, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>&,
+                              std::vector<Answer>& got, ReasoningTrace&, std::vector<InduceRequest>&) {
+    served += in.size();
+    for (const Message& m : in) got.push_back({m.b.capsule, m.b.a, m.path, m.b.P});
+  });
+  Program prog;
+  prog.code = {{OP_INTERFERE_LOCAL, 0, 0}};
+  const auto out = rt.run(prog, {42});
+  CHECK(served == 1 && out.size() == 1 && out[0].capsule == 42);
+}
+
 int main() {
-  algebra();
-  conformal();
-  fusedKernel();
+  agentIds();
+  capSphere();
   capsules();
   reasoning();
   determinism();

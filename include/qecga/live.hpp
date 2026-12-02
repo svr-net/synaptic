@@ -1,36 +1,40 @@
-// qecga/live.hpp -- the knowledge store as meaning capsules on a branch of the git store, and the live engine over it:
-// text read into capsules and facts, questions answered by the actors' micro-programs, verdicts kept, earlier stores
-// upgraded in place.
+// qecga/live.hpp -- the knowledge store on a branch of the git store, and the engine over it: texts read into facts,
+// the store settled on S^n, questions answered by the senses' cap tests, verdicts kept, earlier stores upgraded -- every
+// step an agent's program (qecga/agents.hpp).
 //
-// On the branch (format "qecga-3", at c/codec):
-//   q/r/<domain> a region of the sphere: the capsules whose key [Domain | Predicate | Entity] has that domain, binary
-//                (parseRegion) -- each its phrase, what is not its own (head, spelling, radius, amplitude), its classes,
-//                its facts (each "s p o" kept with s: predicate, polarity, object) and the facts into it (with o). A
-//                capsule's multivector is not written: meaningCapsule gives it again from its phrase and head
-//                (relative to its meaning head), exactly.
-//   q/p          the predicates: each its number, verb and role
+// On the branch (codec "qecga-1", at c/codec):
+//   q/b          the base (qb7): the whole store in one file, grouped by meaning -- every concept in the order of its
+//                kind tree (the phrase that names it, its head, how it is said, its classes, its facts: predicate,
+//                object, polarity) and every verb (how it is said, its role). Written whole at every change; nothing
+//                is filed by a hash beside it, and no capsule keeps an agent
+//   q/n          every point the settle placed on S^n (nsphere.hpp: qn2, the dimension, then key and direction each)
+//   q/a          each sense's adaptation (qa1: the sphere it is tested in, its parts' subjects where it is parted)
 //   p/<key>      how far an ingest has read a source
-// The way in from words is a head's region: its key's domain is the head folded.
-// A region's capsules in key order: the same records in any order give the same blobs (a key's fold shared by two
-// phrases aside).
+// No text, title, document, order of reading or count is kept. The engine reads each file memory-mapped
+// (synstore::GitStore::map). Earlier formats (one file per capsule, hash-filed shards, word files, a predicate table,
+// S^2 frames) are read and folded into the base at the next write.
 //
-// A concept's key: its head word folded into the domain field, its phrase into the entity field, so a domain is the
-// region of one head word. A fact "s be o" makes o a class of s and draws o's cap wide enough to cover s: what o has, s
-// has, where o's cap covers s's point (deduction tests it). Facts are rotors between points (qecga/store.hpp).
+// A concept's key: its head word folded into the domain field, its phrase into the entity field (it is found by its
+// phrase; it means nothing by where its key puts it). A fact "s v o" (v a verb in a role, or denied: an operator of its
+// own) is carried by v's sense for o on S^n: the rotor from the blend of the sense's subjects to o, then the dilation
+// about o that carries every subject into o's cap (nsphere.hpp). The settle places the points by the owner's gradient
+// seek; a session places what was read since the same way, the settled points held.
 //
-// A session reads a capsule's file the first time a question reaches it, into a working store the actors run on. A
-// question is answered by its reads (synaptic's English program), in turn, the first that answers -- the reads as said,
-// the verb in the roles the question did not say, the converse, the verb with no role, the verb in each role; then the
-// relations composed to where it is asked; then navigation from the concepts it names; then the conformal flow of the
-// facts around the concept it asks of, over concepts moved by what they do (qecga/flow.hpp); then interference of every
-// concept it names, two steps by every rotor, the question's own verb in phase -- each a micro-program:
-// OP_CAP_FOCUS (what a subject does) or OP_ABDUCE_STEP (what does it to an object), and OP_INTERFERE_LOCAL. An answer's
-// path is its decomposition, each hop a fact said back.
+// A question (synaptic's English program reads it into its reads) is answered by the answer agent: each read a sense's
+// cap test -- "s v ?" each sense of v applied to s, "? v o" what the sense of (v, o) carries into o's cap, "s v o?" that
+// test -- or two senses composed (V2 V1); the sense agents adapt what they carry (lifted, split); the answer said only
+// where a stated fact backs it and it meets everything else the question names. The answer's facts are said back.
 #pragma once
 
+#include <array>
+#if !defined(__wasi__)
+#include <thread>
+#endif
 #include <cctype>
 #include <chrono>
+#include <charconv>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
@@ -39,11 +43,11 @@
 #include <string>
 #include <vector>
 
+#include "arith.hpp"   // compute: keys and hashes
 #include "parallel.hpp"
-#include "qecga/actors.hpp"
-#include "qecga/flow.hpp"
-#include <cstring>
-
+#include "qecga/agents.hpp"
+#include "qecga/kernels.hpp"
+#include "qecga/nsphere.hpp"
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -52,16 +56,12 @@ namespace qecga::live {
 
 namespace en = synaptic::english;
 
-inline constexpr const char* kCodec = "qecga-3";
+inline constexpr const char* kCodec = "qecga-1";
 inline constexpr const char* kCodecPath = "c/codec";
-inline constexpr const char* kRegionsDir = "q/r";   // a region of the sphere a blob: its capsules, binary
+inline constexpr const char* kCapsDir = "q/c";
+inline constexpr const char* kWordsDir = "q/w";
 inline constexpr const char* kPredsPath = "q/p";
-inline constexpr double kRho = 0.005;   // a concept's own cap: its scope before any class draws it wider
-// stores this binary rewrites in place: operators-3..5 (facts by name), qecga-1 (a file a capsule, a file a word),
-// qecga-2 (capsules placed by their keys alone)
-inline bool earlier(const std::string& codec) {
-  return codec == "operators-3" || codec == "operators-4" || codec == "operators-5" || codec == "qecga-1" || codec == "qecga-2";
-}
+inline bool earlier(const std::string& codec) { return codec == "operators-3" || codec == "operators-4" || codec == "operators-5"; }
 
 // ---- names at the edge
 
@@ -110,28 +110,6 @@ inline std::uint64_t fold(const std::string& s) {
 inline std::uint64_t keyFor(const std::string& phrase, const std::string& head) {
   return field::pack(std::uint16_t(fold(head)), 0, std::uint32_t(fold(phrase)));
 }
-// A word's direction on the sphere: its own fold alone.
-inline V3 wordDirection(const std::string& w) { return directionOf(mix(fold(w) ^ 0x57A7EULL)); }
-// A phrase's capsule relative to its meaning head (Capsule::ofMeaning): the head's direction and plane from the head's
-// words, one rotor for each of the phrase's other words (in their sorted order).
-inline Capsule meaningCapsule(std::uint64_t id, const std::string& phrase, const std::string& head, std::string label, double rho,
-                              double phase = 0, double w = 1) {
-  const std::string h = lowered(head);
-  std::vector<V3> mods;
-  const auto hw = wordsOf(h);
-  for (const std::string& m : wordsOf(phrase))
-    if (std::find(hw.begin(), hw.end(), m) == hw.end()) mods.push_back(wordDirection(m));
-  return Capsule::ofMeaning(Space{}, id, wordDirection(h), wordDirection(h + " plane"), mods, std::move(label), rho, phase, w, std::uint32_t(id % 16));
-}
-// The versor carrying a phrase's meaning head onto it: its modifiers' rotors (meaningCapsule's).
-inline MV modifierVersor(const std::string& phrase, const std::string& head) {
-  const std::string h = lowered(head);
-  const auto hw = wordsOf(h);
-  MV R = MV::scalar(1);
-  for (const std::string& m : wordsOf(phrase))
-    if (std::find(hw.begin(), hw.end(), m) == hw.end()) R = Space::rotor(wordDirection(h), wordDirection(m), Capsule::kModTurn) * R;
-  return R;
-}
 inline std::string fmt(double x) {
   char b[40];
   std::snprintf(b, sizeof b, "%a", x);
@@ -147,187 +125,572 @@ inline std::vector<std::string> fieldsOf(const std::string& line, char sep = '\t
 
 // ---- a capsule's file
 
+// A capsule as the store keeps it: its key and how it is said. Its point is on S^n (q/n, or its key's frame point
+// there); the agent that owns it is its kind tree's family (familiesOf), never kept and never a hash of its key.
+struct Held {
+  std::uint64_t id = 0;
+  std::string label;
+};
 struct Entry {
-  Capsule cap;
+  Held cap;
   std::string phrase, head;
   std::set<std::uint64_t> classes;
   std::set<std::tuple<std::uint16_t, std::uint64_t, double>> out;   // predicate, object, polarity
-  std::set<std::pair<std::uint16_t, std::uint64_t>> in;               // predicate, subject
+  std::set<std::uint64_t> in;   // the subjects of facts into it: each fact kept once, in its subject; this the way back
 };
-// ---- qecga-1, read for the upgrade: a file a capsule
-// A capsule file's key: the last 16 hex digits of its path.
-inline std::uint64_t keyOfPath(const std::string& path) { return path.size() >= 16 ? std::stoull(path.substr(path.size() - 16), nullptr, 16) : 0; }
-inline bool parseBlob(const std::string& blob, Entry& e, std::uint64_t id) {
+inline std::string bytesOfBase64(const std::string& text) {
+  std::string bytes;
+  std::uint32_t acc = 0;
+  int bits = 0;
+  for (char c : text) {
+    const int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+    if (v < 0) continue;
+    acc = (acc << 6) | std::uint32_t(v), bits += 6;
+    if (bits >= 8) bits -= 8, bytes.push_back(char((acc >> bits) & 0xFF));
+  }
+  return bytes;
+}
+inline std::vector<std::uint64_t> keysOf(const std::string& text) {
+  const std::string bytes = bytesOfBase64(text);
+  std::vector<std::uint64_t> out;
+  for (std::size_t at = 0; at + 8 <= bytes.size(); at += 8) {
+    std::uint64_t k = 0;
+    for (int b = 0; b < 8; ++b) k |= std::uint64_t(std::uint8_t(bytes[at + std::size_t(b)])) << (8 * b);
+    out.push_back(k);
+  }
+  return out;
+}
+
+// ---- an earlier store's shards, read to take them into the base and removed: capsules and verbs it filed by a hash
+// of their keys, q/s/<0-f>/<bucket> and q/s/<0-f>/v. Nothing is filed so any more (holdingOf, Kept).
+inline constexpr const char* kShardsDir = "q/s";
+inline constexpr std::uint32_t kAgents = 16;   // the earlier store's sixteen shard directories
+inline std::string shardDirOf(std::uint32_t a) {
+  char b[8];
+  std::snprintf(b, sizeof b, "%x", a);
+  return std::string(kShardsDir) + "/" + b;
+}
+
+// ---- a verb: how it is said, and the role a preposition gives it ("kill", "discover@in"); kept in the base (qb6 on).
+// An earlier store's verb shards (q/s/<0-f>/v: "qv1", then "k PRED AGENT", "p VERB", "r ROLE" lines) are read, and
+// removed when the base is next written.
+inline constexpr const char* kVerbShard = "v";
+struct VerbCap {
+  std::string verb, role;
+};
+inline void verbsOfShard(std::string_view text, std::map<std::uint16_t, VerbCap>* out) {
+  std::istringstream in{std::string(text)};
+  std::uint16_t p = 0;
+  bool at = false;
+  for (std::string line; std::getline(in, line);) {
+    if (line == "qv1") { at = false; continue; }
+    const std::size_t sp = line.find(' ');
+    if (sp == std::string::npos) continue;
+    const std::string tag = line.substr(0, sp), rest = line.substr(sp + 1);
+    if (tag == "k") p = std::uint16_t(std::stoul(rest)), at = true, (*out)[p];
+    else if (!at) continue;
+    else if (tag == "p") (*out)[p].verb = rest;
+    else if (tag == "r") (*out)[p].role = rest;   // an earlier store's S^2 versor lines ("x") are let go
+  }
+}
+// A shard's capsules, each read as its own blob: a line "qc4" (an earlier store's "qc3") opens each, and no other line
+// is one.
+inline std::size_t capsuleOpenerAt(std::string_view text, std::size_t from) {   // the next opener's line, or npos
+  for (std::size_t at = from; at < text.size();) {
+    if (text.substr(at, 4) == "qc4\n" || text.substr(at, 4) == "qc3\n") return at;
+    const std::size_t nl = text.find('\n', at);
+    if (nl == std::string_view::npos) break;
+    at = nl + 1;
+  }
+  return std::string_view::npos;
+}
+inline std::vector<std::string> blobsOfShard(std::string_view text) {
+  std::vector<std::string> out;
+  std::size_t at = 0;
+  while (at < text.size()) {
+    const std::size_t next = capsuleOpenerAt(text, at + 1);
+    const std::size_t end = next == std::string_view::npos ? text.size() : next;
+    out.emplace_back(text.substr(at, end - at));
+    at = end;
+  }
+  return out;
+}
+
+// An earlier store's capsule blob ("qc3", "qc4": a line each, tagged -- k KEY [AGENT ...], p PHRASE, h HEAD, s SAID,
+// c CLASS, f PRED OBJ [POL], r KEYS; or "qecga-capsule 1", every line spelled out), read when an earlier store is
+// opened and taken into the base; its agent and any S^2 state let go.
+inline bool parseBlob(const std::string& blob, Entry& e) {
   std::istringstream in(blob);
   std::string line;
-  if (!std::getline(in, line) || line != "qecga-capsule 1") return false;
-  e.cap.id = id, e.cap.actor = std::uint32_t(id % 16), e.cap.rho = kRho;
-  bool state = false, head = false, said = false;
-  double w = 1, phase = 0;
+  if (!std::getline(in, line)) return false;
+  const bool v3 = line == "qc3" || line == "qc4";
+  if (!v3 && line != "qecga-capsule 1") return false;
+  bool head = false, said = false;
   while (std::getline(in, line)) {
     const std::size_t sp = line.find(' ');
-    const std::string kind = line.substr(0, sp), rest = sp == std::string::npos ? "" : line.substr(sp + 1);
+    std::string kind = line.substr(0, sp);
+    const std::string rest = sp == std::string::npos ? "" : line.substr(sp + 1);
     std::istringstream r(rest);
-    if (kind == "key") {
-      std::string k, a, rho, w;
-      r >> k >> a >> e.cap.actor >> rho >> w;
-      e.cap.id = std::stoull(k, nullptr, 16), e.cap.rho = std::strtod(w.c_str(), nullptr);   // a file written with its key
-    } else if (kind == "rho") {
-      e.cap.rho = std::strtod(rest.c_str(), nullptr);
-    } else if (kind == "state") {   // a file written before the multivector was left to its key
-      state = true;
-      for (double& x : e.cap.state.c) {
-        std::string v;
-        r >> v;
-        x = std::strtod(v.c_str(), nullptr);
+    if (v3) {   // the compact tags, read as the spelled-out ones
+      static const std::map<std::string, std::string> tag = {{"p", "phrase"}, {"h", "head"}, {"s", "said"},
+                                                             {"c", "class"}, {"f", "fact"}, {"i", "into"}};   // "i": format 3 before the way back was keys
+      if (kind == "k") {
+        std::string k;
+        r >> k;   // its agent, as an earlier store kept it: let go
+        e.cap.id = std::stoull(k, nullptr, 16);
+        continue;
       }
-    } else if (kind == "amp") {
-      std::string a, b;
-      r >> a >> b;
-      w = std::strtod(a.c_str(), nullptr), phase = std::strtod(b.c_str(), nullptr);
+      if (kind == "m") continue;   // qc3's S^2 free part
+      if (const auto t = tag.find(kind); t != tag.end()) kind = t->second;
+    }
+    if (kind == "key") {
+      std::string k;
+      r >> k;
+      e.cap.id = std::stoull(k, nullptr, 16);
+    } else if (kind == "state") {
+      // an earlier store's S^2 state: let go
     } else if (kind == "phrase") e.phrase = rest;
     else if (kind == "head") e.head = rest, head = true;
     else if (kind == "said") e.cap.label = rest, said = true;
     else if (kind == "class") e.classes.insert(std::stoull(rest, nullptr, 16));
     else if (kind == "fact") {
-      std::string p, o, pol = "0";
+      std::string p, o, pol;
       r >> p >> o >> pol;
-      e.out.insert({std::uint16_t(std::stoul(p)), std::stoull(o, nullptr, 16), std::strtod(pol.c_str(), nullptr)});
-    } else if (kind == "into") {
+      e.out.insert({std::uint16_t(std::stoul(p)), std::stoull(o, nullptr, 16), pol.empty() ? 0.0 : std::strtod(pol.c_str(), nullptr)});
+    } else if (kind == "into") {   // an earlier store's way back: the predicate and the subject
       std::string p, sub;
       r >> p >> sub;
-      e.in.insert({std::uint16_t(std::stoul(p)), std::stoull(sub, nullptr, 16)});
+      e.in.insert(std::stoull(sub, nullptr, 16));
+    } else if (kind == "r") {
+      for (std::uint64_t k : keysOf(rest)) e.in.insert(k);
     }
   }
-  if (!head) e.head = lastWord(e.phrase);
-  if (!said) e.cap.label = e.phrase;
-  if (!state) {
-    const std::string label = e.cap.label;
-    e.cap = meaningCapsule(e.cap.id, e.phrase, e.head, label, e.cap.rho, phase, w);
+  if (v3) {
+    if (!head) e.head = lastWord(e.phrase);
+    if (!said) e.cap.label = e.phrase;
   }
-  e.cap.refresh();
   return true;
 }
 
-// ---- a region's blob (qecga-2): the capsules whose key has one domain -- one region of the sphere (placeOf: the
-// domain's direction twice the rest) -- each its entity, phrase, what is not its own (head, spelling, radius,
-// amplitude), its classes and its facts both ways; integers as varints, a key as its domain, predicate field and entity.
-// Its multivector is not written: meaningCapsule gives it again from its phrase and head, exactly as it was made.
-namespace bin {
-inline void var(std::string& s, std::uint64_t v) {
-  for (; v >= 0x80; v >>= 7) s += char(v | 0x80);
-  s += char(v);
+// An earlier store's verbs (its agents' verb shards, else its predicate table), each file read into *old.
+inline std::map<std::uint16_t, VerbCap> earlierVerbsOf(synstore::GitStore& git, const std::string& branch, std::vector<std::string>* old) {
+  std::map<std::uint16_t, VerbCap> out;
+  std::string b, err;
+  bool any = false;
+  for (std::uint32_t a = 0; a < kAgents; ++a)
+    if (git.readBlob(branch, shardDirOf(a) + "/" + kVerbShard, &b, &err)) verbsOfShard(b, &out), any = true, old->push_back(shardDirOf(a) + "/" + kVerbShard);
+  if (git.readBlob(branch, "q/v", &b, &err)) old->push_back("q/v");   // an earlier store's S^2 versors, let go
+  if (any) return out;
+  if (git.readBlob(branch, kPredsPath, &b, &err)) {
+    old->push_back(kPredsPath);
+    std::istringstream in(b);
+    for (std::string line; std::getline(in, line);) {
+      const auto f = fieldsOf(line);
+      if (f.size() >= 2) out[std::uint16_t(std::stoul(f[0]))].verb = f[1], out[std::uint16_t(std::stoul(f[0]))].role = f.size() > 2 ? f[2] : "";
+    }
+  }
+  return out;
 }
-inline void u32(std::string& s, std::uint32_t v) {
-  for (int i = 0; i < 4; ++i) s += char(v >> (8 * i));
-}
-inline void f64(std::string& s, double x) {
-  std::uint64_t v;
-  std::memcpy(&v, &x, 8);
-  for (int i = 0; i < 8; ++i) s += char(v >> (8 * i));
-}
-inline void str(std::string& s, const std::string& x) { var(s, x.size()), s += x; }
-inline void key(std::string& s, std::uint64_t id) {
-  const std::uint16_t d = field::domain(id);
-  s += char(d), s += char(d >> 8);
-  var(s, field::predicate(id)), u32(s, field::entity(id));
-}
+
+
+
+// ---- the base (the owner, 2026-11-29, and the owner's choice of 2026-12-01: one file, grouped by meaning,
+// memory-mapped): every capsule the store holds and every verb, in one blob, in the order of the kind tree -- each
+// concept under the kind it is most specifically of, siblings by key -- written compactly and exactly:
+//   qb7, its verbs (each its number, how it is said, its role), a token dictionary (each token of a phrase once),
+//     then each concept: flags; its key where it is not made again (a concept's from its phrase and head, a sense's from its concept's and its number); its phrase
+//     as token numbers; its parent (how many concepts before it); its kind facts as "up k levels, verb" -- the kind
+//     each names is an ancestor on the tree, its program a prefix of the concept's, so no object is kept for it; its
+//     classes and every other fact as references (a concept's number, or an outside key); its head and how it is said
+//     where they differ from the phrase's
+//   Its point is on S^n (q/n), not here; the agent that owns it is its kind tree's family (familiesOf), made again,
+//   never kept. The way back and the word index are not kept: they are built again as the base is read. Nothing
+//   counted, no source. Earlier bases (qb1-qb6: an S^2 point and radius, an agent a hash of the key) are read, those
+//   let go.
+inline constexpr const char* kBasePath = "q/b";
+namespace base {
+inline void putU8(std::string& b, std::uint8_t x) { b.push_back(char(x)); }
+inline void putVar(std::string& b, std::uint64_t x) { while (x >= 128) b.push_back(char((x & 127) | 128)), x >>= 7; b.push_back(char(x)); }
+inline void putU64(std::string& b, std::uint64_t x) { for (int i = 0; i < 8; ++i) b.push_back(char((x >> (8 * i)) & 255)); }
+inline void putF64(std::string& b, double d) { std::uint64_t x; std::memcpy(&x, &d, 8); putU64(b, x); }
+inline void putStr(std::string& b, const std::string& t) { putVar(b, t.size()); b += t; }
 struct Reader {
   std::string_view b;
   std::size_t at = 0;
-  bool bad = false;
-  std::uint8_t byte() { return at < b.size() ? std::uint8_t(b[at++]) : (bad = true, 0); }
-  std::uint64_t var() {
-    std::uint64_t v = 0;
-    for (int sh = 0; sh < 64; sh += 7) {
-      const std::uint8_t c = byte();
-      v |= std::uint64_t(c & 0x7F) << sh;
-      if (!(c & 0x80)) break;
-    }
-    return v;
-  }
-  std::uint32_t u32() {
-    std::uint32_t v = 0;
-    for (int i = 0; i < 4; ++i) v |= std::uint32_t(byte()) << (8 * i);
-    return v;
-  }
-  double f64() {
-    std::uint64_t v = 0;
-    for (int i = 0; i < 8; ++i) v |= std::uint64_t(byte()) << (8 * i);
-    double x;
-    std::memcpy(&x, &v, 8);
-    return x;
-  }
-  std::string str() {
-    const std::size_t n = var();
-    if (at + n > b.size()) return bad = true, std::string();
-    std::string s(b.substr(at, n));
-    at += n;
-    return s;
-  }
-  std::uint64_t key() {
-    std::uint16_t d = byte();
-    d |= std::uint16_t(byte()) << 8;
-    const auto p = std::uint16_t(var());
-    return field::pack(d, p, u32());
-  }
+  bool ok = true;
+  std::uint8_t u8() { if (at >= b.size()) { ok = false; return 0; } return std::uint8_t(b[at++]); }
+  std::uint64_t var() { std::uint64_t x = 0; for (int sh = 0; sh < 64; sh += 7) { const std::uint8_t c = u8(); x |= std::uint64_t(c & 127) << sh; if (!(c & 128)) break; } return x; }
+  std::uint64_t u64() { std::uint64_t x = 0; for (int i = 0; i < 8; ++i) x |= std::uint64_t(u8()) << (8 * i); return x; }
+  double f64() { const std::uint64_t x = u64(); double d; std::memcpy(&d, &x, 8); return d; }
+  double f32() { std::uint32_t x = 0; for (int i = 0; i < 4; ++i) x |= std::uint32_t(u8()) << (8 * i); float f; std::memcpy(&f, &x, 4); return double(f); }
+  std::string str() { const std::size_t n = std::size_t(var()); if (at + n > b.size()) { ok = false; return {}; } std::string t(b.substr(at, n)); at += n; return t; }
 };
-}  // namespace bin
-inline std::string regionPath(std::uint16_t domain) {
-  char b[16];
-  std::snprintf(b, sizeof b, "%04x", domain);
-  return std::string(kRegionsDir) + "/" + b;
+inline std::vector<std::string> tokensOf(const std::string& phrase) {
+  std::vector<std::string> t;
+  std::size_t from = 0;
+  for (std::size_t i = 0; i <= phrase.size(); ++i)
+    if (i == phrase.size() || phrase[i] == ' ') { t.push_back(phrase.substr(from, i - from)); from = i + 1; }
+  return t;
 }
-inline std::string regionOf(const std::vector<const Entry*>& es) {
-  std::string s = "qr1";
-  bin::var(s, es.size());
-  for (const Entry* e : es) {
-    const Capsule& c = e->cap;
-    bin::var(s, field::predicate(c.id)), bin::u32(s, field::entity(c.id)), bin::str(s, e->phrase);
-    const bool head = e->head != lastWord(e->phrase), said = c.label != e->phrase, rho = c.rho != kRho,
-               amp = std::fabs(c.weight() - 1) > 1e-15 || std::fabs(c.phase()) > 1e-15;
-    s += char(head | said << 1 | rho << 2 | amp << 3);
-    if (head) bin::str(s, e->head);
-    if (said) bin::str(s, c.label);
-    if (rho) bin::f64(s, c.rho);
-    if (amp) bin::f64(s, c.weight()), bin::f64(s, c.phase());
-    bin::var(s, e->classes.size());
-    for (std::uint64_t k : e->classes) bin::key(s, k);
-    bin::var(s, e->out.size());
-    for (const auto& [p, o, pol] : e->out) bin::var(s, std::uint64_t(p) << 1 | (pol != 0)), bin::key(s, o);
-    bin::var(s, e->in.size());
-    for (const auto& [p, x] : e->in) bin::var(s, p), bin::key(s, x);
+enum : std::uint8_t { kHead = 1, kSaid = 2, kFree = 4, kRaw = 8, kOrient = 16, kKeySense = 64, kKeyWhole = 128 };   // kFree, kOrient: qb4's
+}  // namespace base
+
+// The kind tree of a store's capsules (es in key order): each concept's parent the kind it is most specifically of (one
+// that is itself of another of its kinds) among the verbs whose facts are kinds ("be", "kind"), never a descendant of it;
+// ties by key. -1: a root.
+inline std::vector<std::int64_t> kindTree(const std::vector<const Entry*>& ps, const std::map<std::uint16_t, VerbCap>& verbs) {
+  struct View {   // es[i] read through the pointers
+    const std::vector<const Entry*>& p;
+    const Entry& operator[](std::size_t i) const { return *p[i]; }
+    std::size_t size() const { return p.size(); }
+  } es{ps};
+  std::set<std::uint16_t> kindOps;
+  for (const auto& [p, v] : verbs)
+    if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
+  std::unordered_map<std::uint64_t, std::size_t> at;
+  for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i;
+  const auto isKind = [&](const auto& f) { return std::get<2>(f) == 0 && kindOps.count(std::get<0>(f)) && at.count(std::get<1>(f)); };
+  const std::size_t N = es.size();
+  std::vector<std::int64_t> parent(N, -1);
+  for (std::size_t i = 0; i < N; ++i) {
+    std::vector<std::size_t> ks;
+    for (const auto& f : es[i].out) if (isKind(f) && at[std::get<1>(f)] != i) ks.push_back(at[std::get<1>(f)]);
+    std::sort(ks.begin(), ks.end(), [&](std::size_t a, std::size_t b) { return es[a].cap.id < es[b].cap.id; });
+    std::int64_t pick = -1;
+    for (std::size_t k : ks) {
+      bool loops = false;
+      for (std::int64_t x = parent[k]; x >= 0 && !loops; x = parent[std::size_t(x)]) loops = std::size_t(x) == i;
+      if (loops) continue;
+      bool specific = false;
+      for (std::size_t j : ks)
+        if (j != k)
+          for (const auto& g : es[k].out) specific = specific || (isKind(g) && at[std::get<1>(g)] == j);
+      if (pick < 0 || specific) pick = std::int64_t(k);
+      if (specific) break;
+    }
+    parent[i] = pick;
   }
-  return s;
+  for (std::size_t i = 0; i < N; ++i) {   // a cycle closed by later choices: cut
+    std::set<std::size_t> seen{i};
+    for (std::int64_t x = parent[i]; x >= 0; x = parent[std::size_t(x)])
+      if (!seen.insert(std::size_t(x)).second) { parent[i] = -1; break; }
+  }
+  return parent;
 }
-inline bool parseRegion(std::string_view blob, std::uint16_t domain, std::vector<Entry>& out) {
-  if (blob.substr(0, 3) != "qr1") return false;
-  bin::Reader r{blob, 3};
-  const std::size_t n = r.var();
-  for (std::size_t i = 0; i < n && !r.bad; ++i) {
-    Entry e;
-    const auto pf = std::uint16_t(r.var());
-    const std::uint64_t id = field::pack(domain, pf, r.u32());
-    e.phrase = r.str();
-    const std::uint8_t f = r.byte();
-    e.head = f & 1 ? r.str() : lastWord(e.phrase);
-    const std::string label = f & 2 ? r.str() : e.phrase;
-    const double rho = f & 4 ? r.f64() : kRho;
-    double w = 1, phase = 0;
-    if (f & 8) w = r.f64(), phase = r.f64();
-    e.cap = meaningCapsule(id, e.phrase, e.head, label, rho, phase, w);
-    for (std::size_t k = r.var(); k-- && !r.bad;) e.classes.insert(r.key());
-    for (std::size_t k = r.var(); k-- && !r.bad;) {
-      const std::uint64_t pd = r.var();
-      e.out.insert({std::uint16_t(pd >> 1), r.key(), pd & 1 ? kPi : 0.0});
-    }
-    for (std::size_t k = r.var(); k-- && !r.bad;) {
-      const auto p = std::uint16_t(r.var());
-      e.in.insert({p, r.key()});
-    }
-    out.push_back(std::move(e));
+// Each capsule's family: the root of its kind tree -- the concept agent that owns it (grouped by meaning, never by a
+// hash of its key). Families numbered in their roots' key order.
+inline std::vector<std::uint32_t> familiesOf(const std::vector<const Entry*>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+  const auto parent = kindTree(es, verbs);
+  std::vector<std::uint32_t> family(es.size());
+  std::unordered_map<std::size_t, std::uint32_t> number;
+  for (std::size_t i = 0; i < es.size(); ++i)   // es in key order: roots numbered in theirs
+    if (parent[i] < 0) number.emplace(i, std::uint32_t(number.size()));
+  for (std::size_t i = 0; i < es.size(); ++i) {
+    std::size_t r = i;
+    while (parent[r] >= 0) r = std::size_t(parent[r]);
+    family[i] = number.at(r);
   }
-  return !r.bad;
+  return family;
+}
+inline std::vector<const Entry*> pointersOf(const std::vector<Entry>& es) {
+  std::vector<const Entry*> ps;
+  ps.reserve(es.size());
+  for (const Entry& e : es) ps.push_back(&e);
+  return ps;
+}
+inline std::vector<std::int64_t> kindTree(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) { return kindTree(pointersOf(es), verbs); }
+inline std::vector<std::uint32_t> familiesOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) { return familiesOf(pointersOf(es), verbs); }
+// The base of a store's capsules and its verbs: the whole store in one file, grouped by meaning (the kind tree).
+inline std::string baseOf(const std::vector<Entry>& es, const std::map<std::uint16_t, VerbCap>& verbs) {
+  using namespace base;
+  std::unordered_map<std::uint64_t, std::size_t> at;
+  for (std::size_t i = 0; i < es.size(); ++i) at[es[i].cap.id] = i;
+  std::set<std::uint16_t> kindOps;   // the verbs whose facts are kinds: their objects ancestors, kept as "up k"
+  for (const auto& [p, v] : verbs)
+    if ((v.verb == "be" || v.verb == "kind") && v.role.empty()) kindOps.insert(p);
+  const auto isKind = [&](const auto& f) { return std::get<2>(f) == 0 && kindOps.count(std::get<0>(f)) && at.count(std::get<1>(f)); };
+  const std::size_t N = es.size();
+  const std::vector<std::int64_t> parent = kindTree(es, verbs);
+  std::vector<std::vector<std::size_t>> kids(N);
+  std::vector<std::size_t> roots;
+  for (std::size_t i = 0; i < N; ++i) (parent[i] >= 0 ? kids[std::size_t(parent[i])] : roots).push_back(i);
+  const auto byKey = [&](std::size_t a, std::size_t b) { return es[a].cap.id < es[b].cap.id; };
+  std::sort(roots.begin(), roots.end(), byKey);
+  for (auto& k : kids) std::sort(k.begin(), k.end(), byKey);
+  std::vector<std::size_t> order;   // depth first: a concept, then its family
+  order.reserve(N);
+  std::vector<std::size_t> stack(roots.rbegin(), roots.rend());
+  while (!stack.empty()) {
+    const std::size_t c = stack.back();
+    stack.pop_back();
+    order.push_back(c);
+    for (auto it = kids[c].rbegin(); it != kids[c].rend(); ++it) stack.push_back(*it);
+  }
+  std::vector<std::size_t> pos(N);
+  for (std::size_t k = 0; k < N; ++k) pos[order[k]] = k;
+  std::unordered_map<std::string, std::vector<std::size_t>> byPhrase;   // a sense's concept: one of its phrase
+  for (std::size_t i = 0; i < N; ++i) byPhrase[es[i].phrase].push_back(i);
+  // the dictionary
+  std::map<std::string, std::size_t> tok;
+  std::vector<std::string> toks;
+  for (const Entry& e : es)
+    for (const std::string& t : tokensOf(e.phrase))
+      if (tok.try_emplace(t, toks.size()).second) toks.push_back(t);
+  std::string b = "qb7\n";
+  putVar(b, verbs.size());   // the verbs first: each its number, how it is said, its role
+  for (const auto& [p, v] : verbs) putVar(b, p), putStr(b, v.verb), putStr(b, v.role);
+  putVar(b, toks.size());
+  for (const std::string& t : toks) putStr(b, t);
+  putVar(b, N);
+  const auto ref = [&](std::string& out, std::uint64_t key) {   // a concept's number + 1, or 0 and its key
+    if (const auto it = at.find(key); it != at.end()) putVar(out, pos[it->second] + 1);
+    else putVar(out, 0), putU64(out, key);
+  };
+  for (std::size_t k = 0; k < N; ++k) {
+    const Entry& e = es[order[k]];
+    std::uint8_t flags = 0;
+    if (e.head != lastWord(e.phrase)) flags |= kHead;
+    if (e.cap.label != e.phrase) flags |= kSaid;
+    std::string joined;
+    for (const std::string& t : tokensOf(e.phrase)) joined += (joined.empty() ? "" : " ") + t;
+    if (joined != e.phrase) flags |= kRaw;
+    // its key: from its phrase; or a sense's, from the concept of its phrase it was parted from and its number
+    std::uint64_t senseNo = 0, bump = 0;
+    std::int64_t of = -1;
+    if (e.cap.id != keyFor(e.phrase, e.head)) {
+      for (std::size_t j : byPhrase[e.phrase]) {
+        if (j == order[k] || of >= 0) continue;
+        for (std::uint64_t m = 0; m < 64 && of < 0; ++m) {
+          const std::uint64_t n1 = compute::senseNumber(e.cap.id, es[j].cap.id, m);   // compute's: its number + 1
+          if (n1 >= 1 && n1 <= 4096) senseNo = n1 - 1, bump = m, of = std::int64_t(j);
+        }
+      }
+      flags |= of >= 0 ? kKeySense : kKeyWhole;
+    }
+    putU8(b, flags);
+    if (flags & kKeySense) putVar(b, senseNo), putVar(b, bump), putVar(b, pos[std::size_t(of)]);
+    if (flags & kKeyWhole) putU64(b, e.cap.id);
+    if (flags & kRaw) putStr(b, e.phrase);
+    else {
+      const auto ts = tokensOf(e.phrase);
+      putVar(b, ts.size());
+      for (const std::string& t : ts) putVar(b, tok[t]);
+    }
+    if (flags & kHead) putStr(b, e.head);
+    if (flags & kSaid) putStr(b, e.cap.label);
+    const std::int64_t par = parent[order[k]];
+    putVar(b, par < 0 ? 0 : k - pos[std::size_t(par)]);   // how many concepts back its parent is (0: none)
+    // its kind facts: those whose object is an ancestor, as how far up; the rest as facts
+    std::vector<std::pair<std::size_t, std::uint16_t>> up;
+    std::vector<std::tuple<std::uint16_t, std::uint64_t, double>> rest;
+    for (const auto& f : e.out) {
+      std::size_t d = 0;
+      bool found = false;
+      if (isKind(f))
+        for (std::int64_t x = par; x >= 0 && !found; x = parent[std::size_t(x)]) {
+          ++d;
+          found = es[std::size_t(x)].cap.id == std::get<1>(f);
+        }
+      if (found) up.push_back({d, std::get<0>(f)});
+      else rest.push_back(f);
+    }
+    putVar(b, up.size());
+    for (const auto& [d, p] : up) putVar(b, d), putVar(b, p);
+    putVar(b, e.classes.size());
+    for (std::uint64_t c : e.classes) ref(b, c);
+    putVar(b, rest.size());
+    for (const auto& [p, o, pol] : rest) {
+      putVar(b, p), ref(b, o), putU8(b, pol != 0);
+      if (pol != 0) putF64(b, pol);
+    }
+  }
+  return b;
+}
+// A base's keys alone (its dictionary passed over, nothing else read): what a page counts of a store's size.
+inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::map<std::uint16_t, VerbCap>* verbs = nullptr);
+inline std::vector<std::uint64_t> keysOfBase(std::string_view blob) {
+  if (blob.substr(0, 4) == "qb4\n" || blob.substr(0, 4) == "qb5\n" || blob.substr(0, 4) == "qb6\n" || blob.substr(0, 4) == "qb7\n") {   // its keys are made again from what it keeps: read it whole
+    std::vector<Entry> es;
+    std::vector<std::uint64_t> keys;
+    if (entriesOfBase(blob, &es))
+      for (const Entry& e : es) keys.push_back(e.cap.id);
+    return keys;
+  }
+  base::Reader r{blob};
+  if (blob.substr(0, 4) != "qb1\n" && blob.substr(0, 4) != "qb3\n") return {};
+  r.at = 4;
+  for (std::size_t t = std::size_t(r.var()); t-- > 0 && r.ok;) r.str();
+  std::vector<std::uint64_t> keys(std::size_t(r.var()));
+  for (auto& k : keys) k = r.u64();
+  if (!r.ok) return {};
+  return keys;
+}
+// A base read back: every capsule as it was written, its way back built again from the facts.
+inline bool entriesOfBase(std::string_view blob, std::vector<Entry>* out, std::map<std::uint16_t, VerbCap>* verbs) {
+  using namespace base;
+  Reader r{blob};
+  const std::string_view v = blob.substr(0, 4);
+  const bool qb7 = v == "qb7\n", qb6 = v == "qb6\n" || qb7, qb5 = v == "qb5\n" || qb6, f32 = v == "qb3\n" || v == "qb4\n", keyless = v == "qb4\n" || qb5;
+  if (!f32 && !qb5 && v != "qb1\n") return false;
+  r.at = 4;
+  if (qb6)   // its verbs
+    for (std::size_t n = std::size_t(r.var()); n-- > 0 && r.ok;) {
+      const std::uint16_t p = std::uint16_t(r.var());
+      VerbCap vc;
+      vc.verb = r.str(), vc.role = r.str();
+      if (verbs) (*verbs)[p] = std::move(vc);
+    }
+  std::vector<std::string> toks(std::size_t(r.var()));
+  for (auto& t : toks) t = r.str();
+  const std::size_t N = std::size_t(r.var());
+  std::vector<std::uint64_t> keys(N, 0);
+  if (!keyless)
+    for (auto& k : keys) k = r.u64();
+  // every record first, its references as positions; the keys then, and every reference resolved
+  struct Ref { std::uint64_t pos = 0, key = 0; };   // pos: a concept's number + 1; 0: key, an outside key
+  struct Rec {
+    std::uint8_t flags = 0;
+    std::int64_t orient = -1;   // a sense's concept (qb5), or the concept qb4 made its S^2 orientation from
+    std::uint64_t senseNo = 0, bump = 0;
+    std::vector<std::pair<std::size_t, std::uint16_t>> ups;
+    std::vector<Ref> classes;
+    std::vector<std::tuple<std::uint16_t, Ref, double>> facts;
+  };
+  std::vector<Rec> rec(N);
+  std::vector<std::int64_t> parent(N, -1);
+  out->clear(), out->resize(N);
+  const auto ref = [&]() { Ref x; x.pos = r.var(); if (!x.pos) x.key = r.u64(); return x; };
+  for (std::size_t k = 0; k < N && r.ok; ++k) {
+    Entry& e = (*out)[k];
+    Rec& c = rec[k];
+    if (!qb7) r.u8();   // an earlier base's agent, a hash of the key: let go
+    c.flags = r.u8();
+    if (c.flags & kKeySense) c.senseNo = r.var(), c.bump = r.var();
+    if (qb5 && (c.flags & kKeySense)) c.orient = std::int64_t(r.var());
+    if (c.flags & kKeyWhole) keys[k] = r.u64();
+    if (!qb5) {   // an earlier base's S^2 point and radius (and free part): let go
+      for (int i = 0; i < 4; ++i) f32 ? (void)r.f32() : (void)r.f64();
+      if (c.flags & kFree) r.str();
+      if (c.flags & kOrient) c.orient = std::int64_t(r.var());
+    }
+    if (c.flags & kRaw) e.phrase = r.str();
+    else {
+      const std::size_t n = std::size_t(r.var());
+      for (std::size_t i = 0; i < n; ++i) e.phrase += (i ? " " : "") + toks.at(std::size_t(r.var()));
+    }
+    e.head = c.flags & kHead ? r.str() : lastWord(e.phrase);
+    e.cap.label = c.flags & kSaid ? r.str() : e.phrase;
+    const std::uint64_t back = r.var();
+    parent[k] = back ? std::int64_t(k - back) : -1;
+    const std::size_t ups = std::size_t(r.var());
+    for (std::size_t i = 0; i < ups && r.ok; ++i) {
+      const std::size_t d = std::size_t(r.var());
+      c.ups.push_back({d, std::uint16_t(r.var())});
+    }
+    const std::size_t nc = std::size_t(r.var());
+    for (std::size_t i = 0; i < nc && r.ok; ++i) c.classes.push_back(ref());
+    const std::size_t nf = std::size_t(r.var());
+    for (std::size_t i = 0; i < nf && r.ok; ++i) {
+      const std::uint16_t p = std::uint16_t(r.var());
+      const Ref o = ref();
+      const double pol = r.u8() ? r.f64() : 0.0;
+      c.facts.push_back({p, o, pol});
+    }
+  }
+  if (!r.ok) return false;
+  if (keyless) {   // the keys made again: each concept's from its phrase, then each sense's from its concept's
+    for (std::size_t k = 0; k < N; ++k)
+      if (!(rec[k].flags & (kKeySense | kKeyWhole))) keys[k] = keyFor((*out)[k].phrase, (*out)[k].head);
+    for (std::size_t k = 0; k < N; ++k)
+      if (rec[k].flags & kKeySense) {
+        if (rec[k].orient < 0 || std::size_t(rec[k].orient) >= N) return false;
+        keys[k] = compute::senseKey(keys[std::size_t(rec[k].orient)], rec[k].senseNo, rec[k].bump);
+      }
+  }
+  const auto key = [&](const Ref& x) { return x.pos ? keys.at(std::size_t(x.pos - 1)) : x.key; };
+  for (std::size_t k = 0; k < N; ++k) {
+    Entry& e = (*out)[k];
+    const Rec& c = rec[k];
+    e.cap.id = keys[k];
+    for (const auto& [d0, p] : c.ups) {
+      std::size_t d = d0;
+      std::int64_t x = parent[k];
+      while (--d > 0 && x >= 0) x = parent[std::size_t(x)];
+      if (x < 0) return false;
+      e.out.insert({p, keys[std::size_t(x)], 0.0});
+    }
+    for (const Ref& x : c.classes) e.classes.insert(key(x));
+    for (const auto& [p, o, pol] : c.facts) e.out.insert({p, key(o), pol});
+  }
+  std::unordered_map<std::uint64_t, std::size_t> at;
+  for (std::size_t k = 0; k < N; ++k) at[keys[k]] = k;
+  for (std::size_t k = 0; k < N; ++k)
+    for (const auto& [p, o, pol] : (*out)[k].out)
+      if (const auto it = at.find(o); it != at.end()) (*out)[it->second].in.insert(keys[k]);
+  return true;
+}
+
+// What a branch holds: every capsule, in key order, and its verbs -- read from its base, mapped (GitStore::map: its
+// bytes in place), with what an earlier store kept beside it hashed into shards (capsule shards, verb shards, capsule
+// files, word files, a predicate table): those taken in, and named in `earlier` to remove when the base is next written.
+struct Holding {
+  std::vector<Entry> entries;
+  std::map<std::uint16_t, VerbCap> verbs;
+  std::vector<std::string> earlier;   // an earlier store's parts, to remove
+  bool rewrite = false;               // the base is of an earlier format, or earlier parts are beside it
+};
+inline Holding holdingOf(synstore::GitStore& git, const std::string& branch, std::string* err) {
+  Holding h;
+  std::map<std::uint64_t, Entry> all;
+  bool current = true;
+  if (const auto m = git.map(branch, kBasePath, err)) {
+    std::vector<Entry> es;
+    if (entriesOfBase(m->bytes(), &es, &h.verbs))
+      for (Entry& e : es) all[e.cap.id] = std::move(e);
+    current = m->bytes().substr(0, 4) == "qb7\n";
+  }
+  for (std::uint32_t a = 0; a < kAgents; ++a)   // an earlier store's capsule shards (its verb shards read below)
+    for (const std::string& path : git.list(branch, shardDirOf(a), err)) {
+      if (path.substr(path.rfind('/') + 1) == kVerbShard) continue;
+      std::string b;
+      if (!git.readBlob(branch, path, &b, err)) continue;
+      for (const std::string& blob : blobsOfShard(b)) {
+        Entry e;
+        if (parseBlob(blob, e)) all[e.cap.id] = std::move(e);
+      }
+      h.earlier.push_back(path);
+    }
+  if (git.dir(branch, kCapsDir, err)) {   // an earlier store's capsule files
+    git.readAll(branch, kCapsDir, [&](const std::string&, std::string_view b) {
+      Entry e;
+      if (parseBlob(std::string(b), e) && !all.count(e.cap.id)) all[e.cap.id] = std::move(e);
+    }, err);
+    h.earlier.push_back(kCapsDir);
+  }
+  if (git.dir(branch, kWordsDir, err)) h.earlier.push_back(kWordsDir);   // its word files: the base's phrases say them
+  for (auto& [p, v] : earlierVerbsOf(git, branch, &h.earlier)) h.verbs.try_emplace(p, std::move(v));
+  h.entries.reserve(all.size());
+  for (auto& [id, e] : all) h.entries.push_back(std::move(e));
+  // the way back, built again over everything held
+  std::unordered_map<std::uint64_t, std::size_t> at;
+  for (std::size_t k = 0; k < h.entries.size(); ++k) at[h.entries[k].cap.id] = k;
+  for (Entry& e : h.entries) e.in.clear();
+  for (const Entry& e : h.entries)
+    for (const auto& [p, o, pol] : e.out)
+      if (const auto it = at.find(o); it != at.end()) h.entries[it->second].in.insert(e.cap.id);
+  h.rewrite = !h.earlier.empty() || (!current && !h.entries.empty());
+  return h;
+}
+// Every capsule a branch holds, each once, in key order.
+inline bool forEachCapsule(synstore::GitStore& git, const std::string& branch, const std::function<void(Entry&&)>& each,
+                           std::string* err) {
+  for (Entry& e : holdingOf(git, branch, err).entries) each(std::move(e));
+  return true;
+}
+// A branch's verbs: its base's (an earlier store's verb shards or predicate table where it has them).
+inline std::map<std::uint16_t, VerbCap> verbsOf(synstore::GitStore& git, const std::string& branch) {
+  std::string err;
+  return holdingOf(git, branch, &err).verbs;
 }
 
 struct WordLine {
@@ -335,55 +698,48 @@ struct WordLine {
   std::string phrase, head;
 };
 
-// ---- the branch, read as it is reached and written as it changes
+// ---- the branch, as an ingest, a verdict and a session hold it
 
+// The store's capsules as an ingest, a verdict and a session work on them: every one the branch holds (holdingOf: its
+// base mapped, what an earlier store kept beside it taken in), the word index built from their phrases, the verbs.
+// A write is the base, written whole (baseOf: the kind tree's order, grouped by meaning, no hash): nothing is filed
+// beside it, and an earlier store's parts are removed in the same commit.
 class Kept {
  public:
-  Space space;
-
   Kept(synstore::GitStore* git, std::string branch) : git_(git), branch_(std::move(branch)) { open(); }
   void open() {
-    entries_.clear(), regions_.clear(), dirty_.clear(), predsDirty_ = false;
-    preds_.clear(), byKey_.clear();
-    std::string err, b;
-    dir_ = git_ ? git_->dir(branch_, kRegionsDir, &err) : nullptr;
-    if (git_ && git_->readBlob(branch_, kPredsPath, &b, &err)) {
-      std::istringstream in(b);
-      for (std::string line; std::getline(in, line);) {
-        const auto f = fieldsOf(line);
-        if (f.size() >= 3) preds_[std::uint16_t(std::stoul(f[0]))] = {f[1], f[2]}, byKey_[f[1] + "@" + f[2]] = std::uint16_t(std::stoul(f[0]));
-      }
+    entries_.clear(), words_.clear(), preds_.clear(), byKey_.clear(), earlier_.clear();
+    changed_ = false;
+    if (!git_) return;
+    std::string err;
+    Holding h = holdingOf(*git_, branch_, &err);
+    for (Entry& e : h.entries) {
+      const std::uint64_t id = e.cap.id;
+      for (const std::string& w : wordsOf(e.phrase)) words_[w].push_back({id, e.phrase, e.head});
+      entries_.emplace(id, std::move(e));
     }
+    for (auto& [w, lines] : words_)   // each word's concepts by key
+      std::sort(lines.begin(), lines.end(), [](const WordLine& a, const WordLine& b) { return a.id < b.id; });
+    for (const auto& [p, v] : h.verbs) preds_[p] = {v.verb, v.role}, byKey_[v.verb + "@" + v.role] = p;
+    earlier_ = std::move(h.earlier);
+    changed_ = h.rewrite;   // an earlier format or earlier parts: written as one base with the next write
   }
-  std::size_t stored() const { return dir_ ? dir_->size() : 0; }   // regions
-  std::size_t loaded() const { return entries_.size(); }
+  // How many capsules the store holds.
+  std::size_t stored() const { return entries_.size(); }
+  std::size_t loaded() const { return entries_.size() + words_.size(); }
 
-  // A region read whole the first time one of its capsules is reached.
-  const std::vector<std::uint64_t>& region(std::uint16_t d) {
-    if (const auto it = regions_.find(d); it != regions_.end()) return it->second;
-    std::vector<std::uint64_t>& ids = regions_[d];
-    std::string b;
-    std::vector<Entry> got;
-    if (dir_ && dir_->read(regionPath(d).substr(std::strlen(kRegionsDir) + 1), &b) && parseRegion(b, d, got))
-      for (Entry& e : got) ids.push_back(e.cap.id), entries_.emplace(e.cap.id, std::move(e));
-    return ids;
-  }
   Entry* find(std::uint64_t id) {
-    if (const auto it = entries_.find(id); it != entries_.end()) return &it->second;
-    region(field::domain(id));
     const auto it = entries_.find(id);
     return it == entries_.end() ? nullptr : &it->second;
   }
-  // The capsules whose head is `head`: in the region its fold names.
-  const std::vector<WordLine>* word(const std::string& head) {
-    if (const auto it = heads_.find(head); it != heads_.end()) return &it->second;
-    std::vector<WordLine> lines;
-    for (std::uint64_t id : region(std::uint16_t(fold(head)))) {
-      const Entry& e = entries_.at(id);
-      if (e.head == head) lines.push_back({id, e.phrase, e.head});
-    }
-    if (lines.empty()) return nullptr;
-    return &heads_.emplace(head, std::move(lines)).first->second;
+  // Every capsule the store holds, in key order.
+  template <class F>
+  void forEachHeld(F&& each) {
+    for (const auto& [id, e] : entries_) each(e);
+  }
+  const std::vector<WordLine>* word(const std::string& w) {
+    const auto it = words_.find(w);
+    return it == words_.end() ? nullptr : &it->second;
   }
   // A predicate's number: verb and role folded (the next free number where two folds meet); 0 where it is not kept and
   // `make` is false.
@@ -391,10 +747,9 @@ class Kept {
     const std::string key = verb + "@" + role;
     if (const auto it = byKey_.find(key); it != byKey_.end()) return it->second;
     if (!make) return 0;
-    if (preds_.size() >= 65535) return 0;   // every predicate number taken: the fact is not kept
     std::uint16_t p = std::uint16_t(1 + fold(key) % 65535);
     while (preds_.count(p)) p = std::uint16_t(p % 65535 + 1);
-    preds_[p] = {verb, role}, byKey_[key] = p, predsDirty_ = true;
+    preds_[p] = {verb, role}, byKey_[key] = p, changed_ = true;
     return p;
   }
   const std::map<std::uint16_t, std::pair<std::string, std::string>>& preds() const { return preds_; }
@@ -404,83 +759,90 @@ class Kept {
     return std::string(polarity != 0 ? "not " : "") + it->second.first + (it->second.second.empty() ? "" : " " + it->second.second);
   }
 
-  // A concept as a text names it: read, or new (its words indexed); how it is said: the first spelling in sort order
-  // (or the phrase itself where a text spells it so).
+  // A concept as a text names it: read, or new (its words indexed); how it is said: the phrase itself where a text
+  // spells it so, else a spelling in lower case, else the first spelling in sort order.
   Entry& make(const std::string& phrase, const std::string& head, const std::string& said) {
     std::uint64_t id = keyFor(phrase, head);
     for (Entry* e; (e = find(id)) && e->phrase != phrase;) id = field::pack(field::domain(id), 0, field::entity(id) + 1);
     if (Entry* e = find(id)) {
       const std::string& candidate = said.empty() ? phrase : said;
-      if (e->cap.label != phrase && (candidate == phrase || candidate < e->cap.label)) e->cap.label = candidate, dirty_.insert(id);
+      const auto plain = [](const std::string& w) { return lowered(w) == w; };
+      const bool better = candidate == phrase ||
+                          (plain(candidate) != plain(e->cap.label) ? plain(candidate) : candidate < e->cap.label);
+      if (e->cap.label != phrase && better) e->cap.label = candidate, changed_ = true;
       return *e;
     }
     Entry& e = entries_[id];
+    e.cap = {id, said.empty() ? phrase : said};
     e.phrase = phrase, e.head = head.empty() ? lastWord(phrase) : head;
-    e.cap = meaningCapsule(id, phrase, e.head, said.empty() ? phrase : said, kRho);
-    regions_[field::domain(id)].push_back(id), heads_.erase(e.head);
-    dirty_.insert(id);
+    changed_ = true;
+    for (const std::string& w : wordsOf(phrase)) {
+      auto& lines = words_[w];
+      lines.insert(std::upper_bound(lines.begin(), lines.end(), id, [](std::uint64_t k, const WordLine& l) { return k < l.id; }),
+                   {id, phrase, e.head});
+    }
     return e;
   }
-  // One fact, once: kept with its subject and, the way back, with its object. "s be o": o a class of s, its cap drawn
-  // wide enough to cover s.
+  // One fact, once: kept with its subject and, the way back, with its object. "s be o": o a class of s.
   bool add(std::uint64_t s, std::uint16_t p, std::uint64_t o, double polarity) {
     Entry *S = find(s), *O = find(o);
     if (!S || !O || s == o) return false;
     if (!S->out.insert({p, o, polarity}).second) return false;
-    O->in.insert({p, s});
-    dirty_.insert(s), dirty_.insert(o);
+    O->in.insert(s);
+    changed_ = true;
     const auto it = preds_.find(p);
-    if (polarity == 0 && it != preds_.end() && it->second.first == "be" && it->second.second.empty()) {
-      S->classes.insert(o);
-      const double need = space.angle(S->cap.point(), O->cap.point()) + S->cap.rho;
-      if (need > O->cap.rho && need < kPi / 2) O->cap.place(space, Space::where(O->cap.point()), need);
-    }
+    if (polarity == 0 && it != preds_.end() && it->second.first == "be" && it->second.second.empty()) S->classes.insert(o);
     return true;
   }
   bool remove(std::uint64_t s, std::uint16_t p, std::uint64_t o, double polarity) {
     Entry *S = find(s), *O = find(o);
     if (!S || !O || !S->out.erase({p, o, polarity})) return false;
-    bool other = false;   // the way back stays while a fact of the other polarity holds
-    for (const auto& [q, x, pol] : S->out) other = other || (q == p && x == o);
-    if (!other) O->in.erase({p, s});
-    dirty_.insert(s), dirty_.insert(o);
+    bool other = false;   // the way back stays while another fact of the subject into it holds
+    for (const auto& [q, x, pol] : S->out) other = other || x == o;
+    if (!other) O->in.erase(s);
+    changed_ = true;
     return true;
   }
+  // What a write puts: the base, whole, where anything changed (nothing otherwise).
   std::vector<synstore::GitStore::Put> puts() {
     std::vector<synstore::GitStore::Put> out;
-    std::set<std::uint16_t> touched;
-    for (std::uint64_t id : dirty_) touched.insert(field::domain(id));
-    for (std::uint16_t d : touched) {   // a region written whole, its capsules in key order
-      std::vector<std::uint64_t> ids = region(d);
-      std::sort(ids.begin(), ids.end());
-      std::vector<const Entry*> es;
-      for (std::uint64_t id : ids) es.push_back(&entries_.at(id));
-      out.push_back({regionPath(d), regionOf(es)});
-    }
-    if (predsDirty_) {
-      std::string b;
-      for (const auto& [p, vr] : preds_) b += std::to_string(p) + "\t" + vr.first + "\t" + vr.second + "\n";
-      out.push_back({kPredsPath, b});
-    }
-    dirty_.clear(), predsDirty_ = false;
+    if (!changed_) return out;
+    std::vector<Entry> es;
+    es.reserve(entries_.size());
+    for (const auto& [id, e] : entries_) es.push_back(e);
+    out.push_back({kBasePath, baseOf(es, verbs())});
+    changed_ = false;
     return out;
   }
+  // The earlier store's parts the last puts() took in: to remove in the same commit.
+  std::vector<std::string> dels() {
+    std::vector<std::string> d;
+    d.swap(earlier_);
+    return d;
+  }
+  std::map<std::uint16_t, VerbCap> verbs() const {
+    std::map<std::uint16_t, VerbCap> vs;
+    for (const auto& [p, vr] : preds_) vs[p] = {vr.first, vr.second};
+    return vs;
+  }
   void forget() {
-    if (!dirty_.empty()) return;
-    entries_.clear(), regions_.clear(), heads_.clear();
+    if (!changed_) open();   // the base mapped again: only what was read since is let go
+  }
+  // A session's Kept once its geometry holds the facts: each capsule's facts let go (the geometry is their one copy),
+  // its key, phrase, head and label kept for naming and saying.
+  void release() {
+    for (auto& [id, e] : entries_) std::set<std::tuple<std::uint16_t, std::uint64_t, double>>().swap(e.out), std::set<std::uint64_t>().swap(e.in), std::set<std::uint64_t>().swap(e.classes);
   }
 
  private:
   synstore::GitStore* git_;
   std::string branch_;
-  std::unique_ptr<synstore::GitStore::Dir> dir_;
   std::map<std::uint64_t, Entry> entries_;
-  std::map<std::uint16_t, std::vector<std::uint64_t>> regions_;   // each region read: its capsules
-  std::map<std::string, std::vector<WordLine>> heads_;
-  std::set<std::uint64_t> dirty_;
+  std::map<std::string, std::vector<WordLine>> words_;
   std::map<std::uint16_t, std::pair<std::string, std::string>> preds_;
   std::map<std::string, std::uint16_t> byKey_;
-  bool predsDirty_ = false;
+  std::vector<std::string> earlier_;
+  bool changed_ = false;
 };
 
 inline std::string codecOf(synstore::GitStore& git, const std::string& branch) {
@@ -489,7 +851,9 @@ inline std::string codecOf(synstore::GitStore& git, const std::string& branch) {
 }
 inline bool present(synstore::GitStore& git, const std::string& branch) { return codecOf(git, branch) == kCodec; }
 
-// ---- ingest: texts read into facts by the English program, each fact kept once
+// ---- ingest: texts read into facts by the English program, each fact kept once -- by agents (qecga/agents.hpp): the
+// grammar agents, one a worker, read each text (OP_SENTENCES, OP_READ, OP_REFER: english.hpp), side by side; the store
+// agent keeps each text's facts in the texts' order (OP_KEEP), and writes the store when a write is due (OP_WRITE)
 
 class Ingest : public synstore::Ingestor {
  public:
@@ -498,8 +862,34 @@ class Ingest : public synstore::Ingestor {
     if (!codec.empty() && codec != kCodec)
       throw std::runtime_error("ingest: '" + branch_ + "' holds a store of format " + codec + "; upgrade it first (synaptic upgrade)");
     base_ = git_->tip(branch_);
+    program_.code = {{OP_SENTENCES, 0, 0}, {OP_READ, 0, 0}, {OP_REFER, 0, 0}, {OP_KEEP, 0, 0}, {OP_WRITE, 0, 0}};
+    agents_.serve(Kind::Grammar, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+      for (Note& m : in) {
+        const std::size_t i = std::size_t(m.of);
+        en::grammar::step(prog, m, reads_[i], batch_[i]);
+        if (prog.code[m.pc].op == OP_KEEP) m.receiver = agentId(Kind::Store, 0);   // its facts read: to the store agent
+        out.push_back(std::move(m));
+      }
+    });
+    agents_.serve(Kind::Store, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+      if (in.empty()) return;
+      if (prog.code[in.front().pc].op == OP_WRITE) return write();
+      std::vector<std::size_t> texts;   // every text read arrives in one epoch: kept in the texts' order
+      for (const Note& m : in)
+        if (m.of != kNoText) texts.push_back(std::size_t(m.of));
+      std::sort(texts.begin(), texts.end());
+      for (const std::size_t i : texts) keep(reads_[i].facts);
+      unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
+      progress(false);
+      // The first batch is committed at once, so a new store is served within minutes, and the batch after the source's
+      // first mark, so how far it is in is kept early; then every kWriteEvery bytes.
+      if (!final_ && committed_ && (markKept_ || marks_.empty()) && unwritten_ < kWriteEvery) return;
+      Note w;
+      w.receiver = agentId(Kind::Store, 0), w.pc = 4;
+      out.push_back(std::move(w));
+    });
   }
-  void mark(const std::string& key, const std::string& value) { marks_[key] = value; }
+  void mark(const std::string& key, const std::string& value) { marks_[key] = value, at_ = value; }
   synstore::NodeId append(const synstore::Record& rec) override {
     batch_.push_back(rec.text);   // the text alone: a title is never read
     bytes_ += rec.text.size();
@@ -514,42 +904,90 @@ class Ingest : public synstore::Ingestor {
 
  private:
   static constexpr std::size_t kWriteEvery = std::size_t(64) << 20;
+  static constexpr std::uint64_t kNoText = ~std::uint64_t(0);
   synstore::GitStore* git_;
   std::string branch_, base_;
   Kept kept_;
   std::vector<std::string> batch_;
   std::size_t bytes_ = 0, unwritten_ = 0, read_ = 0;
   std::map<std::string, std::string> marks_;
-  bool committed_ = false;
+  std::string at_;   // the source's last mark seen (a byte offset), for the progress line
+  bool committed_ = false, markKept_ = false;
+  std::chrono::steady_clock::time_point began_ = std::chrono::steady_clock::now(), said_ = began_;
+  bool final_ = false;
+  std::vector<en::TextRead> reads_;   // each text's reading, while its batch is read
+  Program program_;
+#if defined(__wasi__)
+  Agents agents_{1};
+#else
+  Agents agents_{std::max(1u, std::thread::hardware_concurrency())};
+#endif
+
+  // A progress line at most once a minute, so a long ingest shows it is moving between its commits (64 MiB apart).
+  void progress(bool always) {
+    const auto now = std::chrono::steady_clock::now();
+    if (!always && now - said_ < std::chrono::minutes(1)) return;
+    said_ = now;
+    const double s = std::chrono::duration<double>(now - began_).count();
+    std::fprintf(stderr, "progress: %zu bytes of text read (%.3f MB/s)%s%s; the store holds %zu capsules\n", read_,
+                 s > 0 ? double(read_) / s / 1e6 : 0.0, at_.empty() ? "" : ", the source at byte ", at_.c_str(),
+                 kept_.stored());
+  }
 
   static std::string saidAs(const synaptic::Concept& c, const std::string& head) {
     std::string out;
     for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
     return out + (head.empty() ? c.name : head);
   }
-  void read() {
-    if (batch_.empty()) return;
-    std::vector<std::vector<en::Fact>> got(batch_.size());
-    compute::lanes(batch_.size(), [&](std::size_t i) { got[i] = en::factsOf(batch_[i]); });
-    for (const auto& doc : got)
-      for (const auto& f : doc) {
-        const auto& st = f.fact;
-        if (st.op.terms.size() != 1 || st.op.terms[0].inner || st.op.terms[0].verb.empty()) continue;
-        if (st.subject.name.empty() || st.object.name.empty() || st.subject.query || st.object.query) continue;
-        const auto& t = st.op.terms[0];
-        // a verb is a word of letters: a number, a code or a run of marks read in a verb's place is no relation
-        if (!std::all_of(t.verb.begin(), t.verb.end(), [](char c) { return (c >= 'a' && c <= 'z') || c == '-' || c == '\''; })) continue;
-        const std::uint16_t p = kept_.pred(t.verb, t.role, true);
-        if (!p) continue;
-        const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
-        const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
-        kept_.add(s, p, o, t.denied ? kPi : 0.0);
-      }
+  // The store agent's OP_KEEP for one text: its facts, each kept once; a concept its modifiers turn is a kind of its
+  // head ("sexual reproduction" is a reproduction): kept as an operator of its own, "kind" -- not a "be" a text says,
+  // but the operator a question's kind ("what type of reproduction") is checked by.
+  void keep(const std::vector<en::Fact>& doc) {
+    for (const auto& f : doc) {
+      const auto& st = f.fact;
+      if (st.op.terms.size() != 1 || st.op.terms[0].inner || st.op.terms[0].verb.empty()) continue;
+      if (st.subject.name.empty() || st.object.name.empty() || st.subject.query || st.object.query) continue;
+      const auto& t = st.op.terms[0];
+      const std::uint64_t s = kept_.make(en::phrase(st.subject), st.subject.name, saidAs(st.subject, f.subject)).cap.id;
+      const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
+      kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
+      for (const auto* c : {&st.subject, &st.object})
+        if (!c->mods.empty() && !c->name.empty()) {
+          const std::uint64_t whole = c == &st.subject ? s : o;
+          const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
+          kept_.add(whole, kept_.pred("kind", "", true), kind, 0.0);
+        }
+    }
   }
+  // A batch read and kept: each text to a grammar agent (one a worker), its facts then to the store agent; with no
+  // text, straight to the store agent (a final write).
   void flush(bool final) {
-    read();
-    unwritten_ += bytes_, read_ += bytes_, batch_.clear(), bytes_ = 0;
-    if (!final && unwritten_ < kWriteEvery) return;
+    final_ = final;
+    reads_.assign(batch_.size(), {});
+    std::vector<Note> each;
+    const std::uint32_t readers = std::max<std::uint32_t>(1, std::uint32_t(std::min<std::size_t>(batch_.size(), agentsOfGrammar())));
+    for (std::size_t i = 0; i < batch_.size(); ++i) {
+      Note m;
+      m.receiver = agentId(Kind::Grammar, std::uint32_t(i % readers)), m.of = i;
+      each.push_back(std::move(m));
+    }
+    if (each.empty()) {
+      Note m;
+      m.receiver = agentId(Kind::Store, 0), m.pc = 3, m.of = kNoText;
+      each.push_back(std::move(m));
+    }
+    agents_.deliver(program_, std::move(each));
+    reads_.clear();
+  }
+  static std::uint32_t agentsOfGrammar() {
+#if defined(__wasi__)
+    return 1;
+#else
+    return std::max(1u, std::thread::hardware_concurrency());
+#endif
+  }
+  // The store agent's OP_WRITE: the base written whole with what its facts changed, committed with the source's marks.
+  void write() {
     unwritten_ = 0;
     std::vector<synstore::GitStore::Put> puts = kept_.puts();
     const std::size_t files = puts.size();
@@ -557,16 +995,40 @@ class Ingest : public synstore::Ingestor {
     for (const auto& [key, value] : marks_) puts.push_back({"p/" + key, value});
     if (puts.empty()) return;
     std::string err;
-    if (!git_->commit(branch_, puts, {}, "ingest: meaning", nullptr, &err)) throw std::runtime_error("ingest: commit failed: " + err);
+    if (!git_->commit(branch_, puts, kept_.dels(), "ingest: meaning", nullptr, &err)) throw std::runtime_error("ingest: commit failed: " + err);
     kept_.open();
     std::fprintf(stderr, "written: %zu files; the store holds %zu capsules (this ingest read %zu bytes of text so far)\n", files, kept_.stored(), read_);
+    markKept_ = markKept_ || !marks_.empty();
     marks_.clear(), committed_ = true;
   }
 };
 
-// ---- a verdict on an answer, kept as meaning: accepted, its fact kept; rejected, that fact taken out, its denial kept
+inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted);
+// The store agent's one op (qecga/agents.hpp): what it writes to the store, run as its program.
+inline void byStoreAgent(Op op, const std::function<void()>& work) {
+  Agents agents(1);
+  Program prog;
+  prog.code = {{op, 0, 0}};
+  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& ) {
+    for (const Note& m : in) {
+      if (m.pc >= pr.code.size() || pr.code[m.pc].op != op) throw std::runtime_error("store agent: no such op");
+      work();
+    }
+  });
+  Note m;
+  m.receiver = agentId(Kind::Store, 0);
+  agents.deliver(prog, {m});
+}
+
+// ---- a verdict on an answer, kept as meaning by the store agent (OP_VERDICT): accepted, its fact kept; rejected,
+// that fact taken out, its denial kept
 
 inline bool keepVerdict(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted) {
+  bool kept = false;
+  byStoreAgent(OP_VERDICT, [&] { kept = keepVerdictNow(git, branch, s, p, o, accepted); });
+  return kept;
+}
+inline bool keepVerdictNow(synstore::GitStore& git, const std::string& branch, std::uint64_t s, std::uint16_t p, std::uint64_t o, bool accepted) {
   if (!present(git, branch)) return false;
   Kept k(&git, branch);
   if (!k.find(s) || !k.find(o)) return false;
@@ -575,90 +1037,286 @@ inline bool keepVerdict(synstore::GitStore& git, const std::string& branch, std:
   else changed = k.remove(s, p, o, 0) | k.add(s, p, o, kPi);
   if (!changed) return false;
   std::string err;
-  if (!git.commit(branch, k.puts(), {}, accepted ? "witness: kept" : "witness: denied", nullptr, &err))
+  auto puts = k.puts();
+  if (!git.commit(branch, puts, k.dels(), accepted ? "witness: kept" : "witness: denied", nullptr, &err))
     throw std::runtime_error("witness: commit failed: " + err);
   return true;
 }
 
-// ---- a hop of an answer's path, read back from the trace's words: "<s> [in <class>] -p<n>[!]-> <o>"
-struct Hop {
-  std::uint64_t s = 0, o = 0;
-  std::uint16_t p = 0;
-  bool denied = false;
-};
-inline std::optional<Hop> hopOf(const std::string& how) {
-  const std::size_t arrow = how.find(" -p");
-  if (how.size() < 16 || arrow == std::string::npos) return std::nullopt;
-  const std::size_t end = how.find("-> ", arrow);
-  if (end == std::string::npos) return std::nullopt;
-  Hop h;
-  h.s = std::stoull(how.substr(0, 16), nullptr, 16);
-  std::string p = how.substr(arrow + 3, end - arrow - 3);
-  if (!p.empty() && p.back() == '!') h.denied = true, p.pop_back();
-  h.p = std::uint16_t(std::stoul(p));
-  h.o = std::stoull(how.substr(end + 3, 16), nullptr, 16);
-  return h;
-}
-
 // ---- a session
+
 
 class Session : public synstore::Session {
  public:
   Session(synstore::GitStore* git, const std::string& branch) : kept_(git && present(*git, branch) ? git : nullptr, branch) {
-    work_.trace.on = std::getenv("QECGA_TRACE") != nullptr;
+    answering_.serve(Kind::Answer, [this](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+      answerStep(prog, in, out);
+    });
+    // each sense of the store a sense agent, its program on a candidate it carried: OP_LIFT (the base sphere, then each
+    // doubling while it takes strangers away), OP_SPLIT (a basin still holding one parted), OP_BASIN (the candidate's cap
+    // test in the adapted sense, into the question's verdicts). One at a time: the adapted senses are the geometry's,
+    // kept as each agent finds them.
+    answering_.serve(Kind::Sense, [this](const Program& prog, std::uint32_t, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& out) {
+      nsphere::Geometry& g = *geo_;
+      const auto [sv, so] = g.senseOf(qecga::indexOf(id));
+      for (Note& m : in) {
+        if (m.pc >= prog.code.size()) continue;
+        switch (prog.code[m.pc].op) {
+          case OP_LIFT: g.lift(sv, so); break;
+          case OP_SPLIT: g.splitDown(sv, so); break;
+          case OP_BASIN: (*verdict_)[{qecga::indexOf(id), std::uint32_t(m.of)}] = g.adaptedDepth(sv, so, std::uint32_t(m.of)); break;
+          default: throw std::runtime_error("sense agent: no such op");
+        }
+        ++m.pc;
+        out.push_back(m);
+      }
+    });
+    trace_.on = std::getenv("QECGA_TRACE") != nullptr;
+    // the geometry the answer walks (qecga/nsphere.hpp), built by the store agent (OP_LOAD)
+    answering_.serve(Kind::Store, [this, git, branch](const Program& prog, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& ) {
+      for (const Note& m : in) {
+        if (m.pc >= prog.code.size() || prog.code[m.pc].op != OP_LOAD) throw std::runtime_error("store agent: no such op in a session");
+        loadGeometry(*git, branch);
+      }
+    });
+    if (git && present(*git, branch)) {
+      Program load;
+      load.code = {{OP_LOAD, 0, 0}};
+      Note m;
+      m.receiver = agentId(Kind::Store, 0);
+      answering_.deliver(load, {m});
+    }
+  }
+  // The store agent's OP_LOAD in a session: every capsule the store holds and every fact, in the dimension the settle
+  // said (q/n; S^15 where nothing is settled yet): each point where the settle placed it; every other one (ingested or
+  // uploaded since, or never moved) placed by its facts by the settle's gradient seek, the settled points held, its key's
+  // frame point where it starts -- in any dimension a sense is lifted to; then the senses' adaptation where the store
+  // keeps it (a sense whose subjects have changed since adapts again on its first use).
+  void loadGeometry(synstore::GitStore& git, const std::string& branch) {
+    std::string err;
+    const auto points = git.map(branch, nsphere::kPointsPath, &err);   // the settled points, read in place
+    const bool settled = points && nsphere::Geometry::dimsOf(points->bytes());
+    geo_ = std::make_unique<nsphere::Geometry>(settled ? nsphere::Geometry::dimsOf(points->bytes()) : nsphere::kDims);
+    kept_.forEachHeld([&](const Entry& e) {
+      geo_->add(e.cap.id);
+      for (const auto& [p, o, pol] : e.out) geo_->fact(e.cap.id, p, o, pol != 0);
+    });
+    geo_->index();
+    if (settled) geo_->read(points->bytes());
+    {   // what the settle did not place (read since, or never moved) placed by its facts, the settled points held; owned
+        // by the kind tree's families
+      std::vector<const Entry*> es;
+      kept_.forEachHeld([&](const Entry& e) { es.push_back(&e); });
+      const auto fam = familiesOf(es, kept_.verbs());
+      for (std::size_t i = 0; i < es.size(); ++i) geo_->family[es[i]->cap.id] = fam[i];
+      geo_->placeUnsettled();
+    }
+    kept_.release();   // the geometry holds the facts now: one copy
+    if (const auto adapted = git.map(branch, nsphere::kAdaptedPath, &err)) geo_->readAdapted(adapted->bytes());
   }
   struct Said {
     std::uint64_t s = 0, o = 0;
     std::uint16_t p = 0;
   };
   const std::vector<Said>& lastSaid() const { return last_; }
-  const ReasoningTrace& trace() const { return work_.trace; }
+  const ReasoningTrace& trace() const { return trace_; }
+  const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
 
-  synstore::Answer answer(std::string_view query, std::size_t k) override {
-    const auto t0 = std::chrono::steady_clock::now();
-    synstore::Answer out = answerOf(query, k);
-    if (std::getenv("QECGA_TIMING"))
-      std::fprintf(stderr, "answer: %.0f ms, %zu capsules held, %zu facts (%s)\n",
-                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), work_.capsules().size(),
-                   work_.facts().size(), out.found ? out.how.c_str() : "nothing");
-    return out;
-  }
-  synstore::Answer answerOf(std::string_view query, std::size_t k) {
+  synstore::Answer answer(std::string_view query, std::size_t k) override { return answerOf(query, k); }
+  // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op
+  // answering it or passing it on:
+  //   OP_NAMES    the words it names that the store holds nothing of
+  //   OP_SPHERE   on S^n: the senses' cap tests and their compositions, the sense agents adapting (answerOnSphere)
+  struct Asking {
+    std::string q;
+    std::size_t k = 0;
     synstore::Answer out;
-    const std::string q(query);
+  };
+  synstore::Answer answerOf(std::string_view query, std::size_t k) {
+    Asking a;
+    a.q = std::string(query), a.k = k;
     rest();
+    Asking* const outer = asking_;   // a question asked while another is answered: that one's state kept
+    asking_ = &a;
+    Note m;
+    m.receiver = agentId(Kind::Answer, 0);
+    answering_.deliver(answerProgram(), {m});
+    asking_ = outer;
+    return std::move(a.out);
+  }
+  static const Program& answerProgram() {
+    static const Program p = [] {
+      Program x;
+      x.code = {{OP_NAMES, 0, 0}, {OP_SPHERE, 0, 0}};
+      return x;
+    }();
+    return p;
+  }
+  // The answer agent's epoch: the op at the message, then the question on to the next op unless it was answered.
+  void answerStep(const Program& prog, std::vector<Note>& in, std::vector<Note>& out) {
+    for (Note& m : in) {
+      if (m.pc >= prog.code.size()) continue;
+      bool done = false;
+      switch (prog.code[m.pc].op) {
+        case OP_NAMES: namesOf(*asking_); break;
+        case OP_SPHERE: onSphere(*asking_), done = true; break;
+        case OP_JUDGE: judged_ = meaningOf(judging_[0], judging_[1], judging_[2]), done = true; break;
+        case OP_ANSWER_STEP: steps_[prog.code[m.pc].a](prog.code[m.pc].a); break;   // the choice among the candidates
+        default: throw std::runtime_error("answer agent: no such op");
+      }
+      if (done) continue;
+      ++m.pc;
+      out.push_back(std::move(m));
+    }
+  }
+  void namesOf(Asking& a) {
+    std::string& q = a.q;
+    std::size_t& k = a.k;
+    synstore::Answer& out = a.out;
+    (void)k;
     for (const auto& words : en::sentencesOf(q))
       for (const auto& w : words) {
         const std::string l = lowered(w);
-        if (l == "," || en::Grammar::functionWords().count(l)) continue;
-        if (!kept_.word(l)) out.missing.push_back(w);
+        if (l == "commasep" || en::Grammar::functionWords().count(l)) continue;
+        if (!kept_.word(l) && !kept_.word(en::singular(l))) out.missing.push_back(w);   // a plural names its singular
       }
     last_.clear();
-    Result r;
-    if (const auto rel = en::relationOf(q)) r = related(*rel);
-    else r = ask(q);
-    if (r.answers.empty() && r.polar.empty()) return out;
-    out.found = true, out.how = r.how, out.chain = r.chain;
-    out.confident = r.how == "cap test" || r.how == "related", out.stage = out.confident ? 2 : 1;   // a way: every hop a cap test
-    if (!r.polar.empty()) out.phrase = r.polar;
-    else if (!r.relation.empty()) out.phrase = r.relation;
-    else {
-      for (std::size_t i = 0; i < r.answers.size(); ++i)
-        out.phrase += (i ? (i + 1 == r.answers.size() ? " and " : ", ") : "") + label(r.answers[i].capsule);
+  }
+  // On S^n: a question that names what the store holds nothing of is not answered (no answer can be checked against
+  // that part of it); a missing word that is a verb the store relates by is no unknown concept, nor one that stands
+  // for a clause's answer fed on ("the animal that chased the mouse": the clause says which).
+  void onSphere(Asking& a) {
+    bool fedOn = false;
+    for (const en::Ask& x : en::asksOf(a.q)) fedOn = fedOn || x.read.subject.query || x.read.object.query;
+    std::set<std::string> verbs;
+    for (const auto& [pp, vr] : kept_.preds()) verbs.insert(vr.first);
+    for (const std::string& w : fedOn ? std::vector<std::string>{} : a.out.missing) {
+      const std::string l = lowered(w);
+      if (!(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)))) return;
     }
-    for (const Hop& h : r.facts) {
-      if (r.polar == "no") break;
-      out.source += (out.source.empty() ? "" : "; ") + label(h.s) + " " + kept_.verbSaid(h.p, h.denied ? kPi : 0) + " " + label(h.o);
-      last_.push_back({h.s, h.o, h.p});
-    }
-    if (r.polar == "no" && !r.facts.empty()) last_.push_back({r.facts[0].s, r.facts[0].o, r.facts[0].p});
-    for (const auto& words : en::sentencesOf(out.phrase))
-      for (const auto& w : words)
-        if (w != ",") out.terms.push_back(w);
-    for (std::size_t i = 0; i < r.answers.size() && i < k; ++i) out.support.push_back({r.answers[i].capsule, float(magnitude(r.answers[i].a))});
-    return out;
+    a.out = answerOnSphere(a.q, a.k, std::move(a.out));
   }
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
+
+  // ---- judging an answer by meaning (the owner, 2026-11-23: compare meaning when testing the golden sets): what an
+  // answer to `question` says, against what `gold` says, each read into the store's concepts. Two concepts mean the
+  // same where they are one capsule, or the store's "be" or "kind" senses carry the one into the other's cap
+  // (sameMeaning: adapted cap tests on S^n, never a word or a spelling). The gold's meaning: the concepts it names beyond the question's. right: every concept
+  // the answer says means one of the gold's; wrong: it says one that means none of them; silent: it says nothing;
+  // uncheckable: the gold names no concept the store holds. A yes / no gold: the verdict said, or none.
+  struct Judgement {
+    std::string meaning, said;
+    std::vector<std::string> gold, answered;
+  };
+  // judged by the answer agent's OP_JUDGE
+  Judgement judge(const std::string& question, const std::string& gold, const std::string& answer) {
+    judging_ = {question, gold, answer};
+    Note m;
+    m.receiver = agentId(Kind::Answer, 0);
+    answering_.deliver(judgeProgram(), {m});
+    return std::move(judged_);
+  }
+  static const Program& judgeProgram() {
+    static const Program p = [] {
+      Program x;
+      x.code = {{OP_JUDGE, 0, 0}};
+      return x;
+    }();
+    return p;
+  }
+  Judgement meaningOf(const std::string& question, const std::string& gold, const std::string& answer) {
+    Judgement j;
+    j.said = answer;
+    const bool found = answer.find_first_not_of(" \t") != std::string::npos;
+    std::string g = lowered(gold);
+    while (!g.empty() && std::isspace(static_cast<unsigned char>(g.back()))) g.pop_back();
+    while (!g.empty() && std::isspace(static_cast<unsigned char>(g.front()))) g.erase(g.begin());
+    if (g == "yes" || g == "no" || g == "maybe") {
+      j.gold = {g};
+      j.meaning = !found ? "silent" : lowered(answer) == g ? "right" : "wrong";
+      return j;
+    }
+    // the words the question says: a gold concept all of whose words it says is the question's, not the answer's
+    std::set<std::string> said;
+    for (const auto& words : en::sentencesOf(question))
+      for (const std::string& w : words) said.insert(lowered(w));
+    const auto ofQuestion = [&](const std::string& phrase) {
+      for (const auto& words : en::sentencesOf(phrase))
+        for (const std::string& w : words)
+          if (!said.count(lowered(w))) return false;
+      return true;
+    };
+    // the gold's readings: bare (the concepts it names beyond the question), and in the question's frame -- the gold a
+    // modifier of a word the question says ("carotid", asked "what artery": the carotid artery), where the store holds
+    // that concept
+    // a reading is concepts, each the senses one phrase was read into (a phrase's senses are alternatives: the
+    // concept is meant where any of its senses is)
+    using Concept_ = std::vector<std::uint64_t>;
+    std::vector<std::vector<Concept_>> readings(1);
+    std::vector<std::uint64_t> wanted;
+    const auto group = [](std::vector<Concept_>& reading, std::map<std::string, std::size_t>& byPhrase, const std::string& phrase,
+                          std::uint64_t id) {
+      const auto [it, made] = byPhrase.try_emplace(lowered(phrase), reading.size());
+      if (made) reading.emplace_back();
+      Concept_& c = reading[it->second];
+      if (std::find(c.begin(), c.end(), id) == c.end()) c.push_back(id);
+    };
+    const auto want = [&](std::uint64_t id) {
+      if (std::find(wanted.begin(), wanted.end(), id) == wanted.end()) wanted.push_back(id), j.gold.push_back(label(id));
+    };
+    {
+      std::map<std::string, std::size_t> byPhrase;
+      for (const auto& [id, phrase] : namedPhrases(gold))
+        if (!ofQuestion(phrase)) group(readings[0], byPhrase, phrase, id), want(id);
+    }
+    for (const std::string& kind : said) {
+      if (en::Grammar::functionWords().count(kind)) continue;
+      const std::string framed = g + " " + kind;
+      std::vector<Concept_> framedReading;
+      std::map<std::string, std::size_t> byPhrase;
+      if (const auto* lines = kept_.word(kind))
+        for (const WordLine& l : *lines)
+          if (lowered(l.phrase) == framed && capsule(l.id)) group(framedReading, byPhrase, l.phrase, l.id), want(l.id);
+      if (!framedReading.empty()) readings.push_back(std::move(framedReading));
+    }
+    if (std::getenv("QECGA_TRACE"))
+      for (std::uint64_t id : wanted) std::fprintf(stderr, "judge: the gold means %s\n", label(id).c_str());
+    if (!found) { j.meaning = wanted.empty() ? "uncheckable" : "silent"; return j; }
+    // what the answer says: the concepts its words name, beyond the question's, each with its senses
+    std::vector<Concept_> says;
+    {
+      std::map<std::string, std::size_t> byPhrase;
+      for (const auto& [id, phrase] : namedPhrases(answer))
+        if (!ofQuestion(phrase)) group(says, byPhrase, phrase, id), j.answered.push_back(label(id));
+    }
+    if (wanted.empty()) { j.meaning = "uncheckable"; return j; }
+    const auto means = [&](const Concept_& a, const Concept_& w) {
+      for (std::uint64_t x : a)
+        for (std::uint64_t y : w)
+          if (sameMeaning(x, y)) return true;
+      return false;
+    };
+    // right where, for one of the gold's readings, every concept the answer says means one of the reading's and every
+    // concept of the reading is meant by one the answer says: the whole gold, nothing more
+    bool all = false;
+    for (const auto& reading : readings) {
+      if (reading.empty() || says.empty()) continue;
+      bool both = true;
+      for (const Concept_& a : says) {
+        bool one = false;
+        for (const Concept_& w : reading) one = one || means(a, w);
+        both = both && one;
+      }
+      for (const Concept_& w : reading) {
+        bool one = false;
+        for (const Concept_& a : says) one = one || means(a, w);
+        both = both && one;
+      }
+      all = all || both;
+    }
+    j.meaning = all ? "right" : "wrong";
+    return j;
+  }
   std::vector<std::string> name(synstore::NodeId id, std::size_t k) override {
     if (k == 0) return {};
     if (Entry* e = kept_.find(id)) return {e->cap.label};
@@ -666,235 +1324,455 @@ class Session : public synstore::Session {
   }
 
  private:
-  struct Result {
-    std::vector<Answer> answers;
-    std::vector<Hop> facts;
-    std::string how, chain, polar, relation;
-  };
   Kept kept_;
-  Store work_;
-  std::set<std::uint64_t> full_;
-  std::set<std::tuple<std::uint64_t, std::uint16_t, std::uint64_t, double>> facts_;
+  std::unique_ptr<nsphere::Geometry> geo_;   // the store's points on S^n (frame points where not yet settled)
+  ReasoningTrace trace_;
   std::vector<Said> last_;
-  static constexpr std::size_t kComposedSteps = 6, kWidth = 4096;
+  Agents answering_{1};   // the session's agents (store, answer, sense): a question, or a judgement, at a time
+  std::map<std::pair<std::uint32_t, std::uint32_t>, double>* verdict_ = nullptr;   // the sense agents' verdicts, this question
+  const std::function<void(std::uint32_t)>* steps_ = nullptr;                      // the answer agent's choosing steps, this question
+  Asking* asking_ = nullptr;
+  std::array<std::string, 3> judging_;
+  Judgement judged_;
 
   std::string label(std::uint64_t id) {
-    if (work_.has(id)) return work_.get(id).label;
     if (Entry* e = kept_.find(id)) return e->cap.label;
     return hex(id);
   }
-  // Between questions: the working store let go once it grows past what is held at once.
+  // Between questions: the store read again from its mapped base once more is held than a session keeps at once.
   void rest() {
-    if (work_.capsules().size() > 200000) work_ = Store{}, full_.clear(), facts_.clear(), work_.trace.on = std::getenv("QECGA_TRACE") != nullptr;
-    if (kept_.loaded() > 400000) kept_.forget();
+    if (kept_.loaded() > 400000) kept_.forget(), kept_.release();
   }
-  bool capsule(std::uint64_t id) {
-    if (work_.has(id)) return true;
-    Entry* e = kept_.find(id);
-    if (!e) return false;
-    work_.put(e->cap);
-    return true;
-  }
-  // A capsule with its facts both ways (their other ends as capsules), its classes, and the predicates' labels.
-  bool full(std::uint64_t id) {
-    if (full_.count(id)) return true;
-    if (!capsule(id)) return false;
-    full_.insert(id);
-    const Entry e = *kept_.find(id);
-    for (const auto& [p, o, pol] : e.out)
-      if (capsule(o) && facts_.insert({id, p, o, pol}).second) work_.fact({id, p, o, pol, 1});
-    for (const auto& [p, s] : e.in) {
-      if (!capsule(s)) continue;
-      Entry* se = kept_.find(s);
-      for (const auto& [q, o, pol] : se->out)
-        if (q == p && o == id && facts_.insert({s, p, id, pol}).second) work_.fact({s, p, id, pol, 1});
+  bool capsule(std::uint64_t id) { return kept_.find(id) != nullptr; }
+  // ---- answering on S^n (qecga/nsphere.hpp): a question is its reads, each a verb's senses applied to a point; an
+  // answer holds where a cap test does. "s v ?": each sense of v applied to s, the objects whose cap holds where it
+  // lands; "? v o": the concepts the sense of (v, o) carries into o's cap; "s v o?": that cap test (and the denial's).
+  // The question's own concepts answer nothing; the answers said deepest first, each by the operator that carried it.
+  // How two concepts are related, on S^n: a fact's sense carrying a into b's cap, else a into some concept m's cap and
+  // m's sense carrying m into b's -- each step a stated fact whose sense holds (the cap test); the way said back.
+  synstore::Answer relatedOnSphere(const synaptic::Statement& rel, synstore::Answer out) {
+    nsphere::Geometry& g = *geo_;
+    const auto ix = [&](const synaptic::Concept& c) {
+      std::set<std::uint32_t> got;
+      for (std::uint64_t id : named(en::phrase(c), c.name))
+        if (const auto it = g.at.find(id); it != g.at.end()) got.insert(it->second);
+      return got;
+    };
+    const std::set<std::uint32_t> A = ix(rel.subject), B = ix(rel.object);
+    const auto holds = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) { return g.states(s, verb, o) && g.carries(verb, o, s) >= 0; };
+    const auto said = [&](std::uint32_t s, std::uint32_t verb, std::uint32_t o) {
+      return label(g.ids[s]) + " " + kept_.verbSaid(std::uint16_t(verb / 2), (verb & 1) ? kPi : 0.0) + " " + label(g.ids[o]);
+    };
+    const auto verbOf = [&](std::uint32_t verb) { return kept_.verbSaid(std::uint16_t(verb / 2), (verb & 1) ? kPi : 0.0); };
+    for (std::uint32_t a : A) {
+      for (std::uint32_t k : g.factsOf(a)) {
+        const nsphere::Fact& f1 = g.facts[k];
+        if (!holds(a, f1.verb, f1.o)) continue;
+        if (B.count(f1.o)) {
+          out.found = out.confident = true, out.stage = 2, out.how = "related", out.phrase = verbOf(f1.verb) + " " + label(g.ids[f1.o]);
+          out.source = out.chain = said(a, f1.verb, f1.o);
+          last_.push_back({g.ids[a], g.ids[f1.o], std::uint16_t(f1.verb / 2)});
+          return out;
+        }
+      }
+      for (std::uint32_t k : g.factsOf(a)) {
+        const nsphere::Fact& f1 = g.facts[k];
+        if (!holds(a, f1.verb, f1.o)) continue;
+        for (std::uint32_t k2 : g.factsOf(f1.o)) {
+          const nsphere::Fact& f2 = g.facts[k2];
+          if (!B.count(f2.o) || !holds(f1.o, f2.verb, f2.o)) continue;
+          out.found = out.confident = true, out.stage = 2, out.how = "related";
+          out.phrase = verbOf(f1.verb) + " " + label(g.ids[f1.o]) + ", then " + verbOf(f2.verb) + " " + label(g.ids[f2.o]);
+          out.source = out.chain = said(a, f1.verb, f1.o) + "; " + said(f1.o, f2.verb, f2.o);
+          last_.push_back({g.ids[a], g.ids[f1.o], std::uint16_t(f1.verb / 2)}), last_.push_back({g.ids[f1.o], g.ids[f2.o], std::uint16_t(f2.verb / 2)});
+          return out;
+        }
+      }
     }
-    auto& ks = work_.classes[id];
-    for (std::uint64_t c : e.classes)
-      if (std::find(ks.begin(), ks.end(), c) == ks.end() && capsule(c)) ks.push_back(c);
-    return true;
+    return out;
   }
-  // One step from seeds under p, forward or back, run by the actors: OP_CAP_FOCUS (OP_ABDUCE_STEP), OP_INTERFERE_LOCAL.
-  std::vector<Answer> step(const std::vector<Answer>& seeds, std::uint16_t p, bool back) {
-    for (const Answer& s : seeds) {
-      full(s.capsule);
-      if (const auto it = work_.classes.find(s.capsule); it != work_.classes.end())
-        for (std::uint64_t c : std::vector<std::uint64_t>(it->second)) full(c);
-      if (back)
-        for (std::size_t i : std::vector<std::size_t>(work_.factsInto(s.capsule))) full(work_.facts()[i].s);
+  synstore::Answer answerOnSphere(const std::string& q, std::size_t k, synstore::Answer out) {
+    nsphere::Geometry& g = *geo_;
+    struct Reached { double depth; std::uint32_t i; std::uint64_t s, o; std::uint16_t p; bool denied; std::uint64_t s0 = 0; std::uint16_t p0 = 0; bool d0 = false; int read = 0;
+                     std::uint32_t sv = 0, so = 0, tested = 0; };   // the sense that carried it (verb, object), the concept it tested
+    std::vector<Reached> got;
+    std::set<std::uint32_t> given;
+    const auto indexOf = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    const auto stated = [&](std::uint32_t s, std::uint32_t v, std::uint32_t o) { return g.states(s, v, o); };
+    // the concepts a read starts from: those its known side names -- or, a clause's answer fed on ("the animal that
+    // chased the mouse"), the concepts the clause's own sense carries into its cap and a fact of it states
+    const auto knownOf = [&](const en::Ask& x) -> std::vector<std::uint64_t> {
+      const synaptic::Concept& c = x.back ? x.read.object : x.read.subject;
+      if (!c.query) return named(x.known, x.knownLemma);
+      std::vector<std::uint64_t> found;
+      const synaptic::Statement& in = *c.query;
+      if (in.op.terms.empty() || in.op.terms[0].inner) return found;
+      const auto& ti = in.op.terms[0];
+      const std::uint16_t pi = kept_.pred(ti.verb, ti.role, false);
+      if (!pi) return found;
+      const std::uint32_t vi = nsphere::verbKey(pi, ti.denied);
+      if (in.askSubject) {
+        for (std::uint64_t oid : named(en::phrase(in.object), in.object.name)) {
+          const std::int64_t oi = indexOf(oid);
+          if (oi < 0 || !g.subjectsOf(vi, std::uint32_t(oi))) continue;
+          g.eachCarried(vi, std::uint32_t(oi), [&](std::uint32_t i, double) {
+            if (i != std::uint32_t(oi) && stated(i, vi, std::uint32_t(oi))) found.push_back(g.ids[i]);
+          });
+        }
+      } else if (const auto* os = g.objectsOf(vi)) {
+        for (std::uint64_t sid : named(en::phrase(in.subject), in.subject.name)) {
+          const std::int64_t si = indexOf(sid);
+          if (si < 0) continue;
+          for (std::uint32_t o : *os)
+            if (stated(std::uint32_t(si), vi, o) && g.carries(vi, o, std::uint32_t(si)) >= 0) found.push_back(g.ids[o]);
+        }
+      }
+      std::sort(found.begin(), found.end());
+      found.erase(std::unique(found.begin(), found.end()), found.end());
+      return found;
+    };
+    // how two concepts are related ("how is penicillin related to disease"): a sense carrying the one into the other's
+    // cap, or into a concept's cap from which a sense carries it into the other's -- each a stated fact, said back
+    if (const auto rel = en::relationOf(q)) return relatedOnSphere(*rel, std::move(out));
+    const auto asks = en::asksOf(q);
+    for (const en::Ask& x : asks)
+      for (std::uint64_t id : knownOf(x))
+        if (indexOf(id) >= 0) given.insert(std::uint32_t(indexOf(id)));
+    std::string polar;
+    int readNo = 0;
+    for (int pass = 0; pass < 2 && got.empty() && polar.empty(); ++pass)
+      for (const en::Ask& x : asks) {
+        ++readNo;
+        if (x.wider != (pass == 1) || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
+        const auto& t = x.read.op.terms[0];
+        const std::uint16_t p = kept_.pred(t.verb, t.role, false);
+        const bool agent = x.back && t.role == "by";   // a passive's agent: read actively below, whatever "v@by" holds
+        if (!p && !agent) continue;
+        const std::uint32_t v = nsphere::verbKey(p, t.denied);
+        for (std::uint64_t id : knownOf(x)) {
+          const std::int64_t ki = indexOf(id);
+          if (ki < 0) continue;
+          const std::uint32_t kk = std::uint32_t(ki);
+          // a passive's agent asked of ("? v@by o": what was affected by the refurbishment): what o does, read actively
+          if (agent)
+            if (const std::uint16_t pa = kept_.pred(t.verb, "", false))
+              if (const auto* os = g.objectsOf(nsphere::verbKey(pa, t.denied))) {
+                const std::uint32_t va = nsphere::verbKey(pa, t.denied);
+                for (std::uint32_t o : *os)
+                  if (!given.count(o))
+                    if (const double d = g.carries(va, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], pa, t.denied, 0, 0, false, readNo, va, o, kk});
+              }
+          if (!p) continue;
+          if (x.polar) {   // "s v o?": the sense of (v, o) carries s into o's cap -- yes; the denial's -- no
+            for (std::uint64_t oid : named(en::phrase(x.read.object), x.read.object.name)) {
+              const std::int64_t oi = indexOf(oid);
+              if (oi < 0) continue;
+              // the adapted sense's cap test (lifted, split: a stranger to its facts is carried by neither)
+              if (g.holdsAdapted(v, std::uint32_t(oi), kk)) polar = "yes";
+              else if (g.holdsAdapted(nsphere::verbKey(p, !t.denied), std::uint32_t(oi), kk)) polar = "no";
+              if (!polar.empty()) got.push_back({1, std::uint32_t(oi), id, oid, p, t.denied, 0, 0, false, 0, 0, 0, 0});
+            }
+          } else if (!x.back) {   // "s v ?"
+            if (const auto* os = g.objectsOf(v))
+              for (std::uint32_t o : *os)
+                if (!given.count(o))
+                  if (const double d = g.carries(v, o, kk); d >= 0) got.push_back({d, o, id, g.ids[o], p, t.denied, 0, 0, false, readNo, v, o, kk});
+          } else if (g.subjectsOf(v, kk)) {   // "? v o": every concept the sense carries into o's cap
+            g.eachCarried(v, kk, [&](std::uint32_t i, double d) {
+              if (i != kk && !given.count(i)) got.push_back({d, i, g.ids[i], id, p, t.denied, 0, 0, false, readNo, v, kk, i});
+            });
+          }
+        }
+      }
+    // composition: where no one sense answers "s v ?", two composed -- each sense of a verb s does that carries s into
+    // a cap (V1 X_s, in m's cap), then each sense of v applied to that carried point (V2 V1 X_s): the objects whose caps
+    // hold it. The chain holds where both cap tests do; it is said back as the two facts. The step the question does
+    // not name is a doing: a verb in no role (a role's object is a circumstance of the verb, not what it acts on), and
+    // not "be" or "kind" (what a thing is says nothing of what it does)
+    const auto doing = [&](std::uint32_t verb) {
+      const auto it = kept_.preds().find(std::uint16_t(verb / 2));
+      return it != kept_.preds().end() && it->second.second.empty() && it->second.first != "be" && it->second.first != "kind";
+    };
+    bool chained = false;
+    if (got.empty() && polar.empty())
+      for (const en::Ask& x : asks) {
+        if (x.wider || x.polar || x.back || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
+        const auto& t = x.read.op.terms[0];
+        const std::uint16_t p = kept_.pred(t.verb, t.role, false);
+        if (!p) continue;
+        const std::uint32_t v = nsphere::verbKey(p, t.denied);
+        const auto* os = g.objectsOf(v);
+        if (!os) continue;
+        for (std::uint64_t id : knownOf(x)) {
+          const std::int64_t ki = indexOf(id);
+          if (ki < 0) continue;
+          std::set<std::uint32_t> firstVerbs;   // the verbs s has facts of
+          for (std::uint32_t k : g.factsOf(std::uint32_t(ki))) firstVerbs.insert(g.facts[k].verb);
+          for (std::uint32_t v1 : firstVerbs)
+            for (std::uint32_t m : doing(v1) ? *g.objectsOf(v1) : std::vector<std::uint32_t>{}) {
+              const double d1 = g.carries(v1, m, std::uint32_t(ki));
+              if (d1 < 0 || given.count(m)) continue;
+              nsphere::sp::Vec P1;
+              g.carries(v1, m, std::uint32_t(ki), &P1);   // V1 X_s
+              for (std::uint32_t o : *os) {
+                if (given.count(o) || o == m) continue;
+                const double d2 = g.carriesPoint(v, o, P1);   // V2 V1 X_s, tested in o's cap
+                if (d2 >= 0) got.push_back({std::min(d1, d2), o, g.ids[m], g.ids[o], p, t.denied, id, std::uint16_t(v1 / 2), (v1 & 1) != 0, 0, v, o, m}), chained = true,
+                             last_.push_back({id, g.ids[m], std::uint16_t(v1 / 2)});
+              }
+            }
+        }
+      }
+    // composed back: where no one sense answers "? v o", the asked sense first -- each concept m a sense of o carries
+    // into o's cap (a fact "m v2 o"), then each x the sense of (v, m) carries into m's cap: V2 V1 X_x, tested in o's cap
+    if (got.empty() && polar.empty())
+      for (const en::Ask& x : asks) {
+        if (x.wider || x.polar || !x.back || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
+        const auto& t = x.read.op.terms[0];
+        const std::uint16_t p = kept_.pred(t.verb, t.role, false);
+        if (!p) continue;
+        const std::uint32_t v = nsphere::verbKey(p, t.denied);
+        for (std::uint64_t id : knownOf(x)) {
+          const std::int64_t oi = indexOf(id);
+          if (oi < 0) continue;
+          const std::uint32_t o = std::uint32_t(oi);
+          for (std::uint32_t fk : g.factsInto(o)) {
+            const nsphere::Fact& f = g.facts[fk];
+            if (f.s == o || given.count(f.s) || !g.subjectsOf(v, f.s)) continue;
+            const std::uint32_t m = f.s, v2 = f.verb;
+            if (!doing(v2)) continue;
+            g.eachCarried(v, m, [&](std::uint32_t xi, double d1) {
+              if (xi == m || xi == o || given.count(xi) || !stated(xi, v, m)) return;
+              nsphere::sp::Vec P1;
+              g.carries(v, m, xi, &P1);   // V1 X_x
+              const double d2 = g.carriesPoint(v2, o, P1);   // V2 V1 X_x, tested in o's cap
+              if (d2 >= 0) got.push_back({std::min(d1, d2), xi, g.ids[m], id, std::uint16_t(v2 / 2), (v2 & 1) != 0, g.ids[xi], p, t.denied, 0, v2, o, m}), chained = true;
+            });
+          }
+        }
+      }
+    // ---- the sense agents (qecga/agents.hpp, Kind::Sense): each sense that carried a candidate runs its program --
+    // OP_LIFT (the base sphere, then each doubling for as long as it takes strangers away), OP_SPLIT (a basin still holding one parted
+    // about its farthest subjects), OP_BASIN (the candidate's cap test in the adapted sense). A sense adapts once, on its
+    // first use in the session, and keeps what it found; a candidate it no longer carries is let go.
+    if (!got.empty()) {
+      std::map<std::pair<std::uint32_t, std::uint32_t>, double> verdict;   // (sense agent, concept) -> depth
+      auto* const outerVerdict = verdict_;   // a question asked within another's turn keeps that one's
+      verdict_ = &verdict;
+      static const Program adapt = [] {
+        Program x;
+        x.code = {{OP_LIFT, 0, 0}, {OP_SPLIT, 0, 0}, {OP_BASIN, 0, 0}};
+        return x;
+      }();
+      std::vector<Note> each;
+      std::set<std::pair<std::uint32_t, std::uint32_t>> asked;
+      for (const Reached& r : got) {
+        if (!g.subjectsOf(r.sv, r.so)) continue;
+        const std::uint32_t ix = g.senseIndex(r.sv, r.so);
+        if (!asked.insert({ix, r.tested}).second) continue;
+        Note m;
+        m.receiver = agentId(Kind::Sense, ix), m.of = r.tested;
+        each.push_back(std::move(m));
+      }
+      answering_.deliver(adapt, std::move(each));
+      verdict_ = outerVerdict;
+      std::erase_if(got, [&](const Reached& r) {
+        if (!g.subjectsOf(r.sv, r.so)) return false;
+        const auto it = verdict.find({g.senseIndex(r.sv, r.so), r.tested});
+        return it != verdict.end() && it->second < 0;
+      });
+      if (got.empty() && !polar.empty()) polar.clear();
     }
-    Program prog;
-    prog.code = {{back ? OP_ABDUCE_STEP : OP_CAP_FOCUS, p, 0}, {OP_INTERFERE_LOCAL, 0, 0}};
-    return Runtime(work_, 1).resume(prog, seeds);
-  }
-  static std::vector<Answer> seedsOf(const std::vector<std::uint64_t>& ids) {
-    std::vector<Answer> out;
-    for (std::uint64_t id : ids) out.push_back({id, amplitude(1 / std::sqrt(double(ids.size())), 0), {hex(id)}});
+    if (got.empty()) return out;
+    // ---- the answer agent's choice among what the senses reached (OP_ANSWER_STEP): the question's parts are its reads
+    //   0 refine  the deepest of the first read that reaches anything stands, unless a candidate more of the question
+    //             reaches (its reads strictly holding the pick's) outranks it -- among those, the deepest; none where
+    //             another sense of the question's concept carries another answer exactly as deep
+    //   1 own     said only where a fact of the asked relation states it (a chain: both its facts); else nothing
+    //   2 one     with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and
+    //             sperm"): one concept's facts naming several, never what separate reads or concepts reach
+    //   3 meets   what the question names beyond the reads that answered it ("what part of the eye allows light to
+    //             enter": light) is what the answer must meet -- such a concept met where stated facts whose senses
+    //             carry it reach it from the answer (either way, kHops at most). Said: the answers that meet every
+    //             one; none where a preposition of the question opens a word the store holds nothing of
+    if (polar.empty() && !got.empty()) {
+      constexpr int kHops = 3;
+      const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
+      const auto own = [&](const Reached& r) {
+        if (!g.states(at(r.s), nsphere::verbKey(r.p, r.denied), at(r.o))) return false;
+        return !r.s0 || g.states(at(r.s0), nsphere::verbKey(r.p0, r.d0), at(r.s));
+      };
+      std::map<std::uint32_t, std::set<int>> support;   // each candidate: the reads that reach it
+      for (const Reached& r : got) support[r.i].insert(r.read);
+      std::size_t pick = got.size();
+      const std::function<void(std::uint32_t)> steps[] = {
+          [&](std::uint32_t) {   // refine
+            int first = got.front().read;
+            for (const Reached& r : got) first = std::min(first, r.read);
+            for (std::size_t j = 0; j < got.size(); ++j)
+              if (got[j].read == first && (pick == got.size() || got[j].depth > got[pick].depth)) pick = j;
+            const auto outranks = [&](std::uint32_t x, std::uint32_t y) {
+              const auto &X = support[x], &Y = support[y];
+              return X.size() > Y.size() && std::includes(X.begin(), X.end(), Y.begin(), Y.end());
+            };
+            std::size_t b = pick;
+            for (std::size_t j = 0; j < got.size(); ++j)
+              if (outranks(got[j].i, got[pick].i) && (b == pick || got[j].depth > got[b].depth)) b = j;
+            pick = b;
+            // as deep as another sense of the question's concept carries another answer: nothing in the geometry tells
+            // the two apart, so neither is said (never decided by the keys' order)
+            const auto asked = [&](const Reached& r) {   // the question's concept the read started from
+              return r.read > 0 && asks[std::size_t(r.read - 1) % asks.size()].back ? r.o : r.s;
+            };
+            for (std::size_t j = 0; j < got.size() && pick < got.size(); ++j)
+              if (got[j].read == got[pick].read && asked(got[j]) != asked(got[pick]) && got[j].i != got[pick].i &&
+                  qecga::sphere::sameDepth(got[j].depth, got[pick].depth) && !outranks(got[pick].i, got[j].i))
+                pick = got.size();
+          },
+          [&](std::uint32_t) {   // own
+            if (pick < got.size() && !own(got[pick])) pick = got.size();
+          },
+          [&](std::uint32_t) {   // one
+            if (pick == got.size()) return got.clear();
+            const Reached p = got[pick];
+            std::erase_if(got, [&](const Reached& r) {
+              if (r.i == p.i) return false;
+              return !(own(r) && r.s == p.s && r.p == p.p && r.denied == p.denied && r.s0 == p.s0 && support[r.i] == support[p.i]);
+            });
+          },
+          [&](std::uint32_t) {   // meets
+            if (got.empty()) return;
+            std::set<std::string> used, verbs;   // the words the answering reads use: their concepts' and verbs' forms
+            // a concept the store holds only by its head ("the Norman religion": religion): its modifiers are no part
+            // of what answered, so the answer must meet them -- and none can where one names nothing the store holds
+            bool unheld = false;
+            const auto heldAsSaid = [&](const std::string& phrase) {
+              if (const auto* w = kept_.word(lowered(lastWord(phrase))))
+                for (const WordLine& l : *w)
+                  if (l.phrase == phrase) return true;
+              return false;
+            };
+            const std::function<void(const synaptic::Statement&)> use = [&](const synaptic::Statement& st) {
+              for (const synaptic::Concept* c : {&st.subject, &st.object}) {
+                for (const auto& words : en::sentencesOf(c->name))
+                  for (const std::string& w : words) used.insert(lowered(w));
+                if (heldAsSaid(en::phrase(*c)))
+                  for (const std::string& m : c->mods) used.insert(lowered(m));
+                else
+                  for (const std::string& m : c->mods)
+                    if (!kept_.word(lowered(m)) && !kept_.word(en::singular(lowered(m)))) unheld = true;
+                if (c->query) use(*c->query);
+              }
+              for (const auto& t : st.op.terms)
+                if (!t.inner) verbs.insert(t.verb);
+            };
+            for (const Reached& r : got)
+              if (r.read > 0) use(asks[std::size_t(r.read - 1) % asks.size()].read);
+              else for (const en::Ask& x : asks) use(x.read);
+            if (unheld) return got.clear();
+            const auto spare = [&](const std::string& phrase) {   // a word of the phrase no answering read used
+              for (const auto& words : en::sentencesOf(phrase))
+                for (const std::string& w : words) {
+                  const std::string l = lowered(w);
+                  if (l == "commasep" || en::Grammar::functionWords().count(l) || used.count(l) || used.count(en::singular(l))) continue;
+                  if (verbs.count(l) || verbs.count(en::Grammar::here().base(l))) continue;
+                  return true;
+                }
+              return false;
+            };
+            const auto& preps = en::Grammar::prepositions();
+            for (const auto& words : en::sentencesOf(q))
+              for (std::size_t i = 0; i + 1 < words.size(); ++i) {
+                if (std::find(preps.begin(), preps.end(), lowered(words[i])) == preps.end()) continue;
+                std::size_t j = i + 1;
+                while (j < words.size() && en::Grammar::functionWords().count(lowered(words[j]))) ++j;   // its determiners
+                for (; j < words.size() && words[j] != "commasep" && !en::Grammar::functionWords().count(lowered(words[j])); ++j)
+                  if (spare(words[j]) && !kept_.word(lowered(words[j])) && !kept_.word(en::singular(lowered(words[j])))) return got.clear();
+              }
+            std::set<std::uint32_t> onWay(given.begin(), given.end());
+            for (const Reached& r : got)
+              for (std::uint64_t id : {r.s, r.o, r.s0})
+                if (id && g.at.count(id)) onWay.insert(g.at.at(id));
+            std::map<std::string, std::set<std::uint32_t>> anchors;   // each phrase: the concepts (senses) it names
+            for (const auto& [id, phrase] : namedPhrases(q))
+              if (g.at.count(id) && !onWay.count(g.at.at(id)) && spare(phrase)) anchors[phrase].insert(g.at.at(id));
+            if (anchors.empty()) return;
+            std::map<std::uint32_t, std::set<std::string>> meets;   // each answer: the phrases it meets
+            for (const Reached& r : got) {
+              if (meets.count(r.i)) continue;
+              std::set<std::uint32_t> reach{r.i};
+              std::vector<std::uint32_t> front{r.i};
+              for (int hop = 0; hop < kHops && !front.empty(); ++hop) {
+                std::vector<std::uint32_t> next;
+                for (std::uint32_t x : front) {
+                  for (std::uint32_t k : g.factsOf(x))
+                    if (!reach.count(g.facts[k].o) && g.carries(g.facts[k].verb, g.facts[k].o, x) >= 0) reach.insert(g.facts[k].o), next.push_back(g.facts[k].o);
+                  for (std::uint32_t k : g.factsInto(x))
+                    if (!reach.count(g.facts[k].s) && g.carries(g.facts[k].verb, x, g.facts[k].s) >= 0) reach.insert(g.facts[k].s), next.push_back(g.facts[k].s);
+                }
+                front = std::move(next);
+              }
+              auto& met = meets[r.i];
+              for (const auto& [phrase, ids] : anchors)
+                for (std::uint32_t a : ids)
+                  if (reach.count(a)) met.insert(phrase);
+            }
+            std::set<std::string> every;
+            for (const auto& [phrase, ids] : anchors) every.insert(phrase);
+            std::erase_if(got, [&](const Reached& r) { return meets[r.i] != every; });
+          }};
+      static const Program choose = [] {
+        Program x;
+        for (std::uint32_t k = 0; k < 4; ++k) x.code.push_back({OP_ANSWER_STEP, k, 0});
+        return x;
+      }();
+      const auto* const outerSteps = steps_;
+      steps_ = steps;
+      answering_.ask(choose, Kind::Answer);
+      steps_ = outerSteps;
+      if (got.empty()) return out;
+    }
+    if (trace_.on)   // the reasoning, as the trace says it: each sense's cap test on what it carried
+      for (const Reached& r : got)
+        trace_.add("OP_BASIN " + label(r.s) + " -" + kept_.verbSaid(r.p, r.denied ? kPi : 0.0) + "-> " + label(r.o) + ": " +
+                        label(g.ids[r.i]) + " carried into the cap, depth " + num(r.depth));
+    // deepest first; concepts equally deep said in their keys' order (the saying's order only, nothing decided by it)
+    std::sort(got.begin(), got.end(), [&](const Reached& a, const Reached& b) { return a.depth != b.depth ? a.depth > b.depth : g.ids[a.i] < g.ids[b.i]; });
+    std::set<std::uint32_t> said;
+    out.found = true, out.confident = true, out.stage = chained ? 1 : 2, out.how = chained ? "chain" : "cap test";
+    for (const Reached& r : got) {
+      if (!polar.empty() || said.insert(r.i).second) {
+        if (polar.empty()) out.phrase += (out.phrase.empty() ? "" : " and ") + label(g.ids[r.i]);
+        std::string fact = label(r.s) + " " + kept_.verbSaid(r.p, r.denied ? kPi : 0.0) + " " + label(r.o);
+        if (r.s0) fact = label(r.s0) + " " + kept_.verbSaid(r.p0, r.d0 ? kPi : 0.0) + " " + label(r.s) + "; " + fact;   // the chain, said back
+        out.source += (out.source.empty() ? "" : "; ") + fact;
+        if (out.support.size() < std::max<std::size_t>(k, 1)) out.support.push_back({g.ids[r.i], float(r.depth)});
+        last_.push_back({r.s, r.o, r.p});
+      }
+      if (!polar.empty()) break;
+    }
+    if (!polar.empty()) out.phrase = polar;
+    out.chain = out.source;
+    for (const auto& words : en::sentencesOf(out.phrase))
+      for (const auto& w : words) out.terms.push_back(w);
     return out;
   }
   std::vector<std::uint64_t> named(const std::string& phrase, const std::string& base) {
     std::vector<std::uint64_t> out;
-    // aligned through the meaning head: the capsules of the head, those whose head-to-phrase versor lies nearest the
-    // question's (<Vq ~Vt>_0 greatest; the phrase itself at 1)
-    if (const auto* w = kept_.word(base)) {
-      const MV Vq = modifierVersor(phrase, base);
-      double best = -2;
-      for (const WordLine& l : *w) {
-        const double a = scalarProduct(Vq, reverse(modifierVersor(l.phrase, l.head)));
-        if (a > best + 1e-12) out.clear(), best = a;
-        if (a > best - 1e-12 && capsule(l.id)) out.push_back(l.id);
-      }
-    }
+    // the phrase names its concept and each sense a settle parted from it (one phrase, several keys): every one
+    if (const auto* w = kept_.word(lowered(lastWord(phrase))))
+      for (const WordLine& l : *w)
+        if (l.phrase == phrase && capsule(l.id)) out.push_back(l.id);
+    if (!out.empty()) return out;
+    // not held as said: the concept its modifiers turn, the head itself ("cardinal direction opposite": opposite) --
+    // never the head's other concepts, each turned by other modifiers ("exact opposite"), which mean something else
+    if (const auto* w = kept_.word(lowered(lastWord(base))))
+      for (const WordLine& l : *w)
+        if (l.phrase == base && capsule(l.id)) out.push_back(l.id);
     return out;
   }
-  bool holds(std::uint64_t id, std::uint16_t p) {
-    full(id);
-    for (std::size_t i : work_.factsOf(id))
-      if (work_.facts()[i].p == p) return true;
-    for (std::size_t i : work_.factsInto(id))
-      if (work_.facts()[i].p == p) return true;
-    return false;
-  }
-  std::vector<Hop> hopsOf(const Answer& a) const {
-    std::vector<Hop> out;
-    for (const std::string& h : a.path)
-      if (const auto x = hopOf(h)) out.push_back(*x);
-    return out;
-  }
-  std::vector<std::uint64_t> clause(const synaptic::Statement& inner) {
-    if (inner.op.terms.empty() || inner.op.terms[0].inner) return {};
-    const auto& t = inner.op.terms[0];
-    const std::uint16_t p = kept_.pred(t.verb, t.role, false);
-    if (!p) return {};
-    const synaptic::Concept& k = inner.askSubject ? inner.object : inner.subject;
-    const auto ks = named(en::phrase(k), k.name);
-    std::vector<std::uint64_t> out;
-    for (const Answer& a : step(seedsOf(ks), p, inner.askSubject))
-      if (std::find(ks.begin(), ks.end(), a.capsule) == ks.end() && std::cos(phaseOf(a.a)) > 0) out.push_back(a.capsule);
-    return out;
-  }
-  std::string listed(const std::vector<std::uint64_t>& ids) {
-    std::string s;
-    for (std::size_t i = 0; i < ids.size(); ++i) s += (i ? (i + 1 == ids.size() ? " and " : ", ") : "") + label(ids[i]);
-    return s;
-  }
-
-  // One read under predicate verb@role: its answer, or none.
-  std::optional<Result> read(const en::Ask& x, const std::string& verb, const std::string& role, bool back, bool denied) {
-    const std::uint16_t p = kept_.pred(verb, role, false);
-    if (!p) return std::nullopt;
-    std::vector<std::uint64_t> starts = named(x.known, x.knownLemma);
-    const synaptic::Concept& known = x.back ? x.read.object : x.read.subject;
-    if (starts.empty() && known.query) starts = clause(*known.query);
-    if (starts.empty()) return std::nullopt;
-    const double want = denied ? kPi : 0.0;
-    Result r;
-    if (x.polar) {
-      const auto tested = named(x.tested, x.read.object.name);
-      if (tested.empty()) return std::nullopt;
-      for (const Answer& a : step(seedsOf(starts), p, false))
-        if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) {
-          r.polar = std::cos(phaseOf(a.a) - want) > 0 ? "yes" : "no", r.how = "cap test";
-          const auto hops = hopsOf(a);
-          r.facts = hops, r.chain = label(starts[0]) + " -" + verb + "-> " + label(a.capsule);
-          return r;
-        }
-      bool held = false;   // "no" where the predicate holds at either end and carries the one not onto the other
-      for (std::uint64_t i : starts) held = held || holds(i, p);
-      for (std::uint64_t t : tested) held = held || holds(t, p);
-      if (!held) return std::nullopt;
-      r.polar = "no", r.how = "cap test", r.chain = label(starts[0]) + " -" + verb + "-> " + label(tested[0]) + " (not carried)";
-      r.facts.push_back({starts[0], tested[0], p, false});
-      return r;
-    }
-    const auto keep = [&](const std::vector<Answer>& got) {
-      std::vector<Answer> out;
-      for (const Answer& a : got)
-        if (std::find(starts.begin(), starts.end(), a.capsule) == starts.end() && std::cos(phaseOf(a.a) - want) > 0) out.push_back(a);
-      return out;
-    };
-    r.answers = keep(step(seedsOf(starts), p, back));
-    if (!r.answers.empty()) {
-      std::vector<std::uint64_t> ids;
-      for (const Answer& a : r.answers) ids.push_back(a.capsule), r.facts.push_back(hopsOf(a).empty() ? Hop{} : hopsOf(a).back());
-      r.how = "cap test";
-      r.chain = back ? listed(ids) + " -" + verb + "-> " + listed(starts) : listed(starts) + " -" + verb + "-> " + listed(ids);
-      return r;
-    }
-    if (back) return std::nullopt;
-    // the predicate chained with itself: what its steps reach
-    std::set<std::uint64_t> seen(starts.begin(), starts.end());
-    std::vector<Answer> front = seedsOf(starts);
-    for (std::size_t steps = 1; steps <= kComposedSteps && !front.empty(); ++steps) {
-      std::vector<Answer> next;
-      for (const Answer& a : keep(step(front, p, false)))
-        if (seen.insert(a.capsule).second) next.push_back(a), r.answers.push_back(a);
-      front = std::move(next);
-    }
-    if (r.answers.empty()) return std::nullopt;
-    for (const Answer& a : r.answers) {
-      std::string way;
-      for (const Hop& h : hopsOf(a)) way += (way.empty() ? label(h.s) : std::string()) + " -" + verb + "-> " + label(h.o);
-      r.chain += (r.chain.empty() ? "" : "; ") + way;
-    }
-    r.how = "chain";
-    return r;
-  }
-
-  // The relations composed to where p is asked: the start carried by every relation its capsules take part in (no
-  // denial; asked what something is, only what it is), step by step, until it reaches capsules p holds, then by p.
-  std::optional<Result> composed(const en::Ask& x, const std::string& verb, const std::string& role, bool denied) {
-    const std::uint16_t p = kept_.pred(verb, role, false);
-    if (!p) return std::nullopt;
-    const auto starts = named(x.known, x.knownLemma);
-    if (starts.empty()) return std::nullopt;
-    for (std::uint64_t s : starts)
-      if (holds(s, p)) return std::nullopt;   // held: the reads answer it, or nothing does
-    const std::uint16_t be = kept_.pred("be", "", false);
-    const std::uint16_t through = verb == "be" && role.empty() ? be : kAny;
-    if (verb == "be" && role.empty() && !be) return std::nullopt;
-    std::set<std::uint64_t> seen(starts.begin(), starts.end());
-    std::vector<Answer> front = seedsOf(starts);
-    for (std::size_t k = 0; k < kComposedSteps && !front.empty(); ++k) {
-      std::vector<Answer> held;
-      for (const Answer& a : front)
-        if (!seen.count(a.capsule) || k > 0)
-          if (std::find(starts.begin(), starts.end(), a.capsule) == starts.end() && holds(a.capsule, p)) held.push_back(a);
-      if (!held.empty()) {
-        Result r;
-        const double want = denied ? kPi : 0.0;
-        for (const Answer& a : step(held, p, x.back))
-          if (std::find(starts.begin(), starts.end(), a.capsule) == starts.end() && std::cos(phaseOf(a.a) - want) > 0) r.answers.push_back(a);
-        if (r.answers.empty()) return std::nullopt;
-        for (const Answer& a : r.answers) {
-          std::string way;
-          for (const Hop& h : hopsOf(a)) {
-            way += (way.empty() ? label(h.s) : std::string()) + " -" + kept_.verbSaid(h.p, h.denied ? kPi : 0) + "-> " + label(h.o);
-            r.facts.push_back(h);
-          }
-          r.chain += (r.chain.empty() ? "" : "; ") + way;
-        }
-        r.how = "composed";
-        return r;
-      }
-      std::vector<Answer> next;
-      for (const Answer& a : step(front, through, x.back))
-        if (seen.insert(a.capsule).second) next.push_back(a);
-      // the width bounded: the strongest kWidth, each at least 1/32 of the strongest
-      double top = 0;
-      for (const Answer& a : next) top = std::max(top, magnitude(a.a));
-      std::vector<Answer> kept;
-      for (const Answer& a : next)
-        if (magnitude(a.a) >= top / 32) kept.push_back(a);
-      std::stable_sort(kept.begin(), kept.end(), [](const Answer& a, const Answer& b) { return magnitude(a.a) > magnitude(b.a); });
-      if (kept.size() > kWidth) kept.resize(kWidth);
-      front = std::move(kept);
-    }
-    return std::nullopt;
-  }
-
-  // The concepts a question names: its longest runs of words (up to four) that are a capsule's phrase.
-  std::vector<std::uint64_t> namedIn(const std::string& q) {
+  // The same, each with the phrase of the question it was named by.
+  std::vector<std::pair<std::uint64_t, std::string>> namedPhrases(const std::string& q) {
     std::vector<std::string> w;
     std::string cur;
     for (char c : q) {
@@ -903,7 +1781,9 @@ class Session : public synstore::Session {
     }
     if (!cur.empty()) w.push_back(cur);
     const auto& fw = en::Grammar::functionWords();
-    std::vector<std::uint64_t> out;
+    for (auto& x : w)   // a plural names its singular's concept, as the store writes it ("does" is no plural of "doe")
+      if (!fw.count(x)) x = en::singular(x);
+    std::vector<std::pair<std::uint64_t, std::string>> out;
     for (std::size_t i = 0; i < w.size();) {
       std::size_t took = 0;
       for (std::size_t n = std::min<std::size_t>(4, w.size() - i); n >= 1 && !took; --n) {
@@ -911,355 +1791,215 @@ class Session : public synstore::Session {
         bool content = false;
         for (std::size_t k = 0; k < n; ++k) phrase += (k ? " " : "") + w[i + k], content = content || !fw.count(w[i + k]);
         if (!content) continue;
-        for (std::size_t h = 0; h < n; ++h) {   // its head: the last word, or the last words of a name
-          std::string head;
-          for (std::size_t k = h; k < n; ++k) head += (k > h ? " " : "") + w[i + k];
-          if (const auto* lines = kept_.word(head))
-            for (const WordLine& l : *lines)
-              if (lowered(l.phrase) == phrase && capsule(l.id)) {
-                if (std::find(out.begin(), out.end(), l.id) == out.end()) out.push_back(l.id);
-                took = n;
-              }
-        }
+        if (const auto* lines = kept_.word(w[i + n - 1]))
+          for (const WordLine& l : *lines)
+            if (lowered(l.phrase) == phrase && capsule(l.id)) {
+              if (std::none_of(out.begin(), out.end(), [&](const auto& x) { return x.first == l.id; })) out.push_back({l.id, phrase});
+              took = n;
+            }
       }
       i += took ? took : 1;
     }
     return out;
   }
-  // Navigation: what every named concept's relations (both ways) reach, where at least two reach anything.
-  Result navigate(const std::string& q) {
-    Result r;
-    const auto named = namedIn(q);
-    std::vector<std::set<std::uint64_t>> reach;
-    std::vector<std::uint64_t> from;
-    for (std::uint64_t n : named) {
-      std::set<std::uint64_t> got;
-      for (bool back : {false, true})
-        for (const Answer& a : step(seedsOf({n}), kAny, back))
-          if (std::find(named.begin(), named.end(), a.capsule) == named.end()) got.insert(a.capsule);
-      if (!got.empty()) reach.push_back(std::move(got)), from.push_back(n);
+  // The answer `a` means the gold `b` -- compared on S^n by the senses' cap tests, adapted by the sense agents, never by
+  // spelling: one capsule; or the gold's "be"/"kind" sense carries the answer into the gold's cap; or one of the
+  // answer's own "be"/"kind" facts carries it into m, whose sense then carries m into the gold's (V2 V1); or the
+  // answer's "kind" sense carries the gold into the answer's cap (the gold a kind of what the answer names). A "be" from
+  // b into a is not the same meaning: it says a property of b.
+  bool sameMeaning(std::uint64_t a, std::uint64_t b) {
+    if (a == b) return true;
+    nsphere::Geometry& g = *geo_;
+    if (!g.at.count(a) || !g.at.count(b)) return false;
+    const std::uint16_t be = kept_.pred("be", "", false), kind = kept_.pred("kind", "", false);
+    const std::uint32_t ia = g.at.at(a), ib = g.at.at(b);
+    std::vector<std::uint32_t> vs;
+    if (be) vs.push_back(nsphere::verbKey(be, false));
+    if (kind) vs.push_back(nsphere::verbKey(kind, false));
+    for (std::uint32_t v : vs)
+      if (g.holdsAdapted(v, ib, ia)) return true;
+    for (std::uint32_t k : g.factsOf(ia)) {
+      const nsphere::Fact& f = g.facts[k];
+      if (std::find(vs.begin(), vs.end(), f.verb) == vs.end() || f.o == ib) continue;
+      if (!g.holdsAdapted(f.verb, f.o, ia)) continue;
+      for (std::uint32_t v : vs)
+        if (g.holdsAdapted(v, ib, f.o)) return true;
     }
-    if (reach.size() < 2) return r;
-    std::set<std::uint64_t> meet = reach[0];
-    for (std::size_t i = 1; i < reach.size(); ++i) {
-      std::set<std::uint64_t> both;
-      for (std::uint64_t c : meet)
-        if (reach[i].count(c)) both.insert(c);
-      meet = std::move(both);
-    }
-    if (meet.empty())
-      for (std::size_t i = 0; i < reach.size(); ++i)
-        for (std::size_t j = i + 1; j < reach.size(); ++j)
-          for (std::uint64_t c : reach[i])
-            if (reach[j].count(c)) meet.insert(c);
-    if (meet.empty()) return r;
-    for (std::uint64_t c : meet) r.answers.push_back({c, amplitude(1, 0), {}});
-    r.how = "navigation";
-    for (std::uint64_t n : from) r.chain += (r.chain.empty() ? "" : "; ") + label(n);
-    r.chain += " -> " + listed(std::vector<std::uint64_t>(meet.begin(), meet.end()));
-    return r;
-  }
-  // ---- the conformal flow network (qecga/flow.hpp): every concept a point of the elliptic conformal model in kDims
-  // dimensions, moved by its verb facts; every fact a control point of its predicate's flow
-  static constexpr int kDims = 256;   // 2^8
-  static constexpr double kModifier = 0.3, kControlCap = 1.2;
-  std::map<std::uint64_t, flow::Vec> own_, moved_;
-  const flow::Vec& ownPoint(std::uint64_t id) {   // its meaning head turned toward its modifiers
-    if (const auto it = own_.find(id); it != own_.end()) return it->second;
-    flow::Vec u(kDims, 0.0);
-    if (Entry* e = kept_.find(id)) {
-      u = flow::direction(fold(lowered(e->head)), kDims);
-      const auto hw = wordsOf(e->head);
-      for (const std::string& m : wordsOf(e->phrase))
-        if (std::find(hw.begin(), hw.end(), m) == hw.end()) flow::add(u, flow::direction(fold(m), kDims), kModifier);
-      flow::unit(u);
-    }
-    return own_.emplace(id, std::move(u)).first->second;
-  }
-  static bool moves(const std::string& verb) { return verb != "be" && verb != "with"; }
-  const flow::Vec& pointOf(std::uint64_t id) {   // its own point moved by its verb facts toward their properties
-    if (const auto it = moved_.find(id); it != moved_.end()) return it->second;
-    flow::Vec u = ownPoint(id);
-    if (Entry* e = kept_.find(id)) {
-      const Entry x = *e;
-      for (const auto& [p, o, pol] : x.out)
-        if (const auto pr = kept_.preds().find(p); pol == 0 && pr != kept_.preds().end() && moves(pr->second.first) && kept_.find(o))
-          flow::add(u, flow::direction(fold("verb " + pr->second.first), kDims)), flow::add(u, ownPoint(o));
-      for (const auto& [p, s] : x.in)
-        if (const auto pr = kept_.preds().find(p); pr != kept_.preds().end() && moves(pr->second.first) && kept_.find(s))
-          flow::add(u, flow::direction(fold("verb^ " + pr->second.first), kDims)), flow::add(u, ownPoint(s));
-      flow::unit(u);
-    }
-    return moved_.emplace(id, std::move(u)).first->second;
-  }
-  // A read decoded by the flow: its known concept's point carried by the flow of the control points around it (its own,
-  // its head's capsules', those that share a fact's object or subject with it) under the read's predicate, else its verb
-  // in any role, else every predicate; the answer the control target nearest where it lands.
-  std::optional<Result> flowAnswer(const std::vector<en::Ask>& asks) {
-    std::optional<Result> best;
-    double bestDot = -2;
-    for (const en::Ask& x : asks) {
-      if (x.wider || x.polar || x.known.empty()) continue;
-      const auto ks = named(x.known, x.knownLemma);
-      if (ks.empty()) continue;
-      std::vector<std::uint64_t> around(ks);
-      const auto take = [&](std::uint64_t id) {
-        if (std::find(around.begin(), around.end(), id) == around.end() && capsule(id)) around.push_back(id);
-      };
-      if (const auto* lines = kept_.word(x.knownLemma))
-        for (const WordLine& l : *lines) take(l.id);
-      for (std::uint64_t k : ks) {   // those sharing a fact's other end with it: its movement brings them near
-        full(k);
-        std::vector<std::uint64_t> ends;
-        for (std::size_t i : work_.factsOf(k)) ends.push_back(work_.facts()[i].o);
-        for (std::size_t i : work_.factsInto(k)) ends.push_back(work_.facts()[i].s);
-        for (std::uint64_t e : ends) {
-          if (!full(e)) continue;
-          for (std::size_t i : std::vector<std::size_t>(work_.factsInto(e))) take(work_.facts()[i].s);
-          for (std::size_t i : std::vector<std::size_t>(work_.factsOf(e))) take(work_.facts()[i].o);
-        }
-      }
-      const std::string role = x.read.op.terms[0].role;
-      for (int level = 0; level < 3 && !best; ++level) {
-        std::vector<flow::Control> cps;
-        std::vector<std::pair<std::uint64_t, Hop>> targets;
-        for (std::uint64_t s : around) {
-          if (!full(s)) continue;
-          const auto& idx = x.back ? work_.factsInto(s) : work_.factsOf(s);
-          for (std::size_t i : std::vector<std::size_t>(idx)) {
-            const Fact& f = work_.facts()[i];
-            const auto pr = kept_.preds().find(f.p);
-            if (f.polarity != 0 || pr == kept_.preds().end()) continue;
-            if (level == 0 && (pr->second.first != x.verb || pr->second.second != role)) continue;
-            if (level == 1 && pr->second.first != x.verb) continue;
-            const std::uint64_t to = x.back ? f.s : f.o;
-            cps.push_back({&pointOf(s), &pointOf(to)});
-            targets.push_back({to, Hop{f.s, f.o, f.p, false}});
-          }
-        }
-        if (cps.empty()) continue;
-        for (std::uint64_t k : ks) {
-          bool held = false;
-          const flow::Vec y = flow::carried(cps, pointOf(k), kControlCap, held);
-          if (!held) continue;
-          for (const auto& [to, hop] : targets) {
-            if (std::find(ks.begin(), ks.end(), to) != ks.end()) continue;
-            if (const double d = flow::dot(y, pointOf(to)); d > bestDot) {
-              bestDot = d;
-              Result r;
-              r.answers.push_back({to, amplitude(d, 0), {}});
-              r.facts.push_back(hop);
-              r.chain = label(hop.s) + " -" + kept_.verbSaid(hop.p, 0) + "-> " + label(hop.o);
-              r.how = "flow";
-              best = r;
-            }
-          }
-        }
-      }
-    }
-    return best;
-  }
-
-  // Interference (a micro-program over every concept the question names): each named capsule a branch of amplitude
-  // 1/sqrt(n); two steps, each every fact's rotor both ways (OP_CAP_FOCUS, OP_ABDUCE_STEP under kAny: each landing
-  // decided by the cap test, each branch's amplitude shared among its capsule's facts), a fact under the question's own
-  // verb carrying its branch in phase twice over; the branches landing at one capsule added (OP_INTERFERE_LOCAL). Kept:
-  // the capsules of the kind the question word asks (OP_CONSTRAIN: a number for when and how many, a name for who) that
-  // the question does not itself say. The answer: where the amplitudes add up most.
-  Result interfere(const std::string& q, const std::vector<en::Ask>& asks) {
-    Result r;
-    const auto& fw = en::Grammar::functionWords();
-    std::vector<std::string> words;
-    for (const auto& ws : en::sentencesOf(q))
-      for (const std::string& w : ws)
-        if (const std::string l = lowered(w); l != "," && !fw.count(l)) words.push_back(l);
-    const std::set<std::string> said(words.begin(), words.end());
-    const auto saysOnly = [&](const std::string& phrase) {
-      for (const std::string& w : wordsOf(phrase))
-        if (!said.count(w) && !fw.count(w)) return false;
-      return true;
-    };
-    // the question's capsules: every noun phrase it names, each aligned to the text through its meaning head
-    std::vector<std::uint64_t> sources;
-    for (const synaptic::Concept& c : en::conceptsOf(q))
-      for (std::uint64_t id : named(en::phrase(c), c.name))
-        if (std::find(sources.begin(), sources.end(), id) == sources.end()) sources.push_back(id);
-    // and the text's capsules the question says outright: its runs of words that are a capsule's phrase, and the
-    // capsules of a word it says whose every word it says
-    for (std::uint64_t id : namedIn(q))
-      if (std::find(sources.begin(), sources.end(), id) == sources.end()) sources.push_back(id);
-    for (const std::string& w : said)
-      if (const auto* lines = kept_.word(w))
-        for (const WordLine& l : *lines)
-          if (saysOnly(l.phrase) && capsule(l.id) && std::find(sources.begin(), sources.end(), l.id) == sources.end()) sources.push_back(l.id);
-    if (sources.empty()) return r;
-    std::set<std::string> verbs;
-    for (const en::Ask& x : asks) verbs.insert(x.verb);
-    for (const std::string& w : words) verbs.insert(en::Grammar::here().base(w));
-    const std::string first = lowered(en::sentencesOf(q).empty() ? std::string() : en::sentencesOf(q)[0][0]), ql = lowered(q);
-    const int kind = first == "when" || ql.find("how many") != std::string::npos || ql.find("how much") != std::string::npos ||
-                             ql.find("what year") != std::string::npos
-                         ? 1
-                         : first == "who" || first == "whom" ? 2 : 0;
-    const std::set<std::uint64_t> from(sources.begin(), sources.end());
-    std::map<std::uint64_t, Answer> landed;   // each capsule's branches added
-    std::vector<Answer> front = seedsOf(sources);
-    for (int k = 0; k < 2 && !front.empty(); ++k) {
-      std::map<std::uint64_t, Answer> next;
-      for (bool back : {false, true})
-        for (Answer a : step(front, kAny, back)) {
-          const auto hops = hopsOf(a);
-          if (hops.empty()) continue;
-          const auto pr = kept_.preds().find(hops.back().p);
-          if (pr != kept_.preds().end() && verbs.count(pr->second.first)) a.a = a.a * 2.0;
-          auto [it, fresh] = next.try_emplace(a.capsule, a);
-          if (!fresh) {
-            if (magnitude(a.a) > magnitude(it->second.a)) it->second.path = a.path;
-            it->second.a = it->second.a + a.a;
-          }
-        }
-      front.clear();
-      for (auto& [c, a] : next) {
-        if (!from.count(c)) {
-          auto [it, fresh] = landed.try_emplace(c, a);
-          if (!fresh) {
-            if (magnitude(a.a) > magnitude(it->second.a)) it->second.path = a.path;
-            it->second.a = it->second.a + a.a;
-          }
-        }
-        front.push_back(a);
-      }
-      std::stable_sort(front.begin(), front.end(), [](const Answer& x, const Answer& y) { return magnitude(x.a) > magnitude(y.a); });
-      if (front.size() > kWidth) front.resize(kWidth);
-    }
-    const Answer* best = nullptr;
-    for (const auto& [c, a] : landed) {
-      const std::string l = label(c);
-      if (kind == 1 && !std::any_of(l.begin(), l.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); })) continue;
-      if (kind == 2 && (l.empty() || !std::isupper(static_cast<unsigned char>(l[0])))) continue;
-      if (Entry* e = kept_.find(c); !e || saysOnly(e->phrase)) continue;
-      if (!best || magnitude(a.a) > magnitude(best->a)) best = &a;
-    }
-    if (!best) return r;
-    r.answers.push_back(*best);
-    for (const Hop& h : hopsOf(*best)) {
-      r.facts.push_back(h);
-      r.chain += (r.chain.empty() ? "" : "; ") + label(h.s) + " -" + kept_.verbSaid(h.p, h.denied ? kPi : 0) + "-> " + label(h.o);
-    }
-    r.how = "interference";
-    return r;
-  }
-
-  // How two concepts are related: the shortest way from one to the other by any relation, each hop a fact.
-  Result related(const synaptic::Statement& rel) {
-    Result r;
-    const auto from = named(en::phrase(rel.subject), rel.subject.name);
-    const auto to = named(en::phrase(rel.object), rel.object.name);
-    if (from.empty() || to.empty()) return r;
-    std::set<std::uint64_t> seen(from.begin(), from.end());
-    std::vector<Answer> front = seedsOf(from);
-    for (std::size_t k = 0; k < kComposedSteps && !front.empty(); ++k) {
-      std::vector<Answer> next;
-      for (const Answer& a : step(front, kAny, false)) {
-        if (!seen.insert(a.capsule).second) continue;
-        if (std::find(to.begin(), to.end(), a.capsule) != to.end()) {
-          const auto hops = hopsOf(a);
-          for (const Hop& h : hops) {
-            const std::string verb = kept_.verbSaid(h.p, h.denied ? kPi : 0);
-            r.relation += (r.relation.empty() ? "" : ", then ") + verb + " " + label(h.o);
-            r.facts.push_back(h);
-          }
-          r.answers = {a}, r.how = "related";
-          for (const Hop& h : hops) r.chain += (r.chain.empty() ? "" : "; ") + label(h.s) + " " + kept_.verbSaid(h.p, 0) + " " + label(h.o);
-          return r;
-        }
-        next.push_back(a);
-      }
-      front = std::move(next);
-    }
-    return r;
-  }
-
-  // The question's reads, in turn, the first that answers.
-  Result ask(const std::string& q) {
-    const std::vector<en::Ask> asks = en::asksOf(q);
-    const auto term = [](const en::Ask& x) { return x.read.op.terms[0]; };
-    const auto tryRead = [&](const en::Ask& x, const std::string& role, bool back) { return read(x, term(x).verb, role, back, term(x).denied); };
-    std::vector<std::function<std::optional<Result>()>> passes;
-    for (const auto& x : asks)
-      if (!x.wider) passes.push_back([&, x] { return tryRead(x, term(x).role, x.back); });
-    for (const auto& x : asks)
-      if (x.wider) passes.push_back([&, x] { return tryRead(x, term(x).role, x.back); });
-    for (const auto& x : asks)   // the converse: a passive's agent is the active subject
-      if (!x.wider && !x.polar) {
-        const std::string role = term(x).role.empty() ? "by" : term(x).role == "by" ? "" : "\x01";
-        if (role == "\x01") continue;
-        passes.push_back([&, x, role] {
-          en::Ask y = x;
-          y.back = !x.back;
-          return read(y, term(x).verb, role, y.back, term(x).denied);
-        });
-      }
-    for (const auto& x : asks)
-      if (!x.wider && !term(x).role.empty()) passes.push_back([&, x] { return tryRead(x, "", x.back); });
-    for (const auto& x : asks)
-      if (!x.wider && !x.polar && term(x).role.empty())
-        for (const std::string& role : en::Grammar::prepositions()) passes.push_back([&, x, role] { return tryRead(x, role, x.back); });
-    for (const auto& x : asks)
-      if (!x.wider && !x.polar) passes.push_back([&, x] { return composed(x, term(x).verb, term(x).role, term(x).denied); });
-    for (const auto& pass : passes)
-      if (auto r = pass()) return *r;
-    if (Result r = navigate(q); !r.answers.empty()) return r;
-    if (auto r = flowAnswer(asks)) return *r;   // what no text stated: the conformal flow over the moved concepts
-    return interfere(q, asks);
+    return kind && g.holdsAdapted(nsphere::verbKey(kind, false), ia, ib);
   }
 };
 
-// ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as
-// capsules in place, without reading any text again; the earlier files removed.
-inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
-  const std::string from = codecOf(git, branch);
-  if (!earlier(from)) return false;
+// ---- senses: a concept grouped by meaning, not by its name. Its neighbours (what its facts relate it to, either way;
+// its kinds aside) are grouped where a fact relates two of them without passing through it -- incidence among
+// capsules, no count, no threshold. Each group of more than one is a sense: a capsule of its own (the same phrase,
+// its own key) holding those facts, either way. A neighbour alone says nothing of which sense, and stays with the
+// concept. Parting again parts nothing: each sense's neighbours are one group, the concept keeps only lone ones.
+// Each new sense is returned: its key, the key of the concept it was parted from, its phrase (for the word index).
+struct Sense {
+  std::uint64_t id, of;
+  std::string phrase;
+};
+inline std::vector<Sense> partSenses(std::vector<Entry>& es, std::uint16_t kindOp, std::FILE* say = nullptr) {
+  std::vector<Sense> made;
+  std::unordered_map<std::uint64_t, std::size_t> idx;
+  for (std::size_t i = 0; i < es.size(); ++i) idx[es[i].cap.id] = i;
+  std::vector<std::set<std::size_t>> adj(es.size());
+  for (std::size_t i = 0; i < es.size(); ++i)
+    for (const auto& [p, o, pol] : es[i].out)
+      if (idx.count(o) && p != kindOp && idx[o] != i) adj[i].insert(idx[o]), adj[idx[o]].insert(i);
+  const std::size_t base = es.size();
+  std::size_t parted = 0;
+  for (std::size_t c = 0; c < base; ++c) {
+    if (adj[c].size() < 4) continue;   // two groups of two need four neighbours
+    std::map<std::size_t, int> comp;
+    int n = 0;
+    for (std::size_t s0 : adj[c])
+      if (!comp.count(s0)) {
+        std::vector<std::size_t> st{s0};
+        comp[s0] = n;
+        while (!st.empty()) {
+          const std::size_t k = st.back();
+          st.pop_back();
+          for (std::size_t j : adj[k])
+            if (j != c && adj[c].count(j) && !comp.count(j)) comp[j] = n, st.push_back(j);
+        }
+        ++n;
+      }
+    std::map<int, std::vector<std::size_t>> groups;
+    for (const auto& [i, k] : comp) groups[k].push_back(i);
+    std::vector<std::vector<std::size_t>> senses;
+    for (auto& [k, v] : groups)
+      if (v.size() > 1) senses.push_back(v);
+    if (senses.size() < 2) continue;   // one sense: the concept is whole
+    ++parted;
+    const std::uint64_t cid = es[c].cap.id;
+    for (std::size_t k = 0; k < senses.size(); ++k) {
+      std::uint64_t id = compute::senseKey(cid, k);
+      while (idx.count(id)) ++id;
+      Entry e;
+      e.cap = es[c].cap, e.cap.id = id, e.phrase = es[c].phrase, e.head = es[c].head;
+      std::set<std::uint64_t> members;
+      for (std::size_t i : senses[k]) members.insert(es[i].cap.id);
+      for (auto it = es[c].out.begin(); it != es[c].out.end();)   // its facts to this sense's neighbours
+        if (members.count(std::get<1>(*it))) {
+          const std::uint64_t o = std::get<1>(*it);
+          e.out.insert(*it);
+          Entry& O = es[idx[o]];
+          O.in.erase(cid), O.in.insert(id);
+          it = es[c].out.erase(it);
+        } else {
+          ++it;
+        }
+      for (std::size_t i : senses[k]) {   // this sense's neighbours' facts into it
+        std::vector<std::tuple<std::uint16_t, std::uint64_t, double>> moved;
+        for (const auto& f : es[i].out)
+          if (std::get<1>(f) == cid) moved.push_back(f);
+        for (const auto& f : moved) {
+          es[i].out.erase(f), es[i].out.insert({std::get<0>(f), id, std::get<2>(f)});
+          es[c].in.erase(es[i].cap.id), e.in.insert(es[i].cap.id);
+        }
+      }
+      idx[id] = es.size(), made.push_back({id, cid, e.phrase});
+      es.push_back(std::move(e));
+    }
+  }
+  if (say) std::fprintf(say, "senses: %zu concepts parted into %zu senses\n", parted, made.size());
+  return made;
+}
+
+// A settle, by agents (qecga/agents.hpp): the store agent reads the store's capsules (OP_LOAD); the settle agent parts
+// each concept's senses (OP_PART) and settles the points on S^n by the sense and concept agents, the senses adapted
+// (OP_SPHERE); the store agent writes what they made (OP_WRITE).
+inline bool settle(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
+  if (!present(git, branch)) return false;
+  std::vector<Entry> es;
   std::string err;
-  if (from == "qecga-1" || from == "qecga-2") {   // the same capsules and facts, each capsule made again about its meaning head
-    std::vector<Entry> all;
-    if (from == "qecga-1")
-      git.readAll(branch, "q/c", [&](const std::string& path, std::string_view b) {
-        Entry e;
-        if (parseBlob(std::string(b), e, keyOfPath(path))) all.push_back(std::move(e));
-      }, &err);
-    else
-      git.readAll(branch, kRegionsDir, [&](const std::string& path, std::string_view b) {
-        parseRegion(b, std::uint16_t(std::stoul(path.substr(path.size() - 4), nullptr, 16)), all);
-      }, &err);
-    std::map<std::uint16_t, std::pair<std::string, std::string>> preds;
-    {
-      std::string b;
-      if (git.readBlob(branch, kPredsPath, &b, &err)) {
-        std::istringstream in(b);
-        for (std::string l; std::getline(in, l);)
-          if (const auto f = fieldsOf(l); f.size() >= 3) preds[std::uint16_t(std::stoul(f[0]))] = {f[1], f[2]};
+  std::uint16_t kindOp = 0;
+  std::vector<std::string> earlier;
+  std::map<std::uint16_t, VerbCap> verbs;
+  // knowledge as conformal mappings of S^n (qecga/nsphere.hpp; S^15 as it starts), its points found by the owner's
+  // gradient seek, the concept agents the kind tree's families; every sense of several subjects then adapted -- lifted
+  // to a higher sphere while lifting takes strangers out of its basin, split where it no longer does -- and kept with
+  // the points (the owner: adaptive S^n)
+  nsphere::Geometry geo(nsphere::kDims);
+  enum Step : std::uint32_t { kLoad, kPart, kSphere, kWrite };
+  Program prog;
+  prog.code = {{OP_LOAD, 0, 0}, {OP_PART, 0, 0}, {OP_SPHERE, 0, 0}, {OP_WRITE, 0, 0}};
+  const auto send = [](std::vector<Note>& out, Kind k, std::uint32_t pc) {
+    Note m;
+    m.receiver = agentId(k, 0), m.pc = pc;
+    out.push_back(std::move(m));
+  };
+  Agents agents(1);
+  agents.serve(Kind::Store, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+    for (const Note& m : in) {
+      if (m.pc >= pr.code.size()) continue;
+      if (pr.code[m.pc].op == OP_LOAD) {
+        Holding h = holdingOf(git, branch, &err);   // in key order: the same store settles alike however it was filed
+        es = std::move(h.entries), verbs = std::move(h.verbs), earlier = std::move(h.earlier);
+        for (const auto& [p, v] : verbs)
+          if (v.verb == "kind" && v.role.empty()) kindOp = p;
+        send(out, Kind::Settle, kPart);
+      } else if (pr.code[m.pc].op == OP_WRITE) {
+        // every capsule and every verb into the base (in its kind tree's order), the points and the senses' adaptation
+        // beside it; an earlier store's parts removed
+        std::vector<synstore::GitStore::Put> puts = {{kBasePath, baseOf(es, verbs)}, {nsphere::kPointsPath, geo.blob()},
+                                                     {nsphere::kAdaptedPath, geo.adaptedBlob()}};
+        if (!git.commit(branch, puts, earlier, "settle: heads built from what is said of them", nullptr, &err))
+          throw std::runtime_error("settle: commit failed: " + err);
+      } else {
+        throw std::runtime_error("store agent: no such op in a settle");
       }
     }
-    Kept k(nullptr, branch);   // in memory: every capsule made again, every fact added again, then written
-    std::map<std::uint64_t, std::uint64_t> id;
-    std::sort(all.begin(), all.end(), [](const Entry& a, const Entry& b) { return a.cap.id < b.cap.id; });
-    for (const Entry& e : all) id[e.cap.id] = k.make(e.phrase, e.head, e.cap.label).cap.id;
-    for (const Entry& e : all)
-      for (const auto& [p, o, pol] : e.out)
-        if (const auto pr = preds.find(p); pr != preds.end() && id.count(o))
-          if (const std::uint16_t np = k.pred(pr->second.first, pr->second.second, true)) k.add(id.at(e.cap.id), np, id.at(o), pol);
-    std::vector<synstore::GitStore::Put> puts = k.puts();
-    puts.push_back({kCodecPath, kCodec});
-    if (!git.commit(branch, puts, {"q/c", "q/w"}, "upgrade: capsules about their meaning heads", nullptr, &err)) throw std::runtime_error("upgrade: commit failed: " + err);
-    if (say) std::fprintf(say, "upgrade: %zu capsules from %s: the store is %s\n", all.size(), from.c_str(), kCodec);
-    return true;
-  }
+  });
+  agents.serve(Kind::Settle, [&](const Program& pr, std::uint32_t, std::uint32_t, std::vector<Note>& in, std::vector<Note>& out) {
+    for (const Note& m : in) {
+      if (m.pc >= pr.code.size()) continue;
+      switch (pr.code[m.pc].op) {
+        case OP_PART:   // a concept's senses parted first (grouped by meaning), each then settled by its own facts
+          partSenses(es, kindOp, say);
+          send(out, Kind::Settle, kSphere);
+          break;
+        case OP_SPHERE: {
+          for (const Entry& e : es) {
+            geo.add(e.cap.id);
+            for (const auto& [p, o, pol] : e.out) geo.fact(e.cap.id, p, o, pol != 0);
+          }
+          const auto fam = familiesOf(es, verbs);   // the concept agents: the kind tree's families
+          for (std::size_t i = 0; i < es.size(); ++i) geo.family[es[i].cap.id] = fam[i];
+          geo.settle(say);
+          geo.adaptAll(say);
+          send(out, Kind::Store, kWrite);
+          break;
+        }
+        default: throw std::runtime_error("settle agent: no such op");
+      }
+    }
+  });
+  std::vector<Note> start;
+  send(start, Kind::Store, kLoad);
+  agents.deliver(prog, std::move(start));
+  return true;
+}
+
+// ---- upgrade: a store of an earlier format (operators-3, -4, -5: each concept's file of facts by name) written as one
+// base in place, without reading any text again; the earlier files removed.
+inline bool upgradeNow(synstore::GitStore& git, const std::string& branch, std::FILE* say);
+// by the store agent (OP_UPGRADE)
+inline bool upgrade(synstore::GitStore& git, const std::string& branch, std::FILE* say = stderr) {
+  bool done = false;
+  byStoreAgent(OP_UPGRADE, [&] { done = upgradeNow(git, branch, say); });
+  return done;
+}
+inline bool upgradeNow(synstore::GitStore& git, const std::string& branch, std::FILE* say) {
+  const std::string from = codecOf(git, branch);
+  if (!earlier(from)) return false;
   struct Was {
     std::string name, base, said;
     std::vector<std::tuple<std::string, std::string, bool, std::string>> facts;   // verb, role, denied, object name
   };
   std::vector<Was> all;
+  std::string err;
   git.readAll(branch, "o/c", [&](const std::string& path, std::string_view b) {
     Was w;
     w.name = nameOf(path.substr(4));

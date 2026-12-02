@@ -1,9 +1,9 @@
 // qecga_cli -- the multivector elliptic CGA meaning-capsule engine from a script (a file, or stdin), a command a line.
 // Names are only how a script refers to capsules; inside, everything is multivectors and versors.
 //
-//   capsule NAME DOMAIN ENTITY [rho R] [phase PHI|pi] [actor A]   a capsule at key [DOMAIN | 0 | ENTITY]
+//   capsule NAME DOMAIN ENTITY [rho R] [phase PHI|pi] [agent A]   a capsule at key [DOMAIN | 0 | ENTITY]
 //   fact S PRED O [not]                                          s PRED o, a rotor (not: polarity pi)
-//   run START... : INSTR...                                      a micro-program run by the actors from the starts:
+//   run START... : INSTR...                                      a micro-program run by the agents from the starts:
 //       focus PRED | abduce PRED | emit | interfere | induce
 //       reflect NAME (the plane normal to NAME's direction) | invert NAME RHO | dilate NAME LAMBDA
 //       rotate FROM TOWARD THETA | include NAME | exclude NAME   (constraint spheres: the capsule's cap)
@@ -18,7 +18,7 @@
 #include <map>
 #include <sstream>
 
-#include "qecga/actors.hpp"
+#include "qecga/agents.hpp"
 
 using namespace qecga;
 
@@ -72,7 +72,7 @@ struct Cli {
       };
       if (op == "focus") p.code.push_back({OP_CAP_FOCUS, predOf(arg()), 0});
       else if (op == "abduce") p.code.push_back({OP_ABDUCE_STEP, predOf(arg()), 0});
-      else if (op == "emit") p.code.push_back({OP_EMIT_ACTOR_MSG, 0, 0});
+      else if (op == "emit") p.code.push_back({OP_EMIT_AGENT_MSG, 0, 0});
       else if (op == "interfere") p.code.push_back({OP_INTERFERE_LOCAL, 0, 0});
       else if (op == "induce") p.code.push_back({OP_INDUCE_CAP, 0, 0});
       else if (op == "reflect") p.directions.push_back(dirOf(arg())), p.code.push_back({OP_REFLECT, std::uint32_t(p.directions.size() - 1), 0});
@@ -101,17 +101,17 @@ struct Cli {
     std::vector<std::string> w;
     for (std::string t; in >> t;) w.push_back(t);
     if (cmd == "capsule") {
-      if (w.size() < 3) throw std::runtime_error("capsule NAME DOMAIN ENTITY [rho R] [phase PHI] [actor A]");
+      if (w.size() < 3) throw std::runtime_error("capsule NAME DOMAIN ENTITY [rho R] [phase PHI] [agent A]");
       double rho = 0.005, phase = 0;
-      std::uint32_t actor = 0;
+      std::uint32_t agent = 0;
       bool given = false;
       for (std::size_t i = 3; i + 1 < w.size(); i += 2) {
         if (w[i] == "rho") rho = std::stod(w[i + 1]);
         else if (w[i] == "phase") phase = w[i + 1] == "pi" ? kPi : std::stod(w[i + 1]);
-        else if (w[i] == "actor") actor = std::uint32_t(std::stoul(w[i + 1])), given = true;
+        else if (w[i] == "agent") agent = std::uint32_t(std::stoul(w[i + 1])), given = true;
       }
       const std::uint64_t id = field::pack(std::uint16_t(std::stoul(w[1])), 0, std::uint32_t(std::stoul(w[2])));
-      store.put(Capsule::make(store.space, id, w[0], rho, phase, 1, given ? actor : std::uint32_t(id % 7)));
+      store.put(Capsule::make(store.space, id, w[0], rho, phase, 1, given ? agent : std::uint32_t(std::stoul(w[1]))));   // its agent: the domain it is said in, never a hash of its key
       ids[w[0]] = id;
       std::cout << w[0] << " = " << hex(id) << "\n";
     } else if (cmd == "fact") {
@@ -136,13 +136,13 @@ struct Cli {
                 << num(alignment(a, b)) << (attenuates(store.space, a, b) ? "  attenuated" : "") << "\n";
     } else if (cmd == "show") {
       const Capsule& c = store.get(idOf(w.at(0)));
-      std::cout << "  " << c.label << " " << hex(c.id) << " actor " << c.actor << " rho " << num(c.rho) << " weight " << num(c.weight()) << " phase "
+      std::cout << "  " << c.label << " " << hex(c.id) << " agent " << c.agent << " rho " << num(c.rho) << " weight " << num(c.weight()) << " phase "
                 << num(c.phase()) << "\n";
       const char* g[] = {"0 scalar", "1 point", "2 orientation", "3 link", "4 cap (OPNS)", "5 pseudoscalar"};
       for (int k = 0; k <= 5; ++k) {
         std::cout << "    grade " << g[k] << ":";
         for (unsigned b = 0; b < kBlades; ++b)
-          if (grade(b) == k && std::fabs(c.state[b]) > 1e-12) std::cout << " " << num(c.state[b]) << "e" << b;
+          if (grade(b) == k && held(c.state[b])) std::cout << " " << num(c.state[b]) << "e" << b;
         std::cout << "\n";
       }
     } else if (cmd == "budget") {

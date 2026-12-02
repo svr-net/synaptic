@@ -15,7 +15,7 @@
 //   fusion       past a budget, the most similar pair (similarity x alignment^2) fused into the cap enclosing both,
 //                amplitudes added; an antiphase pair whose sum is nothing cancels, both let go
 //
-// State: every capsule's multivector exactly (hex floats), its key, radius, actor and label, and every fact; read back,
+// State: every capsule's multivector exactly (hex floats), its key, radius, agent and label, and every fact; read back,
 // the same store bit for bit, and the same answers.
 #pragma once
 
@@ -25,6 +25,7 @@
 #include <sstream>
 #include <vector>
 
+#include "arith.hpp"   // compute: the trace's digest
 #include "capsule.hpp"
 
 namespace qecga {
@@ -36,12 +37,9 @@ struct ReasoningTrace {
     if (on) lines.push_back(std::move(l));
   }
   std::uint64_t digest() const {   // FNV-1a over the lines: the run's fingerprint
-    std::uint64_t h = 1469598103934665603ULL;
-    for (const auto& l : lines) {
-      for (unsigned char c : l) h = (h ^ c) * 1099511628211ULL;
-      h = (h ^ '\n') * 1099511628211ULL;
-    }
-    return h;
+    compute::Fnv h;   // compute's
+    for (const auto& l : lines) h.add(l), h.add('\n');
+    return h.h;
   }
 };
 inline std::string hex(std::uint64_t id) {
@@ -84,13 +82,14 @@ class Store {
   Capsule& get(std::uint64_t id) { return caps_.at(id); }
   const std::map<std::uint64_t, Capsule>& capsules() const { return caps_; }
   const std::vector<Fact>& facts() const { return facts_; }
-  // A fact kept; its turn compiled now (`compiled`), or where a step first takes it (turnOf: a store whose facts are many
-  // and whose steps take few of them -- a grammar's automaton).
-  void fact(const Fact& f, bool compiled = true) {
+  void fact(const Fact& f) {
     out_[f.s].push_back(facts_.size()), in_[f.o].push_back(facts_.size());
     facts_.push_back(f);
-    if (compiled) turns_.resize(facts_.size() - 1), turns_.push_back(compile(f));   // none held for a fact compiled later
+    if (keepTurns) turns_.push_back(compile(f));
   }
+  // whether each fact's compiled rotor is kept (else compiled where it is used: the same matrices) -- off for a memory
+  // whose steps are each deduced once and their results kept (the English program's)
+  bool keepTurns = true;
   // A fact's rotor compiled for the fused kernel: its 5x5 matrix each way (forward, and undone), and its angle.
   struct Turn {
     VersorMap fwd, back;
@@ -100,8 +99,8 @@ class Store {
   Turn compile(const Fact& f) const {
     Turn t;
     if (!caps_.count(f.s) || !caps_.count(f.o)) return t;
-    const MV R = rotorOf(f);
-    t.fwd = VersorMap::of(R), t.back = VersorMap::of(inverse(R)), t.theta = space.angle(get(f.s).point(), get(f.o).point()), t.ok = true;
+    const MV &P = get(f.s).point(), &Q = get(f.o).point();   // rotorOf(f)'s map, built straight from its plane and angle
+    t.theta = space.angle(P, Q), t.fwd = VersorMap::rotation(Space::where(P), Space::where(Q), t.theta), t.back = t.fwd.inverse(), t.ok = true;
     return t;
   }
   Turn turnOf(std::size_t i) const { return i < turns_.size() && turns_[i].ok ? turns_[i] : compile(facts_[i]); }
@@ -149,12 +148,46 @@ class Store {
         const V5 P2 = unitWeight(T.fwd(P)), S2 = unitWeight(T.fwd(s.s5));
         const double test = mdot(P2, S2);
         const bool holds = test >= -kEps;
-        const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(k)), f.polarity);
+        const MV a2 = b.a * factAmplitude(f.weight, k, f.polarity);
         if (t.on)
           t.add("deduce " + hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(p) + "-> " + hex(f.o) +
                 ": R P ~R, theta " + num(T.theta) + "; P'.S' " + num(test) + (holds ? " holds" : " fails") + "; amplitude " + ampSaid(a2));
         if (holds)
           out.push_back({f.o, mv(P2), a2, hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(f.p) + (f.polarity != 0 ? "!" : "") + "-> " + hex(f.o)});
+      }
+    }
+    return out;
+  }
+  // Where a capsule's own point lands under predicate p (back: by the facts into it, undone): deduce and abduce fused,
+  // keeping only the capsules landed in -- each fact's map applied to the point and to its subject's cap, the cap test
+  // on what it carries, and the carried point in the capsule's cap; no branch, amplitude or trace made.
+  std::vector<std::uint64_t> landed(std::uint64_t from, std::uint16_t p, bool back) const {
+    std::vector<std::uint64_t> out;
+    if (!has(from)) return out;
+    const Capsule& c = get(from);
+    const V5 P = v5(c.point());
+    const auto in = [&](std::uint64_t id, const V5& at) {
+      if (covers(get(id), at) && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+    };
+    if (!back) {
+      for (const std::uint64_t sid : reaching(from, c.point())) {
+        const Capsule& s = get(sid);
+        if (!covers(s, P)) continue;
+        for (const std::size_t i : factsOf(sid)) {
+          const Fact& f = facts_[i];
+          if (!under(f, p) || !caps_.count(f.o)) continue;
+          const Turn T = turnOf(i);
+          const V5 P2 = unitWeight(T.fwd(P));
+          if (mdot(P2, unitWeight(T.fwd(s.s5))) >= -kEps) in(f.o, P2);
+        }
+      }
+    } else {
+      for (const std::size_t i : factsInto(from)) {
+        const Fact& f = facts_[i];
+        if (!under(f, p) || !caps_.count(f.s)) continue;
+        const Turn T = turnOf(i);
+        const V5 P2 = unitWeight(T.back(P));
+        if (mdot(P2, unitWeight(T.back(c.s5))) >= -kEps) in(f.s, P2);
       }
     }
     return out;
@@ -171,7 +204,7 @@ class Store {
       const V5 P2 = unitWeight(T.back(P)), S2 = unitWeight(T.back(o.s5));
       const double test = mdot(P2, S2);
       const bool holds = test >= -kEps;
-      const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(fanOut(f.s, p))), f.polarity);
+      const MV a2 = b.a * factAmplitude(f.weight, fanOut(f.s, p), f.polarity);
       if (t.on)
         t.add("abduce " + hex(b.capsule) + " <-p" + std::to_string(p) + "- " + hex(f.s) + ": ~R P R; P''.S'' " + num(test) + (holds ? " holds" : " fails") +
               "; amplitude " + ampSaid(a2));
@@ -181,26 +214,26 @@ class Store {
   }
 
   // The parent cap over the members phase-aligned with the first; 0 where fewer than two align.
-  std::uint64_t induce_parent_cap(std::vector<std::uint64_t> members, double tolerance = kPi / 4, std::uint32_t actor = 0) {
+  std::uint64_t induce_parent_cap(std::vector<std::uint64_t> members, double tolerance = kPi / 4, std::uint32_t agent = 0) {
     std::sort(members.begin(), members.end());
     members.erase(std::unique(members.begin(), members.end()), members.end());
     std::vector<const Capsule*> in;
     for (std::uint64_t m : members) {
       const Capsule& c = get(m);
-      if (in.empty() || alignment(c, *in.front()) >= std::cos(tolerance) - kEps) in.push_back(&c);
+      if (in.empty() || alignment(c, *in.front()) >= alignedWithin(tolerance)) in.push_back(&c);
       else trace.add("induce: " + hex(m) + " left out (phase " + num(c.phase()) + ")");
     }
     if (in.size() < 2) return 0;
     V3 mean{};
     MV a;
     std::uint64_t fold = 0xC1A55ULL;
-    for (const Capsule* c : in) mean = add3(mean, mul3(unit3(Space::where(c->point())), c->weight())), a = a + c->amp(), fold = mix(fold ^ c->id);
+    for (const Capsule* c : in) mean = addWeighted(mean, c->point(), c->weight()), a = a + c->amp(), fold = mix(fold ^ c->id);
     const std::uint64_t id = field::pack(field::domain(in.front()->id), field::kClass, std::uint32_t(fold));
-    Capsule parent = Capsule::make(space, id, "", 0.005, 0, 1, actor ? actor : in.front()->actor);
+    Capsule parent = Capsule::make(space, id, "", 0.005, 0, 1, agent ? agent : in.front()->agent);
     double rho = 0;
     const MV centre = space.point(mean);
-    for (const Capsule* c : in) rho = std::max(rho, space.angle(centre, c->point()) + c->rho);
-    parent.place(space, mean, std::min(rho + 1e-6, kPi - 1e-6));
+    for (const Capsule* c : in) rho = std::max(rho, reach(space, centre, c->point(), c->rho));
+    parent.place(space, mean, inducedRadius(rho));
     parent.setAmp(a);
     std::string label;
     for (const Capsule* c : in) label += (label.empty() ? "{" : ",") + c->label;
@@ -230,14 +263,15 @@ class Store {
       std::uint64_t a = 0, b = 0;
       for (auto i = caps_.begin(); i != caps_.end(); ++i)
         for (auto j = std::next(i); j != caps_.end(); ++j) {
-          const double al = alignment(i->second, j->second), coh = (1 + al) / 2;
-          const double score = similarity(space, i->second, j->second) * coh * coh;
+          const double score = fuseScore(similarity(space, i->second, j->second), alignment(i->second, j->second));
           if (score > best + 1e-15) best = score, a = i->first, b = j->first;
         }
       const Capsule A = get(a), Bc = get(b);
-      const MV sum = A.amp() + Bc.amp();
+      Interference met = Interference::of(A.amp());
+      met.add(Bc.amp());
+      const MV sum = met.sum;
       caps_.erase(b);
-      if (magnitude(sum) < 1e-9 * (A.weight() + Bc.weight())) {
+      if (met.cancelled()) {
         caps_.erase(a);
         facts_.erase(std::remove_if(facts_.begin(), facts_.end(), [&](const Fact& f) { return f.s == a || f.o == a || f.s == b || f.o == b; }), facts_.end());
         reindex();
@@ -245,9 +279,9 @@ class Store {
         continue;
       }
       Capsule F = A;
-      const V3 mean = add3(mul3(unit3(Space::where(A.point())), A.weight()), mul3(unit3(Space::where(Bc.point())), Bc.weight()));
+      const V3 mean = weightedPair(A.point(), A.weight(), Bc.point(), Bc.weight());
       const MV c = space.point(mean);
-      F.place(space, mean, std::min(std::max(space.angle(c, A.point()) + A.rho, space.angle(c, Bc.point()) + Bc.rho), kPi - 1e-6));
+      F.place(space, mean, fusedRadius(reach(space, c, A.point(), A.rho), reach(space, c, Bc.point(), Bc.rho)));
       F.setAmp(sum);
       F.label = A.label + "+" + Bc.label;
       caps_[a] = F;
@@ -269,7 +303,7 @@ class Store {
     out << "space " << b << " " << budget << "\n";
     for (const auto& [id, c] : caps_) {
       std::snprintf(b, sizeof b, "%a", c.rho);
-      out << "capsule " << hex(id) << " " << c.actor << " " << b << " " << hexOf(c.state) << " " << c.label << "\n";
+      out << "capsule " << hex(id) << " " << c.agent << " " << b << " " << hexOf(c.state) << " " << c.label << "\n";
     }
     for (const auto& [p, label] : predicates) out << "predicate " << p << " " << label << "\n";
     for (const auto& [m, ks] : classes)
@@ -299,7 +333,7 @@ class Store {
       } else if (kind == "capsule") {
         std::string id, rho;
         Capsule c;
-        ls >> id >> c.actor >> rho;
+        ls >> id >> c.agent >> rho;
         c.id = std::stoull(id, nullptr, 16), c.rho = std::strtod(rho.c_str(), nullptr);
         for (double& x : c.state.c) {
           std::string v;
@@ -342,7 +376,10 @@ class Store {
   }
   void reindex() {
     out_.clear(), in_.clear(), turns_.clear();
-    for (std::size_t i = 0; i < facts_.size(); ++i) out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i), turns_.push_back(compile(facts_[i]));
+    for (std::size_t i = 0; i < facts_.size(); ++i) {
+      out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i);
+      if (keepTurns) turns_.push_back(compile(facts_[i]));
+    }
   }
   std::vector<Turn> turns_;
 };

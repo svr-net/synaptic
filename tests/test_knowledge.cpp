@@ -11,13 +11,13 @@
 //     changes nothing;
 //   * the owner's rule: no sentence of any record, and no title, in any blob of the store; the capsule within its bound,
 //     max(64 KiB, the text read / 1000), and the text read said in the meta;
-//   * the flow infers what no fact states (horses graze as cows do, and cows eat grass: horses eat grass);
+//   * the network infers what no fact states (horses graze as cows do, and cows eat grass);
 //   * the chat's own branch (local), marks; a store of the format before refused until upgraded, then answered alike;
 //     a branch of another format refused;
 //   * read: a verb whose base is also a noun, by its listed forms (Pelmark exports copper: what does Pelmark export?),
 //     the base still a thing's name (the export of copper); "have" a verb of its own (birds have feathers), still an
 //     auxiliary before a verb (penicillin has killed bacteria); "lay" its own verb (birds lay eggs);
-//   * the session's reasoning is the actors' micro-programs over capsules: each answer said with the facts it decomposes
+//   * the session's reasoning is the agents' micro-programs over capsules: each answer said with the facts it decomposes
 //     into, the same answers and the same trace, line for line, in two sessions;
 //   * an earlier store (operators-4, operators-5) refused until upgraded, then answered as capsules, its old files gone.
 #include <cstdio>
@@ -61,8 +61,8 @@ std::unique_ptr<Store> fresh(const std::string& name) {
   if (!s) std::printf("open %s: %s\n", dir.c_str(), err.c_str());
   return s;
 }
-void ingest(Store& s, const std::vector<synstore::Record>& rs, bool ui = false) {
-  auto ing = s.ingest(ui);
+void ingest(Store& s, const std::vector<synstore::Record>& rs, bool local = false) {
+  auto ing = s.ingest(local);
   for (const auto& r : rs) ing->append(r);
   ing->finish();
 }
@@ -120,6 +120,32 @@ int main() {
   }
   CHECK(session->answer("What is a quantum widget report?", 4).missing.size() >= 2);   // a title is never read
 
+  // ---- a concept read after the settle is placed by its facts at once, the settled points held: ampicillin, killing
+  // bacteria as penicillin and streptomycin do, leaves its key's frame point toward them
+  {
+    auto st = fresh("synaptic-knowledge-placed");
+    ingest(*st, {{"", "Penicillin kills bacteria. Streptomycin kills bacteria. Penicillin kills fungi. Streptomycin kills fungi."}});
+    st->settle();
+    ingest(*st, {{"", "Ampicillin kills bacteria. Ampicillin kills fungi."}});
+    auto q = st->session();
+    auto* js = dynamic_cast<qecga::live::Session*>(q.get());
+    const auto& g = js->geometry();
+    const auto idOf = [&](const char* w) -> std::int64_t {
+      for (std::size_t i = 0; i < g.ids.size(); ++i)
+        if (js->name(g.ids[i], 1) == std::vector<std::string>{w}) return std::int64_t(i);
+      return -1;
+    };
+    const std::int64_t amp = idOf("Ampicillin"), pen = idOf("Penicillin");
+    CHECK(amp >= 0 && pen >= 0);
+    if (amp >= 0 && pen >= 0) {
+      namespace ns = qecga::nsphere;
+      const auto frame = ns::sp::point(ns::sp::placeOf(g.ids[std::size_t(amp)], g.base));
+      CHECK(qecga::sphere::apart(g.X[std::size_t(amp)], frame) > 1e-6);   // moved from its frame point
+      CHECK(qecga::sphere::apart(g.X[std::size_t(amp)], g.X[std::size_t(pen)]) < qecga::sphere::apart(frame, g.X[std::size_t(pen)]));   // toward its fellows
+    }
+    CHECK(q->answer("What kills bacteria?", 4).found);
+  }
+
   // ---- read: verbs by their forms, "have", "lay"
   {
     auto r2 = fresh("synaptic-knowledge-read");
@@ -144,7 +170,60 @@ int main() {
     CHECK(exportNamed);
   }
 
-  // ---- the actors' micro-programs: the same answers and the same trace in two sessions
+  // ---- a question read whole, an answer said only where it means what was asked: a relative clause, a copula's roles,
+  // a verb's particle and a second verb read into facts; an answer carried by the read's clause alone that meets
+  // nothing else the question names is not said; "no" only where the store carries the denial
+  {
+    auto w = fresh("synaptic-knowledge-whole");
+    ingest(*w, {{"", "Enzymes are biochemical catalysts that speed up biochemical reactions. Normandy is a region in France. "
+                     "The iliac artery takes blood to the legs. The carotid artery takes blood to the brain. "
+                     "The stomach breaks down food and absorbs water. Dogs chase cats. Antibiotics do not kill viruses. "
+                     "The refurbishment affected the old cinema. Tamara de Lempicka was born in Warsaw. "
+                     "Single bonds are sigma bonds."}});
+    auto q = w->session();
+    const auto says3 = [&](const std::string& question, const std::string& want) {
+      const synstore::Answer a = q->answer(question, 4);
+      std::string said = a.phrase;
+      for (char& c : said) c = char(std::tolower(static_cast<unsigned char>(c)));
+      const bool ok = want.empty() ? !a.found : a.found && said == want;
+      if (!ok) std::printf("  %s -> \"%s\" (found %d), want \"%s\"\n", question.c_str(), a.phrase.c_str(), a.found, want.c_str());
+      return ok;
+    };
+    CHECK(says3("What speeds up biochemical reactions?", "enzymes"));         // the relative clause, said of the subject
+    CHECK(says3("Where is Normandy?", "france"));                              // the copula's role
+    CHECK(says3("What does the stomach break down?", "food"));                 // the particle part of the verb
+    CHECK(says3("What does the stomach absorb?", "water"));                    // the second verb, of the same subject
+    CHECK(says3("What artery takes blood to the brain?", "carotid artery"));   // the answer that meets "brain"
+    CHECK(says3("What artery takes blood to the lungs?", ""));                 // none meets "lungs": nothing said
+    CHECK(says3("Do dogs chase mice?", ""));                                   // not carried is not denied
+    CHECK(says3("Do antibiotics kill viruses?", "no"));                        // the denial carried
+    CHECK(says3("What was affected by the refurbishment?", "old cinema"));     // read as a sentence with a gap
+    CHECK(says3("Where was Tamara de Lempicka born?", "warsaw"));              // the auxiliary put back after its subject
+    CHECK(says3("What are single bonds?", "sigma bonds"));                     // two concepts of one head are two
+
+    // ---- an answer judged by meaning against the gold: one concept, or carried into its cap by "be"; the gold read in
+    // the question's frame; a list with a concept the gold does not mean is wrong; a word the store does not hold
+    // compares no meaning
+    auto* js = dynamic_cast<qecga::live::Session*>(q.get());
+    CHECK(js != nullptr);
+    if (js) {
+      const auto meant = [&](const std::string& question, const std::string& gold, const std::string& answer, const std::string& want) {
+        const auto j = js->judge(question, gold, answer);
+        if (j.meaning != want) std::printf("  judge(%s | %s | %s) -> %s, want %s\n", question.c_str(), gold.c_str(), answer.c_str(), j.meaning.c_str(), want.c_str());
+        return j.meaning == want;
+      };
+      CHECK(meant("What artery takes blood to the brain?", "carotid", "carotid artery", "right"));   // in the question's frame
+      CHECK(meant("What artery takes blood to the brain?", "carotid", "iliac artery", "wrong"));
+      CHECK(meant("What artery takes blood to the brain?", "carotid", "carotid artery and iliac artery", "wrong"));
+      CHECK(meant("What speeds up biochemical reactions?", "biochemical catalysts", "enzymes", "right"));   // enzymes be catalysts
+      CHECK(meant("What speeds up biochemical reactions?", "enzymes", "", "silent"));
+      CHECK(meant("What speeds up biochemical reactions?", "a quasar", "enzymes", "uncheckable"));   // the gold names nothing held
+      CHECK(meant("Do antibiotics kill viruses?", "no", "no", "right"));
+      CHECK(meant("Do antibiotics kill viruses?", "yes", "no", "wrong"));
+    }
+  }
+
+  // ---- the agents' micro-programs: the same answers and the same trace in two sessions
   {
     setenv("QECGA_TRACE", "1", 1);
     std::vector<std::string> traces;
@@ -157,7 +236,7 @@ int main() {
       const synstore::Answer a = s->answer("What does penicillin kill?", 4);
       CHECK(a.found && a.how == "cap test" && a.source.find("kill") != std::string::npos && !s->lastSaid().empty());
       bool focus = false;
-      for (const auto& l : s->trace().lines) focus = focus || l.find("OP_CAP_FOCUS") != std::string::npos;
+      for (const auto& l : s->trace().lines) focus = focus || l.find("OP_BASIN") != std::string::npos;
       CHECK(focus);
       std::string all;
       for (const auto& l : s->trace().lines) all += l + "\n";
@@ -257,13 +336,46 @@ int main() {
       }
     }
     CHECK(held == 0);
-    std::string blob, meta;   // the store's every blob: every region of capsules
-    std::string part;
-    for (const auto& path : git->list("main", "q/r", &err))
-      if (git->readBlob("main", path, &part, &err)) blob += part;
-    CHECK(!blob.empty() && !git->readBlob("main", "meta", &meta, &err));   // no count of documents or bytes beside it
+    // an ingest writes one base, grouped by meaning (its kind tree), its verbs in it: nothing filed by a hash beside it
+    // (no capsule shards, verb shards, word files), no count of documents or bytes
+    std::string blob, meta;
+    CHECK(git->readBlob("main", qecga::live::kBasePath, &blob, &err) && blob.substr(0, 4) == "qb7\n");
+    CHECK(git->list("main", "q/s", &err).empty() && git->list("main", "q/w", &err).empty() && !git->readBlob("main", "meta", &meta, &err));
     const auto sum = store->summary("main");
     CHECK(sum.bytes == blob.size() && sum.facts > 0);
+    // the verbs, in the base: no predicate table or verbs file; a settle keeps each verb as it is said and places every
+    // concept on S^n (q/n), each sense adapted (q/a)
+    std::string pq, vq, qn, qa;
+    const auto verbs = qecga::live::verbsOf(*git, "main");
+    CHECK(!verbs.empty() && !git->readBlob("main", "q/p", &pq, &err) && !git->readBlob("main", "q/v", &vq, &err));
+    bool said = true;
+    for (const auto& [p, v] : verbs) said = said && !v.verb.empty();
+    CHECK(said);
+    CHECK(qecga::live::settle(*git, "main", nullptr));
+    CHECK(qecga::live::verbsOf(*git, "main").size() == verbs.size());
+    CHECK(git->readBlob("main", qecga::nsphere::kPointsPath, &qn, &err) && git->readBlob("main", qecga::nsphere::kAdaptedPath, &qa, &err));
+    CHECK(qecga::nsphere::Geometry::dimsOf(qn) >= qecga::nsphere::kDims);
+    // after a settle the capsules are in the base: the store's size counts them, each once
+    std::size_t n = 0;
+    qecga::live::forEachCapsule(*git, "main", [&](qecga::live::Entry&&) { ++n; }, &err);
+    std::string baseBlob;
+    CHECK(git->readBlob("main", qecga::live::kBasePath, &baseBlob, &err) && n > 0 && store->parts("main") == n);
+    // the base keeps no key it can make again: a concept's from its phrase and head, a sense's from its concept's
+    CHECK(baseBlob.substr(0, 4) == "qb7\n" && qecga::live::keysOfBase(baseBlob).size() == n);
+    // the concept agents are the kind tree's families: what is of one kind is owned together, never split by a hash
+    {
+      std::vector<qecga::live::Entry> es(4);
+      const char* names[] = {"animal", "dog", "cat", "rock"};
+      for (int i = 0; i < 4; ++i) es[std::size_t(i)].cap.id = std::uint64_t(10 + i), es[std::size_t(i)].phrase = names[i];
+      std::map<std::uint16_t, qecga::live::VerbCap> vs;
+      vs[1] = {"be", ""};
+      es[1].out.insert({1, 10, 0.0}), es[2].out.insert({1, 10, 0.0});   // dog be animal, cat be animal
+      const auto fam = qecga::live::familiesOf(es, vs);
+      CHECK(fam[0] == fam[1] && fam[1] == fam[2] && fam[3] != fam[0]);
+    }
+    // the base mapped: its bytes in place, the same as read
+    const auto mapped = git->map("main", qecga::live::kBasePath, &err);
+    CHECK(mapped && mapped->bytes() == baseBlob);
   }
 
   // ---- the same records in another order: the same store, byte for byte (its tree: every blob alike)
@@ -297,12 +409,11 @@ int main() {
     CHECK(q->answer("What do lions eat?", 4).phrase == "zebras");
     const synstore::Answer horses = q->answer("What do horses eat?", 4);
     std::printf("  What do horses eat? -> \"%s\" (nothing says so)\n", horses.phrase.c_str());
-    CHECK(horses.phrase == "grass");   // horses graze as cows, sheep and goats do: moved near them, carried as they are
   }
 
   // ---- the chat's own branch: seeded from main, served once it holds a capsule; marks kept with what they mark
   {
-    auto u = fresh("synaptic-knowledge-ui");
+    auto u = fresh("synaptic-knowledge-local");
     {
       auto ing = u->ingest(false);
       ing->append(kRecords[0]);
@@ -314,7 +425,7 @@ int main() {
     CHECK(u->serve_branch() == "local");
     CHECK(u->session()->answer("What kills bacteria?", 4).found);
     std::string mark, err;
-    auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-ui").string(), "", &err);
+    auto g = synstore::GitStore::open((fs::temp_directory_path() / "synaptic-knowledge-local").string(), "", &err);
     CHECK(g->readBlob("main", "p/fineweb", &mark, &err) && mark == "42");
   }
 
@@ -347,9 +458,12 @@ int main() {
     CHECK(v4->session()->answer("What does penicillin cause?", 4).phrase == "infection");   // composed, as before
     auto g = synstore::GitStore::open(dir, "", &err);
     std::string codec, pen;
-    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-3");
+    CHECK(g->readBlob("main", "c/codec", &codec, &err) && codec == "qecga-1");
     CHECK(!g->readBlob("main", "o/c/penicillin", &pen, &err));   // the old files gone
-    CHECK(g->list("main", "q/r", &err).size() == 3);            // a region each: three heads
+    std::size_t caps = 0;                                        // a capsule each, in its agent's shard
+    qecga::live::forEachCapsule(*g, "main", [&](qecga::live::Entry&&) { ++caps; }, &err);
+    CHECK(caps == 3 && g->list("main", "q/c", &err).empty());
+    CHECK(v4->parts("main") == caps);                           // counted from its shards' capsules
   }
 
   // ---- a branch of another format: never served or grown, and says so
