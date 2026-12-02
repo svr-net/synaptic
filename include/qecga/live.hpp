@@ -1121,6 +1121,94 @@ class Session : public synstore::Session {
   const std::vector<Said>& lastSaid() const { return last_; }
   const ReasoningTrace& trace() const { return trace_; }
   const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
+  // The multi-directional walk by agents (a diagnostic, `synaptic-engine agentwalk`): each phrase the question names is a
+  // direction; a concept agent a capsule. A note is an arrival -- its direction (pc), the capsule it came from (of), its
+  // epoch the steps walked. On a direction's first arrival a capsule's agent keeps it (its own slot: no lock) and walks
+  // on along every stated fact whose own sense carries the point into the next capsule's cap, to `most` steps. Where
+  // every direction arrives, the gap can close: the best walk the fewest steps in all, then the deepest (each walk as
+  // deep as its shallowest cap test). Said: the candidates, the gold's place among them, the steps.
+  std::string agentWalk(const std::string& question, const std::string& gold, std::uint32_t most) {
+    nsphere::Geometry& g = *geo_;
+    g.index();
+    const std::size_t N = g.X.size();
+    if (walkDepth_.size() != g.facts.size()) {   // each fact's own sense, its cap test of its subject: once
+      walkDepth_.assign(g.facts.size(), -2);
+      for (std::size_t k = 0; k < g.facts.size(); ++k) walkDepth_[k] = g.carries(g.facts[k].verb, g.facts[k].o, g.facts[k].s);
+    }
+    const auto ix = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    std::map<std::string, std::set<std::uint32_t>> phrases;
+    std::set<std::uint32_t> named;
+    for (const auto& [id, phrase] : namedPhrases(question))
+      if (ix(id) >= 0) phrases[phrase].insert(std::uint32_t(ix(id))), named.insert(std::uint32_t(ix(id)));
+    std::set<std::uint32_t> goals;
+    for (const auto& [id, phrase] : namedPhrases(gold))
+      if (!phrases.count(phrase) && ix(id) >= 0) goals.insert(std::uint32_t(ix(id)));
+    const std::uint32_t D = std::uint32_t(phrases.size());
+    if (!D) return "{\"directions\":0}";
+    // each direction's arrivals: steps (-1: none) and the walk's depth, each slot written only by its capsule's agent
+    std::vector<std::vector<std::int8_t>> steps(D, std::vector<std::int8_t>(N, -1));
+    std::vector<std::vector<float>> deep(D, std::vector<float>(N, 2.0f));
+    std::vector<Note> start;
+    std::uint32_t d = 0;
+    for (const auto& [phrase, ks] : phrases) {
+      for (std::uint32_t k : ks) {
+        Note n;
+        n.receiver = agentId(Kind::Concept, k), n.pc = d, n.of = ~0ull;
+        start.push_back(n);
+      }
+      ++d;
+    }
+    Agents walkers(std::max(1u, std::thread::hardware_concurrency()));
+    walkers.serve(Kind::Concept, [&](const Program&, std::uint32_t epoch, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& out) {
+      const std::uint32_t me = indexOf(id);
+      for (const Note& n : in) {
+        if (steps[n.pc][me] >= 0) continue;   // this direction arrived already (the first arrival kept)
+        float dp = 2.0f;
+        if (n.of != ~0ull) dp = std::min(deep[n.pc][std::uint32_t(n.of >> 32)], float(std::int32_t(n.of & 0xffffffffu)) / 1e6f);
+        steps[n.pc][me] = std::int8_t(epoch), deep[n.pc][me] = dp;
+        if (epoch >= most) continue;
+        const auto send = [&](std::uint32_t to, double depth) {
+          if (depth < 0 || steps[n.pc][to] >= 0) return;
+          Note m;
+          m.receiver = agentId(Kind::Concept, to), m.pc = n.pc, m.of = std::uint64_t(me) << 32 | std::uint32_t(std::int32_t(depth * 1e6));
+          out.push_back(m);
+        };
+        for (std::uint32_t k : g.factsOf(me)) send(g.facts[k].o, walkDepth_[k]);
+        for (std::uint32_t k : g.factsInto(me)) send(g.facts[k].s, walkDepth_[k]);
+      }
+    });
+    Program prog;
+    walkers.deliver(prog, std::move(start));
+    // where every direction arrived: the candidates, best first
+    struct Cand { int total; float depth; std::uint32_t x; };
+    std::vector<Cand> cands;
+    for (std::uint32_t x = 0; x < N; ++x) {
+      if (named.count(x)) continue;
+      int total = 0;
+      float dp = 2.0f;
+      bool all = true;
+      for (std::uint32_t k = 0; k < D && all; ++k) {
+        if (steps[k][x] < 0) all = false;
+        else total += steps[k][x], dp = std::min(dp, deep[k][x]);
+      }
+      if (all) cands.push_back({total, dp, x});
+    }
+    std::sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
+      return a.total != b.total ? a.total < b.total : a.depth != b.depth ? a.depth > b.depth : g.ids[a.x] < g.ids[b.x];
+    });
+    int goldRank = -1, goldTotal = -1, tiedWithGold = 0, bestTotal = cands.empty() ? -1 : cands[0].total, atBest = 0;
+    for (std::size_t r = 0; r < cands.size(); ++r) {
+      if (cands[r].total == bestTotal) ++atBest;
+      if (goldRank < 0 && goals.count(cands[r].x)) goldRank = int(r), goldTotal = cands[r].total;
+    }
+    if (goldRank >= 0)
+      for (const Cand& c : cands) tiedWithGold += c.total == goldTotal && c.depth == cands[std::size_t(goldRank)].depth;
+    std::string top = cands.empty() ? "" : label(g.ids[cands[0].x]);
+    for (char& c : top) if (c == '"' || c == '\\') c = ' ';
+    return "{\"directions\":" + std::to_string(D) + ",\"candidates\":" + std::to_string(cands.size()) + ",\"bestSteps\":" + std::to_string(bestTotal) +
+           ",\"atBest\":" + std::to_string(atBest) + ",\"goldRank\":" + std::to_string(goldRank) + ",\"goldSteps\":" + std::to_string(goldTotal) +
+           ",\"tiedWithGold\":" + std::to_string(tiedWithGold) + ",\"top\":\"" + top + "\"}";
+  }
   // A question as an operator with a multi-directional gap (a diagnostic, `synaptic-engine meet`): every phrase the
   // question names is a constraint on the one capsule X it asks for -- X and the phrase's capsule related by a stated
   // fact, either way, under any relation, whose own sense carries the one into the other's cap (the cap test). A
@@ -1572,7 +1660,8 @@ class Session : public synstore::Session {
 
  private:
   Kept kept_;
-  std::unique_ptr<nsphere::Geometry> geo_;   // the store's points on S^n (frame points where not yet settled)
+  std::unique_ptr<nsphere::Geometry> geo_;
+  std::vector<double> walkDepth_;   // agentWalk: each fact's own sense, its cap test of its subject   // the store's points on S^n (frame points where not yet settled)
   ReasoningTrace trace_;
   std::vector<Said> last_;
   Agents answering_{1};   // the session's agents (store, answer, sense): a question, or a judgement, at a time

@@ -47,7 +47,7 @@ constexpr const char* kUsage =
     "usage: <command> --local <repo>\n"
     "  ingest [--local-branch] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade | settle |\n"
     "  capsule |\n"
-    "  witness +|- HEXID QUESTION... | judge | walk | require | meet | words\n";
+    "  witness +|- HEXID QUESTION... | judge | walk | require | meet | agentwalk | words\n";
 
 struct Args {
   std::string command;
@@ -264,6 +264,20 @@ int meet(const Args& a) {   // question<TAB>gold per line: the multi-directional
   }
   return 0;
 }
+int agentwalk(const Args& a) {   // question<TAB>gold per line: the multi-directional walk by agents (Session::agentWalk)
+  auto store = open(a);
+  auto own = store->session();
+  auto* s = dynamic_cast<qecga::live::Session*>(own.get());
+  if (!s) return 1;
+  const std::uint32_t most = std::getenv("WALK_STEPS") ? std::uint32_t(std::atoi(std::getenv("WALK_STEPS"))) : 3;
+  for (std::string line; std::getline(std::cin, line);) {
+    const auto t = line.find('\t');
+    if (t == std::string::npos) continue;
+    std::printf("%s\n", s->agentWalk(line.substr(0, t), line.substr(t + 1), most).c_str());
+    std::fflush(stdout);
+  }
+  return 0;
+}
 int facts(const Args& a) {
   auto store = open(a);
   for (const auto& f : store->listed(store->serve_branch())) std::printf("%s\t%s\n", synstore::hex16(f.id).c_str(), f.said.c_str());
@@ -298,6 +312,7 @@ int synaptic_engine_main(int argc, char** argv) {
     if (a.command == "walk") return walk(a);
     if (a.command == "require") return require(a);
     if (a.command == "meet") return meet(a);
+    if (a.command == "agentwalk") return agentwalk(a);
     if (a.command == "capsule") return capsuleSource(a);
     if (a.command == "compact") return open(a)->compact(), 0;
     if (a.command == "upgrade") return open(a)->upgrade(), 0;
