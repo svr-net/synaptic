@@ -46,7 +46,6 @@ below was checked against the code on 2026-12-02; re-check it before repeating i
 
 - **Store size:** the golden store is 15 MB (`q/b` 5.3 MB, `q/n` 7.4 MB, `q/a` 3.0 MB).
 - **Site:** `site/test.mjs` judges every golden answer by meaning in the page (44 right, 49 wrong, 788 silent of 881), never worse than `site/golden-meaning.json`, and an upload's answer is judged right.
-- **Diagnostics** (`synaptic-engine`): `walk` and `require` find, from each gold answer, the walk and the operator the question needs (`REQUIRED.md`); `meet` and `agentwalk` measure the multi-directional gap -- one step, and the agents' walk on compute's fused kernel (`qecga/walk.hpp`). Unsteered, the walk meets at hub capsules: the next step is each question read into its graph, each direction walking the question's own relations.
 
 ## The rules (svr-net/knowledge `CLAUDE.md`), checked 2026-12-02
 
