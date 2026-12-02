@@ -48,6 +48,7 @@
 #include "qecga/agents.hpp"
 #include "qecga/kernels.hpp"
 #include "qecga/nsphere.hpp"
+#include "qecga/walk.hpp"   // compute: the multi-directional walk, one fused kernel
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -1146,43 +1147,30 @@ class Session : public synstore::Session {
     const std::uint32_t D = std::uint32_t(phrases.size());
     if (!D) return "{\"directions\":0}";
     // each direction's arrivals: steps (-1: none) and the walk's depth, each slot written only by its capsule's agent
+    // the walk: compute's fused kernel (qecga/walk.hpp), the concept agents' program its row rule -- every relation
+    // walked (unsteered), each fact's own cap test made once
+    if (walkGraph_.size() != N) {
+      std::vector<qecga::walk::Fact> fs;
+      fs.reserve(g.facts.size());
+      for (std::size_t k = 0; k < g.facts.size(); ++k) fs.push_back({g.facts[k].s, g.facts[k].o, g.facts[k].verb, float(walkDepth_[k])});
+      walkGraph_ = qecga::walk::build(N, fs);
+    }
+    qecga::walk::State st;
+    st.reset(N, D);
+    {
+      std::uint32_t d = 0;
+      for (const auto& [phrase, ks] : phrases) {
+        for (std::uint32_t k : ks) st.seed(k, d);
+        ++d;
+      }
+    }
+    const std::uint64_t everyDirection = D >= 64 ? ~0ull : (std::uint64_t(1) << D) - 1;
+    st = qecga::walk::run(walkGraph_, std::move(st), std::int8_t(most), [&](std::uint32_t) { return everyDirection; },
+                          [](std::size_t n, auto&& f) { Lanes::here().forEach(n, f); });
     std::vector<std::vector<std::int8_t>> steps(D, std::vector<std::int8_t>(N, -1));
     std::vector<std::vector<float>> deep(D, std::vector<float>(N, 2.0f));
-    std::vector<Note> start;
-    std::uint32_t d = 0;
-    for (const auto& [phrase, ks] : phrases) {
-      for (std::uint32_t k : ks) {
-        Note n;
-        n.receiver = agentId(Kind::Concept, k), n.pc = d, n.of = ~0ull;
-        start.push_back(n);
-      }
-      ++d;
-    }
-#if defined(__wasi__)
-    Agents walkers(1);   // one lane in a browser
-#else
-    Agents walkers(std::max(1u, std::thread::hardware_concurrency()));
-#endif
-    walkers.serve(Kind::Concept, [&](const Program&, std::uint32_t epoch, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& out) {
-      const std::uint32_t me = indexOf(id);
-      for (const Note& n : in) {
-        if (steps[n.pc][me] >= 0) continue;   // this direction arrived already (the first arrival kept)
-        float dp = 2.0f;
-        if (n.of != ~0ull) dp = std::min(deep[n.pc][std::uint32_t(n.of >> 32)], float(std::int32_t(n.of & 0xffffffffu)) / 1e6f);
-        steps[n.pc][me] = std::int8_t(epoch), deep[n.pc][me] = dp;
-        if (epoch >= most) continue;
-        const auto send = [&](std::uint32_t to, double depth) {
-          if (depth < 0 || steps[n.pc][to] >= 0) return;
-          Note m;
-          m.receiver = agentId(Kind::Concept, to), m.pc = n.pc, m.of = std::uint64_t(me) << 32 | std::uint32_t(std::int32_t(depth * 1e6));
-          out.push_back(m);
-        };
-        for (std::uint32_t k : g.factsOf(me)) send(g.facts[k].o, walkDepth_[k]);
-        for (std::uint32_t k : g.factsInto(me)) send(g.facts[k].s, walkDepth_[k]);
-      }
-    });
-    Program prog;
-    walkers.deliver(prog, std::move(start));
+    for (std::uint32_t k = 0; k < D; ++k)
+      for (std::size_t x = 0; x < N; ++x) steps[k][x] = st.steps[x * D + k], deep[k][x] = st.deep[x * D + k];
     // where every direction arrived: the candidates, best first
     struct Cand { int total; float depth; std::uint32_t x; };
     std::vector<Cand> cands;
@@ -1667,7 +1655,8 @@ class Session : public synstore::Session {
  private:
   Kept kept_;
   std::unique_ptr<nsphere::Geometry> geo_;
-  std::vector<double> walkDepth_;   // agentWalk: each fact's own sense, its cap test of its subject   // the store's points on S^n (frame points where not yet settled)
+  std::vector<double> walkDepth_;   // agentWalk: each fact's own sense, its cap test of its subject
+  qecga::walk::Graph walkGraph_;    // agentWalk: the facts as the walk kernel's rows, both ways   // the store's points on S^n (frame points where not yet settled)
   ReasoningTrace trace_;
   std::vector<Said> last_;
   Agents answering_{1};   // the session's agents (store, answer, sense): a question, or a judgement, at a time
