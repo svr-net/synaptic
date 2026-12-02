@@ -1193,12 +1193,14 @@ class Session : public synstore::Session {
       }
       if (all) cands.push_back({total, dp, x});
     }
+    static const bool byDepth = std::getenv("WALK_RANK") && std::string(std::getenv("WALK_RANK")) == "depth";   // measured both ways
     std::sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
+      if (byDepth && a.depth != b.depth) return a.depth > b.depth;
       return a.total != b.total ? a.total < b.total : a.depth != b.depth ? a.depth > b.depth : g.ids[a.x] < g.ids[b.x];
     });
     int goldRank = -1, goldTotal = -1, tiedWithGold = 0, bestTotal = cands.empty() ? -1 : cands[0].total, atBest = 0;
     for (std::size_t r = 0; r < cands.size(); ++r) {
-      if (cands[r].total == bestTotal) ++atBest;
+      if (cands[r].total == bestTotal && cands[r].depth == cands[0].depth) ++atBest;
       if (goldRank < 0 && goals.count(cands[r].x)) goldRank = int(r), goldTotal = cands[r].total;
     }
     if (goldRank >= 0)
