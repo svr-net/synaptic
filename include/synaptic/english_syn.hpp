@@ -27,7 +27,7 @@ your be possessive; his be possessive; her be possessive; its be possessive; our
 in be preposition; on be preposition; at be preposition; by be preposition; for be preposition; with be preposition
 about be preposition; against be preposition; between be preposition; into be preposition; through be preposition
 during be preposition; before be preposition; after be preposition; above be preposition; below be preposition
-to be preposition; from be preposition; of be preposition; off be preposition; over be preposition
+to be preposition; from be preposition; of be preposition; off be preposition; over be preposition; of be genitive
 under be preposition; near be preposition; across be preposition; along be preposition; around be preposition
 among be preposition; behind be preposition; beside be preposition; beyond be preposition; inside be preposition
 outside be preposition; within be preposition; without be preposition; upon be preposition; via be preposition
@@ -966,6 +966,11 @@ rule dnp =
   | d:determiner+ ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
 
+# a noun phrase and what it is of, after a copula ("DNA is the carrier of genetic information"): one concept, said whole
+# -- the carrier of genetic information, a kind of carrier -- never a carrier and, apart, something of genetic information
+rule npof =
+  | o:np g:genitive w:np -> whole o g w
+
 # a list of concepts ("tree rings, ice cores, and varves", "sperm and eggs"): each one said what the list is said
 rule also =
   | "_c" n:np -> n
@@ -1037,6 +1042,7 @@ rule vp =
   | a:auxiliary* x:adverb* v:verbal o:np ps:pp* -> fun s -> [<@ s v o @>; map (fun f -> f s v) ps; map (fun f -> f o v) ps]
   | a:auxiliary* x:adverb* v:verbal ps:pp+ -> fun s -> [map (fun f -> f s v) ps]
   | c:copula a:adverb* os:nplist ps:pp* -> fun s -> [map (fun o -> <@ s be o @>) os; map (fun f -> f s be) ps]
+  | a:auxiliary* c:copula x:adverb* o:npof ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps]
   | a:auxiliary* c:copula x:adverb* o:np ps:pp* -> fun s -> [<@ s be o @>; map (fun f -> f s be) ps; map (fun f -> f o be) ps]
   | a:auxiliary* c:copula x:adverb* ps:pp+ -> fun s -> [map (fun f -> f s be) ps]
   | a:auxiliary* c:copula x:adverb* q:plain ps:pp* -> fun s -> [<@ s be@quality q @>; map (fun f -> f s be) ps]

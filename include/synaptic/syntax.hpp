@@ -84,11 +84,14 @@ struct Operator {
   std::vector<Term> terms;   // in turn
 };
 struct Statement;
-// A concept: a name and its modifiers (nearest first), or a query whose answer is fed on.
+// A concept: a name and its modifiers (nearest first), what follows its name -- a preposition and the concept it opens
+// ("the carrier of genetic information": carrier, "of", genetic information) -- or a query whose answer is fed on.
 struct Concept {
   std::string name;
   std::vector<std::string> mods;
   std::shared_ptr<const Statement> query;
+  std::string prep;                      // what follows the name: its preposition ...
+  std::shared_ptr<const Concept> tail;   // ... and the concept it opens (none: nothing follows)
 };
 struct Statement {
   enum Kind { Define, Fact, Test, Query, Reason, Learn, Space, Code } kind = Fact;
@@ -118,6 +121,7 @@ inline std::string source(const Concept& c) {
   if (c.query) return "(" + source(*c.query) + ")";
   std::string out = c.name;
   for (const auto& m : c.mods) out += "+" + m;
+  if (c.tail) out += "~" + c.prep + "~" + source(*c.tail);
   return out;
 }
 inline std::string source(const Statement& s) {

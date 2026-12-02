@@ -106,12 +106,19 @@ inline void proper(Concept& c) {
 // forms name its base -- what the English program's endings and plurals say (Grammar::singular).
 inline std::string singular(const std::string& w) { return Grammar::here().singular(w); }
 // A statement's names in lower case and its verb in the form it is a form of: what the memory is written and asked in.
+inline std::string phrase(const Concept& c);
 inline void written(Statement& s) {
   Grammar& g = Grammar::here();
-  const auto lowered = [](Concept& c) {
+  const std::function<void(Concept&)> lowered = [&lowered](Concept& c) {
     proper(c);
     c.name = singular(lower(std::move(c.name)));
     for (auto& m : c.mods) m = lower(std::move(m));
+    if (c.tail) {   // what follows the name: written so too
+      auto t = std::make_shared<Concept>(*c.tail);
+      lowered(*t);
+      c.tail = std::move(t);
+      c.prep = lower(std::move(c.prep));
+    }
     if (c.query) {   // a clause's answer fed on: its statement written so too
       auto q = std::make_shared<Statement>(*c.query);
       written(*q);
@@ -244,7 +251,7 @@ inline void read(TextRead& t) {
   }
 }
 inline void refer(TextRead& t) {
-  const auto same = [](const Concept& a, const Concept& b) { return a.name == b.name && a.mods == b.mods; };
+  const auto same = [](const Concept& a, const Concept& b) { return a.name == b.name && a.mods == b.mods && phrase(a) == phrase(b); };
   Grammar& g = Grammar::here();
   t.facts.clear();
   Concept centre;
@@ -362,6 +369,10 @@ inline std::string sayFact(const Statement& f, const std::function<std::string(c
     std::vector<std::string> w;
     for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) w.push_back(*it);
     for (const auto& x : code::Evaluator::wordsOf(spelled(c.name))) w.push_back(x);
+    if (c.tail) {
+      w.push_back(c.prep);
+      for (const auto& x : code::Evaluator::wordsOf(phrase(*c.tail))) w.push_back(x);
+    }
     return w;
   };
   std::map<std::string, std::vector<std::string>> parts = {{"s", words(f.subject)}, {"o", words(f.object)}};
@@ -417,11 +428,14 @@ inline bool contentWord(const std::string& word) {
   const std::string w = lower(word);
   return !g.is(w, "") || g.is(w, "verb") || g.is(w, "base");
 }
-// A concept as said: its modifiers before its name ("green plants").
+// A concept as said: its modifiers before its name ("green plants"), what follows it after ("carrier of genetic
+// information").
 inline std::string phrase(const Concept& c) {
   std::string out;
   for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
-  return out + c.name;
+  out += c.name;
+  if (c.tail) out += " " + c.prep + " " + phrase(*c.tail);
+  return out;
 }
 // A question no question rule reads, read as a sentence with a gap: the wh-word ("what", "which", "who", "whom") the
 // gap where it stands, else -- the question ending on a preposition or an article ("Steam can vary in?", "Newton was
