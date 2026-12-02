@@ -1121,6 +1121,83 @@ class Session : public synstore::Session {
   const std::vector<Said>& lastSaid() const { return last_; }
   const ReasoningTrace& trace() const { return trace_; }
   const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
+  // What a question needs in the store to be answered, found from its gold answer (a diagnostic, `synaptic-engine
+  // require`): each read of the question with its gap filled by a capsule the gold names is the operator required -- the
+  // sense of the read's verb (its role, its polarity) carrying the known capsule into the gold's cap (or, a yes / no
+  // question, the read's own sense carrying its subject into its object's cap: yes; its denial's: no). Said: whether the
+  // store holds that operator; else the relations its facts do hold between the same capsules, or that only two steps
+  // reach the gold, or which side the store holds no capsule of.
+  std::string require(const std::string& question, const std::string& gold) {
+    nsphere::Geometry& g = *geo_;
+    g.index();
+    const auto q = [](const std::string& t) {
+      std::string o = "\"";
+      for (char c : t) o += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+      return o + "\"";
+    };
+    const auto ix = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    std::string gl = lowered(gold);
+    while (!gl.empty() && std::isspace(static_cast<unsigned char>(gl.back()))) gl.pop_back();
+    const bool polarGold = gl == "yes" || gl == "no" || gl == "maybe";
+    std::set<std::string> ofQ;
+    for (const auto& [id, phrase] : namedPhrases(question)) ofQ.insert(phrase);
+    std::set<std::uint32_t> goals;
+    for (const auto& [id, phrase] : namedPhrases(gold))
+      if (!ofQ.count(phrase) && ix(id) >= 0) goals.insert(std::uint32_t(ix(id)));
+    const auto asks = en::asksOf(question);
+    const auto verbOf = [&](std::uint32_t v) { return kept_.verbSaid(std::uint16_t(v / 2), (v & 1) ? kPi : 0.0); };
+    std::string cls, need, have;
+    bool knownHeld = false;
+    std::set<std::string> others;
+    bool twoSteps = false;
+    for (const en::Ask& x : asks) {
+      if (x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
+      if (x.read.subject.query || x.read.object.query) continue;
+      const auto& t = x.read.op.terms[0];
+      const std::uint16_t p = kept_.pred(t.verb, t.role, false);
+      const std::uint32_t v = nsphere::verbKey(p, t.denied);
+      const std::string said = t.verb + (t.role.empty() ? "" : "@" + t.role) + (t.denied ? "!" : "");
+      std::vector<std::uint32_t> known;
+      for (std::uint64_t id : named(x.known, x.knownLemma)) if (ix(id) >= 0) known.push_back(std::uint32_t(ix(id)));
+      if (known.empty()) continue;
+      knownHeld = true;
+      std::vector<std::uint32_t> targets;
+      if (x.polar) {
+        for (std::uint64_t id : named(en::phrase(x.read.object), x.read.object.name)) if (ix(id) >= 0) targets.push_back(std::uint32_t(ix(id)));
+      } else {
+        targets.assign(goals.begin(), goals.end());
+      }
+      for (std::uint32_t k : known)
+        for (std::uint32_t o : targets) {
+          const std::uint32_t s0 = x.back && !x.polar ? o : k, o0 = x.back && !x.polar ? k : o;   // the fact the read asks: s0 v o0
+          if (need.empty()) need = label(g.ids[s0]) + " -" + said + "-> " + label(g.ids[o0]);
+          if (p && g.subjectsOf(v, o0) && g.carries(v, o0, s0) >= 0) {
+            if (cls.empty()) cls = x.polar ? "held: yes" : "held";
+          }
+          if (x.polar && p && g.subjectsOf(nsphere::verbKey(p, !t.denied), o0) && g.carries(nsphere::verbKey(p, !t.denied), o0, s0) >= 0)
+            if (cls.empty()) cls = "held: no";
+          for (std::uint32_t f : g.factsOf(s0)) if (g.facts[f].o == o0) others.insert(verbOf(g.facts[f].verb));
+          for (std::uint32_t f : g.factsOf(o0)) if (g.facts[f].o == s0) others.insert("(back) " + verbOf(g.facts[f].verb));
+          if (!twoSteps) {
+            std::set<std::uint32_t> one;
+            for (std::uint32_t f : g.factsOf(k)) one.insert(g.facts[f].o);
+            for (std::uint32_t f : g.factsInto(k)) one.insert(g.facts[f].s);
+            for (std::uint32_t f : g.factsOf(o)) if (one.count(g.facts[f].o)) twoSteps = true;
+            for (std::uint32_t f : g.factsInto(o)) if (one.count(g.facts[f].s)) twoSteps = true;
+          }
+        }
+    }
+    for (const auto& o : others) have += (have.empty() ? "" : "; ") + o;
+    if (cls.empty()) {
+      if (asks.empty()) cls = "question not read";
+      else if (!knownHeld) cls = "question's concept not in the store";
+      else if (!polarGold && goals.empty()) cls = "answer not in the store";
+      else if (!others.empty()) cls = "held under another relation";
+      else if (twoSteps) cls = "only two steps reach it";
+      else cls = "not held";
+    }
+    return "{\"cls\":" + q(cls) + ",\"need\":" + q(need) + ",\"have\":" + q(have) + ",\"reads\":" + std::to_string(asks.size()) + "}";
+  }
   // The walk that reaches a gold answer, found backwards (a diagnostic, `synaptic-engine walk`): from the capsules the
   // question names, each step a stated fact whose own sense carries the one capsule into the other's cap (either way),
   // breadth first, at most three steps, to the first capsule the gold names. Said: the steps, and how many capsules
