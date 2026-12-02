@@ -458,9 +458,9 @@ pages.push({
       + 'reasoning. Your browser is the shop floor they all work on.'),
     turn(),
     defs([
-      ['compute', 'the shared primitives: the elliptic CGA kernels, lanes over every core where there are threads, timings\' spread'],
+      ['compute', 'all the maths, as optimised fused kernels -- the elliptic CGA of Cl(4,1) and of S^n, the cap tests, the senses, the settle\'s step, the SIMD stranger sweep -- and lanes over every core where there are threads'],
       ['store', 'the store\'s files: git (libgit2) for a store on disk, and the same store held in memory for the browser'],
-      ['synaptic', 'the engine, qecga: concepts as points and caps on S<sup>n</sup>, each verb\'s senses as conformal maps, the agents that run them; the English program on a qecga memory of its own; the chat\'s side; and this site'],
+      ['synaptic', 'the engine, qecga: concepts as points and caps on S<sup>n</sup>, each verb\'s senses as conformal maps, the agents that run them, each number from compute\'s kernels; the English program on a qecga memory of its own; the chat\'s side; and this site'],
     ]),
     `<p>One script (<span class="mono">site/build-engine.sh</span>) compiles the engine, the chat and the store held in
       memory into one module, <span class="mono">synaptic.wasm</span>. Another (<span class="mono">site/build.sh</span>)
@@ -563,6 +563,7 @@ pages.push({
       '<strong>No external neural models, no LLM components or LLM terms</strong> — nothing downloaded, hosted, or called over a network; no tokenizer, embedder, decoder or weights.',
       '<strong>No word statistics</strong> — no word counts, no word matching, no titles; learning counts nothing.',
       '<strong>Answers come from the facts</strong> — the store keeps no document: meaning only, grouped by meaning, no link back to a source.',
+      '<strong>All maths in compute</strong> — every number is made by an optimised fused kernel in svr-net/compute; the engine calls them and decides on what they return, and computes nothing of its own.',
     ]),
   ])}
 

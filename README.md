@@ -9,6 +9,10 @@ The whole design, in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md). Where things 
 
 ## Knowledge: conformal mappings of adaptive S^n (`include/qecga/nsphere.hpp`)
 
+Every number below is made by svr-net/compute's fused kernels (`qecga/kernels_n.hpp`, `qecga/kernels.hpp`): all maths
+lives there (the owner's rule). This repository holds the programs, the agents and the store, and decides on what the
+kernels return; `tests/test_policy.cpp` fails on a maths function called anywhere in its production code.
+
 - **A concept** is a point of S^15, a null vector of R^{16,1} (svr-net/compute `qecga/sphere.hpp`), with its cap: a point
   is inside when X . S >= 0. A point by itself means nothing; it is a frame to compute in. Its key gives it a frame point
   to start from, in any dimension.
@@ -17,8 +21,8 @@ The whole design, in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md). Where things 
   subject into o's cap. One conformal map carries many points into one cap; how strongly it contracts is geometry,
   never a count.
 - **The fused cap test**: a rotor then a dilation change a point's angle to o in a fixed way, so a sense's whole cap test
-  is one inner product with its basin's centre -- the same verdict and depth as applying the map
-  (`tests/test_nsphere.cpp`). Testing every concept against a sense is one pass over the points, in chunks across every
+  is one inner product with its basin's centre -- the same verdict and depth as applying the map (compute's
+  `fusedDepth`; `tests/test_nsphere.cpp`). Testing every concept against a sense is one pass over the points, in chunks across every
   core, each claimed by compare-exchange with no lock (`agents.hpp`, `Lanes`).
 - **The settle** places the points by the owner's gradient seek: each subject turned along the geodesic toward the blend
   of its frame point and its fellow subjects, by a step it learns (halved where it turns back), until no point moves
@@ -98,7 +102,7 @@ grammar agents (`OP_SENTENCES`, `OP_READ`, `OP_REFER`), the question agent (`OP_
 one family of the kind tree each), sense agents (`OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN`) and the answer agent
 (`OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE`). The engine's agents exchange 24-byte notes (`Agents`); the Cl(4,1) core's run on `Runtime`. Each agent's messages are its
 run of the receiver-sorted queue; an epoch's agents run on lanes with no lock. The settle's sense agents adapt in rounds,
-their cap tests answered together by a GEMM-tiled SIMD kernel (`strangersOf`).
+their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/kernels_n.hpp`, `strangersOf`).
 
 ## The engine and tools
 
@@ -107,12 +111,13 @@ their cap tests answered together by a GEMM-tiled SIMD kernel (`strangersOf`).
   answer keeps its fact; a rejected one keeps its denial.
 - `qecga_cli`: the qecga core from a script. `qecga-golden`: one golden set on the qecga core. `reader-dump`: what the
   English program reads each line as.
-- `experiments/`: measurements beside the engine, never part of it (gate-program addresses, relations as forests, S^n
-  feasibility, skills loaded by hand).
+- `experiments/load.cpp`: skills written by hand into a store, beside the engine and never part of it. (The measurements
+  that computed for themselves -- gate-program addresses, relations as forests, S^n feasibility -- are removed: maths
+  lives in compute; their results are in the history.)
 
 ## Building and testing
 
-Header-only, on svr-net/compute (lanes, token identity, the algebra, `qecga/sphere.hpp`) and svr-net/store (the git
+Header-only, on svr-net/compute (lanes, token identity, the algebra and every kernel) and svr-net/store (the git
 store, libgit2), sibling checkouts by default:
 
 ```

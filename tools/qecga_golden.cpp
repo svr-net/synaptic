@@ -76,12 +76,12 @@ struct Bridge {
         if (x.polar) {
           const auto tested = named(x.tested, x.read.object.name);
           for (const Answer& a : got)
-            if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) return std::cos(phaseOf(a.a) - want) > 0 ? "yes" : "no";
+            if (std::find(tested.begin(), tested.end(), a.capsule) != tested.end()) return inPhase(a.a, want) ? "yes" : "no";
           continue;
         }
         std::vector<std::string> out;
         for (const Answer& a : got)
-          if (std::cos(phaseOf(a.a) - want) > 0 && out.size() < 4) out.push_back(store.get(a.capsule).label);
+          if (inPhase(a.a, want) && out.size() < 4) out.push_back(store.get(a.capsule).label);
         if (out.empty()) continue;
         std::string s;
         for (std::size_t i = 0; i < out.size(); ++i) s += (i ? (i + 1 == out.size() ? " and " : ", ") : "") + out[i];

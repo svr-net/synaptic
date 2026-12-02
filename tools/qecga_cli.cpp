@@ -142,7 +142,7 @@ struct Cli {
       for (int k = 0; k <= 5; ++k) {
         std::cout << "    grade " << g[k] << ":";
         for (unsigned b = 0; b < kBlades; ++b)
-          if (grade(b) == k && std::fabs(c.state[b]) > 1e-12) std::cout << " " << num(c.state[b]) << "e" << b;
+          if (grade(b) == k && held(c.state[b])) std::cout << " " << num(c.state[b]) << "e" << b;
         std::cout << "\n";
       }
     } else if (cmd == "budget") {

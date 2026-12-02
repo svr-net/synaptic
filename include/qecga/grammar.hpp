@@ -208,7 +208,8 @@ class Grammar : public synaptic::code::Host {
           const auto d = std::find_if(deep[i]->begin(), deep[i]->end(), [&](const auto& x) { return x.first == L; });
           if (d == deep[i]->end()) continue;
           for (const std::uint32_t q : stepped(wk, p, L)) {
-            const Way way{wp.fit + d->second + 1.0, wp.near + nearness(wk, p, q), wp.close + closeness(wk, p, q), wp.turns + wk.turns[L], {p}};
+            const Fit f = Fit{wp.fit, wp.near, wp.close}.then(d->second, nearness(wk, p, q), closeness(wk, p, q));
+            const Way way{f.fit, f.near, f.close, wp.turns + wk.turns[L], {p}};
             const auto it = at[i + 1].find(q);
             if (it == at[i + 1].end() || way.over(it->second)) {
               at[i + 1][q] = way;
@@ -249,13 +250,14 @@ class Grammar : public synaptic::code::Host {
     std::map<std::string, std::size_t> at;
     for (const auto& [n, w] : parts) at[n] = 0;
     std::vector<std::string> out;
-    double fit = 0, near = 0, best = 0, nearest = 0;
+    Fit run;
+    double best = 0, nearest = 0;
     std::set<std::vector<std::string>> deepest;
     const std::function<void(std::uint32_t, int)> on = [&](std::uint32_t p, int depth) {
       bool whole = true;
       for (const auto& [n, i] : at) whole = whole && i == parts.at(n).size();
       if (whole && ending(wk, a, p) && !out.empty()) {
-        const double mean = fit / double(out.size()), meanNear = near / double(out.size());
+        const double mean = run.meanFit(out.size()), meanNear = run.meanNear(out.size());
         if (deepest.empty() || mean > best || (mean == best && meanNear > nearest)) deepest = {out}, best = mean, nearest = meanNear;
         else if (mean == best && meanNear == nearest) deepest.insert(out);
       }
@@ -270,9 +272,9 @@ class Grammar : public synaptic::code::Host {
         const synaptic::code::Element& e = a.rule(f.rule)->body->alts[f.alt][f.elem];
         const double dn = closeness(wk, p, q);
         if (!e.word.empty()) {
-          out.push_back(e.word), fit += 2.0, near += dn;
+          out.push_back(e.word), run.add(Fit::word(), dn);
           on(q, depth + 1);
-          out.pop_back(), fit -= 2.0, near -= dn;
+          out.pop_back(), run.undo(Fit::word(), dn);
           continue;
         }
         const auto& top = st.stack.front();
@@ -283,9 +285,9 @@ class Grammar : public synaptic::code::Host {
         const std::map<std::string, double> ds = depthsOf(wk, w);
         const auto dw = ds.find(st.label);
         if (dw == ds.end()) continue;
-        ++it->second, out.push_back(w), fit += 1.0 + dw->second, near += dn;
+        ++it->second, out.push_back(w), run.add(Fit::part(dw->second), dn);
         on(q, depth + 1);
-        --it->second, out.pop_back(), fit -= 1.0 + dw->second, near -= dn;
+        --it->second, out.pop_back(), run.undo(Fit::part(dw->second), dn);
       }
     };
     on(0, 0);
@@ -440,7 +442,7 @@ class Grammar : public synaptic::code::Host {
     const std::uint64_t k = std::uint64_t(p) << 32 | q;
     if (const auto it = wk.close.find(k); it != wk.close.end()) return it->second;
     const Store& s = wk.m.store;
-    const double d = std::cos(s.space.angle(s.get(wk.state[p]).point(), s.get(wk.state[q]).point()));
+    const double d = qecga::closeness(s.space, s.get(wk.state[p]).point(), s.get(wk.state[q]).point());
     return wk.close[k] = d;
   }
   bool ending(Walker& wk, const synaptic::code::Automaton& a, std::uint32_t q) {

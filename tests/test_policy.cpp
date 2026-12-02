@@ -1,6 +1,7 @@
 // The owner's rule on method, checked mechanically (CLAUDE.md: "No LLM or machine-learning methods ... No external
-// model, embedding, tokenizer or weights"; "Elliptic CGA only"). The same check in compute, synaptic and store
-// (tests/test_policy.cpp, store's test/test_policy.cpp).
+// model, embedding, tokenizer or weights"; "Elliptic CGA only"; the rule on maths: all of it in svr-net/compute). The
+// same check in compute, synaptic and store (tests/test_policy.cpp, store's test/test_policy.cpp); the check on maths
+// (5) is synaptic's: compute is where the maths lives.
 //
 //   test_policy SOURCE_DIR [BINARY...]
 //
@@ -16,7 +17,10 @@
 //      .ckpt, .npy, .npz);
 //   4. randomness in production code -- a sampled rival, a stochastic step: std::random_device, a Mersenne twister,
 //      rand(), a random distribution or shuffle, Math.random -- anywhere but tests, where a fixed seed makes data;
-//   5. (with BINARY...) a built program linked against an ML runtime (ldd: libtorch, onnxruntime, tensorflow,
+//   5. maths outside svr-net/compute (the owner: all maths lives there, as fused kernels) -- a trigonometric, root,
+//      exponential or absolute-value function called in production code (std::cos, std::sqrt, std::exp, std::fabs,
+//      ...): synaptic calls compute's kernels; tests may compute what they check a kernel against;
+//   6. (with BINARY...) a built program linked against an ML runtime (ldd: libtorch, onnxruntime, tensorflow,
 //      ggml, llama, openblas-free names of the same).
 // Two things named are not used, and are not findings: a term the same clause negates ("no softmax, no loss", "never
 // downloaded") -- the rule stated, as the site's pages and the code's messages state it; and the dataset server the
@@ -138,6 +142,9 @@ std::vector<Rule> rules() {
        std::regex("(std::random_device|random_device|mt19937|minstd_rand|ranlux|default_random_engine|[^A-Za-z0-9_.]s?rand\\s*\\(|"
                   "_distribution\\s*[<(]|std::shuffle|random_shuffle|Math\\.random|crypto\\.getRandomValues|random\\.random|np\\.random)"),
        true},
+      {"maths outside svr-net/compute",
+       std::regex("std::(sqrt|cbrt|cos|sin|tan|acos|asin|atan2?|cosh|sinh|tanh|exp2?|expm1|log|log1p|log2|log10|pow|hypot|fabs|abs|fma)\\s*\\("),
+       true},
   };
 }
 
@@ -233,10 +240,11 @@ bool selfTest() {
         "auto z = torch::zeros(3);\n"                         // a runtime
         "const char* u = \"https://api.openai.com/v1\";\n"  // hosted inference
         "std::mt19937 g(1);\n"                                // randomness in production
-        "double lr = learning_rate * 2;\n");                  // a method
+        "double lr = learning_rate * 2;\n"                   // a method
+        "double c = std::cos(0.5);\n");                      // maths outside compute
   write(t / "src" / "run.sh", "#!/bin/sh\npip install sentencepiece\n");
   write(t / "model.gguf", "");
-  bool ok = scan(t, {}) == 7;
+  bool ok = scan(t, {}) == 8;
   fs::remove_all(t), fs::create_directories(t / "src"), fs::create_directories(t / "tests");
   write(t / "src" / "good.cpp",
         "// no softmax, no gradient descent, no learning rate\n"
@@ -244,7 +252,7 @@ bool selfTest() {
         "const char* rule = \"No machine-learning methods: no softmax, no loss.\";\n"
         "const char* data = \"https://datasets-server.huggingface.co/rows\";\n"
         "int main() { return 0; }\n");
-  write(t / "tests" / "data.cpp", "std::mt19937 rng(42);   // test data, a fixed seed\n");
+  write(t / "tests" / "data.cpp", "std::mt19937 rng(42);   // test data, a fixed seed\ndouble ref = std::cos(0.5);\n");
   write(t / "src" / "run.sh", "#!/bin/sh\n# no tokenizer, no weights\necho ok\n");
   ok = ok && scan(t, {}) == 0;
   fs::remove_all(t);
