@@ -279,4 +279,17 @@ std::string Protocol::respond(const std::string& line) {
   return "{\"error\":" + synstore::jsonStr("unknown op: " + op) + "}";
 }
 
+std::string judged(synstore::Session& session, const std::string& question, const std::string& gold, const std::string& answer) {
+  auto* s = dynamic_cast<qecga::live::Session*>(&session);
+  const auto list = [](const std::vector<std::string>& v) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) out += (i ? "," : "") + synstore::jsonStr(v[i]);
+    return out + "]";
+  };
+  if (!s) return "{\"meaning\":\"uncheckable\",\"said\":" + synstore::jsonStr(answer) + ",\"answered\":[],\"gold\":[]}";
+  const auto j = s->judge(question, gold, answer);
+  return "{\"meaning\":" + synstore::jsonStr(j.meaning) + ",\"said\":" + synstore::jsonStr(j.said) + ",\"answered\":" + list(j.answered) +
+         ",\"gold\":" + list(j.gold) + "}";
+}
+
 }  // namespace synaptic::knowledge

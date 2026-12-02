@@ -276,6 +276,14 @@ std::string route(const std::string& method, const std::string& path, const std:
     if (a.rfind("{\"error\":", 0) == 0) return reply(503, "{\"error\":" + glue::jsonText("the answering engine failed: " + a) + "}");
     return ready(a);
   }
+  // An answer judged by meaning against a gold one (the answer agent's OP_JUDGE, qecga/live.hpp, Session::judge): the
+  // concepts each names, one capsule or carried into the other's cap by the store's "be" / "kind" senses -- never a
+  // spelling. What the site test checks every golden answer by.
+  if (path == "/api/store/judge") {
+    if (!gChat || !gChat->session()) return error(503, "the store holds no capsules to judge by");
+    return reply(200, synaptic::knowledge::judged(*gChat->session(), glue::oneLine(body.str("question")), glue::oneLine(body.str("gold"), 4000),
+                                                  glue::oneLine(body.str("answer"), 4000)));
+  }
   if (path == "/api/store/witness") {
     const std::string query = glue::oneLine(body.str("query")), lead = body.str("lead");
     if (query.empty() || !isLead(lead)) return error(400, "a question and its answer's concept are needed");

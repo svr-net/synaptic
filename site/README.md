@@ -15,7 +15,10 @@ chat at `chat/`. The engine runs in the visitor's browser, built as WebAssembly.
 - `build.sh STORE_DIR [ENGINE.wasm]`: assembles `docs/`. STORE_DIR is a store's files, such as svr-net/knowledge
   `stores/golden` (`c/codec`, `q/b`, `q/n`, `q/a`); the engine reads them in place from the page's memory.
 - `test.mjs`: Chromium on `docs/` served as Pages serves it, under `/synaptic/`. With
-  `PAGES_NATIVE=QS.tsv,ANSWERS.jsonl[,N]` it also checks the answers against the native engine's.
+  `PAGES_GOLDEN=DIR` (the golden sets, svr-net/store's `synaptic_tools fetch-golden DIR`) it asks every golden question
+  in the page and judges each answer by meaning with the engine's own judge (`/api/store/judge`), printing every right
+  and wrong answer; it fails where the answers are worse than `site/golden-meaning.json` (a ratchet: never fewer right,
+  never more wrong), and says the distance to the goal (all right, none wrong).
 
 Publishing is committing `docs/`. Pages' own "pages build and deployment" serves it once main changes; that run is
 the owner's exception (2026-11-30) to the rule on GitHub Actions (svr-net/knowledge `CLAUDE.md`). The site is built

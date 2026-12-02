@@ -469,7 +469,7 @@ server:
   marked right or wrong changes only that copy. Nothing leaves the page.
 - `site/build.sh STORE_DIR` assembles `docs/` with a copy of the store's files (svr-net/knowledge `stores/golden`);
   `site/pages/synaptic/build.mjs` generates the doc pages; `site/test.mjs` checks the site in Chromium, and with
-  `PAGES_NATIVE` that every golden question is answered in the page exactly as natively.
+  `PAGES_GOLDEN` that every golden answer is judged by meaning in the page, never worse than `site/golden-meaning.json`.
 
 ---
 
@@ -499,7 +499,7 @@ server:
 | Ingest + settle (golden, 4 cores) | 53–64 s (settle 22 s: placement about 9 s, adaptation about 10 s) |
 | Session load (native) | about 2.4 s, peak 317 MB; 2,009 questions in about 20 s, peak 573 MB; browser boot 2-4 s |
 | An upload (one line, golden store, native) | about 3 s |
-| Site | 2,009 of 2,009 golden questions answered in the page as natively |
+| Site | every golden answer judged by meaning in the page: 44 right, 49 wrong, 788 silent of 881 (`site/test.mjs`, `PAGES_GOLDEN`) |
 
 ## 13. Known limits
 

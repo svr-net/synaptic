@@ -109,6 +109,7 @@ class Chat {
  public:
   // `engine`: the served capsule's session, or none when the store holds no capsule yet.
   Chat(std::unique_ptr<synstore::Session> engine, std::string repo) : repo_(std::move(repo)), engine_(std::move(engine)) {}
+  synstore::Session* session() const { return engine_.get(); }   // the served session (the meaning judge reads it)
 
   std::string ask(const std::vector<std::string>& f) {
     const std::string q = glue::oneLine(f.size() > 1 ? f[1] : "");
