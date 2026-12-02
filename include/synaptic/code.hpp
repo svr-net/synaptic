@@ -117,7 +117,7 @@ struct Value {
   std::vector<Value> items;                // List
 };
 using Env = std::map<std::string, Value>;
-enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed, Named, Whole, Context, Domain, Skills };
+enum class Builtin { None, Show, Compile, Run, Answers, Top, Map, Filter, Is, Simplify, Inverse, Parse, Words, Composed, Named, Context, Domain, Skills };
 struct Fn {
   std::vector<std::string> params;         // a function of the program's: its parameters, body and environment
   Ptr body;                                // (a rule: its node, alternatives and actions)
@@ -253,7 +253,7 @@ class Evaluator {
         {"answers", {Builtin::Answers, 1}}, {"top", {Builtin::Top, 1}},         {"map", {Builtin::Map, 2}},
         {"filter", {Builtin::Filter, 2}},   {"is", {Builtin::Is, 2}},           
         {"simplify", {Builtin::Simplify, 1}}, {"inverse", {Builtin::Inverse, 1}}, {"parse", {Builtin::Parse, 2}},
-        {"words", {Builtin::Words, 1}},     {"concept", {Builtin::Named, 2}},   {"whole", {Builtin::Whole, 3}},   {"context", {Builtin::Context, 2}},
+        {"words", {Builtin::Words, 1}},     {"concept", {Builtin::Named, 2}},   {"context", {Builtin::Context, 2}},
         {"domain", {Builtin::Domain, 1}},   {"skills", {Builtin::Skills, 1}}};
     return b;
   }
@@ -287,7 +287,6 @@ class Evaluator {
     } else if (b.kind == Value::Concept && !b.con.query) {
       out.name = b.con.name;
       out.mods.insert(out.mods.begin(), b.con.mods.begin(), b.con.mods.end());
-      if (b.con.tail) out.prep = b.con.prep, out.tail = b.con.tail;
     } else if ((b.kind == Value::Concept && b.con.query) || (b.kind == Value::Read && b.stmt->kind == Statement::Query)) {
       if (!out.mods.empty()) fail(line, "a query's answer takes no modifier");
       out = b.kind == Value::Concept ? b.con : synaptic::Concept{};
@@ -570,14 +569,6 @@ class Evaluator {
         } else if (a[1].kind == Value::Name && a[1].text != c.con.name) {
           c.con.mods.push_back(a[1].text);
         }
-        return c;
-      }
-      case Builtin::Whole: {   // whole c p w: the concept c with what follows it, the preposition p and the concept w
-        if (a[0].kind != Value::Concept || a[0].con.query) fail(line, std::string("whole takes a concept, not ") + what(a[0]));
-        if (a[1].kind != Value::Name) fail(line, std::string("whole takes a preposition, not ") + what(a[1]));
-        if (a[2].kind != Value::Concept || a[2].con.query) fail(line, std::string("whole takes the concept it opens, not ") + what(a[2]));
-        Value c = a[0];
-        c.con.prep = a[1].text, c.con.tail = std::make_shared<const synaptic::Concept>(a[2].con);
         return c;
       }
       case Builtin::None: break;

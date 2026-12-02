@@ -937,12 +937,9 @@ class Ingest : public synstore::Ingestor {
   static std::string saidAs(const synaptic::Concept& c, const std::string& head) {
     std::string out;
     for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
-    out += head.empty() ? c.name : head;
-    if (c.tail) out += " " + c.prep + " " + en::phrase(*c.tail);   // what follows it ("carrier of genetic information")
-    return out;
+    return out + (head.empty() ? c.name : head);
   }
-  // The store agent's OP_KEEP for one text: its facts, each kept once; a concept its modifiers turn (or what follows it)
-  // is a kind of its
+  // The store agent's OP_KEEP for one text: its facts, each kept once; a concept its modifiers turn is a kind of its
   // head ("sexual reproduction" is a reproduction): kept as an operator of its own, "kind" -- not a "be" a text says,
   // but the operator a question's kind ("what type of reproduction") is checked by.
   void keep(const std::vector<en::Fact>& doc) {
@@ -955,7 +952,7 @@ class Ingest : public synstore::Ingestor {
       const std::uint64_t o = kept_.make(en::phrase(st.object), st.object.name, saidAs(st.object, f.object)).cap.id;
       kept_.add(s, kept_.pred(t.verb, t.role, true), o, t.denied ? kPi : 0.0);
       for (const auto* c : {&st.subject, &st.object})
-        if ((!c->mods.empty() || c->tail) && !c->name.empty()) {
+        if (!c->mods.empty() && !c->name.empty()) {
           const std::uint64_t whole = c == &st.subject ? s : o;
           const std::uint64_t kind = kept_.make(c->name, c->name, c->name).cap.id;
           kept_.add(whole, kept_.pred("kind", "", true), kind, 0.0);
