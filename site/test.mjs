@@ -5,16 +5,20 @@
 //   * boot: the status goes green, says the engine runs in this browser, with the store's concept count;
 //   * the suggested questions come (those the store answers); one asked renders exactly what the in-page API answers;
 //   * a question about something no fact names renders the "nothing on that" reply;
-//   * a document dropped in is read in the page and answers; the answer accepted is kept as taught;
+//   * a document dropped in is read in the page, and the answer to a question about it means what the document says
+//     (judged by meaning in the page: the engine's judge, /api/store/judge); the answer accepted is kept as taught;
 //   * the doc pages open from the chat's header link;
 //   * no request leaves the site (no server, no NAS) and the page raises no error.
-//   * PAGES_NATIVE=QS.tsv,ANSWERS.jsonl[,N]: the first N questions (second column of QS.tsv) asked through the in-page
-//     API must give exactly the answers the native engine gave (ANSWERS.jsonl, one {found, answer} a line).
+//   * PAGES_GOLDEN=DIR: the golden sets (svr-net/store's synaptic_tools fetch-golden: DIR/<set>/corpus.txt, gold.json):
+//     every question whose gold lines the passages hold asked in the page, and its answer judged by MEANING against the
+//     gold answer by the engine's judge (the store's concepts: one capsule, or carried into the other's cap by its
+//     "be" / "kind" senses -- never a spelling). Every right and every wrong answer printed with its question and gold,
+//     the count by set; it fails on any wrong answer and on any judged question not answered right.
 //
 //   node site/test.mjs        (after site/build.sh; SITE_DIR=dir to test a site elsewhere than docs/; SITE_URL=url to
 //                              test a published site, e.g. https://svr-net.github.io/synaptic/)
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
 const root = normalize(process.env.SITE_DIR || join(import.meta.dirname, '..', 'docs'));
@@ -88,30 +92,53 @@ try {
   await page.waitForFunction((n) => document.querySelectorAll('.chat-msg-assistant:not(:has(.status-bubble))').length > n
     && !document.querySelector('.status-bubble'), n0, { timeout: 60000 });
   const after = (await page.$$eval('.chat-msg-assistant .ans-sentence', (e) => e.map((x) => x.textContent))).pop();
-  check(!before.found && /moss/.test(after), `after the upload: "${after}" (before: found=${before.found})`);
+  const judgeIn = (p, question, gold, answer) => p.evaluate(async (b) => (await (await fetch('/api/store/judge', { method: 'POST',
+    body: JSON.stringify(b) })).json()), { question, gold, answer });
+  const moss = await judgeIn(page, 'What does a zorblat eat?', 'blue moss', after);
+  check(!before.found && moss.meaning === 'right', `after the upload: "${after}" means the document's "blue moss": ${moss.meaning} (before: found=${before.found})`);
   const yes = page.locator('.chat-msg-assistant').last().locator('button', { hasText: 'yes' });
   await yes.click();
   await page.waitForFunction(() => [...document.querySelectorAll('.ans-more .k')].some((k) => k.textContent === 'kept as taught'), null, { timeout: 120000 });
   check(true, 'the answer accepted: kept as taught');
 
-  if (process.env.PAGES_NATIVE) {
-    const [qs, nat, n = '100'] = process.env.PAGES_NATIVE.split(',');
-    const questions = readFileSync(qs, 'utf8').trim().split('\n').map((l) => l.split('\t')[1]).slice(0, +n);
-    const answers = readFileSync(nat, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).slice(0, +n);
+  if (process.env.PAGES_GOLDEN) {
+    const dir = process.env.PAGES_GOLDEN;
+    const asked = [];   // {set, q, gold}: each golden question whose gold lines the passages hold
+    for (const set of readdirSync(dir).sort()) {
+      if (!existsSync(join(dir, set, 'corpus.txt'))) continue;
+      const lines = readFileSync(join(dir, set, 'corpus.txt'), 'utf8').split('\n');
+      for (const x of JSON.parse(readFileSync(join(dir, set, 'gold.json'), 'utf8'))) {
+        if (!(x.gold_lines || []).some((j) => j >= 0 && j < lines.length && lines[j].trim())) continue;
+        asked.push({ set, q: String(x.q).split(/\s+/).join(' ').trim(), gold: String(x.ans ?? '').split(/\s+/).join(' ').trim() });
+      }
+    }
     const fresh = await browser.newPage();   // the store as published (no upload, no witness)
     await fresh.goto(site);
     await fresh.waitForFunction(() => document.getElementById('status-dot').classList.contains('dot-green'), null, { timeout: 120000 });
-    const got = await fresh.evaluate(async (qq) => {
+    const judged = await fresh.evaluate(async (all) => {
       const out = [];
-      for (const query of qq) {
-        const a = await (await fetch('/api/store/ask', { method: 'POST', body: JSON.stringify({ query, history: [] }) })).json();
-        out.push(a.found ? a.answer : '');
+      for (const { q, gold } of all) {
+        const a = await (await fetch('/api/store/ask', { method: 'POST', body: JSON.stringify({ query: q, history: [] }) })).json();
+        const answer = a.found ? a.answer : '';
+        const j = await (await fetch('/api/store/judge', { method: 'POST', body: JSON.stringify({ question: q, gold, answer }) })).json();
+        out.push({ answer, meaning: j.meaning });
       }
       return out;
-    }, questions);
-    let same = 0;
-    got.forEach((g, i) => { if (g === (answers[i].found ? answers[i].answer : '')) same++; else if (same + 5 > i) console.log('  differs:', questions[i], '|', g, '|', answers[i].answer); });
-    check(same === got.length, `native answers: ${same} of ${got.length} the same`);
+    }, asked);
+    const by = {};
+    const tally = (k, m) => { by[k] ??= { right: 0, wrong: 0, silent: 0, uncheckable: 0 }; by[k][m] = (by[k][m] || 0) + 1; };
+    judged.forEach((j, i) => {
+      tally(asked[i].set, j.meaning), tally('all', j.meaning);
+      if (j.meaning === 'right' || j.meaning === 'wrong')
+        console.log(`  ${j.meaning.padEnd(5)} ${asked[i].set}: ${asked[i].q} | gold: ${asked[i].gold.slice(0, 80)} | answered: ${j.answer.slice(0, 80)}`);
+    });
+    for (const [k, t] of Object.entries(by)) {
+      const n = t.right + t.wrong + t.silent;
+      console.log(`  ${k.padEnd(15)} ${String(n).padStart(4)} judged | right ${t.right} | wrong ${t.wrong} | silent ${t.silent} | ${t.uncheckable} not judgeable`);
+    }
+    const all = by.all || { right: 0, wrong: 0, silent: 0 };
+    check(all.wrong === 0, `golden, by meaning: no wrong answer (${all.wrong} wrong)`);
+    check(all.right === all.right + all.wrong + all.silent, `golden, by meaning: every judged question answered right (${all.right} of ${all.right + all.wrong + all.silent})`);
   }
 
   await page.click('a.hdr-synaptic');

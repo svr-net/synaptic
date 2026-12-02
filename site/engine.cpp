@@ -276,6 +276,21 @@ std::string route(const std::string& method, const std::string& path, const std:
     if (a.rfind("{\"error\":", 0) == 0) return reply(503, "{\"error\":" + glue::jsonText("the answering engine failed: " + a) + "}");
     return ready(a);
   }
+  // An answer judged by meaning against a gold one (the answer agent's OP_JUDGE, qecga/live.hpp, Session::judge): the
+  // concepts each names, one capsule or carried into the other's cap by the store's "be" / "kind" senses -- never a
+  // spelling. What the site test checks every golden answer by.
+  if (path == "/api/store/judge") {
+    auto* s = gChat ? dynamic_cast<qecga::live::Session*>(gChat->session()) : nullptr;
+    if (!s) return error(503, "the store holds no capsules to judge by");
+    const auto j = s->judge(glue::oneLine(body.str("question")), glue::oneLine(body.str("gold"), 4000), glue::oneLine(body.str("answer"), 4000));
+    const auto list = [](const std::vector<std::string>& v) {
+      std::string out = "[";
+      for (std::size_t i = 0; i < v.size(); ++i) out += (i ? "," : "") + glue::jsonText(v[i]);
+      return out + "]";
+    };
+    return reply(200, "{\"meaning\":" + glue::jsonText(j.meaning) + ",\"said\":" + glue::jsonText(j.said) + ",\"answered\":" + list(j.answered) +
+                          ",\"gold\":" + list(j.gold) + "}");
+  }
   if (path == "/api/store/witness") {
     const std::string query = glue::oneLine(body.str("query")), lead = body.str("lead");
     if (query.empty() || !isLead(lead)) return error(400, "a question and its answer's concept are needed");
