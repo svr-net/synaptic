@@ -1668,11 +1668,11 @@ class Session : public synstore::Session {
     //   2 one     with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and
     //             sperm"): one concept's facts naming several, never what separate reads or concepts reach
     //   3 meets   what the question names beyond the reads that answered it ("what part of the eye allows light to
-    //             enter": light) is what the answer must meet -- such a concept met where stated facts whose senses
-    //             carry it reach it from the answer (either way, kHops at most). Said: the answers that meet every
-    //             one; none where a preposition of the question opens a word the store holds nothing of
+    //             enter": light) is what the answer must meet -- such a concept met where senses composed (at most
+    //             three, V3 V2 V1 X) carry the answer's point to it, each step a cap test on the carried point. Said:
+    //             the answers that meet every one; none where a preposition of the question opens a word the store
+    //             holds nothing of
     if (polar.empty() && !got.empty()) {
-      constexpr int kHops = 3;
       const auto at = [&](std::uint64_t id) { return g.at.count(id) ? g.at.at(id) : ~0u; };
       const auto own = [&](const Reached& r) {
         if (!g.states(at(r.s), nsphere::verbKey(r.p, r.denied), at(r.o))) return false;
@@ -1773,25 +1773,43 @@ class Session : public synstore::Session {
             for (const auto& [id, phrase] : namedPhrases(q))
               if (g.at.count(id) && !onWay.count(g.at.at(id)) && spare(phrase)) anchors[phrase].insert(g.at.at(id));
             if (anchors.empty()) return;
-            std::map<std::uint32_t, std::set<std::string>> meets;   // each answer: the phrases it meets
-            for (const Reached& r : got) {
-              if (meets.count(r.i)) continue;
-              std::set<std::uint32_t> reach{r.i};
-              std::vector<std::uint32_t> front{r.i};
-              for (int hop = 0; hop < kHops && !front.empty(); ++hop) {
-                std::vector<std::uint32_t> next;
-                for (std::uint32_t x : front) {
-                  for (std::uint32_t k : g.factsOf(x))
-                    if (!reach.count(g.facts[k].o) && g.carries(g.facts[k].verb, g.facts[k].o, x) >= 0) reach.insert(g.facts[k].o), next.push_back(g.facts[k].o);
-                  for (std::uint32_t k : g.factsInto(x))
-                    if (!reach.count(g.facts[k].s) && g.carries(g.facts[k].verb, x, g.facts[k].s) >= 0) reach.insert(g.facts[k].s), next.push_back(g.facts[k].s);
+            // an answer X meets a concept A where senses composed carry X's point to A (below) -- cap tests on carried
+            // points, never a walk counting stated facts
+            const auto related = [&](std::uint32_t x, std::uint32_t a) {
+              // the point X carried by up to three senses composed (V3 V2 V1 X): forward, a sense of a capsule's object
+              // carrying the point on into that object's cap; back, a sense of the capsule carrying one of its subjects
+              // into its cap -- the subject's own point, where the inverse map takes the capsule. A is met where the
+              // composed carriage arrives at A's capsule (each step a cap test on the carried point).
+              std::vector<std::pair<std::uint32_t, nsphere::sp::Vec>> front{{x, g.X[x]}};
+              std::set<std::uint32_t> seen{x};
+              for (int depth = 0; depth < 3 && !front.empty(); ++depth) {
+                std::vector<std::pair<std::uint32_t, nsphere::sp::Vec>> next;
+                for (const auto& [m, P] : front) {
+                  for (std::uint32_t k : g.factsOf(m)) {
+                    const auto& f = g.facts[k];
+                    if (seen.count(f.o) || g.carriesPoint(f.verb, f.o, P) < 0) continue;
+                    if (f.o == a) return true;
+                    nsphere::sp::Vec Q = nsphere::sp::carried(g.sense(f.verb, f.o), P);
+                    seen.insert(f.o), next.push_back({f.o, std::move(Q)});
+                  }
+                  for (std::uint32_t k : g.factsInto(m)) {
+                    const auto& f = g.facts[k];
+                    if (seen.count(f.s) || g.carries(f.verb, m, f.s) < 0) continue;
+                    if (f.s == a) return true;
+                    seen.insert(f.s), next.push_back({f.s, g.X[f.s]});
+                  }
                 }
                 front = std::move(next);
               }
+              return false;
+            };
+            std::map<std::uint32_t, std::set<std::string>> meets;   // each answer: the phrases it meets
+            for (const Reached& r : got) {
+              if (meets.count(r.i)) continue;
               auto& met = meets[r.i];
               for (const auto& [phrase, ids] : anchors)
                 for (std::uint32_t a : ids)
-                  if (reach.count(a)) met.insert(phrase);
+                  if (a == r.i || related(r.i, a)) met.insert(phrase);
             }
             std::set<std::string> every;
             for (const auto& [phrase, ids] : anchors) every.insert(phrase);
