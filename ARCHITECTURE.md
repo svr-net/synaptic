@@ -42,7 +42,7 @@ Three repositories make the engine:
 |---|---|
 | svr-net/compute | header-only primitives and **all the maths**, as optimised fused kernels (the owner's rule): lanes (`parallel.hpp`), token identity, the algebra -- Cl(4,1) (`qecga/mv.hpp`, `qecga/conformal.hpp`) and its fused kernels, a capsule's among them (`qecga/kernels.hpp`); S^n in its conformal model (`qecga/sphere.hpp`) and its fused kernels (`qecga/kernels_n.hpp`) |
 | svr-net/store | the git store over libgit2 (`GitStore`: branches, blobs, commits, `map`), the same store in memory for a browser (`src/mem_store.cpp`), and the corpus tooling (`synaptic_tools`) |
-| svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site -- programs, agents, data and the decisions taken on what compute's kernels return; it computes nothing itself (`tests/test_policy.cpp` fails on a maths function called in its production code) |
+| svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site -- programs, agents, data and the decisions taken on what compute's kernels return; it computes nothing itself (`tests/test_policy.cpp` fails on a maths function called anywhere in it) |
 
 svr-net/knowledge holds the rules and the published golden store (`stores/golden`) the site answers from.
 
@@ -487,7 +487,7 @@ server:
 | Learning is geometric | met | `Geometry::settle`, `placeUnsettled`, `lift`, `splitDown` |
 | Meaning and reasoning | met | `answerOnSphere`: senses and compositions into caps; points are frames |
 | No GitHub Actions | met | none; Pages' own build is the owner's exception; tests run by hand |
-| All maths in svr-net/compute, as fused kernels | met | compute `qecga/kernels_n.hpp`, `qecga/kernels.hpp`; no maths function called in synaptic's production code (`tests/test_policy.cpp`, check 5). Not counted as maths: integer key encoding and varints in the store's codec (`live.hpp`, `kSenseMix`), depth comparisons, and the tests' reference values |
+| All maths in svr-net/compute, as fused kernels | met | compute `qecga/kernels_n.hpp`, `qecga/kernels.hpp`, `arith.hpp` (keys, hashes, numbers), `check.hpp` (what tests compare by); no maths function called anywhere in synaptic, code or tests (`tests/test_policy.cpp`, check 5) |
 
 ---
 

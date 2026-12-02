@@ -1,6 +1,7 @@
 // qecga/nsphere.hpp: knowledge as conformal mappings of S^15 -- each fact carried by its verb's sense into its object's
 // cap (a rotor, and a dilation where a sense has several subjects); the gradient seek stops on its own; the points kept
 // are read back as they were written.
+#include "check.hpp"   // compute: what a test compares by
 #include "qecga/nsphere.hpp"
 
 #include <cmath>
@@ -43,7 +44,7 @@ int main() {
         if (r.at.count(0x90000 + ob) && r.subjectsOf(v, r.at.at(0x90000 + ob)))
           for (std::uint32_t i = 0; i < r.X.size(); ++i) {
             const double f = r.carries(v, r.at.at(0x90000 + ob), i), w = r.carriesByVersor(v, r.at.at(0x90000 + ob), i);
-            ++checked, agree += (f >= 0) == (w >= 0), worst = std::max(worst, std::fabs(f - w));
+            ++checked, agree += (f >= 0) == (w >= 0), worst = std::max(worst, compute::gap(f, w));
           }
     std::printf("fused cap test: %d of %d verdicts as the versor's, depth differs by at most %.2g\n", agree, checked, worst);
     CHECK(checked > 1000 && agree == checked && worst < 1e-9);

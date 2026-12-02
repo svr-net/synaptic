@@ -11,7 +11,7 @@ The whole design, in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md). Where things 
 
 Every number below is made by svr-net/compute's fused kernels (`qecga/kernels_n.hpp`, `qecga/kernels.hpp`): all maths
 lives there (the owner's rule). This repository holds the programs, the agents and the store, and decides on what the
-kernels return; `tests/test_policy.cpp` fails on a maths function called anywhere in its production code.
+kernels return; `tests/test_policy.cpp` fails on a maths function called anywhere in it, code or tests.
 
 - **A concept** is a point of S^15, a null vector of R^{16,1} (svr-net/compute `qecga/sphere.hpp`), with its cap: a point
   is inside when X . S >= 0. A point by itself means nothing; it is a frame to compute in. Its key gives it a frame point
