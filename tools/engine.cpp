@@ -47,7 +47,7 @@ constexpr const char* kUsage =
     "usage: <command> --local <repo>\n"
     "  ingest [--local-branch] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade | settle |\n"
     "  capsule |\n"
-    "  witness +|- HEXID QUESTION... | judge | walk | require | words\n";
+    "  witness +|- HEXID QUESTION... | judge | walk | require | meet | words\n";
 
 struct Args {
   std::string command;
@@ -250,6 +250,20 @@ int require(const Args& a) {   // question<TAB>gold per line: the operator the q
   }
   return 0;
 }
+int meet(const Args& a) {   // question<TAB>gold per line: the multi-directional gap's meet (Session::meet); --by-verb
+  auto store = open(a);
+  auto own = store->session();
+  auto* s = dynamic_cast<qecga::live::Session*>(own.get());
+  if (!s) return 1;
+  const bool byVerb = std::getenv("MEET_BY_VERB") != nullptr;
+  for (std::string line; std::getline(std::cin, line);) {
+    const auto t = line.find('\t');
+    if (t == std::string::npos) continue;
+    std::printf("%s\n", s->meet(line.substr(0, t), line.substr(t + 1), byVerb).c_str());
+    std::fflush(stdout);
+  }
+  return 0;
+}
 int facts(const Args& a) {
   auto store = open(a);
   for (const auto& f : store->listed(store->serve_branch())) std::printf("%s\t%s\n", synstore::hex16(f.id).c_str(), f.said.c_str());
@@ -283,6 +297,7 @@ int synaptic_engine_main(int argc, char** argv) {
     if (a.command == "facts") return facts(a);
     if (a.command == "walk") return walk(a);
     if (a.command == "require") return require(a);
+    if (a.command == "meet") return meet(a);
     if (a.command == "capsule") return capsuleSource(a);
     if (a.command == "compact") return open(a)->compact(), 0;
     if (a.command == "upgrade") return open(a)->upgrade(), 0;

@@ -1121,6 +1121,99 @@ class Session : public synstore::Session {
   const std::vector<Said>& lastSaid() const { return last_; }
   const ReasoningTrace& trace() const { return trace_; }
   const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
+  // A question as an operator with a multi-directional gap (a diagnostic, `synaptic-engine meet`): every phrase the
+  // question names is a constraint on the one capsule X it asks for -- X and the phrase's capsule related by a stated
+  // fact, either way, under any relation, whose own sense carries the one into the other's cap (the cap test). A
+  // constraint no capsule one step away satisfies cannot decide and is set aside. The meet: the capsules every
+  // constraint holds, each as deep as its shallowest constraint; with `byVerb`, one of its constraints must hold under a
+  // verb the question reads (either way). Said: how many constraints, the meet's size, whether the gold is in it, alone,
+  // or deepest.
+  std::string meet(const std::string& question, const std::string& gold, bool byVerb) {
+    nsphere::Geometry& g = *geo_;
+    g.index();
+    const auto ix = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    std::map<std::string, std::set<std::uint32_t>> phrases;
+    std::set<std::uint32_t> named;
+    for (const auto& [id, phrase] : namedPhrases(question))
+      if (ix(id) >= 0) phrases[phrase].insert(std::uint32_t(ix(id))), named.insert(std::uint32_t(ix(id)));
+    std::set<std::uint32_t> goals;
+    for (const auto& [id, phrase] : namedPhrases(gold))
+      if (!phrases.count(phrase) && ix(id) >= 0) goals.insert(std::uint32_t(ix(id)));
+    std::set<std::string> verbs;   // the verbs the question reads (any role)
+    for (const en::Ask& x : en::asksOf(question))
+      for (const auto& t : x.read.op.terms)
+        if (!t.inner) verbs.insert(t.verb);
+    const auto verbName = [&](std::uint32_t v) {
+      const auto it = kept_.preds().find(std::uint16_t(v / 2));
+      return it == kept_.preds().end() ? std::string() : it->second.first;
+    };
+    // each constraint: the capsules one step away that satisfy it, with their depth, and whether under a question verb
+    struct Sat { double depth = -2; bool verb = false; };
+    std::vector<std::unordered_map<std::uint32_t, Sat>> sats;
+    for (const auto& [phrase, ks] : phrases) {
+      std::unordered_map<std::uint32_t, Sat> m;
+      for (std::uint32_t k : ks) {
+        const auto take = [&](std::uint32_t x, std::uint32_t v, double d) {
+          if (d < 0 || named.count(x)) return;
+          Sat& s = m[x];
+          s.depth = std::max(s.depth, d), s.verb = s.verb || verbs.count(verbName(v));
+        };
+        for (std::uint32_t f : g.factsOf(k)) take(g.facts[f].o, g.facts[f].verb, g.carries(g.facts[f].verb, g.facts[f].o, k));
+        for (std::uint32_t f : g.factsInto(k)) take(g.facts[f].s, g.facts[f].verb, g.carries(g.facts[f].verb, k, g.facts[f].s));
+      }
+      if (!m.empty()) sats.push_back(std::move(m));
+    }
+    std::vector<std::pair<double, std::uint32_t>> inMeet;   // (shallowest depth, capsule)
+    if (!sats.empty()) {
+      std::size_t smallest = 0;
+      for (std::size_t i = 1; i < sats.size(); ++i) if (sats[i].size() < sats[smallest].size()) smallest = i;
+      for (const auto& [x, s0] : sats[smallest]) {
+        double d = 2;
+        bool all = true, verb = false;
+        for (const auto& m : sats) {
+          const auto it = m.find(x);
+          if (it == m.end()) { all = false; break; }
+          d = std::min(d, it->second.depth), verb = verb || it->second.verb;
+        }
+        if (all && (!byVerb || verb)) inMeet.push_back({d, x});
+      }
+    }
+    // the frame (MEET_FRAME): X one step from a question capsule K, every other phrase one step from K itself or from X --
+    // the question's capsules a frame the gap attaches to
+    if (inMeet.empty() && std::getenv("MEET_FRAME") && sats.size() > 1) {
+      std::unordered_map<std::uint32_t, double> best;
+      for (const auto& [phrase, ks] : phrases)
+        for (std::uint32_t k : ks) {
+          bool frame = true;   // every other phrase one step from k
+          for (const auto& [p2, ks2] : phrases) {
+            if (p2 == phrase) continue;
+            bool linked = false;
+            for (std::uint32_t k2 : ks2) {
+              for (std::uint32_t f : g.factsOf(k)) linked = linked || g.facts[f].o == k2;
+              for (std::uint32_t f : g.factsInto(k)) linked = linked || g.facts[f].s == k2;
+            }
+            if (!linked) { frame = false; break; }
+          }
+          if (!frame) continue;
+          for (std::uint32_t f : g.factsOf(k)) if (!named.count(g.facts[f].o)) { const double d = g.carries(g.facts[f].verb, g.facts[f].o, k); if (d >= 0) best[g.facts[f].o] = std::max(best[g.facts[f].o], d); }
+          for (std::uint32_t f : g.factsInto(k)) if (!named.count(g.facts[f].s)) { const double d = g.carries(g.facts[f].verb, k, g.facts[f].s); if (d >= 0) best[g.facts[f].s] = std::max(best[g.facts[f].s], d); }
+        }
+      for (const auto& [x, d] : best) inMeet.push_back({d, x});
+    }
+    std::sort(inMeet.begin(), inMeet.end(), [&](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : g.ids[a.second] < g.ids[b.second]; });
+    bool goldIn = false, goldTop = false, topTie = false;
+    for (const auto& [d, x] : inMeet) goldIn = goldIn || goals.count(x);
+    if (!inMeet.empty()) {
+      goldTop = goals.count(inMeet[0].second) > 0;
+      topTie = inMeet.size() > 1 && qecga::sphere::sameDepth(inMeet[0].first, inMeet[1].first);
+    }
+    std::string top = inMeet.empty() ? "" : label(g.ids[inMeet[0].second]);
+    std::string t;
+    for (char c : top) t += c == '"' || c == '\\' ? ' ' : c;
+    return "{\"constraints\":" + std::to_string(sats.size()) + ",\"phrases\":" + std::to_string(phrases.size()) + ",\"meet\":" + std::to_string(inMeet.size()) +
+           ",\"goals\":" + std::to_string(goals.size()) + ",\"goldIn\":" + (goldIn ? "true" : "false") + ",\"goldTop\":" + (goldTop ? "true" : "false") +
+           ",\"topTie\":" + (topTie ? "true" : "false") + ",\"top\":\"" + t + "\"}";
+  }
   // What a question needs in the store to be answered, found from its gold answer (a diagnostic, `synaptic-engine
   // require`): each read of the question with its gap filled by a capsule the gold names is the operator required -- the
   // sense of the read's verb (its role, its polarity) carrying the known capsule into the gold's cap (or, a yes / no
