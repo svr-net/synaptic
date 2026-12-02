@@ -137,6 +137,9 @@ try {
       console.log(`  ${k.padEnd(15)} ${String(n).padStart(4)} judged | right ${t.right} | wrong ${t.wrong} | silent ${t.silent} | ${t.uncheckable} not judgeable`);
     }
     const all = by.all || { right: 0, wrong: 0, silent: 0 };
+    const unjudged = judged.filter((j) => !['right', 'wrong', 'silent', 'uncheckable'].includes(j.meaning)).length;
+    check(unjudged === 0 && judged.length === asked.length, `golden, by meaning: every answer judged by the engine (${asked.length - unjudged} of ${asked.length})`);
+    check(all.right + all.wrong + all.silent > 0, `golden, by meaning: questions judged (${all.right + all.wrong + all.silent})`);
     check(all.wrong === 0, `golden, by meaning: no wrong answer (${all.wrong} wrong)`);
     check(all.right === all.right + all.wrong + all.silent, `golden, by meaning: every judged question answered right (${all.right} of ${all.right + all.wrong + all.silent})`);
   }

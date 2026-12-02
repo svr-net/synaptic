@@ -41,6 +41,10 @@ struct ConversedAnswer {
 };
 ConversedAnswer converse(synstore::Session& session, const std::string& query, std::size_t k, const std::vector<std::string>& context);
 
+// An answer judged by meaning against a gold one (the answer agent's OP_JUDGE, qecga/live.hpp, Session::judge), as one
+// JSON object: {"meaning", "said", "answered", "gold"}; meaning "uncheckable" where the session judges nothing.
+std::string judged(synstore::Session& session, const std::string& question, const std::string& gold, const std::string& answer);
+
 // A branch's capsule as an operator sees it.
 struct Summary {
   std::uint64_t bytes = 0, concepts = 0, operators = 0, facts = 0, definitions = 0;

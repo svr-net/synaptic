@@ -1158,7 +1158,11 @@ class Session : public synstore::Session {
       }
       ++d;
     }
+#if defined(__wasi__)
+    Agents walkers(1);   // one lane in a browser
+#else
     Agents walkers(std::max(1u, std::thread::hardware_concurrency()));
+#endif
     walkers.serve(Kind::Concept, [&](const Program&, std::uint32_t epoch, std::uint32_t id, std::vector<Note>& in, std::vector<Note>& out) {
       const std::uint32_t me = indexOf(id);
       for (const Note& n : in) {
