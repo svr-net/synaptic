@@ -1121,6 +1121,83 @@ class Session : public synstore::Session {
   const std::vector<Said>& lastSaid() const { return last_; }
   const ReasoningTrace& trace() const { return trace_; }
   const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
+  // A golden question probed in the geometry (a diagnostic, `synaptic-engine probe`): each read of the question applied as
+  // its operator -- "s v ?": every sense of v applied to s's point, the carried point tested in each object's cap;
+  // "? v o": the sense of (v, o) tested on each capsule's point -- and, where no one sense carries the gold, two senses
+  // composed (V2 V1 X_s, tested in the gold's cap). Said for the best read: whether the operator exists, whether it
+  // carries the gold into its cap and how deep, how deep the deepest rival cap holds the carried point, or how far the
+  // gold lies outside (its cap test's depth, negative). Cap tests only.
+  std::string probe(const std::string& question, const std::string& gold) {
+    nsphere::Geometry& g = *geo_;
+    g.index();
+    const auto ix = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    std::set<std::string> ofQ;
+    for (const auto& [id, phrase] : namedPhrases(question)) ofQ.insert(phrase);
+    std::set<std::uint32_t> goals;
+    for (const auto& [id, phrase] : namedPhrases(gold))
+      if (!ofQ.count(phrase) && ix(id) >= 0) goals.insert(std::uint32_t(ix(id)));
+    int rank = 99;
+    std::string cls = "question not read", verb;
+    double goldDepth = -9, rivalDepth = -9;
+    const auto note = [&](int r, const std::string& c, const std::string& v, double gd, double rd) {
+      if (r < rank || (r == rank && gd > goldDepth)) rank = r, cls = c, verb = v, goldDepth = gd, rivalDepth = rd;
+    };
+    const auto asks = en::asksOf(question);
+    if (!asks.empty()) cls = "question's concept not in the store";
+    if (goals.empty()) cls = "gold has no capsule";
+    for (const en::Ask& x : asks) {
+      if (goals.empty() || x.polar || x.read.op.terms.empty() || x.read.op.terms[0].inner) continue;
+      if (x.read.subject.query || x.read.object.query) continue;
+      const auto& t = x.read.op.terms[0];
+      const std::string said = t.verb + (t.role.empty() ? "" : "@" + t.role) + (t.denied ? "!" : "");
+      std::vector<std::uint32_t> known;
+      for (std::uint64_t id : named(x.known, x.knownLemma)) if (ix(id) >= 0) known.push_back(std::uint32_t(ix(id)));
+      if (known.empty()) continue;
+      const std::uint16_t p = kept_.pred(t.verb, t.role, false);
+      const std::uint32_t v = nsphere::verbKey(p, t.denied);
+      if (!p || !g.objectsOf(v)) { note(6, "no sense of the read's verb", said, -9, -9); continue; }
+      for (std::uint32_t k : known) {
+        double gd = -9, rd = -9;
+        if (!x.back) {
+          for (std::uint32_t o : *g.objectsOf(v)) {
+            const double d = g.carries(v, o, k);
+            if (goals.count(o)) gd = std::max(gd, d);
+            else if (d >= 0) rd = std::max(rd, d);
+          }
+        } else if (g.subjectsOf(v, k)) {
+          for (std::uint32_t gl : goals) gd = std::max(gd, g.carries(v, k, gl));
+          g.eachCarried(v, k, [&](std::uint32_t i, double d) { if (!goals.count(i) && i != k) rd = std::max(rd, d); });
+        }
+        if (gd >= 0) { note(rd > gd ? 1 : 0, rd > gd ? "carried, a rival deeper" : "carried, deepest", said, gd, rd); continue; }
+        double cd = -9;
+        if (!x.back) {
+          std::set<std::uint32_t> firstVerbs;
+          for (std::uint32_t f : g.factsOf(k)) firstVerbs.insert(g.facts[f].verb);
+          for (std::uint32_t v1 : firstVerbs)
+            for (std::uint32_t m : *g.objectsOf(v1)) {
+              if (g.carries(v1, m, k) < 0) continue;
+              nsphere::sp::Vec P1;
+              g.carries(v1, m, k, &P1);
+              for (std::uint32_t gl : goals)
+                if (g.subjectsOf(v, gl)) cd = std::max(cd, g.carriesPoint(v, gl, P1));
+            }
+        }
+        if (cd >= 0) { note(2, "carried by two composed", said, cd, rd); continue; }
+        bool senseForGold = false;
+        for (std::uint32_t gl : goals) senseForGold = senseForGold || (!x.back ? g.subjectsOf(v, gl) != nullptr : g.subjectsOf(v, k) != nullptr);
+        if (senseForGold) note(3, "the sense misses the gold", said, gd, rd);
+        else note(5, "no sense of the read's verb for the gold", said, gd, rd);
+      }
+    }
+    const auto q = [](const std::string& t) {
+      std::string o = "\"";
+      for (char c : t) o += c == '"' || c == '\\' ? ' ' : c;
+      return o + "\"";
+    };
+    char num[96];
+    std::snprintf(num, sizeof num, ",\"gold\":%.4g,\"rival\":%.4g", goldDepth, rivalDepth);
+    return "{\"cls\":" + q(cls) + ",\"verb\":" + q(verb) + num + "}";
+  }
   synstore::Answer answer(std::string_view query, std::size_t k) override { return answerOf(query, k); }
   // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op
   // answering it or passing it on:
