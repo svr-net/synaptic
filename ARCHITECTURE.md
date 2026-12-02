@@ -40,9 +40,9 @@ Three repositories make the engine:
 
 | Repository | What it holds |
 |---|---|
-| svr-net/compute | header-only primitives: lanes (`parallel.hpp`), token identity, the algebra -- Cl(4,1) (`qecga/mv.hpp`, `qecga/conformal.hpp`), fused kernels (`qecga/kernels.hpp`) and S^n in its conformal model (`qecga/sphere.hpp`) |
+| svr-net/compute | header-only primitives and **all the maths**, as optimised fused kernels (the owner's rule): lanes (`parallel.hpp`), token identity, the algebra -- Cl(4,1) (`qecga/mv.hpp`, `qecga/conformal.hpp`) and its fused kernels, a capsule's among them (`qecga/kernels.hpp`); S^n in its conformal model (`qecga/sphere.hpp`) and its fused kernels (`qecga/kernels_n.hpp`) |
 | svr-net/store | the git store over libgit2 (`GitStore`: branches, blobs, commits, `map`), the same store in memory for a browser (`src/mem_store.cpp`), and the corpus tooling (`synaptic_tools`) |
-| svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site |
+| svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site -- programs, agents, data and the decisions taken on what compute's kernels return; it computes nothing itself (`tests/test_policy.cpp` fails on a maths function called in its production code) |
 
 svr-net/knowledge holds the rules and the published golden store (`stores/golden`) the site answers from.
 
@@ -52,7 +52,7 @@ svr-net/knowledge holds the rules and the published golden store (`stores/golden
 
 Synaptic runs two geometric layers, both elliptic conformal geometric algebra:
 
-1. **The knowledge, on adaptive S^n** (`include/qecga/nsphere.hpp`, on compute's `qecga/sphere.hpp`). Concepts are
+1. **The knowledge, on adaptive S^n** (`include/qecga/nsphere.hpp`, on compute's `qecga/sphere.hpp` and `qecga/kernels_n.hpp`). Concepts are
    points of S^15 (a 16-dimensional direction, its conformal point a null vector of R^{16,1}); verbs are conformal
    maps. This is where meaning is kept and reasoned over.
 2. **The qecga core, on S^2 in Cl(4,1)** (`capsule.hpp`, `store.hpp`, `agents.hpp`, `grammar.hpp`, `nested.hpp`, on
@@ -95,7 +95,7 @@ never a count.
 
 A rotor then a dilation about `o` change a point's angle to `o` in a fixed way: the rotor gives `X` the angle `theta`
 to `o` that `X` had to the blend `B`, and the dilation maps `tan(theta'/2) = k tan(theta/2)`. So the sense's whole cap
-test reads from one inner product with its **basin** centre `B` (`basinOf`, `fusedDepth`):
+test reads from one inner product with its **basin** centre `B` (compute's `qecga/kernels_n.hpp`: `basinOf`, `fusedDepth`, `depthAt`):
 
 ```
 c        = <X, B> + 1                       (cos theta)
@@ -104,8 +104,9 @@ depth    = (1 - tan^2) / (1 + tan^2) - cos(rho)      >= 0: inside o's cap
 ```
 
 This is the same verdict and depth as applying `V(v,o)` and testing the cap (`tests/test_nsphere.cpp` checks it).
-Testing every concept against a sense (`eachCarried`) is one pass over the points, in chunks of 2048 claimed by
-compare-exchange across every core (`overPoints`, on `Lanes`).
+Testing every concept against a sense (`eachCarried`) is one pass of compute's `depthsOf` over the points, in chunks of
+2048 claimed by compare-exchange across every core (`overPoints`, on `Lanes`). The sense's map itself is compute's
+`senseMap`, compiled once into its matrix.
 
 ### 3.4 The settle: placement by the owner's gradient seek (`Geometry::settle`)
 
@@ -115,7 +116,7 @@ The points are placed so that the senses carry exactly what the facts say:
 - each **concept agent** owns one family of the kind tree (section 5.3) and, for each point it owns, takes the pull
   `frame point + the blends of the senses it is a subject of`, and turns the point along the geodesic toward it by a
   part of the way (`OP_PLACE`). The part is learned per point: halved where the move reverses the last one, doubled
-  back toward the whole way where it does not;
+  back toward the whole way where it does not (compute's `seekStep`; the blends are its `blendOf`);
 - every agent writes only its own points, from where the points lay when the round began, so the result is the same
   whatever the ownership or the number of cores;
 - the rounds stop when no point moves farther than the narrowest cap (`kRho`). No loss, no fixed rate, no budget, no
@@ -142,7 +143,8 @@ object's cap. The sense agent adapts:
 
 Adapting only ever takes away what a sense carries; its own subjects stay carried. The settle adapts every sense of
 several subjects (`adaptAll`) and keeps the result in `q/a`; a session adapts a sense changed since on its first use.
-Lifted points are made one at a time where a question reads them, and as one table only when a sense adapts.
+Lifted points (compute's `liftRow`) are made one at a time where a question reads them, and packed into panels only
+when a sense adapts; a basin is parted by compute's `partTwo`.
 
 **The settle's adaptation, as sense agents in rounds** (`adaptAll`). Every sense of several subjects is an agent with
 its own state (its part, its candidate, its strangers, the parts still to test and those done). Each round, every
@@ -150,11 +152,13 @@ agent still adapting asks one cap test of its basin -- every stranger in it (lif
 (splitting) -- and decides on the answer exactly as `lift` and `splitDown` do, in the same order; agents that are done
 leave the round. On golden: 51,017 agents, 594 rounds, most done within ten.
 
-**The batched stranger kernel** (`strangersOf`). A round's cap tests are a matrix product of the lifted points (N x d)
+**The batched stranger kernel** (compute's `qecga/kernels_n.hpp`, `strangersOf`; `tests/test_kernels_n.cpp` checks it
+finds exactly what the plain test finds). A round's cap tests are a matrix product of the lifted points (N x d)
 with the basins' centres (d x Q), then a threshold -- computed as a GEMM is:
 
 - the lifted points of each dimension are **packed** once into panels of 8 points laid out dimension by dimension
-  (`panelsOf`), built straight from the lifting (no row table), shared read-only by every lane;
+  (`packPanels`, called by the geometry's `panelsOf`), built straight from the lifting (no row table), shared read-only
+  by every lane;
 - each lane takes 16 basins; the points are swept in **blocks** of about 128 KiB that stay in cache;
 - the **micro-kernel** (`tile`) meets one panel with 4 basins at a time: 32 inner products in four 8-lane vectors (GCC
   and Clang vector types: AVX2 where the CPU has it, chosen when the program starts, else SSE; SIMD128 in WebAssembly),
@@ -429,7 +433,7 @@ estimate with them).
 - **Lanes** (`Lanes::here()`): a process-wide pool, one lane a core (one under WebAssembly). A loop's items are claimed
   by compare-exchange; idle workers spin, then wait on an atomic generation; the caller works too and spin-waits on the
   count of lanes still working; a loop asked for while one runs, or from inside one, runs on its caller. No lock.
-  The fused kernels (`overPoints`) and the agents' epochs both run on it.
+  Compute's parallel kernels (`par`, `overPoints`) and the agents' epochs both run on it.
 
 ---
 
@@ -471,29 +475,30 @@ server:
 
 ---
 
-## 11. Rules, checked against the code (2026-12-01)
+## 11. Rules, checked against the code (2026-12-02)
 
 | Rule (svr-net/knowledge `CLAUDE.md`) | Status | Where |
 |---|---|---|
 | No source kept | met | `baseOf`; `q/n`, `q/a`; `tests/test_knowledge.cpp` |
 | Meaning only, grouped by meaning | met | `kindTree`, `baseOf`, `familiesOf` |
 | No links back to sources, no counts | met | no source field; set inclusion and depths only |
-| Elliptic CGA only | met | `nsphere.hpp` (`versorFor`, `fusedDepth`), `grammar.hpp` |
+| Elliptic CGA only | met | `nsphere.hpp` (`sense`, `fusedDepth`, on compute's `senseMap`, `fusedDepth`), `grammar.hpp` |
 | No LLM or ML | met | `tests/test_policy.cpp` guards the sources and binaries |
 | Learning is geometric | met | `Geometry::settle`, `placeUnsettled`, `lift`, `splitDown` |
 | Meaning and reasoning | met | `answerOnSphere`: senses and compositions into caps; points are frames |
 | No GitHub Actions | met | none; Pages' own build is the owner's exception; tests run by hand |
+| All maths in svr-net/compute, as fused kernels | met | compute `qecga/kernels_n.hpp`, `qecga/kernels.hpp`; no maths function called in synaptic's production code (`tests/test_policy.cpp`, check 5). Not counted as maths: integer key encoding and varints in the store's codec (`live.hpp`, `kSenseMix`), depth comparisons, and the tests' reference values |
 
 ---
 
-## 12. Measured (2026-12-01)
+## 12. Measured (2026-12-02)
 
 | | |
 |---|---|
 | Tests | ctest 9 suites (say, qecga 279 checks, nested, nsphere, qecga-cli, policy, knowledge, cli 31, policy-engine) |
 | Golden (881 comparable questions) | 44 right, 49 wrong, 788 silent (47% of answers right) |
 | Golden store | 141,229 concepts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) |
-| Ingest + settle (golden, 4 cores) | 53 s (settle 23 s: placement about 9 s, adaptation about 10 s) |
+| Ingest + settle (golden, 4 cores) | 53–64 s (settle 22 s: placement about 9 s, adaptation about 10 s) |
 | Session load (native) | about 2.4 s, peak 317 MB; 2,009 questions in about 20 s, peak 573 MB; browser boot 2-4 s |
 | An upload (one line, golden store, native) | about 3 s |
 | Site | 2,009 of 2,009 golden questions answered in the page as natively |

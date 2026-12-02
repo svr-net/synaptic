@@ -283,8 +283,8 @@ class Runtime {
   // The program from each start, amplitude 1/sqrt(n) each.
   std::vector<Answer> run(const Program& prog, const std::vector<std::uint64_t>& starts) {
     std::vector<Answer> seeds;
-    const double w0 = 1 / std::sqrt(double(starts.size()));
-    for (std::uint64_t id : starts) seeds.push_back({id, amplitude(w0, 0), {hex(id)}});
+    const MV a0 = evenAmplitude(starts.size());
+    for (std::uint64_t id : starts) seeds.push_back({id, a0, {hex(id)}});
     return resume(prog, seeds);
   }
   // The program from seeds carried on from an earlier run: each its capsule, amplitude and path.
@@ -358,10 +358,11 @@ class Runtime {
     std::vector<Answer> final;
     for (std::size_t i = 0; i < answers.size();) {
       Answer a = answers[i];
-      double scale = magnitude(a.a);
+      Interference met = Interference::of(a.a);
       std::size_t j = i + 1;
-      for (; j < answers.size() && answers[j].capsule == a.capsule; ++j) a.a = a.a + answers[j].a, scale += magnitude(answers[j].a);
-      if (magnitude(a.a) > 1e-9 * scale) final.push_back(std::move(a));
+      for (; j < answers.size() && answers[j].capsule == a.capsule; ++j) met.add(answers[j].a);
+      a.a = met.sum;
+      if (!met.cancelled()) final.push_back(std::move(a));
       i = j;
     }
     std::stable_sort(final.begin(), final.end(), [](const Answer& x, const Answer& y) { return magnitude(x.a) > magnitude(y.a) + 1e-12; });
@@ -420,18 +421,17 @@ class Runtime {
             std::stable_sort(set.begin(), set.end(), [](const Message& x, const Message& y) { return x.b.capsule < y.b.capsule; });
             for (std::size_t k = 0; k < set.size();) {
               std::size_t e = k;
-              MV sum;
-              double scale = 0;
+              Interference met;
               std::size_t strongest = k;
               for (; e < set.size() && set[e].b.capsule == set[k].b.capsule; ++e) {
-                sum = sum + set[e].b.a, scale += magnitude(set[e].b.a);
+                met.add(set[e].b.a);
                 if (magnitude(set[e].b.a) > magnitude(set[strongest].b.a) + 1e-15) strongest = e;
               }
-              if (e - k > 1) t.add(at + std::to_string(e - k) + " branches interfere at " + hex(set[k].b.capsule) + ": " + ampSaid(sum));
-              if (magnitude(sum) <= 1e-9 * scale) t.add(at + hex(set[k].b.capsule) + " cancelled by interference");
+              if (e - k > 1) t.add(at + std::to_string(e - k) + " branches interfere at " + hex(set[k].b.capsule) + ": " + ampSaid(met.sum));
+              if (met.cancelled()) t.add(at + hex(set[k].b.capsule) + " cancelled by interference");
               else {
                 Message m = set[strongest];
-                m.b.a = sum;
+                m.b.a = met.sum;
                 next.push_back(std::move(m));
               }
               k = e;
@@ -471,18 +471,17 @@ class Runtime {
             const std::uint64_t from = field::pack(std::uint16_t(in.a), 0, 0);
             for (Message& m : set) {
               const V5 P = v5(m.b.P);
-              double wsum = 0, best = -1e300;
-              MV sum;
+              double best = -1e300;
+              CapBlend blend;
               const Capsule* nearest = nullptr;
               std::size_t covering = 0;
               for (auto it = all.lower_bound(from); it != all.end() && field::domain(it->first) == in.a; ++it) {
                 const double test = mdot(P, it->second.s5);   // the conformal cap test
                 if (test > best) best = test, nearest = &it->second;
-                if (test > 0) wsum += test, sum = sum + it->second.amp() * test, ++covering;
+                if (test > 0) blend.add(it->second.amp(), test), ++covering;
               }
-              if (wsum > 0) {
-                for (double& c : sum.c) c /= wsum;
-                m.b.a = sum;
+              if (blend.any()) {
+                m.b.a = blend.mean();
               } else if (nearest) {
                 m.b.a = nearest->amp();
               }

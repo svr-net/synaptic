@@ -22,10 +22,9 @@
 
 namespace qecga {
 
-inline MV amplitude(double w, double phase) { return MV::scalar(w * std::cos(phase)) + MV::blade(PSEUDO, w * std::sin(phase)); }
-inline double magnitude(const MV& a) { return std::hypot(a[0], a[PSEUDO]); }
-inline double phaseOf(const MV& a) { return std::atan2(a[PSEUDO], a[0]); }
-inline MV amplitudePart(const MV& m) { return gradePart(m, 0) + gradePart(m, 5); }
+// Every number here is made by svr-net/compute's kernels (qecga/kernels.hpp: amplitude, magnitude, phaseOf,
+// orientationOf, capsuleState, capVectors, capContains, overlapFraction, similarity, alignment, interference, ...): a
+// capsule keeps what they return, and compares by them.
 
 struct Capsule {
   std::uint64_t id = 0;
@@ -39,22 +38,13 @@ struct Capsule {
                       std::uint32_t agent = 0) {
     Capsule c;
     c.id = id, c.label = std::move(label), c.rho = rho, c.agent = agent;
-    const V3 u = placeOf(id), v = directionOf(mix(id ^ 0xB1B1B1B1ULL));
-    V3 w2 = add3(v, mul3(u, -dot3(v, u)));
-    const MV B = outer(vec(u), vec(unit3(w2)));
-    c.state = amplitude(w, phase) + sp.point(u) + B + sp.capOpns(u, rho);
+    c.state = capsuleState(sp, amplitude(w, phase), placeOf(id), orientationOf(id), nullptr, rho);
     c.refresh();
     return c;
   }
-  // the kernel's vectors read again from the multivector (after it is set whole: a load)
-  // the cap's sphere made by the fused kernel from its centre (the point) and radius -- what undual(capOpns) gives, in
-  // a few multiply-adds (compute/qecga/kernels.hpp, CapSphere; tests/test_qecga.cpp checks the two agree)
-  void refresh() {
-    p5 = v5(point());
-    const V5 u = unitWeight(p5);   // its Euclidean part: the sphere's radius R (|u|) and the direction
-    const double R = std::sqrt(u.c[0] * u.c[0] + u.c[1] * u.c[1] + u.c[2] * u.c[2]);
-    s5 = unitWeight(CapSphere::of(dirOfV5(p5), rho, R > 1e-300 ? R : 1.0).s);
-  }
+  // the kernel's vectors read again from the multivector (after it is set whole): its point and its cap's sphere, made
+  // by compute's fused kernel from its point and radius -- what undual(capOpns) gives (tests/test_qecga.cpp checks it)
+  void refresh() { capVectors(point(), rho, &p5, &s5); }
   MV point() const { return gradePart(state, 1); }
   MV amp() const { return amplitudePart(state); }
   MV orientation() const { return gradePart(state, 2); }
@@ -63,31 +53,25 @@ struct Capsule {
   MV capIpns() const { return undual(capOpns()); }
   double weight() const { return magnitude(amp()); }
   double phase() const { return phaseOf(amp()); }
-  void setAmp(const MV& a) { state = state - amp() + amplitudePart(a); }
-  void setLink(const MV& L) { state = state - link() + gradePart(L, 3); }
+  void setAmp(const MV& a) { state = withAmplitude(state, a); }
+  void setLink(const MV& L) { state = withLink(state, L); }
   void place(const Space& sp, V3 u, double r) {   // a new point and cap (orientation and amplitude kept)
     rho = r;
-    state = amp() + sp.point(u) + orientation() + link() + sp.capOpns(u, r);
+    const MV L = link();
+    state = capsuleState(sp, amp(), u, orientation(), &L, r);
     refresh();
   }
 };
 
-inline bool covers(const Capsule& c, const V5& P) { return mdot(P, c.s5) >= -kEps; }   // P . S >= 0, five terms
+inline bool covers(const Capsule& c, const V5& P) { return coversV5(P, c.s5); }   // P . S >= 0, five terms
 inline bool covers(const Capsule& c, const MV& P) { return covers(c, v5(P)); }
-inline bool contains(const Space& sp, const Capsule& a, const Capsule& b) { return sp.angle(a.point(), b.point()) + b.rho <= a.rho + kEps; }
-inline bool overlaps(const Space& sp, const Capsule& a, const Capsule& b) { return sp.angle(a.point(), b.point()) < a.rho + b.rho - kEps; }
-inline double overlapFraction(const Space& sp, const Capsule& a, const Capsule& b) {
-  const double m = std::min(a.rho, b.rho);
-  if (m <= 0) return sp.angle(a.point(), b.point()) <= kEps ? 1.0 : 0.0;
-  return std::clamp((a.rho + b.rho - sp.angle(a.point(), b.point())) / (2 * m), 0.0, 1.0);
-}
-inline double similarity(const Space& sp, const Capsule& a, const Capsule& b) { return (1 + std::cos(sp.angle(a.point(), b.point()))) / 2; }
-inline double alignment(const Capsule& a, const Capsule& b) {
-  const double n = a.weight() * b.weight();
-  return n > 0 ? scalarProduct(a.amp(), involute(b.amp())) / n : 0;   // b conjugated: I is odd
-}
-inline MV interference(const Space& sp, const Capsule& a, const Capsule& b) { return a.amp() + b.amp() * overlapFraction(sp, a, b); }
-inline bool attenuates(const Space& sp, const Capsule& a, const Capsule& b) { return magnitude(interference(sp, a, b)) < a.weight() - kEps; }
-inline double tension(const Capsule& a, const Capsule& b) { return (1 - alignment(a, b)) / 2; }
+inline bool contains(const Space& sp, const Capsule& a, const Capsule& b) { return capContains(sp, a.point(), a.rho, b.point(), b.rho); }
+inline bool overlaps(const Space& sp, const Capsule& a, const Capsule& b) { return capOverlaps(sp, a.point(), a.rho, b.point(), b.rho); }
+inline double overlapFraction(const Space& sp, const Capsule& a, const Capsule& b) { return overlapFraction(sp, a.point(), a.rho, b.point(), b.rho); }
+inline double similarity(const Space& sp, const Capsule& a, const Capsule& b) { return similarity(sp, a.point(), b.point()); }
+inline double alignment(const Capsule& a, const Capsule& b) { return alignment(a.amp(), a.weight(), b.amp(), b.weight()); }
+inline MV interference(const Space& sp, const Capsule& a, const Capsule& b) { return interference(a.amp(), b.amp(), overlapFraction(sp, a, b)); }
+inline bool attenuates(const Space& sp, const Capsule& a, const Capsule& b) { return attenuates(interference(sp, a, b), a.weight()); }
+inline double tension(const Capsule& a, const Capsule& b) { return tension(alignment(a, b)); }
 
 }  // namespace qecga

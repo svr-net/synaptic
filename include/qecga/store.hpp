@@ -150,7 +150,7 @@ class Store {
         const V5 P2 = unitWeight(T.fwd(P)), S2 = unitWeight(T.fwd(s.s5));
         const double test = mdot(P2, S2);
         const bool holds = test >= -kEps;
-        const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(k)), f.polarity);
+        const MV a2 = b.a * factAmplitude(f.weight, k, f.polarity);
         if (t.on)
           t.add("deduce " + hex(b.capsule) + (sid == b.capsule ? "" : " in " + hex(sid)) + " -p" + std::to_string(p) + "-> " + hex(f.o) +
                 ": R P ~R, theta " + num(T.theta) + "; P'.S' " + num(test) + (holds ? " holds" : " fails") + "; amplitude " + ampSaid(a2));
@@ -206,7 +206,7 @@ class Store {
       const V5 P2 = unitWeight(T.back(P)), S2 = unitWeight(T.back(o.s5));
       const double test = mdot(P2, S2);
       const bool holds = test >= -kEps;
-      const MV a2 = b.a * amplitude(f.weight / std::sqrt(double(fanOut(f.s, p))), f.polarity);
+      const MV a2 = b.a * factAmplitude(f.weight, fanOut(f.s, p), f.polarity);
       if (t.on)
         t.add("abduce " + hex(b.capsule) + " <-p" + std::to_string(p) + "- " + hex(f.s) + ": ~R P R; P''.S'' " + num(test) + (holds ? " holds" : " fails") +
               "; amplitude " + ampSaid(a2));
@@ -222,20 +222,20 @@ class Store {
     std::vector<const Capsule*> in;
     for (std::uint64_t m : members) {
       const Capsule& c = get(m);
-      if (in.empty() || alignment(c, *in.front()) >= std::cos(tolerance) - kEps) in.push_back(&c);
+      if (in.empty() || alignment(c, *in.front()) >= alignedWithin(tolerance)) in.push_back(&c);
       else trace.add("induce: " + hex(m) + " left out (phase " + num(c.phase()) + ")");
     }
     if (in.size() < 2) return 0;
     V3 mean{};
     MV a;
     std::uint64_t fold = 0xC1A55ULL;
-    for (const Capsule* c : in) mean = add3(mean, mul3(unit3(Space::where(c->point())), c->weight())), a = a + c->amp(), fold = mix(fold ^ c->id);
+    for (const Capsule* c : in) mean = addWeighted(mean, c->point(), c->weight()), a = a + c->amp(), fold = mix(fold ^ c->id);
     const std::uint64_t id = field::pack(field::domain(in.front()->id), field::kClass, std::uint32_t(fold));
     Capsule parent = Capsule::make(space, id, "", 0.005, 0, 1, agent ? agent : in.front()->agent);
     double rho = 0;
     const MV centre = space.point(mean);
-    for (const Capsule* c : in) rho = std::max(rho, space.angle(centre, c->point()) + c->rho);
-    parent.place(space, mean, std::min(rho + 1e-6, kPi - 1e-6));
+    for (const Capsule* c : in) rho = std::max(rho, reach(space, centre, c->point(), c->rho));
+    parent.place(space, mean, inducedRadius(rho));
     parent.setAmp(a);
     std::string label;
     for (const Capsule* c : in) label += (label.empty() ? "{" : ",") + c->label;
@@ -265,14 +265,15 @@ class Store {
       std::uint64_t a = 0, b = 0;
       for (auto i = caps_.begin(); i != caps_.end(); ++i)
         for (auto j = std::next(i); j != caps_.end(); ++j) {
-          const double al = alignment(i->second, j->second), coh = (1 + al) / 2;
-          const double score = similarity(space, i->second, j->second) * coh * coh;
+          const double score = fuseScore(similarity(space, i->second, j->second), alignment(i->second, j->second));
           if (score > best + 1e-15) best = score, a = i->first, b = j->first;
         }
       const Capsule A = get(a), Bc = get(b);
-      const MV sum = A.amp() + Bc.amp();
+      Interference met = Interference::of(A.amp());
+      met.add(Bc.amp());
+      const MV sum = met.sum;
       caps_.erase(b);
-      if (magnitude(sum) < 1e-9 * (A.weight() + Bc.weight())) {
+      if (met.cancelled()) {
         caps_.erase(a);
         facts_.erase(std::remove_if(facts_.begin(), facts_.end(), [&](const Fact& f) { return f.s == a || f.o == a || f.s == b || f.o == b; }), facts_.end());
         reindex();
@@ -280,9 +281,9 @@ class Store {
         continue;
       }
       Capsule F = A;
-      const V3 mean = add3(mul3(unit3(Space::where(A.point())), A.weight()), mul3(unit3(Space::where(Bc.point())), Bc.weight()));
+      const V3 mean = weightedPair(A.point(), A.weight(), Bc.point(), Bc.weight());
       const MV c = space.point(mean);
-      F.place(space, mean, std::min(std::max(space.angle(c, A.point()) + A.rho, space.angle(c, Bc.point()) + Bc.rho), kPi - 1e-6));
+      F.place(space, mean, fusedRadius(reach(space, c, A.point(), A.rho), reach(space, c, Bc.point(), Bc.rho)));
       F.setAmp(sum);
       F.label = A.label + "+" + Bc.label;
       caps_[a] = F;

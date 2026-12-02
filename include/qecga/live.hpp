@@ -1632,7 +1632,7 @@ class Session : public synstore::Session {
             };
             for (std::size_t j = 0; j < got.size() && pick < got.size(); ++j)
               if (got[j].read == got[pick].read && asked(got[j]) != asked(got[pick]) && got[j].i != got[pick].i &&
-                  std::abs(got[j].depth - got[pick].depth) <= 1e-12 && !outranks(got[pick].i, got[j].i))
+                  qecga::sphere::sameDepth(got[j].depth, got[pick].depth) && !outranks(got[pick].i, got[j].i))
                 pick = got.size();
           },
           [&](std::uint32_t) {   // own

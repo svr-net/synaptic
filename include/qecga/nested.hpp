@@ -39,8 +39,7 @@ inline void loadAnchors(Store& s, const compute::anmc::Estimator& e, std::uint16
   const auto values = e.anchorValues();
   for (std::size_t k = 0; k < e.anchors().size(); ++k) {
     const V5& p = P[e.anchors()[k]];
-    const double r = std::sqrt(std::max(0.0, 2 * mdot(p, caps[k])));   // P . S = r^2 / 2 at the cap's own centre
-    const double rho = 2 * std::asin(std::min(1.0, r / (2 * s.space.R)));
+    const double rho = capRadiusAt(p, caps[k], s.space.R);   // P . S = r^2 / 2 at the cap's own centre
     s.put(capsuleAt(s, field::pack(domain, 0, std::uint32_t(k)), p, rho, values[k], std::uint32_t(k % agents)));
   }
 }

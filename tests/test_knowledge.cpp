@@ -140,8 +140,8 @@ int main() {
     if (amp >= 0 && pen >= 0) {
       namespace ns = qecga::nsphere;
       const auto frame = ns::sp::point(ns::sp::placeOf(g.ids[std::size_t(amp)], g.base));
-      CHECK(ns::apart(g.X[std::size_t(amp)], frame) > 1e-6);   // moved from its frame point
-      CHECK(ns::apart(g.X[std::size_t(amp)], g.X[std::size_t(pen)]) < ns::apart(frame, g.X[std::size_t(pen)]));   // toward its fellows
+      CHECK(qecga::sphere::apart(g.X[std::size_t(amp)], frame) > 1e-6);   // moved from its frame point
+      CHECK(qecga::sphere::apart(g.X[std::size_t(amp)], g.X[std::size_t(pen)]) < qecga::sphere::apart(frame, g.X[std::size_t(pen)]));   // toward its fellows
     }
     CHECK(q->answer("What kills bacteria?", 4).found);
   }
