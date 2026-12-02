@@ -92,7 +92,7 @@ The conformal algebra Cl(4,1) (compute `qecga/mv.hpp`, `qecga/conformal.hpp`, fu
 its micro-program engine: `capsule.hpp` (a concept as one multivector), `store.hpp` (facts as rotors: deduction,
 abduction, induction), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
 answers serially or in parallel), `grammar.hpp` (the English program's memory: words as capsules, classes as caps, each
-rule's automaton a store of states and steps) and `nested.hpp` (compute's adaptive nested estimate run by the agents).
+rule's automaton a store of states and steps).
 The knowledge itself lives on S^n (above).
 
 ## The agents (`qecga/agents.hpp`)
@@ -124,7 +124,7 @@ store, libgit2), sibling checkouts by default:
 cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j
 ```
 
-Suites: say, qecga, nested, nsphere, qecga-cli, policy, knowledge, cli (`tests/test_cli.sh`), policy-engine. They are
+Suites: say, qecga, nsphere, qecga-cli, policy, knowledge, cli (`tests/test_cli.sh`), policy-engine. They are
 run by hand before a pull request merges. There are no GitHub Actions in any repository (the owner, 2026-11-17).
 
 ## The site (GitHub Pages)

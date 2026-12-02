@@ -32,7 +32,7 @@ below was checked against the code on 2026-12-02; re-check it before repeating i
 
 ## Measured (2026-12-02)
 
-- **Tests:** 9 ctest suites pass: say, qecga (279 checks), nested, nsphere, qecga-cli, policy, knowledge, cli (31) and policy-engine.
+- **Tests:** 8 ctest suites pass: say, qecga, nsphere, qecga-cli, policy, knowledge, cli (31) and policy-engine.
 - **Golden** (881 comparable questions): 44 right, 49 wrong, 788 silent. 47% of the answers given are right. The S^2 engine it replaced scored 52 / 90.
 - **Speed:**
 

@@ -238,7 +238,7 @@ void agentIds() {
   Runtime rt(st);
   std::size_t served = 0;
   rt.serve(Kind::Concept, [&](const Program&, std::uint32_t, std::uint32_t, std::vector<Message>& in, std::vector<Message>&,
-                              std::vector<Answer>& got, ReasoningTrace&, std::vector<InduceRequest>&, std::vector<std::uint32_t>&) {
+                              std::vector<Answer>& got, ReasoningTrace&, std::vector<InduceRequest>&) {
     served += in.size();
     for (const Message& m : in) got.push_back({m.b.capsule, m.b.a, m.path, m.b.P});
   });
