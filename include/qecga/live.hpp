@@ -1144,6 +1144,29 @@ class Session : public synstore::Session {
     std::set<std::uint32_t> goals;
     for (const auto& [id, phrase] : namedPhrases(gold))
       if (!phrases.count(phrase) && ix(id) >= 0) goals.insert(std::uint32_t(ix(id)));
+    // steered (WALK_STEER): the question's graph from its reads -- each read's known capsule a direction, walking only the
+    // read's verb (any role, either way: a passive is its active read back), and with WALK_STEER=1 "be" / "kind" too
+    static const int steer = std::getenv("WALK_STEER") ? std::atoi(std::getenv("WALK_STEER")) : 0;
+    std::map<std::string, std::set<std::uint32_t>> relsOf;   // each direction (its phrase): the verb keys it may walk
+    if (steer) {
+      phrases.clear();
+      std::map<std::string, std::vector<std::uint16_t>> predsOfVerb;
+      for (const auto& [pp, vr] : kept_.preds()) predsOfVerb[vr.first].push_back(pp);
+      for (const en::Ask& x : en::asksOf(question)) {
+        if (x.read.op.terms.empty() || x.read.op.terms[0].inner || x.polar) continue;
+        if (x.read.subject.query || x.read.object.query) continue;
+        const auto& t = x.read.op.terms[0];
+        std::set<std::uint32_t> ks;
+        for (std::uint64_t id : this->named(x.known, x.knownLemma)) if (ix(id) >= 0) ks.insert(std::uint32_t(ix(id)));
+        if (ks.empty()) continue;
+        auto& rel = relsOf[x.known];
+        phrases[x.known].insert(ks.begin(), ks.end());
+        for (std::uint16_t pp : predsOfVerb[t.verb]) rel.insert(nsphere::verbKey(pp, t.denied));
+        if (steer == 1)
+          for (const char* v : {"be", "kind"})
+            if (const std::uint16_t pp = kept_.pred(v, "", false)) rel.insert(nsphere::verbKey(pp, false));
+      }
+    }
     const std::uint32_t D = std::uint32_t(phrases.size());
     if (!D) return "{\"directions\":0}";
     // each direction's arrivals: steps (-1: none) and the walk's depth, each slot written only by its capsule's agent
@@ -1165,17 +1188,59 @@ class Session : public synstore::Session {
       }
     }
     const std::uint64_t everyDirection = D >= 64 ? ~0ull : (std::uint64_t(1) << D) - 1;
-    st = qecga::walk::run(walkGraph_, std::move(st), std::int8_t(most), [&](std::uint32_t) { return everyDirection; },
+    std::unordered_map<std::uint32_t, std::uint64_t> allowed;   // each verb key: the directions that may walk it
+    {
+      std::uint32_t d = 0;
+      for (const auto& [phrase, ks] : phrases) {
+        for (std::uint32_t v : relsOf[phrase]) allowed[v] |= std::uint64_t(1) << d;
+        ++d;
+      }
+    }
+    st = qecga::walk::run(walkGraph_, std::move(st), std::int8_t(most), [&](std::uint32_t rel) -> std::uint64_t {
+          if (!steer) return everyDirection;
+          const auto it = allowed.find(rel);
+          return it == allowed.end() ? 0 : it->second;
+        },
                           [](std::size_t n, auto&& f) { Lanes::here().forEach(n, f); });
     std::vector<std::vector<std::int8_t>> steps(D, std::vector<std::int8_t>(N, -1));
     std::vector<std::vector<float>> deep(D, std::vector<float>(N, 2.0f));
     for (std::uint32_t k = 0; k < D; ++k)
       for (std::size_t x = 0; x < N; ++x) steps[k][x] = st.steps[x * D + k], deep[k][x] = st.deep[x * D + k];
+    // the question word a direction of its own (WALK_WH): what it asks of the gap, by the English program's classes -- a
+    // time or an amount ("when", "what year", "how many / old / much / long"): a numeral heads it; a person or a place
+    // ("who", "where"): a proper name, as the program joins one (said with capitals)
+    enum class Wh { Any, Numeral, Proper } wh = Wh::Any;
+    if (std::getenv("WALK_WH")) {
+      std::string first, second;
+      for (const auto& ws : en::sentencesOf(question))
+        for (const auto& w : ws) {
+          const std::string l = lowered(w);
+          if (l == "commasep") continue;
+          if (first.empty()) first = l;
+          else if (second.empty()) second = l;
+        }
+      if (first == "when" || (first == "what" && second == "year") || (first == "how" && (second == "many" || second == "old" || second == "much" || second == "long")))
+        wh = Wh::Numeral;
+      else if (first == "who" || first == "whom" || first == "where")
+        wh = Wh::Proper;
+    }
+    const auto typed = [&](std::uint32_t x) {
+      if (wh == Wh::Any) return true;
+      const std::string said = label(g.ids[x]);
+      if (wh == Wh::Proper) return !said.empty() && std::isupper(static_cast<unsigned char>(said[0]));
+      for (const auto& ws : en::sentencesOf(said))
+        for (const auto& w : ws)
+          if (std::isdigit(static_cast<unsigned char>(w[0])) || en::Grammar::here().is(lowered(w), "numeral")) return true;
+      return false;
+    };
     // where every direction arrived: the candidates, best first
     struct Cand { int total; float depth; std::uint32_t x; };
     std::vector<Cand> cands;
     for (std::uint32_t x = 0; x < N; ++x) {
       if (named.count(x)) continue;
+      bool seed = false;   // a capsule a direction starts from is no answer to it
+      for (std::uint32_t k = 0; k < D; ++k) seed = seed || steps[k][x] == 0;
+      if (seed) continue;
       int total = 0;
       float dp = 2.0f;
       bool all = true;
@@ -1183,7 +1248,7 @@ class Session : public synstore::Session {
         if (steps[k][x] < 0) all = false;
         else total += steps[k][x], dp = std::min(dp, deep[k][x]);
       }
-      if (all) cands.push_back({total, dp, x});
+      if (all && typed(x)) cands.push_back({total, dp, x});
     }
     static const bool byDepth = std::getenv("WALK_RANK") && std::string(std::getenv("WALK_RANK")) == "depth";   // measured both ways
     std::sort(cands.begin(), cands.end(), [&](const Cand& a, const Cand& b) {
