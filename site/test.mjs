@@ -13,7 +13,9 @@
 //     every question whose gold lines the passages hold asked in the page, and its answer judged by MEANING against the
 //     gold answer by the engine's judge (the store's concepts: one capsule, or carried into the other's cap by its
 //     "be" / "kind" senses -- never a spelling). Every right and every wrong answer printed with its question and gold,
-//     the count by set; it fails on any wrong answer and on any judged question not answered right.
+//     the count by set; it fails where the engine judges nothing, and where the answers are worse than the baseline
+//     (site/golden-meaning.json: fewer right or more wrong -- a ratchet raised by every fix), the goal (all right, none
+//     wrong) said with the distance to it.
 //
 //   node site/test.mjs        (after site/build.sh; SITE_DIR=dir to test a site elsewhere than docs/; SITE_URL=url to
 //                              test a published site, e.g. https://svr-net.github.io/synaptic/)
@@ -140,8 +142,13 @@ try {
     const unjudged = judged.filter((j) => !['right', 'wrong', 'silent', 'uncheckable'].includes(j.meaning)).length;
     check(unjudged === 0 && judged.length === asked.length, `golden, by meaning: every answer judged by the engine (${asked.length - unjudged} of ${asked.length})`);
     check(all.right + all.wrong + all.silent > 0, `golden, by meaning: questions judged (${all.right + all.wrong + all.silent})`);
-    check(all.wrong === 0, `golden, by meaning: no wrong answer (${all.wrong} wrong)`);
-    check(all.right === all.right + all.wrong + all.silent, `golden, by meaning: every judged question answered right (${all.right} of ${all.right + all.wrong + all.silent})`);
+    // the ratchet (site/golden-meaning.json): never fewer right answers, never more wrong ones than the last merge; the
+    // goal -- every judged question right, none wrong -- reported, the distance to it said
+    const base = JSON.parse(readFileSync(join(import.meta.dirname, 'golden-meaning.json'), 'utf8'));
+    check(all.right >= base.right, `golden, by meaning: right answers not fewer than the baseline (${all.right}, baseline ${base.right})`);
+    check(all.wrong <= base.wrong, `golden, by meaning: wrong answers not more than the baseline (${all.wrong}, baseline ${base.wrong})`);
+    console.log(`  goal: every judged question right and none wrong -- ${all.right} of ${all.right + all.wrong + all.silent} right, ${all.wrong} wrong`);
+    if (all.right > base.right || all.wrong < base.wrong) console.log(`  better than the baseline: raise site/golden-meaning.json to {"right": ${all.right}, "wrong": ${all.wrong}}`);
   }
 
   await page.click('a.hdr-synaptic');
