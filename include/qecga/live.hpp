@@ -1121,6 +1121,83 @@ class Session : public synstore::Session {
   const std::vector<Said>& lastSaid() const { return last_; }
   const ReasoningTrace& trace() const { return trace_; }
   const nsphere::Geometry& geometry() const { return *geo_; }   // read only (tests)
+  // The walk that reaches a gold answer, found backwards (a diagnostic, `synaptic-engine walk`): from the capsules the
+  // question names, each step a stated fact whose own sense carries the one capsule into the other's cap (either way),
+  // breadth first, at most three steps, to the first capsule the gold names. Said: the steps, and how many capsules
+  // every walk of that length reaches -- what a walk of that shape would have to choose the answer from.
+  std::string walk(const std::string& question, const std::string& gold) {
+    nsphere::Geometry& g = *geo_;
+    g.index();
+    std::set<std::uint32_t> starts, goals;
+    for (const auto& [id, phrase] : namedPhrases(question))
+      if (g.at.count(id)) starts.insert(g.at.at(id));
+    for (const auto& [id, phrase] : namedPhrases(gold))
+      if (g.at.count(id) && !starts.count(g.at.at(id))) goals.insert(g.at.at(id));
+    std::string verbs;
+    for (const en::Ask& x : en::asksOf(question))
+      for (const auto& t : x.read.op.terms)
+        if (!t.inner) verbs += (verbs.empty() ? "" : " ") + t.verb + (t.role.empty() ? "" : "@" + t.role) + (x.back ? "<" : ">");
+    struct Step { std::uint32_t from, fact; bool forward; };
+    std::unordered_map<std::uint32_t, Step> came;
+    std::vector<std::uint32_t> front(starts.begin(), starts.end());
+    std::set<std::uint32_t> seen(starts.begin(), starts.end());
+    int depth = -1;
+    std::uint32_t hit = 0;
+    std::size_t reached = 0;
+    for (int d = 1; d <= 3 && depth < 0 && !front.empty(); ++d) {
+      std::vector<std::uint32_t> next;
+      for (std::uint32_t x : front) {
+        for (std::uint32_t k : g.factsOf(x)) {
+          const auto& f = g.facts[k];
+          if (!seen.count(f.o) && g.carries(f.verb, f.o, x) >= 0) seen.insert(f.o), came[f.o] = {x, k, true}, next.push_back(f.o);
+        }
+        for (std::uint32_t k : g.factsInto(x)) {
+          const auto& f = g.facts[k];
+          if (!seen.count(f.s) && g.carries(f.verb, x, f.s) >= 0) seen.insert(f.s), came[f.s] = {x, k, false}, next.push_back(f.s);
+        }
+      }
+      for (std::uint32_t y : next)
+        if (goals.count(y)) { depth = d, hit = y, reached = next.size(); break; }
+      front = std::move(next);
+    }
+    std::string path;
+    if (depth > 0)
+      for (std::uint32_t y = hit; came.count(y);) {
+        const Step st = came.at(y);
+        const auto& f = g.facts[st.fact];
+        const std::string v = kept_.verbSaid(std::uint16_t(f.verb / 2), (f.verb & 1) ? kPi : 0.0);
+        path = std::string(st.forward ? " -" : " <-") + v + (st.forward ? "-> " : "- ") + label(g.ids[y]) + path;
+        y = st.from;
+        if (!came.count(y)) path = label(g.ids[y]) + path;
+      }
+    const auto q = [](const std::string& t) {
+      std::string o = "\"";
+      for (char c : t) o += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+      return o + "\"";
+    };
+    // one step from each of the question's phrases: each capsule reached, and how many of the phrases reach it
+    std::map<std::string, std::set<std::uint32_t>> byPhrase;
+    for (const auto& [id, phrase] : namedPhrases(question))
+      if (g.at.count(id)) byPhrase[phrase].insert(g.at.at(id));
+    std::unordered_map<std::uint32_t, int> cover;
+    for (const auto& [phrase, xs] : byPhrase) {
+      std::set<std::uint32_t> mine;
+      for (std::uint32_t x : xs) {
+        for (std::uint32_t k : g.factsOf(x)) if (g.carries(g.facts[k].verb, g.facts[k].o, x) >= 0) mine.insert(g.facts[k].o);
+        for (std::uint32_t k : g.factsInto(x)) if (g.carries(g.facts[k].verb, x, g.facts[k].s) >= 0) mine.insert(g.facts[k].s);
+      }
+      for (std::uint32_t y : mine) if (!starts.count(y)) ++cover[y];
+    }
+    int most = 0, goalCover = 0, tied = 0;
+    for (const auto& [y, c] : cover) most = std::max(most, c);
+    for (const auto& [y, c] : cover) tied += c == most;
+    for (std::uint32_t y : goals) if (cover.count(y)) goalCover = std::max(goalCover, cover.at(y));
+    const std::string covers = ",\"phrases\":" + std::to_string(byPhrase.size()) + ",\"most\":" + std::to_string(most) +
+                               ",\"tied\":" + std::to_string(tied) + ",\"goalCover\":" + std::to_string(goalCover);
+    return "{\"verbs\":" + q(verbs) + covers + ",\"starts\":" + std::to_string(starts.size()) + ",\"goals\":" +
+           std::to_string(goals.size()) + ",\"depth\":" + std::to_string(depth) + ",\"reached\":" + std::to_string(reached) +
+           ",\"path\":" + q(path) + "}";
+  }
 
   synstore::Answer answer(std::string_view query, std::size_t k) override { return answerOf(query, k); }
   // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op
@@ -1726,6 +1803,7 @@ class Session : public synstore::Session {
         for (std::uint32_t k = 0; k < 4; ++k) x.code.push_back({OP_ANSWER_STEP, k, 0});
         return x;
       }();
+
       const auto* const outerSteps = steps_;
       steps_ = steps;
       answering_.ask(choose, Kind::Answer);
