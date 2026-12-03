@@ -110,6 +110,18 @@ header .badge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;
 .upload-pick{padding:5px 12px;font-size:11px}
 .upload-status{padding:2px 14px 8px;font-size:11px;line-height:1.5}
 
+/* keeping in svr-net/knowledge */
+.keep{display:flex;flex-direction:column;gap:6px;padding:0 12px 6px}
+.keep-field{width:100%;padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);
+  color:var(--text);font-family:var(--mono);font-size:11px}
+.keep-field:focus{outline:none;border-color:var(--accent)}
+.keep-remember{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.keep-actions{display:flex;gap:6px}
+.keep-status{font-size:11px;line-height:1.5;color:var(--muted)}
+.keep-status.ok{color:var(--green)}
+.keep-status.warn{color:var(--yellow)}
+.side-note code{font-family:var(--mono);font-size:10px;color:var(--text)}
+
 .suggested{display:flex;flex-direction:column;gap:6px;padding:2px 8px 8px}
 .suggested button{display:block;width:100%;text-align:left;padding:7px 10px;background:var(--bg);
   border:1px solid var(--border);border-radius:var(--radius);color:var(--text);cursor:pointer;
