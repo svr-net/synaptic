@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
       }
     } else {
       for (const auto& a : en::asksOf(line))
-        std::cout << "Q " << synaptic::source(a.read) << " | " << a.polar << a.back << a.wider << " | " << a.known << " | " << a.verbSaid
+        std::cout << "Q " << synaptic::source(a.read) << " | " << a.polar << a.back << " | " << a.known << " | " << a.verbSaid
                   << " | " << a.tested << '\n';
       if (const auto r = en::relationOf(line)) std::cout << "R " << synaptic::source(*r) << '\n';
       for (const std::string& n : en::named(line)) std::cout << "N " << n << '\n';

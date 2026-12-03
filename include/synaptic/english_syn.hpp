@@ -1238,6 +1238,20 @@ rule sayBe =
   | s:np "is" o:np -> s
 rule sayNotBe =
   | s:np "is" "not" o:np -> s
+# a subject of many: the verb in its base form, "are" for "is", "do" for "does"
+rule sayMany =
+  | s:np v:base o:np -> s
+  | s:np v:word o:np -> s
+rule sayManyAt =
+  | s:np v:base p:preposition o:np -> s
+  | s:np v:word p:preposition o:np -> s
+rule sayManyNot =
+  | s:np "do" "not" v:base o:np -> s
+  | s:np "do" "not" v:word o:np -> s
+rule sayManyBe =
+  | s:np "are" o:np -> s
+rule sayManyNotBe =
+  | s:np "are" "not" o:np -> s
 
 rule related =
   | w:wh c:copula a:np "and" b:np "related" t* -> <@ a ?? b @>

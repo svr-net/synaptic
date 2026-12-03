@@ -61,7 +61,6 @@ struct Bridge {
   std::string answer(const std::string& q) {
     store.trace.on = false;
     std::vector<en::Ask> asks = en::asksOf(q);
-    std::stable_partition(asks.begin(), asks.end(), [](const en::Ask& x) { return !x.wider; });
     for (const en::Ask& x : asks) {
       const auto starts = named(x.known, x.knownLemma);
       if (starts.empty() || x.read.op.terms.empty()) continue;

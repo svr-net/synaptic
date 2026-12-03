@@ -6,7 +6,8 @@
 // programs. Agents talk only by messages, and every message carries elliptic CGA objects. Everything the engine does is
 // an agent's program (the Op list below says each kind's ops):
 //
-//   grammar agents   the grammar's memory, one a worker: a text into facts (OP_SENTENCES, OP_READ, OP_REFER)
+//   grammar agents   the grammar's memory, one a worker: a text into facts (OP_SENTENCES, OP_READ, OP_REFER); an
+//                    answer said as a sentence from the capsules' facts and the question (OP_SAY)
 //   question agent   a question into the reads it asks (OP_ASK)
 //   store agent      the store's files: read (OP_LOAD), a batch's facts kept (OP_KEEP), written (OP_WRITE), a verdict
 //                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE)
@@ -14,10 +15,11 @@
 //   concept agents   in the knowledge's settle on S^n, one family of the kind tree each (live::familiesOf): its points
 //                    placed (OP_PLACE); in a qecga Store (the grammar's memory, qecga_cli), the
 //                    capsules each owns: deduce, abduce, interfere (below)
-//   sense agents     one sense of a verb on S^n each: its blend (OP_BLEND), lifted (OP_LIFT), split (OP_SPLIT), its
-//                    basin's cap test (OP_BASIN)
-//   answer agent     a question answered on S^n (OP_NAMES, OP_SPHERE), its candidates chosen
-//                    (OP_ANSWER_STEP), an answer judged by meaning (OP_JUDGE)
+//   sense agents     one sense of a verb on S^n each, in a settle: its blend (OP_BLEND)
+//   answer agent     a question answered on S^n: the words it names that the store holds nothing of (OP_NAMES), its
+//                    gap closed by the stated facts, each its own operator, by incidence (OP_CLOSE), several closing
+//                    it decided by the concept agents' walk (OP_MEET), the answer said by the grammar agent (OP_SAY);
+//                    an answer judged by meaning (OP_JUDGE)
 //
 // What the agents read and do not own -- the store's capsules as loaded, the grammar's lexicon -- they read as it stood
 // when the epoch began; what each writes is its own, so an epoch's agents run on several workers with no lock.
@@ -75,7 +77,6 @@ enum Op : std::uint8_t {
   OP_CONSTRAIN,
   OP_INDUCE_CAP,
   OP_EMIT_AGENT_MSG,
-  OP_ANSWER_STEP,  // an answer agent's: step a of choosing among its candidates (each a branch at its capsule)
   OP_SENTENCES,    // the grammar agent's: a text into its sentences
   OP_READ,         // ... a sentence's states carried by its words' rotors through a rule's automaton, read where the
                    // last lands in the cap of "accept" -- the deepest reading's facts, as operators
@@ -84,24 +85,25 @@ enum Op : std::uint8_t {
   OP_PLACE,        // a concept agent's, in a settle on S^n: each point it owns moved by the conformal map its facts say
   OP_BLEND,        // a sense agent's, in a settle on S^n: the conformal blend of its subjects
   OP_PART,         // the settle agent's: each concept's senses parted by incidence (live::partSenses)
-  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted;
-                   // the answer agent's: a question answered on S^n
+  OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted
   OP_NAMES,        // the answer agent's, on a question: the words it names that the store holds nothing of
+  OP_CLOSE,        // ... its gap closed: each stated fact of its verb applied to its known concept's point as the fact's
+                   // own rotor, closing where the turned point is incident with the peer's
+  OP_MEET,         // ... several closing it: the concept agents' walk from every phrase of the question decides
+  OP_SAY,          // ... the answer to the grammar agent; the grammar agent's: an answer said as a sentence
   OP_JUDGE,        // ... an answer judged by meaning against a gold one
   OP_LOAD,         // the store agent's: the store's capsules read
   OP_KEEP,         // ... a batch's facts kept, each once, in the texts' order
   OP_WRITE,        // ... what the agents made written to the store
   OP_VERDICT,      // ... a verdict on an answer kept: its fact, or its denial
   OP_UPGRADE,      // ... a store of an earlier format written as capsules
-  OP_BASIN,        // a sense agent's: the fused cap test -- the branch's concept in the sense's basin, and how deep
-  OP_LIFT,         // ... the sense's basin tested in S^15, S^31, S^63 in turn: the lowest that holds no stranger
-  OP_SPLIT,        // ... a basin still holding a stranger parted in two about its farthest subjects, each part again
 };
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG",
-                                "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
-                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
+                                "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
+                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_CLOSE", "OP_MEET", "OP_SAY",
+                                "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE"};
   return names[o];
 }
 struct Instr {

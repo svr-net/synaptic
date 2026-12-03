@@ -52,7 +52,7 @@ int main() {
     CHECK(!got.count("oxide+nitrogen combine@at temperature+high"));   // the clause is never said of the main subject
     bool asked = false;
     for (const auto& a : synaptic::english::asksOf("What disease occurs when the cell cycle is no longer regulated?"))
-      asked = asked || (!a.wider && synaptic::source(a.read) == "? occur@when cycle+cell");
+      asked = asked || synaptic::source(a.read) == "? occur@when cycle+cell";
     CHECK(asked);
   }
   // naming (a clause of type SVOC): a naming verb in the passive, or "is known as", says what its subject is; a
