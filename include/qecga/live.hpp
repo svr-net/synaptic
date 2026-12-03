@@ -48,6 +48,7 @@
 #include "qecga/agents.hpp"
 #include "qecga/kernels.hpp"
 #include "qecga/nsphere.hpp"
+#include "qecga/walk_n.hpp"   // compute: the multi-directional walk by concept and sense agents
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -1112,6 +1113,7 @@ class Session : public synstore::Session {
       geo_->placeUnsettled();
     }
     kept_.release();   // the geometry holds the facts now: one copy
+    walking_.reset();  // the walk's agents made again from this geometry, on its first walk
     if (const auto adapted = git.map(branch, nsphere::kAdaptedPath, &err)) geo_->readAdapted(adapted->bytes());
   }
   struct Said {
@@ -1203,10 +1205,12 @@ class Session : public synstore::Session {
   // answering it or passing it on:
   //   OP_NAMES    the words it names that the store holds nothing of
   //   OP_SPHERE   on S^n: the senses' cap tests and their compositions, the sense agents adapting (answerOnSphere)
+  //   OP_WALK     a question the senses left unanswered, walked from every concept it names (walkOn)
   struct Asking {
     std::string q;
     std::size_t k = 0;
     synstore::Answer out;
+    bool walk = false;   // the senses answered nothing of a question they could read: the walk is asked
   };
   synstore::Answer answerOf(std::string_view query, std::size_t k) {
     Asking a;
@@ -1223,7 +1227,7 @@ class Session : public synstore::Session {
   static const Program& answerProgram() {
     static const Program p = [] {
       Program x;
-      x.code = {{OP_NAMES, 0, 0}, {OP_SPHERE, 0, 0}};
+      x.code = {{OP_NAMES, 0, 0}, {OP_SPHERE, 0, 0}, {OP_WALK, 0, 0}};
       return x;
     }();
     return p;
@@ -1235,7 +1239,8 @@ class Session : public synstore::Session {
       bool done = false;
       switch (prog.code[m.pc].op) {
         case OP_NAMES: namesOf(*asking_); break;
-        case OP_SPHERE: onSphere(*asking_), done = true; break;
+        case OP_SPHERE: onSphere(*asking_), done = !asking_->walk; break;
+        case OP_WALK: walkOn(*asking_), done = true; break;
         case OP_JUDGE: judged_ = meaningOf(judging_[0], judging_[1], judging_[2]), done = true; break;
         case OP_ANSWER_STEP: steps_[prog.code[m.pc].a](prog.code[m.pc].a); break;   // the choice among the candidates
         default: throw std::runtime_error("answer agent: no such op");
@@ -1271,6 +1276,61 @@ class Session : public synstore::Session {
       if (!(verbs.count(l) || verbs.count(en::Grammar::here().base(l)) || verbs.count(en::singular(l)))) return;
     }
     a.out = answerOnSphere(a.q, a.k, std::move(a.out));
+    // unanswered: walked on, unless it asks yes or no (the senses' verdict, or none) or how two things are related
+    bool polar = false;
+    for (const en::Ask& x : en::asksOf(a.q)) polar = polar || x.polar;
+    a.walk = !a.out.found && !polar && !en::relationOf(a.q);
+  }
+  // OP_WALK: the question walked by the concept and sense agents (walkFrom) -- each phrase it names a direction, from
+  // every concept the phrase names. Where every direction arrives, the question's gap closes: a meeting (not one of the
+  // directions' own concepts). The deepest meeting is said, each direction's chain to it said back -- none where
+  // another is as deep (nothing in the geometry tells them apart), nor from fewer than two directions (one direction
+  // closes no gap), nor from more than a walk holds.
+  void walkOn(Asking& a) {
+    nsphere::Geometry& g = *geo_;
+    std::vector<std::vector<std::uint32_t>> seeds;
+    std::map<std::string, std::size_t> byPhrase;
+    for (const auto& [id, phrase] : namedPhrases(a.q)) {
+      const auto it = g.at.find(id);
+      if (it == g.at.end()) continue;
+      const auto [at, made] = byPhrase.try_emplace(phrase, seeds.size());
+      if (made) seeds.emplace_back();
+      seeds[at->second].push_back(it->second);
+    }
+    if (seeds.size() < 2 || seeds.size() > nsphere::sp::walk::kDirections) return;
+    const nsphere::sp::walk::Walk w = walkFrom(seeds);
+    std::set<std::uint32_t> own;
+    for (const auto& ss : seeds) own.insert(ss.begin(), ss.end());
+    std::uint32_t best = ~0u;
+    double deep = -1;
+    bool alike = false;
+    for (const auto& [i, d] : nsphere::sp::walk::meetings(w, std::uint32_t(seeds.size()))) {
+      if (own.count(i)) continue;
+      if (best != ~0u && qecga::sphere::sameDepth(d, deep)) alike = true;
+      else if (d > deep) best = i, deep = d, alike = false;
+    }
+    if (best == ~0u || alike) return;
+    // each direction's chain to the meeting, said back: every step a stated fact whose sense carried the point
+    synstore::Answer& out = a.out;
+    out.found = true, out.confident = true, out.stage = 3, out.how = "walk";
+    out.phrase = label(g.ids[best]);
+    for (std::uint32_t d = 0; d < seeds.size(); ++d)
+      for (std::uint32_t at = best;;) {
+        const nsphere::sp::walk::Arrival* arr = w.of(at, d);
+        if (!arr || arr->steps.empty()) break;
+        const nsphere::sp::walk::Step& st = arr->steps.front();
+        const std::uint32_t verb = walking_->verbOf[st.sense];
+        const std::uint32_t s = st.way == nsphere::sp::walk::kForward ? st.from : at, o = st.way == nsphere::sp::walk::kForward ? at : st.from;
+        const std::uint16_t p = std::uint16_t(verb / 2);
+        out.source += (out.source.empty() ? "" : "; ") + label(g.ids[s]) + " " + kept_.verbSaid(p, (verb & 1) ? kPi : 0.0) + " " + label(g.ids[o]);
+        last_.push_back({g.ids[s], g.ids[o], p});
+        at = st.from;
+      }
+    out.support.push_back({g.ids[best], float(deep)});
+    out.chain = out.source;
+    for (const auto& words : en::sentencesOf(out.phrase))
+      for (const auto& wd : words) out.terms.push_back(wd);
+    if (trace_.on) trace_.add("OP_WALK " + std::to_string(seeds.size()) + " directions meet at " + out.phrase + ", depth " + num(deep));
   }
   std::vector<synstore::Activation> ask(std::string_view query) override { return answer(query, 8).support; }
 
@@ -1408,6 +1468,47 @@ class Session : public synstore::Session {
   std::map<std::pair<std::uint32_t, std::uint32_t>, double>* verdict_ = nullptr;   // the sense agents' verdicts, this question
   const std::function<void(std::uint32_t)>* steps_ = nullptr;                      // the answer agent's choosing steps, this question
   Asking* asking_ = nullptr;
+  // ---- the walk (compute's qecga/walk_n.hpp): the store's facts as the concept agents' rows, its senses as the sense
+  // agents', each concept owned by its kind tree's family (the agents that own concepts in a settle: never a hash) --
+  // made on a session's first walk, and again once the geometry is loaded again
+  struct Walking {
+    nsphere::sp::walk::Rows rows;
+    std::unique_ptr<nsphere::sp::walk::Senses> senses;
+    std::vector<std::uint32_t> verbOf;   // each sense's verb (and polarity)
+    std::vector<std::uint32_t> owner;    // each concept's agent
+  };
+  std::unique_ptr<Walking> walking_;
+  // The concept and sense agents' walk from each direction's concepts (at most 64 directions), on a team of lanes.
+  nsphere::sp::walk::Walk walkFrom(const std::vector<std::vector<std::uint32_t>>& seeds) {
+    namespace W = nsphere::sp::walk;
+    nsphere::Geometry& g = *geo_;
+    if (!walking_) {
+      auto k = std::make_unique<Walking>();
+      std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> senseOf;
+      std::vector<std::vector<std::uint32_t>> subjects;
+      std::vector<std::uint32_t> object;
+      std::vector<W::Fact> facts;
+      facts.reserve(g.facts.size());
+      for (const nsphere::Fact& f : g.facts) {
+        const auto [it, made] = senseOf.try_emplace({f.verb, f.o}, std::uint32_t(object.size()));
+        if (made) object.push_back(f.o), subjects.push_back(*g.subjectsOf(f.verb, f.o)), k->verbOf.push_back(f.verb);
+        facts.push_back({f.s, f.o, it->second});
+      }
+      k->rows = W::rowsOf(g.X.size(), facts);
+      k->senses = std::make_unique<W::Senses>(std::move(subjects), std::move(object));
+      std::map<std::uint32_t, std::uint32_t> agentOf;   // family -> its concept agent, in the order families are met
+      constexpr std::uint32_t kNoFamily = ~0u;          // concepts no family is given for: owned together
+      k->owner.resize(g.X.size());
+      for (std::uint32_t i = 0; i < g.X.size(); ++i) {
+        const auto f = g.family.find(g.ids[i]);
+        const std::uint32_t next = std::uint32_t(agentOf.size());
+        k->owner[i] = agentOf.try_emplace(f == g.family.end() ? kNoFamily : f->second, next).first->second;
+      }
+      walking_ = std::move(k);
+    }
+    compute::Team team;   // the lanes, for this walk's epochs
+    return W::run(g.X, g.base, nsphere::radius(), walking_->rows, *walking_->senses, walking_->owner, seeds, team);
+  }
   std::array<std::string, 3> judging_;
   Judgement judged_;
 
@@ -1773,43 +1874,24 @@ class Session : public synstore::Session {
             for (const auto& [id, phrase] : namedPhrases(q))
               if (g.at.count(id) && !onWay.count(g.at.at(id)) && spare(phrase)) anchors[phrase].insert(g.at.at(id));
             if (anchors.empty()) return;
-            // an answer X meets a concept A where senses composed carry X's point to A (below) -- cap tests on carried
-            // points, never a walk counting stated facts
-            const auto related = [&](std::uint32_t x, std::uint32_t a) {
-              // the point X carried by up to three senses composed (V3 V2 V1 X): forward, a sense of a capsule's object
-              // carrying the point on into that object's cap; back, a sense of the capsule carrying one of its subjects
-              // into its cap -- the subject's own point, where the inverse map takes the capsule. A is met where the
-              // composed carriage arrives at A's capsule (each step a cap test on the carried point).
-              std::vector<std::pair<std::uint32_t, nsphere::sp::Vec>> front{{x, g.X[x]}};
-              std::set<std::uint32_t> seen{x};
-              for (int depth = 0; depth < 3 && !front.empty(); ++depth) {
-                std::vector<std::pair<std::uint32_t, nsphere::sp::Vec>> next;
-                for (const auto& [m, P] : front) {
-                  for (std::uint32_t k : g.factsOf(m)) {
-                    const auto& f = g.facts[k];
-                    if (seen.count(f.o) || g.carriesPoint(f.verb, f.o, P) < 0) continue;
-                    if (f.o == a) return true;
-                    nsphere::sp::Vec Q = nsphere::sp::carried(g.sense(f.verb, f.o), P);
-                    seen.insert(f.o), next.push_back({f.o, std::move(Q)});
-                  }
-                  for (std::uint32_t k : g.factsInto(m)) {
-                    const auto& f = g.facts[k];
-                    if (seen.count(f.s) || g.carries(f.verb, m, f.s) < 0) continue;
-                    if (f.s == a) return true;
-                    seen.insert(f.s), next.push_back({f.s, g.X[f.s]});
-                  }
-                }
-                front = std::move(next);
-              }
-              return false;
-            };
+            // an answer X meets a concept A where the concept agents' walk from X arrives at A: the senses the facts say
+            // composed from X's point, each step a cap test on the carried point (walkFrom) -- never a walk counting facts
+            std::vector<std::uint32_t> answers;   // each answer once, as the senses reached them
+            for (const Reached& r : got)
+              if (std::find(answers.begin(), answers.end(), r.i) == answers.end()) answers.push_back(r.i);
             std::map<std::uint32_t, std::set<std::string>> meets;   // each answer: the phrases it meets
-            for (const Reached& r : got) {
-              if (meets.count(r.i)) continue;
-              auto& met = meets[r.i];
-              for (const auto& [phrase, ids] : anchors)
-                for (std::uint32_t a : ids)
-                  if (a == r.i || related(r.i, a)) met.insert(phrase);
+            for (std::size_t from = 0; from < answers.size(); from += nsphere::sp::walk::kDirections) {
+              const std::size_t to = std::min(answers.size(), from + nsphere::sp::walk::kDirections);
+              const std::vector<std::uint32_t> part(answers.begin() + std::ptrdiff_t(from), answers.begin() + std::ptrdiff_t(to));
+              std::vector<std::vector<std::uint32_t>> seeds;
+              for (std::uint32_t x : part) seeds.push_back({x});
+              const nsphere::sp::walk::Walk w = walkFrom(seeds);
+              for (std::uint32_t d = 0; d < part.size(); ++d) {
+                auto& met = meets[part[d]];
+                for (const auto& [phrase, ids] : anchors)
+                  for (std::uint32_t a : ids)
+                    if (w.of(a, d)) met.insert(phrase);
+              }
             }
             std::set<std::string> every;
             for (const auto& [phrase, ids] : anchors) every.insert(phrase);
