@@ -10,7 +10,17 @@
 //                                site/knowledge.json, the questions it may suggest; site/version, the build it is)
 //   syn_open()                   the store opened: {"ready":true,"nodes":N} or {"ready":false,"error":...}
 //   syn_api(request)             "METHOD PATH\nBODY" -> "STATUS JSON" (a three-digit HTTP status, a space, the body)
+//   syn_ingest(bytes, n, end)    a document's next chunk, raw, as the page takes it off the device: read into facts as
+//                                it arrives (each cut at a paragraph's end, the rest read with the next); `end` 0 while
+//                                chunks follow, 1 at the document's end, 2 where reading stops before it (the
+//                                paragraph the last chunk cut let go); the store written at the end -> "STATUS JSON"
+//                                ({"paragraphs":N,"more":bool})
 //   syn_result_len()             the last result's length in bytes
+//
+// Kept in svr-net/knowledge: the store (store/src/mem_store.cpp, its GitStore) reaches GitHub through the page's host
+// (the import synstore.http: the worker, which holds the visitor's token -- the engine never does). POST
+// /api/knowledge/connect makes the visitor's copy from svr-net/knowledge's stores/uploads (where it holds one); POST
+// /api/knowledge/publish commits the copy there as stores/uploads, fast-forward only (GitStore::publishDir).
 #include "chat.cpp"
 
 #include <cstdlib>
@@ -19,9 +29,7 @@
 #include <sstream>
 #include <utility>
 
-namespace synstore {
-void memSeed(const std::string& branch, const std::string& path, std::string bytes);   // store/src/mem_store.cpp
-}
+#include "synstore/mem_store.hpp"   // memSeed: the store's files, given before it opens
 
 // One thread (a browser's WebAssembly): a thread_local's destructor runs at exit, as any static's does.
 extern "C" int __cxa_atexit(void (*)(void*), void*, void*);
@@ -35,6 +43,9 @@ std::string gResult, gOpenError = "the store is not open";
 std::map<std::string, std::string> gSite;   // the site's files (site/...)
 std::unique_ptr<synstore::Ingestor> gReading;   // a document being read in parts, until its last part
 std::size_t gReadParagraphs = 0;               // the paragraphs its parts held, for the reply to its last
+std::string gCarry;                            // of a document sent in raw chunks: the paragraph a chunk's end cut
+// Where the visitor's copy is kept: svr-net/knowledge, its main, the directory stores/uploads.
+const std::string kRemote = "https://github.com/svr-net/knowledge.git", kRemoteBranch = "main", kDir = "stores/uploads";
 
 const char* result(std::string s) {
   gResult = std::move(s);
@@ -234,6 +245,66 @@ std::size_t readPart(const std::string& text, bool last) {
   return paragraphs.size();
 }
 
+// Where the last paragraph of `text` ends (after a blank line); else its last line's end; else its end.
+std::size_t paragraphEnd(const std::string& text) {
+  for (std::size_t i = text.size(); i-- > 0;) {
+    if (text[i] != '\n') continue;
+    std::size_t j = i;
+    while (j > 0 && (text[j - 1] == '\r' || text[j - 1] == ' ' || text[j - 1] == '\t')) --j;
+    if (j > 0 && text[j - 1] == '\n') return i + 1;
+  }
+  const std::size_t line = text.rfind('\n');
+  return line == std::string::npos ? text.size() : line + 1;
+}
+
+// A document's next chunk, raw: what ends at its last paragraph's end read now, the rest with the next chunk (at the
+// document's end, read too; where reading stops before it, let go).
+std::string ingestChunk(std::string_view bytes, int end) {
+  const bool last = end != 0;
+  std::string text = std::move(gCarry);
+  text.append(bytes);
+  const std::size_t cut = end == 1 ? text.size() : paragraphEnd(text);
+  gCarry = last ? std::string() : text.substr(cut);
+  text.resize(cut);
+  std::size_t n = readPart(text, last);
+  if (!last) return gReadParagraphs += n, reply(200, "{\"paragraphs\":" + std::to_string(gReadParagraphs) + ",\"more\":true}");
+  n += std::exchange(gReadParagraphs, 0);
+  if (!n) return error(400, "the document has no text");
+  return reply(200, "{\"paragraphs\":" + std::to_string(n) + ",\"more\":false}");
+}
+
+// The visitor's copy made from what svr-net/knowledge keeps as stores/uploads; where it keeps none yet, the copy stays
+// the site's store, and the first publish makes stores/uploads from it.
+std::string connectRemote() {
+  if (gReading) return error(409, "a document is still being read");
+  std::string err;
+  auto git = synstore::GitStore::open(kRepo, kRemote, &err);
+  if (!git || !git->fetchRemote(kRemoteBranch, &err)) return error(502, err);
+  // made apart first: a directory that holds no store yet (its README alone) leaves the copy as it is
+  std::string from, codec;
+  if (git->branchFromDir("uploads", "refs/remotes/origin/" + kRemoteBranch, kDir, "the store, from " + kDir, &err)) {
+    if (git->readBlob("uploads", "c/codec", &codec, &err) && !git->replaceBranch("local", "uploads", &err)) return error(500, err);
+    if (!codec.empty()) from = kDir;
+  } else if (err.find("holds no") == std::string::npos) {
+    return error(502, err);
+  }
+  const std::string opened = reopen();
+  if (!gChat) return reply(500, opened);
+  return reply(200, "{\"connected\":true,\"repo\":\"svr-net/knowledge\",\"dir\":" + glue::jsonText(kDir) + ",\"from\":" +
+                        glue::jsonText(from) + ",\"nodes\":" + std::to_string(gStore->parts(serveBranch())) + "}");
+}
+
+// The visitor's copy committed to svr-net/knowledge as stores/uploads (fast-forward only; nothing where nothing changed).
+std::string publishRemote() {
+  if (gReading) return error(409, "a document is still being read");
+  std::string err, oid;
+  auto git = synstore::GitStore::open(kRepo, kRemote, &err);
+  if (!git) return error(502, err);
+  if (!git->branchExists("local")) return reply(200, "{\"published\":\"\",\"unchanged\":true}");
+  if (!git->publishDir("local", kRemoteBranch, kDir, kDir + ": meaning read in a browser (the chat)", &oid, &err)) return error(502, err);
+  return reply(200, "{\"published\":" + glue::jsonText(oid) + ",\"unchanged\":" + (oid.empty() ? "true" : "false") + "}");
+}
+
 bool isLead(const std::string& s) {
   if (s.empty() || s.size() > 16) return false;
   for (char c : s)
@@ -301,6 +372,8 @@ std::string route(const std::string& method, const std::string& path, const std:
     reopen();
     return reply(200, "{\"ok\":true}");
   }
+  if (path == "/api/knowledge/connect") return connectRemote();
+  if (path == "/api/knowledge/publish") return publishRemote();
   if (path == "/api/docs") {   // {"text": a part, "more": true while parts follow}
     const Json* more = body.at("more");
     const bool last = !(more && more->kind == Json::Bool && more->b);
@@ -327,6 +400,18 @@ __attribute__((export_name("syn_seed"))) void syn_seed(const char* path, const c
 }
 
 __attribute__((export_name("syn_open"))) const char* syn_open() { return result(reopen()); }
+
+__attribute__((export_name("syn_ingest"))) const char* syn_ingest(const char* bytes, std::size_t n, int end) {
+  if (!gChat) return result(error(503, gOpenError));
+  try {
+    return result(ingestChunk(std::string_view(bytes ? bytes : "", n), end == 1 || end == 2 ? end : 0));
+  } catch (const std::exception& e) {
+    gReading.reset();
+    gCarry.clear();
+    gReadParagraphs = 0;
+    return result(error(500, e.what()));
+  }
+}
 
 __attribute__((export_name("syn_api"))) const char* syn_api(const char* request) {
   const std::string r = request;

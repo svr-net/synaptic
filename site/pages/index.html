@@ -46,6 +46,24 @@
 
       <div class="side-sep"></div>
 
+      <h3>Keep in svr-net/knowledge</h3>
+      <div class="keep">
+        <input id="keep-token" class="keep-field" type="password" placeholder="a GitHub token that can write to it" spellcheck="false" autocomplete="off" aria-label="GitHub token">
+        <label class="keep-remember"><input id="keep-remember" type="checkbox"> remember on this device</label>
+        <div class="keep-actions">
+          <button id="keep-connect" class="btn btn-ghost upload-pick">Keep</button>
+          <button id="keep-forget" class="btn btn-ghost upload-pick" style="display:none">Forget</button>
+        </div>
+        <div id="keep-status" class="keep-status"></div>
+      </div>
+      <div class="side-note">
+        With your token, what this page reads is kept in svr-net/knowledge as <code>stores/uploads</code> — the store's
+        files only, never a document's text or name — and this page answers from it. The token stays in this browser and
+        goes to GitHub's API alone.
+      </div>
+
+      <div class="side-sep"></div>
+
       <h3>Knowledge</h3>
       <div id="docs" class="doc-list"></div>
 

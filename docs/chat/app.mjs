@@ -155,11 +155,12 @@ async function ask(text) {
 }
 
 // ── uploading ─────────────────────────────────────────────────────────────
-// A file is taken from the device a part at a time (PART bytes, never whole) and each part, cut at a paragraph's end,
-// is sent to the engine, which reads it into facts as it arrives and keeps its text nowhere (site/engine.cpp,
-// readPart); after the last part the store is written and the chat answers from it. What the engine reads it holds in
-// this page's memory, so of one file it reads at most MOST bytes -- of a larger file its first MOST bytes, and says
-// so. A whole large file is read by the engine on a machine (synaptic-engine ingest).
+// A file is taken from the device a chunk at a time (PART bytes, never whole), and each chunk is passed raw to the
+// engine's ingest point (site/engine.cpp, syn_ingest), which reads it into facts as it arrives -- cut at a paragraph's
+// end, the rest read with the next chunk -- and keeps its text nowhere; after the last the store is written and the
+// chat answers from it. What the engine reads it holds in this page's memory, so of one file it reads at most MOST
+// bytes -- of a larger file its first MOST bytes, and says so. With a token (Keep in svr-net/knowledge) the store is
+// then committed to svr-net/knowledge as stores/uploads, by the store itself (its GitStore, through the worker).
 const PART = 1 << 20;
 const MOST = (navigator.deviceMemory && navigator.deviceMemory <= 4 ? 8 : 16) * 1e6;
 const MB = (n) => `${(n / 1e6).toLocaleString('en', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} MB`;
@@ -171,14 +172,6 @@ function setUpload(msg, warn) {
   el.textContent = msg;
   el.style.display = msg ? 'block' : 'none';
   el.style.color = warn ? 'var(--yellow)' : 'var(--muted)';
-}
-
-// Where the last paragraph of `text` ends (after a blank line); else its last line's end; else its end.
-function paragraphEnd(text) {
-  const blank = Math.max(text.lastIndexOf('\n\n'), text.lastIndexOf('\n\r\n'));
-  if (blank >= 0) return text.indexOf('\n', blank + 1) + 1;
-  const line = text.lastIndexOf('\n');
-  return line >= 0 ? line + 1 : text.length;
 }
 
 // Why reading a file stopped, said so the visitor can act on it.
@@ -194,43 +187,97 @@ function whyStopped(err, f) {
   return err.message;
 }
 
-// One file, read in parts. `say(text)` shows how far it is. Its paragraphs, how much of it was read, and why it
+// A chunk to the engine's ingest point: `end` 0 while chunks follow, 1 at the file's end, 2 where reading stops before
+// it (the paragraph the last chunk cut is let go). Its answer, {paragraphs, more}.
+async function ingest(bytes, end) {
+  const r = await window.synapticEngine.ingest(bytes, end);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+
+// One file, streamed in chunks. `say(text)` shows how far it is. Its paragraphs, how much of it was read, and why it
 // stopped early, if it did.
 async function readFile(f, say) {
   const end = Math.min(f.size, MOST);
-  const dec = new TextDecoder();
-  let at = 0, carry = '', paragraphs = 0, sent = 0, open = false;   // open: the engine holds parts of it, unfinished
+  let at = 0, paragraphs = 0, sent = 0, open = false;   // open: the engine holds chunks of it, unfinished
   if (!end) throw new Error('it has no text');
   try {
     while (at < end) {
       const b = Math.min(end, at + PART);
-      let text;
+      let bytes;
       try {
-        text = carry + dec.decode(await f.slice(at, b).arrayBuffer(), { stream: b < end });
+        bytes = await f.slice(at, b).arrayBuffer();
       } catch (err) {
         throw Object.assign(new Error(err.message || String(err)), { device: true });
       }
       at = b;
       const last = at >= end;
-      const cut = last && f.size <= MOST ? text.length : paragraphEnd(text);
-      carry = last ? '' : text.slice(cut);
-      text = text.slice(0, cut);
       say(f.size > MOST ? `${MB(at)} of its first ${MB(end)} (of ${MB(f.size)})` : `${MB(at)} of ${MB(end)}`);
-      if (last) open = false;   // the last part ends the document, whether or not it is read
-      const r = await request('/api/docs', { body: { text, more: !last }, timeoutMs: 600000 });
+      if (last) open = false;   // the last chunk ends the document, whether or not it is read
+      const r = await ingest(bytes, last ? (f.size <= MOST ? 1 : 2) : 0);
       open = !last;
-      sent += text.length;
-      paragraphs = last ? r.paragraphs : paragraphs + r.paragraphs;
+      sent = at;
+      paragraphs = r.paragraphs;
     }
     return { paragraphs, sent, whole: f.size <= MOST };
   } catch (err) {
     // What was read before it stopped is kept: the engine is told the document has ended.
     if (open) {
-      const r = await request('/api/docs', { body: { text: '', more: false }, timeoutMs: 600000 }).catch(() => null);
+      const r = await ingest(new ArrayBuffer(0), 2).catch(() => null);
       if (r) return { paragraphs: r.paragraphs, sent, whole: false, stopped: whyStopped(err, f) };
     }
     throw new Error(whyStopped(err, f));
   }
+}
+
+// ── keeping in svr-net/knowledge ──────────────────────────────────────────
+// The visitor's own GitHub token, typed in: held in this tab (sessionStorage) or, if asked, on this device
+// (localStorage), and given to the engine's worker, which sends it to GitHub's API and nowhere else. The page holds no
+// token of its own: what a public page holds, every visitor can read. With it the store reads svr-net/knowledge's
+// stores/uploads (POST /api/knowledge/connect) and commits to it after each file (POST /api/knowledge/publish).
+const TOKEN = 'synaptic.github-token';
+const keep = { on: false };
+const storages = () => [globalThis.sessionStorage, globalThis.localStorage];
+function savedToken() {
+  for (const s of storages()) { try { const t = s?.getItem(TOKEN); if (t) return t; } catch { /* storage refused */ } }
+  return '';
+}
+function forgetToken() {
+  for (const s of storages()) { try { s?.removeItem(TOKEN); } catch { /* storage refused */ } }
+}
+function saveToken(t, remember) {
+  forgetToken();
+  try { (remember ? localStorage : sessionStorage).setItem(TOKEN, t); } catch { /* storage refused: not kept */ }
+}
+function setKeep(msg, cls) {
+  const el = $('keep-status');
+  el.textContent = msg;
+  el.className = 'keep-status' + (cls ? ' ' + cls : '');
+  $('keep-forget').style.display = savedToken() ? '' : 'none';
+}
+
+async function connectKeep(token) {
+  keep.on = false;
+  window.synapticEngine.github(token, globalThis.__SYNAPTIC_GITHUB_API__);
+  setKeep('reading svr-net/knowledge…');
+  try {
+    const r = await request('/api/knowledge/connect', { body: {}, timeoutMs: 600000 });
+    keep.on = true;
+    setKeep(r.from
+      ? `Kept in svr-net/knowledge: this page answers from its ${r.from} (${Number(r.nodes).toLocaleString('en')} concepts), and what it reads is kept there.`
+      : 'svr-net/knowledge holds no stores/uploads yet: the site\'s store is where it starts, and what this page reads is kept there.', 'ok');
+    refreshInfo().catch(() => { /* the count updates on the next load */ });
+    loadSuggested();
+  } catch (err) {
+    window.synapticEngine.github('');
+    setKeep(`Not kept: ${err.message}.`, 'warn');
+  }
+}
+
+async function publishKeep() {
+  const r = await request('/api/knowledge/publish', { body: {}, timeoutMs: 600000 });
+  return r.unchanged ? 'svr-net/knowledge already holds what it says' : `kept in svr-net/knowledge as stores/uploads (${r.published.slice(0, 7)})`;
 }
 
 async function upload(fileList) {
@@ -267,6 +314,19 @@ async function upload(fileList) {
         status.remove();
         addNote(`${f.name} was not added: ${err.message}.`);
         said.push(`Not added: ${f.name}: ${err.message}.`);
+      }
+    }
+    if (added && keep.on) {
+      const status = addNote('Keeping it in svr-net/knowledge…', 'status-bubble');
+      try {
+        const kept = await publishKeep();
+        status.remove();
+        addNote(`Its meaning is ${kept}.`, '');
+        said.push(`Its meaning is ${kept}.`);
+      } catch (err) {
+        status.remove();
+        addNote(`It was read, but not kept in svr-net/knowledge: ${err.message}. It is kept with the next file read.`);
+        said.push(`Not kept in svr-net/knowledge: ${err.message}.`);
       }
     }
   } finally {
@@ -362,6 +422,22 @@ async function refreshInfo() {
 
 // ── boot ──────────────────────────────────────────────────────────────────
 async function boot() {
+  $('keep-token').value = savedToken();
+  $('keep-remember').checked = (() => { try { return !!localStorage.getItem(TOKEN); } catch { return false; } })();
+  $('keep-connect').onclick = () => {
+    const t = $('keep-token').value.trim();
+    if (!t) { setKeep('Give a GitHub token that can write to svr-net/knowledge.', 'warn'); return; }
+    saveToken(t, $('keep-remember').checked);
+    connectKeep(t);
+  };
+  $('keep-forget').onclick = () => {
+    forgetToken();
+    $('keep-token').value = '';
+    keep.on = false;
+    window.synapticEngine.github('');
+    setKeep('The token is forgotten: nothing more is kept in svr-net/knowledge.');
+  };
+  setKeep('');
   // The one call boot depends on, retried with growing budgets so a slow mobile link still comes up.
   const budgets = [12000, 25000, 45000, 60000];
   for (let i = 0; i < budgets.length && !state.live; i++) {
@@ -381,6 +457,7 @@ async function boot() {
     }
   }
   if (state.live) loadSuggested();
+  if (state.live && savedToken()) connectKeep(savedToken());   // the visitor kept it before
 
   const inp = $('chat-input');
   const autogrow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 160) + 'px'; };

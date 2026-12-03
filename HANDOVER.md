@@ -31,6 +31,13 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
   - A single plain word after any copula (or an auxiliary or degree word, or in a list) is a quality, `be@quality`.
   - "What type/kind/part of X" asks no "be of X".
 - **Agents** (`qecga/agents.hpp`): every step is an agent's program, on `Agents` (24-byte notes) for the engine and `Runtime` for the Cl(4,1) core. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock. The settle's sense agents adapt in rounds, their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/kernels_n.hpp`, `strangersOf`).
+- **Uploads in the chat** (`site/engine.cpp`, `syn_ingest`; `site/pages/app.mjs`): a file is streamed off the device 1 MiB
+  at a time, each chunk passed raw to the engine's ingest point and read into facts as it arrives. With the visitor's
+  own GitHub token (typed in, held in that browser) the store reads svr-net/knowledge's `stores/uploads` and commits to
+  it after each file: the store's own `GitStore::fetchRemote`, `branchFromDir`, `publishDir` -- over libgit2 natively
+  (store `src/git_store.cpp`), over GitHub's REST API in a browser (store `src/mem_store.cpp`, through the worker),
+  fast-forward only. Tested against stand-ins for GitHub (store `test/mem_publish_test.cpp`, `test/publish_test.cpp`;
+  `site/test.mjs`), never against GitHub itself.
 - **All maths is in svr-net/compute** (the owner's rule, restated 2026-12-02): the S^n kernels in `qecga/kernels_n.hpp` (blends, basins, the fused cap test, sense maps, the seek step, lifting, the stranger sweep, the split) and a capsule's in `qecga/kernels.hpp`. synaptic calls them; `tests/test_policy.cpp` fails on a maths function anywhere in it, code or tests. Moving them changed no byte: golden's `q/b`, `q/n`, `q/a` and all 2,009 answers are identical.
 
 ## Measured (2026-12-03)
@@ -62,6 +69,13 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 | Capsules in store, agents in synaptic, kernels in compute | met | store `synstore/capsules.hpp` (the knowledge's), `synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp` (the grammar's); synaptic `qecga/store.hpp` reasons over them (`Store : Capsules`) |
 
 ## What is not done
+
+- **A 50 GB file is not read in the page.** The engine in a browser holds what it reads in memory (wasm32: 4 GB at
+  most; about 60 MiB of it per MB read), so it reads at most 16 MB of one file, and the store is written whole at every
+  change (a file of it over GitHub's 100 MB is refused). Next, agreed with the owner: the base in parts, loaded only
+  where touched (step 2), then a design for the store's growth toward 1/100 of the text put to the owner (step 3).
+  The device receiver (`synaptic-engine receive`, libgit2 natively) was built and tested, then set aside for the page's
+  own path (the owner, 2026-12-03); it is in this checkout's stash, not in the repository.
 
 - **Answer quality is low.** Most questions get no answer. Most wrong answers come from misreading English (adversarial and web questions especially).
 - **One step of answering is the stated facts.** From a concept's own point a fact's rotor always turns it onto the other end, so incidence decides nothing there; the geometry decides only in the relation walk's composed steps.
