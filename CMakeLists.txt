@@ -8,11 +8,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 find_package(Threads REQUIRED)
 
-# svr-net/compute's lanes and token identity (a sibling checkout by default).
+# svr-net/compute's lanes and token identity, all maths and every kernel; svr-net/store's capsules and git store
+# (sibling checkouts by default).
 set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
+set(STORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../store" CACHE PATH "the store component's checkout")
 
 add_library(synaptic_lang INTERFACE)
-target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR})
+target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR} ${STORE_DIR}/include)
 target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
 
 enable_testing()
@@ -38,7 +40,6 @@ add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FI
 
 # The knowledge engine: English read into the memory by the English program (english_syn.hpp), kept as capsules in the
 # store (svr-net/store: its git store, libgit2), asked in English -- the engine as a command (tools/engine.cpp). Built where the store's checkout and libgit2 are.
-set(STORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../store" CACHE PATH "the store component's checkout")
 find_package(PkgConfig)
 if(PkgConfig_FOUND)
   pkg_check_modules(LIBGIT2 IMPORTED_TARGET libgit2)

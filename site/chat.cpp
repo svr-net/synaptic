@@ -78,18 +78,18 @@ std::string hexList(const std::vector<uint64_t>& ids) {
   return o + "]";
 }
 
-// The store's answer, as the chat shows it: the concept answering, the facts it says and its words, how it was reached
-// (a stored program's cap test; an operator composed with itself; navigation; the way between two concepts) and that
-// way said, the concept (`lead`, which the person may accept or reject) and the others it reached (`support`, hex
-// ids), and why it is not confident when it is not.
+// The store's answer, as the chat shows it: the answer said as a sentence, the facts it says and its words, how it
+// was reached (stated: the facts stated of what the question names close its gap; met: several close it, the one
+// every phrase of the question reaches by a stated fact; polar: a test, the facts joining its two concepts; inherited:
+// through a kind fact; related: the way between two concepts) and that way said, the concept (`lead`, which the
+// person may accept or reject) and the others it reached (`support`, hex ids), and why it is not confident when it is
+// not.
 std::string storeJson(const synstore::Answer& a, const std::string& resolved) {
   std::vector<uint64_t> support;
   for (const auto& s : a.support) support.push_back(s.node);
   std::string why;
   if (a.found && !a.confident) {
-    if (a.how == "chain") why = "uncertain — reached by composing the operator with itself, not by one program's cap test";
-    else if (a.how == "navigation") why = "uncertain — no read of the question answered; this is what the concepts it names are related to";
-    else why = "uncertain — not reached by one program's cap test";
+    why = "uncertain — not closed by a stated fact";
     if (!a.missing.empty()) {
       why += "; no concept's name holds ";
       for (std::size_t i = 0; i < a.missing.size(); ++i) why += (i ? ", “" : "“") + a.missing[i] + "”";

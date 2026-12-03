@@ -33,29 +33,38 @@ kernels return; `tests/test_policy.cpp` fails on a maths function called anywher
   as long as each doubling takes strangers away (`OP_LIFT`), and parted where one still does (`OP_SPLIT`). Adapting only
   ever takes away what a sense carries.
 
-## Answering (`include/qecga/live.hpp`, `Session`)
+## Answering (`include/qecga/live.hpp`, `Session`; agents in `include/qecga/agents.hpp`)
 
-A question is read into its reads (synaptic's English program), then answered by the answer agent (`OP_NAMES`,
-`OP_SPHERE`):
+A question is run by one system of agents that talk only by notes, in deterministic epochs. The **orchestrator** runs
+the answer's program -- `OP_ASK`, `OP_NAMES`, `OP_CLOSE`, `OP_MEET`, `OP_SAY` -- each op handed to the agent whose
+purpose it is, the question going on when it is done:
 
-- "s v ?": each sense of v applied to s; the objects whose caps hold where it lands.
-- "? v o": the concepts the sense of (v, o) carries into o's cap.
-- "s v o?": that cap test in the adapted sense, and the denial's.
-- Where no one sense answers, two are composed, V2 V1: forward ("What does penicillin cause?": kill bacteria, then
-  cause infection) or back ("What kills infection?"). The step the question does not name is a doing (a verb in no
-  role, not be or kind). "How is a related to b" is the same search, said as the way it found.
-- The sense agents adapt what they carried (`OP_LIFT`, `OP_SPLIT`, `OP_BASIN`); then the answer agent chooses
-  (`OP_ANSWER_STEP`): the deepest of the question's first read, unless one more of its reads reach outranks it; said only
-  where a stated fact backs it; with it, the others that same fact's subject and verb state; and only where it meets
-  everything else the question names (its concepts beyond the read, and the modifiers a concept is held without),
-  reached by stated facts whose senses carry it. Where two senses of the question's concept carry two answers exactly
-  as deep, neither is said.
-- The answer's facts are said back. Answers are judged against the golden sets by meaning (`OP_JUDGE`: the store's
-  "be"/"kind" senses), never by spelling.
+- the **question agent** (`OP_ASK`): its reads, by synaptic's English program (`english.hpp`: `asksOf`, `relationOf`,
+  `testAsked`);
+- the **store agent** (`OP_NAMES`): the concepts it names, by the word index -- each read's known side (a clause fed on,
+  innermost first), what a test tests, the question's phrases;
+- the **concept agents** (`OP_REACH`), one a family of the kind tree: what a concept's stated facts reach, by compute's
+  fused kernel (`walk_n.hpp`, `reach`) -- each fact its own rotor in the plane of its two points, a peer reached where
+  the rotor turns the concept's point onto the peer's (incidence), the question's filter of fact tags in the same pass;
+- the **answer agent** (`OP_CLOSE`, `OP_MEET`, `OP_JUDGE`), in rounds of requests to the concept agents:
+  - "s v ?": the facts of v forward from s close the gap at their objects; "? v o": back from o, at their subjects;
+    "where"/"when" ask v in the role the gap may stand in, then in any. A clause fed on is closed first.
+  - "s v o?": the facts of v joining s and o, yes or no by their polarity; where none is stated, through a kind fact
+    ("x is a y") of either -- both ends named by the question.
+  - "How is a related to b": the facts joining them, else the concept agents' walk between the two (`walk_n.hpp`,
+    `run`, `kIncidence`).
+  - Several closing a gap: the one every phrase of the question reaches by one stated fact is kept (`OP_MEET`); none
+    or several kept, nothing is said. A gap is closed only by what is stated: a composed way ends where its facts lead,
+    which nothing the question names decides.
+- the **grammar agent** (`OP_SAY`, `english.hpp`): the answer said as a sentence in the question's own form, from the
+  capsules' facts and the concepts' names, its verb agreeing with its subject in number.
 
-## The store (`live.hpp`, codec `qecga-1`)
+Answers are judged against the golden sets by meaning (`OP_JUDGE`: the store's "be"/"kind" facts), never by spelling.
 
-On a branch of the git store (svr-net/store), four files:
+## The store (svr-net/store `include/synstore/capsules.hpp`, codec `qecga-1`)
+
+The capsules live in svr-net/store; the agents that read and write them here (`live.hpp`). On a branch of the git
+store, four files:
 
 - `q/b` -- the base, format qb7: the whole store in one file, grouped by meaning. Every concept in the order of its kind
   tree (the phrase that names it, its head, how it is said, its classes, its facts as predicate, object and polarity),
@@ -89,8 +98,9 @@ into the base at the next write.
 ## The qecga core (`include/qecga`, with svr-net/compute)
 
 The conformal algebra Cl(4,1) (compute `qecga/mv.hpp`, `qecga/conformal.hpp`, fused kernels in `qecga/kernels.hpp`) and
-its micro-program engine: `capsule.hpp` (a concept as one multivector), `store.hpp` (facts as rotors: deduction,
-abduction, induction), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
+its micro-program engine: the capsules and the facts between them in svr-net/store (`synstore/qecga/capsule.hpp`: a
+concept as one multivector; `synstore/qecga/capsules.hpp`: facts as rotors, the state saved and read), `store.hpp` (the
+reasoning over them: deduction, abduction, induction, fusion), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
 answers serially or in parallel), `grammar.hpp` (the English program's memory: words as capsules, classes as caps, each
 rule's automaton a store of states and steps).
 The knowledge itself lives on S^n (above).
@@ -118,7 +128,7 @@ their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/ke
 ## Building and testing
 
 Header-only, on svr-net/compute (lanes, token identity, the algebra and every kernel) and svr-net/store (the git
-store, libgit2), sibling checkouts by default:
+store, libgit2, and the capsules), sibling checkouts by default:
 
 ```
 cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j

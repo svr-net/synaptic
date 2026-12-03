@@ -1,7 +1,7 @@
-// qecga/store.hpp -- capsules, the facts between them, the reasoning over them, its trace, and its state saved and read.
+// qecga/store.hpp -- the reasoning over the grammar's capsules, and its trace. The capsules, the facts between them and
+// their state saved and read are svr-net/store's (synstore/qecga/capsules.hpp, Capsules); Store is built on them.
 //
-// A fact "s p o" (predicate p, polarity 0 or pi, a weight) is the rotor exp(-theta/2 B) about the origin carrying s's
-// point onto o's (B the unit bivector of their plane, theta their geodesic angle), and its link P(s) ^ P(o) ^ einf:
+// A fact "s p o" is the rotor carrying s's point onto o's (Capsules), and its link P(s) ^ P(o) ^ einf:
 //
 //   deduction    a point P with amplitude a under p (kAny: every relation, denials aside): the capsule P is at and each
 //                class it belongs to, wherever that capsule's cap covers P (the cap test decides), and each fact s p o: P carried by the rotor (R P ~R); it holds where the carried point lies in s's cap
@@ -15,18 +15,16 @@
 //   fusion       past a budget, the most similar pair (similarity x alignment^2) fused into the cap enclosing both,
 //                amplitudes added; an antiphase pair whose sum is nothing cancels, both let go
 //
-// State: every capsule's multivector exactly (hex floats), its key, radius, agent and label, and every fact; read back,
-// the same store bit for bit, and the same answers.
+// The state saved and read back (Capsules::save, load): the same store bit for bit, and the same answers.
 #pragma once
 
-#include <fstream>
+#include <algorithm>
 #include <map>
-#include <unordered_map>
-#include <sstream>
+#include <string>
 #include <vector>
 
 #include "arith.hpp"   // compute: the trace's digest
-#include "capsule.hpp"
+#include "synstore/qecga/capsules.hpp"   // svr-net/store: the capsules and the facts between them
 
 namespace qecga {
 
@@ -42,11 +40,6 @@ struct ReasoningTrace {
     return h.h;
   }
 };
-inline std::string hex(std::uint64_t id) {
-  char b[24];
-  std::snprintf(b, sizeof b, "%016llx", static_cast<unsigned long long>(id));
-  return b;
-}
 inline std::string num(double x) {
   char b[32];
   std::snprintf(b, sizeof b, "%.6f", x);
@@ -56,57 +49,16 @@ inline std::string ampSaid(const MV& a) { return num(magnitude(a)) + "@" + num(p
 
 inline constexpr std::uint16_t kAny = 0;   // a predicate that is every relation (denials aside)
 
-struct Fact {
-  std::uint64_t s = 0;
-  std::uint16_t p = 0;
-  std::uint64_t o = 0;
-  double polarity = 0, weight = 1;
-};
 struct Branch {   // a point a step reached: its capsule, the carried point, its amplitude, how
   std::uint64_t capsule = 0;
   MV P, a;
   std::string how;
 };
 
-class Store {
+// The reasoning over the capsules: each step an operator of a fact, decided by the cap test.
+class Store : public Capsules {
  public:
-  Space space;
-  std::size_t budget = 1u << 20;
   ReasoningTrace trace;
-  std::map<std::uint16_t, std::string> predicates;   // each predicate's label (at the edge only), saved with the state
-  std::map<std::uint64_t, std::vector<std::uint64_t>> classes;   // each capsule's classes: whose facts reach it
-
-  Capsule& put(const Capsule& c) { return caps_[c.id] = c; }
-  bool has(std::uint64_t id) const { return caps_.count(id) != 0; }
-  const Capsule& get(std::uint64_t id) const { return caps_.at(id); }
-  Capsule& get(std::uint64_t id) { return caps_.at(id); }
-  const std::map<std::uint64_t, Capsule>& capsules() const { return caps_; }
-  const std::vector<Fact>& facts() const { return facts_; }
-  void fact(const Fact& f) {
-    out_[f.s].push_back(facts_.size()), in_[f.o].push_back(facts_.size());
-    facts_.push_back(f);
-    if (keepTurns) turns_.push_back(compile(f));
-  }
-  // whether each fact's compiled rotor is kept (else compiled where it is used: the same matrices) -- off for a memory
-  // whose steps are each deduced once and their results kept (the English program's)
-  bool keepTurns = true;
-  // A fact's rotor compiled for the fused kernel: its 5x5 matrix each way (forward, and undone), and its angle.
-  struct Turn {
-    VersorMap fwd, back;
-    double theta = 0;
-    bool ok = false;
-  };
-  Turn compile(const Fact& f) const {
-    Turn t;
-    if (!caps_.count(f.s) || !caps_.count(f.o)) return t;
-    const MV &P = get(f.s).point(), &Q = get(f.o).point();   // rotorOf(f)'s map, built straight from its plane and angle
-    t.theta = space.angle(P, Q), t.fwd = VersorMap::rotation(Space::where(P), Space::where(Q), t.theta), t.back = t.fwd.inverse(), t.ok = true;
-    return t;
-  }
-  Turn turnOf(std::size_t i) const { return i < turns_.size() && turns_[i].ok ? turns_[i] : compile(facts_[i]); }
-  // A capsule's facts, by subject and by object: indices into facts() (indexed, so a step costs what it touches).
-  const std::vector<std::size_t>& factsOf(std::uint64_t s) const { return at(out_, s); }
-  const std::vector<std::size_t>& factsInto(std::uint64_t o) const { return at(in_, o); }
 
   MV rotorOf(const Fact& f) const { return space.rotorBetween(get(f.s).point(), get(f.o).point()); }
   MV linkOf(const Fact& f) const { return outer(outer(get(f.s).point(), get(f.o).point()), einf()); }
@@ -295,93 +247,6 @@ class Store {
     }
   }
 
-  // ---- state
-  void save(std::ostream& out) const {
-    out << "qecga-state 1\n";
-    char b[40];
-    std::snprintf(b, sizeof b, "%a", space.R);
-    out << "space " << b << " " << budget << "\n";
-    for (const auto& [id, c] : caps_) {
-      std::snprintf(b, sizeof b, "%a", c.rho);
-      out << "capsule " << hex(id) << " " << c.agent << " " << b << " " << hexOf(c.state) << " " << c.label << "\n";
-    }
-    for (const auto& [p, label] : predicates) out << "predicate " << p << " " << label << "\n";
-    for (const auto& [m, ks] : classes)
-      for (std::uint64_t k : ks) out << "class " << hex(m) << " " << hex(k) << "\n";
-    for (const Fact& f : facts_) {
-      char x[40], y[40];
-      std::snprintf(x, sizeof x, "%a", f.polarity), std::snprintf(y, sizeof y, "%a", f.weight);
-      out << "fact " << hex(f.s) << " " << f.p << " " << hex(f.o) << " " << x << " " << y << "\n";
-    }
-  }
-  bool load(std::istream& in, std::string* err = nullptr) {
-    std::string line;
-    const auto fail = [&](const std::string& why) {
-      if (err) *err = why;
-      return false;
-    };
-    if (!std::getline(in, line) || line != "qecga-state 1") return fail("not a qecga state");
-    caps_.clear(), facts_.clear(), out_.clear(), in_.clear(), turns_.clear(), predicates.clear(), classes.clear();
-    while (std::getline(in, line)) {
-      std::istringstream ls(line);
-      std::string kind;
-      ls >> kind;
-      if (kind == "space") {
-        std::string r;
-        ls >> r >> budget;
-        space.R = std::strtod(r.c_str(), nullptr);
-      } else if (kind == "capsule") {
-        std::string id, rho;
-        Capsule c;
-        ls >> id >> c.agent >> rho;
-        c.id = std::stoull(id, nullptr, 16), c.rho = std::strtod(rho.c_str(), nullptr);
-        for (double& x : c.state.c) {
-          std::string v;
-          ls >> v;
-          x = std::strtod(v.c_str(), nullptr);
-        }
-        std::getline(ls >> std::ws, c.label);
-        c.refresh();
-        caps_[c.id] = c;
-      } else if (kind == "class") {
-        std::string m, k;
-        ls >> m >> k;
-        classes[std::stoull(m, nullptr, 16)].push_back(std::stoull(k, nullptr, 16));
-      } else if (kind == "predicate") {
-        std::uint16_t p = 0;
-        ls >> p;
-        std::getline(ls >> std::ws, predicates[p]);
-      } else if (kind == "fact") {
-        std::string s, o, pol, w;
-        Fact f;
-        ls >> s >> f.p >> o >> pol >> w;
-        f.s = std::stoull(s, nullptr, 16), f.o = std::stoull(o, nullptr, 16);
-        f.polarity = std::strtod(pol.c_str(), nullptr), f.weight = std::strtod(w.c_str(), nullptr);
-        fact(f);
-      } else if (!kind.empty()) {
-        return fail("unknown line: " + kind);
-      }
-    }
-    return true;
-  }
-
- private:
-  std::map<std::uint64_t, Capsule> caps_;
-  std::vector<Fact> facts_;
-  std::unordered_map<std::uint64_t, std::vector<std::size_t>> out_, in_;
-  static const std::vector<std::size_t>& at(const std::unordered_map<std::uint64_t, std::vector<std::size_t>>& m, std::uint64_t k) {
-    static const std::vector<std::size_t> none;
-    const auto it = m.find(k);
-    return it == m.end() ? none : it->second;
-  }
-  void reindex() {
-    out_.clear(), in_.clear(), turns_.clear();
-    for (std::size_t i = 0; i < facts_.size(); ++i) {
-      out_[facts_[i].s].push_back(i), in_[facts_[i].o].push_back(i);
-      if (keepTurns) turns_.push_back(compile(facts_[i]));
-    }
-  }
-  std::vector<Turn> turns_;
 };
 
 }  // namespace qecga

@@ -223,9 +223,10 @@ ${S('The Central Idea', [
     `<p>What a concept means is what carries it where. For each verb and object, the facts determine a
       <strong>sense</strong>: one conformal map — a rotation from its subjects' blend to the object, then a dilation
       about the object just strong enough — that carries every subject the facts name into the object's cap. Nothing is
-      trained: the facts are the geometry. A question becomes a <strong>micro program</strong> run by agents: the named
-      concept's point carried by the verb's senses, composed where one is not enough, and the cap test deciding which
-      caps it lands in. Those answer, deepest first.</p>`,
+      trained: the facts are the geometry. A question becomes a <strong>micro program</strong> run by agents an
+      orchestrator directs: the concepts it names asked what their stated facts reach — each fact its own rotor, turning
+      the one point onto the other — and the gap closed by the facts of the asked verb. The answer is said back as those
+      facts.</p>`,
     callout('What follows from building it this way', [
       '<strong>No outside model, no statistics, no training</strong> — English is read by a program whose words, classes and rule automata are themselves capsules and rotors; the geometry follows from the facts read, by versors, inner products and caps alone.',
       '<strong>No document kept</strong> — not its text, not its title, not its sentences or their order, not which documents stated a fact.',
@@ -237,8 +238,8 @@ ${S('The Pieces', [
     `<div class="cards">
         ${card('node', 'Model', 'Facts', 'What a clause states: a verb\'s subjects and objects, what its prepositions open, what a copula equates.')}
         ${card('learning', 'Model', 'Capsules', 'A concept as a point, a verb\'s facts as conformal maps, caps as the regions that answer: how the facts are the geometry.')}
-        ${card('activation', 'Model', 'Asking', 'A question as a micro program: its concept carried by its verb\'s senses, the cap test deciding where it lands.')}
-        ${card('answer', 'Model', 'The Answer', 'The capsules reached, how sure the engine is of them, and what a verdict keeps.')}
+        ${card('activation', 'Model', 'Asking', 'A question as a micro program run by agents: its concepts asked what their stated facts reach, the gap closed by the facts of its verb.')}
+        ${card('answer', 'Model', 'The Answer', 'The facts that close the gap, said as a sentence, and what a verdict keeps.')}
         ${card('grammar', 'Model', 'The Grammar', 'Rules and closed word classes that read a clause\'s roles and a question\'s gap.')}
         ${card('engine', 'Engine', 'The Engine', 'compute, store and synaptic — one WebAssembly module in your browser, and a question\'s path through it.')}
         ${card('storage', 'Engine', 'The Store', 'Concepts and the facts said of them, in a few compact files — nothing a document could be said back from.')}
@@ -284,43 +285,46 @@ pages.push({
   label: 'The Model',
   h1: 'Asking',
   lead: 'A question is a fact with a hole in it. "What do plants need?" names plants and need, and asks for the object. '
-    + 'Synaptic runs a micro program: the point of plants carried by the senses of need, and the caps it lands in.',
-  body: `${S('The Turn', [
-    story('Every verb is a way of moving around the sphere of meanings. Need, aimed at water, carries plants into '
-      + 'water\'s region; asking what needs water is asking which points that same map carries there.'),
+    + 'Synaptic runs a micro program: the stated facts of need from plants, each turning plants\' point onto what it '
+    + 'needs, and what they reach fills the hole.',
+  body: `${S('The Program', [
+    story('A question is handed from agent to agent, each doing one thing: one reads it, one finds what it names, one '
+      + 'asks the concepts what they are joined to, one decides, one says it.'),
     turn(),
-    `<p>A question's read becomes a micro program run by agents from the concept it names. When the object is asked
-      ("What do plants need?"), each sense of the verb is applied to the concept's point, and the objects whose caps
-      hold where it lands answer. When the subject is asked ("What causes cancer?"), the sense of the verb aimed at that
-      object answers with every concept it carries into the object's cap. A yes-or-no question is that one cap test, and
-      its denial's. "Where" and "when" ask the verb in the role the gap may stand in
-      (<span class="mono">discover@in</span>).</p>`,
-    `<p>Where no one sense answers, two are <strong>composed</strong>: "What does penicillin cause?" carries penicillin
-      by a sense of what it does (kill, aimed at bacteria), then by cause, and infection's cap holds the result —
-      <span class="mono">V₂V₁X</span>. Asked the other way ("What kills infection?"), the asked verb comes first. "How is
-      a related to b" is the same search, said as the way it found. A denied verb is a verb of its own: what is denied
-      never answers what is said.</p>`,
+    `<p>An <strong>orchestrator</strong> runs the question's program, each op handed to the agent whose purpose it is
+      and the question going on when it is done: the question agent reads the reads it asks; the store agent finds the
+      concepts it names, by their words; the answer agent closes the gap and, where several close it, keeps one; the
+      grammar agent says the answer. Agents talk only by notes, in epochs.</p>`,
+    `<p>The answer agent asks the <strong>concept agents</strong> — one a family of the kind tree — what a concept's
+      stated facts reach. A fact is its own rotor: the rotation, in the plane of its two concepts' points, that turns
+      the one onto the other; it reaches its peer where it turns the concept's point onto the peer's (incidence). When
+      the object is asked ("What do plants need?"), the facts of need forward from plants close the gap at their
+      objects; when the subject is asked ("What causes cancer?"), the facts of cause back from cancer close it at their
+      subjects. A clause the question feeds on ("What kills the bacteria that cause infection?") is closed first,
+      innermost first. "Where" and "when" ask the verb in the role the gap may stand in
+      (<span class="mono">discover@in</span>), then in any.</p>`,
   ])}
 
-${S('Room to Tell Apart', [
-    story('A map that carries many things into one region can carry a stranger along with them. When it does, the '
-      + 'sphere gets more room, and if that is not enough, the map is split.'),
+${S('Closed Only by What Is Stated', [
+    story('A way from one thing through another ends wherever its facts lead, and nothing in the question says where '
+      + 'to stop; so a gap is closed only by what a text stated.'),
     turn(),
-    `<p>A sense's <strong>basin</strong> is the cap of points it carries into its object's cap. Where a basin holds a
-      concept no fact says (a stranger), the sense is tested on S<sup>31</sup>, then S<sup>63</sup>, for as long as each
-      doubling takes strangers away; where one still holds a stranger, it is parted in two about its farthest subjects,
-      and each part again. Adapting only ever takes away what a sense carries: its own subjects stay carried.</p>`,
+    `<p>A yes-or-no question is the facts of its verb joining its two concepts, yes or no by their polarity; where none
+      is stated, a kind fact ("penicillin is an antibiotic") carries the question to what is stated of the kind. "How is
+      a related to b" is the facts joining the two, else the way the concept agents' walk finds between them — both
+      ends named. Where several close a gap, the one every phrase of the question reaches by one stated fact is kept;
+      none or several kept, nothing is said. A denied fact is a fact of its own: what is denied never answers what is
+      said.</p>`,
   ])}
 
 ${S('Fused, and Parallel', [
     story('Every step is the same small piece of geometry, done many times; so it is compiled once and run everywhere.'),
     turn(),
-    `<p>A rotation then a dilation turn a point's angle to the object in a fixed way, so a sense's whole cap test reads
-      from one inner product with its basin's centre — the same verdict and depth as applying the map. Testing every
-      concept against a sense is one pass over the points, split in chunks across every core, each claimed by
-      compare-exchange with no lock; the agents run on an (epoch, receiver, sequence) scheduler: the same answers
-      serially or in parallel. In a settle each concept agent owns one family of the kind tree — the concepts under one
-      root kind — never a share picked by a hash of their keys.</p>`,
+    `<p>What a concept's facts reach is one fused pass over its row of facts: the asked verb's filter, the fact's rotor
+      and the incidence test together, from the points' inner products alone — the same verdict as turning the point.
+      The agents run on an (epoch, receiver, sequence) scheduler, each epoch's agents across every core, claimed by
+      compare-exchange with no lock: the same answers serially or in parallel. Each concept agent owns one family of the
+      kind tree — the concepts under one root kind — never a share picked by a hash of their keys.</p>`,
   ])}`,
 });
 
@@ -329,28 +333,31 @@ pages.push({
   title: 'SYNAPTIC — The Answer',
   label: 'The Model',
   h1: 'The Answer',
-  lead: 'The deepest cap answers, said as a text wrote it: "Who discovered penicillin?" — Alexander Fleming. An answer is '
-    + 'given only where the carried point lands inside the answer\'s cap and a fact says it.',
-  body: `${S('Honest Tiers', [
-    story('An answer that stands out from everything near it, one that only leads by a little, and none at all are '
-      + 'different things, and the chat says which one you are looking at.'),
+  lead: 'The facts that close the gap answer, said as a sentence: "Who discovered penicillin?" — Alexander Fleming '
+    + 'discovered penicillin. An answer is given only where a stated fact closes the gap.',
+  body: `${S('What Is Said', [
+    story('An answer a text stated, one the rest of the question picks out among several, a yes or a no, and none at '
+      + 'all are different things, and the chat says which one you are looking at.'),
     turn(),
     defs([
-      ['a cap test', 'one sense carried the question\'s concept into the answer\'s cap, and a fact of the asked verb states it; said back as that fact'],
-      ['a chain', 'two senses composed carried it there, each step a stated fact; said back as both'],
-      ['nothing', 'nothing is reached, no fact backs what is, or the question names something the store knows nothing of: the chat says it has nothing on that'],
+      ['stated', 'the facts of the asked verb stated of what the question names close its gap; said back as those facts'],
+      ['met', 'several close it; the one every phrase of the question reaches by a stated fact is kept, and said with the facts that reach it'],
+      ['polar', 'a yes-or-no question: the facts joining its two concepts, yes or no by their polarity; said with every deciding fact'],
+      ['inherited', 'yes or no through a kind fact of a concept the question names'],
+      ['related', 'the way from one concept to the other, each step a stated fact'],
+      ['nothing', 'no stated fact closes the gap, several do and the question keeps none, or the question names something the store knows nothing of: the chat says it has nothing on that'],
     ]),
-    `<p>Among what the senses reach, the answer agent keeps the deepest of the question's first read, unless a candidate
-      more of the question's reads reach outranks it; says it only where a fact states it; and names with it only the
-      others that the same fact's subject and verb state.</p>`,
+    `<p>The grammar agent says the answer from the capsules alone — the facts that answer and the concepts by their
+      names — in the question's own form, its verb agreeing with its subject in number ("Antibiotics do not kill
+      viruses"). No source text is consulted: none is kept.</p>`,
   ])}
 
 ${S('Verdicts Teach', [
     story('Tell the chat an answer was right and it keeps the fact; tell it wrong and it keeps that the fact is not so.'),
     turn(),
     `<p>"✓ yes" keeps the answer's fact; "✗ no" lets the fact go and keeps its denial
-      (<span class="mono">dog · chas! · cat</span>), so the answer is no longer given. Only the capsule files the fact
-      touches are written again. A verdict is kept as a fact, never tallied.</p>`,
+      (<span class="mono">dog · chas! · cat</span>), so the answer is no longer given. The store's base is written
+      again, whole. A verdict is kept as a fact, never tallied.</p>`,
   ])}
 
 ${S('In a Conversation', [
@@ -473,7 +480,7 @@ ${S('A Question\'s Path', [
     steps([
       ['The page', 'sends the question and the conversation\'s last turns as a request, and draws what comes back.'],
       ['The worker', 'a thread of your browser\'s that holds the engine: it decides nothing, it hands the request to the engine and the reply back.'],
-      ['The engine', 'reads the question into the read it asks and runs it: the concepts it names carried by the senses of its verb, the answer where a cap test holds and a fact says it.'],
+      ['The engine', 'reads the question into the reads it asks and runs them as agents: the concepts it names asked what their stated facts reach, the answer where a fact of the asked verb closes the gap, said as a sentence.'],
     ]),
     `<p>When the page opens, the worker fetches the engine and the store's files once, and the engine opens the store
       in memory and builds its geometry: every concept's settled point, and every concept added since placed by its facts

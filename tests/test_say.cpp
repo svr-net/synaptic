@@ -23,10 +23,11 @@ int main() {
     return out;
   };
   CHECK(said("penicillin kill bacteria") == "Penicillin kills bacteria");
-  CHECK(said("antibiotics kill! viruses") == "Antibiotics does not kill viruses");
+  CHECK(said("antibiotics kill! viruses") == "Antibiotics do not kill viruses");   // the verb agreeing with a subject of many
   CHECK(said("penicillin discover@in 1928") == "Penicillin discovers in 1928");
   CHECK(said("humidity be amount") == "Humidity is amount");
-  CHECK(said("plants+green use sunlight") == "Green plants uses sunlight");   // no number agreement yet
+  CHECK(said("plants+green use sunlight") == "Green plants use sunlight");
+  CHECK(said("virus cause disease") == "Virus causes disease");               // "us": not a plural's spelling
   CHECK(said("panthers beat seahawks") == "Panthers beat seahawks");          // a verb the program does not teach: as written
   // a word the English program holds as an operator, not a concept ("tense": kills tense present), read in a text:
   // its base form is the word itself, nothing thrown (the 13 MB harness corpus once aborted on one)
@@ -52,7 +53,7 @@ int main() {
     CHECK(!got.count("oxide+nitrogen combine@at temperature+high"));   // the clause is never said of the main subject
     bool asked = false;
     for (const auto& a : synaptic::english::asksOf("What disease occurs when the cell cycle is no longer regulated?"))
-      asked = asked || (!a.wider && synaptic::source(a.read) == "? occur@when cycle+cell");
+      asked = asked || synaptic::source(a.read) == "? occur@when cycle+cell";
     CHECK(asked);
   }
   // naming (a clause of type SVOC): a naming verb in the passive, or "is known as", says what its subject is; a
