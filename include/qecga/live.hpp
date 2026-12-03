@@ -1630,7 +1630,8 @@ class Session : public synstore::Session {
     // ---- the sense agents (qecga/agents.hpp, Kind::Sense): each sense that carried a candidate runs its program --
     // OP_LIFT (the base sphere, then each doubling for as long as it takes strangers away), OP_SPLIT (a basin still holding one parted
     // about its farthest subjects), OP_BASIN (the candidate's cap test in the adapted sense). A sense adapts once, on its
-    // first use in the session, and keeps what it found; a candidate it no longer carries is let go.
+    // first use in the session, and keeps what it found; a candidate it no longer carries is let go, and one a single
+    // sense reached (not a composition) is as deep as its adapted sense carries it -- the depth the choice below reads.
     if (!got.empty()) {
       std::map<std::pair<std::uint32_t, std::uint32_t>, double> verdict;   // (sense agent, concept) -> depth
       auto* const outerVerdict = verdict_;   // a question asked within another's turn keeps that one's
@@ -1657,6 +1658,9 @@ class Session : public synstore::Session {
         const auto it = verdict.find({g.senseIndex(r.sv, r.so), r.tested});
         return it != verdict.end() && it->second < 0;
       });
+      for (Reached& r : got)
+        if (!r.s0 && g.subjectsOf(r.sv, r.so))
+          if (const auto it = verdict.find({g.senseIndex(r.sv, r.so), r.tested}); it != verdict.end()) r.depth = it->second;
       if (got.empty() && !polar.empty()) polar.clear();
     }
     if (got.empty()) return out;
