@@ -469,7 +469,12 @@ server:
 - `site/web/`: `worker.mjs` fetches the engine and the store's files, seeds them (`syn_seed`) and opens the store
   (`syn_open`) in a Web Worker; `static-api.mjs` hands the page's requests to it; `wasi.mjs` is the few system calls.
 - An upload is read into the page's copy (`local`), placed by its facts when the session opens again; an answer
-  marked right or wrong changes only that copy. Nothing leaves the page.
+  marked right or wrong changes only that copy. Nothing leaves the page. The page takes a file from the device 1 MiB at
+  a time, never whole, and sends each part cut at a paragraph's end (`/api/docs {text, more}`); the engine reads each
+  part into facts as it arrives (`engine.cpp`, `readPart`; `Store::readNow`) and writes the store and reopens the chat
+  after the last. Of one file it reads at most 16 MB (8 MB where the device reports 4 GB of memory or less): what it
+  reads stays in the page's memory (15 MB measured: 907 MiB of wasm memory, 97 s in node). Of a larger file it reads
+  the first part and says so; a whole large file is read by `synaptic-engine ingest`.
 - `site/build.sh STORE_DIR` assembles `docs/` with a copy of the store's files (svr-net/knowledge `stores/golden`);
   `site/pages/synaptic/build.mjs` generates the doc pages; `site/test.mjs` checks the site in Chromium, and with
   `PAGES_GOLDEN` that every golden answer is judged by meaning in the page, never worse than `site/golden-meaning.json`.
@@ -481,12 +486,12 @@ server:
 | Rule (svr-net/knowledge `CLAUDE.md`) | Status | Where |
 |---|---|---|
 | No source kept | met | store `include/synstore/capsules.hpp:122` (`Entry`: key, phrase, head, label, classes, facts -- no text), `:392` `baseOf`; `tests/test_knowledge.cpp` (no sentence or title in any blob) |
-| Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf` (the base in kind-tree order), `:370` `familiesOf`; `live.hpp:328` (a concept agent a family). A concept's key is a fold of its phrase (`keyFor`): its identity, never its group |
+| Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf` (the base in kind-tree order), `:370` `familiesOf`; `live.hpp:332` (a concept agent a family). A concept's key is a fold of its phrase (`keyFor`): its identity, never its group |
 | No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set; `p/<key>` (how far an ingest read a source) is in no capsule |
-| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:785`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1043`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
+| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:789`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1047`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
 | No LLM or ML | met | `tests/test_policy.cpp` (synaptic), `test/test_policy.cpp` (store): both pass |
 | Learning is geometric | not checked (2026-12-03; unchanged) | `nsphere.hpp`, `Geometry::settle` |
-| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:785`), one fact of several is said by order (`live.hpp:1043`), and one step's incidence holds for every stated fact |
+| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:789`), one fact of several is said by order (`live.hpp:1047`), and one step's incidence holds for every stated fact |
 | No GitHub Actions | met | no `.github/workflows` in the tips of synaptic, compute, store, knowledge; the site tested by hand (`site/test.mjs`) |
 | All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:532` `reach` (filter, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
 | Capsules in store, agents in synaptic, kernels in compute | met | the knowledge's capsules in store (`synstore/capsules.hpp`, read by `live.hpp:51`, `:63`); the grammar's capsules in store (`synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp`), reasoned over here (`qecga/store.hpp`, `Store : Capsules`); the agents here (`agents.hpp`, `live.hpp`); every kernel in compute |

@@ -86,7 +86,9 @@ try {
   const before = await askVia('What does a zorblat eat?');
   await page.setInputFiles('#file-input', { name: 'zorblat.txt', mimeType: 'text/plain',
     buffer: Buffer.from('A zorblat is a small animal.\n\nA zorblat eats blue moss.\nThe zorblat lives in caves.\n') });
-  await page.waitForFunction(() => /Added 1 file/.test(document.getElementById('upload-status').textContent), null, { timeout: 120000 });
+  const readOf = (name) => page.waitForFunction((n) => document.getElementById('upload-status').textContent.startsWith(`Read ${n}: `),
+    name, { timeout: 300000 });
+  await readOf('zorblat.txt');
   check(true, `upload: "${(await page.textContent('#upload-status')).trim()}"`);
   await page.fill('#chat-input', 'What does a zorblat eat?');
   const n0 = await page.$$eval('.chat-msg-assistant', (e) => e.length);
@@ -102,6 +104,20 @@ try {
   await yes.click();
   await page.waitForFunction(() => [...document.querySelectorAll('.ans-more .k')].some((k) => k.textContent === 'kept as taught'), null, { timeout: 120000 });
   check(true, 'the answer accepted: kept as taught');
+
+  // a document larger than a part (1 MiB): sent in parts, each cut at a paragraph's end -- the paragraph that the first
+  // part's end falls in is read whole in the second
+  const fact = 'A quibbit eats red moss.';
+  const filler = 'The sky is blue.\n\n'.repeat(Math.ceil((1 << 20) / 18));
+  const big = filler.slice(0, (1 << 20) - 10) + '\n\n' + fact + '\n\n' + filler.slice(0, 300000);
+  const beforeBig = await askVia('What does a quibbit eat?');
+  await page.setInputFiles('#file-input', { name: 'quibbit.txt', mimeType: 'text/plain', buffer: Buffer.from(big) });
+  await readOf('quibbit.txt');
+  const bigSaid = (await page.textContent('#upload-status')).trim();
+  const afterBig = await askVia('What does a quibbit eat?');
+  const red = await judgeIn(page, 'What does a quibbit eat?', 'red moss', afterBig.answer || '');
+  check(!beforeBig.found && red.meaning === 'right' && !/first/.test(bigSaid),
+    `a ${(big.length / 1e6).toFixed(1)} MB file in parts: "${bigSaid}"; then "${afterBig.answer}" means "red moss": ${red.meaning}`);
 
   if (process.env.PAGES_GOLDEN) {
     const dir = process.env.PAGES_GOLDEN;

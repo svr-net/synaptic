@@ -17,6 +17,7 @@
 #include <cstring>
 #include <map>
 #include <sstream>
+#include <utility>
 
 namespace synstore {
 void memSeed(const std::string& branch, const std::string& path, std::string bytes);   // store/src/mem_store.cpp
@@ -32,6 +33,8 @@ std::unique_ptr<Store> gStore;
 std::unique_ptr<Chat> gChat;
 std::string gResult, gOpenError = "the store is not open";
 std::map<std::string, std::string> gSite;   // the site's files (site/...)
+std::unique_ptr<synstore::Ingestor> gReading;   // a document being read in parts, until its last part
+std::size_t gReadParagraphs = 0;               // the paragraphs its parts held, for the reply to its last
 
 const char* result(std::string s) {
   gResult = std::move(s);
@@ -200,9 +203,10 @@ std::vector<std::string> suggestedQuestions() {
   return qs;
 }
 
-// A document read into the visitor's copy, as `synaptic upload` reads one: its paragraphs one record, its text kept
-// nowhere. The number of paragraphs read.
-std::size_t readDocument(const std::string& text) {
+// A document read into the visitor's copy, as `synaptic upload` reads one, in the parts the page sends (each cut at a
+// paragraph's end): each part's paragraphs one record, read into facts as it arrives and its text kept nowhere; after
+// the last, the store is written and the chat made again from it. The number of paragraphs the part held.
+std::size_t readPart(const std::string& text, bool last) {
   std::vector<std::string> paragraphs;
   std::string cur;
   std::istringstream in{text};
@@ -215,13 +219,18 @@ std::size_t readDocument(const std::string& text) {
     }
   }
   if (!glue::oneLine(cur).empty()) paragraphs.push_back(glue::oneLine(cur));
-  if (paragraphs.empty()) return 0;
-  std::string doc;
-  for (const auto& p : paragraphs) doc += (doc.empty() ? "" : "\n") + p;
-  auto ing = gStore->ingest(true);
-  ing->append({"", doc});
-  ing->finish();
-  reopen();
+  if (!paragraphs.empty()) {
+    if (!gReading) gReading = gStore->ingest(true);
+    std::string doc;
+    for (const auto& p : paragraphs) doc += (doc.empty() ? "" : "\n") + p;
+    gReading->append({"", doc});
+    Store::readNow(*gReading);
+  }
+  if (last && gReading) {
+    auto reading = std::move(gReading);
+    reading->finish();
+    reopen();
+  }
   return paragraphs.size();
 }
 
@@ -292,8 +301,12 @@ std::string route(const std::string& method, const std::string& path, const std:
     reopen();
     return reply(200, "{\"ok\":true}");
   }
-  if (path == "/api/docs") {
-    const std::size_t n = readDocument(body.str("text"));
+  if (path == "/api/docs") {   // {"text": a part, "more": true while parts follow}
+    const Json* more = body.at("more");
+    const bool last = !(more && more->kind == Json::Bool && more->b);
+    std::size_t n = readPart(body.str("text"), last);
+    if (!last) return gReadParagraphs += n, reply(200, "{\"paragraphs\":" + std::to_string(n) + ",\"more\":true}");
+    n += std::exchange(gReadParagraphs, 0);
     if (!n) return error(400, "the document has no text");
     return reply(200, "{\"paragraphs\":" + std::to_string(n) + "}");
   }

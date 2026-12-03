@@ -107,6 +107,10 @@ class Ingest : public synstore::Ingestor {
     if (batch_.size() >= 2000 || bytes_ >= (8u << 20)) flush(false);
     return 0;
   }
+  // What was appended read into facts now, not at the next batch: a document sent in parts is read as each arrives.
+  void readNow() {
+    if (!batch_.empty()) flush(false);
+  }
   void finish() override {
     flush(true);
     std::string err;

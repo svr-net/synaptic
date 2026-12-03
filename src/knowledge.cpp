@@ -136,6 +136,11 @@ void Store::mark(synstore::Ingestor& ingest, const std::string& key, const std::
   if (!i) throw std::invalid_argument("mark: not an ingest into the knowledge");
   i->mark(key, value);
 }
+void Store::readNow(synstore::Ingestor& ingest) {
+  auto* i = dynamic_cast<qecga::live::Ingest*>(&ingest);
+  if (!i) throw std::invalid_argument("readNow: not an ingest into the knowledge");
+  i->readNow();
+}
 std::string Store::serve_branch() { return present(impl_->git.get(), kLocal) ? kLocal : kMain; }
 std::unique_ptr<synstore::Session> Store::session() { return open_session(impl_->git.get(), serve_branch()); }
 
