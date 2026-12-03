@@ -17,9 +17,7 @@
 //   sense agents     one sense of a verb on S^n each: its blend (OP_BLEND), lifted (OP_LIFT), split (OP_SPLIT), its
 //                    basin's cap test (OP_BASIN)
 //   answer agent     a question answered on S^n (OP_NAMES, OP_SPHERE), its candidates chosen
-//                    (OP_ANSWER_STEP), a question the senses leave unanswered walked from every concept it
-//                    names by the concept and sense agents (OP_WALK: compute's qecga/walk_n.hpp), an answer
-//                    judged by meaning (OP_JUDGE)
+//                    (OP_ANSWER_STEP), an answer judged by meaning (OP_JUDGE)
 //
 // What the agents read and do not own -- the store's capsules as loaded, the grammar's lexicon -- they read as it stood
 // when the epoch began; what each writes is its own, so an epoch's agents run on several workers with no lock.
@@ -98,14 +96,12 @@ enum Op : std::uint8_t {
   OP_BASIN,        // a sense agent's: the fused cap test -- the branch's concept in the sense's basin, and how deep
   OP_LIFT,         // ... the sense's basin tested in S^15, S^31, S^63 in turn: the lowest that holds no stranger
   OP_SPLIT,        // ... a basin still holding a stranger parted in two about its farthest subjects, each part again
-  OP_WALK,         // the answer agent's: a question the senses left unanswered, walked from every concept it names by
-                   // the concept agents (its kind tree's families) and the sense agents (compute's qecga/walk_n.hpp)
 };
 inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG",
                                 "OP_ANSWER_STEP", "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
-                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT", "OP_WALK"};
+                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE", "OP_BASIN", "OP_LIFT", "OP_SPLIT"};
   return names[o];
 }
 struct Instr {
