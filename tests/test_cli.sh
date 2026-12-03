@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The knowledge engine as a command (tools/engine.cpp: ingests, questions and verdicts),
 # end to end over a store of its own, each command checked by what it says and what it leaves in the store:
-#   help and words; ingest (into main, into local with --local-branch, a mark committed with --mark); stat; serve (an answer,
-#   and a question the store cannot answer); session (the JSON protocol: ready, answer, converse, an unknown op, close);
-#   a question no one fact answers, composed (penicillin kills bacteria, bacteria cause infection: what penicillin
-#   causes), back (what kills what causes infection), and decomposed into its facts; a way through a fan-out (each
-#   hop's share of the start); facts and size; witness (+ keeps the answer, - keeps its denial); compact (the answers survive it); and every misuse
-#   refused with a message and a failing exit: no --local, an unknown command, witness without its arguments.
+#   help and words; ingest (into main, into local with --local-branch, a mark committed with --mark); stat; serve (an answer
+#   said as a sentence, and a question the store cannot answer); session (the JSON protocol: ready, answer, converse, an
+#   unknown op, close); a gap no stated fact closes, said nothing of (what penicillin causes: no fact says it); how two
+#   concepts are related, by the way the concept agents' walk composes (penicillin kills bacteria, bacteria cause
+#   infection); a way through a fan-out (through the one of three objects that leads on); a test (yes / no); facts and
+#   size; witness (+ keeps the answer, - keeps its denial); compact (the answers survive it); and every misuse refused
+#   with a message and a failing exit: no --local, an unknown command, witness without its arguments.
 #
 #   tests/test_cli.sh ENGINE
 set -u
@@ -46,19 +47,19 @@ ok "serve answers from the facts" '[[ "${ans,,}" == *bacteria* ]]'
 none="$("$engine" serve --local "$store" "What does quorvelline eat?" 2>/dev/null)"
 ok "serve says nothing of what the store does not hold" '[[ "${none,,}" != *bacteria* ]]'
 
-comp="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tWhat does penicillin cause?\nclose' | sed -n 2p)"
-ok "a composed answer: penicillin causes infection, by the way kill bacteria, then cause infection" '[[ "$comp" == *\"answer\":\"infection\"* && "$comp" == *"kill bacteria; bacteria cause infection"* ]]'
-back="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tWhat kills infection?\nclose' | sed -n 2p)"
-ok "composed back, each mapping undone by the programs carrying into it: what kills what causes infection" '[[ "$back" == *\"answer\":\"Penicillin\"* || "$back" == *\"answer\":\"penicillin\"* ]]'
+comp="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tWhat does penicillin cause?\nanswer\t4\tWhat kills infection?\nclose')"
+ok "a gap no stated fact closes is said nothing of: what penicillin causes, what kills infection" '[[ "$(sed -n 2p <<<"$comp")" == *\"found\":false* && "$(sed -n 3p <<<"$comp")" == *\"found\":false* ]]'
+rel="$("$engine" session --local "$store" 2>/dev/null <<<$'answer\t4\tHow is penicillin related to infection?\nclose' | sed -n 2p)"
+ok "how two concepts are related: the way the concept agents' walk composes, each fact said" '[[ "$rel" == *\"answer\":\"Penicillin\ kills\ bacteria.\ Bacteria\ cause*\ infection.\"* ]]'
 
-# a way through a fan-out: penicillin kills three things, each carried into its own cap; the way on to infection is the
-# composed mapping through the one of them a sense of "cause" carries on
+# a way through a fan-out: penicillin kills three things; the way on to infection goes through the one of them a fact
+# carries on; and a test of one of the three
 printf 'Fan\tPenicillin kills bacteria. Penicillin kills fungi. Penicillin kills moulds. Bacteria cause infection.\n' >"$work/fan"
 "$engine" ingest --local "$work/fan.git" "$work/fan" >/dev/null 2>&1
-fan="$("$engine" session --local "$work/fan.git" 2>/dev/null <<<$'answer\t4\tWhat does penicillin cause?\nanswer\t4\tWhat does penicillin kill?\nclose')"
-ok "a way through a fan-out of three: composed into infection's cap" '[[ "$(sed -n 2p <<<"$fan")" == *\"answer\":\"infection\"*"kill bacteria; bacteria cause infection"* ]]'
-one="$(sed -n 3p <<<"$fan")"
-ok "one hop into a fan-out of three: each object's cap holds the carried point" '[[ "$(grep -o "\"node\"" <<<"$one" | wc -l)" -eq 3 && "$one" == *bacteria* && "$one" == *fungi* && "$one" == *moulds* ]]'
+fan="$("$engine" session --local "$work/fan.git" 2>/dev/null <<<$'answer\t4\tHow is penicillin related to infection?\nanswer\t4\tDoes penicillin kill fungi?\nclose')"
+way="$(sed -n 2p <<<"$fan")"
+ok "a way through a fan-out of three: through the one that leads on" '[[ "$way" == *"kills bacteria."*"infection."* && "$way" != *fungi* && "$way" != *moulds* ]]'
+ok "a test, answered yes by the fact that joins its two concepts" '[[ "$(sed -n 3p <<<"$fan")" == *\"answer\":\"Yes,\ penicillin\ kills\ fungi.\"* ]]'
 
 # a document added to a settled store is answered at once (its concepts at their frame points); "does" names no doe
 printf 'Doe\tA doe eats grass. Penicillin kills bacteria.\n' >"$work/doe"
@@ -67,7 +68,7 @@ printf 'Doe\tA doe eats grass. Penicillin kills bacteria.\n' >"$work/doe"
 printf 'Zorblat\tA zorblat eats blue moss.\n' >"$work/zor"
 "$engine" ingest --local "$work/doe.git" "$work/zor" >/dev/null 2>&1
 zor="$("$engine" session --local "$work/doe.git" 2>/dev/null <<<$'answer\t4\tWhat does a zorblat eat?\nclose' | sed -n 2p)"
-ok "a document added after a settle answers: what does a zorblat eat" '[[ "$zor" == *\"answer\":\"blue\ moss\"* ]]'
+ok "a document added after a settle answers: what does a zorblat eat" '[[ "$zor" == *\"answer\":\"A\ zorblat\ eats\ blue\ moss.\"* ]]'
 
 # session: the protocol, a JSON line a request
 sess="$(printf 'answer\t4\tWhat does penicillin kill?\nconverse\t4\tWhat does it cause?\tWhat does penicillin kill?\nbogus\t1\tx\nclose\n' | "$engine" session --local "$store" 2>/dev/null)"
@@ -86,8 +87,8 @@ ok "size reports the served store" '[[ $rc -eq 0 && -n "$size" ]]'
 before="$(git --git-dir="$store" rev-parse main)"
 printf 'Up\tStreptomycin kills bacteria.\n' | "$engine" ingest --local-branch --local "$store" >/dev/null 2>&1
 ok "an ingest with --local-branch writes local, not main" '[[ "$(git --git-dir="$store" rev-parse main)" == "$before" && -n "$(git --git-dir="$store" rev-parse --verify -q local)" ]]'
-ans="$("$engine" serve --local "$store" "What kills bacteria?" 2>/dev/null)"
-ok "the served branch is local once it exists" '[[ "${ans,,}" == *streptomycin* || "${ans,,}" == *penicillin* ]]'
+ans="$("$engine" serve --local "$store" "Does streptomycin kill bacteria?" 2>/dev/null)"
+ok "the served branch is local once it exists: what only local holds is answered" '[[ "${ans,,}" == *"yes, streptomycin kills bacteria"* ]]'
 
 # witness: an answer accepted is still given; rejected, it is not, and its denial is a fact
 lead() { printf 'answer\t4\t%s\nclose\n' "$1" | "$engine" session --local "$store" 2>/dev/null | sed -n 2p | sed -n 's/.*"support":\[{"node":"\([0-9a-f]*\)".*/\1/p'; }

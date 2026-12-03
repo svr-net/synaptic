@@ -6,20 +6,22 @@
 // programs. Agents talk only by messages, and every message carries elliptic CGA objects. Everything the engine does is
 // an agent's program (the Op list below says each kind's ops):
 //
+//   orchestrator     in a session: each question's program run -- each op to the agent whose purpose it is, the
+//                    question on when the op is done, or to its end; it holds each question in hand and decides nothing
 //   grammar agents   the grammar's memory, one a worker: a text into facts (OP_SENTENCES, OP_READ, OP_REFER); an
 //                    answer said as a sentence from the capsules' facts and the question (OP_SAY)
 //   question agent   a question into the reads it asks (OP_ASK)
 //   store agent      the store's files: read (OP_LOAD), a batch's facts kept (OP_KEEP), written (OP_WRITE), a verdict
-//                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE)
+//                    kept (OP_VERDICT), an earlier format upgraded (OP_UPGRADE); in a session, the concepts a question
+//                    names, by the store's word index (OP_NAMES)
 //   settle agent     a settle: senses parted (OP_PART), the points on S^n (OP_SPHERE) over the sense and concept agents
-//   concept agents   in the knowledge's settle on S^n, one family of the kind tree each (live::familiesOf): its points
-//                    placed (OP_PLACE); in a qecga Store (the grammar's memory, qecga_cli), the
-//                    capsules each owns: deduce, abduce, interfere (below)
+//   concept agents   one family of the kind tree each (live::familiesOf): in the knowledge's settle on S^n, its points
+//                    placed (OP_PLACE); in a session, what a concept's facts reach, each its own rotor, by compute's
+//                    fused kernel (OP_REACH), and the walk from a question's concepts (compute walk_n, kIncidence); in a
+//                    qecga Store (the grammar's memory, qecga_cli), the capsules each owns: deduce, abduce, interfere
 //   sense agents     one sense of a verb on S^n each, in a settle: its blend (OP_BLEND)
-//   answer agent     a question answered on S^n: the words it names that the store holds nothing of (OP_NAMES), its
-//                    gap closed by the stated facts, each its own operator, by incidence (OP_CLOSE), several closing
-//                    it decided by the concept agents' walk (OP_MEET), the answer said by the grammar agent (OP_SAY);
-//                    an answer judged by meaning (OP_JUDGE)
+//   answer agent     one a question in a session: its gap closed from what the concept agents reach (OP_CLOSE), several
+//                    closing it decided by the concept agents' walk (OP_MEET); an answer judged by meaning (OP_JUDGE)
 //
 // What the agents read and do not own -- the store's capsules as loaded, the grammar's lexicon -- they read as it stood
 // when the epoch began; what each writes is its own, so an epoch's agents run on several workers with no lock.
@@ -86,12 +88,15 @@ enum Op : std::uint8_t {
   OP_BLEND,        // a sense agent's, in a settle on S^n: the conformal blend of its subjects
   OP_PART,         // the settle agent's: each concept's senses parted by incidence (live::partSenses)
   OP_SPHERE,       // ... the points settled on S^n by the sense and concept agents, the senses adapted
-  OP_NAMES,        // the answer agent's, on a question: the words it names that the store holds nothing of
-  OP_CLOSE,        // ... its gap closed: each stated fact of its verb applied to its known concept's point as the fact's
-                   // own rotor, closing where the turned point is incident with the peer's
-  OP_MEET,         // ... several closing it: the concept agents' walk from every phrase of the question decides
-  OP_SAY,          // ... the answer to the grammar agent; the grammar agent's: an answer said as a sentence
-  OP_JUDGE,        // ... an answer judged by meaning against a gold one
+  OP_NAMES,        // the store agent's, on a question: the concepts it names, by the store's word index
+  OP_CLOSE,        // the answer agent's: a question's gap closed from what the facts of its verb reach from its known
+                   // concept (asked of the concept agents, OP_REACH); a test's two concepts joined; a relation's
+  OP_REACH,        // a concept agent's, in a session: what one concept's facts reach, each fact its own rotor, incidence
+                   // deciding (compute walk_n reach: filter, turn and incidence fused in one pass over the concept's row)
+  OP_MEET,         // the answer agent's: several closing it, the concept agents' walk from every phrase of the question
+                   // decides; a relation no fact states, the walk's ways between its two concepts
+  OP_SAY,          // the grammar agent's: an answer said as a sentence, from the capsules' facts and the question
+  OP_JUDGE,        // the answer agent's: an answer judged by meaning against a gold one
   OP_LOAD,         // the store agent's: the store's capsules read
   OP_KEEP,         // ... a batch's facts kept, each once, in the texts' order
   OP_WRITE,        // ... what the agents made written to the store
@@ -102,7 +107,7 @@ inline const char* opName(Op o) {
   static const char* names[] = {"OP_REFLECT", "OP_INVERT", "OP_EXP_DILATE", "OP_BIVECTOR_EXP", "OP_CAP_FOCUS", "OP_ABDUCE_STEP",
                                 "OP_INTERFERE_LOCAL", "OP_CONSTRAIN", "OP_INDUCE_CAP", "OP_EMIT_AGENT_MSG",
                                 "OP_SENTENCES", "OP_READ", "OP_REFER", "OP_ASK",
-                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_CLOSE", "OP_MEET", "OP_SAY",
+                                "OP_PLACE", "OP_BLEND", "OP_PART", "OP_SPHERE", "OP_NAMES", "OP_CLOSE", "OP_REACH", "OP_MEET", "OP_SAY",
                                 "OP_JUDGE", "OP_LOAD", "OP_KEEP", "OP_WRITE", "OP_VERDICT", "OP_UPGRADE"};
   return names[o];
 }
@@ -123,9 +128,9 @@ struct Program {
 };
 
 // ---- agent identity: the kind in the id's top byte, the index in the rest
-enum class Kind : std::uint8_t { Concept = 0, Family = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7 };
+enum class Kind : std::uint8_t { Concept = 0, Family = 1, Answer = 2, Grammar = 3, Question = 4, Settle = 5, Sense = 6, Store = 7, Orchestrator = 8 };
 inline const char* kindName(Kind k) {
-  static const char* names[] = {"concept", "family", "answer", "grammar", "question", "settle", "sense", "store"};
+  static const char* names[] = {"concept", "family", "answer", "grammar", "question", "settle", "sense", "store", "orchestrator"};
   return names[std::size_t(k)];
 }
 inline std::uint32_t agentId(Kind k, std::uint32_t index) { return (std::uint32_t(k) << 24) | (index & 0xFFFFFFu); }
