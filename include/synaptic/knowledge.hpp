@@ -65,6 +65,8 @@ class Store {
   std::unique_ptr<synstore::Ingestor> ingest(bool local);
   // How far an ingest has read a source (`key`: letters, digits, '.', '_', '-'), committed with its next batch at p/<key>.
   static void mark(synstore::Ingestor& ingest, const std::string& key, const std::string& value);
+  // What an ingest was given read into facts now (a document sent in parts, each read as it arrives).
+  static void readNow(synstore::Ingestor& ingest);
   std::unique_ptr<synstore::Session> session();
   // The verdict on the answer `answerId` (a session's lead) to `question`: accepted, its fact kept; rejected, its denial.
   void witness(const std::string& question, std::uint64_t answerId, bool accepted);

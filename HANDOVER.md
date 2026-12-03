@@ -51,12 +51,12 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 | Rule | Status | Where in the code |
 |---|---|---|
 | No source kept | met | store `capsules.hpp:122` (`Entry`, no text), `:392` `baseOf`; `tests/test_knowledge.cpp` |
-| Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf`, `:370` `familiesOf`; `live.hpp:328` |
+| Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf`, `:370` `familiesOf`; `live.hpp:332` |
 | No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set |
-| Elliptic CGA only | partly met | reach by each fact's rotor and incidence (compute `kernels_n.hpp:236`, `walk_n.hpp:532`); facts taken by a filter of the asked verb's tags (`live.hpp:785`); from a concept's own point incidence holds for every stated fact (663,182 of 663,182), so one step is the stated facts |
+| Elliptic CGA only | partly met | reach by each fact's rotor and incidence (compute `kernels_n.hpp:236`, `walk_n.hpp:532`); facts taken by a filter of the asked verb's tags (`live.hpp:789`); from a concept's own point incidence holds for every stated fact (663,182 of 663,182), so one step is the stated facts |
 | No LLM or ML | met | `tests/test_policy.cpp`, store `test/test_policy.cpp` pass |
 | Learning is geometric | not checked (unchanged) | `nsphere.hpp`: `settle` |
-| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence (`kernels_n.hpp:236`); not met: facts filtered by the asked verb's tags (`live.hpp:785`), one fact of several said by order (`live.hpp:1043`), one step's incidence holds for every stated fact |
+| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence (`kernels_n.hpp:236`); not met: facts filtered by the asked verb's tags (`live.hpp:789`), one fact of several said by order (`live.hpp:1047`), one step's incidence holds for every stated fact |
 | No GitHub Actions | met | no workflow in any repository's tip; the site tested by hand |
 | All maths in compute | met | compute `walk_n.hpp:532`, `kernels_n.hpp`; `tests/test_policy.cpp` check 5 |
 | Capsules in store, agents in synaptic, kernels in compute | met | store `synstore/capsules.hpp` (the knowledge's), `synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp` (the grammar's); synaptic `qecga/store.hpp` reasons over them (`Store : Capsules`) |
@@ -69,4 +69,8 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 - **The owner's decisions (2026-12-03):** no verbs and no caps in answering, recorded in svr-net/knowledge `CLAUDE.md`; the grammar's capsules moved to svr-net/store, their reasoning kept here.
 - **A settle is still what moves old concepts.** New facts move only new concepts until the next settle. A store that was never settled is placed whole when it is opened.
 - **Uploads get slower as the store grows.** Every change rewrites the whole base.
+- **The browser reads at most 16 MB of one file** (8 MB on a device reporting 4 GB of memory or less), about 6 s a MB
+  in node; of a larger file the first part, said so. A 50 GB file is read by `synaptic-engine ingest` on a machine.
+  A file a phone stops giving (Android's NotFoundError, a cloud file or one still downloading) is said so, with what to
+  do; what was read before it stopped is kept. Not tested on a real Android phone: only on an emulated one.
 - **The families are only as good as the kind facts read.** Most of golden's 49,258 families are single concepts.

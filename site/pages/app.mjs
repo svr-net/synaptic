@@ -155,7 +155,16 @@ async function ask(text) {
 }
 
 // ── uploading ─────────────────────────────────────────────────────────────
+// A file is taken from the device a part at a time (PART bytes, never whole) and each part, cut at a paragraph's end,
+// is sent to the engine, which reads it into facts as it arrives and keeps its text nowhere (site/engine.cpp,
+// readPart); after the last part the store is written and the chat answers from it. What the engine reads it holds in
+// this page's memory, so of one file it reads at most MOST bytes -- of a larger file its first MOST bytes, and says
+// so. A whole large file is read by the engine on a machine (synaptic-engine ingest).
+const PART = 1 << 20;
+const MOST = (navigator.deviceMemory && navigator.deviceMemory <= 4 ? 8 : 16) * 1e6;
+const MB = (n) => `${(n / 1e6).toLocaleString('en', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} MB`;
 const isTextFile = (f) => /\.(txt|md|markdown|text|csv|log)$/i.test(f.name) || f.type.startsWith('text');
+let uploading = false;
 
 function setUpload(msg, warn) {
   const el = $('upload-status');
@@ -164,23 +173,106 @@ function setUpload(msg, warn) {
   el.style.color = warn ? 'var(--yellow)' : 'var(--muted)';
 }
 
+// Where the last paragraph of `text` ends (after a blank line); else its last line's end; else its end.
+function paragraphEnd(text) {
+  const blank = Math.max(text.lastIndexOf('\n\n'), text.lastIndexOf('\n\r\n'));
+  if (blank >= 0) return text.indexOf('\n', blank + 1) + 1;
+  const line = text.lastIndexOf('\n');
+  return line >= 0 ? line + 1 : text.length;
+}
+
+// Why reading a file stopped, said so the visitor can act on it.
+function whyStopped(err, f) {
+  if (err.device) {
+    return `this browser could not take ${f.name} from the device (${err.message}). On a phone this happens to a file `
+      + 'in a cloud folder (Google Drive, OneDrive) or one still downloading: save it to the phone itself, in Downloads, '
+      + 'then add it again';
+  }
+  if (/unreachable|memory/i.test(err.message)) {
+    return 'the engine in this page ran out of memory; reload the page to start again, and add a smaller part of the file';
+  }
+  return err.message;
+}
+
+// One file, read in parts. `say(text)` shows how far it is. Its paragraphs, how much of it was read, and why it
+// stopped early, if it did.
+async function readFile(f, say) {
+  const end = Math.min(f.size, MOST);
+  const dec = new TextDecoder();
+  let at = 0, carry = '', paragraphs = 0, sent = 0, open = false;   // open: the engine holds parts of it, unfinished
+  if (!end) throw new Error('it has no text');
+  try {
+    while (at < end) {
+      const b = Math.min(end, at + PART);
+      let text;
+      try {
+        text = carry + dec.decode(await f.slice(at, b).arrayBuffer(), { stream: b < end });
+      } catch (err) {
+        throw Object.assign(new Error(err.message || String(err)), { device: true });
+      }
+      at = b;
+      const last = at >= end;
+      const cut = last && f.size <= MOST ? text.length : paragraphEnd(text);
+      carry = last ? '' : text.slice(cut);
+      text = text.slice(0, cut);
+      say(f.size > MOST ? `${MB(at)} of its first ${MB(end)} (of ${MB(f.size)})` : `${MB(at)} of ${MB(end)}`);
+      if (last) open = false;   // the last part ends the document, whether or not it is read
+      const r = await request('/api/docs', { body: { text, more: !last }, timeoutMs: 600000 });
+      open = !last;
+      sent += text.length;
+      paragraphs = last ? r.paragraphs : paragraphs + r.paragraphs;
+    }
+    return { paragraphs, sent, whole: f.size <= MOST };
+  } catch (err) {
+    // What was read before it stopped is kept: the engine is told the document has ended.
+    if (open) {
+      const r = await request('/api/docs', { body: { text: '', more: false }, timeoutMs: 600000 }).catch(() => null);
+      if (r) return { paragraphs: r.paragraphs, sent, whole: false, stopped: whyStopped(err, f) };
+    }
+    throw new Error(whyStopped(err, f));
+  }
+}
+
 async function upload(fileList) {
   const files = [...fileList].filter(isTextFile);
   if (!files.length) { setUpload('Only plain-text files (.txt, .md) can be added.', true); return; }
   if (!state.live) { setUpload('The knowledge store is unavailable.', true); return; }
-  let added = 0, paragraphs = 0;
-  const failed = [];
-  for (const f of files) {
-    setUpload(`Adding ${f.name}…`);
-    try {
-      const r = await request('/api/docs', { body: { text: await f.text() }, timeoutMs: 120000 });
-      added++; paragraphs += r.paragraphs;
-    } catch (err) { failed.push(`${f.name}: ${err.message}`); }
+  if (uploading) { setUpload('A file is still being read; add the next one when it is done.', true); return; }
+  uploading = true;
+  closeSidebar();
+  $('welcome')?.remove();
+  let added = 0;
+  const said = [];
+  try {
+    for (const f of files) {
+      const status = addNote(`Reading ${f.name}…`, 'status-bubble');
+      const say = (how) => {
+        const msg = `Reading ${f.name}: ${how}…`;
+        status.querySelector('.chat-bubble').textContent = msg;
+        setUpload(msg);
+      };
+      try {
+        const r = await readFile(f, say);
+        added++;
+        let msg = `Read ${f.name}: ${r.paragraphs.toLocaleString('en')} paragraph${r.paragraphs === 1 ? '' : 's'}`;
+        if (r.stopped) msg += ` from its first ${MB(r.sent)}, then ${r.stopped}.`;
+        else if (!r.whole) {
+          msg += ` from its first ${MB(r.sent)} of ${MB(f.size)}. The engine in a browser reads at most ${MB(MOST)} of one `
+            + 'file; the whole file is read by the engine on a machine (synaptic-engine ingest).';
+        } else msg += '.';
+        status.remove();
+        addNote(msg + ' Its text and its name are kept nowhere — ask about it now.', '');
+        said.push(msg);
+      } catch (err) {
+        status.remove();
+        addNote(`${f.name} was not added: ${err.message}.`);
+        said.push(`Not added: ${f.name}: ${err.message}.`);
+      }
+    }
+  } finally {
+    uploading = false;
   }
-  const parts = [];
-  if (added) parts.push(`Added ${added} file${added === 1 ? '' : 's'} (${paragraphs} paragraph${paragraphs === 1 ? '' : 's'}) — ask about ${added === 1 ? 'it' : 'them'} now.`);
-  if (failed.length) parts.push('Not added: ' + failed.join('; '));
-  setUpload(parts.join(' '), !added);
+  setUpload(said.join(' '), !added);
   refreshInfo().catch(() => { /* the count updates on the next load */ });
   if (added) loadSuggested();   // the store changed: what it answers may have too
 }
@@ -302,8 +394,13 @@ async function boot() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSidebar(); });
 
   const fileInput = $('file-input');
+  const hint = document.querySelector('#upload-zone .upload-hint');
+  if (hint) hint.innerHTML = `Drop a <b>.txt</b> or <b>.md</b> file here (of a large one, its first ${MB(MOST)} is read), or`;
   $('upload-btn').onclick = () => fileInput.click();
-  fileInput.onchange = () => { if (fileInput.files.length) upload(fileInput.files); fileInput.value = ''; };
+  // The chosen files are held until they are read: a phone may stop giving a file once its input lets it go.
+  fileInput.onchange = () => {
+    if (fileInput.files.length) upload(fileInput.files).finally(() => { fileInput.value = ''; });
+  };
   const zone = $('upload-zone');
   for (const ev of ['dragenter', 'dragover']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('drag-over'); });
   for (const ev of ['dragleave', 'drop']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('drag-over'); });
