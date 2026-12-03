@@ -16,15 +16,23 @@ worker.onmessage = ({ data }) => {
 };
 worker.postMessage({ base: base.href });
 
+// What a fetch cannot carry: a document's chunks, raw (each answered as a request is), and the visitor's GitHub token
+// for the store's host in the worker (sent to GitHub's API and nowhere else).
+const ask = (message, transfer) => new Promise((resolve) => {
+  const id = ++next;
+  waiting.set(id, resolve);
+  worker.postMessage({ id, ...message }, transfer);
+});
+window.synapticEngine = {
+  ingest: (chunk, last) => ask({ chunk, last }, [chunk]),
+  github: (token, api) => worker.postMessage({ token, api }),
+};
+
 const fetchOver = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
   const url = typeof input === 'string' ? input : input.url;
   if (!url.startsWith('/api/')) return fetchOver(input, init);
-  return new Promise((resolve) => {
-    const id = ++next;
-    waiting.set(id, resolve);
-    worker.postMessage({ id, request: `${(init.method || 'GET').toUpperCase()} ${url}\n${init.body || ''}` });
-  });
+  return ask({ request: `${(init.method || 'GET').toUpperCase()} ${url}\n${init.body || ''}` });
 };
 
 const note = document.querySelector('#qa-sidebar .side-note');

@@ -17,9 +17,16 @@
 //     (site/golden-meaning.json: fewer right or more wrong -- a ratchet raised by every fix), the goal (all right, none
 //     wrong) said with the distance to it.
 //
+//   * kept in svr-net/knowledge: a GitHub of this test's own (its Git data API, in memory; nothing reaches GitHub). A
+//     wrong token is refused; with the right one the page reads svr-net/knowledge (no stores/uploads yet: the site's
+//     store is the start), a file streamed in chunks is read and committed by the store (GitStore::publishDir, through
+//     the worker) as stores/uploads, fast-forward, the rules file and README kept, no p/ and no sentence of the file in
+//     any blob; a new page with the token remembered reads stores/uploads back and answers the file's fact from it.
+//
 //   node site/test.mjs        (after site/build.sh; SITE_DIR=dir to test a site elsewhere than docs/; SITE_URL=url to
 //                              test a published site, e.g. https://svr-net.github.io/synaptic/)
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
@@ -38,6 +45,59 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
   res.end(readFileSync(file));
 });
+// GitHub's Git data API as the store's GitStore uses it in a browser (store/src/mem_store.cpp), for svr-net/knowledge
+// alone, in memory: what the page commits can be read back and searched. The token it takes is "test-token".
+function gitHubHere() {
+  const sha1 = (b) => createHash('sha1').update(b).digest('hex');
+  const blobs = new Map(), trees = new Map(), commits = new Map(), log = [];
+  const blob = (b) => { const id = sha1(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])); blobs.set(id, b); return id; };
+  const tree = (m) => { const id = sha1(JSON.stringify([...m].sort())); trees.set(id, m); return id; };
+  const start = sha1('start');
+  commits.set(start, { tree: tree(new Map([['CLAUDE.md', blob(Buffer.from('the rules'))],
+    ['stores/uploads/README.md', blob(Buffer.from('# stores/uploads'))]])), parents: [] });
+  const ref = { main: start };
+  const server = createServer(async (req, res) => {
+    const send = (status, body) => {
+      res.writeHead(status, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, accept, content-type, x-github-api-version',
+        'access-control-allow-methods': 'GET, POST, PATCH', 'content-type': Buffer.isBuffer(body) ? 'application/octet-stream' : 'application/json' });
+      res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    };
+    if (req.method === 'OPTIONS') return send(204, {});
+    if (req.headers.authorization !== 'Bearer test-token') return send(401, { message: 'Bad credentials' });
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : null;
+    const path = new URL(req.url, 'http://x').pathname.replace('/repos/svr-net/knowledge', '');
+    let m;
+    if (path === '/git/ref/heads/main') return send(200, { object: { sha: ref.main } });
+    if ((m = path.match(/^\/git\/commits\/(\w+)$/))) return send(200, { sha: m[1], tree: { sha: commits.get(m[1]).tree } });
+    if ((m = path.match(/^\/git\/trees\/(\w+)$/))) {
+      return send(200, { sha: m[1], truncated: false, tree: [...trees.get(m[1])].map(([p, sha]) => ({ path: p, mode: '100644', type: 'blob', sha })) });
+    }
+    if ((m = path.match(/^\/git\/blobs\/(\w+)$/))) return send(200, blobs.get(m[1]));
+    if (path === '/git/blobs') return send(201, { sha: blob(Buffer.from(body.content, 'base64')) });
+    if (path === '/git/trees') {
+      const t = new Map(trees.get(body.base_tree));
+      for (const e of body.tree) if (e.sha === null) t.delete(e.path); else t.set(e.path, e.sha);
+      return send(201, { sha: tree(t) });
+    }
+    if (path === '/git/commits') {
+      const id = sha1(JSON.stringify(body) + commits.size);
+      commits.set(id, { tree: body.tree, parents: body.parents, message: body.message });
+      return send(201, { sha: id });
+    }
+    if (path === '/git/refs/heads/main' && req.method === 'PATCH') {
+      if (body.force !== false || commits.get(body.sha)?.parents[0] !== ref.main) return send(422, { message: 'Update is not a fast forward' });
+      ref.main = body.sha;
+      log.push(body.sha);
+      return send(200, { object: { sha: body.sha } });
+    }
+    return send(404, { message: 'Not Found' });
+  });
+  const files = () => new Map([...trees.get(commits.get(ref.main).tree)].map(([p, id]) => [p, blobs.get(id)]));
+  return { server, files, log, start, commits };
+}
+
 // SITE_URL: the published site itself (https://svr-net.github.io/synaptic/), its own store -- nothing served here
 const live = process.env.SITE_URL;
 if (!live) await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -51,6 +111,75 @@ const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browser
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+// Kept in svr-net/knowledge (see the top of this file).
+async function keptInKnowledge() {
+  const gh = gitHubHere();
+  await new Promise((r) => gh.server.listen(0, '127.0.0.1', r));
+  const api = `http://127.0.0.1:${gh.server.address().port}`;
+  const ctx = await browser.newContext();
+  await ctx.addInitScript((u) => { globalThis.__SYNAPTIC_GITHUB_API__ = u; }, api);
+  const errors = [];
+  const open = async () => {
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(site);
+    await p.waitForFunction(() => document.getElementById('status-dot').classList.contains('dot-green'), null, { timeout: 120000 });
+    return p;
+  };
+  const keepSaid = (p, re) => p.waitForFunction((r) => new RegExp(r).test(document.getElementById('keep-status').textContent), re.source,
+    { timeout: 120000 }).then(async () => (await p.textContent('#keep-status')).trim());
+  try {
+    let p = await open();
+    await p.fill('#keep-token', 'not-the-token');
+    await p.click('#keep-connect');
+    const refused = await keepSaid(p, /Not kept/);
+    check(/Bad credentials/.test(refused), `a wrong token: "${refused}"`);
+
+    await p.fill('#keep-token', 'test-token');
+    await p.check('#keep-remember');
+    await p.click('#keep-connect');
+    const fresh = await keepSaid(p, /^(Kept|svr-net)/);
+    check(/holds no stores\/uploads yet/.test(fresh), `the token: "${fresh}"`);
+
+    // a 2.6 MB file, streamed in chunks: read, then committed by the store as stores/uploads
+    const filler = 'The sky is blue.\n\n'.repeat(Math.ceil((1 << 20) / 18));
+    const text = filler + 'A quibbit eats red moss.\n\n' + filler + filler.slice(0, 600000);
+    await p.setInputFiles('#file-input', { name: 'quibbit.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await p.waitForFunction(() => /svr-net\/knowledge|Not kept|not added/.test(document.getElementById('upload-status').textContent), null,
+      { timeout: 600000 });
+    const said = (await p.textContent('#upload-status')).trim();
+    check(/kept in svr-net\/knowledge as stores\/uploads/.test(said), `a ${(text.length / 1e6).toFixed(1)} MB file: "${said}"`);
+    const files = gh.files(), paths = [...files.keys()];
+    const commit = gh.commits.get(gh.log[0] || '') || {};
+    check(gh.log.length === 1 && commit.parents?.[0] === gh.start && !/quibbit/.test(commit.message || ''),
+      `one commit on main, fast-forward from where it was: "${commit.message}"`);
+    check(files.has('stores/uploads/q/b') && files.has('stores/uploads/c/codec') && !paths.some((f) => f.startsWith('stores/uploads/p/')),
+      `stores/uploads published: ${paths.filter((f) => f.startsWith('stores/uploads/')).join(', ')}`);
+    check(String(files.get('CLAUDE.md')) === 'the rules' && String(files.get('stores/uploads/README.md')) === '# stores/uploads',
+      'the rules file and the directory\'s README as they were');
+    const holding = paths.filter((f) => /eats red moss|The sky is blue/.test(files.get(f).toString('latin1')));
+    check(holding.length === 0, `no sentence of the file in any of its ${paths.length} files`);
+    await p.close();
+
+    // a new page, the token remembered: stores/uploads read back, and the file's fact answered from it
+    p = await open();
+    const back = await keepSaid(p, /^(Kept|svr-net|Not kept)/);
+    check(/answers from its stores\/uploads/.test(back), `a new page: "${back}"`);
+    const a = await p.evaluate(async () => (await (await fetch('/api/store/ask', { method: 'POST',
+      body: JSON.stringify({ query: 'What does a quibbit eat?', history: [] }) })).json()));
+    const judged = await p.evaluate(async (answer) => (await (await fetch('/api/store/judge', { method: 'POST',
+      body: JSON.stringify({ question: 'What does a quibbit eat?', gold: 'red moss', answer }) })).json()), a.answer || '');
+    check(judged.meaning === 'right', `from stores/uploads: "${a.answer}" means "red moss": ${judged.meaning}`);
+    await p.click('#keep-forget');
+    const gone = await p.evaluate(() => localStorage.getItem('synaptic.github-token') || sessionStorage.getItem('synaptic.github-token'));
+    check(!gone, `forgotten: "${(await p.textContent('#keep-status')).trim()}"`);
+    check(errors.length === 0, `no page error while keeping${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+  } finally {
+    await ctx.close();
+    gh.server.close();
+  }
+}
 try {
   const page = await browser.newPage();
   const errors = [], outside = [];
@@ -166,6 +295,8 @@ try {
     console.log(`  goal: every judged question right and none wrong -- ${all.right} of ${all.right + all.wrong + all.silent} right, ${all.wrong} wrong`);
     if (all.right > base.right || all.wrong < base.wrong) console.log(`  better than the baseline: raise site/golden-meaning.json to {"right": ${all.right}, "wrong": ${all.wrong}}`);
   }
+
+  if (!live) await keptInKnowledge();
 
   await page.click('a.hdr-synaptic');
   await page.waitForLoadState();

@@ -41,7 +41,7 @@ Three repositories make the engine:
 | Repository | What it holds |
 |---|---|
 | svr-net/compute | header-only primitives and **all the maths**, as optimised fused kernels (the owner's rule): lanes (`parallel.hpp`), token identity, the algebra -- Cl(4,1) (`qecga/mv.hpp`, `qecga/conformal.hpp`) and its fused kernels, a capsule's among them (`qecga/kernels.hpp`); S^n in its conformal model (`qecga/sphere.hpp`) and its fused kernels (`qecga/kernels_n.hpp`) |
-| svr-net/store | the git store over libgit2 (`GitStore`: branches, blobs, commits, `map`), the same store in memory for a browser (`src/mem_store.cpp`), and the corpus tooling (`synaptic_tools`) |
+| svr-net/store | the git store over libgit2 (`GitStore`: branches, blobs, commits, `map`, a store published as a directory of a remote), the same store in memory for a browser (`src/mem_store.cpp`, its remote GitHub's REST API), and the corpus tooling (`synaptic_tools`) |
 | svr-net/synaptic | this repository: the knowledge on S^n, the qecga micro-program core, the English program, the agents, the engine command, and the GitHub Pages site -- programs, agents, data and the decisions taken on what compute's kernels return; it computes nothing itself (`tests/test_policy.cpp` fails on a maths function called anywhere in it) |
 
 svr-net/knowledge holds the rules and the published golden store (`stores/golden`) the site answers from.
@@ -463,18 +463,30 @@ GitHub Pages serves `docs/` at svr-net.github.io/synaptic/ (the doc pages at the
 server:
 
 - `site/build-engine.sh` builds `synaptic.wasm` (zig 0.14, WASI): the engine, the chat's C++ side (`site/chat.cpp`,
-  `site/glue.hpp`), svr-net/store's in-memory store (`src/mem_store.cpp`). One entry point,
-  `syn_api("METHOD PATH\nBODY")`, answers the chat's routes: `/api/store/state`, `/info`, `/files`, `/suggested`,
-  `/ask`, `/witness`, `/api/docs` (an upload).
+  `site/glue.hpp`), svr-net/store's store for a browser (`src/mem_store.cpp`: its files in memory, its remote GitHub's
+  REST API). One entry point, `syn_api("METHOD PATH\nBODY")`, answers the chat's routes: `/api/store/state`, `/info`,
+  `/files`, `/suggested`, `/ask`, `/witness`, `/api/docs` (an upload as text), `/api/knowledge/connect` and
+  `/api/knowledge/publish`. A second, `syn_ingest(bytes, n, end)`, takes a document's chunks raw.
 - `site/web/`: `worker.mjs` fetches the engine and the store's files, seeds them (`syn_seed`) and opens the store
-  (`syn_open`) in a Web Worker; `static-api.mjs` hands the page's requests to it; `wasi.mjs` is the few system calls.
-- An upload is read into the page's copy (`local`), placed by its facts when the session opens again; an answer
-  marked right or wrong changes only that copy. Nothing leaves the page. The page takes a file from the device 1 MiB at
-  a time, never whole, and sends each part cut at a paragraph's end (`/api/docs {text, more}`); the engine reads each
-  part into facts as it arrives (`engine.cpp`, `readPart`; `Store::readNow`) and writes the store and reopens the chat
-  after the last. Of one file it reads at most 16 MB (8 MB where the device reports 4 GB of memory or less): what it
-  reads stays in the page's memory (15 MB measured: 907 MiB of wasm memory, 97 s in node). Of a larger file it reads
-  the first part and says so; a whole large file is read by `synaptic-engine ingest`.
+  (`syn_open`) in a Web Worker, passes requests and chunks through, and is the store's host (the import
+  `synstore.http`: one GitHub REST call at a time, synchronous in the worker, with the visitor's token, which the
+  engine never holds); `static-api.mjs` hands the page's requests to it (`window.synapticEngine` for chunks and the
+  token); `wasi.mjs` is the few system calls.
+- An upload is streamed: the page takes a file from the device 1 MiB at a time, never whole, and passes each chunk raw
+  to `syn_ingest`; the engine cuts it at its last paragraph's end, reads that into facts as it arrives
+  (`engine.cpp`, `ingestChunk`, `readPart`; `Store::readNow`), carries the rest to the next chunk, and writes the store
+  and reopens the chat after the last. It is read into the page's copy (`local`), placed by its facts when the session
+  opens again; an answer marked right or wrong changes only that copy. Of one file it reads at most 16 MB (8 MB where
+  the device reports 4 GB of memory or less): what it reads stays in the page's memory (15 MB measured: 907 MiB of
+  wasm memory, 97 s in node). Of a larger file it reads the first part and says so; a whole large file is read by
+  `synaptic-engine ingest`.
+- **Kept in svr-net/knowledge** (the visitor's own GitHub token, typed in under "Keep in svr-net/knowledge", held in
+  that browser): `/api/knowledge/connect` makes the page's copy from svr-net/knowledge's `stores/uploads` where it
+  holds a store (`GitStore::fetchRemote`, `branchFromDir`), else keeps the site's store; after each file
+  `/api/knowledge/publish` commits the copy there (`GitStore::publishDir`: the store's files, no `p/`, the directory's
+  README kept, only what changed sent, fast-forward only, never to a branch holding GitHub workflows). The store does
+  it, as natively over libgit2 (`src/git_store.cpp`); in a browser through GitHub's REST API, since github.com's git
+  endpoints answer no request from a page. The page holds no token of its own.
 - `site/build.sh STORE_DIR` assembles `docs/` with a copy of the store's files (svr-net/knowledge `stores/golden`);
   `site/pages/synaptic/build.mjs` generates the doc pages; `site/test.mjs` checks the site in Chromium, and with
   `PAGES_GOLDEN` that every golden answer is judged by meaning in the page, never worse than `site/golden-meaning.json`.
