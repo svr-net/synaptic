@@ -59,19 +59,20 @@ function renderTurn(q, a) {
 // was reached, the way said, and its words.
 function renderAnswer(a) {
   const how = {
-    'cap test': 'one stored program carries the asked concept into the answer\'s cap (X · S ≥ 0)',
-    chain: 'an operator composed with itself: its steps carry the asked concept on to the answer',
-    navigation: 'no read answered: what the concepts the question names are all related to',
-    related: 'the way from one concept to the other, each step a program\'s cap test',
+    stated: 'the facts stated of what the question names close its gap: each fact\'s rotor turns the one point onto the other',
+    met: 'several close the gap: the one every phrase of the question reaches by a stated fact',
+    polar: 'the facts stated joining the two concepts asked of: yes or no by their polarity',
+    inherited: 'through a kind fact ("x is a y") of a concept the question names',
+    related: 'the way from one concept to the other, each step a stated fact',
   }[a.how] || '';
   const cue = `${a.nodes} concept${a.nodes === 1 ? '' : 's'} in the answer` + (a.how ? ` · ${a.how}` : '') + (a.confident ? '' : ' · uncertain');
   const terms = a.terms.length
     ? a.terms.map((t) => `<span class="term-chip">${esc(t)}</span>`).join('')
     : '<span class="diag-none">none beyond the question</span>';
-  const prov = '<b>a store of programs</b> in elliptic CGA · each concept\'s programs, one an operator: the rotation its facts'
-    + ' determine and the caps it carries into, each kept once · a point is a frame, no meaning is read from where it lies'
-    + ' · the answer is what the programs carry the question\'s concepts into · no model · no weights · no word statistics'
-    + ' · no document kept';
+  const prov = '<b>capsules of meaning</b> in elliptic CGA · each fact kept once, its own rotor turning its subject\'s point'
+    + ' onto its object\'s · agents (question, store, concept, answer, grammar) exchanging notes, an orchestrator running'
+    + ' the answer\'s program · the answer is what the stated facts close, decided by incidence · a point is a frame, no'
+    + ' meaning is read from where it lies · no model · no weights · no word statistics · no document kept';
   return addMessage('Synaptic', a.confident ? '' : 'warn-bubble',
     `<div class="ans-sentence">${esc(a.answer)}</div>`
     + (a.why ? `<div class="ans-flag">${esc(a.why)}</div>` : '')
