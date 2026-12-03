@@ -171,76 +171,76 @@ adapted senses are byte-identical to `lift` then `splitDown` applied to each sen
 
 ---
 
-## 4. Answering (`live.hpp`, `Session`)
+## 4. Answering (`live.hpp`, `Session`; agents in `agents.hpp`)
 
-### 4.1 The answer agent's program
+### 4.1 The orchestrator and the answer's program
 
-A question is answered by the answer agent running `OP_NAMES` then `OP_SPHERE`:
+A question is run by one system of agents (`Agents`, section 8) that talk only by notes; the session holds nothing of
+the question beyond the orchestrator's slot for it. The **orchestrator** (`Kind::Orchestrator`) runs the answer's
+program, each op handed to the agent whose purpose it is and the question going on at the next op when it is done:
 
-- **OP_NAMES** -- the question's words the store holds nothing of. A question naming a concept the store does not
-  hold is not answered (nothing can be checked against that part of it), unless the missing word is a verb the store
-  relates by or stands for a clause's answer.
-- **OP_SPHERE** -- `answerOnSphere`: the question's reads answered on S^n.
+| Op | Agent | What it does |
+|---|---|---|
+| `OP_ASK` | question agent | the reads the question asks (`english.hpp`: `asksOf`, `relationOf`, `testAsked`) |
+| `OP_NAMES` | store agent | the concepts it names, by the word index: each read's known side (a clause fed on, innermost first), what a test tests, the question's phrases; a question naming a word the store holds nothing of is not answered, unless the word is a verb the store relates by or the question feeds on a clause |
+| `OP_CLOSE` | answer agent | the gap closed by stated facts, in rounds of `OP_REACH` requests to the concept agents (4.2) |
+| `OP_MEET` | answer agent | several closing the gap: the one every phrase reaches by a stated fact kept (4.3); a relation no fact states, the walk between its two |
+| `OP_SAY` | grammar agent | the answer said as a sentence from the capsules' facts and the concepts' names (`english.hpp`, `GrammarAgent`) |
 
-### 4.2 Reads
+The judge's program is `OP_NAMES`, `OP_JUDGE`; the probe's (a diagnostic) `OP_ASK`, `OP_NAMES`, `OP_CLOSE`, `OP_MEET`.
 
-The question agent (`OP_ASK`, section 6.4) gives the reads a question asks, each one term: a verb in a role, maybe
-denied, and its known side.
+### 4.2 What a concept's facts reach (`OP_REACH`, compute `walk_n.hpp` `reach`)
 
-| Read | Answered by |
+The concept agents -- one a family of the kind tree (`familiesOf`) -- answer the answer agent's requests: what one
+concept's stated facts reach. A fact is its own operator: the rotor in the plane of its two concepts' points that turns
+the subject's point onto the object's (back: its inverse). A peer is reached where the fact's rotor turns the concept's
+point onto the peer's (incidence). Compute's fused kernel does the question's filter of fact tags (verb and polarity),
+the rotor and the incidence test in one pass over the concept's row, from the points' inner products alone
+(`turnedOnto`; `tests/test_walk_n.cpp` checks it against turning the point).
+
+| Read | Closed by |
 |---|---|
-| `s v ?` (what does s v) | each sense `(v, o)`: the objects `o` whose cap holds `s` carried |
-| `? v o` (what v's o) | the sense `(v, o)`: every concept it carries into `o`'s cap (`eachCarried`) |
-| `s v o?` (yes or no) | the adapted cap test of `s` in `(v, o)`: yes; in the denial's sense `(v!, o)`: no; else nothing |
-| `? v@by o` (passive agent) | what `o` does, read actively |
-| a clause fed on ("the animal that chased the mouse") | the concepts the clause's own sense carries, a fact of it stating each |
-| `a ?? b` (how are a and b related) | a stated fact whose sense carries `a` into `b`'s cap, else through one concept `m` (two facts), said as the way |
+| `s v ?` | the facts of v forward from s, at their objects |
+| `? v o` | the facts of v back from o, at their subjects |
+| `? v@by o` (passive agent) | both: what o does, read actively too |
+| a clause fed on ("the bacteria that cause infection") | its own read first, innermost first; its gap closed is the outer read's known side |
+| "where" / "when" | v in the role the gap may stand in (`discover@in`); in any role only where that closes nothing |
+| `s v o?` (yes or no) | the facts of v joining s and o, yes or no by their polarity; where none is stated, through a kind fact ("x is a y", be in no role, affirmed) of either: what is stated of the kind ("inherited") |
+| `a ?? b` (how are a and b related) | the facts joining them; else the concept agents' walk between the two (`walk_n.hpp` `run`, `kIncidence`), said as the way it found |
 
-The question's own concepts answer nothing. A read in a role the question did not say (`wider`) is asked only where
-what it said answers nothing.
+The question's own concepts close nothing. A gap is closed only by what is stated: composition is used only where both
+ends are named (a test, a relation, a meeting), since a composed way ends wherever its facts lead, which nothing the
+question names decides.
 
-### 4.3 Composition
+### 4.3 Several closing a gap (`OP_MEET`, `kept`)
 
-Where no one sense answers, two are composed -- a conformal map `V2 V1`, itself a conformal map:
+Each concept a phrase of the question names is asked what its facts reach, forward and back, every fact (`OP_REACH`).
+Kept: the candidate every phrase reaches by one stated fact -- a fact joining one of the phrase's concepts to it; a
+candidate a phrase names is not reached by it. Of several facts a phrase reaches it by, the first in its concepts' and
+the facts' order. None or several kept: nothing is said. The kept candidate is said with the facts that reach it.
 
-- **forward** (`s v ?`): each sense `(v1, m)` of a verb `s` does that carries `s` into `m`'s cap (`V1 X_s`), then
-  each sense `(v, o)` tested on that carried point (`carriesPoint`): `V2 V1 X_s` in `o`'s cap. "What does penicillin
-  cause?" -> kill bacteria; bacteria cause infection.
-- **back** (`? v o`): each concept `m` a sense of `o` carries into `o`'s cap (a fact "m v2 o"), then each `x` the
-  sense `(v, m)` carries into `m`'s cap: `V2 V1 X_x` in `o`'s cap. "What kills infection?" -> penicillin.
+### 4.4 The answer said (`OP_SAY`)
 
-The step the question does not name must be a **doing**: a verb in no role (a role's object is a circumstance, not
-what the verb acts on), and not `be` or `kind` (what a thing is says nothing of what it does). Both facts of a chain
-must be stated. A chain is said back as its two facts.
+The grammar agent says the answer from the capsules alone -- the facts that answer and the concepts by their names --
+in the question's own form: a query's filler as a sentence ("Penicillin kills bacteria"), a test as yes or no with
+every deciding fact, a relation as its way. Its verb agrees with its subject in number (`manyOf`, `sayMany*` rules).
+The facts said back stand beside it (`source`); the trace (`QECGA_TRACE`) records each op and each fact's incidence.
+How it was reached is reported: `stated`, `met`, `polar`, `inherited`, `related`.
 
-### 4.4 The sense agents adapt
+### 4.5 Judging by meaning (`OP_JUDGE`, `sameMeaning`)
 
-Every sense that carried a candidate runs its agent's program `OP_LIFT, OP_SPLIT, OP_BASIN` (section 3.5); a
-candidate the adapted sense no longer carries is let go.
-
-### 4.5 The answer agent chooses (`OP_ANSWER_STEP`, steps 0-3)
-
-| Step | What it does |
-|---|---|
-| 0 refine | the deepest candidate of the first read that reaches anything stands, unless one that more of the question's reads reach (its reads strictly holding the pick's) outranks it; where another sense of the question's concept carries another answer exactly as deep, nothing is said -- the geometry cannot tell them apart, and no key order decides |
-| 1 own | said only where a fact of the asked relation states it (a chain: both its facts) |
-| 2 one | with it, the others that same fact's subject and verb state, reached by the same reads ("eggs and sperm"): one concept's facts naming several, never what separate reads or concepts reach |
-| 3 meets | everything the question names beyond the reads that answered it ("what part of the eye allows light to enter": light) must be reached from the answer by stated facts whose senses carry it, either way, three at most; so must the modifiers a concept is held without ("the Norman religion", held only as religion: norman). Nothing is said where a modifier, or a word a preposition opens, names nothing the store holds |
-
-The answers are said deepest first, each by the fact that carried it (`source`). The trace (`QECGA_TRACE`) records each
-`OP_BASIN` cap test.
-
-### 4.6 Judging by meaning (`OP_JUDGE`, `meaningOf`, `sameMeaning`)
-
-Golden answers are judged by meaning, never by spelling: an answer means the gold where they are one capsule, or the
-store's `be`/`kind` sense carries the answer into the gold's cap (adapted), directly or through one of the answer's
-own `be`/`kind` facts (`V2 V1`), or the answer's `kind` sense carries the gold into the answer's cap. Right: every
-concept the answer says means one of the gold's, and every one of the gold's is meant. Wrong: one means none.
-Silent: nothing said. Uncheckable: the gold names nothing the store holds.
+Golden answers are judged by meaning, never by spelling, from the concept agents' replies for the `be`/`kind` facts
+(in no role, affirmed) of the concepts the answer and the gold name: an answer means the gold where they are one
+capsule; a fact "a be b" or "a kind b"; such a fact from a to m and another from m to b; or "b kind a". Right: for one
+of the gold's readings, every concept the answer says means one of the reading's and every one of the reading's is
+meant. Wrong: one means none. Silent: nothing said. Uncheckable: the gold names nothing the store holds.
 
 ---
 
-## 5. The store (`live.hpp`, codec `qecga-1`)
+## 5. The store (svr-net/store `include/synstore/capsules.hpp`, codec `qecga-1`)
+
+The capsules -- what a capsule is, how a branch keeps every one, the kind tree and its families -- live in svr-net/store
+(`synstore::capsules`); the agents that read and write them are synaptic's (`live.hpp`); every number is compute's.
 
 ### 5.1 Files on a branch
 
@@ -403,12 +403,14 @@ programs. Agents talk only by messages that carry elliptic CGA objects.
 |---|---|
 | grammar agents (one a core) | `OP_SENTENCES`, `OP_READ`, `OP_REFER` |
 | question agent | `OP_ASK` |
-| store agent | `OP_LOAD`, `OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE` |
+| store agent | `OP_LOAD`, `OP_NAMES`, `OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE` |
 | settle agent | `OP_PART`, `OP_SPHERE` |
 | family agents | `OP_PLACE` in a settle: one family of the kind tree each (`Kind::Family`) |
-| concept agents | in a qecga Store (the grammar's memory, `qecga_cli`): deduce, abduce, interfere |
-| sense agents | `OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN` |
-| answer agent | `OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE` |
+| orchestrator | runs a question's program, each op to its agent (`OP_ASK`, `OP_NAMES`, `OP_CLOSE`, `OP_MEET`, `OP_JUDGE`, `OP_SAY`) |
+| concept agents | `OP_REACH`: what a concept's facts reach (one a kind-tree family); in a qecga Store (the grammar's memory, `qecga_cli`): deduce, abduce, interfere |
+| sense agents | `OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN` (the settle's) |
+| answer agent | `OP_CLOSE`, `OP_MEET`, `OP_JUDGE` (one a question in hand) |
+| grammar agent | `OP_SAY`: the answer said as a sentence |
 
 The qecga core's micro-program ops run over a Store of capsules: `OP_REFLECT`, `OP_INVERT`, `OP_EXP_DILATE`,
 `OP_BIVECTOR_EXP`, `OP_CAP_FOCUS` (deduction), `OP_ABDUCE_STEP` (abduction), `OP_INTERFERE_LOCAL`, `OP_CONSTRAIN`,
@@ -473,37 +475,42 @@ server:
 
 ---
 
-## 11. Rules, checked against the code (2026-12-02)
+## 11. Rules, checked against the code (2026-12-03)
 
 | Rule (svr-net/knowledge `CLAUDE.md`) | Status | Where |
 |---|---|---|
-| No source kept | met | `baseOf`; `q/n`, `q/a`; `tests/test_knowledge.cpp` |
-| Meaning only, grouped by meaning | met | `kindTree`, `baseOf`, `familiesOf` |
-| No links back to sources, no counts | met | no source field; set inclusion and depths only |
-| Elliptic CGA only | met | `nsphere.hpp` (`sense`, `fusedDepth`, on compute's `senseMap`, `fusedDepth`), `grammar.hpp` |
-| No LLM or ML | met | `tests/test_policy.cpp` guards the sources and binaries |
-| Learning is geometric | met | `Geometry::settle`, `placeUnsettled`, `lift`, `splitDown` |
-| Meaning and reasoning | met | `answerOnSphere`: senses and compositions into caps; points are frames |
-| No GitHub Actions | met | none; Pages' own build is the owner's exception; tests run by hand |
-| All maths in svr-net/compute, as fused kernels | met | compute `qecga/kernels_n.hpp`, `qecga/kernels.hpp`, `arith.hpp` (keys, hashes, numbers), `check.hpp` (what tests compare by); no maths function called anywhere in synaptic, code or tests (`tests/test_policy.cpp`, check 5) |
+| No source kept | met | store `include/synstore/capsules.hpp:122` (`Entry`: key, phrase, head, label, classes, facts -- no text), `:392` `baseOf`; `tests/test_knowledge.cpp` (no sentence or title in any blob) |
+| Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf` (the base in kind-tree order), `:370` `familiesOf`; `live.hpp:328` (a concept agent a family). A concept's key is a fold of its phrase (`keyFor`): its identity, never its group |
+| No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set; `p/<key>` (how far an ingest read a source) is in no capsule |
+| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:785`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1043`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
+| No LLM or ML | met | `tests/test_policy.cpp` (synaptic), `test/test_policy.cpp` (store): both pass |
+| Learning is geometric | not checked (2026-12-03; unchanged) | `nsphere.hpp`, `Geometry::settle` |
+| Meaning and reasoning | partly met | a fact is an operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence, not a cap test; rotations only, no dilation; the verbs' senses (the settle's) are not used in answering. The owner's "no verbs and no caps" and this file's "a verb is a versor", "cap test" are to be reconciled by the owner |
+| No GitHub Actions | met | no `.github/workflows` in the tips of synaptic, compute, store, knowledge; the site tested by hand (`site/test.mjs`) |
+| All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:532` `reach` (filter, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
+| Capsules in store, agents in synaptic, kernels in compute | partly met | the capsules in store (`capsules.hpp`, read by `live.hpp:51`, `:63`); the agents here (`agents.hpp`, `live.hpp`); the grammar's own qecga Store of capsules (`include/qecga/capsule.hpp`, `include/qecga/store.hpp`) is still here |
 
 ---
 
-## 12. Measured (2026-12-02)
+## 12. Measured (2026-12-03)
 
 | | |
 |---|---|
-| Tests | ctest 8 suites (say, qecga, nsphere, qecga-cli, policy, knowledge, cli 31, policy-engine) |
-| Golden (881 comparable questions) | 44 right, 49 wrong, 788 silent (47% of answers right) |
-| Golden store | 141,229 concepts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) |
-| Ingest + settle (golden, 4 cores) | 53–64 s (settle 22 s: placement about 9 s, adaptation about 10 s) |
-| Session load (native) | about 2.4 s, peak 317 MB; 2,009 questions in about 20 s, peak 573 MB; browser boot 2-4 s |
-| An upload (one line, golden store, native) | about 3 s |
-| Site | every golden answer judged by meaning in the page: 44 right, 49 wrong, 788 silent of 881 (`site/test.mjs`, `PAGES_GOLDEN`) |
+| Tests | synaptic ctest 8 suites; store ctest 5 (with `capsules_test`); compute `test_walk_n` |
+| Golden (881 comparable questions) | 48 right, 32 wrong, 792 silent, 9 uncheckable |
+| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 48 right, 32 wrong, 792 silent (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 48, 32) |
+| A long question (an arguana passage, 793 characters; native) | 3.0 s, peak 314 MB (the meeting by the walk from every phrase: 12.2 s, 4.0 GB; in the browser it ran out of memory) |
+| Golden store | 141,229 concepts, 331,591 facts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) (2026-12-02) |
+| Ingest + settle (golden, 4 cores) | 53–64 s (2026-12-02) |
 
 ## 13. Known limits
 
 - Answer quality is low: most questions are silent, and most wrong answers come from English misread into facts.
+- One step of answering is the stated facts: from a concept's own point a fact's rotor always turns it onto the fact's
+  other end, so the incidence test decides nothing there (663,182 of 663,182 on golden); the geometry decides only in
+  the relation walk's composed steps.
+- Several equal answers say nothing ("What does penicillin kill?" with three objects stated); an irregular plural
+  takes a singular verb ("Bacteria causes infection"); no article is said before a name.
 - A settle is what moves old concepts: new facts move only new concepts until the next settle; a store never settled is
   placed whole when a session opens it.
 - Every change rewrites the whole base: the cost of a write grows with the store.
