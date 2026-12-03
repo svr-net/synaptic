@@ -63,6 +63,8 @@ below was checked against the code on 2026-12-02; re-check it before repeating i
 
 ## What is not done
 
+- **The multi-directional walk floods** (compute `qecga/walk_n.hpp`, the `walk` diagnostic, 2026-12-03). From the question's concepts, compositions of senses carry points into about 138,000 of the 141,229 concepts, all at the depth floor (2.5e-08). On 98 judgeable golden questions: the gold met by every direction in 59, the deepest meeting alone in none; no meeting in 22; no gold capsule in 16. Too many senses' dilations carry nearly any point into their caps. The walk is not used in answering.
+
 - **Answer quality is low.** Most questions get no answer. Most wrong answers come from misreading English (adversarial and web questions especially).
 - **A settle is still what moves old concepts.** New facts move only new concepts until the next settle. A store that was never settled is placed whole when it is opened.
 - **Uploads get slower as the store grows.** Every change rewrites the whole base.

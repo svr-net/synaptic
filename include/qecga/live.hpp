@@ -48,6 +48,7 @@
 #include "qecga/agents.hpp"
 #include "qecga/kernels.hpp"
 #include "qecga/nsphere.hpp"
+#include "qecga/walk_n.hpp"   // compute: the multi-directional walk
 #include "synaptic/english.hpp"
 #include "synstore/git_store.hpp"
 #include "synstore/store.hpp"
@@ -1198,6 +1199,60 @@ class Session : public synstore::Session {
     std::snprintf(num, sizeof num, ",\"gold\":%.4g,\"rival\":%.4g", goldDepth, rivalDepth);
     return "{\"cls\":" + q(cls) + ",\"verb\":" + q(verb) + num + "}";
   }
+  // A diagnostic: the question's multi-directional walk on S^n (compute's qecga/walk_n.hpp) against the gold. Each
+  // capsule the question names is a direction; from each, the senses the facts say are composed (V_k ... V_1 X_d), each
+  // step a cap test on the carried point, forward into an object's cap or back to a subject a sense carries in. Said:
+  // how many directions, the capsules every direction arrives at (the meetings, the directions' own left out), whether
+  // the gold is one of them, how many directions reach the gold, and whether the gold is the deepest meeting alone
+  // (a walk as deep as its shallowest cap test; equally deep, none). Cap tests and compositions only.
+  std::string walk(const std::string& question, const std::string& gold) {
+    nsphere::Geometry& g = *geo_;
+    g.index();
+    namespace W = nsphere::sp::walk;
+    if (!walkRows_) {   // the store's facts as the kernel's rows, and its senses, made once a session
+      std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> senseOf;
+      std::vector<W::Fact> fs;
+      walkSenses_ = std::make_unique<W::Senses>();
+      for (const nsphere::Fact& f : g.facts) {
+        const auto [it, made] = senseOf.try_emplace({f.verb, f.o}, std::uint32_t(walkSenses_->object.size()));
+        if (made) walkSenses_->object.push_back(f.o), walkSenses_->subjects.push_back(*g.subjectsOf(f.verb, f.o));
+        fs.push_back({f.s, f.o, it->second});
+      }
+      walkRows_ = std::make_unique<W::Rows>(W::rowsOf(g.X.size(), fs));
+    }
+    const auto ix = [&](std::uint64_t id) -> std::int64_t { const auto it = g.at.find(id); return it == g.at.end() ? -1 : std::int64_t(it->second); };
+    std::vector<std::uint32_t> seeds;
+    std::set<std::string> ofQ;
+    for (const auto& [id, phrase] : namedPhrases(question)) {
+      ofQ.insert(phrase);
+      if (ix(id) >= 0 && std::find(seeds.begin(), seeds.end(), std::uint32_t(ix(id))) == seeds.end()) seeds.push_back(std::uint32_t(ix(id)));
+    }
+    std::set<std::uint32_t> goals;
+    for (const auto& [id, phrase] : namedPhrases(gold))
+      if (!ofQ.count(phrase) && ix(id) >= 0) goals.insert(std::uint32_t(ix(id)));
+    std::size_t meet = 0, goldDirs = 0;
+    bool goldMet = false, goldDeepest = false;
+    double best = -9, goldDepth = -9;
+    if (!seeds.empty()) {
+      const W::Walk w = W::run(g.X, g.base, nsphere::radius(), *walkRows_, *walkSenses_, seeds,
+                               [](std::size_t n, const auto& f) { Lanes::here().forEach(n, f); });
+      const std::set<std::uint32_t> own(seeds.begin(), seeds.end());
+      std::vector<std::pair<std::uint32_t, double>> met;
+      for (const auto& m : W::meetings(w, std::uint32_t(seeds.size())))
+        if (!own.count(m.first)) met.push_back(m);
+      meet = met.size();
+      for (std::uint32_t gl : goals) goldDirs = std::max(goldDirs, w.at[gl].size());
+      for (const auto& [i, d] : met) {
+        if (goals.count(i)) goldMet = true, goldDepth = std::max(goldDepth, d);
+        else best = std::max(best, d);
+      }
+      goldDeepest = goldMet && goldDepth > best && !qecga::sphere::sameDepth(goldDepth, best);
+    }
+    char out[256];
+    std::snprintf(out, sizeof out, "{\"dirs\":%zu,\"goals\":%zu,\"meetings\":%zu,\"goldDirs\":%zu,\"goldMet\":%s,\"goldDeepest\":%s,\"gold\":%.4g,\"rival\":%.4g}",
+                  seeds.size(), goals.size(), meet, goldDirs, goldMet ? "true" : "false", goldDeepest ? "true" : "false", goldDepth, best);
+    return out;
+  }
   synstore::Answer answer(std::string_view query, std::size_t k) override { return answerOf(query, k); }
   // ---- a question answered by the answer agent (qecga/agents.hpp), its program on the question in turn, each op
   // answering it or passing it on:
@@ -1410,6 +1465,8 @@ class Session : public synstore::Session {
   Asking* asking_ = nullptr;
   std::array<std::string, 3> judging_;
   Judgement judged_;
+  std::unique_ptr<nsphere::sp::walk::Rows> walkRows_;       // the walk diagnostic's rows and senses (walk), made once
+  std::unique_ptr<nsphere::sp::walk::Senses> walkSenses_;
 
   std::string label(std::uint64_t id) {
     if (Entry* e = kept_.find(id)) return e->cap.label;
