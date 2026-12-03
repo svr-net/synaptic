@@ -55,8 +55,9 @@ Synaptic runs two geometric layers, both elliptic conformal geometric algebra:
 1. **The knowledge, on adaptive S^n** (`include/qecga/nsphere.hpp`, on compute's `qecga/sphere.hpp` and `qecga/kernels_n.hpp`). Concepts are
    points of S^15 (a 16-dimensional direction, its conformal point a null vector of R^{16,1}); verbs are conformal
    maps. This is where meaning is kept and reasoned over.
-2. **The qecga core, on S^2 in Cl(4,1)** (`capsule.hpp`, `store.hpp`, `agents.hpp`, `grammar.hpp`, on
-   compute's `qecga/mv.hpp`, `qecga/conformal.hpp`, `qecga/kernels.hpp`). A capsule is one 32-blade multivector; a
+2. **The qecga core, on S^2 in Cl(4,1)** (store's `synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp`; here
+   `store.hpp` (the reasoning over them), `agents.hpp`, `grammar.hpp`; on compute's `qecga/mv.hpp`,
+   `qecga/conformal.hpp`, `qecga/kernels.hpp`). A capsule is one 32-blade multivector; a
    fact is a rotor. This runs the English program's own memory (words, classes, rule automata) and `qecga_cli`. It is the micro-program machine; it does not hold the knowledge.
 
 Both share the agent runtime (section 8).
@@ -485,10 +486,10 @@ server:
 | Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:785`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1043`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
 | No LLM or ML | met | `tests/test_policy.cpp` (synaptic), `test/test_policy.cpp` (store): both pass |
 | Learning is geometric | not checked (2026-12-03; unchanged) | `nsphere.hpp`, `Geometry::settle` |
-| Meaning and reasoning | partly met | a fact is an operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence, not a cap test; rotations only, no dilation; the verbs' senses (the settle's) are not used in answering. The owner's "no verbs and no caps" and this file's "a verb is a versor", "cap test" are to be reconciled by the owner |
+| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:785`), one fact of several is said by order (`live.hpp:1043`), and one step's incidence holds for every stated fact |
 | No GitHub Actions | met | no `.github/workflows` in the tips of synaptic, compute, store, knowledge; the site tested by hand (`site/test.mjs`) |
 | All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:532` `reach` (filter, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
-| Capsules in store, agents in synaptic, kernels in compute | partly met | the capsules in store (`capsules.hpp`, read by `live.hpp:51`, `:63`); the agents here (`agents.hpp`, `live.hpp`); the grammar's own qecga Store of capsules (`include/qecga/capsule.hpp`, `include/qecga/store.hpp`) is still here |
+| Capsules in store, agents in synaptic, kernels in compute | met | the knowledge's capsules in store (`synstore/capsules.hpp`, read by `live.hpp:51`, `:63`); the grammar's capsules in store (`synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp`), reasoned over here (`qecga/store.hpp`, `Store : Capsules`); the agents here (`agents.hpp`, `live.hpp`); every kernel in compute |
 
 ---
 

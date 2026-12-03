@@ -56,17 +56,17 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 | Elliptic CGA only | partly met | reach by each fact's rotor and incidence (compute `kernels_n.hpp:236`, `walk_n.hpp:532`); facts taken by a filter of the asked verb's tags (`live.hpp:785`); from a concept's own point incidence holds for every stated fact (663,182 of 663,182), so one step is the stated facts |
 | No LLM or ML | met | `tests/test_policy.cpp`, store `test/test_policy.cpp` pass |
 | Learning is geometric | not checked (unchanged) | `nsphere.hpp`: `settle` |
-| Meaning and reasoning | partly met | a fact is an operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence, not cap tests; rotations only; the senses unused in answering -- "no verbs and no caps" (the owner) against `CLAUDE.md`'s "a verb is a versor", "cap test": for the owner |
+| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence (`kernels_n.hpp:236`); not met: facts filtered by the asked verb's tags (`live.hpp:785`), one fact of several said by order (`live.hpp:1043`), one step's incidence holds for every stated fact |
 | No GitHub Actions | met | no workflow in any repository's tip; the site tested by hand |
 | All maths in compute | met | compute `walk_n.hpp:532`, `kernels_n.hpp`; `tests/test_policy.cpp` check 5 |
-| Capsules in store, agents in synaptic, kernels in compute | partly met | store `capsules.hpp`; the grammar's qecga Store (`qecga/capsule.hpp`, `qecga/store.hpp`) still in synaptic |
+| Capsules in store, agents in synaptic, kernels in compute | met | store `synstore/capsules.hpp` (the knowledge's), `synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp` (the grammar's); synaptic `qecga/store.hpp` reasons over them (`Store : Capsules`) |
 
 ## What is not done
 
 - **Answer quality is low.** Most questions get no answer. Most wrong answers come from misreading English (adversarial and web questions especially).
 - **One step of answering is the stated facts.** From a concept's own point a fact's rotor always turns it onto the other end, so incidence decides nothing there; the geometry decides only in the relation walk's composed steps.
 - **Saying:** several equal answers say nothing; irregular plurals take a singular verb ("Bacteria causes infection"); no articles.
-- **For the owner:** reconcile "no verbs and no caps" with `CLAUDE.md`'s "a verb is a versor" and "cap test"; and whether the grammar's qecga Store (`qecga/capsule.hpp`, `qecga/store.hpp`) moves to svr-net/store.
+- **The owner's decisions (2026-12-03):** no verbs and no caps in answering, recorded in svr-net/knowledge `CLAUDE.md`; the grammar's capsules moved to svr-net/store, their reasoning kept here.
 - **A settle is still what moves old concepts.** New facts move only new concepts until the next settle. A store that was never settled is placed whole when it is opened.
 - **Uploads get slower as the store grows.** Every change rewrites the whole base.
 - **The families are only as good as the kind facts read.** Most of golden's 49,258 families are single concepts.

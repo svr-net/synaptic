@@ -98,8 +98,9 @@ into the base at the next write.
 ## The qecga core (`include/qecga`, with svr-net/compute)
 
 The conformal algebra Cl(4,1) (compute `qecga/mv.hpp`, `qecga/conformal.hpp`, fused kernels in `qecga/kernels.hpp`) and
-its micro-program engine: `capsule.hpp` (a concept as one multivector), `store.hpp` (facts as rotors: deduction,
-abduction, induction), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
+its micro-program engine: the capsules and the facts between them in svr-net/store (`synstore/qecga/capsule.hpp`: a
+concept as one multivector; `synstore/qecga/capsules.hpp`: facts as rotors, the state saved and read), `store.hpp` (the
+reasoning over them: deduction, abduction, induction, fusion), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
 answers serially or in parallel), `grammar.hpp` (the English program's memory: words as capsules, classes as caps, each
 rule's automaton a store of states and steps).
 The knowledge itself lives on S^n (above).
