@@ -97,8 +97,10 @@ struct Host {
   // that name's cell (the Lexicon). Of no class named (""): whether the memory answers the word's concept "be" at all.
   virtual bool is(const std::string& word, const std::string& cls) = 0;
   // The states a rule's automaton reads words at, one a word: every reading its geometry gives as deepest (none where
-  // it reads them in no way) -- the walk of the memory the automaton's steps are facts of.
-  virtual std::vector<std::vector<std::uint32_t>> walk(const Automaton& a, const std::vector<std::string>& words) = 0;
+  // it reads them in no way) -- the walk of the memory the automaton's steps are facts of. `each`: a form's walk --
+  // each alternative of the rule its own, every reading of it as deep as its deepest (how deep alone: the turns and the
+  // geometry's tie-break left out), so every way a form reads the words is given.
+  virtual std::vector<std::vector<std::uint32_t>> walk(const Automaton& a, const std::vector<std::string>& words, bool each = false) = 0;
   // ---- skills: a compiled operator run on the memory's concepts (the owner's: a skill a generic inference engine,
   // the memory its input). Its context from a concept: the facts on its way, each step to every cap the turned point
   // lands in at its centre. Its domain: the concepts it reaches something from. The skills: the memory's definitions.
@@ -158,6 +160,57 @@ class Evaluator {
         if (said.insert(source(st)).second) out.push_back(std::move(st));
     }
     return out;
+  }
+  // A form (rule `r` read as a form): each reading of each alternative as deep as its deepest (Host::walk, each), in
+  // the alternatives' order -- the words each of its captures read, as written (a capture that read none: there,
+  // empty), and the rules its action names, each to say them forwards. No action is run: a form's action is the
+  // names of the rules that say it.
+  struct Formed {
+    std::size_t alt = 0;
+    std::map<std::string, std::vector<std::string>> parts;
+    std::vector<std::string> says;
+  };
+  std::vector<Formed> formed(const std::string& r, const std::vector<std::string>& w) {
+    std::vector<Formed> out;
+    const auto at = automaton(r);
+    if (!at || w.empty() || w.size() > kWords) return out;
+    for (const std::vector<std::uint32_t>& path : host_.walk(*at, w, true)) {
+      const Automaton::Frame& top = at->state(path[0]).stack[0];
+      const auto& rule = at->rule(top.rule);
+      const auto& alt = rule->body->alts[top.alt];
+      Formed f;
+      f.alt = top.alt;
+      for (const Element& e : alt)
+        if (!e.capture.empty()) f.parts[e.capture];
+      for (std::size_t i = 0; i < w.size(); ++i)
+        if (const Element& e = alt[at->state(path[i]).stack[0].elem]; !e.capture.empty()) f.parts[e.capture].push_back(w[i]);
+      namesOf(*rule->body->kids[top.alt], f.says);
+      out.push_back(std::move(f));
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Formed& a, const Formed& b) { return a.alt < b.alt; });
+    return out;
+  }
+  // The captures rule `r`'s alternatives name.
+  std::set<std::string> captures(const std::string& r) {
+    std::set<std::string> out;
+    if (const auto v = env_.find(r); v != env_.end() && v->second.kind == Value::Rule)
+      for (const auto& alt : v->second.fn->body->alts)
+        for (const Element& e : alt)
+          if (!e.capture.empty()) out.insert(e.capture);
+    return out;
+  }
+  // The type of capture `c` in rule `r` (its first alternative that names it): "" for any word.
+  std::string captureType(const std::string& r, const std::string& c) {
+    if (const auto v = env_.find(r); v != env_.end() && v->second.kind == Value::Rule)
+      for (const auto& alt : v->second.fn->body->alts)
+        for (const Element& e : alt)
+          if (e.capture == c) return e.type;
+    return {};
+  }
+  static void namesOf(const Node& n, std::vector<std::string>& out) {
+    if (n.kind == Node::Name) out.push_back(n.name);
+    else if (n.kind == Node::List)
+      for (const Ptr& k : n.kids) namesOf(*k, out);
   }
   static std::vector<std::string> wordsOf(std::string_view t) { return words(t); }
   static void collect(const Value& v, std::vector<Statement>& out) {

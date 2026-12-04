@@ -101,6 +101,30 @@ class Grammar : public synaptic::code::Host {
     }
   }
   std::vector<synaptic::Statement> quoted(const std::string& rule, const std::vector<std::string>& words) { return code_.quoted(rule, words); }
+  // A form read (the code layer's `formed`): each of its readings, the word lists the rules its action names say
+  // forwards with the words that reading's captures read (each rule given the captures it names) -- an empty list
+  // where a rule says nothing of them. Which words go where, and what is said with them, is the program's alone.
+  std::vector<std::vector<std::vector<std::string>>> formed(const std::string& form, const std::vector<std::string>& words) {
+    std::vector<std::vector<std::vector<std::string>>> out;
+    for (const auto& f : code_.formed(form, words)) {
+      std::vector<std::vector<std::string>> lists;
+      for (const std::string& r : f.says) {
+        const auto a = code_.automaton(r);
+        std::map<std::string, std::vector<std::string>> parts;
+        for (const std::string& c : code_.captures(r))
+          if (const auto it = f.parts.find(c); it != f.parts.end()) parts[c] = it->second;
+        const auto said = a ? say(*a, parts) : std::vector<std::vector<std::string>>{};
+        lists.push_back(said.empty() ? std::vector<std::string>{} : said.front());
+      }
+      out.push_back(std::move(lists));
+    }
+    return out;
+  }
+  // Whether rule `rule` reads `words` in any way (each alternative its own).
+  bool reads(const std::string& rule, const std::vector<std::string>& words) {
+    const auto a = code_.automaton(rule);
+    return a && !words.empty() && words.size() <= 256 && !walk(*a, words, true).empty();
+  }
   std::shared_ptr<const synaptic::code::Automaton> automatonOf(const std::string& rule) { return code_.automaton(rule); }
   bool holds(const std::string& name) const { return lexicon_.holds(name); }
 
@@ -206,7 +230,10 @@ class Grammar : public synaptic::code::Host {
     }
   };
 
-  std::vector<std::vector<std::uint32_t>> walk(const synaptic::code::Automaton& a, const std::vector<std::string>& words) override {
+  std::vector<std::vector<std::uint32_t>> walk(const synaptic::code::Automaton& a, const std::vector<std::string>& words, bool each = false) override {
+    // a form's walk (each): how deep a way lies decides alone, and each alternative is its own
+    const auto over = [each](const Way& x, const Way& y) { return each ? x.fit > y.fit : x.over(y); };
+    const auto like = [each](const Way& x, const Way& y) { return each ? x.fit == y.fit : x.like(y); };
     Walker& wk = walker(a);
     bounded(wk.deep), bounded(wk.deepIds);
     const std::size_t n = words.size();
@@ -243,10 +270,10 @@ class Grammar : public synaptic::code::Host {
             const Fit f = Fit{wp.fit, wp.near, wp.close}.then(d->second, nearness(wk, p, q), closeness(wk, p, q));
             const Way way{f.fit, f.near, f.close, wp.turns + wk.turns[L], {}};   // its states before it: given where it is kept
             const auto [held, made] = wayTo(i + 1, q);
-            if (made || way.over(*held)) {
+            if (made || over(way, *held)) {
               held->fit = way.fit, held->near = way.near, held->close = way.close, held->turns = way.turns;
               held->from.assign(1, p);
-            } else if (way.like(*held)) {
+            } else if (like(way, *held)) {
               auto& fr = held->from;
               if (const auto k = std::lower_bound(fr.begin(), fr.end(), p); k == fr.end() || *k != p) fr.insert(k, p);
             }
@@ -256,15 +283,16 @@ class Grammar : public synaptic::code::Host {
       if (wk.held[i + 1] == 0) return {};
     }
     std::set<std::uint32_t> ends;
-    Way best;
+    std::map<std::size_t, std::pair<std::set<std::uint32_t>, Way>> byAlt;   // a form's: each alternative's deepest
     for (std::size_t j = 0; j < wk.held[n]; ++j) {
       const std::uint32_t q = wk.ways[n][j].q;
       const Way& w = wk.ways[n][j].way;
-      if (ending(wk, a, q)) {
-        if (ends.empty() || w.over(best)) ends = {q}, best = w;
-        else if (w.like(best)) ends.insert(q);
-      }
+      if (!ending(wk, a, q)) continue;
+      auto& [at, best] = byAlt[each ? a.state(q).stack.front().alt : 0];
+      if (at.empty() || over(w, best)) at = {q}, best = w;
+      else if (like(w, best)) at.insert(q);
     }
+    for (const auto& [alt, e] : byAlt) ends.insert(e.first.begin(), e.first.end());
     // each word's ways by state, for the paths back
     const auto fromOf = [&](std::size_t i, std::uint32_t q) -> const std::vector<std::uint32_t>& {
       for (std::size_t j = 0; j < wk.held[i]; ++j)
@@ -324,12 +352,25 @@ class Grammar : public synaptic::code::Host {
         const auto it = at.find(part);
         if (it == at.end() || it->second >= parts.at(part).size()) continue;
         const std::string& w = parts.at(part)[it->second];
-        const std::map<std::string, double> ds = depthsOf(wk, w);
-        const auto dw = ds.find(st.label);
-        if (dw == ds.end()) continue;
-        ++it->second, out.push_back(w), run.add(Fit::part(dw->second), dn);
+        // a capture said as the program says it: "lower" its word in lower case; "present" the present form of the verb
+        // its word is a form of (where the grammar teaches one other than its base), at the centre of that cap
+        std::string word = w;
+        double d = 0;
+        if (st.label == "lower") {
+          word = lower(w);
+        } else if (st.label == "present") {
+          const std::string b = base(w), p = present(b);
+          if (p == b) continue;
+          word = p, d = 1;
+        } else {
+          const std::map<std::string, double> ds = depthsOf(wk, w);
+          const auto dw = ds.find(st.label);
+          if (dw == ds.end()) continue;
+          d = dw->second;
+        }
+        ++it->second, out.push_back(word), run.add(Fit::part(d), dn);
         on(q, depth + 1);
-        --it->second, out.pop_back(), run.undo(Fit::part(dw->second), dn);
+        --it->second, out.pop_back(), run.undo(Fit::part(d), dn);
       }
     };
     on(0, 0);

@@ -1256,6 +1256,316 @@ rule sayManyBe =
 rule sayManyNotBe =
   | s:np "are" "not" o:np -> s
 
+# ---- a question's forms (the owner, 2026-12-04: a question read by the program alone, never by the reader's code).
+# A form reads the question's words and names the rules that say it as a statement -- its words in a statement's order,
+# the gap ("qgap") where the answer stands -- then read as a sentence; each alternative of a form gives every way it
+# reads the question as deep as its deepest. An action names the rule that says what is read, then (where the answer
+# is said otherwise) the one the answer is said in, then (a test's) the statement turned. A capture typed "lower" is
+# said in lower case; "present" as the present form of the verb its word is a form of.
+rule asking =
+  | "what" -> []
+  | "which" -> []
+  | "who" -> []
+  | "whom" -> []
+rule vb =
+  | x:verb -> []
+  | x:base -> []
+rule bound =
+  | x:determiner -> []
+  | x:possessive -> []
+  | x:preposition -> []
+# a word no verb (a class, an open word or a number; a verb's base where "notverb", the form of no verb a copula asks of)
+rule nonverb =
+  | x:word -> []
+  | x:number -> []
+  | x:determiner -> []
+  | x:possessive -> []
+  | x:preposition -> []
+  | x:adverb -> []
+  | x:conjunction -> []
+  | x:pronoun -> []
+  | x:numeral -> []
+  | x:cardinal -> []
+  | x:comma -> []
+  | x:copula -> []
+  | x:auxiliary -> []
+  | x:denial -> []
+  | x:particle -> []
+  | x:gap -> []
+  | x:naming -> []
+  | x:modal -> []
+  | x:unable -> []
+  | x:subordinate -> []
+  | x:joining -> []
+  | x:invariant -> []
+  | x:existential -> []
+  | x:meaning -> []
+  | x:wh -> []
+  | x:whereabout -> []
+# a word no particle: what follows a verb's particles
+rule unparticled =
+  | x:word -> []
+  | x:number -> []
+  | x:determiner -> []
+  | x:possessive -> []
+  | x:preposition -> []
+  | x:adverb -> []
+  | x:conjunction -> []
+  | x:pronoun -> []
+  | x:numeral -> []
+  | x:cardinal -> []
+  | x:comma -> []
+  | x:copula -> []
+  | x:auxiliary -> []
+  | x:denial -> []
+  | x:gap -> []
+  | x:naming -> []
+  | x:modal -> []
+  | x:unable -> []
+  | x:subordinate -> []
+  | x:joining -> []
+  | x:invariant -> []
+  | x:existential -> []
+  | x:meaning -> []
+  | x:wh -> []
+  | x:whereabout -> []
+  | x:verb -> []
+  | x:base -> []
+rule notverb =
+  | x:nonverb -> []
+  | x:base -> []
+rule content =
+  | x:word -> []
+  | x:number -> []
+  | x:invariant -> []
+# a word of no wh-word's class: what stands before the first wh-word, and before the end of a question none asks by
+rule unasking =
+  | x:word -> []
+  | x:number -> []
+  | x:determiner -> []
+  | x:possessive -> []
+  | x:preposition -> []
+  | x:adverb -> []
+  | x:conjunction -> []
+  | x:pronoun -> []
+  | x:numeral -> []
+  | x:cardinal -> []
+  | x:comma -> []
+  | x:copula -> []
+  | x:auxiliary -> []
+  | x:denial -> []
+  | x:particle -> []
+  | x:gap -> []
+  | x:naming -> []
+  | x:modal -> []
+  | x:unable -> []
+  | x:subordinate -> []
+  | x:joining -> []
+  | x:invariant -> []
+  | x:existential -> []
+  | x:meaning -> []
+  | x:whereabout -> []
+  | x:verb -> []
+  | x:base -> []
+  | "how" -> []
+  | "why" -> []
+  | "whose" -> []
+
+# a name asked ("what is the name of X", "what is another term for X", "what term means X", "what word describes X"):
+# what X is called -- X is the gap; a sentence asked so is asked so alone
+rule namesort =
+  | "scientific" -> []
+  | "common" -> []
+  | "technical" -> []
+  | "general" -> []
+rule nameword =
+  | "name" -> []
+  | "term" -> []
+  | "word" -> []
+rule nameof =
+  | "of" -> []
+  | "for" -> []
+rule namemeans =
+  | "means" -> []
+  | "describes" -> []
+  | "refers" -> []
+  | "refers" "to" -> []
+rule named =
+  | w:asking c:copula d:determiner* k:namesort* n:nameword p:nameof x+ "called"* -> namedIs
+  | w:asking n:nameword m:namemeans x+ "called"* -> namedIs
+rule namedIs =
+  | x+ "is" "qgap" -> []
+# the other forms: a question that puts its auxiliary before its subject ("what did England do in ...", "where was X
+# born"), said with the auxiliary after the subject -- the subject ending where a verb begins, or (no verb taught,
+# after an auxiliary) at the last word -- the gap at the end, and right after the verb (its particles with it) where
+# words follow ("what do waves deposit to form sandbars": waves do deposit what); "where" and "when", the gap after
+# "in"; a copula and no verb ("who is the head coach of the Broncos", "what is the mayor of Warsaw called"): what it
+# names is the gap; how something is done ("how does a neon light produce visible light"): by what, said with its
+# auxiliary before the verb it helps; the question as it stands, its wh-word the gap; ending on a preposition or an
+# article ("Steam can vary in?", "Newton was recognized by the?"), the gap at its end
+rule asked =
+  | w:asking a:auxiliary s+ v:vb y:particle* f:unparticled r* -> atVerb
+  | w:asking a:auxiliary s+ v:vb y:particle* r* -> atEnd
+  | w:asking a:copula s+ v:vb y:particle* f:unparticled r* -> atVerb
+  | w:asking a:copula s+ v:vb y:particle* r* -> atEnd
+  | w:whereabout a:auxiliary s+ v:vb y:particle* f:unparticled r* -> atVerbIn
+  | w:whereabout a:auxiliary s+ v:vb y:particle* r* -> atEndIn
+  | w:whereabout a:copula s+ v:vb y:particle* f:unparticled r* -> atVerbIn
+  | w:whereabout a:copula s+ v:vb y:particle* r* -> atEndIn
+  | w:asking a:auxiliary s:nonverb+ v:content -> atEnd
+  | w:whereabout a:auxiliary s:nonverb+ v:content -> atEndIn
+  | w:asking a:copula s:notverb+ "called"? -> copulaEnd
+  | w:whereabout a:copula s:notverb+ "called"? -> copulaEndIn
+  | "how" a:auxiliary s+ v:base r* -> [howRead; howSaid]
+  | "how" a:auxiliary s+ -> howRead
+  | "how" a:copula s+ -> howRead
+  | j:unasking* w:asking r* -> gapped
+  | r:unasking+ p:preposition d:determiner? -> endGap
+  | r:unasking+ p:copula d:determiner? -> endGap
+rule atVerb =
+  | s+ a v y* "qgap" f r* -> []
+rule atEnd =
+  | s+ a v y* r* "qgap" -> []
+rule atVerbIn =
+  | s+ a v y* "in" "qgap" f r* -> []
+rule atEndIn =
+  | s+ a v y* r* "in" "qgap" -> []
+rule copulaEnd =
+  | s+ a "qgap" -> []
+rule copulaEndIn =
+  | s+ a "in" "qgap" -> []
+rule howRead =
+  | s+ v? r* "by" "qgap" -> []
+rule howSaid =
+  | s+ a v r* "by" "qgap" -> []
+rule gapped =
+  | j* "qgap" r* -> []
+rule endGap =
+  | r+ p "qgap" -> []
+# a yes / no question ("is columbus day a national holiday", "do antibiotics kill viruses"): the statement it tests --
+# its copula after its subject; an auxiliary before a verb let go ("do"), folded into the verb ("does": its present),
+# or kept ("can stress cause skin rashes": stress can cause skin rashes); kept before what is not a verb -- and that
+# statement turned: "not" after the copula or the auxiliary, let go where the question says it
+rule doing =
+  | "do" -> []
+rule doesing =
+  | "does" -> []
+rule subject =
+  | n:np -> []
+  | p:pronoun -> []
+  | p:existential -> []
+  | l:nplist -> []
+  | v:vb n:np -> []
+  | d:determiner* c:content+ -> []
+  | f n:unbound* -> []
+# a word that does not end a test's subject (no determiner, possessive, preposition or verb begins what is said of it)
+rule unbound =
+  | x:word -> []
+  | x:number -> []
+  | x:adverb -> []
+  | x:conjunction -> []
+  | x:pronoun -> []
+  | x:numeral -> []
+  | x:cardinal -> []
+  | x:comma -> []
+  | x:copula -> []
+  | x:auxiliary -> []
+  | x:denial -> []
+  | x:particle -> []
+  | x:gap -> []
+  | x:naming -> []
+  | x:modal -> []
+  | x:unable -> []
+  | x:subordinate -> []
+  | x:joining -> []
+  | x:invariant -> []
+  | x:existential -> []
+  | x:meaning -> []
+  | x:wh -> []
+  | x:whereabout -> []
+rule testverb =
+  | x:vb -> []
+  | "have" -> []
+  | "has" -> []
+  | "had" -> []
+rule tested =
+  | c:copula s:subject "not" r+ -> [testNot; testNot; testNotTurned]
+  | c:copula s:subject r+ -> [testCopula; testCopula; testCopulaTurned]
+  | a:auxiliary s:subject "not" x:adverb* v:testverb r* -> [testNotVerb; testNotVerb; testNotVerbTurned]
+  | a:doing s:subject x:adverb* v:testverb r* -> [testVerb; testVerb; testVerbTurned]
+  | a:doesing s:subject x:adverb* v:testverb r* -> [testVerb; testDoes; testVerbTurned]
+  | a:auxiliary s:subject x:adverb* v:testverb r* -> [testVerb; testKept; testVerbTurned]
+  | a:auxiliary s:subject x:adverb* c:copula y:adverb* v:vb r* -> [testBe; testBeKept; testBeTurned]
+  | a:auxiliary s:subject b:bound r* -> [testBound; testBound; testBoundTurned]
+  | a:auxiliary s:subject b:content -> [testBound; testBound; testBoundTurned]
+rule testNot =
+  | s+ c:lower "not" r+ -> []
+rule testNotTurned =
+  | s+ c:lower r+ -> []
+rule testCopula =
+  | s+ c:lower r+ -> []
+rule testCopulaTurned =
+  | s+ c:lower "not" r+ -> []
+rule testNotVerb =
+  | s+ "not" x* v r* -> []
+rule testNotVerbTurned =
+  | s+ x* v r* -> []
+rule testVerb =
+  | s+ x* v r* -> []
+rule testDoes =
+  | s+ x* v:present r* -> []
+  | s+ x* "does" v r* -> []
+rule testKept =
+  | s+ x* a:lower v r* -> []
+rule testVerbTurned =
+  | s+ x* a:lower "not" v r* -> []
+rule testBe =
+  | s+ x* c y* v r* -> []
+rule testBeKept =
+  | s+ x* a:lower c y* v r* -> []
+rule testBeTurned =
+  | s+ x* a:lower "not" c y* v r* -> []
+rule testBound =
+  | s+ a:lower b r* -> []
+rule testBoundTurned =
+  | s+ a:lower "not" b r* -> []
+# a read no question asks: what kind or part of something is asked ("what type of drug", "which part of the eye") --
+# never what is said to be of it; what a concept is asked ("What is DNA?", "What is a cell?": the question names it
+# and nothing more) -- never what is it
+rule whatwhich =
+  | "what" -> []
+  | "which" -> []
+rule kindword =
+  | "type" -> []
+  | "types" -> []
+  | "kind" -> []
+  | "kinds" -> []
+  | "sort" -> []
+  | "part" -> []
+  | "parts" -> []
+  | "form" -> []
+rule article =
+  | "a" -> []
+  | "an" -> []
+rule defword =
+  | x:word -> []
+  | x:number -> []
+  | x:base -> []
+rule unasked =
+  | j* w:whatwhich k:kindword "of" r* -> <@ ? be@of qgap @>
+rule defined =
+  | "what" c:copula d:article? x:defword -> <@ ? be qgap @>
+  | "what" c:copula d:article? m:defword x:defword -> <@ ? be qgap @>
+  | "what" c:copula d:article? m:defword n:defword x:defword -> <@ ? be qgap @>
+# a question asked inside another ("what chased the animal that chased the mouse"): a relative clause after its first word
+rule nested =
+  | x+ "that" y* -> []
+  | x x2+ "which" y* -> []
+# a question in the form of a test: a copula or an auxiliary first, three words at least
+rule testing =
+  | c:copula x x2+ -> []
+  | a:auxiliary x x2+ -> []
+
 rule related =
   | w:wh c:copula a:np "and" b:np "related" t* -> <@ a ?? b @>
   | w:wh c:copula a:np "related" "to" b:np t* -> <@ a ?? b @>

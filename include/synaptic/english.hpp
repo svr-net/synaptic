@@ -61,6 +61,11 @@ class Grammar {
   // What rule `rule` reads `words` as (code.hpp's quoted).
   std::vector<Statement> read(const std::string& rule, const std::vector<std::string>& words) { return g_.quoted(rule, words); }
   bool is(const std::string& word, const std::string& cls) { return g_.is(word, cls); }
+  // A form's readings, each the word lists its rules say (qecga/grammar.hpp: formed); whether a rule reads the words.
+  std::vector<std::vector<std::vector<std::string>>> formed(const std::string& rule, const std::vector<std::string>& words) {
+    return g_.formed(rule, words);
+  }
+  bool reads(const std::string& rule, const std::vector<std::string>& words) { return g_.reads(rule, words); }
   // Rule `rule` said forwards with `parts`; the present form of a verb.
   std::vector<std::vector<std::string>> say(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
     const auto a = g_.automatonOf(rule);
@@ -643,18 +648,12 @@ inline std::optional<Statement> relationOf(std::string_view question) {
   return std::nullopt;
 }
 
-// A question in the form of a test ("is columbus day a national holiday", "can stress cause skin rashes"): it opens
-// with a copula or an auxiliary and names no wh-word -- answered yes or no, never by a gap.
+// A question in the form of a test ("is columbus day a national holiday", "can stress cause skin rashes"): what the
+// program's "testing" reads -- answered yes or no, never by a gap.
 inline bool testAsked(std::string_view question) {
   Grammar& g = Grammar::here();
-  for (const auto& words : sentencesOf(question)) {
-    if (words.size() < 3) continue;
-    const std::string w0 = lower(words.front());
-    if (!(g.is(w0, "copula") || g.is(w0, "auxiliary"))) continue;
-    bool wh = false;
-    for (const auto& w : words) wh = wh || g.is(lower(w), "wh");
-    if (!wh) return true;
-  }
+  for (const auto& words : sentencesOf(question))
+    if (g.reads("testing", words)) return true;
   return false;
 }
 // A word that names a concept: one of no class the program teaches (a number, a name, a noun), or a verb's form.
@@ -669,198 +668,67 @@ inline std::string phrase(const Concept& c) {
   for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) out += *it + " ";
   return out + c.name;
 }
-// A question no question rule reads, read as a sentence with a gap: the wh-word ("what", "which", "who", "whom") the
-// gap where it stands, else -- the question ending on a preposition or an article ("Steam can vary in?", "Newton was
-// recognized by the?") -- a gap at its end. Each fact the sentence program reads whose subject or object is the gap
-// (or a concept the gap modifies: "which architectural building") is a read of the question. `said`: for each read, the
-// words it was read from (Said).
+// A question read by its forms (the program's: "named", else "asked"; "tested"), each a statement in its words with
+// the gap where the answer stands, read as a sentence: each fact it reads whose subject or object is the gap (or a
+// concept the gap modifies: "which architectural building") a read of the question; a test's statement, its first
+// fact, a test. `said`: for each read, the words its answer is said in (Said).
 inline std::vector<Statement> gapReadsOf(std::string_view question, std::vector<Said>* said = nullptr) {
-  static const std::string kGap = "qgap";
   std::vector<Statement> out;
   Grammar& g = Grammar::here();
   const auto isGap = [&](const Concept& c) {
-    return lower(c.name) == kGap || std::find_if(c.mods.begin(), c.mods.end(), [&](const std::string& m) { return lower(m) == kGap; }) != c.mods.end();
+    if (g.is(c.name, "gap")) return true;
+    for (const auto& m : c.mods)
+      if (g.is(m, "gap")) return true;
+    return false;
   };
-  // a question's word lists read as sentences: the wh-word the gap where it stands; "where" / "when" the gap after "in";
-  // a question that puts its auxiliary before its subject ("Where was X born?", "What did England do in ...?") read
-  // with the auxiliary after each subject it may have (the subject a run of words before the verb), as it would be said
-  std::vector<std::vector<std::string>> lists;
-  std::map<std::size_t, std::vector<std::string>> sayAs;   // a list said otherwise than it is read (its auxiliary kept)
-  for (auto words : sentencesOf(question)) {
-    if (words.empty()) continue;
-    // a question for a name (naming, a clause of type SVOC, asked): "what is the name of X", "what is another term for
-    // X", "what term means X", "what word describes X" -- what X is called: X is the gap
-    {
-      std::vector<std::string> lw;
-      for (const auto& w : words) lw.push_back(lower(w));
-      static const std::set<std::string> nameWords = {"name", "term", "word"};
-      std::size_t from = 0;
-      if (lw.size() > 4 && (lw[0] == "what" || lw[0] == "which") && g.is(lw[1], "copula")) {   // what is the/another name of|for X
-        std::size_t k = 2;
-        while (k < lw.size() && (g.is(lw[k], "determiner") || lw[k] == "another" || lw[k] == "other" || lw[k] == "scientific" ||
-                                 lw[k] == "common" || lw[k] == "technical" || lw[k] == "general"))
-          ++k;
-        if (k + 1 < lw.size() && nameWords.count(lw[k]) && (lw[k + 1] == "of" || lw[k + 1] == "for")) from = k + 2;
-      } else if (lw.size() > 3 && (lw[0] == "what" || lw[0] == "which") && nameWords.count(lw[1]) &&
-                 (lw[2] == "means" || lw[2] == "describes" || lw[2] == "refers")) {   // what term means X
-        from = lw[2] == "refers" && lw.size() > 4 && lw[3] == "to" ? 4 : 3;
-      }
-      if (from && from < words.size()) {
-        std::vector<std::string> v(words.begin() + std::ptrdiff_t(from), words.end());
-        while (!v.empty() && lower(v.back()) == "called") v.pop_back();
-        v.push_back("is"), v.push_back(kGap);
-        lists.push_back(std::move(v));
-        continue;
-      }
-    }
-    const std::string w0 = lower(words.front());
-    const bool where = w0 == "where" || w0 == "when";
-    if ((w0 == "what" || w0 == "which" || w0 == "who" || w0 == "whom" || where) && words.size() > 2) {
-      const std::string w1 = lower(words.at(1));
-      if (g.is(w1, "auxiliary") || g.is(w1, "copula")) {   // inverted: wh aux subject ... -> subject aux ... gap
-        // the subject ends where its verb begins; with no verb the program teaches, after an auxiliary, at the last
-        // word ("what does Pelmark export"; never after a copula: "what are the two most common silicates")
-        bool taught = !g.is(w1, "auxiliary");
-        for (std::size_t k = 3; k < words.size(); ++k) taught = taught || g.is(lower(words[k]), "verb") || g.is(lower(words[k]), "base");
-        for (std::size_t k = 3; k < words.size(); ++k) {
-          const std::string next = lower(words.at(k));
-          if (taught ? !g.is(next, "verb") && !g.is(next, "base") : k + 1 != words.size() || !contentWord(next)) continue;
-          std::vector<std::string> v(words.begin() + 2, words.begin() + k);
-          v.push_back(words.at(1));
-          v.insert(v.end(), words.begin() + k, words.end());
-          if (where) v.push_back("in");
-          // the gap the verb's object, right after the verb ("what do waves deposit to form sandbars": waves deposit
-          // what), as well as at the end
-          {
-            std::vector<std::string> u(words.begin() + 2, words.begin() + k);
-            u.push_back(words.at(1)), u.push_back(words.at(k));
-            std::size_t m = k + 1;
-            while (m < words.size() && g.is(lower(words.at(m)), "particle")) u.push_back(words.at(m++));
-            if (where) u.push_back("in");
-            u.push_back(kGap);
-            u.insert(u.end(), words.begin() + std::ptrdiff_t(m), words.end());
-            if (m < words.size()) lists.push_back(std::move(u));
-          }
-          v.push_back(kGap);
-          lists.push_back(std::move(v));
-        }
-        // a copula and no verb ("what is the most abundant metal of the earth's crust", "who is the head coach of the
-        // Broncos", "what is the mayor of Warsaw called"): what it names is the gap, as well as the gap it
-        if (g.is(w1, "copula")) {
-          bool verb = false;
-          for (std::size_t k = 2; k < words.size(); ++k) verb = verb || g.is(lower(words.at(k)), "verb");
-          std::vector<std::string> v(words.begin() + 2, words.end());
-          if (!v.empty() && lower(v.back()) == "called") v.pop_back();
-          if (!verb && !v.empty()) {
-            v.push_back(words.at(1));
-            if (where) v.push_back("in");
-            v.push_back(kGap);
-            lists.push_back(std::move(v));
-          }
-        }
-      }
-    }
-    // how something is done ("how does a neon light produce visible light"): by what
-    if (w0 == "how" && words.size() > 3 && (g.is(lower(words.at(1)), "auxiliary") || g.is(lower(words.at(1)), "copula"))) {
-      std::vector<std::string> v(words.begin() + 2, words.end());
-      v.push_back("by"), v.push_back(kGap);
-      // said with its auxiliary before the verb it helps ("a neon light does produce visible light by ...")
-      for (std::size_t k = 1; k < v.size(); ++k)
-        if (g.is(lower(v[k]), "base") && g.is(lower(words.at(1)), "auxiliary")) {
-          std::vector<std::string> u(v.begin(), v.begin() + std::ptrdiff_t(k));
-          u.push_back(words.at(1));
-          u.insert(u.end(), v.begin() + std::ptrdiff_t(k), v.end());
-          sayAs[lists.size()] = std::move(u);
-          break;
-        }
-      lists.push_back(std::move(v));
-    }
-    lists.push_back(words);
-  }
-  // a yes / no question ("is columbus day a national holiday in the united states", "do antibiotics kill viruses"): the
-  // statement it tests, read with its auxiliary put back after its subject
-  for (auto words : sentencesOf(question)) {
-    if (words.size() < 3) continue;
-    const std::string w0 = lower(words.front());
-    if (!(g.is(w0, "copula") || g.is(w0, "auxiliary"))) continue;
-    bool wh = false;
-    for (const auto& w : words) wh = wh || g.is(lower(w), "wh");
-    if (wh) continue;
-    // the subject ends where a determiner, a possessive, a preposition or a verb begins what is said of it; a copula goes
-    // back there, an auxiliary is let go before its verb
-    std::size_t i = 2;
-    while (i + 1 < words.size() && !(g.is(lower(words[i]), "determiner") || g.is(lower(words[i]), "possessive") ||
-                                     g.is(lower(words[i]), "preposition") || g.is(lower(words[i]), "verb") || g.is(lower(words[i]), "base")))
-      ++i;
-    std::vector<std::string> v(words.begin() + 1, words.begin() + std::ptrdiff_t(i));
-    // the statement with its polarity turned: "not" after the copula or the auxiliary where the question says none
-    // ("antibiotics do not kill viruses"), let go where it says one
-    std::vector<std::string> turned = v;
-    const bool kept = g.is(w0, "copula") || !(g.is(lower(words[i]), "verb") || g.is(lower(words[i]), "base"));
-    if (kept) v.push_back(words.front());
-    v.insert(v.end(), words.begin() + std::ptrdiff_t(i), words.end());
-    bool saysNot = false;
-    for (const auto& w : v) saysNot = saysNot || lower(w) == "not";
-    if (saysNot) {
-      turned.clear();
-      for (const auto& w : v)
-        if (lower(w) != "not") turned.push_back(w);
-    } else {
-      turned.push_back(lower(words.front())), turned.push_back("not");
-      turned.insert(turned.end(), words.begin() + std::ptrdiff_t(i), words.end());
-    }
-    // as it is said: an auxiliary that says more than tense kept ("can stress cause skin rashes": stress can cause
-    // skin rashes), "do" let go, "does" folded into its verb's present
-    std::vector<std::string> stated = v;
-    if (kept && i - 1 < stated.size()) stated[i - 1] = lower(stated[i - 1]);   // the copula, now within the sentence
-    if (!kept && w0 != "do") {
-      stated.assign(words.begin() + 1, words.begin() + std::ptrdiff_t(i));
-      std::vector<std::string> rest(words.begin() + std::ptrdiff_t(i), words.end());
-      const std::string verb = lower(rest.front()), p = g.present(g.base(verb));
-      if (w0 == "does" && p != g.base(verb)) rest.front() = p;
-      else stated.push_back(w0);
-      stated.insert(stated.end(), rest.begin(), rest.end());
-    }
-    for (Statement& st : readSentence(v)) {
-      if (st.kind != Statement::Fact || st.op.terms.empty() || st.subject.name.empty() || st.object.name.empty()) continue;
-      st.kind = Statement::Test;
-      written(st);
-      out.push_back(std::move(st));
-      if (said) said->push_back({saysNot ? v : stated, turned, 0});
-      break;
+  const auto sentences = sentencesOf(question);
+  // each form's statement to read, and the one its answer is said in -- a statement once
+  std::vector<std::pair<std::vector<std::string>, std::vector<std::string>>> lists;
+  for (const auto& words : sentences) {
+    auto forms = g.formed("named", words);
+    if (forms.empty()) forms = g.formed("asked", words);
+    for (const auto& f : forms) {
+      if (f.empty() || f[0].empty()) continue;
+      if (std::find_if(lists.begin(), lists.end(), [&](const auto& l) { return l.first == f[0]; }) != lists.end()) continue;
+      lists.push_back({f[0], f.size() > 1 && !f[1].empty() ? f[1] : f[0]});
     }
   }
-  for (std::size_t li = 0; li < lists.size(); ++li) {
-    auto words = lists[li];
-    bool gap = std::find(words.begin(), words.end(), kGap) != words.end();
-    for (auto& w : words) {
-      const std::string l = lower(w);
-      if (!gap && (l == "what" || l == "which" || l == "who" || l == "whom")) w = kGap, gap = true;
+  // a yes / no question: the statement it tests, its first fact; said as asked, and turned
+  for (const auto& words : sentences) {
+    bool tested = false;
+    for (const auto& f : g.formed("tested", words)) {
+      if (f.size() < 3 || f[0].empty()) continue;
+      for (Statement& st : readSentence(f[0])) {
+        if (st.kind != Statement::Fact || st.op.terms.empty() || st.subject.name.empty() || st.object.name.empty()) continue;
+        st.kind = Statement::Test;
+        written(st);
+        out.push_back(std::move(st));
+        if (said) said->push_back({f[1], f[2], 0});
+        tested = true;
+        break;
+      }
+      if (tested) break;
     }
-    if (!gap && !words.empty()) {
-      const std::string l = lower(words.back());
-      if (g.is(l, "determiner")) words.pop_back();
-      if (!words.empty() && (g.is(lower(words.back()), "preposition") || g.is(lower(words.back()), "copula"))) words.push_back(kGap), gap = true;
-    }
-    if (!gap) continue;
+  }
+  for (const auto& [words, as] : lists) {
     for (Statement& st : readSentence(words)) {
       if (st.kind != Statement::Fact || st.op.terms.empty() || st.op.terms[0].inner) continue;
       const bool s = isGap(st.subject), o = isGap(st.object);
       if (s == o) continue;   // the gap on neither side, or both
       Concept& known = s ? st.object : st.subject;
-      if (known.name.empty() || lower(known.name) == kGap) continue;
+      if (known.name.empty() || g.is(known.name, "gap")) continue;
       // the words after the gap its concept spans: the modifiers nearer its name than the gap, and the name
       std::size_t tail = 0;
       {
         const Concept& c = s ? st.subject : st.object;
         for (std::size_t m = 0; m < c.mods.size(); ++m)
-          if (lower(c.mods[m]) == kGap) tail = m + 1;
+          if (g.is(c.mods[m], "gap")) tail = m + 1;
       }
       st.kind = Statement::Query, st.askSubject = s;
       (s ? st.subject : st.object) = Concept{};
       written(st);
       out.push_back(std::move(st));
-      if (said) said->push_back({sayAs.count(li) ? sayAs.at(li) : words, {}, tail});
+      if (said) said->push_back({as, {}, tail});
     }
   }
   return out;
@@ -908,19 +776,11 @@ inline std::vector<Ask> QuestionAgent::ask(std::string_view question) {
   return std::move(reads_);
 }
 // A definition asked: "What is DNA?", "What is a cell?", "What are enzymes?" -- the question names the concept and
-// nothing more (no "the", no superlative, no clause or role after it), so it asks what the concept is (X be ?), never
-// what is it (? be X): "mid be dna" says nothing of what DNA is. "What is the most abundant metal ...?" and "What is a
-// fiber that is found only in mammals?" say more than a name: not definitions.
+// nothing more: what the program's "defined" reads (one sentence). It asks what the concept is (X be ?), never what
+// is it (? be X): "mid be dna" says nothing of what DNA is.
 inline bool definitionAsked(std::string_view question) {
   const auto ss = sentencesOf(question);
-  if (ss.size() != 1 || ss[0].size() < 3 || lower(ss[0][0]) != "what" || !Grammar::here().is(lower(ss[0][1]), "copula")) return false;
-  std::size_t i = 2;
-  if (lower(ss[0][i]) == "a" || lower(ss[0][i]) == "an") ++i;
-  const std::size_t n = ss[0].size() - i;
-  if (n < 1 || n > 3) return false;
-  for (; i < ss[0].size(); ++i)
-    if (!contentWord(ss[0][i]) || Grammar::here().is(lower(ss[0][i]), "verb") || lower(ss[0][i]) == "most") return false;
-  return true;
+  return ss.size() == 1 && Grammar::here().reads("defined", ss[0]);
 }
 
 inline std::vector<Ask> asksOf(std::string_view question) {
@@ -941,27 +801,33 @@ inline std::vector<Ask> asksOfUncached(std::string_view question) {
   // inside another, "what chased the animal that chased the mouse"; a verb the grammar does not teach after "does")
   bool any = false;
   for (const Statement& st : reads) any = any || st.kind == Statement::Query || st.kind == Statement::Test;
-  bool nested = false;   // a relative clause inside the question: one question asked inside another
-  for (const auto& ws : sentencesOf(question))
-    for (std::size_t i = 1; i < ws.size(); ++i) nested = nested || lower(ws[i]) == "that" || (lower(ws[i]) == "which" && i > 1);
+  bool nested = false;   // a relative clause inside the question: one question asked inside another (the program's "nested")
+  for (const auto& ws : sentencesOf(question)) nested = nested || Grammar::here().reads("nested", ws);
   if (!any || nested) rules = readsOf(question);
   reads.insert(reads.end(), rules.begin(), rules.end());
-  // "what type of drug", "which part of the eye": the answer is a kind or a part of what "of" opens -- never something
-  // said to be of it ("effectiveness is of the drug"); that read is not the question's, and what "of" opens is left for
-  // the answer to meet
-  bool kindAsked = false;
-  for (const auto& ws : sentencesOf(question))
-    for (std::size_t i = 0; i + 2 < ws.size(); ++i) {
-      const std::string w = lower(ws[i]), n = lower(ws[i + 1]);
-      if ((w == "what" || w == "which") && lower(ws[i + 2]) == "of" &&
-          (n == "type" || n == "types" || n == "kind" || n == "kinds" || n == "sort" || n == "part" || n == "parts" || n == "form"))
-        kindAsked = true;
-    }
+  // the reads no question of this form asks (the program's "unasked"; "defined" where it asks a definition): a read of
+  // the same kind, verb and role as one of those is not the question's
+  std::vector<Statement> unasked;
+  {
+    const auto ss = sentencesOf(question);
+    for (const auto& ws : ss)
+      for (Statement& st : Grammar::here().read("unasked", ws)) unasked.push_back(std::move(st));
+    if (ss.size() == 1)
+      for (Statement& st : Grammar::here().read("defined", ss[0])) unasked.push_back(std::move(st));
+  }
+  const auto isUnasked = [&](const Statement& s) {
+    if (s.op.terms.size() != 1 || s.op.terms[0].inner) return false;
+    for (const Statement& u : unasked)
+      if (u.kind == s.kind && u.askSubject == s.askSubject && u.op.terms.size() == 1 && u.op.terms[0].verb == s.op.terms[0].verb &&
+          u.op.terms[0].role == s.op.terms[0].role && u.op.terms[0].denied == s.op.terms[0].denied)
+        return true;
+    return false;
+  };
   for (std::size_t r = 0; r < reads.size(); ++r) {
     const Statement& s = reads[r];
     if (s.op.terms.empty() || s.op.terms[0].inner) continue;
     const Term& t = s.op.terms[0];
-    if (kindAsked && s.kind == Statement::Query && s.askSubject && t.verb == "be" && t.role == "of") continue;
+    if (isUnasked(s)) continue;
     Ask a;
     a.read = s, a.verb = t.verb;
     if (r < said.size()) a.said = said[r];
@@ -977,14 +843,6 @@ inline std::vector<Ask> asksOfUncached(std::string_view question) {
       continue;
     }
     out.push_back(std::move(a));
-  }
-  // a definition asked ("What is DNA?"): what the concept is (X be ?), never what is it (? be X) -- see definitionAsked
-  {
-    const bool definition = definitionAsked(question);
-    if (definition)
-      std::erase_if(out, [](const Ask& a) {
-        return a.back && !a.polar && a.read.op.terms.size() == 1 && a.read.op.terms[0].verb == "be" && a.read.op.terms[0].role.empty();
-      });
   }
   return out;
 }
