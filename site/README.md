@@ -24,6 +24,14 @@ chat at `chat/`. The engine runs in the visitor's browser, built as WebAssembly.
   never more wrong), and says the distance to the goal (all right, none wrong). Keeping in svr-net/knowledge is tested
   against a GitHub of the test's own (its Git data API in memory): nothing reaches GitHub.
 
+- `e2e.mjs`: end to end, live: FineWeb-edu documents fetched from the Hugging Face datasets server while it runs,
+  added to the chat in Chromium a batch at a time (the next fetched while the page reads this one); each batch's own
+  "X is a Y" questions asked before and after it is read, every earlier batch's asked again, each answer judged by
+  meaning by the engine's judge; one question per batch typed in the chat. It fails on a file not read, an answer not
+  shown or a page error; quality is printed (`E2E_REPORT=file.json` writes every answer). `FINEWEB_MB`, `BATCH_MB`,
+  `QUESTIONS`, `FINEWEB_OFFSET` (fix it to compare runs on the same text), `FORM=phone`, `SITE_URL` for the live site.
+  The documents are kept nowhere: a temporary directory, removed at the end.
+
 Publishing is committing `docs/`. Pages' own "pages build and deployment" serves it once main changes; that run is
 the owner's exception (2026-11-30) to the rule on GitHub Actions (svr-net/knowledge `CLAUDE.md`). The site is built
 and tested by hand before the pull request that changes it merges.
