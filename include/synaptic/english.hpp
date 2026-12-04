@@ -78,6 +78,8 @@ class Grammar {
   }
   std::vector<std::string> stagesOf(const std::string& form, const std::vector<std::string>& words) { return g_.stagesOf(form, words); }
   std::string present(const std::string& verb) { return g_.present(verb); }
+  // The words a verdict is said in: what the program's "is-verdict" carries "_verdict" to.
+  std::vector<std::string> verdicts() const { return g_.answers("_verdict", "is-verdict"); }
   // The form a verb's word is a form of ("kills" -> "kill"): where the grammar's "form" carries it, the word itself
   // where it carries it nowhere.
   std::string base(const std::string& word) { return g_.base(word); }

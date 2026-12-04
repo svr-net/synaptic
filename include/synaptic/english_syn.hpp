@@ -1267,6 +1267,18 @@ rule sayFact =
   | s:ofMany "do" n:unsaid "not" v p:roleOf? o+ -> []
   | s+ v p? o+ -> []
   | s+ n:unsaid "not" v p? o+ -> []
+# a question's own auxiliary, where it asks of its subject ("what do antibiotics not kill"): the word after its first,
+# said as the answer's agrees with it
+rule doword =
+  | "do" -> []
+  | "does" -> []
+  | "did" -> []
+rule auxed =
+  | w a:doword r+ -> auxOf
+rule auxOf =
+  | a:lower -> []
+# a passive's agent ("what was killed by penicillin"): the role a question asks of as the verb's subject too
+by be agent
 # a fact asked of with the question's own auxiliary ("x"), where the question has no statement form: denied, the
 # auxiliary kept ("antibiotics do not kill viruses"); "do" and "did" said with the verb ("do" let go after, as any
 # statement's)
@@ -1277,7 +1289,9 @@ rule sayAsked =
   | s+ x:doing v:un-copula p? o+ -> []
   | s+ x:didding v:un-copula p? o+ -> []
 # a yes / no question answered: "yes" and the statement as asked, "no" and the statement turned ("s"); where the
-# question has no statement form, the word alone
+# question has no statement form, the word alone. The words a verdict is said in (what a yes / no gold is judged by):
+# what "is-verdict" carries "_verdict" to.
+_verdict is-verdict yes; _verdict is-verdict no; _verdict is-verdict maybe
 rule sayYes =
   | "yes" "_c" s+ -> []
   | "yes" -> []

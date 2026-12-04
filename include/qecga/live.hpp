@@ -698,7 +698,7 @@ class Session : public synstore::Session {
     std::string g = lowered(q.gold);
     while (!g.empty() && std::isspace(static_cast<unsigned char>(g.back()))) g.pop_back();
     while (!g.empty() && std::isspace(static_cast<unsigned char>(g.front()))) g.erase(g.begin());
-    if (g == "yes" || g == "no" || g == "maybe") {
+    if (const auto verdicts = en::Grammar::here().verdicts(); std::find(verdicts.begin(), verdicts.end(), g) != verdicts.end()) {
       // the verdict an answer says: its first word ("Yes, antibiotics kill bacteria.")
       std::string first;
       for (const char c : answer) {
@@ -845,8 +845,9 @@ class Session : public synstore::Session {
     const sp::Vec a = sp::point(verbPole(t.verb, dims())), b = sp::point(verbPole("be", dims()));
     return sp::incident(a.data(), b);
   }
-  static walk::Ways waysOf(bool back, const std::string& role) {   // "s v ?": forward; "? v o": back; "? v@by o": both
-    const bool agent = back && role == "by";
+  // "s v ?": forward; "? v o": back; "? v@by o" (a role the program's "be" carries into "agent"): both
+  static walk::Ways waysOf(bool back, const std::string& role) {
+    const bool agent = back && !role.empty() && en::Grammar::here().is(role, "agent");
     return walk::Ways(((!back || agent) ? 1u << walk::kForward : 0u) | (back ? 1u << walk::kBack : 0u));
   }
   void request(Question& q, Want want, std::uint32_t c, std::size_t flt, walk::Ways ways, std::size_t ask, std::uint32_t from = 0, std::uint32_t via = ~0u) {
@@ -867,7 +868,7 @@ class Session : public synstore::Session {
   void closingsOf(const synaptic::Statement& read, bool back, bool wide, const Request& r, const std::set<std::uint32_t>& given,
                   std::size_t ask, std::vector<Closing>& out) const {
     const synaptic::Term& t = read.op.terms[0];
-    const bool agent = back && t.role == "by";
+    const bool agent = back && !t.role.empty() && en::Grammar::here().is(t.role, "agent");
     // which asked operator carried the fact onto its object (ofVerb's): the read's in its role, in no role, in any
     const auto says = [&](const walk::Reached& x, bool active) { return (x.asked & (wide ? kWide : active ? kActive : kExact)) != 0; };
     if (!back || agent)
@@ -1186,12 +1187,14 @@ class Session : public synstore::Session {
       const Closing& c = q.closing.front();
       const en::Ask& x = q.asks[c.ask];
       say.kind = en::Saying::Query, say.said = x.said, say.askedRole = x.read.op.terms[0].role;
-      if (!x.back)   // the question's auxiliary, which agrees with the subject it asks of
-        for (const auto& words : en::sentencesOf(q.q))
-          if (words.size() > 2 && (lowered(words[1]) == "do" || lowered(words[1]) == "does" || lowered(words[1]) == "did")) {
-            say.aux = lowered(words[1]);
+      if (!x.back)   // the question's auxiliary, which agrees with the subject it asks of (the program's "auxed")
+        for (const auto& words : en::sentencesOf(q.q)) {
+          const auto f = en::Grammar::here().formed("auxed", words);
+          if (!f.empty() && !f.front().empty() && !f.front().front().empty()) {
+            say.aux = f.front().front().front();
             break;
           }
+        }
       // the answer: each concept closing the gap (OP_MEET leaves one, or several kept alike), by the first fact that
       // closes the gap to it
       for (const Closing& o : q.closing)
@@ -1206,8 +1209,8 @@ class Session : public synstore::Session {
     for (std::uint32_t fk : q.met) q.chain.facts.push_back(statementOf(fk));
     out.stage = q.how == "stated" || q.how == "polar" ? 2 : 1;
     out.how = q.how;
-    if (q.polar) {
-      out.terms = {q.polar > 0 ? "yes" : "no"};
+    if (q.polar) {   // the verdict, in the word the program says it in
+      for (const auto& said : en::Grammar::here().say(q.polar > 0 ? "sayYes" : "sayNo", {{"s", {}}})) out.terms = said;
     } else {
       for (std::uint32_t c : named)
         for (const auto& words : en::sentencesOf(label(g.ids[c])))
