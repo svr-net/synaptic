@@ -185,7 +185,7 @@ program, each op handed to the agent whose purpose it is and the question going 
 | `OP_ASK` | question agent | the reads the question asks (`english.hpp`: `asksOf`, `relationOf`, `testAsked`) |
 | `OP_NAMES` | store agent | the concepts it names, by the word index: each read's known side (a clause fed on, innermost first), what a test tests, the question's phrases; a question naming a word the store holds nothing of is not answered, unless the word is a verb the store relates by or the question feeds on a clause |
 | `OP_CLOSE` | answer agent | the gap closed by stated facts, in rounds of `OP_REACH` requests to the concept agents (4.2) |
-| `OP_MEET` | answer agent | several closing the gap: the one every phrase reaches by a stated fact kept (4.3); a relation no fact states, the walk between its two |
+| `OP_MEET` | answer agent | several closing the gap: those every phrase reaches by a stated fact kept, each said (4.3); a relation no fact states, the walk between its two |
 | `OP_SAY` | grammar agent | the answer said as a sentence from the capsules' facts and the concepts' names (`english.hpp`, `GrammarAgent`) |
 
 The judge's program is `OP_NAMES`, `OP_JUDGE`; the probe's (a diagnostic) `OP_ASK`, `OP_NAMES`, `OP_CLOSE`, `OP_MEET`.
@@ -218,7 +218,11 @@ question names decides.
 Each concept a phrase of the question names is asked what its facts reach, forward and back, every fact (`OP_REACH`).
 Kept: the candidate every phrase reaches by one stated fact -- a fact joining one of the phrase's concepts to it; a
 candidate a phrase names is not reached by it. Of several facts a phrase reaches it by, the first in its concepts' and
-the facts' order. None or several kept: nothing is said. The kept candidate is said with the facts that reach it.
+the facts' order. None kept: nothing is said. One kept: it is said with the facts that reach it. Several kept alike
+(nothing in the question tells them apart): each is said, by the first fact that closes the gap to it, the verb after
+them agreeing with many where they stand as the subject ("Penicillin, Ampicillin and Streptomycin kill bacteria") --
+the owner, 2026-12-04, choosing them said over silence, the judge unchanged (a list is right only where every concept
+it names means the gold's).
 
 ### 4.4 The answer said (`OP_SAY`)
 
@@ -500,10 +504,10 @@ server:
 | No source kept | met | store `include/synstore/capsules.hpp:122` (`Entry`: key, phrase, head, label, classes, facts -- no text), `:392` `baseOf`; `tests/test_knowledge.cpp` (no sentence or title in any blob) |
 | Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf` (the base in kind-tree order), `:370` `familiesOf`; `live.hpp:332` (a concept agent a family). A concept's key is a fold of its phrase (`keyFor`): its identity, never its group |
 | No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set; `p/<key>` (how far an ingest read a source) is in no capsule |
-| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:789`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1047`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
+| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:789`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1048`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
 | No LLM or ML | met | `tests/test_policy.cpp` (synaptic), `test/test_policy.cpp` (store): both pass |
 | Learning is geometric | not checked (2026-12-03; unchanged) | `nsphere.hpp`, `Geometry::settle` |
-| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:789`), one fact of several is said by order (`live.hpp:1047`), and one step's incidence holds for every stated fact |
+| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:789`), one fact of several is said by order (`live.hpp:1048`), and one step's incidence holds for every stated fact |
 | No GitHub Actions | met | no `.github/workflows` in the tips of synaptic, compute, store, knowledge; the site tested by hand (`site/test.mjs`) |
 | All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:532` `reach` (filter, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
 | Capsules in store, agents in synaptic, kernels in compute | met | the knowledge's capsules in store (`synstore/capsules.hpp`, read by `live.hpp:51`, `:63`); the grammar's capsules in store (`synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp`), reasoned over here (`qecga/store.hpp`, `Store : Capsules`); the agents here (`agents.hpp`, `live.hpp`); every kernel in compute |
@@ -515,8 +519,8 @@ server:
 | | |
 |---|---|
 | Tests | synaptic ctest 8 suites; store ctest 5 (with `capsules_test`); compute `test_walk_n` |
-| Golden (881 comparable questions) | 48 right, 32 wrong, 792 silent, 9 uncheckable |
-| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 48 right, 32 wrong, 792 silent (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 48, 32) |
+| Golden (881 comparable questions) | 49 right, 44 wrong, 779 silent, 9 uncheckable (several equal answers each said, 2026-12-04; 48, 32, 792 before) |
+| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 49 right, 44 wrong (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` set to 49, 44 by the owner's choice of 2026-12-04) |
 | A long question (an arguana passage, 793 characters; native) | 3.0 s, peak 314 MB (the meeting by the walk from every phrase: 12.2 s, 4.0 GB; in the browser it ran out of memory) |
 | Golden store | 141,229 concepts, 331,591 facts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) (2026-12-02) |
 | Ingest + settle (golden, 4 cores) | 53–64 s (2026-12-02) |
@@ -527,8 +531,9 @@ server:
 - One step of answering is the stated facts: from a concept's own point a fact's rotor always turns it onto the fact's
   other end, so the incidence test decides nothing there (663,182 of 663,182 on golden); the geometry decides only in
   the relation walk's composed steps.
-- Several equal answers say nothing ("What does penicillin kill?" with three objects stated); an irregular plural
-  takes a singular verb ("Bacteria causes infection"); no article is said before a name.
+- Several equal answers are each said, and the store's misread facts with them: most such lists are judged wrong
+  (golden: 13 more answered, 1 right, 12 wrong); an irregular plural takes a singular verb ("Bacteria causes
+  infection"); no article is said before a name.
 - A settle is what moves old concepts: new facts move only new concepts until the next settle; a store never settled is
   placed whole when a session opens it.
 - Every change rewrites the whole base: the cost of a write grows with the store.

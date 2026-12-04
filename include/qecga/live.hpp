@@ -1042,8 +1042,9 @@ class Session : public synstore::Session {
   // several closing the gap: kept, the candidate every phrase of the question reaches by one stated fact -- a fact
   // joining one of the phrase's concepts to it, as its concept agent replied (OP_REACH: the fact's rotor turns the
   // concept's point onto the candidate's, forward or back); a candidate a phrase names is not reached by it. Of several
-  // facts a phrase reaches it by, the first in its concepts' and the facts' order. True where one is kept, or one
-  // closed it.
+  // facts a phrase reaches it by, the first in its concepts' and the facts' order. Several kept alike: each said, by
+  // the fact that closes the gap to it (the owner, 2026-12-04: "Cadmium sulfide is direct bandgap semiconductor and
+  // yellow solid", never nothing). True where one or several are kept, or one closed it.
   bool kept(Question& q) {
     const std::vector<std::uint32_t> C = candidates(q);
     q.how = "stated";
@@ -1068,9 +1069,9 @@ class Session : public synstore::Session {
         }
         if (by.size() == q.phrases.size()) keep.push_back(c), joins.push_back(std::move(by));
       }
-    if (keep.size() != 1) return false;
-    std::erase_if(q.closing, [&](const Closing& c) { return c.c != keep[0]; });
-    q.met = joins[0], q.how = "met";
+    if (keep.empty()) return false;
+    std::erase_if(q.closing, [&](const Closing& c) { return std::find(keep.begin(), keep.end(), c.c) == keep.end(); });
+    if (keep.size() == 1) q.met = joins[0], q.how = "met";
     return true;
   }
   // How two concepts are related where no fact joins them: the ways the concept agents' walk from both finds --
@@ -1156,11 +1157,13 @@ class Session : public synstore::Session {
             say.aux = lowered(words[1]);
             break;
           }
-      // the answer: the concept closing the gap, by each fact that closes it (OP_MEET leaves one concept)
+      // the answer: each concept closing the gap (OP_MEET leaves one, or several kept alike), by the first fact that
+      // closes the gap to it
       for (const Closing& o : q.closing)
         if (std::find(named.begin(), named.end(), o.c) == named.end()) named.push_back(o.c), facts.push_back(o.fact);
       for (std::size_t i = 0; i < named.size(); ++i)
         say.answer += (i == 0 ? "" : i + 1 == named.size() ? " and " : ", ") + label(g.ids[named[i]]);
+      say.several = named.size() > 1;
     }
     for (std::uint32_t fk : facts) say.facts.push_back(statementOf(fk));
     q.source.kind = q.chain.kind = en::Saying::Way;

@@ -318,6 +318,7 @@ struct Saying {
   std::string aux;   // Query: the question's "do" / "does" / "did" where it asks of its subject ("what do antibiotics
                      // not kill"): a fact said in its stead keeps it, and the number it says
   bool asAsked = true;
+  bool several = false;   // Query: the answer names several concepts ("penicillin, ampicillin and streptomycin")
 };
 inline std::string sayOf(const Saying& s);
 
@@ -460,9 +461,11 @@ inline std::string sentenceOf(const std::vector<std::string>& words) {
 // vestibular system ..."); "what are X called": "X are called <answer>"; a "where" / "when" / "how" / "why" that
 // stood first, its auxiliary put back before the verb it helps; the preposition before the gap the closing fact's own
 // (`role`) where the read asked another (`askedRole`: "where is the funfair held" asks "in", a fact "held on" says
-// "on"); "do" before a verb's base let go, "does" with it said as the verb's present. "" where the question was not
-// read as a sentence.
-inline std::string sayFilled(const Said& said, const std::string& answer, const std::string& askedRole, const std::string& role) {
+// "on"); "do" before a verb's base let go, "does" with it said as the verb's present; several answering as the subject,
+// the verb after them agreeing with many ("penicillin, ampicillin and streptomycin kill bacteria"). "" where the
+// question was not read as a sentence.
+inline std::string sayFilled(const Said& said, const std::string& answer, const std::string& askedRole, const std::string& role,
+                             bool several = false) {
   static const std::string kGap = "qgap";
   Grammar& g = Grammar::here();
   std::vector<std::string> words = said.words;
@@ -535,7 +538,18 @@ inline std::string sayFilled(const Said& said, const std::string& answer, const 
     w.push_back(p), w.push_back(answer);
   } else {
     w.push_back(answer);
-    for (std::size_t i = gap + 1 + tail; i < words.size(); ++i) w.push_back(words[i]);
+    // several standing first, the subject: the verb after them agreeing with many
+    if (several && w.size() == 1 && gap + 1 + tail < words.size()) {
+      std::string v = lower(words[gap + 1 + tail]);
+      static const std::map<std::string, std::string> kMany = {{"is", "are"}, {"was", "were"}, {"has", "have"}, {"does", "do"}};
+      if (const auto it = kMany.find(v); it != kMany.end()) v = it->second;
+      else if (g.is(v, "verb") && g.base(v) != v && g.present(g.base(v)) == v) v = g.base(v);
+      else v = words[gap + 1 + tail];
+      w.push_back(v);
+      for (std::size_t i = gap + 2 + tail; i < words.size(); ++i) w.push_back(words[i]);
+    } else {
+      for (std::size_t i = gap + 1 + tail; i < words.size(); ++i) w.push_back(words[i]);
+    }
   }
   // "do" / "does" before a verb's base: the statement says the verb itself
   for (std::size_t i = 0; i + 1 < w.size(); ++i) {
@@ -577,7 +591,7 @@ inline std::string sayOf(const Saying& s) {
       if (s.facts.empty()) return {};
       const Statement& f = s.facts.front();
       const std::string role = f.op.terms.empty() ? std::string() : f.op.terms[0].role;
-      if (std::string out = sayFilled(s.said, s.answer, s.askedRole, role); !out.empty()) return out;
+      if (std::string out = sayFilled(s.said, s.answer, s.askedRole, role, s.several); !out.empty()) return out;
       // no statement form: the fact, with the question's own auxiliary where it has one
       if (!s.aux.empty() && f.op.terms.size() == 1 && !f.op.terms[0].inner && f.op.terms[0].verb != "be") {
         const Term& t = f.op.terms[0];

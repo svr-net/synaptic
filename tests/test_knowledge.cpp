@@ -144,7 +144,14 @@ int main() {
       CHECK(qecga::sphere::apart(g.X[std::size_t(amp)], g.X[std::size_t(pen)]) < qecga::sphere::apart(frame, g.X[std::size_t(pen)]));   // toward its fellows
     }
     CHECK(q->answer("Does ampicillin kill bacteria?", 4).found);   // read since the settle, placed when opened
-    CHECK(!q->answer("What kills bacteria?", 4).found);   // three kill it alike: nothing in the question tells them apart
+    {   // three kill it alike, nothing in the question tells them apart: each said (the owner, 2026-12-04)
+      const synstore::Answer a = q->answer("What kills bacteria?", 4);
+      CHECK(a.found);
+      for (const char* w : {"Penicillin", "Streptomycin", "Ampicillin"}) CHECK(a.phrase.find(w) != std::string::npos);
+      CHECK(a.phrase.find(" kill bacteria.") != std::string::npos);   // the verb agreeing with several
+      if (!a.found) std::printf("  What kills bacteria? -> nothing\n");
+      else std::printf("  What kills bacteria? -> \"%s\"\n", a.phrase.c_str());
+    }
   }
 
   // ---- read: verbs by their forms, "have", "lay"

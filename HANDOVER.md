@@ -24,7 +24,8 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
     fused `walk_n.hpp` `reach` (filter, the fact's own rotor and incidence in one pass).
   - A gap is closed only by stated facts of the asked verb (forward for "s v ?", back for "? v o"), a clause fed on
     first. A yes/no question is the facts joining its two concepts, else through a kind fact. A relation is the facts
-    joining its two, else the walk between them. Several closing a gap: the one every phrase reaches by a stated fact.
+    joining its two, else the walk between them. Several closing a gap: those every phrase reaches by a stated fact,
+    each said (the owner, 2026-12-04).
   - The grammar agent says the answer as a sentence from the capsules' facts, its verb agreeing in number.
 - **English** (`synaptic/english.hpp`, `english_syn.hpp` on `qecga/grammar.hpp`):
   - The grammar, question and store agents read texts and questions by the English program's automata.
@@ -47,9 +48,11 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 
 - **Tests:** synaptic's 8 ctest suites pass (say, qecga, nsphere, qecga-cli, policy, knowledge, cli, policy-engine);
   store's 5 (with `capsules_test`); compute's `test_walk_n`.
-- **Golden** (881 comparable questions): 48 right, 32 wrong, 792 silent, 9 uncheckable.
-- **Site:** `site/test.mjs` judges every golden answer by meaning in the page: all 2,009 asked, 48 right, 32 wrong, 792
-  silent; `site/golden-meaning.json` raised to 48 right, 32 wrong.
+- **Golden** (881 comparable questions): 49 right, 44 wrong, 779 silent, 9 uncheckable (2026-12-04, several equal
+  answers each said; before: 48, 32, 792).
+- **Site:** `site/test.mjs` judges every golden answer by meaning in the page: all 2,009 asked, 49 right, 44 wrong;
+  `site/golden-meaning.json` set to 49 right, 44 wrong (the owner's choice of 2026-12-04: several equal answers said,
+  the judge unchanged; 48, 32 before).
 - **A long question** (an arguana passage, 793 characters; native): 3.0 s, peak 314 MB. Before the meeting moved to the
   concept agents' `reach`, the walk from every phrase took 12.2 s and 4.0 GB, and in the browser it ran out of memory
   (wasm `unreachable`), which stopped every question after it.
@@ -59,8 +62,11 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
   storage (`qecga/grammar.hpp`, `walk`; `synaptic/code.hpp`, `Compiler::advance`) 13.4 s, 34.8 s and 88.1 s, every
   reading byte for byte the same (5 MB of passages, 2,000 golden questions). A 1 MB file's time is mostly the store's
   own: opened for the ingest, written whole, opened again. After 5 MB: 2 right, 3 wrong, 25 silent of 30; after
-  16 MB: 5 right, 3 wrong, 22 silent. Of the 25 silent, 21 are several stated facts closing the gap equally ("What
-  is cadmium sulfide?": a yellow solid, a direct bandgap semiconductor), which says nothing (`live.hpp:1047`, `kept`).
+  16 MB: 5 right, 3 wrong, 22 silent. Of the 25 silent, 21 were several stated facts closing the gap equally ("What
+  is cadmium sulfide?": a yellow solid, a direct bandgap semiconductor), which said nothing. Since each is said
+  (`live.hpp:1048`, `kept`; native): after 5 MB 5 right, 21 wrong, 3 silent; after 16 MB 8 right, 14 wrong, 8
+  silent. Most of the wrong are lists the gold is not among (misread facts: "girl is 1", "sea level is 17 meters")
+  or the gold among others the judge does not accept ("direct bandgap semiconductor and yellow solid").
 - **Not re-measured since 2026-12-02:** golden ingest plus settle 53 s (settle 22 s); session load about 2.4 s; browser
   boot 2–4 s; the golden store 15 MB (`q/b` 5.3 MB, `q/n` 7.4 MB, `q/a` 3.0 MB).
 
@@ -74,7 +80,7 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 | Elliptic CGA only | partly met | reach by each fact's rotor and incidence (compute `kernels_n.hpp:236`, `walk_n.hpp:532`); facts taken by a filter of the asked verb's tags (`live.hpp:789`); from a concept's own point incidence holds for every stated fact (663,182 of 663,182), so one step is the stated facts |
 | No LLM or ML | met | `tests/test_policy.cpp`, store `test/test_policy.cpp` pass |
 | Learning is geometric | not checked (unchanged) | `nsphere.hpp`: `settle` |
-| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence (`kernels_n.hpp:236`); not met: facts filtered by the asked verb's tags (`live.hpp:789`), one fact of several said by order (`live.hpp:1047`), one step's incidence holds for every stated fact |
+| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence (`kernels_n.hpp:236`); not met: facts filtered by the asked verb's tags (`live.hpp:789`), one fact of several said by order (`live.hpp:1048`), one step's incidence holds for every stated fact |
 | No GitHub Actions | met | no workflow in any repository's tip; the site tested by hand |
 | All maths in compute | met | compute `walk_n.hpp:532`, `kernels_n.hpp`; `tests/test_policy.cpp` check 5 |
 | Capsules in store, agents in synaptic, kernels in compute | met | store `synstore/capsules.hpp` (the knowledge's), `synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp` (the grammar's); synaptic `qecga/store.hpp` reasons over them (`Store : Capsules`) |
@@ -90,7 +96,8 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 
 - **Answer quality is low.** Most questions get no answer. Most wrong answers come from misreading English (adversarial and web questions especially).
 - **One step of answering is the stated facts.** From a concept's own point a fact's rotor always turns it onto the other end, so incidence decides nothing there; the geometry decides only in the relation walk's composed steps.
-- **Saying:** several equal answers say nothing; irregular plurals take a singular verb ("Bacteria causes infection"); no articles.
+- **Saying:** several equal answers are each said (the owner, 2026-12-04), the store's misread facts among them, so
+  most such lists are judged wrong; irregular plurals take a singular verb ("Bacteria causes infection"); no articles.
 - **The owner's decisions (2026-12-03):** no verbs and no caps in answering, recorded in svr-net/knowledge `CLAUDE.md`; the grammar's capsules moved to svr-net/store, their reasoning kept here.
 - **A settle is still what moves old concepts.** New facts move only new concepts until the next settle. A store that was never settled is placed whole when it is opened.
 - **Uploads get slower as the store grows.** Every change rewrites the whole base.
