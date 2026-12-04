@@ -71,6 +71,12 @@ class Grammar {
     const auto a = g_.automatonOf(rule);
     return a ? g_.say(*a, parts) : std::vector<std::vector<std::string>>{};
   }
+  // A form said again with the parts given (qecga/grammar.hpp: restated); the rules a form names, in turn.
+  std::optional<std::vector<std::string>> restated(const std::string& form, const std::vector<std::string>& words,
+                                                   const std::map<std::string, std::vector<std::string>>& given) {
+    return g_.restated(form, words, given);
+  }
+  std::vector<std::string> stagesOf(const std::string& form, const std::vector<std::string>& words) { return g_.stagesOf(form, words); }
   std::string present(const std::string& verb) { return g_.present(verb); }
   // The form a verb's word is a form of ("kills" -> "kill"): where the grammar's "form" carries it, the word itself
   // where it carries it nowhere.
@@ -399,51 +405,8 @@ inline std::vector<Statement> readSentence(const std::vector<std::string>& words
 // A text's facts, read by this thread's grammar agent.
 inline std::vector<Fact> factsOf(std::string_view text) { return GrammarAgent::here().facts(text); }
 
-// ---- a fact said (the English program's say rules run forwards): its subject and object as they are spelled, the
-// modifiers before their heads; its verb in its present form, or its base after "does not"; the rule by the fact's form.
-// "" where the program has no way to say it.
-// Whether a noun phrase (its words as said) names many: its head word a plural the grammar knows ("lions": "lion"), or
-// one in the regular plural's spelling (an "s" not of "ss", "us" or "is": "antibiotics", not "virus").
-inline bool manyOf(const std::vector<std::string>& words) {
-  if (words.empty()) return false;
-  const std::string w = lower(words.back());
-  if (w.size() < 3) return false;
-  if (singular(w) != w) return true;
-  const auto ends = [&](std::string_view e) { return w.size() > e.size() && w.compare(w.size() - e.size(), e.size(), e) == 0; };
-  return w.back() == 's' && !ends("ss") && !ends("us") && !ends("is") && !ends("'s");
-}
-inline std::string sayFact(const Statement& f, const std::function<std::string(const std::string&)>& spelled) {
-  if (f.op.terms.size() != 1 || f.op.terms[0].inner || f.subject.query || f.object.query) return {};
-  Grammar& g = Grammar::here();
-  const Term& t = f.op.terms[0];
-  const auto words = [&](const Concept& c) {
-    std::vector<std::string> w;
-    for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) w.push_back(*it);
-    for (const auto& x : code::Evaluator::wordsOf(spelled(c.name))) w.push_back(x);
-    return w;
-  };
-  std::map<std::string, std::vector<std::string>> parts = {{"s", words(f.subject)}, {"o", words(f.object)}};
-  const bool many = manyOf(parts["s"]);
-  std::string rule;
-  if (t.verb == "be") {
-    rule = t.denied ? "sayNotBe" : "sayBe";
-  } else if (t.denied) {
-    rule = "sayNot", parts["v"] = {t.verb};
-  } else {
-    rule = t.role.empty() ? "say" : "sayAt", parts["v"] = {many ? t.verb : g.present(t.verb)};
-    if (!t.role.empty()) parts["p"] = {t.role};
-  }
-  if (many) rule = "sayMany" + rule.substr(3);   // the same saying, its verb agreeing with a subject of many
-  std::string out;   // each saying as deep as the others, each a sentence of its own
-  for (const auto& said : g.say(rule, parts)) {
-    std::string one;
-    for (const auto& w : said) one += (one.empty() ? "" : " ") + w;
-    one[0] = char(std::toupper(static_cast<unsigned char>(one[0])));
-    out += (out.empty() ? "" : ". ") + one;
-  }
-  return out;
-}
-
+// ---- saying (the English program's say rules run forwards): which words are said, in which order and form, is the
+// program's alone; here, only the parts each rule is given, and the words it says set down as a sentence.
 // Words said as one sentence: a comma where the reader marked one, the first letter a capital, a full stop at the end.
 inline std::string sentenceOf(const std::vector<std::string>& words) {
   std::string out;
@@ -460,155 +423,92 @@ inline std::string sentenceOf(const std::vector<std::string>& words) {
   out[0] = char(std::toupper(static_cast<unsigned char>(out[0])));
   return out + ".";
 }
-// A query's answer said in the question's own words (Said): the answer where the gap stands; where the gap modifies a
-// concept ("which architectural building was demolished"), after that concept's words ("the architectural building
-// <answer> was demolished"), or in their place where the answer names that concept itself ("what system ...": "the
-// vestibular system ..."); "what are X called": "X are called <answer>"; a "where" / "when" / "how" / "why" that
-// stood first, its auxiliary put back before the verb it helps; the preposition before the gap the closing fact's own
-// (`role`) where the read asked another (`askedRole`: "where is the funfair held" asks "in", a fact "held on" says
-// "on"); "do" before a verb's base let go, "does" with it said as the verb's present; several answering as the subject,
-// the verb after them agreeing with many ("penicillin, ampicillin and streptomycin kill bacteria"). "" where the
-// question was not read as a sentence.
+// Each saying of rule `rule` with `parts` a sentence of its own ("" where it says nothing).
+inline std::string sentencesSaid(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
+  std::string out;
+  for (const auto& said : Grammar::here().say(rule, parts)) out += (out.empty() ? "" : " ") + sentenceOf(said);
+  return out;
+}
+// A concept's words as the capsules name it: its modifiers, then its name's words.
+inline std::vector<std::string> wordsOf(const Concept& c, const std::function<std::string(const std::string&)>& spelled) {
+  std::vector<std::string> w;
+  for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) w.push_back(*it);
+  for (const auto& x : code::Evaluator::wordsOf(spelled(c.name))) w.push_back(x);
+  return w;
+}
+// A fact said by the program's "sayFact": its subject's words ("s"), verb ("v"), polarity ("n", there where it is
+// denied), role ("p") and object's words ("o"). "" where it names a query's gap or no verb.
+inline std::string sayFact(const Statement& f, const std::function<std::string(const std::string&)>& spelled) {
+  if (f.op.terms.empty() || f.subject.query || f.object.query) return {};
+  const Term& t = f.op.terms[0];
+  std::map<std::string, std::vector<std::string>> parts = {{"s", wordsOf(f.subject, spelled)}, {"v", {t.verb}}, {"o", wordsOf(f.object, spelled)},
+                                                           {"n", {}}, {"p", {}}};
+  if (t.denied) parts["n"] = {"denied"};
+  if (!t.role.empty()) parts["p"] = {t.role};
+  std::string out = sentencesSaid("sayFact", parts);
+  if (!out.empty()) out.pop_back();   // the caller's full stop
+  return out;
+}
+// A query's answer said in the question's own words (Said): the program's "filled" names the forms that say it, in
+// turn, given the answer's words ("answer"), whether several concepts answer ("several") and the closing fact's role
+// where the read asked another ("role"; the role asked, "asked"). "" where the question was not read as a sentence, or
+// no form placed the answer.
 inline std::string sayFilled(const Said& said, const std::string& answer, const std::string& askedRole, const std::string& role,
                              bool several = false) {
-  static const std::string kGap = "qgap";
+  static const std::string kGap = "qgap", kTail = "qtail";
   Grammar& g = Grammar::here();
   std::vector<std::string> words = said.words;
-  std::size_t tail = said.gapTail;
-  const auto gapAt = [&] {
-    return std::size_t(std::find_if(words.begin(), words.end(), [](const std::string& w) { return lower(w) == kGap; }) - words.begin());
-  };
-  if (gapAt() == words.size()) return {};
-  // a wh-word first with its auxiliary ("where does the energy produced by plants come from"): the auxiliary before
-  // its verb, the wh-word let go (the gap says what it asked)
-  if (words.size() > 3) {
-    const std::string w0 = lower(words[0]), w1 = lower(words[1]);
-    if ((w0 == "where" || w0 == "when" || w0 == "how" || w0 == "why") && g.is(w1, "auxiliary"))
-      for (std::size_t k = 3; k < words.size() && lower(words[k]) != kGap; ++k)
-        if (g.is(lower(words[k]), "base")) {   // the verb it helps: in its base form ("produced" is not)
-          std::vector<std::string> v(words.begin() + 2, words.begin() + std::ptrdiff_t(k));
-          v.push_back(words[1]);
-          v.insert(v.end(), words.begin() + std::ptrdiff_t(k), words.end());
-          words = std::move(v);
-          break;
-        }
+  const auto gap = std::find(words.begin(), words.end(), kGap);
+  if (gap == words.end()) return {};
+  if (said.gapTail)   // the concept the gap asks of, as the reader read it: its words end where "qtail" stands
+    words.insert(gap + std::ptrdiff_t(std::min(said.gapTail, std::size_t(words.end() - gap) - 1)) + 1, kTail);
+  std::vector<std::string> named;   // the answer's words, as the capsules name it (its commas kept)
+  for (std::size_t a = 0; a < answer.size();) {
+    const std::size_t b = std::min(answer.find(' ', a), answer.size());
+    if (b > a) named.push_back(answer.substr(a, b - a));
+    a = b + 1;
   }
-  // "what are the little sacs ... called": the sacs are called the answer
-  if (gapAt() == 0 && !tail && words.size() > 3 && lower(words.back()) == "called" && g.is(lower(words[1]), "copula")) {
-    std::vector<std::string> v(words.begin() + 2, words.end() - 1);
-    v.push_back(words[1]), v.push_back("called"), v.push_back(kGap);
-    words = std::move(v);
-  }
-  const std::size_t gap = gapAt();
-  std::vector<std::string> w(words.begin(), words.begin() + std::ptrdiff_t(gap));
-  if (!role.empty() && !askedRole.empty() && role != askedRole && !w.empty() && lower(w.back()) == askedRole) w.back() = role;
-  tail = std::min(tail, words.size() - gap - 1);
-  // a kind or a part asked ("what type of drug", "which part of the eye"): the phrase "of" opens is the gap's too, up to
-  // where what is said of it begins
-  if (tail && gap + 1 + tail < words.size() && lower(words[gap + 1 + tail]) == "of") {
-    std::size_t e = gap + 2 + tail;
-    while (e < words.size()) {
-      const std::string x = lower(words[e]);
-      if (g.is(x, "verb") || g.is(x, "base") || g.is(x, "auxiliary") || g.is(x, "copula") || g.is(x, "adverb") || g.is(x, "preposition") ||
-          x == "_c")
-        break;
-      ++e;
-    }
-    tail = e - gap - 1;
-  }
-  const auto lastOf = [](const std::string& phrase) {
-    std::string l = phrase.substr(phrase.find_last_of(' ') == std::string::npos ? 0 : phrase.find_last_of(' ') + 1);
-    return singular(lower(l));
-  };
-  const bool common = !answer.empty() && std::islower(static_cast<unsigned char>(answer[0]));
-  const std::string head = tail ? lower(words[gap + 1]) : std::string();
-  if (tail && lastOf(answer) == lastOf(words[gap + tail])) {   // the answer names the asked concept itself
-    if (common && (w.empty() || !g.is(lower(w.back()), "determiner"))) w.push_back("the");
-  } else if (tail > 1 && (head == "part" || head == "parts") && lower(words[gap + 2]) == "of") {   // "what part of the sperm": the head of the sperm
-    if (w.empty() || !g.is(lower(w.back()), "determiner")) w.push_back("the");
-    w.push_back(answer);
-    for (std::size_t i = gap + 2; i <= gap + tail; ++i) w.push_back(words[i]);
-    for (std::size_t i = gap + 1 + tail; i < words.size(); ++i) w.push_back(words[i]);
-    return sentenceOf(w);
-  } else if (tail) {
-    if (w.empty() || !g.is(lower(w.back()), "determiner")) w.push_back("the");
-    for (std::size_t i = gap + 1; i <= gap + tail; ++i) w.push_back(words[i]);
-  }
-  // a preposition the gap stands after, with words after the gap ("the comet did reach in <answer> the inner
-  // system"): said at the end, where a circumstance goes
-  if (!tail && !w.empty() && g.is(lower(w.back()), "preposition") && gap + 1 < words.size()) {
-    const std::string p = w.back();
-    w.pop_back();
-    for (std::size_t i = gap + 1; i < words.size(); ++i) w.push_back(words[i]);
-    w.push_back(p), w.push_back(answer);
-  } else {
-    w.push_back(answer);
-    // several standing first, the subject: the verb after them agreeing with many
-    if (several && w.size() == 1 && gap + 1 + tail < words.size()) {
-      std::string v = lower(words[gap + 1 + tail]);
-      static const std::map<std::string, std::string> kMany = {{"is", "are"}, {"was", "were"}, {"has", "have"}, {"does", "do"}};
-      if (const auto it = kMany.find(v); it != kMany.end()) v = it->second;
-      else if (g.is(v, "verb") && g.base(v) != v && g.present(g.base(v)) == v) v = g.base(v);
-      else v = words[gap + 1 + tail];
-      w.push_back(v);
-      for (std::size_t i = gap + 2 + tail; i < words.size(); ++i) w.push_back(words[i]);
-    } else {
-      for (std::size_t i = gap + 1 + tail; i < words.size(); ++i) w.push_back(words[i]);
-    }
-  }
-  // "do" / "does" before a verb's base: the statement says the verb itself
-  for (std::size_t i = 0; i + 1 < w.size(); ++i) {
-    const std::string a = lower(w[i]), v = lower(w[i + 1]);
-    if ((a != "do" && a != "does") || !(g.is(v, "base") || g.is(v, "verb"))) continue;
-    if (a == "do") {
-      w.erase(w.begin() + std::ptrdiff_t(i));
-    } else if (const std::string p = g.present(g.base(v)); p != g.base(v)) {
-      w[i + 1] = p, w.erase(w.begin() + std::ptrdiff_t(i));
-    }
-    break;
-  }
-  return sentenceOf(w);
+  std::map<std::string, std::vector<std::string>> given = {{"answer", named}, {"several", {}}, {"role", {}}};
+  if (several) given["several"] = {"several"};
+  if (!role.empty() && !askedRole.empty() && role != askedRole) given["role"] = {role}, given["asked"] = {askedRole};
+  for (const std::string& form : g.stagesOf("filled", words))
+    if (auto w = g.restated(form, words, given)) words = std::move(*w);
+  if (std::find(words.begin(), words.end(), kGap) != words.end() || std::find(words.begin(), words.end(), kTail) != words.end()) return {};
+  return sentenceOf(words);
 }
-// A test's answer said: "Yes, " and the statement as asked where the fact that joins its concepts says it so, "No, "
-// and the statement turned where the fact says the other polarity. "" where the question was not read as a sentence.
+// A test's answer said: the program's "sayYes" with the statement as asked where the fact that joins its concepts says
+// it so, "sayNo" with the statement turned where the fact says the other polarity. The word alone where the question
+// was not read as a sentence.
 inline std::string sayTested(const Said& said, bool asAsked) {
-  const std::vector<std::string>& w = asAsked ? said.words : said.turned;
-  if (w.empty()) return {};
-  std::string s = sentenceOf(w);
-  if (s.empty()) return s;
-  // the statement's first word as the question says it (a name keeps its capital, a common word does not)
-  if (!w.front().empty() && std::islower(static_cast<unsigned char>(w.front()[0]))) s[0] = w.front()[0];
-  return std::string(asAsked ? "Yes, " : "No, ") + s;
+  return sentencesSaid(asAsked ? "sayYes" : "sayNo", {{"s", asAsked ? said.words : said.turned}});
 }
 // The grammar agent's OP_SAY: the answer as a sentence (Saying), from the capsules' facts and the question alone.
 inline std::string sayOf(const Saying& s) {
-  const auto fact = [](const Statement& f) {   // a fact as the say rules say it, a sentence of its own
-    std::string out = sayFact(f, [](const std::string& n) { return n; });
-    if (out.empty()) {   // a form the say rules have none for: its parts in turn
-      const Term& t = f.op.terms.at(0);
-      out = sentenceOf({f.subject.name, t.denied ? "not" : "", t.verb, t.role, f.object.name});
-      return out;
-    }
-    return out + ".";
-  };
+  const auto fact = [](const Statement& f) { return sayFact(f, [](const std::string& n) { return n; }) + "."; };
   switch (s.kind) {
     case Saying::Query: {
       if (s.facts.empty()) return {};
       const Statement& f = s.facts.front();
       const std::string role = f.op.terms.empty() ? std::string() : f.op.terms[0].role;
       if (std::string out = sayFilled(s.said, s.answer, s.askedRole, role, s.several); !out.empty()) return out;
-      // no statement form: the fact, with the question's own auxiliary where it has one
-      if (!s.aux.empty() && f.op.terms.size() == 1 && !f.op.terms[0].inner && f.op.terms[0].verb != "be") {
+      // no statement form: the fact, with the question's own auxiliary where it has one ("sayAsked", then "folded")
+      if (!s.aux.empty() && !f.op.terms.empty()) {
         const Term& t = f.op.terms[0];
-        if (t.denied) return sentenceOf({f.subject.name, s.aux, "not", t.verb, t.role, f.object.name});
-        if (s.aux == "do") return sentenceOf({f.subject.name, t.verb, t.role, f.object.name});
-        if (s.aux == "did") return sentenceOf({f.subject.name, "did", t.verb, t.role, f.object.name});
+        const auto words = [](const std::string& n) { return code::Evaluator::wordsOf(n); };
+        std::map<std::string, std::vector<std::string>> parts = {{"s", words(f.subject.name)}, {"x", {s.aux}}, {"n", {}}, {"v", {t.verb}},
+                                                                 {"p", {}}, {"o", words(f.object.name)}};
+        if (t.denied) parts["n"] = {"denied"};
+        if (!t.role.empty()) parts["p"] = {t.role};
+        for (auto said : Grammar::here().say("sayAsked", parts)) {
+          if (auto w = Grammar::here().restated("folded", said, {})) said = std::move(*w);
+          return sentenceOf(said);
+        }
       }
       return fact(f);
     }
     case Saying::Test: {
-      if (std::string out = sayTested(s.said, s.asAsked); !out.empty()) return out;
-      std::string out = s.asAsked ? "Yes." : "No.";   // and the facts that decide it, each a sentence of its own
+      std::string out = sayTested(s.said, s.asAsked);   // and where it is the word alone, the facts that decide it
+      if (!(s.asAsked ? s.said.words : s.said.turned).empty()) return out;
       for (const Statement& f : s.facts) out += " " + fact(f);
       return out;
     }

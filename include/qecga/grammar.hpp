@@ -22,6 +22,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -119,6 +120,31 @@ class Grammar : public synaptic::code::Host {
       out.push_back(std::move(lists));
     }
     return out;
+  }
+  // A form said again (a stage of saying): `words` as the rule its reading's action names says them, with that reading's
+  // captures and the parts `given` (a given part over a capture of the same name; each said whole where the rule names
+  // it, and any compared by a "same-" type). Nothing where the form does not read
+  // them, or its readings say them in more than one way -- the words are then as they were.
+  std::optional<std::vector<std::string>> restated(const std::string& form, const std::vector<std::string>& words,
+                                                   const std::map<std::string, std::vector<std::string>>& given) {
+    std::set<std::vector<std::string>> said;
+    for (const auto& f : code_.formed(form, words))
+      for (const std::string& r : f.says) {
+        const auto a = code_.automaton(r);
+        if (!a) continue;
+        std::map<std::string, std::vector<std::string>> parts, compared = given;
+        for (const auto& [c, w] : f.parts) compared.emplace(c, w);
+        for (const std::string& c : code_.captures(r))
+          if (const auto it = compared.find(c); it != compared.end()) parts[c] = it->second;
+        for (auto& x : say(*a, parts, &compared)) said.insert(std::move(x));
+      }
+    if (said.size() != 1) return std::nullopt;
+    return *said.begin();
+  }
+  // The rules a form's action names, for any words it reads (a form that names the stages of a saying).
+  std::vector<std::string> stagesOf(const std::string& form, const std::vector<std::string>& words) {
+    for (const auto& f : code_.formed(form, words)) return f.says;
+    return {};
   }
   // Whether rule `rule` reads `words` in any way (each alternative its own).
   bool reads(const std::string& rule, const std::vector<std::string>& words) {
@@ -223,10 +249,22 @@ class Grammar : public synaptic::code::Host {
     std::vector<std::uint64_t> stamp;
     std::vector<std::uint32_t> slot;
     std::uint64_t gen = 0;
+    std::vector<std::int64_t> negOf;   // "un-" a label: that label's number (-1: none)
     std::uint32_t idOf(const std::string& L) {
       if (const auto it = labelId.find(L); it != labelId.end()) return it->second;
-      label.push_back(L), turns.push_back(std::uint8_t(turned(L)));
+      const std::int64_t neg = L.rfind("un-", 0) == 0 ? std::int64_t(idOf(L.substr(3))) : -1;
+      label.push_back(L), turns.push_back(std::uint8_t(turned(L))), negOf.push_back(neg);
       return labelId[L] = std::uint32_t(label.size() - 1);
+    }
+    // How deep a word (its labels and depths) lies under label L: -1 where L does not read it. "un-" a label reads a
+    // word that label does not -- its point outside that cap (X . S < 0) -- where it is, 0.
+    double depthAt(const std::vector<std::pair<std::uint32_t, double>>& deep, std::uint32_t L) const {
+      const auto of = [&](std::uint32_t l) {
+        const auto d = std::find_if(deep.begin(), deep.end(), [&](const auto& x) { return x.first == l; });
+        return d == deep.end() ? -1.0 : d->second;
+      };
+      if (negOf[L] < 0) return of(L);
+      return of(std::uint32_t(negOf[L])) < 0 ? 0.0 : -1.0;
     }
   };
 
@@ -263,11 +301,11 @@ class Grammar : public synaptic::code::Host {
         const std::uint32_t p = wk.ways[i][j].q;
         stepsOf(wk, a, p);
         for (const std::uint32_t L : wk.labelsAt[p]) {   // the labels p has steps under that the word is read by
-          const auto d = std::find_if(deep[i]->begin(), deep[i]->end(), [&](const auto& x) { return x.first == L; });
-          if (d == deep[i]->end()) continue;
+          const double d = wk.depthAt(*deep[i], L);
+          if (d < 0) continue;
           for (const std::uint32_t q : stepped(wk, p, L)) {
             const Way& wp = wk.ways[i][j].way;
-            const Fit f = Fit{wp.fit, wp.near, wp.close}.then(d->second, nearness(wk, p, q), closeness(wk, p, q));
+            const Fit f = Fit{wp.fit, wp.near, wp.close}.then(d, nearness(wk, p, q), closeness(wk, p, q));
             const Way way{f.fit, f.near, f.close, wp.turns + wk.turns[L], {}};   // its states before it: given where it is kept
             const auto [held, made] = wayTo(i + 1, q);
             if (made || over(way, *held)) {
@@ -311,14 +349,19 @@ class Grammar : public synaptic::code::Host {
   }
 
   // A rule run forwards: from the start, each state a step carries the last onto that says a word -- the rule's own, or
-  // the next word of the capture it is an element of (`parts`). Of the sayings that say every part whole and end in the
-  // cap of "accept", those lying deepest (the mean over the words said), then whose states lie nearest in turn; sayings
-  // alike in both all given, each once.
-  std::vector<std::vector<std::string>> say(const synaptic::code::Automaton& a, const std::map<std::string, std::vector<std::string>>& parts) {
+  // the next word of the capture it is an element of (`parts`), said as its label says (`spoken`); a word of the rule's
+  // own that is the element of a capture given is that capture's next word, where it is that word ("same-" a part
+  // compares with `compared`, where given, else with `parts`). Of the sayings that
+  // say every part whole and end in the cap of "accept", those lying deepest (the mean over the words said), then whose
+  // states lie nearest in turn; sayings alike in both all given, each once.
+  std::vector<std::vector<std::string>> say(const synaptic::code::Automaton& a, const std::map<std::string, std::vector<std::string>>& parts,
+                                            const std::map<std::string, std::vector<std::string>>* compared = nullptr) {
     Walker& wk = walker(a);
     bounded(wk.deep);
     std::map<std::string, std::size_t> at;
-    for (const auto& [n, w] : parts) at[n] = 0;
+    std::size_t given = 0;
+    for (const auto& [n, w] : parts) at[n] = 0, given += w.size();
+    const int bound = int(given) + 64;   // the words given, and as many of the rule's own as a saying may add
     std::vector<std::string> out;
     Fit run;
     double best = 0, nearest = 0;
@@ -331,7 +374,7 @@ class Grammar : public synaptic::code::Host {
         if (deepest.empty() || mean > best || (mean == best && meanNear > nearest)) deepest = {out}, best = mean, nearest = meanNear;
         else if (mean == best && meanNear == nearest) deepest.insert(out);
       }
-      if (depth > 64) return;
+      if (depth > bound) return;
       std::set<std::uint32_t> next;
       stepsOf(wk, a, p);
       for (const std::uint32_t L : wk.labelsAt[p])
@@ -341,40 +384,85 @@ class Grammar : public synaptic::code::Host {
         const auto& f = st.stack.back();
         const synaptic::code::Element& e = a.rule(f.rule)->body->alts[f.alt][f.elem];
         const double dn = closeness(wk, p, q);
+        const auto& top = st.stack.front();
+        const std::string& part = a.rule(top.rule)->body->alts[top.alt][top.elem].capture;
+        const auto it = part.empty() ? at.end() : at.find(part);
         if (!e.word.empty()) {
+          if (it != at.end()) {   // a capture's word, where it is the rule's own
+            if (it->second >= parts.at(part).size() || lower(parts.at(part)[it->second]) != lower(e.word)) continue;
+            ++it->second;
+          }
           out.push_back(e.word), run.add(Fit::word(), dn);
           on(q, depth + 1);
           out.pop_back(), run.undo(Fit::word(), dn);
+          if (it != at.end()) --it->second;
           continue;
         }
-        const auto& top = st.stack.front();
-        const std::string& part = a.rule(top.rule)->body->alts[top.alt][top.elem].capture;
-        const auto it = at.find(part);
         if (it == at.end() || it->second >= parts.at(part).size()) continue;
-        const std::string& w = parts.at(part)[it->second];
-        // a capture said as the program says it: "lower" its word in lower case; "present" the present form of the verb
-        // its word is a form of (where the grammar teaches one other than its base), at the centre of that cap
-        std::string word = w;
-        double d = 0;
-        if (st.label == "lower") {
-          word = lower(w);
-        } else if (st.label == "present") {
-          const std::string b = base(w), p = present(b);
-          if (p == b) continue;
-          word = p, d = 1;
-        } else {
-          const std::map<std::string, double> ds = depthsOf(wk, w);
-          const auto dw = ds.find(st.label);
-          if (dw == ds.end()) continue;
-          d = dw->second;
+        for (const Spoken& sp : spoken(wk, st.label, parts.at(part)[it->second], compared ? *compared : parts)) {
+          ++it->second;
+          if (sp.said) {
+            out.push_back(sp.word), run.add(Fit::part(sp.depth), dn);
+            on(q, depth + 1);
+            out.pop_back(), run.undo(Fit::part(sp.depth), dn);
+          } else {
+            on(q, depth + 1);
+          }
+          --it->second;
         }
-        ++it->second, out.push_back(word), run.add(Fit::part(d), dn);
-        on(q, depth + 1);
-        --it->second, out.pop_back(), run.undo(Fit::part(d), dn);
       }
     };
     on(0, 0);
     return {deepest.begin(), deepest.end()};
+  }
+  // How a capture's word is said under its label, each way the label says it: the word said (none where it is heard and
+  // not said) and how deep it lies. The label is the program's --
+  //   a class          the word, where "be" carries it into that class's cap, at its depth there (its own word "w-...")
+  //   a relation       what the program's facts under that predicate carry the word to ("be with-many are"), 1
+  //   "lower"          the word in lower case
+  //   "present"        the verb's present form, where the grammar teaches one other than the word, 1; "unpresent" the
+  //                    base of a verb said in its present ("shares": "share"), 1
+  //   "one" / "many"   the word, where it names one / many: its singular (the grammar's) itself or another, or the
+  //                    plural's ending it ends in "agrees-as" many ("-ics"), 1
+  //   "common"         the word, where its first letter is not a capital, 1
+  //   "same-" a part   the word, where it is the same name as that part's last word (their singulars one), 1
+  //   "un-" a label    the word, where that label says it no way, 0
+  //   "unsaid"         heard and not said; "unsaid-" a label: heard and not said where that label says it
+  struct Spoken {
+    std::string word;
+    bool said = true;
+    double depth = 0;
+  };
+  std::vector<Spoken> spoken(Walker& wk, const std::string& L, const std::string& w, const std::map<std::string, std::vector<std::string>>& parts) {
+    const std::string lw = lower(w);
+    if (L.rfind("un-", 0) == 0) return spoken(wk, L.substr(3), w, parts).empty() ? std::vector<Spoken>{{w, true, 0}} : std::vector<Spoken>{};
+    if (L == "unsaid") return {{std::string(), false, 0}};
+    if (L.rfind("unsaid-", 0) == 0) return spoken(wk, L.substr(7), w, parts).empty() ? std::vector<Spoken>{} : std::vector<Spoken>{{std::string(), false, 0}};
+    if (L == "lower") return {{lw, true, 0}};
+    if (L == "present") {
+      const std::string pr = present(lw);
+      return pr == lw ? std::vector<Spoken>{} : std::vector<Spoken>{{pr, true, 1}};
+    }
+    if (L == "unpresent") {
+      const std::string b = base(w);
+      return b == lw || present(b) != lw ? std::vector<Spoken>{} : std::vector<Spoken>{{b, true, 1}};
+    }
+    if (L == "one" || L == "many") {
+      const auto agrees = answers(endingOf(lw, true), "agrees-as");
+      const bool many = singular(w) != lw || std::find(agrees.begin(), agrees.end(), "many") != agrees.end();
+      return many == (L == "many") ? std::vector<Spoken>{{w, true, 1}} : std::vector<Spoken>{};
+    }
+    if (L == "common") return !w.empty() && std::islower(static_cast<unsigned char>(w[0])) ? std::vector<Spoken>{{w, true, 1}} : std::vector<Spoken>{};
+    if (L.rfind("same-", 0) == 0) {
+      const auto pt = parts.find(L.substr(5));
+      return pt != parts.end() && !pt->second.empty() && singular(w) == singular(pt->second.back()) ? std::vector<Spoken>{{w, true, 1}}
+                                                                                                     : std::vector<Spoken>{};
+    }
+    const std::map<std::string, double>& ds = depthsOf(wk, w);
+    if (const auto d = ds.find(L); d != ds.end()) return {{w, true, d->second}};
+    std::vector<Spoken> out;
+    for (const std::string& x : answers(lw, L)) out.push_back({x, true, 1});
+    return out;
   }
 
   // ---- the rest of the code layer's host: the English program runs no reads of its own
@@ -559,7 +647,10 @@ class Grammar : public synaptic::code::Host {
   // Whether label L reads a word through a turn: a class of the grammar's, which "be" carries the word into (its own
   // word, an open label and "any" read it where it is).
   static int turned(const std::string& L) {
-    return L != "any" && L != "word" && L != "plain" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 ? 1 : 0;
+    return L != "any" && L != "word" && L != "plain" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 &&
+                   L.rfind("un-", 0) != 0
+               ? 1
+               : 0;
   }
   // How deep a word lies in each label's cap: a class "be" carries it into, its own word, the open labels -- at the
   // centre, 1; "any", no cap of the word's -- 0.

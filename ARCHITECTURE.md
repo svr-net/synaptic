@@ -234,7 +234,14 @@ it names means the gold's).
 
 The grammar agent says the answer from the capsules alone -- the facts that answer and the concepts by their names --
 in the question's own form: a query's filler as a sentence ("Penicillin kills bacteria"), a test as yes or no with
-every deciding fact, a relation as its way. Its verb agrees with its subject in number (`manyOf`, `sayMany*` rules).
+every deciding fact, a relation as its way. What is said, in which order and form, is the English program's alone
+(the owner, 2026-12-04): a fact by its `sayFact` rule (the verb agreeing with its subject's last word, one or many, by
+the grammar's singular; "be" by `copula-one` / `copula-many`; a preposition role said, another let go); a query's
+answer by the forms `filled` names, in turn, over the question's statement (`stated`, `folded`, `spanned`, `roled`,
+`placedTail`, `placedEnd`, `placedAt`), given only the answer's words, whether several answer and the closing fact's
+role; a test by `sayYes` / `sayNo`. The say walk's types (`grammar.hpp`, `spoken`) are the grammar memory's: a class,
+a relation of the program, a verb's present, a noun's number, the same name as another part, the complement of a
+type ("un-"), a word heard and not said ("unsaid").
 The facts said back stand beside it (`source`); the trace (`QECGA_TRACE`) records each op and each fact's incidence.
 How it was reached is reported: `stated`, `met`, `polar`, `inherited`, `related`.
 
@@ -334,7 +341,8 @@ English is read by a program written in the synaptic language (`english_syn.hpp`
   determiners, irregular forms;
 - **rules**, as in ANTLR, with actions that quote facts: `np` (a noun phrase: determiners, modifiers, head), `pp`,
   `vp` (copulas, qualities, passives, purposes, relative clauses, lists, denials), `clause`, `sentence`, `tallied` /
-  `listed` (a list after a colon), the question rules (`qcore`, `question`), the say rules (a fact said back in
+  `listed` (a list after a colon), the question rules (`qcore`, `question`) and forms (`named`, `asked`, `tested`),
+  the say rules and forms (`sayFact`, `sayAsked`, `sayYes` / `sayNo`, the stages `filled` names: an answer said back in
   English), and `related` ("how is a related to b").
 
 No C++ rule reads English; a word's class and form are what the program teaches.

@@ -1227,41 +1227,70 @@ rule qcore =
 # and before any after it -- read once, here, for every form of question
 rule question =
   | j* q:qcore t* -> q
-# ---- saying a fact (run forwards: each capture said with the fact's own words, each word as written)
-rule say =
-  | s:np v:verb o:np -> s
-  | s:np v:word o:np -> s
-rule sayAt =
-  | s:np v:verb p:preposition o:np -> s
-  | s:np v:word p:preposition o:np -> s
-rule sayNot =
-  | s:np "does" "not" v:base o:np -> s
-  | s:np "does" "not" v:word o:np -> s
-rule sayBe =
-  | s:np "is" o:np -> s
-rule sayNotBe =
-  | s:np "is" "not" o:np -> s
-# a subject of many: the verb in its base form, "are" for "is", "do" for "does"
-rule sayMany =
-  | s:np v:base o:np -> s
-  | s:np v:word o:np -> s
-rule sayManyAt =
-  | s:np v:base p:preposition o:np -> s
-  | s:np v:word p:preposition o:np -> s
-rule sayManyNot =
-  | s:np "do" "not" v:base o:np -> s
-  | s:np "do" "not" v:word o:np -> s
-rule sayManyBe =
-  | s:np "are" o:np -> s
-rule sayManyNotBe =
-  | s:np "are" "not" o:np -> s
+# ---- saying (the owner, 2026-12-04: what is said, and how, the program's alone, never the sayer's code). A say rule
+# runs forwards: each capture said with the words it is given, as its type says -- a class or its own word, where the
+# word is of it; a relation of the program, what its facts carry the word to ("be with-many are"); "lower" the word in
+# lower case; "present" the verb's present, "unpresent" the base of a verb said in its present; "one" / "many" the
+# word where it names one / many (its singular, the grammar's, itself or another; or its plural's ending "agrees-as"
+# many);
+# "common" the word where no capital begins it; "same-" a capture, the word where it is the same name as that
+# capture's last word; "un-" a type, the word where that type says it no way; "unsaid" heard and not said ("unsaid-" a
+# type: where that type says it). Of the sayings that say every capture whole, the deepest.
+#
+# a fact: "s" its subject's words, "v" its verb, "n" where it is denied, "p" its role, "o" its object's words. The
+# subject's last word says the verb's number: of one, "be" as "copula-one" carries it ("is"), the verb's present
+# ("kills"; "with-one": "has"), "does not" before a denied verb; of many, "copula-many" ("are"), the verb as it is
+# ("with-many": "has" -> "have"), "do not". A plural's ending that stands for itself ("-ics") still agrees as many
+# ("agrees-as"). A role: a preposition said, a role of none ("quality": what a copula says of its subject) let go. A
+# fact none of these says, its words in turn.
+be copula-one is; be copula-many are; have with-one has; do with-one does
+is with-many are; was with-many were; has with-many have; does with-many do
+ics agrees-as many
+rule ofOne =
+  | m* h:one -> []
+rule ofMany =
+  | m* h:many -> []
+rule roleOf =
+  | x:preposition -> []
+  | x:unsaid-un-preposition -> []
+rule sayFact =
+  | s:ofOne v:copula-one p:roleOf? o+ -> []
+  | s:ofOne v:copula-one n:unsaid "not" p:roleOf? o+ -> []
+  | s:ofOne v:with-one p:roleOf? o+ -> []
+  | s:ofOne v:present p:roleOf? o+ -> []
+  | s:ofOne v:un-present p:roleOf? o+ -> []
+  | s:ofOne "does" n:unsaid "not" v p:roleOf? o+ -> []
+  | s:ofMany v:copula-many p:roleOf? o+ -> []
+  | s:ofMany v:copula-many n:unsaid "not" p:roleOf? o+ -> []
+  | s:ofMany v:with-many p:roleOf? o+ -> []
+  | s:ofMany v p:roleOf? o+ -> []
+  | s:ofMany "do" n:unsaid "not" v p:roleOf? o+ -> []
+  | s+ v p? o+ -> []
+  | s+ n:unsaid "not" v p? o+ -> []
+# a fact asked of with the question's own auxiliary ("x"), where the question has no statement form: denied, the
+# auxiliary kept ("antibiotics do not kill viruses"); "do" and "did" said with the verb ("do" let go after, as any
+# statement's)
+rule didding =
+  | "did" -> []
+rule sayAsked =
+  | s+ x:auxiliary n:unsaid "not" v:un-copula p? o+ -> []
+  | s+ x:doing v:un-copula p? o+ -> []
+  | s+ x:didding v:un-copula p? o+ -> []
+# a yes / no question answered: "yes" and the statement as asked, "no" and the statement turned ("s"); where the
+# question has no statement form, the word alone
+rule sayYes =
+  | "yes" "_c" s+ -> []
+  | "yes" -> []
+rule sayNo =
+  | "no" "_c" s+ -> []
+  | "no" -> []
 
 # ---- a question's forms (the owner, 2026-12-04: a question read by the program alone, never by the reader's code).
 # A form reads the question's words and names the rules that say it as a statement -- its words in a statement's order,
 # the gap ("qgap") where the answer stands -- then read as a sentence; each alternative of a form gives every way it
 # reads the question as deep as its deepest. An action names the rule that says what is read, then (where the answer
 # is said otherwise) the one the answer is said in, then (a test's) the statement turned. A capture typed "lower" is
-# said in lower case; "present" as the present form of the verb its word is a form of.
+# said in lower case; "present" as the verb's present form.
 rule asking =
   | "what" -> []
   | "which" -> []
@@ -1565,6 +1594,95 @@ rule nested =
 rule testing =
   | c:copula x x2+ -> []
   | a:auxiliary x x2+ -> []
+
+# ---- an answer said in the question's own words: the statement a question was read as (its said words: "qgap" where
+# the answer stands; where the gap asks of a concept after it, "which architectural building", "qtail" after that
+# concept's words) said again by the forms "filled" names, in turn -- a form that does not read the words, or reads
+# them in more than one way, leaves them as they are. "answer" is the answer's words, as the capsules name it;
+# "several" is there where several concepts answer; "role" the closing fact's role, where it is another than the role
+# the read asked ("asked").
+rule filled =
+  | w* -> [stated; folded; spanned; roled; placedTail; placedEnd; placedAt]
+# a wh-word first with its auxiliary ("where does the energy produced by plants come from"): the auxiliary before the
+# verb it helps (its base: "produced" is not), the wh-word let go; "what are the little sacs ... called": the sacs are
+# called the answer
+rule whenword =
+  | "where" -> []
+  | "when" -> []
+  | "how" -> []
+  | "why" -> []
+rule stated =
+  | w:whenword a:auxiliary s:un-base+ v:base r* "qgap" t* -> statedHelped
+  | "qgap" c:copula s+ "called" -> statedCalled
+rule statedHelped =
+  | s+ a v r* "qgap" t* -> []
+rule statedCalled =
+  | s+ c "called" "qgap" -> []
+# "do" / "does" before a verb ("the Hmong do live in", "birds do have"): the statement says the verb itself, its present
+# after "does"
+rule folded =
+  | b* "do" v:testverb r* -> foldedDo
+  | b* "does" v:vb r* -> foldedDoes
+rule foldedDo =
+  | b* v r* -> []
+rule foldedDoes =
+  | b* v:present r* -> []
+# a kind or a part asked ("what type of drug", "which part of the eye"): the noun phrase "of" opens is the gap's
+# concept's too
+rule spanned =
+  | b* "qgap" c+ "qtail" "of" n:np r* -> spannedOf
+rule spannedOf =
+  | b* "qgap" c+ "of" n+ "qtail" r* -> []
+# the preposition before the gap, where it is the role the read asked, the closing fact's own ("where is the funfair
+# held" asks "in", a fact "held on" says "on")
+rule roled =
+  | b* p:preposition "qgap" r* -> roledBy
+rule roledBy =
+  | b* p:unsaid-same-asked role "qgap" r* -> []
+# the gap asks of a concept after it ("e" its last word): the answer after that concept's words, "the" before them
+# where no determiner stands ("the architectural building <answer> was demolished"); "part of" opening them, the
+# answer in the part's place ("the head of the sperm"); where the answer names that concept itself (its last word the
+# same name), in their place ("the vestibular system controls balance": "the" before a common name). Several standing
+# first, the subject: the verb after them agreeing with many.
+rule partword =
+  | "part" -> []
+  | "parts" -> []
+rule ofword =
+  | "of" -> []
+rule firstCommon =
+  | f:common m* -> []
+rule firstNamed =
+  | f:un-common m* -> []
+rule placedTail =
+  | b* d:determiner? "qgap" h:partword? o:ofword? c* e "qtail" v r* -> placedConcept
+  | b* d:determiner? "qgap" h:partword? o:ofword? c* e "qtail" -> placedConcept
+rule placedConcept =
+  | b* d answer+ h:unsaid? o:unsaid? c:unsaid* e:unsaid-same-answer v? r* several:unsaid? -> []
+  | b* "the" answer:firstCommon h:unsaid? o:unsaid? c:unsaid* e:unsaid-same-answer v? r* several:unsaid? -> []
+  | b* answer:firstNamed h:unsaid? o:unsaid? c:unsaid* e:unsaid-same-answer v? r* several:unsaid? -> []
+  | answer:firstNamed h:unsaid? o:unsaid? c:unsaid* e:unsaid-same-answer several:unsaid v:with-many r* -> []
+  | answer:firstNamed h:unsaid? o:unsaid? c:unsaid* e:unsaid-same-answer several:unsaid v:unpresent r* -> []
+  | b* d h:unsaid answer+ o c* e:un-same-answer v? r* several:unsaid? -> []
+  | b* "the" h:unsaid answer+ o c* e:un-same-answer v? r* several:unsaid? -> []
+  | b* d o? c* e:un-same-answer answer+ v? r* several:unsaid? -> []
+  | b* d h c* e:un-same-answer answer+ v? r* several:unsaid? -> []
+  | b* "the" o? c* e:un-same-answer answer+ v? r* several:unsaid? -> []
+  | b* "the" h c* e:un-same-answer answer+ v? r* several:unsaid? -> []
+# a preposition the gap stands after, with words after the gap ("the comet did reach in <answer> the inner system"):
+# said at the end, where a circumstance goes
+rule placedEnd =
+  | b* p:preposition "qgap" r+ -> placedLast
+rule placedLast =
+  | b* r+ p answer+ several:unsaid? -> []
+# elsewhere, the answer where the gap stands; several standing first, the subject: the verb after them agreeing with
+# many ("penicillin, ampicillin and streptomycin kill bacteria")
+rule placedAt =
+  | b* "qgap" v r* -> placedHere
+  | b* "qgap" -> placedHere
+rule placedHere =
+  | answer+ several:unsaid v:with-many r* -> []
+  | answer+ several:unsaid v:unpresent r* -> []
+  | b* answer+ several:unsaid? v? r* -> []
 
 rule related =
   | w:wh c:copula a:np "and" b:np "related" t* -> <@ a ?? b @>
