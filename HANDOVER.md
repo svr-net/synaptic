@@ -13,7 +13,8 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
   - A session places whatever was read since the settle the same way, holding the settled points.
   - The S^2 engine, its answering paths, its settle and its switches are gone.
 - **The store** (svr-net/store `include/synstore/capsules.hpp`, codec `qecga-1`; capsules in store, agents in synaptic, kernels in compute):
-  - Four files: `q/b` (qb7, the whole store in one file grouped by the kind tree, verbs included), `q/n` (points), `q/a` (adaptation) and `c/codec`.
+  - Four files: `q/b` (qb8, the whole store in one file grouped by the kind tree, verbs included with their operators:
+    the poles of each verb's and each role's sphere), `q/n` (points), `q/a` (adaptation) and `c/codec`.
   - Read memory-mapped (`synstore::GitStore::map`) and written whole at every change.
   - Nothing is hash-filed, no capsule keeps an agent, and no S^2 frame is kept.
   - Earlier formats are read and folded in at the next write.
@@ -21,7 +22,10 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
   - The orchestrator runs `OP_ASK` (question agent), `OP_NAMES` (store agent), `OP_CLOSE` and `OP_MEET` (answer agent),
     `OP_SAY` (grammar agent).
   - The concept agents (one a kind-tree family) answer `OP_REACH`: what a concept's stated facts reach, by compute's
-    fused `walk_n.hpp` `reach` (filter, the fact's own rotor and incidence in one pass).
+    fused `walk_n.hpp` `reach`: each fact's operator as the capsules keep it (its predicate's -- the phase turn of its
+    polarity, the reflections in its verb's and its role's spheres -- then its own rotor), a fact taken where the
+    question's operator, then the fact's rotor, carries its subject onto its object (incidence). No verb's name, tag or
+    filter decides (the owner, 2026-12-04: the capsule holds every qecga thing its agents use).
   - A gap is closed only by stated facts of the asked verb (forward for "s v ?", back for "? v o"), a clause fed on
     first. A yes/no question is the facts joining its two concepts, else through a kind fact. A relation is the facts
     joining its two, else the walk between them. Several closing a gap: those every phrase reaches by a stated fact,
@@ -46,6 +50,13 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 
 ## Measured (2026-12-03)
 
+- **Facts taken by operators, not names** (2026-12-04): with each fact's operator from the base and the question's
+  operators deciding by incidence, all 881 judgeable golden answers are byte for byte what the tag filter gave (49
+  right, 44 wrong, 779 silent, 9 uncheckable), on the published qb7 store (poles made from the keys) and on it
+  written as qb8 (poles read from the base); in the page all 2,009 asked, 49 right, 44 wrong; FineWeb's 5 MB and 16 MB
+  answers unchanged. The poles add 310 KB to golden's base (5.29 MB to 5.64 MB: 17,021 predicates, 4,794 verbs, 57
+  roles, float32 in S^15).
+
 - **Tests:** synaptic's 8 ctest suites pass (say, qecga, nsphere, qecga-cli, policy, knowledge, cli, policy-engine);
   store's 5 (with `capsules_test`); compute's `test_walk_n`.
 - **Golden** (881 comparable questions): 49 right, 44 wrong, 779 silent, 9 uncheckable (2026-12-04, several equal
@@ -64,7 +75,7 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
   own: opened for the ingest, written whole, opened again. After 5 MB: 2 right, 3 wrong, 25 silent of 30; after
   16 MB: 5 right, 3 wrong, 22 silent. Of the 25 silent, 21 were several stated facts closing the gap equally ("What
   is cadmium sulfide?": a yellow solid, a direct bandgap semiconductor), which said nothing. Since each is said
-  (`live.hpp:1048`, `kept`; native): after 5 MB 5 right, 21 wrong, 3 silent; after 16 MB 8 right, 14 wrong, 8
+  (`live.hpp:1083`, `kept`; native): after 5 MB 5 right, 21 wrong, 3 silent; after 16 MB 8 right, 14 wrong, 8
   silent. Most of the wrong are lists the gold is not among (misread facts: "girl is 1", "sea level is 17 meters")
   or the gold among others the judge does not accept ("direct bandgap semiconductor and yellow solid").
 - **Not re-measured since 2026-12-02:** golden ingest plus settle 53 s (settle 22 s); session load about 2.4 s; browser
@@ -77,10 +88,10 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 | No source kept | met | store `capsules.hpp:122` (`Entry`, no text), `:392` `baseOf`; `tests/test_knowledge.cpp` |
 | Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf`, `:370` `familiesOf`; `live.hpp:332` |
 | No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set |
-| Elliptic CGA only | partly met | reach by each fact's rotor and incidence (compute `kernels_n.hpp:236`, `walk_n.hpp:532`); facts taken by a filter of the asked verb's tags (`live.hpp:789`); from a concept's own point incidence holds for every stated fact (663,182 of 663,182), so one step is the stated facts |
+| Elliptic CGA only | partly met | facts taken by operators and incidence: each fact's predicate operator (`kernels_n.hpp:291` `predicateTurn`, poles from the base) then its rotor (`kernels_n.hpp:240` `turnedOnto`), the question's operators (`live.hpp:827` `ofVerb`), fused in `walk_n.hpp:546` `reach` -- the tag filter is gone (2026-12-04). Not met: a verb's operator carries exactly its stated facts, so one step is still the stated facts; the geometry decides only in the relation walk's composed steps |
 | No LLM or ML | met | `tests/test_policy.cpp`, store `test/test_policy.cpp` pass |
 | Learning is geometric | not checked (unchanged) | `nsphere.hpp`: `settle` |
-| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator (its rotor, `kernels_n.hpp:196`); answers hold by incidence (`kernels_n.hpp:236`); not met: facts filtered by the asked verb's tags (`live.hpp:789`), one fact of several said by order (`live.hpp:1048`), one step's incidence holds for every stated fact |
+| Meaning and reasoning (with "no verbs and no caps in answering", the owner, 2026-12-03) | partly met | a fact is its own operator, its role and polarity part of it (`kernels_n.hpp:291`, `walk_n.hpp:546`); answers hold by incidence; no verb's sense and no cap. Not met: one fact of several reaching a candidate said by order (`live.hpp:1083`); one step's incidence holds for every stated fact. Open for the owner: the verb's pole is a verb's operator in answering, which the 2026-12-03 rule ("never a verb's versor") did not allow |
 | No GitHub Actions | met | no workflow in any repository's tip; the site tested by hand |
 | All maths in compute | met | compute `walk_n.hpp:532`, `kernels_n.hpp`; `tests/test_policy.cpp` check 5 |
 | Capsules in store, agents in synaptic, kernels in compute | met | store `synstore/capsules.hpp` (the knowledge's), `synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp` (the grammar's); synaptic `qecga/store.hpp` reasons over them (`Store : Capsules`) |

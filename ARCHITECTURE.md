@@ -193,11 +193,17 @@ The judge's program is `OP_NAMES`, `OP_JUDGE`; the probe's (a diagnostic) `OP_AS
 ### 4.2 What a concept's facts reach (`OP_REACH`, compute `walk_n.hpp` `reach`)
 
 The concept agents -- one a family of the kind tree (`familiesOf`) -- answer the answer agent's requests: what one
-concept's stated facts reach. A fact is its own operator: the rotor in the plane of its two concepts' points that turns
-the subject's point onto the object's (back: its inverse). A peer is reached where the fact's rotor turns the concept's
-point onto the peer's (incidence). Compute's fused kernel does the question's filter of fact tags (verb and polarity),
-the rotor and the incidence test in one pass over the concept's row, from the points' inner products alone
-(`turnedOnto`; `tests/test_walk_n.cpp` checks it against turning the point).
+concept's stated facts reach. A fact is its own operator, as the capsules keep it (the owner, 2026-12-04: the capsule
+holds every qecga thing its agents use): its predicate's operator -- the phase turn of its polarity (a denial: by pi),
+the reflection in its verb's sphere, then the reflection in its role's (two reflections: a rotor; no role, the plain
+role's), their poles kept in the base (compute `kernels_n.hpp:291` `predicateTurn`) -- then its own rotor, in the plane of
+the subject's operated point and the object's, onto the object. The question asks by operators too: its verb in its
+role, in no role, in any role (the fact's own), as asked or turned (`live.hpp:827` `ofVerb`). A fact is taken where an
+asked operator, applied to the subject, then the fact's rotor, is carried onto the object (incidence) -- which asked
+operators did it is the reply (`Reached::asked`). No verb's name, tag or filter decides what is taken. Compute's fused
+kernel does the operators, the rotor and the incidence test in one pass over the concept's row (`walk_n.hpp:546`
+`reach`, `turnedOnto`; `tests/test_walk_n.cpp` checks that exactly the facts of the asked predicate and polarity are
+carried, forward and back, in its role or in any).
 
 | Read | Closed by |
 |---|---|
@@ -252,7 +258,7 @@ The capsules -- what a capsule is, how a branch keeps every one, the kind tree a
 | Path | Holds |
 |---|---|
 | `c/codec` | `qecga-1` |
-| `q/b` | the base, format qb7: the whole store in one file, grouped by meaning -- every concept in the order of its kind tree, and every verb |
+| `q/b` | the base, format qb8: the whole store in one file, grouped by meaning -- every concept in the order of its kind tree, and every verb with its operator (the poles of its verb's and its role's spheres) |
 | `q/n` | the settled points (qn2: the dimension; then each point that moved from its frame point -- its key and direction as float32) |
 | `q/a` | each sense's adaptation (qa1: its verb, its object's key, the dimension it is tested in, its parts' subjects as keys) |
 | `p/<key>` | how far an ingest has read a source (a byte offset), so it resumes there |
@@ -263,11 +269,13 @@ Nothing else is kept: no text, title, document, sentence, order of reading, sour
 Branches: an ingest writes `main`; one from the chat (`--local-branch`, a page's upload) writes `local`, seeded from
 `main`; a session serves `local` where it holds a store, else `main`.
 
-### 5.2 The base, qb7 (`baseOf`, `entriesOfBase`)
+### 5.2 The base, qb8 (`baseOf`, `entriesOfBase`)
 
 ```
-"qb7\n"
+"qb8\n"
 verbs:   count, then each: predicate number, how it is said, its role
+poles:   the dimension; each verb's pole (its word, its coordinates, float32), then each role's -- the operators the
+           concept agents apply (made from each word's key, as a concept's frame point is, and kept)
 tokens:  count, then each token of a phrase once
 N:       the concepts, in depth-first order of the kind tree (siblings by key); each:
            flags (head differs, said differs, raw phrase, key kind)
@@ -282,7 +290,7 @@ N:       the concepts, in depth-first order of the kind tree (siblings by key); 
 ```
 
 The way back (facts into a concept) and the word index are not kept; they are built again as the base is read.
-Earlier formats -- qb1-qb6 (an S^2 point and radius, an agent per capsule), one file per capsule (`q/c`), hash-filed
+Earlier formats -- qb7 (its verbs given their poles from their keys; `synaptic-engine upgrade` writes it as qb8), qb1-qb6 (an S^2 point and radius, an agent per capsule), one file per capsule (`q/c`), hash-filed
 shards (`q/s/<n>/<bucket>`, `q/s/<n>/v`), word files (`q/w`), a predicate table (`q/p`, `q/v`), and
 `operators-3/-4/-5` (upgraded in place, `synaptic-engine upgrade`) -- are read (`holdingOf`) and folded into the base
 at the next write, their files removed in the same commit.
@@ -497,19 +505,19 @@ server:
 
 ---
 
-## 11. Rules, checked against the code (2026-12-03)
+## 11. Rules, checked against the code (2026-12-03; answering's rows 2026-12-04)
 
 | Rule (svr-net/knowledge `CLAUDE.md`) | Status | Where |
 |---|---|---|
 | No source kept | met | store `include/synstore/capsules.hpp:122` (`Entry`: key, phrase, head, label, classes, facts -- no text), `:392` `baseOf`; `tests/test_knowledge.cpp` (no sentence or title in any blob) |
 | Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf` (the base in kind-tree order), `:370` `familiesOf`; `live.hpp:332` (a concept agent a family). A concept's key is a fold of its phrase (`keyFor`): its identity, never its group |
 | No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set; `p/<key>` (how far an ingest read a source) is in no capsule |
-| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:789`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1048`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
+| Elliptic CGA only | partly met | what a concept's facts reach, and which are taken, is decided by operators and incidence: each fact's predicate operator (compute `qecga/kernels_n.hpp:291` `predicateTurn`: the phase turn, the reflections in its verb's and role's spheres, their poles from the base) then its own rotor (`kernels_n.hpp:240` `turnedOnto`), against the question's operators (`live.hpp:827` `ofVerb`), fused in `qecga/walk_n.hpp:546` `reach` -- no tag or filter (2026-12-04). Of several facts reaching a kept candidate the first in order is said (`live.hpp:1083`). A verb's operator carries exactly its stated facts, so one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
 | No LLM or ML | met | `tests/test_policy.cpp` (synaptic), `test/test_policy.cpp` (store): both pass |
 | Learning is geometric | not checked (2026-12-03; unchanged) | `nsphere.hpp`, `Geometry::settle` |
-| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:789`), one fact of several is said by order (`live.hpp:1048`), and one step's incidence holds for every stated fact |
+| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator, its role and its polarity part of it (compute `kernels_n.hpp:291`, `:200` `factTurn`); an answer holds by incidence; the senses and caps are the settle's only. Not met: one fact of several is said by order (`live.hpp:1083`), and one step's incidence holds for every stated fact. Open for the owner: a verb's pole is a verb's operator used in answering, which "never a verb's versor" (2026-12-03) did not allow |
 | No GitHub Actions | met | no `.github/workflows` in the tips of synaptic, compute, store, knowledge; the site tested by hand (`site/test.mjs`) |
-| All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:532` `reach` (filter, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
+| All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:546` `reach` (operators, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
 | Capsules in store, agents in synaptic, kernels in compute | met | the knowledge's capsules in store (`synstore/capsules.hpp`, read by `live.hpp:51`, `:63`); the grammar's capsules in store (`synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp`), reasoned over here (`qecga/store.hpp`, `Store : Capsules`); the agents here (`agents.hpp`, `live.hpp`); every kernel in compute |
 
 ---
