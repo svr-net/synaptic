@@ -62,6 +62,9 @@ ifies stem ify; ified be ending; ified mark verb; ified stem ify; ifying be endi
 ed be ending; ed mark verb; ed stem none; ed stem e; ied be ending; ied mark verb; ied stem y; eed be ending
 ing be ending; ing stem none; ing stem e
 ly be ending; ly mark adverb; ily be ending; ply be ending; aly be ending
+# nouns in "-ly" (butterfly, dragonfly, firefly, housefly, assembly, monopoly): endings that mark nothing ("briefly",
+# "chiefly", "humbly" stay adverbs)
+erfly be ending; onfly be ending; refly be ending; sefly be ending; sembly be ending; opoly be ending
 s be ending; s be plural; s stem none; ies be ending; ies be plural; ies stem y; sses be ending; sses be plural
 sses stem ss; shes be ending; shes be plural; shes stem sh; ches be ending; ches be plural; ches stem ch
 xes be ending; xes be plural; xes stem x; zes be ending; zes be plural; zes stem z; ss be ending; ss be plural

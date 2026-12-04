@@ -658,16 +658,17 @@ class Evaluator {
     const std::shared_ptr<const Fn> top = v->second.fn;
     a->expand_ = [c, top](std::uint32_t p) {
       Automaton& at = c->a;
-      std::set<std::uint32_t> next;
+      std::vector<std::uint32_t> next;   // the states a step reaches, ascending once each (sorted below)
       bool end = false;
       if (p == 0) {
         for (std::size_t alt = 0; alt < top->body->alts.size(); ++alt) c->advance({{0, alt, 0}}, 0, next, end);
       } else {
         const auto stack = at.states_[p].stack;
         const Element& e = c->elementAt(stack.back());
-        if (e.repeat == '*' || e.repeat == '+') next.insert(c->stateOf(stack, 1 - at.states_[p].turn));
+        if (e.repeat == '*' || e.repeat == '+') next.push_back(c->stateOf(stack, 1 - at.states_[p].turn));
         c->advance(stack, stack.back().elem + 1, next, end);
       }
+      Compiler::once(next);
       if (at.froms_.size() < at.states_.size()) at.froms_.resize(at.states_.size()), at.made_.resize(at.states_.size(), 0);
       Automaton::From& f = at.froms_[p];
       f.accept = end;
@@ -688,7 +689,12 @@ class Evaluator {
     Automaton& a;
     std::map<const Fn*, std::uint32_t> ruleAt;
     std::unordered_map<std::string, std::uint32_t> stateAt;
-    std::map<std::pair<std::string, std::size_t>, std::pair<std::set<std::uint32_t>, bool>> advanced;
+    std::map<std::pair<std::string, std::size_t>, std::pair<std::vector<std::uint32_t>, bool>> advanced;
+    // states gathered: ascending, each once
+    static void once(std::vector<std::uint32_t>& v) {
+      std::sort(v.begin(), v.end());
+      v.erase(std::unique(v.begin(), v.end()), v.end());
+    }
     std::uint32_t ruleOf(const std::shared_ptr<const Fn>& f) {
       if (const auto it = ruleAt.find(f.get()); it != ruleAt.end()) return it->second;
       a.rules_.push_back(f);
@@ -723,15 +729,15 @@ class Evaluator {
     }
     // The states a word may next be read at, from element `i` of the top frame's alternative on (and whether the
     // sentence may end there).
-    void advance(std::vector<Automaton::Frame> s, std::size_t i, std::set<std::uint32_t>& out, bool& end) {
+    void advance(std::vector<Automaton::Frame> s, std::size_t i, std::vector<std::uint32_t>& out, bool& end) {
       std::pair<std::string, std::size_t> memo = {key(s, s.size() - 1), i};
       const std::uint32_t top[2] = {s.back().rule, std::uint32_t(s.back().alt)};
       memo.first.append(reinterpret_cast<const char*>(top), sizeof top);
       if (const auto it = advanced.find(memo); it != advanced.end()) {
-        out.insert(it->second.first.begin(), it->second.first.end()), end = end || it->second.second;
+        out.insert(out.end(), it->second.first.begin(), it->second.first.end()), end = end || it->second.second;
         return;
       }
-      std::set<std::uint32_t> got;
+      std::vector<std::uint32_t> got;
       bool ends = false;
       const auto& alt = a.rules_[s.back().rule]->body->alts[s.back().alt];
       if (i == alt.size()) {   // the alternative read whole: on in the rule it is read within
@@ -748,14 +754,15 @@ class Evaluator {
         s.back().elem = i;
         const std::shared_ptr<const Fn> sub = e.word.empty() && !e.type.empty() ? ruleNamed(e.type) : nullptr;
         if (sub) descend(s, got, ends);
-        else got.insert(stateOf(s));
+        else got.push_back(stateOf(s));
         if (e.repeat == '?' || e.repeat == '*') advance(s, i + 1, got, ends);
       }
-      advanced[memo] = {got, ends};
-      out.insert(got.begin(), got.end()), end = end || ends;
+      once(got);
+      out.insert(out.end(), got.begin(), got.end()), end = end || ends;
+      advanced[memo] = {std::move(got), ends};
     }
     // Into the rule the top frame's element names: each of its alternatives, from its first element.
-    void descend(const std::vector<Automaton::Frame>& s, std::set<std::uint32_t>& out, bool& end) {
+    void descend(const std::vector<Automaton::Frame>& s, std::vector<std::uint32_t>& out, bool& end) {
       const std::shared_ptr<const Fn> sub = ruleNamed(elementAt(s.back()).type);
       const std::uint32_t r = ruleOf(sub);
       int within = 0;

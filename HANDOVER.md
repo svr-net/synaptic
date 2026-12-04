@@ -29,6 +29,9 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 - **English** (`synaptic/english.hpp`, `english_syn.hpp` on `qecga/grammar.hpp`):
   - The grammar, question and store agents read texts and questions by the English program's automata.
   - A single plain word after any copula (or an auxiliary or degree word, or in a list) is a quality, `be@quality`.
+  - A word in "-ly" is an adverb by its ending, but for the endings that mark nothing: "-ily", "-ply", "-aly", and
+    (2026-12-04) "-erfly", "-onfly", "-refly", "-sefly", "-sembly", "-opoly" (butterfly, dragonfly, assembly,
+    monopoly; "briefly", "chiefly" stay adverbs).
   - "What type/kind/part of X" asks no "be of X".
 - **Agents** (`qecga/agents.hpp`): every step is an agent's program, on `Agents` (24-byte notes) for the engine and `Runtime` for the Cl(4,1) core. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock. The settle's sense agents adapt in rounds, their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/kernels_n.hpp`, `strangersOf`).
 - **Uploads in the chat** (`site/engine.cpp`, `syn_ingest`; `site/pages/app.mjs`): a file is streamed off the device 1 MiB
@@ -50,6 +53,14 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 - **A long question** (an arguana passage, 793 characters; native): 3.0 s, peak 314 MB. Before the meeting moved to the
   concept agents' `reach`, the walk from every phrase took 12.2 s and 4.0 GB, and in the browser it ran out of memory
   (wasm `unreachable`), which stopped every question after it.
+- **FineWeb-edu in the chat** (2026-12-04; HuggingFaceFW/fineweb-edu sample-10BT, files of 1, 5 and 20 MB uploaded in
+  Chromium; 30 questions a file drawn from its own "X is Y" sentences, judged by the engine's judge): the live site
+  read 1 MB in 13.8 s, 5 MB in 49.8 s and the first 16 MB of 20 MB in 117.6 s; with the reader's walk on reused
+  storage (`qecga/grammar.hpp`, `walk`; `synaptic/code.hpp`, `Compiler::advance`) 13.4 s, 34.8 s and 88.1 s, every
+  reading byte for byte the same (5 MB of passages, 2,000 golden questions). A 1 MB file's time is mostly the store's
+  own: opened for the ingest, written whole, opened again. After 5 MB: 2 right, 3 wrong, 25 silent of 30; after
+  16 MB: 5 right, 3 wrong, 22 silent. Of the 25 silent, 21 are several stated facts closing the gap equally ("What
+  is cadmium sulfide?": a yellow solid, a direct bandgap semiconductor), which says nothing (`live.hpp:1047`, `kept`).
 - **Not re-measured since 2026-12-02:** golden ingest plus settle 53 s (settle 22 s); session load about 2.4 s; browser
   boot 2–4 s; the golden store 15 MB (`q/b` 5.3 MB, `q/n` 7.4 MB, `q/a` 3.0 MB).
 
@@ -84,7 +95,7 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 - **A settle is still what moves old concepts.** New facts move only new concepts until the next settle. A store that was never settled is placed whole when it is opened.
 - **Uploads get slower as the store grows.** Every change rewrites the whole base.
 - **The browser reads at most 16 MB of one file** (8 MB on a device reporting 4 GB of memory or less), about 6 s a MB
-  in node; of a larger file the first part, said so. A 50 GB file is read by `synaptic-engine ingest` on a machine.
+  in node (5.5 s a MB in Chromium, 2026-12-04); of a larger file the first part, said so. A 50 GB file is read by `synaptic-engine ingest` on a machine.
   A file a phone stops giving (Android's NotFoundError, a cloud file or one still downloading) is said so, with what to
   do; what was read before it stopped is kept. Not tested on a real Android phone: only on an emulated one.
 - **The families are only as good as the kind facts read.** Most of golden's 49,258 families are single concepts.

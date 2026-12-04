@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -155,6 +156,23 @@ class Grammar : public synaptic::code::Host {
   }
 
   // ---- a rule's automaton as a memory of its own
+  // A way a sentence's words may be read to a state: how deep and near it lies, and the states before it.
+  struct Way {
+    double fit = 0, near = 0, close = 0;
+    int turns = 0;   // the words read through a "be" rotor (a class), not at their own point
+    std::vector<std::uint32_t> from;   // the states before it, ascending
+    bool over(const Way& o) const {
+      if (fit != o.fit) return fit > o.fit;
+      if (turns != o.turns) return turns < o.turns;
+      if (near != o.near) return near > o.near;
+      return close > o.close;
+    }
+    bool like(const Way& o) const { return fit == o.fit && turns == o.turns && near == o.near && close == o.close; }
+  };
+  struct Held {
+    std::uint32_t q = 0;
+    Way way;
+  };
   // A state's capsule, its steps' rotors, its "be accept" and its phrase are made the first time a sentence reaches it.
   struct Walker {
     Names m{0x5354};                                                           // the automaton's states and steps
@@ -174,6 +192,13 @@ class Grammar : public synaptic::code::Host {
     std::vector<std::uint8_t> turns;
     std::vector<std::vector<std::uint32_t>> labelsAt;
     std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, double>>> deepIds;
+    // a walk's ways, kept between walks so their storage is used again: each word's states (the first `held[i]` of
+    // `ways[i]`), and where a state is among the ways of the word being read (`slot`, valid where `stamp` is that word's)
+    std::vector<std::vector<Held>> ways;
+    std::vector<std::size_t> held;
+    std::vector<std::uint64_t> stamp;
+    std::vector<std::uint32_t> slot;
+    std::uint64_t gen = 0;
     std::uint32_t idOf(const std::string& L) {
       if (const auto it = labelId.find(L); it != labelId.end()) return it->second;
       label.push_back(L), turns.push_back(std::uint8_t(turned(L)));
@@ -187,54 +212,71 @@ class Grammar : public synaptic::code::Host {
     const std::size_t n = words.size();
     std::vector<const std::vector<std::pair<std::uint32_t, double>>*> deep(n);   // each word's labels, by number
     for (std::size_t i = 0; i < n; ++i) deep[i] = &depthIds(wk, words[i]);
-    struct Way {
-      double fit = 0, near = 0, close = 0;
-      int turns = 0;   // the words read through a "be" rotor (a class), not at their own point
-      std::vector<std::uint32_t> from;   // the states before it, ascending
-      bool over(const Way& o) const {
-        if (fit != o.fit) return fit > o.fit;
-        if (turns != o.turns) return turns < o.turns;
-        if (near != o.near) return near > o.near;
-        return close > o.close;
-      }
-      bool like(const Way& o) const { return fit == o.fit && turns == o.turns && near == o.near && close == o.close; }
+    if (wk.ways.size() < n + 1) wk.ways.resize(n + 1), wk.held.resize(n + 1);
+    std::fill(wk.held.begin(), wk.held.begin() + std::ptrdiff_t(n + 1), std::size_t(0));
+    // the way to state q among word i's: made (true) where it is new
+    const auto wayTo = [&](std::size_t i, std::uint32_t q) -> std::pair<Way*, bool> {
+      if (q >= wk.stamp.size()) wk.stamp.resize(std::max<std::size_t>(q + 1, wk.stamp.size() * 2), 0), wk.slot.resize(wk.stamp.size(), 0);
+      std::vector<Held>& w = wk.ways[i];
+      std::size_t& h = wk.held[i];
+      if (wk.stamp[q] == wk.gen) return {&w[wk.slot[q]].way, false};
+      if (h == w.size()) w.emplace_back();
+      wk.stamp[q] = wk.gen, wk.slot[q] = std::uint32_t(h);
+      w[h].q = q;
+      return {&w[h++].way, true};
     };
-    std::vector<std::unordered_map<std::uint32_t, Way>> at(n + 1);   // the states each word may be read at, and how
-    at[0][0] = {};
+    ++wk.gen;
+    {
+      Way& start = *wayTo(0, 0).first;   // the states each word may be read at, and how
+      start.fit = start.near = start.close = 0, start.turns = 0, start.from.clear();
+    }
     for (std::size_t i = 0; i < n; ++i) {
-      for (const auto& [p, wp] : at[i]) {
+      ++wk.gen;   // word i+1's states
+      for (std::size_t j = 0; j < wk.held[i]; ++j) {
+        const std::uint32_t p = wk.ways[i][j].q;
         stepsOf(wk, a, p);
         for (const std::uint32_t L : wk.labelsAt[p]) {   // the labels p has steps under that the word is read by
           const auto d = std::find_if(deep[i]->begin(), deep[i]->end(), [&](const auto& x) { return x.first == L; });
           if (d == deep[i]->end()) continue;
           for (const std::uint32_t q : stepped(wk, p, L)) {
+            const Way& wp = wk.ways[i][j].way;
             const Fit f = Fit{wp.fit, wp.near, wp.close}.then(d->second, nearness(wk, p, q), closeness(wk, p, q));
-            const Way way{f.fit, f.near, f.close, wp.turns + wk.turns[L], {p}};
-            const auto it = at[i + 1].find(q);
-            if (it == at[i + 1].end() || way.over(it->second)) {
-              at[i + 1][q] = way;
-            } else if (way.like(it->second)) {
-              auto& f = it->second.from;
-              if (const auto k = std::lower_bound(f.begin(), f.end(), p); k == f.end() || *k != p) f.insert(k, p);
+            const Way way{f.fit, f.near, f.close, wp.turns + wk.turns[L], {}};   // its states before it: given where it is kept
+            const auto [held, made] = wayTo(i + 1, q);
+            if (made || way.over(*held)) {
+              held->fit = way.fit, held->near = way.near, held->close = way.close, held->turns = way.turns;
+              held->from.assign(1, p);
+            } else if (way.like(*held)) {
+              auto& fr = held->from;
+              if (const auto k = std::lower_bound(fr.begin(), fr.end(), p); k == fr.end() || *k != p) fr.insert(k, p);
             }
           }
         }
       }
-      if (at[i + 1].empty()) return {};
+      if (wk.held[i + 1] == 0) return {};
     }
     std::set<std::uint32_t> ends;
     Way best;
-    for (const auto& [q, w] : at[n])
+    for (std::size_t j = 0; j < wk.held[n]; ++j) {
+      const std::uint32_t q = wk.ways[n][j].q;
+      const Way& w = wk.ways[n][j].way;
       if (ending(wk, a, q)) {
         if (ends.empty() || w.over(best)) ends = {q}, best = w;
         else if (w.like(best)) ends.insert(q);
       }
+    }
+    // each word's ways by state, for the paths back
+    const auto fromOf = [&](std::size_t i, std::uint32_t q) -> const std::vector<std::uint32_t>& {
+      for (std::size_t j = 0; j < wk.held[i]; ++j)
+        if (wk.ways[i][j].q == q) return wk.ways[i][j].way.from;
+      throw std::runtime_error("grammar walk: no way to a state on the path back");
+    };
     std::vector<std::vector<std::uint32_t>> out;
     std::vector<std::uint32_t> path(n);
     const std::function<void(std::size_t, std::uint32_t)> back = [&](std::size_t i, std::uint32_t q) {
       path[i - 1] = q;
       if (i == 1) return out.push_back(path);
-      for (const std::uint32_t p : at[i].at(q).from) back(i - 1, p);
+      for (const std::uint32_t p : fromOf(i, q)) back(i - 1, p);
     };
     for (const std::uint32_t q : ends) back(n, q);
     return out;
