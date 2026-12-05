@@ -227,6 +227,9 @@ class Evaluator {
       return {};
     }
     if (n.kind == Node::Rule) {
+      // a rule's name names one rule: a second of the same name would take the first's place unseen
+      if (const auto it = env_.find(n.name); it != env_.end() && it->second.kind == Value::Rule)
+        throw std::runtime_error("rule " + n.name + " is defined twice");
       Fn f;
       f.body = at, f.env = std::make_shared<Env>(env_), f.source = "rule " + n.name;
       Value r;

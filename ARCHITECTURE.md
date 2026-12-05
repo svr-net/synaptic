@@ -363,8 +363,11 @@ No C++ rule reads English; a word's class and form are what the program teaches.
 
 ### 6.3 A text (`english.hpp`, `factsOf`)
 
-The grammar agents run `OP_SENTENCES` (a text into its sentences: marks kept as words, a comma `_c`, an aside in
-brackets let go), `OP_READ` (each sentence walked through the `sentence` rule), `OP_REFER` (a pronoun stands for what
+The grammar agents run `OP_SENTENCES` (a text into its sentences: at the edge, words and marks, each mark a word of its
+own -- a comma `_c`, brackets `_o` / `_x`, a blank `_b`, a word cut at a hyphen `_h`; a bracketed part within one word
+is of its spelling. What each mark says is the program's: the stages its `spelling` form names -- `spelled` lets an
+aside in brackets go, a cut word go, a blank said as "what", commas one between two words said; `headed` lets a
+section's number and heading go -- each a form read and said again by the grammar memory), `OP_READ` (each sentence walked through the `sentence` rule), `OP_REFER` (a pronoun stands for what
 the text was last about, held while the text is read and nowhere after). The facts a sentence gives:
 
 | Shape | Fact |

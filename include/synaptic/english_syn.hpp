@@ -82,6 +82,12 @@ choruses singular chorus; citruses singular citrus; walruses singular walrus; ca
 qgap be gap
 # a comma, as the reader keeps it ("_c"): it parts a list ("tree rings, ice cores, and varves") and an aside
 _c be comma
+# the reader's other marks (wordsWithMarks): an opening bracket "_o", a closing one "_x", a blank "_b", a word cut at a
+# hyphen "_h" after it; each, and a comma, a mark of punctuation. A blank is the question's gap, said as "what".
+_c be punctuation; _o be punctuation; _x be punctuation; _b be punctuation; _h be punctuation
+_o be opening; _o be bracket; _x be closing; _x be bracket; _b be blank; _h be cut
+_o be spellmark; _x be spellmark; _b be spellmark; _h be spellmark
+_b said-as what
 
 that be conjunction; and be conjunction; or be conjunction; and be joining; or be joining; plus be joining; but be conjunction; nor be conjunction; so be conjunction
 yet be conjunction; because be conjunction; although be conjunction; though be conjunction; while be conjunction
@@ -1299,6 +1305,58 @@ rule sayNo =
   | "no" "_c" s+ -> []
   | "no" -> []
 
+# ---- a sentence's spelling: what its marks say, and what words say nothing, said by the stages "spelling" names, in
+# turn, before the sentence is read. An aside in brackets ("long-chain hydrocarbons (such as motor oils) are viscous")
+# is let go, with any aside within it, and one not closed with all after it; a closing bracket with no opening, let go;
+# a word cut at a hyphen ("pre-, mid-, and 2 h postrace") names nothing on its own: let go; a blank, as "said-as" says
+# it; a comma parts what is said -- none before the first word said, none after the last, one between two.
+rule spelling =
+  | w:unmarked w:unmarkedOn* -> [headed]
+  | w* m:spellmark r* -> [spelled; headed]
+  | c:comma r* -> [spelled; headed]
+  | w* c:comma -> [spelled; headed]
+  | w* c:comma d:comma r* -> [spelled; headed]
+# a sentence with nothing to spell: no mark but commas, a word first and after each comma
+rule unmarked =
+  | x:un-punctuation -> []
+rule unmarkedOn =
+  | x:un-punctuation -> []
+  | c:comma x:un-punctuation -> []
+rule spelled =
+  | w* -> spelledSaid
+rule spelledSaid =
+  | w:quiet* w:spelledWord w:onward* w:tail* -> []
+  | w:quiet* w:tail* -> []
+rule spelledWord =
+  | x:un-punctuation -> []
+  | x:said-as -> []
+rule aside =
+  | o:unsaid-opening y:inside* c:unsaid-closing -> []
+rule inside =
+  | y:unsaid-un-bracket -> []
+  | z:aside -> []
+rule unsaidPart =
+  | z:aside -> []
+  | c:unsaid-closing -> []
+  | x:unsaid h:unsaid-cut -> []
+rule quiet =
+  | x:unsaidPart -> []
+  | k:unsaid-comma -> []
+rule onward =
+  | x:unsaidPart -> []
+  | x:spelledWord -> []
+  | k:comma q:quiet* x:spelledWord -> []
+rule tail =
+  | x:unsaidPart -> []
+  | k:unsaid-comma -> []
+  | o:unsaid-opening y:inside* -> []
+# a section's number and heading before its first sentence ("4 Protein Metabolism Digestion of proteins begins ..."):
+# the number, then words a capital begins, the last of them the sentence's first -- the heading says nothing
+rule headed =
+  | n:number h:capital+ f:capital s:un-capital r* -> headedSaid
+rule headedSaid =
+  | f s r* -> []
+
 # ---- a question's forms (the owner, 2026-12-04: a question read by the program alone, never by the reader's code).
 # A form reads the question's words and names the rules that say it as a statement -- its words in a statement's order,
 # the gap ("qgap") where the answer stands -- then read as a sentence; each alternative of a form gives every way it
@@ -1615,6 +1673,21 @@ rule testing =
 # them in more than one way, leaves them as they are. "answer" is the answer's words, as the capsules name it;
 # "several" is there where several concepts answer; "role" the closing fact's role, where it is another than the role
 # the read asked ("asked").
+# several answers, as the capsules name them, each after a comma ("_c") but the first: said as a list ("penicillin,
+# ampicillin and streptomycin"), the last after "and" ("answersListed"); and "several", where there is more than one
+# ("answersSeveral")
+rule answersListed =
+  | i:listItem m:listMore* k:comma j:listItem -> sayList
+rule answersSeveral =
+  | i:listItem m:listMore* k:comma j:listItem -> sayMany
+rule listItem =
+  | x:un-comma+ -> []
+rule listMore =
+  | k:comma x:un-comma+ -> []
+rule sayList =
+  | i+ m* "and" j+ -> []
+rule sayMany =
+  | "several" -> []
 rule filled =
   | w* -> [stated; folded; spanned; roled; placedTail; placedEnd; placedAt]
 # a wh-word first with its auxiliary ("where does the energy produced by plants come from"): the auxiliary before the

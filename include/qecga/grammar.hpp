@@ -366,20 +366,29 @@ class Grammar : public synaptic::code::Host {
     Fit run;
     double best = 0, nearest = 0;
     std::set<std::vector<std::string>> deepest;
+    // each state's ways of saying each word of a part, worked out once a saying (the same state and word, by another way)
+    std::unordered_map<std::uint64_t, std::vector<Spoken>> ways;
+    std::vector<std::uint32_t> next;
+    bool silent = false;   // a saying that hears every part and says nothing: given only where no other is
     const std::function<void(std::uint32_t, int)> on = [&](std::uint32_t p, int depth) {
       bool whole = true;
       for (const auto& [n, i] : at) whole = whole && i == parts.at(n).size();
+      if (whole && out.empty() && given > 0 && ending(wk, a, p)) silent = true;
       if (whole && ending(wk, a, p) && !out.empty()) {
         const double mean = run.meanFit(out.size()), meanNear = run.meanNear(out.size());
         if (deepest.empty() || mean > best || (mean == best && meanNear > nearest)) deepest = {out}, best = mean, nearest = meanNear;
         else if (mean == best && meanNear == nearest) deepest.insert(out);
       }
       if (depth > bound) return;
-      std::set<std::uint32_t> next;
+      const std::size_t from = next.size();
       stepsOf(wk, a, p);
       for (const std::uint32_t L : wk.labelsAt[p])
-        for (const std::uint32_t q : stepped(wk, p, L)) next.insert(q);
-      for (const std::uint32_t q : next) {
+        for (const std::uint32_t q : stepped(wk, p, L)) next.push_back(q);
+      std::sort(next.begin() + std::ptrdiff_t(from), next.end());
+      next.erase(std::unique(next.begin() + std::ptrdiff_t(from), next.end()), next.end());
+      const std::size_t to = next.size();
+      for (std::size_t k = from; k < to; ++k) {
+        const std::uint32_t q = next[k];
         const synaptic::code::Automaton::State& st = a.state(q);
         const auto& f = st.stack.back();
         const synaptic::code::Element& e = a.rule(f.rule)->body->alts[f.alt][f.elem];
@@ -399,7 +408,10 @@ class Grammar : public synaptic::code::Host {
           continue;
         }
         if (it == at.end() || it->second >= parts.at(part).size()) continue;
-        for (const Spoken& sp : spoken(wk, st.label, parts.at(part)[it->second], compared ? *compared : parts)) {
+        const std::uint64_t key = (std::uint64_t(q) << 32) | (std::uint64_t(std::distance(at.begin(), it)) << 24) | std::uint64_t(it->second);
+        auto w = ways.find(key);
+        if (w == ways.end()) w = ways.emplace(key, spoken(wk, st.label, parts.at(part)[it->second], compared ? *compared : parts)).first;
+        for (const Spoken& sp : w->second) {
           ++it->second;
           if (sp.said) {
             out.push_back(sp.word), run.add(Fit::part(sp.depth), dn);
@@ -411,8 +423,10 @@ class Grammar : public synaptic::code::Host {
           --it->second;
         }
       }
+      next.resize(from);
     };
     on(0, 0);
+    if (deepest.empty() && silent) return {std::vector<std::string>{}};
     return {deepest.begin(), deepest.end()};
   }
   // How a capture's word is said under its label, each way the label says it: the word said (none where it is heard and
@@ -433,7 +447,22 @@ class Grammar : public synaptic::code::Host {
     bool said = true;
     double depth = 0;
   };
+  // Each way is worked out once a word and label (a read of the grammar's memory, which saying never changes), but a
+  // "same-" label's, which compares with the parts given.
+  std::unordered_map<std::string, std::vector<Spoken>> spoken_;
   std::vector<Spoken> spoken(Walker& wk, const std::string& L, const std::string& w, const std::map<std::string, std::vector<std::string>>& parts) {
+    if (L.find("same-") != std::string::npos) return sayings(wk, L, w, parts);
+    std::string key;
+    key.reserve(L.size() + w.size() + 1);
+    key.append(L).push_back('\x1f');
+    key.append(w);
+    if (const auto it = spoken_.find(key); it != spoken_.end()) return it->second;
+    bounded(spoken_);
+    std::vector<Spoken> out = sayings(wk, L, w, parts);
+    spoken_.emplace(std::move(key), out);
+    return out;
+  }
+  std::vector<Spoken> sayings(Walker& wk, const std::string& L, const std::string& w, const std::map<std::string, std::vector<std::string>>& parts) {
     const std::string lw = lower(w);
     if (L.rfind("un-", 0) == 0) return spoken(wk, L.substr(3), w, parts).empty() ? std::vector<Spoken>{{w, true, 0}} : std::vector<Spoken>{};
     if (L == "unsaid") return {{std::string(), false, 0}};
@@ -624,9 +653,15 @@ class Grammar : public synaptic::code::Host {
     return wk.ends[q] = std::find(in.begin(), in.end(), acc) != in.end();
   }
   // A word's labels as an automaton reads them: any word "any"; its own word; each class "be" carries it into; a
-  // number "number", else a word of no class "word" (and "plain" where no capital begins it); a name of the grammar's
-  // memory "concept", a predicate "operator".
-  std::vector<std::string> labelsOf(const std::string& word) {
+  // number "number", else a word of no class "word" (and "plain" where no capital begins it); a word a capital begins
+  // "capital"; a name of the grammar's memory "concept", a predicate "operator".
+  std::unordered_map<std::string, std::vector<std::string>> labels_;   // a word as written: its labels, worked out once
+  const std::vector<std::string>& labelsOf(const std::string& word) {
+    if (const auto it = labels_.find(word); it != labels_.end()) return it->second;
+    bounded(labels_);
+    return labels_[word] = labelsWorked(word);
+  }
+  std::vector<std::string> labelsWorked(const std::string& word) {
     const std::string w = lower(word);
     std::vector<std::string> out = {"any", synaptic::code::literalOf(w)};
     for (const std::string& c : classesOf(w))
@@ -640,6 +675,8 @@ class Grammar : public synaptic::code::Host {
       // is elusive", never "the capital is Warsaw" nor "enzymes are proteins")
       if (!word.empty() && std::islower(static_cast<unsigned char>(word[0])) && singular(w) == w) out.push_back("plain");
     }
+    // a word a capital begins, as written: "capital"
+    if (!word.empty() && std::isupper(static_cast<unsigned char>(word[0]))) out.push_back("capital");
     if (!named(word, false).empty()) out.push_back("concept");
     if (!named(word, true).empty()) out.push_back("operator");
     return out;
@@ -647,7 +684,7 @@ class Grammar : public synaptic::code::Host {
   // Whether label L reads a word through a turn: a class of the grammar's, which "be" carries the word into (its own
   // word, an open label and "any" read it where it is).
   static int turned(const std::string& L) {
-    return L != "any" && L != "word" && L != "plain" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 &&
+    return L != "any" && L != "word" && L != "plain" && L != "capital" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 &&
                    L.rfind("un-", 0) != 0
                ? 1
                : 0;

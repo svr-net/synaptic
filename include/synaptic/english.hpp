@@ -78,6 +78,13 @@ class Grammar {
   }
   std::vector<std::string> stagesOf(const std::string& form, const std::vector<std::string>& words) { return g_.stagesOf(form, words); }
   std::string present(const std::string& verb) { return g_.present(verb); }
+  // A sentence's words and marks as the program says them: each stage "spelling" names, in turn (what a mark says, what
+  // words say nothing) -- a stage that does not read them, or reads them in more than one way, leaves them as they are.
+  std::vector<std::string> spelled(std::vector<std::string> words) {
+    for (const std::string& stage : g_.stagesOf("spelling", words))
+      if (auto said = g_.restated(stage, words, {})) words = std::move(*said);
+    return words;
+  }
   // The words a verdict is said in: what the program's "is-verdict" carries "_verdict" to.
   std::vector<std::string> verdicts() const { return g_.answers("_verdict", "is-verdict"); }
   // The form a verb's word is a form of ("kills" -> "kill"): where the grammar's "form" carries it, the word itself
@@ -138,44 +145,56 @@ inline void written(Statement& s) {
   }
 }
 
-// A sentence's words, with what its marks say kept as words of their own: a comma ("_c") parts a list, an aside and
-// what it adds; an aside in brackets ("long-chain hydrocarbons (such as motor oils) are viscous") is let go; a blank
-// ("the concentration of _______ it produces") is the question's gap, "what".
-inline std::vector<std::string> wordsWithCommas(std::string_view t) {
+// A sentence's words and marks, as the text spells them -- the reader's edge, which decides nothing: each word (letters
+// or digits, marks only inside it), and each mark a word of its own -- a comma "_c" (none between two digits: "300,000"
+// is a number's spelling), an opening bracket "_o" and a closing one "_x" ("(", "[" / ")", "]"; a bracketed part within
+// a word is of the word's spelling, below), a blank "_b" (three
+// underscores or more: "the concentration of _______ it produces"), a word cut at a hyphen "_h" after it ("pre-, mid-,
+// and 2 h postrace"). What each mark says -- an aside let go, a blank the question's gap, a cut word nothing, a comma a
+// part -- is the English program's ("spelling", Grammar::spelled).
+inline std::vector<std::string> wordsWithMarks(std::string_view t) {
+  std::vector<std::string> out;
   std::string held;
-  int depth = 0;
+  const auto mark = [&](const char* m) {
+    for (auto& w : code::Evaluator::wordsOf(held)) out.push_back(std::move(w));
+    held.clear();
+    if (m) out.emplace_back(m);
+  };
   for (std::size_t i = 0; i < t.size(); ++i) {
     const char c = t[i];
-    if (c == '(' || c == '[') { ++depth; continue; }
-    if (c == ')' || c == ']') { if (depth > 0) --depth; continue; }
-    if (depth > 0) continue;
-    if (c == '_' && i + 2 < t.size() && t[i + 1] == '_' && t[i + 2] == '_') {
-      while (i + 1 < t.size() && t[i + 1] == '_') ++i;
-      held += " what ";
+    if (c == '(' || c == '[') {
+      // a bracketed part within a word -- nothing spaced in it, the word on both sides ("benzo(a)pyrene", "401(k)s",
+      // "p[3]otential"): of the word's spelling, which is the word without it
+      std::size_t j = i + 1;
+      while (j < t.size() && t[j] != ')' && t[j] != ']' && t[j] != '(' && t[j] != '[' && !std::isspace(static_cast<unsigned char>(t[j]))) ++j;
+      if (i > 0 && !std::isspace(static_cast<unsigned char>(t[i - 1])) && t[i - 1] != ',' && j < t.size() && (t[j] == ')' || t[j] == ']') && j + 1 < t.size() &&
+          !std::isspace(static_cast<unsigned char>(t[j + 1])) && t[j + 1] != ',' && t[j + 1] != '.' && t[j + 1] != ';' && t[j + 1] != ':') {
+        i = j;
+        continue;
+      }
+      mark("_o");
       continue;
     }
-    // a word cut at a hyphen ("pre-, mid-, and 2 h postrace"; "pre- and post-treatment") names nothing on its own: let go
+    if (c == ')' || c == ']') { mark("_x"); continue; }
+    if (c == '_' && i + 2 < t.size() && t[i + 1] == '_' && t[i + 2] == '_') {
+      while (i + 1 < t.size() && t[i + 1] == '_') ++i;
+      mark("_b");
+      continue;
+    }
     if (c == '-' && i > 0 && std::isalpha(static_cast<unsigned char>(t[i - 1])) &&
         (i + 1 == t.size() || t[i + 1] == ',' || std::isspace(static_cast<unsigned char>(t[i + 1])))) {
-      while (!held.empty() && std::isalpha(static_cast<unsigned char>(held.back()))) held.pop_back();
+      mark("_h");
       continue;
     }
     if (c == ',') {
-      const bool digits = i > 0 && i + 1 < t.size() && std::isdigit(static_cast<unsigned char>(t[i - 1])) &&
-                          std::isdigit(static_cast<unsigned char>(t[i + 1]));   // "300,000" is a number
-      held += digits ? std::string{} : std::string(" _c ");
+      if (!(i > 0 && i + 1 < t.size() && std::isdigit(static_cast<unsigned char>(t[i - 1])) &&
+            std::isdigit(static_cast<unsigned char>(t[i + 1]))))
+        mark("_c");
       continue;
     }
     held += c;
   }
-  std::vector<std::string> out;
-  std::size_t from = 0;
-  for (std::size_t at; (at = held.find(" _c ", from)) != std::string::npos; from = at + 4) {
-    for (auto& w : code::Evaluator::wordsOf(std::string_view(held).substr(from, at - from))) out.push_back(std::move(w));
-    if (!out.empty() && out.back() != "_c") out.push_back("_c");
-  }
-  for (auto& w : code::Evaluator::wordsOf(std::string_view(held).substr(from))) out.push_back(std::move(w));
-  while (!out.empty() && out.back() == "_c") out.pop_back();
+  mark(nullptr);
   return out;
 }
 
@@ -188,18 +207,11 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text, 
   const auto flush = [&](std::size_t to) {
     const bool atColon = to > from && text[to - 1] == ':';
     if (to > from) {
-      std::vector<std::string> w = wordsWithCommas(text.substr(from, to - from));
+      std::vector<std::string> w = wordsWithMarks(text.substr(from, to - from));
       // a question's or an exclamation's mark ends it, nothing more: neither is a word of a concept's name
       w.erase(std::remove_if(w.begin(), w.end(), [](const std::string& x) { return x == "?" || x == "!"; }), w.end());
-      // a section's number and heading before its first sentence ("4 Protein Metabolism Digestion of proteins
-      // begins ..."): the number, then words a capital starts, the last of them the sentence's first -- the heading
-      // says nothing
-      if (w.size() > 3 && std::isdigit(static_cast<unsigned char>(w[0][0]))) {
-        const auto capital = [](const std::string& x) { return !x.empty() && std::isupper(static_cast<unsigned char>(x[0])); };
-        std::size_t k = 1;
-        while (k < w.size() && capital(w[k])) ++k;
-        if (k >= 3 && k < w.size()) w.erase(w.begin(), w.begin() + std::ptrdiff_t(k - 1));
-      }
+      // what its marks say, and what words say nothing (a section's heading before its first sentence): the program's
+      if (!w.empty()) w = Grammar::here().spelled(w);
       if (!w.empty()) {
         out.push_back(std::move(w));
         if (colon) colon->push_back(atColon);
@@ -219,7 +231,7 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text, 
 // ---- the grammar agent (qecga/agents.hpp): a synaptic agent that owns the grammar's memory (Grammar::here: words as
 // capsules, classes as caps, the English program's rules as automata whose states are capsules and whose steps are
 // rotors), one a thread as the grammar is. Its program on a text:
-//   OP_SENTENCES the text into its sentences (English, at the edge: its marks, its commas kept as words)
+//   OP_SENTENCES the text into its sentences, each its words and marks (the edge), as the program's "spelling" says them
 //   OP_READ    each sentence's states carried by each word's labels' rotors, read where the last lands in the cap of
 //              "accept", the deepest reading's actions quoting its facts; after a colon, a list read first with the
 //              sentence before it -- each item one of what that sentence counted ("tallied"), else of the concept right
@@ -327,11 +339,11 @@ struct Saying {
   enum Kind { Query, Test, Way } kind = Query;
   std::vector<Statement> facts;
   Said said;
-  std::string answer, askedRole;
+  std::vector<std::string> answers;   // Query: each concept that answers, as the capsules name it
+  std::string askedRole;
   std::string aux;   // Query: the question's "do" / "does" / "did" where it asks of its subject ("what do antibiotics
                      // not kill"): a fact said in its stead keeps it, and the number it says
   bool asAsked = true;
-  bool several = false;   // Query: the answer names several concepts ("penicillin, ampicillin and streptomycin")
 };
 inline std::string sayOf(const Saying& s);
 
@@ -455,23 +467,29 @@ inline std::string sayFact(const Statement& f, const std::function<std::string(c
 // turn, given the answer's words ("answer"), whether several concepts answer ("several") and the closing fact's role
 // where the read asked another ("role"; the role asked, "asked"). "" where the question was not read as a sentence, or
 // no form placed the answer.
-inline std::string sayFilled(const Said& said, const std::string& answer, const std::string& askedRole, const std::string& role,
-                             bool several = false) {
+inline std::string sayFilled(const Said& said, const std::vector<std::string>& answers, const std::string& askedRole,
+                             const std::string& role) {
   static const std::string kGap = "qgap", kTail = "qtail";
   Grammar& g = Grammar::here();
   std::vector<std::string> words = said.words;
   const auto gap = std::find(words.begin(), words.end(), kGap);
-  if (gap == words.end()) return {};
+  if (gap == words.end() || answers.empty()) return {};
   if (said.gapTail)   // the concept the gap asks of, as the reader read it: its words end where "qtail" stands
     words.insert(gap + std::ptrdiff_t(std::min(said.gapTail, std::size_t(words.end() - gap) - 1)) + 1, kTail);
-  std::vector<std::string> named;   // the answer's words, as the capsules name it (its commas kept)
-  for (std::size_t a = 0; a < answer.size();) {
-    const std::size_t b = std::min(answer.find(' ', a), answer.size());
-    if (b > a) named.push_back(answer.substr(a, b - a));
-    a = b + 1;
+  // the answer's words: each concept's, as the capsules name it, a comma ("_c") before each but the first -- said as
+  // the program's "answersListed" says a list, and "several" where its "answersSeveral" reads one
+  std::vector<std::string> named;
+  for (const std::string& a : answers) {
+    if (!named.empty()) named.push_back("_c");
+    for (std::size_t x = 0; x < a.size();) {
+      const std::size_t y = std::min(a.find(' ', x), a.size());
+      if (y > x) named.push_back(a.substr(x, y - x));
+      x = y + 1;
+    }
   }
   std::map<std::string, std::vector<std::string>> given = {{"answer", named}, {"several", {}}, {"role", {}}};
-  if (several) given["several"] = {"several"};
+  if (auto listed = g.restated("answersListed", named, {})) given["answer"] = std::move(*listed);
+  if (auto several = g.restated("answersSeveral", named, {})) given["several"] = std::move(*several);
   if (!role.empty() && !askedRole.empty() && role != askedRole) given["role"] = {role}, given["asked"] = {askedRole};
   for (const std::string& form : g.stagesOf("filled", words))
     if (auto w = g.restated(form, words, given)) words = std::move(*w);
@@ -492,7 +510,7 @@ inline std::string sayOf(const Saying& s) {
       if (s.facts.empty()) return {};
       const Statement& f = s.facts.front();
       const std::string role = f.op.terms.empty() ? std::string() : f.op.terms[0].role;
-      if (std::string out = sayFilled(s.said, s.answer, s.askedRole, role, s.several); !out.empty()) return out;
+      if (std::string out = sayFilled(s.said, s.answers, s.askedRole, role); !out.empty()) return out;
       // no statement form: the fact, with the question's own auxiliary where it has one ("sayAsked", then "folded")
       if (!s.aux.empty() && !f.op.terms.empty()) {
         const Term& t = f.op.terms[0];

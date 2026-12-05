@@ -1199,9 +1199,7 @@ class Session : public synstore::Session {
       // closes the gap to it
       for (const Closing& o : q.closing)
         if (std::find(named.begin(), named.end(), o.c) == named.end()) named.push_back(o.c), facts.push_back(o.fact);
-      for (std::size_t i = 0; i < named.size(); ++i)
-        say.answer += (i == 0 ? "" : i + 1 == named.size() ? " and " : ", ") + label(g.ids[named[i]]);
-      say.several = named.size() > 1;
+      for (const std::uint32_t c : named) say.answers.push_back(label(g.ids[c]));
     }
     for (std::uint32_t fk : facts) say.facts.push_back(statementOf(fk));
     q.source.kind = q.chain.kind = en::Saying::Way;
