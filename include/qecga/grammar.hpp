@@ -13,8 +13,9 @@
 //               the cap of "accept", the ones lying deepest (each word read by a class or its own word 1, by any word 0),
 //               then keeping to their phrases longest, then whose states' points lie nearest in turn (their inner products)
 //
-// The rules' actions run as code.hpp runs them (its Evaluator, this memory its host): they quote the facts a text says or
-// the read a question asks.
+//   an action  each rule's alternative's action a memory of its own (qecga/acts.hpp): its parts capsules, their kinds
+//              caps, their parts facts -- run on a reading by walking it, quoting the facts a text says or the reads a
+//              question asks; a form's action the rules it is said by
 #pragma once
 
 #include <algorithm>
@@ -29,87 +30,59 @@
 #include <unordered_map>
 #include <vector>
 
+#include "qecga/acts.hpp"
+#include "qecga/names.hpp"
 #include "qecga/store.hpp"
 #include "synaptic/code.hpp"
 
 namespace qecga {
 
-// Names as capsules and the facts between them as rotors under named predicates.
-class Names {
- public:
-  explicit Names(std::uint16_t domain) : domain_(domain) { store.keepTurns = false; }   // each step deduced once, its result kept
-  Store store;
-
-  std::uint64_t made(const std::string& n) {
-    if (const auto it = at_.find(n); it != at_.end()) return it->second;
-    std::uint64_t h = 1469598103934665603ULL;
-    for (unsigned char c : n) h = (h ^ c) * 1099511628211ULL;
-    std::uint64_t id = field::pack(domain_, 0, std::uint32_t(mix(h)));
-    while (store.has(id)) id = field::pack(domain_, 0, field::entity(id) + 1);   // a fold shared: the next key
-    store.put(Capsule::make(store.space, id, n));
-    at_[n] = id, name_[id] = n;
-    return id;
-  }
-  std::uint64_t found(const std::string& n) const {
-    const auto it = at_.find(n);
-    return it == at_.end() ? 0 : it->second;
-  }
-  bool holds(const std::string& n) const { return at_.count(n) != 0; }
-  const std::string& name(std::uint64_t id) const { return name_.at(id); }
-  std::uint16_t predicate(const std::string& v) {
-    if (const auto it = pred_.find(v); it != pred_.end()) return it->second;
-    const auto p = std::uint16_t(pred_.size() + 1);
-    store.predicates[p] = v;
-    return pred_[v] = p;
-  }
-  std::uint16_t predicateFound(const std::string& v) const {
-    const auto it = pred_.find(v);
-    return it == pred_.end() ? 0 : it->second;
-  }
-  void fact(const std::string& s, const std::string& v, const std::string& o) { store.fact({made(s), predicate(v), made(o), 0, 1}); }
-
-  // The capsules s's point lands in, carried by the rotors of its facts under v: each where the carried point lies in
-  // the capsule's cap (the conformal test); the reverse (abduced) carries o's point back by the reversed rotors.
-  std::vector<std::uint64_t> deduced(std::uint64_t s, const std::string& v) const { return step(s, v, false); }
-  std::vector<std::uint64_t> abduced(std::uint64_t o, const std::string& v) const { return step(o, v, true); }
-
- private:
-  std::uint16_t domain_;
-  std::unordered_map<std::string, std::uint64_t> at_;
-  std::unordered_map<std::uint64_t, std::string> name_;
-  std::unordered_map<std::string, std::uint16_t> pred_;
-
-  std::vector<std::uint64_t> step(std::uint64_t from, const std::string& v, bool back) const {
-    const std::uint16_t p = predicateFound(v);
-    return p ? store.landed(from, p, back) : std::vector<std::uint64_t>{};
-  }
-};
-
 class Grammar : public synaptic::code::Host {
  public:
-  Grammar() : lexicon_(0x6E61), code_(*this) {}   // the grammar's names: a domain of their own
+  Grammar() : lexicon_(0x6E61), code_(*this), acts_([this](const synaptic::Statement& s) { return ranked(s); }) {}   // the grammar's names: a domain of their own
   Grammar(const Grammar&) = delete;
 
-  // A program run: its facts written into the grammar's memory, its rules (and any code) given to the code layer.
+  // A program run: its facts written into the grammar's memory, its rules compiled (code.hpp) and their actions made
+  // into a memory of their own (qecga/acts.hpp).
   void run(std::string_view text) {
     for (const synaptic::Statement& s : synaptic::read(text, code_.bound())) {
       if (s.kind == synaptic::Statement::Code) {
-        code_.item(s.code, false);
+        code_.item(s.code);
       } else if (s.kind == synaptic::Statement::Fact && s.op.terms.size() == 1 && !s.op.terms[0].inner && !s.subject.name.empty() &&
                  !s.object.name.empty()) {
         lexicon_.fact(s.subject.name, s.op.terms[0].verb, s.object.name);
       }
     }
+    for (const auto& [rule, before] : code_.rulesMade()) acts_.make(rule.get(), *rule->body, before);
   }
-  std::vector<synaptic::Statement> quoted(const std::string& rule, const std::vector<std::string>& words) { return code_.quoted(rule, words); }
-  // A form read (the code layer's `formed`): each of its readings, the word lists the rules its action names say
+  // What rule `rule` reads `words` as: of each reading the walk gives as deepest, the statements its action quotes or
+  // reads (qecga/acts.hpp, the action as the memory's facts) -- each once, whichever readings say it; none from a
+  // reading whose action does not hold.
+  std::vector<synaptic::Statement> quoted(const std::string& rule, const std::vector<std::string>& words) {
+    std::vector<synaptic::Statement> out;
+    const auto at = code_.automaton(rule);
+    if (!at || words.empty() || words.size() > 256) return out;
+    std::set<std::string> said;
+    for (const std::vector<std::uint32_t>& path : walk(*at, words)) {
+      std::vector<synaptic::Statement> one;
+      try {
+        one = acts_.statements(*code_.parsed(*at, path, words));
+      } catch (const synaptic::SyntaxError&) {
+        continue;
+      }
+      for (synaptic::Statement& st : one)
+        if (said.insert(synaptic::source(st)).second) out.push_back(std::move(st));
+    }
+    return out;
+  }
+  // A form read (code.hpp's `formed`): each of its readings, the word lists the rules its action names say
   // forwards with the words that reading's captures read (each rule given the captures it names) -- an empty list
   // where a rule says nothing of them. Which words go where, and what is said with them, is the program's alone.
   std::vector<std::vector<std::vector<std::string>>> formed(const std::string& form, const std::vector<std::string>& words) {
     std::vector<std::vector<std::vector<std::string>>> out;
     for (const auto& f : code_.formed(form, words)) {
       std::vector<std::vector<std::string>> lists;
-      for (const std::string& r : f.says) {
+      for (const std::string& r : acts_.says(f.rule, f.alt)) {
         const auto a = code_.automaton(r);
         std::map<std::string, std::vector<std::string>> parts;
         for (const std::string& c : code_.captures(r))
@@ -129,7 +102,7 @@ class Grammar : public synaptic::code::Host {
                                                    const std::map<std::string, std::vector<std::string>>& given) {
     std::set<std::vector<std::string>> said;
     for (const auto& f : code_.formed(form, words))
-      for (const std::string& r : f.says) {
+      for (const std::string& r : acts_.says(f.rule, f.alt)) {
         const auto a = code_.automaton(r);
         if (!a) continue;
         std::map<std::string, std::vector<std::string>> parts, compared = given;
@@ -143,7 +116,7 @@ class Grammar : public synaptic::code::Host {
   }
   // The rules a form's action names, for any words it reads (a form that names the stages of a saying).
   std::vector<std::string> stagesOf(const std::string& form, const std::vector<std::string>& words) {
-    for (const auto& f : code_.formed(form, words)) return f.says;
+    for (const auto& f : code_.formed(form, words)) return acts_.says(f.rule, f.alt);
     return {};
   }
   // Whether rule `rule` reads `words` in any way (each alternative its own).
@@ -494,25 +467,22 @@ class Grammar : public synaptic::code::Host {
     return out;
   }
 
-  // ---- the rest of the code layer's host: the English program runs no reads of its own
-  std::string reply(const synaptic::Statement&) override { return {}; }
-  std::vector<std::string> ranked(const synaptic::Statement& s) override {
+  // A query's answers, where a rule's action takes them as a list: what the grammar's facts under its verb carry its
+  // concept onto (or back from).
+  std::vector<std::string> ranked(const synaptic::Statement& s) {
     if (s.op.terms.size() != 1 || s.op.terms[0].inner) return {};
     const std::string& v = s.op.terms[0].verb;
     return s.askSubject ? answersBack(s.object.name, v) : answers(s.subject.name, v);
   }
-  std::string program(const synaptic::Statement& s) override { return synaptic::source(s); }
   std::string named(const std::string& word, bool op) override {
     if (op) return lexicon_.predicateFound(word) ? word : std::string();
     return lexicon_.holds(word) ? word : std::string();
   }
-  std::vector<synaptic::Statement> context(const synaptic::Operator&, const std::string&) override { return {}; }
-  std::vector<std::string> domain(const synaptic::Operator&) override { return {}; }
-  std::vector<std::string> skills() override { return {}; }
 
  private:
   Names lexicon_;
-  synaptic::code::Evaluator code_;
+  synaptic::code::Rules code_;
+  Acts acts_;   // the rules' actions, as a memory of their own
   std::unordered_map<std::string, std::vector<std::string>> classes_;   // a word: the classes "be" carries it into
   std::map<const synaptic::code::Automaton*, Walker> walkers_;
 

@@ -156,7 +156,7 @@ inline std::vector<std::string> wordsWithMarks(std::string_view t) {
   std::vector<std::string> out;
   std::string held;
   const auto mark = [&](const char* m) {
-    for (auto& w : code::Evaluator::wordsOf(held)) out.push_back(std::move(w));
+    for (auto& w : code::Rules::wordsOf(held)) out.push_back(std::move(w));
     held.clear();
     if (m) out.emplace_back(m);
   };
@@ -447,7 +447,7 @@ inline std::string sentencesSaid(const std::string& rule, const std::map<std::st
 inline std::vector<std::string> wordsOf(const Concept& c, const std::function<std::string(const std::string&)>& spelled) {
   std::vector<std::string> w;
   for (auto it = c.mods.rbegin(); it != c.mods.rend(); ++it) w.push_back(*it);
-  for (const auto& x : code::Evaluator::wordsOf(spelled(c.name))) w.push_back(x);
+  for (const auto& x : code::Rules::wordsOf(spelled(c.name))) w.push_back(x);
   return w;
 }
 // A fact said by the program's "sayFact": its subject's words ("s"), verb ("v"), polarity ("n", there where it is
@@ -561,7 +561,7 @@ inline std::string sayOf(const Saying& s) {
       // no statement form: the fact, with the question's own auxiliary where it has one ("sayAsked", then "folded")
       if (!s.aux.empty() && !f.op.terms.empty()) {
         const Term& t = f.op.terms[0];
-        const auto words = [](const std::string& n) { return code::Evaluator::wordsOf(n); };
+        const auto words = [](const std::string& n) { return code::Rules::wordsOf(n); };
         std::map<std::string, std::vector<std::string>> parts = {{"s", words(f.subject.name)}, {"x", {s.aux}}, {"n", {}}, {"v", {t.verb}},
                                                                  {"p", {}}, {"o", words(f.object.name)}};
         if (t.denied) parts["n"] = {"denied"};
