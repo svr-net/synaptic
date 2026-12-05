@@ -2,8 +2,11 @@
 // runs, read into the chat in Chromium a batch at a time -- each batch a plain-text file added as a visitor adds one,
 // the next batch fetched while the page reads this one -- and answered there:
 //
-//   * each batch's own questions ("X is a Y." in its text -> "What is X?", gold "Y") asked before the batch is read
-//     and after, each answer judged by MEANING by the engine's judge in the page (/api/store/judge, never a spelling);
+//   * each batch's own questions -- the facts the engine's grammar memory reads in it, each fact of "be" asked as the
+//     English program says it ("What is X?", gold the fact's object; /api/store/questions) -- asked before the batch is
+//     read and after, each answer judged by MEANING by the engine's judge in the page (/api/store/judge: the concepts
+//     each names, one capsule or carried into the other's cap by the store's senses -- never a spelling). Everything
+//     that reads, answers and judges is the engine's QECGA; the test only fetches, adds files, asks and counts;
 //   * after each batch, every earlier batch's questions asked again: what was learned is still answered as the store
 //     grows (kept / lost / gained);
 //   * one question of each batch asked through the chat itself, as a visitor types it, and its answer shown;
@@ -87,29 +90,13 @@ async function fetchBatch() {
   return { text: docs.map((d) => d + '\n\n').join(''), docs: docs.length, fetchSecs: (Date.now() - t0) / 1000 };
 }
 
-// ---- the questions a batch's own sentences answer: "X is a Y." -> ("What is X?", "Y"); "Xs are Y." -> ("What are
-// Xs?", "Y") -- X a short noun phrase, no pronoun or function word; each X once in the run; spread over the batch
-const skip = new Set(['it', 'this', 'that', 'there', 'he', 'she', 'which', 'what', 'who', 'one', 'here', 'they', 'each', 'all',
-  'result', 'answer', 'goal', 'idea', 'reason', 'problem', 'question', 'first', 'second', 'last', 'next', 'other']);
-const stop = new Set(['then', 'there', 'but', 'and', 'yet', 'only', 'that', 'this', 'of', 'so', 'also', 'now', 'thus', 'such', 'these',
-  'those', 'its', 'his', 'her', 'their', 'our', 'your', 'my', 'not', 'never', 'still', 'just', 'even', 'very', 'much', 'more', 'most',
-  'some', 'any', 'no', 'in', 'on', 'at', 'for', 'to', 'with', 'as', 'by', 'or', 'if', 'when', 'while', 'because', 'however', 'what',
-  'which', 'who', 'it', 'is', 'was', 'be', 'we', 'you', 'they', 'i', 'he', 'she', 'other', 'another', 'every', 'many', 'few', 'same',
-  'thing', 'way', 'part', 'lot', 'kind', 'type', 'one', 'two']);
-const isA = /^(?:(The|A|An) )?([A-Za-z][a-z]+(?: [a-z]+){0,2}) is (?:a|an) ([a-z]+(?: [a-z]+){0,4})$/;
-const areY = /^([A-Z][a-z]+(?: [a-z]+){0,2}) are ([a-z]+(?: [a-z]+){0,4})$/;
+// ---- the questions a batch's own facts answer: what the page's engine reads in its text with the grammar memory alone
+// (/api/store/questions -- nothing written to the store), each fact of "be" asked as the English program says it
+// ("What is downy mildew?"), its gold the fact's object ("fungus"); each question once in the run, spread over the batch.
 const seen = new Set();
-function questionsOf(text, n) {
-  const found = [];
-  for (const raw of text.split(/(?<=[.!?])\s+/)) {
-    const s = raw.trim().replace(/\.$/, '');
-    const m = isA.exec(s), p = m ? null : areY.exec(s);
-    if (!m && !p) continue;
-    const x = (m ? m[2] : p[1]).toLowerCase(), y = m ? m[3] : p[2];
-    if (skip.has(x.split(' ')[0]) || x.split(' ').some((w) => stop.has(w)) || stop.has(y.split(' ')[0]) || seen.has(x)) continue;
-    seen.add(x);
-    found.push({ q: p ? `What are ${x}?` : `What is ${m[1] === 'A' || m[1] === 'An' ? 'a ' : ''}${x}?`, gold: y });
-  }
+async function questionsOf(api, text, n) {
+  const found = (await api('/api/store/questions', { text })).questions.filter((x) => !seen.has(x.q));
+  found.forEach((x) => seen.add(x.q));
   const step = Math.max(1, Math.floor(found.length / n));
   return { questions: found.filter((_, i) => i % step === 0).slice(0, n), candidates: found.length };
 }
@@ -156,7 +143,7 @@ try {
     writeFileSync(file, batch.text);
     if (keep) writeFileSync(join(keep, name), batch.text);
     if (read + bytes < totalBytes) next = fetchBatch();   // the next batch, live, while this one is read
-    const { questions, candidates } = questionsOf(batch.text, perBatch);
+    const { questions, candidates } = await questionsOf(api, batch.text, perBatch);
     const before = [];
     for (const q of questions) before.push(await ask(q));
     // read: the file added as a visitor adds one
@@ -172,7 +159,7 @@ try {
     const after = [];
     for (const q of questions) after.push(await ask(q));
     const t = tally(after), was = tally(before);
-    console.log(`     its ${questions.length} questions (of ${candidates} its sentences give): before ${was.right} right; after ${t.right} right, ${t.wrong} wrong, ${t.silent} silent, ${t.uncheckable} uncheckable`);
+    console.log(`     its ${questions.length} questions (of ${candidates} its facts give): before ${was.right} right; after ${t.right} right, ${t.wrong} wrong, ${t.silent} silent, ${t.uncheckable} uncheckable`);
     after.forEach((a, i) => { if (a.meaning === 'right' || a.meaning === 'wrong') console.log(`       ${a.meaning === 'right' ? '+' : '-'} ${questions[i].q} -> "${a.answer.slice(0, 140)}" (gold "${questions[i].gold}")`); });
     // every earlier batch's again: kept, lost, gained
     const again = { kept: 0, lost: 0, gained: 0, changed: 0, asked: 0 };

@@ -5,6 +5,8 @@
 #include "qecga/live.hpp"
 
 #include <cstdio>
+#include <map>
+#include <set>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -295,6 +297,22 @@ std::string judged(synstore::Session& session, const std::string& question, cons
   const auto j = s->judge(question, gold, answer);
   return "{\"meaning\":" + synstore::jsonStr(j.meaning) + ",\"said\":" + synstore::jsonStr(j.said) + ",\"answered\":" + list(j.answered) +
          ",\"gold\":" + list(j.gold) + "}";
+}
+
+std::string questions(const std::string& text) {
+  // each question once, its gold every object the text states of it so (what the text says the subject is, all of it)
+  std::vector<std::string> order;
+  std::map<std::string, std::vector<std::string>> golds;
+  for (const auto& f : english::factsOf(text))
+    if (const auto a = english::askedOf(f.fact)) {
+      auto [it, made] = golds.try_emplace(a->question);
+      if (made) order.push_back(a->question);
+      if (std::find(it->second.begin(), it->second.end(), a->gold) == it->second.end()) it->second.push_back(a->gold);
+    }
+  std::string out = "{\"questions\":[";
+  for (std::size_t i = 0; i < order.size(); ++i)
+    out += (i ? "," : "") + std::string("{\"q\":") + synstore::jsonStr(order[i]) + ",\"gold\":" + synstore::jsonStr(english::listedOf(golds[order[i]])) + "}";
+  return out + "]}";
 }
 
 }  // namespace synaptic::knowledge

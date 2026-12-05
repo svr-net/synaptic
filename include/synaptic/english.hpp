@@ -496,6 +496,53 @@ inline std::string sayFilled(const Said& said, const std::vector<std::string>& a
   if (std::find(words.begin(), words.end(), kGap) != words.end() || std::find(words.begin(), words.end(), kTail) != words.end()) return {};
   return sentenceOf(words);
 }
+// The question a fact a text states answers, and its gold: the question as the program's "sayWhatIs" says it of the
+// fact's subject (a fact of "be", in no role, affirmed: none of any other), the gold its object's words, as the
+// capsules name them. Nothing where the program says no question of the fact.
+struct Asked {
+  std::string question, gold;
+};
+// Words as a phrase: a comma ("_c") after the word before it, no capital and no full stop.
+inline std::string phraseOf(const std::vector<std::string>& words) {
+  std::string out;
+  for (const auto& w : words) {
+    if (w == "_c") { if (!out.empty() && out.back() != ',') out += ","; continue; }
+    if (!w.empty()) out += (out.empty() ? "" : " ") + w;
+  }
+  return out;
+}
+// Several concepts as one phrase: each as the capsules name it, said as the program's "answersListed" says a list
+// ("penicillin, ampicillin and streptomycin"); one alone as it is.
+inline std::string listedOf(const std::vector<std::string>& names) {
+  std::vector<std::string> words;
+  for (const std::string& n : names) {
+    if (!words.empty()) words.push_back("_c");
+    for (std::size_t x = 0; x < n.size();) {
+      const std::size_t y = std::min(n.find(' ', x), n.size());
+      if (y > x) words.push_back(n.substr(x, y - x));
+      x = y + 1;
+    }
+  }
+  if (auto listed = Grammar::here().restated("answersListed", words, {})) return phraseOf(*listed);
+  return phraseOf(words);
+}
+inline std::optional<Asked> askedOf(const Statement& f) {
+  if (f.kind != Statement::Fact || f.op.terms.size() != 1 || f.op.terms[0].inner) return std::nullopt;
+  const Term& t = f.op.terms[0];
+  const auto same = [](const std::string& n) { return n; };
+  std::map<std::string, std::vector<std::string>> parts = {{"s", wordsOf(f.subject, same)}, {"v", {t.verb}}};
+  if (!t.role.empty()) parts["p"] = {t.role};
+  if (t.denied) parts["n"] = {"denied"};
+  for (const auto& said : Grammar::here().say("sayWhatIs", parts)) {
+    std::string q = sentenceOf(said);
+    if (q.empty()) continue;
+    q.back() = '?';
+    std::string gold;
+    for (const auto& w : wordsOf(f.object, same)) gold += (gold.empty() ? "" : " ") + w;
+    return Asked{q, gold};
+  }
+  return std::nullopt;
+}
 // A test's answer said: the program's "sayYes" with the statement as asked where the fact that joins its concepts says
 // it so, "sayNo" with the statement turned where the fact says the other polarity. The word alone where the question
 // was not read as a sentence.

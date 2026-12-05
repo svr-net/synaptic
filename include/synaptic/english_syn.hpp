@@ -1294,6 +1294,12 @@ rule sayAsked =
   | s+ x:auxiliary n:unsaid "not" v:un-copula p? o+ -> []
   | s+ x:doing v:un-copula p? o+ -> []
   | s+ x:didding v:un-copula p? o+ -> []
+# a fact asked of its subject (a test's question: what a text's own facts answer): "what", the copula agreeing with
+# the subject, and the subject ("What is vestibular system?", "What are enzymes?") -- of a fact of "be", in no role and
+# affirmed; no other fact is asked so
+rule sayWhatIs =
+  | "what" v:copula-one s:ofOne -> []
+  | "what" v:copula-many s:ofMany -> []
 # a yes / no question answered: "yes" and the statement as asked, "no" and the statement turned ("s"); where the
 # question has no statement form, the word alone. The words a verdict is said in (what a yes / no gold is judged by):
 # what "is-verdict" carries "_verdict" to.

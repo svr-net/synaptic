@@ -45,6 +45,12 @@ ConversedAnswer converse(synstore::Session& session, const std::string& query, s
 // JSON object: {"meaning", "said", "answered", "gold"}; meaning "uncheckable" where the session judges nothing.
 std::string judged(synstore::Session& session, const std::string& question, const std::string& gold, const std::string& answer);
 
+// The questions a text's own facts answer, as one JSON object {"questions": [{"q", "gold"}...]}: each fact the grammar
+// memory reads in the text that the program's "sayWhatIs" asks (english.hpp, askedOf), the question as it says it,
+// the gold every object the text's facts so asked give it, said as one list (english.hpp, listedOf) -- each question
+// once. Read by the grammar memory alone: nothing is written to a store.
+std::string questions(const std::string& text);
+
 // A branch's capsule as an operator sees it.
 struct Summary {
   std::uint64_t bytes = 0, concepts = 0, operators = 0, facts = 0, definitions = 0;
