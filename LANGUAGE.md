@@ -1,6 +1,7 @@
 # synaptic: semantic and programmatic code in one language
 
-> **Status (2026-12-05).** The language is used for one program: the English program (`english_syn.hpp`). Its facts
+> **Status (2026-12-05).** The language is used for one program: the English grammar agent's program (`english_oxford.hpp`,
+> English as the Oxford grammars describe it). Its facts
 > are written into the qecga grammar memory (`qecga/grammar.hpp`); its grammar rules compile into automata walked
 > there (`code.hpp`: rules, their automata and readings); and each rule's actions are compiled into a memory of facts
 > of their own and run by walking it (`qecga/acts.hpp`). No interpreter of the code layer is left: a program's code is

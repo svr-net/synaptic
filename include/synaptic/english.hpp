@@ -1,5 +1,6 @@
 // synaptic -- English, read: text into the memory's facts, a question into the read it asks. What reads it is a program
-// of the language (english_syn.hpp): its facts teach the closed classes of English words into a memory of its own --
+// of the language -- the English grammar agent's program, English as the Oxford grammars describe it
+// (english_oxford.hpp): its facts teach the closed classes of English words into a memory of its own --
 // the grammar's memory, where a class is a cap and a word is of it when its concept, turned by "be", lies inside -- and
 // its rules, as in ANTLR, read a sentence's words; their actions quote the facts it says, or the read a question asks.
 // No rule of C++ reads English; no word is stemmed, no form is guessed.
@@ -27,7 +28,7 @@
 
 #include "qecga/agents.hpp"
 #include "qecga/grammar.hpp"
-#include "synaptic/english_syn.hpp"
+#include "synaptic/english_oxford.hpp"
 #include "synaptic/syntax.hpp"
 
 namespace synaptic::english {

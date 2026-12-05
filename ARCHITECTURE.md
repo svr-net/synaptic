@@ -335,10 +335,36 @@ several capsules; a question asks all of them (`named`).
 
 ## 6. English, read and asked (`include/synaptic`, `include/qecga/grammar.hpp`)
 
-### 6.1 The English program
+### 6.1 The English program (the grammar agent's reader and writer)
 
-English is read by a program written in the synaptic language (`english_syn.hpp`; the language is `syntax.hpp`,
-`code.hpp`, described in `LANGUAGE.md`). It has two parts:
+English is read by a program written in the synaptic language (`english_oxford.hpp`; the language is `syntax.hpp`,
+`code.hpp`, described in `LANGUAGE.md`). It follows the structure of the Oxford grammars (Greenbaum, *The Oxford
+English Grammar*, 1996, and the *Oxford Reference Grammar*, 2000; Aarts, *Oxford Modern English Grammar*, 2011) --
+no text of those books -- in eight parts: I word classes (the lexicon), II phrases (the noun phrase as determiners,
+premodifiers, head and postmodifiers; coordination; the prepositional phrase), III clauses (the elements subject,
+verb, object, complement, adverbial and the seven patterns SV, SVA, SVC, SVO, SVOA, SVOC, SVOO), IV sentences, V
+writing (subject-verb concord), VI spelling, VII interrogatives, VIII answers in the question's words. It is the
+grammar agent's reader (a passage into facts for the store agent; a question into the reads the concept and answer
+agents reason from) and its writer (an answer said back). As the Oxford grammars have it:
+
+- an of-phrase is the noun's postmodifier: the concept is the head turned by its premodifiers and by the noun the
+  of-phrase names ("the capital of France": `capital+france`; "the symptoms of flat feet": `symptom+feet+flat`), the
+  same in a passage and in a question. What this costs: a question that leaves the of-phrase out no longer meets the
+  passage that says it ("Jupiter is the largest planet of the solar system": `planet+system+solar+largest`; "What is
+  the largest planet?" asks `planet+largest`, and a gap is closed only by stated facts, never through a kind); a name
+  with "of" in it is one name ("the University of Chicago");
+- a partitive before "of" quantifies, and the head is what "of" opens ("a type of energy": `energy`; "the majority
+  of species", "a number of species": `species`); a partitive with no "of" after it is a head ("blood type");
+- SVOO ("Mary gave Tom a book": `mary give book`, `mary give@to tom`; "Mary gave her brother a book") is read for the
+  verbs the program teaches as ditransitive, SVOC for the complex-transitive ones. Not yet: where a compound noun
+  phrase reads the same words, the compound is chosen ("gave the students homework": `homework+students`; "elected
+  Lincoln president": `president+lincoln`), and a pronoun first object is dropped with the pronouns no antecedent
+  resolves;
+- an interrogative determiner opens the noun phrase it asks of ("what type of energy do moving objects have",
+  "penicillin is an example of what type of drug");
+- a noun whose final "s" is its own is its own singular ("species singular species"), an open word like any other.
+
+It has two parts:
 
 - **facts** that teach the closed word classes and the verbs: "is be copula", "kills be verb", "kills form kill",
   "kills tense present"; endings ("ed mark verb", "ies stem y", "s be plural") and the lengths an ending needs
@@ -549,8 +575,8 @@ server:
 | | |
 |---|---|
 | Tests | synaptic ctest 8 suites; store ctest 5 (with `capsules_test`); compute `test_walk_n` |
-| Golden (881 comparable questions) | 51 right, 44 wrong, 771 silent, 15 uncheckable (2026-12-05: the judge reads through the reader's edge and tells the question's concepts by identity -- one answer, 1,300,000 people, judged right that was judged wrong; six numeric golds uncheckable that were matched by their first digits. 49, 44, 779, 9 on 2026-12-04) |
-| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 51 right, 44 wrong (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 51, 44 on 2026-12-05, from the owner's 49, 44 of 2026-12-04) |
+| Golden (881 comparable questions) | 53 right, 43 wrong, 769 silent, 16 uncheckable (2026-12-05, the English grammar agent's program on the Oxford grammars, `english_oxford.hpp`, the store re-read by it: 7 right that were silent or wrong, 5 right that went silent -- among them "What is the most abundant metal of the earth's crust?", whose of-phrase the passage does not say. Before it, 51 right, 44 wrong, 771 silent, 15 uncheckable: the judge reads through the reader's edge and tells the question's concepts by identity -- one answer, 1,300,000 people, judged right that was judged wrong; six numeric golds uncheckable that were matched by their first digits. 49, 44, 779, 9 on 2026-12-04) |
+| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 53 right, 44 wrong (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 53, 44 on 2026-12-05 with the Oxford program, from 51, 44 earlier that day and the owner's 49, 44 of 2026-12-04) |
 | A long question (an arguana passage, 793 characters; native) | 3.0 s, peak 314 MB (the meeting by the walk from every phrase: 12.2 s, 4.0 GB; in the browser it ran out of memory) |
 | Golden store | 141,229 concepts, 331,591 facts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) (2026-12-02) |
 | Ingest + settle (golden, 4 cores) | 53–64 s (2026-12-02) |

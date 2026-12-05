@@ -38,7 +38,7 @@ target_link_libraries(qecga-golden synaptic_lang)
 add_executable(test_policy tests/test_policy.cpp)
 add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:qecga_cli>)
 
-# The knowledge engine: English read into the memory by the English program (english_syn.hpp), kept as capsules in the
+# The knowledge engine: English read into the memory by the English grammar agent's program (english_oxford.hpp), kept as capsules in the
 # store (svr-net/store: its git store, libgit2), asked in English -- the engine as a command (tools/engine.cpp). Built where the store's checkout and libgit2 are.
 find_package(PkgConfig)
 if(PkgConfig_FOUND)

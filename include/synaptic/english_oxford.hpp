@@ -1,15 +1,34 @@
-// synaptic -- English, as a program of the language: what reads a text's sentences into facts and a question into the
-// read it asks. It is synaptic source, run on a memory of its own (qecga/grammar.hpp: capsules, caps and rotors): its facts teach the
-// closed classes of English words -- each word "be" its class, so a class is a cap of that memory and a word is of it
-// where its concept, turned by "be", lies in that cap (code.hpp's `x:class` capture, qecga/grammar.hpp) -- and its rules,
-// as in ANTLR, read the words: `x:word` is a word the program teaches no class of, `x:R` a match of rule R. The actions quote what
-// is read (<@ ... @>): the facts written into the store's memory, or the read a question asks of it. Nothing of a text
-// is kept but what the actions quote.
+// synaptic -- the English grammar agent's program: English as the Oxford grammars describe it (S. Greenbaum, The
+// Oxford English Grammar, 1996, and its condensed Oxford Reference Grammar, ed. E. Weiner, 2000; B. Aarts, Oxford
+// Modern English Grammar, 2011) -- their word classes, their phrases (a head and the words that depend on it), the
+// elements of a clause (subject, verb, object, complement, adverbial) and its seven patterns (SV, SVA, SVC, SVO,
+// SVOA, SVOC, SVOO), the types of sentence (declarative, interrogative) -- written as facts and rules of the grammar
+// memory (qecga/grammar.hpp: capsules, caps and rotors). The grammar's structure is followed; no text of those books.
+//
+// It is the reader and the writer of the agents (qecga/agents.hpp, qecga/live.hpp): the grammar agent reads a text's
+// sentences into facts (the store agent keeps them as capsules) and a question into the reads it asks (the concept
+// and answer agents reason from them), and says an answer back in English. Its facts teach the word classes -- each
+// word "be" its class, so a class is a cap of that memory and a word is of it where its concept, turned by "be", lies in
+// that cap -- and its rules, as in ANTLR, read the words: `x:word` is a word the program teaches no class of, `x:R` a
+// match of rule R. The actions quote what is read (<@ ... @>). Nothing of a text is kept but what the actions quote.
+//
+//   Part I     word classes and their forms: closed classes, endings, verbs (the lexicon)
+//   Part II    phrases: the noun phrase (determiners, premodifiers, head, postmodifiers), coordination, the
+//              prepositional phrase
+//   Part III   clauses: the verb phrase and the seven clause patterns, passives, relative and adverbial clauses
+//   Part IV    sentences: declaratives, lists after a colon, interrogatives read by the clause grammar
+//   Part V     writing: a fact said back as a sentence (subject-verb concord, the verb's present)
+//   Part VI    spelling: what the edge's marks say, a sentence as written, proper names
+//   Part VII   interrogatives: the forms that restate a question as its declarative, the gap where its answer stands
+//   Part VIII  answers said in the question's own words
 #pragma once
 
 namespace synaptic::english {
 
 inline constexpr const char* kEnglish = R"SYN(
+# ==== Part I. Word classes (the Oxford grammars: noun, verb -- main and auxiliary, primary and modal --, adjective,
+# adverb, pronoun, determiner, preposition, conjunction). A closed class is taught word by word; an open word (a noun,
+# an adjective, a verb the lexicon does not list) is of no class, read by its ending where it has one.
 # ---- the closed classes: each word its one class
 # a verb's particle ("speed up reactions", "break down food"): part of its verb, never of its object
 up be particle; down be particle; out be particle
@@ -43,12 +62,12 @@ will be auxiliary; would be auxiliary; can be auxiliary; could be auxiliary; may
 must be auxiliary; shall be auxiliary; should be auxiliary; cannot be auxiliary
 
 not be denial; never be denial; no be denial
-# nouns whose final "s" is their own, not a plural's: each names itself as it is spelled
-species be invariant; series be invariant; means be invariant; news be invariant; lens be invariant; gas be invariant
-bus be invariant; plus be invariant; atlas be invariant; bias be invariant; chaos be invariant; canvas be invariant
-alias be invariant; biceps be invariant; triceps be invariant; forceps be invariant; diabetes be invariant
-rabies be invariant; measles be invariant; herpes be invariant; feces be invariant; molasses be invariant
-headquarters be invariant; scissors be invariant; pants be invariant; clothes be invariant; mumps be invariant
+# nouns whose final "s" is their own, not a plural's: each its own singular
+species singular species; series singular series; means singular means; news singular news; lens singular lens; gas singular gas
+bus singular bus; plus singular plus; atlas singular atlas; bias singular bias; chaos singular chaos; canvas singular canvas
+alias singular alias; biceps singular biceps; triceps singular triceps; forceps singular forceps; diabetes singular diabetes
+rabies singular rabies; measles singular measles; herpes singular herpes; feces singular feces; molasses singular molasses
+headquarters singular headquarters; scissors singular scissors; pants singular pants; clothes singular clothes; mumps singular mumps
 # ---- endings: a word the program teaches nothing of is read by its ending -- the longest one taught here that it ends
 # in, where the word is longer than three letters and at least two longer than the ending. "mark": the class the ending
 # says, three letters before it at least ("-ize", "-ify", "-ed": a verb's form; "-ly": an adverb; "-eed", "-ing": none). "stem": what the ending stands
@@ -118,6 +137,8 @@ when be whereabout; where be whereabout
 # "means" says what a word is (its own alternative reads it): a class of its own, never a verb of a clause
 means be meaning
 which be wh; who be wh; whom be wh; whose be wh; what be wh; why be wh; how be wh
+# the interrogative determiners: a wh word that opens a noun phrase ("what type of energy", "which team")
+which be interrogative; what be interrogative; whose be interrogative
 
 also be adverb; often be adverb; usually be adverb; always be adverb; sometimes be adverb; generally be adverb
 just be adverb; even be adverb; however be adverb; therefore be adverb; thus be adverb; still be adverb
@@ -949,10 +970,34 @@ rule verbal =
   | v:verb -> v
   | v:base -> v
 
-# ---- a noun phrase: its determiners, its modifiers, its head -- a concept turned by its modifiers. A form of a verb
-# after a determiner modifies what follows it ("most living things"), or is the head where nothing follows ("took the
-# lead"); a number before the words is a modifier too ("2 h postrace")
+
+# ==== Part II. Phrases (the Oxford grammars: a phrase is its head and the words that depend on it)
+# ---- II.1 The noun phrase: determiners, premodifiers, the head, postmodifiers. The concept is its head turned by its
+# premodifiers and by the noun its of-phrase names -- the of-phrase is the noun's postmodifier, never the verb's
+# adverbial ("the capital of France": France's capital, "france capital"; "the average salary of a pharmacy
+# technician": "average pharmacy technician salary"; "the symptoms of flat feet": "flat feet symptom"). A name with
+# "of" in it is one name ("the University of Chicago", "the Gulf of Mexico"). A partitive before "of" ("a number of
+# species", "a type of energy", "one of the largest animals", "most of the energy") quantifies: the head is what
+# "of" opens; a partitive is a noun of its own class, the head of a phrase where no "of" follows ("blood type").
+# A form of a verb after a determiner modifies what follows it ("most living things"), or is the head where
+# nothing follows ("took the lead"); a number before the words is a modifier too ("2 h postrace")
+lot be partitive; lots be partitive; variety be partitive; range be partitive; couple be partitive
+handful be partitive; plenty be partitive; majority be partitive; kind be partitive; kinds be partitive
+type be partitive; types be partitive; sort be partitive; sorts be partitive; form be partitive; forms be partitive
+example be partitive; examples be partitive; rest be partitive; dozens be partitive; hundreds be partitive
+thousands be partitive; millions be partitive; billions be partitive
+rule ofnp =
+  | d:determiner* ps:capital+ "of" e:determiner* qs:capital* h:capital -> concept h [ps; of; qs]
+  | d:determiner* p:partitive "of" e:determiner* ms:word* h:word -> concept h ms
+  | "a" "number" "of" e:determiner* ms:word* h:word -> concept h ms
+  | d:determiner+ "of" e:determiner* ms:word* h:word -> concept h ms
+  | d:determiner* n:numeral "of" e:determiner* ms:word* h:word -> concept h ms
+  | d:determiner* ms:word* h:word "of" e:determiner* os:word* oh:word -> concept h [ms; os; oh]
+  | p:possessive ms:word* h:word "of" e:determiner* os:word* oh:word -> concept h [ms; os; oh]
+  | d:determiner* ms:word* h:word "of" e:possessive os:word* oh:word -> concept h [ms; os; oh]
 rule np =
+  | o:ofnp -> o
+  | d:determiner* ms:word* h:partitive -> concept h ms
   | d:determiner+ m:verbal ms:word* h:word -> concept h [m; ms]
   | d:determiner* ms:word* h:word -> concept h ms
   | d:determiner* ms:word* h:number -> concept h ms
@@ -978,6 +1023,7 @@ rule dnp =
   | d:determiner+ ms:word* h:word -> concept h ms
   | p:possessive ms:word* h:word -> concept h ms
 
+# ---- II.2 Coordination: a list of noun phrases, each one said what the list is said
 # a list of concepts ("tree rings, ice cores, and varves", "sperm and eggs"): each one said what the list is said
 rule also =
   | "_c" n:np -> n
@@ -986,11 +1032,10 @@ rule nplist =
   | a:vnp ns:also* "_c"? j:joining z:np -> [a; ns; z]
   | a:vword ns:also* "_c"? j:joining z:np -> [a; ns; z]
 
-# ---- a sentence: its subject, and what it says of it -- a copula's identity, a verb's objects, what its prepositions
-# open; a sentence's clauses read one after another (more), and what no clause reads is let go.
-# What a preposition opens, an adverb before it the verb's ("found mainly in the skin"); a list it opens, each; a name
-# given after it ("attached by tough connective tissues called tendons"), the name, and what the name is; a preposition
-# and "to" one role ("arises due to crossing over": "due")
+# ---- II.3 The prepositional phrase: a preposition and its complement -- in a clause, an adverbial of its verb
+# (Part III: "s v@p o"). What a preposition opens, an adverb before it the verb's ("found mainly in the skin"); a list it
+# opens, each; a name given after it ("attached by tough connective tissues called tendons"), the name, and what the
+# name is; a preposition and "to" one role ("arises due to crossing over": "due")
 rule pp =
   | x:adverb* p:preposition o:vnp -> fun s v -> <@ s v@p o @>
   | x:adverb* p:preposition o:np -> fun s v -> <@ s v@p o @>
@@ -998,6 +1043,40 @@ rule pp =
   | x:adverb* p:preposition o:np n:naming m:np -> fun s v -> [<@ s v@p m @>; <@ m be o @>]
   | x:adverb* p:preposition "to" o:np -> fun s v -> <@ s v@p o @>
   | x:adverb* p:preposition "to" os:nplist -> fun s v -> map (fun o -> <@ s v@p o @>) os
+
+# the first of two objects (SVOO, SVOC): a pronoun, or a name a capital begins ("gave him a book", "named Rivera MVP")
+rule receiver =
+  | p:pronoun -> concept p p
+  | h:capital -> concept h h
+  | p:possessive ms:word* h:word -> concept h ms
+  | d:determiner+ ms:word* h:word -> concept h ms
+# the complex-transitive verbs (SVOC): their object is what the complement after it says
+elect be complex; elects be complex; elected be complex; appoint be complex; appoints be complex
+appointed be complex; crown be complex; crowns be complex; crowned be complex; declare be complex
+declares be complex; declared be complex; consider be complex; considers be complex; considered be complex
+# the ditransitive verbs (SVOO): their first object receives the second
+give be ditransitive; gives be ditransitive; gave be ditransitive; given be ditransitive; send be ditransitive
+sends be ditransitive; sent be ditransitive; show be ditransitive; shows be ditransitive; showed be ditransitive
+tell be ditransitive; tells be ditransitive; told be ditransitive; offer be ditransitive; offers be ditransitive
+offered be ditransitive; teach be ditransitive; teaches be ditransitive; taught be ditransitive; bring be ditransitive
+brings be ditransitive; brought be ditransitive; lend be ditransitive; lends be ditransitive; lent be ditransitive
+pay be ditransitive; pays be ditransitive; paid be ditransitive; sell be ditransitive; sells be ditransitive
+sold be ditransitive; award be ditransitive; awards be ditransitive; awarded be ditransitive; grant be ditransitive
+grants be ditransitive; granted be ditransitive; hand be ditransitive; hands be ditransitive; handed be ditransitive
+
+# ==== Part III. Clauses: the verb phrase (an operator -- the first auxiliary -- the other auxiliaries, the main verb; a
+# denial after the operator) and what follows it, by the seven clause patterns of the Oxford grammars, each read as the
+# facts it says:
+#   SVO   a monotransitive verb and its object             "Fleming discovered penicillin"   fleming discover penicillin
+#   SVOA  and an adverbial                                 "... in 1928"                     fleming discover@in 1928
+#   SVC   a copula and its complement                      "enzymes are proteins"            enzyme be protein
+#   SVA   a copula and an adverbial                        "the museum is in Warsaw"         museum be@in warsaw
+#   SV    an intransitive verb, and its adverbials          "the baby slept in the car"       baby sleep@in car
+#   SVOO  a ditransitive verb: its direct object, and its indirect one as the receiver ("she gave him a book": she give
+#         book; she give@to him)
+#   SVOC  a complex-transitive verb: its object, and what the object is ("they elected him president": they elect him;
+#         him be president)
+# A passive is its verb's: the subject what the verb was done to, "by" its agent (the agents read "v@by" actively).
 # A purpose clause ("green plants use sunlight to make sugar from carbon dioxide"): what the subject does to its object,
 # and what it does so (a verb with no object of its own: "come together to create continents and supercontinents").
 # A relative clause ("enzymes are catalysts that speed up reactions", "the heart pumps blood that
@@ -1014,8 +1093,12 @@ rule pp =
 # where the subject is. A passive's purpose ("is used to make measurements"): what the subject does. "Is able to"
 # says how the verb after it holds, never what the subject is ("unable": the verb denied). A verb the program does not
 # teach: after an auxiliary or an adverb, or before an object a determiner opens.
+# SVOO and SVOC (the first alternatives below): a pronoun or a name the first object, a ditransitive verb's receiver
+# or a complex-transitive verb's object (what it is said to be after it)
 rule vp =
   # "have" as a verb of its own (birds have feathers): what its subject has; as an auxiliary it stands before a verb
+  | a:auxiliary* x:adverb* v:complex i:receiver o:np ps:pp* -> fun s -> [<@ s v i @>; <@ i be o @>; map (fun f -> f s v) ps]
+  | a:auxiliary* x:adverb* v:ditransitive i:receiver o:np ps:pp* -> fun s -> [<@ s v o @>; <@ s v@to i @>; map (fun f -> f s v) ps]
   | "have" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "has" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
   | "had" x:adverb* o:np ps:pp* -> fun s -> [<@ s have o @>; map (fun f -> f s have) ps; map (fun f -> f o have) ps]
@@ -1094,6 +1177,8 @@ rule clause =
   | p:pronoun v:vp -> v (concept p p)
   | "there" c:copula x:adverb* o:np ps:pp+ -> map (fun f -> f o be) ps
   | "there" c:copula x:adverb* os:nplist ps:pp+ -> map (fun o -> map (fun f -> f o be) ps) os
+# ==== Part IV. Sentences: a declarative is its clauses (each a pattern of Part III); a list after a colon; an
+# interrogative restated as its declarative (Part VII) and read by the same clause grammar
 # the clauses of a sentence, each after the words before it that none reads; an aside is read only between a subject
 # and its verb (clause): two nouns between commas elsewhere are as often a list's ("absorption, distribution,
 # metabolism and excretion") as an aside; a list no clause reads says nothing ("starring Tommy Lee Jones, Melanie
@@ -1163,6 +1248,9 @@ rule qcore =
   | w:wh a:auxiliary s:np x:adverb* v:verbal ps:qpp+ -> [<@ s v ? @>]
   | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
   | "how" "many" k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
+  | w:interrogative k:np a:auxiliary s:np sp:pp* x:adverb* v:verbal -> [<@ s v ? @>]
+  | w:interrogative k:np a:auxiliary s:np sp:pp* x:adverb* v:word -> [<@ s v ? @>]
+  | w:interrogative k:np a:auxiliary s:np sp:pp* x:adverb* "have" -> [<@ s have ? @>]
   | "when" c:copula s:np sp:pp+ v:verbal -> <@ s v@in ? @>
   | "when" c:copula s:np sp:pp+ v:word -> <@ s v@in ? @>
   | "when" a:auxiliary s:np sp:pp+ v:verbal -> <@ s v@in ? @>
@@ -1234,12 +1322,22 @@ rule qcore =
   | s:np sp:pp* "has" x:adverb* k:np? w:wh -> <@ s have ? @>
   | s:np sp:pp* a:auxiliary* x:adverb* v:word k:np? w:wh -> <@ s v ? @>
   | s:np sp:pp* c:copula x:adverb* v:word w:wh -> <@ s v ? @>
+  | s:np c:copula a:adverb* d:determiner* p:partitive "of" w:interrogative k:np -> [<@ s be ? @>]
+  | s:np c:copula a:adverb* d:determiner* p:partitive "of" w:wh -> [<@ s be ? @>]
+  | l:nplist c:copula a:adverb* d:determiner* p:partitive "of" w:interrogative k:np -> map (fun s -> <@ s be ? @>) l
+  | l:nplist c:copula a:adverb* d:determiner* p:partitive "of" w:wh -> map (fun s -> <@ s be ? @>) l
+  | s:np sp:pp* "has" x:adverb* w:interrogative k:np -> <@ s have ? @>
+  | s:np sp:pp* "have" x:adverb* w:interrogative k:np -> <@ s have ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:word w:interrogative k:np -> <@ s v ? @>
+  | s:np sp:pp* a:auxiliary* x:adverb* v:verbal w:interrogative k:np -> <@ s v ? @>
   | s:np c:copula k:np? w:wh -> [<@ s be ? @>]
   | s:np j* c:copula a:adverb* w:wh -> [<@ s be ? @>]
 # a question, after any words before it that none reads ("Upon death of an organism, during composition, what ..."),
 # and before any after it -- read once, here, for every form of question
 rule question =
   | j* q:qcore t* -> q
+# ==== Part V. Writing: a fact said back as a sentence -- its subject, its verb in the present agreeing with the subject
+# in number (the Oxford grammars' subject-verb concord), its object or complement
 # ---- saying (the owner, 2026-12-04: what is said, and how, the program's alone, never the sayer's code). A say rule
 # runs forwards: each capture said with the words it is given, as its type says -- a class or its own word, where the
 # word is of it; a relation of the program, what its facts carry the word to ("be with-many are"); "lower" the word in
@@ -1325,6 +1423,7 @@ rule verdictOf =
 rule sayMaybe =
   | "maybe" -> []
 
+# ==== Part VI. Spelling: what the edge's marks say, a sentence as it is written, a proper name
 # ---- a sentence's spelling: what its marks say, and what words say nothing, said by the stages "spelling" names, in
 # turn, before the sentence is read. An aside in brackets ("long-chain hydrocarbons (such as motor oils) are viscous")
 # is let go, with any aside within it, and one not closed with all after it; a closing bracket with no opening, let go;
@@ -1388,12 +1487,20 @@ rule askedSaid =
 # ---- a name a capital begins, the modifiers a capital begins right before it, is one name ("Alexander Fleming"): a
 # concept's words (its modifiers in the order said, then its head) said as the modifiers left and the name
 rule proper =
-  | ms* ps:capital* h:capital -> [properMods; properName]
+  | d:determiner ps:un-determiner+ "of" qs:capital* h:capital -> [properMods; properNameOf]
+  | ps:un-determiner+ "of" qs:capital* h:capital -> [properMods; properNameOf]
+  | ms:un-preposition* ps:capital* h:capital -> [properMods; properName]
 rule properMods =
   | ms* -> []
 rule properName =
   | ps* h -> []
+# a name with "of" in it ("University of Chicago", "Gulf of Mexico"): one name, its "of" with it (Part II)
+rule properNameOf =
+  | ps* "of" qs* h -> []
 
+# ==== Part VII. Interrogatives (the Oxford grammars: a yes / no question by subject-operator inversion, a wh-question
+# by the wh-element fronted): each form restates the question as the declarative it inverts, its gap ("qgap") where
+# the wh-element stands, read by the clause grammar of Parts II-IV
 # ---- a question's forms (the owner, 2026-12-04: a question read by the program alone, never by the reader's code).
 # A form reads the question's words and names the rules that say it as a statement -- its words in a statement's order,
 # the gap ("qgap") where the answer stands -- then read as a sentence; each alternative of a form gives every way it
@@ -1435,7 +1542,6 @@ rule nonverb =
   | x:unable -> []
   | x:subordinate -> []
   | x:joining -> []
-  | x:invariant -> []
   | x:existential -> []
   | x:meaning -> []
   | x:wh -> []
@@ -1462,7 +1568,6 @@ rule unparticled =
   | x:unable -> []
   | x:subordinate -> []
   | x:joining -> []
-  | x:invariant -> []
   | x:existential -> []
   | x:meaning -> []
   | x:wh -> []
@@ -1475,7 +1580,6 @@ rule notverb =
 rule content =
   | x:word -> []
   | x:number -> []
-  | x:invariant -> []
 # a word of no wh-word's class: what stands before the first wh-word, and before the end of a question none asks by
 rule unasking =
   | x:word -> []
@@ -1499,7 +1603,6 @@ rule unasking =
   | x:unable -> []
   | x:subordinate -> []
   | x:joining -> []
-  | x:invariant -> []
   | x:existential -> []
   | x:meaning -> []
   | x:whereabout -> []
@@ -1620,7 +1723,6 @@ rule unbound =
   | x:unable -> []
   | x:subordinate -> []
   | x:joining -> []
-  | x:invariant -> []
   | x:existential -> []
   | x:meaning -> []
   | x:wh -> []
@@ -1708,6 +1810,7 @@ rule testing =
   | c:copula x x2+ -> []
   | a:auxiliary x x2+ -> []
 
+# ==== Part VIII. Answers said in the question's own words
 # ---- an answer said in the question's own words: the statement a question was read as (its said words: "qgap" where
 # the answer stands; where the gap asks of a concept after it, "which architectural building", "qtail" after that
 # concept's words) said again by the forms "filled" names, in turn -- a form that does not read the words, or reads
