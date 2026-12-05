@@ -33,6 +33,13 @@ class Names {
     return it == at_.end() ? 0 : it->second;
   }
   bool holds(const std::string& n) const { return at_.count(n) != 0; }
+  // Whether a capsule is the subject of a fact: some rotor of the memory carries its point.
+  bool says(std::uint64_t id) const { return id && store.has(id) && !store.factsOf(id).empty(); }
+  // Each name held, and its capsule.
+  template <class F>
+  void each(F&& f) const {
+    for (const auto& [n, id] : at_) f(n, id);
+  }
   const std::string& name(std::uint64_t id) const { return name_.at(id); }
   std::uint16_t predicate(const std::string& v) {
     if (const auto it = pred_.find(v); it != pred_.end()) return it->second;

@@ -53,25 +53,6 @@ std::vector<std::string> fields(const std::string& line) {
   }
   return f;
 }
-// Whether the link an answer was read from (`said`) holds each word of `question` beyond the English program's function words:
-// the question's key recovers the answer from a fact (letters and digits, any case).
-bool names(const std::string& said, const std::string& question) {
-  const auto words = [](const std::string& t) {
-    std::vector<std::string> out(1);
-    for (const char ch : t) {
-      const unsigned char u = static_cast<unsigned char>(ch);
-      if (std::isalnum(u) || u >= 0x80) out.back() += char(std::tolower(u));
-      else if (!out.back().empty()) out.emplace_back();
-    }
-    if (out.back().empty()) out.pop_back();
-    return out;
-  };
-  const std::vector<std::string> in = words(said);
-  const auto& function = synaptic::english::Grammar::functionWords();
-  for (const std::string& w : words(question))
-    if (!function.count(w) && std::find(in.begin(), in.end(), w) == in.end()) return false;
-  return true;
-}
 std::string hexList(const std::vector<uint64_t>& ids) {
   std::string o = "[";
   for (std::size_t i = 0; i < ids.size(); ++i) o += std::string(i ? "," : "") + "\"" + synstore::hex16(ids[i]) + "\"";
@@ -188,7 +169,7 @@ class Chat {
       if (q.empty()) continue;
       steps_.push_back([this, offer, q] {
         const synstore::Answer a = engine_->answer(q, 1);
-        if (a.found && a.confident && names(a.source, q)) offer(q, "");
+        if (a.found && a.confident) offer(q, "");   // a question the engine answers, as it answers it
       });
     }
   }

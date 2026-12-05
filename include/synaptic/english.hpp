@@ -91,26 +91,10 @@ class Grammar {
   // where it carries it nowhere.
   std::string base(const std::string& word) { return g_.base(word); }
   std::string singular(const std::string& word) { return g_.singular(word); }
-  // The words the program teaches a class of (its function words): none is a concept of what is read.
-  static const std::set<std::string>& functionWords() {
-    static const std::set<std::string> words = [] {
-      std::set<std::string> out;
-      for (const Statement& s : synaptic::read(kEnglish, std::set<std::string>{}))
-        if (s.kind == Statement::Fact) out.insert(s.subject.name);   // a word of any class
-      return out;
-    }();
-    return words;
-  }
-  // The prepositions the program teaches: the roles a verb may open.
-  static const std::vector<std::string>& prepositions() {
-    static const std::vector<std::string> words = [] {
-      std::vector<std::string> out;
-      for (const Statement& s : synaptic::read(kEnglish, std::set<std::string>{}))
-        if (s.kind == Statement::Fact && s.object.name == "preposition") out.push_back(s.subject.name);
-      return out;
-    }();
-    return words;
-  }
+  // Whether the program teaches a word anything (its function words, none a concept of what is read): the grammar's
+  // memory holds a fact of it; and each such word.
+  bool taught(const std::string& word) const { return g_.taught(word); }
+  std::vector<std::string> taughtWords() const { return g_.taughtWords(); }
 
  private:
   qecga::Grammar g_;
@@ -636,12 +620,6 @@ inline bool testAsked(std::string_view question) {
     if (g.reads("testing", words)) return true;
   return false;
 }
-// A word that names a concept: one of no class the program teaches (a number, a name, a noun), or a verb's form.
-inline bool contentWord(const std::string& word) {
-  Grammar& g = Grammar::here();
-  const std::string w = lower(word);
-  return !g.is(w, "") || g.is(w, "verb") || g.is(w, "base");
-}
 // A concept as said: its modifiers before its name ("green plants").
 inline std::string phrase(const Concept& c) {
   std::string out;
@@ -665,8 +643,9 @@ inline std::vector<Statement> gapReadsOf(std::string_view question, std::vector<
   // each form's statement to read, and the one its answer is said in -- a statement once
   std::vector<std::pair<std::vector<std::string>, std::vector<std::string>>> lists;
   for (const auto& words : sentences) {
-    auto forms = g.formed("named", words);
-    if (forms.empty()) forms = g.formed("asked", words);
+    std::vector<std::vector<std::vector<std::string>>> forms;
+    for (const std::string& form : g.stagesOf("questionRead", words))   // the program's forms for it, in turn
+      if (forms.empty()) forms = g.formed(form, words);
     for (const auto& f : forms) {
       if (f.empty() || f[0].empty()) continue;
       if (std::find_if(lists.begin(), lists.end(), [&](const auto& l) { return l.first == f[0]; }) != lists.end()) continue;

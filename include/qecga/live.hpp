@@ -634,7 +634,7 @@ class Session : public synstore::Session {
     for (const auto& words : en::sentencesOf(q.q))
       for (const auto& w : words) {
         const std::string l = lowered(w);
-        if (l == "_c" || en::Grammar::functionWords().count(l)) continue;
+        if (l == "_c" || en::Grammar::here().taught(l)) continue;
         if (!kept_.word(l) && !kept_.word(en::singular(l))) q.out.missing.push_back(w);   // a plural names its singular
       }
     if (q.purpose == Question::Answering) {   // a probe asks where the path stands, words held or not
@@ -699,11 +699,12 @@ class Session : public synstore::Session {
     while (!g.empty() && std::isspace(static_cast<unsigned char>(g.back()))) g.pop_back();
     while (!g.empty() && std::isspace(static_cast<unsigned char>(g.front()))) g.erase(g.begin());
     if (const auto verdicts = en::Grammar::here().verdicts(); std::find(verdicts.begin(), verdicts.end(), g) != verdicts.end()) {
-      // the verdict an answer says: its first word ("Yes, antibiotics kill bacteria.")
+      // the verdict an answer says: what the program's "verdictOf" reads it as ("Yes, antibiotics kill bacteria.")
       std::string first;
-      for (const char c : answer) {
-        if (std::isalpha(static_cast<unsigned char>(c))) first += char(std::tolower(static_cast<unsigned char>(c)));
-        else if (!first.empty()) break;
+      for (const auto& words : en::sentencesOf(answer)) {
+        for (const auto& lists : en::Grammar::here().formed("verdictOf", words))
+          if (!lists.empty() && lists[0].size() == 1) first = lists[0][0];
+        break;
       }
       j.gold = {g};
       j.meaning = !found ? "silent" : first == g ? "right" : "wrong";
@@ -748,7 +749,7 @@ class Session : public synstore::Session {
         if (!ofQuestion(phrase)) group(q.readings[0], byPhrase, phrase, id), want(id);
     }
     for (const std::string& kind : asked) {
-      if (en::Grammar::functionWords().count(kind)) continue;
+      if (en::Grammar::here().taught(kind)) continue;
       const std::string framed = g + " " + kind;
       std::vector<Concept_> framedReading;
       std::map<std::string, std::size_t> byPhrase;
@@ -1422,16 +1423,15 @@ class Session : public synstore::Session {
       else if (!cur.empty()) w.push_back(cur), cur.clear();
     }
     if (!cur.empty()) w.push_back(cur);
-    const auto& fw = en::Grammar::functionWords();
     for (auto& x : w)   // a plural names its singular's concept, as the store writes it ("does" is no plural of "doe")
-      if (!fw.count(x)) x = en::singular(x);
+      if (!en::Grammar::here().taught(x)) x = en::singular(x);
     std::vector<std::pair<std::uint64_t, std::string>> out;
     for (std::size_t i = 0; i < w.size();) {
       std::size_t took = 0;
       for (std::size_t n = std::min<std::size_t>(4, w.size() - i); n >= 1 && !took; --n) {
         std::string phrase;
         bool content = false;
-        for (std::size_t k = 0; k < n; ++k) phrase += (k ? " " : "") + w[i + k], content = content || !fw.count(w[i + k]);
+        for (std::size_t k = 0; k < n; ++k) phrase += (k ? " " : "") + w[i + k], content = content || !en::Grammar::here().taught(w[i + k]);
         if (!content) continue;
         if (const auto* lines = kept_.word(w[i + n - 1]))
           for (const WordLine& l : *lines)

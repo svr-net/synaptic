@@ -134,6 +134,16 @@ class Grammar : public synaptic::code::Host {
   }
   std::shared_ptr<const synaptic::code::Automaton> automatonOf(const std::string& rule) { return code_.automaton(rule); }
   bool holds(const std::string& name) const { return lexicon_.holds(name); }
+  // Whether the program teaches a word anything -- a fact of it, a rotor of the grammar's memory carrying its point (a
+  // word of a class, a verb's form): the program's own words, none of them a concept of what is read.
+  bool taught(const std::string& word) const { return lexicon_.says(lexicon_.found(word)); }
+  std::vector<std::string> taughtWords() const {
+    std::vector<std::string> out;
+    lexicon_.each([&](const std::string& n, std::uint64_t id) {
+      if (lexicon_.says(id)) out.push_back(n);
+    });
+    return out;
+  }
 
   // What the memory's facts carry a name onto under a verb (each where the carried point lies in the answer's cap).
   std::vector<std::string> answers(const std::string& s, const std::string& v) const {
@@ -231,10 +241,11 @@ class Grammar : public synaptic::code::Host {
     std::vector<std::uint32_t> slot;
     std::uint64_t gen = 0;
     std::vector<std::int64_t> negOf;   // "un-" a label: that label's number (-1: none)
+    std::function<int(const std::string&)> turnedOf;   // whether a label reads a word through a turn (the grammar's)
     std::uint32_t idOf(const std::string& L) {
       if (const auto it = labelId.find(L); it != labelId.end()) return it->second;
       const std::int64_t neg = L.rfind("un-", 0) == 0 ? std::int64_t(idOf(L.substr(3))) : -1;
-      label.push_back(L), turns.push_back(std::uint8_t(turned(L))), negOf.push_back(neg);
+      label.push_back(L), turns.push_back(std::uint8_t(turnedOf(L))), negOf.push_back(neg);
       return labelId[L] = std::uint32_t(label.size() - 1);
     }
     // How deep a word (its labels and depths) lies under label L: -1 where L does not read it. "un-" a label reads a
@@ -514,25 +525,35 @@ class Grammar : public synaptic::code::Host {
     if (const auto it = classes_.find(w); it != classes_.end()) return it->second;
     bounded(classes_);
     std::vector<std::string> of = answers(w, "be");
-    if (of.empty())   // a word the program teaches nothing of: the class its ending marks (three letters before it at least)
-      if (const std::string e = endingOf(w, false); !e.empty() && w.size() >= e.size() + 3) of = answers(e, "mark");
+    if (of.empty())   // a word the program teaches nothing of: the class its ending marks (the program's "_mark"
+                      // "stem-at-least" letters before it at least)
+      if (const std::string e = endingOf(w, false); !e.empty() && w.size() >= e.size() + lettersOf("_mark", "stem-at-least")) of = answers(e, "mark");
     return classes_[w] = std::move(of);
   }
-  // ---- a word's ending: the longest the program teaches ("x be ending"; of a plural's, "x be plural") that the word
-  // ends in, where the word is longer than three letters and at least two longer than the ending (its stem two letters
-  // at least)
-  std::vector<std::string> endings_, plurals_;   // the endings the program teaches, longest first
+  // ---- a word's ending: of the endings the program teaches ("x be ending"; of a plural's, "x be plural") that the
+  // word ends in, the one that ends in each of the others (the nearest the word's own spelling), where the word is
+  // longer than the program's "_ending" "word-longer-than" letters and leaves a stem of its "stem-at-least"
+  std::vector<std::string> endings_, plurals_;   // the endings the program teaches
+  std::size_t longer_ = 0, stemLeast_ = 0;
+  std::size_t lettersOf(const std::string& of, const std::string& v) const {   // a length the program states, as digits
+    const auto n = answers(of, v);
+    return n.empty() ? 0 : std::size_t(std::stoul(n.front()));
+  }
+  static bool endsIn(const std::string& w, const std::string& e) { return w.size() >= e.size() && w.compare(w.size() - e.size(), e.size(), e) == 0; }
   std::string endingOf(const std::string& w, bool plural) {
     if (endings_.empty()) {
-      for (const std::string& c : {std::string("ending"), std::string("plural")}) {
-        auto& to = c == "ending" ? endings_ : plurals_;
-        to = answersBack(c, "be");
-        std::sort(to.begin(), to.end(), [](const std::string& a, const std::string& b) { return a.size() != b.size() ? a.size() > b.size() : a < b; });
-      }
+      endings_ = answersBack("ending", "be"), plurals_ = answersBack("plural", "be");
+      longer_ = lettersOf("_ending", "word-longer-than"), stemLeast_ = lettersOf("_ending", "stem-at-least");
     }
-    if (w.size() <= 3 || w.find(' ') != std::string::npos) return {};
+    if (w.size() <= longer_ || w.find(' ') != std::string::npos) return {};
+    std::vector<std::string> in;
     for (const std::string& e : plural ? plurals_ : endings_)
-      if (w.size() >= e.size() + 2 && w.compare(w.size() - e.size(), e.size(), e) == 0) return e;
+      if (w.size() >= e.size() + stemLeast_ && endsIn(w, e)) in.push_back(e);
+    for (const std::string& e : in) {
+      bool nearest = true;
+      for (const std::string& o : in) nearest = nearest && endsIn(e, o);
+      if (nearest) return e;
+    }
     return {};
   }
   // What a word's ending leaves: the word without it, then each "stem" the ending says ("none": nothing).
@@ -561,6 +582,7 @@ class Grammar : public synaptic::code::Host {
 
   Walker& walker(const synaptic::code::Automaton& a) {
     Walker& wk = walkers_[&a];
+    if (!wk.turnedOf) wk.turnedOf = [this](const std::string& L) { return turned(L); };
     if (wk.state.empty()) made(wk, a, 0);
     return wk;
   }
@@ -664,13 +686,11 @@ class Grammar : public synaptic::code::Host {
     if (!named(word, true).empty()) out.push_back("operator");
     return out;
   }
-  // Whether label L reads a word through a turn: a class of the grammar's, which "be" carries the word into (its own
-  // word, an open label and "any" read it where it is).
-  static int turned(const std::string& L) {
-    return L != "any" && L != "word" && L != "plain" && L != "capital" && L != "number" && L != "concept" && L != "operator" && L.rfind("w-", 0) != 0 &&
-                   L.rfind("un-", 0) != 0
-               ? 1
-               : 0;
+  // Whether label L reads a word through a turn: a class of the grammar's -- some word "be" carries into its cap (its
+  // own word, an open label and "any" read a word where it is).
+  int turned(const std::string& L) const {
+    const std::uint64_t id = lexicon_.found(L);
+    return id && !lexicon_.abduced(id, "be").empty() ? 1 : 0;
   }
   // How deep a word lies in each label's cap: a class "be" carries it into, its own word, the open labels -- at the
   // centre, 1; "any", no cap of the word's -- 0.

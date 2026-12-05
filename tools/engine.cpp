@@ -258,7 +258,8 @@ int synaptic_engine_main(int argc, char** argv) {
     return 0;
   }
   if (a.command == "words") {
-    const std::set<std::string> sorted(synaptic::english::Grammar::functionWords().begin(), synaptic::english::Grammar::functionWords().end());
+    const auto taught = synaptic::english::Grammar::here().taughtWords();
+    const std::set<std::string> sorted(taught.begin(), taught.end());
     for (const auto& w : sorted) std::printf("%s\n", w.c_str());
     return 0;
   }

@@ -55,6 +55,9 @@ headquarters be invariant; scissors be invariant; pants be invariant; clothes be
 # for in the word's stem ("none": nothing) -- a form's base ("neutralizes": "neutralize"; of two, "named": "nam" or
 # "name", the one taught as a base), a plural's singular. "plural": an ending a noun's plural may have ("-ss", "-us",
 # "-is", "-ics" stand for themselves: no plural's)
+# only a word longer than three letters has an ending, and only where it leaves a stem of two letters at least; a word
+# of no class takes the class its ending marks where three letters at least come before it
+_ending word-longer-than 3; _ending stem-at-least 2; _mark stem-at-least 3
 ize be ending; ize mark verb; izes be ending; izes mark verb; izes stem ize; ized be ending; ized mark verb
 ized stem ize; izing be ending; izing mark verb; izing stem ize; ised be ending; ised mark verb; ised stem ise
 ising be ending; ising mark verb; ising stem ise; ify be ending; ify mark verb; ifies be ending; ifies mark verb
@@ -1314,6 +1317,13 @@ rule sayYes =
 rule sayNo =
   | "no" "_c" s+ -> []
   | "no" -> []
+# the verdict an answer says: the one it begins with ("Yes, antibiotics kill bacteria."), said as the program says it
+rule verdictOf =
+  | "yes" r* -> sayYes
+  | "no" r* -> sayNo
+  | "maybe" r* -> sayMaybe
+rule sayMaybe =
+  | "maybe" -> []
 
 # ---- a sentence's spelling: what its marks say, and what words say nothing, said by the stages "spelling" names, in
 # turn, before the sentence is read. An aside in brackets ("long-chain hydrocarbons (such as motor oils) are viscous")
@@ -1498,6 +1508,10 @@ rule unasking =
   | "how" -> []
   | "why" -> []
   | "whose" -> []
+
+# the forms a question is read by, in turn: the first that reads it says the statements it asks
+rule questionRead =
+  | w* -> [named; asked]
 
 # a name asked ("what is the name of X", "what is another term for X", "what term means X", "what word describes X"):
 # what X is called -- X is the gap; a sentence asked so is asked so alone
