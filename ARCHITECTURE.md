@@ -185,7 +185,7 @@ program, each op handed to the agent whose purpose it is and the question going 
 | `OP_ASK` | question agent | the reads the question asks (`english.hpp`: `asksOf`, `relationOf`, `testAsked`) |
 | `OP_NAMES` | store agent | the concepts it names, by the word index: each read's known side (a clause fed on, innermost first), what a test tests, the question's phrases; a question naming a word the store holds nothing of is not answered, unless the word is a verb the store relates by or the question feeds on a clause |
 | `OP_CLOSE` | answer agent | the gap closed by stated facts, in rounds of `OP_REACH` requests to the concept agents (4.2) |
-| `OP_MEET` | answer agent | several closing the gap: the one every phrase reaches by a stated fact kept (4.3); a relation no fact states, the walk between its two |
+| `OP_MEET` | answer agent | several closing the gap: those every phrase reaches by a stated fact kept, each said (4.3); a relation no fact states, the walk between its two |
 | `OP_SAY` | grammar agent | the answer said as a sentence from the capsules' facts and the concepts' names (`english.hpp`, `GrammarAgent`) |
 
 The judge's program is `OP_NAMES`, `OP_JUDGE`; the probe's (a diagnostic) `OP_ASK`, `OP_NAMES`, `OP_CLOSE`, `OP_MEET`.
@@ -193,11 +193,17 @@ The judge's program is `OP_NAMES`, `OP_JUDGE`; the probe's (a diagnostic) `OP_AS
 ### 4.2 What a concept's facts reach (`OP_REACH`, compute `walk_n.hpp` `reach`)
 
 The concept agents -- one a family of the kind tree (`familiesOf`) -- answer the answer agent's requests: what one
-concept's stated facts reach. A fact is its own operator: the rotor in the plane of its two concepts' points that turns
-the subject's point onto the object's (back: its inverse). A peer is reached where the fact's rotor turns the concept's
-point onto the peer's (incidence). Compute's fused kernel does the question's filter of fact tags (verb and polarity),
-the rotor and the incidence test in one pass over the concept's row, from the points' inner products alone
-(`turnedOnto`; `tests/test_walk_n.cpp` checks it against turning the point).
+concept's stated facts reach. A fact is its own operator, as the capsules keep it (the owner, 2026-12-04: the capsule
+holds every qecga thing its agents use): its predicate's operator -- the phase turn of its polarity (a denial: by pi),
+the reflection in its verb's sphere, then the reflection in its role's (two reflections: a rotor; no role, the plain
+role's), their poles kept in the base (compute `kernels_n.hpp:291` `predicateTurn`) -- then its own rotor, in the plane of
+the subject's operated point and the object's, onto the object. The question asks by operators too: its verb in its
+role, in no role, in any role (the fact's own), as asked or turned (`live.hpp:827` `ofVerb`). A fact is taken where an
+asked operator, applied to the subject, then the fact's rotor, is carried onto the object (incidence) -- which asked
+operators did it is the reply (`Reached::asked`). No verb's name, tag or filter decides what is taken. Compute's fused
+kernel does the operators, the rotor and the incidence test in one pass over the concept's row (`walk_n.hpp:546`
+`reach`, `turnedOnto`; `tests/test_walk_n.cpp` checks that exactly the facts of the asked predicate and polarity are
+carried, forward and back, in its role or in any).
 
 | Read | Closed by |
 |---|---|
@@ -218,13 +224,24 @@ question names decides.
 Each concept a phrase of the question names is asked what its facts reach, forward and back, every fact (`OP_REACH`).
 Kept: the candidate every phrase reaches by one stated fact -- a fact joining one of the phrase's concepts to it; a
 candidate a phrase names is not reached by it. Of several facts a phrase reaches it by, the first in its concepts' and
-the facts' order. None or several kept: nothing is said. The kept candidate is said with the facts that reach it.
+the facts' order. None kept: nothing is said. One kept: it is said with the facts that reach it. Several kept alike
+(nothing in the question tells them apart): each is said, by the first fact that closes the gap to it, the verb after
+them agreeing with many where they stand as the subject ("Penicillin, Ampicillin and Streptomycin kill bacteria") --
+the owner, 2026-12-04, choosing them said over silence, the judge unchanged (a list is right only where every concept
+it names means the gold's).
 
 ### 4.4 The answer said (`OP_SAY`)
 
 The grammar agent says the answer from the capsules alone -- the facts that answer and the concepts by their names --
 in the question's own form: a query's filler as a sentence ("Penicillin kills bacteria"), a test as yes or no with
-every deciding fact, a relation as its way. Its verb agrees with its subject in number (`manyOf`, `sayMany*` rules).
+every deciding fact, a relation as its way. What is said, in which order and form, is the English program's alone
+(the owner, 2026-12-04): a fact by its `sayFact` rule (the verb agreeing with its subject's last word, one or many, by
+the grammar's singular; "be" by `copula-one` / `copula-many`; a preposition role said, another let go); a query's
+answer by the forms `filled` names, in turn, over the question's statement (`stated`, `folded`, `spanned`, `roled`,
+`placedTail`, `placedEnd`, `placedAt`), given only the answer's words, whether several answer and the closing fact's
+role; a test by `sayYes` / `sayNo`. The say walk's types (`grammar.hpp`, `spoken`) are the grammar memory's: a class,
+a relation of the program, a verb's present, a noun's number, the same name as another part, the complement of a
+type ("un-"), a word heard and not said ("unsaid").
 The facts said back stand beside it (`source`); the trace (`QECGA_TRACE`) records each op and each fact's incidence.
 How it was reached is reported: `stated`, `met`, `polar`, `inherited`, `related`.
 
@@ -234,7 +251,11 @@ Golden answers are judged by meaning, never by spelling, from the concept agents
 (in no role, affirmed) of the concepts the answer and the gold name: an answer means the gold where they are one
 capsule; a fact "a be b" or "a kind b"; such a fact from a to m and another from m to b; or "b kind a". Right: for one
 of the gold's readings, every concept the answer says means one of the reading's and every one of the reading's is
-meant. Wrong: one means none. Silent: nothing said. Uncheckable: the gold names nothing the store holds.
+meant. Wrong: one means none. Silent: nothing said. Uncheckable: the gold names nothing the store holds. The
+concepts a text names are read through the reader's own edge (its sentences' words, as the store's phrases were read),
+each the longest phrase the store holds a capsule of; a concept any of the question's phrases names (the longest or
+not, each word as the store writes it and in its base form) is the question's, neither the answer's nor the gold's --
+concept identity, not spelling. A yes / no gold is right where the program's `verdictOf` reads the answer as it.
 
 ---
 
@@ -248,7 +269,7 @@ The capsules -- what a capsule is, how a branch keeps every one, the kind tree a
 | Path | Holds |
 |---|---|
 | `c/codec` | `qecga-1` |
-| `q/b` | the base, format qb7: the whole store in one file, grouped by meaning -- every concept in the order of its kind tree, and every verb |
+| `q/b` | the base, format qb8: the whole store in one file, grouped by meaning -- every concept in the order of its kind tree, and every verb with its operator (the poles of its verb's and its role's spheres) |
 | `q/n` | the settled points (qn2: the dimension; then each point that moved from its frame point -- its key and direction as float32) |
 | `q/a` | each sense's adaptation (qa1: its verb, its object's key, the dimension it is tested in, its parts' subjects as keys) |
 | `p/<key>` | how far an ingest has read a source (a byte offset), so it resumes there |
@@ -259,11 +280,13 @@ Nothing else is kept: no text, title, document, sentence, order of reading, sour
 Branches: an ingest writes `main`; one from the chat (`--local-branch`, a page's upload) writes `local`, seeded from
 `main`; a session serves `local` where it holds a store, else `main`.
 
-### 5.2 The base, qb7 (`baseOf`, `entriesOfBase`)
+### 5.2 The base, qb8 (`baseOf`, `entriesOfBase`)
 
 ```
-"qb7\n"
+"qb8\n"
 verbs:   count, then each: predicate number, how it is said, its role
+poles:   the dimension; each verb's pole (its word, its coordinates, float32), then each role's -- the operators the
+           concept agents apply (made from each word's key, as a concept's frame point is, and kept)
 tokens:  count, then each token of a phrase once
 N:       the concepts, in depth-first order of the kind tree (siblings by key); each:
            flags (head differs, said differs, raw phrase, key kind)
@@ -278,7 +301,7 @@ N:       the concepts, in depth-first order of the kind tree (siblings by key); 
 ```
 
 The way back (facts into a concept) and the word index are not kept; they are built again as the base is read.
-Earlier formats -- qb1-qb6 (an S^2 point and radius, an agent per capsule), one file per capsule (`q/c`), hash-filed
+Earlier formats -- qb7 (its verbs given their poles from their keys; `synaptic-engine upgrade` writes it as qb8), qb1-qb6 (an S^2 point and radius, an agent per capsule), one file per capsule (`q/c`), hash-filed
 shards (`q/s/<n>/<bucket>`, `q/s/<n>/v`), word files (`q/w`), a predicate table (`q/p`, `q/v`), and
 `operators-3/-4/-5` (upgraded in place, `synaptic-engine upgrade`) -- are read (`holdingOf`) and folded into the base
 at the next write, their files removed in the same commit.
@@ -318,12 +341,17 @@ English is read by a program written in the synaptic language (`english_syn.hpp`
 `code.hpp`, described in `LANGUAGE.md`). It has two parts:
 
 - **facts** that teach the closed word classes and the verbs: "is be copula", "kills be verb", "kills form kill",
-  "kills tense present"; endings ("ed mark verb", "ies stem y", "s be plural"); function words, prepositions, adverbs,
-  determiners, irregular forms;
+  "kills tense present"; endings ("ed mark verb", "ies stem y", "s be plural") and the lengths an ending needs
+  ("_ending word-longer-than 3", "_ending stem-at-least 2", "_mark stem-at-least 3"); function words, prepositions,
+  adverbs, determiners, irregular forms. A word the program teaches anything (a fact of it in the memory) is one of its
+  own words, never a concept of what is read (`Grammar::taught`);
 - **rules**, as in ANTLR, with actions that quote facts: `np` (a noun phrase: determiners, modifiers, head), `pp`,
   `vp` (copulas, qualities, passives, purposes, relative clauses, lists, denials), `clause`, `sentence`, `tallied` /
-  `listed` (a list after a colon), the question rules (`qcore`, `question`), the say rules (a fact said back in
-  English), and `related` ("how is a related to b").
+  `listed` (a list after a colon, the stages `colonRead` names), the question rules (`qcore`, `question`) and forms
+  (`named`, `asked`, the stages `questionRead` names; `tested`), the say rules and forms (`sayFact`, `sayAsked`,
+  `sayYes` / `sayNo`, the stages `filled` names: an answer said back in English; `written` / `writtenAsked`: a sentence
+  as it is written), `verdictOf` (the yes / no / maybe an answer says), `proper` (a proper name), and `related` ("how
+  is a related to b").
 
 No C++ rule reads English; a word's class and form are what the program teaches.
 
@@ -332,19 +360,25 @@ No C++ rule reads English; a word's class and form are what the program teaches.
 - Each name of the program (a word, a class, a base form) is a capsule; each fact of the program is the rotor
   carrying its subject's point onto its object's.
 - A word is of a class where its point, carried by the rotors of its `be` facts, lies in the class's cap (deduction:
-  the conformal test `P . S >= 0`). A word the program teaches nothing of is read by its ending's facts.
+  the conformal test `P . S >= 0`). A word the program teaches nothing of is read by its ending's facts: of the endings
+  it ends in, the one that ends in each of the others. A label reads a word through a turn where it is a class: some
+  word's `be` fact carries into its cap.
 - Each rule compiles (`code.hpp`) into an automaton, held as a memory of its own: each state a capsule, each step
   "p L q" a rotor under label L, each accepting state carried by `be` into the cap of `accept`, each state carried by
   `phrase` into the cap of the phrase it reads. A state is made the first time a sentence reaches it.
 - A sentence is read by carrying the states it is in by each word's labels. Of the readings that end in the cap of
   `accept`, the deepest stand (each word read by a class or its own word 1, by any word 0); then those keeping to their
-  phrases longest; then those whose states' points lie nearest in turn. The rules' actions run (`code.hpp`'s
-  evaluator) and quote the facts the text says.
+  phrases longest; then those whose states' points lie nearest in turn. Each rule alternative's action is compiled
+  into a memory of facts of its own (`acts.hpp`: each node a capsule, its kind the cap its `be` fact carries it into)
+  and run by walking that memory; it quotes the facts the text says. No interpreter of the code layer is left.
 
 ### 6.3 A text (`english.hpp`, `factsOf`)
 
-The grammar agents run `OP_SENTENCES` (a text into its sentences: marks kept as words, a comma `_c`, an aside in
-brackets let go), `OP_READ` (each sentence walked through the `sentence` rule), `OP_REFER` (a pronoun stands for what
+The grammar agents run `OP_SENTENCES` (a text into its sentences: at the edge, words and marks, each mark a word of its
+own -- a comma `_c`, brackets `_o` / `_x`, a blank `_b`, a word cut at a hyphen `_h`; a bracketed part within one word
+is of its spelling. What each mark says is the program's: the stages its `spelling` form names -- `spelled` lets an
+aside in brackets go, a cut word go, a blank said as "what", commas one between two words said; `headed` lets a
+section's number and heading go -- each a form read and said again by the grammar memory), `OP_READ` (each sentence walked through the `sentence` rule), `OP_REFER` (a pronoun stands for what
 the text was last about, held while the text is read and nowhere after). The facts a sentence gives:
 
 | Shape | Fact |
@@ -493,30 +527,30 @@ server:
 
 ---
 
-## 11. Rules, checked against the code (2026-12-03)
+## 11. Rules, checked against the code (2026-12-03; answering's rows 2026-12-04)
 
 | Rule (svr-net/knowledge `CLAUDE.md`) | Status | Where |
 |---|---|---|
 | No source kept | met | store `include/synstore/capsules.hpp:122` (`Entry`: key, phrase, head, label, classes, facts -- no text), `:392` `baseOf`; `tests/test_knowledge.cpp` (no sentence or title in any blob) |
 | Meaning only, grouped by meaning | met | store `capsules.hpp:329` `kindTree`, `:392` `baseOf` (the base in kind-tree order), `:370` `familiesOf`; `live.hpp:332` (a concept agent a family). A concept's key is a fold of its phrase (`keyFor`): its identity, never its group |
 | No links back to sources, no counts | met | `capsules.hpp:122`: no source field, facts a set; `p/<key>` (how far an ingest read a source) is in no capsule |
-| Elliptic CGA only | partly met | what a concept's facts reach is each fact's rotor and incidence (compute `qecga/kernels_n.hpp:236` `turnedOnto`, `qecga/walk_n.hpp:532` `reach`); which facts are taken is a filter of fact tags by the asked verb (`live.hpp:789`), and of several facts reaching a kept candidate the first in order is said (`live.hpp:1047`). From a concept's own point the incidence test holds for every stated fact (663,182 of 663,182 on golden): one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
+| Elliptic CGA only | partly met | what a concept's facts reach, and which are taken, is decided by operators and incidence: each fact's predicate operator (compute `qecga/kernels_n.hpp:291` `predicateTurn`: the phase turn, the reflections in its verb's and role's spheres, their poles from the base) then its own rotor (`kernels_n.hpp:240` `turnedOnto`), against the question's operators (`live.hpp:827` `ofVerb`), fused in `qecga/walk_n.hpp:546` `reach` -- no tag or filter (2026-12-04). Of several facts reaching a kept candidate the first in order is said (`live.hpp:1083`). A verb's operator carries exactly its stated facts, so one step is the stated facts, and the geometry decides only in the relation walk's composed steps |
 | No LLM or ML | met | `tests/test_policy.cpp` (synaptic), `test/test_policy.cpp` (store): both pass |
 | Learning is geometric | not checked (2026-12-03; unchanged) | `nsphere.hpp`, `Geometry::settle` |
-| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator (its rotor: compute `kernels_n.hpp:196` `factTurn`); an answer holds by incidence (`kernels_n.hpp:236`); the senses and caps are the settle's only. Not met: the facts taken are filtered by the asked verb's tags (`live.hpp:789`), one fact of several is said by order (`live.hpp:1047`), and one step's incidence holds for every stated fact |
+| Meaning and reasoning (with the owner's "no verbs and no caps in answering", 2026-12-03) | partly met | a fact is its own operator, its role and its polarity part of it (compute `kernels_n.hpp:291`, `:200` `factTurn`); an answer holds by incidence; the senses and caps are the settle's only. Not met: one fact of several is said by order (`live.hpp:1083`), and one step's incidence holds for every stated fact. Open for the owner: a verb's pole is a verb's operator used in answering, which "never a verb's versor" (2026-12-03) did not allow |
 | No GitHub Actions | met | no `.github/workflows` in the tips of synaptic, compute, store, knowledge; the site tested by hand (`site/test.mjs`) |
-| All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:532` `reach` (filter, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
+| All maths in svr-net/compute, as fused kernels | met | compute `qecga/walk_n.hpp:546` `reach` (operators, rotor and incidence in one pass), `kernels_n.hpp`, `arith.hpp`; `tests/test_policy.cpp` check 5 passes |
 | Capsules in store, agents in synaptic, kernels in compute | met | the knowledge's capsules in store (`synstore/capsules.hpp`, read by `live.hpp:51`, `:63`); the grammar's capsules in store (`synstore/qecga/capsule.hpp`, `synstore/qecga/capsules.hpp`), reasoned over here (`qecga/store.hpp`, `Store : Capsules`); the agents here (`agents.hpp`, `live.hpp`); every kernel in compute |
 
 ---
 
-## 12. Measured (2026-12-03)
+## 12. Measured (2026-12-05)
 
 | | |
 |---|---|
 | Tests | synaptic ctest 8 suites; store ctest 5 (with `capsules_test`); compute `test_walk_n` |
-| Golden (881 comparable questions) | 48 right, 32 wrong, 792 silent, 9 uncheckable |
-| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 48 right, 32 wrong, 792 silent (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 48, 32) |
+| Golden (881 comparable questions) | 51 right, 44 wrong, 771 silent, 15 uncheckable (2026-12-05: the judge reads through the reader's edge and tells the question's concepts by identity -- one answer, 1,300,000 people, judged right that was judged wrong; six numeric golds uncheckable that were matched by their first digits. 49, 44, 779, 9 on 2026-12-04) |
+| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 51 right, 44 wrong (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 51, 44 on 2026-12-05, from the owner's 49, 44 of 2026-12-04) |
 | A long question (an arguana passage, 793 characters; native) | 3.0 s, peak 314 MB (the meeting by the walk from every phrase: 12.2 s, 4.0 GB; in the browser it ran out of memory) |
 | Golden store | 141,229 concepts, 331,591 facts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) (2026-12-02) |
 | Ingest + settle (golden, 4 cores) | 53–64 s (2026-12-02) |
@@ -527,8 +561,9 @@ server:
 - One step of answering is the stated facts: from a concept's own point a fact's rotor always turns it onto the fact's
   other end, so the incidence test decides nothing there (663,182 of 663,182 on golden); the geometry decides only in
   the relation walk's composed steps.
-- Several equal answers say nothing ("What does penicillin kill?" with three objects stated); an irregular plural
-  takes a singular verb ("Bacteria causes infection"); no article is said before a name.
+- Several equal answers are each said, and the store's misread facts with them: most such lists are judged wrong
+  (golden: 13 more answered, 1 right, 12 wrong); an irregular plural takes a singular verb ("Bacteria causes
+  infection"); no article is said before a name.
 - A settle is what moves old concepts: new facts move only new concepts until the next settle; a store never settled is
   placed whole when a session opens it.
 - Every change rewrites the whole base: the cost of a write grows with the store.

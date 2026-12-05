@@ -26,6 +26,13 @@ int main(int argc, char** argv) {
       for (const auto& a : en::asksOf(line))
         std::cout << "Q " << synaptic::source(a.read) << " | " << a.polar << a.back << " | " << a.known << " | " << a.verbSaid
                   << " | " << a.tested << '\n';
+      for (const auto& a : en::asksOf(line)) {
+        std::cout << "W";
+        for (const auto& w : a.said.words) std::cout << ' ' << w;
+        std::cout << " |";
+        for (const auto& w : a.said.turned) std::cout << ' ' << w;
+        std::cout << " | " << a.said.gapTail << '\n';
+      }
       if (const auto r = en::relationOf(line)) std::cout << "R " << synaptic::source(*r) << '\n';
       for (const std::string& n : en::named(line)) std::cout << "N " << n << '\n';
     }

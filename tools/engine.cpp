@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -47,7 +48,7 @@ constexpr const char* kUsage =
     "usage: <command> --local <repo>\n"
     "  ingest [--local-branch] [--mark KEY] [FILE] | session | serve [QUERY...] | stat | size | facts | compact | upgrade | settle |\n"
     "  capsule |\n"
-    "  witness +|- HEXID QUESTION... | judge | probe | words\n";
+    "  witness +|- HEXID QUESTION... | judge | probe | words | questions (a text on stdin; no store)\n";
 
 struct Args {
   std::string command;
@@ -251,8 +252,14 @@ int synaptic_engine_main(int argc, char** argv) {
     std::fputs(kUsage, stderr);
     return a.command.empty() ? 1 : 0;
   }
+  if (a.command == "questions") {   // the questions a text's own facts answer (knowledge::questions), the text on stdin
+    std::string text((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
+    std::printf("%s\n", synaptic::knowledge::questions(text).c_str());
+    return 0;
+  }
   if (a.command == "words") {
-    const std::set<std::string> sorted(synaptic::english::Grammar::functionWords().begin(), synaptic::english::Grammar::functionWords().end());
+    const auto taught = synaptic::english::Grammar::here().taughtWords();
+    const std::set<std::string> sorted(taught.begin(), taught.end());
     for (const auto& w : sorted) std::printf("%s\n", w.c_str());
     return 0;
   }

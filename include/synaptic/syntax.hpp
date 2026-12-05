@@ -22,7 +22,8 @@
 // are read as written, case and all.
 //
 // Beside the semantic layer above, the code layer: values, functions, pipelines and matches over it, as in F#, and its
-// statements as data, as in .NET's expression trees (LANGUAGE.md). A statement is code when it says so -- a string, a
+// statements as data, as in .NET's expression trees (LANGUAGE.md) -- read here as the language's design records it; of
+// it only rules run, their actions made into a memory of facts and walked (qecga/acts.hpp). A statement is code when it says so -- a string, a
 // '|>', '>>', '->', '=', '|', '[', ']', '<@' or '@>', 'if ... then', 'match ... with' -- or names what a `let` bound:
 //   item       := 'let' name {name} '=' expr                # a binding: the program's, never the memory's
 //               | rule                                     # a grammar's rule (below)

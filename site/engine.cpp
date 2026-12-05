@@ -364,6 +364,9 @@ std::string route(const std::string& method, const std::string& path, const std:
     return reply(200, synaptic::knowledge::judged(*gChat->session(), glue::oneLine(body.str("question")), glue::oneLine(body.str("gold"), 4000),
                                                   glue::oneLine(body.str("answer"), 4000)));
   }
+  // The questions a text's own facts answer, read by the grammar memory alone (knowledge::questions): what the end to
+  // end test (site/e2e.mjs) asks of each batch it reads, judged by meaning.
+  if (path == "/api/store/questions") return reply(200, synaptic::knowledge::questions(body.str("text")));
   if (path == "/api/store/witness") {
     const std::string query = glue::oneLine(body.str("query")), lead = body.str("lead");
     if (query.empty() || !isLead(lead)) return error(400, "a question and its answer's concept are needed");

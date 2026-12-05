@@ -29,6 +29,30 @@ int main() {
   CHECK(said("plants+green use sunlight") == "Green plants use sunlight");
   CHECK(said("virus cause disease") == "Virus causes disease");               // "us": not a plural's spelling
   CHECK(said("panthers beat seahawks") == "Panthers beat seahawks");          // a verb the program does not teach: as written
+  CHECK(said("dog be@in house") == "Dog is in house");                        // a copula's role, its preposition said
+  CHECK(said("crack be@quality widening") == "Crack is widening");            // a role of no preposition let go
+  CHECK(said("spider have leg") == "Spider has leg");                         // "have" agreeing with one ("with-one")
+  CHECK(said("cells have! wall") == "Cells do not have wall");
+  CHECK(said("planets be! stars") == "Planets are not stars");
+  CHECK(said("florey direct@in 1926") == "Florey directs in 1926");           // a verb known by its forms alone
+  // an answer said in the question's words, by the program's "filled" forms: the answer in the place of the concept the
+  // gap asks of where it names that concept itself; several standing first, the verb after them agreeing with many
+  {
+    using synaptic::english::Said;
+    const auto filled = [](const Said& s, const std::vector<std::string>& answers) {
+      const std::string out = synaptic::english::sayFilled(s, answers, "", "");
+      std::printf("  %s -> %s\n", answers.front().c_str(), out.c_str());
+      return out;
+    };
+    CHECK(filled(Said{{"qgap", "system", "controls", "balance"}, {}, 1}, {"vestibular system"}) == "The vestibular system controls balance.");
+    CHECK(filled(Said{{"qgap", "building", "was", "demolished"}, {}, 1}, {"Old Hall"}) == "The building Old Hall was demolished.");
+    CHECK(filled(Said{{"qgap", "kills", "bacteria"}, {}, 0}, {"Penicillin", "Ampicillin", "Streptomycin"}) ==
+          "Penicillin, Ampicillin and Streptomycin kill bacteria.");
+    CHECK(filled(Said{{"qgap", "kill", "bacteria"}, {}, 0}, {"Penicillin", "Streptomycin"}) == "Penicillin and Streptomycin kill bacteria.");
+    CHECK(filled(Said{{"the", "Hmong", "do", "live", "in", "qgap"}, {}, 0}, {"Laos"}) == "The Hmong live in Laos.");
+    CHECK(synaptic::english::sayFilled(Said{{"the", "funfair", "is", "held", "in", "qgap"}, {}, 0}, {"the Town Moor"}, "in", "on") ==
+          "The funfair is held on the Town Moor.");   // the closing fact's own role, where the read asked another
+  }
   // a word the English program holds as an operator, not a concept ("tense": kills tense present), read in a text:
   // its base form is the word itself, nothing thrown (the 13 MB harness corpus once aborted on one)
   {

@@ -44,8 +44,10 @@ purpose it is, the question going on when it is done:
 - the **store agent** (`OP_NAMES`): the concepts it names, by the word index -- each read's known side (a clause fed on,
   innermost first), what a test tests, the question's phrases;
 - the **concept agents** (`OP_REACH`), one a family of the kind tree: what a concept's stated facts reach, by compute's
-  fused kernel (`walk_n.hpp`, `reach`) -- each fact its own rotor in the plane of its two points, a peer reached where
-  the rotor turns the concept's point onto the peer's (incidence), the question's filter of fact tags in the same pass;
+  fused kernel (`walk_n.hpp`, `reach`) -- each fact its own operator as the capsules keep it (its predicate's: the
+  phase turn of its polarity, the reflections in its verb's and its role's spheres; then its own rotor onto its object),
+  a fact taken where the question's operator, then the fact's rotor, carries its subject onto its object (incidence),
+  never by a verb's name or a tag;
 - the **answer agent** (`OP_CLOSE`, `OP_MEET`, `OP_JUDGE`), in rounds of requests to the concept agents:
   - "s v ?": the facts of v forward from s close the gap at their objects; "? v o": back from o, at their subjects;
     "where"/"when" ask v in the role the gap may stand in, then in any. A clause fed on is closed first.
@@ -66,9 +68,9 @@ Answers are judged against the golden sets by meaning (`OP_JUDGE`: the store's "
 The capsules live in svr-net/store; the agents that read and write them here (`live.hpp`). On a branch of the git
 store, four files:
 
-- `q/b` -- the base, format qb7: the whole store in one file, grouped by meaning. Every concept in the order of its kind
+- `q/b` -- the base, format qb8: the whole store in one file, grouped by meaning. Every concept in the order of its kind
   tree (the phrase that names it, its head, how it is said, its classes, its facts as predicate, object and polarity),
-  and every verb (how it is said, its role). An ingest, a verdict and a settle write it whole; nothing is filed by a hash
+  and every verb (how it is said, its role, and its operator: the poles of its verb's and its role's spheres). An ingest, a verdict and a settle write it whole; nothing is filed by a hash
   beside it, and no capsule keeps an agent.
 - `q/n` -- every point the settle placed (qn2: the dimension, then each key and direction).
 - `q/a` -- each sense's adaptation (qa1: the sphere it is tested in, its parts' subjects where it is parted).
