@@ -1,5 +1,5 @@
 {
- "version": "synaptic 6c24339",
+ "version": "synaptic 22b2ed0",
  "files": [
   {
    "path": "c/codec",
@@ -7,15 +7,15 @@
   },
   {
    "path": "q/a",
-   "bytes": 2969355
+   "bytes": 2672555
   },
   {
    "path": "q/b",
-   "bytes": 5644327
+   "bytes": 5703744
   },
   {
    "path": "q/n",
-   "bytes": 7386851
+   "bytes": 8037659
   }
  ]
 }
