@@ -31,13 +31,20 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
     joining its two, else the walk between them. Several closing a gap: those every phrase reaches by a stated fact,
     each said (the owner, 2026-12-04).
   - The grammar agent says the answer as a sentence from the capsules' facts, its verb agreeing in number.
-- **English** (`synaptic/english.hpp`, `english_syn.hpp` on `qecga/grammar.hpp`):
+- **English** (`synaptic/english.hpp`, `english_oxford.hpp` on `qecga/grammar.hpp`):
+  - The English grammar agent's program follows the Oxford grammars' structure (2026-12-05; Greenbaum 1996, the
+    Oxford Reference Grammar 2000, Aarts 2011; no text of them): I word classes, II phrases, III clauses and the seven
+    patterns, IV sentences, V writing, VI spelling, VII interrogatives, VIII answers. An of-phrase is the noun's
+    postmodifier ("the capital of France": `capital+france`), the same in passages and questions; a partitive before
+    "of" quantifies ("a type of energy": `energy`); SVOO for the ditransitive verbs it teaches; interrogative
+    determiners ("what type of energy do ... have"); nouns whose final "s" is their own are their own singular, open
+    words (the `invariant` class and its C++ check removed). `english_syn.hpp` removed.
   - The grammar, question and store agents read texts and questions by the English program's automata.
   - A single plain word after any copula (or an auxiliary or degree word, or in a list) is a quality, `be@quality`.
   - A word in "-ly" is an adverb by its ending, but for the endings that mark nothing: "-ily", "-ply", "-aly", and
     (2026-12-04) "-erfly", "-onfly", "-refly", "-sefly", "-sembly", "-opoly" (butterfly, dragonfly, assembly,
     monopoly; "briefly", "chiefly" stay adverbs).
-  - "What type/kind/part of X" asks no "be of X".
+  - "What type/kind of X" asks no "be of X": the partitive is quantified away in the noun phrase.
 - **Agents** (`qecga/agents.hpp`): every step is an agent's program, on `Agents` (24-byte notes) for the engine and `Runtime` for the Cl(4,1) core. Each agent's messages are its run of the sorted queue, and lanes claim agents by compare-exchange with no lock. The settle's sense agents adapt in rounds, their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/kernels_n.hpp`, `strangersOf`).
 - **Uploads in the chat** (`site/engine.cpp`, `syn_ingest`; `site/pages/app.mjs`): a file is streamed off the device 1 MiB
   at a time, each chunk passed raw to the engine's ingest point and read into facts as it arrives. With the visitor's
@@ -59,11 +66,11 @@ below was checked against the code on 2026-12-03 unless it says otherwise; re-ch
 
 - **Tests:** synaptic's 8 ctest suites pass (say, qecga, nsphere, qecga-cli, policy, knowledge, cli, policy-engine);
   store's 5 (with `capsules_test`); compute's `test_walk_n`.
-- **Golden** (881 comparable questions): 49 right, 44 wrong, 779 silent, 9 uncheckable (2026-12-04, several equal
-  answers each said; before: 48, 32, 792).
-- **Site:** `site/test.mjs` judges every golden answer by meaning in the page: all 2,009 asked, 49 right, 44 wrong;
-  `site/golden-meaning.json` set to 49 right, 44 wrong (the owner's choice of 2026-12-04: several equal answers said,
-  the judge unchanged; 48, 32 before).
+- **Golden** (881 comparable questions): 53 right, 43 wrong, 769 silent, 16 uncheckable (2026-12-05, the Oxford
+  program, the store re-read by it; 51, 44, 771, 15 before it; 49, 44, 779, 9 on 2026-12-04).
+- **Site:** `site/test.mjs` judges every golden answer by meaning in the page: all 2,009 asked, 53 right, 44 wrong;
+  `site/golden-meaning.json` raised to 53 right, 44 wrong (2026-12-05; 51, 44 before; the owner's 49, 44 of
+  2026-12-04).
 - **A long question** (an arguana passage, 793 characters; native): 3.0 s, peak 314 MB. Before the meeting moved to the
   concept agents' `reach`, the walk from every phrase took 12.2 s and 4.0 GB, and in the browser it ran out of memory
   (wasm `unreachable`), which stopped every question after it.

@@ -186,11 +186,11 @@ class Grammar : public synaptic::code::Host {
       if (is(c, "base")) return c;
     return w;
   }
-  // A noun's singular: what "singular" carries it to; itself where it is "invariant"; else the stem its ending says,
-  // of the endings a plural may have ("plural": "-ies" -> "-y"; "-ss", "-us" stand for themselves); itself elsewhere.
+  // A noun's singular: what "singular" carries it to (a noun whose final "s" is its own: itself); else the stem its
+  // ending says, of the endings a plural may have ("plural": "-ies" -> "-y"; "-ss", "-us" stand for themselves); itself
+  // elsewhere.
   std::string singular(const std::string& word) {
     const std::string w = lower(word);
-    if (is(w, "invariant")) return w;
     if (const auto b = answers(w, "singular"); !b.empty()) return b.front();
     const std::vector<std::string> st = stems(w, true);
     return st.size() == 1 ? st.front() : w;

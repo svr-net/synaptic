@@ -87,7 +87,7 @@ int main() {
     for (const auto& f : synaptic::english::factsOf("The cavity of the intestine is called the lumen. A copy is known as a clone. "
                                                     "Nerve cells are found mainly in the skin."))
       got.insert(synaptic::source(f.fact));
-    CHECK(got.count("cavity be lumen") && got.count("copy be clone") && got.count("cell+nerve find@in skin"));
+    CHECK(got.count("cavity+intestine be lumen") && got.count("copy be clone") && got.count("cell+nerve find@in skin"));
     bool asked = false;
     for (const auto& a : synaptic::english::asksOf("What is another name for the vertebral column?"))
       asked = asked || synaptic::source(a.read) == "column+vertebral be ?";
@@ -120,7 +120,7 @@ int main() {
     CHECK(got.count("postrace+h+2 be point+time+selected") && !got.count("postrace+h+2 be dna"));
     CHECK(!got.count("virus be able") && got.count("virus transmit@from person"));
     CHECK(!got.count("patient be unable") && !got.count("patient walk@to door"));
-    CHECK(!got.count("energy be high") && got.count("prevalence be@quality high") && got.count("prevalence be@with energy"));
+    CHECK(!got.count("energy be high") && got.count("prevalence+problems be@quality high") && got.count("prevalence+problems be@with energy"));
     CHECK(!got.count("focus+unrealistic be@to climate") && !got.count("focus be@to climate"));
     CHECK(!got.count("energy be protein"));   // a list, not an aside
   }
@@ -174,7 +174,7 @@ int main() {
     CHECK(got.count("microcontinent create continent") && got.count("microcontinent create supercontinent"));
     CHECK(got.count("childbirth start@when sac"));
     CHECK(got.count("variation arise@due mutation"));
-    CHECK(got.count("temple be film") && got.count("temple be@of doom"));
+    CHECK(got.count("temple of doom be film") && !got.count("temple be@of doom"));
     CHECK(!got.count("absorption be distribution"));
   }
   // a quality is no identity (2026-12-01): a single plain word after "is" or "was" is "be@quality"; a determiner's
@@ -185,7 +185,7 @@ int main() {
                                                     "The structure remains elusive. The traps are interferogenic. Enzymes are proteins."))
       got.insert(synaptic::source(f.fact));
     CHECK(got.count("dna be@quality elusive") && !got.count("dna be elusive"));
-    CHECK(got.count("dna be carrier") && got.count("capital be warsaw"));
+    CHECK(got.count("dna be carrier+information+genetic") && got.count("capital+poland be warsaw"));
     CHECK(got.count("structure be@quality elusive") && got.count("trap be@quality interferogenic") && !got.count("trap be interferogenic"));
     CHECK(got.count("enzyme be protein") && !got.count("enzyme be@quality protein"));
   }

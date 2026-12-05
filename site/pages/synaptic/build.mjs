@@ -421,7 +421,7 @@ pages.push({
       + '<em>they</em> — and a vast open set of everything else. Knowing the small set well tells you a great deal about '
       + 'the rest.'),
     turn(),
-    `<p>English is read by a program of the synaptic language (svr-net/synaptic, <span class="mono">english_syn.hpp</span>).
+    `<p>English is read by a program of the synaptic language (svr-net/synaptic, <span class="mono">english_oxford.hpp</span>, English as the Oxford grammars describe it).
       Its facts teach the closed word classes — determiners, prepositions, pronouns, auxiliaries, conjunctions, denials,
       question words — and the common verbs and their forms (<span class="mono">kills form kill</span>) into a qecga
       memory of its own: each word and each class a capsule, each fact a rotor. A word is of a class where its point,

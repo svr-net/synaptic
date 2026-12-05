@@ -266,8 +266,12 @@ int main() {
       if (a.phrase != want) std::printf("  %s -> \"%s\", want \"%s\"\n", question.c_str(), a.phrase.c_str(), want.c_str());
       return a.found && a.phrase == want;
     };
-    CHECK(says2("What is the largest planet?", "Jupiter is the largest planet."));   // what is it: the copula's subject
-    CHECK(says2("What is Jupiter?", "Jupiter is largest planet."));       // what it is: its object, as modified
+    CHECK(says2("What is the largest planet of the solar system?", "Jupiter is the largest planet of the solar system."));   // what is it: the copula's subject
+    CHECK(says2("What is Jupiter?", "Jupiter is largest solar system planet."));       // what it is: its object, as modified
+    // the of-phrase is the noun's postmodifier (the Oxford grammars): "the largest planet of the solar system" is one
+    // concept, which a question that leaves "of the solar system" out does not name -- and a gap is closed only by
+    // stated facts, never through a kind
+    CHECK(!q->answer("What is the largest planet?", 4).found);
     CHECK(says2("What does a vaccine train?", "A vaccine trains immune system."));
     CHECK(says2("When did the Vorlan comet reach the inner system?", "The Vorlan comet did reach the inner system in 1986."));
     CHECK(q->answer("When did the Vorlan comet reach the inner system?", 4).confident);

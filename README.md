@@ -84,7 +84,9 @@ into the base at the next write.
 
 ## English, read and asked (`include/synaptic`)
 
-`english.hpp` reads English with the English program (`english_syn.hpp`), written in the synaptic language
+`english.hpp` reads English with the English grammar agent's program (`english_oxford.hpp`: English as the Oxford
+grammars describe it -- word classes, phrases, the clause elements and the seven clause patterns, sentence types),
+written in the synaptic language
 (`syntax.hpp`, `code.hpp`; [`LANGUAGE.md`](LANGUAGE.md)), run on the qecga core (`qecga/grammar.hpp`):
 
 - **A text:** the grammar agents read it -- `OP_SENTENCES`, `OP_READ` (each sentence walked through the "sentence"
