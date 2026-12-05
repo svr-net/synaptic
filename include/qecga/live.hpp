@@ -710,22 +710,17 @@ class Session : public synstore::Session {
       j.meaning = !found ? "silent" : first == g ? "right" : "wrong";
       return true;
     }
-    // the words the question says, each with its base and its singular (an answer said as a sentence says the
-    // question's verb in another form: "what does penicillin kill" -- "Penicillin kills bacteria."): a concept all of
-    // whose words the question says is the question's, not the answer's
-    en::Grammar& gr = en::Grammar::here();
-    std::set<std::string> asked, said;
+    // the concepts the question's phrases name -- each, the longest or not ("flat feet": "flat" too), each word read as
+    // the store writes it and in its base form (an answer said as a sentence says the question's verb in another form:
+    // "what does penicillin kill" -- "Penicillin kills bacteria.") -- are the question's, not the answer's: a concept is
+    // the question's where it is one of them
+    std::set<std::uint64_t> given;
+    for (const bool based : {false, true})
+      for (const auto& [id, phrase] : namedPhrases(q.q, based, true)) given.insert(id);
+    const auto ofQuestion = [&](std::uint64_t id) { return given.count(id) > 0; };
+    std::set<std::string> asked;
     for (const auto& words : en::sentencesOf(q.q))
-      for (const std::string& w : words)
-        asked.insert(lowered(w)), said.insert(lowered(w)), said.insert(gr.base(lowered(w))), said.insert(en::singular(lowered(w)));
-    const auto ofQuestion = [&](const std::string& phrase) {
-      for (const auto& words : en::sentencesOf(phrase))
-        for (const std::string& w : words) {
-          const std::string l = lowered(w);
-          if (!said.count(l) && !said.count(gr.base(l)) && !said.count(en::singular(l))) return false;
-        }
-      return true;
-    };
+      for (const std::string& w : words) asked.insert(lowered(w));
     // the gold's readings: bare (the concepts it names beyond the question), and in the question's frame -- the gold a
     // modifier of a word the question says ("carotid", asked "what artery": the carotid artery), where the store holds
     // that concept. A reading is concepts, each the senses one phrase was read into (a phrase's senses are
@@ -746,11 +741,16 @@ class Session : public synstore::Session {
     {
       std::map<std::string, std::size_t> byPhrase;
       for (const auto& [id, phrase] : namedPhrases(q.gold))
-        if (!ofQuestion(phrase)) group(q.readings[0], byPhrase, phrase, id), want(id);
+        if (!ofQuestion(id)) group(q.readings[0], byPhrase, phrase, id), want(id);
     }
+    // the gold as the reader spells it (the edge the store's phrases were read through: "1,300,000" is "1300000")
+    std::string spelt;
+    for (const auto& words : en::sentencesOf(q.gold))
+      for (const std::string& w : words)
+        if (!w.empty() && w[0] != '_') spelt += (spelt.empty() ? "" : " ") + lowered(w);
     for (const std::string& kind : asked) {
       if (en::Grammar::here().taught(kind)) continue;
-      const std::string framed = g + " " + kind;
+      const std::string framed = spelt + " " + kind;
       std::vector<Concept_> framedReading;
       std::map<std::string, std::size_t> byPhrase;
       if (const auto* lines = kept_.word(kind))
@@ -764,7 +764,7 @@ class Session : public synstore::Session {
     {   // what the answer says: the concepts its words name, beyond the question's, each with its senses
       std::map<std::string, std::size_t> byPhrase;
       for (const auto& [id, phrase] : namedPhrases(answer))
-        if (!ofQuestion(phrase)) group(q.says, byPhrase, phrase, id), j.answered.push_back(label(id));
+        if (!ofQuestion(id)) group(q.says, byPhrase, phrase, id), j.answered.push_back(label(id));
     }
     if (wanted.empty()) { j.meaning = "uncheckable"; return true; }
     return false;
@@ -1415,20 +1415,28 @@ class Session : public synstore::Session {
     return out;
   }
   // The same, each with the phrase of the question it was named by.
-  std::vector<std::pair<std::uint64_t, std::string>> namedPhrases(const std::string& q) {
-    std::vector<std::string> w;
-    std::string cur;
-    for (char c : q) {
-      if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '\'' || (c & 0x80)) cur += char(std::tolower(static_cast<unsigned char>(c)));
-      else if (!cur.empty()) w.push_back(cur), cur.clear();
-    }
-    if (!cur.empty()) w.push_back(cur);
-    for (auto& x : w)   // a plural names its singular's concept, as the store writes it ("does" is no plural of "doe")
-      if (!en::Grammar::here().taught(x)) x = en::singular(x);
+  // The concepts a text names, each with the phrase that names it: its sentences' words as the reader spells them (the
+  // edge; its marks pass), each the longest phrase the store's word index holds a capsule of. `based`: each word read
+  // in its base form (a verb said in another form names the concept its base does); `every`: each phrase that names
+  // one, the longest or not ("flat feet": "flat", "feet" and "flat feet").
+  std::vector<std::pair<std::uint64_t, std::string>> namedPhrases(const std::string& q, bool based = false, bool every = false) {
     std::vector<std::pair<std::uint64_t, std::string>> out;
+    for (const auto& sentence : en::sentencesOf(q)) {
+      std::vector<std::string> w;
+      for (const std::string& x : sentence) {
+        if (!x.empty() && x[0] == '_') continue;
+        const std::string l = lowered(x);
+        // a plural names its singular's concept, as the store writes it ("does" is no plural of "doe")
+        w.push_back(en::Grammar::here().taught(l) ? l : based ? en::Grammar::here().base(l) : en::singular(l));
+      }
+      phrasesOf(w, out, every);
+    }
+    return out;
+  }
+  void phrasesOf(const std::vector<std::string>& w, std::vector<std::pair<std::uint64_t, std::string>>& out, bool every) {
     for (std::size_t i = 0; i < w.size();) {
       std::size_t took = 0;
-      for (std::size_t n = std::min<std::size_t>(4, w.size() - i); n >= 1 && !took; --n) {
+      for (std::size_t n = std::min<std::size_t>(4, w.size() - i); n >= 1 && (every || !took); --n) {
         std::string phrase;
         bool content = false;
         for (std::size_t k = 0; k < n; ++k) phrase += (k ? " " : "") + w[i + k], content = content || !en::Grammar::here().taught(w[i + k]);
@@ -1440,9 +1448,8 @@ class Session : public synstore::Session {
               took = n;
             }
       }
-      i += took ? took : 1;
+      i += took && !every ? took : 1;
     }
-    return out;
   }
 };
 
