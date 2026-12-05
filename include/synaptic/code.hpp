@@ -171,14 +171,6 @@ class Rules {
           if (!e.capture.empty()) out.insert(e.capture);
     return out;
   }
-  // The type of capture `c` in rule `r` (its first alternative that names it): "" for any word.
-  std::string captureType(const std::string& r, const std::string& c) {
-    if (const auto v = rules_.find(r); v != rules_.end())
-      for (const auto& alt : v->second->body->alts)
-        for (const Element& e : alt)
-          if (e.capture == c) return e.type;
-    return {};
-  }
   static std::vector<std::string> wordsOf(std::string_view t) { return words(t); }
   static constexpr std::size_t kWords = 256;   // the words a rule reads at once
   static constexpr int kNested = 3;            // a rule within itself, at most so deep (no left recursion, no loop)

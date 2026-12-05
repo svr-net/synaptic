@@ -251,7 +251,11 @@ Golden answers are judged by meaning, never by spelling, from the concept agents
 (in no role, affirmed) of the concepts the answer and the gold name: an answer means the gold where they are one
 capsule; a fact "a be b" or "a kind b"; such a fact from a to m and another from m to b; or "b kind a". Right: for one
 of the gold's readings, every concept the answer says means one of the reading's and every one of the reading's is
-meant. Wrong: one means none. Silent: nothing said. Uncheckable: the gold names nothing the store holds.
+meant. Wrong: one means none. Silent: nothing said. Uncheckable: the gold names nothing the store holds. The
+concepts a text names are read through the reader's own edge (its sentences' words, as the store's phrases were read),
+each the longest phrase the store holds a capsule of; a concept any of the question's phrases names (the longest or
+not, each word as the store writes it and in its base form) is the question's, neither the answer's nor the gold's --
+concept identity, not spelling. A yes / no gold is right where the program's `verdictOf` reads the answer as it.
 
 ---
 
@@ -337,13 +341,17 @@ English is read by a program written in the synaptic language (`english_syn.hpp`
 `code.hpp`, described in `LANGUAGE.md`). It has two parts:
 
 - **facts** that teach the closed word classes and the verbs: "is be copula", "kills be verb", "kills form kill",
-  "kills tense present"; endings ("ed mark verb", "ies stem y", "s be plural"); function words, prepositions, adverbs,
-  determiners, irregular forms;
+  "kills tense present"; endings ("ed mark verb", "ies stem y", "s be plural") and the lengths an ending needs
+  ("_ending word-longer-than 3", "_ending stem-at-least 2", "_mark stem-at-least 3"); function words, prepositions,
+  adverbs, determiners, irregular forms. A word the program teaches anything (a fact of it in the memory) is one of its
+  own words, never a concept of what is read (`Grammar::taught`);
 - **rules**, as in ANTLR, with actions that quote facts: `np` (a noun phrase: determiners, modifiers, head), `pp`,
   `vp` (copulas, qualities, passives, purposes, relative clauses, lists, denials), `clause`, `sentence`, `tallied` /
-  `listed` (a list after a colon), the question rules (`qcore`, `question`) and forms (`named`, `asked`, `tested`),
-  the say rules and forms (`sayFact`, `sayAsked`, `sayYes` / `sayNo`, the stages `filled` names: an answer said back in
-  English), and `related` ("how is a related to b").
+  `listed` (a list after a colon, the stages `colonRead` names), the question rules (`qcore`, `question`) and forms
+  (`named`, `asked`, the stages `questionRead` names; `tested`), the say rules and forms (`sayFact`, `sayAsked`,
+  `sayYes` / `sayNo`, the stages `filled` names: an answer said back in English; `written` / `writtenAsked`: a sentence
+  as it is written), `verdictOf` (the yes / no / maybe an answer says), `proper` (a proper name), and `related` ("how
+  is a related to b").
 
 No C++ rule reads English; a word's class and form are what the program teaches.
 
@@ -352,14 +360,17 @@ No C++ rule reads English; a word's class and form are what the program teaches.
 - Each name of the program (a word, a class, a base form) is a capsule; each fact of the program is the rotor
   carrying its subject's point onto its object's.
 - A word is of a class where its point, carried by the rotors of its `be` facts, lies in the class's cap (deduction:
-  the conformal test `P . S >= 0`). A word the program teaches nothing of is read by its ending's facts.
+  the conformal test `P . S >= 0`). A word the program teaches nothing of is read by its ending's facts: of the endings
+  it ends in, the one that ends in each of the others. A label reads a word through a turn where it is a class: some
+  word's `be` fact carries into its cap.
 - Each rule compiles (`code.hpp`) into an automaton, held as a memory of its own: each state a capsule, each step
   "p L q" a rotor under label L, each accepting state carried by `be` into the cap of `accept`, each state carried by
   `phrase` into the cap of the phrase it reads. A state is made the first time a sentence reaches it.
 - A sentence is read by carrying the states it is in by each word's labels. Of the readings that end in the cap of
   `accept`, the deepest stand (each word read by a class or its own word 1, by any word 0); then those keeping to their
-  phrases longest; then those whose states' points lie nearest in turn. The rules' actions run (`code.hpp`'s
-  evaluator) and quote the facts the text says.
+  phrases longest; then those whose states' points lie nearest in turn. Each rule alternative's action is compiled
+  into a memory of facts of its own (`acts.hpp`: each node a capsule, its kind the cap its `be` fact carries it into)
+  and run by walking that memory; it quotes the facts the text says. No interpreter of the code layer is left.
 
 ### 6.3 A text (`english.hpp`, `factsOf`)
 
@@ -533,13 +544,13 @@ server:
 
 ---
 
-## 12. Measured (2026-12-03)
+## 12. Measured (2026-12-05)
 
 | | |
 |---|---|
 | Tests | synaptic ctest 8 suites; store ctest 5 (with `capsules_test`); compute `test_walk_n` |
-| Golden (881 comparable questions) | 49 right, 44 wrong, 779 silent, 9 uncheckable (several equal answers each said, 2026-12-04; 48, 32, 792 before) |
-| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 49 right, 44 wrong (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` set to 49, 44 by the owner's choice of 2026-12-04) |
+| Golden (881 comparable questions) | 51 right, 44 wrong, 771 silent, 15 uncheckable (2026-12-05: the judge reads through the reader's edge and tells the question's concepts by identity -- one answer, 1,300,000 people, judged right that was judged wrong; six numeric golds uncheckable that were matched by their first digits. 49, 44, 779, 9 on 2026-12-04) |
+| Site | every golden answer judged by meaning in the page (2,009 of 2,009 asked): 51 right, 44 wrong (`site/test.mjs`, `PAGES_GOLDEN`; the ratchet `site/golden-meaning.json` raised to 51, 44 on 2026-12-05, from the owner's 49, 44 of 2026-12-04) |
 | A long question (an arguana passage, 793 characters; native) | 3.0 s, peak 314 MB (the meeting by the walk from every phrase: 12.2 s, 4.0 GB; in the browser it ran out of memory) |
 | Golden store | 141,229 concepts, 331,591 facts, 49,258 kind-tree families; 15 MB (`q/b` 5.3, `q/n` 7.4, `q/a` 3.0) (2026-12-02) |
 | Ingest + settle (golden, 4 cores) | 53–64 s (2026-12-02) |
