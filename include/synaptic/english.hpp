@@ -116,11 +116,21 @@ class Grammar {
   qecga::Grammar g_;
 };
 
-// A name spelled with a capital, its modifiers so spelled before it, is one name ("Alexander Fleming"), as spelled.
+// A name spelled with a capital, its modifiers so spelled before it, is one name ("Alexander Fleming"), as spelled: what
+// the program's "proper" says of the concept's words -- the modifiers left, and the name's words (one name, each word
+// as written). As it was where the form does not read them, or reads them in more than one way.
 inline void proper(Concept& c) {
-  const auto capital = [](const std::string& w) { return !w.empty() && std::isupper(static_cast<unsigned char>(w[0])); };
-  if (capital(c.name))
-    while (!c.mods.empty() && capital(c.mods.front())) c.name = c.mods.front() + " " + c.name, c.mods.erase(c.mods.begin());
+  if (c.name.empty() || c.query) return;
+  std::vector<std::string> w(c.mods.rbegin(), c.mods.rend());
+  w.push_back(c.name);
+  std::set<std::pair<std::vector<std::string>, std::vector<std::string>>> said;
+  for (const auto& lists : Grammar::here().formed("proper", w))
+    if (lists.size() == 2 && !lists[1].empty()) said.insert({lists[0], lists[1]});
+  if (said.size() != 1) return;
+  const auto& [mods, name] = *said.begin();
+  c.mods.assign(mods.rbegin(), mods.rend());
+  c.name.clear();
+  for (const std::string& x : name) c.name += (c.name.empty() ? "" : " ") + x;
 }
 // A noun's singular: a plural names the concept its singular does ("immune systems", "immune system"), as a verb's
 // forms name its base -- what the English program's endings and plurals say (Grammar::singular).
@@ -234,10 +244,11 @@ inline std::vector<std::vector<std::string>> sentencesOf(std::string_view text, 
 //   OP_SENTENCES the text into its sentences, each its words and marks (the edge), as the program's "spelling" says them
 //   OP_READ    each sentence's states carried by each word's labels' rotors, read where the last lands in the cap of
 //              "accept", the deepest reading's actions quoting its facts; after a colon, a list read first with the
-//              sentence before it -- each item one of what that sentence counted ("tallied"), else of the concept right
-//              before the colon ("listed")
-//   OP_REFER   each fact written: a pronoun stands for what the text was last about (the subject of its last sentence's
-//              first fact), held while the text is read and nowhere after; a fact of one concept with itself let go
+//              sentence before it, by the rules the program's "colonRead" names in turn (each item one of what that
+//              sentence counted, else of the concept right before the colon)
+//   OP_REFER   each fact written: a pronoun stands for what the text was last about -- the subject of the fact its last
+//              sentence's own clause says (the program's "sentence": its clause's facts first) -- held while the text is
+//              read and nowhere after; a fact of one concept with itself let go
 // and on one sentence (a question's, read with its gap), OP_READ alone.
 
 struct Fact {
@@ -262,8 +273,8 @@ inline void read(TextRead& t) {
       std::vector<std::string> w = t.sentences[si - 1];
       w.push_back("_k");
       w.insert(w.end(), t.sentences[si].begin(), t.sentences[si].end());
-      r = g.read("tallied", w);
-      if (r.empty()) r = g.read("listed", w);
+      for (const std::string& stage : g.stagesOf("colonRead", w))   // the program's rules for it, in turn
+        if (r.empty()) r = g.read(stage, w);
     }
     if (r.empty()) r = g.read("sentence", t.sentences[si]);
   }
@@ -420,22 +431,34 @@ inline std::vector<Statement> readSentence(const std::vector<std::string>& words
 inline std::vector<Fact> factsOf(std::string_view text) { return GrammarAgent::here().facts(text); }
 
 // ---- saying (the English program's say rules run forwards): which words are said, in which order and form, is the
-// program's alone; here, only the parts each rule is given, and the words it says set down as a sentence.
-// Words said as one sentence: a comma where the reader marked one, the first letter a capital, a full stop at the end.
-inline std::string sentenceOf(const std::vector<std::string>& words) {
+// program's alone; here, only the parts each rule is given, and the words it says set down as text.
+// Words as text -- the edge, as wordsWithMarks reads it, the other way: each word after a space, and each mark the
+// program says what it is spelled as: a comma ("_c"), a full stop ("_p"), a question's mark ("_q") after the word
+// before it; a comma with nothing after it is not written.
+inline std::string textOf(const std::vector<std::string>& words) {
   std::string out;
   for (const auto& w : words) {
     if (w.empty()) continue;
-    if (w == "_c") {   // the reader's comma (sentencesOf)
-      if (!out.empty() && out.back() != ',') out += ",";
+    const char* mark = w == "_c" ? "," : w == "_p" ? "." : w == "_q" ? "?" : nullptr;
+    if (mark) {
+      if (!out.empty() && out.back() != mark[0]) out += mark;
       continue;
     }
+    while (!out.empty() && out.back() == ',' && w == "_p") out.pop_back();
     out += (out.empty() ? "" : " ") + w;
   }
   while (!out.empty() && (out.back() == ',' || out.back() == ' ')) out.pop_back();
-  if (out.empty()) return out;
-  out[0] = char(std::toupper(static_cast<unsigned char>(out[0])));
-  return out + ".";
+  return out;
+}
+// Words said as a sentence, as the program writes one ("written": a capital first, a full stop after); a question as it
+// writes a question ("writtenAsked"). "" for no words.
+inline std::string sentenceOf(const std::vector<std::string>& words, bool asked = false) {
+  std::vector<std::string> w;
+  for (const auto& x : words)
+    if (!x.empty()) w.push_back(x);
+  if (w.empty()) return {};
+  if (auto said = Grammar::here().restated(asked ? "writtenAsked" : "written", w, {})) return textOf(*said);
+  return textOf(w);
 }
 // Each saying of rule `rule` with `parts` a sentence of its own ("" where it says nothing).
 inline std::string sentencesSaid(const std::string& rule, const std::map<std::string, std::vector<std::string>>& parts) {
@@ -502,15 +525,6 @@ inline std::string sayFilled(const Said& said, const std::vector<std::string>& a
 struct Asked {
   std::string question, gold;
 };
-// Words as a phrase: a comma ("_c") after the word before it, no capital and no full stop.
-inline std::string phraseOf(const std::vector<std::string>& words) {
-  std::string out;
-  for (const auto& w : words) {
-    if (w == "_c") { if (!out.empty() && out.back() != ',') out += ","; continue; }
-    if (!w.empty()) out += (out.empty() ? "" : " ") + w;
-  }
-  return out;
-}
 // Several concepts as one phrase: each as the capsules name it, said as the program's "answersListed" says a list
 // ("penicillin, ampicillin and streptomycin"); one alone as it is.
 inline std::string listedOf(const std::vector<std::string>& names) {
@@ -523,8 +537,8 @@ inline std::string listedOf(const std::vector<std::string>& names) {
       x = y + 1;
     }
   }
-  if (auto listed = Grammar::here().restated("answersListed", words, {})) return phraseOf(*listed);
-  return phraseOf(words);
+  if (auto listed = Grammar::here().restated("answersListed", words, {})) return textOf(*listed);
+  return textOf(words);
 }
 inline std::optional<Asked> askedOf(const Statement& f) {
   if (f.kind != Statement::Fact || f.op.terms.size() != 1 || f.op.terms[0].inner) return std::nullopt;
@@ -534,9 +548,8 @@ inline std::optional<Asked> askedOf(const Statement& f) {
   if (!t.role.empty()) parts["p"] = {t.role};
   if (t.denied) parts["n"] = {"denied"};
   for (const auto& said : Grammar::here().say("sayWhatIs", parts)) {
-    std::string q = sentenceOf(said);
+    const std::string q = sentenceOf(said, true);
     if (q.empty()) continue;
-    q.back() = '?';
     std::string gold;
     for (const auto& w : wordsOf(f.object, same)) gold += (gold.empty() ? "" : " ") + w;
     return Asked{q, gold};

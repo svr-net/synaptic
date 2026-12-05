@@ -1116,6 +1116,10 @@ rule tallied =
 rule listed =
   | j* o:np "_k" l:items -> map (fun x -> <@ x be o @>) l
   | j* o:vnp "_k" l:items -> map (fun x -> <@ x be o @>) l
+# the rules a sentence after a colon is read by with the one before it, in turn: the first that reads it says it (else
+# the sentence is read alone)
+rule colonRead =
+  | w* "_k" r* -> [tallied; listed]
 
 # ---- a question: the read its gap asks
 rule qpp =
@@ -1362,6 +1366,23 @@ rule headed =
   | n:number h:capital+ f:capital s:un-capital r* -> headedSaid
 rule headedSaid =
   | f s r* -> []
+# ---- a saying as it is written: a capital first, a full stop ("_p") after it -- a question's, its mark ("_q")
+rule written =
+  | c:comma* f w* -> writtenSaid
+rule writtenSaid =
+  | c* f:capitalized w* "_p" -> []
+rule writtenAsked =
+  | c:comma* f w* -> askedSaid
+rule askedSaid =
+  | c* f:capitalized w* "_q" -> []
+# ---- a name a capital begins, the modifiers a capital begins right before it, is one name ("Alexander Fleming"): a
+# concept's words (its modifiers in the order said, then its head) said as the modifiers left and the name
+rule proper =
+  | ms* ps:capital* h:capital -> [properMods; properName]
+rule properMods =
+  | ms* -> []
+rule properName =
+  | ps* h -> []
 
 # ---- a question's forms (the owner, 2026-12-04: a question read by the program alone, never by the reader's code).
 # A form reads the question's words and names the rules that say it as a statement -- its words in a statement's order,

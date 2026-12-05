@@ -79,6 +79,14 @@ class Grammar : public synaptic::code::Host {
   // forwards with the words that reading's captures read (each rule given the captures it names) -- an empty list
   // where a rule says nothing of them. Which words go where, and what is said with them, is the program's alone.
   std::vector<std::vector<std::vector<std::string>>> formed(const std::string& form, const std::vector<std::string>& words) {
+    std::string key = form;   // worked out once a form and words: a read of the grammar's memory, which never changes
+    for (const std::string& w : words) key.append(1, '\x1f').append(w);
+    if (const auto it = formed_.find(key); it != formed_.end()) return it->second;
+    bounded(formed_);
+    return formed_[key] = formedWorked(form, words);
+  }
+  std::unordered_map<std::string, std::vector<std::vector<std::vector<std::string>>>> formed_;
+  std::vector<std::vector<std::vector<std::string>>> formedWorked(const std::string& form, const std::vector<std::string>& words) {
     std::vector<std::vector<std::vector<std::string>>> out;
     for (const auto& f : code_.formed(form, words)) {
       std::vector<std::vector<std::string>> lists;
@@ -406,7 +414,7 @@ class Grammar : public synaptic::code::Host {
   // not said) and how deep it lies. The label is the program's --
   //   a class          the word, where "be" carries it into that class's cap, at its depth there (its own word "w-...")
   //   a relation       what the program's facts under that predicate carry the word to ("be with-many are"), 1
-  //   "lower"          the word in lower case
+  //   "lower"          the word in lower case; "capitalized" with a capital first
   //   "present"        the verb's present form, where the grammar teaches one other than the word, 1; "unpresent" the
   //                    base of a verb said in its present ("shares": "share"), 1
   //   "one" / "many"   the word, where it names one / many: its singular (the grammar's) itself or another, or the
@@ -441,6 +449,11 @@ class Grammar : public synaptic::code::Host {
     if (L == "unsaid") return {{std::string(), false, 0}};
     if (L.rfind("unsaid-", 0) == 0) return spoken(wk, L.substr(7), w, parts).empty() ? std::vector<Spoken>{} : std::vector<Spoken>{{std::string(), false, 0}};
     if (L == "lower") return {{lw, true, 0}};
+    if (L == "capitalized") {   // the word with a capital first, as a sentence begins
+      std::string c = w;
+      if (!c.empty()) c[0] = char(std::toupper(static_cast<unsigned char>(c[0])));
+      return {{c, true, 0}};
+    }
     if (L == "present") {
       const std::string pr = present(lw);
       return pr == lw ? std::vector<Spoken>{} : std::vector<Spoken>{{pr, true, 1}};
