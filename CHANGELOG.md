@@ -5,6 +5,8 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 3.8.0
+
 - A function kept in a variable reads the variables around it without copying them. One that stays where it was made - a `let`
   that holds a `fn` and is only called, handed to a function or read by another - is lent them; one that goes on living takes
   a variable nothing reads afterwards with it and copies any other once; and copies of a function share what it took. To make
