@@ -5,6 +5,15 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+- A function kept in a variable reads the variables around it without copying them. One that stays where it was made - a `let`
+  that holds a `fn` and is only called, handed to a function or read by another - is lent them; one that goes on living takes
+  a variable nothing reads afterwards with it and copies any other once; and copies of a function share what it took. To make
+  a function that reads 100,000 names took 6.4 ms and takes less than a microsecond. What a function sees has not changed: each
+  variable as it was when the function was made.
+- A call of a function that a `let` holds and that stays there is a direct call, which the C++ compiler may put in line: 0.6 ns
+  where it was 1.8 ns, in a loop that reads a list through one.
+- The interpreter copies what a kept function reads at its first call and no more at the next ones: a call of one that
+  reads a list of 10,000 numbers takes 0.9 us where it took 49 us.
 ## 3.7.0
 
 - A compiled program carries what it uses. `conforma build` finds out which parts of the runtime a program reaches - spaces,

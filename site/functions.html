@@ -502,7 +502,7 @@ print(above, places);
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="values">Functions kept as values</h2>
-<p><code>Fn(A, B) -&gt; R</code> is also the type of a value: a function and a copy of each variable it reads. Effects are part of the type: calling an <code>Fn(String) with io</code> needs <code>io</code>.</p>
+<p><code>Fn(A, B) -&gt; R</code> is also the type of a value: a function and the variables it reads, each as it was when the value was made. The compiler copies one only where it is read again after the function is given away, or changed while the function is there. Effects are part of the type: calling an <code>Fn(String) with io</code> needs <code>io</code>.</p>
 <figure class="code">
 <figcaption><a href="examples/fn_values.conforma">fn_values.conforma</a><span>conforma run fn_values.conforma</span></figcaption>
 <pre data-example="fn_values"><code>struct Button {

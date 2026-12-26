@@ -1309,19 +1309,19 @@ What is handed in is one of three things:
   be what tells an open type (`collect(xs, fn(x) => x.str())` gives a `List<String>`);
 - a function parameter of the function around the call, handed on.
 
-A `fn` reads and changes the variables of the function around it. Of a variable it only
-reads it takes a copy when the call is made. A variable it changes - assigns to, appends
-to, hands on with `inout` - must be a `var` there (E0307), and is lent to the `fn` for
-the length of the call, the way an `inout` argument is: the call that hands the `fn` in
-stands on its own, and nothing else in that call uses the variable, neither another
-argument nor another `fn` (E0320). A `fn` may do what the function around it may do, and
+A `fn` reads and changes the variables of the function around it. A variable it only
+reads it has as the call finds it, and the compiled program copies nothing for that. A
+variable it changes - assigns to, appends to, hands on with `inout` - must be a `var`
+there (E0307), and is lent to the `fn` for the length of the call, the way an `inout`
+argument is: the call that hands the `fn` in stands on its own, and nothing else in that
+call uses the variable, neither another argument nor another `fn` (E0320). A `fn` may do what the function around it may do, and
 a function made for an `io` function needs `io` from its caller like any other (E0401).
 
 Functions handed in are settled before the program runs. For each function handed in,
 the checker makes one copy of the function that takes it, with every call of the
 parameter turned into a direct call (`keep<Reading, is_high>`); what a `fn` uses from the
-function around it travels as ordinary arguments, a copy of what it reads and, `inout`,
-the variable it changes. So the interpreter runs plain calls, and the compiled program
+function around it travels as ordinary arguments: what it reads and, `inout`, the
+variable it changes. So the interpreter runs plain calls, and the compiled program
 calls typed C++ functions the C++ compiler can put in line. A function that changes an
 argument where it is (`inout`) is not handed in (E0323). To keep a function in a
 variable or a field, or to give one back, see the next section.
@@ -1426,11 +1426,12 @@ functions it is used with, which bring their effects along.
 ## Functions kept as values
 
 `Fn(A, B) -> R` is also the type of a value: of a variable, a field, an item of a list or
-a map, the value of a variant, the result of a function. Such a value is a function and a
-copy of each variable it reads, taken when the value is made. It is made from:
+a map, the value of a variant, the result of a function. Such a value is a function and
+the variables it reads, each as it was when the value was made: one that is changed later
+does not change for it. It is made from:
 
 - the name of a function: `let d: Fn(Int) -> Int = double;`, `Tally.size`;
-- a `fn`: `fn(x) => x + n` takes a copy of `n`. Its parameter types are written or come
+- a `fn`: `fn(x) => x + n` takes `n` along. Its parameter types are written or come
   from the place it goes to; the place, or the body, tells what it gives and may do;
 - a function with type parameters, where the place says the types:
   `let m: Fn(Int, Int) -> Int = largest;`;
@@ -1453,8 +1454,56 @@ map's key, and is not compared: `==` on it is an error, and a function prints as
 A variable that holds a function can be handed to a parameter of type `Fn(...)`: one
 copy of the function that takes it is made per function type, and it calls through the
 value. Any other expression of a function type there goes into a variable first (E0323).
-In the compiled program a kept function is a small object holding a pointer to the code
-and the copied values; calling it is a call through that pointer.
+In the compiled program a kept function is two pointers, to its code and to the variables
+it reads; calling it is a call through the first. Whether those variables are copied
+depends on where the function goes, and the compiler finds that out:
+
+- A `let` that holds a `fn` and is only called, handed to a function or read by another
+  such `fn` stays where it is. It reads the variables around it where they are: nothing is
+  copied or allocated, and a call of it by its name is a direct call. A variable that is
+  changed while the function is there is copied once, when the function is made.
+- A function that goes on living - given back, put in a list or a field, held by one that
+  does - takes its variables with it. A variable that nothing reads afterwards moves into
+  it, any other is copied, once.
+- A copy of a function shares what the first one took along.
+
+So a big value can be read through a function that is kept, at no cost for its size:
+
+```conforma
+struct Table {
+  names: List<String>,
+}
+
+def finder(t: Table) -> Fn(Int) -> String {
+  let names = t.names;
+  return fn(i) => names[i];             // `names` moves into the function
+}
+
+def longest(t: Table) -> Int {
+  let size = fn(i: Int) => len(t.names[i]);   // reads `t` where it is
+  var best = 0;
+  for i in 0 .. len(t.names) {
+    if (size(i) > size(best)) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+var t = Table(["ash", "hornbeam", "elm"]);
+let name = finder(t);
+let also = name;                        // the same names, not a second list
+t.names[2] = "wild service tree";
+print(longest(t), name(2), also(2), t.names[2]);
+```
+
+prints
+
+```
+2 elm elm wild service tree
+```
+
+The ways to make one, to keep it and to call it:
 
 ```conforma
 struct Button {

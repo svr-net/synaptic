@@ -645,12 +645,13 @@ was built:
 - Code: `include/conforma/ast.hpp` (`Type::Kind::Fn`, `Expr::Kind::Apply`,
   `ProgramInfo::fn_values`), `src/typecheck.cpp` (section "functions kept as values";
   `holds_fn`, `travels`), `src/ir.cpp` and `src/engine.cpp` (`MakeFn`, `CallValue`;
-  `FnV` and `FnBlock` in `include/conforma/value.hpp`), `src/codegen.cpp` (`make_fn`,
-  `cf::Fn` in `include/conforma/native.hpp`, a `std::function` without locks).
+  `FnV` and `FnBlock` in `include/conforma/value.hpp`), `src/codegen.cpp` (`make_fn` and
+  `lend_fn`, section "functions that stay"; `cf::Fn`, two pointers to a counted block, and
+  `cf::Lent`, what a function that stays reads where it is, in `include/conforma/native.hpp`).
 
 Not done: a kept function in a message between actors (it would need the function's
-name and its copied values packed), and a call through a value made as fast as a direct
-call (not measured).
+name and its copied values packed). A call by the name of a `let` whose function stays is a
+direct call; any other call of a value goes through a pointer.
 
 ### 3. Release 0.2.0
 

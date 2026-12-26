@@ -1,0 +1,12 @@
+// Functions kept as values by statements outside every function.
+let words = ["a", "bb"];
+let size = fn(i: Int) => len(words[i]);
+print(size(0), size(1));
+for w in words {
+  let plus = fn(s: String) => s + w;
+  print(plus("<"), plus(">"));
+}
+var held = ["x"];
+let first = fn() => held[0];
+held[0] = "y";
+print(first(), held[0]);
