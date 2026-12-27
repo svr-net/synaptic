@@ -1382,7 +1382,12 @@ EcHnsw::EcHnsw(Space space, HnswParams params)
     : space_(std::move(space)), params_(params), rng_(params.seed) {
   if (!(space_.manifold.kappa > 0.0)) throw std::invalid_argument("curvature kappa must be > 0");
   if (space_.manifold.dim == 0) throw std::invalid_argument("dimension must be > 0");
-  if (params_.M < 2) params_.M = 2;
+  if (params_.M == 0) {  // no graph of neighbours: every entry on one layer, with no links
+    params_.M_max0 = 0;
+    params_.max_level = 0;
+  } else if (params_.M < 2) {
+    params_.M = 2;
+  }
   if (params_.M_max0 < params_.M) params_.M_max0 = params_.M;
   if (params_.ef_construction < params_.M) params_.ef_construction = params_.M;
   if (params_.ef_search == 0) params_.ef_search = 1;
@@ -1574,8 +1579,46 @@ void EcHnsw::dist_batch(const double* q, double omega_q, const std::uint32_t* id
 }
 
 // --- the search of one layer, the choice of links -------------------------------------------
+namespace {
+constexpr std::size_t kScanChunk = 4096;  // nodes per batch of distance kernels in a scan
+}  // namespace
+
+void EcHnsw::scan_channel(const double* q, double omega_q, int ch, std::size_t ef, Counters& c, std::uint32_t exclude,
+                          std::vector<Cand>& out) const {
+  std::vector<Cand> best;  // farthest on top
+  std::vector<std::uint32_t> ids;
+  std::vector<double> dists(kScanChunk);
+  ids.reserve(kScanChunk);
+  ++c.hops;
+  for (std::uint32_t id = 0; id < count_;) {
+    ids.clear();
+    for (; id < count_ && ids.size() < kScanChunk; ++id) {
+      if (!dead(id) && id != exclude && channel_of(id) == ch) ids.push_back(id);
+    }
+    const double limit = best.size() >= ef ? best.front().dist : std::numeric_limits<double>::infinity();
+    dist_batch(q, omega_q, ids.data(), ids.size(), dists.data(), c, limit);
+    for (std::size_t j = 0; j < ids.size(); ++j) {
+      const Cand cand{dists[j], ids[j]};
+      if (best.size() >= ef && !(cand < best.front())) continue;
+      best.push_back(cand);
+      std::push_heap(best.begin(), best.end());
+      if (best.size() > ef) {
+        std::pop_heap(best.begin(), best.end());
+        best.pop_back();
+      }
+    }
+  }
+  std::sort_heap(best.begin(), best.end());
+  out = std::move(best);
+}
+
 void EcHnsw::search_layer(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, int layer,
                           Counters& c, std::uint32_t exclude, std::vector<Cand>& out) const {
+  if (params_.M == 0) {  // no links to go along: every entry of the channel
+    const int ch = channel_of(entries.front().id);
+    scan_channel(q, omega_q, ch, ef, c, exclude, out);
+    return;
+  }
   Scratch& s = scratch();
   s.begin(count_);
   std::vector<Cand>& open = s.open;  // closest first
@@ -1740,6 +1783,7 @@ void EcHnsw::link(std::uint32_t id, int layer, const std::vector<std::uint32_t>&
 }
 
 void EcHnsw::connect_from_top(std::uint32_t id) {
+  if (params_.M == 0) return;
   const double* q = row(id);  // coords_ does not grow while the node is linked
   const double omega_q = omega_of(id);
   const int level = node(id).level;
@@ -2412,12 +2456,6 @@ bool EcHnsw::check_invariants(std::string* why) const {
 // EcHnsw: entries with tags and a scope, the filter inside the beam, the graph,
 // batches on threads, and the records of a saved index
 // ---------------------------------------------------------------------------
-namespace {
-
-constexpr std::size_t kScanChunk = 4096;  // nodes per batch of distance kernels in a scan
-
-}  // namespace
-
 void EcHnsw::clear_dirty() {
   for (const std::uint32_t id : dirty_list_) {
     if (id < count_) span_of(id, true).dirty[id & kInSpan] = 0;
@@ -3094,6 +3132,7 @@ std::vector<Hit> EcHnsw::search_tagged(const Vec& q_raw, std::size_t k, const st
   if (live_ == 0 || k == 0 || t == kNone) return {};
   if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
   const std::size_t width = std::max(ef == 0 ? params_.ef_search : ef, k);
+  if (params_.M == 0) plan = TagPlan::Scan;  // no graph to walk
   if (plan == TagPlan::Auto) {
     const double m = static_cast<double>(tag_members_[t].size());
     plan = m * m <= static_cast<double>(width) * static_cast<double>(params_.M_max0) * static_cast<double>(live_) ? TagPlan::Scan
@@ -3583,6 +3622,7 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
       max_level_ = std::max(max_level_, top_[ch]);
       start = 1;
     }
+    if (params_.M == 0) start = count;  // no graph: nothing to search for and nothing to link
     live_ += count;
     clive_[ch] += count;
     // 2. Each entry's search over the graph as it was, on the threads.

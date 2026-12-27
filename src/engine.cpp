@@ -4019,6 +4019,23 @@ class Vm {
       }
       return out;
     }
+    if (fn == "place_of") {
+      const std::size_t rank = a.at(0).as<MapV>().entries.rank_of(a.at(1));
+      RecordV out;
+      out.type = option_type();
+      if (rank != SlotTable::kNone) {
+        out.tag = 1;
+        out.fields.push_back(static_cast<std::int64_t>(rank));
+      }
+      return out;
+    }
+    if (fn == "key_at") {
+      const auto& entries = a.at(0).as<MapV>().entries;
+      const std::int64_t place = to_int(a.at(1));
+      const RuntimeValue* key = place < 0 ? nullptr : entries.nth(static_cast<std::size_t>(place));
+      if (key == nullptr) throw std::runtime_error("place " + std::to_string(place) + " of a map of " + std::to_string(entries.size()) + " entries");
+      return *key;
+    }
     if (fn == "keys") return ValueList(a.at(0).as<MapV>().entries.keys());
     if (fn == "values") return ValueList(a.at(0).as<MapV>().entries.values());
     if (fn == "$bytes") return BytesV{to_bytes(a.at(0))};

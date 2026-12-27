@@ -2156,3 +2156,61 @@ TEST(channels_lang, a_space_with_channels_is_saved_and_loaded_by_another_program
   std::filesystem::remove(path);
   std::filesystem::remove(plain);
 }
+
+// --- an index without a graph of neighbours (M = 0) -------------------------------------------
+
+TEST(plain_index, holds_what_a_linked_one_holds_and_finds_the_nearest_by_looking_at_all) {
+  HnswParams plain = channel_params();
+  plain.M = 0;
+  EcHnsw a(space_of(Model::Spherical), plain);
+  EcHnsw b(space_of(Model::Spherical), channel_params());
+  CHECK_EQ(a.params().M, std::size_t{0});
+  CHECK_EQ(a.params().M_max0, std::size_t{0});
+  CHECK(a.search(kNorth, 3).empty());
+  std::vector<Label> labels;
+  std::vector<Vec> places;
+  Rng rng(11);
+  for (Label l = 0; l < 6000; ++l) {
+    labels.push_back(100 + l);
+    places.push_back(polar(std::acos(1.0 - 2.0 * rng.uniform()), 2.0 * kPi * rng.uniform()));
+  }
+  for (EcHnsw* index : {&a, &b}) {
+    index->insert(1, kNorth, 0.8, {});
+    index->insert(2, polar(0.1, 0.0), 0.3, {});
+    index->insert_batch(labels, places, 3);
+    index->insert(Label{7}, polar(0.05, 1.0));
+    for (Label l = 100; l < 6100; l += 9) index->add_tag(l, "ninth");
+  }
+  CHECK(sound(a));
+  CHECK_EQ(a.max_level(), 0);
+  CHECK(a.memory_bytes() < b.memory_bytes());
+  Rng ask(12);
+  for (int i = 0; i < 40; ++i) {
+    const Vec q = polar(std::acos(1.0 - 2.0 * ask.uniform()), 2.0 * kPi * ask.uniform());
+    // the points' channel is every live entry but the two spheres: as many as asked for, in order
+    std::vector<Hit> all = b.brute_force(q, 6003);
+    all.erase(std::remove_if(all.begin(), all.end(), [](const Hit& h) { return h.label < 7; }), all.end());
+    all.resize(10);
+    const auto found = a.search_grade(q, Grade::Point, 10);
+    CHECK(labels_of(found) == labels_of(all));
+    for (std::size_t k = 0; k < found.size() && k < all.size(); ++k) CHECK_EQ(found[k].dist, all[k].dist);
+    CHECK(labels_of(a.brute_force(q, 10)) == labels_of(b.brute_force(q, 10)));
+    CHECK(labels_of(a.search_tagged(q, 5, "ninth", 0, nullptr, EcHnsw::TagPlan::Beam)) == labels_of(b.brute_force_tagged(q, 5, "ninth")));
+  }
+}
+
+TEST(plain_index, removes_packs_and_repairs) {
+  HnswParams plain = channel_params();
+  plain.M = 0;
+  EcHnsw a(space_of(Model::Spherical), plain);
+  for (Label l = 1; l <= 200; ++l) a.insert(l, polar(0.01 * static_cast<double>(l), 0.3 * static_cast<double>(l)));
+  for (Label l = 1; l <= 200; l += 2) CHECK(a.remove(l));
+  CHECK(sound(a));
+  a.repair();
+  CHECK(labels_of(a.search(polar(0.0, 0.0), 3)) == (Labels{2, 4, 6}));
+  CHECK_EQ(a.compact(), std::size_t{100});
+  CHECK(sound(a));
+  a.update_vec(200, polar(0.0, 0.0));
+  CHECK(labels_of(a.search(polar(0.0, 0.0), 3)) == (Labels{200, 2, 4}));
+  CHECK(a.search(polar(0.0, 0.0), 500).size() == 100);
+}

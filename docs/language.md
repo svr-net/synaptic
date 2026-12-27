@@ -760,6 +760,27 @@ says whether it was there, `keys(m)` and `values(m)` are lists, `len(m)` the num
 entries. Entries keep the order in which their keys were first set, in both back ends,
 so a program prints the same on every run.
 
+That order gives each key a number: `place_of(m, k)` is the place of a key, from 0 (`None` where
+the map has no such key), and `key_at(m, i)` the key at a place (a place the map does not have
+stops the program), so the records of a map can be spoken of by numbers with no list of
+them beside it. A new value leaves a key where it is; `erase` moves the keys after it up one. Both
+take the time of a lookup, but in a map that has lost entries since it last grew, where they count
+those first.
+
+```conforma
+var ports = ["http": 80, "https": 443, "ssh": 22];
+print(place_of(ports, "ssh"), key_at(ports, 1), place_of(ports, "ftp"));
+let gone = erase(ports, "http");
+print(gone, place_of(ports, "ssh"), key_at(ports, 0));
+```
+
+prints
+
+```
+Some(2) https None
+true Some(1) https
+```
+
 A map is written with its entries, `["http": 80, "https": 443]`, and an empty one as
 `[:]` (`map()` is the same). The keys have one type and the values one: an `Int` among
 `Float`s becomes a `Float`, and a key or a value that only its place can type - `None`,
@@ -3881,7 +3902,8 @@ for title in ["curved space", "actor mailbox", "qubit register"] {
 print(nearest(Docs, embed(Docs, "Qubit Registers"), 1)[0].name, size(Docs), layers(Docs) >= 1);
 ```
 
-All settings: `dim`, `kappa`, `model`, `omega0`, `M`, `M_max` (links on layer 0),
+All settings: `dim`, `kappa`, `model`, `omega0`, `M` (0 keeps no graph, see
+[A space without a graph](#a-space-without-a-graph)), `M_max` (links on layer 0),
 `ef_construction`, `ef_search`, `alpha` (how strongly a large conformal scale lifts a
 point to upper layers), `gamma` and `min_angle_deg` and `prune_mode` (`point` or `edge`)
 and `backfill` (neighbour selection), `max_level`, `seed`, `metric` (`midpoint`, `path`,
@@ -3986,6 +4008,34 @@ of each distance (`acos(c) >= 2 (h + h^3 / 6 + 3 h^5 / 40)` with `h^2 = (1 - c) 
 squared, so no root is taken), and a neighbour whose bound is beyond the farthest member,
 with a margin a thousand times the rounding, is passed over without its `acos`. The
 hits, their digits and the graph are those of computing every distance.
+
+### A space without a graph
+
+The graph of neighbours is there for `nearest` and the calls like it. A program that asks its space only what lies in what, by
+tags and along edges never walks that graph, and still pays for it: each entry put in is searched for and linked, and its links
+take memory. `M: 0` leaves the graph out. All else is the same: the spheres an entry lies in or meets, which are found from the
+outermost sphere inwards, the tags, the edges and the patterns of them, saving and loading. A search by nearness then looks at
+every entry, so it is exact and takes as long as `exact`.
+
+```conforma
+space Rooms { dim: 3, model: spherical, channels: grade, seed: 1, M: 0 }
+
+insert_caps(Rooms, ["house", "kitchen"], [[0.0, 0.0, 1.0], [0.0, 0.1, 1.0]], [0.8, 0.2]);
+insert(Rooms, "table", [0.0, 0.12, 1.0]);
+insert(Rooms, "bed", [0.5, -0.2, 1.0]);
+for h in over(Rooms, "table") {
+  print(h.name);
+}
+print(nearest(Rooms, [0.0, 0.0, 1.0], 1)[0].name, layers(Rooms));
+```
+
+prints
+
+```
+kitchen
+house
+table 1
+```
 
 ### Entities
 

@@ -2074,6 +2074,19 @@ class Generator {
       return {ordered({entries, key}, gives, [&](const std::vector<std::string>& o) { return callee + "(" + o[0] + ", " + o[1] + ")"; }),
               entries.effect || key.effect};
     }
+    if ((fn == "place_of" || fn == "key_at") && n == 2 && first_kind == K::Map) {
+      const Type m = arg_type(0);
+      const Type key_type = m.elem ? *m.elem : make(K::Any);
+      const bool place = fn == "place_of";
+      const Code entries = gen(arg(0));
+      const Code by = as(arg(1), place ? key_type : make(K::Int));
+      const std::string gives = place ? "cf::Option<std::int64_t>" : ctype(key_type);
+      return {ordered({entries, by}, gives,
+                      [&](const std::vector<std::string>& o) {
+                        return place ? "cf::map_place(" + o[0] + ", " + o[1] + ")" : "cf::map_key(" + o[0] + ", " + o[1] + ", " + sp + ")";
+                      }),
+              place ? entries.effect || by.effect : true};
+    }
     if ((fn == "keys" || fn == "values") && n == 1 && first_kind == K::Map) {
       const Code entries = gen(arg(0));
       return {"(" + entries.text + ")." + fn + "()", entries.effect};

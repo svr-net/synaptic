@@ -1668,6 +1668,17 @@ template <class K, class V>
 bool map_has(const Map<K, V>& m, const std::type_identity_t<K>& key) {
   return m.find(key) != nullptr;
 }
+template <class K, class V>
+Option<std::int64_t> map_place(const Map<K, V>& m, const std::type_identity_t<K>& key) {
+  const std::size_t rank = m.rank_of(key);
+  return rank == SlotTable::kNone ? Option<std::int64_t>() : Option<std::int64_t>(static_cast<std::int64_t>(rank));
+}
+template <class K, class V>
+K map_key(const Map<K, V>& m, std::int64_t place, Span where) {
+  const K* key = place < 0 ? nullptr : m.nth(static_cast<std::size_t>(place));
+  if (key == nullptr) fail("place " + std::to_string(place) + " of a map of " + std::to_string(m.size()) + " entries", where);
+  return *key;
+}
 
 // --- Option and Result -------------------------------------------------------------------------
 

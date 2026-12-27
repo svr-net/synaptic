@@ -1,0 +1,4 @@
+// No key at a place the map does not have: the program stops there, and says where.
+let ports = ["http": 80, "https": 443];
+print(key_at(ports, 1));
+print(key_at(ports, 2));

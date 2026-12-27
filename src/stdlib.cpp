@@ -460,24 +460,27 @@ def contains_text(s: String, part: String) -> Bool {
 // "a,,b" gives "a", "" and "b". An empty `sep` gives `s` whole.
 def split(s: String, sep: String) -> List<String> {
   var out: List<String> = [];
-  if (len(sep) == 0) {
-    out.append(s);
-    return out;
-  }
+  let hay = bytes(s);
+  let mark = bytes(sep);
+  let m = len(mark);
   var from = 0;
-  var searching = true;
-  while (searching) {
-    match (find_from(s, sep, from)) {
-      Some(at) => {
-        out.append(slice(s, from, at));
-        from = at + len(sep);
+  if (m > 0) {
+    var at = 0;
+    while (at + m <= len(hay)) {
+      var k = 0;
+      while (k < m && hay[at + k] == mark[k]) {
+        k += 1;
       }
-      None => {
-        out.append(slice(s, from, len(s)));
-        searching = false;
+      if (k == m) {
+        out.append(slice(s, from, at));
+        at += m;
+        from = at;
+      } else {
+        at += 1;
       }
     }
   }
+  out.append(slice(s, from, len(s)));
   return out;
 }
 
