@@ -1,0 +1,662 @@
+// Makes the English grammar of std:links: english DEFINITIONS WORDNET EXCEPTIONS OUT.
+//
+// DEFINITIONS is the directory `en` beside this file: what each kind of word joins to (4.0.dict), how text is cut into words
+// (4.0.affix) and what a word listed nowhere is taken for (4.0.regex). They name the words of the closed classes alone (determiners,
+// prepositions, auxiliaries, ...). The words of the open ones come from WordNet: WORDNET holds its files index.* and data.*, EXCEPTIONS
+// its lists of irregular forms (*.exc). This program writes their entries:
+//
+// - a noun, one and many (dog, dogs; the irregular ones from noun.exc);
+// - a verb's five forms, each with what WordNet's sentence frames say the verb takes ("Somebody ----s something to somebody");
+// - an adjective, before a noun or after "be" as WordNet's marks say, and its forms in -er and -est; an adverb;
+// - a verb's particles, from the verbs WordNet lists with one ("give up").
+//
+// A word of two classes is rather of the one it has more senses in: the other costs (`rarer`). No word is given anything by hand.
+//
+// OUT receives the grammar as links_compile gives it.
+
+import "std:list" as list;
+import "std:links";
+import "std:map";
+import "std:text";
+
+def whole(path: String) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  var all: Bytes = [];
+  while (true) {
+    let chunk = try read(f, 1 << 20);
+    if (len(chunk) == 0) {
+      break;
+    }
+    for b in chunk {
+      all.append(b);
+    }
+  }
+  try close(f);
+  return Ok(all);
+}
+
+// ---------------------------------------------------------------- WordNet's files
+
+def number(s: String, base: Int) -> Int {
+  var n = 0;
+  for b in bytes(s) {
+    let c = int(b);
+    n = n * base + match (c >= 97) { true => c - 87, false => match (c >= 65) { true => c - 55, false => c - 48, }, };
+  }
+  return n;
+}
+
+// The lines of a file that are not its license, each as its fields, without the gloss.
+def fields(data: Bytes) -> List<List<String>> {
+  var out: List<List<String>> = [];
+  for line in split(text(data), "\n") {
+    if (line == "" || starts_with(line, " ")) {
+      continue;
+    }
+    let cut = match (find_text(line, " | ")) { Some(i) => slice(line, 0, i), None => line, };
+    out.append(list.keep(split(cut, " "), fn(w: String) => w != ""));
+  }
+  return out;
+}
+
+// A word in small letters, hyphens and apostrophes alone: no name and not several words.
+def is_word(w: String) -> Bool {
+  for b in bytes(w) {
+    if (!(b >= 97 && b <= 122 || b == 45 || b == 39)) {
+      return false;
+    }
+  }
+  return len(w) > 1;
+}
+
+// Each word with the number of senses it has in a class of words.
+def senses(index: Bytes) -> Map<String, Int> {
+  var out: Map<String, Int> = map();
+  for f in fields(index) {
+    out[f[0]] = number(f[2], 10);
+  }
+  return out;
+}
+
+// The words a file of senses has in small letters: "paris" is only a name.
+def small(data: List<List<String>>) -> Map<String, Bool> {
+  var out: Map<String, Bool> = map();
+  for f in data {
+    for i in 0 .. number(f[3], 16) {
+      let w = f[4 + 2 * i];
+      if (w == lower(w)) {
+        out[w] = true;
+      }
+    }
+  }
+  return out;
+}
+
+// The names, words WordNet writes with a capital, that are another word without it: "John", "Turkey", "May". A capital that opens a
+// sentence would hide them.
+def names(data: List<List<String>>, listed: Map<String, List<Int>>) -> List<String> {
+  var out: Map<String, Bool> = map();
+  for f in data {
+    for i in 0 .. number(f[3], 16) {
+      for w in split(f[4 + 2 * i], "_") {
+        if (w != lower(w) && slice(w, 0, 1) != lower(slice(w, 0, 1)) && is_word(lower(w)) && has(listed, lower(w))) {
+          out[w] = true;
+        }
+      }
+    }
+  }
+  return keys(out);
+}
+
+// The nouns whose first sense is a stretch of time, by WordNet's tree of kinds: "day", "year", "century", "season".
+def times(data: List<List<String>>, index: List<List<String>>) -> Map<String, Bool> {
+  var above: Map<Int, Int> = map();
+  var time: Map<Int, Bool> = map();
+  for f in data {
+    let n = number(f[3], 16);
+    var k = 4 + 2 * n;
+    let pointers = number(f[k], 10);
+    k += 1;
+    let at = number(f[0], 10);
+    for i in 0 .. pointers {
+      if (f[k] == "@" && !has(above, at)) {
+        above[at] = number(f[k + 1], 10);
+      }
+      k += 4;
+    }
+    if (f[4] == "time_period" || f[4] == "time_unit") {
+      time[at] = true;
+    }
+  }
+  var out: Map<String, Bool> = map();
+  for f in index {
+    var s = number(f[len(f) - number(f[2], 10)], 10);
+    for i in 0 .. 20 {
+      if (has(time, s)) {
+        out[f[0]] = true;
+      }
+      match (get(above, s)) {
+        Some(up) => {
+          s = up;
+        }
+        None => {
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The irregular forms: form and word, both ways.
+struct Irregular {
+  of: Map<String, String>,
+  forms: Map<String, List<String>>,
+}
+
+def irregular(data: Bytes) -> Irregular {
+  var of: Map<String, String> = map();
+  var forms: Map<String, List<String>> = map();
+  for f in fields(data) {
+    if (len(f) < 2) {
+      continue;
+    }
+    of[f[0]] = f[1];
+    var xs = match (get(forms, f[1])) { Some(x) => x, None => [], };
+    xs.append(f[0]);
+    forms[f[1]] = xs;
+  }
+  return Irregular(of, forms);
+}
+
+def Irregular.of_word(r: Irregular, w: String) -> List<String> {
+  return match (get(r.forms, w)) { Some(x) => x, None => [], };
+}
+
+// ---------------------------------------------------------------- the forms of words
+
+def is_vowel(c: String) -> Bool {
+  return list.contains(["a", "e", "i", "o", "u"], c);
+}
+
+def last(w: String, n: Int) -> String {
+  return slice(w, max(0, len(w) - n), len(w));
+}
+
+// "cats", "boxes", "cities"; "eats", "washes", "carries"
+def with_s(w: String) -> String {
+  if (ends_with(w, "y") && len(w) > 2 && !is_vowel(slice(w, len(w) - 2, len(w) - 1))) {
+    return slice(w, 0, len(w) - 1) + "ies";
+  }
+  return w + match (list.any(["s", "x", "z", "ch", "sh"], fn(e: String) => ends_with(w, e))) { true => "es", false => "s", };
+}
+
+// The form a verb has with one who does it: "goes" too, and "has".
+def with_one(w: String) -> String {
+  if (w == "have") {
+    return "has";
+  }
+  if (ends_with(w, "o") && len(w) > 1 && !is_vowel(slice(w, len(w) - 2, len(w) - 1))) {
+    return w + "es";
+  }
+  return with_s(w);
+}
+
+// "walked", "used", "carried"
+def with_ed(w: String) -> String {
+  if (ends_with(w, "e")) {
+    return w + "d";
+  }
+  if (ends_with(w, "y") && len(w) > 2 && !is_vowel(slice(w, len(w) - 2, len(w) - 1))) {
+    return slice(w, 0, len(w) - 1) + "ied";
+  }
+  return w + "ed";
+}
+
+// "walking", "using", "seeing", "dying"
+def with_ing(w: String) -> String {
+  if (ends_with(w, "ie")) {
+    return slice(w, 0, len(w) - 2) + "ying";
+  }
+  if (ends_with(w, "e") && !ends_with(w, "ee") && !ends_with(w, "oe") && !ends_with(w, "ye") && len(w) > 2) {
+    return slice(w, 0, len(w) - 1) + "ing";
+  }
+  return w + "ing";
+}
+
+// How many times a run of vowels stands in a word, one at its end that is not said left out: "large" one, "narrow" two.
+def syllables(w: String) -> Int {
+  var n = 0;
+  var before = false;
+  for i in 0 .. len(w) {
+    let c = slice(w, i, i + 1);
+    let v = is_vowel(c) || (c == "y" && i > 0);
+    if (v && !before && !(c == "e" && i + 1 == len(w) && n > 0)) {
+      n += 1;
+    }
+    before = v;
+  }
+  return n;
+}
+
+// "larger", "happier"
+def compared(w: String, end: String) -> String {
+  if (ends_with(w, "e")) {
+    return w + slice(end, 1, len(end));
+  }
+  if (ends_with(w, "y") && len(w) > 2 && !is_vowel(slice(w, len(w) - 2, len(w) - 1))) {
+    return slice(w, 0, len(w) - 1) + "i" + end;
+  }
+  return w + end;
+}
+
+// The verbs whose past is the verb itself. WordNet's lists of irregular forms leave them out, as nothing in them changes.
+const UNCHANGED: List<String> = [
+  "beat", "bet", "bid", "broadcast", "burst", "cast", "cost", "cut", "fit", "forecast", "hit", "hurt", "let", "offset", "put", "quit", "read",
+  "rid", "set", "shed", "shut", "slit", "split", "spread", "thrust", "upset", "wed", "wet",
+];
+
+struct Forms {
+  past: List<String>,
+  done: List<String>,
+  doing: List<String>,
+}
+
+// The past, the participle and the "-ing" form of a verb. The lists of irregular forms do not say which is which: of two, the
+// participle is the one in -n ("broken", "written") or, where they differ in a vowel, the one with "u" ("begun", "sung").
+def forms(w: String, odd: List<String>, listed: Map<String, Int>) -> Forms {
+  let doing = list.keep(odd, fn(f: String) => ends_with(f, "ing") && len(f) > len(w));
+  let pasts = list.keep(odd, fn(f: String) => f != with_one(w) && !(ends_with(f, "ing") && len(f) > len(w)));
+  var past: List<String> = [];
+  var done: List<String> = [];
+  let changed = list.any(pasts, fn(f: String) => !ends_with(f, "ed"));
+  if (!changed || !has(listed, with_ed(w))) {
+    past.append(with_ed(w));
+    done.append(with_ed(w));
+  }
+  for f in pasts {
+    let has_u = list.any(pasts, fn(g: String) => g != f && len(g) == len(f) && replace(g, "a", "u") == f);
+    let has_a = list.any(pasts, fn(g: String) => g != f && len(g) == len(f) && replace(f, "a", "u") == g);
+    let in_n = (ends_with(f, "n") || ends_with(f, "ne")) && !has_a && f != "ran" && f != "won" && f != "spun" && f != "shone";
+    if (len(pasts) == 1 && in_n && len(f) > len(w)) {
+      done.append(f);
+    } else if (len(pasts) == 1) {
+      past.append(f);
+      if (ends_with(w, "come") || ends_with(w, "run")) {
+        done.append(w);
+      } else {
+        done.append(f);
+      }
+    } else if (has_u || in_n) {
+      done.append(f);
+    } else {
+      past.append(f);
+      if (!has_a && !list.any(pasts, fn(g: String) => g != f && (ends_with(g, "n") || ends_with(g, "ne")))) {
+        done.append(f);
+      }
+    }
+  }
+  if (list.contains(UNCHANGED, w)) {
+    past.append(w);
+    done.append(w);
+  }
+  return Forms(past, done, match (len(doing) > 0) { true => doing, false => [with_ing(w)], });
+}
+
+// ---------------------------------------------------------------- what a verb takes
+
+// The clause a sentence frame of WordNet describes, by the name of its definition (4.0.dict); "v-" for who does it, and where the
+// verb has an object, "p-" for what it is done to.
+const FRAMES: Map<Int, String> = [
+  1: "none", 2: "none", 3: "none", 4: "none", 5: "object-complement", 6: "complement", 7: "complement", 8: "object", 9: "object",
+  10: "object", 11: "object", 12: "none", 13: "none", 14: "two", 15: "object", 16: "object", 17: "object", 18: "object", 19: "object",
+  20: "object", 21: "object", 22: "none", 23: "none", 24: "object-to", 25: "object-do", 26: "that", 27: "none", 28: "to",
+  29: "whether", 30: "object", 31: "object", 32: "do", 33: "ing", 34: "that", 35: "do",
+];
+
+const TAKES: List<String> = ["none", "object", "two", "complement", "object-complement", "that", "to", "object-to", "object-do", "do", "ing", "whether", "given"];
+const GIVEN = 12;   // frame 15, "something to somebody"
+const PASSIVES: List<String> = ["object", "two", "object-complement", "that", "object-to", "object-do"];
+
+const NO_SENSES: List<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const NO_KIND: List<Bool> = [false, false, false, false, false, false, false, false, false, false, false, false, false];
+
+// What each verb takes, and in how many of its senses.
+def frames(data: List<List<String>>) -> Map<String, List<Int>> {
+  var out: Map<String, List<Int>> = map();
+  for f in data {
+    let n = number(f[3], 16);
+    var k = 4 + 2 * n;
+    k = k + 1 + 4 * number(f[k], 10);
+    var words: List<String> = [];
+    var takes: List<List<Bool>> = [];
+    for i in 0 .. n {
+      words.append(lower(f[4 + 2 * i]));
+      takes.append(NO_KIND);
+    }
+    if (k < len(f)) {
+      let m = number(f[k], 10);
+      for j in 0 .. m {
+        let frame = number(f[k + 2 + 3 * j], 10);
+        let which = number(f[k + 3 + 3 * j], 16);
+        let kind = match (list.index_of(TAKES, FRAMES[frame])) { Some(x) => x, None => 0, };
+        for i in 0 .. n {
+          if (which == 0 || which == i + 1) {
+            takes[i][kind] = true;
+            takes[i][GIVEN] = takes[i][GIVEN] || frame == 15;
+          }
+        }
+      }
+    }
+    for i in 0 .. n {
+      var all = match (get(out, words[i])) { Some(x) => x, None => NO_SENSES, };
+      for j in 0 .. len(TAKES) {
+        if (takes[i][j]) {
+          all[j] += 1;
+        }
+      }
+      out[words[i]] = all;
+    }
+  }
+  return out;
+}
+
+// A definition, dearer when what it says holds in few of the verb's senses.
+def weighed(name: String, n: Int, of: Int) -> String {
+  return match (n * 5 >= of) { true => name, false => "[" + name + "]0.2", };
+}
+
+def active(takes: List<Int>, of: Int) -> String {
+  var out: List<String> = [];
+  for i in 0 .. GIVEN {
+    if (takes[i] > 0) {
+      out.append(weighed("<v-" + TAKES[i] + ">", takes[i], of));
+    }
+  }
+  // who is given something may stand before it: "give a book to Anna", "give Anna a book"
+  if (takes[2] == 0 && takes[GIVEN] > 0) {
+    out.append("[<v-two>]0.1");
+  }
+  if (takes[0] == 0) {
+    out.append("[<v-none>]0.4");
+  }
+  return "(" + join(out, " or ") + ")";
+}
+
+def passive(takes: List<Int>, of: Int) -> String {
+  var out: List<String> = [];
+  for p in PASSIVES {
+    let i = match (list.index_of(TAKES, p)) { Some(x) => x, None => 0, };
+    if (takes[i] > 0) {
+      out.append(weighed("<p-" + p + ">", takes[i], of));
+    }
+  }
+  // "gone", "grown": what has no object may still be said of the subject
+  if (len(out) == 0) {
+    out.append("[<p-object>]0.5");
+  }
+  return "(" + join(out, " or ") + ")";
+}
+
+// ---------------------------------------------------------------- the entries
+
+// The words of each definition: its text, and the words that have it.
+struct Entries {
+  at: Map<String, Int>,
+  formulas: List<String>,
+  words: List<List<String>>,
+}
+
+def Entries.add(inout e: Entries, word: String, formula: String) {
+  match (get(e.at, formula)) {
+    Some(i) => {
+      e.words[i].append(word);
+    }
+    None => {
+      e.at[formula] = len(e.formulas);
+      e.formulas.append(formula);
+      e.words.append([word]);
+    }
+  }
+}
+
+// The classes a form is of, by the most senses a word it is a form of has in each.
+const NOUN = 0;
+const VERB = 1;
+const ADJECTIVE = 2;
+const ADVERB = 3;
+
+struct Classes {
+  most: Map<String, List<Int>>,
+}
+
+def Classes.of(inout c: Classes, form: String, kind: Int, n: Int) {
+  var all = match (get(c.most, form)) { Some(x) => x, None => [0, 0, 0, 0], };
+  all[kind] = max(all[kind], n);
+  c.most[form] = all;
+}
+
+// What a class costs a word that has more senses in another.
+def Classes.rarer(c: Classes, form: String, kind: Int) -> String {
+  let all = c.most[form];
+  let most = max(max(all[0], all[1]), max(all[2], all[3]));
+  if (all[kind] * 2 >= most) { return ""; }
+  return match (all[kind] * 5 >= most) { true => "0.1", false => "0.3", };
+}
+
+def costing(formula: String, cost: String) -> String {
+  return match (cost == "") { true => formula, false => "[" + formula + "]" + cost, };
+}
+
+// The words 4.0.dict lists. They are not looked up in WordNet as nouns, adjectives or adverbs; those that open a phrase or a clause
+// (".r", ".c"), and "have" and "do" (".vx"), may be verbs too: "like", "near", "have". True for a word that is no verb either.
+def closed(dict: String) -> Map<String, Bool> {
+  var out: Map<String, Bool> = map();
+  for line in split(dict, "\n") {
+    if (starts_with(line, "%") || starts_with(line, " ") || line == "") {
+      continue;
+    }
+    for w in split(replace(line, ":", " : "), " ") {
+      if (w == ":") {
+        break;
+      }
+      match (find_text(w, ".")) {
+        Some(i) => {
+          let sub = slice(w, i + 1, len(w));
+          let known = slice(w, 0, i);
+          let shut = !list.contains(["r", "c", "k", "y", "f", "vx"], sub);
+          out[known] = shut || match (get(out, known)) { Some(k) => k, None => false, };
+        }
+        None => {
+          out[w] = true;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+def english(dict: String, files: Map<String, Bytes>) -> String {
+  let own = closed(dict);
+  let nouns = senses(files["index.noun"]);
+  let verbs = senses(files["index.verb"]);
+  let adjectives = senses(files["index.adj"]);
+  let adverbs = senses(files["index.adv"]);
+  let small_nouns = small(fields(files["data.noun"]));
+  let odd_nouns = irregular(files["noun.exc"]);
+  let odd_verbs = irregular(files["verb.exc"]);
+  let odd_adjectives = irregular(files["adj.exc"]);
+  let takes = frames(fields(files["data.verb"]));
+  let time = times(fields(files["data.noun"]), fields(files["index.noun"]));
+  let known = fn(w: String) => is_word(w) && !has(own, w);
+  let known_verb = fn(w: String) => is_word(w) && match (get(own, w)) { Some(shut) => !shut, None => true, };
+
+  // the forms of every word, and the classes each form is of
+  var classes = Classes(map());
+  var many: Map<String, List<String>> = map();
+  for w in keys(nouns) {
+    if (known(w) && has(small_nouns, w)) {
+      let odd = odd_nouns.of_word(w);
+      many[w] = match (len(odd) > 0) { true => odd, false => [with_s(w)], };
+      classes.of(w, NOUN, nouns[w]);
+      for f in many[w] {
+        classes.of(f, NOUN, nouns[w]);
+      }
+    }
+  }
+  var verb_forms: Map<String, Forms> = map();
+  for w in keys(verbs) {
+    if (known_verb(w) && has(takes, w)) {
+      let f = forms(w, odd_verbs.of_word(w), nouns);
+      verb_forms[w] = f;
+      classes.of(w, VERB, verbs[w]);
+      classes.of(with_one(w), VERB, verbs[w]);
+      for x in list.concat(f.past, list.concat(f.done, f.doing)) {
+        classes.of(x, VERB, verbs[w]);
+      }
+    }
+  }
+  for w in keys(adjectives) {
+    if (known(w)) {
+      classes.of(w, ADJECTIVE, adjectives[w]);
+    }
+  }
+  for w in keys(adverbs) {
+    if (known(w)) {
+      classes.of(w, ADVERB, adverbs[w]);
+    }
+  }
+
+  // the places of an adjective, by its marks: only before a noun (a), only after "be" (p), right after a noun (ip)
+  var before: Map<String, Bool> = map();
+  var after: Map<String, Bool> = map();
+  for f in fields(files["data.adj"]) {
+    for i in 0 .. number(f[3], 16) {
+      let cut = split(f[4 + 2 * i], "(");
+      let w = lower(cut[0]);
+      let mark = match (len(cut) > 1) { true => cut[1], false => "", };
+      if (mark != "p)") {
+        before[w] = true;
+      }
+      if (mark != "a)") {
+        after[w] = true;
+      }
+    }
+  }
+
+  // the particles each verb is listed with
+  var particles: Map<String, String> = map();
+  for w in keys(verbs) {
+    let cut = split(w, "_");
+    if (len(cut) == 2 && list.contains(["up", "out", "off", "down", "away", "back", "over", "on", "in", "around", "along", "through", "about", "apart", "together", "forward"], cut[1])) {
+      particles[cut[0]] = match (get(particles, cut[0])) { Some(p) => p + " or ", None => "", } + "K" + cut[1] + "+";
+    }
+  }
+
+  var out = Entries(map(), [], []);
+  for w in keys(many) {
+    let when = match (has(time, w)) { true => " or <noun-time>", false => "", };
+    out.add(w + ".n", costing("<noun-one>" + when, classes.rarer(w, NOUN)));
+    for f in many[w] {
+      out.add(f + ".p", costing("<noun-many>" + when, classes.rarer(f, NOUN)));
+    }
+  }
+  for w in keys(verb_forms) {
+    let f = verb_forms[w];
+    let of = verbs[w];
+    let particle = match (get(particles, w)) { Some(p) => "{[" + p + "]0.05} & ", None => "", };
+    let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
+    let done = "(" + particle + passive(takes[w], of) + " & {@MV+})";
+    let said = match (takes[w][5] > 0) { true => "<quoted> or ", false => "", };
+    let shares = match (takes[w][1] > 0) { true => fn(c: String) => " or ({@E-} & (VJl" + c + "o+ or VJr" + c + "o-))", false => fn(c: String) => "", };
+    out.add(w + ".v", costing("((<finite-many> or VJrp- or VJri- or ({@E-} & I-) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlp+ or VJli+))" + shares("p") + shares("i"),
+                              classes.rarer(w, VERB)));
+    out.add(with_one(w) + ".v", costing(said + "((<finite-one> or VJrs-) & " + does + ") or (" + does + " & VJls+)" + shares("s"), classes.rarer(with_one(w), VERB)));
+    for x in f.doing {
+      out.add(x + ".g", costing("((({@E-} & <doing>) or VJrg-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlg+)) or ({EA-} & [A+]0.1) or [<doing-named>]0.1" + shares("g"),
+                                classes.rarer(x, VERB)));
+    }
+    let past = said + "((<finite-any> or VJrd-) & " + does + ") or (" + does + " & VJld+)" + shares("d");
+    let had = "((({@E-} & PP-) or VJrv-) & " + does + ")";
+    let was = "((({@E-} & <done>) or VJrv-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlv+)) or ({EA-} & [A+]0.1)";
+    for x in f.past {
+      if (!list.contains(f.done, x)) {
+        out.add(x + ".v-d", costing(past, classes.rarer(x, VERB)));
+      }
+    }
+    for x in f.done {
+      let both = match (list.contains(f.past, x)) { true => past + " or ", false => "", };
+      out.add(x + ".v-d", costing(both + had + " or " + was, classes.rarer(x, VERB)));
+    }
+  }
+  for w in keys(adjectives) {
+    if (!known(w)) {
+      continue;
+    }
+    let cost = classes.rarer(w, ADJECTIVE);
+    let place = match (has(before, w) == has(after, w)) { true => "<adjective>", false => match (has(before, w)) { true => "<adjective-before>", false => "<adjective-after>", }, };
+    out.add(w + ".a", costing(place, cost));
+    let odd = odd_adjectives.of_word(w);
+    if (len(odd) > 0) {
+      for x in odd {
+        out.add(x + match (ends_with(x, "st")) { true => ".a-s", false => ".a-c", }, costing("<adjective>", cost));
+      }
+    } else if (syllables(w) == 1 || (syllables(w) == 2 && list.any(["y", "le", "ow", "er"], fn(e: String) => ends_with(w, e)))) {
+      for x in ["er", "est"] {
+        if (!has(nouns, compared(w, x)) && !has(own, compared(w, x))) {
+          out.add(compared(w, x) + match (x == "est") { true => ".a-s", false => ".a-c", }, costing("<adjective>", cost));
+        }
+      }
+    }
+  }
+  for w in keys(adverbs) {
+    if (known(w)) {
+      out.add(w + ".e", costing("<adverb>", classes.rarer(w, ADVERB)));
+    }
+  }
+
+  for w in names(fields(files["data.noun"]), classes.most) {
+    if (!has(own, w)) {
+      out.add(w + ".b", "<name>");
+    }
+  }
+
+  var lines: List<String> = [];
+  for i in 0 .. len(out.formulas) {
+    lines.append(join(out.words[i], " ") + ":\n  " + out.formulas[i] + ";");
+  }
+  return join(lines, "\n");
+}
+
+def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
+  if (len(args) < 4) {
+    return Err("english DEFINITIONS WORDNET EXCEPTIONS OUT");
+  }
+  var texts: Map<String, String> = map();
+  for name in ["4.0.dict", "4.0.affix", "4.0.regex", "4.0.knowledge"] {
+    if (file_exists(args[0] + "/" + name)) {
+      texts["en/" + name] = text(try whole(args[0] + "/" + name));
+    }
+  }
+  var files: Map<String, Bytes> = map();
+  for name in ["index.noun", "index.verb", "index.adj", "index.adv", "data.noun", "data.verb", "data.adj"] {
+    files[name] = try whole(args[1] + "/" + name);
+  }
+  for name in ["noun.exc", "verb.exc", "adj.exc"] {
+    files[name] = try whole(args[2] + "/" + name);
+  }
+  let words = english(texts["en/4.0.dict"], files);
+  // a fifth argument receives the entries as text
+  if (len(args) > 4) {
+    let f = try create(args[4]);
+    try write(f, bytes(words));
+    try close(f);
+  }
+  texts["en/4.0.dict"] = texts["en/4.0.dict"] + "\n" + words + "\n";
+  let grammar = try links_compile(texts, "en");
+  let out = try create(args[3]);
+  try write(out, grammar);
+  try close(out);
+  print("english: " + str(len(grammar)) + " bytes");
+  return Ok();
+}

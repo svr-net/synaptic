@@ -1,0 +1,16 @@
+% What is written against a word and is a word of its own: marks after it, before it, inside it, and the endings an apostrophe
+% cuts off.
+
+")" "}" "]" ">" "»" "〉" "）" "”" "’’" "''" "'" "’" "`"
+"%" "," "..." "…" "." ":" ";" "?" "!" "–" "—" "=" "™" "…": RPUNC+;
+
+"(" "{" "[" "<" "«" "〈" "（" "“" "‘" "„" "``" "`" "'" "''" "..." "…" "¿" "¡"
+"$" "US$" "£" "€" "¥" "#" "*" "•" "–" "—" "--" "-" "·": LPUNC+;
+
+"--" "–" "—" "―" "(" ")" "[" "]" "..." "…" ";": MPUNC+;
+"/[^0-9]([,:])/.\1" "/([,:])[^0-9]/.\1": MPUNC+;
+
+"'s" "'re" "'ve" "'d" "'ll" "'m" "’s" "’re" "’ve" "’d" "’ll" "’m": SUF+;
+
+"“”«»„": QUOTES+;
+"•·*#": BULLETS+;
