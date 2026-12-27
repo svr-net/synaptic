@@ -5,6 +5,8 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 3.9.0
+
 - A question about edges that follow one another is asked of a space in one piece, as a pattern:
   `match ("Ayr") -["road", "rail"]->{1, 3} (in "south") in Towns`. An arrow goes out of an entry, into it or either way; its
   tags and the entries are named, or are what lies in an entry (`in`), or any but those (`!`); it may be repeated, each time
