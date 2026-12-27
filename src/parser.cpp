@@ -45,9 +45,14 @@
 //   unary    := ("-" | "!" | "~") unary | "measure" unary | "await" unary | "try" unary | "inout" place | postfix
 //   postfix  := primary {"(" callargs ")" | "[" expr "]" | "." NAME | "?" NAME "(" args ")"}
 //   callargs := [NAME ":"] expr {"," [NAME ":"] expr}
+//   path     := "match" ["last"] stop {arrows [times] stop} "in" NAME ["limit" expr]       (the ways through a space's edges)
+//   stop     := "(" [fit] ")"  ;  fit := ["!"] ["in"] expr {"," expr}
+//   arrows   := arrow | "(" arrow {"|" arrow} [stop] ")"
+//   arrow    := "-" "[" [fit] "]" "->" | "<" "-" "[" [fit] "]" "-" | "-" "[" [fit] "]" "-"
+//   times    := "{" expr ["," [expr]] "}"
 //   primary  := literal | NAME | "(" expr ")" | "[" args "]" | "durationof" "(" block ")"
 //             | "[" ":" "]" | "[" expr ":" expr {"," expr ":" expr} [","] "]"     (a map)
-//             | "match" "(" expr ")" "{" (case "=>" expr ",")* "}"
+//             | "match" "(" expr ")" "{" (case "=>" expr ",")* "}" | path
 //
 // A statement is a gate application when it starts with a modifier, with
 // NAME NAME, or with NAME "(" ... ")" NAME: none of these can start an
@@ -944,13 +949,17 @@ class Parser {
     } else if (accept_word("continue")) {
       stmt->kind = Stmt::Kind::Continue;
       expect(";", "after `continue`");
-    } else if (accept_word("match")) {
-      stmt->kind = Stmt::Kind::Match;
-      expect("(", "after `match`");
-      stmt->value = parse_expr();
-      expect(")", "to close the value of `match`");
-      expect("{", "to open the cases of `match`");
-      stmt->arms = parse_arms(false);
+    } else if (is_word("match")) {
+      ExprPtr value = parse_match_head();
+      if (value->kind == Expr::Kind::Call && value->text == "match") {
+        stmt->value = std::move(value);
+        expect(";", "after the statement");
+      } else {
+        stmt->kind = Stmt::Kind::Match;
+        stmt->value = std::move(value);
+        expect("{", "to open the cases of `match`");
+        stmt->arms = parse_arms(false);
+      }
     } else if (accept_word("reset")) {
       stmt->kind = Stmt::Kind::Reset;
       stmt->operands = parse_operands();
@@ -1270,6 +1279,104 @@ class Parser {
     expect(")", "to close what the case takes from the variant");
   }
 
+  /// `match` and what stands before the cases: the value they are of, or, where an arrow follows the parentheses, a whole
+  /// pattern of edges, as a call of `match` (PatternShape).
+  ExprPtr parse_match_head() {
+    auto path = make(Expr::Kind::Call, take().span);
+    path->text = "match";
+    std::string shape;
+    const bool last = is_punct("(", 1) && accept_word("last");
+    if (last) shape += 'z';
+    expect("(", last ? "after `match last`" : "after `match`");
+    const bool stop = is_word("in") || is_punct(")") || (is_punct("!") && is_word("in", 1));
+    if (stop && !is_word("in")) {
+      fail(peek(), "E0201", "expected the names of the entries a way starts from, found " + describe(peek()),
+           "to ask for what leads to an entry, start from it and turn the arrows round: `match (\"b\") <-[]- () in S`");
+    }
+    if (!stop) {
+      ExprPtr value = parse_expr();
+      if (!last && is_punct(")") && !is_punct("-", 1) && !is_punct("<", 1) && !is_punct("(", 1)) {
+        take();
+        return value;
+      }
+      shape += 'n';
+      path->args.push_back(std::move(value));
+      if (accept(",") && !is_punct(")")) parse_names(*path, shape, ")");
+    } else {
+      parse_fit(*path, shape, ")");
+    }
+    expect(")", "to close the value of `match`");
+    shape += ';';
+    do {
+      const bool several = accept("(");
+      do {
+        parse_arrow(*path, shape);
+      } while (several && accept("|"));
+      if (several && accept("(")) {  // the entries each edge may lead to
+        shape += 'v';
+        parse_fit(*path, shape, ")");
+        expect(")", "to close the entry");
+        shape += ';';
+      }
+      if (several) expect(")", "to close the arrows");
+      if (accept("{")) {
+        path->args.push_back(parse_expr());
+        char times = 'x';
+        if (accept(",")) {
+          times = is_punct("}") ? 'o' : 'r';
+          if (times == 'r') path->args.push_back(parse_expr());
+        }
+        shape += times;
+        expect("}", "to close how many edges");
+      } else {
+        shape += '1';
+      }
+      expect("(", "after an arrow, for the entry it leads to");
+      parse_fit(*path, shape, ")");
+      expect(")", "to close the entry");
+      shape += ';';
+    } while (!is_word("in"));
+    expect_word("in", "after the pattern, to say which space");
+    auto space = make(Expr::Kind::Ident, peek().span);
+    space->text = expect_name("a space").text;
+    if (accept_word("limit")) {
+      shape += 'l';
+      path->args.push_back(parse_expr());
+    }
+    auto text = make(Expr::Kind::String, path->span);
+    text->text = std::move(shape);
+    path->args.insert(path->args.begin(), std::move(text));
+    path->args.insert(path->args.begin(), std::move(space));
+    return path;
+  }
+
+  /// What a stop or an arrow of a pattern names, up to `close`: nothing, or names, `in` them, `!` any but them.
+  void parse_fit(Expr& path, std::string& shape, std::string_view close) {
+    if (is_punct(close)) return;
+    if (accept("!")) shape += '!';
+    if (accept_word("in")) shape += 'i';
+    parse_names(path, shape, close);
+  }
+  void parse_names(Expr& path, std::string& shape, std::string_view close) {
+    do {
+      shape += 'n';
+      path.args.push_back(parse_expr());
+    } while (accept(",") && !is_punct(close));
+  }
+  void parse_arrow(Expr& path, std::string& shape) {
+    const bool into = accept("<");
+    expect("-", "for an arrow: `-[]->`, `<-[]-` or `-[]-`");
+    expect("[", "after the `-` of an arrow, for its tags");
+    parse_fit(path, shape, "]");
+    expect("]", "to close the tags of an arrow");
+    if (!into && accept("->")) {
+      shape += '>';
+      return;
+    }
+    expect("-", "to end the arrow");
+    shape += into ? '<' : '-';
+  }
+
   /// The cases of a `match`, after its `{`. In a statement each case has a block; where the
   /// `match` gives a value (`gives`) each has an expression, and a `,` after it.
   std::vector<MatchArm> parse_arms(bool gives) {
@@ -1461,11 +1568,10 @@ class Parser {
           return e;
         }
         if (t.text == "match") {  // match (n) { 0 => "none", _ => "some" }: the value of the case that takes n
+          ExprPtr value = parse_match_head();
+          if (value->kind == Expr::Kind::Call && value->text == "match") return value;  // match ("a") -["road"]-> ("b") in Towns
           auto e = make(Expr::Kind::Match, t.span);
-          take();
-          expect("(", "after `match`");
-          e->args.push_back(parse_expr());
-          expect(")", "to close the value of `match`");
+          e->args.push_back(std::move(value));
           expect("{", "to open the cases of `match`");
           e->arms = parse_arms(true);
           return e;
@@ -1843,6 +1949,7 @@ class Formatter {
       }
       case Expr::Kind::Call: {
         if (e.written) return expr(*e.written);
+        if (e.text == "match") return pattern(e);
         // The name as written: the checker adds the types a generic function is used with (`first<Int>`).
         const std::string callee = plain_name(e.text.substr(0, e.text.find('<')));
         if (e.method != 0 && !e.args.empty()) {  // as written: x.name(args)
@@ -1947,6 +2054,31 @@ class Formatter {
     const int p = precedence(e);
     const bool parens = strict ? p <= parent : p < parent;
     return parens ? "(" + expr(e) + ")" : expr(e);
+  }
+
+  /// A pattern of edges as it is written (PatternShape).
+  static std::string pattern(const Expr& e) {
+    const PatternShape shape(e.args[1]->text);
+    const auto fit = [&](const PatternShape::Fit& f) {
+      std::string out = std::string(f.but ? "!" : "") + (f.within ? "in " : "");
+      for (std::size_t i = 0; i < f.count; ++i) out += (i > 0 ? ", " : "") + expr(*e.args[f.first + i]);
+      return out;
+    };
+    std::string out = std::string(shape.last ? "match last (" : "match (") + fit(shape.from) + ")";
+    for (const PatternShape::Stretch& s : shape.stretches) {
+      std::string arrows;
+      for (const PatternShape::Arrow& a : s.arrows) {
+        arrows += (arrows.empty() ? "" : " | ") + std::string(a.along == '<' ? "<" : "") + "-[" + fit(a.tags) + "]-" + (a.along == '>' ? ">" : "");
+      }
+      if (s.narrow) arrows += " (" + fit(s.each) + ")";
+      out += " " + (s.arrows.size() > 1 || s.narrow ? "(" + arrows + ")" : arrows);
+      if (s.times != '1') {
+        out += "{" + expr(*e.args[s.least]) + (s.times == 'r' ? ", " + expr(*e.args[s.most]) : s.times == 'o' ? "," : "") + "}";
+      }
+      out += " (" + fit(s.to) + ")";
+    }
+    out += " in " + e.args[0]->text;
+    return shape.limit == 0 ? out : out + " limit " + expr(*e.args[shape.limit]);
   }
 
   static std::string list(const std::vector<ExprPtr>& items, std::size_t from) {

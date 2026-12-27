@@ -118,6 +118,29 @@ TEST(cov_parser, what_was_found_instead_is_named) {
   CHECK_PROBLEM("let x = while;", "E0209 `while` cannot start an expression");
 }
 
+TEST(cov_parser, a_pattern_of_edges) {
+  const std::string canonical =
+      "space S {\n  dim: 3,\n}\n\nlet n = 2;\nlet a = match (\"a\") -[]-> () in S;\n"
+      "let b = match (\"a\", \"b\") <-[\"road\", \"rail\"]-{2} (in \"north\") -[!\"road\"]-{1, n + 1} (!in \"south\", \"x\") in S limit n;\n"
+      "let c = match last (in \"a\") (-[in \"land\"]-> | <-[!in \"land\"]-){0,} (!\"b\") in S;\n"
+      "let d = match (\"a\") (-[]-> (!in \"toll\", \"x\")){1,} () in S;\nlet e = match (\"a\") (-[]-> | <-[]- (\"b\")) () in S;\n"
+      "print(len(match (\"a\") -[]-> () in S));\n";
+  CHECK_EQ(formatted(canonical), canonical);
+  CHECK_EQ(formatted("let a = match(\"a\",)(-[]->){1,2}()in S;\nmatch (\"a\")-[]->() in S;\n"),
+           std::string("let a = match (\"a\") -[]->{1, 2} () in S;\nmatch (\"a\") -[]-> () in S;\n"));
+  CHECK_PROBLEM("let a = match () -[]-> (\"b\") in S;", "E0201 expected the names of the entries a way starts from, found `)`");
+  CHECK_PROBLEM("let a = match (!in \"b\") -[]-> () in S;", "E0201 expected the names of the entries a way starts from, found `!`");
+  CHECK_PROBLEM("let a = match (in \"b\") in S;", "E0201 expected `-` for an arrow: `-[]->`, `<-[]-` or `-[]-`, found `in`");
+  CHECK_PROBLEM("let a = match last (\"b\") { _ => 1, };", "E0201 expected `-` for an arrow");
+  CHECK_PROBLEM("let a = match (\"a\") - (\"b\") in S;", "E0201 expected `[` after the `-` of an arrow, for its tags, found `(`");
+  CHECK_PROBLEM("let a = match (\"a\") <-[]-> () in S;", "E0201 expected `-` to end the arrow, found `->`");
+  CHECK_PROBLEM("let a = match (\"a\") (-[]-> | <-[]- () in S;", "E0201 expected `)` to close the arrows, found `in`");
+  CHECK_PROBLEM("let a = match (\"a\") -[]->{1, 2 () in S;", "E0201 expected `}` to close how many edges, found `(`");
+  CHECK_PROBLEM("let a = match (\"a\") -[]->;", "E0201 expected `(` after an arrow, for the entry it leads to, found `;`");
+  CHECK_PROBLEM("let a = match (\"a\") -[]-> ();", "E0201 expected `-` for an arrow");
+  CHECK_PROBLEM("let a = match (\"a\") -[]-> () in 5;", "E0201 expected a space, found `5`");
+}
+
 TEST(cov_parser, a_statement_in_error_is_skipped_to_its_semicolon) {
   // The rest of the block is read: one problem, and the function is there with its second statement.
   std::vector<Diagnostic> diagnostics;

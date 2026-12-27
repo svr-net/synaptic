@@ -5,6 +5,17 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 3.9.0
+
+- A question about edges that follow one another is asked of a space in one piece, as a pattern:
+  `match ("Ayr") -["road", "rail"]->{1, 3} (in "south") in Towns`. An arrow goes out of an entry, into it or either way; its
+  tags and the entries are named, or are what lies in an entry (`in`), or any but those (`!`); it may be repeated, each time
+  to an entry that fits; and arrows follow one another. The answer is, for each entry the pattern can end at, the way with the
+  fewest edges; `match last` gives the last edge of each, `limit n` the first `n`. The space walks its own edges, where a loop over
+  `edges_of` sends three messages for each entry it comes by. Among 20,000 entries and 60,000 edges, all 4,766 entries that 12
+  steps reach are found in 4 ms (`match last`; the loop takes 18 ms, and the whole ways 32 ms, most of it writing them out),
+  and one way of 12 edges between two of them in 0.09 ms, as it is looked for from both ends; among 200,000 entries and
+  600,000 edges, one of 13 to 19 edges in under 1 ms.
 ## 3.8.0
 
 - A function kept in a variable reads the variables around it without copying them. One that stays where it was made - a `let`

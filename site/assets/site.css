@@ -60,7 +60,7 @@ pre code { color: inherit; font-size: inherit; overflow-wrap: normal; }
 
 /* --- the menu: every page, and the sections of the open one ------------------------------ */
 /* It stands at the side. On a narrow screen a button in the header opens it over the page. */
-body { display: grid; grid-template: "top main" auto "menu main" 1fr "foot foot" auto / 236px minmax(0, 1fr); }
+body { display: grid; grid-template: "top main" auto "menu main" 1fr "menu foot" auto / 236px minmax(0, 1fr); }
 main { grid-area: main; }
 footer.foot { grid-area: foot; }
 header.top { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 14px 16px 8px 20px; background: var(--deep); border-right: 1px solid var(--line);

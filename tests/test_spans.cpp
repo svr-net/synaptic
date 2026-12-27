@@ -159,6 +159,50 @@ TEST(spans, an_index_over_its_limit_writes_spans_out_and_answers_as_one_without_
   for (Label l = 1; l <= n; l += 3) CHECK(free.edges_out(l) == tight.edges_out(l));
 }
 
+TEST(spans, ways_through_edges_out_of_memory_are_those_with_them_in_it) {
+  constexpr std::size_t n = 3000;
+  EcHnsw free(space16(), params_with(0));
+  EcHnsw tight(space16(), params_with(1));
+  fill(free, n);
+  fill(tight, n);
+  std::vector<Label> froms;
+  std::vector<Label> tos;
+  std::vector<std::string> tags;
+  for (std::size_t i = 0; i < 9000; ++i) {
+    froms.push_back(i % n + 1);
+    tos.push_back((i * 7 + 131 * (i / n) + 2) % n + 1);
+    if (tos.back() == froms.back()) tos.back() = tos.back() % n + 1;
+    tags.push_back("t" + std::to_string(i % 5));
+  }
+  free.insert_edges(froms, tos, tags, 1);
+  tight.insert_edges(froms, tos, tags, 1);
+  tight.trim();
+  const auto read = tight.span_stats().read;
+  using Along = EcHnsw::Arrow::Along;
+  const auto same = [&](Label from, const std::vector<EcHnsw::Stretch>& pattern) {
+    const EcHnsw::Stop start{false, false, false, {from}};
+    const auto a = free.ways(start, pattern, EcHnsw::kNoEnd);
+    const auto b = tight.ways(start, pattern, EcHnsw::kNoEnd);
+    bool out = a.size() == b.size();
+    for (std::size_t i = 0; out && i < a.size(); ++i) {
+      out = a[i].size() == b[i].size();
+      for (std::size_t k = 0; out && k < a[i].size(); ++k) {
+        out = a[i][k].edge.from == b[i][k].edge.from && a[i][k].edge.to == b[i][k].edge.to && a[i][k].edge.tag == b[i][k].edge.tag &&
+              a[i][k].forward == b[i][k].forward;
+      }
+    }
+    CHECK(out);
+    return a.size();
+  };
+  const EcHnsw::Stop any;
+  CHECK(same(1, {{{{Along::Out, true, false, {}}}, 1, EcHnsw::kNoEnd, any}}) > 1000);
+  CHECK(same(5, {{{{Along::Either, false, true, {"t1"}}}, 1, 6, any}}) > 100);
+  for (Label to = 2; to < 40; to += 3) {
+    CHECK(same(1, {{{{Along::Either, true, false, {}}}, 1, EcHnsw::kNoEnd, EcHnsw::Stop{false, false, false, {to}}}}) == 1);
+  }
+  CHECK(tight.span_stats().read > read);  // spans went out and came back while it walked
+}
+
 TEST(spans, edges_in_a_batch_are_the_edges_made_one_at_a_time) {
   constexpr std::size_t n = 1000;
   EcHnsw one(space16(), params_with(0));

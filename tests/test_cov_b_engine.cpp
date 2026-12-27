@@ -219,6 +219,46 @@ TEST(cov_b_engine, edges_found_by_what_their_ends_lie_in_and_by_a_tag_or_what_li
   expect_error(regions + "print(edges_within(R, \"nobody\", \"\", \"\"));\n", "E0900", 4, "the space `R` holds no entity named \"nobody\"");
 }
 
+TEST(cov_b_engine, ways_through_the_edges_that_fit_a_pattern) {
+  const std::string towns =
+      "space S { dim: 3, model: spherical, channels: grade, seed: 1 }\n"
+      "insert_caps(S, [\"north\", \"land\", \"a\", \"b\", \"c\", \"d\", \"road\", \"rail\"], [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.1, 0.0, 1.0], "
+      "[0.0, 0.1, 1.0], [0.0, 0.0, -1.0], [0.0, 0.1, -1.0], [1.0, 0.1, 0.0], [1.0, 0.0, 0.1]], [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);\n"
+      "insert_edges(S, [\"a\", \"a\", \"b\", \"c\"], [\"b\", \"d\", \"c\", \"d\"], [\"road\", \"ferry\", \"rail\", \"road\"]);\n";
+  expect_out(towns +
+                 "let both = [\"a\", \"b\"];\nlet n = 2;\n"
+                 "print(match (\"a\") -[]-> () in S);\nprint(match (both, \"c\") -[\"rail\", [\"road\"]]->{n} () in S);\n"
+                 "print(match (\"a\") -[in \"land\"]->{1, n + 1} (!in \"north\") in S limit 1);\n"
+                 "print(match (in \"north\") -[!in \"land\"]->{0, 1} () <-[\"road\"]- (\"c\") in S);\n"
+                 "print(match last (\"d\") <-[]-{1,} () in S);\n"
+                 "print(match (\"d\") (<-[\"ferry\"]- | -[\"ferry\"]-){1} (\"a\") in S);\n"
+                 "print(match (\"d\") (-[]- (!\"a\")){1,} (\"b\") in S);\n"
+                 "print(match (\"a\") -[in \"canal\"]-> () in S, match last (\"a\") -[]-> () in S limit 0);\n"
+                 "for w in match (\"b\") -[]->{1,} (\"d\") in S {\n  print(len(w));\n}\n",
+             "[[[a, road, b, ->]], [[a, ferry, d, ->]]]\n"
+             "[[[a, road, b, ->], [b, rail, c, ->]], [[b, rail, c, ->], [c, road, d, ->]]]\n"
+             "[[[a, road, b, ->], [b, rail, c, ->]]]\n"
+             "[[[a, ferry, d, ->], [d, road, c, <-]]]\n"
+             "[[d, ferry, a, <-], [d, road, c, <-], [c, rail, b, <-]]\n"
+             "[[[d, ferry, a, <-]]]\n"
+             "[[[d, road, c, <-], [c, rail, b, <-]]]\n"
+             "[] []\n2\n");
+  // A match of a value is what it was, with parentheses and signs in it.
+  expect_out("let x = 3;\nlet s = match (-(x)) { -3 => \"three\", _ => \"none\", };\nmatch (!(x == 3)) {\n  true => { print(\"no\"); }\n  _ => { print(s); }\n}\n", "three\n");
+  expect_error(towns + "print(match (\"nobody\") -[]-> () in S);\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
+  expect_error(towns + "print(match (\"a\") -[]-> (\"nobody\") in S);\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
+  expect_error(towns + "let n = 0;\nprint(match (\"a\") -[]->{n - 1, 2} () in S);\n", "E0900", 5, "how many edges must be 0 or more, found -1");
+  expect_error(towns + "print(match (\"a\") -[]->{2, 1} () in S);\n", "E0900", 4, "how many edges at most must be 2 or more, found 1");
+  expect_error(towns + "print(match (\"a\") -[]->{0} () in S);\n", "E0900", 4, "an arrow of `match` must have room for an edge");
+  expect_error(towns + "print(match (\"a\", 3) -[]-> () in S);\n", "E0302", 4, "the entry a way starts from is named by a String or a List<String>, found Int");
+  expect_error(towns + "print(match (\"a\") -[true]-> () in S);\n", "E0302", 4, "the tag of an edge is named by a String or a List<String>, found Bool");
+  expect_error(towns + "print(match (\"a\") -[]-> (!2) in S);\n", "E0302", 4, "the entry an arrow leads to is named by a String or a List<String>, found Int");
+  expect_error(towns + "print(match (\"a\") -[]->{1, \"b\"} () in S);\n", "E0302", 4, "how many edges at most");
+  expect_error(towns + "print(match (\"a\") -[]-> () in T);\n", "E0300", 4, "must be a declared space");
+  expect_error(towns + "def f() -> Int {\n  return len(match (\"a\") -[]-> () in S);\n}\n", "E0401", 5, "`match` in a space");
+  expect_error(towns + "print(match (\"a\") -[]-> () in S limit -1);\n", "E0900", 4, "the limit of `match` must be 0 or more, found -1");
+}
+
 TEST(cov_b_engine, spheres_fitted_in_batches) {
   // On a circle: a, and q1 and q2, which cross it and between them cover it. x fits nowhere in a alone and is let go; y
   // is to lie in x, of the batch, which found no place, and in a: it finds none either; z lies in all three.
