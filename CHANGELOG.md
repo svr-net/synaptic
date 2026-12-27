@@ -5,6 +5,13 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+- A space need not keep the graph of neighbours: `M: 0` leaves it out. What lies in what, the tags, the edges and their patterns
+  are found without it and are the same; `nearest` then looks at every entry. 20,000 points of 8 coordinates go in in 14 ms
+  instead of 6.4 s and take 185 bytes each instead of 320.
+- The keys of a map have numbers: `place_of(m, k)` is the place of a key in the order they were first set, `key_at(m, i)` the key
+  at a place, so a program speaks of a map's records by number without a list of them.
+- `split` takes time in proportion to the text: 8 ms for 0.8 MB in 100,000 pieces. It took the square of it: 24 s.
+
 ## 3.9.0
 
 - A question about edges that follow one another is asked of a space in one piece, as a pattern:

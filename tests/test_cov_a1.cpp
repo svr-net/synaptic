@@ -366,6 +366,11 @@ TEST(cov_a_expressions, calls_of_the_library_with_the_wrong_values) {
   CHECK_SAYS("def f(a: Int) -> Int { return a; }\nprint(f(1, 2));", "`f` takes 1 argument(s), found 2");
   CHECK_SAYS("def f(a: Qubit, b: Qubit) { h a; }\nlet q = qubit();\nf(q, q);", "`q` is passed twice to `f`; a qubit cannot be in two places");
   CHECK_SAYS("let s = \"x\";\nprint(has(s, 1), get(s, 1));", "`has` needs a map, found String");
+  CHECK_SAYS("let s = \"x\";\nprint(place_of(s, 1));", "`place_of` needs a map, found String");
+  CHECK_SAYS("let xs: List<Int> = [1];\nprint(key_at(xs, 0));", "`key_at` needs a map, found List<Int>");
+  CHECK_SAYS("let m = [\"a\": 1];\nprint(place_of(m, 1));", "the key");
+  CHECK_SAYS("let m = [\"a\": 1];\nprint(key_at(m, \"a\"));", "the place");
+  CHECK_SAYS("let m = [\"a\": 1];\nprint(key_at(m));", "`key_at` takes 2");
   CHECK_SAYS("print(slice(3, 0, 1));", "`slice` needs a list, a vector or a string, found Int");
   CHECK_SAYS("var s = \"x\";\nlet v = pop(s);", "`pop` needs a list, found String");
   CHECK_SAYS("var s = \"x\";\nlet v = erase(s, 1);", "`erase` needs a map, found String");

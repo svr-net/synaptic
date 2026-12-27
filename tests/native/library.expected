@@ -12,7 +12,7 @@ true 2000 0 999 877
 2
 true false true true
 Some(3) Some(10) None true Some(0)
-[a, , b] [abc] 1 [a, b, ] [abc]
+[a, , b] [abc] 1 [a, b, ] [abc] [, , ] 2
 [alpha,  beta, , gamma] 20 20 []
 a, b, c [] ababab []
 a+b+c ba abc CONFORMA 1.0 é mixed

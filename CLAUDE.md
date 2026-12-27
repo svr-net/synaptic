@@ -32,6 +32,14 @@ what comes next. These are the rules that do not change.
   edges, `match (a) -[tags]->{1, 3} (b) in S`, asked of a space in one message: for each entry
   it can end at the way with the fewest edges, tags and entries given by name or by what lies
   in an entry; about as high as a question in SQL, and no higher: no rules that make edges)
+- "Make sure there is no redundancy in the EC-HNSW and if need to consolidate in order to avoid
+  it" (settled as: a space that no question searches by nearness need not keep the graph of
+  neighbours, `M: 0`; what lies in what, the tags, the edges and their patterns are the same
+  without it)
+- "So meaning should pass knowledge storage references required by conforma to provide effective
+  focused EC-HNSW walks" (settled as: a map's keys have numbers, `place_of` and `key_at`, so a
+  program names an entry of a space by the number of its own record, and what a walk comes to
+  is that record, with no list between)
 
 ## What belongs in Conforma (agreed with the owner)
 

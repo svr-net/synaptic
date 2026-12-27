@@ -1,0 +1,44 @@
+// The place of a key in a map, and the key at a place: the order in which the keys were first set, without a list of them.
+struct Seat {
+  row: Int,
+  letter: String
+}
+
+def main() with io {
+  var who: Map<Seat, String> = map();
+  for i in 0 .. 6 {
+    who[Seat(i / 2, ["a", "b"][i % 2])] = "guest " + str(i);
+  }
+  print(place_of(who, Seat(1, "b")), place_of(who, Seat(9, "b")), key_at(who, 3), key_at(who, 5));
+
+  who[Seat(1, "b")] = "someone else";                  // a new value keeps the place
+  print(place_of(who, Seat(1, "b")), who[key_at(who, 3)]);
+
+  let gone = erase(who, Seat(0, "b"));                 // those after a key that goes move up one
+  print(gone, place_of(who, Seat(0, "b")), place_of(who, Seat(0, "a")), place_of(who, Seat(1, "b")), key_at(who, 1));
+  who[Seat(0, "b")] = "back";                          // and it comes back at the end
+  print(place_of(who, Seat(0, "b")), key_at(who, len(who) - 1));
+
+  var agree = true;
+  let all = keys(who);
+  for i in 0 .. len(all) {
+    agree = agree && key_at(who, i) == all[i] && place_of(who, all[i]) == Some(i);
+  }
+  print(agree);
+
+  var many: Map<Int, Int> = map();
+  for i in 0 .. 1000 {
+    many[i * 7] = i;
+  }
+  for i in 0 .. 1000 {
+    if (i % 3 != 0) {
+      let was = erase(many, i * 7);
+      agree = agree && was;
+    }
+  }
+  let left = many.keys();
+  for i in 0 .. len(left) {
+    agree = agree && many.key_at(i) == left[i] && many.place_of(left[i]) == Some(i);
+  }
+  print(agree, len(many), many.key_at(100), many.place_of(8));
+}

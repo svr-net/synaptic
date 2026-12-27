@@ -222,6 +222,10 @@
 <dd>The keys, in the order they were first set. A <code>for</code> loop over <code>keys(m)</code> makes no list.</dd>
 <dt id="fn-values"><code>values(m: Map&lt;K, V&gt;) -&gt; List&lt;V&gt;</code></dt>
 <dd>The values, in the order their keys were first set.</dd>
+<dt id="fn-place_of"><code>place_of(m: Map&lt;K, V&gt;, key: K) -&gt; Option&lt;Int&gt;</code></dt>
+<dd>The place of the key in the order of <code>keys(m)</code>, from 0, or <code>None</code> where the map has no such key.</dd>
+<dt id="fn-key_at"><code>key_at(m: Map&lt;K, V&gt;, place: Int) -&gt; K</code></dt>
+<dd>The key at a place in that order; no list is made. A place the map does not have stops the program.</dd>
 <dt id="fn-erase"><code>erase(m: Map&lt;K, V&gt;, key: K) -&gt; Bool</code></dt>
 <dd>Removes the entry of <code>key</code> from the caller's map; whether there was one.</dd>
 <dt id="fn-bytes"><code>bytes(s: String) -&gt; Bytes</code></dt>

@@ -1349,7 +1349,7 @@ struct Checker::Impl {
       } else if (kv.key == "seed") {
         check_number_setting(kv, 0, 9e15, true);
       } else {
-        check_number_setting(kv, 1, 100000, true);
+        check_number_setting(kv, kv.key == "M" ? 0 : 1, 100000, true);  // M: 0 keeps no graph of neighbours
       }
     }
     if (!has_dim) {
@@ -5157,6 +5157,20 @@ struct Checker::Impl {
       }
       expect_type(arg(1), m.elem ? *m.elem : make(K::Any), "the key");
       return fn == "has" ? make(K::Bool) : option_of(m.elem2 ? *m.elem2 : make(K::Any));
+    }
+    if (fn == "place_of" || fn == "key_at") {
+      const bool place = fn == "place_of";
+      const Type gives = place ? option_of(make(K::Int)) : make(K::Error);
+      if (!arity(e, 2, 2)) return gives;
+      const Type m = check_expr(arg(0));
+      if (m.kind != K::Map) {
+        check_expr(arg(1));
+        if (m.kind != K::Error && m.kind != K::Any) error(arg(0).span, "E0302", "`" + fn + "` needs a map, found " + m.str());
+        return gives;
+      }
+      const Type key = m.elem ? *m.elem : make(K::Any);
+      expect_type(arg(1), place ? key : make(K::Int), place ? "the key" : "the place");
+      return place ? gives : key;
     }
     if (fn == "keys" || fn == "values") {
       if (!arity(e, 1, 1)) return make(K::Error);

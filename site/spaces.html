@@ -114,6 +114,7 @@ print(nearest(Docs, embed(Docs, "Qubit Registers"), 1)[0].name, size(Docs), laye
 </code></pre></div>
 </figure>
 <p>Also: <code>omega0</code>, <code>alpha</code>, <code>gamma</code>, <code>min_angle_deg</code>, <code>prune_mode</code>, <code>backfill</code>, <code>max_level</code>, <code>seed</code>, <code>metric</code>, <code>path_steps</code>, <code>embedding</code> and <a href="#channels"><code>channels</code></a>; the <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">reference</a> says what each does.</p>
+<p><code>M: 0</code> keeps no graph of neighbours, for a space that is asked by what lies in what, by tags and along edges: it fills sooner and takes less memory, and <code>nearest</code> looks at every entry.</p>
 </div></section>
 <section class="band"><div class="in">
 <h2 id="points">Points, distances and the conformal field</h2>

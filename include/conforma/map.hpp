@@ -151,6 +151,24 @@ class OrderedMap {
   const K& key_at(std::size_t at) const noexcept { return entries_[at].key; }
   const V& value_at(std::size_t at) const noexcept { return entries_[at].value; }
 
+  /// How many entries stand before the one of `key` (kNone: the map has none), and the key that has `rank` before it (null:
+  /// no more than that many). At once while no entry is marked as removed, else by a walk over the marks.
+  std::size_t rank_of(const K& key) const {
+    const std::size_t e = locate(key);
+    if (e == SlotTable::kNone || gone_.empty()) return e;
+    return e - static_cast<std::size_t>(std::count(gone_.begin(), gone_.begin() + static_cast<std::ptrdiff_t>(e), true));
+  }
+  const K* nth(std::size_t rank) const {
+    if (rank >= live_) return nullptr;
+    if (gone_.empty()) return &entries_[rank].key;
+    std::size_t e = 0;
+    for (;; ++e) {
+      if (gone_[e]) continue;
+      if (rank == 0) return &entries_[e].key;
+      --rank;
+    }
+  }
+
   std::vector<K> keys() const {
     std::vector<K> out;
     out.reserve(live_);

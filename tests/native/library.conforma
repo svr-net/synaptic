@@ -38,7 +38,7 @@ def show_text() {
   let line = "  alpha, beta,,gamma \n";
   print(starts_with("conforma", "con"), starts_with("con", "conforma"), ends_with("conforma", "ma"), ends_with("a", ""));
   print(find_text("conformal form", "form"), find_from("conformal form", "form", 4), find_text("abc", "x"), contains_text("abc", "bc"), find_text("abc", ""));
-  print(split("a,,b", ","), split("abc", ","), len(split("", ",")), split("a--b--", "--"), split("abc", ""));
+  print(split("a,,b", ","), split("abc", ","), len(split("", ",")), split("a--b--", "--"), split("abc", ""), split("aaaa", "aa"), len(split("aaa", "aa")));
   print(line.trim().split(","), len(trim_start(line)), len(trim_end(line)), "[" + trim(" \t ") + "]");
   print(join(["a", "b", "c"], ", "), "[" + join([""], "-") + "]", repeat("ab", 3), "[" + repeat("x", 0) + "]");
   print(replace("a-b-c", "-", "+"), replace("aaa", "aa", "b"), replace("abc", "", "x"), upper("Conforma 1.0 é"), lower("MiXeD"));
