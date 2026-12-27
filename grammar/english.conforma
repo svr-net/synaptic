@@ -311,15 +311,15 @@ const FRAMES: Map<Int, String> = [
   1: "none", 2: "none", 3: "none", 4: "none", 5: "object-complement", 6: "complement", 7: "complement", 8: "object", 9: "object",
   10: "object", 11: "object", 12: "none", 13: "none", 14: "two", 15: "object", 16: "object", 17: "object", 18: "object", 19: "object",
   20: "object", 21: "object", 22: "none", 23: "none", 24: "object-to", 25: "object-do", 26: "that", 27: "none", 28: "to",
-  29: "whether", 30: "object", 31: "object", 32: "do", 33: "ing", 34: "that", 35: "do",
+  29: "whether", 30: "object", 31: "object", 32: "do", 33: "ing", 34: "it-that", 35: "do",
 ];
 
-const TAKES: List<String> = ["none", "object", "two", "complement", "object-complement", "that", "to", "object-to", "object-do", "do", "ing", "whether", "given"];
-const GIVEN = 12;   // frame 15, "something to somebody"
+const TAKES: List<String> = ["none", "object", "two", "complement", "object-complement", "that", "to", "object-to", "object-do", "do", "ing", "whether", "it-that", "given"];
+const GIVEN = 13;   // frame 15, "something to somebody"
 const PASSIVES: List<String> = ["object", "two", "object-complement", "that", "object-to", "object-do"];
 
-const NO_SENSES: List<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const NO_KIND: List<Bool> = [false, false, false, false, false, false, false, false, false, false, false, false, false];
+const NO_SENSES: List<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const NO_KIND: List<Bool> = [false, false, false, false, false, false, false, false, false, false, false, false, false, false];
 
 // What each verb takes, and in how many of its senses.
 def frames(data: List<List<String>>) -> Map<String, List<Int>> {
@@ -363,13 +363,13 @@ def frames(data: List<List<String>>) -> Map<String, List<Int>> {
 
 // A definition, dearer when what it says holds in few of the verb's senses.
 def weighed(name: String, n: Int, of: Int) -> String {
-  return match (n * 5 >= of) { true => name, false => "[" + name + "]0.2", };
+  return match (n * 5 >= of) { true => name, false => "[" + name + "]0.02", };
 }
 
 def active(takes: List<Int>, of: Int) -> String {
   var out: List<String> = [];
   for i in 0 .. GIVEN {
-    if (takes[i] > 0) {
+    if (takes[i] > 0 && TAKES[i] != "it-that") {
       out.append(weighed("<v-" + TAKES[i] + ">", takes[i], of));
     }
   }
@@ -391,8 +391,12 @@ def passive(takes: List<Int>, of: Int) -> String {
       out.append(weighed("<p-" + p + ">", takes[i], of));
     }
   }
+  // "spoken of", "dealt with"
+  if (takes[0] > 0) {
+    out.append("[<p-phrase>]0.2");
+  }
   // "gone", "grown": what has no object may still be said of the subject
-  if (len(out) == 0) {
+  if (!list.any(PASSIVES, fn(p: String) => takes[match (list.index_of(TAKES, p)) { Some(x) => x, None => 0, }] > 0)) {
     out.append("[<p-object>]0.5");
   }
   return "(" + join(out, " or ") + ")";
@@ -512,7 +516,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
       classes.of(w, VERB, verbs[w]);
       classes.of(with_one(w), VERB, verbs[w]);
       for x in list.concat(f.past, list.concat(f.done, f.doing)) {
-        classes.of(x, VERB, verbs[w]);
+        // a noun of its own is as much a word as the verb it is made of: "breathing", "training"
+        classes.of(x, VERB, match (get(nouns, x)) { Some(n) => min(n, verbs[w]), None => verbs[w], });
       }
     }
   }
@@ -556,7 +561,9 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   var out = Entries(map(), [], []);
   for w in keys(many) {
     let when = match (has(time, w)) { true => " or <noun-time>", false => "", };
-    out.add(w + ".n", costing("<noun-one>" + when, classes.rarer(w, NOUN)));
+    // "statistics", "news": one thing by its look of many
+    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => ".n", };
+    out.add(w + one, costing("<noun-one>" + when, classes.rarer(w, NOUN)));
     for f in many[w] {
       out.add(f + ".p", costing("<noun-many>" + when, classes.rarer(f, NOUN)));
     }
@@ -568,10 +575,12 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
     let done = "(" + particle + passive(takes[w], of) + " & {@MV+})";
     let said = match (takes[w][5] > 0) { true => "<quoted> or <quoted-before> or ", false => "", };
+    // "it seems that dogs bark"
+    let it = match (takes[w][12] > 0) { true => "(SFi- & (WV- or CV-) & {@MV+} & TH+) or ", false => "", };
     let shares = match (takes[w][1] > 0) { true => fn(c: String) => " or ({@E-} & (VJl" + c + "o+ or VJr" + c + "o-))", false => fn(c: String) => "", };
     out.add(w + ".v", costing("((<finite-many> or VJrpn- or VJrin- or ({@E-} & I-) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlpn+ or VJlin+))" + shares("p") + shares("i"),
                               classes.rarer(w, VERB)));
-    out.add(with_one(w) + ".v", costing(said + "((<finite-one> or VJrsn-) & " + does + ") or (" + does + " & VJlsn+)" + shares("s"), classes.rarer(with_one(w), VERB)));
+    out.add(with_one(w) + ".v", costing(said + it + "((<finite-one> or VJrsn-) & " + does + ") or (" + does + " & VJlsn+)" + shares("s"), classes.rarer(with_one(w), VERB)));
     for x in f.doing {
       if (!known_verb(x)) {
         continue;
@@ -579,7 +588,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
       out.add(x + ".g", costing("((({@E-} & <doing>) or VJrgn-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlgn+)) or ({EA-} & [A+]0.1) or [<doing-named>]0.1" + shares("g"),
                                 classes.rarer(x, VERB)));
     }
-    let past = said + "((<finite-any> or VJrdn-) & " + does + ") or (" + does + " & VJldn+)" + shares("d");
+    let past = said + it + "((<finite-any> or VJrdn-) & " + does + ") or (" + does + " & VJldn+)" + shares("d");
     let had = "((({@E-} & PP-) or VJrvn-) & " + does + ")";
     let was = "((({@E-} & <done>) or VJrvn-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlvn+)) or ({EA-} & [A+]0.1)";
     for x in f.past {
@@ -621,6 +630,18 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in names(fields(files["data.noun"]), classes.most) {
     if (!has(own, w)) {
       out.add(w + ".b", "<name>");
+    }
+  }
+
+  // a capital that opens a sentence hides no name in the words that say how others stand, or in an adverb: "The dog", "Finally John"
+  for w in keys(own) {
+    if (len(w) > 1 && is_word(w)) {
+      out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".z", "[{G-} & G+]0.3");
+    }
+  }
+  for w in keys(adverbs) {
+    if (known(w) && !has(nouns, w) && !has(verbs, w)) {
+      out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".z", "[<name>]0.3");
     }
   }
 
