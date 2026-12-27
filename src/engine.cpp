@@ -4589,8 +4589,20 @@ class Vm {
                              op.span);
         }
         std::vector<RuntimeValue> args = values(op.args, regs);
-        args.insert(args.end(), block->taken.begin(), block->taken.end());
-        RuntimeValue value = run(*it->second.module, *it->second.fn, std::move(args));
+        if (block->taken.empty()) {
+          RuntimeValue value = run(*it->second.module, *it->second.fn, std::move(args));
+          dst() = std::move(value);
+          break;
+        }
+        // The values taken along go in and come back as they went, since a function cannot change them. A call that is
+        // made while another one has them, or after one that ended in an error, copies them.
+        const std::size_t own = args.size();
+        ValueList taken = std::exchange(block->spare, {});
+        if (taken.empty()) taken = block->taken;
+        args.insert(args.end(), std::make_move_iterator(taken.begin()), std::make_move_iterator(taken.end()));
+        std::vector<RuntimeValue> back(args.size());
+        RuntimeValue value = run(*it->second.module, *it->second.fn, std::move(args), &back);
+        block->spare.assign(std::make_move_iterator(back.begin() + static_cast<std::ptrdiff_t>(own)), std::make_move_iterator(back.end()));
         dst() = std::move(value);
         break;
       }

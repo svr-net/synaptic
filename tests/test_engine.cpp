@@ -2650,3 +2650,19 @@ TEST(engine, reading_a_large_map_does_not_copy_it) {
   const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   CHECK_MSG(seconds < 60.0, "took " << seconds << " s");
 }
+
+TEST(engine, a_call_of_a_kept_function_does_not_copy_what_it_reads) {
+  // 100,000 calls of a function that reads a list of 200,000 items. Were the list copied for each call (as an earlier
+  // interpreter did) this would be 20 billion copies of an item. A call made while another one runs copies it once.
+  const auto start = std::chrono::steady_clock::now();
+  const Outcome out = run_ok(
+      "def total(xs: List<Int>, n: Int) -> Int { let at = fn(i: Int) => xs[i]; var sum = 0; for i in 0 .. n { sum += at(i); } return sum; }\n"
+      "struct Down { run: Fn(Down, Int) -> Int }\n"
+      "var xs: List<Int> = [];\n"
+      "for i in 0 .. 200000 { xs.append(i % 10); }\n"
+      "let d = Down(fn(me: Down, k: Int) -> Int { if (k == 0) { return xs[7]; } return me.run(me, k - 1) + xs[k]; });\n"
+      "print(total(xs, 100000), d.run(d, 3), d.run(d, 0), len(xs));\n");
+  CHECK_EQ(out.text(), std::string("450000 13 7 200000\n"));
+  const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  CHECK_MSG(seconds < 30.0, "took " << seconds << " s");
+}

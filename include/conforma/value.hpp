@@ -244,6 +244,10 @@ struct RuntimeValue {
 struct FnBlock {
   std::string target;
   ValueList taken;
+  /// The same values once more, which the interpreter hands to a call of the function and
+  /// takes back when it ends, so that only its first call copies them (Vm, CallValue). Used by
+  /// the thread that holds the function as a variable, and by no other; empty during a call.
+  mutable ValueList spare;
 };
 
 /// The slot behind a Reply. Whoever answers writes it once: the first of

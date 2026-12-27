@@ -1,0 +1,180 @@
+// A function kept as a value, and a variable it reads that is changed, moved or hidden while it is there: by a statement, in
+// a case, in a loop, by a function that is lent it, in an actor's state.
+struct Step {
+  run: Fn(Step, Int) -> Int,
+}
+
+struct Bag {
+  items: List<Int>,
+  name: String,
+}
+
+def Bag.add(inout b: Bag, n: Int) -> Int {
+  b.items.append(n);
+  return len(b.items);
+}
+
+def take_all(inout xs: List<Int>) -> List<Int> {
+  let out = xs;
+  xs.clear();
+  return out;
+}
+
+def in_match(k: Int) -> List<Int> {
+  var xs: List<Int> = [1, 2, 3];
+  let f = fn(i: Int) => xs[i] + len(xs);
+  var last = 7;
+  match (k) {
+    0 => {
+      last = pop(xs);
+    }
+    _ => {
+    }
+  }
+  return [f(0), f(2), last, len(xs)];
+}
+
+def in_sum() -> List<Int> {
+  var xs: List<Int> = [1, 2, 3];
+  let f = fn(i: Int) => xs[i] + len(xs);
+  let end = pop(xs);
+  let got = 10 * end + f(2);
+  return [got, f(0), len(xs)];
+}
+
+def in_if() -> List<Int> {
+  var xs: List<Int> = [1, 2, 3];
+  let f = fn(i: Int) => xs[i] + len(xs);
+  if (len(xs) == 3) {
+    xs = [];
+    return [f(0), f(2), len(xs)];
+  }
+  return [];
+}
+
+def in_while() -> List<Int> {
+  var xs: List<Int> = [1, 2, 3];
+  let f = fn(i: Int) => xs[i] + len(xs);
+  var out: List<Int> = [];
+  while (len(xs) > 1) {
+    out.append(f(2));
+    xs.pop();
+  }
+  return out;
+}
+
+def in_loop() -> List<Int> {
+  var xs: List<Int> = [1, 2, 3];
+  var out: List<Int> = [];
+  for x in xs {
+    let f = fn(i: Int) => xs[i] + x;
+    xs.append(x);
+    out.append(f(0) + f(1));
+  }
+  out.append(len(xs));
+  return out;
+}
+
+def by_method() -> List<Int> {
+  var b = Bag([1], "b");
+  let f = fn(i: Int) => b.items[i] + len(b.items);
+  let n = b.add(5);
+  b.name = "c";
+  return [n, f(0), len(b.items)];
+}
+
+def by_inout() -> List<Int> {
+  var xs: List<Int> = [4, 5];
+  let f = fn(i: Int) => xs[i] + len(xs);
+  let all = take_all(inout xs);
+  return [f(1), len(all), len(xs)];
+}
+
+def shadowed(xs: List<Int>) -> List<Int> {
+  let f = fn(i: Int) => xs[i];
+  var out: List<Int> = [];
+  for k in 0 .. 2 {
+    let xs: List<Int> = [k, 50];
+    out.append(f(k) + xs[1]);
+  }
+  return out;
+}
+
+def names(o: Option<Bag>) -> List<Int> {
+  match (o) {
+    Some(b) => {
+      let f = fn(i: Int) => b.items[i];
+      let moved = b.items;
+      return [f(0), len(moved), f(1)];
+    }
+    None => {
+      return [];
+    }
+  }
+}
+
+def given(n: Int) -> List<Int> {
+  let xs: List<Int> = [n, n + 1];
+  let f = fn(i: Int) => xs[i];
+  let a = f(0);
+  let held = Bag(xs, "xs");
+  return [a, held.items[1]];
+}
+
+def later(n: Int) -> List<Int> {
+  let xs: List<Int> = [n, n + 1];
+  let f = fn(i: Int) => xs[i];
+  let held = Bag(xs, "xs");
+  return [f(0), held.items[1], f(1)];
+}
+
+def rounds() -> List<Int> {
+  var out: List<Int> = [];
+  var xs: List<Int> = [0];
+  for k in 0 .. 3 {
+    let f = fn(i: Int) => xs[i] * 10;
+    out.append(f(k));
+    xs = [xs[0] + 1, 2, 3, 4];
+    out.append(f(0));
+  }
+  return out;
+}
+
+def twice(f: Fn(Int) -> Int) -> Fn(Int) -> Int {
+  return fn(i: Int) => f(f(i));
+}
+
+actor Keeper {
+  state seen: List<Int> = [];
+
+  on Put(n: Int) -> List<Int> {
+    let f = fn(i: Int) => seen[i] + len(seen);
+    seen.append(n);
+    let g = fn(i: Int) => seen[i] + len(seen);
+    let before = match (len(seen) > 1) {
+      true => f(0),
+      false => 0,
+    };
+    return [before, g(0)];
+  }
+}
+
+def main() with actor_io, io {
+  let add: List<Int> = [5, 7];
+  let down = Step(fn(me: Step, k: Int) -> Int {
+    if (k == 0) {
+      return add[0];
+    }
+    return me.run(me, k - 1) + add[1] + me.run(me, 0);
+  });
+  print(down.run(down, 3), down.run(down, 1));
+  // called again while it runs
+  print(in_match(0), in_match(1), in_sum(), in_if(), in_while(), in_loop());
+  print(by_method(), by_inout(), shadowed([1, 2]), names(Some(Bag([3, 4], "x"))), given(1), later(1), rounds());
+  let step = 3;
+  let plus = fn(i: Int) => i + step;
+  let two = twice(plus);
+  print(two(1), twice(two)(1));
+  let k = Keeper("k");
+  print(await k ? Put(5), await k ? Put(6), await k ? Put(7));
+}

@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">3.7.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">3.8.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -55,15 +55,14 @@
 <p>Every release and its notes are in the repository's <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">CHANGELOG</a> and on the <a href="https://github.com/svr-net/conforma/releases">releases page</a>. How to install one is on <a href="start.html#install">getting started</a>.</p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="v3-7-0">3.7.0</h2>
-<p><strong>A compiled program carries what it uses.</strong> It is linked with the parts of the runtime it reaches, and starts from a few bytes written when it was built, with nothing parsed. A program that prints a line is 0.67 MB where it was 5.5, one that searches a space 1.3 MB where it was 5.5 (<a href="start.html#build">compile ahead of time</a>).</p>
-<p><strong>A space takes a fifth to a third less memory</strong>, with the same answers and the same files; a map about 20 bytes an entry less.</p>
-<p>A library for WebAssembly is about a seventh smaller, its JavaScript half. This site says the same in fewer words, each program beside what it prints.</p>
-<p class="actions"><a class="button" href="https://github.com/svr-net/conforma/releases/tag/v3.7.0">Release 3.7.0 on GitHub</a></p>
+<h2 id="v3-8-0">3.8.0</h2>
+<p><strong>A function kept in a variable reads the variables around it without copying them</strong> (<a href="functions.html#values">functions kept as values</a>). One that stays where it was made is lent them; one that is given back or stored takes along what nothing reads afterwards and copies the rest once. Making a function that reads 100,000 names took 6.4 ms and takes less than a microsecond.</p>
+<p>A call of a function that stays is a direct call, 0.6 ns where it was 1.8 ns in a loop that reads a list through one. In the interpreter a call of a function that reads 10,000 numbers takes 0.9 &micro;s where it took 49 &micro;s. What a function sees has not changed.</p>
+<p class="actions"><a class="button" href="https://github.com/svr-net/conforma/releases/tag/v3.8.0">Release 3.8.0 on GitHub</a></p>
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 3.7.0 &middot; MIT License &middot; This site describes release 3.7.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 3.8.0 &middot; MIT License &middot; This site describes release 3.8.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

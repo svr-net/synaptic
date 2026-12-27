@@ -40,6 +40,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -440,23 +441,126 @@ struct Boxer<std::array<T, N>> {
 
 /// Option<T>: nothing, or one T.
 /// A function kept as a value: what the name of a function, or a `fn`, gives where a value
-/// is used. The values it took along are copies the callable holds; nothing is shared that
-/// can change. Two functions are never equal, and a function has no boxed form to be read
-/// back from: it prints as `<fn>`.
+/// is used. The values it took along follow the arguments of every call. They are in a block
+/// that the copies of the function share, counted, and that nothing changes: a copy of a
+/// function copies none of them. A function that stays where it was made is lent the
+/// variables instead (Lent, below). Two functions are never equal, and a function has no
+/// boxed form to be read back from: it prints as `<fn>`.
 template <class Sig>
 class Fn;
+template <class Sig, class Call, class... T>
+class Lent;
 template <class R, class... A>
 class Fn<R(A...)> {
  public:
-  Fn() = default;
-  template <class F>
-    requires(!std::same_as<std::remove_cvref_t<F>, Fn>) && std::is_invocable_r_v<R, const F&, Ctx&, const A&...>
-  Fn(F call) : call_(std::move(call)) {}  // NOLINT: implicit by design
-  R operator()(Ctx& ctx, const A&... args) const { return call_(ctx, args...); }
+  Fn() noexcept = default;
+  Fn(const Fn& other) { other.keep(*this); }
+  Fn(Fn&& other) noexcept { swap(other); }
+  Fn& operator=(Fn other) noexcept {
+    swap(other);
+    return *this;
+  }
+  ~Fn() {
+    if (block_ != nullptr && how_->drop != nullptr) how_->drop(block_);
+  }
+  /// A function that keeps `taken`: `call`, which holds nothing itself, gets them after the arguments.
+  template <class Call, class... T>
+  static Fn keeping(Call, T... taken) {
+    if constexpr (sizeof...(T) == 0) {
+      return Fn(&Plain<Call>::how, nullptr);
+    } else {
+      return Fn(&Kept<Call, T...>::how, new Kept<Call, T...>{{1}, std::tuple<T...>(std::move(taken)...)});
+    }
+  }
+  R operator()(Ctx& ctx, const A&... args) const { return how_->call(block_, ctx, args...); }
   friend bool operator==(const Fn&, const Fn&) noexcept { return false; }
 
  private:
-  std::function<R(Ctx&, const A&...)> call_;
+  template <class Sig, class Call, class... T>
+  friend class Lent;
+
+  /// What is done with a block, for each `fn` of the program.
+  struct How {
+    R (*call)(const void* block, Ctx& ctx, const A&... args);
+    void (*keep)(const void* block, Fn& to);  ///< null: a copy is the same two pointers
+    void (*drop)(const void* block);          ///< null: there is nothing to let go
+  };
+  template <class Call, class... T>
+  static R call_with(const std::tuple<T...>& taken, Ctx& ctx, const A&... args) {
+    return std::apply([&](const auto&... t) -> R { return Call{}(ctx, args..., t...); }, taken);
+  }
+  /// A function that took nothing along: there is no block.
+  template <class Call>
+  struct Plain {
+    static R call(const void*, Ctx& ctx, const A&... args) { return Call{}(ctx, args...); }
+    static constexpr How how{&call, nullptr, nullptr};
+  };
+  template <class Call, class... T>
+  struct Kept {
+    mutable std::atomic<std::size_t> users;
+    std::tuple<T...> taken;
+
+    static R call(const void* block, Ctx& ctx, const A&... args) {
+      return call_with<Call>(static_cast<const Kept*>(block)->taken, ctx, args...);
+    }
+    static void keep(const void* block, Fn& to) {
+      static_cast<const Kept*>(block)->users.fetch_add(1, std::memory_order_relaxed);
+      to.how_ = &how;
+      to.block_ = block;
+    }
+    static void drop(const void* block) {
+      const Kept* held = static_cast<const Kept*>(block);
+      if (held->users.fetch_sub(1, std::memory_order_acq_rel) == 1) delete held;
+    }
+    static constexpr How how{&call, &keep, &drop};
+  };
+  /// The block is the tuple of a Lent, which lets it go itself.
+  template <class Call, class... T>
+  struct Borrowed {
+    static R call(const void* block, Ctx& ctx, const A&... args) {
+      return call_with<Call>(*static_cast<const std::tuple<T...>*>(block), ctx, args...);
+    }
+    static void keep(const void* block, Fn& to) {
+      std::apply([&to](const auto&... t) { to = keeping(Call{}, std::remove_cvref_t<T>(t)...); }, *static_cast<const std::tuple<T...>*>(block));
+    }
+    static constexpr How how{&call, &keep, nullptr};
+  };
+
+  Fn(const How* how, const void* block) noexcept : how_(how), block_(block) {}
+  void keep(Fn& to) const {
+    if (how_ == nullptr || how_->keep == nullptr) {
+      to.how_ = how_;
+      to.block_ = block_;
+    } else {
+      how_->keep(block_, to);
+    }
+  }
+  void swap(Fn& other) noexcept {
+    std::swap(how_, other.how_);
+    std::swap(block_, other.block_);
+  }
+
+  const How* how_ = nullptr;
+  const void* block_ = nullptr;
+};
+
+/// What a `fn` reads, for one that stays in the function it was made in: `const T&` for a
+/// variable that nothing changes while the function is there, and T for a number or a
+/// variable that changes. The function it gives reads them here, so it does not outlive this,
+/// and is const: it is copied, never moved, and a copy of it is a function that keeps copies
+/// of them.
+template <class R, class... A, class Call, class... T>
+class Lent<R(A...), Call, T...> {
+ public:
+  explicit Lent(Call, T... taken) : taken_(std::forward<T>(taken)...) {}
+  Lent(const Lent&) = delete;
+  Lent& operator=(const Lent&) = delete;
+  /// A call that knows which function it is: no pointer is followed, and it may be put in line.
+  R operator()(Ctx& ctx, const A&... args) const { return Fn<R(A...)>::template call_with<Call>(taken_, ctx, args...); }
+  const Fn<R(A...)> fn() const noexcept { return Fn<R(A...)>(&Fn<R(A...)>::template Borrowed<Call, T...>::how, &taken_); }
+
+ private:
+  std::tuple<T...> taken_;
 };
 template <class R, class... A>
 struct Boxer<Fn<R(A...)>> {

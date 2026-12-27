@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "conforma/ast.hpp"
@@ -51,6 +53,30 @@ void declare(native::Program& program, const std::string& text) {
   const auto parsed = parse(text, diagnostics);
   CHECK_MSG(diagnostics.empty(), errors(diagnostics));
   program.declarations = kept.emplace_back(pack_declarations(*parsed));
+}
+
+/// A value that counts how often it is copied and how many of it there are.
+struct Counted {
+  static inline int copies = 0;
+  static inline int alive = 0;
+  int n = 0;
+  explicit Counted(int v) : n(v) { ++alive; }
+  Counted(const Counted& o) : n(o.n) {
+    ++copies;
+    ++alive;
+  }
+  Counted(Counted&& o) noexcept : n(std::exchange(o.n, 0)) { ++alive; }
+  Counted& operator=(const Counted&) = delete;
+  ~Counted() { --alive; }
+};
+
+/// Runs `body` as the statements of a compiled program: in the context its functions are called with.
+void in_a_program(void (*body)(native::Ctx&)) {
+  native::Program program;
+  program.main = body;
+  Engine engine;
+  std::vector<Diagnostic> diagnostics;
+  CHECK_MSG(engine.run_native(program, diagnostics), errors(diagnostics));
 }
 
 /// An actor whose handlers are written here: `Hi` takes one argument, `Boom` throws what is
@@ -208,6 +234,95 @@ TEST(cov_b_native, compiled_code_writes_a_list_of_numbers_as_bytes) {
   Engine engine;
   std::vector<Diagnostic> diagnostics;
   CHECK_MSG(engine.run_native(program, diagnostics), errors(diagnostics));
+}
+
+TEST(cov_b_native, the_copies_of_a_function_share_what_it_keeps) {
+  in_a_program([](native::Ctx& ctx) {
+    using Fn = native::Fn<std::int64_t(std::int64_t)>;
+    const auto add = [](native::Ctx&, const std::int64_t& i, const Counted& c) -> std::int64_t { return i + c.n; };
+    Counted::copies = 0;
+    {
+      Counted seven(7);
+      const Fn copied = Fn::keeping(add, seven);
+      CHECK_EQ(Counted::copies, 1);  // the variable is read again below
+      const Fn moved = Fn::keeping(add, std::move(seven));
+      std::vector<Fn> many(5, moved);
+      many[2] = copied;
+      many[3] = many[4];
+      many[4] = Fn();
+      Fn last = std::move(many[0]);
+      last = many[2];
+      CHECK_EQ(Counted::copies, 1);
+      CHECK_EQ(last(ctx, 1), std::int64_t{8});
+      CHECK_EQ(many[3](ctx, 2), std::int64_t{9});
+      CHECK_EQ(Counted::alive, 3);  // the variable moved from, and one for each `keeping`
+    }
+    CHECK_EQ(Counted::alive, 0);
+  });
+}
+
+TEST(cov_b_native, a_function_that_stays_reads_the_variables_and_a_copy_of_it_keeps_its_own) {
+  in_a_program([](native::Ctx& ctx) {
+    using Fn = native::Fn<std::int64_t(std::int64_t)>;
+    const auto add = [](native::Ctx&, const std::int64_t& i, const Counted& c, const std::int64_t& n) -> std::int64_t { return i + c.n * n; };
+    Counted::copies = 0;
+    Fn kept;
+    {
+      Counted seven(7);
+      const native::Lent<std::int64_t(std::int64_t), std::remove_const_t<decltype(add)>, const Counted&, std::int64_t> reads(add, seven, 2);
+      const Fn f = reads.fn();
+      CHECK_EQ(f(ctx, 1), std::int64_t{15});
+      seven.n = 8;
+      CHECK_EQ(f(ctx, 1), std::int64_t{17});  // it reads the variable itself
+      CHECK_EQ(reads(ctx, 1), std::int64_t{17});
+      CHECK_EQ(Counted::copies, 0);
+      kept = f;
+      CHECK_EQ(Counted::copies, 1);
+      const Fn again = kept;
+      CHECK_EQ(Counted::copies, 1);
+      seven.n = 0;
+    }
+    CHECK_EQ(kept(ctx, 1), std::int64_t{17});  // the variable is gone, its copy is not
+    CHECK_EQ(Counted::alive, 1);
+    kept = Fn();
+    CHECK_EQ(Counted::alive, 0);
+  });
+}
+
+TEST(cov_b_native, a_function_that_reads_nothing_has_nothing_to_keep) {
+  in_a_program([](native::Ctx& ctx) {
+    using Fn = native::Fn<std::int64_t(std::int64_t)>;
+    const Fn twice = Fn::keeping([](native::Ctx&, const std::int64_t& i) -> std::int64_t { return 2 * i; });
+    const Fn same = twice;
+    CHECK_EQ(same(ctx, 4) + twice(ctx, 1), std::int64_t{10});
+    CHECK(!(same == twice));
+  });
+}
+
+TEST(cov_b_native, threads_copy_and_let_go_of_one_function_at_once) {
+  in_a_program([](native::Ctx& ctx) {
+    using Fn = native::Fn<std::int64_t(std::int64_t)>;
+    Counted::copies = 0;
+    {
+      const Fn f = Fn::keeping([](native::Ctx&, const std::int64_t& i, const Counted& c) -> std::int64_t { return i + c.n; }, Counted(1));
+      std::atomic<int> left{4};
+      std::atomic<std::int64_t> sum{0};
+      for (int k = 0; k < 4; ++k) {
+        std::thread([&ctx, &f, &left, &sum] {
+          for (int i = 0; i < 1000; ++i) {
+            const Fn mine = f;
+            sum.fetch_add(mine(ctx, 0));
+          }
+          left.fetch_sub(1, std::memory_order_acq_rel);
+        }).detach();
+      }
+      while (left.load(std::memory_order_acquire) != 0) std::this_thread::yield();
+      CHECK_EQ(sum.load(), std::int64_t{4000});
+      CHECK_EQ(Counted::copies, 0);
+      CHECK_EQ(Counted::alive, 1);
+    }
+    CHECK_EQ(Counted::alive, 0);
+  });
 }
 
 TEST(cov_b_native, a_list_that_is_not_read_again_moves_into_its_box) {

@@ -145,7 +145,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0 and 3.7.0 are released (3.7.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0 and 3.8.0 are released (3.8.0 by
+  pull request 115: functions kept in a variable that copy nothing they need not; 3.7.0 by
   pull request 113: a program linked with the parts of the runtime it uses, spaces and maps in less memory; 3.6.0 by
   pull request 112: batches on the program's own threads, handed over in one piece; 3.5.0 by
   pull request 110: `edges_within`, and `fit_caps` on every thread and with tags; 3.4.0 by
@@ -253,6 +254,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 37 | the docker target `browser`: the WebAssembly library of `tests/native/exported/` called from a page in Chromium's headless shell (item 7 (a) below); each docker stage installs only what it uses (clang only for the `clang` target) |
 | 38 | release 0.3.0: the version number and the section `## 0.3.0` of `CHANGELOG.md`; nothing in the runtime blocks (spin-wait and compare-exchange only); arithmetic on vectors and matrices on fused kernels, with backends registered by name (item 10 below, part one) |
 | 104 | release 3.0.1: `std:links` cuts a sentence whose phrases can be made in too many ways in two at the punctuation nearest its middle, and resolves each half by itself |
+| 115 | release 3.8.0: a function kept in a variable reads what it uses without copying it: `find_lent` in `src/codegen.cpp` finds each `let` of a `fn` that stays, which is lent its variables (`cf::Lent`) and called directly; any other takes them along in a counted block (`cf::Fn::keeping`), by a move where that is the last read. The interpreter hands the values taken along to a call and takes them back (`FnBlock::spare`). Left: a `var` that holds a function, and a `let` that is given back, are calls through a pointer |
 | 114 | the website's one menu, at the side, in place of a row of 17 links and a list "On this page" on every page: the pages in five groups, the open page's sections under it, the one being read marked; on a narrow screen a button opens it. What a program prints stands beside it where both fit, else under it. `tests/site.sh` holds the menu the same on every page, with every page and every section in it, and an id to one use a page |
 | 113 | release 3.7.0: a compiled program carries what it uses - the parts of the runtime (`native::Parts`), its declarations as bytes (`src/declared.cpp`), the source lines an error can be at - and the library is compiled at `-O2`; `SlotTable`, `NameTable` and `ShortList` in `include/conforma/map.hpp` under maps and spaces; the website in fewer words. The same answers and the same space files. Left: the operations of a space are one part, so that a program that only searches also carries fitting and edges |
 | 112 | release 3.6.0: the batches of a space on the program's own threads (`EcHnsw::set_loops`), handed to its actors and back as typed payloads (`EntryBatch`, `EdgeBatch`, `Names`, `Labels` in `src/engine.cpp`), the best few kept without sorting all, the directory of names a hash table; the names of built-ins compared as views; a list not read again moved into its box. The same space, byte for byte. Left: `fit_sphere` places spheres one after another (each has to clear those before it), and a boxed value is 128 bytes |
@@ -645,12 +647,13 @@ was built:
 - Code: `include/conforma/ast.hpp` (`Type::Kind::Fn`, `Expr::Kind::Apply`,
   `ProgramInfo::fn_values`), `src/typecheck.cpp` (section "functions kept as values";
   `holds_fn`, `travels`), `src/ir.cpp` and `src/engine.cpp` (`MakeFn`, `CallValue`;
-  `FnV` and `FnBlock` in `include/conforma/value.hpp`), `src/codegen.cpp` (`make_fn`,
-  `cf::Fn` in `include/conforma/native.hpp`, a `std::function` without locks).
+  `FnV` and `FnBlock` in `include/conforma/value.hpp`), `src/codegen.cpp` (`make_fn` and
+  `lend_fn`, section "functions that stay"; `cf::Fn`, two pointers to a counted block, and
+  `cf::Lent`, what a function that stays reads where it is, in `include/conforma/native.hpp`).
 
 Not done: a kept function in a message between actors (it would need the function's
-name and its copied values packed), and a call through a value made as fast as a direct
-call (not measured).
+name and its copied values packed). A call by the name of a `let` whose function stays is a
+direct call; any other call of a value goes through a pointer.
 
 ### 3. Release 0.2.0
 

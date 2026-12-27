@@ -469,6 +469,7 @@ class Generator {
     bool owned = false;  ///< released when its block ends
     bool fixed = true;   ///< never assigned: `let`, a parameter, a loop variable
     const Stmt* decl = nullptr;  ///< the `let` or `var` that declared it: see plan_moves
+    std::string calls;   ///< of a function that stays (lend_fn): what its calls call
   };
 
   void line(const std::string& text) { out_ += std::string(static_cast<std::size_t>(indent_) * 2, ' ') + text + "\n"; }
@@ -1075,31 +1076,78 @@ class Generator {
   }
 
   // --- expressions ------------------------------------------------------------------------
-  /// The name of a function, or a `fn`, where a value is used: a callable that holds a copy
-  /// of each variable taken along and hands them to the function after the arguments.
-  Code make_fn(const Expr& e, const ProgramInfo::FnMake& made) {
+  /// A function kept as a value: its C++ type, and the callable that hands the variables it took along to the
+  /// function after the arguments.
+  struct Kept {
+    std::string type;                 ///< cf::Fn<R(A, B)>
+    std::string sig;                  ///< R(A, B)
+    std::string call;                 ///< a lambda that holds nothing
+    std::vector<const Local*> taken;  ///< each variable taken along; null for the actor's own state
+    std::vector<std::string> from;    ///< and where it is
+    std::vector<std::string> types;
+  };
+  Kept kept_fn(const ProgramInfo::FnMake& made) const {
     const FuncSig& sig = info_.funcs.at(made.target);
     const std::size_t takes = sig.params.size() - made.taken.size();
-    std::string type = "cf::Fn<" + ctype(sig.ret) + "(";
+    Kept out;
     std::string params = "cf::Ctx& ctx";
     std::string args = "ctx";
+    out.sig = ctype(sig.ret) + "(";
     for (std::size_t i = 0; i < takes; ++i) {
       const std::string c = ctype(sig.params[i].second);
-      type += (i == 0 ? "" : ", ") + c;
+      out.sig += (i == 0 ? "" : ", ") + c;
       params += ", const " + c + "& a" + std::to_string(i);
       args += ", a" + std::to_string(i);
     }
-    type += ")>";
-    std::string held;
+    out.sig += ")";
+    out.type = "cf::Fn<" + out.sig + ">";
     for (std::size_t k = 0; k < made.taken.size(); ++k) {
       const std::string& name = made.taken[k];
       const Local* local = lookup(name);
-      const std::string from = local != nullptr ? local->cpp : "s_" + name;  // a variable, or the actor's own state
-      held += (k == 0 ? "" : ", ") + ("c" + std::to_string(k)) + " = " + from;
+      out.taken.push_back(local);
+      out.from.push_back(local != nullptr ? local->cpp : "s_" + name);
+      out.types.push_back(ctype(sig.params[takes + k].second));
+      params += ", const " + out.types.back() + "& c" + std::to_string(k);
       args += ", c" + std::to_string(k);
     }
-    (void)e;
-    return {type + "([" + held + "](" + params + ") -> " + ctype(sig.ret) + " { return " + fn_name(made.target) + "(" + args + "); })", false};
+    out.call = "[](" + params + ") -> " + ctype(sig.ret) + " { return " + fn_name(made.target) + "(" + args + "); }";
+    return out;
+  }
+
+  /// The name of a function, or a `fn`, where a value is used: a function that keeps each variable taken along. The
+  /// value of one that is read here for the last time moves into it; any other is copied.
+  Code make_fn(const ProgramInfo::FnMake& made) const {
+    const Kept fn = kept_fn(made);
+    // A value handed to the function around it, kept: that value, not a function that calls it.
+    if (made.target.rfind("call#", 0) == 0 && fn.from.size() == 1 && fn.types[0] == fn.type) return {fn.type + "(" + fn.from[0] + ")", false};
+    std::string code = fn.type + "::keeping(" + fn.call;
+    for (std::size_t k = 0; k < fn.from.size(); ++k) {
+      const auto last = taken_moves_.find(&made.taken[k]);
+      const bool moves = last != taken_moves_.end() && fn.taken[k] != nullptr && may_move(*fn.taken[k], last->second);
+      code += ", " + (moves ? "std::move(" + fn.from[k] + ")" : fn.from[k]);
+    }
+    return {code + ")", false};
+  }
+
+  /// `let f = fn ...;` for a function that stays (see find_lent): it is lent the variables it reads. One that is changed
+  /// while the function is there goes as a copy, and so do a number and the actor's own state.
+  /// Gives the name of what a call of it calls.
+  std::string lend_fn(const Stmt& s, const ProgramInfo::FnMake& made, const std::string& name) {
+    const Kept fn = kept_fn(made);
+    const Stays& stays = lent_.at(&s);
+    const std::string call = temp("call");
+    const std::string reads = temp("reads");
+    line("const auto " + call + " = " + fn.call + ";");
+    std::string types;
+    std::string from;
+    for (std::size_t k = 0; k < fn.from.size(); ++k) {
+      const bool there = fn.taken[k] != nullptr && !is_scalar(fn.types[k]) && stays.changed.count(made.taken[k]) == 0;
+      types += there ? ", const " + fn.types[k] + "&" : ", " + fn.types[k];
+      from += ", " + fn.from[k];
+    }
+    line("const cf::Lent<" + fn.sig + ", std::remove_const_t<decltype(" + call + ")>" + types + "> " + reads + "(" + call + from + ");");
+    if (stays.handed) line("const " + fn.type + " " + name + " = " + reads + ".fn();");
+    return reads;
   }
 
   // --- fused math kernels -----------------------------------------------------------------
@@ -1287,7 +1335,7 @@ class Generator {
     // `inout` stands only in front of an argument of a call (see call()), and the checker turns
     // each `fn` into a function of its own (make_fn, here).
     assert(e.kind != Expr::Kind::InOut && (e.kind != Expr::Kind::Lambda || info_.fn_values.count(&e) != 0));
-    if (const auto made = info_.fn_values.find(&e); made != info_.fn_values.end()) return make_fn(e, made->second);
+    if (const auto made = info_.fn_values.find(&e); made != info_.fn_values.end()) return make_fn(made->second);
     if (Code kernel_code; fused(e, kernel_code)) return kernel_code;
     const Type t = type_of(e);
     const std::string sp = span(e.span);
@@ -1449,6 +1497,9 @@ class Generator {
         const Type callee = type_of(*e.args[0]);
         std::vector<Code> parts;
         parts.push_back(gen(*e.args[0]));
+        if (const Local* f = e.args[0]->kind == Expr::Kind::Ident ? lookup(e.args[0]->text) : nullptr; f != nullptr && !f->calls.empty()) {
+          parts[0].text = f->calls;
+        }
         for (std::size_t i = 1; i < e.args.size(); ++i) {
           parts.push_back(i - 1 < callee.params.size() ? as(*e.args[i], callee.params[i - 1]) : gen(*e.args[i]));
         }
@@ -2483,6 +2534,13 @@ class Generator {
         const auto found = info_.var_types.find(&s);
         const Type type = found != info_.var_types.end() ? found->second : (s.value ? type_of(*s.value) : make(K::Any));
         const bool global = body_ == Body::Main && scopes_.size() == 1;  // lives as long as the program
+        if (lent_.count(&s) != 0) {
+          const std::string name = fresh(s.name);
+          const std::string calls = lend_fn(s, info_.fn_values.at(s.value.get()), name);
+          bind(s.name, name, type, false, true);
+          scopes_.back()[s.name].calls = calls;
+          break;
+        }
         std::string init;
         if (!s.value) {
           init = "Value(conforma::DurationV{-1.0})";  // a stretch: its length is found inside a box
@@ -3096,6 +3154,81 @@ class Generator {
     return true;
   }
 
+  // --- functions that stay ------------------------------------------------------------------
+  // A `let` that holds a `fn` and is only called, or handed to a function, stays in the block it is in: the variables
+  // it reads are all there for as long as it is, so it is lent them where they are and nothing is copied. A function
+  // it is handed to that keeps it (in a list, a field) gets a copy, which has copies of them (cf::Lent). Anywhere else
+  // it may be kept - given back, put in a list, held by another `fn` that is - it takes the variables with it from the
+  // start. What it reads is as it was when the function was made: a variable changed after that goes as a copy.
+
+  struct Stays {
+    std::set<std::string> changed;  ///< the variables changed while the function is there
+    bool handed = false;            ///< more is done with it than to call it: it is needed as a value (cf::Fn)
+  };
+  using Stmts = std::vector<const Stmt*>;
+  static Stmts in_order(const Block& b) {
+    Stmts out;
+    for (const auto& s : b.stmts) out.push_back(s.get());
+    return out;
+  }
+
+  /// Whether the function in the variable `f` may be kept by what these do; with `handed`, whether they do anything
+  /// with it but call it.
+  bool keeps(const Expr& e, const std::string& f, bool handed = false) const {
+    if (const auto made = info_.fn_values.find(&e); made != info_.fn_values.end()) {
+      const std::vector<std::string>& taken = made->second.taken;
+      return std::find(taken.begin(), taken.end(), f) != taken.end();
+    }
+    if (e.kind == Expr::Kind::Ident) return e.text == f;
+    const bool calls = e.kind == Expr::Kind::Apply;
+    const bool hands = !handed && e.kind == Expr::Kind::Call && info_.funcs.count(e.text) != 0;
+    for (std::size_t i = 0; i < e.args.size(); ++i) {
+      if (!e.args[i]) continue;
+      const bool itself = e.args[i]->kind == Expr::Kind::Ident && e.args[i]->text == f && info_.fn_values.count(e.args[i].get()) == 0;
+      if (itself && (hands || (calls && i == 0))) continue;
+      if (keeps(*e.args[i], f, handed)) return true;
+    }
+    if (e.block && keeps(in_order(*e.block), f, handed)) return true;
+    return std::any_of(e.arms.begin(), e.arms.end(), [&](const MatchArm& arm) { return keeps(arm, f, handed); });
+  }
+  bool keeps(const MatchArm& arm, const std::string& f, bool handed = false) const {
+    return (arm.guard && keeps(*arm.guard, f, handed)) || (arm.value && keeps(*arm.value, f, handed)) ||
+           (arm.body && keeps(in_order(*arm.body), f, handed));
+  }
+  bool keeps(const Stmts& stmts, const std::string& f, bool handed = false) const {
+    for (const Stmt* s : stmts) {
+      // Lent `f` in its turn, for as long as it stays itself.
+      if (s->value && (handed || lent_.count(s) == 0) && keeps(*s->value, f, handed)) return true;
+      if ((s->value2 && keeps(*s->value2, f, handed)) || (s->target && keeps(*s->target, f, handed))) return true;
+      if (std::any_of(s->args.begin(), s->args.end(), [&](const ExprPtr& a) { return keeps(*a, f, handed); })) return true;
+      if ((s->body && keeps(in_order(*s->body), f, handed)) || (s->orelse && keeps(in_order(*s->orelse), f, handed))) return true;
+      if (std::any_of(s->arms.begin(), s->arms.end(), [&](const MatchArm& arm) { return keeps(arm, f, handed); })) return true;
+    }
+    return false;
+  }
+
+  /// Finds each `let` of a `fn` that stays (lent_), the last first: one may be read by those after it.
+  void find_lent(const Stmts& stmts) {
+    for (std::size_t i = stmts.size(); i-- > 0;) {
+      const Stmt& s = *stmts[i];
+      if (s.body) find_lent(in_order(*s.body));
+      if (s.orelse) find_lent(in_order(*s.orelse));
+      for (const MatchArm& arm : s.arms) {
+        if (arm.body) find_lent(in_order(*arm.body));
+      }
+      if (s.kind != Stmt::Kind::Let || !s.value || s.name == "_") continue;
+      const auto made = info_.fn_values.find(s.value.get());
+      if (made == info_.fn_values.end() || made->second.taken.empty()) continue;
+      const auto type = info_.var_types.find(&s);
+      if (type == info_.var_types.end() || ctype(type->second) != kept_fn(made->second).type) continue;
+      const Stmts rest(stmts.begin() + static_cast<std::ptrdiff_t>(i) + 1, stmts.end());
+      if (keeps(rest, s.name)) continue;
+      Stays& stays = lent_[&s];
+      stays.handed = keeps(rest, s.name, true);
+      for (const Stmt* later : rest) written_roots(*later, stays.changed);
+    }
+  }
+
   // --- moves at the last use ----------------------------------------------------------------
   // Before a function is written its body is read once, to find each read of a variable after
   // which nothing reads the variable again. Where such a read hands the value on to be kept
@@ -3107,15 +3240,17 @@ class Generator {
   // statement on any path, and no loop comes back to it: a variable declared outside a loop
   // and read inside it is read again each time round. A name a case gives, or a loop
   // variable, can be a reference into the variable the `match` or the loop looks into, so
-  // each read of it is a read of that variable too.
+  // each read of it is a read of that variable too; and so can a function that is lent what it reads (see find_lent). A `fn`
+  // that is kept takes the variables it reads with it: where that is the last read of one, its value moves.
 
   struct Use {
     const Expr* at = nullptr;  ///< the read; null where the value never moves (lent `inout`, taken along by a `fn`, ...)
     int decl = -1;             ///< the variable, by number
+    const std::string* taken = nullptr;  ///< the variable's place among those a kept `fn` takes along (FnMake::taken)
   };
   struct Plan {
     std::vector<const Stmt*> decls;                 ///< by number: the `let` or `var` that declared it; null for any other name
-    std::vector<int> alias;                         ///< by number: the variable it may be a reference into, or -1
+    std::vector<std::vector<int>> into;             ///< by number: the variables it may be a reference into
     std::vector<std::map<std::string, int>> names;  ///< the names in scope, as the body is read
     std::map<const void*, std::vector<Use>> units;  ///< the reads of a statement (of the head of one) or of a case's condition
     std::map<const Stmt*, int> declares;            ///< `let` and `var`: the variable declared
@@ -3130,10 +3265,11 @@ class Generator {
     Live head;  ///< what is read once the loop goes round again
   };
 
-  int declare(const std::string& name, const Stmt* by, int alias) {
+  int declare(const std::string& name, const Stmt* by, std::vector<int> into = {}) {
     const int id = static_cast<int>(plan_.decls.size());
     plan_.decls.push_back(by);
-    plan_.alias.push_back(alias);
+    std::erase(into, -1);
+    plan_.into.push_back(std::move(into));
     plan_.names.back()[name] = id;
     return id;
   }
@@ -3151,11 +3287,10 @@ class Generator {
     return root.empty() ? -1 : resolve(root);
   }
 
-  void note(std::vector<Use>& unit, const Expr* at, int decl) {
-    for (int d = decl; d >= 0; d = plan_.alias[static_cast<std::size_t>(d)]) {
-      unit.push_back({d == decl ? at : nullptr, d});
-      for (const Stmt* loop : plan_.loops) plan_.reads[loop].insert(d);
-    }
+  void note(std::vector<Use>& unit, const Expr* at, int decl, const std::string* taken = nullptr) {
+    unit.push_back({at, decl, taken});
+    for (const Stmt* loop : plan_.loops) plan_.reads[loop].insert(decl);
+    for (const int d : plan_.into[static_cast<std::size_t>(decl)]) note(unit, nullptr, d);
   }
 
   /// Every name written anywhere in these: read where no move is planned (the body of a `fn`, ...).
@@ -3200,7 +3335,7 @@ class Generator {
   /// The names a case gives: each may be a reference into the variable the `match` looks into. When the `match`
   /// holds a value of its own (`owns`: see owns_subject), its names are its parts, and each may move on its last read.
   void case_names(const MatchArm& arm, int root, const Stmt* owns = nullptr) {
-    for (const std::string& name : arm.names()) declare(name, owns, owns != nullptr ? -1 : root);
+    for (const std::string& name : arm.names()) declare(name, owns, {owns != nullptr ? -1 : root});
   }
 
   /// A `match` statement that looks into a value of its own (what a call gave, not a variable or a part of one) and
@@ -3211,8 +3346,9 @@ class Generator {
   void read(const Expr& e, std::vector<Use>& unit, bool moves = true) {
     if (const auto made = info_.fn_values.find(&e); made != info_.fn_values.end()) {
       for (const std::string& name : made->second.taken) {
-        if (const int d = resolve(name); d >= 0) note(unit, nullptr, d);
+        if (const int d = resolve(name); d >= 0) note(unit, nullptr, d, moves ? &name : nullptr);
       }
+      return;  // its body is a function of its own
     }
     switch (e.kind) {
       case Expr::Kind::Ident:
@@ -3274,8 +3410,15 @@ class Generator {
     switch (s.kind) {
       case Stmt::Kind::Let:
       case Stmt::Kind::Var:
+        if (lent_.count(&s) != 0) {  // it reads the variables where they are, for as long as it is there itself
+          std::vector<int> into;
+          for (const std::string& name : info_.fn_values.at(s.value.get()).taken) into.push_back(resolve(name));
+          read(*s.value, unit, false);
+          plan_.declares[&s] = declare(s.name, nullptr, std::move(into));
+          return;
+        }
         if (s.value) read(*s.value, unit);
-        plan_.declares[&s] = declare(s.name, &s, -1);
+        plan_.declares[&s] = declare(s.name, &s);
         return;
       case Stmt::Kind::Assign:
         if (s.value) read(*s.value, unit);
@@ -3307,7 +3450,7 @@ class Generator {
         const int root = s.kind == Stmt::Kind::ForIn ? root_decl(*s.value) : -1;
         loop_begin();
         plan_.names.emplace_back();
-        declare(s.name, nullptr, root);
+        declare(s.name, nullptr, {root});
         read_stmts(*s.body);
         plan_.names.pop_back();
         loop_end();
@@ -3355,7 +3498,10 @@ class Generator {
     for (const Use& u : found->second) ++count[u.decl];
     for (const Use& u : found->second) {
       const Stmt* by = plan_.decls[static_cast<std::size_t>(u.decl)];
-      if (u.at != nullptr && by != nullptr && count[u.decl] == 1 && after.count(u.decl) == 0) moves_[u.at] = by;
+      if (by != nullptr && count[u.decl] == 1 && after.count(u.decl) == 0) {
+        if (u.at != nullptr) moves_[u.at] = by;
+        if (u.taken != nullptr) taken_moves_[u.taken] = by;
+      }
       in.insert(u.decl);
     }
   }
@@ -3443,20 +3589,28 @@ class Generator {
   void plan_moves(const FuncDecl& fn) {
     plan_ = Plan{};
     moves_.clear();
+    taken_moves_.clear();
     loop_live_.clear();
+    lent_.clear();
+    find_lent(in_order(fn.body));
     plan_.names.emplace_back();
-    for (const Param& p : fn.params) declare(p.name, nullptr, -1);
+    for (const Param& p : fn.params) declare(p.name, nullptr);
     plan_.names.emplace_back();
     read_stmts(fn.body);
     (void)live_stmts(fn.body, Live{});
     plan_ = Plan{};
   }
 
+  /// Whether the last read of a variable, which `decl` declared, may take its value.
+  bool may_move(const Local& local, const Stmt* decl) const {
+    return local.decl == decl && local.owned && !local.is_affine && !is_scalar(ctype(local.type));
+  }
+
   /// The value of `e`, to be kept. Where `e` is a variable read for the last time, its value moves.
   Code take(const Expr& e, const Type& want) {
     if (const auto found = moves_.find(&e); found != moves_.end() && e.kind == Expr::Kind::Ident) {
       const Local* local = lookup(e.text);
-      if (local != nullptr && local->decl == found->second && local->owned && !local->is_affine && !is_scalar(ctype(local->type))) {
+      if (local != nullptr && may_move(*local, found->second)) {
         return convert({"std::move(" + local->cpp + ")", false}, type_of(e), want, e.span);
       }
     }
@@ -3512,6 +3666,8 @@ class Generator {
     line("}");
     scopes_.clear();
     moves_.clear();
+    taken_moves_.clear();
+    lent_.clear();
   }
 
   void actor(const ActorDecl& decl) {
@@ -3606,9 +3762,13 @@ class Generator {
     ++indent_;
     line("(void)ctx;");
     build_constant_lists();
+    Stmts top;
     for (const Item& item : program_.items) {
-      if (item.kind == Item::Kind::Stmt) stmt(*item.stmt);
+      if (item.kind == Item::Kind::Stmt) top.push_back(item.stmt.get());
     }
+    find_lent(top);
+    for (const Stmt* s : top) stmt(*s);
+    lent_.clear();
     // The program's start: `main`, with the arguments if it takes them; what it returns is the
     // exit status. A library has no start: C and JavaScript call its exported functions.
     for (const Item& item : program_.items) {
@@ -3691,6 +3851,8 @@ class Generator {
   Plan plan_;                                  ///< while plan_moves reads a body
   std::vector<LoopLive> loop_live_;            ///< while plan_moves reads a body
   std::map<const Expr*, const Stmt*> moves_;
+  std::map<const std::string*, const Stmt*> taken_moves_;  ///< the same for what a kept `fn` takes along
+  std::map<const Stmt*, Stays> lent_;  ///< each `let` of a `fn` that stays
   /// The maps whose keys a loop walks in place: `m[k]` with `k` the loop's key is the entry it is at.
   struct EntryAt {
     std::string map;    // the map, as the loop reads it

@@ -73,6 +73,46 @@ TEST(cov_codegen, a_part_of_a_variable_that_becomes_the_variable_is_copied_out_f
   CHECK_MSG(contains(cpp, " = std::move(copy"), cpp);
 }
 
+TEST(cov_codegen, a_function_that_stays_is_lent_what_it_reads) {
+  // Only called, handed to a function that calls it, or read by a `fn` that stays as well.
+  const std::string cpp = cpp_of(
+      "def each(xs: List<Int>, f: Fn(Int) -> Int) -> Int {\n  var sum = 0;\n  for i in 0 .. len(xs) {\n    sum += f(i);\n  }\n  return sum;\n}\n"
+      "def total(xs: List<Int>) -> Int {\n  let at = fn(i: Int) => xs[i];\n  let two = fn(i: Int) => 2 * at(i);\n  return each(xs, two) + at(0);\n}\n"
+      "print(total([1, 2]));\n");
+  CHECK_MSG(contains(cpp, "const std::vector<std::int64_t>&> reads"), cpp);
+  CHECK_MSG(contains(cpp, "const cf::Fn<std::int64_t(std::int64_t)>&> reads"), cpp);
+  CHECK_MSG(!contains(cpp, "::keeping("), cpp);
+}
+
+TEST(cov_codegen, a_function_that_is_only_called_is_called_by_its_name) {
+  const std::string start = "def twice(f: Fn(Int) -> Int) -> Int {\n  return f(f(1));\n}\ndef one(xs: List<Int>) -> Int {\n  let at = fn(i: Int) => xs[i];\n";
+  const std::string called = cpp_of(start + "  return at(0);\n}\nprint(one([3, 4]));\n");
+  CHECK_MSG(contains(called, " reads") && !contains(called, ".fn();"), called);
+  const std::string handed = cpp_of(start + "  return at(0) + twice(at);\n}\nprint(one([1, 0]));\n");
+  CHECK_MSG(contains(handed, ".fn();"), handed);
+}
+
+TEST(cov_codegen, a_function_that_stays_copies_a_variable_that_changes_after_it) {
+  const std::string cpp = cpp_of(
+      "def total(n: Int) -> Int {\n  var xs: List<Int> = [n];\n  let at = fn(i: Int) => xs[i];\n  xs[0] = 5;\n  return at(0) + xs[0];\n}\n"
+      "print(total(1));\n");
+  CHECK_MSG(contains(cpp, ", std::vector<std::int64_t>> reads"), cpp);
+  CHECK_MSG(!contains(cpp, "const std::vector<std::int64_t>&> reads"), cpp);
+}
+
+TEST(cov_codegen, a_function_that_is_kept_takes_a_variable_at_its_last_read) {
+  const std::string start = "def given(n: Int) -> Fn(Int) -> Int {\n  let xs: List<Int> = [n, 2];\n";
+  const std::string end = "}\nlet f = given(1);\nprint(f(0));\n";
+  const std::string moved = cpp_of(start + "  return fn(i: Int) => xs[i];\n" + end);
+  CHECK_MSG(contains(moved, "::keeping(") && contains(moved, "std::move(v_xs)"), moved);
+  // Read again after the function is made: a copy.
+  const std::string copied = cpp_of(start + "  let f = fn(i: Int) => xs[i];\n  print(len(xs));\n  return f;\n" + end);
+  CHECK_MSG(contains(copied, "::keeping(") && !contains(copied, "std::move(v_xs)"), copied);
+  // Made in a loop: the next round needs the variable.
+  const std::string looped = cpp_of(start + "  var fs: List<Fn(Int) -> Int> = [];\n  for k in 0 .. 3 {\n    fs.append(fn(i: Int) => xs[i] + k);\n  }\n  return fs[1];\n" + end);
+  CHECK_MSG(contains(looped, "::keeping(") && !contains(looped, "std::move(v_xs)"), looped);
+}
+
 TEST(cov_codegen, float_of_a_bool_and_keys_that_hold_results) {
   const std::string cpp = cpp_of(
       "struct Held {\n  r: Result<Int, String>,\n  n: Int,\n}\nvar hs: Map<Held, Int> = map();\nhs[Held(Ok(1), 2)] = 3;\n"

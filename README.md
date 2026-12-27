@@ -428,9 +428,10 @@ Not measured: the throughput of the actor runtime before and after it lost its l
   at run time.
   A function is also a value (`let f: Fn(Int) -> Int = double;`, a field of type
   `Fn(Event) with io`, a `fn` given back by a function): that is a call through a
-  pointer, with a copy of the variables the `fn` reads. A kept function does not travel
-  in a message, is not actor state, is not packed and is not compared; a `fn` that
-  changes a `var` around it is lent that variable for one call and is not kept.
+  pointer. The variables the `fn` reads are copied only where they are read again after it
+  is given away, or changed while it is there. A kept function does not travel in a
+  message, is not actor state, is not packed and is not compared; a `fn` that changes a
+  `var` around it is lent that variable for one call and is not kept.
 - A module is a file. Its declarations join the program's names, or - imported by name,
   `import "shapes.conforma" as shapes;` - are reached as `shapes.area(c)`; a `private`
   declaration is known in its own file only, and so is a `private` field of a struct.

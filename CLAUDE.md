@@ -25,6 +25,9 @@ what comes next. These are the rules that do not change.
 - "consolidate the menu / tabs better and use page spaces more intuitive / inteligent" (settled
   as: the website has one menu, at the side: its pages in five groups, the open page's sections
   under it; what a program prints stands beside it where both fit, else under it)
+- "Go ahead with no-copy function values in Conforma" (settled as: a function that stays where it
+  was made is lent the variables it reads, one that goes on living takes them along and copies
+  only what is read again; what a function sees is as it was when the function was made)
 
 ## What belongs in Conforma (agreed with the owner)
 
