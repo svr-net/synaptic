@@ -618,6 +618,8 @@
 <dd>Every edge of the entry as <code>[from, tag, to]</code>: those out of it, then those into it, each in the order made. An error for a name the space does not hold.</dd>
 <dt id="fn-edges_within"><code>edges_within(S, from: String, tag: String, to: String) -&gt; List&lt;List&lt;String&gt;&gt; with actor_io</code></dt>
 <dd>Every edge as <code>[from, tag, to]</code> that comes from the entry <code>from</code> or one that lies in it, goes to <code>to</code> or one that lies in it, and has the tag; <code>""</code> for any. A tag that is the name of an entry stands for it and for every tag that is the name of an entry that lies in it. By the entry it comes from, then the one it goes to, in the order they were put in. An error for a name the space does not hold.</dd>
+<dt id="fn-match"><code>match (a) -[tag]-&gt;{1, 3} (b) in S limit n -&gt; List&lt;List&lt;List&lt;String&gt;&gt;&gt; with actor_io</code></dt>
+<dd>The ways through the edges that fit a pattern: for each entry it can end at, one with the fewest edges, as a list of <code>[from, tag, to, "-&gt;"]</code> (<code>[to, tag, from, "&lt;-"]</code> gone along backwards). <code>match last</code> gives the last edge of each. See <a href="spaces.html#ways">Ways through the edges</a>.</dd>
 <dt id="fn-edge_count"><code>edge_count(S) -&gt; Int with actor_io</code></dt>
 <dd>The number of edges in the space.</dd>
 <dt id="fn-space_spans"><code>space_spans(S) -&gt; List&lt;Int&gt; with actor_io</code></dt>

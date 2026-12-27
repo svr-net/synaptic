@@ -205,6 +205,17 @@ struct EdgeBatch final : MessagePayload {
   std::vector<Label> tos;
   std::vector<std::string> tags;
 };
+/// A pattern of edges asked for with `match`, its entries by label (EcHnsw::ways), and the ways that fit it.
+struct Pattern final : MessagePayload {
+  EcHnsw::Stop from;
+  std::vector<EcHnsw::Stretch> stretches;
+  std::size_t limit = EcHnsw::kNoEnd;
+  bool last = false;
+};
+struct Ways final : MessagePayload {
+  std::vector<std::vector<EcHnsw::Walked>> all;
+  std::vector<std::string> tags;  ///< of each edge, one way after the other
+};
 struct QueryRequest final : MessagePayload {
   ir::RoutePlan plan;
   Vec q;
@@ -1341,6 +1352,22 @@ class LayerRouterActor final : public Actor {
         out.emplace_back(ValueList{static_cast<std::int64_t>(e.from), std::string(index.tag_name(e.tag)), static_cast<std::int64_t>(e.to)});
       }
       return out;
+    }
+    if (t == "LyingIn") {  // what lies in each entry, one after the other
+      auto out = std::make_shared<Labels>();
+      for (const Label label : payload_of<Labels>(m).all) {
+        for (const Hit& h : index.lying_in(label)) out->all.push_back(h.label);
+      }
+      return OpaqueV{std::move(out)};
+    }
+    if (t == "Ways") {
+      const Pattern& p = payload_of<Pattern>(m);
+      auto out = std::make_shared<Ways>();
+      out->all = index.ways(p.from, p.stretches, p.limit, p.last);
+      for (const auto& way : out->all) {
+        for (const EcHnsw::Walked& w : way) out->tags.emplace_back(index.tag_name(w.edge.tag));
+      }
+      return OpaqueV{std::move(out)};
     }
     if (t == "EdgesOut" || t == "EdgesIn") {
       // The other ends of the edges out of (into) the entry with the tag, in the order made.
@@ -3073,7 +3100,7 @@ class Vm {
         "cap_depth",   "cap_lens",     "caps_containing", "caps_over",        "caps_under",    "caps_overlapping",
         "caps_disjoint", "neighbors",  "expand",          "graph_path",       "space_bytes",   "save",
         "load",        "insert_pair",  "insert_circle",   "insert_pairs",     "insert_circles", "ends",
-        "insert_edges", "remove_edges", "edges_of",       "edges_within",  "edges_out",        "edges_in",      "edge_count",
+        "insert_edges", "remove_edges", "edges_of",       "edges_within",  "edges_out",        "edges_in",      "edge_count",       "match",
         "space_spans",
         "grade",       "meets",        "over",
         "under",       "nearest_grade", "nearest_across", "level_up",         "level_down",    "save_bytes",
@@ -3095,6 +3122,110 @@ class Vm {
       out.emplace_back(std::move(h));
     }
     return out;
+  }
+
+  /// The ways through the edges of a space that fit a pattern (PatternShape), each a list of [from, tag, to, `->`] for an edge
+  /// it goes along, `<-` for one it goes along from its end to its start; with `last`, the last edge of each. The space gets the
+  /// whole pattern in one message; the entries named are looked up before it, all at once, and the names on the ways after it.
+  RuntimeValue ways(const std::string& space, const Args& a, Span span) {
+    const ActorId coordinator = coordinator_of(space);
+    const ActorId router = router_of(space);
+    const ast::PatternShape shape(to_text(a.at(1)));
+    const auto texts = [&](const ast::PatternShape::Fit& fit) {
+      std::vector<std::string> out;
+      for (std::size_t i = fit.first; i < fit.first + fit.count; ++i) {
+        if (const auto* list = std::get_if<ValueList>(&a.at(i).v)) {
+          for (const RuntimeValue& text : *list) out.push_back(to_text(text));
+        } else {
+          out.push_back(to_text(a.at(i)));
+        }
+      }
+      return out;
+    };
+    const auto count = [&](std::size_t i, std::int64_t least, const char* what) {
+      const std::int64_t n = to_int(a.at(i));
+      if (n < least) throw RuntimeError(std::string(what) + " must be " + std::to_string(least) + " or more, found " + std::to_string(n), span);
+      return static_cast<std::size_t>(n);
+    };
+    auto pattern = std::make_shared<Pattern>();
+    pattern->last = shape.last;
+    if (shape.limit != 0) pattern->limit = count(shape.limit, 0, "the limit of `match`");
+    // The entries named, in one message; their labels then go to the stops in the same order.
+    auto entries = std::make_shared<Names>();
+    const auto stop = [&](const ast::PatternShape::Fit& fit) {
+      EcHnsw::Stop s{fit.count == 0, fit.but, fit.within, {}};
+      for (const std::string& name : texts(fit)) entries->add(name);
+      s.names.resize(entries->size());  // for now, how many names there are up to and with its own
+      return s;
+    };
+    pattern->from = stop(shape.from);
+    for (const ast::PatternShape::Stretch& s : shape.stretches) {
+      EcHnsw::Stretch& stretch = pattern->stretches.emplace_back();
+      if (s.times != '1') stretch.least = stretch.most = count(s.least, 0, "how many edges");
+      if (s.times == 'r') stretch.most = count(s.most, static_cast<std::int64_t>(stretch.least), "how many edges at most");
+      if (s.times == 'o') stretch.most = EcHnsw::kNoEnd;
+      if (stretch.most == 0) throw RuntimeError("an arrow of `match` must have room for an edge", span);
+      for (const ast::PatternShape::Arrow& arrow : s.arrows) {
+        const EcHnsw::Arrow::Along along = arrow.along == '>'   ? EcHnsw::Arrow::Along::Out
+                                           : arrow.along == '<' ? EcHnsw::Arrow::Along::In
+                                                                : EcHnsw::Arrow::Along::Either;
+        std::vector<std::string> tags = tags_within(space, texts(arrow.tags), arrow.tags.within);
+        stretch.arrows.push_back(EcHnsw::Arrow{along, arrow.tags.count == 0, arrow.tags.but, std::move(tags)});
+      }
+      stretch.each = stop(s.each);
+      stretch.to = stop(s.to);
+    }
+    const std::vector<Label> labels = batch_of<Labels>(sys_, coordinator, "LabelsOf", std::move(entries))->all;
+    std::size_t at = 0;
+    const auto label = [&](EcHnsw::Stop& s) {
+      const std::size_t end = s.names.size();
+      s.names.assign(labels.begin() + static_cast<std::ptrdiff_t>(at), labels.begin() + static_cast<std::ptrdiff_t>(end));
+      at = end;
+    };
+    label(pattern->from);
+    for (EcHnsw::Stretch& s : pattern->stretches) {
+      label(s.each);
+      label(s.to);
+    }
+    const std::shared_ptr<const Ways> found = batch_of<Ways>(sys_, router, "Ways", std::move(pattern));
+    auto passed = std::make_shared<Labels>();
+    for (const auto& way : found->all) {
+      passed->all.push_back(way[0].forward ? way[0].edge.from : way[0].edge.to);
+      for (const EcHnsw::Walked& w : way) passed->all.push_back(w.forward ? w.edge.to : w.edge.from);
+    }
+    const std::shared_ptr<const Names> names = batch_of<Names>(sys_, coordinator, "Names", std::move(passed));
+    ValueList out;
+    out.reserve(found->all.size());
+    std::size_t edge = 0;
+    std::size_t name = 0;
+    for (const auto& way : found->all) {
+      ValueList edges;
+      edges.reserve(way.size());
+      for (const EcHnsw::Walked& w : way) {
+        edges.emplace_back(ValueList{std::string((*names)[name]), found->tags[edge++], std::string((*names)[name + 1]),
+                                     std::string(w.forward ? "->" : "<-")});
+        ++name;
+      }
+      ++name;
+      out.emplace_back(shape.last ? std::move(edges.back()) : RuntimeValue(std::move(edges)));
+    }
+    return out;
+  }
+
+  /// Tags, and with `within` also the names of the entries that lie in those that are entries' names.
+  std::vector<std::string> tags_within(const std::string& space, std::vector<std::string> tags, bool within) {
+    if (!within) return tags;
+    auto asked = std::make_shared<Names>();
+    for (const std::string& tag : tags) asked->add(tag);
+    const std::shared_ptr<const Labels> labels = batch_of<Labels>(sys_, coordinator_of(space), "FindAll", std::move(asked));
+    auto held = std::make_shared<Labels>();
+    for (const Label label : labels->all) {
+      if (label != kNoLabel) held->all.push_back(label);
+    }
+    const std::shared_ptr<const Labels> in = batch_of<Labels>(sys_, router_of(space), "LyingIn", std::move(held));
+    const std::shared_ptr<const Names> names = batch_of<Names>(sys_, coordinator_of(space), "Names", in);
+    for (std::size_t i = 0; i < names->size(); ++i) tags.emplace_back((*names)[i]);
+    return tags;
   }
 
   RuntimeValue space_basis_call(const std::string& fn, const Args& a, Span span) {
@@ -3443,6 +3574,7 @@ class Vm {
       }
       return out;
     }
+    if (fn == "match") return ways(space, a, span);
     if (fn == "edges_out" || fn == "edges_in") return names_of(request(sys_, router, fn == "edges_out" ? "EdgesOut" : "EdgesIn", {label(1), a.at(2)}));
     if (fn == "edge_count") return request(sys_, router, "EdgeCount", {});
     if (fn == "space_spans") return request(sys_, router, "Spans", {});

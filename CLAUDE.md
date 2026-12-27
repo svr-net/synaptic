@@ -28,6 +28,10 @@ what comes next. These are the rules that do not change.
 - "Go ahead with no-copy function values in Conforma" (settled as: a function that stays where it
   was made is lent the variables it reads, one that goes on living takes them along and copies
   only what is read again; what a function sees is as it was when the function was made)
+- "How Graph-level pattern matching could help here?", then "Go ahead" (settled as: a pattern of
+  edges, `match (a) -[tags]->{1, 3} (b) in S`, asked of a space in one message: for each entry
+  it can end at the way with the fewest edges, tags and entries given by name or by what lies
+  in an entry; about as high as a question in SQL, and no higher: no rules that make edges)
 
 ## What belongs in Conforma (agreed with the owner)
 

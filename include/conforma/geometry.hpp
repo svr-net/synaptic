@@ -656,6 +656,44 @@ class EcHnsw {
   /// order they were put in, then the tag, in the order of first use. Goes along whichever is least: the edges out of the
   /// entries of one end, those into the entries of the other, or those of the tags.
   std::vector<Edge> edges_within(const Label* from, const std::vector<std::string>* tags, const Label* to);
+  /// The entries that lie in the entry, itself left out: along the links of a space with channels (under), else by a scan (caps_under).
+  std::vector<Hit> lying_in(Label label) const { return params_.channels ? under(label) : caps_under(label); }
+  /// What an entry on a way may be: any; one of `names`; with `within`, also what lies in one of them; with `but`, any but those.
+  struct Stop {
+    bool any = true;
+    bool but = false;
+    bool within = false;
+    std::vector<Label> names;
+  };
+  /// Edges a way may go along: out of the entry it is at, into it, or either, with any tag, one of `tags`, or any but those.
+  struct Arrow {
+    enum class Along { Out, In, Either };
+    Along along = Along::Out;
+    bool any = true;
+    bool but = false;
+    std::vector<std::string> tags;
+  };
+  /// A part of a pattern: edges that fit one of `arrows`, `least` to `most` of them one after another, each to an entry `each`,
+  /// then an entry `to`.
+  struct Stretch {
+    std::vector<Arrow> arrows;
+    std::size_t least = 1;
+    std::size_t most = 1;  ///< kNoEnd: as many as it takes
+    Stop to;
+    Stop each = {};
+  };
+  static constexpr std::size_t kNoEnd = std::numeric_limits<std::size_t>::max();
+  /// An edge a way goes along: the edge as it is kept, and whether it is gone along from its `from` to its `to`.
+  struct Walked {
+    Edge edge;
+    bool forward = true;
+  };
+  /// The ways through the edges that fit a pattern: from an entry of `from` (which names some) along `pattern`, a stretch after
+  /// the other. One way, of one edge or more, for each entry the pattern ends at: one with the fewest edges; the ways with the
+  /// fewest edges first, at most `limit`. A way may pass an entry twice, but never goes straight back along the edge it has come
+  /// by. Of ways with as many edges, the first found: from the entries in the order given, by the arrows in the order given, along
+  /// each entry's edges in the order they were made. With `last`, of each way its last edge alone.
+  std::vector<std::vector<Walked>> ways(const Stop& from, const std::vector<Stretch>& pattern, std::size_t limit, bool last = false);
   /// The number of edges.
   std::size_t edge_count() const noexcept { return edge_count_; }
   /// The name of a tag by its id.

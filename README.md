@@ -399,6 +399,10 @@ Not measured: the throughput of the actor runtime before and after it lost its l
   entry made where two objects meet (the circle where two spheres cross). A pair or a circle
   stays where it was made when its points move. `insert_all` makes points only. `nearest`
   routes through the points' channel; `nearest_grade` searches the others.
+- A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
+  entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no
+  length, so no way is shorter by miles. What repeats is one arrow, not a row of them, and
+  a pattern makes no edges: there are no rules a space applies by itself.
 - The compiler goes through C++: `conforma build` needs a C++20 compiler on the machine
   that builds (Emscripten's for `--target wasm`). It does not emit machine code or
   WebAssembly itself. A WebAssembly program runs on one thread and under Node.js: a pool

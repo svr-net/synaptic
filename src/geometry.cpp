@@ -2721,6 +2721,269 @@ std::vector<EcHnsw::Edge> EcHnsw::edges_within(const Label* from, const std::vec
   return out;
 }
 
+namespace {
+
+/// The places a way has been, by the entry and by how far along the pattern it is: an open table that grows, as most questions
+/// see a small part of a space.
+class Reached {
+ public:
+  struct Place {
+    std::uint64_t key = 0;
+    std::uint32_t first = 0;  ///< 1 + the arrival that goes on from here; 0: none yet
+    std::size_t made = 0;     ///< how many edges of the stretch it has made
+    std::size_t back = std::numeric_limits<std::size_t>::max();  ///< the fewest an arrival by another edge has made
+  };
+  Reached() : places_(256) {}
+  Place& at(std::uint64_t key) {
+    if (2 * used_ >= places_.size()) grow();
+    Place& p = slot(key);
+    if (p.first == 0) {
+      p.key = key;
+      ++used_;
+    }
+    return p;  // filled by who asks: `first` is never 0 after that
+  }
+  /// The place, null when no way has been there.
+  const Place* find(std::uint64_t key) {
+    const Place& p = slot(key);
+    return p.first != 0 ? &p : nullptr;
+  }
+
+ private:
+  Place& slot(std::uint64_t key) {
+    const std::size_t mask = places_.size() - 1;
+    std::size_t i = static_cast<std::size_t>(Rng::mix(key, 0)) & mask;
+    while (places_[i].first != 0 && places_[i].key != key) i = (i + 1) & mask;
+    return places_[i];
+  }
+  void grow() {
+    std::vector<Place> old(2 * places_.size());
+    old.swap(places_);
+    for (const Place& p : old) {
+      if (p.first != 0) slot(p.key) = p;
+    }
+  }
+  std::vector<Place> places_;
+  std::size_t used_ = 0;
+};
+
+}  // namespace
+
+std::vector<std::vector<EcHnsw::Walked>> EcHnsw::ways(const Stop& from, const std::vector<Stretch>& pattern, std::size_t limit, bool last) {
+  if (from.any || from.but) throw std::invalid_argument("a way starts from entries that are named");
+  if (pattern.empty()) throw std::invalid_argument("a way goes along one edge or more");
+  // The entries a stop names, in the order given, each followed by what lies in it, in the order they were put in.
+  const auto named = [&](const Stop& stop) {
+    std::vector<std::uint32_t> ids;
+    for (const Label label : stop.names) {
+      ids.push_back(node_of(label));
+      if (!stop.within) continue;
+      const std::size_t first = ids.size();
+      for (const Hit& h : lying_in(label)) ids.push_back(node_of(h.label));
+      std::sort(ids.begin() + static_cast<std::ptrdiff_t>(first), ids.end());
+    }
+    return ids;
+  };
+  // Whether an entry (a tag) fits, by its id: the ones named, marked.
+  struct Known {
+    std::vector<std::uint8_t> named;  // empty: any fits
+    bool but = false;
+    bool holds(std::uint32_t id) const { return named.empty() || (named[id] != 0) != but; }
+  };
+  struct Go {
+    Arrow::Along along;
+    Known tag;
+  };
+  struct Part {
+    std::vector<Go> go;
+    std::size_t least, most;
+    std::uint64_t place;  // the places of this stretch start here: one for each number of edges made, up to `least`
+    Known to, each;
+  };
+  std::vector<Part> parts;
+  std::uint64_t place = 0;
+  std::size_t ends_left = kNoEnd;  // how many entries the pattern can end at, where it names them
+  std::vector<std::uint32_t> ends;
+  for (const Stretch& s : pattern) {
+    if (s.arrows.empty() || s.least > s.most || s.most == 0) throw std::invalid_argument("a stretch of a way needs an arrow, and room for an edge");
+    Part& part = parts.emplace_back(Part{{}, s.least, s.most, place, {}, {}});
+    place += static_cast<std::uint64_t>(s.least) + 1;
+    if (s.least > 0xf0000000u || place > 0xf0000000u) throw std::invalid_argument("a way of at least so many edges is too long to look for");
+    for (const Arrow& a : s.arrows) {
+      Go& go = part.go.emplace_back(Go{a.along, {}});
+      if (a.any) continue;
+      go.tag.but = a.but;
+      go.tag.named.assign(tag_names_.size() + 1, 0);
+      for (const std::string& tag : a.tags) {
+        const std::uint32_t t = tag_id(tag);
+        if (t != kNone) go.tag.named[t] = 1;
+      }
+    }
+    const auto know = [&](const Stop& stop, Known& known) {  // the entries it names, each once
+      std::vector<std::uint32_t> once;
+      known.but = stop.but;
+      known.named.assign(std::size_t{count_} + 1, 0);
+      for (const std::uint32_t id : named(stop)) {
+        if (known.named[id] == 0) once.push_back(id);
+        known.named[id] = 1;
+      }
+      return once;
+    };
+    if (!s.each.any) know(s.each, part.each);
+    if (s.to.any) continue;
+    ends = know(s.to, part.to);
+    if (&s == &pattern.back() && !s.to.but) ends_left = ends.size();
+  }
+  const std::vector<std::uint32_t> starts = named(from);
+  const auto along = [](const Go& go, bool forward) { return go.along == Arrow::Along::Either || (go.along == Arrow::Along::Out) == forward; };
+
+  // One way between entries named at both ends, along one stretch: how many edges it has is found from both ends at once, a
+  // step at a time from the end that has fewer entries to go on from. The walk then leaves out what is too far from an end to
+  // lie on a way that short, and finds the way it would have found.
+  struct Side {
+    std::vector<std::uint32_t> front;
+    Reached seen;  // by the entry; `made` is how far it is
+    std::size_t far = 0;
+  };
+  Side sides[2];
+  std::size_t length = kNoEnd;
+  const bool apart = std::none_of(starts.begin(), starts.end(), [&](std::uint32_t id) { return parts.back().to.holds(id); });
+  if (parts.size() == 1 && parts[0].least <= 1 && std::min(limit, ends_left) == 1 && ends_left != kNoEnd && apart) {
+    const auto see = [](Side& side, std::uint32_t id, std::size_t far) {
+      Reached::Place& p = side.seen.at(id);
+      if (p.first != 0) return false;
+      p.first = 1;
+      p.made = far;
+      side.front.push_back(id);
+      return true;
+    };
+    for (const std::uint32_t id : starts) see(sides[0], id, 0);
+    for (const std::uint32_t id : ends) see(sides[1], id, 0);
+    for (bool met = false; !met;) {
+      const bool from_start = sides[0].front.size() <= sides[1].front.size();
+      Side& side = sides[from_start ? 0 : 1];
+      Side& other = sides[from_start ? 1 : 0];
+      if (side.front.empty() || side.far + other.far >= parts[0].most) return {};
+      std::vector<std::uint32_t> front;
+      front.swap(side.front);
+      ++side.far;
+      for (const std::uint32_t id : front) {
+        if (!from_start && !parts[0].each.holds(id)) continue;  // no edge leads to it
+        trim_now();
+        for (const Go& go : parts[0].go) {
+          for (const bool forward : {true, false}) {
+            if (!along(go, forward)) continue;
+            for (const EdgeRef& e : forward == from_start ? out_list(id) : in_list(id)) {
+              if (!go.tag.holds(e.tag) || (from_start && !parts[0].each.holds(e.other))) continue;
+              if (see(side, e.other, side.far)) met = met || other.seen.find(e.other) != nullptr;
+            }
+          }
+        }
+      }
+    }
+    length = sides[0].far + sides[1].far;
+  }
+  const auto too_far = [&](const std::uint32_t id, std::size_t made) {
+    const Reached::Place* p = sides[1].seen.find(id);
+    return made + (p != nullptr ? p->made : sides[1].far + 1) > length;
+  };
+
+  // An arrival at an entry, `made` edges into a stretch, and the edge it came by from the arrival before it.
+  struct Arrival {
+    std::uint32_t id;
+    std::uint32_t before;  // 1 + the arrival before; 0: a start
+    std::uint32_t tag;
+    std::uint32_t only;    // 1 + the arrival whose edge is all that is left to go along from here; 0: every edge
+    std::uint32_t part;
+    bool forward;
+    std::size_t made;
+  };
+  std::vector<Arrival> arrivals;
+  Reached reached;
+  std::vector<std::vector<Walked>> out;
+  const auto same_edge = [&](const Arrival& a, const Arrival& b) {  // two arrivals at one entry
+    return a.before != 0 && b.before != 0 && a.tag == b.tag && a.forward == b.forward && arrivals[a.before - 1].id == arrivals[b.before - 1].id;
+  };
+  const auto written = [&](const Arrival& end) {
+    std::vector<Walked> way;
+    for (const Arrival* a = &end; a->before != 0; a = &arrivals[a->before - 1]) {
+      const Label here = labels_[a->id];
+      const Label there = labels_[arrivals[a->before - 1].id];
+      way.push_back(Walked{a->forward ? Edge{there, a->tag, here} : Edge{here, a->tag, there}, a->forward});
+      if (last) break;
+    }
+    std::reverse(way.begin(), way.end());
+    return way;
+  };
+  // Takes an arrival in, and on into the stretches after its own where its own may end there. Of the arrivals at one place,
+  // the first goes on along every edge but the one it came by; that one is left to the next that came by another. One that
+  // has made more edges of its stretch than those before it can do nothing they cannot.
+  const auto arrive = [&](Arrival a) {
+    if (length != kNoEnd && too_far(a.id, a.made)) return;
+    for (;; ++a.part, a.made = 0) {
+      if (a.part == parts.size()) {
+        if (a.before == 0) return;
+        Reached::Place& end = reached.at((std::uint64_t{a.id} << 32) | place);
+        if (end.first != 0) return;
+        end.first = 1;
+        out.push_back(written(a));
+        --ends_left;
+        return;
+      }
+      const Part& part = parts[a.part];
+      if (part.most == kNoEnd && length == kNoEnd) a.made = std::min(a.made, part.least);  // no count to keep to after that
+      // A start that has gone nowhere yet has a place of its own: it is no end, which one that comes back there may be.
+      Reached::Place& p = reached.at((std::uint64_t{a.id} << 32) | (a.before == 0 ? place + 1 + a.part : part.place + std::min(a.made, part.least)));
+      a.only = 0;
+      if (p.first == 0 || a.made < p.made) {
+        if (p.first != 0) p.back = same_edge(a, arrivals[p.first - 1]) ? p.back : p.made;
+        p.made = a.made;
+        p.first = static_cast<std::uint32_t>(arrivals.size() + 1);
+      } else {
+        const Arrival& first = arrivals[p.first - 1];
+        if (a.before == 0 || a.made >= p.back || same_edge(a, first)) return;
+        p.back = a.made;
+        a.only = p.first;
+      }
+      if (arrivals.size() >= 0xfffffffeu) throw std::runtime_error("the ways through the edges are too many to look at");
+      arrivals.push_back(a);
+      if (a.made < part.least || !part.to.holds(a.id)) return;
+    }
+  };
+  for (const std::uint32_t id : starts) arrive(Arrival{id, 0, 0, 0, 0, true, 0});
+  for (std::size_t i = 0; i < arrivals.size() && out.size() < limit && ends_left > 0; ++i) {
+    const Arrival a = arrivals[i];  // a copy: arrivals grows
+    const Part& part = parts[a.part];
+    if (a.made == part.most) continue;
+    const auto step = [&](std::uint32_t to, std::uint32_t tag, bool forward) {
+      if (out.size() < limit && ends_left > 0 && part.each.holds(to)) {
+        arrive(Arrival{to, static_cast<std::uint32_t>(i + 1), tag, 0, a.part, forward, a.made + 1});
+      }
+    };
+    if (a.only != 0) {
+      const Arrival first = arrivals[a.only - 1];
+      for (const Go& go : part.go) {
+        if (along(go, !first.forward) && go.tag.holds(first.tag)) {
+          step(arrivals[first.before - 1].id, first.tag, !first.forward);
+          break;
+        }
+      }
+      continue;
+    }
+    trim_now();
+    const std::uint32_t came = a.before == 0 ? kNone : arrivals[a.before - 1].id;
+    for (const Go& go : part.go) {
+      for (const bool forward : {true, false}) {
+        if (!along(go, forward)) continue;
+        for (const EdgeRef& e : forward ? out_list(a.id) : in_list(a.id)) {
+          if (go.tag.holds(e.tag) && !(e.other == came && e.tag == a.tag && forward != a.forward)) step(e.other, e.tag, forward);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 bool EcHnsw::add_tag(Label label, const std::string& tag) {
   const std::uint32_t entry = id_of(label);
   if (entry == kNone) return false;

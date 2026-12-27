@@ -1416,6 +1416,211 @@ TEST(edges, found_by_what_their_ends_lie_in_and_by_their_tag) {
   CHECK(plain.edges_within(&two, nullptr, nullptr).empty());
 }
 
+// A way as text: the labels, and between them the tag and how the edge is gone along.
+std::string way_text(const EcHnsw& index, const std::vector<EcHnsw::Walked>& way) {
+  std::string out = std::to_string(way.empty() ? Label{0} : way[0].forward ? way[0].edge.from : way[0].edge.to);
+  for (const EcHnsw::Walked& w : way) {
+    out += (w.forward ? " -" : " <-") + std::string(index.tag_name(w.edge.tag)) + (w.forward ? "-> " : "- ");
+    out += std::to_string(w.forward ? w.edge.to : w.edge.from);
+  }
+  return out;
+}
+
+using Texts = std::vector<std::string>;
+using Along = EcHnsw::Arrow::Along;
+
+Texts ways_of(EcHnsw& index, const EcHnsw::Stop& from, const std::vector<EcHnsw::Stretch>& pattern, std::size_t limit = EcHnsw::kNoEnd) {
+  Texts out;
+  for (const auto& way : index.ways(from, pattern, limit)) out.push_back(way_text(index, way));
+  return out;
+}
+
+EcHnsw::Stop at(Labels names, bool within = false, bool but = false) { return EcHnsw::Stop{false, but, within, std::move(names)}; }
+
+TEST(edges, ways_that_fit_a_pattern) {
+  for (const bool channels : {false, true}) {
+    EcHnsw index(space_of(Model::Spherical), channels ? channel_params() : HnswParams{});
+    if (channels) {
+      index.insert_sphere(1, kNorth, 0.5, 1);
+    } else {
+      index.insert(1, kNorth);
+      index.set_radius(1, 0.5);
+    }
+    index.insert(10, polar(0.3, 2.0));  // 10 and 11 in the north
+    index.insert(11, polar(0.2, 0.0));
+    index.insert(12, kSouth);
+    index.insert(13, polar(kPi / 2.0, 0.0));
+    index.insert_edge(10, 11, "road");
+    index.insert_edge(11, 12, "road");
+    index.insert_edge(12, 13, "rail");
+    index.insert_edge(13, 10, "ferry");
+    const EcHnsw::Stop any;
+    const EcHnsw::Arrow out;
+    const EcHnsw::Arrow road{Along::Out, false, false, {"road", "none such"}};
+    const EcHnsw::Arrow no_road{Along::Out, false, true, {"road"}};
+    const EcHnsw::Arrow in{Along::In, true, false, {}};
+    const EcHnsw::Arrow either{Along::Either, true, false, {}};
+    CHECK(ways_of(index, at({10}), {{{out}, 1, 1, any}}) == (Texts{"10 -road-> 11"}));
+    CHECK(ways_of(index, at({10}), {{{in}, 1, 2, any}}) == (Texts{"10 <-ferry- 13", "10 <-ferry- 13 <-rail- 12"}));
+    // Each entry once, by the fewest edges; what a way starts from is an end when it comes back to it.
+    CHECK(ways_of(index, at({10}), {{{out}, 1, EcHnsw::kNoEnd, any}}) ==
+          (Texts{"10 -road-> 11", "10 -road-> 11 -road-> 12", "10 -road-> 11 -road-> 12 -rail-> 13", "10 -road-> 11 -road-> 12 -rail-> 13 -ferry-> 10"}));
+    CHECK(ways_of(index, at({10}), {{{out}, 1, EcHnsw::kNoEnd, at({10})}}) == (Texts{"10 -road-> 11 -road-> 12 -rail-> 13 -ferry-> 10"}));
+    CHECK(ways_of(index, at({10}), {{{road}, 1, 9, any}}) == (Texts{"10 -road-> 11", "10 -road-> 11 -road-> 12"}));
+    CHECK(ways_of(index, at({12}), {{{no_road}, 1, 9, any}}) == (Texts{"12 -rail-> 13", "12 -rail-> 13 -ferry-> 10"}));
+    // Either way round, but not straight back along the edge it came by: 10 is no end of the two edges from it.
+    CHECK(ways_of(index, at({10}), {{{either}, 2, 2, any}}) == (Texts{"10 -road-> 11 -road-> 12"}));
+    // What lies in an entry, and what does not.
+    CHECK(ways_of(index, at({1}, true), {{{out}, 1, 1, any}}) == (Texts{"10 -road-> 11", "11 -road-> 12"}));
+    CHECK(ways_of(index, at({12}), {{{out}, 1, 9, at({1}, true)}}) == (Texts{"12 -rail-> 13 -ferry-> 10", "12 -rail-> 13 -ferry-> 10 -road-> 11"}));
+    CHECK(ways_of(index, at({12}), {{{out}, 1, 9, at({1}, true, true)}}) ==
+          (Texts{"12 -rail-> 13", "12 -rail-> 13 -ferry-> 10 -road-> 11 -road-> 12"}));
+    // One stretch after another, and arrows to choose from.
+    CHECK(ways_of(index, at({10}), {{{road}, 1, 9, any}, {{out}, 1, 1, at({13})}}) == (Texts{"10 -road-> 11 -road-> 12 -rail-> 13"}));
+    CHECK(ways_of(index, at({10}), {{{road, in}, 1, 1, any}}) == (Texts{"10 -road-> 11", "10 <-ferry- 13"}));
+    CHECK(ways_of(index, at({10}), {{{road}, 0, 1, any}, {{road}, 0, 1, any}}) == (Texts{"10 -road-> 11", "10 -road-> 11 -road-> 12"}));
+    // Each edge of a stretch to an entry that fits: not by way of 13, looked for from one end or from both.
+    CHECK(ways_of(index, at({12}), {{{either}, 1, EcHnsw::kNoEnd, at({13}, false, true), at({13}, false, true)}}) ==
+          (Texts{"12 <-road- 11", "12 <-road- 11 <-road- 10"}));
+    CHECK(ways_of(index, at({12}), {{{either}, 1, 9, at({10}), at({13}, false, true)}}) == (Texts{"12 <-road- 11 <-road- 10"}));
+    CHECK(ways_of(index, at({12}), {{{out}, 1, 9, at({11}), at({13}, false, true)}}).empty());
+    CHECK(ways_of(index, at({12}), {{{either}, 1, 9, at({10}), at({10}, false, true)}}).empty());
+    // No more than asked for, and one between two entries.
+    CHECK(ways_of(index, at({10}), {{{out}, 1, 9, any}}, 2) == (Texts{"10 -road-> 11", "10 -road-> 11 -road-> 12"}));
+    CHECK(ways_of(index, at({10}), {{{out}, 1, 9, any}}, 0).empty());
+    CHECK(ways_of(index, at({10}), {{{out}, 1, 3, at({13})}}) == (Texts{"10 -road-> 11 -road-> 12 -rail-> 13"}));
+    CHECK(ways_of(index, at({10}), {{{out}, 1, 2, at({13})}}).empty());
+    CHECK(ways_of(index, at({10}), {{{road}, 1, EcHnsw::kNoEnd, at({13})}}).empty());
+    CHECK(ways_of(index, at({}), {{{out}, 1, 9, any}}).empty());
+    CHECK(ways_of(index, at({10}), {{{out}, 1, 9, at({})}}).empty());
+    // The last edge of each alone.
+    const auto last = index.ways(at({10}), {{{out}, 1, 2, any}}, EcHnsw::kNoEnd, true);
+    CHECK_EQ(last.size(), std::size_t{2});
+    CHECK(way_text(index, last[1]) == "11 -road-> 12");
+    CHECK_THROWS(index.ways(any, {{{out}, 1, 1, any}}, 1));
+    CHECK_THROWS(index.ways(at({10}, false, true), {{{out}, 1, 1, any}}, 1));
+    CHECK_THROWS(index.ways(at({10}), {}, 1));
+    CHECK_THROWS(index.ways(at({10}), {{{}, 1, 1, any}}, 1));
+    CHECK_THROWS(index.ways(at({10}), {{{out}, 2, 1, any}}, 1));
+    CHECK_THROWS(index.ways(at({10}), {{{out}, 0, 0, any}}, 1));
+    CHECK_THROWS(index.ways(at({10}), {{{out}, std::size_t{1} << 33, EcHnsw::kNoEnd, any}}, 1));
+    CHECK_THROWS(index.ways(at({999}), {{{out}, 1, 1, any}}, 1));
+    CHECK_THROWS(index.ways(at({10}), {{{out}, 1, 1, at({999})}}, 1));
+  }
+}
+
+TEST(edges, ways_are_those_a_walk_that_tries_everything_finds) {
+  // Small graphs and patterns at random. The walk to compare with keeps every way of so many edges before it makes one longer,
+  // told apart only when they are at one entry, by one edge, as far along the pattern: then the first of them is enough.
+  Rng rng(7);
+  const Texts tags{"a", "b", "c"};
+  std::size_t found = 0;
+  for (int round = 0; round < 1500; ++round) {
+    EcHnsw index(space_of(Model::Spherical), HnswParams{});
+    const Label n = 3 + rng.below(6);
+    for (Label l = 1; l <= n; ++l) index.insert(l, polar(0.1 * static_cast<double>(l), static_cast<double>(l)));
+    const std::uint64_t edges = n + rng.below(2 * n);
+    for (std::uint64_t i = 0; i < edges; ++i) {
+      const Label a = 1 + rng.below(n), b = 1 + rng.below(n);
+      if (a != b) index.insert_edge(a, b, tags[rng.below(3)]);
+    }
+    const auto some = [&](std::uint64_t most) {
+      Labels out;
+      for (std::uint64_t i = 1 + rng.below(most); i > 0; --i) out.push_back(1 + rng.below(n));
+      return out;
+    };
+    const EcHnsw::Stop from = at(some(2));
+    std::vector<EcHnsw::Stretch> pattern;
+    for (std::uint64_t i = 1 + rng.below(3); i > 0; --i) {
+      EcHnsw::Stretch s;
+      for (std::uint64_t k = 1 + rng.below(2); k > 0; --k) {
+        EcHnsw::Arrow a{static_cast<Along>(rng.below(3)), rng.below(2) == 0, rng.below(4) == 0, {}};
+        if (!a.any) a.tags.push_back(tags[rng.below(3)]);
+        s.arrows.push_back(a);
+      }
+      s.least = rng.below(3);
+      s.most = rng.below(3) == 0 ? EcHnsw::kNoEnd : std::max<std::size_t>(1, s.least + rng.below(3));
+      if (rng.below(2) == 0) s.to = at(some(2), false, rng.below(4) == 0);
+      if (rng.below(3) == 0) s.each = at(some(4), false, rng.below(3) != 0);
+      pattern.push_back(s);
+    }
+    const std::size_t limit = rng.below(2) == 0 ? EcHnsw::kNoEnd : 1 + rng.below(3);
+
+    struct State {
+      std::vector<EcHnsw::Walked> way;
+      Label at;
+      std::size_t part, made;
+    };
+    const auto holds = [](const EcHnsw::Stop& s, Label l) {
+      return s.any || (std::find(s.names.begin(), s.names.end(), l) != s.names.end()) != s.but;
+    };
+    std::vector<State> states;
+    Texts seen, want;
+    Labels ended;
+    const auto reach = [&](State s) {
+      for (;; ++s.part, s.made = 0) {
+        if (s.part == pattern.size()) {
+          if (!s.way.empty() && std::find(ended.begin(), ended.end(), s.at) == ended.end() && want.size() < limit) {
+            ended.push_back(s.at);
+            want.push_back(way_text(index, s.way));
+          }
+          return;
+        }
+        const EcHnsw::Stretch& stretch = pattern[s.part];
+        if (stretch.most == EcHnsw::kNoEnd) s.made = std::min(s.made, stretch.least);
+        std::string key = std::to_string(s.at) + "/" + std::to_string(s.part) + "/" + std::to_string(s.made) + "/";
+        if (!s.way.empty()) key += way_text(index, {s.way.back()});
+        if (std::find(seen.begin(), seen.end(), key) == seen.end()) {
+          seen.push_back(key);
+          states.push_back(s);
+        }
+        if (s.made < stretch.least || !holds(stretch.to, s.at)) return;
+      }
+    };
+    for (const Label l : from.names) reach(State{{}, l, 0, 0});
+    for (std::size_t i = 0; i < states.size(); ++i) {
+      const State s = states[i];
+      const EcHnsw::Stretch& stretch = pattern[s.part];
+      if (s.made == stretch.most) continue;
+      for (const EcHnsw::Arrow& a : stretch.arrows) {
+        for (const bool forward : {true, false}) {
+          if (a.along != Along::Either && (a.along == Along::Out) != forward) continue;
+          for (const auto& [other, tag] : forward ? index.edges_out(s.at) : index.edges_in(s.at)) {
+            const bool named = std::find(a.tags.begin(), a.tags.end(), std::string(index.tag_name(tag))) != a.tags.end();
+            if ((!a.any && named == a.but) || !holds(stretch.each, other)) continue;
+            const EcHnsw::Walked step{forward ? EcHnsw::Edge{s.at, tag, other} : EcHnsw::Edge{other, tag, s.at}, forward};
+            if (!s.way.empty()) {
+              const EcHnsw::Walked& came = s.way.back();
+              if (came.forward != forward && came.edge.from == step.edge.from && came.edge.to == step.edge.to && came.edge.tag == tag) continue;
+            }
+            State next = s;
+            next.way.push_back(step);
+            next.at = other;
+            ++next.made;
+            reach(std::move(next));
+          }
+        }
+      }
+    }
+    const Texts got = ways_of(index, from, pattern, limit);
+    std::string both;  // told apart, when they are not the same
+    if (got != want) {
+      for (const EcHnsw::Stretch& s : pattern) {
+        for (const EcHnsw::Arrow& a : s.arrows) {
+          both += (a.along == Along::Out ? "> " : a.along == Along::In ? "< " : "- ") + std::string(a.but ? "!" : "") + (a.any ? "any " : a.tags[0] + " ");
+        }
+        both += "{" + std::to_string(s.least) + "," + std::to_string(s.most) + "} ";
+      }
+      both += "\n";
+      for (const std::string& w : got) both += "got  " + w + "\n";
+      for (const std::string& w : want) both += "want " + w + "\n";
+    }
+    CHECK_MSG(got == want, both);
+    found += want.size();
+  }
+  CHECK(found > 1000);
+}
+
 TEST(edges, saved_whole_and_in_parts_and_loaded) {
   const Space space = space_of(Model::Spherical);
   EcHnsw index(space, channel_params());

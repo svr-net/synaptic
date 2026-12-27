@@ -6025,6 +6025,30 @@ struct Checker::Impl {
       expect_type(arg(3), make(K::String), "the name the edges go to");
       return list_of(list_of(make(K::String)));
     }
+    if (fn == "match") {  // a pattern of edges (PatternShape), as the parser made it
+      need(kActorIo, &e, e.span, "`match` in a space");
+      if (!space_arg(arg(0), space, fn)) return make(K::Error);
+      const PatternShape shape(arg(1).text);
+      const auto names = [&](const PatternShape::Fit& fit, const char* what) {
+        for (std::size_t i = fit.first; i < fit.first + fit.count; ++i) {
+          const Type t = check_expr(arg(i));
+          if (!fits(t, make(K::String)) && !fits(t, list_of(make(K::String)))) {
+            error(arg(i).span, "E0302", std::string(what) + " is named by a String or a List<String>, found " + t.str());
+          }
+        }
+      };
+      names(shape.from, "the entry a way starts from");
+      for (const PatternShape::Stretch& s : shape.stretches) {
+        for (const PatternShape::Arrow& a : s.arrows) names(a.tags, "the tag of an edge");
+        if (s.times != '1') expect_type(arg(s.least), make(K::Int), "how many edges");
+        if (s.times == 'r') expect_type(arg(s.most), make(K::Int), "how many edges at most");
+        names(s.each, "the entry an arrow leads to");
+        names(s.to, "the entry an arrow leads to");
+      }
+      if (shape.limit != 0) expect_type(arg(shape.limit), make(K::Int), "the limit");
+      const Type edges = list_of(list_of(make(K::String)));
+      return shape.last ? edges : list_of(edges);
+    }
     if (fn == "edges_out" || fn == "edges_in") {
       need(kActorIo, &e, e.span, "`" + fn + "`");
       if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);

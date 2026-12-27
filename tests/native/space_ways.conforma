@@ -1,0 +1,84 @@
+space Net {
+  dim: 3,
+  seed: 1,
+}
+
+space Kept {
+  dim: 3,
+  seed: 1,
+  memory: 1,
+}
+
+// A walk written as a loop: every entry `from` reaches along edges with one of the tags, with the edge that reached it first.
+def reached(from: String, tags: Map<String, Bool>, most: Int) -> List<List<String>> with actor_io {
+  var seen: Map<String, Bool> = [from: true];
+  var front = [from];
+  var out: List<List<String>> = [];
+  for hop in 0 .. most {
+    var next: List<String> = [];
+    for n in front {
+      for e in edges_of(Net, n) {
+        if (e[0] == n && has(tags, e[1]) && !has(seen, e[2])) {
+          seen[e[2]] = true;
+          next.append(e[2]);
+          out.append([e[0], e[1], e[2], "->"]);
+        }
+      }
+    }
+    front = next;
+  }
+  return out;
+}
+
+// The space gives in one answer what the loop finds, in the same order, and each way is one the edges have.
+def main() -> Result<Unit, String> with actor_io {
+  var names: List<String> = [];
+  var pts: List<Vec> = [];
+  for i in 0 .. 600 {
+    names.append("p" + str(i));
+    pts.append([1.0, float(i), 0.5]);
+  }
+  insert_all(Net, names, pts);
+  var x: U64 = 88172645463325252;
+  var froms: List<String> = [];
+  var tos: List<String> = [];
+  var tags: List<String> = [];
+  for k in 0 .. 1500 {
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    let a = int(x % 600);
+    let b = int((x >> 20) % 600);
+    if (a != b) {
+      froms.append(names[a]);
+      tos.append(names[b]);
+      tags.append("t" + str(int((x >> 40) % 3)));
+    }
+  }
+  insert_edges(Net, froms, tos, tags);
+  let r = load_bytes(Kept, save_bytes(Net));
+  print(is_ok(r));
+  var same = true;
+  var total = 0;
+  for i in 0 .. 20 {
+    let from = names[i * 29];
+    let most = 1 + i % 7;
+    let loop = reached(from, ["t0": true, "t1": true], most);
+    let last = match last (from) -["t0", "t1"]->{1, most} (!from) in Net;
+    let ways = match (from) -["t0", "t1"]->{1, most} (!from) in Kept;
+    same = same && last == loop && len(ways) == len(loop);
+    for w in 0 .. len(ways) {
+      let way = ways[w];
+      same = same && way[0][0] == from && way[len(way) - 1] == last[w] && len(way) <= most;
+      for s in 1 .. len(way) {
+        same = same && way[s][0] == way[s - 1][2];
+      }
+      // Between the two ends alone the space looks from both: the same way.
+      let one = match (from) -["t0", "t1"]->{1, most} (way[len(way) - 1][2]) in Net;
+      same = same && len(one) == 1 && one[0] == way;
+    }
+    total += len(ways);
+  }
+  print(same, total);
+  return Ok();
+}

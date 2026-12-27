@@ -4303,6 +4303,7 @@ true [near]
 | `edges_out(S, name, tag)`, `edges_in(S, name, tag)` | the other ends of the entry's edges with the tag, out of it or into it, in the order made |
 | `edges_of(S, name)` | every edge of the entry as `[from, tag, to]`: those out of it, then those into it, each in the order made |
 | `edges_within(S, from, tag, to)` | every edge as `[from, tag, to]` that comes from the entry `from` or one that lies in it, goes to `to` or one that lies in it, and has the tag; `""` for any. A tag that is the name of an entry stands for it and for every tag that is the name of an entry that lies in it. By the entry it comes from, then the one it goes to, in the order they were put in |
+| `match (a) -[tag]->{1, 3} (b) in S` | the ways through the edges that fit a pattern, the shortest to each entry it can end at (see [Ways through the edges](#ways-through-the-edges)) |
 | `edge_count(S)` | the number of edges |
 | `space_spans(S)` | `[spans, in memory, written out, read back]`: how the space's entries are kept (see [A space larger than memory](#a-space-larger-than-memory)) |
 | `grade(S, name)` | 1 for a point, 2 a pair, 3 a circle or a line, 4 a sphere or a plane; 0 for a name the space does not hold |
@@ -4415,6 +4416,75 @@ prints
 [[Barr, tram, Crail]] [[Ayr, road, Barr]]
 [[Crail, road, Ayr]] []
 ```
+
+### Ways through the edges
+
+A question about edges that follow one another is asked with a pattern, as they would be
+drawn: `match (a) -[tags]->{1, 3} (b) in S`. The space gets the whole question in one
+message, follows only the edges that fit and stops when it has what was asked for:
+
+```conforma
+space Towns { dim: 3, model: spherical, channels: grade, seed: 1 }
+
+insert_caps(Towns, ["north", "south", "land"], [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]], [0.5, 0.5, 0.5]);
+fit_caps(Towns, ["Ayr", "Barr", "Crail", "Dunoon", "road", "rail"],
+         [[0.1, 0.0, 1.0], [0.0, 0.2, 1.0], [0.0, 0.0, -1.0], [0.0, 0.1, -1.0], [1.0, 0.4, 0.0], [1.0, 0.0, 0.1]],
+         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [["north"], ["north"], ["south"], ["south"], ["land"], ["land"]]);
+insert_edges(Towns, ["Ayr", "Ayr", "Barr", "Crail"], ["Barr", "Dunoon", "Crail", "Dunoon"], ["road", "ferry", "rail", "road"]);
+
+for way in match ("Ayr") -[in "land"]->{1, 3} (in "south") in Towns {
+  var line = "Ayr";
+  for step in way {
+    line += " by " + step[1] + " to " + step[2];
+  }
+  print(line);
+}
+print(match last ("Ayr") -[]->{1,} () in Towns);
+print(match ("Dunoon") <-[]-{1,} ("Barr", "Crail") in Towns limit 1);
+print(match last ("Ayr") -[!"ferry"]-> () -[]-{1, 2} (!"Ayr") in Towns);
+print(match ("Ayr") (-[]- (!"Dunoon")){1,} ("Crail") in Towns);
+print(len(match ("Dunoon") -[]->{1,} ("Ayr") in Towns));
+```
+
+prints
+
+```
+Ayr by road to Barr by rail to Crail
+Ayr by road to Barr by rail to Crail by road to Dunoon
+[[Ayr, road, Barr, ->], [Ayr, ferry, Dunoon, ->], [Barr, rail, Crail, ->]]
+[[[Dunoon, road, Crail, <-]]]
+[[Barr, rail, Crail, ->], [Crail, road, Dunoon, ->]]
+[[[Ayr, road, Barr, ->], [Barr, rail, Crail, ->]]]
+0
+```
+
+- In the round brackets stand the entries: `("Ayr")`, several `("Ayr", "Barr")` (each a
+  `String` or a `List<String>`), what lies in one, itself included, `(in "north")`, any but
+  those `(!"Ayr")`, `(!in "north")`, or any at all `()`. The first names some.
+- An arrow is one edge: `-[]->` out of the entry before it, `<-[]-` into it, `-[]-` either.
+  Its tags are given as the entries are: `-["road", "rail"]->`, `-[!"ferry"]->`,
+  `-[in "land"]->` for the tag `land` and each tag that is the name of an entry that lies in
+  `land`, `-[]->` for any. `(-["needs"]-> | <-["breaks"]-)` is one edge that fits either.
+- After it, how many such edges one after another: `{3}`, `{1, 3}`, `{1,}` for any number;
+  one where nothing is said. The numbers may be any `Int`: `{1, hops}`. What each of them
+  may lead to stands with the arrow: `(-["road"]-> (!"Barr")){1,}` goes by road and never by
+  way of Barr.
+- The answer has one way, of one edge at least, for each entry the pattern can end at: one
+  with the fewest edges. The ways with fewer edges come first; of ways with as many, the
+  first by the order of the names, the arrows and the edges in the space. `limit n` gives
+  the first `n`.
+- A way is a list of its edges in the order gone along, each `[from, tag, to, "->"]`, or
+  `[to, tag, from, "<-"]` for one gone along backwards. `match last` gives the last edge of
+  each way instead: what each entry was reached by, when many are.
+- A way may come by an entry twice, so that `match ("a") -[]->{1,} ("a") in S` finds a
+  circle. It never goes straight back along the edge it has just come by: what else a maker
+  makes, `match ("spoke") <-["makes"]- () -["makes"]-> () in S`, does not list the spoke.
+
+The whole ways to thousands of entries take longer to write out than to find: `match last`
+gives what each was reached by, and faster. A way between two named ends, `{1,}` or `{1, n}`
+edges long, is looked for from both ends at once. What lies in an entry is known from its
+links in a space with channels, and by a scan of every entry in one without. A name the
+space does not hold is an error; a tag no edge has fits none. A pattern needs `actor_io`.
 
 ### A space larger than memory
 

@@ -306,6 +306,75 @@ struct Modifier {
   Span span;
 };
 
+/// The shape of a pattern of edges: `match ("Ayr") -["road"]->{1, 3} (in "south") in Towns limit 5`. The parser makes a call of
+/// `match` of it: the space, the shape as a text, then every expression of the pattern in the order written. The text has, for
+/// what a stop or an arrow names, `!` when it is any but those, `i` when what lies in them counts too, and an `n` for each
+/// expression; after a stop `;`, after an arrow its direction (`>`, `<`, `-`). A stretch is its arrows, `v` and a stop where each
+/// edge must lead to such an entry, how many edges (`1` one, `x` {n}, `r` {n, m}, `o` {n,}) and a stop; at the end `l` when
+/// there is a limit. In front of it all `z` for `match last`: of each way its last edge alone.
+struct PatternShape {
+  struct Fit {
+    bool but = false;
+    bool within = false;
+    std::size_t first = 0;  ///< its expressions, by their place among the call's arguments
+    std::size_t count = 0;  ///< none: any will do
+  };
+  struct Arrow {
+    Fit tags;
+    char along = '>';
+  };
+  struct Stretch {
+    std::vector<Arrow> arrows;
+    bool narrow = false;  ///< whether each edge must lead to an entry `each`
+    Fit each;
+    char times = '1';
+    std::size_t least = 0;  ///< where the expressions of `times` are: this one, then `most`
+    std::size_t most = 0;
+    Fit to;
+  };
+  bool last = false;
+  Fit from;
+  std::vector<Stretch> stretches;
+  std::size_t limit = 0;  ///< where the limit is; 0: none
+
+  explicit PatternShape(std::string_view text) {
+    std::size_t at = 0;
+    std::size_t arg = 2;
+    const auto fit = [&] {
+      Fit f;
+      if (text[at] == '!') f.but = true, ++at;
+      if (text[at] == 'i') f.within = true, ++at;
+      f.first = arg;
+      for (; text[at] == 'n'; ++at) ++f.count;
+      arg += f.count;
+      return f;
+    };
+    if (text[at] == 'z') last = true, ++at;
+    from = fit();
+    ++at;
+    while (at < text.size() && text[at] != 'l') {
+      Stretch& s = stretches.emplace_back();
+      do {
+        Fit tags = fit();
+        s.arrows.push_back(Arrow{tags, text[at++]});
+      } while (std::string_view("v1xro").find(text[at]) == std::string_view::npos);
+      if (text[at] == 'v') {
+        ++at;
+        s.narrow = true;
+        s.each = fit();
+        ++at;
+      }
+      s.times = text[at++];
+      s.least = s.most = arg;
+      if (s.times == 'r') ++s.most;
+      arg += s.times == '1' ? 0u : s.times == 'r' ? 2u : 1u;
+      s.to = fit();
+      ++at;
+    }
+    if (at < text.size()) limit = arg;
+  }
+};
+
 struct Stmt;
 
 struct Stmt {
