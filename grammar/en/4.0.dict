@@ -42,27 +42,29 @@ RIGHT-WALL: RW-;
 
 LEFT-WALL:
   (((Wd+ & WV+) or [Wi+]0.2 or WJ+) & {@WJ+} & {Xp+ or RW+})
-  or ([Wa+]0.4 & {Xp+ or RW+});
+  or ([Wa+]0.4 & {WJ+} & {Xp+ or RW+});
 
 "(" "[": Xdb+;
 ")" "]": Xcb-;
 "–" "—" "--": Xdh+ or Xch- or [WJ- & Wd+ & WV+]0.3;
 "-.x": [Xdh+]0.3 or [Xch-]0.3;
 ";": WJ- & ((Wd+ & WV+) or [Wi+]0.2);
-":": (Mz- & Jn+) or [WJ- & Wd+ & WV+]0.2;
+":": [Mz- & Jn+]0.5 or (WJ- & Wd+ & WV+);
 
 ",":
   Xdc+ or Xcc- or Xa- or Xj+
-  or (SJl- & SJr+ & SJl+)
+  or (SJln- & SJrn+ & SJln+)
+  or (SJlb- & SJrb+ & SJlb+)
+  or (SJln- & EB+ & SJrn+ & <many>)
   or (AJla- & AJra+ & AJla+)
   or (AJln- & AJrn+ & AJln+)
   or (MJl- & MJr+ & MJl+)
-  or (VJls- & VJrs+ & VJls+)
-  or (VJlp- & VJrp+ & VJlp+)
-  or (VJld- & VJrd+ & VJld+)
-  or (VJli- & VJri+ & VJli+)
-  or (VJlg- & VJrg+ & VJlg+)
-  or (VJlv- & VJrv+ & VJlv+)
+  or [VJlsn- & VJrsn+ & VJlsn+]0.1
+  or [VJlpn- & VJrpn+ & VJlpn+]0.1
+  or [VJldn- & VJrdn+ & VJldn+]0.1
+  or [VJlin- & VJrin+ & VJlin+]0.1
+  or [VJlgn- & VJrgn+ & VJlgn+]0.1
+  or [VJlvn- & VJrvn+ & VJlvn+]0.1
   or [WJ- & Wd+ & WV+]1;
 
 
@@ -74,30 +76,39 @@ LEFT-WALL:
 <determined-many>: {Dpn-} & {Dpd- & {Dpa-}};
 
 % After it: phrases, participles, a clause, "to" and a verb; then what is set off.
-<postmodified-one>: {NM+} & {@M+} & {(R+ & Bs+) or [TOn+]0.1} & {@MX+};
-<postmodified-many>: {@M+} & {(R+ & Bp+) or [TOn+]0.1} & {@MX+};
+<postmodified-one>: {NM+} & {@M+} & {(R+ & Bs+) or [TOn+]0.2} & {@MXs+};
+<postmodified-many>: {@M+} & {(R+ & Bp+) or [TOn+]0.2} & {@MXm+};
 
 % Where any noun phrase may stand but as a subject: object, second object, what a preposition takes, one of a list, another name of
 % the noun before, a heading.
 <in-place>:
   Od- or On- or Jn- or SIn-
-  or SJl+ or SJr-
   or [Xdc- & MX- & {Xcc+}]0.1 or (Xdb- & MX- & Xcb+) or (Xdh- & MX- & {Xch+})
+  or (Xo- & Xdc- & MX- & Xcc+)
   or Wa-;
 
 <opened>: {@CO-} & {Wd- or [Rn-]0.1};
-<one>: (<opened> & Ss+) or <in-place>;
-<many>: (<opened> & Sp+) or <in-place>;
+<one-apart>: (<opened> & Ss+) or <in-place>;
+<many-apart>: (<opened> & Sp+) or <in-place>;
+<one>: <one-apart> or SJln+ or SJrn-;
+<many>: <many-apart> or SJln+ or SJrn-;
+
+% One of a list with what follows it: "the wheat and the grapes of the valley". What follows the last of a list is said of them all
+% where they stand under one determiner or under none: "the type and quantity of grain", "cats and dogs in Rome".
+<item>: {[@M+]0.05} & {[R+ & B+]0.1} & {@MX+} & (SJln+ or SJrn-);
+<under-one>: SJlb+ or SJrb-;
 
 <noun-one>:
-  (<premodified> & <determined-one> & ((<postmodified-one> & <one>) or YS+ or [GN+]0.1))
-  or AN+ or [AJln+]0.1 or [AJrn-]0.1;
+  (<premodified> & <determined-one> & ((<postmodified-one> & <one-apart>) or <item> or YS+ or [GN+]0.2))
+  or (<premodified> & <under-one>)
+  or [AN+]0.02 or [AJln+]0.1 or [AJrn-]0.1;
 <noun-many>:
-  (<premodified> & <determined-many> & ((<postmodified-many> & <many>) or YP+ or [GN+]0.1))
+  (<premodified> & <determined-many> & ((<postmodified-many> & <many-apart>) or <item> or YP+ or [GN+]0.4))
+  or (<premodified> & <under-one>)
   or [AN+]0.2;
 
 % An "-ing" form that a determiner makes a noun: "the blurring of a line".
-<doing-named>: {@AN-} & {@A-} & D- & <postmodified-one> & <one>;
+<doing-named>: {@AN-} & {@A-} & D*- & <postmodified-one> & <one>;
 
 % What says when without a preposition: "last year", "every day".
 <noun-time>:
@@ -108,12 +119,15 @@ LEFT-WALL:
 
 % Names: words that go together, the last their head; "of" and a name may follow ("University of Oxford").
 <name>:
-  ({@G-} & ((({GN- or @A-} & {D*d-} & {MG+} & {[@M+]0.2} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)))
+  ({@G-} & ((({GN- or @A-} & {D*d-} & {NM+} & {MG+} & {[@M+]0.2} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)))
   or G+
   or ({@G-} & {D*d-} & AN+);
 
 <CAPITALIZED-WORDS> <INITIALS>: <name>;
-<PL-CAPITALIZED-WORDS>: <name> or ({@AN-} & {@A-} & <determined-many> & <postmodified-many> & (<many> or YP+));
+<PL-CAPITALIZED-WORDS>: <name> or [{@AN-} & {@A-} & <determined-many> & <postmodified-many> & (<many> or YP+)]0.1;
+
+% The small words inside a name: "Cirque du Monde", "Vincent van Gogh".
+du de.g della del da di von van der den la.g le.g bin ibn al el: G+;
 
 % Nouns that are many without a plural's form.
 people.p police.p cattle.p livestock.p poultry.p vermin.p clergy.p: <noun-many>;
@@ -126,20 +140,22 @@ people.p police.p cattle.p livestock.p poultry.p vermin.p clergy.p: <noun-many>;
 I: <opened> & Si+;
 he she: <as-subject-one>;
 we they: <as-subject-many>;
-him me us them himself herself itself themselves myself ourselves yourself yourselves oneself: Od- or On- or Jn- or SJl+ or SJr-;
+him me us them himself herself itself themselves myself ourselves yourself yourselves oneself: Od- or On- or Jn- or SJln+ or SJrn-;
 it: <as-subject-one> or (<opened> & SFi+) or Od- or On- or Jn-;
-you: <as-subject-many> or Od- or On- or Jn- or SJl+ or SJr-;
+you: <as-subject-many> or Od- or On- or Jn- or SJln+ or SJrn-;
 mine yours ours theirs hers: <one> or [<many>];
 someone somebody something anyone anybody anything everyone everybody everything nobody nothing none:
   {@M+} & {Ma+} & {R+ & Bs+} & {TOn+} & <one>;
-this.p that.p: [<pronoun-after> & <one>]0.3;
-these.p those.p: [<pronoun-after> & <many>]0.2;
+this.p that.p: [<one>]0.3 or [<pronoun-after> & <one>]0.6;
+these.p: [<many>]0.2 or [<pronoun-after> & <many>]0.5;
+those.p: [<pronoun-after> & <many>]0.2;
 one.p another.p each.p: [<pronoun-after> & <one>]0.2;
 some.p many.p few.p several.p all.p both.p any.p most.p others half.p more.p less.p much.p: [<pronoun-after> & (<many> or <one>)]0.2;
 either.p neither.p: [{@M+} & <one>]0.4;
 
 % Determiners: those of any noun, of one thing, of many.
-the my your his her.d its our their whose.d no.d any.d some.d what.d which.d: D*d+;
+the my your his her.d its our their whose.d no.d any.d some.d: D*d+;
+what.d which.d: [D*d+]0.4;
 a an this.d that.d each.d every another.d either.d neither.d much.d little.d: Dsd+;
 these.d those.d many.d few.d several.d both.d: Dpd+;
 all.d half.d: Dpd+ or Dsd+ or Dpa+;
@@ -147,14 +163,14 @@ both.da such.da: Dpa+;
 such.d more.d most.d less.d enough.d fewer.d: ({EN-} & Dpd+) or [Dsd+]0.1;
 a_few a_lot_of lots_of a_number_of a_couple_of plenty_of a_variety_of: Dpd+ or [Dsd+]0.1;
 a_little a_bit_of: Dsd+;
-other.a same.a own.a next.a last.a former.a latter.a very.a certain.a only.a: A+;
+other.a same.a own.a next.a last.a former.a latter.a very.a certain.a only.a nearby.a inside.a outside.a above.a past.a back.a: A+;
 first.a second.a third.a fourth.a fifth.a sixth.a seventh.a eighth.a ninth.a tenth.a <ORDINALS>: A+ or [Pa-]0.3;
 
 last.d next.d: Dsd+;
 not_all.d not_every.d not_many.d: Dpd+ or Dsd+;
 
 % Numbers.
-<number>: [D*d- & {@M+} & {R+ & Bp+} & <many>]0.2 or ({EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or SJl+ or SJr-));
+<number>: [D*d- & {@M+} & {R+ & Bp+} & <many>]0.2 or ({EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or SJln+ or SJrn-));
 one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty
 thirty forty fifty sixty seventy eighty ninety: <number>;
 hundred thousand million billion trillion: {NN- or Dsd-} & <number>;
@@ -191,40 +207,54 @@ and.j-y: NIf- & NIt+ & NIb-;
   or MJl+ or MJr-
   or [Wa-]0.2;
 % "the house he lived in", "the city in which he lived"
-<stranded>: MVp- & B-;
+<stranded>: [MVp- & B-]0.1;
 <with-which>: Jw+ & CV+ & (Mj- or (Xdc- & MX*j- & {Xcc+}));
+
+% What gives examples: "animals, such as dogs". They are of a kind, and a kind is named by what is said of many.
+<examples>: (Xdc- & (MXmx- or [MXsx-]0.2) & {Xcc+}) or (Xdb- & (MXmx- or [MXsx-]0.2) & Xcb+);
 
 <preposition>: ({[E-]0.1} & <takes> & <phrase>) or <stranded> or <with-which>;
 
 about.r above.r across.r after.r against.r along.r amid among around.r at before.r behind.r below.r beneath beside besides.r
-between.r beyond by.r concerning.r despite down.r except.r for.r inside.r into like.r near.r off.r onto opposite.r out.r outside.r over.r past.r
+between.r beyond by.r concerning.r despite down.r except.r for.r inside.r into near.r off.r onto opposite.r out.r outside.r over.r past.r
 per through.r throughout toward towards under.r underneath unlike.r until.r till.r up.r upon via with within.r without
 according_to because_of due_to instead_of out_of along_with apart_from as_for as_of as_to aside_from away_from close_to contrary_to
 except_for in_addition_to in_spite_of in_terms_of in_front_of next_to on_behalf_of on_top_of owing_to prior_to regardless_of
-thanks_to together_with up_to with_respect_to in_accordance_with by_means_of in_case_of in_favor_of in_favour_of ahead_of rather_than.r
-in_response_to in_order_of in_relation_to in_contrast_to in_charge_of as_a_result_of on_account_of in_place_of:
+thanks_to up_to with_respect_to in_accordance_with by_means_of in_case_of in_favor_of in_favour_of ahead_of rather_than.r
+in_response_to in_order_of in_relation_to in_contrast_to in_charge_of as_a_result_of on_account_of in_place_of
+as_per but_for irrespective_of near_to on_to outside_of preliminary_to preparatory_to previous_to pursuant_to subsequent_to upwards_of
+by_dint_of by_virtue_of by_way_of for_lack_of for_want_of in_aid_of in_behalf_of in_common_with in_comparison_with in_compliance_with
+in_conformity_with in_contact_with in_exchange_for in_the_face_of in_face_of in_lieu_of in_light_of in_the_light_of in_line_with
+in_need_of in_quest_of in_regard_to in_respect_of in_respect_to in_return_for in_search_of in_step_with in_touch_with in_the_name_of
+in_view_of in_honor_of in_honour_of in_memory_of in_support_of in_the_course_of in_the_event_of in_the_form_of in_the_wake_of
+in_the_absence_of in_the_presence_of on_the_ground_of on_the_grounds_of on_the_part_of on_the_strength_of on_the_basis_of on_the_verge_of
+with_reference_to with_regard_to with_the_exception_of with_the_aid_of with_the_help_of at_the_expense_of at_the_hands_of
+for_the_sake_of for_the_purpose_of regarding.r following.r given.r considering.r:
   <preposition>;
 in.r during since.r from.r: <preposition>;
 from.x: NIr+ & <phrase>;
 between.x: NIb+ & <phrase>;
 on.r: <preposition>;
+like.r: <preposition> or (Jn+ & <examples>);
 to.p: (Jn+ & <phrase>) or <stranded> or <with-which>;
 of: (<takes> & (Mp- or [MVp-]0.2 or [Pp-]0.4 or [{Xcc+} & COp+]0.3)) or (JG+ & MG-) or [<stranded>]0.2 or <with-which>;
 as.r: (Jn+ & (MVp- or [Mp-]0.3 or ({Xcc+} & COp+)));
 such_as including.r especially.r particularly.r for_example.r for_instance.r e.g. namely.r:
-  Jn+ & (Mp- or (Xdc- & MX*x- & {Xcc+}) or (Xdb- & MX*x- & Xcb+));
+  {Xcc+} & Jn+ & (Mp- or <examples>);
 
 
 % ---------------------------------------------------------------- clauses
 
 % A finite verb has a subject, and its clause is the sentence's (WV), is held by a word that opens it (CV), or says which one a noun
 % is, as the noun's own verb (RS, B) or with it for an object (B further on).
-<finite-one>: {@E-} & ((Ss- & {WV- or CV-}) or (RS- & Bs-));
-<finite-many>: {@E-} & ((Sp- & {WV- or CV-}) or (RS- & Bp-));
-<finite-any>: {@E-} & (((S- or Si-) & {WV- or CV-}) or (RS- & B-));
+<finite-one>: {@E-} & ((Ss- & (WV- or CV- or [()]0.3)) or (RS- & Bs-));
+<finite-many>: {@E-} & ((Sp- & (WV- or CV- or [()]0.3)) or (RS- & Bp-));
+<finite-any>: {@E-} & (((S- or Si-) & (WV- or CV- or [()]0.3)) or (RS- & B-));
 
 % "Dogs bark, says Anna."
 <quoted>: Xdc- & MVq- & SIn+;
+% "Dogs bark," Anna says.
+<quoted-before>: Ss- & Xdc- & MVq-;
 
 % What a verb takes, by the kinds of clause there are. Each verb's own are WordNet's (its sentence frames, english.conforma).
 <v-none>: ();
@@ -252,55 +282,55 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 <doing>: Pg- or Mg- or Mgp-;
 <doing-apart>:
   (Xdc- & MVg- & {Xcc+}) or [Xdc- & MXg- & Xcc+]0.3 or (Xcc+ & COp+)
-  or (<opened> & Ss*g+) or [Od-]0.3 or [SJl+]0.2 or [SJr-]0.2;
+  or (<opened> & Ss*g+) or [Od-]0.3 or [SJln+]0.2 or [SJrn-]0.2;
 <done>: Pv- or Mv-;
 <done-apart>: (Xdc- & MXp- & Xcc+) or (Xdb- & MXp- & Xcb+) or (Xcc+ & COp+);
 
 % "be": what something is, is like, does or has done to it.
 <says>:
-  ({N+} & (Od+ or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [B-]0.2) & {@MV+});
-<says-there>: SFt- & {WV- or CV-} & {N+} & Od+ & {@MV+};
-<says-it>: SFi- & {WV- or CV-} & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2);
-is.v isn't.v: (<finite-one> & <says>) or <says-there> or <says-it> or (VJrs- & <says>) or (<says> & VJls+);
-are.v aren't.v: (<finite-many> & <says>) or <says-there> or (VJrp- & <says>) or (<says> & VJlp+);
-am.v: Si- & {WV- or CV-} & <says>;
-was.v-d wasn't.v-d: ({@E-} & (((Ss- or Si-) & {WV- or CV-}) or (RS- & Bs-)) & <says>) or <says-there> or <says-it> or (VJrd- & <says>) or (<says> & VJld+);
-were.v-d weren't.v-d: (<finite-many> & <says>) or <says-there> or (VJrd- & <says>) or (<says> & VJld+);
-be.v: ({@E-} & I- & <says>) or (VJri- & <says>) or (<says> & VJli+) or (Wi- & <says>);
+  ({N+} & {@MVa+} & (Od+ or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [B-]0.2) & {@MV+});
+<says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & Od+ & {@MV+};
+<says-it>: SFi- & (WV- or CV- or [()]0.3) & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2);
+is.v isn't.v isn’t.v: (<finite-one> & <says>) or <says-there> or <says-it> or (VJrsn- & <says>) or (<says> & VJlsn+);
+are.v aren't.v aren’t.v: (<finite-many> & <says>) or <says-there> or (VJrpn- & <says>) or (<says> & VJlpn+);
+am.v: Si- & (WV- or CV- or [()]0.3) & <says>;
+was.v-d wasn't.v-d wasn’t.v-d: ({@E-} & (((Ss- or Si-) & (WV- or CV- or [()]0.3)) or (RS- & Bs-)) & <says>) or <says-there> or <says-it> or (VJrdn- & <says>) or (<says> & VJldn+);
+were.v-d weren't.v-d weren’t.v-d: (<finite-many> & <says>) or <says-there> or (VJrdn- & <says>) or (<says> & VJldn+);
+be.v: ({@E-} & I- & <says>) or (VJrin- & <says>) or (<says> & VJlin+) or (Wi- & <says>);
 been.v-d: {@E-} & PP- & <says>;
 being.g: {@E-} & ((<doing> & <says>) or (<says> & <doing-apart>));
 
 % The verbs that help another: "have", "do", and those that say what may, must or will be.
 <helps-done>: {N+} & PP+;
 <helps-do>: {N+} & I+;
-has.vx hasn't.vx: (<finite-one> & <helps-done>) or (VJrs- & <helps-done>) or (<helps-done> & VJls+);
-have.vx haven't.vx: (<finite-many> & <helps-done>) or ({@E-} & I- & <helps-done>) or (VJrp- & <helps-done>) or (<helps-done> & VJlp+);
-had.vx hadn't.vx: (<finite-any> & <helps-done>) or (VJrd- & <helps-done>) or (<helps-done> & VJld+);
+has.vx hasn't.vx hasn’t.vx: (<finite-one> & <helps-done>) or (VJrsn- & <helps-done>) or (<helps-done> & VJlsn+);
+have.vx haven't.vx haven’t.vx: (<finite-many> & <helps-done>) or ({@E-} & I- & <helps-done>) or (VJrpn- & <helps-done>) or (<helps-done> & VJlpn+);
+had.vx hadn't.vx hadn’t.vx: (<finite-any> & <helps-done>) or (VJrdn- & <helps-done>) or (<helps-done> & VJldn+);
 having.vx: (<doing> & PP+) or (PP+ & <doing-apart>);
-does.vx doesn't.vx: (<finite-one> & <helps-do>) or (VJrs- & <helps-do>) or (<helps-do> & VJls+);
-do.vx don't.vx: (<finite-many> & <helps-do>) or (VJrp- & <helps-do>) or (<helps-do> & VJlp+) or (Wi- & N+ & I+);
-did.vx didn't.vx: (<finite-any> & <helps-do>) or (VJrd- & <helps-do>) or (<helps-do> & VJld+);
-can.vm could.vm may.vm might.vm must.vm shall.vm should.vm will.vm would.vm cannot.vm can't.vm couldn't.vm mustn't.vm shouldn't.vm won't.vm wouldn't.vm
+does.vx doesn't.vx doesn’t.vx: (<finite-one> & <helps-do>) or (VJrsn- & <helps-do>) or (<helps-do> & VJlsn+);
+do.vx don't.vx don’t.vx: (<finite-many> & <helps-do>) or (VJrpn- & <helps-do>) or (<helps-do> & VJlpn+) or (Wi- & N+ & I+);
+did.vx didn't.vx didn’t.vx: (<finite-any> & <helps-do>) or (VJrdn- & <helps-do>) or (<helps-do> & VJldn+);
+can.vm could.vm may.vm might.vm must.vm shall.vm should.vm will.vm would.vm cannot.vm can't.vm can’t.vm couldn't.vm couldn’t.vm mustn't.vm mustn’t.vm shouldn't.vm shouldn’t.vm won't.vm won’t.vm wouldn't.vm wouldn’t.vm
 "'ll.vm" "’ll.vm" "'d.vm" "’d.vm":
-  (<finite-any> & <helps-do>) or ((VJrs- or VJrp- or VJrd-) & <helps-do>) or (<helps-do> & (VJls+ or VJlp+ or VJld+));
+  (<finite-any> & <helps-do>) or ((VJrsn- or VJrpn- or VJrdn-) & <helps-do>) or (<helps-do> & (VJlsn+ or VJlpn+ or VJldn+));
 ought.vx used.vx: <finite-any> & {N+} & TOv+;
-"'s.vx" "’s.vx": [(Ss- & {WV- or CV-} & (<says> or <helps-done>))]0.3;
-"'re.vx" "’re.vx": Sp- & {WV- or CV-} & <says>;
-"'ve.vx" "’ve.vx": (Sp- or Si-) & {WV- or CV-} & <helps-done>;
-"'m.vx" "’m.vx": Si- & {WV- or CV-} & <says>;
+"'s.vx" "’s.vx": [(Ss- & (WV- or CV- or [()]0.3) & (<says> or <helps-done>))]0.3;
+"'re.vx" "’re.vx": Sp- & (WV- or CV- or [()]0.3) & <says>;
+"'ve.vx" "’ve.vx": (Sp- or Si-) & (WV- or CV- or [()]0.3) & <helps-done>;
+"'m.vx" "’m.vx": Si- & (WV- or CV- or [()]0.3) & <says>;
 
 % "to" and a verb: what is wanted, what for, what is to be done.
 to.r: {N-} & {[E-]0.1} & {[E+]0.1} & I+ & (TOv- or [MVi-]0.1 or TOn- or ({Xcc+} & [COi+]0.1) or [<opened> & Ss*i+]0.3 or [Wa-]0.3);
 in_order_to so_as_to: I+ & (MVi- or ({Xcc+} & COi+));
 
-not: N- or [E+]0.1 or Ny+;
-never.e: E+ or MVa- or N-;
-n't: N-;
+not: N- or [E+]0.1 or Ny+ or EBb-;
+never.e: E+ or N-;
+n't n’t: N-;
 
 there.x: <opened> & SFt+;
 
 % What opens a clause inside another.
-that.c: (TH- & CV+) or [Mh- & CV+]0.4;
+that.c: (TH- & CV+) or [Mh- & CV+]0.2;
 <adverbial-clause>: CV+ & (({[Xdc-]0.1 & {Xcc+}} & MVs-) or ({Xcc+} & COs+));
 because.c if.c unless although though.c while.c whereas when.c whenever where.c wherever before.c after.c since.c until.c till.c once.c as.c lest
 so_that even_though even_if as_if as_though as_long_as as_soon_as provided_that in_order_that given_that now_that except_that:
@@ -338,6 +368,7 @@ than as.t: (Jn+ or [CV+]0.2 or [Pa+]0.4) & MVt-;
 only.e just.e even.e also.e still.e already.e almost.e nearly.e about.e over.e approximately roughly some.e up_to.e at_least.e more_than.e less_than.e
 around.e over.f:
   EN+ or E+ or [EA+]0.1 or [MVa-]0.1 or [EJ+]0.3;
+particularly.e especially.e: <adverb>;
 too.f as_well.e either.f: {Xdc-} & MVa-;
 however therefore thus.e hence moreover furthermore nevertheless: ({Xcc+} & CO+) or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
 there.e here.e: MVp- or [Pp-]0.2 or [Jn-]0.3 or ({Xcc+} & CO+);
@@ -354,18 +385,20 @@ up.k out.k off.k down.k away.k back.k over.k on.k in.k around.k along.k through.
 
 % What joins two of a kind stands where one of that kind would, and may have before it the comma of a list.
 <joiner>: {Xj-};
-and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even but_not.n "and/or.n": <joiner> & SJl- & SJr+ & {[@M+]0.1} & {[@MX+]0.1} & (<many> or [<one>]0.1);
+and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but.j-n:
+  <joiner> & ((SJln- & {EB+} & SJrn+ & {[@M+]0.2}) or (SJlb- & {Dpn-} & {D*- & {Dpa-}} & {EB+} & SJrb+ & {@M+} & {R+ & B+}))
+  & {[@MX+]0.1} & (<many> or [<one>]0.1);
 and.j-a or.j-a but.j-a yet.j-a "&.j-a":
   <joiner> & ((AJla- & AJra+ & (A+ or (Pa- & {@MV+}))) or (AJln- & AJrn+ & AN+));
-and.j-r or.j-r but.j-r: <joiner> & MJl- & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));
+and.j-r or.j-r but.j-r: <joiner> & MJl- & {EB+} & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));
 and.j-v or.j-v but.j-v nor.j-v then.j-v and_then:
   <joiner> & (
-    (VJls- & VJrs+ & (<finite-one> or VJls+ or VJrs-))
-    or (VJlp- & VJrp+ & (<finite-many> or VJlp+ or VJrp-))
-    or (VJld- & VJrd+ & (<finite-any> or VJld+ or VJrd-))
-    or (VJli- & VJri+ & (I- or VJli+))
-    or (VJlg- & VJrg+ & (<doing> or <doing-apart> or VJlg+))
-    or (VJlv- & VJrv+ & (<done> or <done-apart> or PP- or VJlv+)));
+    (VJlsn- & VJrsn+ & (<finite-one> or VJlsn+ or VJrsn-))
+    or (VJlpn- & VJrpn+ & (<finite-many> or VJlpn+ or VJrpn-))
+    or (VJldn- & VJrdn+ & (<finite-any> or VJldn+ or VJrdn-))
+    or (VJlin- & VJrin+ & (I- or VJlin+))
+    or (VJlgn- & VJrgn+ & (<doing> or <doing-apart> or VJlgn+))
+    or (VJlvn- & VJrvn+ & (<done> or <done-apart> or PP- or VJlvn+)));
 % two verbs with one object between them: "farmers buy and sell wheat"
 and.j-o or.j-o:
   ((VJlso- & VJrso+ & <finite-one>)
@@ -373,7 +406,9 @@ and.j-o or.j-o:
    or (VJldo- & VJrdo+ & <finite-any>)
    or (VJlio- & VJrio+ & I-)
    or (VJlgo- & VJrgo+ & <doing>)) & (Od+ or B-) & {@MV+};
-and.j-c but.j-c or.j-c so.j-c yet.j-c nor.j-c: {Xdc-} & WJ- & ((Wd+ & WV+) or Wi+);
+and.j-c but.j-c or.j-c so.j-c yet.j-c nor.j-c: {Xdc-} & WJ- & ((Wd+ & WV+) or [Wi+]0.5);
+% "The mean, or average, is a number."
+or.x: Xo+;
 etc etc.: {Xdc-} & [MX-]0.2 & {Xcc+};
 
 

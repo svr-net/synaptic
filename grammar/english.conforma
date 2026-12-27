@@ -464,7 +464,7 @@ def closed(dict: String) -> Map<String, Bool> {
         Some(i) => {
           let sub = slice(w, i + 1, len(w));
           let known = slice(w, 0, i);
-          let shut = !list.contains(["r", "c", "k", "y", "f", "vx"], sub);
+          let shut = !list.contains(["r", "c", "k", "y", "f", "vx"], sub) || (sub == "r" && ends_with(known, "ing"));
           out[known] = shut || match (get(out, known)) { Some(k) => k, None => false, };
         }
         None => {
@@ -567,18 +567,21 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let particle = match (get(particles, w)) { Some(p) => "{[" + p + "]0.05} & ", None => "", };
     let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
     let done = "(" + particle + passive(takes[w], of) + " & {@MV+})";
-    let said = match (takes[w][5] > 0) { true => "<quoted> or ", false => "", };
+    let said = match (takes[w][5] > 0) { true => "<quoted> or <quoted-before> or ", false => "", };
     let shares = match (takes[w][1] > 0) { true => fn(c: String) => " or ({@E-} & (VJl" + c + "o+ or VJr" + c + "o-))", false => fn(c: String) => "", };
-    out.add(w + ".v", costing("((<finite-many> or VJrp- or VJri- or ({@E-} & I-) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlp+ or VJli+))" + shares("p") + shares("i"),
+    out.add(w + ".v", costing("((<finite-many> or VJrpn- or VJrin- or ({@E-} & I-) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlpn+ or VJlin+))" + shares("p") + shares("i"),
                               classes.rarer(w, VERB)));
-    out.add(with_one(w) + ".v", costing(said + "((<finite-one> or VJrs-) & " + does + ") or (" + does + " & VJls+)" + shares("s"), classes.rarer(with_one(w), VERB)));
+    out.add(with_one(w) + ".v", costing(said + "((<finite-one> or VJrsn-) & " + does + ") or (" + does + " & VJlsn+)" + shares("s"), classes.rarer(with_one(w), VERB)));
     for x in f.doing {
-      out.add(x + ".g", costing("((({@E-} & <doing>) or VJrg-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlg+)) or ({EA-} & [A+]0.1) or [<doing-named>]0.1" + shares("g"),
+      if (!known_verb(x)) {
+        continue;
+      }
+      out.add(x + ".g", costing("((({@E-} & <doing>) or VJrgn-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlgn+)) or ({EA-} & [A+]0.1) or [<doing-named>]0.1" + shares("g"),
                                 classes.rarer(x, VERB)));
     }
-    let past = said + "((<finite-any> or VJrd-) & " + does + ") or (" + does + " & VJld+)" + shares("d");
-    let had = "((({@E-} & PP-) or VJrv-) & " + does + ")";
-    let was = "((({@E-} & <done>) or VJrv-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlv+)) or ({EA-} & [A+]0.1)";
+    let past = said + "((<finite-any> or VJrdn-) & " + does + ") or (" + does + " & VJldn+)" + shares("d");
+    let had = "((({@E-} & PP-) or VJrvn-) & " + does + ")";
+    let was = "((({@E-} & <done>) or VJrvn-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlvn+)) or ({EA-} & [A+]0.1)";
     for x in f.past {
       if (!list.contains(f.done, x)) {
         out.add(x + ".v-d", costing(past, classes.rarer(x, VERB)));
