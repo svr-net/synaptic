@@ -1,0 +1,13 @@
+3 4000 1 0 3 0 13113
+15 20000 0 true
+true false
+0 0 0
+10 8990 3000 0
+an index takes entries in the order of their keys, of things it lists
+an index takes entries in the order of their keys, of things it lists
+/wide: its things' records are 11 bytes long, not 12
+/text: not an index file
+/bad: the index's foot is damaged
+/bad: the index's table is damaged
+/bad: page 0 is damaged
+/bad: the record of thing 0 is damaged
