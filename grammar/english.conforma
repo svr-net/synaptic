@@ -112,8 +112,9 @@ def of_kind(data: List<List<String>>, index: List<List<String>>, kinds: List<Str
   return out;
 }
 
-// Whether a noun is, by its first sense, someone of an office or a rank, whose name may follow it: "President Roosevelt". By what
-// that sense is a kind of ("@").
+// The nouns that are, by their first sense, someone whose name may follow: true for one of an office, which says what someone is
+// ("President Roosevelt"), false for a style that is a part of the name ("Queen Elizabeth", "Pope John"). By what that sense is a
+// kind of ("@").
 def ranks(data: List<List<String>>, index: List<List<String>>) -> Map<String, Bool> {
   var above: Map<String, List<String>> = map();
   var words: Map<String, String> = map();
@@ -134,25 +135,22 @@ def ranks(data: List<List<String>>, index: List<List<String>>) -> Map<String, Bo
       continue;
     }
     var at = f[0];
-    var held = false;
     for i in 0 .. 20 {
-      if (list.contains(["leader", "ruler", "educator", "health_professional", "aristocrat", "military_officer", "official", "clergyman", "lawman"], words[at])) {
-        held = true;
+      let style = list.contains(["ruler", "aristocrat", "spiritual_leader", "clergyman"], words[at]);
+      if (style || list.contains(["leader", "educator", "health_professional", "military_officer", "official", "lawman"], words[at])) {
+        is[f[0]] = !style;
       }
-      if (held || len(above[at]) == 0) {
+      if (has(is, f[0]) || len(above[at]) == 0) {
         break;
       }
       at = above[at][0];
-    }
-    if (held) {
-      is[f[0]] = true;
     }
   }
   var out: Map<String, Bool> = map();
   for f in index {
     let senses = number(f[2], 10);
     if (is_word(f[0]) && has(is, f[len(f) - senses])) {
-      out[f[0]] = true;
+      out[f[0]] = is[f[len(f) - senses]];
     }
   }
   return out;
@@ -695,12 +693,14 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
       out.add(f + ".p", costing("<noun-many>" + after("-many") + when, classes.rarer(f, NOUN)));
     }
     if (has(rank, w)) {
-      out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".t", "{@AN-} & {@A-} & {D*d-} & GN+");
-      out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".l", "[<name>]0.15");
-      // "Judges Kavanaugh and Brown"
-      for x in many[w] {
-        out.add(upper(slice(x, 0, 1)) + slice(x, 1, len(x)) + ".t", "{@AN-} & {@A-} & {D*d-} & GN+");
-        out.add(upper(slice(x, 0, 1)) + slice(x, 1, len(x)) + ".l", "[<name>]0.15");
+      for x in list.concat([w], many[w]) {
+        let title = upper(slice(x, 0, 1)) + slice(x, 1, len(x));
+        if (rank[w]) {
+          out.add(title + ".t", "{@AN-} & {@A-} & {D*d-} & GN+");
+        } else {
+          out.add(title + ".g", "{G-} & G+");
+        }
+        out.add(title + ".l", "[<name>]0.15");
       }
     }
   }

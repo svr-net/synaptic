@@ -11,6 +11,7 @@
 <INITIALS>: /^([A-Z]\.)+$/
 <PL-CAPITALIZED-WORDS>: /^[[:upper:]].*[^iuoys'’]s$/
 <CAPITALIZED-WORDS>: /^[[:upper:]]([^'’]*[^[:punct:]])?$/
+<HYPHENATED-MANY>: /^[[:alnum:]]+(-[[:alnum:]]+)*-[[:alnum:]]+[^iuoys'’]s$/
 <HYPHENATED-WORDS>: /^[[:alnum:]]+(-[[:alnum:]'’]+)+$/
 <ING-WORDS>: /^\w.+ing$/
 <ED-WORDS>: /^\w.+ed$/

@@ -62,7 +62,7 @@ LEFT-WALL:
   (Xdc+) or Xcc- or Xa- or Xj+
   or (SJln- & SJrn+ & SJln+)
   or (SJlb- & SJrb+ & SJlb+)
-  or [SJln- & SJrn+ & <many>]0.7
+  or [SJln- & SJrn+ & <many>]0.25
   or (SJln- & SJre+ & <many>)
   or (SJln- & EB+ & SJrn+ & <many>)
   or (AJla- & AJra+ & AJla+)
@@ -85,7 +85,7 @@ LEFT-WALL:
 % ---------------------------------------------------------------- noun phrases
 
 % Before the head: a determiner, a number, adjectives, nouns.
-<premodified>: {@AN-} & {@A- & {[@AN-]0.1}};
+<premodified>: {AN- & {[@AN-]0.05}} & {@A- & {[@AN-]0.1}};
 <determined-one>: (Dsd- & {Dpa-}) or [Dpn-]0.2 or [()]0.1;
 <determined-many>: {Dpn-} & {Dpd- & {Dpa-}};
 
@@ -116,8 +116,8 @@ LEFT-WALL:
 <under-one>: SJlb+ or SJrb-;
 
 % "the claim that dogs bark": what is thought or said is so of a clause.
-<noun-that-one>: <premodified> & <determined-one> & {@M*n+} & Mt+ & {@MXs+} & <one>;
-<noun-that-many>: <premodified> & <determined-many> & {@M*n+} & Mt+ & {@MXm+} & <many>;
+<noun-that-one>: <premodified> & <determined-one> & {@M*n+} & Mtc+ & {@MXs+} & <one>;
+<noun-that-many>: <premodified> & <determined-many> & {@M*n+} & Mtc+ & {@MXm+} & <many>;
 % "the decision to go": a noun made of a verb takes what the verb takes, and one of what is no thing ("ability", "reason") may too.
 <noun-to-one>: <premodified> & <determined-one> & {@M*n+} & TOn+ & {@MXs+} & <one>;
 <noun-to-many>: <premodified> & <determined-many> & {@M*n+} & TOn+ & {@MXm+} & <many>;
@@ -125,7 +125,7 @@ LEFT-WALL:
 <noun-one>:
   (<premodified> & <determined-one> & ((<postmodified-one> & <one-apart>) or <item> or YS+ or [GN+]0.2))
   or (<premodified> & <under-one>)
-  or [AN+]0.02 or [{@A-} & AJln+]0.1 or [AJrn-]0.1 or [AJla+]0.2 or [AJra-]0.2;
+  or [AN+]0.02 or [{@A-} & AJln+]0.1 or [AJrn-]0.1;
 % "give the girl a book": whom something is given to.
 <noun-who-one>: <premodified> & <determined-one> & <postmodified-one> & Oi-;
 <noun-who-many>: <premodified> & <determined-many> & <postmodified-many> & Oi-;
@@ -160,7 +160,13 @@ LEFT-WALL:
 Mr. Mrs. Ms. Dr. Prof. St. Gen. Col. Capt. Lt. Sgt. Rev. Hon. Gov. Sen. Rep. Pres. Mt. Ft.: {G-} & G+;
 Jr. Sr. Inc. Ltd. Co. Corp. Bros. Ph.D. M.D. U.S. U.K. U.N. E.U. D.C.: <name>;
 No. Nos. Fig. Figs. Vol. Eq. Ch. Sec. Art.: NM+ & <one>;
-<PL-CAPITALIZED-WORDS>: <name> or XXXENTITY+ or [{@AN-} & {@A-} & <determined-many> & <postmodified-many> & (<many> or YP+)]0.1;
+<PL-CAPITALIZED-WORDS>: <name> or XXXENTITY+ or [{@AN-} & {@A-} & <determined-many> & <postmodified-many> & (<many> or YP+)]0.15;
+
+% "born a slave"
+born.v-d: ({@E-} & <done> & {[On+]0.05} & {TOv+} & {@MV+}) or ({@E-} & {[On+]0.05} & {@MV+} & <done-apart>) or [A+]0.1;
+
+% Months that are names too.
+April.l May.l June.l August.l: [<name>]0.1;
 
 % The small words inside a name: "Cirque du Monde", "Vincent van Gogh".
 du de.g della del da di von van der den la.g le.g bin ibn al el: {G-} & G+;
@@ -332,8 +338,6 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % The same of what is done to the subject: the object is gone.
 <p-object>: ();
 <p-two>: Od+;
-% "born a slave"
-<p-born>: On+;
 <p-object-complement>: OC+ or [Od+]0.1;
 <p-that>: TH+ or [TOv+]0.1;
 <p-object-that>: TH+;
@@ -407,7 +411,7 @@ getting.vx: ((<doing> or VJrgn-) & Pv+ & {@MV+}) or (Pv+ & {@MV+} & <doing-apart
 there.x: (<opened> & SFt+) or SIn-;
 
 % What opens a clause inside another.
-that.c: (TH- & CV+) or [Mh- & CV+]0.3 or (Mt- & CV+);
+that.c: (TH- & CV+) or [Mh- & CV+]0.3 or (Mtc- & CV+);
 <adverbial-clause>: {[E-]0.1} & CV+ & (({[Xdc-]0.1 & {Xcc+}} & MVs-) or (Xcc+ & COs+) or [COs+]0.1);
 because.c if.c unless although though.c while.c whereas when.c whenever where.c wherever before.c after.c since.c until.c till.c once.c as.c lest
 so_that even_though even_if as_if as_though as_long_as as_soon_as provided_that in_order_that given_that now_that except_that:
@@ -433,7 +437,8 @@ where.r when.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 
 <degree>: {@EA-};
 <adjective-takes>: {@MV+} & {TOv+ or [TH+]0.1};
-<adjective-before>: <degree> & (({[Xa+]0.1} & A+) or AJla+ or AJra-);
+% (the last: "respiratory or heart failure")
+<adjective-before>: (<degree> & (({[Xa+]0.1} & A+) or AJla+ or AJra-)) or [SJlb+]0.2;
 <adjective-after>: <degree> & ((Pa- & <adjective-takes>) or [OC- & <adjective-takes>]0 or [Ma- & @MV+]0.1 or [Ma-]0.4 or [Xdc- & MX*a- & @MV+ & {Xcc+}]0.3);
 % "the poor", "the most tender of friends"
 <adjective-alone>: <degree> & D*d- & {@M*n+} & {@MX+} & (<many> or <one>);
@@ -521,6 +526,7 @@ etc etc.: SJre- or ({Xdc-} & [MX-]0.3 & {Xcc+});
 <LY-WORDS>.e: <adverb>;
 <S-WORDS>.n: <noun-many>;
 <ADJ-WORDS>.a: <adjective>;
+<HYPHENATED-MANY>.p: <noun-many> or [<adjective>]0.1;
 <HYPHENATED-WORDS>.a: <adjective> or [<noun-one>]0.1;
 <UNKNOWN-WORD>.n: <noun-one> or [<adjective>]0.4;
 <UNKNOWN-WORD>.a: [<adjective>]0.5;
