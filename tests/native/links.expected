@@ -1,6 +1,6 @@
 the same files, the same bytes: true
 Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one)
-entries put in the space: 179
+entries put in the space: 174
 Err(the space LinkDictionary holds a dictionary already: `renew(LinkDictionary)` empties it)
 Err(the space LinkDictionary holds the dictionary of `small`, not of `other`)
 Err(no link grammar is loaded under the name `other`)
@@ -108,4 +108,46 @@ in [in.near] 1 9
   LEFT-WALL-Wd-dogs dogs-S-sleep sleep-MV-of in-_IAXA-the the-_IAXB-event event-_IAXC-of of-J-war a-D-war
 0..5 1
   LEFT-WALL-Wd-dogs dogs-S-sleep sleep-MV-in in-J-park the-D-park
+73
+leaves [leaves.p leaf+many, leaves.v leave+with-one]
+sheep [sheep.n sheep+, sheep.p sheep+many]
+put [put.v put+, put.d put+past]
+saw [saw.d see+past]
+carries [carries.v carry+with-one]
+the [the the+]
+seed []
+sheeps []
+Err(no link grammar is loaded under the name `none`)
+  LEFT-WALL [LEFT-WALL LEFT-WALL+] false
+  the [the the+] false
+  sheep [sheep.n sheep+] false
+  carries [carries.v carry+with-one] false
+  the [the the+] false
+  leaves [leaves.p leaf+many] false
+  RIGHT-WALL [] false
+  LEFT-WALL [LEFT-WALL LEFT-WALL+] false
+  The [the the+] false
+  sheep [sheep.n sheep+] false
+  leaves [leaves.v leave+with-one] false
+  the [the the+] false
+  leaves [leaves.p leaf+many] false
+  RIGHT-WALL [] false
+  LEFT-WALL [LEFT-WALL LEFT-WALL+] false
+  Dogs [dogs.p dog+many] false
+  put [put.v put+, put.d put+past] false
+  leaves. [<UNKNOWN-WORD> leaves.+] true
+  Rex [<CAPITALIZED-WORDS> Rex+] true
+  saw [saw.d see+past] false
+  the [the the+] false
+  wug [<UNKNOWN-WORD> wug+] true
+  RIGHT-WALL [] false
+  LEFT-WALL [LEFT-WALL LEFT-WALL+] false
+  leaves [leaves.p leaf+many, leaves.v leave+with-one] false
+  leaves [leaves.p leaf+many] false
+  RIGHT-WALL [] false
+true
+true
+true
+4 Ok(0) Ok(0)
+Err(no link grammar is loaded under the name `none`)
 exit 0

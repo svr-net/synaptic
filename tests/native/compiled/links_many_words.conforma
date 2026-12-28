@@ -1,0 +1,43 @@
+// A reader keeps each word it meets, up to a number of them: one that has met more starts anew with the next texts, and
+// reads the same. The interpreter takes long over so many words, so only the compiled program runs.
+import "std:links";
+import "std:list";
+
+system {
+  threads: 4,
+}
+
+def files() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {D-} & ((Wd- & Ss+) or O-);\nthe: D+;\n<UNKNOWN-WORD>: <noun>;\n<CAPITALIZED-WORDS>: <noun>;\n";
+  f["xx/4.0.stems"] = "ending with-one: >s;\npattern verb with-one .v: Ss- & O+;\nstems verb: see take;\n";
+  f["xx/4.0.regex"] = "<CAPITALIZED-WORDS>: /^[A-Z][a-z]+$/\n";
+  return f;
+}
+
+def words(from: Int, to: Int) -> List<String> {
+  return collect(range(from, to), fn(i: Int) => match (i % 20) { 19 => "x" + str(i) + "\n", _ => "x" + str(i) + " ", });
+}
+
+def joined_up(xs: List<String>) -> String {
+  var out = "";
+  for x in xs {
+    out = out + x;
+  }
+  return out;
+}
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try links_load("few", try links_compile(files(), "xx"));
+  try links_space("few");
+  var reader = try links_reader("few");
+  let texts = ["the dog sees the cat. Rex takes the x7", "The wug sees Rex"];
+  let fresh = collect(texts, fn(t: String) => unwrap_or(read_links(reader, t), []));
+  print(collect(fresh, fn(ss: List<Linkage>) => collect(ss, fn(s: Linkage) => len(s.links))));
+  for k in 0 .. 4 {
+    let met_size = len(pack(reader));
+    try reader.meet([joined_up(words(k * 12000, (k + 1) * 12000))]);
+    print(len(pack(reader)) > met_size, collect(texts, fn(t: String) => unwrap_or(read_links(reader, t), [])) == fresh);
+  }
+  return Ok();
+}

@@ -4810,6 +4810,60 @@ std::vector<Label> EcHnsw::fit_sphere(Label label, const Vec& centre, double rad
   return place.lies;
 }
 
+std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& labels, const std::vector<Vec>& centres,
+                                                    const std::vector<double>& radii, const std::vector<std::vector<Label>>& withins,
+                                                    const std::vector<std::uint64_t>& keys,
+                                                    const std::vector<std::vector<std::string>>& tags, unsigned threads) {
+  need_channels("fit_spheres");
+  const std::size_t n = labels.size();
+  if (centres.size() != n || radii.size() != n || withins.size() != n || keys.size() != n || (!tags.empty() && tags.size() != n)) {
+    throw std::invalid_argument("fit_spheres needs one centre, one radius, one list of spheres and one key for each label");
+  }
+  std::vector<std::vector<std::uint32_t>> in(n);
+  std::vector<double> r(n);
+  {
+    std::unordered_set<Label> seen;
+    seen.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      in[i] = fit_within(labels[i], centres[i], withins[i]);
+      r[i] = clamp_radius(radii[i]);
+      if (r[i] <= 0.0) throw std::invalid_argument("a sphere's radius must be greater than 0");
+      if (!seen.insert(labels[i]).second) throw std::invalid_argument("label already present in the index");
+    }
+  }
+  if (!metric_->concurrent()) threads = 1;
+  std::vector<std::vector<Label>> out(n);
+  // Each part's spheres look for their places on the threads, by what is in before the part, and go in one after the other.
+  // One put in before another of its part holds none of the spheres that other may lie in, so it only takes places away: where
+  // it does not meet the place the other found, that is the one the other would find with it in, and where it does, the other
+  // looks again.
+  constexpr std::size_t kPart = 64;
+  const double eps = 1e-9 * space_.manifold.diameter();
+  const std::vector<std::string> none;
+  std::vector<Place> places;
+  std::vector<std::uint32_t> fresh;
+  for (std::size_t first = 0; first < n; first += kPart) {
+    const std::size_t count = std::min(kPart, n - first);
+    places.assign(count, Place{});
+    parallel_for(count, threads, [&](std::size_t i) { places[i] = find_place(labels[first + i], centres[first + i], r[first + i], in[first + i]); });
+    fresh.clear();
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::size_t at = first + i;
+      Place& place = places[i];
+      if (place.lies.empty()) continue;  // no room for it before, and there is less now
+      const bool met = std::any_of(fresh.begin(), fresh.end(), [&](std::uint32_t s) {
+        return between(space_.manifold, row(s), place.at.data(), dim_) <= node(s).radius + place.radius + eps;
+      });
+      if (met) place = find_place(labels[at], centres[at], r[at], in[at]);
+      if (place.lies.empty()) continue;
+      (void)insert_sphere(labels[at], place.at, place.radius, keys[at], tags.empty() ? none : tags[at], &place.fit);
+      fresh.push_back(id_of(labels[at]));
+      out[at] = std::move(place.lies);
+    }
+  }
+  return out;
+}
+
 std::vector<std::vector<Label>> EcHnsw::fit_points(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                                    const std::vector<std::vector<Label>>& withins, const std::vector<std::uint64_t>& keys,
                                                    const std::vector<std::vector<std::string>>& tags, unsigned threads) {

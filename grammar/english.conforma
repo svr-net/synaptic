@@ -772,29 +772,93 @@ def Templates.passive(t: Templates, k: Takes, phrasal: Bool) -> String {
 
 // ---------------------------------------------------------------- the entries
 
-// The words of each definition: its text, and the words that have it.
-struct Entries {
-  at: Map<String, Int>,
-  formulas: List<String>,
-  words: List<List<String>>,
+// A form of a stem, or the stem itself (`ending` "-"), with what its entry has after the word (".n") and its formula.
+struct Made {
+  ending: String,
+  subscript: String,
+  formula: String,
+  words: List<String>,
 }
 
-def Entries.add(inout e: Entries, word: String, formula: String) {
-  match (get(e.at, formula)) {
-    Some(i) => {
-      e.words[i].append(word);
+// The patterns, each once: what forms its stems have, and its stems as the stems file has them, with the forms written out that the
+// endings do not make. What is several words ("dark_brown") the dictionary has itself, by its formula.
+struct Entries {
+  at: Map<String, Int>,
+  patterns: List<List<Made>>,
+  stems: List<List<String>>,
+  phrases: List<String>,
+}
+
+def Entries.put(inout e: Entries, t: Templates, stem: String, forms: List<Made>) {
+  let key = join(list.collect(forms, fn(m: Made) => m.ending + " " + m.subscript + " " + m.formula), "\n");
+  if (!has(e.at, key)) {
+    e.at[key] = len(e.patterns);
+    e.patterns.append(forms);
+    e.stems.append([]);
+  }
+  var out: List<String> = [];
+  for m in forms {
+    if (m.ending != "-" && m.words != [t.form(m.ending, stem)]) {
+      out.append(m.ending + ": " + join(m.words, " "));
     }
-    None => {
-      e.at[formula] = len(e.formulas);
-      e.formulas.append(formula);
-      e.words.append([word]);
+  }
+  e.stems[e.at[key]].append(stem + match (len(out)) { 0 => "", _ => "(" + join(out, "; ") + ")", });
+}
+
+// A stem with its forms. Those made by one ending that are read alike go together; one that is read otherwise ("traveling", rather than
+// "travelling") is of a pattern of its own.
+def Entries.stem(inout e: Entries, t: Templates, stem: String, made: List<Made>) {
+  var left: List<Made> = [];
+  for m in made {
+    match (list.find_index(left, fn(x: Made) => x.ending == m.ending && x.subscript == m.subscript && x.formula == m.formula)) {
+      Some(i) => { left[i].words = list.concat(left[i].words, m.words); }
+      None => { left.append(m); }
     }
+  }
+  while (len(left) > 0) {
+    var these: List<Made> = [];
+    var rest: List<Made> = [];
+    for m in left {
+      if (list.any(these, fn(x: Made) => x.ending == m.ending)) {
+        rest.append(m);
+      } else {
+        these.append(m);
+      }
+    }
+    e.put(t, stem, these);
+    left = rest;
   }
 }
 
 // An entry by its template, dearer by `cost`.
+def Templates.made(t: Templates, ending: String, word: String, name: String, by: List<String>, cost: String) -> Made {
+  return Made(ending, t.subscripts[name], costing(t.fill(name, by), cost), [word]);
+}
+
+// A word that has no other form, or several words.
 def Entries.enter(inout e: Entries, t: Templates, word: String, name: String, by: List<String>, cost: String) {
-  e.add(word + t.subscripts[name], costing(t.fill(name, by), cost));
+  let m = t.made("-", word, name, by, cost);
+  if (len(split(word, "_")) > 1) {
+    e.phrases.append(word + m.subscript + ":\n  " + m.formula + ";");
+  } else {
+    e.put(t, word, [m]);
+  }
+}
+
+// The stems file: the endings, the patterns, and the stems of each.
+def Entries.file(e: Entries, t: Templates) -> String {
+  var out = ["vowels: " + join(t.list("vowels"), " ") + ";"];
+  for name in t.list("endings") {
+    out.append("ending " + name + ": " + join(t.list(name), " ") + ";");
+  }
+  for i in 0 .. len(e.patterns) {
+    let name = slice(e.patterns[i][0].subscript, 1, 2) + str(i + 1);
+    for m in e.patterns[i] {
+      out.append("pattern " + name + " " + m.ending + " " + m.subscript + ":\n  " + m.formula + ";");
+    }
+    out.append("stems " + name + ": " + join(e.stems[i], " ") + ";");
+  }
+  return join(out, "\n") + "\n";
 }
 
 // The classes a form is of, by the most senses a word it is a form of has in each.
@@ -863,8 +927,9 @@ def form_line(base: String, what: String, forms: List<String>) -> String {
 }
 
 struct English {
-  words: String,   // the entries of the dictionary
-  forms: String,   // the forms of each word (form_line)
+  stems: String,     // the stems file (4.0.stems)
+  phrases: String,   // the entries of what is several words, for the dictionary
+  forms: String,     // the forms of each word (form_line)
 }
 
 def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
@@ -1001,7 +1066,7 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     }
   }
 
-  var out = Entries(map(), [], []);
+  var out = Entries(map(), [], [], []);
   for w in keys(many) {
     let when = part(has(time, w), "noun-time", []) + part(has(units, w), "noun-measure", []);
     let looks_many = t.ends("looks-many", w) && !t.ends("looks-one", w);
@@ -1017,14 +1082,16 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     // "the remains are", "trousers": many by their look, though each is listed as one word; "the poor are"
     let many_too = (looks_many && !t.ends("looks-a-field", w)) || (has(groups, w) && has(adjectives, w));
     let subscript = match (looks_many || mass) { true => t.subscripts["noun-mass"], false => match (get(who, w)) { Some(x) => t.subscripts["noun-one"] + "-" + x, None => t.subscripts["noun-one"], }, };
-    out.add(w + subscript, costing(t.fill(match (mass) { true => "noun-mass", false => "noun-one", },
+    var made_of_it = [Made("-", subscript, costing(t.fill(match (mass) { true => "noun-mass", false => "noun-one", },
                                           ["takes", after_it("-one"), "who", part(has(who, w), "noun-person", []), "when", when,
-                                           "many", part(many_too, "noun-looks-many", [])]), own_form));
+                                           "many", part(many_too, "noun-looks-many", [])]), own_form), [w])];
     for f in many[w] {
       // "physics" is no more than one "physic", and "goods" no more than one "good", which is rather what a thing is like
       let own_word = match (get(nouns, f)) { Some(n) => n > nouns[w] || classes.most[w][ADJECTIVE] > nouns[w], None => false, };
-      out.enter(t, f, "noun-many", ["takes", after_it("-many"), "when", when], match (own_word) { true => t.fill("rather-a-form", []), false => classes.rarer(t, f, NOUN), });
+      made_of_it.append(t.made("many", f, "noun-many", ["takes", after_it("-many"), "when", when],
+                               match (own_word) { true => t.fill("rather-a-form", []), false => classes.rarer(t, f, NOUN), }));
     }
+    out.stem(t, w, made_of_it);
     if (has(rank, w)) {
       for x in list.concat([w], many[w]) {
         out.enter(t, capital(x), match (rank[w]) { true => "title", false => "style", }, [], "");
@@ -1048,25 +1115,23 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     let says = part(in_some("that"), match (t.senses_with(k, "that") * SELDOM >= k.of) { true => "says", false => "says-seldom", }, []) +
                part(in_some("it-that"), "it-that", []);
     let shares = fn(form: String) => part(in_some("object"), "shares", ["form", form]);
-    out.enter(t, w, "verb-base", ["does", does, "there", there, "shares", shares("p") + shares("i")], seldom(w));
+    var made_of_it = [t.made("-", w, "verb-base", ["does", does, "there", there, "shares", shares("p") + shares("i")], seldom(w))];
     let one = verb_forms[w].one;
-    out.enter(t, one, "verb-one", ["says", says, "does", does, "there", there, "shares", shares("s")], seldom(one));
+    made_of_it.append(t.made("with-one", one, "verb-one", ["says", says, "does", does, "there", there, "shares", shares("s")], seldom(one)));
     let stands = t.fill(match (t.senses_with(k, "object") * 2 < k.of) { true => "stands", false => "stands-seldom", }, []);
     for x in f.doing {
       if (known_verb(x)) {
-        out.enter(t, x, "verb-doing", ["does", does, "stands", stands, "shares", shares("g")], match (has(own, x)) { true => t.fill("small-first", []), false => seldom(x), });
+        made_of_it.append(t.made("doing", x, "verb-doing", ["does", does, "stands", stands, "shares", shares("g")],
+                                 match (has(own, x)) { true => t.fill("small-first", []), false => seldom(x), }));
       }
     }
-    let past = t.fill("verb-past", ["says", says, "does", does, "there", there, "shares", shares("d")]);
-    let had = t.fill("verb-done", ["does", does, "done", done]);
     for x in f.past {
-      if (!list.contains(f.done, x)) {
-        out.add(x + t.subscripts["verb-past"], costing(past, seldom(x)));
-      }
+      made_of_it.append(t.made("past", x, "verb-past", ["says", says, "does", does, "there", there, "shares", shares("d")], seldom(x)));
     }
     for x in f.done {
-      out.add(x + t.subscripts["verb-done"], costing(match (list.contains(f.past, x)) { true => past + " or " + had, false => had, }, seldom(x)));
+      made_of_it.append(t.made("done", x, "verb-done", ["does", does, "done", done], seldom(x)));
     }
+    out.stem(t, w, made_of_it);
   }
   for w in keys(adjectives) {
     if (!known(w)) {
@@ -1079,14 +1144,14 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     }
     let cost = classes.rarer(t, w, ADJECTIVE);
     let place = match (has(before, w) == has(after, w)) { true => "adjective", false => match (has(before, w)) { true => "adjective-before", false => "adjective-after", }, };
-    if (classes.most[w][VERB] > 0 && !has(verbs, w)) {
-      out.enter(t, w, match (t.ends("looks-doing", w)) { true => "adjective-doing", false => "adjective-done", }, ["place", t.fill(place, [])], "");
-    } else {
-      out.enter(t, w, place, [], cost);
-    }
+    var made_of_it = [match (classes.most[w][VERB] > 0 && !has(verbs, w)) {
+      true => t.made("-", w, match (t.ends("looks-doing", w)) { true => "adjective-doing", false => "adjective-done", }, ["place", t.fill(place, [])], ""),
+      false => t.made("-", w, place, [], cost),
+    }];
     for x in compared[w] {
-      out.enter(t, x, match (t.ends("ends-in-most", x)) { true => "adjective-most", false => "adjective-more", }, [], cost);
+      made_of_it.append(match (t.ends("ends-in-most", x)) { true => t.made("most", x, "adjective-most", [], cost), false => t.made("more", x, "adjective-more", [], cost), });
     }
+    out.stem(t, w, made_of_it);
   }
   for w in keys(adverbs) {
     if (known(w)) {
@@ -1134,10 +1199,6 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     }
   }
 
-  var lines: List<String> = [];
-  for i in 0 .. len(out.formulas) {
-    lines.append(join(out.words[i], " ") + ":\n  " + out.formulas[i] + ";");
-  }
   var made_forms: List<String> = [];
   for w in keys(many) {
     made_forms.append(form_line(w, "n", many[w]));
@@ -1149,7 +1210,7 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     made_forms.append(form_line(w, "e", f.done));
     made_forms.append(form_line(w, "g", f.doing));
   }
-  return English(join(lines, "\n"), join(made_forms, "\n") + "\n");
+  return English(out.file(t), join(out.phrases, "\n") + "\n", join(made_forms, "\n") + "\n");
 }
 
 def capital(w: String) -> String {
@@ -1177,13 +1238,14 @@ def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
     files[name] = try whole(args[2] + "/" + name);
   }
   let made = english(try templates(text(try whole(args[0] + "/templates.txt"))), texts["en/4.0.dict"], files);
-  // a fifth argument receives the forms of the words, a sixth the entries, as text
+  // a fifth argument receives the forms of the words, a sixth the stems file
   for i in 4 .. len(args) {
     let f = try create(args[i]);
-    try write(f, bytes(match (i == 4) { true => made.forms, false => made.words, }));
+    try write(f, bytes(match (i == 4) { true => made.forms, false => made.stems, }));
     try close(f);
   }
-  texts["en/4.0.dict"] = texts["en/4.0.dict"] + "\n" + made.words + "\n";
+  texts["en/4.0.dict"] = texts["en/4.0.dict"] + "\n" + made.phrases;
+  texts["en/4.0.stems"] = made.stems;
   let grammar = try links_compile(texts, "en");
   let out = try create(args[3]);
   try write(out, grammar);

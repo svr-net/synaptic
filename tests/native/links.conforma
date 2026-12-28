@@ -133,6 +133,19 @@ def idiom() -> Map<String, String> {
   return f;
 }
 
+// A grammar whose words are stems with endings: "leaves" is a form of two stems, "sheep" of one in two ways, "put" its own past.
+def stems() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["st/4.0.dict"] = "LEFT-WALL: Wd+;\nRIGHT-WALL: ();\n<one>: {D-} & ((Wd- & Ss+) or O-);\n<many>: {D-} & ((Wd- & Sp+) or O-);\nthe: D+;\n<CAPITALIZED-WORDS>: (Wd- & Ss+) or O-;\n<UNKNOWN-WORD>: <one>;\n";
+  f["st/4.0.stems"] = "vowels: a e i o u;\nending many: ^sheep>sheep ?af>aves ?Cy>ies >s;\nending with-one: ?Cy>ies >s;\nending past: ^put>put e>ed >ed;\npattern noun - .n: <one>;\npattern noun many .p: <many>;\npattern verb - .v: Sp- & O+;\npattern verb with-one .v: Ss- & O+;\npattern verb past .d: (Ss- or Sp-) & O+;\nstems noun: leaf sheep dog;\nstems verb: leave put carry see(past: saw);\n";
+  f["st/4.0.regex"] = "<CAPITALIZED-WORDS>: /^[A-Z][a-z]+$/\n";
+  return f;
+}
+
+def forms_shown(fs: List<LinkForm>) -> List<String> {
+  return collect(fs, fn(f: LinkForm) => f.entry + " " + f.stem + "+" + f.ending);
+}
+
 // The readings of each phrase of a text: its links by their words and names.
 def readings(r: LinkReader, text: String) -> Result<Unit, String> {
   for s in try read_links(r, text) {
@@ -303,6 +316,40 @@ def run() -> Result<Unit, String> with actor_io, io {
   for t in ["dogs sleep in the event of a war", "dogs sleep in the park"] {
     try readings(whole, t);
   }
+  // Words as stems with endings: what a word is a form of, by itself and as the links of a sentence tell.
+  renew(LinkDictionary);
+  try links_load("stems", try links_compile(stems(), "st"));
+  print(try links_space("stems"));
+  for w in ["leaves", "sheep", "put", "saw", "carries", "the", "seed", "sheeps"] {
+    print(w, forms_shown(try links_forms("stems", w)));
+  }
+  print(links_forms("none", "leaves"));
+  var reader = try links_reader("stems");
+  let stemmed = ["the sheep carries the leaves", "The sheep leaves the leaves", "Dogs put leaves. Rex saw the wug", "leaves leaves"];
+  for t in stemmed {
+    for s in try read_links(reader, t) {
+      for w in s.words {
+        print(" ", w.form, forms_shown(w.forms), w.guessed);
+      }
+    }
+  }
+  // What a reader has met it does not look up again: it reads the same, and so does one packed before or after.
+  let fresh = collect(stemmed, fn(t: String) => unwrap_or(read_links(reader, t), []));
+  let kept = pack(reader);
+  try reader.meet(stemmed);
+  print(collect(stemmed, fn(t: String) => unwrap_or(read_links(reader, t), [])) == fresh);
+  let unpacked: LinkReader = try unpack(kept);
+  let had_met: LinkReader = try unpack(pack(reader));
+  for r2 in [unpacked, had_met] {
+    print(collect(stemmed, fn(t: String) => unwrap_or(read_links(r2, t), [])) == fresh);
+  }
+  try reader.meet([]);
+  try reader.meet(["the seen dog", "the seen dog put Rex"]);
+  print(link_count(reader, "the seen dog put Rex"), joins_that_differ(reader, "the dog put the sheep"), joins_that_differ(unpacked, "the dog put the sheep"));
+  var none = reader;
+  none.name = "none";
+  let refused = none.meet(["the dog"]);
+  print(refused);
   return Ok();
 }
 

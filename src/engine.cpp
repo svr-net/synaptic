@@ -1221,7 +1221,7 @@ class LayerRouterActor final : public Actor {
       return static_cast<std::int64_t>(batch.labels.size());
     }
     if (t == "FitCaps") {
-      // One message for many spheres, each fitted (fit_sphere) in the order given, after those before it. A sphere it lies
+      // One message for many spheres, each fitted (fit_spheres, fit_points) in the order given, after those before it. A sphere it lies
       // in may be one of the batch: one fitted before it, or none when that one found no place (it is then left out of
       // the list, and with nothing left the sphere finds no place either). Checked before any is put in.
       if (!index.params().channels) throw std::runtime_error("`fit_caps` needs a space with channels (channels: grade)");
@@ -1247,33 +1247,37 @@ class LayerRouterActor final : public Actor {
         return within;
       };
       for (std::size_t i = 0; i < n;) {
-        if (batch.radii[i] > 0.0) {
-          const std::vector<Label> within = within_of(i);
-          if (!within.empty()) {
-            lies[i] = index.fit_sphere(batch.labels[i], batch.centres[i], batch.radii[i], within, all_keys[i],
-                                       batch.tags.empty() ? std::vector<std::string>{} : batch.tags[i]);
-          }
-          ++i;
-          continue;
-        }
-        // The points up to the next sphere, together: none holds another, so they look for their places on the threads.
+        // The points up to the next sphere, or the spheres up to the next point or the next that lies in one of them,
+        // together: they look for their places on the threads.
+        const bool points = batch.radii[i] <= 0.0;
+        std::unordered_set<Label> together;
         std::vector<std::size_t> which;
         std::vector<Label> ids;
         std::vector<Vec> centres;
+        std::vector<double> radii;
         std::vector<std::vector<Label>> in;
         std::vector<std::uint64_t> keys;
         std::vector<std::vector<std::string>> its;
-        for (; i < n && batch.radii[i] <= 0.0; ++i) {
+        const auto goes_with = [&](std::size_t k) {
+          if ((batch.radii[k] <= 0.0) != points) return false;
+          if (points) return true;
+          const std::vector<Label> within = batch.of[k];
+          return std::none_of(within.begin(), within.end(), [&](Label label) { return together.count(label) != 0; });
+        };
+        for (; i < n && goes_with(i); ++i) {
+          if (!points) together.insert(batch.labels[i]);
           std::vector<Label> within = within_of(i);
           if (within.empty()) continue;
           which.push_back(i);
           ids.push_back(batch.labels[i]);
           centres.push_back(batch.centres[i]);
+          radii.push_back(batch.radii[i]);
           in.push_back(std::move(within));
           keys.push_back(all_keys[i]);
           if (!batch.tags.empty()) its.push_back(batch.tags[i]);
         }
-        std::vector<std::vector<Label>> got = index.fit_points(ids, centres, in, keys, its, threads_);
+        std::vector<std::vector<Label>> got = points ? index.fit_points(ids, centres, in, keys, its, threads_)
+                                                     : index.fit_spheres(ids, centres, radii, in, keys, its, threads_);
         for (std::size_t k = 0; k < which.size(); ++k) lies[which[k]] = std::move(got[k]);
       }
       auto out = std::make_shared<LabelLists>();
@@ -3743,6 +3747,7 @@ class Vm {
     }
     if (fn == "links_sentences") return result_ok(bytes_of(links::pack_tokens(g->sentences(to_text(a.at(1))))));
     if (fn == "links_dictionary") return result_ok(bytes_of(g->dictionary()));
+    if (fn == "links_lookup") return result_ok(bytes_of(g->lookup(to_text(a.at(1)))));
     if (fn == "links_class") return result_ok(RuntimeValue(g->class_of(to_text(a.at(1)))));
     ValueList names;
     for (const std::string& n : fn == "links_entries" ? g->entries_of(to_text(a.at(1))) : g->link_names()) names.push_back(RuntimeValue(n));
@@ -4047,7 +4052,7 @@ class Vm {
       return of_part(shared_.parts.grammars, called, a, span);
     }
     if (fn == "links_compile" || fn == "links_load" || fn == "links_names" || fn == "links_entries" || fn == "links_sentences" ||
-        fn == "links_acceptable" || fn == "links_dictionary" || fn == "links_class") {
+        fn == "links_acceptable" || fn == "links_dictionary" || fn == "links_class" || fn == "links_lookup") {
       return of_part(shared_.parts.links, called, a, span);
     }
     if (fn == "bytes") {

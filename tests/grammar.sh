@@ -7,7 +7,7 @@
 #   sh tests/grammar.sh CONFORMA SOURCES WORDNET OUT
 #
 # CONFORMA is the binary, SOURCES the directory of the repository, WORDNET that of WordNet 3.1's database files, OUT where the
-# grammar (en.links), its words (words.txt), their forms (forms.txt) and what was read (english.txt) go.
+# grammar (en.links), its stems (stems.txt), their forms (forms.txt) and what was read (english.txt) go.
 set -eu
 conforma=$1 sources=$2 wordnet=$3 out=$4
 work=$(mktemp -d)
@@ -15,7 +15,7 @@ cd "$sources/grammar"
 "$conforma" build english.conforma -o "$work/english" > /dev/null
 "$conforma" build read.conforma -o "$work/read" > /dev/null
 start=$(date +%s)
-"$work/english" en "$wordnet" wordnet "$out/en.links" "$out/forms.txt" "$out/words.txt"
+"$work/english" en "$wordnet" wordnet "$out/en.links" "$out/forms.txt" "$out/stems.txt"
 echo "made in $(($(date +%s) - start)) s"
 mkdir "$work/counts"
 printf '#!/bin/sh\nexec g++ "$@" -O1 --coverage -fprofile-abs-path -dumpdir %s/\n' "$work/counts" > "$work/counting"
@@ -44,7 +44,7 @@ else
   exit 1
 fi
 start=$(date +%s)
-"$work/read" "$out/en.links" ../tests/grammar/english.txt > "$out/english.txt"
+"$work/read" --threads "$(nproc)" "$out/en.links" ../tests/grammar/english.txt > "$out/english.txt"
 echo "read in $(($(date +%s) - start)) s, putting the grammar into its space included"
 if diff ../tests/grammar/english.expected "$out/english.txt"; then
   echo "PASS $(wc -l < ../tests/grammar/english.txt) sentences read as expected"

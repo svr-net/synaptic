@@ -28,13 +28,16 @@ list many-as-one: aircraft antelope antiaircraft barracks bison buffalo cod craf
 list ends-many-as-one: fish
 % the form of a verb with one who does it: "eats", "washes", "carries", "goes"
 endings with-one: ^have>has Co>oes ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
-% "walked", "used", "carried"
+% "walked", "used", "carried"; and the participle
 endings past: e>ed ?Cy>ied >ed
+endings done: e>ed ?Cy>ied >ed
 % "walking", "using", "seeing", "dying"
 endings doing: ie>ying ee>eeing oe>oeing ye>yeing ??e>ing >ing
 % "larger", "happier"; "largest", "happiest"
 endings more: e>er ?Cy>ier >er
 endings most: e>est ?Cy>iest >est
+% the endings the forms of a stem are made by, as every reading of a word names them
+list endings: many with-one past done doing more most
 % two syllables that take them: "happy", "gentle", "narrow", "clever"
 list compared-by-ending: y le ow er
 list ends-in-most: st

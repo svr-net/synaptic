@@ -587,6 +587,13 @@ class EcHnsw {
   /// sphere, and not on an entry.
   std::vector<Label> fit_sphere(Label label, const Vec& centre, double radius, const std::vector<Label>& within, std::uint64_t key,
                                 const std::vector<std::string>& tags = {});
+  /// Many spheres (every radius above 0) put where they fit, each as fit_sphere puts one, in the order given: labels[i]
+  /// about centres[i] with radii[i] in spheres of withins[i], which are in the index before the call, and the rest as
+  /// fit_points has it. Their places are found on up to `threads` threads, and are the same on any number.
+  std::vector<std::vector<Label>> fit_spheres(const std::vector<Label>& labels, const std::vector<Vec>& centres,
+                                              const std::vector<double>& radii, const std::vector<std::vector<Label>>& withins,
+                                              const std::vector<std::uint64_t>& keys,
+                                              const std::vector<std::vector<std::string>>& tags = {}, unsigned threads = 0);
   /// Many points put where they fit, each as fit_sphere puts one of radius 0, in the order given: labels[i] about centres[i]
   /// in spheres of withins[i], its level from keys[i], with tags[i] (no tags at all: an empty list). Their places are found
   /// and linked on up to `threads` threads (as insert_batch), and are the same on any number. Which of its spheres each lies

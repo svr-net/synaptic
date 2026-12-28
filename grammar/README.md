@@ -10,9 +10,11 @@ loads, `en.links`, is made of two parts:
 - **WordNet's words**: every noun, verb, adjective and adverb of WordNet 3.1, each given a definition of `en/` by
   `english.conforma`, a program in Conforma. The program holds no word, no ending and no formula: it fills in the templates of
   `en/templates.txt`, where the entries of each kind of word stand with a place for what is told of the word, and beside them the
-  rules of the endings ("cities", "carried", "dying"), the clauses each sentence frame stands for, and the few lists there are. What a verb takes is what WordNet's sentence frames say it takes; which nouns take a
-  clause or "to" and a verb, are not counted, or say when, is read off their types; and of a word that is of two classes, the one
-  it has fewer senses in costs more.
+  rules of the endings ("cities", "carried", "dying"), the clauses each sentence frame stands for, and the few lists there are. A word is written
+  once, as a stem of a pattern, which says what endings it takes and what each of its forms links to: "took" is read as "take" with
+  the ending `past`, "cities" as "city" with `many`. What a verb takes is what WordNet's sentence frames say it takes; which nouns
+  take a clause or "to" and a verb, are not counted, or say when, is read off their types; and of a word that is of two classes, the
+  one it has fewer senses in costs more.
 
 The analysis is that of descriptive grammars of English, above all *The Oxford English Grammar*: word classes open and closed;
 phrases with one head; the functions of a clause (subject, object, complement, adverbial) and the patterns of verbs; clauses beside
@@ -28,14 +30,14 @@ Nothing is learned from text and nothing in a text is counted: each cost was set
 docker build --target grammar -o out .
 ```
 
-writes `out/en.links` (the grammar), `out/words.txt` (the entries `english.conforma` wrote, to look a word up in), `out/forms.txt`
-(the forms of every noun and verb: "take d took", "child n children") and `out/grammar.txt`. The steps by hand, `WORDNET` being the directory of WordNet 3.1's database files (the npm package `wordnet-db`
-carries them unchanged):
+writes `out/en.links` (the grammar), `out/stems.txt` (the endings, the patterns and the stems `english.conforma` wrote),
+`out/forms.txt` (the forms of every noun and verb: "take d took", "child n children") and `out/grammar.txt`. The steps by hand,
+`WORDNET` being the directory of WordNet 3.1's database files (the npm package `wordnet-db` carries them unchanged):
 
 ```bash
 cd grammar
 conforma build english.conforma -o /tmp/english
-/tmp/english en "$WORDNET" wordnet en.links forms.txt words.txt
+/tmp/english en "$WORDNET" wordnet en.links forms.txt stems.txt
 conforma build read.conforma -o /tmp/read
 /tmp/read en.links text.txt
 ```
@@ -83,14 +85,16 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-8.6 MB, 178,388 entries in the space; made in 3 s, put into the space in about 45 s (a program saves the space and loads it from
-then on). 45 KB of English web text, 8,162 words and marks, read in 1.3 s on 4 cores: 269 of its 328 sentences are linked whole,
-and 39 words are set aside. Whether a linkage says what the sentence means is not measured here; the 116 sentences of
+1.7 MB, 115,517 entries in the space; made in 4 s, put into the space in about 15 s on 4 cores (a program saves the space and
+loads it from then on). 100 KB of English web text (FineWeb-Edu), 18,612 words and marks, read in 0.8 s on 4 cores and in 1.9 to
+2.6 s on one: 803 of its 980 sentences and parts are linked whole, and 197 words are set aside. Whether a linkage says what the sentence means is not measured here; the 116 sentences of
 `tests/grammar/` were looked at one by one.
 
 ## The entries
 
-`links_entries` and a word's `entries` say how a word was read, by the letters after its dot: `n` a noun, one (`n-u` one of what is
+`links_forms` and a word's `forms` give its stem and its ending: `many` ("cities"), `with-one` ("takes"), `past` ("took"), `done`
+("taken"), `doing` ("taking"), `more` ("bigger") and `most` ("biggest"). `links_entries` and a word's `entries` say how it was read,
+by the letters after its dot: `n` a noun, one (`n-u` one of what is
 not counted; `n-h` a person, `n-m` a man, `n-f` a woman, `n-e` a person or a thing, where its first sense in WordNet is one),
 `p` many; `v` a verb (`v-d` its past or participle), `g` its "-ing" form; `a` an adjective, `e` an adverb; `l` the name of a place,
 `m` a man's given name, `f` a woman's, `b` either's, `o` another name, `t` and `g` what stands before a name ("President", "Queen"). The names are WordNet's, and

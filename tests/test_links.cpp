@@ -167,6 +167,60 @@ std::string wrong(const std::string& file, const std::string& text) {
 /// What is wrong with the small dictionary with `line` added to its 4.0.dict.
 std::string wrong_entry(const std::string& line) { return wrong("xx/4.0.dict", small_files()["xx/4.0.dict"] + line + "\n"); }
 
+/// The stems of the small dictionary, each once, with the endings that make their forms.
+const char* const kStems = R"lg(% Words as stems and endings.
+vowels: a e i o u;
+ending many: ^mouse>mice man>men ?foot>feet ?Cy>ies s>ses >s;
+ending past: e>ed CC>ed ?>?ed;
+pattern noun - .n: <noun>;
+pattern noun many .p: {@A-} & (O- or J-);
+pattern verb - .v: Wi- & O+;
+pattern verb past .d: Ss- & {O+};
+pattern lone past .d: Ss-;
+stems noun: mouse man woman foot crowfoot boat berry boss leaf(many: leaves leafs);
+stems verb: chase boat want;
+stems lone: boss berry(past: berried);
+)lg";
+
+std::map<std::string, std::string> stem_files(const std::string& stems = kStems) {
+  std::map<std::string, std::string> f = small_files();
+  f["xx/4.0.stems"] = stems;
+  return f;
+}
+
+/// What is wrong with a stems file of these lines.
+std::string wrong_stems(const std::string& text) { return wrong("xx/4.0.stems", text); }
+
+/// A word's readings, as `Look`s packed for a program say them: "leaves.p of leaf by many".
+std::vector<std::string> readings_of(const Grammar& g, const std::string& word) {
+  const std::string b = g.lookup(word);
+  std::vector<std::string> out;
+  std::size_t at = 0;
+  const auto number = [&]() {
+    std::size_t n = 0;
+    for (int shift = 0;; shift += 7) {
+      const auto c = static_cast<unsigned char>(b.at(at++));
+      n |= static_cast<std::size_t>(c & 0x7f) << shift;
+      if (c < 0x80) return n;
+    }
+  };
+  const auto part = [&]() {
+    const std::size_t n = number();
+    at += n;
+    return b.substr(at - n, n);
+  };
+  // a list: its length, then each struct's fields one after another
+  for (std::size_t n = number(); n > 0; --n) {
+    const std::string entry = part();
+    const std::string stem = part();
+    const std::string ending = part();
+    (void)number();
+    out.push_back(entry + " of " + stem + (ending.empty() ? "" : " by " + ending));
+  }
+  CHECK_EQ(at, b.size());
+  return out;
+}
+
 /// What is wrong with a grammar's bytes ("" when they load).
 std::string wrong_bytes(const std::string& bytes) {
   try {
@@ -206,6 +260,70 @@ TEST(links, a_dictionary_compiles_to_bytes_that_load_to_the_same_grammar) {
   CHECK(g.entries_of("fish") == std::vector<std::string>{"fish"});
   CHECK(g.entries_of("12").empty());
   CHECK(g.entries_of("nothing").empty());
+}
+
+TEST(links, a_word_is_read_by_its_stem_and_its_ending) {
+  using Rs = std::vector<std::string>;
+  const Grammar g = Grammar::compile(stem_files(), "xx");
+  // The first rule whose left side the stem ends in makes the form: C is a letter that is no vowel, ? any letter before what follows,
+  // and ^ says that the stem is no longer than that.
+  CHECK(readings_of(g, "men") == Rs{"men.p of man by many"});
+  CHECK(readings_of(g, "women") == Rs{"women.p of woman by many"});
+  CHECK(readings_of(g, "mice") == Rs{"mice.p of mouse by many"});
+  CHECK(readings_of(g, "crowfeet") == Rs{"crowfeet.p of crowfoot by many"});
+  CHECK(readings_of(g, "foots") == Rs{"foots.p of foot by many"});
+  CHECK(readings_of(g, "berries") == Rs{"berries.p of berry by many"});
+  CHECK(readings_of(g, "bosses") == Rs{"bosses.p of boss by many"});
+  CHECK(readings_of(g, "chased") == Rs{"chased.d of chase by past"});
+  CHECK(readings_of(g, "wanted") == Rs{"wanted.d of want by past"});
+  // A stem is a word itself, and of every pattern it is given; so is a form.
+  CHECK(readings_of(g, "boat") == (Rs{"boat.n of boat", "boat.v of boat"}));
+  CHECK(readings_of(g, "boats") == Rs{"boats.p of boat by many"});
+  // A form written out stands in the place of what the ending makes, for the pattern it is written with alone.
+  CHECK(readings_of(g, "leaves") == Rs{"leaves.p of leaf by many"});
+  CHECK(readings_of(g, "leafs") == Rs{"leafs.p of leaf by many"});
+  CHECK(readings_of(g, "berried") == Rs{"berried.d of berry by past"});
+  CHECK(readings_of(g, "berryed").empty());
+  // A pattern without a form of the stem itself: the stem is no word by it.
+  CHECK(readings_of(g, "bossed") == Rs{"bossed.d of boss by past"});
+  CHECK(readings_of(g, "boss") == Rs{"boss.n of boss"});
+  // What no rule makes is no word, and a word of the dictionary is its own stem.
+  CHECK(readings_of(g, "mans").empty());
+  CHECK(readings_of(g, "ed").empty());
+  CHECK(readings_of(g, "").empty());
+  CHECK(readings_of(g, "cat") == Rs{"cat.n of cat"});
+  CHECK(g.entries_of("men") == Rs{"men.p"});
+  CHECK(g.word_count() > small().word_count());
+  // Its bytes load to the same grammar, and those of a grammar without stems are what they were.
+  const std::string bytes = g.save();
+  const Grammar h = Grammar::load(bytes);
+  CHECK(h.save() == bytes);
+  CHECK(h.dictionary() == g.dictionary());
+  CHECK(readings_of(h, "women") == Rs{"women.p of woman by many"});
+  CHECK(small().save().rfind("conforma link grammar 1\n", 0) == 0);
+  CHECK(bytes.rfind("conforma link grammar 2\n", 0) == 0);
+  std::size_t refused = 0;
+  for (std::size_t n = 0; n < bytes.size(); n += 7) refused += wrong_bytes(bytes.substr(0, n)).empty() ? 0 : 1;
+  CHECK_EQ(refused, (bytes.size() + 6) / 7);
+  for (std::size_t at = 24; at < bytes.size(); at += 53) {
+    std::string b = bytes;
+    b[at] = static_cast<char>(0xff);
+    (void)wrong_bytes(b);  // refused or loaded; never a crash
+  }
+}
+
+TEST(links, what_formulas_say_alike_is_kept_once) {
+  // Two hundred words by the same long formula, written out for each, take little more than their spellings.
+  std::string dict;
+  for (int i = 0; i < 200; ++i) {
+    dict += "w" + std::to_string(i) + ": {@A-} & {D-} & ((Wd- & Ss+) or O- or J-) & {@MV+} & {[A+]0.25 or [EA+]0.5};\n";
+  }
+  std::map<std::string, std::string> f = small_files();
+  const std::size_t before = Grammar::compile(f, "xx").save().size();
+  f["xx/4.0.dict"] += dict;
+  const std::string bytes = Grammar::compile(f, "xx").save();
+  CHECK_MSG(bytes.size() - before < 200 * 40, bytes.size() - before << " bytes for 200 words");
+  CHECK(Grammar::load(bytes).save() == bytes);
 }
 
 TEST(links, a_text_is_split_into_sentences_and_tokens) {
@@ -365,6 +483,29 @@ TEST(links, what_is_wrong_with_a_dictionary_is_said_with_where) {
   CHECK_EQ(wrong("xx/4.0.knowledge", "CONTAINS_ONE_RULES: O, Ss, Wi"), std::string("xx/4.0.knowledge: a rule of CONTAINS_ONE_RULES without its message"));
   CHECK_EQ(wrong("xx/4.0.knowledge", "CONTAINS_ONE_RULES: O D, Ss, \"m\""), std::string("xx/4.0.knowledge: a rule of CONTAINS_ONE_RULES names one link first"));
   CHECK_EQ(wrong("xx/4.0.knowledge", "CONTAINS_NONE_RULES: O D, Ss, \"m\""), std::string("xx/4.0.knowledge: a rule of CONTAINS_NONE_RULES names one link first"));
+  CHECK_EQ(wrong_stems(""), std::string(""));
+  CHECK_EQ(wrong_stems("; "), std::string("xx/4.0.stems, line 1: expected vowels, ending, pattern or stems, found ;"));
+  CHECK_EQ(wrong_stems("words: a;"), std::string("xx/4.0.stems, line 1: expected vowels, ending, pattern or stems, found words"));
+  CHECK_EQ(wrong_stems("vowels a;"), std::string("xx/4.0.stems, line 1: expected ':'"));
+  CHECK_EQ(wrong_stems("vowels: a:"), std::string("xx/4.0.stems, line 1: expected ';', found :"));
+  CHECK_EQ(wrong_stems("ending: >s;"), std::string("xx/4.0.stems, line 1: expected the name of an ending"));
+  CHECK_EQ(wrong_stems("ending many: >s;\nending many: >s;"), std::string("xx/4.0.stems, line 2: the ending many a second time"));
+  CHECK_EQ(wrong_stems("ending many: (s;"), std::string("xx/4.0.stems, line 1: expected a rule LEFT>RIGHT, found ("));
+  CHECK_EQ(wrong_stems("ending many: s;"), std::string("xx/4.0.stems, line 1: a rule is LEFT>RIGHT, not s"));
+  CHECK_EQ(wrong_stems("pattern noun many .p: A+;"), std::string("xx/4.0.stems, line 1: no ending many"));
+  CHECK_EQ(wrong_stems("pattern noun - n: A+;"), std::string("xx/4.0.stems, line 1: a subscript begins with a dot, not n"));
+  CHECK_EQ(wrong_stems("pattern noun - .n:"), std::string("xx/4.0.stems, line 1: a form without a formula"));
+  CHECK_EQ(wrong_stems("pattern noun - .n: A+:"), std::string("xx/4.0.stems, line 1: expected ';', found :"));
+  CHECK_EQ(wrong_stems("pattern noun - .n: A+;\npattern noun - .m: A+;"), std::string("xx/4.0.stems, line 2: the pattern noun has a form by - already"));
+  CHECK_EQ(wrong_stems("stems noun: dog;"), std::string("xx/4.0.stems, line 1: no pattern noun"));
+  const std::string noun = "ending many: >s;\npattern noun - .n: A+;\npattern noun many .p: A+;\n";
+  CHECK_EQ(wrong_stems(noun + "stems noun: dog"), std::string("xx/4.0.stems, line 4: expected a stem or ';'"));
+  CHECK_EQ(wrong_stems(noun + "stems noun: dog(;"), std::string("xx/4.0.stems, line 4: expected an ending after '(' or ';'"));
+  CHECK_EQ(wrong_stems(noun + "stems noun: dog(past: doged);"), std::string("xx/4.0.stems, line 4: the pattern noun of dog has no form by past"));
+  CHECK_EQ(wrong_stems(noun + "stems noun: dog(many doges);"), std::string("xx/4.0.stems, line 4: expected ':' and the forms of dog"));
+  CHECK_EQ(wrong_stems(noun + "stems noun: dog(many: );"), std::string("xx/4.0.stems, line 4: no form is written for dog"));
+  CHECK_EQ(wrong_stems(noun + "stems noun: dog(many: doges:"), std::string("xx/4.0.stems, line 4: expected ')', found :"));
+  CHECK_EQ(wrong_stems("pattern noun - .n: <none>;\nstems noun: dog;"), std::string("a formula names <none>, which the dictionary does not define"));
   std::map<std::string, std::string> none = small_files();
   none.erase("xx/4.0.dict");
   CHECK_THROWS(Grammar::compile(none, "xx"));

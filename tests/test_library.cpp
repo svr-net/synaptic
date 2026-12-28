@@ -1605,6 +1605,8 @@ match (links_compile(f, "xx")) {
     print(links_names("lib-links"), links_names("lib-links-none"));
     print(links_entries("lib-links", "dog"), links_entries("lib-links", "cat"), links_entries("lib-links-none", "dog"));
     print(links_class("lib-links", "12"), links_class("lib-links", "dog"), links_class("lib-links-none", "12"));
+    print(links_forms("lib-links", "dog"), links_forms("lib-links", "cat"), links_forms("lib-links-none", "dog"));
+    print(links_lookup("lib-links", "cat"), links_lookup("lib-links-none", "dog"));
     print(links_acceptable("lib-links", 4, [0, 1, 2], [2, 2, 3], ["Wd", "D", "Ss"]), links_acceptable("lib-links", 4, [0], [2, 3], ["Wd"]));
     print(links_acceptable("lib-links-none", 1, [], [], []), len(unwrap_or(links_dictionary("lib-links"), [])) > 0, links_dictionary("lib-links-none"));
     print(len(unwrap_or(links_sentences("lib-links", "the dog runs"), [])) > 0, links_sentences("lib-links-none", "x"));
@@ -1649,12 +1651,14 @@ print(links_compile(f, "xx"));
                 "Ok([W, D, S]) Err(no link grammar is loaded under the name `lib-links-none`)",
                 "Ok([dog]) Ok([]) Err(no link grammar is loaded under the name `lib-links-none`)",
                 "Ok(<NUMBERS>) Ok() Err(no link grammar is loaded under the name `lib-links-none`)",
+                "Ok([LinkForm(entry: dog, stem: dog, ending: )]) Ok([]) Err(no link grammar is loaded under the name `lib-links-none`)",
+                "Ok([0]) Err(no link grammar is loaded under the name `lib-links-none`)",
                 "Ok(true) Err(`links_acceptable` needs two ends and a name for each link)",
                 "Err(no link grammar is loaded under the name `lib-links-none`) true Err(no link grammar is loaded under the name `lib-links-none`)",
                 "true Err(no link grammar is loaded under the name `lib-links-none`)",
                 "Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one)",
                 "Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok(45)",
+                "Ok(43)",
                 "0 12 1 0 [] true true",
                 "LEFT-WALL 0 0 [LEFT-WALL] false",
                 "the 0 3 [the] false",
