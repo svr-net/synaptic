@@ -3,10 +3,6 @@
 import "std:links";
 import "std:list";
 
-system {
-  threads: 4,
-}
-
 def files() -> Map<String, String> {
   var f: Map<String, String> = map();
   f["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {D-} & ((Wd- & Ss+) or O-);\nthe: D+;\n<UNKNOWN-WORD>: <noun>;\n<CAPITALIZED-WORDS>: <noun>;\n";
