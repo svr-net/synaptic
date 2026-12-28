@@ -1006,6 +1006,15 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
       }
     }
   }
+  // the "-ing" forms of the verbs that have no object in most of their senses
+  var of_none: Map<String, Bool> = map();
+  for w in keys(verb_forms) {
+    if (t.senses_with(Takes(0, takes[w]), "object") * 2 < verbs[w]) {
+      for x in verb_forms[w].doing {
+        of_none[x] = true;
+      }
+    }
+  }
   // the comparative and the superlative of each adjective, listed or by its ending
   var compared: Map<String, List<String>> = map();
   for w in keys(adjectives) {
@@ -1078,7 +1087,10 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
                                     match (made_so) { true => t.fill("noun-to", ["many", n]), false => part(has(abstract, w), "noun-to-seldom", ["many", n]), } +
                                     part(has(told, w), match (of_verb_with("that")) { true => "noun-that", false => "noun-that-seldom", }, ["many", n]);
     // "names" is many of "name" before it is the word WordNet has beside it
-    let own_form = match (nouns[w] * 2 <= classes.most[w][NOUN]) { true => t.fill("rather-a-form", []), false => classes.rarer(t, w, NOUN), };
+    let own_form = match (nouns[w] * 2 <= classes.most[w][NOUN]) {
+      true => t.fill("rather-a-form", []),
+      false => match (has(of_none, w)) { true => t.fill("noun-doing", []), false => classes.rarer(t, w, NOUN), },
+    };
     // "the remains are", "trousers": many by their look, though each is listed as one word; "the poor are"
     let many_too = (looks_many && !t.ends("looks-a-field", w)) || (has(groups, w) && has(adjectives, w));
     let subscript = match (looks_many || mass) { true => t.subscripts["noun-mass"], false => match (get(who, w)) { Some(x) => t.subscripts["noun-one"] + "-" + x, None => t.subscripts["noun-one"], }, };
@@ -1114,7 +1126,7 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     let there = part(in_some("none"), "there", []) + part(in_some("to") && in_some("it-that"), "there-to", []);
     let says = part(in_some("that"), match (t.senses_with(k, "that") * SELDOM >= k.of) { true => "says", false => "says-seldom", }, []) +
                part(in_some("it-that"), "it-that", []);
-    let shares = fn(form: String) => part(in_some("object"), "shares", ["form", form]);
+    let shares = fn(form: String) => part(t.senses_with(k, "object") * SELDOM >= k.of, "shares", ["form", form]);
     var made_of_it = [t.made("-", w, "verb-base", ["does", does, "there", there, "shares", shares("p") + shares("i")], seldom(w))];
     let one = verb_forms[w].one;
     made_of_it.append(t.made("with-one", one, "verb-one", ["says", says, "does", does, "there", there, "shares", shares("s")], seldom(one)));
@@ -1148,8 +1160,9 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
       true => t.made("-", w, match (t.ends("looks-doing", w)) { true => "adjective-doing", false => "adjective-done", }, ["place", t.fill(place, [])], ""),
       false => t.made("-", w, place, [], cost),
     }];
+    let too = part(has(adverbs, w), "adverb-too", []);
     for x in compared[w] {
-      made_of_it.append(match (t.ends("ends-in-most", x)) { true => t.made("most", x, "adjective-most", [], cost), false => t.made("more", x, "adjective-more", [], cost), });
+      made_of_it.append(match (t.ends("ends-in-most", x)) { true => t.made("most", x, "adjective-most", ["too", too], cost), false => t.made("more", x, "adjective-more", ["too", too], cost), });
     }
     out.stem(t, w, made_of_it);
   }

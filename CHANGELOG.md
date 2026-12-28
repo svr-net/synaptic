@@ -15,6 +15,11 @@ notes of a release are its section here (see `.github/release.sh`).
   neighbours any more. **This changes what a program gets**: `links_space` gives a smaller number of entries.
 - The grammar of English in `grammar/` is written as stems and endings: 1.7 MB where it was 8.6 MB, 115,517 entries in the space
   where there were 178,388, with the same sentences read the same way.
+- The grammar of English reads more constructions: sentences turned round by what opens them ("never have the farmers seen ..."), verbs
+  joined by "or" after a denial, openers and asides between commas, verbs, adjectives and phrases joined by "as well as", citations
+  in brackets, measures before a preposition ("500 yards from"), "consider him a genius", perfect and passive participles told apart
+  in lists ("was born in Rome and lived in Paris"). `tests/grammar/english.txt` has 34 sentences more. One is read worse than before:
+  "He went home, tired of waiting" takes "home" for what is tired.
 - `fit_caps`: spheres that follow each other in the lists look for their places on the space's threads, as points do, and find the
   same ones on any number. `EcHnsw::fit_spheres` is the same in C++.
 - A thread that waits for an actor's answer takes parts of the loops (`par_collect` and its like) that actor has open, where it spun
