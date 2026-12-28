@@ -1,0 +1,17 @@
+import "std:files";
+import "std:hash";
+
+def main() -> Result<Unit, String> with io {
+  // A file replaced in one step, added to, and a part of it read.
+  try write_file("log.txt", bytes("first\n"));
+  try add_to_file("log.txt", bytes("second\n"));
+  print(len(try read_file("log.txt")), text(try read_part("log.txt", 6, 6)));
+  // Files under the SHA-256 of their bytes: the same bytes are kept once.
+  let shelf = Shelf("kept", ".txt", true);
+  let one = try shelf.put(bytes("tide tables"));
+  let again = try shelf.put(bytes("tide tables"));
+  print(one == again, len(try shelf.all()), shelf.path(one) == "kept/" + slice(hex(one), 0, 2) + "/" + hex(one) + ".txt");
+  try add_to_file(shelf.path(one), bytes("!"));
+  print(is_err(shelf.get(one)));
+  return Ok();
+}

@@ -2546,6 +2546,108 @@ a value expected, found `}` at line 1, column 19
 ]
 ```
 
+`std:files` reads and writes whole files, and keeps files that never change under the
+SHA-256 of their bytes. A file it writes is whole or not there: it is written beside its
+place, forced to the device and moved there. A `Shelf`, made by
+`Shelf(dir, ending, spread)`, is a directory of files each called by the SHA-256 of its
+bytes and `ending`, so the same bytes are kept once whoever puts them there, and `get` checks what it reads against the name it asked by.
+With `spread` the files are shared out over directories called by the first two digits of
+their names, which keeps each directory short when there are many. `with io` is on every
+function that reaches the files.
+
+| Function | Gives |
+|---|---|
+| `read_file(path)` | the bytes of a file, as a `Result` |
+| `read_part(path, at, count)` | `count` bytes from byte `at` on; an error when the file ends before them |
+| `write_file(path, data)` | puts a file of these bytes at `path`, in one step, in place of what was there |
+| `add_to_file(path, data)` | adds the bytes at the end; makes the file when it is not there |
+| `file_sha256(path)` | the SHA-256 of a file, read a mebibyte at a time |
+| `s.put(data)` | puts the bytes on the shelf, unless they are there, and gives their SHA-256 |
+| `s.put_file(path)` | moves a file onto the shelf, without holding it, and gives its SHA-256 |
+| `s.get(digest)`, `s.holds(digest)` | the bytes of that SHA-256, an error when they are not there or are not those any more; whether they are there |
+| `s.path(digest)`, `s.all()` | the path of that file; the SHA-256 of every file on the shelf |
+
+`std:index` keeps an index in files: which of many things have a key. A thing is a record of
+as many bytes as the program says (a file's SHA-256, a number); a key is a number below
+2^48, such as a part of a word's hash; an `IndexEntry`, made by
+`IndexEntry(key, thing, mark)`, says that thing number `thing` has the key, with a few bits
+the program marks it with. An index file is
+written once. What a key has is found by a few reads, however large the file is, and files
+are merged into one with a page of each held at a time, so an index grows by writing a small
+file for what is new and merging files of one size now and then. A key of a hash may stand
+for two words: what is found is where to look, and a program that must be sure looks there.
+
+| Function | Gives |
+|---|---|
+| `write_index(path, things, entries, mark_bits)` | writes an index of `things`, records of one length, by entries in any order whose marks are below 2^`mark_bits` |
+| `merge_indexes(paths, to)` | writes one index of several: the things of the first, then those of the second and so on |
+| `open_index(path)` | an `Index`, as a `Result`: its `things`, its `entries`, the `width` of a record |
+| `x.having(key, most)` | the entries of a key, in the order of their things, `most` of them at most |
+| `x.records(first, count)` | the records of `count` things from number `first` on, one after another |
+| `start_index(path, things, width, mark_bits)` | an `IndexWriter`, for entries that come in the order of their keys and need not be held: `w.things(records)` for the records, all of them first, `w.add(entry)` for each entry, `w.finish()` at the end |
+
+An entry takes about as many bits as its key has beyond those that count the entries of the
+file, two more, and those of its thing and mark: with keys of 36 bits, eight files of a
+million entries took 2.75 MB each, 22 bits an entry, and the file merged of them 21.9 MB.
+Compiled, writing one took 0.28 s, merging the eight 1.3 s, and looking a key up in the
+merged file 0.19 ms (in docker, on the machine these lines were written on). Every page of
+entries, record and row of the table ends with its CRC-32, and what a lookup reads is
+checked.
+
+```conforma
+import "std:files";
+import "std:hash" as hash;
+import "std:index";
+import "std:text";
+
+def word_key(word: String) -> Int {
+  return int(hash.fnv1a(bytes(word)) & 0xfffffffff);
+}
+
+def main() -> Result<Unit, String> with io {
+  // Two texts, each kept under its SHA-256, and an index of the words of each.
+  let shelf = Shelf("language_shelf", ".txt", false);
+  var made: List<String> = [];
+  for t in ["the tide turned at noon", "at noon the bell rang"] {
+    let digest = try shelf.put(bytes(t));
+    var entries: List<IndexEntry> = [];
+    for word in split(t, " ") {
+      entries.append(IndexEntry(word_key(word), 0, 0));
+    }
+    let path = "language_" + str(len(made)) + ".index";
+    try write_index(path, [digest], entries, 0);
+    made.append(path);
+  }
+  try merge_indexes(made, "language.index");
+  let x = try open_index("language.index");
+  for word in ["noon", "bell", "storm"] {
+    print(word);
+    for e in try x.having(word_key(word), 10) {
+      print("  " + text(try shelf.get(try x.records(e.thing, 1))));
+    }
+  }
+  for path in made {
+    try remove_file(path);
+  }
+  for digest in try shelf.all() {
+    try remove_file(shelf.path(digest));
+  }
+  try remove_file("language.index");
+  return remove_dir("language_shelf");
+}
+```
+
+prints
+
+```
+noon
+  the tide turned at noon
+  at noon the bell rang
+bell
+  at noon the bell rang
+storm
+```
+
 `std:grammar` reads text by a grammar learned from a treebank: sentences that people have
 read, each word with its lemma, its part of speech and the relation that joins it to the
 word it depends on, written in CoNLL-U (the format of the Universal Dependencies

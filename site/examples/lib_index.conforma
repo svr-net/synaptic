@@ -1,0 +1,33 @@
+import "std:files";
+import "std:hash" as hash;
+import "std:index";
+import "std:text";
+
+def word_key(word: String) -> Int {
+  return int(hash.fnv1a(bytes(word)) & 0xfffffffff);
+}
+
+def main() -> Result<Unit, String> with io {
+  // Two texts, each kept under its SHA-256, and an index of the words of each.
+  let shelf = Shelf("texts", ".txt", false);
+  var made: List<String> = [];
+  for t in ["the tide turned at noon", "at noon the bell rang"] {
+    let digest = try shelf.put(bytes(t));
+    var entries: List<IndexEntry> = [];
+    for word in split(t, " ") {
+      entries.append(IndexEntry(word_key(word), 0, 0));
+    }
+    let path = "words_" + str(len(made)) + ".index";
+    try write_index(path, [digest], entries, 0);
+    made.append(path);
+  }
+  try merge_indexes(made, "words.index");
+  let x = try open_index("words.index");
+  for word in ["noon", "bell", "storm"] {
+    print(word);
+    for e in try x.having(word_key(word), 10) {
+      print("  " + text(try shelf.get(try x.records(e.thing, 1))));
+    }
+  }
+  return Ok();
+}

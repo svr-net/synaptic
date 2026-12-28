@@ -5,6 +5,14 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 4.2.0
+
+- `std:files`, a new module: a whole file read, written in one step or added to, a part of one, its SHA-256; and a `Shelf`, a directory
+  of files that never change, each called by the SHA-256 of its bytes and checked against it when it is read.
+- `std:index`, a new module: an index kept in files, which of many things have a key. An index file is written once, a key is looked up
+  by a few reads, and files are merged into one with a page of each held at a time, so that what is indexed can grow without a limit
+  set by memory. Eight million entries with keys of 36 bits took 21.9 MB, and a lookup 0.19 ms.
+
 ## 4.1.0
 
 - `std:links` reads a word as a stem with an ending, and the stems need not be in the grammar. A dictionary may have placeholders for

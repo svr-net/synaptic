@@ -9280,6 +9280,608 @@ private def join_sorted(a: List<Int>, b: List<Int>) -> List<Int> {
   return out;
 }
 )conforma";
+const char kFiles[] = R"conforma(// std:files - whole files, parts of files, and files kept once, each under its SHA-256.
+//
+// A file written here is whole or not there: it is written beside its place, forced to the
+// device and moved there. A `Shelf` keeps files that never change: each is called by the
+// SHA-256 of its bytes, so the same bytes are kept once, however many programs put them there
+// at the same time, and what is read back is checked against its name.
+private import "std:hash" as hash;
+private import "std:list" as list;
+private import "std:text" as txt;
+
+// The bytes of a file, read a mebibyte at a time.
+def read_file(path: String) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  var out: Bytes = [];
+  while (true) {
+    let some = try read(f, 1 << 20);
+    if (len(some) == 0) {
+      break;
+    }
+    out = match (len(out) == 0) {
+      true => some,
+      false => list.concat(out, some),
+    };
+  }
+  try close(f);
+  return Ok(out);
+}
+
+// `count` bytes of a file from byte `at` on; an error when it ends before them.
+def read_part(path: String, at: Int, count: Int) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  try seek(f, at);
+  var out: Bytes = [];
+  while (len(out) < count) {
+    let some = try read(f, count - len(out));
+    if (len(some) == 0) {
+      return Err(path + ": ends " + str(count - len(out)) + " bytes early");
+    }
+    out = match (len(out) == 0) {
+      true => some,
+      false => list.concat(out, some),
+    };
+  }
+  try close(f);
+  return Ok(out);
+}
+
+// A file of these bytes at `path`, in place of what was there: written beside it, forced to
+// the device and moved over it, so that who reads it finds the one or the other whole.
+def write_file(path: String, data: Bytes) -> Result<Unit, String> with io {
+  let part = path + ".part";
+  let f = try create(part);
+  try write(f, data);
+  try sync(f);
+  try close(f);
+  return rename_file(part, path);
+}
+
+// Bytes added at the end of a file, which is made when it is not there.
+def add_to_file(path: String, data: Bytes) -> Result<Unit, String> with io {
+  let f = try open_append(path);
+  try write(f, data);
+  return close(f);
+}
+
+// The SHA-256 of a file, read a mebibyte at a time.
+def file_sha256(path: String) -> Result<Bytes, String> with io {
+  var sha = hash.Sha256.start();
+  let f = try open(path);
+  while (true) {
+    let some = try read(f, 1 << 20);
+    if (len(some) == 0) {
+      break;
+    }
+    sha.add(some);
+  }
+  try close(f);
+  return Ok(sha.finish());
+}
+
+// Files kept in a directory, each called by the SHA-256 of its bytes in hexadecimal and
+// `ending`. With `spread`, those whose names start with the same two digits are in a directory
+// of their own, called so, for shelves of many files.
+struct Shelf {
+  dir: String,
+  ending: String,
+  spread: Bool,
+}
+
+// The directory a file of this SHA-256 is in.
+private def Shelf.place(s: Shelf, digest: Bytes) -> String {
+  return match (s.spread) {
+    true => s.dir + "/" + slice(hash.hex(digest), 0, 2),
+    false => s.dir,
+  };
+}
+
+def Shelf.path(s: Shelf, digest: Bytes) -> String {
+  return s.place(digest) + "/" + hash.hex(digest) + s.ending;
+}
+
+def Shelf.holds(s: Shelf, digest: Bytes) -> Bool with io {
+  return file_exists(s.path(digest));
+}
+
+// These bytes on the shelf, written when they are not there yet; what is given back is their
+// SHA-256.
+def Shelf.put(s: Shelf, data: Bytes) -> Result<Bytes, String> with io {
+  let digest = hash.sha256(data);
+  if (!s.holds(digest)) {
+    try make_dir(s.place(digest));
+    try write_file(s.path(digest), data);
+  }
+  return Ok(digest);
+}
+
+// The file at `path`, written to its end, moved onto the shelf; what is given back is its
+// SHA-256.
+def Shelf.put_file(s: Shelf, path: String) -> Result<Bytes, String> with io {
+  let digest = try file_sha256(path);
+  if (s.holds(digest)) {
+    try remove_file(path);
+  } else {
+    try make_dir(s.place(digest));
+    try rename_file(path, s.path(digest));
+  }
+  return Ok(digest);
+}
+
+// The bytes whose SHA-256 this is; an error when they are not there, or not those any more.
+def Shelf.get(s: Shelf, digest: Bytes) -> Result<Bytes, String> with io {
+  let path = s.path(digest);
+  if (!file_exists(path)) {
+    return Err("no file " + path);
+  }
+  let data = try read_file(path);
+  let its = hash.sha256(data);
+  if (its != digest) {
+    return Err(path + ": its bytes are not those its name says: their SHA-256 is " + hash.hex(its));
+  }
+  return Ok(data);
+}
+
+// The SHA-256 of every file on the shelf, in their order.
+def Shelf.all(s: Shelf) -> Result<List<Bytes>, String> with io {
+  var out: List<Bytes> = [];
+  if (!is_dir(s.dir)) {
+    return Ok(out);
+  }
+  var dirs = [s.dir];
+  if (s.spread) {
+    dirs = list.collect(list.keep(try list_dir(s.dir), fn(n: String) => len(n) == 2), fn(n: String) => s.dir + "/" + n);
+  }
+  for dir in dirs {
+    for name in try list_dir(dir) {
+      if (len(name) == 64 + len(s.ending) && txt.ends_with(name, s.ending)) {
+        match (named_digest(name)) {
+          Some(digest) => {
+            out.append(digest);
+          }
+          None => {
+          }
+        }
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// The 32 bytes a name starts with in hexadecimal.
+private def named_digest(name: String) -> Option<Bytes> {
+  let digits = bytes(name);
+  var out: Bytes = [];
+  for i in 0 .. 32 {
+    var value = 0;
+    for k in 0 .. 2 {
+      let c = int(digits[2 * i + k]);
+      if (c >= 48 && c <= 57) {
+        value = value * 16 + c - 48;
+      } else if (c >= 97 && c <= 102) {
+        value = value * 16 + c - 87;
+      } else {
+        return None;
+      }
+    }
+    out.append(u8(value));
+  }
+  return Some(out);
+}
+)conforma";
+const char kIndex[] = R"conforma(// std:index - an index kept in files: which of many things have a key.
+//
+// An index is a file that is written once and only read after. It lists things, each a record of as many bytes as the program
+// says, and entries in the order of their keys: a key, the number of a thing that has it, and what the program marks of the
+// two. A key is a number below 2^48, such as a part of a hash; entries lie in pages of PAGE entries, as the steps from key to
+// key, so that n entries whose keys are spread over 2^b take about b - log2(n) + 2 bits each besides the thing and the mark.
+// What a key has is found by a few reads, however large the file is.
+//
+// More things are indexed by more files, and files are merged into one (merge_indexes) a page of each at a time, so that an
+// index of any size is built in the memory of a few pages.
+//
+//   file    "CFINDEX", a format byte (1), the things' records, each with its CRC-32 after it, the pages, the table, the foot
+//   page    bits, the lowest of a byte first: the entries (16), the bits k of a step's lower part (6); then of each entry its
+//           step from the key before (from the table's for the first): its bits above k as that many ones and a zero, its k
+//           lower bits; its thing; its mark. Then CRC-32 (4 bytes, low byte first)
+//   table   for each page its first key (6 bytes), where it starts (8) and the CRC-32 of the two
+//   foot    how many things, bytes in each, entries, pages, where the table starts, bits of a thing and of a mark (8 bytes
+//           each) and their CRC-32
+private import "std:files" as files;
+private import "std:hash" as hash;
+private import "std:list" as list;
+
+private const INDEX_WORD: String = "CFINDEX";
+private const PAGE = 2048;
+private const FOOT = 60;
+private const TABLE_ROW = 18;
+
+// That a thing has a key, and what is marked of it there.
+struct IndexEntry {
+  key: Int,
+  thing: Int,
+  mark: Int,
+}
+
+// An index file: where it is, and what its foot says (`table` is where the table starts). Each read opens it anew, so any number of
+// them may be read at once.
+struct Index {
+  path: String,
+  things: Int,
+  width: Int,
+  entries: Int,
+  pages: Int,
+  table: Int,
+  thing_bits: Int,
+  mark_bits: Int,
+}
+
+// ---------------------------------------------------------------- bits
+// Numbers of any width, one after another: `held` is the bits not written yet, or read and not given yet, `count` how many they are,
+// and `at`, when reading, the bytes taken.
+private struct BitRun {
+  data: Bytes,
+  held: U64,
+  count: Int,
+  at: Int,
+}
+
+private def BitRun.put(inout b: BitRun, value: Int, bits: Int) {
+  b.held = b.held | u64(value) << b.count;
+  b.count += bits;
+  while (b.count >= 8) {
+    b.data.append(u8(b.held & 0xff));
+    b.held = b.held >> 8;
+    b.count -= 8;
+  }
+}
+
+private def BitRun.take(inout b: BitRun, bits: Int) -> Int {
+  while (b.count < bits) {
+    b.held = b.held | match (b.at < len(b.data)) {
+      true => u64(b.data[b.at]),
+      false => u64(0),
+    } << b.count;
+    b.at += 1;
+    b.count += 8;
+  }
+  let out = int(b.held & (u64(1) << bits) - 1);
+  b.held = b.held >> bits;
+  b.count -= bits;
+  return out;
+}
+
+// How many ones come before the next zero, which is passed too.
+private def BitRun.ones(inout b: BitRun) -> Int {
+  var out = 0;
+  while (true) {
+    let bit = b.take(1);
+    if (bit == 0) {
+      return out;
+    }
+    out += 1;
+  }
+  return out;
+}
+
+// How many bits the numbers below `count` take.
+private def bits_for(count: Int) -> Int {
+  var bits = 0;
+  while (1 << bits < count) {
+    bits += 1;
+  }
+  return bits;
+}
+
+private def number_bytes(value: Int, count: Int) -> Bytes {
+  var out: Bytes = [];
+  for i in 0 .. count {
+    out.append(u8(value >> 8 * i & 0xff));
+  }
+  return out;
+}
+
+private def number_at(data: Bytes, at: Int, count: Int) -> Int {
+  var out = 0;
+  for i in 0 .. count {
+    out = out | int(data[at + i]) << 8 * i;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- writing
+// An index being written, its entries given in order. The table waits in a file of its own.
+struct IndexWriter {
+  index: Index,
+  at: Int,
+  page: List<IndexEntry>,
+}
+
+def start_index(path: String, things: Int, width: Int, mark_bits: Int) -> Result<IndexWriter, String> with io {
+  let out = try create(path);
+  try write(out, list.concat(bytes(INDEX_WORD), [u8(1)]));
+  try close(out);
+  try close(try create(path + TABLE));
+  return Ok(IndexWriter(Index(path, things, width, 0, 0, 0, bits_for(things), mark_bits), len(INDEX_WORD) + 1, []));
+}
+
+// The file the table waits in is called as the index, with this at its end.
+private const TABLE: String = ".table";
+
+// The records of the things, one after another and some at a time, all of them before the
+// first entry.
+def IndexWriter.things(inout w: IndexWriter, records: Bytes) -> Result<Unit, String> with io {
+  var out: Bytes = [];
+  for i in 0 .. len(records) / max(1, w.index.width) {
+    out = list.concat(out, checked(slice(records, i * w.index.width, (i + 1) * w.index.width)));
+  }
+  w.at += len(out);
+  return files.add_to_file(w.index.path, out);
+}
+
+// Some bytes and their CRC-32, low byte first.
+private def checked(data: Bytes) -> Bytes {
+  return list.concat(data, number_bytes(int(hash.crc32(data)), 4));
+}
+
+// Whether bytes end with the CRC-32 of those before it.
+private def is_checked(data: Bytes) -> Bool {
+  let n = len(data) - 4;
+  return n >= 0 && int(hash.crc32(slice(data, 0, n))) == number_at(data, n, 4);
+}
+
+def IndexWriter.add(inout w: IndexWriter, e: IndexEntry) -> Result<Unit, String> with io {
+  w.page.append(e);
+  if (len(w.page) == PAGE) {
+    return w.end_page();
+  }
+  return Ok();
+}
+
+private def IndexWriter.end_page(inout w: IndexWriter) -> Result<Unit, String> with io {
+  let n = len(w.page);
+  if (n == 0) {
+    return Ok();
+  }
+  let first = w.page[0].key;
+  var k = 0;
+  while (n << k + 1 <= w.page[n - 1].key - first) {
+    k += 1;
+  }
+  var b = BitRun([], 0, 0, 0);
+  b.put(n, 16);
+  b.put(k, 6);
+  var before = first;
+  for e in w.page {
+    let step = e.key - before;
+    if (step < 0 || e.thing < 0 || e.thing >= w.index.things || e.mark >> w.index.mark_bits != 0) {
+      return Err("an index takes entries in the order of their keys, of things it lists");
+    }
+    for i in 0 .. step >> k {
+      b.put(1, 1);
+    }
+    b.put(0, 1);
+    b.put(step & (1 << k) - 1, k);
+    b.put(e.thing, w.index.thing_bits);
+    b.put(e.mark, w.index.mark_bits);
+    before = e.key;
+  }
+  b.put(0, 7);
+  // the last byte filled
+  let page = checked(b.data);
+  try files.add_to_file(w.index.path, page);
+  try files.add_to_file(w.index.path + TABLE, checked(list.concat(number_bytes(first, 6), number_bytes(w.at, 8))));
+  w.at += len(page);
+  w.index.entries += n;
+  w.index.pages += 1;
+  w.page = [];
+  return Ok();
+}
+
+// The end of the entries: the file is whole, and on the device.
+def IndexWriter.finish(inout w: IndexWriter) -> Result<Unit, String> with io {
+  try w.end_page();
+  let out = try open_append(w.index.path);
+  let table = try open(w.index.path + TABLE);
+  while (true) {
+    let some = try read(table, 1 << 20);
+    if (len(some) == 0) {
+      break;
+    }
+    try write(out, some);
+  }
+  try close(table);
+  try remove_file(w.index.path + TABLE);
+  let counts: List<Int> = [w.index.things, w.index.width, w.index.entries, w.index.pages, w.at, w.index.thing_bits, w.index.mark_bits];
+  var foot: Bytes = [];
+  for x in counts {
+    foot = list.concat(foot, number_bytes(x, 8));
+  }
+  try write(out, checked(foot));
+  try sync(out);
+  return close(out);
+}
+
+// An index of `things`, each a record of the same length, by entries in any order.
+def write_index(path: String, things: List<Bytes>, entries: List<IndexEntry>, mark_bits: Int) -> Result<Unit, String> with io {
+  var w = try start_index(path, len(things), match (len(things) > 0) {
+    true => len(things[0]),
+    false => 0,
+  }, mark_bits);
+  for t in things {
+    try w.things(t);
+  }
+  var all = entries;
+  list.sort_by(inout all, fn(a: IndexEntry, b: IndexEntry) => a.key < b.key || a.key == b.key && a.thing < b.thing);
+  for e in all {
+    try w.add(e);
+  }
+  return w.finish();
+}
+
+// ---------------------------------------------------------------- reading
+def open_index(path: String) -> Result<Index, String> with io {
+  let size = try file_size(path);
+  if (size < len(INDEX_WORD) + 1 + FOOT || try files.read_part(path, 0, len(INDEX_WORD) + 1) != list.concat(bytes(INDEX_WORD), [u8(1)])) {
+    return Err(path + ": not an index file");
+  }
+  let foot = try files.read_part(path, size - FOOT, FOOT);
+  if (!is_checked(foot)) {
+    return Err(path + ": the index's foot is damaged");
+  }
+  let n = list.collect(list.range(0, 7), fn(i: Int) => number_at(foot, 8 * i, 8));
+  return Ok(Index(path, n[0], n[1], n[2], n[3], n[4], n[5], n[6]));
+}
+
+// The records of `count` things from number `first` on.
+def Index.records(x: Index, first: Int, count: Int) -> Result<Bytes, String> with io {
+  let wide = x.width + 4;
+  let data = try files.read_part(x.path, len(INDEX_WORD) + 1 + first * wide, count * wide);
+  var out: Bytes = [];
+  for i in 0 .. count {
+    if (!is_checked(slice(data, i * wide, (i + 1) * wide))) {
+      return Err(x.path + ": the record of thing " + str(first + i) + " is damaged");
+    }
+    out = list.concat(out, slice(data, i * wide, i * wide + x.width));
+  }
+  return Ok(out);
+}
+
+// The rows of the table from page `first` on.
+private def Index.rows(x: Index, first: Int, count: Int) -> Result<Bytes, String> with io {
+  let data = try files.read_part(x.path, x.table + first * TABLE_ROW, count * TABLE_ROW);
+  for i in 0 .. count {
+    if (!is_checked(slice(data, i * TABLE_ROW, (i + 1) * TABLE_ROW))) {
+      return Err(x.path + ": the index's table is damaged");
+    }
+  }
+  return Ok(data);
+}
+
+// The entries of a page.
+private def Index.page(x: Index, n: Int) -> Result<List<IndexEntry>, String> with io {
+  let both = n + 1 < x.pages;
+  let rows = try x.rows(n, match (both) {
+    true => 2,
+    false => 1,
+  });
+  let at = number_at(rows, 6, 8);
+  let end = match (both) {
+    true => number_at(rows, TABLE_ROW + 6, 8),
+    false => x.table,
+  };
+  if (end - at < 8 || end > x.table) {
+    return Err(x.path + ": the index's table is damaged");
+  }
+  let data = try files.read_part(x.path, at, end - at);
+  let body = slice(data, 0, len(data) - 4);
+  if (!is_checked(data)) {
+    return Err(x.path + ": page " + str(n) + " is damaged");
+  }
+  var b = BitRun(body, 0, 0, 0);
+  let count = b.take(16);
+  let k = b.take(6);
+  var key = number_at(rows, 0, 6);
+  var out: List<IndexEntry> = [];
+  for i in 0 .. count {
+    let step = b.ones();
+    let low = b.take(k);
+    key += (step << k) + low;
+    let thing = b.take(x.thing_bits);
+    let mark = b.take(x.mark_bits);
+    out.append(IndexEntry(key, thing, mark));
+  }
+  return Ok(out);
+}
+
+// The things that have a key, in their order, `most` of them at most.
+def Index.having(x: Index, key: Int, most: Int) -> Result<List<IndexEntry>, String> with io {
+  // the first page that may hold it: the last that starts below it
+  var lo = 0;
+  var hi = x.pages;
+  while (lo < hi) {
+    let mid = (lo + hi) / 2;
+    if (number_at(try x.rows(mid, 1), 0, 6) < key) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  var n = max(0, lo - 1);
+  var out: List<IndexEntry> = [];
+  while (n < x.pages && len(out) < most) {
+    for e in try x.page(n) {
+      if (e.key > key) {
+        return Ok(out);
+      }
+      if (e.key == key && len(out) < most) {
+        out.append(e);
+      }
+    }
+    n += 1;
+  }
+  return Ok(out);
+}
+
+// ---------------------------------------------------------------- merging
+// One of the files being merged: the page it stands in, and what its things' numbers are more in the new file.
+private struct MergedIndex {
+  index: Index,
+  next: Int,
+  page: List<IndexEntry>,
+  at: Int,
+  more: Int,
+}
+
+// Several indexes as one, in a new file at `to`: the things of the first, then those of the second, and so on. Of each a page is
+// held at a time.
+def merge_indexes(from: List<String>, to: String) -> Result<Unit, String> with io {
+  var parts: List<MergedIndex> = [];
+  var things = 0;
+  var width = 0;
+  var mark_bits = 0;
+  for path in from {
+    let x = try open_index(path);
+    if (width != 0 && x.width != width) {
+      return Err(path + ": its things' records are " + str(x.width) + " bytes long, not " + str(width));
+    }
+    width = x.width;
+    mark_bits = max(mark_bits, x.mark_bits);
+    parts.append(MergedIndex(x, 0, [], 0, things));
+    things += x.things;
+  }
+  var w = try start_index(to, things, width, mark_bits);
+  for part in parts {
+    var at = 0;
+    while (at < part.index.things) {
+      let count = min(256, part.index.things - at);
+      try w.things(try part.index.records(at, count));
+      at += count;
+    }
+  }
+  while (true) {
+    var least = -1;
+    for i in 0 .. len(parts) {
+      if (parts[i].at == len(parts[i].page) && parts[i].next < parts[i].index.pages) {
+        parts[i].page = try parts[i].index.page(parts[i].next);
+        parts[i].next += 1;
+        parts[i].at = 0;
+      }
+      if (parts[i].at < len(parts[i].page) && (least < 0 || parts[i].page[parts[i].at].key < parts[least].page[parts[least].at].key)) {
+        least = i;
+      }
+    }
+    if (least < 0) {
+      break;
+    }
+    let e = parts[least].page[parts[least].at];
+    parts[least].at += 1;
+    try w.add(IndexEntry(e.key, e.thing + parts[least].more, e.mark));
+  }
+  return w.finish();
+}
+)conforma";
 const std::string& links_source() {
   static const std::string text = std::string(kLinks0) + kLinks1 + kLinks2;
   return text;
@@ -9301,6 +9903,8 @@ const std::vector<LibraryModule>& library_modules() {
       {"std:json", kJson},
       {"std:grammar", kGrammar},
       {"std:links", links_source()},
+      {"std:files", kFiles},
+      {"std:index", kIndex},
   };
   return modules;
 }
