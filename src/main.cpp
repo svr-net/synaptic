@@ -55,13 +55,15 @@ const char* const kUsage =
     "  build <file> [-o program]                 compile ahead of time to a native executable (through C++:\n"
     "        [--runtime DIR] [--cxx COMPILER]      DIR holds include/ and libconforma.a, default beside this\n"
     "        [--keep-cpp]                          binary or $CONFORMA_HOME; COMPILER defaults to $CXX or c++)\n"
+    "        [--lines]                             its C++ names the program's lines (#line), for gcov or a debugger\n"
     "        [--target wasm]                       to WebAssembly instead: program.wasm and program.js, run by\n"
     "                                              `node program.js` (through Emscripten: COMPILER defaults to\n"
     "                                              $EMXX or em++; DIR holds lib/wasm/libconforma.a)\n"
     "        [--link ARG]...                       hand ARG to the linker: a library (-lz, -L dir) or an object file\n"
     "        [--lib]                               the functions it exports (`export def`), for C and JavaScript: native,\n"
     "                                              program.a and program.h; WebAssembly, program.wasm and program.js\n"
-    "  emit-cpp <file> [-o out.cpp] [--lib]      the C++ translation unit `build` compiles\n"
+    "  emit-cpp <file> [-o out.cpp] [--lib] [--lines]\n"
+    "                                            the C++ translation unit `build` compiles\n"
     "  repl [--seed N]                           read and run one statement or declaration at a time\n"
     "  lib [module]                              the modules of the library (`import \"std:list\";`), or the\n"
     "                                            source of one\n"
@@ -83,6 +85,7 @@ struct Args {
   std::string self;  ///< argv[0]
   std::vector<std::string> program_args;  ///< run: what the program itself is given
   bool keep_cpp = false;
+  bool lines = false;  ///< build --lines: the C++ names the program's lines
   bool lib = false;  ///< build --lib: the exported functions, for C and JavaScript to call
   std::vector<std::string> links;  ///< build, run: what the linker is also handed (`--link`)
   std::optional<std::uint64_t> seed;
@@ -167,6 +170,8 @@ Args parse_args(int argc, char** argv) {
       }
     } else if (arg == "--keep-cpp") {
       args.keep_cpp = true;
+    } else if (arg == "--lines") {
+      args.lines = true;
     } else if (arg == "--lib") {
       args.lib = true;
     } else if (arg == "--link") {
@@ -441,7 +446,7 @@ bool translate(const Args& args, std::string& cpp, bool wasm = false, std::vecto
     parts->header = conforma::codegen::exports_header(*program, checker.info(), sources.files[0].name);
     parts->js = conforma::codegen::exports_js(*program, checker.info(), parts->wasm_file);
   }
-  cpp = conforma::codegen::emit_cpp(*program, checker.info(), sources, parts != nullptr);
+  cpp = conforma::codegen::emit_cpp(*program, checker.info(), sources, parts != nullptr, args.lines);
   if (cpp_files != nullptr) *cpp_files = conforma::codegen::cpp_sources(*program, sources);
   return true;
 }

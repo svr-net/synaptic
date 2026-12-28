@@ -1766,8 +1766,10 @@ file. Nothing changes a constant: not `=`, not `append`, not an index, not `inou
 the program starts, before its first statement - an item that cannot be worked out, such
 as a division by zero, stops the program there - and a function reads it where it is:
 `K[i]` and `f(K)` copy nothing. The interpreter reads it the same way, from a register each
-call fills once. `conforma fmt` writes a list or a map too long for one line with as many
-items to a line as fit in 100 columns.
+call fills once. In a compiled program a list or a map of numbers, Bools and Strings that is
+written out in full is data, not code that makes it: the start reads it from its bytes, and
+thousands of entries compile in seconds. `conforma fmt` writes a list or a map too long for
+one line with as many items to a line as fit in 100 columns.
 
 ```conforma
 private const ROUND: List<U32> = [
@@ -2782,6 +2784,11 @@ A heading of 231 words, nearly all capitalized, took 11.6 s and 594 MiB, loading
 dictionary included.
 (All in docker, on the machine these lines were written on.)
 
+A grammar of English comes with the repository: `grammar/` holds definitions of what each kind of word joins to,
+written here, and a program that gives them to the nouns, verbs, adjectives and adverbs of WordNet; `docker build
+--target grammar` makes `en.links` of them, which `links_load` takes (`grammar/README.md`: how it is made, its links
+and what it does not read yet).
+
 | Function | Gives |
 |---|---|
 | `links_compile(files, language)` | the grammar of a link-grammar dictionary's files, by their paths, as bytes, or why not |
@@ -2808,11 +2815,12 @@ kept linkage; none when it is a whole linkage), the `cost` its kept linkages sha
 `readings`: each is a list of `Link`s, those of one kept linkage. Of the kept linkages only those
 whose links are the shortest in all give one: "a cat in the park on a hill" may hang "on" from
 "cat", from "park" or from the verb at the same cost, and the reading hangs it from "park", the
-nearest. Linkages that join the same words by links of the same types - the capital letters a
+nearest. The links that hold an idiom's words together count nothing, so words that are an
+idiom and mean what they say too are read as the idiom. Linkages that join the same words by links of the same types - the capital letters a
 link's name begins with - are one reading, which has the links of each. What a phrase says in
 every one of its `readings` holds however it is read; of a phrase with more than 64, 64 are given. A
 `LinkedWord` is its `form` as written, its `start` and `end` (the walls take no bytes), the
-`entries` some kept linkage reads it as, and whether it was `guessed` (read by its class or as
+`entries` its phrase's readings read it as, and whether it was `guessed` (read by its class or as
 unknown). A `Link` joins the words `left` and `right` (their numbers in the sentence, 0 the
 first) with its `label` ("Ss", "MVp"), says which end is the `head` when its connectors mark
 one (1 the left word, -1 the right, 0 unmarked), and whether every kept linkage of the
@@ -3316,7 +3324,11 @@ settings are set up from a few bytes `build` wrote, with nothing parsed when it 
 runtime comes in parts - spaces, the quantum machine, the geometric algebra, grammars, link
 dictionaries - and a program is linked with those it uses; the linker leaves out every
 function and table nothing reaches, and the names of the rest (`--keep-cpp` keeps those, for
-a debugger). A program that prints a line is 0.67 MB, and one that searches a space 1.3 MB,
+a debugger). With `--lines`, each line of the C++ names the line of the program it is there for
+(`#line`), so that what goes by the lines of C++ goes by the program's: a debugger steps through
+them, and gcov counts those that a run reached. Built so, with a compiler that counts
+(`CXX` a script that calls `g++ "$@" -O0 --coverage`), a program's tests tell which of its lines
+none of them runs; `docker build --target grammar` tells it of `grammar/english.conforma`. A program that prints a line is 0.67 MB, and one that searches a space 1.3 MB,
 where both were 5.5 MB with everything in them (Linux on x86-64, g++ 13).
 
 A value is moved, not copied, where a variable is read for the last time. When a `let`,
@@ -5583,16 +5595,18 @@ space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Im
 conforma run <file> [--seed N] [--threads N|all] [--] [arguments]
                                                 run a program; what follows the file are its own arguments;
                                                 one that calls C++ is built first and run compiled
-conforma build <file> [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--link ARG]...
+conforma build <file> [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--lines] [--link ARG]...
                                                 compile ahead of time to a native executable; ARG goes to
-                                                the linker (a library or an object file)
+                                                the linker (a library or an object file); --lines: the C++
+                                                names the program's lines, for gcov or a debugger
 conforma build --target wasm <file> [-o program]
                                                 compile to WebAssembly: program.wasm and program.js,
                                                 run by `node program.js [arguments]`
 conforma build --lib <file> [-o name] [--target wasm]
                                                 a library of the functions the program exports (`export def`):
                                                 name.a and name.h, or name.wasm and name.js
-conforma emit-cpp <file> [-o out.cpp] [--lib]   the C++ translation unit `build` compiles
+conforma emit-cpp <file> [-o out.cpp] [--lib] [--lines]
+                                                the C++ translation unit `build` compiles
 conforma check <file> [--json]                  report problems; nothing runs
 conforma fmt <file> [--write | --check]         the canonical form
 conforma explain <file> [--ir] [--json]         run and print the trace

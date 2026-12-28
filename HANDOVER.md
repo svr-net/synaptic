@@ -119,8 +119,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   The owner's "merge it on green" was said to an earlier session. If your session's
   permissions refuse the merge, do not get it done another way: the owner decides.
 - **Checks.** `.github/workflows/ci.yml` runs the docker targets `test`, `native`,
-  `clang`, `sanitize`, `tsan`, `direct`, `dist`, `wasm`, `browser`, `gpu` on every pull
-  request, as twelve jobs (`native` and `wasm` in two parts each, `CONFORMA_SHARD=i/2`), and
+  `clang`, `sanitize`, `tsan`, `direct`, `dist`, `wasm`, `grammar`, `browser`, `gpu` on every pull
+  request, as thirteen jobs (`native` and `wasm` in two parts each, `CONFORMA_SHARD=i/2`), and
   `release-plan`. The unit tests run as one process for each processor
   (`tests/run_tests.sh`, `test_conforma --shard=i/n`); a test that writes a file puts the
   process id in its name. Each job keeps its layers in the registry cache
@@ -145,7 +145,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0 and 3.10.0 are released (3.10.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0 and 4.0.0 are released (4.0.0 by
+  pull request 118: a grammar of English for `std:links`, `grammar/`; 3.10.0 by
   pull request 117: a space without a graph of neighbours, `M: 0`, and the numbers of a map's keys; 3.9.0 by
   pull request 116: patterns of edges, `match (a) -[tag]->{1, 3} (b) in S`; 3.8.0 by
   pull request 115: functions kept in a variable that copy nothing they need not; 3.7.0 by
@@ -256,6 +257,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 37 | the docker target `browser`: the WebAssembly library of `tests/native/exported/` called from a page in Chromium's headless shell (item 7 (a) below); each docker stage installs only what it uses (clang only for the `clang` target) |
 | 38 | release 0.3.0: the version number and the section `## 0.3.0` of `CHANGELOG.md`; nothing in the runtime blocks (spin-wait and compare-exchange only); arithmetic on vectors and matrices on fused kernels, with backends registered by name (item 10 below, part one) |
 | 104 | release 3.0.1: `std:links` cuts a sentence whose phrases can be made in too many ways in two at the punctuation nearest its middle, and resolves each half by itself |
+| 118 | release 4.0.0: `grammar/`, a grammar of English for `std:links`: the definitions of the closed classes, phrases and clauses (`en/4.0.dict`), the templates of the entries, the endings and the lists (`en/templates.txt`), given names (`en/men.txt`, `en/women.txt`), a program that fills the templates in for WordNet's words by its sentence frames, types and marks (`english.conforma`; it holds no word itself) and writes their forms, one that shows how a text is read (`read.conforma`), the docker target `grammar` and `tests/grammar/`; `readings_of` in `src/stdlib.cpp` takes a word's entries from the shortest kept linkages and stops at 64 readings while it puts them together, and `length_of` counts no link inside an idiom; a constant list or map written out in full is compiled to bytes (`table_bytes` in `src/codegen.cpp`, `cf::table`). Tried and left out: the prepositions WordNet's frames name, to tell which of two words a phrase hangs from (fewer wrong links, but right ones lost with them). Left: `grammar/README.md`, "What it does not read yet" |
 | 117 | release 3.10.0: `M: 0` keeps no graph of neighbours in a space: `EcHnsw` leaves out the links and their layers, what lies in what, tags, edges and patterns are found as before, and `nearest` looks at every entry; `place_of(m, k)` and `key_at(m, i)` number a map's keys; `split` takes time in proportion to the text. Left: without the graph `nearest` takes as long as `exact`, by the number of entries |
 | 116 | release 3.9.0: a pattern of edges, `match (a) -[tag]->{1, 3} (b) in S`, asked of a space in one message: the parser makes a call of `match` with the pattern's shape as a text (`ast::PatternShape`), `Vm::ways` in `src/engine.cpp` looks the names up, `EcHnsw::ways` walks. Left: it gives one way for each entry a pattern ends at, not every way; what repeats is one arrow, not a row of them; ways between named ends are looked for from both ends only along one repeated arrow |
 | 115 | release 3.8.0: a function kept in a variable reads what it uses without copying it: `find_lent` in `src/codegen.cpp` finds each `let` of a `fn` that stays, which is lent its variables (`cf::Lent`) and called directly; any other takes them along in a counted block (`cf::Fn::keeping`), by a move where that is the last read. The interpreter hands the values taken along to a call and takes them back (`FnBlock::spare`). Left: a `var` that holds a function, and a `let` that is given back, are calls through a pointer |

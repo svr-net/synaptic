@@ -691,6 +691,62 @@ struct KeyHash {
 };
 template <class K, class V>
 using Map = OrderedMap<K, V, KeyHash<K>>;
+
+/// Reads a constant from the bytes the compiler wrote for it (codegen.cpp, table_bytes), which are whole.
+struct TableReader {
+  const char* at;
+
+  template <class T>
+    requires(std::is_trivially_copyable_v<T> && !requires { typename T::value_type; })
+  void read(T& out) {
+    unsigned char bytes[sizeof(T)];
+    for (std::size_t i = 0; i < sizeof(T); ++i) {
+      bytes[std::endian::native == std::endian::little ? i : sizeof(T) - 1 - i] = static_cast<unsigned char>(*at++);
+    }
+    std::memcpy(&out, bytes, sizeof(T));
+  }
+  std::size_t count() {
+    std::uint32_t n = 0;
+    read(n);
+    return n;
+  }
+  void read(std::string& out) {
+    const std::size_t n = count();
+    out.assign(at, n);
+    at += n;
+  }
+  template <class T>
+  void read(std::vector<T>& out) {
+    const std::size_t n = count();
+    out.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      T item{};
+      read(item);
+      out.push_back(std::move(item));
+    }
+  }
+  template <class T, std::size_t N>
+  void read(std::array<T, N>& out) {
+    count();
+    for (T& item : out) read(item);
+  }
+  template <class Key, class V>
+  void read(Map<Key, V>& out) {
+    const std::size_t n = count();
+    out.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      Key key{};
+      read(key);
+      read(out.slot(key));
+    }
+  }
+};
+template <class T>
+T table(const char* bytes) {
+  T out;
+  TableReader{bytes}.read(out);
+  return out;
+}
 template <class K, class V>
 struct Boxer<OrderedMap<K, V, KeyHash<K>>> {
   static RuntimeValue box(const Map<K, V>& m) {

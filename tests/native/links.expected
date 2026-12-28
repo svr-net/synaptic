@@ -101,4 +101,11 @@ Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `lo
   LEFT-WALL-Wd-cat old-A-cat cat-Ss-sees sees-O-dog the-D-dog old-A-dog dog-Mp-in dog-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park
   LEFT-WALL-Wd-cat old-A-cat cat-Ss-sees sees-O-dog the-D-dog old-A-dog dog-Mp-in dog-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-AN-park
   LEFT-WALL-Wd-cat old-A-cat cat-Ss-sees sees-O-dog the-D-dog old-A-dog dog-Mp-in dog-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-AN-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park
+62
+in [in.near] 1 9
+81
+0..8 1
+  LEFT-WALL-Wd-dogs dogs-S-sleep sleep-MV-of in-_IAXA-the the-_IAXB-event event-_IAXC-of of-J-war a-D-war
+0..5 1
+  LEFT-WALL-Wd-dogs dogs-S-sleep sleep-MV-in in-J-park the-D-park
 exit 0

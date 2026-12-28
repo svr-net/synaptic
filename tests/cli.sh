@@ -365,6 +365,10 @@ printf 'export def add(a: Int, b: Int) -> Int {\n  return a + b;\n}\n' > "$tmp/l
 "$bin" emit-cpp "$tmp/lib/add.conforma" > "$tmp/lib/add.cpp" 2> "$tmp/out.txt"
 grep -q "int main(" "$tmp/lib/add.cpp" && ! grep -q 'extern "C"' "$tmp/lib/add.cpp" \
   && echo "ok    emit-cpp: a program that exports functions is still a program" || fail "emit-cpp: of a program that exports functions"
+printf 'def f(x: Int) -> Int {\n  if (x > 3) {\n    return 1;\n  }\n  return 2;\n}\nprint(f(4), f(3));\n' > "$tmp/lib/lines.conforma"
+"$bin" emit-cpp --lines "$tmp/lib/lines.conforma" > "$tmp/lib/lines.cpp" 2> "$tmp/out.txt"
+grep -A 1 "^#line 3 \"$tmp/lib/lines.conforma\"$" "$tmp/lib/lines.cpp" | grep -q "return INT64_C(1);" && ! "$bin" emit-cpp "$tmp/lib/lines.conforma" | grep -q '^#line' \
+  && echo "ok    emit-cpp --lines: each line of the C++ names the program's" || fail "emit-cpp --lines: $(head -n 3 "$tmp/out.txt")"
 (cd "$tmp/lib" && "$bin" build --lib "$examples/tour.conforma" -o none > "$tmp/out.txt" 2>&1)
 [ $? -eq 1 ] && echo "ok    build --lib: a program that exports nothing exits with 1" || fail "build --lib: a program that exports nothing must exit with 1"
 has "exports no function: a library is what C and JavaScript call, its \`export def\`s" "$tmp/out.txt" "build --lib: and says why"

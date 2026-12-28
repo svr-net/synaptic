@@ -25,6 +25,8 @@
 #                                             .sha256, made here, then unpacked and used on another system
 #   docker build --target wasm     -o out .   `conforma build --target wasm`: the same programs compiled to WebAssembly
 #                                             by Emscripten and run by Node.js, compared with the interpreter
+#   docker build --target grammar  -o out .   the English grammar of grammar/ compiled with WordNet's words (en.links), and
+#                                             the sentences of tests/grammar/ read by it (tests/grammar.sh)
 #   docker build --target browser  -o out .   `conforma build --target wasm --lib`: the libraries of
 #                                             tests/native/exported/ called from a page in headless Chromium
 #
@@ -177,6 +179,22 @@ COPY --from=direct-build /out/ /
 # The command and the library installed, as `conforma build` finds them: no unit tests compiled.
 FROM cli-build AS installed
 RUN cmake --install build --prefix /opt/conforma > /dev/null
+
+# --- the English grammar -----------------------------------------------------------------
+# grammar/ compiled with the words of WordNet 3.1, whose database files the npm package wordnet-db carries unchanged
+# (grammar/README.md).
+FROM installed AS grammar-run
+ADD --checksum=sha256:9b93831ae01771d02f360c1ebf3fe415ed2426a31f2201cb0943025c7403e79a \
+    https://registry.npmjs.org/wordnet-db/-/wordnet-db-3.1.14.tgz /wordnet.tgz
+RUN mkdir -p /wordnet && tar -xzf /wordnet.tgz -C /wordnet --strip-components=2 package/dict
+COPY grammar/ grammar/
+COPY tests/grammar.sh tests/
+COPY tests/grammar/ tests/grammar/
+RUN mkdir -p /out \
+ && { sh tests/grammar.sh /opt/conforma/bin/conforma /app /wordnet /out > /out/grammar.txt 2>&1; s=$?; cat /out/grammar.txt; exit $s; }
+
+FROM scratch AS grammar
+COPY --from=grammar-run /out/ /
 
 # CONFORMA_SHARD=i/n takes part i of n of the programs (tests/native.sh), so that CI runs the
 # parts as jobs side by side; 1/1, the default, is all of them.

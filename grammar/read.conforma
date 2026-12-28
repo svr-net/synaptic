@@ -1,0 +1,54 @@
+// Shows how a grammar of std:links reads a text: read GRAMMAR TEXT.
+//
+// GRAMMAR is a file as english.conforma writes it, TEXT a file of text. For each sentence: its text, then the links of its first
+// reading, each as word-LINK-word, without the walls' and the marks'; the links inside an idiom ("such as") are all named "_". A
+// sentence no linkage links whole is given phrase by phrase, a line for each.
+
+import "std:links";
+import "std:text";
+
+def whole(path: String) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  var all: Bytes = [];
+  while (true) {
+    let chunk = try read(f, 1 << 20);
+    if (len(chunk) == 0) {
+      break;
+    }
+    for b in chunk {
+      all.append(b);
+    }
+  }
+  try close(f);
+  return Ok(all);
+}
+
+def name(label: String) -> String {
+  return match (starts_with(label, "_")) { true => "_", false => label, };
+}
+
+def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
+  if (len(args) != 2) {
+    return Err("read GRAMMAR TEXT");
+  }
+  try links_load("read", try whole(args[0]));
+  try links_space("read");
+  let reader = try links_reader("read");
+  let all = try whole(args[1]);
+  for s in try read_links(reader, text(all)) {
+    print(trim(text(slice(all, s.start, s.end))));
+    let last = len(s.words) - 1;
+    for p in s.phrases {
+      var line = "  ";
+      for l in p.readings[0] {
+        if (l.left > 0 && l.right < last && (!starts_with(l.label, "X") || starts_with(l.label, "XJ"))) {
+          line = line + " " + s.words[l.left].form + "-" + name(l.label) + "-" + s.words[l.right].form;
+        }
+      }
+      if (len(line) > 2 || s.linked) {
+        print(line);
+      }
+    }
+  }
+  return Ok();
+}

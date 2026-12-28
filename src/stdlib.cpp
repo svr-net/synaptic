@@ -8550,7 +8550,7 @@ private def kept_top(t: Tables, q: Items, top: Int, n: Nodes) -> Kept {
   }
   var res = Kept(true, n.cost[last], [], [], [], heads, []);
   shared_links(n, last, inout res);
-  res.readings = readings_of(t, n, last, res.some);
+  readings_of(t, n, last, inout res);
   return res;
 }
 
@@ -8705,7 +8705,7 @@ private def middle_stop(stops: List<Bool>, from: Int, to: Int) -> Int {
   return cut;
 }
 
-// The links of every linkage under a node, those of some, and the entries their words are read as.
+// The links of every linkage under a node, and those of some.
 private def shared_links(n: Nodes, end: Int, inout res: Kept) {
   var need: List<Bool> = [];
   let nn = len(n.open);
@@ -8714,7 +8714,6 @@ private def shared_links(n: Nodes, end: Int, inout res: Kept) {
   }
   need[end] = true;
   var some: Map<Int, Bool> = [:];
-  var uses: Map<Int, Bool> = [:];
   var i = nn - 1;
   while (i >= 0) {
     if (need[i]) {
@@ -8725,8 +8724,6 @@ private def shared_links(n: Nodes, end: Int, inout res: Kept) {
         }
         if (n.mt[d] >= 0) {
           some[n.mt[d]] = true;
-        } else if (n.mt[d] < -1) {
-          uses[-2 - n.mt[d]] = true;
         }
       }
     }
@@ -8757,7 +8754,6 @@ private def shared_links(n: Nodes, end: Int, inout res: Kept) {
   var all = keys(some);
   list.sort(inout all);
   res.some = all;
-  res.uses = keys(uses);
 }
 
 // Per link of `some` the first of them that joins the same words by the same type: the capital letters its name begins with.
@@ -8783,9 +8779,11 @@ private def by_type(t: Tables, some: List<Int>) -> Map<Int, Int> {
 // The most readings of a phrase that are given.
 private const MOST_READINGS: Int = 64;
 
-// The readings under a node whose linkages have the links `some`: the sets of links that are the shortest in all, each with
-// every link of `some` that is one of its own but for the rest of the name.
-private def readings_of(t: Tables, n: Nodes, end: Int, some: List<Int>) -> List<List<Int>> {
+// The readings under a node whose linkages have the links `res.some`: the sets of links that are the shortest in all, each with
+// every link of such a linkage that is one of its own but for the rest of the name; and the entries their words are read as. A
+// longer linkage of the same cost has no say in either.
+private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
+  let some = res.some;
   let nn = len(t.kname);
   var need: List<Bool> = [];
   for i in 0 .. end + 1 {
@@ -8817,13 +8815,7 @@ private def readings_of(t: Tables, n: Nodes, end: Int, some: List<Int>) -> List<
     } else if (need[i]) {
       var long: List<Int> = [];
       for d in n.m0[i] .. n.m0[i + 1] {
-        var k = least[n.ma[d]];
-        if (n.mb[d] >= 0) {
-          k += least[n.mb[d]];
-        }
-        if (n.mt[d] >= 0) {
-          k += n.mt[d] / nn % 256 - n.mt[d] / nn / 256;
-        }
+        let k = length_of(t, n, d, least);
         long.append(k);
         short = imin(short, k);
       }
@@ -8836,6 +8828,9 @@ private def readings_of(t: Tables, n: Nodes, end: Int, some: List<Int>) -> List<
           link = [unwrap_or(get(one_of, n.mt[d]), 0)];
         }
         for a in sets[n.ma[d]] {
+          if (len(mine) >= MOST_READINGS) {
+            break;
+          }
           let left = join_sorted(a, link);
           if (n.mb[d] < 0) {
             add_reading(left, inout mine);
@@ -8850,17 +8845,59 @@ private def readings_of(t: Tables, n: Nodes, end: Int, some: List<Int>) -> List<
     least.append(short);
     sets.append(mine);
   }
-  var out: List<List<Int>> = [];
-  for one in sets[end] {
-    var links: List<Int> = [];
-    for x in some {
-      if (holds(one, unwrap_or(get(one_of, x), x))) {
-        links.append(x);
+  // the links and the entries of the shortest linkages
+  var used: List<Bool> = [];
+  for i in 0 .. end + 1 {
+    used.append(i == end);
+  }
+  var links: Map<Int, Bool> = [:];
+  var uses: Map<Int, Bool> = [:];
+  i = end;
+  while (i >= 0) {
+    if (used[i]) {
+      for d in n.m0[i] .. n.m0[i + 1] {
+        if (length_of(t, n, d, least) > least[i]) {
+          continue;
+        }
+        used[n.ma[d]] = true;
+        if (n.mb[d] >= 0) {
+          used[n.mb[d]] = true;
+        }
+        if (n.mt[d] >= 0) {
+          links[n.mt[d]] = true;
+        } else if (n.mt[d] < -1) {
+          uses[-2 - n.mt[d]] = true;
+        }
       }
     }
-    out.append(links);
+    i -= 1;
   }
-  return out;
+  var out: List<List<Int>> = [];
+  for one in sets[end] {
+    var mine: List<Int> = [];
+    for x in some {
+      if (has(links, x) && holds(one, unwrap_or(get(one_of, x), x))) {
+        mine.append(x);
+      }
+    }
+    out.append(mine);
+  }
+  res.readings = out;
+  res.uses = keys(uses);
+}
+
+// How long the links of the shortest linkage are that is made as `d` says, `least` having that of its parts. The links that hold the
+// words of an idiom together are no longer than those inside a word: they count nothing.
+private def length_of(t: Tables, n: Nodes, d: Int, least: List<Int>) -> Int {
+  let nn = len(t.kname);
+  var k = least[n.ma[d]];
+  if (n.mb[d] >= 0) {
+    k += least[n.mb[d]];
+  }
+  if (n.mt[d] >= 0 && slice(t.kname[n.mt[d] % nn], 0, 1) != "_") {
+    k += n.mt[d] / nn % 256 - n.mt[d] / nn / 256;
+  }
+  return k;
 }
 
 private def add_reading(links: List<Int>, inout to: List<List<Int>>) {
