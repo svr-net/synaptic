@@ -15,8 +15,17 @@ list vowels-inside: a e i o u y
 % not said at the end of a word: "large"
 list silent: e
 
-% "cats", "boxes", "cities"
-endings many: ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
+% "cats", "boxes", "cities"; "women" and "firemen", but "humans"; "schoolchildren", "clubfeet", "half-lives"
+endings many: ^German>Germans cousin-german>cousin-germans human>humans ^roman>romans ^Roman>Romans norman>normans Norman>Normans ottoman>ottomans Ottoman>Ottomans
+  shaman>shamans talisman>talismans brahman>brahmans Brahman>Brahmans dragoman>dragomans mussulman>mussulmans Mussulman>Mussulmans
+  turkoman>turkomans Turkoman>Turkomans caiman>caimans cayman>caymans ceriman>cerimans dolman>dolmans hanuman>hanumans ^saman>samans
+  ^soman>somans ^zaman>zamans ?man>men child>children ?foot>feet ?tooth>teeth ?wife>wives ?knife>knives ?leaf>leaves ?loaf>loaves
+  ?calf>calves half-life>half-lives ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
+% whose many is the word itself, and may be the other too: "sheep", "fish", "fishes"
+list many-as-one: aircraft antelope antiaircraft barracks bison buffalo cod craft crossroads deer elk fish folk gallows grouse hake halibut
+  headquarters herring hovercraft mackerel means moose offspring perch pike plaice plankton quail reindeer roe salmon sheep shellfish
+  shrimp spacecraft squid swine trout tuna watercraft wildfowl
+list ends-many-as-one: fish
 % the form of a verb with one who does it: "eats", "washes", "carries", "goes"
 endings with-one: ^have>has Co>oes ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
 % "walked", "used", "carried"

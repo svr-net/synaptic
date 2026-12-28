@@ -917,6 +917,10 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
       if (len(odd) == 0 || (t.ends("looks-many", w) && !t.ends("looks-field-of-many", w) && !list.contains(odd, regular))) {
         odd.append(regular);
       }
+      // "sheep"
+      if ((t.lists("many-as-one", w) || t.ends("ends-many-as-one", w)) && !list.contains(odd, w)) {
+        odd = list.concat([w], odd);
+      }
       many[w] = odd;
       classes.of(w, NOUN, nouns[w]);
       for f in many[w] {

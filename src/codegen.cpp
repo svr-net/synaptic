@@ -37,6 +37,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <iterator>
@@ -270,7 +271,10 @@ bool table_bytes(const Expr& e, const Type& t, std::string& out, std::size_t& it
       const bool minus = e.kind == Expr::Kind::Unary && e.text == "-";
       const Expr& literal = minus ? *e.args[0] : e;
       if (literal.kind != Expr::Kind::Float) return false;
-      return number(std::bit_cast<std::uint64_t>(minus ? -literal.number : literal.number), 8);
+      const double value = minus ? -literal.number : literal.number;
+      std::uint64_t bits = 0;
+      std::memcpy(&bits, &value, sizeof bits);
+      return number(bits, 8);
     }
     case K::List: {
       if (e.kind != Expr::Kind::List || !t.elem || (t.n >= 0 && e.args.size() != static_cast<std::size_t>(t.n))) return false;
