@@ -9299,7 +9299,10 @@ def read_file(path: String) -> Result<Bytes, String> with io {
     if (len(some) == 0) {
       break;
     }
-    out = match (len(out) == 0) { true => some, false => list.concat(out, some), };
+    out = match (len(out) == 0) {
+      true => some,
+      false => list.concat(out, some),
+    };
   }
   try close(f);
   return Ok(out);
@@ -9315,7 +9318,10 @@ def read_part(path: String, at: Int, count: Int) -> Result<Bytes, String> with i
     if (len(some) == 0) {
       return Err(path + ": ends " + str(count - len(out)) + " bytes early");
     }
-    out = match (len(out) == 0) { true => some, false => list.concat(out, some), };
+    out = match (len(out) == 0) {
+      true => some,
+      false => list.concat(out, some),
+    };
   }
   try close(f);
   return Ok(out);
@@ -9365,7 +9371,10 @@ struct Shelf {
 
 // The directory a file of this SHA-256 is in.
 private def Shelf.place(s: Shelf, digest: Bytes) -> String {
-  return match (s.spread) { true => s.dir + "/" + slice(hash.hex(digest), 0, 2), false => s.dir, };
+  return match (s.spread) {
+    true => s.dir + "/" + slice(hash.hex(digest), 0, 2),
+    false => s.dir,
+  };
 }
 
 def Shelf.path(s: Shelf, digest: Bytes) -> String {
@@ -9431,7 +9440,8 @@ def Shelf.all(s: Shelf) -> Result<List<Bytes>, String> with io {
           Some(digest) => {
             out.append(digest);
           }
-          None => {}
+          None => {
+          }
         }
       }
     }
@@ -9478,7 +9488,6 @@ const char kIndex[] = R"conforma(// std:index - an index kept in files: which of
 //   table   for each page its first key (6 bytes), where it starts (8) and the CRC-32 of the two
 //   foot    how many things, bytes in each, entries, pages, where the table starts, bits of a thing and of a mark (8 bytes
 //           each) and their CRC-32
-
 private import "std:files" as files;
 private import "std:hash" as hash;
 private import "std:list" as list;
@@ -9495,29 +9504,31 @@ struct IndexEntry {
   mark: Int,
 }
 
-// An index file: where it is, and what its foot says. Each read opens it anew, so any number of them may be read at once.
+// An index file: where it is, and what its foot says (`table` is where the table starts). Each read opens it anew, so any number of
+// them may be read at once.
 struct Index {
   path: String,
   things: Int,
   width: Int,
   entries: Int,
   pages: Int,
-  table: Int,        // where it starts
+  table: Int,
   thing_bits: Int,
   mark_bits: Int,
 }
 
 // ---------------------------------------------------------------- bits
-
+// Numbers of any width, one after another: `held` is the bits not written yet, or read and not given yet, `count` how many they are,
+// and `at`, when reading, the bytes taken.
 private struct BitRun {
   data: Bytes,
-  held: U64,         // bits not written yet, or read and not given yet
+  held: U64,
   count: Int,
-  at: Int,           // reading: the bytes taken
+  at: Int,
 }
 
 private def BitRun.put(inout b: BitRun, value: Int, bits: Int) {
-  b.held = b.held | (u64(value) << b.count);
+  b.held = b.held | u64(value) << b.count;
   b.count += bits;
   while (b.count >= 8) {
     b.data.append(u8(b.held & 0xff));
@@ -9528,11 +9539,14 @@ private def BitRun.put(inout b: BitRun, value: Int, bits: Int) {
 
 private def BitRun.take(inout b: BitRun, bits: Int) -> Int {
   while (b.count < bits) {
-    b.held = b.held | (match (b.at < len(b.data)) { true => u64(b.data[b.at]), false => u64(0), } << b.count);
+    b.held = b.held | match (b.at < len(b.data)) {
+      true => u64(b.data[b.at]),
+      false => u64(0),
+    } << b.count;
     b.at += 1;
     b.count += 8;
   }
-  let out = int(b.held & ((u64(1) << bits) - 1));
+  let out = int(b.held & (u64(1) << bits) - 1);
   b.held = b.held >> bits;
   b.count -= bits;
   return out;
@@ -9554,7 +9568,7 @@ private def BitRun.ones(inout b: BitRun) -> Int {
 // How many bits the numbers below `count` take.
 private def bits_for(count: Int) -> Int {
   var bits = 0;
-  while ((1 << bits) < count) {
+  while (1 << bits < count) {
     bits += 1;
   }
   return bits;
@@ -9563,7 +9577,7 @@ private def bits_for(count: Int) -> Int {
 private def number_bytes(value: Int, count: Int) -> Bytes {
   var out: Bytes = [];
   for i in 0 .. count {
-    out.append(u8((value >> (8 * i)) & 0xff));
+    out.append(u8(value >> 8 * i & 0xff));
   }
   return out;
 }
@@ -9571,13 +9585,12 @@ private def number_bytes(value: Int, count: Int) -> Bytes {
 private def number_at(data: Bytes, at: Int, count: Int) -> Int {
   var out = 0;
   for i in 0 .. count {
-    out = out | (int(data[at + i]) << (8 * i));
+    out = out | int(data[at + i]) << 8 * i;
   }
   return out;
 }
 
 // ---------------------------------------------------------------- writing
-
 // An index being written, its entries given in order. The table waits in a file of its own.
 struct IndexWriter {
   index: Index,
@@ -9633,7 +9646,7 @@ private def IndexWriter.end_page(inout w: IndexWriter) -> Result<Unit, String> w
   }
   let first = w.page[0].key;
   var k = 0;
-  while ((n << (k + 1)) <= w.page[n - 1].key - first) {
+  while (n << k + 1 <= w.page[n - 1].key - first) {
     k += 1;
   }
   var b = BitRun([], 0, 0, 0);
@@ -9642,19 +9655,20 @@ private def IndexWriter.end_page(inout w: IndexWriter) -> Result<Unit, String> w
   var before = first;
   for e in w.page {
     let step = e.key - before;
-    if (step < 0 || e.thing < 0 || e.thing >= w.index.things || (e.mark >> w.index.mark_bits) != 0) {
+    if (step < 0 || e.thing < 0 || e.thing >= w.index.things || e.mark >> w.index.mark_bits != 0) {
       return Err("an index takes entries in the order of their keys, of things it lists");
     }
     for i in 0 .. step >> k {
       b.put(1, 1);
     }
     b.put(0, 1);
-    b.put(step & ((1 << k) - 1), k);
+    b.put(step & (1 << k) - 1, k);
     b.put(e.thing, w.index.thing_bits);
     b.put(e.mark, w.index.mark_bits);
     before = e.key;
   }
-  b.put(0, 7);   // the last byte filled
+  b.put(0, 7);
+  // the last byte filled
   let page = checked(b.data);
   try files.add_to_file(w.index.path, page);
   try files.add_to_file(w.index.path + TABLE, checked(list.concat(number_bytes(first, 6), number_bytes(w.at, 8))));
@@ -9691,12 +9705,15 @@ def IndexWriter.finish(inout w: IndexWriter) -> Result<Unit, String> with io {
 
 // An index of `things`, each a record of the same length, by entries in any order.
 def write_index(path: String, things: List<Bytes>, entries: List<IndexEntry>, mark_bits: Int) -> Result<Unit, String> with io {
-  var w = try start_index(path, len(things), match (len(things) > 0) { true => len(things[0]), false => 0, }, mark_bits);
+  var w = try start_index(path, len(things), match (len(things) > 0) {
+    true => len(things[0]),
+    false => 0,
+  }, mark_bits);
   for t in things {
     try w.things(t);
   }
   var all = entries;
-  list.sort_by(inout all, fn(a: IndexEntry, b: IndexEntry) => a.key < b.key || (a.key == b.key && a.thing < b.thing));
+  list.sort_by(inout all, fn(a: IndexEntry, b: IndexEntry) => a.key < b.key || a.key == b.key && a.thing < b.thing);
   for e in all {
     try w.add(e);
   }
@@ -9704,7 +9721,6 @@ def write_index(path: String, things: List<Bytes>, entries: List<IndexEntry>, ma
 }
 
 // ---------------------------------------------------------------- reading
-
 def open_index(path: String) -> Result<Index, String> with io {
   let size = try file_size(path);
   if (size < len(INDEX_WORD) + 1 + FOOT || try files.read_part(path, 0, len(INDEX_WORD) + 1) != list.concat(bytes(INDEX_WORD), [u8(1)])) {
@@ -9746,9 +9762,15 @@ private def Index.rows(x: Index, first: Int, count: Int) -> Result<Bytes, String
 // The entries of a page.
 private def Index.page(x: Index, n: Int) -> Result<List<IndexEntry>, String> with io {
   let both = n + 1 < x.pages;
-  let rows = try x.rows(n, match (both) { true => 2, false => 1, });
+  let rows = try x.rows(n, match (both) {
+    true => 2,
+    false => 1,
+  });
   let at = number_at(rows, 6, 8);
-  let end = match (both) { true => number_at(rows, TABLE_ROW + 6, 8), false => x.table, };
+  let end = match (both) {
+    true => number_at(rows, TABLE_ROW + 6, 8),
+    false => x.table,
+  };
   if (end - at < 8 || end > x.table) {
     return Err(x.path + ": the index's table is damaged");
   }
@@ -9803,7 +9825,6 @@ def Index.having(x: Index, key: Int, most: Int) -> Result<List<IndexEntry>, Stri
 }
 
 // ---------------------------------------------------------------- merging
-
 // One of the files being merged: the page it stands in, and what its things' numbers are more in the new file.
 private struct MergedIndex {
   index: Index,
@@ -9847,8 +9868,7 @@ def merge_indexes(from: List<String>, to: String) -> Result<Unit, String> with i
         parts[i].next += 1;
         parts[i].at = 0;
       }
-      if (parts[i].at < len(parts[i].page) &&
-          (least < 0 || parts[i].page[parts[i].at].key < parts[least].page[parts[least].at].key)) {
+      if (parts[i].at < len(parts[i].page) && (least < 0 || parts[i].page[parts[i].at].key < parts[least].page[parts[least].at].key)) {
         least = i;
       }
     }

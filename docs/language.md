@@ -2548,9 +2548,9 @@ a value expected, found `}` at line 1, column 19
 
 `std:files` reads and writes whole files, and keeps files that never change under the
 SHA-256 of their bytes. A file it writes is whole or not there: it is written beside its
-place, forced to the device and moved there. A `Shelf(dir, ending, spread)` is a directory
-of files each called by the SHA-256 of its bytes and `ending`, so the same bytes are kept
-once whoever puts them there, and `get` checks what it reads against the name it asked by.
+place, forced to the device and moved there. A `Shelf`, made by
+`Shelf(dir, ending, spread)`, is a directory of files each called by the SHA-256 of its
+bytes and `ending`, so the same bytes are kept once whoever puts them there, and `get` checks what it reads against the name it asked by.
 With `spread` the files are shared out over directories called by the first two digits of
 their names, which keeps each directory short when there are many. `with io` is on every
 function that reaches the files.
@@ -2569,8 +2569,9 @@ function that reaches the files.
 
 `std:index` keeps an index in files: which of many things have a key. A thing is a record of
 as many bytes as the program says (a file's SHA-256, a number); a key is a number below
-2^48, such as a part of a word's hash; an `IndexEntry(key, thing, mark)` says that thing
-number `thing` has the key, with a few bits the program marks it with. An index file is
+2^48, such as a part of a word's hash; an `IndexEntry`, made by
+`IndexEntry(key, thing, mark)`, says that thing number `thing` has the key, with a few bits
+the program marks it with. An index file is
 written once. What a key has is found by a few reads, however large the file is, and files
 are merged into one with a page of each held at a time, so an index grows by writing a small
 file for what is new and merging files of one size now and then. A key of a hash may stand
