@@ -719,7 +719,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
     let done = "(" + particle + passive(takes[w], of, has(phrasal, w)) + " & {@MV+})";
     let there = match (takes[w][0] > 0) { true => " or <stands-there>", false => "", };
-    let said = match (takes[w][5] > 0) { true => costing("(<quoted> or <quoted-before>)", match (takes[w][5] * 5 >= of) { true => "", false => "0.3", }) + " or ", false => "", };
+    let said = match (takes[w][5] > 0) { true => costing("(<quoted> or <quoted-before> or <quoted-between>)", match (takes[w][5] * 5 >= of) { true => "", false => "0.3", }) + " or ", false => "", };
     // "it seems that dogs bark"
     let it = match (takes[w][kind_of("it-that")] > 0) { true => "(SFi- & (WV- or CV-) & {@MV+} & TH+) or ", false => "", };
     let shares = match (takes[w][1] > 0) { true => fn(c: String) => " or ({@E-} & (VJl" + c + "o+ or VJr" + c + "o-))", false => fn(c: String) => "", };

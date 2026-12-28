@@ -48,7 +48,7 @@ RIGHT-WALL: RW-;
 "-.b" "–.b" "•" "*": Xl-;
 
 LEFT-WALL:
-  ({ZZZ+} & {Xl+} & ((Wd+ & WV+) or [Wi+]0.2 or WJ+ or [Wq+]0.1) & {@WJ+} & {Xp+ or RW+})
+  ({ZZZ+} & {Xl+} & ((Wd+ & WV+) or [Wi+]0.25 or WJ+ or [Wq+]0.1) & {@WJ+} & {Xp+ or RW+})
   or ({ZZZ+} & {Xl+} & (([Wa+]0.2 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
 
 "(" "[": Xdb+;
@@ -105,8 +105,8 @@ LEFT-WALL:
 <opened>: {@CO-} & {Wd- or [Rn-]0.4};
 <opened-soon>: {@CO-} & {Wd- or [Rn-]0.1};
 % ("what kind of dog it is": the word that asks goes with its noun, and holds the clause)
-<one-apart>: (<opened> & (Ss+ or [Sp+]0.5)) or <in-place> or [Bq+]0.3;
-<many-apart>: (<opened> & Sp+) or <in-place> or [Bq+]0.3;
+<one-apart>: (<opened> & (Ssn+ or [Spn+]0.5)) or <in-place> or [Bq+]0.3;
+<many-apart>: (<opened> & Spn+) or <in-place> or [Bq+]0.3;
 <one>: <one-apart> or SJln+ or SJrn-;
 <many>: <many-apart> or SJln+ or SJrn-;
 
@@ -149,7 +149,7 @@ LEFT-WALL:
 
 % Names: words that go together, the last their head; "of" and a name may follow ("University of Oxford").
 <named>:
-  ((({GN- or [@A-]0.1} & {D*d-} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or Oi- or JG- or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)
+  ((({GN- or [@A-]0.1} & {D*d- or [Dpn-]0.1} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or Oi- or JG- or [<opened> & Spn+]0.3)) or ({D*d-} & YS+)
    or [AN+]0.03);
 <name>: ({G-} & G+) or (G- & <named>) or [<named>]0.12;
 
@@ -175,8 +175,8 @@ du de.g della del da di von van der den la.g le.g bin ibn al el: {G-} & G+;
 people.p police.p cattle.p livestock.p poultry.p vermin.p clergy.p: <noun-many>;
 
 % Pronouns.
-<as-subject-one>: (<opened-soon> & Ss+) or SIn-;
-<as-subject-many>: (<opened-soon> & Sp+) or SIn-;
+<as-subject-one>: (<opened-soon> & Ssn+) or SIn-;
+<as-subject-many>: (<opened-soon> & Spn+) or SIn-;
 <pronoun-after>: {@M*n+} & {R+ & B+} & {@MX+};
 
 I: (<opened-soon> & Si+) or SIn-;
@@ -201,6 +201,8 @@ what.d which.d whose.d how_much.d how_many.d: (D*d+ & CV+ & (QI- or [Jn-]0.1)) o
 what.d which.d how_much.d how_many.d: [D*d+]0.4;
 a an this.d that.d each.d every another.d either.d neither.d little.d: Dsd+;
 much.d: {EN-} & Dsd+;
+% "from behind", "until now"
+behind.n above.n below.n within.n beneath.n here.n there.n now.n then.n: [Jn-]0.1;
 past.n back.n outside.n inside.n following.n: [<noun-one> or (<premodified> & <determined-many> & <many>)]0.1;
 these.d those.d many.d few.d several.d both.d: Dpd+;
 all.d half.d: Dpd+ or Dsd+ or Dpa+;
@@ -219,7 +221,7 @@ quite_a_few.d quite_a_bit_of a_great_many a_good_many a_great_deal_of a_good_dea
 not_all.d not_every.d not_many.d: Dpd+ or Dsd+;
 
 % Numbers.
-<number>: [D*d- & {@M*n+} & {R+ & Bp+} & <many>]0.2 or ({@EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or [SJln+]0.15 or [SJrn-]0.15 or [Xdb- & MX- & Xcb+]0.1 or (NY+ & (Jn- or Od-))));
+<number>: [D*d- & {@M*n+} & {R+ & Bp+} & <many>]0.2 or ({@EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Spn+]0.3 or [SJln+]0.15 or [SJrn-]0.15 or [Xdb- & MX- & Xcb+]0.1 or (NY+ & (Jn- or Od-))));
 one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty
 thirty forty fifty sixty seventy eighty ninety: <number>;
 hundred thousand million billion trillion: {NN- or Dsd-} & <number>;
@@ -237,9 +239,9 @@ I.i-r: [NM-]0.5;
 <HMS-TIME>: Jn- or Od- or Dpn+;
 
 January February March.i April May.i June July August September October November December:
-  {TM-} & {TM+} & {TY+} & (Jn- or Od- or AN+ or MVt- or ({Xcc+} & CO+) or (Xdb- & MX- & (Xcb+ or Xch+)) or (Xdh- & MX- & Xcb+) or [<opened> & Ss+]0.3);
+  {TM-} & {TM+} & {TY+} & (Jn- or Od- or AN+ or MVt- or ({Xcc+} & CO+) or (Xdb- & MX- & (Xcb+ or Xch+)) or (Xdh- & MX- & Xcb+) or [<opened> & Ssn+]0.3);
 Monday Tuesday Wednesday Thursday Friday Saturday Sunday:
-  {A-} & {Dpd-} & (Jn- or AN+ or MVt- or ({Xcc+} & CO+) or [<opened> & Ss+]0.3);
+  {A-} & {Dpd-} & (Jn- or AN+ or MVt- or ({Xcc+} & CO+) or [<opened> & Ssn+]0.3);
 
 "$" "£" "€": Jn- & Dpn+;
 percent.n "%": Dpn- & (({@M*n+} & (Jn- or Od- or <many> or MVt-)) or AN+);
@@ -309,14 +311,17 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 
 % A finite verb has a subject, and its clause is the sentence's (WV), is held by a word that opens it (CV), or says which one a noun
 % is, as the noun's own verb (RS, B) or with it for an object (B further on).
-<finite-one>: {@E-} & ((Ss- & (WV- or CV- or [()]0.3)) or (RS- & Bs-));
-<finite-many>: {@E-} & ((Sp- & (WV- or CV- or [()]0.3)) or (RS- & Bp-));
-<finite-any>: {@E-} & (((S- or Si-) & (WV- or CV- or [()]0.3)) or (RS- & B-));
+% ("..., which causes it": its clause is held by nothing)
+<finite-one>: {@E-} & ((Ss- & (WV- or CV- or [()]0.3)) or Ssw- or (RS- & Bs-));
+<finite-many>: {@E-} & ((Sp- & (WV- or CV- or [()]0.3)) or Spw- or (RS- & Bp-));
+<finite-any>: {@E-} & (((S- or Si-) & (WV- or CV- or [()]0.3)) or S*w- or (RS- & B-));
 
 % "Dogs bark, says Anna."
 <quoted>: Xdc- & MVq- & SIn+;
 % "Dogs bark," Anna says.
 <quoted-before>: S- & Xdc- & MVq-;
+% "Dogs, Anna says, bark"
+<quoted-between>: S- & Xdc- & Xcc+ & Eq+;
 
 % What a verb takes, by the kinds of clause there are. Each verb's own are WordNet's (its sentence frames, english.conforma).
 <v-none>: ();
@@ -351,7 +356,7 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 <doing-apart>:
   (Xdc- & MVg- & {Xcc+}) or [MVg-]0.15 or [Xdc- & MX*g- & Xcc+]0.3 or (Xcc+ & COp+)
   or (<opened> & Ss*g+) or [Od-]0.3 or [SJln+]0.2 or [SJrn-]0.2;
-<done>: Pv- or Mv-;
+<done>: Pv- or [Mv-]0.05 or OC-;
 <done-apart>: (Xdc- & MX*p- & Xcc+) or (Xdb- & MX*p- & Xcb+) or (Xcc+ & COp+);
 
 % "Do dogs bark?", "How is it done?"
@@ -418,16 +423,20 @@ here.s there.s below.s above.s inside.s outside.s nearby.s abroad.s ago.s: [Mpn-
 % What opens a clause inside another.
 that.c: (TH- & CV+) or [Mh- & CV+]0.3 or (Mtc- & CV+);
 <adverbial-clause>: {[E-]0.1} & CV+ & (({[Xdc-]0.1 & {Xcc+}} & MVs-) or (Xcc+ & COs+) or [COs+]0.1);
-because.c if.c unless although though.c while.c whereas when.c whenever where.c wherever before.c after.c since.c until.c till.c once.c as.c lest
+because.c if.c unless although though.c while.c whereas when.c whenever where.c wherever once.c lest
 so_that even_though even_if as_if as_though as_long_as as_soon_as provided_that in_order_that given_that now_that except_that:
   <adverbial-clause>;
+% what may be a preposition too: "after 250 days in water"
+before.c after.c since.c until.c till.c as.c: [<adverbial-clause>]0.03;
+% "no matter how many they are"
+no_matter regardless.c: QI+ & ((Xcc+ & COs+) or [COs+]0.1 or ({[Xdc-]0.1} & MVs-));
 % "when used as directed", "if possible"
 when.y if.y while.y once.y as.y though.y although.y unless.y until.y: (Mvp+ or [Map+]0.2 or Mgp+) & (({Xdc- & {Xcc+}} & MVs-) or ({Xcc+} & COs+));
 so.c: [Xdc- & CV+ & MVs-]0.1;
 whether if.w: CV+ & (QI- or [Jn-]0.1);
 whether.c: [<adverbial-clause>]0.2;
 how.w why.w where.w when.w: (CV+ or TOn+) & (QI- or [Jn-]0.1 or [Wa-]0.2);
-what.w who.w which.w whatever whoever: [<opened> & B+ & Ss+]0.1 or ((B+ or Ss*w+) & (QI- or Od- or Jn- or [<opened> & Ss+]0.2));
+what.w who.w which.w whatever whoever: [<opened> & B+ & Ssn+]0.1 or ((B+ or Ss*w+) & (QI- or Od- or Jn- or [<opened> & Ssn+]0.2));
 
 % What says which one a noun is.
 that.r who.r which.r: R- & {[MXsp+]0.1} & (RS+ or CV+);
@@ -453,19 +462,21 @@ where.r when.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 
 very quite rather.e extremely really fairly highly: EA+;
 too.e so.e: EA+ or EN+;
+% "he, too, came", "he came, too"
+too.f also.f either.f as_well.f: (Xdc- & MVa- & {Xcc+}) or [MVa-]0.05 or (Xdc- & Xcc+ & E+);
 more.e most.e less.e least.e: ({EA-} & EA+) or [MVa-]0.1 or [E+]0.2;
 as.e: EA+ or EN+;
 than as.t: (Jn+ or [CV+]0.2 or [Pa+]0.4) & MVt-;
 only.e just.e even.e also.e still.e already.e almost.e nearly.e yet.e ever.e once.e first.e last.e:
   EN+ or E+ or [EA+]0.1 or [MVa-]0.1 or [EJ+]0.3;
 about.e over.e around.e approximately roughly some.e up_to.e at_least.e more_than.e less_than.e: EN+ or [E+]0.4 or [EA+]0.1 or [EJ+]0.3;
-then.e together.e apart.e away.e forward.e: <adverb>;
+then.e now.e together.e apart.e away.e forward.e: <adverb>;
 so.f: MVa- or [Pa-]0.2;
 much.e far.e a_lot.e a_bit.e a_little.e no.e any.e: [EA+]0.03 or [MVa-]0.1;
 particularly.e especially.e: <adverb>;
 please.e: E+ or CO+ or MVa-;
 too.f as_well.e either.f: {Xdc-} & MVa-;
-however therefore thus.e hence moreover furthermore nevertheless: ({Xcc+} & CO+) or MVa- or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
+however therefore thus.e hence moreover furthermore nevertheless that_is that_is_to_say in_other_words: ({Xcc+} & CO+) or MVa- or (Xdc- & MVa-) or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
 there.e here.e: MVp- or [Pp-]0.2 or [Jn-]0.3 or ({Xcc+} & CO+);
 ago: Dpn- or Dt-;
 
