@@ -42,10 +42,15 @@ list vowel-of-participle: u
 % whose participle is the verb itself: "become", "overrun"
 list participle-as-verb: come run
 % whose past is, which those lists leave out, as nothing in them changes
-list unchanged: beat bet bid broadcast burst cast cost cut fit forecast hit hurt let offset put quit read rid set shed shut slit split
-  spread thrust upset wed wet
-% with a regular past beside the other: "lied", "hanged", "shined"
-list regular-too: lie hang shine speed weave
+list unchanged: beat bet bid broadcast browbeat burst cast cost cut fit forecast hit hurt input knit let offset outbid overbid put quit read
+  recast reset rid set shed shut slit split spread thrust typeset undercut upset wed wet
+% with a regular past beside the other: "lied", "hanged", "burned"
+list regular-too: abide address alight awake beseech bide bless broadcast burn bypass chide cleave clothe coordinate cost crow curse dive
+  dream dwell floodlight forecast geld gild gird hang heave hew indwell kneel lean leap learn lie light misspell mow outshine plead prove
+  relight rive saw sew shave shear shine show shrive ski skydive smell sneak sow speed spell spill spoil spotlight squeegee stave strew
+  strive swell thrive trammel transfix unclothe undergird unlearn upheave wake weave work
+% what a regular past ends in
+list looks-past: ed
 
 % the look of the many ("trousers"), but for these ("glass", "virus", "basis") and, where one thing is meant, these ("physics")
 list looks-many: s

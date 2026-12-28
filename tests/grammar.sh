@@ -1,6 +1,7 @@
 #!/bin/sh
 # The English grammar of grammar/: compiled from its definitions and WordNet's words, twice, to the same bytes, and the
-# sentences of tests/grammar/english.txt read by it as tests/grammar/english.expected says.
+# sentences of tests/grammar/english.txt read by it as tests/grammar/english.expected says; the forms of words, of which
+# tests/grammar/forms.expected has some.
 #
 #   sh tests/grammar.sh CONFORMA SOURCES WORDNET OUT
 #
@@ -20,6 +21,14 @@ if cmp "$out/en.links" "$work/again.links" && cmp "$out/forms.txt" "$work/again.
   echo "PASS the same files give the same grammar"
 else
   echo "FAIL the same files give another grammar"
+  exit 1
+fi
+# the forms of the words forms.expected holds
+cut -d ' ' -f 1 ../tests/grammar/forms.expected | sort -u > "$work/bases"
+if awk 'NR == FNR { wanted[$1] = 1; next } $1 in wanted' "$work/bases" "$out/forms.txt" | diff ../tests/grammar/forms.expected -; then
+  echo "PASS the forms of $(wc -l < "$work/bases") words are as expected"
+else
+  echo "FAIL other forms (< expected, > made)"
   exit 1
 fi
 start=$(date +%s)

@@ -83,7 +83,7 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-8.7 MB, 178,757 entries in the space; made in 3 s, put into the space in about 45 s (a program saves the space and loads it from
+8.6 MB, 178,291 entries in the space; made in 3 s, put into the space in about 45 s (a program saves the space and loads it from
 then on). 45 KB of English web text, 8,162 words and marks, read in 1.3 s on 4 cores: 269 of its 328 sentences are linked whole,
 and 39 words are set aside. Whether a linkage says what the sentence means is not measured here; the 102 sentences of
 `tests/grammar/` were looked at one by one.

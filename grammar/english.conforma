@@ -568,6 +568,7 @@ def syllables(t: Templates, w: String) -> Int {
 }
 
 struct Forms {
+  one: String,          // with one who does it: "takes"
   past: List<String>,
   done: List<String>,
   doing: List<String>,
@@ -577,17 +578,22 @@ struct Forms {
 // participle is told by its ending ("broken", "written") or, where they differ in a vowel, by that ("begun", "sung").
 def forms(t: Templates, w: String, odd: List<String>, listed: Map<String, Int>) -> Forms {
   let doing = list.keep(odd, fn(f: String) => t.ends("looks-doing", f) && len(f) > len(w));
-  let pasts = list.keep(odd, fn(f: String) => f != t.form("with-one", w) && !(t.ends("looks-doing", f) && len(f) > len(w)));
+  // nor is one the verb itself, listed so that it is not taken for another's ("feed", of "fee"), or a form in "-s"
+  let pasts = list.keep(odd, fn(f: String) => f != w && !t.ends("looks-many", f) && !(t.ends("looks-doing", f) && len(f) > len(w)));
   let regular = t.form("past", w);
   let changed_so = fn(f: String) => replace(f, t.list("vowel-of-past")[0], t.list("vowel-of-participle")[0]);
   var past: List<String> = [];
   var done: List<String> = [];
-  let changed = list.any(pasts, fn(f: String) => f != regular && !ends_with(f, "ed"));
-  if (!changed || !has(listed, regular) || t.lists("regular-too", w)) {
+  // a verb has the regular past unless it has another: one of its own ("got", "fed"), or one that writes its last letter twice, where it
+  // is of one syllable ("stopped"); "traveled" and "travelled" are both right
+  let as_regular = fn(f: String) => t.ends("looks-past", f) && len(f) > len(w) && starts_with(f, slice(w, 0, len(w) - 1));
+  let twice = t.form("past", w + slice(w, len(w) - 1, len(w)));
+  let own = t.lists("unchanged", w) || list.any(pasts, fn(f: String) => !as_regular(f));
+  if (t.lists("regular-too", w) || !(own || (list.contains(pasts, twice) && syllables(t, w) == 1))) {
     past.append(regular);
     done.append(regular);
   }
-  for f in pasts {
+  for f in list.keep(pasts, fn(f: String) => f != regular) {
     let has_u = list.any(pasts, fn(g: String) => g != f && len(g) == len(f) && changed_so(g) == f);
     let has_a = list.any(pasts, fn(g: String) => g != f && len(g) == len(f) && changed_so(f) == g);
     let in_n = t.ends("ends-as-participle", f) && !has_a && !t.lists("past-in-n", f);
@@ -613,7 +619,16 @@ def forms(t: Templates, w: String, odd: List<String>, listed: Map<String, Int>) 
     past.append(w);
     done.append(w);
   }
-  return Forms(past, done, match (len(doing) > 0) { true => doing, false => [t.form("doing", w)], });
+  // a participle in "-n" by itself: "melted", "molten"
+  if (len(past) == 0) {
+    past.append(regular);
+    done = list.concat([regular], done);
+  }
+  let doing_regular = t.form("doing", w);
+  // "quizzes", which the lists have among the pasts
+  let two = t.form("with-one", w + slice(w, len(w) - 1, len(w)));
+  return Forms(match (list.contains(odd, two)) { true => two, false => t.form("with-one", w), }, past, done,
+               match (len(doing) > 0 && (syllables(t, w) == 1 || list.contains(doing, doing_regular))) { true => doing, false => list.concat([doing_regular], doing), });
 }
 
 // ---------------------------------------------------------------- what a verb takes
@@ -896,6 +911,9 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
       }
       // "gases" beside "gasses"
       let regular = t.form("many", w);
+      if (len(odd) > 1) {
+        odd = list.keep(odd, fn(f: String) => f != w);
+      }
       if (len(odd) == 0 || (t.ends("looks-many", w) && !t.ends("looks-field-of-many", w) && !list.contains(odd, regular))) {
         odd.append(regular);
       }
@@ -912,7 +930,7 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
       let f = forms(t, w, odd_verbs.of_word(w), nouns);
       verb_forms[w] = f;
       classes.of(w, VERB, verbs[w]);
-      classes.of(t.form("with-one", w), VERB, verbs[w]);
+      classes.of(f.one, VERB, verbs[w]);
       for x in list.concat(f.past, list.concat(f.done, f.doing)) {
         // a noun of its own is as much a word as the verb it is made of: "breathing", "training"
         classes.of(x, VERB, match (get(nouns, x)) { Some(n) => match (n) { 1 => min(3, verbs[w]), _ => min(n, verbs[w]), }, None => verbs[w], });
@@ -1008,7 +1026,7 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
                part(in_some("it-that"), "it-that", []);
     let shares = fn(form: String) => part(in_some("object"), "shares", ["form", form]);
     out.enter(t, w, "verb-base", ["does", does, "there", there, "shares", shares("p") + shares("i")], seldom(w));
-    let one = t.form("with-one", w);
+    let one = verb_forms[w].one;
     out.enter(t, one, "verb-one", ["says", says, "does", does, "there", there, "shares", shares("s")], seldom(one));
     let stands = t.fill(match (t.senses_with(k, "object") * 2 < k.of) { true => "stands", false => "stands-seldom", }, []);
     for x in f.doing {
@@ -1112,7 +1130,7 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
   }
   for w in keys(verb_forms) {
     let f = verb_forms[w];
-    made_forms.append(form_line(w, "v", [t.form("with-one", w)]));
+    made_forms.append(form_line(w, "v", [f.one]));
     made_forms.append(form_line(w, "d", f.past));
     made_forms.append(form_line(w, "e", f.done));
     made_forms.append(form_line(w, "g", f.doing));
