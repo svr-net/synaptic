@@ -467,7 +467,7 @@ before.c after.c since.c until.c till.c as.c: [<adverbial-clause>]0.03;
 % "no matter how many they are"
 no_matter regardless.c: QI+ & ((Xcc+ & COs+) or [COs+]0.1 or ({[Xdc-]0.1} & MVs-));
 % "when used as directed", "if possible"
-when.y if.y while.y once.y as.y though.y although.y unless.y until.y: (Mvp+ or [Map+]0.2 or Mgp+ or [MVp+]0.1) & (({Xdc- & {Xcc+}} & MVs-) or ({Xcc+} & COs+));
+when.y if.y while.y once.y as.y though.y although.y unless.y until.y: (Mvp+ or [Map+]0.2 or Mgp+ or [MVp+]0.1) & (({Xdc- & {Xcc+}} & MVs-) or (Xcc+ & COs+) or [COs+]0.1);
 so.c: [Xdc- & CV+ & MVs-]0.1;
 whether if.w: CV+ & (QI- or [Jn-]0.1);
 % "what to do", "whom to ask", "whether to go"
