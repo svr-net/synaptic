@@ -145,7 +145,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0 and 4.2.0 are released (4.2.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0 and 4.3.0 are released (4.3.0 by
+  pull request 121: a WebAssembly library in workers, with files the browser keeps; 4.2.0 by
   pull request 120: `std:files` and `std:index`; 4.1.0 by
   pull request 119: a link grammar holds templates and is given its words beside it; 4.0.0 by
   pull request 118: a grammar of English for `std:links`, `grammar/`; 3.10.0 by
@@ -259,6 +260,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 37 | the docker target `browser`: the WebAssembly library of `tests/native/exported/` called from a page in Chromium's headless shell (item 7 (a) below); each docker stage installs only what it uses (clang only for the `clang` target) |
 | 38 | release 0.3.0: the version number and the section `## 0.3.0` of `CHANGELOG.md`; nothing in the runtime blocks (spin-wait and compare-exchange only); arithmetic on vectors and matrices on fused kernels, with backends registered by name (item 10 below, part one) |
 | 104 | release 3.0.1: `std:links` cuts a sentence whose phrases can be made in too many ways in two at the punctuation nearest its middle, and resolves each half by itself |
+| 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
 | 120 | release 4.2.0: `std:files`, whole files and a `Shelf` of files under their SHA-256; `std:index`, an index kept in files, written once, looked up by a few reads and merged a page at a time; both in `src/stdlib.cpp`, tested by `tests/native/library_files.conforma` and `library_index.conforma` |
 | 119 | release 4.1.0: `std:links` reads a word as a stem with an ending; the patterns the stems fill are in the grammar (`4.0.patterns`), the stems beside it (`links_words`, `links_load_words`, `links_forms`, `links_forms_by`, `links_stem`; `GivenWords` in `src/links.cpp`, views into the bytes with a table by spelling). The grammar of English is two files, `en.links` and `en.words`; `tests/grammar/apart.conforma` fails when a stem or a first name gets into the grammar. A reader keeps the words it has met (`LinkReader.meet`). `fit_caps` on all threads; a thread that waits for an actor takes parts of its loops. Left: a phrase that lies across a cut of a long sentence (`link_span`) is not seen as one; "a room of her own" is not linked, as "own" for a noun would read the verb "own" worse |
 | 118 | release 4.0.0: `grammar/`, a grammar of English for `std:links`: the definitions of the closed classes, phrases and clauses (`en/4.0.dict`), the templates of the entries, the endings and the lists (`en/templates.txt`), given names (`en/men.txt`, `en/women.txt`), a program that fills the templates in for WordNet's words by its sentence frames, types and marks (`english.conforma`; it holds no word itself) and writes their forms, one that shows how a text is read (`read.conforma`), the docker target `grammar` and `tests/grammar/`; `readings_of` in `src/stdlib.cpp` takes a word's entries from the shortest kept linkages and stops at 64 readings while it puts them together, and `length_of` counts no link inside an idiom; a constant list or map written out in full is compiled to bytes (`table_bytes` in `src/codegen.cpp`, `cf::table`). Tried and left out: the prepositions WordNet's frames name, to tell which of two words a phrase hangs from (fewer wrong links, but right ones lost with them). Left: `grammar/README.md`, "What it does not read yet" |
@@ -518,8 +520,8 @@ any entry of any channel and go finer or coarser (down or up a level), across to
 channels of other grades through the objects the entry meets, and along a level either
 way; with nearest search in a channel, a search that starts in one grade and answers in
 another, saving and loading like the rest of a space, and batches without locks;
-(5) WebAssembly threads,
-files in the browser's storage (OPFS) and calls from a worker (item 7 below); (6) the math
+(5) WebAssembly threads
+(item 7 below); (6) the math
 still outside the fused kernels and the GPU's own `SQRT`, `EXP`, `ACOS`, `ASIN` (item 10
 below); (7) the geometric algebra's gaps (the log of a versor of more than two planes, the
 half turn, the general inverse's speed at n = 10); (8) the copies left in compiled
@@ -702,10 +704,10 @@ come before a network transport, in this order:
    engine has about 45 C exports, `meaning.js` and `qpu.js`). Part one, functions that
    C and JavaScript call (`export def`, `conforma build --lib`), is **done in pull
    request 36** (below); (a) a library run in a browser **in pull request 37** (below).
-   The rest, after item 10: (b) files a library keeps in the browser's storage (OPFS), not in memory;
-   (c) a pool of threads in WebAssembly (`-pthread`, a `SharedArrayBuffer`, which a page
-   gets only with cross-origin isolation); (d) a call that does not block the page (the
-   library in a worker, the functions giving promises).
+   (b) files a library keeps in the browser's storage and (d) a call that does not block
+   the page (the library in a worker, the functions giving promises) are **done in pull
+   request 121** (below). The rest: (c) a pool of threads in WebAssembly (`-pthread`, a
+   `SharedArrayBuffer`, which a page gets only with cross-origin isolation).
 8. Moves at the last use in the C++ back end: **done in pull request 30** (below).
    Reading 6.4 MB of JSON went from 436-459 ms to 162-175 ms.
 9. Copies left in the compiled program: **done in pull request 31** for loops over
@@ -1572,8 +1574,32 @@ was built:
   sizes are in "Docker images and cache" above.
 - No test was rewritten; `exported.js` was changed to run in a page as well, and prints
   the same lines under Node.js (the `wasm` target compares them).
-- Not verified: Firefox and Safari; a page served from another origin than its library;
-  a library in a worker.
+- Not verified: Firefox and Safari.
+
+### A library in workers, and the files it keeps: done in pull request 121
+
+- `src/wasm.cpp`: `library_loader()`, the JavaScript every library has the same. codegen's `exports_js` writes what is the library's
+  own before it: `MODULE` (the module's file), `BACKEND`, `SHADER`, `NAMES` (the functions that may wait for WebGPU) and `CALLS`,
+  each function as a pair, how it is called in the module and what JavaScript gets. The whole stands in a function of its own, so
+  that two libraries on one page do not share a name.
+- The module is compiled once (`compile`), handed to each worker as a `WebAssembly.Module`, and started from it (`instantiateWasm`):
+  `begin` on the thread that calls, `here` the same with its calls one after another as Promises, `apart` in a worker, which runs the
+  library's own file (`serve`), told by the worker's name. A script of another origin cannot be a worker, so there a small one loads
+  it. In a page's own worker the file's address is not known: it is taken to lie beside the module.
+- A typed array that is part of a larger buffer is copied before it is sent: a message takes the whole buffer a view lies in.
+- `keep`: IndexedDB, not OPFS. A file of OPFS is read at once only through a handle that is opened beforehand, waits to be opened,
+  and shuts out every other page meanwhile; a Blob of IndexedDB is had without its bytes, and a worker reads a part of it at once
+  (`FileReaderSync`). A file kept is a node of Emscripten's files whose `contents` is the Blob (`lend`), read 256 KiB at a time and
+  taken into memory when it is written to. What a call wrote is seen by watching `FS.open`, `write`, `unlink` and `rename`, and kept
+  before the call is answered.
+- Tests: `tests/native/exported/workers.conforma` with `workers.js` in Node.js (which keeps no files) and in Chromium, `workers.c`
+  natively; `wasm.a_library_is_given_its_files_and_the_loader_every_library_has`. Two unit tests that hold the loader's text were
+  rewritten, as the text is another: `codegen.an_exported_function_is_called_from_c_by_its_name` and
+  `cov_codegen.the_javascript_of_a_library_reads_and_gives_every_kind_of_list`.
+- Tried by hand, not in a target: a library of another origin than the page's (its workers start), and a page's own worker that starts
+  two workers of a library.
+- Not verified: Firefox and Safari; a browser whose room is used up (the test has the write ended in its place: that call fails,
+  the next that writes keeps both).
 
 ### Nothing blocks: done in pull request 38
 

@@ -46,4 +46,9 @@ std::string library_link_options(const std::vector<std::string>& exports);
 /// exit status.
 std::string_view loader();
 
+/// What the JavaScript of every library has the same: conformaLoad(options), its workers, its
+/// calls as Promises and the files it keeps in the browser. codegen::exports_js writes before
+/// it what a library has of its own (MODULE, BACKEND, SHADER, NAMES, CALLS).
+std::string_view library_loader();
+
 }  // namespace conforma::wasm

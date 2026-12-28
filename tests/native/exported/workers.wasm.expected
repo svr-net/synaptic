@@ -1,0 +1,32 @@
+here: async false, workers 0, kept false
+total: 6
+files: /in/a.txt /in/b.txt; line of 8; written by the program
+left: /in/b.txt; nothing
+one worker: async true, workers 1, kept false
+turns: 1 2 3
+said: hello
+third: workers.conforma:39:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
+ 39 |   return xs[2];
+    |          ^^
+a part of a list: 10, 1000 as before
+files: Blob of 6; a Blob
+a function as an argument: true, and after it 1
+no backend: no math backend named `none` is registered
+several: async true, workers 2, kept false, files undefined
+turns: 2 2 3 3
+after close: 2 2 3 3
+both: `keep` goes with one worker: each of several has files of its own
+kept: async true, workers 1, kept false
+found: 
+read: cannot open /tmp/conforma-workers/of 1/long: No such file or directory; cannot open /tmp/conforma-workers/of 1/note: No such file or directory
+turn: 1
+found: ; nothing
+removed: 0
+turn after the end: 1
+kept: async true, workers 0, kept false
+found: 
+read: cannot open /tmp/conforma-workers/of 0/long: No such file or directory; cannot open /tmp/conforma-workers/of 0/note: No such file or directory
+turn: 1
+found: ; nothing
+removed: 0
+turn after the end: 1

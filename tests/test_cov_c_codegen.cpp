@@ -160,10 +160,10 @@ TEST(cov_codegen, the_javascript_of_a_library_reads_and_gives_every_kind_of_list
       "export def twice(v: Vec, flag: Bool) -> Vec {\n  return match (flag) { true => v * 2.0, _ => v, };\n}\n");
   for (const char* kind : {"BigUint64Array", "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array"}) {
     CHECK_MSG(contains(js, std::string("items(") + kind + ", a0)"), kind << " in:\n" << js);
-    CHECK_MSG(contains(js, std::string("new ") + kind + "(result(r * " + kind + ".BYTES_PER_ELEMENT).buffer)"), kind << " in:\n" << js);
+    CHECK_MSG(contains(js, std::string("x.list(") + kind + ", r)"), kind << " in:\n" << js);
   }
   CHECK_MSG(contains(js, "a1 ? 1 : 0"), js);
-  CHECK_MSG(contains(js, "new Float64Array(result(r * 8).buffer)"), js);
+  CHECK_MSG(contains(js, "twice: [(a0, a1) => m._twice(...x.items(Float64Array, a0), a1 ? 1 : 0), (r) => x.list(Float64Array, r)],"), js);
 }
 
 TEST(cov_codegen, a_loop_that_appends_the_same_each_time_round_gives_each_list_its_copies_at_once) {

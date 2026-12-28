@@ -22,7 +22,7 @@ The language is built around what a data engine keeps running into:
 | answers that differ from run to run | maps keep insertion order, a seed replays a run, and effects in a signature say whether a function is exact, approximate, random, or does I/O |
 | speed | ahead-of-time compilation to native code: 18x to 270x the interpreter on eight programs of `bench/`, between 0.83x and 1.93x the time of the same program written by hand in C++ ([measured](#measured)) |
 | code already written in C++ | an `extern` block declares C++ functions (`def root(x: Float) -> Float = "std::sqrt";`) and `conforma build` compiles and links the C++ files with the program; numbers, strings, bytes, lists and arrays cross as the C++ types the program already has, with no conversion, and a C++ exception is an error at the declaration ([docs](docs/language.md#calling-c)) |
-| a program other languages cannot call | `export def` offers a function to C and JavaScript: `conforma build --lib` builds the program as a static library with a C header, or as a WebAssembly module whose loader gives each function as a JavaScript function; strings, bytes and lists of numbers cross as C pointers or typed arrays, and an error is a message with the line ([docs](docs/language.md#calling-conforma-from-c-and-javascript)) |
+| a program other languages cannot call | `export def` offers a function to C and JavaScript: `conforma build --lib` builds the program as a static library with a C header, or as a WebAssembly module whose loader gives each function as a JavaScript function, and when asked runs the program in workers and keeps its files in the browser; strings, bytes and lists of numbers cross as C pointers or typed arrays, and an error is a message with the line ([docs](docs/language.md#calling-conforma-from-c-and-javascript)) |
 
 Three things are built in beyond that:
 
@@ -411,9 +411,9 @@ Not measured: the throughput of the actor runtime before and after it lost its l
   that builds (Emscripten's for `--target wasm`). It does not emit machine code or
   WebAssembly itself. A WebAssembly program runs on one thread and under Node.js: a pool
   of threads (`threads: N`) is refused. A WebAssembly library (`--lib`) loads in Node.js
-  and in a page (`docker build --target browser` calls one in Chromium); its files are in
-  memory (no OPFS yet), its calls block the page (but where its kernels run on the browser's
-  WebGPU: then each call gives a Promise, through JSPI), and in a worker it has not been run.
+  and in a page, in as many workers as the page asks for, each a program of its own: they
+  share no memory, so one call is not shared out among them. Its files are in memory, and
+  those kept in the browser are in IndexedDB (no OPFS yet).
 - A program calls C++ (`extern`), and C and JavaScript call the functions it exports
   (`export def`), one call at a time; only numbers, Bool, String, Bytes, Vec, and lists
   (and, to C++, arrays) of them cross. The interpreter has no

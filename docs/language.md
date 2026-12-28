@@ -3753,9 +3753,10 @@ and null after a call that went well; in JavaScript the function throws an `Erro
 that message. The library's next call works as before.
 
 A WebAssembly library's files are in memory (Emscripten's), not the machine's, so that it
-loads in a browser as well as in Node.js; its program has no pool of threads.
-`tests/native/exported/exported.conforma` is built as a library and called from C,
-natively, and from JavaScript in Node.js and in a page that Chromium shows
+loads in a browser as well as in Node.js; its program has no pool of threads. The module is
+taken from beside the library's JavaScript file: a page that asks for `geo.js?v=2` gets
+`geo.wasm?v=2`. `tests/native/exported/exported.conforma` is built as a library and called
+from C, natively, and from JavaScript in Node.js and in a page that Chromium shows
 (`tests/browser.sh`), with every type above, an actor, an error and a `close()`.
 
 A library whose math backend is `gpu` or `qpu` runs its kernels on the browser's GPU where
@@ -3767,6 +3768,51 @@ below). Its functions then give Promises, run one after another, and the object'
 const geo = await conformaLoad({ math: 'gpu' });  // or { webgpu: false }: no WebGPU
 console.log(geo.async, await geo.add(40n, 2n));  // true 42n, in a browser with WebGPU
 ```
+
+### Workers and kept files
+
+A function called as above runs on the thread that calls it: a page stands still until it has
+its result. The library's own JavaScript takes the program off the page, runs several of it
+at once, and keeps its files from one visit to the next, when `conformaLoad` is asked to:
+
+```
+const notes = await conformaLoad({ workers: 1, keep: '/notes' });
+await notes.add_line('milk');                       // the page goes on meanwhile
+console.log(await notes.files.list('/notes'));      // [ '/notes/list.txt' ], also after a reload
+
+const readers = await conformaLoad({ workers: 4, start: (its) => its.learn(words) });
+const counts = await Promise.all(texts.map((text) => readers.count(text)));  // four at a time
+```
+
+| Option | What it does |
+|---|---|
+| `workers: 1` | the program runs in a worker (`Worker` in a page, `worker_threads` in Node.js). Every function gives a Promise, and the calls are answered in their order. What the program prints is printed on the caller's side |
+| `workers: n` | up to `n` workers, each with a program of its own: its own actors, its own files, and nothing shared. A call goes to the program with the fewest calls waiting, and one more worker is started when each has some. For functions whose answer depends on nothing but what they are given, and what `start` gave |
+| `start: (library) => ...` | is called with each program before its first call, and the calls wait for what it returns |
+| `keep: '/dir'` | the files beneath `/dir` stay in the browser (in IndexedDB) when the page is closed, and are there when it is next loaded; a call is answered once the files it wrote are kept. With one worker, or without `workers` on the caller's thread (the functions then give Promises too) |
+
+The object says what it got: `async` (each function gives a Promise), `workers` (how many calls
+may run at once in workers; 0 where none could be started, so that the program runs on the
+caller's thread, and its functions still give Promises) and `kept` (the files are kept; `false`
+in Node.js and where the browser keeps nothing). The module is fetched and compiled once for
+all of them. `close()` ends each program and its worker, and with it the files that are not
+kept; a call after that starts one again.
+
+`files` is the way to the program's files, with `keep` or without: `put(path, data)` writes one,
+with the directories it is in (`data` is a string, a `Uint8Array` or a `Blob`), `get(path)` gives
+the bytes of one, or null, `list(directory)` the paths of the files beneath it, sorted, and
+`remove(path)` removes a file, or every file beneath a directory. In a worker a `Blob`, such as
+the file a user chose, and a kept file are not read into memory: what the program reads of them
+is read then, 256 KiB at a time. So a page may keep many files, and open quickly, and the program
+reads those it needs. A library in several workers has no `files`: `start` is given those of each.
+
+The state of the actors is in files too (`system { store: "/notes/actors" }`, see "Actors"): kept,
+they go on where they were at the last `close()`, `passivate(a)` or `checkpoint()`.
+Each page that is open has the files as they were when it loaded, and what two of them write to
+the same file, the last to write it leaves. The browser may refuse to keep more than its quota:
+the call that wrote it then fails, and says so; the next one that writes tries again.
+
+`tests/native/exported/workers.conforma` is run so in Node.js and in Chromium.
 
 ## Math on vectors and matrices
 
