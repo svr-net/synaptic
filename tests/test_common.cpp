@@ -285,6 +285,35 @@ TEST(kernel, a_loop_inside_a_part_is_shared_out_too) {
   CHECK_EQ(told, std::string("2.3"));
 }
 
+TEST(kernel, a_thread_that_waits_takes_parts_of_the_loops_it_waits_for_alone) {
+  conforma::Signal wake;
+  conforma::KernelPool pool(1, wake);  // nobody helps but this test
+  const int mine = 0;
+  const int other = 0;
+  std::atomic<int> met{0};
+  std::atomic<int> by_waiter{0};
+  // Two parts that wait for each other: the loop ends only when a second thread is in it. The one
+  // inside a part is for whom the outer one is for.
+  std::thread starts([&] {
+    const conforma::KernelPool::For its(&mine);
+    CHECK(pool.run(1, 1, [&](unsigned, std::size_t, std::size_t) {
+      CHECK(pool.run(2, 1, [&](unsigned who, std::size_t, std::size_t) {
+        if (who == pool.waiter()) by_waiter.fetch_add(1, std::memory_order_relaxed);
+        met.fetch_add(1, std::memory_order_acq_rel);
+        CHECK(comes_to(met, 2));
+      }));
+    }));
+  });
+  CHECK(comes_to(met, 1));
+  for (int i = 0; i < 1000; ++i) CHECK(!pool.help(pool.waiter(), &other));
+  CHECK_EQ(met.load(), 1);
+  CHECK(pool.help(pool.waiter(), &mine));
+  starts.join();
+  CHECK_EQ(by_waiter.load(), 1);
+  CHECK(!pool.help(pool.waiter(), &mine));
+  CHECK(!pool.help(pool.waiter()));
+}
+
 TEST(kernel, loops_of_several_threads_are_open_at_once) {
   Helpers two(2);
   conforma::KernelPool& pool = two.pool;

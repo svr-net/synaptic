@@ -5022,7 +5022,7 @@ class NativeCtx final : public native::Ctx {
       body(*this, 0, n);
       return;
     }
-    std::vector<std::unique_ptr<NativeCtx>> own(std::size_t{pool->helpers()} + 1);
+    std::vector<std::unique_ptr<NativeCtx>> own(std::size_t{pool->waiter()} + 1);
     const bool shared_out = pool->run(n, 0, [&](unsigned who, std::size_t begin, std::size_t end) {
       if (who == 0) {
         body(*this, begin, end);

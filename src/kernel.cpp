@@ -16,16 +16,23 @@
 // the other, so the starting thread never leaves while a helper works on its loop, and a
 // helper that comes too late never reads a loop that is gone.
 //
-// A part never waits for an actor, only for the loops it starts itself, and a helper takes a
-// part only when it has nothing on its stack: the waits form a tree, so none is for ever.
+// A part never waits for an actor, only for the loops it starts itself: whatever a helper has on
+// its stack below a part, the waits form a tree, so none is for ever.
 #include "conforma/kernel.hpp"
 
 #include <algorithm>
 
 namespace conforma {
 
+namespace {
+thread_local const void* tl_for = nullptr;  // whom the loops this thread starts are for
+}  // namespace
+
+KernelPool::For::For(const void* of) noexcept : before_(tl_for) { tl_for = of; }
+KernelPool::For::~For() { tl_for = before_; }
+
 KernelPool::KernelPool(unsigned helpers, Signal& wake) : helpers_(helpers), wake_(wake) {
-  for (Loop& loop : loops_) loop.thrown.resize(std::size_t{helpers} + 1);
+  for (Loop& loop : loops_) loop.thrown.resize(std::size_t{waiter()} + 1);
 }
 
 bool KernelPool::take_part(Loop& loop, unsigned who) {
@@ -33,6 +40,7 @@ bool KernelPool::take_part(Loop& loop, unsigned who) {
   // Past the end, or after a part that threw: the loop would have stopped before this one.
   if (begin >= loop.stop.load(std::memory_order_relaxed)) return false;
   const std::size_t end = std::min(loop.n, begin + loop.grain);
+  const For its(loop.of.load(std::memory_order_relaxed));
   try {
     (*loop.part)(who, begin, end);
   } catch (...) {
@@ -45,10 +53,11 @@ bool KernelPool::take_part(Loop& loop, unsigned who) {
   return true;
 }
 
-bool KernelPool::help(unsigned who) {
+bool KernelPool::help(unsigned who, const void* of) {
   for (Loop& loop : loops_) {
     const std::uint64_t epoch = loop.epoch.load(std::memory_order_seq_cst);
     if ((epoch & 1) == 0 || loop.next.load(std::memory_order_relaxed) >= loop.stop.load(std::memory_order_relaxed)) continue;
+    if (of != nullptr && loop.of.load(std::memory_order_relaxed) != of) continue;
     loop.inside.fetch_add(1, std::memory_order_seq_cst);
     const bool ran = loop.epoch.load(std::memory_order_seq_cst) == epoch && take_part(loop, who);
     if (loop.inside.fetch_sub(1, std::memory_order_seq_cst) == 1) loop.left.raise();
@@ -70,6 +79,7 @@ bool KernelPool::run(std::size_t n, std::size_t grain, const Part& part) {
   }
   if (place == nullptr) return false;
   Loop& loop = *place;
+  loop.of.store(tl_for, std::memory_order_relaxed);
   loop.part = &part;
   loop.n = n;
   // Some parts for each thread, so that a thread whose items take longer is caught up with.

@@ -1269,6 +1269,7 @@ class RunQueue {
 /// waits (await, backpressure) keeps running other actors instead of
 /// blocking a worker.
 thread_local const void* tl_pool_of = nullptr;
+thread_local unsigned tl_who = 0;  ///< on a pool thread, its number among those that help with loops
 
 /// The messages a handler of an actor whose state is logged has told and that wait until its
 /// state is committed: they acknowledge the message it handles, so they go out after the log
@@ -1301,6 +1302,7 @@ struct ActorSystem::Impl {
   std::unique_ptr<RunQueue> ring;
   std::vector<std::thread> workers;
   std::unique_ptr<KernelPool> loops;  ///< what the workers take parts of while no actor is runnable
+  std::atomic<bool> guest{false};     ///< a thread outside the pool helps with loops while it waits (Guest)
   std::thread sweeper;
   /// The threads of the pool (workers and the sweeper) that have not left yet: shutdown
   /// spins until it is 0 instead of joining them.
@@ -1537,10 +1539,34 @@ struct ActorSystem::Impl {
     return step();
   }
 
+  /// The place of a thread outside the pool among those that help with loops, while it waits:
+  /// there is one, so of several such threads the others only spin.
+  class Guest {
+   public:
+    explicit Guest(Impl& impl) noexcept : impl_(impl) {
+      bool free = false;
+      taken_ = impl_.loops != nullptr && impl_.guest.compare_exchange_strong(free, true, std::memory_order_acquire, std::memory_order_relaxed);
+    }
+    ~Guest() {
+      if (taken_) impl_.guest.store(false, std::memory_order_release);
+    }
+    Guest(const Guest&) = delete;
+    Guest& operator=(const Guest&) = delete;
+
+    bool taken() const noexcept { return taken_; }
+    /// A part of a loop started for `of` (nullptr: of any).
+    bool help(const void* of) const { return taken_ && impl_.loops->help(impl_.loops->waiter(), of); }
+
+   private:
+    Impl& impl_;
+    bool taken_ = false;
+  };
+
   /// Worker number `who`, from 1 on. Actors come before the parts of loops: after each part it
   /// looks for a message first.
   void worker_loop(unsigned who) {
     tl_pool_of = this;
+    tl_who = who;
     for (;;) {
       const std::uint32_t seen = wake.seen();
       if (help_one() || loops->help(who)) continue;
@@ -1946,6 +1972,7 @@ struct ActorSystem::Impl {
       cell.user.local.pop_front();
       cell.user_count.fetch_sub(1, std::memory_order_acq_rel);
     }
+    const KernelPool::For its(&cell);  // the loops its handler starts
     // The message is gone and counted as done even when what handles it throws (an event
     // hook can): it is freed first, then counted.
     const Done done{this};
@@ -2084,7 +2111,7 @@ RuntimeValue ActorSystem::await_from(Reply& reply, const ActorId* from, std::chr
     Backoff backoff;
     while (!ready()) {
       if (std::chrono::steady_clock::now() >= deadline) throw AskTimeout("no reply within the ask timeout");
-      if (impl_->help_waiting(target, ready)) {
+      if (impl_->help_waiting(target, ready) || (target != nullptr && impl_->loops->help(tl_who, target))) {
         backoff.reset();
       } else {
         backoff.pause();
@@ -2092,8 +2119,23 @@ RuntimeValue ActorSystem::await_from(Reply& reply, const ActorId* from, std::chr
     }
     return reply.get();
   }
-  // Outside the pool: this thread spins on the reply's own word until it is answered.
-  if (!reply.wait_for(timeout)) throw AskTimeout("no reply within the ask timeout");
+  // Outside the pool: this thread takes parts of the loops of the actor it waits for, and spins
+  // while there are none.
+  const Impl::Guest guest(*impl_);
+  if (target == nullptr || !guest.taken()) {
+    if (!reply.wait_for(timeout)) throw AskTimeout("no reply within the ask timeout");
+    return reply.get();
+  }
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  Backoff backoff;
+  while (!ready()) {
+    if (std::chrono::steady_clock::now() >= deadline) throw AskTimeout("no reply within the ask timeout");
+    if (guest.help(target)) {
+      backoff.reset();
+    } else {
+      backoff.pause();
+    }
+  }
   return reply.get();
 }
 
@@ -2144,10 +2186,18 @@ void ActorSystem::run_until_idle() {
     }
     return;
   }
+  const Impl::Guest guest(*impl_);
+  Backoff backoff;
   for (;;) {
     const std::uint32_t seen = impl_->idle.seen();
     if (impl_->pending.load(std::memory_order_acquire) == 0 || impl_->stopping.load(std::memory_order_acquire)) return;
-    impl_->idle.wait(seen);
+    if (guest.help(nullptr)) {
+      backoff.reset();
+    } else if (guest.taken()) {
+      backoff.pause();  // a loop may open while nothing becomes idle
+    } else {
+      impl_->idle.wait(seen);
+    }
   }
 }
 

@@ -165,6 +165,34 @@ TEST(actor, idle_threads_of_the_pool_take_parts_of_loops) {
   CHECK_EQ(together.load(), 4);
 }
 
+TEST(actor, who_waits_for_an_actor_takes_parts_of_its_loops) {
+  // The pool has one thread, and the actor's handler runs on it: the loop's two parts, which wait
+  // for each other, end only when the thread that asked takes one.
+  struct Looper final : Actor {
+    std::atomic<int>* together;
+    explicit Looper(std::atomic<int>* t) : together(t) {}
+    RuntimeValue receive(ActorContext& ctx, const ActorMessage&) override {
+      std::atomic<int> met{0};
+      (void)ctx.system().loops()->run(2, 1, [&](unsigned, std::size_t, std::size_t) {
+        met.fetch_add(1, std::memory_order_acq_rel);
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (met.load(std::memory_order_acquire) < 2 && std::chrono::steady_clock::now() < end) std::this_thread::yield();
+        if (met.load(std::memory_order_acquire) == 2) together->fetch_add(1, std::memory_order_relaxed);
+      });
+      return int_value(1);
+    }
+  };
+  std::atomic<int> together{0};
+  ActorSystem system(pool(1));
+  system.register_virtual_actor("looper", [&together](const ActorId&) { return std::make_unique<Looper>(&together); });
+  CHECK_EQ(system.ask_sync({"looper", "a"}, msg("go")).as<std::int64_t>(), std::int64_t{1});
+  CHECK_EQ(together.load(), 2);
+  // told, not asked: a thread that waits until nothing is left to do takes a part too
+  CHECK(system.tell({"looper", "a"}, msg("go")) == SendStatus::Accepted);
+  system.run_until_idle();
+  CHECK_EQ(together.load(), 4);
+}
+
 TEST(actor, unknown_type_is_refused) {
   EventLog log;  // declared first: the system still reports events while it shuts down
   ActorSystem system(det());

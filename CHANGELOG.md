@@ -17,6 +17,8 @@ notes of a release are its section here (see `.github/release.sh`).
   where there were 178,388, with the same sentences read the same way.
 - `fit_caps`: spheres that follow each other in the lists look for their places on the space's threads, as points do, and find the
   same ones on any number. `EcHnsw::fit_spheres` is the same in C++.
+- A thread that waits for an actor's answer takes parts of the loops (`par_collect` and its like) that actor has open, where it spun
+  before: a program that hands its work to an actor and waits is as fast as one that does it itself.
 
 ## 4.0.0
 
