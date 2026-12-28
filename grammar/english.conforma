@@ -351,6 +351,8 @@ const UNCHANGED: List<String> = [
   "beat", "bet", "bid", "broadcast", "burst", "cast", "cost", "cut", "fit", "forecast", "hit", "hurt", "let", "offset", "put", "quit", "read",
   "rid", "set", "shed", "shut", "slit", "split", "spread", "thrust", "upset", "wed", "wet",
 ];
+// Verbs with a regular past beside the one the lists have: "lied", "hanged", "shined".
+const REGULAR_TOO: List<String> = ["lie", "hang", "shine", "speed", "weave"];
 
 struct Forms {
   past: List<String>,
@@ -366,7 +368,7 @@ def forms(w: String, odd: List<String>, listed: Map<String, Int>) -> Forms {
   var past: List<String> = [];
   var done: List<String> = [];
   let changed = list.any(pasts, fn(f: String) => !ends_with(f, "ed"));
-  if (!changed || !has(listed, with_ed(w))) {
+  if (!changed || !has(listed, with_ed(w)) || list.contains(REGULAR_TOO, w)) {
     past.append(with_ed(w));
     done.append(with_ed(w));
   }
@@ -410,15 +412,17 @@ const FRAMES: Map<Int, String> = [
   29: "whether", 30: "object", 31: "object", 32: "do", 33: "ing", 34: "it-that", 35: "do",
 ];
 
-const TAKES: List<String> = ["none", "object", "two", "complement", "object-complement", "that", "object-that", "to", "object-to", "object-do", "do", "ing", "whether", "it-that", "given"];
+const TAKES: List<String> = ["none", "object", "two", "complement", "object-complement", "that", "object-that", "to", "object-to", "object-do", "do", "ing", "whether", "it-that", "given", "seen"];
 const GIVEN = 14;   // frame 15, "something to somebody"
 const TOLD = 6;     // of a verb of communication, "somebody"
+const SEEN = 15;    // of a verb of perception, "somebody" or "something"
+const ASKED = 12;   // of a verb of thought, communication or perception, anything
 const PASSIVES: List<String> = ["object", "two", "object-complement", "that", "object-that", "object-to", "object-do"];
 
 const PARTICLES: List<String> = ["up", "out", "off", "down", "away", "back", "over", "on", "in", "around", "along", "through", "about", "apart", "together", "forward"];
 
-const NO_SENSES: List<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const NO_KIND: List<Bool> = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
+const NO_SENSES: List<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const NO_KIND: List<Bool> = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
 
 // What each verb takes, and in how many of its senses.
 def frames(data: List<List<String>>) -> Map<String, List<Int>> {
@@ -442,9 +446,14 @@ def frames(data: List<List<String>>) -> Map<String, List<Int>> {
         for i in 0 .. n {
           if (which == 0 || which == i + 1) {
             takes[i][kind] = true;
-            takes[i][GIVEN] = takes[i][GIVEN] || frame == 15;
+            // (36, 40: who makes or gets something may do so for someone: "she made him a cake", "he bought her a book")
+            takes[i][GIVEN] = takes[i][GIVEN] || frame == 15 || ((f[1] == "36" || f[1] == "40") && (frame == 8 || frame == 16));
+            // (31, 32, 39: what is thought, said and seen may be a question)
+            takes[i][ASKED] = takes[i][ASKED] || f[1] == "31" || f[1] == "32" || f[1] == "39";
+            // (39: "they saw him cross the road")
+            takes[i][SEEN] = takes[i][SEEN] || (f[1] == "39" && (frame == 8 || frame == 9));
             // who is told something is told that something is so (32: the verbs of communication; 9, 10: ----s somebody, 22: ----s PP)
-            takes[i][TOLD] = takes[i][TOLD] || (f[1] == "32" && (frame == 9 || frame == 10 || frame == 22));
+            takes[i][TOLD] = takes[i][TOLD] || (f[1] == "32" && (frame == 9 || frame == 10 || frame == 14 || frame == 15 || frame == 22 || frame == 24));
           }
         }
       }
@@ -480,6 +489,9 @@ def active(takes: List<Int>, of: Int) -> String {
   // who is given something may stand before it: "give a book to Anna", "give Anna a book"
   if (takes[2] == 0 && takes[GIVEN] > 0) {
     out.append("[<v-two>]0.1");
+  }
+  if (takes[SEEN] > 0 && takes[kind_of("object-do")] == 0) {
+    out.append("[<v-object-do>]0.2");
   }
   // whom one helps to do something, one helps do it
   for p in [["do", "object-do"], ["to", "object-to"]] {
@@ -607,6 +619,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   let abstract = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["07", "09", "10", "26"]);
   let mass = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["07", "12", "13", "19", "22", "26", "27"]);
   let lives = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["05", "14", "18"]);
+  let units = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["23", "28"]);
+  let groups = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["14"]);
   let rank = ranks(fields(files["data.noun"]), fields(files["index.noun"]));
   let known = fn(w: String) => is_word(w) && !has(own, w);
   let known_verb = fn(w: String) => is_word(w) && match (get(own, w)) { Some(shut) => !shut, None => true, };
@@ -680,7 +694,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
 
   var out = Entries(map(), [], []);
   for w in keys(many) {
-    let when = match (has(time, w)) { true => " or <noun-time>", false => "", };
+    let when = match (has(time, w)) { true => " or <noun-time>", false => "", } + match (has(units, w)) { true => " or <noun-measure>", false => "", };
     // "statistics", "news": one thing by its look of many
     let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => match ((has(mass, w) || ends_with(w, "ing"))) { true => ".n-u", false => ".n", }, };
     let one_of = match ((has(mass, w) || ends_with(w, "ing"))) { true => "<noun-mass>", false => "<noun-one>", };
@@ -692,8 +706,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let after = fn(n: String) => match (whom) { "" => "", _ => whom + n + ">", } + match (to) { "" => "", _ => to + n + match (made_so) { true => ">", false => ">]0.1", }, } + match (clause) { "" => "", _ => clause + n + ">", };
     // "names" is many of "name" before it is the word WordNet has beside it
     let own_form = match (nouns[w] * 2 <= classes.most[w][NOUN]) { true => "0.2", false => classes.rarer(w, NOUN), };
-    // "the remains are", "trousers": many by their look, though each is listed as one word
-    let many_too = ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is") && !ends_with(w, "ics");
+    // "the remains are", "trousers": many by their look, though each is listed as one word; "the poor are"
+    let many_too = ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is") && !ends_with(w, "ics") || (has(groups, w) && has(adjectives, w));
     out.add(w + one, costing(one_of + after("-one") + when + match (many_too) { true => " or [<noun-many>]0.05", false => "", }, own_form));
     for f in many[w] {
       // "physics" is no more than one "physic"
@@ -718,7 +732,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     // "out" and "down" are verbs least of all
     let seldom = fn(form: String) => match (list.contains(PARTICLES, w)) { true => "0.3", false => classes.rarer(form, VERB), };
     let particle = match (get(particles, w)) { Some(p) => "{" + p + "} & ", None => "", };
-    let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
+    let does = "((" + particle + active(takes[w], of) + " & {@MV+})" + match (particle != "" && takes[w][1] > 0) { true => " or [Od+ & (" + unwrap_or(get(particles, w), "") + ") & {@MV+}]0.02", false => "", } + ")";
     let done = "(" + particle + passive(takes[w], of, has(phrasal, w)) + " & {@MV+})";
     let there = match (takes[w][0] > 0) { true => " or <stands-there>", false => "", };
     let said = match (takes[w][5] > 0) { true => costing("(<quoted> or <quoted-before> or <quoted-between>)", match (takes[w][5] * 5 >= of) { true => "", false => "0.3", }) + " or ", false => "", };
