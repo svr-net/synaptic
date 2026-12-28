@@ -415,6 +415,8 @@ const GIVEN = 14;   // frame 15, "something to somebody"
 const TOLD = 6;     // of a verb of communication, "somebody"
 const PASSIVES: List<String> = ["object", "two", "object-complement", "that", "object-that", "object-to", "object-do"];
 
+const PARTICLES: List<String> = ["up", "out", "off", "down", "away", "back", "over", "on", "in", "around", "along", "through", "about", "apart", "together", "forward"];
+
 const NO_SENSES: List<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const NO_KIND: List<Bool> = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
 
@@ -668,7 +670,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   var phrasal: Map<String, Bool> = map();
   for w in keys(verbs) {
     let cut = split(w, "_");
-    if (len(cut) == 2 && list.contains(["up", "out", "off", "down", "away", "back", "over", "on", "in", "around", "along", "through", "about", "apart", "together", "forward"], cut[1])) {
+    if (len(cut) == 2 && list.contains(PARTICLES, cut[1])) {
       particles[cut[0]] = match (get(particles, cut[0])) { Some(p) => p + " or ", None => "", } + "K" + cut[1] + "+";
     }
     if (len(cut) == 2 && list.contains(["of", "for", "on", "upon", "at", "to", "with", "after", "into", "from", "by", "about", "over", "against"], cut[1])) {
@@ -688,7 +690,9 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let clause = match (has(told, w)) { true => " or <noun-that", false => "", };
     let whom = match (has(lives, w)) { true => " or <noun-who", false => "", };
     let after = fn(n: String) => match (whom) { "" => "", _ => whom + n + ">", } + match (to) { "" => "", _ => to + n + match (made_so) { true => ">", false => ">]0.1", }, } + match (clause) { "" => "", _ => clause + n + ">", };
-    out.add(w + one, costing(one_of + after("-one") + when, classes.rarer(w, NOUN)));
+    // "names" is many of "name" before it is the word WordNet has beside it
+    let own_form = match (nouns[w] * 2 < classes.most[w][NOUN]) { true => "0.2", false => classes.rarer(w, NOUN), };
+    out.add(w + one, costing(one_of + after("-one") + when, own_form));
     for f in many[w] {
       out.add(f + ".p", costing("<noun-many>" + after("-many") + when, classes.rarer(f, NOUN)));
     }
@@ -707,6 +711,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in keys(verb_forms) {
     let f = verb_forms[w];
     let of = verbs[w];
+    // "out" and "down" are verbs least of all
+    let seldom = fn(form: String) => match (list.contains(PARTICLES, w)) { true => "0.3", false => classes.rarer(form, VERB), };
     let particle = match (get(particles, w)) { Some(p) => "{[" + p + "]0.05} & ", None => "", };
     let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
     let done = "(" + particle + passive(takes[w], of, has(phrasal, w)) + " & {@MV+})";
@@ -716,8 +722,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let it = match (takes[w][kind_of("it-that")] > 0) { true => "(SFi- & (WV- or CV-) & {@MV+} & TH+) or ", false => "", };
     let shares = match (takes[w][1] > 0) { true => fn(c: String) => " or ({@E-} & (VJl" + c + "o+ or VJr" + c + "o-))", false => fn(c: String) => "", };
     out.add(w + ".v", costing("((<finite-many> or ({@E-} & (VJrpn- or VJrin- or I-)) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlpn+ or VJlin+))" + there + shares("p") + shares("i"),
-                              classes.rarer(w, VERB)));
-    out.add(with_one(w) + ".v", costing(said + it + "((<finite-one> or ({@E-} & VJrsn-)) & " + does + ") or (" + does + " & VJlsn+)" + there + shares("s"), classes.rarer(with_one(w), VERB)));
+                              seldom(w)));
+    out.add(with_one(w) + ".v", costing(said + it + "((<finite-one> or ({@E-} & VJrsn-)) & " + does + ") or (" + does + " & VJlsn+)" + there + shares("s"), seldom(with_one(w))));
     // "coming years", but "eating apples": what takes an object rather has one after it
     let stands = match (takes[w][1] * 2 < of) { true => "A+", false => "[A+]0.1", };
     for x in f.doing {
@@ -725,19 +731,19 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
         continue;
       }
       out.add(x + ".g", costing("({@E-} & (<doing> or VJrgn-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlgn+)) or ({EA-} & " + stands + ") or [<doing-named>]0.1" + shares("g"),
-                                classes.rarer(x, VERB)));
+                                seldom(x)));
     }
     let past = said + it + "((<finite-any> or ({@E-} & VJrdn-)) & " + does + ") or (" + does + " & VJldn+)" + there + shares("d");
     let had = "({@E-} & (PP- or VJrvn-) & " + does + ")";
     let was = "({@E-} & (<done> or VJrvn-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlvn+)) or ({EA-} & [A+]0.1)";
     for x in f.past {
       if (!list.contains(f.done, x)) {
-        out.add(x + ".v-d", costing(past, classes.rarer(x, VERB)));
+        out.add(x + ".v-d", costing(past, seldom(x)));
       }
     }
     for x in f.done {
       let both = match (list.contains(f.past, x)) { true => past + " or ", false => "", };
-      out.add(x + ".v-d", costing(both + had + " or " + was, classes.rarer(x, VERB)));
+      out.add(x + ".v-d", costing(both + had + " or " + was, seldom(x)));
     }
   }
   for w in keys(adjectives) {

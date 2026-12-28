@@ -49,7 +49,7 @@ RIGHT-WALL: RW-;
 
 LEFT-WALL:
   ({ZZZ+} & {Xl+} & ((Wd+ & WV+) or [Wi+]0.2 or WJ+ or [Wq+]0.1) & {@WJ+} & {Xp+ or RW+})
-  or ({ZZZ+} & {Xl+} & (([Wa+]0.35 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
+  or ({ZZZ+} & {Xl+} & (([Wa+]0.25 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
 
 "(" "[": Xdb+;
 ")" "]": Xcb-;
@@ -99,7 +99,7 @@ LEFT-WALL:
   Od- or On- or Jn- or SIn-
   or [Xdc- & MX- & {Xcc+}]0.1 or (Xdb- & MX- & Xcb+) or (Xdh- & MX- & {Xch+})
   or (Xo- & Xdc- & MX- & Xcc+)
-  or Wa-;
+  or ({@CO-} & Wa-);
 
 % A clause that says which one a noun is needs no "that", above all before a pronoun: "the house he bought".
 <opened>: {@CO-} & {Wd- or [Rn-]0.4};
@@ -219,7 +219,7 @@ quite_a_few.d quite_a_bit_of a_great_many a_good_many a_great_deal_of a_good_dea
 not_all.d not_every.d not_many.d: Dpd+ or Dsd+;
 
 % Numbers.
-<number>: [D*d- & {@M*n+} & {R+ & Bp+} & <many>]0.2 or ({@EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or [SJln+]0.05 or [SJrn-]0.05 or [Xdb- & MX- & Xcb+]0.1 or (NY+ & (Jn- or Od-))));
+<number>: [D*d- & {@M*n+} & {R+ & Bp+} & <many>]0.2 or ({@EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or [SJln+]0.15 or [SJrn-]0.15 or [Xdb- & MX- & Xcb+]0.1 or (NY+ & (Jn- or Od-))));
 one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty
 thirty forty fifty sixty seventy eighty ninety: <number>;
 hundred thousand million billion trillion: {NN- or Dsd-} & <number>;
@@ -258,7 +258,7 @@ and.j-y: NIf- & NIt+ & NIb-;
 <phrase>:
   (Mp- & MVp-) or [Mp-]0.01 or [MVp-]0.01 or Pp-
   or (Xcc+ & COp+) or [COp+]0.07
-  or (Xdc- & MVp- & {Xcc+})
+  or [Xdc- & MVp- & {Xcc+}]0.1
   or [Xdc- & MX*p- & Xcc+]0.2 or (Xdb- & MX*p- & Xcb+)
   or MJl+ or MJr-
   or [Wa-]0.2;
@@ -270,7 +270,7 @@ and.j-y: NIf- & NIt+ & NIb-;
 <examples>: (Xdc- & (MXmx- or [MXsx-]0.2) & {Xcc+}) or (Xdb- & (MXmx- or [MXsx-]0.2) & Xcb+);
 
 % "at or above 20%", "to and from the city": what they take is the last one's
-<preposition>: ({[E-]0.1} & {PJr-} & <takes> & <phrase>) or <stranded> or <with-which> or PJl+;
+<preposition>: ({[E-]0.1} & {PJr-} & <takes> & <phrase>) or <stranded> or <with-which> or PJl+ or [<opened> & <takes> & PF+]0.3;
 and.j-p or.j-p: PJl- & PJr+;
 
 about.r above.r across.r after.r against.r along.r amid among around.r at before.r behind.r below.r beneath beside besides.r
@@ -291,7 +291,7 @@ in_view_of in_honor_of in_honour_of in_memory_of in_support_of in_the_course_of 
 in_the_absence_of in_the_presence_of on_the_ground_of on_the_grounds_of on_the_part_of on_the_strength_of on_the_basis_of on_the_verge_of
 with_reference_to with_regard_to with_the_exception_of with_the_aid_of with_the_help_of at_the_expense_of at_the_hands_of
 for_the_sake_of for_the_purpose_of:
-  {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or (Xdc- & MVp- & {Xcc+}) or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
+  {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or [Xdc- & MVp- & {Xcc+}]0.1 or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
 in.r during since.r from.r: <preposition>;
 from.x: NIr+ & <phrase>;
 for.r: <preposition> or (JG+ & MG-);
@@ -361,16 +361,18 @@ how.q why.q when.q where.q: {CO-} & Wq- & Qw+;
 
 % "be": what something is, is like, does or has done to it.
 <says>:
-  ({N+} & {@MVa+} & (Od+ or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [B-]0.2) & {@MV+});
+  ({N+} & {@MVa+} & (Od+ or [CVe+]0.3 or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [B-]0.2) & {@MV+});
 <says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & {@MVa+} & Od+ & {@MV+};
+% "Below is a list", "In the box are two books"
+<says-where>: PF- & (WV- or CV-) & {N+} & SIn+ & {@MV+};
 % "There remains a doubt", "there exist rules"
 <stands-there>: [SFt- & (WV- or CV- or [()]0.3) & Od+ & {@MV+}]0.2;
 <says-it>: SFi- & (WV- or CV- or [()]0.3) & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2);
-is.v isn't.v isn’t.v: (<asked> & <says>) or (<finite-one> & <says>) or <says-there> or <says-it> or ({@E-} & VJrsn- & <says>) or (<says> & VJlsn+);
-are.v aren't.v aren’t.v: (<asked> & <says>) or (<finite-many> & <says>) or <says-there> or ({@E-} & VJrpn- & <says>) or (<says> & VJlpn+);
+is.v isn't.v isn’t.v: (<asked> & <says>) or (<finite-one> & <says>) or <says-there> or <says-where> or <says-it> or ({@E-} & VJrsn- & <says>) or (<says> & VJlsn+);
+are.v aren't.v aren’t.v: (<asked> & <says>) or (<finite-many> & <says>) or <says-there> or <says-where> or ({@E-} & VJrpn- & <says>) or (<says> & VJlpn+);
 am.v: Si- & (WV- or CV- or [()]0.3) & <says>;
-was.v-d wasn't.v-d wasn’t.v-d: (<asked> & <says>) or ({@E-} & (((Ss- or Si-) & (WV- or CV- or [()]0.3)) or (RS- & Bs-)) & <says>) or <says-there> or <says-it> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
-were.v-d weren't.v-d weren’t.v-d: (<asked> & <says>) or (<finite-many> & <says>) or <says-there> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
+was.v-d wasn't.v-d wasn’t.v-d: (<asked> & <says>) or ({@E-} & (((Ss- or Si-) & (WV- or CV- or [()]0.3)) or (RS- & Bs-)) & <says>) or <says-there> or <says-where> or <says-it> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
+were.v-d weren't.v-d weren’t.v-d: (<asked> & <says>) or (<finite-many> & <says>) or <says-there> or <says-where> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
 be.v: ({@E-} & I- & <says>) or ({@E-} & VJrin- & <says>) or (<says> & VJlin+) or (Wi- & <says>);
 been.v-d: {@E-} & PP- & <says>;
 being.g: {@E-} & ((<doing> & <says>) or (<says> & <doing-apart>));
@@ -409,6 +411,7 @@ got.vx: (<finite-any> or PP- or VJrdn-) & Pv+ & {@MV+};
 getting.vx: ((<doing> or VJrgn-) & Pv+ & {@MV+}) or (Pv+ & {@MV+} & <doing-apart>);
 
 there.x: (<opened> & SFt+) or SIn-;
+here.y there.y below.y above.y: <opened> & PF+;
 
 % What opens a clause inside another.
 that.c: (TH- & CV+) or [Mh- & CV+]0.3 or (Mtc- & CV+);
@@ -444,7 +447,7 @@ where.r when.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 <adjective-alone>: <degree> & D*d- & {@M*n+} & {@MX+} & (<many> or <one>);
 <adjective>: <adjective-before> or <adjective-after> or [<adjective-alone>]0.4;
 
-<adverb>: {EA-} & (E+ or MVa- or ({Xcc+} & CO+) or EA+ or (Xdc- & Xcc+ & (E+ or MVa-)) or [Pa-]0.4);
+<adverb>: {EA-} & (E+ or ELl+ or ELr- or MVa- or ({Xcc+} & CO+) or EA+ or (Xdc- & Xcc+ & (E+ or MVa-)) or [Pa-]0.4);
 
 very quite rather.e extremely really fairly highly: EA+;
 too.e so.e: EA+ or EN+;
@@ -495,6 +498,8 @@ both.j either.j neither.j not_only.j: XJ+;
 and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but.j-n but_also.j-n:
   <joiner> & ((SJln- & {EB+} & {XJ-} & SJrn+ & {[@M*n+]0.2}) or (SJlb- & {XJ-} & {Dpn-} & {D*- & {Dpa-}} & {EB+} & SJrb+ & {@M*n+} & {R+ & B+}))
   & {[@MX+]0.1} & (<many> or Oi- or [<one>]0.1);
+% "usually, but not always,"
+and.j-e or.j-e but.j-e but_also.j-e: <joiner> & ELl- & {XJ-} & {EB+} & ELr+ & {Xcc+} & (E+ or MVa- or EA+);
 and.j-a or.j-a but.j-a but_also.j-a yet.j-a "&.j-a":
   <joiner> & ((AJla- & {XJ-} & AJra+ & (A+ or (Pa- & {@MV+}))) or (AJln- & AJrn+ & AN+));
 and.j-r or.j-r but.j-r but_also.j-r: <joiner> & MJl- & {XJ-} & {EB+} & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));
