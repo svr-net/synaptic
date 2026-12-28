@@ -751,6 +751,70 @@ TEST(channels, many_fitted_points_lie_where_each_is_fitted_alone_on_any_number_o
   CHECK(sound(small));
 }
 
+TEST(channels, spheres_fitted_together_go_where_each_alone_would_on_any_number_of_threads) {
+  const auto spheres = [](EcHnsw& index) {
+    for (int i = 0; i < 8; ++i) index.insert_sphere(static_cast<Label>(i + 1), polar(0.5, i * kPi / 4.0), 0.45, static_cast<std::uint64_t>(i));
+  };
+  constexpr std::size_t kSpheres = 400;
+  Labels labels;
+  std::vector<Vec> centres;
+  std::vector<double> radii;
+  std::vector<Labels> withins;
+  std::vector<std::uint64_t> keys;
+  std::vector<std::vector<std::string>> tags;
+  for (std::size_t i = 0; i < kSpheres; ++i) {
+    labels.push_back(100 + i);
+    // Every fifth where the one before it is: one of the two has to go elsewhere. The last ones find little room or none.
+    centres.push_back(i % 5 == 4 ? centres.back() : polar(0.1 + 0.002 * static_cast<double>(i), 0.37 * static_cast<double>(i)));
+    radii.push_back(0.01 + 0.004 * static_cast<double>(i % 6));
+    const Label one = 1 + i % 8;
+    withins.push_back(i % 5 == 4 ? withins.back() : i % 2 == 0 ? Labels{one} : Labels{one, 1 + (i + 1) % 8});
+    keys.push_back(i * 7919);
+    tags.push_back(i % 2 == 0 ? std::vector<std::string>{"even", "all"} : std::vector<std::string>{"all"});
+  }
+  EcHnsw alone(space_of(Model::Spherical), channel_params());
+  spheres(alone);
+  std::vector<Labels> lies_alone;
+  std::size_t nowhere = 0;
+  for (std::size_t i = 0; i < kSpheres; ++i) {
+    lies_alone.push_back(alone.fit_sphere(labels[i], centres[i], radii[i], withins[i], keys[i], tags[i]));
+    if (lies_alone.back().empty()) ++nowhere;
+  }
+  CHECK(nowhere < kSpheres / 2);
+  CHECK(sound(alone));
+  for (const unsigned threads : {1U, 4U}) {
+    EcHnsw index(space_of(Model::Spherical), channel_params());
+    spheres(index);
+    CHECK(index.fit_spheres(labels, centres, radii, withins, keys, tags, threads) == lies_alone);
+    CHECK_EQ(index.size(), alone.size());
+    std::size_t same = 0;
+    for (std::size_t i = 0; i < kSpheres; ++i) {
+      if (lies_alone[i].empty()) {
+        same += index.grade_of(labels[i]) == Grade::None ? 1U : 0U;
+        continue;
+      }
+      Vec a, b;
+      CHECK(index.point_of(labels[i], a));
+      CHECK(alone.point_of(labels[i], b));
+      if (a == b && index.radius_of(labels[i]) == alone.radius_of(labels[i]) && index.tags_of(labels[i]) == tags[i] &&
+          index.meets(labels[i], Meet::Inside) == alone.meets(labels[i], Meet::Inside) &&
+          index.meets(labels[i], Meet::Overlaps) == alone.meets(labels[i], Meet::Overlaps)) {
+        ++same;
+      }
+    }
+    CHECK_EQ(same, kSpheres);
+    CHECK(sound(index));
+  }
+  const std::size_t before = alone.size();
+  CHECK(alone.fit_spheres({}, {}, {}, {}, {}).empty());
+  CHECK_THROWS(alone.fit_spheres({900}, {kNorth}, {}, {{1}}, {1}));                                  // a radius short
+  CHECK_THROWS(alone.fit_spheres({900}, {kNorth}, {0.0}, {{1}}, {1}));                               // a point
+  CHECK_THROWS(alone.fit_spheres({900, 900}, {kNorth, kNorth}, {0.1, 0.1}, {{1}, {1}}, {1, 2}));     // a label twice
+  CHECK_THROWS(alone.fit_spheres({900, 100}, {kNorth, kNorth}, {0.1, 0.1}, {{1}, {1}}, {1, 2}));     // a label it holds
+  CHECK_THROWS(alone.fit_spheres({900, 901}, {kNorth, kNorth}, {0.1, 0.1}, {{1}, {900}}, {1, 2}));   // within one of them
+  CHECK_EQ(alone.size(), before);  // nothing was put in
+}
+
 TEST(channels, a_fitted_point_that_fits_nowhere_is_not_put_in_and_what_is_given_is_checked) {
   // On a circle: a, covered by two arcs that cross it. A point in a lies in one of them, which it may not.
   EcHnsw index(space_of(Model::Spherical, 2), channel_params());

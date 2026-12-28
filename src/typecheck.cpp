@@ -5219,6 +5219,21 @@ struct Checker::Impl {
       }
       return result_of(list_of(make(K::U8)), make(K::String));
     }
+    if (fn == "links_words") {
+      if (arity(e, 2, 2)) {
+        expect_type(arg(0), list_of(make(K::U8)), "the grammar");
+        expect_type(arg(1), make(K::String), "the words, by the patterns of the grammar they are of");
+      }
+      return result_of(list_of(make(K::U8)), make(K::String));
+    }
+    if (fn == "links_load_words") {
+      need(kIo, &e, e.span, "`links_load_words`");
+      if (arity(e, 2, 2)) {
+        expect_type(arg(0), make(K::String), "the grammar's name");
+        expect_type(arg(1), list_of(make(K::U8)), "the words");
+      }
+      return result_of(make(K::Unit), make(K::String));
+    }
     if (fn == "links_load") {
       need(kIo, &e, e.span, "`links_load`");
       if (arity(e, 2, 2)) {
@@ -5251,6 +5266,13 @@ struct Checker::Impl {
       }
       return result_of(make(K::String), make(K::String));
     }
+    if (fn == "links_lookup" || fn == "links_phrases") {
+      if (arity(e, 2, 2)) {
+        expect_type(arg(0), make(K::String), "the grammar's name");
+        expect_type(arg(1), make(K::String), "the word");
+      }
+      return result_of(list_of(make(K::U8)), make(K::String));
+    }
     if (fn == "links_dictionary") {
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the grammar's name");
       return result_of(list_of(make(K::U8)), make(K::String));
@@ -5263,6 +5285,21 @@ struct Checker::Impl {
       if (arity(e, 2, 2)) {
         expect_type(arg(0), make(K::String), "the grammar's name");
         expect_type(arg(1), make(K::String), "the word");
+      }
+      return result_of(list_of(make(K::String)), make(K::String));
+    }
+    if (fn == "links_stem") {
+      if (arity(e, 2, 2)) {
+        expect_type(arg(0), make(K::String), "the grammar's name");
+        expect_type(arg(1), make(K::String), "the word");
+      }
+      return result_of(make(K::Int), make(K::String));
+    }
+    if (fn == "links_forms_by") {
+      if (arity(e, 3, 3)) {
+        expect_type(arg(0), make(K::String), "the grammar's name");
+        expect_type(arg(1), make(K::String), "the stem");
+        expect_type(arg(2), make(K::String), "the ending");
       }
       return result_of(list_of(make(K::String)), make(K::String));
     }

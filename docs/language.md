@@ -2711,6 +2711,42 @@ is one character of UTF-8),
 linkage: which links start a domain, and the links a domain must hold, may not hold, must
 close in a cycle or may not reach past). What is wrong is said with the file and the line.
 
+Most words of a language are a stem with an ending, and most stems link as many others do. So
+the words of the open classes need not be in a grammar: `4.0.patterns` has the placeholders they
+fill, and the words are given to the grammar beside it. The format of the Link Grammar project
+has no such file, and a dictionary without it is compiled as before. Its statements end in `;`:
+
+- `vowels: a e i o u;` - the letters that are vowels.
+- `ending many: ^child>children ?Cy>ies s>ses >s;` - how an ending makes a form: rules
+  `LEFT>RIGHT`, of which the first whose left side the stem ends in writes the right side in
+  its place. A left side may begin with `^` (the stem is no longer than that), and with `C`
+  for a letter that is no vowel and `?` for any letter, which stay as they are.
+- `pattern noun many .p: <many>;` - a form the stems of a pattern have: the ending (`-` for
+  the stem itself), the letters after the dot of its entries, and its formula, in which the
+  dictionary's macros and words may be named. A pattern has a statement for each of its forms.
+- `phrases adverb 4;` - a stem of that pattern may be of several words, 4 at most (8 is the most
+  there can be). Such a pattern has the one form of the stem itself.
+
+The file names no stem, and a compiled grammar has no place for one. `links_words(grammar, text)`
+compiles words for a grammar, which a program keeps wherever its data is: `noun: dog city
+leaf(many: leaves);` gives the pattern `noun` three stems, and writes out the form of the third
+that no rule makes; `adverb: often at_home;` gives `adverb` a stem of two words. A stem may be of
+several patterns. `links_load_words(name, words)` gives them to the grammar loaded under `name`,
+once, for the rest of the program; words compiled for another grammar are refused. It is done
+before texts are read, as what a reader has met it does not look up again, and before `links_space`
+where the words are to be in the space too: a reader needs only the grammar there, and finds the
+words where they are given.
+
+A word is looked up by taking each ending off it, so the words hold a stem once and no form. A
+phrase is found where its words stand side by side, each joined to the next by links of its own
+(`_IA`, `_IB`, ...), and what it links to beyond itself hangs from its last word, as with an idiom
+of the dictionary. `links_forms(name, word)` gives the forms (`LinkForm`) of a word as written: its `entry`, its `stem`
+and its `ending` ("" for what no ending makes). A text's links tell which of them it is there.
+The other way round, `links_forms_by(name, stem, ending)` gives the forms an ending makes of a
+stem ("take", "past": "took"). `links_stem(name, word)` gives a stem's number among the words
+given, by the order of their spelling, so that a program can keep what else it knows of each stem
+in a list of its own.
+
 A grammar is bytes, the same from the same files on every machine; `links_load(name,
 grammar)` gives a name its grammar for the rest of the program, as `grammar_load` does;
 `links_names(name)` lists its links' upper-case parts, and `links_entries(name, word)` the
@@ -2720,7 +2756,8 @@ not list none: its class is not looked at).
 The dictionary is read from a space. `links_space(name)` puts the dictionary of the grammar
 of `name` into the space `LinkDictionary`, which the module declares: each kind of word (the
 words with the same entries) and each kind of link a sphere; each word and each end of a
-connector a point inside its kind; each two connectors that join a pair, tagged with the
+connector a point inside its kind; each ending a sphere tagged with its rules, with the forms no
+rule makes inside it; each two connectors that join a pair, tagged with the
 name of the link they make; each definition (a formula, which many entries share) a point,
 with edges to the ends of connectors it links by; and each rule of the knowledge file a
 point, with edges to the kinds of link it names. A definition is compiled as it is put in:
@@ -2731,7 +2768,15 @@ is read is a program made once from the dictionary, and a sentence's words only 
 its parts run. `links_space` gives the number of entries it put in. The space is saved and
 loaded as any space is (`save_bytes`, `load_bytes`), so a program puts the dictionary in
 once. `links_reader(name)` reads the parser's tables back from the space alone; it fails when
-the space holds no dictionary, or that of another grammar.
+the space holds no dictionary, or that of another grammar. The space keeps no graph of
+neighbours (`M: 0`), as nothing asks which of its entries are near one another.
+
+A reader keeps the templates as they were compiled and opens one when a word first needs it, so it
+is loaded and starts in little time and memory. `reader.meet(texts)` looks up the words of texts,
+each once, and opens their templates, and the reader has them from then on, for these texts and for
+any after them: a program that reads many texts lets its reader meet each batch before it reads it.
+A text whose words the reader has not met is read the same; its words are then looked up again each
+time. A reader keeps up to 32,768 words, and starts anew with the next batch once it has more.
 
 `read_links(reader, text)` splits the text into sentences (at the end of a line, and after a
 full stop, a question or exclamation mark or an ellipsis, before a word that may begin a
@@ -2770,38 +2815,46 @@ keeps what each run of its words can link; `join_spans(reader, a, b)` makes one 
 follow each other, in which what lies in either is kept and only what spans the seam is
 worked out; and `read_span(reader, span)` reads the stretch as a sentence. So a stretch
 grows on either side, by a word or by another stretch, and however it was put together it is
-read as the whole is. The texts are cut at blanks; `opens` says whether a stretch's first
+read as the whole is, but for a phrase of the words given that lies across a seam: its words are
+then read each by itself. The texts are cut at blanks; `opens` says whether a stretch's first
 word may be capitalized because of where it stands.
 
 The English dictionary of the Link Grammar project (release 5.12.5: 80,699 words in 102,874
-entries) compiled to 3.15 MB in 0.2 s. `links_space` put it into 100,933 entries in 46 s;
-those saved to 33.1 MB, which loaded in 0.5 to 0.7 s. On 100 KB of English web text
-(FineWeb-Edu), reading took 3.3 to 3.8 s on one thread and 0.9 to 1.2 s on four, with the same
-linkages. Of its 832 sentences and parts, 619 are linked by linkages that keep the knowledge
-file's rules, and of all 20,243 words, 121 are set aside. A sentence of 250 words with no
-punctuation took 0.9 s: what stretches can link grows with the cube of a sentence's length.
-A heading of 231 words, nearly all capitalized, took 11.6 s and 594 MiB, loading the
-dictionary included.
-(All in docker, on the machine these lines were written on.)
+entries) compiled to 2.77 MB in 0.4 s. `links_space` put it into 100,836 entries in 15 s on
+four threads; those saved to 29.1 MB, and `links_reader` made a reader of them in 0.3 to
+0.4 s. On 100 KB of English web text (FineWeb-Edu), reading took 2.1 to 3.3 s on one thread
+and 0.9 to 1.1 s on four, with the same linkages. Of its 974 sentences and parts, 728 are
+linked, and of all 18,575 words and marks, 132 are set aside. A sentence of 250 words with
+no punctuation took 0.6 s: what stretches can link grows with the cube of a sentence's
+length. A heading of 231 words, each capitalized, took 0.1 s.
+(On the machine these lines were written on, 4 cores.)
 
 A grammar of English comes with the repository: `grammar/` holds definitions of what each kind of word joins to,
-written here, and a program that gives them to the nouns, verbs, adjectives and adverbs of WordNet; `docker build
---target grammar` makes `en.links` of them, which `links_load` takes (`grammar/README.md`: how it is made, its links
-and what it does not read yet).
+written here, and a program that says which of them each noun, verb, adjective and adverb of WordNet fills; `docker build
+--target grammar` makes `en.links` of the definitions, which `links_load` takes, and `en.words` of the words, which
+`links_load_words` takes (`grammar/README.md`: how they are made, the links and what is not read yet).
 
 | Function | Gives |
 |---|---|
 | `links_compile(files, language)` | the grammar of a link-grammar dictionary's files, by their paths, as bytes, or why not |
 | `links_load(name, grammar)` | gives `name` the grammar of the bytes for the rest of the program (the effect `io`) |
+| `links_words(grammar, text)` | words for the patterns of a grammar's bytes, as bytes, or why not |
+| `links_load_words(name, words)` | gives the grammar of `name` its words for the rest of the program (the effect `io`) |
 | `links_names(name)` | the upper-case parts of the links of the grammar of `name` |
 | `links_entries(name, word)` | the entries the dictionary of the grammar of `name` lists for a word as written |
+| `links_forms(name, word)` | the same as `LinkForm`s: each entry with the stem and the ending that make the word |
+| `links_forms_by(name, stem, ending)` | the forms an ending makes of a stem of the words given, those written out first; none of any other word |
+| `links_stem(name, word)` | the number of a stem among the words given, in the order of their spelling from 0; -1 for any other word |
 | `links_space(name)` | puts the dictionary of the grammar of `name` into the space `LinkDictionary`: the number of entries (the effect `actor_io`) |
 | `links_reader(name)` | a `LinkReader` of the dictionary in `LinkDictionary`, which must be that of `name` (the effect `actor_io`) |
+| `LinkReader.meet(inout reader, texts)` | looks up the words of texts and opens their templates, each once, for `reader` to keep |
 | `read_links(reader, text)` | the `Linkage`s of the sentences of a text, or of their parts |
 | `link_span(reader, text, opens)` | a `LinkSpan`: a stretch of a text with what its words can link, to be joined with others |
 | `join_spans(reader, a, b)` | two stretches, the second right after the first, as one |
 | `read_span(reader, span)` | the stretch as a sentence: its `Linkage`, its places those in the stretch |
 | `links_sentences(name, text)` | the sentences of a text as tokens, packed: what `read_links` reads |
+| `links_lookup(name, word)` | what `links_forms` gives, packed: what the reader looks words up by |
+| `links_phrases(name, word)` | the stems of several words that begin with a word, packed: what the reader finds phrases by |
 | `links_class(name, word)` | the first word class of the dictionary whose patterns a word matches, "" when none does |
 | `links_acceptable(name, words, lefts, rights, labels)` | whether a linkage of a sentence of `words` words passes the knowledge file's checks |
 | `links_dictionary(name)` | the whole dictionary, packed: what `links_space` puts into the space |
@@ -2820,12 +2873,13 @@ idiom and mean what they say too are read as the idiom. Linkages that join the s
 link's name begins with - are one reading, which has the links of each. What a phrase says in
 every one of its `readings` holds however it is read; of a phrase with more than 64, 64 are given. A
 `LinkedWord` is its `form` as written, its `start` and `end` (the walls take no bytes), the
-`entries` its phrase's readings read it as, and whether it was `guessed` (read by its class or as
-unknown). A `Link` joins the words `left` and `right` (their numbers in the sentence, 0 the
+`entries` its phrase's readings read it as, whether it was `guessed` (read by its class or as
+unknown), and its `forms`: for each of `entries` the `stem` and the `ending` that make it. A `Link` joins the words `left` and `right` (their numbers in the sentence, 0 the
 first) with its `label` ("Ss", "MVp"), says which end is the `head` when its connectors mark
 one (1 the left word, -1 the right, 0 unmarked), and whether every kept linkage of the
 phrases around it has it (`sure`) or only some do. A `LinkReader` is the grammar's `name`;
-what it holds besides is the module's, as is what a `LinkSpan` holds.
+what it holds besides is the module's, as is what a `LinkSpan` holds. A reader may be packed
+(`pack`) with what it has met.
 
 ```conforma
 import "std:links";
@@ -4203,7 +4257,7 @@ contains inside overlaps disjoint
 | `caps_overlapping(S, name)` | the caps that cross the entry without either holding the other, the deepest lens first (`.dist` is `d - ra - rb`, below 0) |
 | `caps_disjoint(S, name, k)` | the `k` caps nearest the entry that do not meet it, the smallest gap first (`.dist` is the gap) |
 | `insert_caps(S, names, centres, radii)` | many caps in one message, inserted in the order given as `insert_cap` inserts each (a radius of 0 is a point); every name or none: a name the space holds, or one given twice, is an error before anything changes. Gives the number inserted |
-| `fit_caps(S, names, centres, radii, within[, tags])` | many spheres in one message, each put where it fits, in the order given, with channels only, crossing no sphere past its centre: at its centre and radius when that fits and lies in every sphere of its list `within`; else in the lens of as many of them as can hold it together, the list taken as a set (the sphere that meets the fewest of the rest left out first). Gives, for each name, the spheres of its list it lies in; none for a name it found no place for, which is not put in. A radius of 0 fits a point the same way; the points that follow each other in the lists look for their places on the space's threads, and find the same ones on any number. `tags` gives each a list of tags. See below |
+| `fit_caps(S, names, centres, radii, within[, tags])` | many spheres in one message, each put where it fits, in the order given, with channels only, crossing no sphere past its centre: at its centre and radius when that fits and lies in every sphere of its list `within`; else in the lens of as many of them as can hold it together, the list taken as a set (the sphere that meets the fewest of the rest left out first). Gives, for each name, the spheres of its list it lies in; none for a name it found no place for, which is not put in. A radius of 0 fits a point the same way. The points that follow each other in the lists look for their places on the space's threads, and so do the spheres, up to one that lies in another of them; they find the same ones on any number. `tags` gives each a list of tags. See below |
 | `remove_all(S, names)` | the entries of those names removed in one message, as `remove` removes each; a name the space does not hold is left out. Gives the number removed |
 
 `insert_caps` and `remove_all` are for many entries at once: each `insert_cap` or `remove` is

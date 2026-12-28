@@ -1,6 +1,6 @@
 the same files, the same bytes: true
 Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one)
-entries put in the space: 179
+entries put in the space: 174
 Err(the space LinkDictionary holds a dictionary already: `renew(LinkDictionary)` empties it)
 Err(the space LinkDictionary holds the dictionary of `small`, not of `other`)
 Err(no link grammar is loaded under the name `other`)

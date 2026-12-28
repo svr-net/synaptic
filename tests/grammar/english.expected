@@ -21,7 +21,7 @@ The city in which she was born lies on a river.
 The bottles, most of which are plastic, end up here.
    The-Dpd-bottles bottles-MXmr-which bottles-Spn-end most-_-of of-_-which which-Spw-are are-Od-plastic end-Kup-up end-MVp-here
 The storm, which began on Monday, damaged the bridge.
-   The-Dsd-storm storm-MXsr-which storm-Ssn-damaged which-S*w-began began-MVp-on on-Jn-Monday damaged-Od-bridge the-Dsd-bridge
+   The-Dsd-storm storm-MXsr-which storm-Ssn-damaged which-Ssw-began began-MVp-on on-Jn-Monday damaged-Od-bridge the-Dsd-bridge
 The farmer whose cows escaped called us.
    The-Dsd-farmer farmer-Mrn-whose farmer-Ssn-called whose-Dpd-cows whose-CV-escaped cows-Spn-escaped called-Od-us
 Paris, the capital of France, lies on the Seine.
@@ -49,7 +49,7 @@ She has been working hard.
 You should have told me.
    You-Spn-should should-I-have have-PP-told told-Od-me
 He did not see the sign.
-   He-Ssn-did did-N-not did-I-see see-Od-sign the-Dsd-sign
+   He-Ssn-did did-N-not did-Ir-see see-Od-sign the-Dsd-sign
 No one knows why he left.
    No-_-one one-Ssn-knows knows-QI-why why-CV-left he-Ssn-left
 He asked where the station was.
@@ -87,7 +87,7 @@ While waiting for the train, she read a book.
 Tired of waiting, he went home.
    Tired-MVp-of Tired-COp-he of-Mgp-waiting he-Ssn-went went-MVa-home
 He went home, tired of waiting.
-   He-Ssn-went went-MVa-home went-MVa-tired tired-MVp-of of-Mgp-waiting
+   He-Ssn-went went-Od-home home-MXsp-tired tired-MVp-of of-Mgp-waiting
 Swimming is good for children.
    Swimming-Ss*g-is is-Pa-good good-MVp-for for-Jn-children
 The building of the bridge took a year.
@@ -173,7 +173,7 @@ The meeting at the office in Berlin was short.
 There may be a storm.
    There-SFt-may may-I-be be-Od-storm a-Dsd-storm
 He is taller than I am.
-   He-Ssn-is is-Pa-taller taller-MVt-than than-CV-am I-Si-am
+   He-Ssn-is is-Pa-taller taller-MVt-than than-CV-am I-Sin-am
 She said she would.
    She-Ssn-said said-CVe-would she-Ssn-would
 Both of them came.
@@ -230,3 +230,71 @@ No cats eat grass.
    No-Dpd-cats cats-Spn-eat eat-Od-grass
 A longer arm has a longer reach.
    A-Dsd-arm longer-A-arm arm-Ssn-has has-Od-reach a-Dsd-reach longer-A-reach
+Never have the farmers seen such a harvest.
+   Never-Qwnd-have have-SIn-farmers have-PP-seen the-Dpd-farmers seen-Od-harvest such-Dpa-harvest a-Dsd-harvest
+Not only did the crew lose money, but it also lost customers.
+   Not-_-only only-Qwns-did did-SIn-crew did-I-lose the-Dsd-crew lose-Od-money but-Wd-it but-WV-lost it-Ssn-lost also-E-lost lost-Od-customers
+Only then did the pilot see the mountain.
+   Only-_-then then-Qwns-did did-SIn-pilot did-I-see the-Dsd-pilot see-Od-mountain the-Dsd-mountain
+Should the pump fail, the alarm rings.
+   Should-SIn-pump Should-I-fail the-Dsd-pump ,-Wd-alarm ,-WV-rings the-Dsd-alarm alarm-Ssn-rings
+They consider him a genius.
+   They-Spn-consider consider-Od-him consider-TId-genius a-Dsd-genius
+Copper conducts heat better than iron.
+   Copper-Ssn-conducts conducts-Od-heat conducts-MVa-better conducts-MVt-than than-Jn-iron
+The man whose dog barked is a doctor.
+   The-Dsd-man man-Mrn-whose man-Ssn-is whose-Dsd-dog whose-CV-barked dog-Ssn-barked is-Od-doctor a-Dsd-doctor
+The town where he lives lies on the river.
+   The-Dsd-town town-Mrn-where town-Ssn-lies where-CV-lives he-Ssn-lives lies-MVp-on on-Jn-river the-Dsd-river
+Having seen the police, the thief ran.
+   Having-PP-seen Having-COp-thief seen-Od-police the-Dpd-police the-Dsd-thief thief-Ssn-ran
+With the work done, they left the building.
+   With-Jn-work With-COp-they the-Dsd-work work-Mvn-done they-Spn-left left-Od-building the-Dsd-building
+He is strong enough to lift the stone.
+   He-Ssn-is is-Pa-strong strong-MVa-enough enough-TOv-to to-I-lift lift-Od-stone the-Dsd-stone
+He is so tired that he cannot walk.
+   He-Ssn-is is-Pa-tired so-EA-tired tired-TH-that that-CV-cannot he-Ssn-cannot cannot-I-walk
+He washed the shirts and dried them.
+   He-Ssn-and washed-Od-shirts washed-VJldn-and the-Dpd-shirts and-VJrdn-dried dried-Od-them
+He washed, dried and folded the shirts.
+   He-Ssn-and washed-VJldo-, ,-VJrdo-dried ,-VJldo-and and-VJrdo-folded and-Od-shirts the-Dpd-shirts
+She was born in Rome and lived in Paris.
+   She-Ssn-was was-Pv-and born-MVp-in born-VJlwn-and in-Jn-Rome and-VJrwn-lived lived-MVp-in in-Jn-Paris
+Neither the cat nor the dog ate the meat.
+   Neither-XJ-nor the-Dsd-cat cat-SJln-nor nor-SJrn-dog nor-Spn-ate the-Dsd-dog ate-Od-meat the-Dsd-meat
+The cat as well as the dog eats meat.
+   The-Dsd-cat cat-SJln-as as-_-well well-_-as as-SJrn-dog as-Ssn-eats the-Dsd-dog eats-Od-meat
+The cat, not the dog, ate the meat.
+   The-Dsd-cat cat-MXsx-not cat-Ssn-ate not-Jn-dog the-Dsd-dog ate-Od-meat the-Dsd-meat
+Peter, my brother, owns the farm.
+   Peter-MX-brother Peter-Ssn-owns my-Dsd-brother owns-Od-farm the-Dsd-farm
+He has cleaned the shed and painted the door.
+   He-Ssn-has has-PP-and cleaned-Od-shed cleaned-VJlvn-and the-Dsd-shed and-VJrvn-painted painted-Od-door the-Dsd-door
+You need Level 2 tools.
+   You-Spn-need need-Od-tools Level-NM-2 Level-AN-tools
+They asked what type of bread you ate.
+   They-Spn-asked asked-QI-what what-DQ-type type-Mpn-of type-Bq-ate of-Jn-bread you-Spn-ate
+The shop lies 500 yards from the harbour.
+   The-Dsd-shop shop-Ssn-lies lies-MVp-from 500-Dpn-yards yards-NE-from from-Jn-harbour the-Dsd-harbour
+The effect is small (Moore, 1997; Jones, 2003).
+   The-Dsd-effect effect-Ssn-is is-Pa-small small-MVc-Moore Moore-CY-1997 1997-CS-; ;-CN-Jones Jones-CY-2003
+The vet was known as a poet and stood for the council.
+   The-Dsd-vet vet-Ssn-was was-Pv-and known-MVp-as known-MVt-as known-VJlwn-and as-Jn-poet a-Dsd-poet and-VJrwn-stood stood-MVp-for for-Jn-council the-Dsd-council
+The vans run on gas, not on oil.
+   The-Dpd-vans vans-Spn-run run-MVp-on run-MVp-on on-Jn-gas not-E-on on-Jn-oil
+The plant makes vehicles: vans, trucks and buses.
+   The-Dsd-plant plant-Ssn-makes makes-Od-vehicles vehicles-Mzn-: :-Jn-and vans-SJln-, ,-SJrn-trucks ,-SJln-and and-SJrn-buses
+Some vans, however, are red.
+   Some-Dpd-vans vans-Spn-are however-E-are are-Od-red
+The plant plans to make vans.
+   The-Dsd-plant plant-Ssn-plans plans-TOv-to to-I-make make-Od-vans
+It was in Paris that they met.
+   It-Ssn-was was-Pp-in in-Jn-Paris Paris-R-that Paris-Bs-met that-CV-met they-Spn-met
+There seems to be a mistake.
+   There-SFt-seems seems-TOv-to to-I-be be-Od-mistake a-Dsd-mistake
+Rowing across the lake, she saw a heron.
+   Rowing-MVp-across Rowing-COp-she across-Jn-lake the-Dsd-lake she-Ssn-saw saw-Od-heron a-Dsd-heron
+The guests do not drink wine or eat meat.
+   The-Dpd-guests guests-Spn-do do-N-not do-Ir-or drink-Od-wine drink-VJlin-or or-VJrin-eat eat-Od-meat
+The train did not stop and went on to Lyon.
+   The-Dsd-train train-Ssn-and did-N-not did-Ir-stop did-VJldn-and and-VJrdn-went went-MVp-to on-_-to to-Jn-Lyon

@@ -11,7 +11,9 @@
 //
 // A KernelPool has no threads of its own. The threads of the actor system (actor.hpp) that
 // find no message to handle call `help`, a part at a time, and spin on the system's Signal
-// when there is none: a program with N threads has N, not N that work and N that wait.
+// when there is none: a program with N threads has N, not N that work and N that wait. A thread
+// that waits for an actor's answer calls it too, for the loops that actor has open: the answer
+// comes after them, so taking parts of them only brings it nearer.
 //
 // No lock and no blocking: a loop takes a place by compare-exchange, a part is claimed by
 // fetch-add, and the thread that started a loop spins until the others have left it.
@@ -33,7 +35,8 @@ namespace conforma {
 class KernelPool {
  public:
   /// The part of a loop that one thread runs: the items [begin, end), on thread `who` (0 is
-  /// the thread that started the loop, 1 .. helpers() those that call `help`).
+  /// the thread that started the loop, 1 .. helpers() those that call `help`, and waiter()
+  /// one more that does so while it waits for something else).
   using Part = std::function<void(unsigned who, std::size_t begin, std::size_t end)>;
 
   /// Loops for `helpers` threads that call `help`, each with a number of its own from 1 on;
@@ -43,6 +46,8 @@ class KernelPool {
   KernelPool& operator=(const KernelPool&) = delete;
 
   unsigned helpers() const noexcept { return helpers_; }
+  /// The number of the one thread that is none of the helpers and calls `help` while it waits.
+  unsigned waiter() const noexcept { return helpers_ + 1; }
 
   /// Runs `part` over the items [0, n), `grain` items a part (0: a size chosen here), on
   /// the calling thread and those that help, and returns once every part has run. It may be
@@ -59,8 +64,21 @@ class KernelPool {
   /// Runs one part of an open loop on the calling thread, helper number `who`: false when no
   /// open loop has a part left. The places are looked at in their order, and a loop takes the
   /// first that is free: as a rule an outer loop comes before those inside it, whose parts
-  /// are smaller.
-  bool help(unsigned who);
+  /// are smaller. With `of`, only of the loops started for it (see For).
+  bool help(unsigned who, const void* of = nullptr);
+
+  /// While it lives, the loops this thread starts are `of`'s (an actor's: any address that
+  /// stands for one). A loop started inside a part belongs to whom the part's loop does.
+  class For {
+   public:
+    explicit For(const void* of) noexcept;
+    ~For();
+    For(const For&) = delete;
+    For& operator=(const For&) = delete;
+
+   private:
+    const void* before_;
+  };
 
   static constexpr std::size_t kPlaces = 64;
 
@@ -72,6 +90,7 @@ class KernelPool {
     std::atomic<std::uint64_t> epoch{0};  ///< odd while the loop is open to helpers
     std::atomic<unsigned> inside{0};      ///< the helpers in the open loop
     Signal left;                          ///< raised when the last helper leaves
+    std::atomic<const void*> of{nullptr};  ///< whom it is for (For)
     const Part* part = nullptr;
     std::size_t n = 0;
     std::size_t grain = 1;

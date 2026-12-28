@@ -25,7 +25,7 @@
 #                                             .sha256, made here, then unpacked and used on another system
 #   docker build --target wasm     -o out .   `conforma build --target wasm`: the same programs compiled to WebAssembly
 #                                             by Emscripten and run by Node.js, compared with the interpreter
-#   docker build --target grammar  -o out .   the English grammar of grammar/ compiled with WordNet's words (en.links), and
+#   docker build --target grammar  -o out .   the English grammar of grammar/ (en.links) and WordNet's words for it (en.words), and
 #                                             the sentences of tests/grammar/ read by it (tests/grammar.sh)
 #   docker build --target browser  -o out .   `conforma build --target wasm --lib`: the libraries of
 #                                             tests/native/exported/ called from a page in headless Chromium

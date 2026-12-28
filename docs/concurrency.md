@@ -101,9 +101,15 @@ Loops may be open at once: several actors may each run one, and a part may start
 own. Then a worker that finds no part left of the outer loop takes parts of the inner one, so
 a single long item does not leave the other threads without work
 (`kernel.a_loop_inside_a_part_is_shared_out_too`). The waits cannot be circular: a part has no
-effects, so it waits for no actor, only for the loops it starts itself, and a worker takes a
-part only when it has nothing else on its stack. With all 64 places taken, a loop runs on the
-thread that started it.
+effects, so it waits for no actor, only for the loops it starts itself. With all 64 places
+taken, a loop runs on the thread that started it.
+
+A thread that waits for an actor's answer - the program's first thread, or a worker whose
+handler awaits - takes parts too, but only of the loops that actor has open: the answer comes
+after them, so it is never late for a loop of somebody else
+(`actor.who_waits_for_an_actor_takes_parts_of_its_loops`). A loop is for the actor whose
+handler started it, and one started inside a part is for the same actor. `settle()`, which
+waits for everything, takes parts of any.
 
 ## Waiting inside a handler
 

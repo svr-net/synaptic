@@ -167,6 +167,76 @@ std::string wrong(const std::string& file, const std::string& text) {
 /// What is wrong with the small dictionary with `line` added to its 4.0.dict.
 std::string wrong_entry(const std::string& line) { return wrong("xx/4.0.dict", small_files()["xx/4.0.dict"] + line + "\n"); }
 
+/// The patterns the words of the small dictionary fill, and the endings that make their forms.
+const char* const kPatterns = R"lg(% Words as stems and endings.
+vowels: a e i o u;
+ending many: ^mouse>mice man>men ?foot>feet ?Cy>ies s>ses >s;
+ending past: e>ed CC>ed ?>?ed;
+pattern noun - .n: <noun>;
+pattern noun many .p: {@A-} & (O- or J-);
+pattern verb - .v: Wi- & O+;
+pattern verb past .d: Ss- & {O+};
+pattern lone past .d: Ss-;
+pattern adverb - .e: MV-;
+phrases adverb 3;
+)lg";
+
+/// The stems given to it beside them, each once.
+const char* const kStems = R"lg(% The words.
+noun: mouse man woman foot crowfoot boat berry boss leaf(many: leaves leafs);
+verb: chase boat want;
+lone: boss berry(past: berried);
+adverb: often at_home at_long_last;
+)lg";
+
+Grammar patterned() {
+  std::map<std::string, std::string> f = small_files();
+  f["xx/4.0.patterns"] = kPatterns;
+  return Grammar::compile(f, "xx");
+}
+
+/// What is wrong with a patterns file of these lines, and with words of these lines for the patterns above.
+std::string wrong_patterns(const std::string& text) { return wrong("xx/4.0.patterns", text); }
+std::string wrong_words(const std::string& text) {
+  static const Grammar g = patterned();
+  try {
+    (void)g.words(text);
+  } catch (const std::invalid_argument& e) {
+    return e.what();
+  }
+  return "";
+}
+
+/// A word's readings, as `Look`s packed for a program say them: "leaves.p of leaf by many".
+std::vector<std::string> readings_of(const Grammar& g, const std::string& word) {
+  const std::string b = g.lookup(word);
+  std::vector<std::string> out;
+  std::size_t at = 0;
+  const auto number = [&]() {
+    std::size_t n = 0;
+    for (int shift = 0;; shift += 7) {
+      const auto c = static_cast<unsigned char>(b.at(at++));
+      n |= static_cast<std::size_t>(c & 0x7f) << shift;
+      if (c < 0x80) return n;
+    }
+  };
+  const auto part = [&]() {
+    const std::size_t n = number();
+    at += n;
+    return b.substr(at - n, n);
+  };
+  // a list: its length, then each struct's fields one after another
+  for (std::size_t n = number(); n > 0; --n) {
+    const std::string entry = part();
+    const std::string stem = part();
+    const std::string ending = part();
+    (void)number();
+    out.push_back(entry + " of " + stem + (ending.empty() ? "" : " by " + ending));
+  }
+  CHECK_EQ(at, b.size());
+  return out;
+}
+
 /// What is wrong with a grammar's bytes ("" when they load).
 std::string wrong_bytes(const std::string& bytes) {
   try {
@@ -206,6 +276,138 @@ TEST(links, a_dictionary_compiles_to_bytes_that_load_to_the_same_grammar) {
   CHECK(g.entries_of("fish") == std::vector<std::string>{"fish"});
   CHECK(g.entries_of("12").empty());
   CHECK(g.entries_of("nothing").empty());
+}
+
+TEST(links, a_word_is_read_by_its_stem_and_its_ending) {
+  using Rs = std::vector<std::string>;
+  const Grammar g = patterned();
+  // The grammar has the patterns alone: a stem is a word once the words are given beside it.
+  CHECK(readings_of(g, "men").empty());
+  CHECK(readings_of(g, "boat").empty());
+  CHECK_EQ(g.word_count(), small().word_count());
+  CHECK_EQ(g.phrases("at"), std::string(1, '\0'));
+  const std::string words = g.words(kStems);
+  CHECK_EQ(g.give_words(words), std::string(""));
+  // The first rule whose left side the stem ends in makes the form: C is a letter that is no vowel, ? any letter before what follows,
+  // and ^ says that the stem is no longer than that.
+  CHECK(readings_of(g, "men") == Rs{"men.p of man by many"});
+  CHECK(readings_of(g, "women") == Rs{"women.p of woman by many"});
+  CHECK(readings_of(g, "mice") == Rs{"mice.p of mouse by many"});
+  CHECK(readings_of(g, "crowfeet") == Rs{"crowfeet.p of crowfoot by many"});
+  CHECK(readings_of(g, "foots") == Rs{"foots.p of foot by many"});
+  CHECK(readings_of(g, "berries") == Rs{"berries.p of berry by many"});
+  CHECK(readings_of(g, "bosses") == Rs{"bosses.p of boss by many"});
+  CHECK(readings_of(g, "chased") == Rs{"chased.d of chase by past"});
+  CHECK(readings_of(g, "wanted") == Rs{"wanted.d of want by past"});
+  // A stem is a word itself, and of every pattern it is given; so is a form.
+  CHECK(readings_of(g, "boat") == (Rs{"boat.n of boat", "boat.v of boat"}));
+  CHECK(readings_of(g, "boats") == Rs{"boats.p of boat by many"});
+  // A form written out stands in the place of what the ending makes, for the pattern it is written with alone.
+  CHECK(readings_of(g, "leaves") == Rs{"leaves.p of leaf by many"});
+  CHECK(readings_of(g, "leafs") == Rs{"leafs.p of leaf by many"});
+  CHECK(readings_of(g, "berried") == Rs{"berried.d of berry by past"});
+  CHECK(readings_of(g, "berryed").empty());
+  // A pattern without a form of the stem itself: the stem is no word by it.
+  CHECK(readings_of(g, "bossed") == Rs{"bossed.d of boss by past"});
+  CHECK(readings_of(g, "boss") == Rs{"boss.n of boss"});
+  // The other way round: the forms an ending makes of a stem, those written out in the place of what it makes.
+  CHECK(g.forms_by("man", "many") == Rs{"men"});
+  CHECK(g.forms_by("leaf", "many") == (Rs{"leaves", "leafs"}));
+  CHECK(g.forms_by("berry", "past") == Rs{"berried"});
+  CHECK(g.forms_by("boat", "") == Rs{"boat"});
+  CHECK(g.forms_by("man", "past").empty());
+  CHECK(g.forms_by("men", "many").empty());
+  CHECK(small().forms_by("dog", "many").empty());
+  // A stem's number is its place in the order of their spelling: "at_home" is the first, "berry" the third.
+  CHECK_EQ(g.stem("at_home"), std::int64_t{0});
+  CHECK_EQ(g.stem("berry"), std::int64_t{2});
+  CHECK_EQ(g.stem("berries"), std::int64_t{-1});
+  CHECK_EQ(small().stem("dog"), std::int64_t{-1});
+  // What no rule makes is no word, and a word of the dictionary is its own stem.
+  CHECK(readings_of(g, "mans").empty());
+  CHECK(readings_of(g, "ed").empty());
+  CHECK(readings_of(g, "").empty());
+  CHECK(readings_of(g, "cat") == Rs{"cat.n of cat"});
+  CHECK(g.entries_of("men") == Rs{"men.p"});
+  CHECK(g.word_count() > small().word_count());
+  CHECK_EQ(g.word_count(), small().word_count() + 14);  // of the 17 stems given, three are of two patterns
+  // Its bytes load to the same grammar, without the words, and those of a grammar without patterns are what they were.
+  const std::string bytes = g.save();
+  CHECK(bytes.find("crowfoot") == std::string::npos);
+  const Grammar h = Grammar::load(bytes);
+  CHECK(h.save() == bytes);
+  CHECK(readings_of(h, "women").empty());
+  CHECK_EQ(h.give_words(words), std::string(""));
+  CHECK(h.dictionary() == g.dictionary());
+  CHECK(readings_of(h, "women") == Rs{"women.p of woman by many"});
+  CHECK(small().save().rfind("conforma link grammar 1\n", 0) == 0);
+  CHECK(bytes.rfind("conforma link grammar 2\n", 0) == 0);
+  std::size_t refused = 0;
+  for (std::size_t n = 0; n < bytes.size(); n += 7) refused += wrong_bytes(bytes.substr(0, n)).empty() ? 0 : 1;
+  CHECK_EQ(refused, (bytes.size() + 6) / 7);
+  for (std::size_t at = 24; at < bytes.size(); at += 53) {
+    std::string b = bytes;
+    b[at] = static_cast<char>(0xff);
+    (void)wrong_bytes(b);  // refused or loaded; never a crash
+  }
+}
+
+TEST(links, words_are_given_to_a_grammar_once) {
+  const Grammar g = patterned();
+  const std::string words = g.words(kStems);
+  CHECK(g.words(kStems) == words);  // the same words, the same bytes
+  CHECK(words.rfind("conforma link words 1\n", 0) == 0);
+  CHECK_EQ(small().give_words(words), std::string("the words are those of another link grammar"));
+  CHECK_EQ(g.give_words("x"), std::string("not the words of a link grammar: they do not begin as such"));
+  // Every shorter prefix of the bytes is refused, with a byte more, and no byte changed is a crash.
+  for (std::size_t n = 0; n < words.size(); n += 3) CHECK(!g.give_words(words.substr(0, n)).empty());
+  std::string twice = words;  // "berry" and "boat" in the other order
+  twice.replace(twice.find("berry"), 5, "zerry");
+  CHECK_EQ(g.give_words(twice).rfind("not the words of a link grammar: stems out of their order", 0), std::size_t{0});
+  CHECK_EQ(g.give_words(words + "x").rfind("not the words of a link grammar: bytes after them", 0), std::size_t{0});
+  for (std::size_t at = 24; at < words.size(); at += 5) {
+    std::string b = words;
+    b[at] = static_cast<char>(0xff);
+    (void)Grammar::load(g.save()).give_words(b);  // refused or taken; never a crash
+  }
+  // Several threads that give the same words at once: one of them does, and all find them there.
+  std::vector<std::string> said(4, "not run");
+  std::vector<std::thread> ts;
+  for (std::size_t i = 0; i < said.size(); ++i) ts.emplace_back([&, i]() { said[i] = g.give_words(words); });
+  for (std::thread& t : ts) t.join();
+  CHECK(said == std::vector<std::string>(4, ""));
+  CHECK_EQ(g.give_words(words), std::string(""));
+  CHECK_EQ(g.give_words(g.words("noun: dog;")), std::string("the grammar has been given other words already"));
+  // Under a name, as programs do.
+  CHECK_EQ(install("links-words", g.save()), std::string(""));
+  CHECK_EQ(install_words("links-words", words), std::string(""));
+  CHECK_EQ(install_words("links-no-words", words), std::string("no link grammar is loaded under the name `links-no-words`"));
+  CHECK(installed("links-words")->entries_of("women") == std::vector<std::string>{"women.p"});
+}
+
+TEST(links, a_stem_may_be_of_several_words) {
+  const Grammar g = patterned();
+  CHECK_EQ(g.give_words(g.words(kStems)), std::string(""));
+  // Two phrases begin with "at": their words, then the reading of each, which is found where the phrase stands.
+  const std::string packed = g.phrases("at");
+  CHECK_EQ(static_cast<int>(packed.at(0)), 2);
+  for (const char* part : {"at.I", "at_home.e", "long.I", "at_long_last.e"}) CHECK_MSG(packed.find(part) != std::string::npos, part << " is not in it");
+  CHECK_EQ(g.phrases("home"), std::string(1, '\0'));
+  CHECK_EQ(g.phrases("often"), std::string(1, '\0'));
+}
+
+TEST(links, what_formulas_say_alike_is_kept_once) {
+  // Two hundred words by the same long formula, written out for each, take little more than their spellings.
+  std::string dict;
+  for (int i = 0; i < 200; ++i) {
+    dict += "w" + std::to_string(i) + ": {@A-} & {D-} & ((Wd- & Ss+) or O- or J-) & {@MV+} & {[A+]0.25 or [EA+]0.5};\n";
+  }
+  std::map<std::string, std::string> f = small_files();
+  const std::size_t before = Grammar::compile(f, "xx").save().size();
+  f["xx/4.0.dict"] += dict;
+  const std::string bytes = Grammar::compile(f, "xx").save();
+  CHECK_MSG(bytes.size() - before < 200 * 40, bytes.size() - before << " bytes for 200 words");
+  CHECK(Grammar::load(bytes).save() == bytes);
 }
 
 TEST(links, a_text_is_split_into_sentences_and_tokens) {
@@ -365,6 +567,43 @@ TEST(links, what_is_wrong_with_a_dictionary_is_said_with_where) {
   CHECK_EQ(wrong("xx/4.0.knowledge", "CONTAINS_ONE_RULES: O, Ss, Wi"), std::string("xx/4.0.knowledge: a rule of CONTAINS_ONE_RULES without its message"));
   CHECK_EQ(wrong("xx/4.0.knowledge", "CONTAINS_ONE_RULES: O D, Ss, \"m\""), std::string("xx/4.0.knowledge: a rule of CONTAINS_ONE_RULES names one link first"));
   CHECK_EQ(wrong("xx/4.0.knowledge", "CONTAINS_NONE_RULES: O D, Ss, \"m\""), std::string("xx/4.0.knowledge: a rule of CONTAINS_NONE_RULES names one link first"));
+  CHECK_EQ(wrong_patterns(""), std::string(""));
+  CHECK_EQ(wrong_patterns("; "), std::string("xx/4.0.patterns, line 1: expected vowels, ending, pattern or phrases, found ;"));
+  CHECK_EQ(wrong_patterns("words: a;"), std::string("xx/4.0.patterns, line 1: expected vowels, ending, pattern or phrases, found words"));
+  CHECK_EQ(wrong_patterns("vowels a;"), std::string("xx/4.0.patterns, line 1: expected ':'"));
+  CHECK_EQ(wrong_patterns("vowels: a:"), std::string("xx/4.0.patterns, line 1: expected ';', found :"));
+  CHECK_EQ(wrong_patterns("ending: >s;"), std::string("xx/4.0.patterns, line 1: expected the name of an ending"));
+  CHECK_EQ(wrong_patterns("ending many: >s;\nending many: >s;"), std::string("xx/4.0.patterns, line 2: the ending many a second time"));
+  CHECK_EQ(wrong_patterns("ending many: (s;"), std::string("xx/4.0.patterns, line 1: expected a rule LEFT>RIGHT, found ("));
+  CHECK_EQ(wrong_patterns("ending many: s;"), std::string("xx/4.0.patterns, line 1: a rule is LEFT>RIGHT, not s"));
+  CHECK_EQ(wrong_patterns("pattern noun many .p: A+;"), std::string("xx/4.0.patterns, line 1: no ending many"));
+  CHECK_EQ(wrong_patterns("pattern noun - n: A+;"), std::string("xx/4.0.patterns, line 1: a subscript begins with a dot, not n"));
+  CHECK_EQ(wrong_patterns("pattern noun - .n:"), std::string("xx/4.0.patterns, line 1: a form without a formula"));
+  CHECK_EQ(wrong_patterns("pattern noun - .n: A+:"), std::string("xx/4.0.patterns, line 1: expected ';', found :"));
+  CHECK_EQ(wrong_patterns("pattern noun - .n: A+;\npattern noun - .m: A+;"), std::string("xx/4.0.patterns, line 2: the pattern noun has a form by - already"));
+  CHECK_EQ(wrong_patterns("phrases noun 2;"), std::string("xx/4.0.patterns, line 1: no pattern noun"));
+  CHECK_EQ(wrong_patterns("pattern noun - .n: <none>;"), std::string("a formula names <none>, which the dictionary does not define"));
+  const std::string noun = "ending many: >s;\npattern noun - .n: A+;\npattern noun many .p: A+;\n";
+  CHECK_EQ(wrong_patterns(noun + "phrases noun 2;"),
+           std::string("xx/4.0.patterns, line 4: several words have no ending: the pattern noun has other forms than the stem"));
+  CHECK_EQ(wrong_patterns("pattern x - .x: A+;\nphrases x 1;"), std::string("xx/4.0.patterns, line 2: a phrase has 2 to 8 words, not 1"));
+  CHECK_EQ(wrong_patterns("pattern x - .x: A+;\nphrases x many;"), std::string("xx/4.0.patterns, line 2: a phrase has 2 to 8 words, not many"));
+  CHECK_EQ(wrong_patterns("pattern x - .x: A+;\nphrases x 9;"), std::string("xx/4.0.patterns, line 2: a phrase has 2 to 8 words, not 9"));
+  CHECK_EQ(wrong_patterns("pattern x - .x: A+;\nphrases x 2 3;"), std::string("xx/4.0.patterns, line 2: expected ';'"));
+  CHECK_EQ(wrong_words(""), std::string(""));
+  CHECK_EQ(wrong_words(";"), std::string("words, line 1: expected a pattern, found ;"));
+  CHECK_EQ(wrong_words("nouns: dog;"), std::string("words, line 1: the grammar has no pattern nouns"));
+  CHECK_EQ(wrong_words("noun dog;"), std::string("words, line 1: expected ':'"));
+  CHECK_EQ(wrong_words("noun: dog"), std::string("words, line 1: expected a stem or ';'"));
+  CHECK_EQ(wrong_words("noun: dog\ncat:"), std::string("words, line 2: expected a stem or ';'"));
+  CHECK_EQ(wrong_words("noun: dog(;"), std::string("words, line 1: expected an ending after '(' or ';'"));
+  CHECK_EQ(wrong_words("noun: dog(past: doged);"), std::string("words, line 1: the pattern noun of dog has no form by past"));
+  CHECK_EQ(wrong_words("noun: dog(many doges);"), std::string("words, line 1: expected ':' and the forms of dog"));
+  CHECK_EQ(wrong_words("noun: dog(many: );"), std::string("words, line 1: no form is written for dog"));
+  CHECK_EQ(wrong_words("noun: dog(many: doges:"), std::string("words, line 1: expected ')', found :"));
+  CHECK_EQ(wrong_words("noun: hot_dog;"), std::string("words, line 1: the pattern noun takes no phrase like hot_dog"));
+  CHECK_EQ(wrong_words("adverb: at_the_very_least;"), std::string("words, line 1: the pattern adverb takes no phrase like at_the_very_least"));
+  CHECK_EQ(wrong_words("adverb: at__home;"), std::string("words, line 1: the pattern adverb takes no phrase like at__home"));
   std::map<std::string, std::string> none = small_files();
   none.erase("xx/4.0.dict");
   CHECK_THROWS(Grammar::compile(none, "xx"));

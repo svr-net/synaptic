@@ -15,9 +15,16 @@
 // the head and the dependent, `<macros>`, word files (`/en/words/...`), idioms (`kind_of`), `#define`,
 // `UNLIMITED-CONNECTORS` and `LENGTH-LIMIT-n`; the affix file (punctuation and suffixes split from words, quotation
 // marks and bullets), the regex file (the classes of words the dictionary does not list: numbers, capitalized words,
-// words ending in -ing), the dialect file (the costs of the named brackets) and the knowledge file (the checks of a
+// words ending in -ing), the stems file (see below), the dialect file (the costs of the named brackets) and the knowledge file (the checks of a
 // whole linkage: links that start a domain, and rules on the links a domain must hold, may not hold, must close in a
 // cycle or may not reach past).
+//
+// The stems file, `4.0.stems`, is this repository's own addition: most words of a language are forms of a stem, made by a few
+// endings, so that a dictionary need not list them. "ending past: e>ed ?Cy>ied >ed;" says how a form is made, by how the stem
+// ends; "pattern v1 past .v-d: <walked>;" that the stems of the pattern v1 have such a form, with this subscript and formula
+// ("-" for the ending: the stem itself); and "stems v1: walk use take(past: took);" which stems are of it, each once, a form no
+// ending makes written after it. A word is then looked up by its stem and its ending, and so what a sentence is read with says
+// both. Nothing here knows an ending of a language.
 //
 // Reading a text: here it is split into sentences (at the end of a line, and after a token that ends one, before a token
 // that may begin one) and each sentence into tokens by the affix file (`sentences`); a word the dictionary does not list
@@ -57,13 +64,20 @@ class Grammar {
   Grammar& operator=(Grammar&&) noexcept;
 
   /// A grammar compiled from a dictionary's files: `files` maps each file's path ("en/4.0.dict", "en/words/words.n.1")
-  /// to its text, and `language` names the directory of the dictionary ("en"). Its 4.0.dict is required; 4.0.affix,
+  /// to its text, and `language` names the directory of the dictionary ("en"). Its 4.0.dict is required; 4.0.patterns, 4.0.affix,
   /// 4.0.regex, 4.0.dialect and 4.0.knowledge are read when present. Throws std::invalid_argument saying what is wrong and where.
   static Grammar compile(const std::map<std::string, std::string>& files, const std::string& language);
 
   /// The grammar as bytes, and a grammar from bytes (throws std::runtime_error saying what is wrong with them).
   std::string save() const;
   static Grammar load(std::string_view bytes);
+
+  /// The words of a text ("noun: dog leaf(many: leaves); adverb: at_home;") as bytes for this grammar: stems, each with the patterns of
+  /// the grammar it is of. Throws std::invalid_argument saying what is wrong and where. A grammar holds none of them.
+  std::string words(const std::string& text) const;
+  /// Gives the grammar the words of such bytes: "", or why not. A grammar takes words once, the same ones again as often as they are
+  /// given, with a compare-exchange, so that reading takes no lock.
+  std::string give_words(std::string_view bytes) const;
 
   /// The sentences of a text as tokens: cut at the end of a line, and after a token that ends a sentence before a token
   /// that may begin one; each token split by the affix file.
@@ -72,18 +86,30 @@ class Grammar {
   /// `ends[k]` are the words link `k` joins (left first) and `labels[k]` its name.
   bool acceptable(int words, const std::vector<std::pair<int, int>>& ends, const std::vector<std::string>& labels) const;
 
-  /// What the grammar holds: the number of words it lists, of entries, and its connector names.
+  /// What the grammar holds, with the words given to it: the number of words and stems it lists, of their entries, and its connector names.
   std::size_t word_count() const;
   std::size_t entry_count() const;
   std::vector<std::string> link_names() const;
-  /// The entries the dictionary lists for a word as written ("dogs" -> "dogs.n"), in the order of the dictionary: none for
-  /// a word it does not list (its classes are not looked at: `class_of`).
+  /// The entries the dictionary has for a word as written ("dogs" -> "dogs.n"), in the order of the dictionary: none for
+  /// a word it does not have (its classes are not looked at: `class_of`).
   std::vector<std::string> entries_of(const std::string& word) const;
+  /// The same, packed for `unpack` into `List<Look>` of std:links: each entry with the stem the word is a form of and the ending that
+  /// makes it ("leaves" -> "leaves.p" of "leaf" by "many"; the word itself and "" for what no ending makes), and its definition's number.
+  std::string lookup(const std::string& word) const;
+  /// The number of a stem among the words given, by the order of their spelling from 0, or -1: what a program knows of each stem it can
+  /// keep in a list by that number.
+  std::int64_t stem(const std::string& word) const;
+  /// The forms an ending makes of a stem of the words given ("take", "past": "took"), those written out for it first: of each pattern
+  /// it is of that has the ending ("" for the stem itself), each once. None of a stem it was not given.
+  std::vector<std::string> forms_by(const std::string& stem, const std::string& ending) const;
+  /// The stems of several words that begin with a word as written ("at": "at home"), packed for `unpack` into `List<Phrase>` of
+  /// std:links: their words, and the reading of each of them in the phrase.
+  std::string phrases(const std::string& word) const;
 
-  /// The whole dictionary, packed for `unpack` into `Dictionary` of std:links: its upper parts, its connectors, its
-  /// formulas as nodes, its entries, its words (by spelling) with their entries, the entries of the walls and of an
-  /// unknown word, the pairs of connectors that join, and the knowledge file's rules, a line each: what a line is of
-  /// ("needs", "bars", "starts", "loop", ..), then the names of links it says it of.
+  /// The whole dictionary, packed for `unpack` into `Dict` of std:links: its upper parts, its connectors, its formulas as
+  /// nodes, its definitions, its words and stems (by spelling, then the walls and an unknown word) with their forms, the
+  /// endings with their rules, the forms written out, the pairs of connectors that join, and the knowledge file's rules, a
+  /// line each: what a line is of ("needs", "bars", "starts", "loop", ..), then the names of links it says it of.
   std::string dictionary() const;
   /// The name of the first word class of the dictionary whose patterns a word not in the dictionary matches
   /// ("<CAPITALIZED-WORDS>"), its entries being those the dictionary lists under that name; "" when it matches none.
@@ -100,6 +126,8 @@ class Grammar {
 /// holds none.
 std::string install(const std::string& name, std::string_view bytes);
 const Grammar* installed(std::string_view name);
+/// Gives the grammar loaded under `name` its words (Grammar::give_words): "", or why not.
+std::string install_words(std::string_view name, std::string_view bytes);
 
 /// Sentences as tokens in the packed form of `List<List<LinkToken>>` of std:links.
 std::string pack_tokens(const std::vector<std::vector<LinkToken>>& sentences);

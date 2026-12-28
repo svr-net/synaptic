@@ -212,7 +212,7 @@ docker build --target dist     -o out .   # the release build: the tarball for L
                                           #   then unpacked and used on another system (see Install)
 docker build --target wasm     -o out .   # the programs of `native`, compiled to WebAssembly (Emscripten) and run
                                           #   by Node.js, compared with the interpreter
-docker build --target grammar  -o out .   # the English grammar of grammar/ for std:links (out/en.links), and
+docker build --target grammar  -o out .   # the English grammar of grammar/ for std:links (out/en.links, en.words), and
                                           #   sentences read by it as expected
 docker build --target browser  -o out .   # the WebAssembly libraries of tests/native/exported/, called from a page
                                           #   in Chromium's headless shell
@@ -348,7 +348,7 @@ move by some per cent from run to run):
 | math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |
 | `par_fold` compiled, the sum of the squares of 0 .. 10^8 over `range(0, n)` (4 cores, shared) | 44.0 ms on one thread, 18.6 ms on four, the plain loop `for i in 0 .. n` 36.1 ms, best of three, the same value; peak resident memory 6.8 MiB, against 1,031 MiB when the list `range(0, n)` is made and folded |
 | `par_collect` compiled, one thread against four (4 cores) | the Collatz steps of 1 to 3,000,000: 876 ms with `threads: 1`, 254 ms with `threads: 4` (3.4x), best of three, the same output |
-| `read_links` of `std:links` compiled: 100 KB of web text (20,243 words) by the Link Grammar project's English dictionary (4 cores, shared) | 2.3 to 3.7 s on one thread, 0.93 to 1.06 s on four, three runs each, the same linkages; loading the compiled dictionary takes 0.6 to 0.9 s before that |
+| `read_links` of `std:links` compiled: 100 KB of web text (18,575 words and marks) by the Link Grammar project's English dictionary (4 cores, shared) | 2.1 to 3.3 s on one thread, 0.9 to 1.1 s on four, three runs each, the same linkages; loading the compiled dictionary and making its reader takes 0.5 s before that |
 | release build (`docker build --target dist`) | the tarball unpacked on Debian 13: 35 of 35 checks with no compiler there; 7 of 7 examples built with its g++ 14.2.0 print what is expected; 29 of 29 checks of the release script |
 
 `docker build --target native-bench`: each program of `bench/` run by the interpreter, as
