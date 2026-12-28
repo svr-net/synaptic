@@ -53,7 +53,7 @@ LEFT-WALL:
 
 "(" "[": Xdb+;
 ")" "]": Xcb-;
-"–" "—" "--": Xdh+ or Xch- or (Xch- & Xdh+) or [WJ- & Wd+ & WV+]0.3;
+"–" "—" "--": Xdh+ or Xch- or (Xch- & Xdh+) or [WJ- & Wd+ & WV+]0.3 or [WK- & Wd+ & WV+]0.1;
 "-.x": [Xdh+]0.3 or [Xch-]0.3 or [Xch- & Xdh+]0.3;
 ";": (WJ- & ((Wd+ & WV+) or [Wi+]0.2)) or [SJln- & SJrn+ & SJln+]0.1 or [SJlb- & SJrb+ & SJlb+]0.1;
 ":": [Mz- & (Jn+ or Mgp+)]0.15 or ((WJ- or WK-) & Wd+ & WV+) or [WK- & Wa+]0.02 or (Xp- & RW+);
@@ -86,7 +86,7 @@ LEFT-WALL:
 
 % Before the head: a determiner, a number, adjectives, nouns.
 <premodified>: {AN- & {[@AN-]0.05}} & {@A- & {[@AN-]0.1}};
-<determined-one>: (Dsd- & {Dpa-}) or [Dpn-]0.2 or [()]0.1;
+<determined-one>: (Dsd- & {Dpa-}) or [Dpa-]0.05 or [Dpn-]0.2 or [()]0.1;
 <determined-many>: {Dpn-} & {Dpd- & {Dpa-}};
 
 % After it: phrases, participles, a clause, "to" and a verb; then what is set off.
@@ -242,7 +242,7 @@ Monday Tuesday Wednesday Thursday Friday Saturday Sunday:
   {A-} & {Dpd-} & (Jn- or AN+ or MVt- or ({Xcc+} & CO+) or [<opened> & Ss+]0.3);
 
 "$" "£" "€": Jn- & Dpn+;
-percent.n "%": Dpn- & {@M*n+} & (Jn- or Od- or <many> or AN+ or MVt-);
+percent.n "%": Dpn- & (({@M*n+} & (Jn- or Od- or <many> or MVt-)) or AN+);
 
 to.j-n "-.j-n" "–.j-n": NIf- & NIt+ & (NIr- or (Xdb- & MX- & Xcb+) or Dpn+ or Jn- or Od- or [NM-]);
 % "Smith & Sons"
@@ -321,10 +321,10 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % What a verb takes, by the kinds of clause there are. Each verb's own are WordNet's (its sentence frames, english.conforma).
 <v-none>: ();
 % (what is long may stand after a phrase: "calls into question the value of the crop")
-<v-object>: Od+ or B- or [MVp+ & Od+]0.35;
+<v-object>: Od+ or B- or [MVp+ & Od+]0.35 or [Pg+]0.25;
 % (who is given it is a person or a beast, or a name)
-<v-two>: Oi+ & On+;
-<v-complement>: Pa+ or [Od+]0.1;
+<v-two>: [Oi+ & On+]0.05;
+<v-complement>: Pa+ or Pv+ or [Od+]0.1;
 <v-object-complement>: Od+ & OC+;
 <v-that>: TH+ or [CVe+]0.15 or [QI+]0.1;
 <v-object-that>: Od+ & TH+;
@@ -349,7 +349,7 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % Where what is not finite stands.
 <doing>: Pg- or [Mg-]0.05 or Mgp-;
 <doing-apart>:
-  (Xdc- & MVg- & {Xcc+}) or [Xdc- & MX*g- & Xcc+]0.3 or (Xcc+ & COp+)
+  (Xdc- & MVg- & {Xcc+}) or [MVg-]0.15 or [Xdc- & MX*g- & Xcc+]0.3 or (Xcc+ & COp+)
   or (<opened> & Ss*g+) or [Od-]0.3 or [SJln+]0.2 or [SJrn-]0.2;
 <done>: Pv- or Mv-;
 <done-apart>: (Xdc- & MX*p- & Xcc+) or (Xdb- & MX*p- & Xcb+) or (Xcc+ & COp+);
@@ -412,6 +412,8 @@ getting.vx: ((<doing> or VJrgn-) & Pv+ & {@MV+}) or (Pv+ & {@MV+} & <doing-apart
 
 there.x: (<opened> & SFt+) or SIn-;
 here.y there.y below.y above.y: <opened> & PF+;
+% "the section below", "people there"
+here.s there.s below.s above.s inside.s outside.s nearby.s abroad.s ago.s: [Mpn-]0.1;
 
 % What opens a clause inside another.
 that.c: (TH- & CV+) or [Mh- & CV+]0.3 or (Mtc- & CV+);
@@ -442,7 +444,7 @@ where.r when.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 <adjective-takes>: {@MV+} & {TOv+ or [TH+]0.1};
 % (the last: "respiratory or heart failure")
 <adjective-before>: (<degree> & (({[Xa+]0.1} & A+) or AJla+ or AJra-)) or [SJlb+]0.2;
-<adjective-after>: <degree> & ((Pa- & <adjective-takes>) or [OC- & <adjective-takes>]0 or [Ma- & @MV+]0.1 or [Ma-]0.4 or [Xdc- & MX*a- & @MV+ & {Xcc+}]0.3);
+<adjective-after>: <degree> & ((Pa- & <adjective-takes>) or (<adjective-takes> & APl+) or (APr- & <adjective-takes>) or [OC- & <adjective-takes>]0 or [Ma- & @MV+]0.1 or [Ma-]0.4 or [Xdc- & MX*a- & @MV+ & {Xcc+}]0.3);
 % "the poor", "the most tender of friends"
 <adjective-alone>: <degree> & D*d- & {@M*n+} & {@MX+} & (<many> or <one>);
 <adjective>: <adjective-before> or <adjective-after> or [<adjective-alone>]0.4;
@@ -463,7 +465,7 @@ much.e far.e a_lot.e a_bit.e a_little.e no.e any.e: [EA+]0.03 or [MVa-]0.1;
 particularly.e especially.e: <adverb>;
 please.e: E+ or CO+ or MVa-;
 too.f as_well.e either.f: {Xdc-} & MVa-;
-however therefore thus.e hence moreover furthermore nevertheless: ({Xcc+} & CO+) or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
+however therefore thus.e hence moreover furthermore nevertheless: ({Xcc+} & CO+) or MVa- or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
 there.e here.e: MVp- or [Pp-]0.2 or [Jn-]0.3 or ({Xcc+} & CO+);
 ago: Dpn- or Dt-;
 
@@ -500,6 +502,8 @@ and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but.j-n b
   & {[@MX+]0.1} & (<many> or Oi- or [<one>]0.1);
 % "usually, but not always,"
 and.j-e or.j-e but.j-e but_also.j-e: <joiner> & ELl- & {XJ-} & {EB+} & ELr+ & {Xcc+} & (E+ or MVa- or EA+);
+% "difficult to achieve and essential for it"
+and.j-q or.j-q but.j-q but_also.j-q: [<joiner> & APl- & {XJ-} & {EB+} & APr+ & (Pa- or Ma-)]0.1;
 and.j-a or.j-a but.j-a but_also.j-a yet.j-a "&.j-a":
   <joiner> & ((AJla- & {XJ-} & AJra+ & (A+ or (Pa- & {@MV+}))) or (AJln- & AJrn+ & AN+));
 and.j-r or.j-r but.j-r but_also.j-r: <joiner> & MJl- & {XJ-} & {EB+} & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));

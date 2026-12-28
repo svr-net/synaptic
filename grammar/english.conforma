@@ -443,8 +443,8 @@ def frames(data: List<List<String>>) -> Map<String, List<Int>> {
           if (which == 0 || which == i + 1) {
             takes[i][kind] = true;
             takes[i][GIVEN] = takes[i][GIVEN] || frame == 15;
-            // who is told something is told that something is so (32: the verbs of communication; 9, 10: ----s somebody)
-            takes[i][TOLD] = takes[i][TOLD] || (f[1] == "32" && (frame == 9 || frame == 10));
+            // who is told something is told that something is so (32: the verbs of communication; 9, 10: ----s somebody, 22: ----s PP)
+            takes[i][TOLD] = takes[i][TOLD] || (f[1] == "32" && (frame == 9 || frame == 10 || frame == 22));
           }
         }
       }
@@ -691,8 +691,10 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let whom = match (has(lives, w)) { true => " or <noun-who", false => "", };
     let after = fn(n: String) => match (whom) { "" => "", _ => whom + n + ">", } + match (to) { "" => "", _ => to + n + match (made_so) { true => ">", false => ">]0.1", }, } + match (clause) { "" => "", _ => clause + n + ">", };
     // "names" is many of "name" before it is the word WordNet has beside it
-    let own_form = match (nouns[w] * 2 < classes.most[w][NOUN]) { true => "0.2", false => classes.rarer(w, NOUN), };
-    out.add(w + one, costing(one_of + after("-one") + when, own_form));
+    let own_form = match (nouns[w] * 2 <= classes.most[w][NOUN]) { true => "0.2", false => classes.rarer(w, NOUN), };
+    // "the remains are", "trousers": many by their look, though each is listed as one word
+    let many_too = ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is") && !ends_with(w, "ics");
+    out.add(w + one, costing(one_of + after("-one") + when + match (many_too) { true => " or [<noun-many>]0.05", false => "", }, own_form));
     for f in many[w] {
       out.add(f + ".p", costing("<noun-many>" + after("-many") + when, classes.rarer(f, NOUN)));
     }
