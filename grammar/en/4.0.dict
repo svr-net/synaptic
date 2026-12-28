@@ -206,7 +206,7 @@ this.p that.p: [<one>]0.3 or [<pronoun-after> & <one>]0.6;
 these.p: [<many>]0.2 or [<pronoun-after> & <many>]0.5;
 those.p: [<pronoun-after> & <many>]0.2;
 one.p another.p each.p: [<pronoun-after> & <one>]0.2 or (@M*n+ & {R+ & B+} & {@MX+} & <one>);
-some.p many.p few.p a_few.p a_lot.p a_little.p a_couple.p several.p all.p both.p any.p most.p others half.p more.p less.p much.p: [<pronoun-after> & (<many> or <one>)]0.2;
+some.p enough.p many.p few.p a_few.p a_lot.p a_little.p a_couple.p several.p all.p both.p any.p most.p others half.p more.p less.p much.p: [{EN-} & <pronoun-after> & (<many> or <one>)]0.2;
 either.p neither.p: [{@M*n+} & <one>]0.4;
 
 % Determiners: those of any noun, of one thing, of many.
@@ -405,7 +405,7 @@ how.i: EAh+ & (({CO-} & Wq-) or QI- or [Jn-]0.1);
 <says-where>: PF- & (WV- or CV-) & {N+} & SIn+ & {@MV+};
 % "There remains a doubt", "there exist rules", "here comes the bus"
 <stands-there>: [SFt- & (WV- or CV- or [()]0.3) & Od+ & {@MV+}]0.2 or [PF- & (WV- or CV-) & SIn+ & {@MV+}]0.2;
-<says-it>: SFi- & (WV- or CV- or [()]0.3) & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2);
+<says-it>: SFi- & (WV- or CV- or [()]0.3) & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2 or [(Pa+ or Pv+) & QI+]0.2);
 is.v isn't.v isn’t.v: <asked-after> or (<asked> & (<says> or [()]0.1)) or (<finite-one> & <says>) or <says-there> or <says-where> or <says-it> or ({@E-} & VJrsn- & <says>) or (<says> & VJlsn+);
 are.v aren't.v aren’t.v: <asked-after> or (<asked> & (<says> or [()]0.1)) or (<finite-many> & <says>) or <says-there> or <says-where> or ({@E-} & VJrpn- & <says>) or (<says> & VJlpn+);
 am.v: Si- & (WV- or CV- or [()]0.3) & <says>;
@@ -499,7 +499,7 @@ where.r when.r why.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 <adjective-takes>: {@MV+} & {TOv+ or [TH+]0.1};
 % (the last: "respiratory or heart failure")
 <adjective-before>: (<degree> & (({[Xa+]0.1} & A+) or AJla+ or AJra-)) or [SJlb+]0.2;
-<adjective-after>: <degree> & ((Pa- & <adjective-takes>) or (<adjective-takes> & APl+) or (APr- & <adjective-takes>) or [OC- & <adjective-takes>]0 or [Ma- & @MV+]0.1 or [Ma-]0.4 or [Xdc- & MX*a- & @MV+ & {Xcc+}]0.3);
+<adjective-after>: <degree> & ((Pa- & <adjective-takes>) or (<adjective-takes> & APl+) or (APr- & <adjective-takes>) or [OC- & <adjective-takes>]0 or [Ma- & @MV+]0.1 or [Ma-]0.4 or [Xdc- & MX*a- & @MV+ & {Xcc+}]0.3 or [Xdc- & MVa- & @MV+]0.2 or [@MV+ & Xcc+ & COp+]0.1);
 % "the poor", "the most tender of friends"
 <adjective-alone>: <degree> & D*d- & {@M*n+} & {@MX+} & (<many> or <one>);
 <adjective>: <adjective-before> or <adjective-after> or (EAh- & (Qw+ or CV+)) or [<adjective-alone>]0.4;
@@ -510,6 +510,14 @@ very quite rather.e extremely really fairly highly: EA+;
 too.e so.e: EA+ or EN+;
 % "old enough to drive"
 enough.f: MVa- & {TOn+};
+well.e: <adverb>;
+% Words listed above as something else that are ordinary words too.
+well.n mine.n will.n: [<noun-one>]0.05;
+wells.p mines.p wills.p: <noun-many>;
+opposite.a little.a: <adjective>;
+used.a: [<adjective-before>]0.02;
+near.a still.a even.a okay.a: [<adjective>]0.2;
+well.a over.a: [<adjective-after>]0.05;
 yes no.f well.i oh ok okay either.k: {Xcc+} & CO+;
 % "he, too, came", "he came, too"
 too.f also.f either.f as_well.f: ({Xdc-} & MVa- & {Xcc+}) or (Xdc- & Xcc+ & E+);
