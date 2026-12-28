@@ -696,7 +696,9 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let many_too = ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is") && !ends_with(w, "ics");
     out.add(w + one, costing(one_of + after("-one") + when + match (many_too) { true => " or [<noun-many>]0.05", false => "", }, own_form));
     for f in many[w] {
-      out.add(f + ".p", costing("<noun-many>" + after("-many") + when, classes.rarer(f, NOUN)));
+      // "physics" is no more than one "physic"
+      let own_word = match (get(nouns, f)) { Some(n) => n > nouns[w], None => false, };
+      out.add(f + ".p", costing("<noun-many>" + after("-many") + when, match (own_word) { true => "0.2", false => classes.rarer(f, NOUN), }));
     }
     if (has(rank, w)) {
       for x in list.concat([w], many[w]) {

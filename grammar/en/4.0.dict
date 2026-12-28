@@ -133,7 +133,7 @@ LEFT-WALL:
 % What is not counted needs no determiner: "water", "patience".
 <noun-mass>: <noun-one> or ((<premodified> & ((<postmodified-one> & <one-apart>) or <item>)));
 <noun-many>:
-  (<premodified> & <determined-many> & ((<postmodified-many> & <many-apart>) or <item> or YP+ or [GN+]0.15))
+  (<premodified> & <determined-many> & ((<postmodified-many> & <many-apart>) or <item> or YP+ or [YS+]0.02 or [GN+]0.15))
   or (<premodified> & <under-one>)
   or [AN+]0.2;
 
@@ -218,6 +218,9 @@ a_few a_lot_of lots_of a_number_of a_couple_of plenty_of a_variety_of: Dpd+ or [
 a_little a_bit_of: Dsd+;
 same.a own.a next.a last.a former.a latter.a very.a certain.a only.a nearby.a inside.a outside.a above.a past.a back.a: A+;
 first.a second.a third.a fourth.a fifth.a sixth.a seventh.a eighth.a ninth.a tenth.a <ORDINALS>: A+ or [Pa-]0.3;
+% "the first to go", "the last of them"
+first.o second.o third.o fourth.o fifth.o sixth.o seventh.o eighth.o ninth.o tenth.o last.o next.o <ORDINALS>:
+  [D*d- & {@M*n+} & {TOn+} & {R+ & B+} & {@MX+} & (<one> or [<many>]0.05)]0.08;
 
 last.d next.d: Dsd+;
 other.a: [A+]0.1;
@@ -363,7 +366,7 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % Where what is not finite stands.
 <doing>: Pg- or [Mg-]0.05 or Mgp-;
 <doing-apart>:
-  (Xdc- & MVg- & {Xcc+}) or [MVg-]0.15 or [Xdc- & MX*g- & Xcc+]0.3 or (Xcc+ & COp+)
+  (Xdc- & MVg- & {Xcc+}) or [MVg-]0.15 or [Xdc- & MX*g- & Xcc+]0.08 or (Xcc+ & COp+)
   or (<opened> & Ss*g+) or [Od-]0.3 or [SJln+]0.2 or [SJrn-]0.2;
 <done>: Pv- or [Mv-]0.05 or OC-;
 <done-apart>: (Xdc- & MX*p- & Xcc+) or (Xdb- & MX*p- & Xcb+) or (Xcc+ & COp+);
@@ -563,7 +566,7 @@ etc etc.: SJre- or ({Xdc-} & [MX-]0.3 & {Xcc+});
 
 % ---------------------------------------------------------------- words that are listed nowhere
 
-<ING-WORDS>.g: (<doing> & {Od+} & {@MV+}) or ({Od+} & {@MV+} & <doing-apart>) or [A+]0.1 or [<noun-one>]0.12;
+<ING-WORDS>.g: (<doing> & {Od+} & {@MV+}) or ({Od+} & {@MV+} & <doing-apart>) or [A+]0.1 or [<noun-mass>]0.12;
 <ED-WORDS>.v-d: (<finite-any> & {Od+} & {@MV+}) or (<done> & {@MV+}) or ({@MV+} & <done-apart>) or [A+]0.1;
 <LY-WORDS>.e: <adverb>;
 <S-WORDS>.n: <noun-many>;
