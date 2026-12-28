@@ -78,6 +78,13 @@ the Link Grammar project's English dictionary has, it has that name.
 | `NM`, `TM`, `TY` | a noun or a month, its number; a month, its year |
 | `X` | a mark, what it sets off |
 
+## Measured
+
+8.1 MB, 167,812 entries in the space; made in 4 s, put into the space in about 40 s (a program saves the space and loads it from
+then on). 45 KB of English web text, 8,162 words and marks, read in 0.77 s on 4 cores: 269 of its 328 sentences are linked whole,
+and 39 words are set aside. Whether a linkage says what the sentence means is not measured here; the 90 sentences of
+`tests/grammar/` were looked at one by one.
+
 ## What it does not read yet
 
 Two comparatives that go together ("the more he read, the less he knew"), what a verb makes of its object where that is a noun
