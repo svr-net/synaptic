@@ -94,6 +94,23 @@ def made_of(nouns: List<List<String>>, verbs: Map<String, List<String>>) -> Map<
   return out;
 }
 
+// The nouns whose first sense is of one of these kinds, the numbers of WordNet's files: 09 what is thought, 10 what is said.
+def of_kind(data: List<List<String>>, index: List<List<String>>, kinds: List<String>) -> Map<String, Bool> {
+  var is: Map<String, Bool> = map();
+  for f in data {
+    if (list.contains(kinds, f[1])) {
+      is[f[0]] = true;
+    }
+  }
+  var out: Map<String, Bool> = map();
+  for f in index {
+    if (is_word(f[0]) && has(is, f[len(f) - number(f[2], 10)])) {
+      out[f[0]] = true;
+    }
+  }
+  return out;
+}
+
 // Whether a noun is, by its first sense, someone of an office or a rank, whose name may follow it: "President Roosevelt". By what
 // that sense is a kind of ("@").
 def ranks(data: List<List<String>>, index: List<List<String>>) -> Map<String, Bool> {
@@ -118,7 +135,7 @@ def ranks(data: List<List<String>>, index: List<List<String>>) -> Map<String, Bo
     var at = f[0];
     var held = false;
     for i in 0 .. 20 {
-      if (list.contains(["leader", "educator", "aristocrat", "military_officer", "official", "clergyman", "lawman"], words[at])) {
+      if (list.contains(["leader", "ruler", "educator", "health_professional", "aristocrat", "military_officer", "official", "clergyman", "lawman"], words[at])) {
         held = true;
       }
       if (held || len(above[at]) == 0) {
@@ -485,7 +502,7 @@ def passive(takes: List<Int>, of: Int, phrasal: Bool) -> String {
   }
   // "spoken of", "dealt with"
   if (phrasal || takes[0] > 0) {
-    out.append("[<p-phrase>]" + match (phrasal) { true => "0.05", false => "0.2", });
+    out.append("[<p-phrase>]" + match (phrasal) { true => "0.07", false => "0.2", });
   }
   // "gone", "grown": what has no object may still be said of the subject
   if (!list.any(PASSIVES, fn(p: String) => takes[kind_of(p)] > 0)) {
@@ -585,6 +602,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   let takes = frames(fields(files["data.verb"]));
   let time = times(fields(files["data.noun"]), fields(files["index.noun"]));
   let made = made_of(fields(files["data.noun"]), words_at(fields(files["data.verb"])));
+  let told = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["09", "10"]);
   let rank = ranks(fields(files["data.noun"]), fields(files["index.noun"]));
   let known = fn(w: String) => is_word(w) && !has(own, w);
   let known_verb = fn(w: String) => is_word(w) && match (get(own, w)) { Some(shut) => !shut, None => true, };
@@ -663,13 +681,19 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => ".n", };
     // "the decision to go": what the verb it is made of takes, the noun takes
     let to = match (list.any(match (get(made, w)) { Some(v) => v, None => [], }, fn(v: String) => match (get(takes, v)) { Some(t) => t[kind_of("to")] > 0, None => false, })) { true => " or <noun-to>", false => "", };
-    out.add(w + one, costing("<noun-one>" + to + when, classes.rarer(w, NOUN)));
+    let clause = to + match (has(told, w)) { true => " or <noun-that>", false => "", };
+    out.add(w + one, costing("<noun-one>" + clause + when, classes.rarer(w, NOUN)));
     for f in many[w] {
-      out.add(f + ".p", costing("<noun-many>" + to + when, classes.rarer(f, NOUN)));
+      out.add(f + ".p", costing("<noun-many>" + clause + when, classes.rarer(f, NOUN)));
     }
     if (has(rank, w)) {
       out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".t", "{@AN-} & {@A-} & {D*d-} & GN+");
-      out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".b", "[<name>]0.02");
+      out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".l", "[<name>]0.15");
+      // "Judges Kavanaugh and Brown"
+      for x in many[w] {
+        out.add(upper(slice(x, 0, 1)) + slice(x, 1, len(x)) + ".t", "{@AN-} & {@A-} & {D*d-} & GN+");
+        out.add(upper(slice(x, 0, 1)) + slice(x, 1, len(x)) + ".l", "[<name>]0.15");
+      }
     }
   }
   for w in keys(verb_forms) {
@@ -750,15 +774,15 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in named {
     if (!has(own, w)) {
       out.add(w + ".a", "<adjective>");
-      out.add(w + ".b", "<name>");
+      out.add(w + ".l", "<name>");
     }
   }
   for w in names(fields(files["data.noun"]), classes.most) {
-    if (list.contains(named, w)) {
+    if (list.contains(named, w) || has(rank, lower(w))) {
       continue;
     }
     if (!has(own, w)) {
-      out.add(w + ".b", "<name>");
+      out.add(w + ".l", "<name>");
     }
   }
 
