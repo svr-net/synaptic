@@ -2782,6 +2782,11 @@ A heading of 231 words, nearly all capitalized, took 11.6 s and 594 MiB, loading
 dictionary included.
 (All in docker, on the machine these lines were written on.)
 
+A grammar of English comes with the repository: `grammar/` holds definitions of what each kind of word joins to,
+written here, and a program that gives them to the nouns, verbs, adjectives and adverbs of WordNet; `docker build
+--target grammar` makes `en.links` of them, which `links_load` takes (`grammar/README.md`: how it is made, its links
+and what it does not read yet).
+
 | Function | Gives |
 |---|---|
 | `links_compile(files, language)` | the grammar of a link-grammar dictionary's files, by their paths, as bytes, or why not |
@@ -2812,7 +2817,7 @@ nearest. Linkages that join the same words by links of the same types - the capi
 link's name begins with - are one reading, which has the links of each. What a phrase says in
 every one of its `readings` holds however it is read; of a phrase with more than 64, 64 are given. A
 `LinkedWord` is its `form` as written, its `start` and `end` (the walls take no bytes), the
-`entries` some kept linkage reads it as, and whether it was `guessed` (read by its class or as
+`entries` its phrase's readings read it as, and whether it was `guessed` (read by its class or as
 unknown). A `Link` joins the words `left` and `right` (their numbers in the sentence, 0 the
 first) with its `label` ("Ss", "MVp"), says which end is the `head` when its connectors mark
 one (1 the left word, -1 the right, 0 unmarked), and whether every kept linkage of the

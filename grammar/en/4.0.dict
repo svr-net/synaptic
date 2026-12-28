@@ -1,9 +1,9 @@
 % English, as a link grammar: what each kind of word joins to, and on which side.
 %
-% The analysis is that of descriptive grammars of English, The Oxford English Grammar (S. Greenbaum, 1996) above all: words are of
-% open classes (nouns, verbs, adjectives, adverbs) or of closed ones, listed here in full; words make phrases, a phrase has one head;
-% phrases make clauses by what they are to the verb (subject, object, complement, adverbial); clauses stand alone, inside another or
-% beside another; and what is joined by "and" is joined to its like. The wording is this file's own.
+% The analysis is that of descriptive grammars of English, The Oxford English Grammar above all: words are of open classes (nouns,
+% verbs, adjectives, adverbs) or of closed ones, listed here; words make phrases, a phrase has one head; phrases make clauses by what
+% they are to the verb (subject, object, complement, adverbial); clauses stand alone, inside another or beside another; and what is
+% joined by "and" is joined to its like. The definitions are this file's own: none is copied from a book (see ../README.md).
 %
 % The words of the open classes are no part of this file: ../english.conforma takes them from WordNet with what it says of each (the
 % sentence frames of a verb, the places of an adjective, the irregular forms) and writes their entries by the definitions here.

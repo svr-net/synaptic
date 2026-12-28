@@ -19,7 +19,7 @@ The man who wrote the book lives in Rome.
 The city in which she was born lies on a river.
    The-Dsd-city city-Mjn-in city-Ssn-lies in-Jw-which in-CV-was she-Ssn-was was-Pv-born lies-MVp-on on-Jn-river a-Dsd-river
 The bottles, most of which are plastic, end up here.
-   The-Dpd-bottles bottles-MXmr-which bottles-Spn-end most-_IHHXA-of of-_IHHXB-which which-Spw-are are-Od-plastic end-Kup-up end-MVp-here
+   The-Dpd-bottles bottles-MXmr-which bottles-Spn-end most-_-of of-_-which which-Spw-are are-Od-plastic end-Kup-up end-MVp-here
 The storm, which began on Monday, damaged the bridge.
    The-Dsd-storm storm-MXsr-which storm-Ssn-damaged which-S*w-began began-MVp-on on-Jn-Monday damaged-Od-bridge the-Dsd-bridge
 The farmer whose cows escaped called us.
@@ -29,7 +29,7 @@ Paris, the capital of France, lies on the Seine.
 The tests were done by two teams.
    The-Dpd-tests tests-Spn-were were-Pv-done done-MVp-by by-Jn-teams two-Dpn-teams
 The bridge was built in 1932 by hand.
-   The-Dsd-bridge bridge-Ssn-was was-Pv-built built-MVp-in built-MVa-hand in-Jn-1932 by-_IUFBXA-hand
+   The-Dsd-bridge bridge-Ssn-was was-Pv-built built-MVp-in built-MVa-hand in-Jn-1932 by-_-hand
 A bridge built in 1932 was repaired.
    A-Dsd-bridge bridge-Mvn-built bridge-Ssn-was built-MVp-in in-Jn-1932 was-Pv-repaired
 The old man was seen leaving the house.
@@ -51,7 +51,7 @@ You should have told me.
 He did not see the sign.
    He-Ssn-did did-N-not did-I-see see-Od-sign the-Dsd-sign
 No one knows why he left.
-   No-_ICXA-one one-Ssn-knows knows-QI-why why-CV-left he-Ssn-left
+   No-_-one one-Ssn-knows knows-QI-why why-CV-left he-Ssn-left
 He asked where the station was.
    He-Ssn-asked asked-QI-where where-CV-was the-Dsd-station station-Ssn-was
 What did you see?
@@ -61,7 +61,7 @@ Who wrote this letter?
 Is the shop open?
    Is-SIn-shop Is-Pa-open the-Dsd-shop
 How many people came?
-   How-_IIXA-many many-DQ-people people-Spww-came
+   How-_-many many-DQ-people people-Spww-came
 Do not touch the glass.
    Do-N-not Do-I-touch touch-Od-glass the-Dsd-glass
 Please close the door quietly.
@@ -77,11 +77,11 @@ The shop is closed, he said.
 The claim that dogs can fly is false.
    The-Dsd-claim claim-Mtc-that claim-Ssn-is that-CV-can dogs-Spn-can can-I-fly is-Pa-false
 If it rains, we stay at home.
-   If-CV-rains If-COs-we it-Ssn-rains we-Spn-stay stay-MVa-home at-_IZDBXA-home
+   If-CV-rains If-COs-we it-Ssn-rains we-Spn-stay stay-MVa-home at-_-home
 We stay at home when it rains.
-   We-Spn-stay stay-MVa-home stay-MVs-when at-_IZDBXA-home when-CV-rains it-Ssn-rains
+   We-Spn-stay stay-MVa-home stay-MVs-when at-_-home when-CV-rains it-Ssn-rains
 Because of the rain, the match was cancelled.
-   Because-_IFBXA-of of-Jn-rain of-COp-match the-Dsd-rain the-Dsd-match match-Ssn-was was-Pv-cancelled
+   Because-_-of of-Jn-rain of-COp-match the-Dsd-rain the-Dsd-match match-Ssn-was was-Pv-cancelled
 While waiting for the train, she read a book.
    While-Mgp-waiting While-COs-she waiting-MVp-for for-Jn-train the-Dsd-train she-Ssn-read read-Od-book a-Dsd-book
 Tired of waiting, he went home.
@@ -111,7 +111,7 @@ The soup was hot and salty.
 A tall, thin man with a black hat came in.
    A-Dsd-man tall-A-man thin-A-man man-Mpn-with man-Ssn-came with-Jn-hat a-Dsd-hat black-A-hat came-Kin-in
 Animals such as cats and dogs live with people.
-   Animals-Mpn-as Animals-Spn-live such-_ICGXA-as as-Jn-and cats-SJlb-and cats-SJln-and and-SJrb-dogs and-SJrn-dogs live-MVp-with with-Jn-people
+   Animals-Mpn-as Animals-Spn-live such-_-as as-Jn-and cats-SJlb-and cats-SJln-and and-SJrb-dogs and-SJrn-dogs live-MVp-with with-Jn-people
 He has many pets, including three dogs.
    He-Ssn-has has-Od-pets many-Dpd-pets pets-MXmx-including including-Jn-dogs three-Dpn-dogs
 They looked after the children.
@@ -159,15 +159,15 @@ He left before the end.
 He left before she came.
    He-Ssn-left left-MVs-before before-CV-came she-Ssn-came
 Not only dogs but also cats like fish.
-   Not-_IEJXA-only dogs-SJln-but but-EL-also but-SJrn-cats but-Spn-like like-Od-fish
+   Not-_-only dogs-SJln-but but-EL-also but-SJrn-cats but-Spn-like like-Od-fish
 The film was long, but it was good.
    The-Dsd-film film-Ssn-was was-Pa-long but-Wd-it but-WV-was it-Ssn-was was-Pa-good
 Even the best players make mistakes.
    Even-Dpa-players the-Dpd-players best-A-players players-Spn-make make-Od-mistakes
 She lives north of the river.
-   She-Ssn-lives lives-MVp-of north-_IKFXA-of of-Jn-river the-Dsd-river
+   She-Ssn-lives lives-MVp-of north-_-of of-Jn-river the-Dsd-river
 The village lies far from the sea.
-   The-Dsd-village village-Ssn-lies lies-MVp-from far-_IAGXA-from from-Jn-sea the-Dsd-sea
+   The-Dsd-village village-Ssn-lies lies-MVp-from far-_-from from-Jn-sea the-Dsd-sea
 The meeting at the office in Berlin was short.
    The-Dsd-meeting meeting-Mpn-at meeting-Ssn-was at-Jn-office the-Dsd-office office-Mpn-in in-Jn-Berlin was-Pa-short
 There may be a storm.

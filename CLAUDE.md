@@ -40,6 +40,11 @@ what comes next. These are the rules that do not change.
   focused EC-HNSW walks" (settled as: a map's keys have numbers, `place_of` and `key_at`, so a
   program names an entry of a space by the number of its own record, and what a walk comes to
   is that record, with no list between)
+- "Create our own link-grammar from Oxford English grammar as basis" (settled as: `grammar/`, a
+  grammar of English for `std:links`: definitions of the closed classes, phrases and clauses
+  written here by the analysis of that book, which is under copyright and is not copied, and the
+  words of the open classes from WordNet, with what it says each verb takes; nothing is learned
+  from text; no definition is written for one sentence or for one word of an open class)
 
 ## What belongs in Conforma (agreed with the owner)
 
@@ -68,8 +73,8 @@ The border between Conforma and the programs written in it - the meaning engine
   parallel; nothing merges unless they are green. While writing a change, rebuild only what
   changed and run only the tests it touches (`test_conforma --filter=...`): the cloud
   machine has 4 processors, and a full `native` run there takes about ten minutes alone.
-- The pull request runs all ten targets (`test`, `native`, `clang`, `sanitize`, `tsan`,
-  `direct`, `dist`, `wasm`, `browser`, `gpu`) as twelve jobs: `native` and `wasm` in two parts
+- The pull request runs all eleven targets (`test`, `native`, `clang`, `sanitize`, `tsan`,
+  `direct`, `dist`, `wasm`, `grammar`, `browser`, `gpu`) as thirteen jobs: `native` and `wasm` in two parts
   each (`--build-arg CONFORMA_SHARD=i/2`). Nothing merges unless all are green there.
 - CI keeps each job's layers in the registry cache `ghcr.io/svr-net/conforma-cache:<job>`
   (every stage, `mode=max`): a layer whose files have not changed is not made again. A

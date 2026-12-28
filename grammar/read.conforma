@@ -1,8 +1,8 @@
 // Shows how a grammar of std:links reads a text: read GRAMMAR TEXT.
 //
 // GRAMMAR is a file as english.conforma writes it, TEXT a file of text. For each sentence: its text, then the links of its first
-// reading, each as word-LINK-word, without the walls' and the marks'. A sentence no linkage links whole is given phrase by phrase,
-// a line for each.
+// reading, each as word-LINK-word, without the walls' and the marks'; the links inside an idiom ("such as") are all named "_". A
+// sentence no linkage links whole is given phrase by phrase, a line for each.
 
 import "std:links";
 import "std:text";
@@ -23,6 +23,10 @@ def whole(path: String) -> Result<Bytes, String> with io {
   return Ok(all);
 }
 
+def name(label: String) -> String {
+  return match (starts_with(label, "_")) { true => "_", false => label, };
+}
+
 def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
   if (len(args) != 2) {
     return Err("read GRAMMAR TEXT");
@@ -38,7 +42,7 @@ def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
       var line = "  ";
       for l in p.readings[0] {
         if (l.left > 0 && l.right < last && !starts_with(l.label, "X")) {
-          line = line + " " + s.words[l.left].form + "-" + l.label + "-" + s.words[l.right].form;
+          line = line + " " + s.words[l.left].form + "-" + name(l.label) + "-" + s.words[l.right].form;
         }
       }
       if (len(line) > 2 || s.linked) {

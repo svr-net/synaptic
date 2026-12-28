@@ -119,8 +119,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   The owner's "merge it on green" was said to an earlier session. If your session's
   permissions refuse the merge, do not get it done another way: the owner decides.
 - **Checks.** `.github/workflows/ci.yml` runs the docker targets `test`, `native`,
-  `clang`, `sanitize`, `tsan`, `direct`, `dist`, `wasm`, `browser`, `gpu` on every pull
-  request, as twelve jobs (`native` and `wasm` in two parts each, `CONFORMA_SHARD=i/2`), and
+  `clang`, `sanitize`, `tsan`, `direct`, `dist`, `wasm`, `grammar`, `browser`, `gpu` on every pull
+  request, as thirteen jobs (`native` and `wasm` in two parts each, `CONFORMA_SHARD=i/2`), and
   `release-plan`. The unit tests run as one process for each processor
   (`tests/run_tests.sh`, `test_conforma --shard=i/n`); a test that writes a file puts the
   process id in its name. Each job keeps its layers in the registry cache

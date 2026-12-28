@@ -212,6 +212,8 @@ docker build --target dist     -o out .   # the release build: the tarball for L
                                           #   then unpacked and used on another system (see Install)
 docker build --target wasm     -o out .   # the programs of `native`, compiled to WebAssembly (Emscripten) and run
                                           #   by Node.js, compared with the interpreter
+docker build --target grammar  -o out .   # the English grammar of grammar/ for std:links (out/en.links), and
+                                          #   sentences read by it as expected
 docker build --target browser  -o out .   # the WebAssembly libraries of tests/native/exported/, called from a page
                                           #   in Chromium's headless shell
 docker build --target coverage -o out .   # the lines, functions and branches of src/ and include/ that the unit
@@ -221,8 +223,8 @@ docker build --target coverage -o out .   # the lines, functions and branches of
 Each target writes what it ran into `out/` (`test.txt`, `cli.txt`, `bench.txt`,
 `native.txt`, `native_bench.txt`, `dist.txt`). A stage copies only the files it reads, so
 docker makes a layer again only when they change: `native`, `wasm` and `browser` compile
-the command and the library alone, without the unit tests. CI runs ten of the targets as
-twelve jobs on every pull request (`native` and `wasm` in two parts each), and `coverage` after
+the command and the library alone, without the unit tests. CI runs eleven of the targets as
+thirteen jobs on every pull request (`native` and `wasm` in two parts each), and `coverage` after
 a push to `main`, and keeps every job's layers in a
 registry cache, `ghcr.io/svr-net/conforma-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough:
 
@@ -324,6 +326,8 @@ shared between actors; see [docs/concurrency.md](docs/concurrency.md).
 
 - [docs/language.md](docs/language.md) - the language reference; the programs on that
   page are run by the test suite, in the interpreter and compiled.
+- [grammar/README.md](grammar/README.md) - a grammar of English for `std:links`: how it is made, its links, what it
+  does not read yet
 - [docs/concurrency.md](docs/concurrency.md) - who owns what, the two ways to run, how
   the runtime works without locks, waiting inside a handler.
 - [docs/tradeoffs.md](docs/tradeoffs.md) - why the conformal distance is not a metric,

@@ -10,7 +10,7 @@
 // - an adjective, before a noun or after "be" as WordNet's marks say, and its forms in -er and -est; an adverb;
 // - a verb's particles, from the verbs WordNet lists with one ("give up").
 //
-// A word of two classes is rather of the one it has more senses in: the other costs (`rarer`). No word is given anything by hand.
+// A word of two classes is rather of the one it has more senses in: the other costs (`rarer`). What a word takes is given to none by hand.
 //
 // OUT receives the grammar as links_compile gives it.
 
