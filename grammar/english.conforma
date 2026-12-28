@@ -10,6 +10,8 @@
 // - an adjective, before a noun or after "be" as WordNet's marks say, and its forms in -er and -est; an adverb;
 // - a verb's particles, from the verbs WordNet lists with one ("give up").
 //
+// The entry of a noun for a person says so (`persons`), and that of a name whether it is a place's or a given name (`proper`).
+//
 // A word of two classes is rather of the one it has more senses in: the other costs (`rarer`). What a word takes is given to none by hand.
 //
 // OUT receives the grammar as links_compile gives it.
@@ -202,6 +204,107 @@ def names(data: List<List<String>>, listed: Map<String, List<Int>>) -> List<Stri
     }
   }
   return keys(out);
+}
+
+// Who a noun is by its first sense: "h" a person, "m" a man and "f" a woman where one of the sense's names, or of what it is a kind
+// of, says so ("female_monarch", "married_man"), "e" a person or, by another of its first three senses, a thing ("producer").
+// Nothing for a noun of a thing.
+def persons(data: List<List<String>>, index: List<List<String>>) -> Map<String, String> {
+  var above: Map<String, String> = map();
+  var says: Map<String, String> = map();
+  for f in data {
+    let n = number(f[3], 16);
+    for i in 0 .. n {
+      let parts = split(lower(f[4 + 2 * i]), "_");
+      if (list.any(parts, fn(p: String) => p == "female" || p == "woman")) {
+        says[f[0]] = "f";
+      } else if (list.contains(parts, "male") || (len(parts) == 2 && parts[1] == "man")) {
+        says[f[0]] = "m";
+      }
+    }
+    if (f[4] == "person") {
+      says[f[0]] = "h";
+    }
+    let k = 4 + 2 * n;
+    for i in 0 .. number(f[k], 10) {
+      if (f[k + 1 + 4 * i] == "@" && !has(above, f[0])) {
+        above[f[0]] = f[k + 2 + 4 * i];
+      }
+    }
+  }
+  let who = fn(sense: String) -> String {
+    var s = sense;
+    var found = "";
+    for i in 0 .. 20 {
+      let one = match (get(says, s)) { Some(x) => x, None => "", };
+      if (one == "h") {
+        return match (found) { "" => "h", _ => found, };
+      }
+      if (found == "") {
+        found = one;
+      }
+      match (get(above, s)) {
+        Some(up) => {
+          s = up;
+        }
+        None => {
+          break;
+        }
+      }
+    }
+    return "";
+  };
+  var out: Map<String, String> = map();
+  for f in index {
+    let n = number(f[2], 10);
+    let first = who(f[len(f) - n]);
+    if (first != "" && is_word(f[0])) {
+      let thing = list.any(slice(f, len(f) - n, len(f) - n + min(n, 3)), fn(s: String) => who(s) == "");
+      out[f[0]] = match (thing && first == "h") { true => "e", false => first, };
+    }
+  }
+  return out;
+}
+
+// The names of places, by their first sense; and the given names, by the names of persons they begin ("Marie Curie"). One that is an
+// ordinary word too ("Mark", "Old") is one when it begins those of three persons.
+struct Proper {
+  places: Map<String, Bool>,
+  given: Map<String, Bool>,
+}
+
+def proper(data: List<List<String>>, index: List<List<String>>, ordinary: Fn(String) -> Bool, never: Fn(String) -> Bool) -> Proper {
+  let located = of_kind(data, index, ["15"]);
+  var places: Map<String, Bool> = map();
+  var begun: Map<String, Int> = map();
+  for f in data {
+    var firsts: Map<String, Bool> = map();
+    for i in 0 .. number(f[3], 16) {
+      let w = f[4 + 2 * i];
+      let parts = split(w, "_");
+      if (w == lower(w) || lower(slice(w, 0, 1)) == slice(w, 0, 1)) {
+        continue;
+      }
+      if (f[1] == "15" && len(parts) == 1 && is_word(lower(w)) && has(located, lower(w))) {
+        places[w] = true;
+      }
+      if (f[1] == "18" && len(parts) > 1 && is_word(lower(parts[0])) && len(parts[0]) > 2) {
+        firsts[parts[0]] = true;
+      }
+    }
+    if (f[1] == "18" && list.contains(f, "@i")) {
+      for w in keys(firsts) {
+        begun[w] = match (get(begun, w)) { Some(n) => n + 1, None => 1, };
+      }
+    }
+  }
+  var given: Map<String, Bool> = map();
+  for w in keys(begun) {
+    if (!has(places, w) && !never(lower(w)) && (begun[w] >= 3 || !ordinary(lower(w)))) {
+      given[w] = true;
+    }
+  }
+  return Proper(places, given);
 }
 
 // The nouns whose first sense is a stretch of time, by WordNet's tree of kinds: "day", "year", "century", "season".
@@ -624,6 +727,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   let lives = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["05", "14", "18"]);
   let units = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["23", "28"]);
   let groups = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["14"]);
+  let who = persons(fields(files["data.noun"]), fields(files["index.noun"]));
   let rank = ranks(fields(files["data.noun"]), fields(files["index.noun"]));
   let known = fn(w: String) => is_word(w) && !has(own, w);
   let known_verb = fn(w: String) => is_word(w) && match (get(own, w)) { Some(shut) => !shut, None => true, };
@@ -699,7 +803,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in keys(many) {
     let when = match (has(time, w)) { true => " or <noun-time>", false => "", } + match (has(units, w)) { true => " or <noun-measure>", false => "", };
     // "statistics", "news": one thing by its look of many
-    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => match ((has(mass, w) || ends_with(w, "ing"))) { true => ".n-u", false => ".n", }, };
+    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => match ((has(mass, w) || ends_with(w, "ing"))) { true => ".n-u", false => match (get(who, w)) { Some(x) => ".n-" + x, None => ".n", }, }, };
     let one_of = match ((has(mass, w) || ends_with(w, "ing"))) { true => "<noun-mass>", false => "<noun-one>", };
     // "the decision to go": what the verb it is made of takes, the noun takes
     let made_so = list.any(match (get(made, w)) { Some(v) => v, None => [], }, fn(v: String) => match (get(takes, v)) { Some(t) => t[kind_of("to")] > 0, None => false, });
@@ -725,7 +829,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
         } else {
           out.add(title + ".g", "{G-} & G+");
         }
-        out.add(title + ".l", "[<name>]0.15");
+        out.add(title + ".o", "[<name>]0.15");
       }
     }
   }
@@ -809,18 +913,24 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
 
   // an adjective made of a name is written with its capital: "Japanese"
   let named = names(fields(files["data.adj"]), classes.most);
+  let told_names = proper(fields(files["data.noun"]), fields(files["index.noun"]), fn(w: String) => has(classes.most, w),
+                          fn(w: String) => has(own, w) || has(rank, w) || has(who, w));
+  let mark = fn(w: String) => match (has(told_names.places, w)) { true => ".l", false => match (has(told_names.given, w)) { true => ".b", false => ".o", }, };
   for w in named {
     if (!has(own, w)) {
       out.add(w + ".a", "<adjective>");
-      out.add(w + ".l", "<name>");
+      out.add(w + mark(w), "<name>");
     }
   }
-  for w in names(fields(files["data.noun"]), classes.most) {
-    if (list.contains(named, w) || has(rank, lower(w))) {
-      continue;
+  let others = names(fields(files["data.noun"]), classes.most);
+  for w in others {
+    if (!list.contains(named, w) && !has(rank, lower(w)) && !has(own, w)) {
+      out.add(w + mark(w), "<name>");
     }
-    if (!has(own, w)) {
-      out.add(w + ".l", "<name>");
+  }
+  for w in list.concat(keys(told_names.places), keys(told_names.given)) {
+    if (!list.contains(named, w) && !list.contains(others, w) && !has(own, w)) {
+      out.add(w + mark(w), "<name>");
     }
   }
 

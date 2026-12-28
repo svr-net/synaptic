@@ -80,10 +80,18 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-8.1 MB, 167,812 entries in the space; made in 4 s, put into the space in about 40 s (a program saves the space and loads it from
+8.2 MB, 170,960 entries in the space; made in 4 s, put into the space in about 40 s (a program saves the space and loads it from
 then on). 45 KB of English web text, 8,162 words and marks, read in 0.77 s on 4 cores: 269 of its 328 sentences are linked whole,
 and 39 words are set aside. Whether a linkage says what the sentence means is not measured here; the 90 sentences of
 `tests/grammar/` were looked at one by one.
+
+## The entries
+
+`links_entries` and a word's `entries` say how a word was read, by the letters after its dot: `n` a noun, one (`n-u` one of what is
+not counted; `n-h` a person, `n-m` a man, `n-f` a woman, `n-e` a person or a thing, where its first sense in WordNet is one),
+`p` many; `v` a verb (`v-d` its past or participle), `g` its "-ing" form; `a` an adjective, `e` an adverb; `l` the name of a place,
+`b` a given name, `o` another name, `t` and `g` what stands before a name ("President", "Queen"). The names are WordNet's: one it
+does not have is read by its capital (`<CAPITALIZED-WORDS>`).
 
 ## What it does not read yet
 
