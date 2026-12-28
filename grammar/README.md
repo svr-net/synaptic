@@ -90,7 +90,7 @@ the Link Grammar project's English dictionary has, it has that name.
 ## Measured
 
 `en.links` is 405 KB: 5,846 forms of 1,307 patterns, and the words of the closed classes; 10,315 entries in the space, put there in
-1.6 to 2.0 s on 4 cores. `en.words` is 1.25 MB, 105,000 stems, loaded in 0.08 s; put into the space too, they make it 106,679
+1.6 to 2.0 s on 4 cores. `en.words` is 1.25 MB, 105,000 stems, loaded in 0.02 s; put into the space too, they make it 106,679
 entries, in 7.5 s. 100 KB of English web text (FineWeb-Edu), 18,391 words and marks, read in 0.7 to 0.8 s on 4 cores and in 2.5 s on
 one: 731 of its 862 sentences and parts are linked whole, and 159 words are set aside. Whether a linkage says what the sentence means
 is not measured here; the 150 sentences of `tests/grammar/` were looked at one by one.

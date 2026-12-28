@@ -2742,6 +2742,10 @@ phrase is found where its words stand side by side, each joined to the next by l
 (`_IA`, `_IB`, ...), and what it links to beyond itself hangs from its last word, as with an idiom
 of the dictionary. `links_forms(name, word)` gives the forms (`LinkForm`) of a word as written: its `entry`, its `stem`
 and its `ending` ("" for what no ending makes). A text's links tell which of them it is there.
+The other way round, `links_forms_by(name, stem, ending)` gives the forms an ending makes of a
+stem ("take", "past": "took"). `links_stem(name, word)` gives a stem's number among the words
+given, by the order of their spelling, so that a program can keep what else it knows of each stem
+in a list of its own.
 
 A grammar is bytes, the same from the same files on every machine; `links_load(name,
 grammar)` gives a name its grammar for the rest of the program, as `grammar_load` does;
@@ -2839,6 +2843,8 @@ written here, and a program that says which of them each noun, verb, adjective a
 | `links_names(name)` | the upper-case parts of the links of the grammar of `name` |
 | `links_entries(name, word)` | the entries the dictionary of the grammar of `name` lists for a word as written |
 | `links_forms(name, word)` | the same as `LinkForm`s: each entry with the stem and the ending that make the word |
+| `links_forms_by(name, stem, ending)` | the forms an ending makes of a stem of the words given, those written out first; none of any other word |
+| `links_stem(name, word)` | the number of a stem among the words given, in the order of their spelling from 0; -1 for any other word |
 | `links_space(name)` | puts the dictionary of the grammar of `name` into the space `LinkDictionary`: the number of entries (the effect `actor_io`) |
 | `links_reader(name)` | a `LinkReader` of the dictionary in `LinkDictionary`, which must be that of `name` (the effect `actor_io`) |
 | `LinkReader.meet(inout reader, texts)` | looks up the words of texts and opens their templates, each once, for `reader` to keep |

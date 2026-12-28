@@ -121,6 +121,8 @@ the [the the+]
 seed []
 sheeps []
 Err(no link grammar is loaded under the name `none`)
+[leaves] [saw] [] Err(no link grammar is loaded under the name `none`)
+0 11 -1 Err(no link grammar is loaded under the name `none`)
   LEFT-WALL [LEFT-WALL LEFT-WALL+] false
   the [the the+] false
   sheep [sheep.n sheep+] false

@@ -337,6 +337,8 @@ def run() -> Result<Unit, String> with actor_io, io {
     print(w, forms_shown(try links_forms("stems", w)));
   }
   print(links_forms("none", "leaves"));
+  print(try links_forms_by("stems", "leaf", "many"), try links_forms_by("stems", "see", "past"), try links_forms_by("stems", "leaves", "many"), links_forms_by("none", "leaf", "many"));
+  print(try links_stem("stems", "again"), try links_stem("stems", "sheep"), try links_stem("stems", "leaves"), links_stem("none", "leaf"));
   var reader = try links_reader("stems");
   let stemmed = ["the sheep carries the leaves", "The sheep leaves the leaves", "Dogs put leaves. Rex saw the wug", "leaves leaves"];
   for t in stemmed {

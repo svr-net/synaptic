@@ -96,6 +96,12 @@ class Grammar {
   /// The same, packed for `unpack` into `List<Look>` of std:links: each entry with the stem the word is a form of and the ending that
   /// makes it ("leaves" -> "leaves.p" of "leaf" by "many"; the word itself and "" for what no ending makes), and its definition's number.
   std::string lookup(const std::string& word) const;
+  /// The number of a stem among the words given, by the order of their spelling from 0, or -1: what a program knows of each stem it can
+  /// keep in a list by that number.
+  std::int64_t stem(const std::string& word) const;
+  /// The forms an ending makes of a stem of the words given ("take", "past": "took"), those written out for it first: of each pattern
+  /// it is of that has the ending ("" for the stem itself), each once. None of a stem it was not given.
+  std::vector<std::string> forms_by(const std::string& stem, const std::string& ending) const;
   /// The stems of several words that begin with a word as written ("at": "at home"), packed for `unpack` into `List<Phrase>` of
   /// std:links: their words, and the reading of each of them in the phrase.
   std::string phrases(const std::string& word) const;

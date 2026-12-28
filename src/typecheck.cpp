@@ -5288,6 +5288,21 @@ struct Checker::Impl {
       }
       return result_of(list_of(make(K::String)), make(K::String));
     }
+    if (fn == "links_stem") {
+      if (arity(e, 2, 2)) {
+        expect_type(arg(0), make(K::String), "the grammar's name");
+        expect_type(arg(1), make(K::String), "the word");
+      }
+      return result_of(make(K::Int), make(K::String));
+    }
+    if (fn == "links_forms_by") {
+      if (arity(e, 3, 3)) {
+        expect_type(arg(0), make(K::String), "the grammar's name");
+        expect_type(arg(1), make(K::String), "the stem");
+        expect_type(arg(2), make(K::String), "the ending");
+      }
+      return result_of(list_of(make(K::String)), make(K::String));
+    }
     if (fn == "bytes") {
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "`bytes`");
       return list_of(make(K::U8));

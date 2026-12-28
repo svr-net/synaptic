@@ -310,6 +310,19 @@ TEST(links, a_word_is_read_by_its_stem_and_its_ending) {
   // A pattern without a form of the stem itself: the stem is no word by it.
   CHECK(readings_of(g, "bossed") == Rs{"bossed.d of boss by past"});
   CHECK(readings_of(g, "boss") == Rs{"boss.n of boss"});
+  // The other way round: the forms an ending makes of a stem, those written out in the place of what it makes.
+  CHECK(g.forms_by("man", "many") == Rs{"men"});
+  CHECK(g.forms_by("leaf", "many") == (Rs{"leaves", "leafs"}));
+  CHECK(g.forms_by("berry", "past") == Rs{"berried"});
+  CHECK(g.forms_by("boat", "") == Rs{"boat"});
+  CHECK(g.forms_by("man", "past").empty());
+  CHECK(g.forms_by("men", "many").empty());
+  CHECK(small().forms_by("dog", "many").empty());
+  // A stem's number is its place in the order of their spelling: "at_home" is the first, "berry" the third.
+  CHECK_EQ(g.stem("at_home"), std::int64_t{0});
+  CHECK_EQ(g.stem("berry"), std::int64_t{2});
+  CHECK_EQ(g.stem("berries"), std::int64_t{-1});
+  CHECK_EQ(small().stem("dog"), std::int64_t{-1});
   // What no rule makes is no word, and a word of the dictionary is its own stem.
   CHECK(readings_of(g, "mans").empty());
   CHECK(readings_of(g, "ed").empty());
@@ -348,6 +361,9 @@ TEST(links, words_are_given_to_a_grammar_once) {
   CHECK_EQ(g.give_words("x"), std::string("not the words of a link grammar: they do not begin as such"));
   // Every shorter prefix of the bytes is refused, with a byte more, and no byte changed is a crash.
   for (std::size_t n = 0; n < words.size(); n += 3) CHECK(!g.give_words(words.substr(0, n)).empty());
+  std::string twice = words;  // "berry" and "boat" in the other order
+  twice.replace(twice.find("berry"), 5, "zerry");
+  CHECK_EQ(g.give_words(twice).rfind("not the words of a link grammar: stems out of their order", 0), std::size_t{0});
   CHECK_EQ(g.give_words(words + "x").rfind("not the words of a link grammar: bytes after them", 0), std::size_t{0});
   for (std::size_t at = 24; at < words.size(); at += 5) {
     std::string b = words;

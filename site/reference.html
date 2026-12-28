@@ -342,6 +342,10 @@
 <dd>The upper-case parts of the links of the grammar of <code>name</code> (<code>S</code>, <code>O</code>, <code>MV</code>, ...).</dd>
 <dt id="fn-links_entries"><code>links_entries(name: String, word: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
 <dd>The entries the dictionary of the grammar of <code>name</code> lists for a word as written (<code>"dogs"</code> gives <code>[dogs.n]</code>), in the dictionary's order; none for a word it does not list, whose classes are not looked at.</dd>
+<dt id="fn-links_forms_by"><code>links_forms_by(name: String, stem: String, ending: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
+<dd>The forms an ending makes of a stem of the words given to the grammar of <code>name</code> (<code>"take"</code> by <code>"past"</code> gives <code>[took]</code>), those written out for it first, each once; <code>""</code> for the stem itself. None of a stem it was not given.</dd>
+<dt id="fn-links_stem"><code>links_stem(name: String, word: String) -&gt; Result&lt;Int, String&gt;</code></dt>
+<dd>The number of a stem among the words given to the grammar of <code>name</code>, in the order of their spelling from 0; -1 for any other word. What else a program knows of each stem it can keep in a list by that number.</dd>
 <dt id="fn-links_lookup"><code>links_lookup(name: String, word: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
 <dd>The readings the dictionary of the grammar of <code>name</code> has for a word as written, each with its entry, its stem and its ending: packed, for <code>std:links</code> to read (<a href="#std-links-links_forms"><code>links_forms</code></a> gives them).</dd>
 <dt id="fn-links_phrases"><code>links_phrases(name: String, word: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>

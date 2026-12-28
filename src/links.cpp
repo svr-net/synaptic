@@ -103,13 +103,13 @@ struct Reader {
     if (n >= limit) bad("a number out of range");
     return static_cast<std::uint32_t>(n);
   }
-  std::string text() {
+  std::string_view view() {
     const std::size_t n = count(in.size());
     need(n);
-    std::string s(in.substr(at, n));
     at += n;
-    return s;
+    return in.substr(at - n, n);
   }
+  std::string text() { return std::string(view()); }
 };
 
 std::uint64_t hash_bytes(std::string_view s) {
@@ -238,17 +238,10 @@ struct StemPattern {
   std::vector<std::uint32_t> last;
 };
 
-/// A stem in one of its patterns, with the forms written out for it: those the ending of a form of the pattern does not make.
+/// A stem as it is written for a grammar: in one of its patterns, with the forms no ending of the pattern makes.
 struct StemUse {
   std::uint32_t pattern = 0;
   std::vector<std::pair<std::uint32_t, std::string>> other;  ///< the number of the form in the pattern, and the word
-};
-
-/// A form written out for a stem.
-struct OtherForm {
-  std::string_view stem;
-  std::uint32_t pattern = 0;
-  std::uint32_t form = 0;
 };
 
 /// A stem of several words, in its pattern.
@@ -258,12 +251,46 @@ struct Phrase {
   std::uint32_t pattern = 0;
 };
 
-/// The words a grammar is given beside it (links_words): stems, each with the patterns it is of. The grammar holds none.
+/// The words a grammar is given beside it (links_words): stems, each with the patterns it is of. The grammar holds none. They are
+/// read where they lie in the bytes they came in, so that giving a grammar a hundred thousand of them takes a few milliseconds.
 struct GivenWords {
+  struct Stem {
+    std::string_view word;
+    std::uint32_t first = 0, count = 0;  ///< of `uses`: the patterns it is of
+  };
+  struct Use {
+    std::uint32_t pattern = 0;
+    std::uint32_t first = 0, count = 0;  ///< of `forms`: those written out for the stem in the pattern
+  };
+  struct Form {
+    std::string_view word, stem;
+    std::uint32_t pattern = 0;
+    std::uint32_t form = 0;  ///< its number in the pattern
+  };
+
   std::uint64_t digest = 0;
-  std::unordered_map<std::string, std::vector<StemUse>, SpellingHash, std::equal_to<>> stems;
-  std::unordered_map<std::string, std::vector<OtherForm>, SpellingHash, std::equal_to<>> others;  // the forms written out
-  std::unordered_map<std::string, std::vector<Phrase>, SpellingHash, std::equal_to<>> phrases;   // by their first words
+  std::string bytes;
+  std::vector<Stem> stems;  // in the order of their spelling
+  std::vector<Use> uses;
+  std::vector<Form> forms;              // in the order of their stems
+  std::vector<std::uint32_t> by_word;   // the numbers of `forms`, by their words, those of one word in that order
+  std::vector<std::uint32_t> table;     // where a stem is in `stems`, plus 1, at the place its spelling gives or the next free one; 0 free
+  std::unordered_map<std::string, std::vector<Phrase>, SpellingHash, std::equal_to<>> phrases;  // by their first words
+
+  const Stem* find(std::string_view word) const {
+    if (table.empty()) return nullptr;
+    for (std::size_t at = SpellingHash{}(word) & (table.size() - 1); table[at] != 0; at = (at + 1) & (table.size() - 1)) {
+      if (stems[table[at] - 1].word == word) return &stems[table[at] - 1];
+    }
+    return nullptr;
+  }
+  /// Whether a form of a stem in a pattern is written out, so that its ending makes none.
+  bool writes(const Use& u, std::uint32_t form) const {
+    for (std::uint32_t i = u.first; i < u.first + u.count; ++i) {
+      if (forms[i].form == form) return true;
+    }
+    return false;
+  }
 };
 
 /// A reading of a word as written: its entry, its definition's number, its stem, and the number of the ending (-1: none).
@@ -1402,28 +1429,26 @@ std::string GrammarParts::form_by(const Ending& e, std::string_view stem) const 
 bool GrammarParts::each_form(std::string_view w, const std::function<bool(std::string_view, std::uint32_t, std::uint32_t)>& say) const {
   const GivenWords* words_given = given.load(std::memory_order_acquire);
   if (words_given == nullptr) return false;
-  const auto& stems = words_given->stems;
-  const auto& others = words_given->others;
-  if (const auto it = stems.find(w); it != stems.end()) {
-    for (const StemUse& u : it->second) {
-      const std::vector<FormOf>& forms = patterns[u.pattern].forms;
+  const GivenWords& its = *words_given;
+  if (const GivenWords::Stem* stem = its.find(w)) {
+    for (std::uint32_t i = stem->first; i < stem->first + stem->count; ++i) {
+      const std::vector<FormOf>& forms = patterns[its.uses[i].pattern].forms;
       for (std::uint32_t k = 0; k < forms.size(); ++k) {
-        if (forms[k].ending < 0 && say(it->first, u.pattern, k)) return true;
+        if (forms[k].ending < 0 && say(stem->word, its.uses[i].pattern, k)) return true;
       }
     }
   }
-  if (const auto it = others.find(w); it != others.end()) {
-    for (const OtherForm& o : it->second) {
-      if (say(o.stem, o.pattern, o.form)) return true;
-    }
+  for (auto it = std::lower_bound(its.by_word.begin(), its.by_word.end(), w, [&its](std::uint32_t i, std::string_view x) { return its.forms[i].word < x; });
+       it != its.by_word.end() && its.forms[*it].word == w; ++it) {
+    if (say(its.forms[*it].stem, its.forms[*it].pattern, its.forms[*it].form)) return true;
   }
   for (std::size_t e = 0; e < endings.size(); ++e) {
     for (std::size_t r = 0; r < endings[e].rules.size(); ++r) {
       const EndingRule& rule = endings[e].rules[r];
       if (w.size() < rule.right.size() || w.substr(w.size() - rule.right.size()) != rule.right) continue;
       const std::string stem = std::string(w.substr(0, w.size() - rule.right.size())) + rule.left;
-      const auto it = stems.find(stem);
-      if (it == stems.end() || form_by(endings[e], stem) != w) continue;
+      const GivenWords::Stem* there = its.find(stem);
+      if (there == nullptr || form_by(endings[e], stem) != w) continue;
       // (two rules may take a word back to the same stem: the first says it)
       bool said = false;
       for (std::size_t q = 0; q < r && !said; ++q) {
@@ -1432,12 +1457,10 @@ bool GrammarParts::each_form(std::string_view w, const std::function<bool(std::s
                std::string(w.substr(0, w.size() - other.right.size())) + other.left == stem;
       }
       if (said) continue;
-      for (const StemUse& u : it->second) {
-        const std::vector<FormOf>& forms = patterns[u.pattern].forms;
+      for (std::uint32_t i = there->first; i < there->first + there->count; ++i) {
+        const std::vector<FormOf>& forms = patterns[its.uses[i].pattern].forms;
         for (std::uint32_t k = 0; k < forms.size(); ++k) {
-          if (forms[k].ending != static_cast<std::int32_t>(e)) continue;
-          const bool written = std::any_of(u.other.begin(), u.other.end(), [k](const auto& o) { return o.first == k; });
-          if (!written && say(it->first, u.pattern, k)) return true;
+          if (forms[k].ending == static_cast<std::int32_t>(e) && !its.writes(its.uses[i], k) && say(there->word, its.uses[i].pattern, k)) return true;
         }
       }
     }
@@ -1975,15 +1998,6 @@ Grammar Grammar::load(std::string_view bytes) {
 // --- the words given to a grammar -----------------------------------------------------------------------------------
 
 namespace {
-// The stems by their spelling, sorted.
-std::vector<const std::pair<const std::string, std::vector<StemUse>>*> sorted_stems(const GivenWords& w) {
-  std::vector<const std::pair<const std::string, std::vector<StemUse>>*> out;
-  out.reserve(w.stems.size());
-  for (const auto& kv : w.stems) out.push_back(&kv);
-  std::sort(out.begin(), out.end(), [](const auto* a, const auto* b) { return a->first < b->first; });
-  return out;
-}
-
 // "ENDING: FORMS; ENDING: FORMS)", the forms of a stem that are written out.
 void other_forms(Lexer& lx, const GrammarParts& g, const std::string& stem, StemUse& use) {
   Token t;
@@ -2024,7 +2038,7 @@ std::string Grammar::words(const std::string& text) const {
   const GrammarParts& g = *p_;
   std::unordered_map<std::string_view, std::uint32_t> patterns;
   for (std::uint32_t i = 0; i < g.patterns.size(); ++i) patterns.emplace(g.patterns[i].name, i);
-  GivenWords made;
+  std::map<std::string, std::vector<StemUse>, std::less<>> made;  // by their spelling
   Lexer lx(text, "words");
   Token t;
   while (lx.next(t)) {
@@ -2043,18 +2057,18 @@ std::string Grammar::words(const std::string& text) const {
         other_forms(lx, g, stem, use);
         more = lx.next(t);
       }
-      made.stems[stem].push_back(std::move(use));
+      made[stem].push_back(std::move(use));
     }
     if (!more || t.text != ";") lx.fail("expected a stem or ';'");
   }
   Writer w;
   w.out.append(kWords);
   w.var(g.digest);
-  w.var(made.stems.size());
-  for (const auto* kv : sorted_stems(made)) {
-    w.text(kv->first);
-    w.var(kv->second.size());
-    for (const StemUse& u : kv->second) {
+  w.var(made.size());
+  for (const auto& [stem, uses] : made) {
+    w.text(stem);
+    w.var(uses.size());
+    for (const StemUse& u : uses) {
       w.var(u.pattern);
       w.var(u.other.size());
       for (const auto& [form, word] : u.other) {
@@ -2075,7 +2089,8 @@ std::string Grammar::give_words(std::string_view bytes) const {
   if (const GivenWords* there = g.given.load(std::memory_order_acquire)) return same(there);
   auto made = std::make_unique<GivenWords>();
   made->digest = digest;
-  Reader r{bytes};
+  made->bytes = std::string(bytes);
+  Reader r{made->bytes};
   r.what = "the words of a link grammar";
   const std::size_t magic = std::strlen(kWords);
   if (bytes.substr(0, magic) != std::string_view(kWords, magic)) return "not the words of a link grammar: they do not begin as such";
@@ -2084,32 +2099,48 @@ std::string Grammar::give_words(std::string_view bytes) const {
     if (r.var() != g.digest) return "the words are those of another link grammar";
     const std::size_t stems = r.count(bytes.size());
     made->stems.reserve(stems);
+    made->uses.reserve(stems + stems / 8);
+    std::size_t places = 16;
+    while (places < 2 * stems) places *= 2;
+    made->table.assign(places, 0);
     for (std::size_t i = 0; i < stems; ++i) {
-      std::string stem = r.text();
-      const std::vector<std::string> words = words_in(stem);
-      std::vector<StemUse> uses(r.count(bytes.size()));
-      for (StemUse& u : uses) {
+      GivenWords::Stem s;
+      s.word = r.view();
+      if (i > 0 && !(made->stems.back().word < s.word)) r.bad("stems out of their order");
+      s.first = static_cast<std::uint32_t>(made->uses.size());
+      s.count = static_cast<std::uint32_t>(r.count(bytes.size()));
+      const std::vector<std::string> words = s.word.find('_') == std::string_view::npos ? std::vector<std::string>() : words_in(std::string(s.word));
+      for (std::uint32_t k = 0; k < s.count; ++k) {
+        GivenWords::Use u;
         u.pattern = r.below(g.patterns.size());
-        if (!takes_words(g.patterns[u.pattern], words)) r.bad("a phrase its pattern does not take");
-        u.other.resize(r.count(bytes.size()));
-        for (auto& [form, word] : u.other) {
-          form = r.below(g.patterns[u.pattern].forms.size());
-          word = r.text();
+        if (!words.empty()) {
+          if (!takes_words(g.patterns[u.pattern], words)) r.bad("a phrase its pattern does not take");
+          made->phrases[words[0]].push_back(Phrase{std::string(s.word), words, u.pattern});
         }
-        if (words.size() > 1) made->phrases[words[0]].push_back(Phrase{stem, words, u.pattern});
+        u.first = static_cast<std::uint32_t>(made->forms.size());
+        u.count = static_cast<std::uint32_t>(r.count(bytes.size()));
+        for (std::uint32_t f = 0; f < u.count; ++f) {
+          GivenWords::Form form;
+          form.stem = s.word;
+          form.pattern = u.pattern;
+          form.form = r.below(g.patterns[u.pattern].forms.size());
+          form.word = r.view();
+          made->forms.push_back(form);
+        }
+        made->uses.push_back(u);
       }
-      made->stems.emplace(std::move(stem), std::move(uses));
+      std::size_t at = SpellingHash{}(s.word) & (places - 1);
+      while (made->table[at] != 0) at = (at + 1) & (places - 1);
+      made->table[at] = static_cast<std::uint32_t>(i + 1);
+      made->stems.push_back(s);
     }
     if (r.at != bytes.size()) r.bad("bytes after them");
   } catch (const std::runtime_error& e) {
     return e.what();
   }
-  // (in the order of their stems, whichever way the map has them)
-  for (const auto* kv : sorted_stems(*made)) {
-    for (const StemUse& u : kv->second) {
-      for (const auto& [form, word] : u.other) made->others[word].push_back(OtherForm{kv->first, u.pattern, form});
-    }
-  }
+  made->by_word.resize(made->forms.size());
+  for (std::uint32_t i = 0; i < made->by_word.size(); ++i) made->by_word[i] = i;
+  std::stable_sort(made->by_word.begin(), made->by_word.end(), [&made](std::uint32_t a, std::uint32_t b) { return made->forms[a].word < made->forms[b].word; });
   const GivenWords* none = nullptr;
   if (g.given.compare_exchange_strong(none, made.get(), std::memory_order_acq_rel, std::memory_order_acquire)) {
     made.release();
@@ -2121,16 +2152,14 @@ std::string Grammar::give_words(std::string_view bytes) const {
 std::size_t Grammar::word_count() const {
   std::size_t n = p_->words.size();
   if (const GivenWords* more = p_->given.load(std::memory_order_acquire)) {
-    for (const auto& [stem, uses] : more->stems) n += p_->find(stem) == nullptr ? 1 : 0;
+    for (const GivenWords::Stem& s : more->stems) n += p_->find(s.word) == nullptr ? 1 : 0;
   }
   return n;
 }
 std::size_t Grammar::entry_count() const {
   std::size_t n = p_->entries.size();
   if (const GivenWords* more = p_->given.load(std::memory_order_acquire)) {
-    for (const auto& [stem, uses] : more->stems) {
-      for (const StemUse& u : uses) n += p_->patterns[u.pattern].forms.size();
-    }
+    for (const GivenWords::Use& u : more->uses) n += p_->patterns[u.pattern].forms.size();
   }
   return n;
 }
@@ -2155,6 +2184,33 @@ std::string Grammar::lookup(const std::string& word) const {
     w.integer(l.def);
   }
   return w.out;
+}
+
+std::int64_t Grammar::stem(const std::string& word) const {
+  const GivenWords* its = p_->given.load(std::memory_order_acquire);
+  const GivenWords::Stem* s = its == nullptr ? nullptr : its->find(word);
+  return s == nullptr ? -1 : s - its->stems.data();
+}
+
+std::vector<std::string> Grammar::forms_by(const std::string& stem, const std::string& ending) const {
+  std::vector<std::string> out;
+  const GivenWords* its = p_->given.load(std::memory_order_acquire);
+  const GivenWords::Stem* s = its == nullptr ? nullptr : its->find(stem);
+  const auto say = [&out](std::string_view form) {
+    if (std::find(out.begin(), out.end(), form) == out.end()) out.emplace_back(form);
+  };
+  for (std::uint32_t i = 0; s != nullptr && i < s->count; ++i) {
+    const GivenWords::Use& u = its->uses[s->first + i];
+    const std::vector<FormOf>& forms = p_->patterns[u.pattern].forms;
+    for (std::uint32_t k = 0; k < forms.size(); ++k) {
+      if ((forms[k].ending < 0 ? std::string_view() : std::string_view(p_->endings[static_cast<std::size_t>(forms[k].ending)].name)) != ending) continue;
+      for (std::uint32_t f = u.first; f < u.first + u.count; ++f) {
+        if (its->forms[f].form == k) say(its->forms[f].word);
+      }
+      if (!its->writes(u, k)) say(forms[k].ending < 0 ? stem : p_->form_by(p_->endings[static_cast<std::size_t>(forms[k].ending)], stem));
+    }
+  }
+  return out;
 }
 
 std::string Grammar::phrases(const std::string& word) const {
@@ -2538,17 +2594,15 @@ std::string Grammar::dictionary() const {
   std::vector<std::string_view> words;
   words.reserve(g.words.size() + given.stems.size());
   for (const auto& kv : g.words) words.push_back(kv.first);
-  for (const auto& kv : given.stems) {
-    if (g.find(kv.first) == nullptr) words.push_back(kv.first);
+  for (const GivenWords::Stem& s : given.stems) {
+    if (g.find(s.word) == nullptr) words.push_back(s.word);
   }
   std::sort(words.begin(), words.end());
   const auto listed = [&](std::string_view word, std::string_view as) {
     const std::vector<std::uint32_t>* es = g.find(word);
-    const auto uses = as == word ? given.stems.find(word) : given.stems.end();
+    const GivenWords::Stem* stem = as == word ? given.find(word) : nullptr;
     std::size_t n = es == nullptr ? 0 : es->size();
-    if (uses != given.stems.end()) {
-      for (const StemUse& u : uses->second) n += g.patterns[u.pattern].forms.size();
-    }
+    for (std::uint32_t i = 0; stem != nullptr && i < stem->count; ++i) n += g.patterns[given.uses[stem->first + i].pattern].forms.size();
     w.text(as);
     w.var(n);
     if (es != nullptr) {
@@ -2559,12 +2613,12 @@ std::string Grammar::dictionary() const {
         w.text("");
       }
     }
-    if (uses == given.stems.end()) return;
-    for (const StemUse& u : uses->second) {
+    for (std::uint32_t i = 0; stem != nullptr && i < stem->count; ++i) {
+      const StemPattern& of = g.patterns[given.uses[stem->first + i].pattern];
       const std::size_t words = static_cast<std::size_t>(std::count(word.begin(), word.end(), '_')) + 1;
-      for (const FormOf& f : g.patterns[u.pattern].forms) {
+      for (const FormOf& f : of.forms) {
         w.text(f.subscript);
-        w.integer(def(words == 1 ? f.root : g.patterns[u.pattern].last[words - 2]));
+        w.integer(def(words == 1 ? f.root : of.last[words - 2]));
         w.text(ending(f.ending));
       }
     }
@@ -2582,8 +2636,8 @@ std::string Grammar::dictionary() const {
     for (const EndingRule& r : e.rules) w.text(r.text);
   }
   std::vector<std::array<std::string, 3>> others;
-  for (const auto& [word, of] : given.others) {
-    for (const OtherForm& o : of) others.push_back({ending(g.patterns[o.pattern].forms[o.form].ending), word, std::string(o.stem)});
+  for (const GivenWords::Form& f : given.forms) {
+    others.push_back({ending(g.patterns[f.pattern].forms[f.form].ending), std::string(f.word), std::string(f.stem)});
   }
   std::sort(others.begin(), others.end());
   others.erase(std::unique(others.begin(), others.end()), others.end());

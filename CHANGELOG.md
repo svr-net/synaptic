@@ -9,8 +9,9 @@ notes of a release are its section here (see `.github/release.sh`).
   them in a file of its own, `4.0.patterns`: how each ending makes a form, and the forms the stems of a pattern have. The stems are
   given to the grammar beside it: `links_words(grammar, text)` compiles them, each once with the forms no ending makes, and
   `links_load_words(name, words)` loads them. A stem may be of several words ("at home"). `links_forms(name, word)` gives a word's
-  stem and ending, and each word of a sentence has its `forms`, where the links tell "leaves" of "leaf" from "leaves" of "leave". A
-  dictionary without the file is read as before.
+  stem and ending, `links_forms_by(name, stem, ending)` the forms an ending makes of a stem, `links_stem(name, word)` a stem's number
+  among those given, by which a program can keep more of each, and each word of a sentence has its
+  `forms`, where the links tell "leaves" of "leaf" from "leaves" of "leave". A dictionary without the file is read as before.
 - `LinkReader.meet(inout reader, texts)`: a reader keeps the words it has met, each looked up once, and opens the compiled template of
   a definition when a word first needs it. A reader is loaded in less time and memory, and reads faster what it has met.
 - What formulas of a link grammar say alike is kept once, in its bytes and in the space `LinkDictionary`, which keeps no graph of

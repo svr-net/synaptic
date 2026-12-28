@@ -3762,9 +3762,12 @@ class Vm {
     if (fn == "links_dictionary") return result_ok(bytes_of(g->dictionary()));
     if (fn == "links_lookup") return result_ok(bytes_of(g->lookup(to_text(a.at(1)))));
     if (fn == "links_phrases") return result_ok(bytes_of(g->phrases(to_text(a.at(1)))));
+    if (fn == "links_stem") return result_ok(RuntimeValue(g->stem(to_text(a.at(1)))));
     if (fn == "links_class") return result_ok(RuntimeValue(g->class_of(to_text(a.at(1)))));
     ValueList names;
-    for (const std::string& n : fn == "links_entries" ? g->entries_of(to_text(a.at(1))) : g->link_names()) names.push_back(RuntimeValue(n));
+    for (const std::string& n : fn == "links_entries"    ? g->entries_of(to_text(a.at(1)))
+                                : fn == "links_forms_by" ? g->forms_by(to_text(a.at(1)), to_text(a.at(2)))
+                                                         : g->link_names()) names.push_back(RuntimeValue(n));
     return result_ok(RuntimeValue(std::move(names)));
   }
 
@@ -4065,7 +4068,7 @@ class Vm {
         fn == "grammar_tags") {
       return of_part(shared_.parts.grammars, called, a, span);
     }
-    if (fn == "links_compile" || fn == "links_load" || fn == "links_names" || fn == "links_entries" || fn == "links_sentences" ||
+    if (fn == "links_compile" || fn == "links_load" || fn == "links_names" || fn == "links_entries" || fn == "links_forms_by" || fn == "links_stem" || fn == "links_sentences" ||
         fn == "links_acceptable" || fn == "links_dictionary" || fn == "links_class" || fn == "links_lookup" || fn == "links_phrases" || fn == "links_words" ||
         fn == "links_load_words") {
       return of_part(shared_.parts.links, called, a, span);
