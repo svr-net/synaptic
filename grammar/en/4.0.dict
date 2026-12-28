@@ -138,7 +138,7 @@ LEFT-WALL:
   or [AN+]0.2;
 
 % An "-ing" form that a determiner makes a noun: "the blurring of a line".
-<doing-named>: {@AN-} & {@A-} & D*- & <postmodified-one> & <one>;
+<doing-named>: ({@AN-} & {@A-} & D*- & <postmodified-one> & <one>) or [{@AN-} & {@A-} & Mo+ & {@M*n+} & {@MX+} & <one>]0.05;
 
 % What says when without a preposition: "last year", "every day".
 <noun-time>:
@@ -280,8 +280,10 @@ and.j-y: NIf- & NIt+ & NIb-;
 % What gives examples: "animals, such as dogs". They are of a kind, and a kind is named by what is said of many.
 <examples>: (Xdc- & (MXmx- or [MXsx-]0.2) & {Xcc+}) or (Xdb- & (MXmx- or [MXsx-]0.2) & Xcb+);
 
+% (last: "they with a sigh said", "which in the end was found")
 % "at or above 20%", "to and from the city": what they take is the last one's
-<preposition>: ({[E-]0.1} & {PJr-} & <takes> & <phrase>) or <stranded> or <with-which> or PJl+ or [<opened> & <takes> & PF+]0.3;
+<preposition>: ({[E-]0.1} & {PJr-} & <takes> & <phrase>) or <stranded> or <with-which> or PJl+ or [<opened> & <takes> & PF+]0.3
+  or [{Xdc-} & <takes> & {Xcc+} & E+]0.35;
 and.j-p or.j-p: PJl- & PJr+;
 
 about.r above.r across.r after.r against.r along.r amid among around.r at before.r behind.r below.r beneath beside besides.r
@@ -312,7 +314,7 @@ between.x: NIb+ & <phrase>;
 on.r: <preposition>;
 like.r: [<preposition>]0.1 or (Jn+ & (Mp- or <examples>));
 to.p: ({PJr-} & Jn+ & <phrase>) or PJl+ or <stranded> or <with-which>;
-of: (<takes> & (Mp- or [MVp-]0.2 or [Pp-]0.4 or [{Xcc+} & COp+]0.3)) or (JG+ & MG-) or [<stranded>]0.2 or <with-which>;
+of: (<takes> & (Mp- or Mo- or [MVp-]0.2 or [Pp-]0.4 or [{Xcc+} & COp+]0.3)) or (JG+ & MG-) or [<stranded>]0.2 or <with-which>;
 as.r: (Jn+ & (MVp- or [Mp-]0.3 or ({Xcc+} & COp+)));
 such_as including.r especially.r particularly.r for_example.r for_instance.r e.g. namely.r:
   ({Xcc+} & (Jn+ or Mgp+) & (Mp- or <examples>)) or [Jn+ & {Xdc-} & MVx- & {Xcc+}]0.1;
@@ -487,6 +489,8 @@ too.f also.f either.f as_well.f: ({Xdc-} & MVa- & {Xcc+}) or (Xdc- & Xcc+ & E+);
 more.e most.e less.e least.e: ({EA-} & EA+) or [MVa-]0.1 or [E+]0.2;
 as.e: EA+ or EN+;
 than as.t: (Jn+ or [CV+]0.2 or [Pa+]0.4) & MVt-;
+% "more likely than ever"
+than_ever than_ever_before than_before than_usual than_expected than_normal than_average than_necessary than_that: MVt-;
 only.e just.e even.e also.e still.e already.e almost.e nearly.e yet.e ever.e once.e first.e last.e:
   EN+ or E+ or EL- or [EA+]0.1 or [MVa-]0.1;
 % "even the best dogs", "only the last one"
