@@ -48,8 +48,8 @@ RIGHT-WALL: RW-;
 "-.b" "–.b" "•" "*": Xl-;
 
 LEFT-WALL:
-  ({Xl+} & ((Wd+ & WV+) or [Wi+]0.2 or WJ+ or [Wq+]0.1) & {@WJ+} & {Xp+ or RW+})
-  or ({Xl+} & (([Wa+]0.35 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
+  ({ZZZ+} & {Xl+} & ((Wd+ & WV+) or [Wi+]0.2 or WJ+ or [Wq+]0.1) & {@WJ+} & {Xp+ or RW+})
+  or ({ZZZ+} & {Xl+} & (([Wa+]0.35 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
 
 "(" "[": Xdb+;
 ")" "]": Xcb-;
@@ -99,7 +99,7 @@ LEFT-WALL:
   Od- or On- or Jn- or SIn-
   or [Xdc- & MX- & {Xcc+}]0.1 or (Xdb- & MX- & Xcb+) or (Xdh- & MX- & {Xch+})
   or (Xo- & Xdc- & MX- & Xcc+)
-  or Wa- or JG-;
+  or Wa-;
 
 % A clause that says which one a noun is needs no "that", above all before a pronoun: "the house he bought".
 <opened>: {@CO-} & {Wd- or [Rn-]0.4};
@@ -125,7 +125,7 @@ LEFT-WALL:
 <noun-one>:
   (<premodified> & <determined-one> & ((<postmodified-one> & <one-apart>) or <item> or YS+ or [GN+]0.2))
   or (<premodified> & <under-one>)
-  or [AN+]0.02 or [AJln+]0.1 or [AJrn-]0.1 or [AJla+]0.2 or [AJra-]0.2;
+  or [AN+]0.02 or [{@A-} & AJln+]0.1 or [AJrn-]0.1 or [AJla+]0.2 or [AJra-]0.2;
 % "give the girl a book": whom something is given to.
 <noun-who-one>: <premodified> & <determined-one> & <postmodified-one> & Oi-;
 <noun-who-many>: <premodified> & <determined-many> & <postmodified-many> & Oi-;
@@ -149,7 +149,7 @@ LEFT-WALL:
 
 % Names: words that go together, the last their head; "of" and a name may follow ("University of Oxford").
 <named>:
-  ((({GN- or [@A-]0.1} & {D*d-} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or Oi- or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)
+  ((({GN- or [@A-]0.1} & {D*d-} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or Oi- or JG- or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)
    or [AN+]0.03);
 <name>: ({G-} & G+) or (G- & <named>) or [<named>]0.12;
 
@@ -185,7 +185,7 @@ someone somebody something anyone anybody anything everyone everybody everything
 this.p that.p: [<one>]0.3 or [<pronoun-after> & <one>]0.6;
 these.p: [<many>]0.2 or [<pronoun-after> & <many>]0.5;
 those.p: [<pronoun-after> & <many>]0.2;
-one.p another.p each.p: [<pronoun-after> & <one>]0.2;
+one.p another.p each.p: [<pronoun-after> & <one>]0.2 or (@M*n+ & {R+ & B+} & {@MX+} & <one>);
 some.p many.p few.p a_few.p a_lot.p a_little.p a_couple.p several.p all.p both.p any.p most.p others half.p more.p less.p much.p: [<pronoun-after> & (<many> or <one>)]0.2;
 either.p neither.p: [{@M*n+} & <one>]0.4;
 
@@ -310,7 +310,7 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % "Dogs bark, says Anna."
 <quoted>: Xdc- & MVq- & SIn+;
 % "Dogs bark," Anna says.
-<quoted-before>: Ss- & Xdc- & MVq-;
+<quoted-before>: S- & Xdc- & MVq-;
 
 % What a verb takes, by the kinds of clause there are. Each verb's own are WordNet's (its sentence frames, english.conforma).
 <v-none>: ();
@@ -359,6 +359,8 @@ how.q why.q when.q where.q: {CO-} & Wq- & Qw+;
 <says>:
   ({N+} & {@MVa+} & (Od+ or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [B-]0.2) & {@MV+});
 <says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & {@MVa+} & Od+ & {@MV+};
+% "There remains a doubt", "there exist rules"
+<stands-there>: [SFt- & (WV- or CV- or [()]0.3) & Od+ & {@MV+}]0.2;
 <says-it>: SFi- & (WV- or CV- or [()]0.3) & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2);
 is.v isn't.v isn’t.v: (<asked> & <says>) or (<finite-one> & <says>) or <says-there> or <says-it> or ({@E-} & VJrsn- & <says>) or (<says> & VJlsn+);
 are.v aren't.v aren’t.v: (<asked> & <says>) or (<finite-many> & <says>) or <says-there> or ({@E-} & VJrpn- & <says>) or (<says> & VJlpn+);
@@ -383,7 +385,7 @@ can.vm could.vm may.vm might.vm must.vm shall.vm should.vm will.vm would.vm cann
 "'ll.vm" "’ll.vm" "'d.vm" "’d.vm":
   (<asked> & <helps-do>) or (<finite-any> & <helps-do>) or ({@E-} & (VJrsn- or VJrpn- or VJrdn-) & <helps-do>) or (<helps-do> & (VJlsn+ or VJlpn+ or VJldn+));
 ought.vx used.vx: <finite-any> & {N+} & TOv+;
-"'s.vx" "’s.vx": <says-there> or [(Ss- & (WV- or CV- or [()]0.3) & (<says> or <helps-done>))]0.3;
+"'s.vx" "’s.vx": <says-there> or [(Ss- & (WV- or CV- or [()]0.3) & (<says> or <helps-done>))]0.45;
 "'re.vx" "’re.vx": Sp- & (WV- or CV- or [()]0.3) & <says>;
 "'ve.vx" "’ve.vx": (Sp- or Si-) & (WV- or CV- or [()]0.3) & <helps-done>;
 "'m.vx" "’m.vx": Si- & (WV- or CV- or [()]0.3) & <says>;
@@ -411,7 +413,7 @@ because.c if.c unless although though.c while.c whereas when.c whenever where.c 
 so_that even_though even_if as_if as_though as_long_as as_soon_as provided_that in_order_that given_that now_that except_that:
   <adverbial-clause>;
 % "when used as directed", "if possible"
-when.y if.y while.y once.y as.y though.y: (Mvp+ or [Map+]0.2 or Mgp+) & (({Xdc- & {Xcc+}} & MVs-) or ({Xcc+} & COs+));
+when.y if.y while.y once.y as.y though.y although.y unless.y until.y: (Mvp+ or [Map+]0.2 or Mgp+) & (({Xdc- & {Xcc+}} & MVs-) or ({Xcc+} & COs+));
 so.c: [Xdc- & CV+ & MVs-]0.1;
 whether if.w: CV+ & (QI- or [Jn-]0.1);
 whether.c: [<adverbial-clause>]0.2;

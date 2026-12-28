@@ -633,7 +633,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
       classes.of(with_one(w), VERB, verbs[w]);
       for x in list.concat(f.past, list.concat(f.done, f.doing)) {
         // a noun of its own is as much a word as the verb it is made of: "breathing", "training"
-        classes.of(x, VERB, match (get(nouns, x)) { Some(n) => min(n, verbs[w]), None => verbs[w], });
+        classes.of(x, VERB, match (get(nouns, x)) { Some(n) => match (n) { 1 => min(3, verbs[w]), _ => min(n, verbs[w]), }, None => verbs[w], });
       }
     }
   }
@@ -682,13 +682,14 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in keys(many) {
     let when = match (has(time, w)) { true => " or <noun-time>", false => "", };
     // "statistics", "news": one thing by its look of many
-    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => match (has(mass, w)) { true => ".n-u", false => ".n", }, };
-    let one_of = match (has(mass, w)) { true => "<noun-mass>", false => "<noun-one>", };
+    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => match ((has(mass, w) || ends_with(w, "ing"))) { true => ".n-u", false => ".n", }, };
+    let one_of = match ((has(mass, w) || ends_with(w, "ing"))) { true => "<noun-mass>", false => "<noun-one>", };
     // "the decision to go": what the verb it is made of takes, the noun takes
-    let to = match (list.any(match (get(made, w)) { Some(v) => v, None => [], }, fn(v: String) => match (get(takes, v)) { Some(t) => t[kind_of("to")] > 0, None => false, }) || has(abstract, w)) { true => " or <noun-to", false => "", };
+    let made_so = list.any(match (get(made, w)) { Some(v) => v, None => [], }, fn(v: String) => match (get(takes, v)) { Some(t) => t[kind_of("to")] > 0, None => false, });
+    let to = match (made_so) { true => " or <noun-to", false => match (has(abstract, w)) { true => " or [<noun-to", false => "", }, };
     let clause = match (has(told, w)) { true => " or <noun-that", false => "", };
     let whom = match (has(lives, w)) { true => " or <noun-who", false => "", };
-    let after = fn(n: String) => match (whom) { "" => "", _ => whom + n + ">", } + match (to) { "" => "", _ => to + n + ">", } + match (clause) { "" => "", _ => clause + n + ">", };
+    let after = fn(n: String) => match (whom) { "" => "", _ => whom + n + ">", } + match (to) { "" => "", _ => to + n + match (made_so) { true => ">", false => ">]0.1", }, } + match (clause) { "" => "", _ => clause + n + ">", };
     out.add(w + one, costing(one_of + after("-one") + when, classes.rarer(w, NOUN)));
     for f in many[w] {
       out.add(f + ".p", costing("<noun-many>" + after("-many") + when, classes.rarer(f, NOUN)));
@@ -709,13 +710,14 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let particle = match (get(particles, w)) { Some(p) => "{[" + p + "]0.05} & ", None => "", };
     let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
     let done = "(" + particle + passive(takes[w], of, has(phrasal, w)) + " & {@MV+})";
-    let said = match (takes[w][5] > 0) { true => "<quoted> or <quoted-before> or ", false => "", };
+    let there = match (takes[w][0] > 0) { true => " or <stands-there>", false => "", };
+    let said = match (takes[w][5] > 0) { true => costing("(<quoted> or <quoted-before>)", match (takes[w][5] * 5 >= of) { true => "", false => "0.3", }) + " or ", false => "", };
     // "it seems that dogs bark"
     let it = match (takes[w][kind_of("it-that")] > 0) { true => "(SFi- & (WV- or CV-) & {@MV+} & TH+) or ", false => "", };
     let shares = match (takes[w][1] > 0) { true => fn(c: String) => " or ({@E-} & (VJl" + c + "o+ or VJr" + c + "o-))", false => fn(c: String) => "", };
-    out.add(w + ".v", costing("((<finite-many> or ({@E-} & (VJrpn- or VJrin- or I-)) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlpn+ or VJlin+))" + shares("p") + shares("i"),
+    out.add(w + ".v", costing("((<finite-many> or ({@E-} & (VJrpn- or VJrin- or I-)) or ({@E-} & {@CO-} & Wi-)) & " + does + ") or (" + does + " & (VJlpn+ or VJlin+))" + there + shares("p") + shares("i"),
                               classes.rarer(w, VERB)));
-    out.add(with_one(w) + ".v", costing(said + it + "((<finite-one> or ({@E-} & VJrsn-)) & " + does + ") or (" + does + " & VJlsn+)" + shares("s"), classes.rarer(with_one(w), VERB)));
+    out.add(with_one(w) + ".v", costing(said + it + "((<finite-one> or ({@E-} & VJrsn-)) & " + does + ") or (" + does + " & VJlsn+)" + there + shares("s"), classes.rarer(with_one(w), VERB)));
     // "coming years", but "eating apples": what takes an object rather has one after it
     let stands = match (takes[w][1] * 2 < of) { true => "A+", false => "[A+]0.1", };
     for x in f.doing {
@@ -725,7 +727,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
       out.add(x + ".g", costing("({@E-} & (<doing> or VJrgn-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlgn+)) or ({EA-} & " + stands + ") or [<doing-named>]0.1" + shares("g"),
                                 classes.rarer(x, VERB)));
     }
-    let past = said + it + "((<finite-any> or ({@E-} & VJrdn-)) & " + does + ") or (" + does + " & VJldn+)" + shares("d");
+    let past = said + it + "((<finite-any> or ({@E-} & VJrdn-)) & " + does + ") or (" + does + " & VJldn+)" + there + shares("d");
     let had = "({@E-} & (PP- or VJrvn-) & " + does + ")";
     let was = "({@E-} & (<done> or VJrvn-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlvn+)) or ({EA-} & [A+]0.1)";
     for x in f.past {
@@ -748,7 +750,9 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     }
     let cost = classes.rarer(w, ADJECTIVE);
     let place = match (has(before, w) == has(after, w)) { true => "<adjective>", false => match (has(before, w)) { true => "<adjective-before>", false => "<adjective-after>", }, };
-    out.add(w + ".a", costing(place, cost));
+    // "have established rules" is the verb before it is the adjective
+    let participle = classes.most[w][VERB] > 0 && !has(verbs, w) && !ends_with(w, "ing");
+    out.add(w + ".a", match (participle) { true => "[" + place + "]0.02", false => costing(place, cost), });
     let odd = odd_adjectives.of_word(w);
     if (len(odd) > 0) {
       for x in odd {
@@ -789,7 +793,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
 
   // a capital that opens a sentence hides no name in the words that say how others stand, or in an adverb: "The dog", "Finally John"
   for w in keys(own) {
-    if (len(w) > 1 && is_word(w)) {
+    if (w == "a" || is_word(w)) {
       out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".z", "[{G-} & G+]0.3");
     }
   }

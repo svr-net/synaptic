@@ -12,5 +12,5 @@
 
 "'s" "'re" "'ve" "'d" "'ll" "'m" "’s" "’re" "’ve" "’d" "’ll" "’m": SUF+;
 
-"“”«»„": QUOTES+;
+""“”«»„": QUOTES+;
 "•·*#": BULLETS+;
