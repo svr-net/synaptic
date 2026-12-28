@@ -49,7 +49,7 @@ RIGHT-WALL: RW-;
 
 LEFT-WALL:
   ({ZZZ+} & {Xl+} & ((Wd+ & WV+) or [Wi+]0.2 or WJ+ or [Wq+]0.1) & {@WJ+} & {Xp+ or RW+})
-  or ({ZZZ+} & {Xl+} & (([Wa+]0.25 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
+  or ({ZZZ+} & {Xl+} & (([Wa+]0.2 & {[WJ+]0.4}) or [Wa+ & WK+]0.1) & {Xp+ or RW+});
 
 "(" "[": Xdb+;
 ")" "]": Xcb-;
@@ -291,7 +291,7 @@ in_view_of in_honor_of in_honour_of in_memory_of in_support_of in_the_course_of 
 in_the_absence_of in_the_presence_of on_the_ground_of on_the_grounds_of on_the_part_of on_the_strength_of on_the_basis_of on_the_verge_of
 with_reference_to with_regard_to with_the_exception_of with_the_aid_of with_the_help_of at_the_expense_of at_the_hands_of
 for_the_sake_of for_the_purpose_of:
-  {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or [Xdc- & MVp- & {Xcc+}]0.1 or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
+  {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or (Xdc- & MVp- & {Xcc+}) or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
 in.r during since.r from.r: <preposition>;
 from.x: NIr+ & <phrase>;
 for.r: <preposition> or (JG+ & MG-);

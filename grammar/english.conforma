@@ -671,7 +671,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in keys(verbs) {
     let cut = split(w, "_");
     if (len(cut) == 2 && list.contains(PARTICLES, cut[1])) {
-      particles[cut[0]] = match (get(particles, cut[0])) { Some(p) => p + " or ", None => "", } + "K" + cut[1] + "+";
+      particles[cut[0]] = match (get(particles, cut[0])) { Some(p) => p + " or ", None => "", } + match (list.contains(["up", "out", "off", "down", "away", "back"], cut[1])) { true => "K" + cut[1] + "+", false => "[K" + cut[1] + "+]0.05", };
     }
     if (len(cut) == 2 && list.contains(["of", "for", "on", "upon", "at", "to", "with", "after", "into", "from", "by", "about", "over", "against"], cut[1])) {
       phrasal[cut[0]] = true;
@@ -713,7 +713,7 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let of = verbs[w];
     // "out" and "down" are verbs least of all
     let seldom = fn(form: String) => match (list.contains(PARTICLES, w)) { true => "0.3", false => classes.rarer(form, VERB), };
-    let particle = match (get(particles, w)) { Some(p) => "{[" + p + "]0.05} & ", None => "", };
+    let particle = match (get(particles, w)) { Some(p) => "{" + p + "} & ", None => "", };
     let does = "(" + particle + active(takes[w], of) + " & {@MV+})";
     let done = "(" + particle + passive(takes[w], of, has(phrasal, w)) + " & {@MV+})";
     let there = match (takes[w][0] > 0) { true => " or <stands-there>", false => "", };
