@@ -5,6 +5,19 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 4.3.0
+
+- A WebAssembly library runs in workers: `conformaLoad({ workers: 1 })` starts the program in one, and every function gives a Promise,
+  so that a page never waits for it. `workers: n` starts up to `n`, as calls wait, each a program of its own that shares nothing;
+  `start: (library) => ...` is called with each before its first call. In a page and in Node.js. Where no worker starts, the program runs
+  on the caller's thread, and its functions still give Promises.
+- A WebAssembly library's files stay in the browser: `conformaLoad({ keep: '/dir' })` keeps those beneath `/dir`, and the state of the
+  actors stored there, in IndexedDB from one visit to the next. In a worker a kept file is read as the program reads it, 256 KiB at a
+  time, never whole.
+- `files` on a library puts, gets, lists and removes the program's files; a `Blob` put as one is read as the program reads it.
+- A library's module is compiled once for all the programs started from it, as it arrives (`WebAssembly.compileStreaming`), and what
+  follows `?` in the address of `geo.js` goes with that of `geo.wasm` too.
+
 ## 4.2.0
 
 - `std:files`, a new module: a whole file read, written in one step or added to, a part of one, its SHA-256; and a `Shelf`, a directory

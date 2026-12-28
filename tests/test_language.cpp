@@ -12,6 +12,7 @@
 #include "conforma/engine.hpp"
 #include "ir.hpp"
 #include "test_framework.hpp"
+#include "wasm.hpp"
 
 using namespace conforma;
 
@@ -3047,35 +3048,24 @@ export def is_even(n: I32) -> Bool {
   CHECK(h.find("const char* conforma_error(void);") != std::string::npos);
   CHECK(h.find("const void* conforma_result(void);") != std::string::npos);
   CHECK(h.find("void conforma_close(void);") != std::string::npos);
-  // The end of the WebAssembly loader: a function for each, which turns JavaScript's values
-  // into C's and back and throws the error a call ended in.
+  // The end of the WebAssembly loader: how each function is called in the module, its arguments C's and what it gave
+  // JavaScript's, and the text every library has the same (wasm::library_loader).
   const std::string js = codegen::exports_js(*parsed, checker.info(), "lib.wasm");
-  CHECK(js.find("var conformaLoad = function (options) {") != std::string::npos);
-  // Node.js reads the module from beside the loader (the fetch of Node.js 18 takes no file).
-  CHECK(js.find("settings.wasmBinary = require('fs').readFileSync(require('path').join(__dirname, 'lib.wasm'));") != std::string::npos);
-  CHECK(codegen::exports_js(*parsed, checker.info(), "it's.wasm").find("__dirname, 'it\\'s.wasm')") != std::string::npos);
-  CHECK(js.find("add: function (a0, a1) {\n        return invoke(function (held) {\n          return m._add(BigInt(a0), BigInt(a1));\n"
-                "        }, function (r) {\n          return r;\n        });") != std::string::npos);
-  CHECK(js.find("var b0 = encoder.encode(String(a0));") != std::string::npos);
-  CHECK(js.find("return decoder.decode(result(r));") != std::string::npos);
-  CHECK(js.find("var b0 = items(Float32Array, a0);") != std::string::npos);
-  CHECK(js.find("m._scaled(place(b0, held), b0.length, a1)") != std::string::npos);
-  CHECK(js.find("return new Float32Array(result(r * Float32Array.BYTES_PER_ELEMENT).buffer);") != std::string::npos);
-  CHECK(js.find("return r !== 0;") != std::string::npos);
-  CHECK(js.find("return invoke(function () { return m._conforma_close(); }, function () { return undefined; });") != std::string::npos);
-  // A call places its arguments and calls the module, then checks for an error; with WebGPU
-  // each call gives a Promise and starts once the one before has ended.
-  CHECK(js.find("var r = call(held);\n          check();\n          return give(r);") != std::string::npos);
-  CHECK(js.find("var next = queue.then(run, run);") != std::string::npos);
-  // WebGPU: asked for when the backend is gpu or qpu (here the program names none), the shader
-  // of math_webgpu.cpp compiled, and the module's two imports the device's, one suspending.
-  CHECK(js.find(" : '';\n  var gpu = null;") != std::string::npos);
-  CHECK(js.find("(wants === 'gpu' || wants === 'qpu') && options.webgpu !== false ? conformaWebgpu()") != std::string::npos);
+  CHECK(js.find("var conformaLoad = (function (conformaProgram) {") != std::string::npos);
+  CHECK(js.find("const MODULE = 'lib.wasm';\n") != std::string::npos);
+  CHECK(codegen::exports_js(*parsed, checker.info(), "it's.wasm").find("const MODULE = 'it\\'s.wasm';\n") != std::string::npos);
+  CHECK(js.find("  add: [(a0, a1) => m._add(BigInt(a0), BigInt(a1)), (r) => r],\n") != std::string::npos);
+  CHECK(js.find("  greet: [(a0) => m._greet(...x.text(a0)), (r) => x.string(r)],\n") != std::string::npos);
+  CHECK(js.find("  scaled: [(a0, a1) => m._scaled(...x.items(Float32Array, a0), a1), (r) => x.list(Float32Array, r)],\n") != std::string::npos);
+  CHECK(js.find("  note: [(a0) => m._note(...x.text(a0)), (r) => undefined],\n") != std::string::npos);
+  CHECK(js.find("  is_even: [(a0) => m._is_even(a0), (r) => r !== 0],\n") != std::string::npos);
+  CHECK(js.find("  close: [() => m._conforma_close(), (r) => undefined],\n") != std::string::npos);
+  // The functions that may wait for WebGPU, its shader, and the backend the program names: here none.
+  CHECK(js.find("const NAMES = ['add', 'greet', 'scaled', 'note', 'is_even', 'conforma_close'];\n") != std::string::npos);
   CHECK(js.find("@compute @workgroup_size(64)") != std::string::npos);
-  CHECK(js.find("imports.env.conforma_webgpu_run = new WebAssembly.Suspending(gpu.run);") != std::string::npos);
-  CHECK(js.find("['add', 'greet', 'scaled', 'note', 'is_even', 'conforma_close'].forEach(function (name) {") != std::string::npos);
-  CHECK(js.find("exports[name] = WebAssembly.promising(instance.exports[name]);") != std::string::npos);
-  CHECK(js.find("async: gpu !== null,") != std::string::npos);
+  CHECK(js.find("const BACKEND = '';\n") != std::string::npos);
+  CHECK(js.find(std::string(wasm::library_loader())) != std::string::npos);
+  CHECK(js.find("module.exports = conformaLoad;") != std::string::npos);
   // A program whose own backend is gpu asks for WebGPU when the host names none.
   {
     const std::string gpu_source = "math { backend: gpu }\nexport def twice(x: Float) -> Float {\n  return 2.0 * x;\n}\n";
@@ -3083,11 +3073,8 @@ export def is_even(n: I32) -> Bool {
     const auto gpu_parsed = parse(gpu_source, gpu_diagnostics);
     Checker gpu_checker;
     CHECK(gpu_checker.check(*gpu_parsed, gpu_diagnostics));
-    CHECK(codegen::exports_js(*gpu_parsed, gpu_checker.info(), "lib.wasm").find(" : 'gpu';\n  var gpu = null;") != std::string::npos);
+    CHECK(codegen::exports_js(*gpu_parsed, gpu_checker.info(), "lib.wasm").find("const BACKEND = 'gpu';\n") != std::string::npos);
   }
-  CHECK(js.find("module.exports = conformaLoad;") != std::string::npos);
-  // options.math: the host's choice of math backend, before the program starts.
-  CHECK(js.find("var chosen = m._conforma_math_choose(place(encoder.encode(String(options.math) + '\\0'), held));") != std::string::npos);
 }
 
 TEST(codegen, arithmetic_on_vectors_is_a_fused_kernel_in_compiled_code) {

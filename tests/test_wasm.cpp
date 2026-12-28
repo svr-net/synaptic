@@ -62,3 +62,20 @@ TEST(wasm, the_compiler_is_given_exceptions_files_and_a_loader) {
   CHECK(link.find("-sEXPORT_NAME=conformaProgram") != std::string::npos);
   CHECK(loader.find("process.argv.slice(2)") != std::string::npos);
 }
+
+TEST(wasm, a_library_is_given_its_files_and_the_loader_every_library_has) {
+  const std::string link = wasm::library_link_options({"add", "greet"});
+  CHECK(link.find("-sEXPORTED_FUNCTIONS=_malloc,_free,_conforma_error,_conforma_result,_conforma_close,_conforma_math_choose,_add,_greet ") !=
+        std::string::npos);
+  CHECK(link.find("-sEXPORTED_RUNTIME_METHODS=HEAPU8,FS ") != std::string::npos);  // the module's memory, and its files
+  CHECK(link.find("-sENVIRONMENT=web,worker,node ") != std::string::npos);
+  CHECK(link.find("NODERAWFS") == std::string::npos);
+  CHECK(link.find("-pthread") == std::string::npos);  // the program in a worker shares no memory with another
+  // What the loader does is run in Node.js and in a browser (tests/native/exported/workers.js); it is one text, which
+  // takes what a library has of its own from the lines before it.
+  const std::string loader(wasm::library_loader());
+  for (const char* own : {"MODULE", "BACKEND", "SHADER", "NAMES", "CALLS(m, x)"}) CHECK_MSG(loader.find(own) != std::string::npos, own);
+  CHECK(loader.find("async function conformaLoad(options = {}) {") != std::string::npos);
+  CHECK(loader.find("SharedArrayBuffer") == std::string::npos);
+  CHECK(loader.find("Atomics") == std::string::npos);
+}

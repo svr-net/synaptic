@@ -22,7 +22,7 @@ The language is built around what a data engine keeps running into:
 | answers that differ from run to run | maps keep insertion order, a seed replays a run, and effects in a signature say whether a function is exact, approximate, random, or does I/O |
 | speed | ahead-of-time compilation to native code: 18x to 270x the interpreter on eight programs of `bench/`, between 0.83x and 1.93x the time of the same program written by hand in C++ ([measured](#measured)) |
 | code already written in C++ | an `extern` block declares C++ functions (`def root(x: Float) -> Float = "std::sqrt";`) and `conforma build` compiles and links the C++ files with the program; numbers, strings, bytes, lists and arrays cross as the C++ types the program already has, with no conversion, and a C++ exception is an error at the declaration ([docs](docs/language.md#calling-c)) |
-| a program other languages cannot call | `export def` offers a function to C and JavaScript: `conforma build --lib` builds the program as a static library with a C header, or as a WebAssembly module whose loader gives each function as a JavaScript function; strings, bytes and lists of numbers cross as C pointers or typed arrays, and an error is a message with the line ([docs](docs/language.md#calling-conforma-from-c-and-javascript)) |
+| a program other languages cannot call | `export def` offers a function to C and JavaScript: `conforma build --lib` builds the program as a static library with a C header, or as a WebAssembly module whose loader gives each function as a JavaScript function, and when asked runs the program in workers and keeps its files in the browser; strings, bytes and lists of numbers cross as C pointers or typed arrays, and an error is a message with the line ([docs](docs/language.md#calling-conforma-from-c-and-javascript)) |
 
 Three things are built in beyond that:
 
@@ -340,11 +340,11 @@ move by some per cent from run to run):
 
 | What | Result |
 |---|---|
-| test suite, g++ / clang++ / ASan+UBSan / TSan | 351 of 351 tests pass in each of the four builds (0.3.1); 357 of 357 with g++ after the math backends `gpu` and `qpu` (the other three builds not yet run on them) |
-| command-line checks (`tests/cli.sh`) | 86 of 86 pass |
-| compiled programs against the interpreter (`tests/native.sh`) | 136 programs: the same standard output, standard error and exit status |
-| the same programs compiled to WebAssembly (`docker build --target wasm`) | 133 programs under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; two left out, `tests/native/par_collect.conforma` and `tests/native/vectors_threads.conforma`, which set `threads: 4` (a WebAssembly program has no pool of threads) |
-| a WebAssembly library in a browser (`docker build --target browser`) | `tests/native/exported/exported.conforma`, built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13): the page shows the lines of `exported.expected`, as the C program and Node.js print them |
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 787 of 787 tests pass with g++ (4.3.0); the other three builds run them for every pull request |
+| command-line checks (`tests/cli.sh`) | 147 of 147 pass (4.3.0) |
+| compiled programs against the interpreter (`tests/native.sh`) | 202 programs (4.3.0): the same standard output, standard error and exit status |
+| the same programs compiled to WebAssembly (`docker build --target wasm`) | 195 programs (4.3.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
+| a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.3.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
 | math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |
 | `par_fold` compiled, the sum of the squares of 0 .. 10^8 over `range(0, n)` (4 cores, shared) | 44.0 ms on one thread, 18.6 ms on four, the plain loop `for i in 0 .. n` 36.1 ms, best of three, the same value; peak resident memory 6.8 MiB, against 1,031 MiB when the list `range(0, n)` is made and folded |
 | `par_collect` compiled, one thread against four (4 cores) | the Collatz steps of 1 to 3,000,000: 876 ms with `threads: 1`, 254 ms with `threads: 4` (3.4x), best of three, the same output |
@@ -411,9 +411,9 @@ Not measured: the throughput of the actor runtime before and after it lost its l
   that builds (Emscripten's for `--target wasm`). It does not emit machine code or
   WebAssembly itself. A WebAssembly program runs on one thread and under Node.js: a pool
   of threads (`threads: N`) is refused. A WebAssembly library (`--lib`) loads in Node.js
-  and in a page (`docker build --target browser` calls one in Chromium); its files are in
-  memory (no OPFS yet), its calls block the page (but where its kernels run on the browser's
-  WebGPU: then each call gives a Promise, through JSPI), and in a worker it has not been run.
+  and in a page, in as many workers as the page asks for, each a program of its own: they
+  share no memory, so one call is not shared out among them. Its files are in memory, and
+  those kept in the browser are in IndexedDB (no OPFS yet).
 - A program calls C++ (`extern`), and C and JavaScript call the functions it exports
   (`export def`), one call at a time; only numbers, Bool, String, Bytes, Vec, and lists
   (and, to C++, arrays) of them cross. The interpreter has no
