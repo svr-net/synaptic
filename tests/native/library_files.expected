@@ -21,3 +21,4 @@ true false three
 true false three
 3 true true true
 /3f/3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3.bin: its bytes are not those its name says: their SHA-256 is a97b629a5b1da759586c3353a9bc284bf673970d8eca56e11e556b715c329614
+exit 0
