@@ -94,7 +94,8 @@ def made_of(nouns: List<List<String>>, verbs: Map<String, List<String>>) -> Map<
   return out;
 }
 
-// The nouns whose first sense is of one of these kinds, the numbers of WordNet's files: 09 what is thought, 10 what is said.
+// The nouns whose first sense is of one of these kinds, the numbers of WordNet's files: 07 qualities, 09 what is thought,
+// 05 beasts, 14 groups, 18 people, 10 what is said, 12 feelings, 13 food, 19 what nature does, 22 how a thing goes on, 26 how it is, 27 what it is made of.
 def of_kind(data: List<List<String>>, index: List<List<String>>, kinds: List<String>) -> Map<String, Bool> {
   var is: Map<String, Bool> = map();
   for f in data {
@@ -603,6 +604,9 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   let time = times(fields(files["data.noun"]), fields(files["index.noun"]));
   let made = made_of(fields(files["data.noun"]), words_at(fields(files["data.verb"])));
   let told = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["09", "10"]);
+  let abstract = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["07", "09", "10", "26"]);
+  let mass = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["07", "12", "13", "19", "22", "26", "27"]);
+  let lives = of_kind(fields(files["data.noun"]), fields(files["index.noun"]), ["05", "14", "18"]);
   let rank = ranks(fields(files["data.noun"]), fields(files["index.noun"]));
   let known = fn(w: String) => is_word(w) && !has(own, w);
   let known_verb = fn(w: String) => is_word(w) && match (get(own, w)) { Some(shut) => !shut, None => true, };
@@ -678,13 +682,16 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
   for w in keys(many) {
     let when = match (has(time, w)) { true => " or <noun-time>", false => "", };
     // "statistics", "news": one thing by its look of many
-    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => ".n", };
+    let one = match (ends_with(w, "s") && !ends_with(w, "ss") && !ends_with(w, "us") && !ends_with(w, "is")) { true => ".n-u", false => match (has(mass, w)) { true => ".n-u", false => ".n", }, };
+    let one_of = match (has(mass, w)) { true => "<noun-mass>", false => "<noun-one>", };
     // "the decision to go": what the verb it is made of takes, the noun takes
-    let to = match (list.any(match (get(made, w)) { Some(v) => v, None => [], }, fn(v: String) => match (get(takes, v)) { Some(t) => t[kind_of("to")] > 0, None => false, })) { true => " or <noun-to>", false => "", };
-    let clause = to + match (has(told, w)) { true => " or <noun-that>", false => "", };
-    out.add(w + one, costing("<noun-one>" + clause + when, classes.rarer(w, NOUN)));
+    let to = match (list.any(match (get(made, w)) { Some(v) => v, None => [], }, fn(v: String) => match (get(takes, v)) { Some(t) => t[kind_of("to")] > 0, None => false, }) || has(abstract, w)) { true => " or <noun-to", false => "", };
+    let clause = match (has(told, w)) { true => " or <noun-that", false => "", };
+    let whom = match (has(lives, w)) { true => " or <noun-who", false => "", };
+    let after = fn(n: String) => match (whom) { "" => "", _ => whom + n + ">", } + match (to) { "" => "", _ => to + n + ">", } + match (clause) { "" => "", _ => clause + n + ">", };
+    out.add(w + one, costing(one_of + after("-one") + when, classes.rarer(w, NOUN)));
     for f in many[w] {
-      out.add(f + ".p", costing("<noun-many>" + clause + when, classes.rarer(f, NOUN)));
+      out.add(f + ".p", costing("<noun-many>" + after("-many") + when, classes.rarer(f, NOUN)));
     }
     if (has(rank, w)) {
       out.add(upper(slice(w, 0, 1)) + slice(w, 1, len(w)) + ".t", "{@AN-} & {@A-} & {D*d-} & GN+");
@@ -721,12 +728,6 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let past = said + it + "((<finite-any> or ({@E-} & VJrdn-)) & " + does + ") or (" + does + " & VJldn+)" + shares("d");
     let had = "({@E-} & (PP- or VJrvn-) & " + does + ")";
     let was = "({@E-} & (<done> or VJrvn-) & " + done + ") or ({@E-} & " + done + " & (<done-apart> or VJlvn+)) or ({EA-} & [A+]0.1)";
-    // "Born in Rome, ..."
-    for x in list.concat(f.past, f.done) {
-      if (known_verb(x) && !has(nouns, x) && !has(adjectives, x)) {
-        out.add(upper(slice(x, 0, 1)) + slice(x, 1, len(x)) + ".z", "[<name>]0.2");
-      }
-    }
     for x in f.past {
       if (!list.contains(f.done, x)) {
         out.add(x + ".v-d", costing(past, classes.rarer(x, VERB)));

@@ -116,14 +116,22 @@ LEFT-WALL:
 <under-one>: SJlb+ or SJrb-;
 
 % "the claim that dogs bark": what is thought or said is so of a clause.
-<noun-that>: <premodified> & (<determined-one> or <determined-many>) & {@M*n+} & Mt+ & {@MXs+} & (<one> or <many>);
-% "the decision to go": a noun made of a verb takes what the verb takes.
-<noun-to>: <premodified> & (<determined-one> or <determined-many>) & {@M*n+} & TOn+ & {@MXs+} & (<one> or <many>);
+<noun-that-one>: <premodified> & <determined-one> & {@M*n+} & Mt+ & {@MXs+} & <one>;
+<noun-that-many>: <premodified> & <determined-many> & {@M*n+} & Mt+ & {@MXm+} & <many>;
+% "the decision to go": a noun made of a verb takes what the verb takes, and one of what is no thing ("ability", "reason") may too.
+<noun-to-one>: <premodified> & <determined-one> & {@M*n+} & TOn+ & {@MXs+} & <one>;
+<noun-to-many>: <premodified> & <determined-many> & {@M*n+} & TOn+ & {@MXm+} & <many>;
 
 <noun-one>:
   (<premodified> & <determined-one> & ((<postmodified-one> & <one-apart>) or <item> or YS+ or [GN+]0.2))
   or (<premodified> & <under-one>)
   or [AN+]0.02 or [AJln+]0.1 or [AJrn-]0.1 or [AJla+]0.2 or [AJra-]0.2;
+% "give the girl a book": whom something is given to.
+<noun-who-one>: <premodified> & <determined-one> & <postmodified-one> & Oi-;
+<noun-who-many>: <premodified> & <determined-many> & <postmodified-many> & Oi-;
+
+% What is not counted needs no determiner: "water", "patience".
+<noun-mass>: <noun-one> or ((<premodified> & ((<postmodified-one> & <one-apart>) or <item>)));
 <noun-many>:
   (<premodified> & <determined-many> & ((<postmodified-many> & <many-apart>) or <item> or YP+ or [GN+]0.15))
   or (<premodified> & <under-one>)
@@ -141,7 +149,7 @@ LEFT-WALL:
 
 % Names: words that go together, the last their head; "of" and a name may follow ("University of Oxford").
 <named>:
-  ((({GN- or [@A-]0.1} & {D*d-} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)
+  ((({GN- or [@A-]0.1} & {D*d-} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or Oi- or [<opened> & Sp+]0.3)) or ({D*d-} & YS+)
    or [AN+]0.03);
 <name>: ({G-} & G+) or (G- & <named>) or [<named>]0.12;
 
@@ -168,9 +176,9 @@ people.p police.p cattle.p livestock.p poultry.p vermin.p clergy.p: <noun-many>;
 I: (<opened-soon> & Si+) or SIn-;
 he she: <as-subject-one>;
 we they: <as-subject-many>;
-him me us them himself herself itself themselves myself ourselves yourself yourselves oneself: Od- or On- or Jn- or SJln+ or SJrn-;
-it: <as-subject-one> or (<opened-soon> & SFi+) or Od- or On- or Jn-;
-you: <as-subject-many> or Od- or On- or Jn- or SJln+ or SJrn-;
+him me us them himself herself itself themselves myself ourselves yourself yourselves oneself: Od- or Oi- or On- or Jn- or SJln+ or SJrn-;
+it: <as-subject-one> or (<opened-soon> & SFi+) or Od- or Oi- or On- or Jn-;
+you: <as-subject-many> or Od- or Oi- or On- or Jn- or SJln+ or SJrn-;
 mine yours ours theirs hers: <one> or [<many>];
 someone somebody something anyone anybody anything everyone everybody everything nobody nothing none:
   {@M*n+} & {Ma+} & {R+ & Bs+} & {TOn+} & <one>;
@@ -205,7 +213,7 @@ quite_a_few.d quite_a_bit_of a_great_many a_good_many a_great_deal_of a_good_dea
 not_all.d not_every.d not_many.d: Dpd+ or Dsd+;
 
 % Numbers.
-<number>: [D*d- & {@M*n+} & {R+ & Bp+} & <many>]0.2 or ({@EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or SJln+ or SJrn- or [Xdb- & MX- & Xcb+]0.1 or (NY+ & (Jn- or Od-))));
+<number>: [D*d- & {@M*n+} & {R+ & Bp+} & <many>]0.2 or ({@EN-} & (Dpn+ or NM- or Jn- or Od- or [A+]0.5 or NIf+ or NIt- or NN+ or [<opened> & Sp+]0.3 or [SJln+]0.05 or [SJrn-]0.05 or [Xdb- & MX- & Xcb+]0.1 or (NY+ & (Jn- or Od-))));
 one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty
 thirty forty fifty sixty seventy eighty ninety: <number>;
 hundred thousand million billion trillion: {NN- or Dsd-} & <number>;
@@ -280,6 +288,7 @@ for_the_sake_of for_the_purpose_of:
   {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or (Xdc- & MVp- & {Xcc+}) or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
 in.r during since.r from.r: <preposition>;
 from.x: NIr+ & <phrase>;
+for.r: <preposition> or (JG+ & MG-);
 between.x: NIb+ & <phrase>;
 on.r: <preposition>;
 like.r: [<preposition>]0.1 or (Jn+ & (Mp- or <examples>));
@@ -305,8 +314,10 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 
 % What a verb takes, by the kinds of clause there are. Each verb's own are WordNet's (its sentence frames, english.conforma).
 <v-none>: ();
-<v-object>: Od+ or B-;
-<v-two>: Od+ & On+;
+% (what is long may stand after a phrase: "calls into question the value of the crop")
+<v-object>: Od+ or B- or [MVp+ & Od+]0.35;
+% (who is given it is a person or a beast, or a name)
+<v-two>: Oi+ & On+;
 <v-complement>: Pa+ or [Od+]0.1;
 <v-object-complement>: Od+ & OC+;
 <v-that>: TH+ or [CVe+]0.15 or [QI+]0.1;
@@ -321,6 +332,8 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % The same of what is done to the subject: the object is gone.
 <p-object>: ();
 <p-two>: Od+;
+% "born a slave"
+<p-born>: On+;
 <p-object-complement>: OC+ or [Od+]0.1;
 <p-that>: TH+ or [TOv+]0.1;
 <p-object-that>: TH+;
@@ -474,7 +487,7 @@ forward.k: Kforward-;
 both.j either.j neither.j not_only.j: XJ+;
 and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but.j-n but_also.j-n:
   <joiner> & ((SJln- & {EB+} & {XJ-} & SJrn+ & {[@M*n+]0.2}) or (SJlb- & {XJ-} & {Dpn-} & {D*- & {Dpa-}} & {EB+} & SJrb+ & {@M*n+} & {R+ & B+}))
-  & {[@MX+]0.1} & (<many> or [<one>]0.1);
+  & {[@MX+]0.1} & (<many> or Oi- or [<one>]0.1);
 and.j-a or.j-a but.j-a but_also.j-a yet.j-a "&.j-a":
   <joiner> & ((AJla- & {XJ-} & AJra+ & (A+ or (Pa- & {@MV+}))) or (AJln- & AJrn+ & AN+));
 and.j-r or.j-r but.j-r but_also.j-r: <joiner> & MJl- & {XJ-} & {EB+} & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));
