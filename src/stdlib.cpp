@@ -8780,8 +8780,8 @@ private def by_type(t: Tables, some: List<Int>) -> Map<Int, Int> {
 private const MOST_READINGS: Int = 64;
 
 // The readings under a node whose linkages have the links `res.some`: the sets of links that are the shortest in all, each with
-// every link of `res.some` that is one of its own but for the rest of the name; and the entries their words are read as, which a
-// longer linkage of the same cost has no say in.
+// every link of such a linkage that is one of its own but for the rest of the name; and the entries their words are read as. A
+// longer linkage of the same cost has no say in either.
 private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
   let some = res.some;
   let nn = len(t.kname);
@@ -8828,6 +8828,9 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
           link = [unwrap_or(get(one_of, n.mt[d]), 0)];
         }
         for a in sets[n.ma[d]] {
+          if (len(mine) >= MOST_READINGS) {
+            break;
+          }
           let left = join_sorted(a, link);
           if (n.mb[d] < 0) {
             add_reading(left, inout mine);
@@ -8842,21 +8845,12 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
     least.append(short);
     sets.append(mine);
   }
-  var out: List<List<Int>> = [];
-  for one in sets[end] {
-    var links: List<Int> = [];
-    for x in some {
-      if (holds(one, unwrap_or(get(one_of, x), x))) {
-        links.append(x);
-      }
-    }
-    out.append(links);
-  }
-  res.readings = out;
+  // the links and the entries of the shortest linkages
   var used: List<Bool> = [];
   for i in 0 .. end + 1 {
     used.append(i == end);
   }
+  var links: Map<Int, Bool> = [:];
   var uses: Map<Int, Bool> = [:];
   i = end;
   while (i >= 0) {
@@ -8869,13 +8863,26 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
         if (n.mb[d] >= 0) {
           used[n.mb[d]] = true;
         }
-        if (n.mt[d] < -1) {
+        if (n.mt[d] >= 0) {
+          links[n.mt[d]] = true;
+        } else if (n.mt[d] < -1) {
           uses[-2 - n.mt[d]] = true;
         }
       }
     }
     i -= 1;
   }
+  var out: List<List<Int>> = [];
+  for one in sets[end] {
+    var mine: List<Int> = [];
+    for x in some {
+      if (has(links, x) && holds(one, unwrap_or(get(one_of, x), x))) {
+        mine.append(x);
+      }
+    }
+    out.append(mine);
+  }
+  res.readings = out;
   res.uses = keys(uses);
 }
 
