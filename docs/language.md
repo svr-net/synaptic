@@ -1766,8 +1766,10 @@ file. Nothing changes a constant: not `=`, not `append`, not an index, not `inou
 the program starts, before its first statement - an item that cannot be worked out, such
 as a division by zero, stops the program there - and a function reads it where it is:
 `K[i]` and `f(K)` copy nothing. The interpreter reads it the same way, from a register each
-call fills once. `conforma fmt` writes a list or a map too long for one line with as many
-items to a line as fit in 100 columns.
+call fills once. In a compiled program a list or a map of numbers, Bools and Strings that is
+written out in full is data, not code that makes it: the start reads it from its bytes, and
+thousands of entries compile in seconds. `conforma fmt` writes a list or a map too long for
+one line with as many items to a line as fit in 100 columns.
 
 ```conforma
 private const ROUND: List<U32> = [
@@ -2813,7 +2815,8 @@ kept linkage; none when it is a whole linkage), the `cost` its kept linkages sha
 `readings`: each is a list of `Link`s, those of one kept linkage. Of the kept linkages only those
 whose links are the shortest in all give one: "a cat in the park on a hill" may hang "on" from
 "cat", from "park" or from the verb at the same cost, and the reading hangs it from "park", the
-nearest. Linkages that join the same words by links of the same types - the capital letters a
+nearest. The links that hold an idiom's words together count nothing, so words that are an
+idiom and mean what they say too are read as the idiom. Linkages that join the same words by links of the same types - the capital letters a
 link's name begins with - are one reading, which has the links of each. What a phrase says in
 every one of its `readings` holds however it is read; of a phrase with more than 64, 64 are given. A
 `LinkedWord` is its `form` as written, its `start` and `end` (the walls take no bytes), the

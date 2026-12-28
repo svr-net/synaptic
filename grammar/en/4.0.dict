@@ -104,6 +104,7 @@ LEFT-WALL:
 % A clause that says which one a noun is needs no "that", above all before a pronoun: "the house he bought".
 <opened>: {@CO-} & {Wd- or [Rn-]0.4};
 <opened-soon>: {@CO-} & {Wd- or [Rn-]0.1};
+<opened-name>: {@CO-} & {Wd- or [Rn-]0.05};
 % ("what kind of dog it is": the word that asks goes with its noun, and holds the clause)
 <one-apart>: (<opened> & (Ssn+ or [Spn+]0.5)) or <in-place> or [Bq+]0.3;
 <many-apart>: (<opened> & Spn+) or <in-place> or [Bq+]0.3;
@@ -126,13 +127,17 @@ LEFT-WALL:
 <asked-about>: DQ- & {@M*n+};
 
 <noun-one>:
-  (<premodified> & <determined-one> & ((<postmodified-one> & <one-apart>) or <item> or YS+ or [GN+]0.2))
+  (<premodified> & <determined-one> & ((<postmodified-one> & <one-apart>) or <item> or YS+ or [GN+]0.35))
   or (<premodified> & <under-one>)
   or (<premodified> & <asked-about> & (Ss*w+ or Sp*w+ or (Qw+ & {[B+]0.05})))
-  or [AN+]0.02 or [{@A-} & AJln+]0.1 or [AJrn-]0.1;
+  or [AN+]0.02 or [{@A-} & AJln+]0.055 or [AJrn-]0.055;
 % "give the girl a book": whom something is given to.
 <noun-who-one>: <premodified> & <determined-one> & <postmodified-one> & Oi-;
 <noun-who-many>: <premodified> & <determined-many> & <postmodified-many> & Oi-;
+
+% "the poet Keats": rather someone's than a thing's.
+<noun-named>: [<premodified> & {Dsd- & {Dpa-}} & GN+]0.08;
+<noun-role>: [<premodified> & {@M*n+} & {@MX+} & TIn-]0.1;
 
 % What is not counted needs no determiner: "water", "patience".
 <noun-mass>: <noun-one> or ((<premodified> & ((<postmodified-one> & <one-apart>) or <item>)));
@@ -158,10 +163,16 @@ LEFT-WALL:
 "'.p" "’.p": YP- & D*d+;
 
 % Names: words that go together, the last their head; "of" and a name may follow ("University of Oxford").
-<named>:
-  ((({GN- or [@A-]0.1} & {D*d- or [Dpn-]0.1} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {[YE+]0.2} & {@MX+}) & (<one> or Oi- or JG- or [<opened> & Spn+]0.3)) or ({D*d-} & YS+)
-   or [AN+]0.03);
+<named-whole>: {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {[YE+]0.2} & {@MX+};
+<named-apart>:
+  ((GN- or ({[@A-]0.1} & {D*d- or [Dpn-]0.1})) & <named-whole> & ((<opened-name> & Ssn+) or <in-place> or [Bq+]0.3 or SJln+ or SJrn- or Oi- or [<opened> & Spn+]0.3))
+  or ({D*d- or [Dpn-]0.1} & <named-whole> & JG-) or ({D*d-} & YS+);
+<named>: <named-apart> or [AN+]0.03;
 <name>: ({G-} & G+) or (G- & <named>) or [<named>]0.12;
+% Names WordNet lists: a word that is a name too is rather that where a noun would need a determiner ("Smith sold it"). Someone's name
+% stands before a noun by its "'s" ("Mary's flowers").
+<name-listed>: ({G-} & G+) or (G- & <named>) or [<named>]0.08;
+<name-given>: ({G-} & G+) or (G- & <named>) or [<named-apart> or [AN+]0.15]0.08;
 
 % The capital that opens a sentence may be a name's or not: what is a word without it is read both ways (XXXENTITY says so to std:links).
 <CAPITALIZED-WORDS>: <name> or XXXENTITY+;
@@ -170,7 +181,9 @@ LEFT-WALL:
 Mr. Mrs. Ms. Dr. Prof. St. Gen. Col. Capt. Lt. Sgt. Rev. Hon. Gov. Sen. Rep. Pres. Mt. Ft.: {G-} & G+;
 Jr. Sr. Inc. Ltd. Co. Corp. Bros. Ph.D. M.D. U.S. U.K. U.N. E.U. D.C.: <name>;
 No. Nos. Fig. Figs. Vol. Eq. Ch. Sec. Art.: NM+ & <one>;
-<PL-CAPITALIZED-WORDS>: <name> or XXXENTITY+ or [{@AN-} & {@A-} & <determined-many> & <postmodified-many> & (<many> or YP+)]0.15;
+<PL-CAPITALIZED-WORDS>: <name> or XXXENTITY+ or [{@AN-} & {@A-} & <determined-many> & <postmodified-many> & (<many> or YP+)]0.15
+  % "the Romans"
+  or [{@A-} & {Dpn-} & D*d- & <postmodified-many> & (<many> or YP+)]0.05;
 
 % "born a slave"
 born.v-d: ({@E-} & <done> & {[On+]0.05} & {TOv+} & {@MV+}) or ({@E-} & {[On+]0.05} & {@MV+} & <done-apart>) or [A+]0.1;
@@ -221,6 +234,7 @@ past.n back.n outside.n inside.n following.n: [<noun-one> or (<premodified> & <d
 these.d those.d many.d few.d several.d both.d: Dpd+;
 all.d half.d: Dpd+ or Dsd+ or Dpa+;
 both.da such.da: [Dpa+]0.02;
+none_of.da not_one_of.da neither_of.da: Dpa+;
 such.d more.d most.d less.d enough.d fewer.d: ({EN- or [EA-]0.05} & Dpd+) or [Dsd+]0.1;
 a_few a_lot_of lots_of a_number_of a_couple_of plenty_of a_variety_of: Dpd+ or [Dsd+]0.1;
 a_little a_bit_of: Dsd+;
@@ -247,7 +261,8 @@ hundred thousand million billion trillion: {NN- or Dsd-} & <number>;
 hundreds thousands millions billions: {EN-} & {Mp+} & <many>;
 <NUMBERS>: <number>;
 % "in 3300 BC", "at 9 a.m."
-BC BCE AD CE B.C. A.D. a.m. p.m. am.y pm.y: NY-;
+a.m. p.m. am.y pm.y: NY-;
+BC BCE AD CE B.C. A.D. B.C.E. C.E.: (Dpn- or NM+) & {EN-} & {@M*n+} & (Jn- or Od- or (Xdb- & MX- & Xcb+) or (Xdc- & MX- & {Xcc+}) or MVt- or SJln+ or SJrn- or JT- or [AN+]0.1);
 c. ca. circa: EN+;
 <FRACTION>: Dpn+ or Jn- or Od-;
 <YEAR-DATE>: ({Xdc-} & TY- & {Xcc+}) or Jn- or [<number>]0.05;
@@ -265,10 +280,10 @@ Monday Tuesday Wednesday Thursday Friday Saturday Sunday:
 "$" "£" "€": Jn- & Dpn+;
 percent.n "%": Dpn- & (({@M*n+} & (Jn- or Od- or <many> or MVt-)) or AN+);
 
-to.j-n "-.j-n" "–.j-n": NIf- & NIt+ & (NIr- or (Xdb- & MX- & Xcb+) or Dpn+ or Jn- or Od- or [NM-]);
+to.j-n "-.j-n" "–.j-n": NIf- & NIt+ & (Jr- or (Xdb- & MX- & Xcb+) or Dpn+ or Jn- or Od- or [NM-]);
 % "Smith & Sons"
 "&.i-g": G- & G+;
-and.j-y: NIf- & NIt+ & NIb-;
+and.j-y: NIf- & NIt+ & Jb-;
 
 
 % ---------------------------------------------------------------- phrases that a preposition opens
@@ -318,9 +333,9 @@ north_of south_of east_of west_of northeast_of northwest_of southeast_of southwe
 upstream_of downstream_of upstream_from downstream_from far_from inland_from:
   {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or (Xdc- & MVp- & {Xcc+}) or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
 in.r during since.r from.r: <preposition>;
-from.x: NIr+ & <phrase>;
+from.x: Jr+ & <phrase>;
 for.r: <preposition> or (JG+ & MG-);
-between.x: NIb+ & <phrase>;
+between.x: Jb+ & <phrase>;
 on.r: <preposition>;
 like.r: [<preposition>]0.1 or (Jn+ & (Mp- or <examples>));
 to.p: ({PJr-} & (Jn+ or [Mgp+]0.05) & <phrase>) or PJl+ or <stranded> or <with-which>;
@@ -350,7 +365,7 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % What a verb takes, by the kinds of clause there are. Each verb's own are WordNet's (its sentence frames, english.conforma).
 <v-none>: ();
 % (what is long may stand after a phrase: "calls into question the value of the crop")
-<v-object>: Od+ or B- or [MVp+ & Od+]0.35 or [Pg+]0.25;
+<v-object>: Od+ or [B-]0.02 or [MVp+ & Od+]0.35 or [Pg+]0.25;
 % (who is given it is a person or a beast, or a name)
 <v-two>: [Oi+ & On+]0.05;
 <v-complement>: Pa+ or Pv+ or [Od+]0.1;
@@ -360,6 +375,11 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 <v-to>: TOv+;
 <v-object-to>: Od+ & TOv+;
 <v-object-do>: Od+ & I+;
+% "elected Anna president": who is put into a place, and the place, a noun for a person without a determiner.
+<v-object-role>: Od+ & TIn+;
+<p-role>: TIn+;
+% "spent the day selling": what is done in the time an object names.
+<v-object-ing>: Od+ & Pg+;
 <v-do>: I+;
 <v-ing>: Pg+;
 <v-whether>: QI+;
@@ -440,7 +460,7 @@ ought.vx used.vx: (<finite-any> or <there-helped>) & {N+} & TOv+;
 to.r: {N-} & {[E-]0.1} & {[E+]0.1} & I+ & (TOv- or [MVi-]0.05 or TOn- or ({Xcc+} & [COi+]0.1) or [<opened> & Ss*i+]0.3 or [Wa-]0.3);
 in_order_to so_as_to: I+ & (MVi- or ({Xcc+} & COi+));
 
-not: N- or [E+]0.1 or Ny+ or EBb-;
+not: N- or [E+]0.1 or Ny+ or EBb- or EBy+;
 never.e no_longer.e: E+ or N-;
 n't n’t: N-;
 need.vx: <finite-any> & N+ & I+;
@@ -496,7 +516,7 @@ where.r when.r why.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 % ---------------------------------------------------------------- adjectives and adverbs
 
 <degree>: {@EA-};
-<adjective-takes>: {@MV+} & {TOv+ or [TH+]0.1};
+<adjective-takes>: {@MV+} & {TOv+ or [TH+]0.1 or [CVe+]0.15};
 % (the last: "respiratory or heart failure")
 <adjective-before>: (<degree> & (({[Xa+]0.1} & A+) or AJla+ or AJra-)) or [SJlb+]0.2;
 <adjective-after>: <degree> & ((Pa- & <adjective-takes>) or (<adjective-takes> & APl+) or (APr- & <adjective-takes>) or [OC- & <adjective-takes>]0 or [Ma- & @MV+]0.1 or [Ma-]0.4 or [Xdc- & MX*a- & @MV+ & {Xcc+}]0.3 or [Xdc- & MVa- & @MV+]0.2 or [@MV+ & Xcc+ & COp+]0.1);
@@ -568,9 +588,13 @@ forward.k: Kforward-;
 <joiner>: {Xj-};
 % "both dogs and cats", "not only dogs but also cats"
 both.j either.j neither.j not_only.j: XJ+;
-and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but.j-n but_also.j-n:
-  <joiner> & ((SJln- & {EB+ or EL+} & {XJ-} & SJrn+ & {[@M*n+]0.2}) or (SJlb- & {XJ-} & {Dpn-} & {D*- & {Dpa-}} & {EB+} & SJrb+ & {@M*n+} & {R+ & B+}))
+and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but_also.j-n:
+  <joiner> & ((SJln- & {EB+ or EL+} & {XJ-} & SJrn+ & {[@M*n+]0.2}) or (SJlb- & {XJ-} & ((Dpn- & {D*- & {Dpa-}}) or (D*- & {Dpa-})) & {EB+} & SJrb+ & {@M*n+} & {R+ & B+})
+    or (SJlb- & {XJ-} & {EB+} & SJrb+ & ((@M*n+ & {R+ & B+}) or (R+ & B+) or [()]0.1)))
   & {[@MX+]0.1} & (<many> or Oi- or [<one>]0.1);
+% "not a fish but a mammal"
+but.j-n:
+  <joiner> & SJln- & {EB+ or EL+} & (EBy- or XJ- or [()]0.1) & SJrn+ & {[@M*n+]0.2} & {[@MX+]0.1} & (<many> or Oi- or [<one>]0.1);
 % "usually, but not always,"
 and.j-e or.j-e but.j-e but_also.j-e: <joiner> & ELl- & {XJ-} & {EB+} & ELr+ & {Xcc+} & (E+ or MVa- or EA+ or [CO+]0.3);
 % "difficult to achieve and essential for it"
@@ -579,6 +603,8 @@ and.j-q or.j-q but.j-q but_also.j-q: [<joiner> & APl- & {XJ-} & {EB+} & APr+ & (
 and.j-b but.j-b or.j-b: [<joiner> & SJln- & {XJ-} & {EB+} & APr+ & Od-]0.2;
 % "it lasted three days and two nights"
 and.j-t or.j-t: [<joiner> & SJln- & SJrn+ & MVt-]0.2;
+but.j-a: <joiner> & AJla- & EBy- & AJra+ & (A+ or (Pa- & {@MV+}));
+but.j-r: <joiner> & MJl- & EBy- & {EB+} & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));
 and.j-a or.j-a but.j-a but_also.j-a yet.j-a "&.j-a":
   <joiner> & ((AJla- & {XJ-} & AJra+ & (A+ or (Pa- & {@MV+}))) or (AJln- & AJrn+ & AN+));
 and.j-r or.j-r but.j-r but_also.j-r: <joiner> & MJl- & {XJ-} & {EB+} & MJr+ & (Mp- or MVp- or Pp- or ({Xcc+} & COp+));
@@ -612,7 +638,7 @@ etc etc.: SJre- or ({Xdc-} & [MX-]0.3 & {Xcc+});
 <ADJ-WORDS>.a: <adjective>;
 <HYPHENATED-MANY>.p: <noun-many> or [<adjective>]0.1;
 <HYPHENATED-WORDS>.a: <adjective> or [<noun-one>]0.1;
-<UNKNOWN-WORD>.n: <noun-one> or [<adjective>]0.4;
+<UNKNOWN-WORD>.n: <noun-one> or [<noun-named>]0.05 or [<adjective>]0.4;
 <UNKNOWN-WORD>.a: [<adjective>]0.5;
 
 % ---------------------------------------------------------------- how far a link may reach

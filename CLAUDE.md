@@ -45,6 +45,12 @@ what comes next. These are the rules that do not change.
   written here by the analysis of that book, which is under copyright and is not copied, and the
   words of the open classes from WordNet, with what it says each verb takes; nothing is learned
   from text; no definition is written for one sentence or for one word of an open class)
+- "Do not hardcode anything in the confirms or meaning. They should contain only precompiled
+  templated implementations. The lists must go into git store and be referenced from there."
+  (settled as: no program here holds a word of a language: the words, the endings, the numbers of
+  WordNet's files and the formulas of the entries are data files in the repository,
+  `grammar/en/`, and `english.conforma` fills in their templates; what a program loads is the
+  grammar compiled from them)
 
 ## What belongs in Conforma (agreed with the owner)
 

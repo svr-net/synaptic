@@ -8815,7 +8815,7 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
     } else if (need[i]) {
       var long: List<Int> = [];
       for d in n.m0[i] .. n.m0[i + 1] {
-        let k = length_of(n, d, nn, least);
+        let k = length_of(t, n, d, least);
         long.append(k);
         short = imin(short, k);
       }
@@ -8856,7 +8856,7 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
   while (i >= 0) {
     if (used[i]) {
       for d in n.m0[i] .. n.m0[i + 1] {
-        if (length_of(n, d, nn, least) > least[i]) {
+        if (length_of(t, n, d, least) > least[i]) {
           continue;
         }
         used[n.ma[d]] = true;
@@ -8886,13 +8886,15 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
   res.uses = keys(uses);
 }
 
-// How long the links of the shortest linkage are that is made as `d` says, `least` having that of its parts; `nn` names of links.
-private def length_of(n: Nodes, d: Int, nn: Int, least: List<Int>) -> Int {
+// How long the links of the shortest linkage are that is made as `d` says, `least` having that of its parts. The links that hold the
+// words of an idiom together are no longer than those inside a word: they count nothing.
+private def length_of(t: Tables, n: Nodes, d: Int, least: List<Int>) -> Int {
+  let nn = len(t.kname);
   var k = least[n.ma[d]];
   if (n.mb[d] >= 0) {
     k += least[n.mb[d]];
   }
-  if (n.mt[d] >= 0) {
+  if (n.mt[d] >= 0 && slice(t.kname[n.mt[d] % nn], 0, 1) != "_") {
     k += n.mt[d] / nn % 256 - n.mt[d] / nn / 256;
   }
   return k;

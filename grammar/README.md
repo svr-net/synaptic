@@ -8,7 +8,9 @@ loads, `en.links`, is made of two parts:
   classes: determiners, pronouns, prepositions, conjunctions, auxiliaries, numbers, the days and months, and some idioms ("because
   of", "such as").
 - **WordNet's words**: every noun, verb, adjective and adverb of WordNet 3.1, each given a definition of `en/` by
-  `english.conforma`, a program in Conforma. What a verb takes is what WordNet's sentence frames say it takes; which nouns take a
+  `english.conforma`, a program in Conforma. The program holds no word, no ending and no formula: it fills in the templates of
+  `en/templates.txt`, where the entries of each kind of word stand with a place for what is told of the word, and beside them the
+  rules of the endings ("cities", "carried", "dying"), the clauses each sentence frame stands for, and the few lists there are. What a verb takes is what WordNet's sentence frames say it takes; which nouns take a
   clause or "to" and a verb, are not counted, or say when, is read off their types; and of a word that is of two classes, the one
   it has fewer senses in costs more.
 
@@ -26,14 +28,14 @@ Nothing is learned from text and nothing in a text is counted: each cost was set
 docker build --target grammar -o out .
 ```
 
-writes `out/en.links` (the grammar), `out/words.txt` (the entries `english.conforma` wrote, to look a word up in) and
-`out/grammar.txt`. The steps by hand, `WORDNET` being the directory of WordNet 3.1's database files (the npm package `wordnet-db`
+writes `out/en.links` (the grammar), `out/words.txt` (the entries `english.conforma` wrote, to look a word up in), `out/forms.txt`
+(the forms of every noun and verb: "take d took", "child n children") and `out/grammar.txt`. The steps by hand, `WORDNET` being the directory of WordNet 3.1's database files (the npm package `wordnet-db`
 carries them unchanged):
 
 ```bash
 cd grammar
 conforma build english.conforma -o /tmp/english
-/tmp/english en "$WORDNET" wordnet en.links words.txt
+/tmp/english en "$WORDNET" wordnet en.links forms.txt words.txt
 conforma build read.conforma -o /tmp/read
 /tmp/read en.links text.txt
 ```
@@ -59,7 +61,7 @@ the Link Grammar project's English dictionary has, it has that name.
 |---|---|
 | `Wd`, `WV` | the start of a sentence, the subject and the verb of its main clause; `Wa` a noun alone, `Wi` a command, `Wq` a question; `WJ` a further main clause |
 | `S`, `SI` | a subject, its verb (`s` one, `p` many, `i` "I"); `SI` where the verb stands first; `SF` "there", and "it" that stands for what comes later |
-| `O`, `OC` | a verb, its object (`Od`); whom something is given to (`Oi`), what is given (`On`); `OC` what it makes of its object |
+| `O`, `OC`, `TI` | a verb, its object (`Od`); whom something is given to (`Oi`), what is given (`On`); `OC` what it makes of its object, `TI` where that is a noun ("elected her president") |
 | `P` | "be", what it says: a participle (`Pv`, `Pg`), an adjective (`Pa`), a phrase (`Pp`) |
 | `I`, `PP`, `TO` | a verb, the infinitive, the participle or the "to" it takes; `N` its "not" |
 | `K` | a verb, its particle ("look up") |
@@ -68,7 +70,8 @@ the Link Grammar project's English dictionary has, it has that name.
 | `G`, `GN`, `MG` | a name, the name after it; a noun, a name; a name, its "of" |
 | `M` | a noun, what follows it and says more of it: a phrase (`Mp`), a participle (`Mv`, `Mg`), an adjective (`Ma`); `MX` the same set off by commas |
 | `MV` | a verb or an adjective, what says how, when or where: a phrase, an adverb, a clause, "to" and a verb |
-| `J` | a preposition, what it takes |
+| `J` | a preposition, what it takes; `Jb` both of "between 1802 and 1805" |
+| `EB` | a verb, a noun or a joiner, the "not", "only" or "also" that stands with it; `EBy` the "not" that a "but" follows |
 | `CO` | what opens a clause, its subject |
 | `CV`, `TH`, `QI` | what opens a clause inside another, its verb; a verb, "that"; a verb, the word that asks |
 | `R`, `RS`, `B` | a noun, the clause that says which one it is; "who", its verb; the noun, the verb it is the subject or object of |
@@ -80,9 +83,9 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-8.2 MB, 170,960 entries in the space; made in 4 s, put into the space in about 40 s (a program saves the space and loads it from
-then on). 45 KB of English web text, 8,162 words and marks, read in 0.77 s on 4 cores: 269 of its 328 sentences are linked whole,
-and 39 words are set aside. Whether a linkage says what the sentence means is not measured here; the 90 sentences of
+8.7 MB, 178,757 entries in the space; made in 3 s, put into the space in about 45 s (a program saves the space and loads it from
+then on). 45 KB of English web text, 8,162 words and marks, read in 1.3 s on 4 cores: 269 of its 328 sentences are linked whole,
+and 39 words are set aside. Whether a linkage says what the sentence means is not measured here; the 102 sentences of
 `tests/grammar/` were looked at one by one.
 
 ## The entries
@@ -90,17 +93,21 @@ and 39 words are set aside. Whether a linkage says what the sentence means is no
 `links_entries` and a word's `entries` say how a word was read, by the letters after its dot: `n` a noun, one (`n-u` one of what is
 not counted; `n-h` a person, `n-m` a man, `n-f` a woman, `n-e` a person or a thing, where its first sense in WordNet is one),
 `p` many; `v` a verb (`v-d` its past or participle), `g` its "-ing" form; `a` an adjective, `e` an adverb; `l` the name of a place,
-`b` a given name, `o` another name, `t` and `g` what stands before a name ("President", "Queen"). The names are WordNet's: one it
-does not have is read by its capital (`<CAPITALIZED-WORDS>`).
+`m` a man's given name, `f` a woman's, `b` either's, `o` another name, `t` and `g` what stands before a name ("President", "Queen"). The names are WordNet's, and
+the given names those of `en/men.txt` and `en/women.txt` too; any other is read by its capital (`<CAPITALIZED-WORDS>`).
 
 ## What it does not read yet
 
-Two comparatives that go together ("the more he read, the less he knew"), what a verb makes of its object where that is a noun
-("they elected her president") and some adjectives there ("painted the wall green"), "it was not until ... that", "15 times as many
+Two comparatives that go together ("the more he read, the less he knew"), some adjectives after an object ("painted the wall green"), "it was not until ... that", "15 times as many
 as". Which of two words a phrase hangs from ("saw the man with the telescope") is not told: both are given.
 
-## Licence of the words
+## Licences of the words
 
 WordNet is Princeton University's, and its licence (`wordnet/LICENSE`) lets it be used and passed on with its notice. `wordnet/`
 holds the lists of irregular forms of WordNet 3.0 unchanged; those of 3.1 were not published apart. A grammar made here holds
 WordNet's words, so the notice goes with it.
+
+The given names, `en/women.txt` and `en/men.txt`, are those of Grady Ward's *Moby* word lists (2002), as the npm packages
+`@stdlib/datasets-female-first-names-en` and `@stdlib/datasets-male-first-names-en` 0.2.3 carry them: in the public domain (the lists under
+the Open Data Commons Public Domain Dedication, what they hold under CC0 1.0). Left out are names of fewer than three letters or with a
+hyphen.

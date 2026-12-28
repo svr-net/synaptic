@@ -242,6 +242,59 @@ std::string ctype(const Type& t) {
   }
 }
 
+/// The bytes of a constant that is written out in full - numbers, Bools, Strings, lists and maps of them - as cf::table reads
+/// them: a number in as many bytes as its type has, low byte first; a String, a list and a map after their count in four.
+/// `items` counts the values. False where an item has to be worked out, or is of another type.
+bool table_bytes(const Expr& e, const Type& t, std::string& out, std::size_t& items) {
+  const auto number = [&](uint128 bits, int bytes) {
+    for (int i = 0; i < bytes; ++i) out += static_cast<char>(static_cast<unsigned char>(bits >> (8 * i) & 255));
+    ++items;
+    return true;
+  };
+  const auto counted = [&](std::size_t n) {
+    number(n, 4);
+    --items;
+  };
+  bool negative = false;
+  uint128 magnitude = 0;
+  switch (t.kind) {
+    case K::Bool:
+      return e.kind == Expr::Kind::Bool && number(e.boolean ? 1 : 0, 1);
+    case K::String:
+      if (e.kind != Expr::Kind::String) return false;
+      counted(e.text.size());
+      out += e.text;
+      ++items;
+      return true;
+    case K::Float: {
+      const bool minus = e.kind == Expr::Kind::Unary && e.text == "-";
+      const Expr& literal = minus ? *e.args[0] : e;
+      if (literal.kind != Expr::Kind::Float) return false;
+      return number(std::bit_cast<std::uint64_t>(minus ? -literal.number : literal.number), 8);
+    }
+    case K::List: {
+      if (e.kind != Expr::Kind::List || !t.elem || (t.n >= 0 && e.args.size() != static_cast<std::size_t>(t.n))) return false;
+      counted(e.args.size());
+      return std::all_of(e.args.begin(), e.args.end(), [&](const ExprPtr& x) { return table_bytes(*x, *t.elem, out, items); });
+    }
+    case K::Map: {
+      if (e.kind != Expr::Kind::Map || !t.elem || !t.elem2) return false;
+      counted(e.args.size() / 2);
+      for (std::size_t i = 0; i < e.args.size(); ++i) {
+        if (!table_bytes(*e.args[i], i % 2 == 0 ? *t.elem : *t.elem2, out, items)) return false;
+      }
+      return true;
+    }
+    default: {
+      static const std::map<K, int> kBytes = {{K::Int, 8}, {K::I8, 1},  {K::I16, 2}, {K::I32, 4},  {K::U8, 1},
+                                              {K::U16, 2}, {K::U32, 4}, {K::U64, 8}, {K::I128, 16}, {K::U128, 16}};
+      const auto bytes = kBytes.find(t.kind);
+      if (bytes == kBytes.end() || !wide_literal(e, negative, magnitude)) return false;
+      return number(negative ? 0 - magnitude : magnitude, bytes->second);
+    }
+  }
+}
+
 /// A list held as a typed C++ container: a std::vector, or the std::array of an Array<T, N>.
 bool is_vector(const std::string& c) { return c.rfind("std::vector<", 0) == 0 || c.rfind("std::array<", 0) == 0; }
 bool is_scalar(const std::string& c) {
@@ -561,7 +614,11 @@ class Generator {
   void build_constant_lists() {
     for (const std::string& name : constant_order_) {
       const ProgramInfo::ConstInfo& c = info_.consts.at(name);
-      line(constant_lists_.at(name) + " = " + as(*c.init, c.type).text + ";");
+      // A table that is written out is data, not code: the C++ compiler takes minutes over thousands of entries, and data is smaller.
+      std::string bytes;
+      std::size_t items = 0;
+      const bool table = table_bytes(*c.init, c.type, bytes, items) && items >= 16;
+      line(constant_lists_.at(name) + " = " + (table ? "cf::table<" + ctype(c.type) + ">(" + quote(bytes) + ")" : as(*c.init, c.type).text) + ";");
     }
   }
 

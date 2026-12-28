@@ -45,7 +45,7 @@ He is easy to please.
 They had to wait.
    They-Spn-had had-TOv-to to-I-wait
 She has been working hard.
-   She-Ssn-has has-PP-been been-Pa-working been-Pg-working working-MVa-hard
+   She-Ssn-has has-PP-been been-Pg-working working-MVa-hard
 You should have told me.
    You-Spn-should should-I-have have-PP-told told-Od-me
 He did not see the sign.
@@ -95,9 +95,9 @@ The building of the bridge took a year.
 They are thinking about buying a house.
    They-Spn-are are-Pg-thinking thinking-MVp-about about-Mgp-buying buying-Od-house a-Dsd-house
 Cats and dogs sleep a lot.
-   Cats-SJlb-and Cats-SJln-and and-SJrb-dogs and-SJrn-dogs and-Spn-sleep sleep-Od-lot a-Dsd-lot
+   Cats-SJln-and and-SJrn-dogs and-Spn-sleep sleep-Od-lot a-Dsd-lot
 He sells apples, pears and plums.
-   He-Ssn-sells sells-Od-and apples-SJlb-, apples-SJln-, ,-SJrb-pears ,-SJrn-pears ,-SJlb-and ,-SJln-and and-SJrb-plums and-SJrn-plums
+   He-Ssn-sells sells-Od-and apples-SJln-, ,-SJrn-pears ,-SJln-and and-SJrn-plums
 She plays both the piano and the violin.
    She-Ssn-plays plays-Od-and both-XJ-and the-Dsd-piano piano-SJln-and and-SJrn-violin the-Dsd-violin
 He either walks or takes the bus.
@@ -105,13 +105,13 @@ He either walks or takes the bus.
 She opened the door and went in.
    She-Ssn-and opened-Od-door opened-VJldn-and the-Dsd-door and-VJrdn-went went-Kin-in
 Farmers buy and sell wheat.
-   Farmers-Spn-and buy-VJlpn-and and-VJrpn-sell sell-Od-wheat
+   Farmers-Spn-and buy-VJlpo-and and-VJrpo-sell and-Od-wheat
 The soup was hot and salty.
    The-Dsd-soup soup-Ssn-was was-Pa-and hot-AJla-and and-AJra-salty
 A tall, thin man with a black hat came in.
    A-Dsd-man tall-A-man thin-A-man man-Mpn-with man-Ssn-came with-Jn-hat a-Dsd-hat black-A-hat came-Kin-in
 Animals such as cats and dogs live with people.
-   Animals-Mpn-as Animals-Spn-live such-_-as as-Jn-and cats-SJlb-and cats-SJln-and and-SJrb-dogs and-SJrn-dogs live-MVp-with with-Jn-people
+   Animals-Mpn-as Animals-Spn-live such-_-as as-Jn-and cats-SJln-and and-SJrn-dogs live-MVp-with with-Jn-people
 He has many pets, including three dogs.
    He-Ssn-has has-Od-pets many-Dpd-pets pets-MXmx-including including-Jn-dogs three-Dpn-dogs
 They looked after the children.
@@ -178,3 +178,27 @@ She said she would.
    She-Ssn-said said-CVe-would she-Ssn-would
 Both of them came.
    Both-Mpn-of Both-Spn-came Both-Ssn-came of-Jn-them
+They elected Anna president.
+   They-Spn-elected elected-Od-Anna elected-TIn-president
+She was elected president in May.
+   She-Ssn-was was-Pv-elected elected-TIn-president elected-MVp-in president-Mpn-in in-Jn-May
+The villagers spent the day selling goods.
+   The-Dpd-villagers villagers-Spn-spent spent-Od-day spent-Pg-selling the-Dsd-day selling-Od-goods
+The road was built between 1802 and 1805.
+   The-Dsd-road road-Ssn-was was-Pv-built built-MVp-between between-Jb-and 1802-NIf-and and-NIt-1805
+None of the farmers came.
+   None-_-of of-Dpa-farmers the-Dpd-farmers farmers-Spn-came
+Bacteria cause cholera.
+   Bacteria-Spn-cause cause-Od-cholera
+They came not by boat but by train.
+   They-Spn-came came-MVp-but not-EBy-but by-Jn-boat by-MJl-but but-MJr-by by-Jn-train
+They leave in the event of a war.
+   They-Spn-leave leave-MVp-of in-_-the the-_-event event-_-of of-Jn-war a-Dsd-war
+The house Anna owned was sold.
+   The-Dsd-house house-Rn-Anna house-Bs-owned house-Ssn-was Anna-Ssn-owned was-Pv-sold
+President Lincoln spoke in the General Assembly.
+   President-GN-Lincoln Lincoln-Ssn-spoke spoke-MVp-in in-Jn-Assembly the-D*d-Assembly General-G-Assembly
+The Romans built roads across Italy.
+   The-D*d-Romans Romans-Spn-built built-Od-roads built-MVp-across roads-Mpn-across across-Jn-Italy
+Anna met Peter in Lyon.
+   Anna-Ssn-met met-Od-Peter met-MVp-in in-Jn-Lyon
