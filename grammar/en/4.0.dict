@@ -28,6 +28,7 @@
 %   J         a preposition to what it takes
 %   E, EA, EN an adverb to a verb, an adjective or adverb, a number
 %   SJ, VJ, AJ, MJ   what joins like to like to each of the two: nouns, verbs, adjectives, phrases (l the left one, r the right)
+%   CJ        what opens a clause to the "and" or "or" before a second one that it opens too
 %   YS, YP    a noun to the "'s" or the "'" of what it has
 %   K         a verb to its particle
 
@@ -332,6 +333,8 @@ for_the_sake_of for_the_purpose_of
 north_of south_of east_of west_of northeast_of northwest_of southeast_of southwest_of north-east_of north-west_of south-east_of south-west_of
 upstream_of downstream_of upstream_from downstream_from far_from inland_from:
   {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or (Xdc- & MVp- & {Xcc+}) or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
+% "built it using bricks"
+using.r: [Jn+ & (MVp- or (Xdc- & MVp- & {Xcc+}) or (Xcc+ & COp+))]0.1;
 in.r during since.r from.r: <preposition>;
 from.x: Jr+ & <phrase>;
 for.r: <preposition> or (JG+ & MG-);
@@ -350,10 +353,11 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % A finite verb has a subject, and its clause is the sentence's (WV), is held by a word that opens it (CV), or says which one a noun
 % is, as the noun's own verb (RS, B) or with it for an object (B further on).
 % ("..., which causes it": its clause is held by nothing)
+<held>: WV- or CV- or [()]0.3;
 % (a long subject may be cut off by a comma: "the aim of the work done here, is to find it")
-<finite-one>: {@E-} & (({[Xdc-]0.4} & Ss- & (WV- or CV- or [()]0.3)) or Ssw- or (RS- & Bs-));
-<finite-many>: {@E-} & ((Sp- & (WV- or CV- or [()]0.3)) or Spw- or (RS- & Bp-));
-<finite-any>: {@E-} & (((S- or Si-) & (WV- or CV- or [()]0.3)) or S*w- or (RS- & B-));
+<finite-one>: {@E-} & (({[Xdc-]0.4} & Ss- & <held>) or Ssw- or (RS- & Bs-));
+<finite-many>: {@E-} & ((Sp- & <held>) or Spw- or (RS- & Bp-));
+<finite-any>: {@E-} & (((S- or Si-) & <held>) or S*w- or (RS- & B-));
 
 % "Dogs bark, says Anna."
 <quoted>: Xdc- & MVq- & SIn+;
@@ -366,12 +370,13 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 <v-none>: ();
 % (what is long may stand after a phrase: "calls into question the value of the crop")
 <v-object>: Od+ or [B-]0.02 or [MVp+ & Od+]0.35 or [Pg+]0.25;
-% (who is given it is a person or a beast, or a name)
-<v-two>: [Oi+ & On+]0.05;
+% (who is given it is a person or a beast, or a name; "the clues that he gives us")
+<v-two>: [Oi+ & (On+ or B-)]0.05;
 <v-complement>: Pa+ or Pv+ or [Od+]0.1;
 <v-object-complement>: Od+ & (OC+ or [TOv+]0.05);
 <v-that>: TH+ or [CVe+]0.15 or [QI+]0.1 or [Xc+ & CVe+]0.15;
-<v-object-that>: Od+ & (TH+ or [CVe+]0.25 or QI+);
+% (what looks so may be a clause that says which one the object is: "support policies that help people")
+<v-object-that>: Od+ & ([TH+]0.05 or [CVe+]0.25 or QI+);
 <v-to>: TOv+;
 <v-object-to>: Od+ & TOv+;
 <v-object-do>: Od+ & I+;
@@ -420,16 +425,16 @@ how.i: EAh+ & (({CO-} & Wq-) or QI- or [Jn-]0.1);
 <says>:
   ({N+} & {@MVa+} & (Od+ or [CVe+]0.3 or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [QI+]0.05 or [MVs+]0.1 or [B-]0.2) & {@MV+})
   or [<left-out>]0.3;
-<says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & (({@MVa+} & Od+ & {@MV+}) or (Pv+ & {@MV+}));
+<says-there>: SFt- & <held> & {N+} & (({@MVa+} & Od+ & {@MV+}) or (Pv+ & {@MV+}));
 % "Below is a list", "In the box are two books"
 <says-where>: PF- & (WV- or CV-) & {N+} & SIn+ & {@MV+};
 % "There remains a doubt", "there exist rules", "here comes the bus"
-<stands-there>: [SFt- & (WV- or CV- or [()]0.3) & Od+ & {@MV+}]0.2 or [PF- & (WV- or CV-) & SIn+ & {@MV+}]0.2;
-<says-it>: SFi- & (WV- or CV- or [()]0.3) & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2 or [(Pa+ or Pv+) & QI+]0.2);
+<stands-there>: [SFt- & <held> & Od+ & {@MV+}]0.2 or [PF- & (WV- or CV-) & SIn+ & {@MV+}]0.2;
+<says-it>: SFi- & <held> & {N+} & ((Pa+ & {@MV+} & (TH+ or TOv+)) or [Od+ & (TH+ or TOv+)]0.2 or [Pv+ & TH+]0.2 or [(Pa+ or Pv+) & QI+]0.2);
 is.v isn't.v isn’t.v: <asked-after> or (<asked> & (<says> or [()]0.1)) or (<finite-one> & <says>) or <says-there> or <says-where> or <says-it> or ({@E-} & VJrsn- & <says>) or (<says> & VJlsn+);
 are.v aren't.v aren’t.v: <asked-after> or (<asked> & (<says> or [()]0.1)) or (<finite-many> & <says>) or <says-there> or <says-where> or ({@E-} & VJrpn- & <says>) or (<says> & VJlpn+);
-am.v: Si- & (WV- or CV- or [()]0.3) & <says>;
-was.v-d wasn't.v-d wasn’t.v-d: <asked-after> or (<asked> & (<says> or [()]0.1)) or ({@E-} & (((Ss- or Si-) & (WV- or CV- or [()]0.3)) or (RS- & Bs-)) & <says>) or <says-there> or <says-where> or <says-it> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
+am.v: Si- & <held> & <says>;
+was.v-d wasn't.v-d wasn’t.v-d: <asked-after> or (<asked> & (<says> or [()]0.1)) or ({@E-} & (((Ss- or Si-) & <held>) or (RS- & Bs-)) & <says>) or <says-there> or <says-where> or <says-it> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
 were.v-d weren't.v-d weren’t.v-d: <asked-after> or (<asked> & (<says> or [()]0.1)) or (<finite-many> & <says>) or <says-there> or <says-where> or ({@E-} & VJrdn- & <says>) or (<says> & VJldn+);
 be.v: ({@E-} & I- & <says>) or ({@E-} & VJrin- & <says>) or (<says> & VJlin+) or (Wi- & <says>);
 been.v-d: {@E-} & PP- & <says>;
@@ -439,7 +444,7 @@ being.g: {@E-} & ((<doing> & <says>) or (<says> & <doing-apart>));
 <helps-done>: ({N+} & (PP+ or TOv+)) or [<left-out>]0.3;
 <helps-do>: ({N+} & I+) or [<left-out>]0.3;
 % "there may be a doubt", "there has been a change", "there used to be a shop", "there seems to be a mistake"
-<there-helped>: SFt- & (WV- or CV- or [()]0.3);
+<there-helped>: SFt- & <held>;
 has.vx hasn't.vx hasn’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-one> & <helps-done>) or ({@E-} & VJrsn- & <helps-done>) or (<helps-done> & VJlsn+);
 have.vx haven't.vx haven’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-many> & <helps-done>) or ({@E-} & I- & <helps-done>) or ({@E-} & VJrpn- & <helps-done>) or (<helps-done> & VJlpn+);
 had.vx hadn't.vx hadn’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-any> & <helps-done>) or ({@E-} & VJrdn- & <helps-done>) or (<helps-done> & VJldn+);
@@ -451,17 +456,17 @@ can.vm could.vm may.vm might.vm must.vm shall.vm should.vm will.vm would.vm cann
 "'ll.vm" "’ll.vm" "'d.vm" "’d.vm":
   (<there-helped> & <helps-do>) or <asked-after> or (<asked> & <helps-do>) or (<finite-any> & <helps-do>) or ({@E-} & (VJrsn- or VJrpn- or VJrdn-) & <helps-do>) or (<helps-do> & (VJlsn+ or VJlpn+ or VJldn+));
 ought.vx used.vx: (<finite-any> or <there-helped>) & {N+} & TOv+;
-"'s.vx" "’s.vx": <says-there> or [(Ss- & (WV- or CV- or [()]0.3) & (<says> or <helps-done>))]0.45;
-"'re.vx" "’re.vx": Sp- & (WV- or CV- or [()]0.3) & <says>;
-"'ve.vx" "’ve.vx": (Sp- or Si-) & (WV- or CV- or [()]0.3) & <helps-done>;
-"'m.vx" "’m.vx": Si- & (WV- or CV- or [()]0.3) & <says>;
+"'s.vx" "’s.vx": <says-there> or [(Ss- & <held> & (<says> or <helps-done>))]0.45;
+"'re.vx" "’re.vx": Sp- & <held> & <says>;
+"'ve.vx" "’ve.vx": (Sp- or Si-) & <held> & <helps-done>;
+"'m.vx" "’m.vx": Si- & <held> & <says>;
 
 % "to" and a verb: what is wanted, what for, what is to be done.
 to.r: {N-} & {[E-]0.1} & {[E+]0.1} & I+ & (TOv- or [MVi-]0.05 or TOn- or ({Xcc+} & [COi+]0.1) or [<opened> & Ss*i+]0.3 or [Wa-]0.3);
 in_order_to so_as_to: I+ & (MVi- or ({Xcc+} & COi+));
 
 not: N- or [E+]0.1 or Ny+ or EBb- or EBy+;
-never.e no_longer.e: E+ or N-;
+never.e no_longer.e in_no_way.e by_no_means.e: E+ or N-;
 n't n’t: N-;
 need.vx: <finite-any> & N+ & I+;
 % "get caught"
@@ -477,8 +482,10 @@ there.y: [<opened> & PF+]0.1 or [{Xcc+} & CO+]0.05;
 here.s there.s below.s above.s inside.s outside.s nearby.s abroad.s ago.s: [Mpn-]0.1;
 
 % What opens a clause inside another.
-that.c: (TH- & CV+) or [Mh- & CV+]0.3 or (Mtc- & CV+);
-<adverbial-clause>: {[E-]0.1} & CV+ & (({[Xdc-]0.1 & {Xcc+}} & MVs-) or (Xcc+ & COs+) or [COs+]0.1);
+% ("if dust blocks the valve or water reaches the motor")
+<clause>: CV+ & {CJ+};
+that.c: (TH- & <clause>) or [Mh- & <clause>]0.3 or (Mtc- & <clause>);
+<adverbial-clause>: {[E-]0.1} & <clause> & (({[Xdc-]0.1 & {Xcc+}} & MVs-) or (Xcc+ & COs+) or [COs+]0.1);
 because.c if.c unless although though.c while.c whereas when.c whenever where.c wherever once.c lest
 so_that even_though even_if as_if as_though as_long_as as_soon_as provided_that in_order_that given_that now_that except_that:
   <adverbial-clause>;
@@ -489,7 +496,7 @@ no_matter regardless.c: QI+ & ((Xcc+ & COs+) or [COs+]0.1 or ({[Xdc-]0.1} & MVs-
 % "when used as directed", "if possible"
 when.y if.y while.y once.y as.y though.y although.y unless.y until.y: (Mvp+ or [Map+]0.2 or Mgp+ or [MVp+]0.1) & (({Xdc- & {Xcc+}} & MVs-) or (Xcc+ & COs+) or [COs+]0.1);
 so.c: [Xdc- & CV+ & MVs-]0.1;
-whether if.w: CV+ & (QI- or [Jn-]0.1);
+whether if.w: <clause> & (QI- or [Jn-]0.1);
 % "what to do", "whom to ask", "whether to go"
 what.k who.k whom.k which.k whether.k whose.k: TOn+ & (QI- or [Od-]0.1 or [Jn-]0.1);
 whether.c: [<adverbial-clause>]0.2;
@@ -524,7 +531,8 @@ where.r when.r why.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 <adjective-alone>: <degree> & D*d- & {@M*n+} & {@MX+} & (<many> or <one>);
 <adjective>: <adjective-before> or <adjective-after> or (EAh- & (Qw+ or CV+)) or [<adjective-alone>]0.4;
 
-<adverb>: {EA-} & ([EL-]0.05 or E+ or ELl+ or ELr- or MVa- or ({Xcc+} & CO+) or EA+ or (Xdc- & Xcc+ & (E+ or MVa-)) or [Pa-]0.4);
+% ("longer days", "scarce water": what opens a sentence is rather an adjective before a noun)
+<adverb>: {EA-} & ([EL-]0.05 or E+ or ELl+ or ELr- or MVa- or (Xcc+ & CO+) or [CO+]0.05 or EA+ or (Xdc- & Xcc+ & (E+ or MVa-)) or [Pa-]0.4);
 
 very quite rather.e extremely really fairly highly: EA+;
 too.e so.e: EA+ or EN+;
@@ -556,7 +564,9 @@ so.f: MVa- or [Pa-]0.2;
 much.e far.e a_lot.e a_bit.e a_little.e no.e any.e: [EA+]0.03 or [MVa-]0.1;
 particularly.e especially.e: <adverb>;
 please.f: E+ or CO+ or MVa-;
-however therefore thus.e hence moreover furthermore nevertheless that_is that_is_to_say in_other_words: ({Xcc+} & CO+) or MVa- or (Xdc- & MVa-) or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
+% "..., thus showing that it works"
+thus.e hence: E+ or ({Xcc+} & CO+) or MVa- or (Xdc- & Xcc+ & (E+ or MVa-));
+however therefore moreover furthermore nevertheless that_is that_is_to_say in_other_words: ({Xcc+} & CO+) or MVa- or (Xdc- & MVa-) or (Xdc- & Xcc+ & (E+ or MVa-)) or [E+]0.1;
 there.e here.e: MVp- or [Pp-]0.2 or [Jn-]0.3 or ({Xcc+} & CO+);
 ago: Dpn- or Dt-;
 
@@ -623,7 +633,7 @@ and.j-o or.j-o:
    or (VJldo- & VJrdo+ & <finite-any>)
    or (VJlio- & VJrio+ & I-)
    or (VJlgo- & VJrgo+ & <doing>)) & (Od+ or B-) & {@MV+};
-and.j-c but.j-c or.j-c so.j-c yet.j-c nor.j-c: (Xdc- or [()]0.1) & WJ- & ((Wd+ & WV+) or [Wi+]0.5 or [Wq+]0.2);
+and.j-c but.j-c or.j-c so.j-c yet.j-c nor.j-c: ((Xdc- or [()]0.1) & WJ- & ((Wd+ & WV+) or [Wi+]0.5 or [Wq+]0.2)) or [CJ- & CV+]0.1;
 % "The mean, or average, is a number."
 or.x: Xo+;
 etc etc.: SJre- or ({Xdc-} & [MX-]0.3 & {Xcc+});
@@ -645,4 +655,4 @@ etc etc.: SJre- or ({Xdc-} & [MX-]0.3 & {Xcc+});
 
 UNLIMITED-CONNECTORS:
   S+ & SF+ & W+ & WV+ & WJ+ & WK+ & Wd+ & Wa+ & Wi+ & CO+ & COp+ & COs+ & COi+ & CV+ & TH+ & B+ & R+ & X+ & Xd+ & Xc+ & Xp+ & RW+ & MX+ & MV+ &
-  D+ & Wq+ & Q+ & SI+ & SJ+ & VJ+ & MJ+ & AJ+ & Od+ & On+ & OC+ & Jn+ & M+ & MVs+ & QI+;
+  D+ & Wq+ & Q+ & SI+ & SJ+ & VJ+ & MJ+ & AJ+ & CJ+ & Od+ & On+ & OC+ & Jn+ & M+ & MVs+ & QI+;

@@ -144,6 +144,8 @@ entry noun-who: \ or <noun-who$many>
 entry noun-to: \ or <noun-to$many>
 entry noun-to-seldom: \ or [<noun-to$many>]0.1
 entry noun-that: \ or <noun-that$many>
+% "policies that help people": where the noun is made of no verb that takes "that", its clause rather says which one it is
+entry noun-that-seldom: \ or [<noun-that$many>]0.05
 entry noun-person: \ or <noun-role> or <noun-named>
 entry noun-time: \ or <noun-time>
 entry noun-measure: \ or <noun-measure>

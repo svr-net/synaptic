@@ -3324,7 +3324,11 @@ settings are set up from a few bytes `build` wrote, with nothing parsed when it 
 runtime comes in parts - spaces, the quantum machine, the geometric algebra, grammars, link
 dictionaries - and a program is linked with those it uses; the linker leaves out every
 function and table nothing reaches, and the names of the rest (`--keep-cpp` keeps those, for
-a debugger). A program that prints a line is 0.67 MB, and one that searches a space 1.3 MB,
+a debugger). With `--lines`, each line of the C++ names the line of the program it is there for
+(`#line`), so that what goes by the lines of C++ goes by the program's: a debugger steps through
+them, and gcov counts those that a run reached. Built so, with a compiler that counts
+(`CXX` a script that calls `g++ "$@" -O0 --coverage`), a program's tests tell which of its lines
+none of them runs; `docker build --target grammar` tells it of `grammar/english.conforma`. A program that prints a line is 0.67 MB, and one that searches a space 1.3 MB,
 where both were 5.5 MB with everything in them (Linux on x86-64, g++ 13).
 
 A value is moved, not copied, where a variable is read for the last time. When a `let`,
@@ -5591,16 +5595,18 @@ space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Im
 conforma run <file> [--seed N] [--threads N|all] [--] [arguments]
                                                 run a program; what follows the file are its own arguments;
                                                 one that calls C++ is built first and run compiled
-conforma build <file> [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--link ARG]...
+conforma build <file> [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--lines] [--link ARG]...
                                                 compile ahead of time to a native executable; ARG goes to
-                                                the linker (a library or an object file)
+                                                the linker (a library or an object file); --lines: the C++
+                                                names the program's lines, for gcov or a debugger
 conforma build --target wasm <file> [-o program]
                                                 compile to WebAssembly: program.wasm and program.js,
                                                 run by `node program.js [arguments]`
 conforma build --lib <file> [-o name] [--target wasm]
                                                 a library of the functions the program exports (`export def`):
                                                 name.a and name.h, or name.wasm and name.js
-conforma emit-cpp <file> [-o out.cpp] [--lib]   the C++ translation unit `build` compiles
+conforma emit-cpp <file> [-o out.cpp] [--lib] [--lines]
+                                                the C++ translation unit `build` compiles
 conforma check <file> [--json]                  report problems; nothing runs
 conforma fmt <file> [--write | --check]         the canonical form
 conforma explain <file> [--ir] [--json]         run and print the trace

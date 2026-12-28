@@ -1,7 +1,8 @@
 #!/bin/sh
 # The English grammar of grammar/: compiled from its definitions and WordNet's words, twice, to the same bytes, and the
 # sentences of tests/grammar/english.txt read by it as tests/grammar/english.expected says; the forms of words, of which
-# tests/grammar/forms.expected has some.
+# tests/grammar/forms.expected has some. The second time by a build that counts the lines of english.conforma that run
+# (`conforma build --lines`, gcov): 95 of 100 at least.
 #
 #   sh tests/grammar.sh CONFORMA SOURCES WORDNET OUT
 #
@@ -16,11 +17,22 @@ cd "$sources/grammar"
 start=$(date +%s)
 "$work/english" en "$wordnet" wordnet "$out/en.links" "$out/forms.txt" "$out/words.txt"
 echo "made in $(($(date +%s) - start)) s"
-"$work/english" en "$wordnet" wordnet "$work/again.links" "$work/again.txt" > /dev/null
+mkdir "$work/counts"
+printf '#!/bin/sh\nexec g++ "$@" -O1 --coverage -fprofile-abs-path -dumpdir %s/\n' "$work/counts" > "$work/counting"
+chmod +x "$work/counting"
+"$conforma" build --lines --cxx "$work/counting" english.conforma -o "$work/counted" > /dev/null
+"$work/counted" en "$wordnet" wordnet "$work/again.links" "$work/again.txt" > /dev/null
 if cmp "$out/en.links" "$work/again.links" && cmp "$out/forms.txt" "$work/again.txt"; then
   echo "PASS the same files give the same grammar"
 else
   echo "FAIL the same files give another grammar"
+  exit 1
+fi
+ran=$(cd "$work/counts" && gcov -n ./*.gcda 2> /dev/null | grep -A 1 "^File '.*english.conforma'" | sed -n 's/^Lines executed:\([0-9]*\)\(\.[0-9]*\)\{0,1\}% of .*/\1/p')
+if [ "${ran:-0}" -ge 95 ]; then
+  echo "PASS $ran% of the lines of english.conforma run, 95% at least"
+else
+  echo "FAIL ${ran:-0}% of the lines of english.conforma run, less than 95%"
   exit 1
 fi
 # the forms of the words forms.expected holds

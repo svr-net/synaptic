@@ -988,11 +988,12 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     let when = part(has(time, w), "noun-time", []) + part(has(units, w), "noun-measure", []);
     let looks_many = t.ends("looks-many", w) && !t.ends("looks-one", w);
     let mass = (has(uncounted, w) && !has(done_once, w)) || t.ends("looks-doing", w);
-    // "the decision to go": what the verb it is made of takes, the noun takes
-    let made_so = has(alike, w) || list.any(unwrap_or(get(made, w), []), fn(v: String) => match (get(takes, v)) { Some(k) => t.senses_with(Takes(0, k), "to") > 0, None => false, });
+    // "the decision to go", "the claim that dogs bark": what the verb it is made of takes, the noun takes
+    let of_verb_with = fn(what: String) => list.any(unwrap_or(get(made, w), []), fn(v: String) => match (get(takes, v)) { Some(k) => t.senses_with(Takes(0, k), what) > 0, None => false, });
+    let made_so = has(alike, w) || of_verb_with("to");
     let after_it = fn(n: String) => part(has(lives, w), "noun-who", ["many", n]) +
                                     match (made_so) { true => t.fill("noun-to", ["many", n]), false => part(has(abstract, w), "noun-to-seldom", ["many", n]), } +
-                                    part(has(told, w), "noun-that", ["many", n]);
+                                    part(has(told, w), match (of_verb_with("that")) { true => "noun-that", false => "noun-that-seldom", }, ["many", n]);
     // "names" is many of "name" before it is the word WordNet has beside it
     let own_form = match (nouns[w] * 2 <= classes.most[w][NOUN]) { true => t.fill("rather-a-form", []), false => classes.rarer(t, w, NOUN), };
     // "the remains are", "trousers": many by their look, though each is listed as one word; "the poor are"
@@ -1072,7 +1073,8 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     if (len(odd) == 0 && (syllables(t, w) == 1 || (syllables(t, w) == 2 && t.ends("compared-by-ending", w)))) {
       for form in ["more", "most"] {
         let x = t.form(form, w);
-        if (!has(nouns, x) && !has(own, x)) {
+        // "a longer day", though one who longs is a longer too; but a "number" is what is more numb to nobody
+        if (!has(own, x) && (!has(nouns, x) || !has(classes.most, x) || classes.most[x][NOUN] < classes.most[w][ADJECTIVE])) {
           out.enter(t, x, "adjective-" + form, [], cost);
         }
       }

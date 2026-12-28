@@ -10,7 +10,7 @@ notes of a release are its section here (see `.github/release.sh`).
 - A grammar of English for `std:links`, `grammar/`: definitions of what each kind of word joins to, written here, and a program in
   Conforma that gives them to every noun, verb, adjective and adverb of WordNet by what WordNet says of it. The program holds no word
   itself: it fills in the templates of `grammar/en/templates.txt`. `docker build --target grammar` makes `en.links` of them (8.6 MB,
-  178,304 entries in the space) and `forms.txt`, the forms of every noun and verb, and reads the sentences of `tests/grammar/` by it;
+  178,368 entries in the space) and `forms.txt`, the forms of every noun and verb, and reads the sentences of `tests/grammar/` by it;
   `grammar/read.conforma` shows how a text is read. `grammar/README.md` says how it is made, what its links are and what it does
   not read yet.
 - `std:links`: a word's `entries` are those of its phrase's readings, the linkages whose links are the shortest in all. **This
@@ -20,6 +20,8 @@ notes of a release are its section here (see `.github/release.sh`).
   mean what they say too ("in the event of") are read as the idiom. They were read word by word where that made shorter links.
 - A constant list or map that is written out in full is data in a compiled program, not code that makes it: a map of 5,000 words
   compiles in 3 s, where g++ did not end in two minutes.
+- `conforma build --lines` (and `emit-cpp --lines`): each line of the C++ names the line of the program it is there for, so that a
+  debugger steps through the program's own lines and gcov tells which of them its tests reach.
 
 ## 3.10.0
 
@@ -209,13 +211,13 @@ Link grammars (`std:links`) are read from a space, by a parser written in Confor
   not yet (213 of 906 sentences and parts of 100 KB of web text).
 - The ways of a word that share a list of connectors on one side are checked once for that list
   when what cannot link is pruned, and a formula kept for the sentences to come keeps its lists
-  with it. The 2.5 million ways of the words of 102 sentences of web text, before pruning, hold
+  with it. The 2.5 million ways of the words of 114 sentences of web text, before pruning, hold
   248,000 different left lists and 188,000 different right ones. Preparing every sentence of
   100 KB of web text took 12.5 s on one thread instead of 32.4 s once the formulas were kept, and
   23.6 s instead of 39.8 s the first time, with the same linkages.
 - A function of `std:list` reached by a name of its own (`list.par_collect`) runs on the
   program's threads, as it does under a plain `import`; it ran on one.
-- 102 sentences of web text read in 5.1 to 5.5 s on four threads, 100 KB of it in 35 to 44 s
+- 114 sentences of web text read in 5.1 to 5.5 s on four threads, 100 KB of it in 35 to 44 s
   (121 to 122 s on one thread).
 
 ### Test coverage: a function counted once, where the sources define it
