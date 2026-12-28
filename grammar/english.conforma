@@ -578,7 +578,7 @@ def closed(dict: String) -> Map<String, Bool> {
         Some(i) => {
           let sub = slice(w, i + 1, len(w));
           let known = slice(w, 0, i);
-          let shut = !list.contains(["r", "c", "k", "y", "f", "vx", "a"], sub) || (sub == "r" && ends_with(known, "ing"));
+          let shut = !list.contains(["r", "c", "k", "y", "f", "vx", "a", "n"], sub) ;
           out[known] = shut || match (get(out, known)) { Some(k) => k, None => false, };
         }
         None => {
@@ -733,7 +733,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
         continue;
       }
       out.add(x + ".g", costing("({@E-} & (<doing> or VJrgn-) & " + does + ") or ({@E-} & " + does + " & (<doing-apart> or VJlgn+)) or ({EA-} & " + stands + ") or [<doing-named>]0.1" + shares("g"),
-                                seldom(x)));
+                                // "including", "following", "given": small words first
+                                match (has(own, x)) { true => "0.35", false => seldom(x), }));
     }
     let past = said + it + "((<finite-any> or ({@E-} & VJrdn-)) & " + does + ") or (" + does + " & VJldn+)" + there + shares("d");
     let had = "({@E-} & (PP- or VJrvn-) & " + does + ")";
