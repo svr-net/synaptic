@@ -220,7 +220,7 @@ behind.n above.n below.n within.n beneath.n here.n there.n now.n then.n: [Jn-]0.
 past.n back.n outside.n inside.n following.n: [<noun-one> or (<premodified> & <determined-many> & <many>)]0.1;
 these.d those.d many.d few.d several.d both.d: Dpd+;
 all.d half.d: Dpd+ or Dsd+ or Dpa+;
-both.da such.da: Dpa+;
+both.da such.da: [Dpa+]0.02;
 such.d more.d most.d less.d enough.d fewer.d: ({EN- or [EA-]0.05} & Dpd+) or [Dsd+]0.1;
 a_few a_lot_of lots_of a_number_of a_couple_of plenty_of a_variety_of: Dpd+ or [Dsd+]0.1;
 a_little a_bit_of: Dsd+;
@@ -388,13 +388,18 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % "He is ill, isn't he?"
 <asked-after>: [Xdc- & WJ- & SIn+]0.1;
 what.q who.q whom.q which.q how_much.q how_many.q: {CO-} & Wq- & ((Qw+ & {[B+]0.1}) or [S*w+]0.02);
+% ("so can she")
+so.q neither.q nor.q: [{CO-} & Wq- & Qw+]0.1;
 how.q why.q when.q where.q how_often.q how_long.q how_far.q how_well.q how_soon.q: {CO-} & Wq- & Qw+;
 % "How old are you?", "I know how old you are"
 how.i: EAh+ & (({CO-} & Wq-) or QI- or [Jn-]0.1);
 
 % "be": what something is, is like, does or has done to it.
+% What was said already is left out: "she said she would", "I asked where it was", "than I am".
+<left-out>: {N+} & {@MV+};
 <says>:
-  ({N+} & {@MVa+} & (Od+ or [CVe+]0.3 or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [QI+]0.05 or [MVs+]0.1 or [B-]0.2) & {@MV+});
+  ({N+} & {@MVa+} & (Od+ or [CVe+]0.3 or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [QI+]0.05 or [MVs+]0.1 or [B-]0.2) & {@MV+})
+  or [<left-out>]0.3;
 <says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & (({@MVa+} & Od+ & {@MV+}) or (Pv+ & {@MV+}));
 % "Below is a list", "In the box are two books"
 <says-where>: PF- & (WV- or CV-) & {N+} & SIn+ & {@MV+};
@@ -411,8 +416,8 @@ been.v-d: {@E-} & PP- & <says>;
 being.g: {@E-} & ((<doing> & <says>) or (<says> & <doing-apart>));
 
 % The verbs that help another: "have", "do", and those that say what may, must or will be.
-<helps-done>: {N+} & (PP+ or TOv+);
-<helps-do>: {N+} & I+;
+<helps-done>: ({N+} & (PP+ or TOv+)) or [<left-out>]0.3;
+<helps-do>: ({N+} & I+) or [<left-out>]0.3;
 % "there may be a doubt", "there has been a change", "there used to be a shop", "there seems to be a mistake"
 <there-helped>: SFt- & (WV- or CV- or [()]0.3);
 has.vx hasn't.vx hasn’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-one> & <helps-done>) or ({@E-} & VJrsn- & <helps-done>) or (<helps-done> & VJlsn+);
