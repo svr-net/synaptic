@@ -5,16 +5,20 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
-- `std:links` reads a word as a stem with an ending. A dictionary may say so in a file of its own, `4.0.stems`: how each ending makes a
-  form, the forms the stems of a pattern have, and the stems, each once; a grammar then holds a stem and none of its forms.
-  `links_forms(name, word)` gives a word's stem and ending, and each word of a sentence has its `forms`, where the links tell "leaves"
-  of "leaf" from "leaves" of "leave". A dictionary without the file is read as before.
+- `std:links` reads a word as a stem with an ending, and the stems need not be in the grammar. A dictionary may have placeholders for
+  them in a file of its own, `4.0.patterns`: how each ending makes a form, and the forms the stems of a pattern have. The stems are
+  given to the grammar beside it: `links_words(grammar, text)` compiles them, each once with the forms no ending makes, and
+  `links_load_words(name, words)` loads them. A stem may be of several words ("at home"). `links_forms(name, word)` gives a word's
+  stem and ending, and each word of a sentence has its `forms`, where the links tell "leaves" of "leaf" from "leaves" of "leave". A
+  dictionary without the file is read as before.
 - `LinkReader.meet(inout reader, texts)`: a reader keeps the words it has met, each looked up once, and opens the compiled template of
   a definition when a word first needs it. A reader is loaded in less time and memory, and reads faster what it has met.
 - What formulas of a link grammar say alike is kept once, in its bytes and in the space `LinkDictionary`, which keeps no graph of
   neighbours any more. **This changes what a program gets**: `links_space` gives a smaller number of entries.
-- The grammar of English in `grammar/` is written as stems and endings: 1.7 MB where it was 8.6 MB, 115,517 entries in the space
-  where there were 178,388, with the same sentences read the same way.
+- The grammar of English in `grammar/` is two files. `en.links` has the templates alone, the closed classes, the endings and the
+  patterns other words fill: 405 KB and 10,315 entries in the space, where one file of 8.6 MB and 178,388 entries held all. `en.words`
+  (1.25 MB) has WordNet's stems and the first names. A test fails when one of them gets into the grammar. **This changes what a program
+  loads**: `links_load_words` after `links_load`.
 - The grammar of English reads more constructions: sentences turned round by what opens them ("never have the farmers seen ..."), verbs
   joined by "or" after a denial, openers and asides between commas, verbs, adjectives and phrases joined by "as well as", citations
   in brackets, measures before a preposition ("500 yards from"), "consider him a genius", perfect and passive participles told apart

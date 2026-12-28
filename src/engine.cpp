@@ -3730,6 +3730,19 @@ class Vm {
       const std::string why = links::install(to_text(a.at(0)), std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
       return why.empty() ? result_ok() : result_err(why);
     }
+    if (fn == "links_words") {
+      const std::vector<std::uint8_t> data = to_bytes(a.at(0));
+      try {
+        return result_ok(bytes_of(links::Grammar::load(std::string_view(reinterpret_cast<const char*>(data.data()), data.size())).words(to_text(a.at(1)))));
+      } catch (const std::exception& e) {
+        return result_err(e.what());
+      }
+    }
+    if (fn == "links_load_words") {
+      const std::vector<std::uint8_t> data = to_bytes(a.at(1));
+      const std::string why = links::install_words(to_text(a.at(0)), std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
+      return why.empty() ? result_ok() : result_err(why);
+    }
     const links::Grammar* g = links::installed(to_text(a.at(0)));
     if (g == nullptr) return result_err("no link grammar is loaded under the name `" + to_text(a.at(0)) + "`");
     if (fn == "links_acceptable") {
@@ -3748,6 +3761,7 @@ class Vm {
     if (fn == "links_sentences") return result_ok(bytes_of(links::pack_tokens(g->sentences(to_text(a.at(1))))));
     if (fn == "links_dictionary") return result_ok(bytes_of(g->dictionary()));
     if (fn == "links_lookup") return result_ok(bytes_of(g->lookup(to_text(a.at(1)))));
+    if (fn == "links_phrases") return result_ok(bytes_of(g->phrases(to_text(a.at(1)))));
     if (fn == "links_class") return result_ok(RuntimeValue(g->class_of(to_text(a.at(1)))));
     ValueList names;
     for (const std::string& n : fn == "links_entries" ? g->entries_of(to_text(a.at(1))) : g->link_names()) names.push_back(RuntimeValue(n));
@@ -4052,7 +4066,8 @@ class Vm {
       return of_part(shared_.parts.grammars, called, a, span);
     }
     if (fn == "links_compile" || fn == "links_load" || fn == "links_names" || fn == "links_entries" || fn == "links_sentences" ||
-        fn == "links_acceptable" || fn == "links_dictionary" || fn == "links_class" || fn == "links_lookup") {
+        fn == "links_acceptable" || fn == "links_dictionary" || fn == "links_class" || fn == "links_lookup" || fn == "links_phrases" || fn == "links_words" ||
+        fn == "links_load_words") {
       return of_part(shared_.parts.links, called, a, span);
     }
     if (fn == "bytes") {

@@ -331,15 +331,21 @@
 <p>A link grammar is a dictionary people write: for each word, the links it can make to the words on its left and right, and their costs. It is compiled to bytes, the same from the same files on every machine, and a name holds its grammar for the rest of the program. Reading is the module <a href="#lib-links"><code>std:links</code></a>, a program in Conforma, which reads the dictionary from a space; these give it the dictionary, the sentences and the checks.</p>
 <dl class="terms">
 <dt id="fn-links_compile"><code>links_compile(files: Map&lt;String, String&gt;, language: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>The grammar of a dictionary in the format of the Link Grammar project's: <code>files</code> maps each file's path to its text, and <code>language</code> names the dictionary's directory. Its <code>4.0.dict</code> is required; <code>4.0.affix</code>, <code>4.0.regex</code>, <code>4.0.dialect</code>, <code>4.0.knowledge</code> and <code>4.0.stems</code> (words as stems with endings, which that project's format does not have) are read when given. An error names the file and the line of what is wrong.</dd>
+<dd>The grammar of a dictionary in the format of the Link Grammar project's: <code>files</code> maps each file's path to its text, and <code>language</code> names the dictionary's directory. Its <code>4.0.dict</code> is required; <code>4.0.affix</code>, <code>4.0.regex</code>, <code>4.0.dialect</code>, <code>4.0.knowledge</code> and <code>4.0.patterns</code> (the endings, and the patterns that words given by <a href="#fn-links_load_words"><code>links_load_words</code></a> fill, which that project's format does not have) are read when given. An error names the file and the line of what is wrong.</dd>
 <dt id="fn-links_load"><code>links_load(name: String, grammar: Bytes) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
 <dd>Gives <code>name</code> the grammar of the bytes for the rest of the program. The same bytes again do nothing; other bytes under a name that holds a grammar, or bytes that are no link grammar, are an error.</dd>
+<dt id="fn-links_words"><code>links_words(grammar: Bytes, text: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
+<dd>Words for the patterns of a grammar, as bytes: each stem by the pattern it fills (<code>"noun: dog leaf(many: leaves); adverb: at_home;"</code>), with the forms no ending makes. A grammar holds none of them itself. An error names the line of what is wrong.</dd>
+<dt id="fn-links_load_words"><code>links_load_words(name: String, words: Bytes) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
+<dd>Gives the grammar of <code>name</code> its words for the rest of the program. The same bytes again do nothing; other words, or those compiled for another grammar, are an error.</dd>
 <dt id="fn-links_names"><code>links_names(name: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
 <dd>The upper-case parts of the links of the grammar of <code>name</code> (<code>S</code>, <code>O</code>, <code>MV</code>, ...).</dd>
 <dt id="fn-links_entries"><code>links_entries(name: String, word: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
 <dd>The entries the dictionary of the grammar of <code>name</code> lists for a word as written (<code>"dogs"</code> gives <code>[dogs.n]</code>), in the dictionary's order; none for a word it does not list, whose classes are not looked at.</dd>
 <dt id="fn-links_lookup"><code>links_lookup(name: String, word: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
 <dd>The readings the dictionary of the grammar of <code>name</code> has for a word as written, each with its entry, its stem and its ending: packed, for <code>std:links</code> to read (<a href="#std-links-links_forms"><code>links_forms</code></a> gives them).</dd>
+<dt id="fn-links_phrases"><code>links_phrases(name: String, word: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
+<dd>The stems of several words given to the grammar of <code>name</code> that begin with a word as written, each with its words and how they are read in it: packed, for <code>std:links</code> to read.</dd>
 <dt id="fn-links_sentences"><code>links_sentences(name: String, text: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
 <dd>The sentences of <code>text</code>, cut where the grammar of <code>name</code> cuts them (at the end of a line, and after a full stop, a question or exclamation mark or an ellipsis before a word that may begin a sentence), each as its tokens split off by the affix file, with where each is in the text: packed, for <code>std:links</code> to read.</dd>
 <dt id="fn-links_class"><code>links_class(name: String, word: String) -&gt; Result&lt;String, String&gt;</code></dt>
@@ -1293,7 +1299,7 @@
 <dt id="std-links-link_span"><code>link_span(reader: LinkReader, text: String, opens: Bool) -&gt; Result&lt;LinkSpan, String&gt;</code></dt>
 <dd>A stretch of a text with what each run of its words can link, to be joined with others. <code>opens</code>: its first word may be capitalized because of where it stands. An error for a stretch with no word, or more than 252.</dd>
 <dt id="std-links-join_spans"><code>join_spans(reader: LinkReader, a: LinkSpan, b: LinkSpan) -&gt; Result&lt;LinkSpan, String&gt;</code></dt>
-<dd>Two stretches, the second right after the first, as one: what lies in either is kept, and only what spans the seam is worked out.</dd>
+<dd>Two stretches, the second right after the first, as one: what lies in either is kept, and only what spans the seam is worked out. A phrase of the words given that lies across the seam is not seen as one.</dd>
 <dt id="std-links-read_span"><code>read_span(reader: LinkReader, span: LinkSpan) -&gt; Linkage</code></dt>
 <dd>The stretch read as a sentence: the same linkages as its text read at once. Its places are those in the stretch.</dd>
 </dl>

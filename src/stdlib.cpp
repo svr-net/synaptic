@@ -4288,12 +4288,17 @@ const char kLinks0[] = R"conforma(// std:links - text read by a grammar written 
 // `links_names(name)` lists the grammar's links, and `links_entries(name, word)` the entries its
 // dictionary has for a word as written.
 //
-// Most words of a language are a stem with an ending, and a grammar can say so instead of listing
-// them: beside the dictionary, `en/4.0.stems` says how each ending makes a form of a stem, which
-// forms the stems of a pattern have, each with its formula, and the stems, each once
-// (`links_compile`'s own addition to the format). A word is then read by its stem and its ending,
-// and every reading says both: `links_forms(name, word)` of a word alone, and the `forms` of the
-// words of a sentence, where the links tell which of them it is ("leaves" of "leaf" or of "leave").
+// Most words of a language are a stem with an ending, and most stems link as many others do. So a
+// grammar need not list them: beside the dictionary, `en/4.0.patterns` has the placeholders they
+// fill (`links_compile`'s own addition to the format). It says how each ending makes a form of a
+// stem and which forms the stems of a pattern have, each with its formula, and names no stem. The
+// words are given to the grammar beside it, from wherever a program keeps them: `links_words(grammar,
+// text)` makes bytes of "noun: dog city leaf(many: leaves);", each stem by the pattern it fills, and
+// `links_load_words(name, words)` gives them to the grammar loaded under `name`, before a reader is
+// made or reads. A stem may be of several words ("at_home"), where the pattern takes such phrases.
+// A word is then read by its stem and its ending, and every reading says both: `links_forms(name,
+// word)` of a word alone, and the `forms` of the words of a sentence, where the links tell which of
+// them it is ("leaves" of "leaf" or of "leave").
 //
 // The dictionary is read from a space: `links_space(name)` puts the dictionary of the grammar
 // loaded under `name` into the space `LinkDictionary` - each kind of word and each kind of link
@@ -6434,6 +6439,19 @@ private struct Met {
 private struct MetWord {
   looks: List<Int>,
   guessed: Bool,
+  phrases: List<MetPhrase>,
+}
+
+// A phrase of the words given that begins with a word: its words, and the number of the reading each has in it.
+private struct MetPhrase {
+  words: List<String>,
+  looks: List<Int>,
+}
+
+// What `links_phrases` packs: the words of a phrase, and the reading of each.
+private struct Phrase {
+  words: List<String>,
+  looks: List<Look>,
 }
 
 // The most words a reader keeps: one that has more starts anew with the next texts it meets.
@@ -6499,6 +6517,7 @@ private struct Found {
   word: Written,
   looks: List<Look>,
   guessed: Bool,
+  phrases: List<Phrase>,
 }
 
 private def unmet_in(r: LinkReader, text: String) -> Result<List<Found>, String> {
@@ -6514,7 +6533,7 @@ private def make_room(inout r: LinkReader) {
     let grammar = r.name;
     for form in ["LEFT-WALL", "RIGHT-WALL"] {
       let ids = numbered_once(inout r, looked_up(grammar, form));
-      r.met.walls.append(MetWord(ids, false));
+      r.met.walls.append(MetWord(ids, false, []));
     }
   }
 }
@@ -6526,10 +6545,21 @@ private def learn(inout r: LinkReader, new: List<Found>) {
       continue;
     }
     let ids = numbered_once(inout r, x.looks);
+    // (two phrases that begin alike read their first words alike: each reading once)
+    let from = len(r.met.looks);
+    var phrases: List<MetPhrase> = [];
+    for p in x.phrases {
+      var its: List<Int> = [];
+      for l in p.looks {
+        let i = numbered_from(inout r, from, l);
+        its.append(i);
+      }
+      phrases.append(MetPhrase(p.words, its));
+    }
     if (x.word.first) {
-      r.met.first[x.word.form] = MetWord(ids, x.guessed);
+      r.met.first[x.word.form] = MetWord(ids, x.guessed, phrases);
     } else {
-      r.met.words[x.word.form] = MetWord(ids, x.guessed);
+      r.met.words[x.word.form] = MetWord(ids, x.guessed, phrases);
     }
   }
 }
@@ -6547,19 +6577,32 @@ private def having_met(reader: LinkReader, new: List<Written>) -> LinkReader {
 // A word's readings by their numbers, each once, their templates open.
 private def numbered_once(inout r: LinkReader, looks: List<Look>) -> List<Int> {
   let from = len(r.met.looks);
-  var out: List<Int> = [];
   for l in looks {
-    var there = false;
-    for i in from .. len(r.met.looks) {
-      there = there || r.met.looks[i] == l;
-    }
-    if (!there) {
-      out.append(len(r.met.looks));
-      r.met.looks.append(l);
-      open_all(inout r.templates, [l.formula]);
+    let i = numbered_from(inout r, from, l);
+  }
+  return list.range(from, len(r.met.looks));
+}
+
+// The number of a reading among those from number `from` on; one that is not there is put there, its template open.
+private def numbered_from(inout r: LinkReader, from: Int, l: Look) -> Int {
+  for i in from .. len(r.met.looks) {
+    if (r.met.looks[i] == l) {
+      return i;
     }
   }
-  return out;
+  r.met.looks.append(l);
+  open_all(inout r.templates, [l.formula]);
+  return len(r.met.looks) - 1;
+}
+
+// The phrases of the words given that begin with a word.
+private def phrases_from(grammar: String, w: Written) -> List<Phrase> {
+  let own: Result<List<Phrase>, String> = unpack(unwrap_or(links_phrases(grammar, w.form), []));
+  if (!w.first) {
+    return unwrap_or(own, []);
+  }
+  let small: Result<List<Phrase>, String> = unpack(unwrap_or(links_phrases(grammar, lower_ascii(w.form)), []));
+  return list.concat(unwrap_or(own, []), unwrap_or(small, []));
 }
 
 // A word's readings, as the dictionary gives them: one written with a capital where capitals are a
@@ -6587,8 +6630,9 @@ private def found(t: Tables, grammar: String, w: Written) -> Found {
       }
     }
   }
+  let phrases = phrases_from(grammar, w);
   if (len(looked) > 0) {
-    return Found(w, looked, false);
+    return Found(w, looked, false, phrases);
   }
   let c = unwrap_or(links_class(grammar, w.form), "");
   if (c != "") {
@@ -6597,7 +6641,7 @@ private def found(t: Tables, grammar: String, w: Written) -> Found {
   if (len(looked) == 0) {
     looked = looked_up_as(grammar, "<UNKNOWN-WORD>", w.form);
   }
-  return Found(w, looked, len(looked) > 0);
+  return Found(w, looked, len(looked) > 0, phrases);
 }
 
 // A wall of a sentence (0: the left one, 1: the right one), where the dictionary has one.
@@ -6608,7 +6652,7 @@ private def add_wall(r: LinkReader, which: Int, at: Int, inout x: Words) {
       0 => "LEFT-WALL",
       _ => "RIGHT-WALL",
     }, at, at, false));
-    let got = numbered_in(r.met, there, inout x);
+    let got = numbered_in(r.met, there.looks, inout x);
     x.went.append(got);
   }
 }
@@ -6621,22 +6665,44 @@ private def words_of(r: LinkReader, run: Run) -> Words {
 
 // The words of a run, each with its entries, as the reader has met them.
 private def add_words(r: LinkReader, run: Run, inout x: Words) {
+  // what the words are read as in the phrases that stand here
+  var here: List<List<Int>> = [];
+  for w in run.words {
+    here.append([]);
+  }
   for i in 0 .. len(run.words) {
     let w = run.words[i];
     let there = match (w.first) {
       true => r.met.first[w.form],
       false => r.met.words[w.form],
     };
+    for p in there.phrases {
+      let n = len(p.words);
+      if (i + n > len(run.words)) {
+        continue;
+      }
+      var stands = true;
+      for k in 1 .. n {
+        stands = stands && run.words[i + k].form == p.words[k];
+      }
+      if (stands) {
+        for k in 0 .. n {
+          if (!list.contains(here[i + k], p.looks[k])) {
+            here[i + k].append(p.looks[k]);
+          }
+        }
+      }
+    }
     x.words.append(PWord(w.form, run.toks[i].start, run.toks[i].end, there.guessed));
-    let got = numbered_in(r.met, there, inout x);
+    let got = numbered_in(r.met, list.concat(there.looks, here[i]), inout x);
     x.went.append(got);
   }
 }
 
 // The sentence's numbers of a word's entries, in order: each reading is numbered where the sentence first has it.
-private def numbered_in(m: Met, w: MetWord, inout x: Words) -> List<Int> {
+private def numbered_in(m: Met, looks: List<Int>, inout x: Words) -> List<Int> {
   var out: List<Int> = [];
-  for i in w.looks {
+  for i in looks {
     let at = slot(x.index, i + 1);
     if (x.index.keys[at] != 0) {
       out.append(x.index.vals[at]);

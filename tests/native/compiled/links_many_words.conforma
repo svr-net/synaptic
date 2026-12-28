@@ -10,7 +10,7 @@ system {
 def files() -> Map<String, String> {
   var f: Map<String, String> = map();
   f["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {D-} & ((Wd- & Ss+) or O-);\nthe: D+;\n<UNKNOWN-WORD>: <noun>;\n<CAPITALIZED-WORDS>: <noun>;\n";
-  f["xx/4.0.stems"] = "ending with-one: >s;\npattern verb with-one .v: Ss- & O+;\nstems verb: see take;\n";
+  f["xx/4.0.patterns"] = "ending with-one: >s;\npattern verb with-one .v: Ss- & O+;\n";
   f["xx/4.0.regex"] = "<CAPITALIZED-WORDS>: /^[A-Z][a-z]+$/\n";
   return f;
 }
@@ -28,7 +28,9 @@ def joined_up(xs: List<String>) -> String {
 }
 
 def main() -> Result<Unit, String> with actor_io, io {
-  try links_load("few", try links_compile(files(), "xx"));
+  let grammar = try links_compile(files(), "xx");
+  try links_load("few", grammar);
+  try links_load_words("few", try links_words(grammar, "verb: see take;"));
   try links_space("few");
   var reader = try links_reader("few");
   let texts = ["the dog sees the cat. Rex takes the x7", "The wug sees Rex"];

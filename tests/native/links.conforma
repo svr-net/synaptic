@@ -4,6 +4,7 @@
 // text read on their own and joined read as the whole. The compiled program prints what the interpreter prints.
 import "std:links";
 import "std:list";
+import "std:text";
 
 system {
   threads: 4,
@@ -137,9 +138,14 @@ def idiom() -> Map<String, String> {
 def stems() -> Map<String, String> {
   var f: Map<String, String> = map();
   f["st/4.0.dict"] = "LEFT-WALL: Wd+;\nRIGHT-WALL: ();\n<one>: {D-} & ((Wd- & Ss+) or O-);\n<many>: {D-} & ((Wd- & Sp+) or O-);\nthe: D+;\n<CAPITALIZED-WORDS>: (Wd- & Ss+) or O-;\n<UNKNOWN-WORD>: <one>;\n";
-  f["st/4.0.stems"] = "vowels: a e i o u;\nending many: ^sheep>sheep ?af>aves ?Cy>ies >s;\nending with-one: ?Cy>ies >s;\nending past: ^put>put e>ed >ed;\npattern noun - .n: <one>;\npattern noun many .p: <many>;\npattern verb - .v: Sp- & O+;\npattern verb with-one .v: Ss- & O+;\npattern verb past .d: (Ss- or Sp-) & O+;\nstems noun: leaf sheep dog;\nstems verb: leave put carry see(past: saw);\n";
+  f["st/4.0.patterns"] = "vowels: a e i o u;\nending many: ^sheep>sheep ?af>aves ?Cy>ies >s;\nending with-one: ?Cy>ies >s;\nending past: ^put>put e>ed >ed;\npattern noun - .n: <one>;\npattern noun many .p: <many>;\npattern verb - .v: Sp- & O+;\npattern verb with-one .v: Ss- & O+ & {MV+};\npattern verb past .d: (Ss- or Sp-) & O+;\npattern adverb - .e: MV-;\nphrases adverb 4;\n";
   f["st/4.0.regex"] = "<CAPITALIZED-WORDS>: /^[A-Z][a-z]+$/\n";
   return f;
+}
+
+// The words given to it: at least one of each pattern, and phrases that begin alike.
+def stem_words() -> String {
+  return "noun: leaf sheep dog;\nverb: leave put carry see(past: saw);\nadverb: again at_home at_long_last in_the_long_run in_the_end;\n";
 }
 
 def forms_shown(fs: List<LinkForm>) -> List<String> {
@@ -318,7 +324,14 @@ def run() -> Result<Unit, String> with actor_io, io {
   }
   // Words as stems with endings: what a word is a form of, by itself and as the links of a sentence tell.
   renew(LinkDictionary);
-  try links_load("stems", try links_compile(stems(), "st"));
+  let patterns = try links_compile(stems(), "st");
+  try links_load("stems", patterns);
+  print(forms_shown(try links_forms("stems", "leaves")));   // a grammar holds no stem: they are given to it
+  let given = try links_words(patterns, stem_words());
+  try links_load_words("stems", given);
+  try links_load_words("stems", given);
+  print(links_load_words("none", given), links_load_words("idiom", given), links_load_words("stems", try links_words(patterns, "noun: dog;")));
+  print(links_words(patterns, "nouns: dog;"), links_words([], "noun: dog;"), links_phrases("none", "at"));
   print(try links_space("stems"));
   for w in ["leaves", "sheep", "put", "saw", "carries", "the", "seed", "sheeps"] {
     print(w, forms_shown(try links_forms("stems", w)));
@@ -346,6 +359,24 @@ def run() -> Result<Unit, String> with actor_io, io {
   try reader.meet([]);
   try reader.meet(["the seen dog", "the seen dog put Rex"]);
   print(link_count(reader, "the seen dog put Rex"), joins_that_differ(reader, "the dog put the sheep"), joins_that_differ(unpacked, "the dog put the sheep"));
+  // Stems of several words, where they stand: as a phrase of one kind, their words by their own links otherwise.
+  for t in ["The dog carries the leaf again", "The dog carries the leaf at home", "The dog carries the leaf in the long run", "In the end the dog carries the leaf at long last",
+            "The dog carries the leaf at the home"] {
+    try readings(reader, t);
+    for s in try read_links(reader, t) {
+      for w in s.words {
+        var its: List<LinkForm> = [];
+        for f in w.forms {
+          if (f.entry != replace(f.entry, "_", "") || ends_with(f.entry, ".I")) {
+            its.append(f);
+          }
+        }
+        if (len(its) > 0) {
+          print(" ", w.form, forms_shown(its));
+        }
+      }
+    }
+  }
   var none = reader;
   none.name = "none";
   let refused = none.meet(["the dog"]);

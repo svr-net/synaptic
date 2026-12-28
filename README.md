@@ -212,7 +212,7 @@ docker build --target dist     -o out .   # the release build: the tarball for L
                                           #   then unpacked and used on another system (see Install)
 docker build --target wasm     -o out .   # the programs of `native`, compiled to WebAssembly (Emscripten) and run
                                           #   by Node.js, compared with the interpreter
-docker build --target grammar  -o out .   # the English grammar of grammar/ for std:links (out/en.links), and
+docker build --target grammar  -o out .   # the English grammar of grammar/ for std:links (out/en.links, en.words), and
                                           #   sentences read by it as expected
 docker build --target browser  -o out .   # the WebAssembly libraries of tests/native/exported/, called from a page
                                           #   in Chromium's headless shell

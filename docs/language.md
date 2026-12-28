@@ -2711,9 +2711,10 @@ is one character of UTF-8),
 linkage: which links start a domain, and the links a domain must hold, may not hold, must
 close in a cycle or may not reach past). What is wrong is said with the file and the line.
 
-Most words of a language are a stem with an ending. `4.0.stems` says so instead of listing
-every form; the format of the Link Grammar project has no such file, and a dictionary
-without it is compiled as before. Its statements end in `;`:
+Most words of a language are a stem with an ending, and most stems link as many others do. So
+the words of the open classes need not be in a grammar: `4.0.patterns` has the placeholders they
+fill, and the words are given to the grammar beside it. The format of the Link Grammar project
+has no such file, and a dictionary without it is compiled as before. Its statements end in `;`:
 
 - `vowels: a e i o u;` - the letters that are vowels.
 - `ending many: ^child>children ?Cy>ies s>ses >s;` - how an ending makes a form: rules
@@ -2723,11 +2724,23 @@ without it is compiled as before. Its statements end in `;`:
 - `pattern noun many .p: <many>;` - a form the stems of a pattern have: the ending (`-` for
   the stem itself), the letters after the dot of its entries, and its formula, in which the
   dictionary's macros and words may be named. A pattern has a statement for each of its forms.
-- `stems noun: dog city leaf(many: leaves);` - the stems of a pattern, each once; a form no
-  rule makes is written after its stem, by its ending. A stem may be of several patterns.
+- `phrases adverb 4;` - a stem of that pattern may be of several words, 4 at most (8 is the most
+  there can be). Such a pattern has the one form of the stem itself.
 
-A word is looked up by taking each ending off it, so a grammar holds a stem once and no form.
-`links_forms(name, word)` gives the forms (`LinkForm`) of a word as written: its `entry`, its `stem`
+The file names no stem, and a compiled grammar has no place for one. `links_words(grammar, text)`
+compiles words for a grammar, which a program keeps wherever its data is: `noun: dog city
+leaf(many: leaves);` gives the pattern `noun` three stems, and writes out the form of the third
+that no rule makes; `adverb: often at_home;` gives `adverb` a stem of two words. A stem may be of
+several patterns. `links_load_words(name, words)` gives them to the grammar loaded under `name`,
+once, for the rest of the program; words compiled for another grammar are refused. It is done
+before texts are read, as what a reader has met it does not look up again, and before `links_space`
+where the words are to be in the space too: a reader needs only the grammar there, and finds the
+words where they are given.
+
+A word is looked up by taking each ending off it, so the words hold a stem once and no form. A
+phrase is found where its words stand side by side, each joined to the next by links of its own
+(`_IA`, `_IB`, ...), and what it links to beyond itself hangs from its last word, as with an idiom
+of the dictionary. `links_forms(name, word)` gives the forms (`LinkForm`) of a word as written: its `entry`, its `stem`
 and its `ending` ("" for what no ending makes). A text's links tell which of them it is there.
 
 A grammar is bytes, the same from the same files on every machine; `links_load(name,
@@ -2798,7 +2811,8 @@ keeps what each run of its words can link; `join_spans(reader, a, b)` makes one 
 follow each other, in which what lies in either is kept and only what spans the seam is
 worked out; and `read_span(reader, span)` reads the stretch as a sentence. So a stretch
 grows on either side, by a word or by another stretch, and however it was put together it is
-read as the whole is. The texts are cut at blanks; `opens` says whether a stretch's first
+read as the whole is, but for a phrase of the words given that lies across a seam: its words are
+then read each by itself. The texts are cut at blanks; `opens` says whether a stretch's first
 word may be capitalized because of where it stands.
 
 The English dictionary of the Link Grammar project (release 5.12.5: 80,699 words in 102,874
@@ -2812,14 +2826,16 @@ length. A heading of 231 words, each capitalized, took 0.1 s.
 (On the machine these lines were written on, 4 cores.)
 
 A grammar of English comes with the repository: `grammar/` holds definitions of what each kind of word joins to,
-written here, and a program that gives them to the nouns, verbs, adjectives and adverbs of WordNet; `docker build
---target grammar` makes `en.links` of them, which `links_load` takes (`grammar/README.md`: how it is made, its links
-and what it does not read yet).
+written here, and a program that says which of them each noun, verb, adjective and adverb of WordNet fills; `docker build
+--target grammar` makes `en.links` of the definitions, which `links_load` takes, and `en.words` of the words, which
+`links_load_words` takes (`grammar/README.md`: how they are made, the links and what is not read yet).
 
 | Function | Gives |
 |---|---|
 | `links_compile(files, language)` | the grammar of a link-grammar dictionary's files, by their paths, as bytes, or why not |
 | `links_load(name, grammar)` | gives `name` the grammar of the bytes for the rest of the program (the effect `io`) |
+| `links_words(grammar, text)` | words for the patterns of a grammar's bytes, as bytes, or why not |
+| `links_load_words(name, words)` | gives the grammar of `name` its words for the rest of the program (the effect `io`) |
 | `links_names(name)` | the upper-case parts of the links of the grammar of `name` |
 | `links_entries(name, word)` | the entries the dictionary of the grammar of `name` lists for a word as written |
 | `links_forms(name, word)` | the same as `LinkForm`s: each entry with the stem and the ending that make the word |
@@ -2832,6 +2848,7 @@ and what it does not read yet).
 | `read_span(reader, span)` | the stretch as a sentence: its `Linkage`, its places those in the stretch |
 | `links_sentences(name, text)` | the sentences of a text as tokens, packed: what `read_links` reads |
 | `links_lookup(name, word)` | what `links_forms` gives, packed: what the reader looks words up by |
+| `links_phrases(name, word)` | the stems of several words that begin with a word, packed: what the reader finds phrases by |
 | `links_class(name, word)` | the first word class of the dictionary whose patterns a word matches, "" when none does |
 | `links_acceptable(name, words, lefts, rights, labels)` | whether a linkage of a sentence of `words` words passes the knowledge file's checks |
 | `links_dictionary(name)` | the whole dictionary, packed: what `links_space` puts into the space |

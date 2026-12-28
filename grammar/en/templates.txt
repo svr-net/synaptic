@@ -4,7 +4,8 @@
 %   list NAME: WORDS        words, or endings, or the numbers of WordNet's files of senses (05 animals, 18 persons, ...)
 %   endings NAME: RULES     how a form is made, by the end of the word: the first LEFT>RIGHT whose left it ends in puts the right in its
 %                           place. Before the left, "C" stands for a letter that is no vowel, "?" for any letter, which stay; "^" is
-%                           the beginning of the word
+%                           the beginning of the word. The grammar has these. What NAME-of-words says goes before them and is no ending
+%                           but the forms of some words: they are written out with the words
 %   takes NAME: PLACES      the senses of verbs that take a clause of that name (<v-NAME>, <p-NAME> in 4.0.dict), as FILE/FRAME: WordNet's
 %                           file of senses and sentence frame, "*" for any
 %   entry NAME SUBSCRIPT: FORMULA   an entry, or a part of one, with a $PLACE for each thing that is told of the word
@@ -15,19 +16,22 @@ list vowels-inside: a e i o u y
 % not said at the end of a word: "large"
 list silent: e
 
-% "cats", "boxes", "cities"; "women" and "firemen", but "humans"; "schoolchildren", "clubfeet", "half-lives"
-endings many: ^German>Germans cousin-german>cousin-germans human>humans ^roman>romans ^Roman>Romans norman>normans Norman>Normans ottoman>ottomans Ottoman>Ottomans
+% "women" and "firemen", but "humans"; "schoolchildren", "clubfeet", "half-lives"
+endings many-of-words: ^German>Germans cousin-german>cousin-germans human>humans ^roman>romans ^Roman>Romans norman>normans Norman>Normans ottoman>ottomans Ottoman>Ottomans
   shaman>shamans talisman>talismans brahman>brahmans Brahman>Brahmans dragoman>dragomans mussulman>mussulmans Mussulman>Mussulmans
   turkoman>turkomans Turkoman>Turkomans caiman>caimans cayman>caymans ceriman>cerimans dolman>dolmans hanuman>hanumans ^saman>samans
   ^soman>somans ^zaman>zamans ?man>men child>children ?foot>feet ?tooth>teeth ?wife>wives ?knife>knives ?leaf>leaves ?loaf>loaves
-  ?calf>calves half-life>half-lives ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
+  ?calf>calves half-life>half-lives
+% "cats", "boxes", "cities"
+endings many: ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
 % whose many is the word itself, and may be the other too: "sheep", "fish", "fishes"
 list many-as-one: aircraft antelope antiaircraft barracks bison buffalo cod craft crossroads deer elk fish folk gallows grouse hake halibut
   headquarters herring hovercraft mackerel means moose offspring perch pike plaice plankton quail reindeer roe salmon sheep shellfish
   shrimp spacecraft squid swine trout tuna watercraft wildfowl
 list ends-many-as-one: fish
 % the form of a verb with one who does it: "eats", "washes", "carries", "goes"
-endings with-one: ^have>has Co>oes ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
+endings with-one-of-words: ^have>has
+endings with-one: Co>oes ?Cy>ies s>ses x>xes z>zes ch>ches sh>shes >s
 % "walked", "used", "carried"; and the participle
 endings past: e>ed ?Cy>ied >ed
 endings done: e>ed ?Cy>ied >ed

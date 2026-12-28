@@ -64,13 +64,20 @@ class Grammar {
   Grammar& operator=(Grammar&&) noexcept;
 
   /// A grammar compiled from a dictionary's files: `files` maps each file's path ("en/4.0.dict", "en/words/words.n.1")
-  /// to its text, and `language` names the directory of the dictionary ("en"). Its 4.0.dict is required; 4.0.stems, 4.0.affix,
+  /// to its text, and `language` names the directory of the dictionary ("en"). Its 4.0.dict is required; 4.0.patterns, 4.0.affix,
   /// 4.0.regex, 4.0.dialect and 4.0.knowledge are read when present. Throws std::invalid_argument saying what is wrong and where.
   static Grammar compile(const std::map<std::string, std::string>& files, const std::string& language);
 
   /// The grammar as bytes, and a grammar from bytes (throws std::runtime_error saying what is wrong with them).
   std::string save() const;
   static Grammar load(std::string_view bytes);
+
+  /// The words of a text ("noun: dog leaf(many: leaves); adverb: at_home;") as bytes for this grammar: stems, each with the patterns of
+  /// the grammar it is of. Throws std::invalid_argument saying what is wrong and where. A grammar holds none of them.
+  std::string words(const std::string& text) const;
+  /// Gives the grammar the words of such bytes: "", or why not. A grammar takes words once, the same ones again as often as they are
+  /// given, with a compare-exchange, so that reading takes no lock.
+  std::string give_words(std::string_view bytes) const;
 
   /// The sentences of a text as tokens: cut at the end of a line, and after a token that ends a sentence before a token
   /// that may begin one; each token split by the affix file.
@@ -79,7 +86,7 @@ class Grammar {
   /// `ends[k]` are the words link `k` joins (left first) and `labels[k]` its name.
   bool acceptable(int words, const std::vector<std::pair<int, int>>& ends, const std::vector<std::string>& labels) const;
 
-  /// What the grammar holds: the number of words and stems it lists, of their entries, and its connector names.
+  /// What the grammar holds, with the words given to it: the number of words and stems it lists, of their entries, and its connector names.
   std::size_t word_count() const;
   std::size_t entry_count() const;
   std::vector<std::string> link_names() const;
@@ -89,6 +96,9 @@ class Grammar {
   /// The same, packed for `unpack` into `List<Look>` of std:links: each entry with the stem the word is a form of and the ending that
   /// makes it ("leaves" -> "leaves.p" of "leaf" by "many"; the word itself and "" for what no ending makes), and its definition's number.
   std::string lookup(const std::string& word) const;
+  /// The stems of several words that begin with a word as written ("at": "at home"), packed for `unpack` into `List<Phrase>` of
+  /// std:links: their words, and the reading of each of them in the phrase.
+  std::string phrases(const std::string& word) const;
 
   /// The whole dictionary, packed for `unpack` into `Dict` of std:links: its upper parts, its connectors, its formulas as
   /// nodes, its definitions, its words and stems (by spelling, then the walls and an unknown word) with their forms, the
@@ -110,6 +120,8 @@ class Grammar {
 /// holds none.
 std::string install(const std::string& name, std::string_view bytes);
 const Grammar* installed(std::string_view name);
+/// Gives the grammar loaded under `name` its words (Grammar::give_words): "", or why not.
+std::string install_words(std::string_view name, std::string_view bytes);
 
 /// Sentences as tokens in the packed form of `List<List<LinkToken>>` of std:links.
 std::string pack_tokens(const std::vector<std::vector<LinkToken>>& sentences);
