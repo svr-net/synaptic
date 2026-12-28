@@ -41,7 +41,7 @@ def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
     for p in s.phrases {
       var line = "  ";
       for l in p.readings[0] {
-        if (l.left > 0 && l.right < last && !starts_with(l.label, "X")) {
+        if (l.left > 0 && l.right < last && (!starts_with(l.label, "X") || starts_with(l.label, "XJ"))) {
           line = line + " " + s.words[l.left].form + "-" + name(l.label) + "-" + s.words[l.right].form;
         }
       }

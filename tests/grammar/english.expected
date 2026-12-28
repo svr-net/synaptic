@@ -44,8 +44,8 @@ He is easy to please.
    He-Ssn-is is-Pa-easy easy-TOv-to to-I-please
 They had to wait.
    They-Spn-had had-TOv-to to-I-wait
-She has been working all day.
-   She-Ssn-has has-PP-been been-Pa-working been-Pg-working working-Od-day all-Dpd-day all-Dsd-day
+She has been working hard.
+   She-Ssn-has has-PP-been been-Pa-working been-Pg-working working-MVa-hard
 You should have told me.
    You-Spn-should should-I-have have-PP-told told-Od-me
 He did not see the sign.
@@ -99,9 +99,9 @@ Cats and dogs sleep a lot.
 He sells apples, pears and plums.
    He-Ssn-sells sells-Od-and apples-SJlb-, apples-SJln-, ,-SJrb-pears ,-SJrn-pears ,-SJlb-and ,-SJln-and and-SJrb-plums and-SJrn-plums
 She plays both the piano and the violin.
-   She-Ssn-plays plays-Od-and the-Dsd-piano piano-SJln-and and-SJrn-violin the-Dsd-violin
+   She-Ssn-plays plays-Od-and both-XJ-and the-Dsd-piano piano-SJln-and and-SJrn-violin the-Dsd-violin
 He either walks or takes the bus.
-   He-Ssn-or walks-VJlsn-or or-VJrsn-takes takes-Od-bus the-Dsd-bus
+   He-Ssn-or either-XJ-or walks-VJlsn-or or-VJrsn-takes takes-Od-bus the-Dsd-bus
 She opened the door and went in.
    She-Ssn-and opened-Od-door opened-VJldn-and the-Dsd-door and-VJrdn-went went-Kin-in
 Farmers buy and sell wheat.
@@ -159,7 +159,7 @@ He left before the end.
 He left before she came.
    He-Ssn-left left-MVs-before before-CV-came she-Ssn-came
 Not only dogs but also cats like fish.
-   Not-_-only dogs-SJln-but but-EL-also but-SJrn-cats but-Spn-like like-Od-fish
+   Not-_-only only-XJ-but dogs-SJln-but but-EL-also but-SJrn-cats but-Spn-like like-Od-fish
 The film was long, but it was good.
    The-Dsd-film film-Ssn-was was-Pa-long but-Wd-it but-WV-was it-Ssn-was was-Pa-good
 Even the best players make mistakes.
