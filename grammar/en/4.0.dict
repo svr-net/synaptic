@@ -60,7 +60,7 @@ LEFT-WALL:
 
 ",":
   (Xdc+) or Xcc- or Xa- or Xj+
-  or (SJln- & SJrn+ & SJln+)
+  or (SJln- & {EL+} & SJrn+ & SJln+)
   or (SJlb- & SJrb+ & SJlb+)
   or [SJln- & SJrn+ & <many>]0.25 or [WJ- & Wd+ & WV+]0.5
   or (SJln- & SJre+ & <many>)
@@ -145,11 +145,13 @@ LEFT-WALL:
   <premodified> & ((Dsd- & {Dpa-}) or Dpn- or Dpd-) & {[@M*n+]0.1} & (MVt- or ({Xcc+} & CO+));
 
 "'s.p" "’s.p": YS- & D*d+;
+% "it is linked to Alzheimer's"
+"'s.f" "’s.f": YE-;
 "'.p" "’.p": YP- & D*d+;
 
 % Names: words that go together, the last their head; "of" and a name may follow ("University of Oxford").
 <named>:
-  ((({GN- or [@A-]0.1} & {D*d- or [Dpn-]0.1} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {@MX+}) & (<one> or Oi- or JG- or [<opened> & Spn+]0.3)) or ({D*d-} & YS+)
+  ((({GN- or [@A-]0.1} & {D*d- or [Dpn-]0.1} & {NM+} & {MG+} & {[@M*n+]0.05} & {[R+ & Bs+]0.2} & {[YE+]0.2} & {@MX+}) & (<one> or Oi- or JG- or [<opened> & Spn+]0.3)) or ({D*d-} & YS+)
    or [AN+]0.03);
 <name>: ({G-} & G+) or (G- & <named>) or [<named>]0.12;
 
@@ -236,7 +238,7 @@ BC BCE AD CE B.C. A.D. a.m. p.m. am.y pm.y: NY-;
 c. ca. circa: EN+;
 <FRACTION>: Dpn+ or Jn- or Od-;
 <YEAR-DATE>: ({Xdc-} & TY- & {Xcc+}) or Jn- or [<number>]0.1;
-<DECADE-DATE>: ({D*d-} & (Jn- or Od-)) or A+;
+<DECADE-DATE>: ({D*d-} & {@A-} & (Jn- or Od- or SJln+ or SJrn-)) or A+;
 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31: TM- or TM+ or <number>;
 I.i-r: [NM-]0.5;
 <ROMAN>: [NM-]0.1 or [A+]0.2;
@@ -296,7 +298,9 @@ in_need_of in_quest_of in_regard_to in_respect_of in_respect_to in_return_for in
 in_view_of in_honor_of in_honour_of in_memory_of in_support_of in_the_course_of in_the_event_of in_the_form_of in_the_wake_of
 in_the_absence_of in_the_presence_of on_the_ground_of on_the_grounds_of on_the_part_of on_the_strength_of on_the_basis_of on_the_verge_of
 with_reference_to with_regard_to with_the_exception_of with_the_aid_of with_the_help_of at_the_expense_of at_the_hands_of
-for_the_sake_of for_the_purpose_of:
+for_the_sake_of for_the_purpose_of
+north_of south_of east_of west_of northeast_of northwest_of southeast_of southwest_of north-east_of north-west_of south-east_of south-west_of
+upstream_of downstream_of upstream_from downstream_from far_from inland_from:
   {[E-]0.1} & <takes> & (MVp- or [Mp-]0.1 or Pp- or (Xcc+ & COp+) or [COp+]0.07 or (Xdc- & MVp- & {Xcc+}) or [Xdc- & MX*p- & Xcc+]0.2 or [Wa-]0.2);
 in.r during since.r from.r: <preposition>;
 from.x: NIr+ & <phrase>;
@@ -334,7 +338,7 @@ such_as including.r especially.r particularly.r for_example.r for_instance.r e.g
 % (who is given it is a person or a beast, or a name)
 <v-two>: [Oi+ & On+]0.05;
 <v-complement>: Pa+ or Pv+ or [Od+]0.1;
-<v-object-complement>: Od+ & OC+;
+<v-object-complement>: Od+ & (OC+ or [TOv+]0.05);
 <v-that>: TH+ or [CVe+]0.15 or [QI+]0.1;
 <v-object-that>: Od+ & TH+;
 <v-to>: TOv+;
@@ -406,7 +410,7 @@ ought.vx used.vx: <finite-any> & {N+} & TOv+;
 "'m.vx" "’m.vx": Si- & (WV- or CV- or [()]0.3) & <says>;
 
 % "to" and a verb: what is wanted, what for, what is to be done.
-to.r: {N-} & {[E-]0.1} & {[E+]0.1} & I+ & (TOv- or [MVi-]0.12 or TOn- or ({Xcc+} & [COi+]0.1) or [<opened> & Ss*i+]0.3 or [Wa-]0.3);
+to.r: {N-} & {[E-]0.1} & {[E+]0.1} & I+ & (TOv- or [MVi-]0.05 or TOn- or ({Xcc+} & [COi+]0.1) or [<opened> & Ss*i+]0.3 or [Wa-]0.3);
 in_order_to so_as_to: I+ & (MVi- or ({Xcc+} & COi+));
 
 not: N- or [E+]0.1 or Ny+ or EBb-;
@@ -448,6 +452,12 @@ what.w who.w which.w whatever whoever: [<opened> & B+ & Ssn+]0.1 or ((B+ or Ss*w
 that.r who.r which.r: R- & {[MXsp+]0.1} & (RS+ or CV+);
 whom.r: R- & CV+;
 which.x who.x whom.x: Xdc- & MX*r- & (S*w+ or [CV+ & B+]0.1) & {Xcc+};
+% "bottles, most of which are plastic"
+most_of_which.x some_of_which.x all_of_which.x many_of_which.x one_of_which.x two_of_which.x three_of_which.x both_of_which.x each_of_which.x
+none_of_which.x half_of_which.x few_of_which.x much_of_which.x several_of_which.x neither_of_which.x
+most_of_whom.x some_of_whom.x all_of_whom.x many_of_whom.x one_of_whom.x two_of_whom.x three_of_whom.x both_of_whom.x each_of_whom.x
+none_of_whom.x half_of_whom.x few_of_whom.x several_of_whom.x neither_of_whom.x:
+  Xdc- & MX*r- & (S*w+ or [CV+ & B+]0.1) & {Xcc+};
 which.j whom.j: Jw-;
 whose.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & D*d+ & CV+;
 where.r when.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
@@ -464,7 +474,7 @@ where.r when.r: (Mr- or (Xdc- & MX*w- & {Xcc+})) & CV+;
 <adjective-alone>: <degree> & D*d- & {@M*n+} & {@MX+} & (<many> or <one>);
 <adjective>: <adjective-before> or <adjective-after> or [<adjective-alone>]0.4;
 
-<adverb>: {EA-} & (E+ or ELl+ or ELr- or MVa- or ({Xcc+} & CO+) or EA+ or (Xdc- & Xcc+ & (E+ or MVa-)) or [Pa-]0.4);
+<adverb>: {EA-} & ([EL-]0.05 or E+ or ELl+ or ELr- or MVa- or ({Xcc+} & CO+) or EA+ or (Xdc- & Xcc+ & (E+ or MVa-)) or [Pa-]0.4);
 
 very quite rather.e extremely really fairly highly: EA+;
 too.e so.e: EA+ or EN+;
@@ -474,10 +484,10 @@ more.e most.e less.e least.e: ({EA-} & EA+) or [MVa-]0.1 or [E+]0.2;
 as.e: EA+ or EN+;
 than as.t: (Jn+ or [CV+]0.2 or [Pa+]0.4) & MVt-;
 only.e just.e even.e also.e still.e already.e almost.e nearly.e yet.e ever.e once.e first.e last.e:
-  EN+ or E+ or [EA+]0.1 or [MVa-]0.1 or [EJ+]0.3;
+  EN+ or E+ or EL- or [EA+]0.1 or [MVa-]0.1;
 % "even the best dogs", "only the last one"
 only.da just.da even.da: [Dpa+]0.05;
-about.e over.e around.e approximately roughly some.e up_to.e at_least.e more_than.e less_than.e: EN+ or [E+]0.4 or [EA+]0.1 or [EJ+]0.3;
+about.e over.e around.e approximately roughly some.e up_to.e at_least.e more_than.e less_than.e: EN+ or [E+]0.4 or [EA+]0.1;
 then.e now.e together.e apart.e away.e forward.e: <adverb>;
 so.f: MVa- or [Pa-]0.2;
 much.e far.e a_lot.e a_bit.e a_little.e no.e any.e: [EA+]0.03 or [MVa-]0.1;
@@ -516,7 +526,7 @@ forward.k: Kforward-;
 % "both dogs and cats", "not only dogs but also cats"
 both.j either.j neither.j not_only.j: XJ+;
 and.j-n or.j-n nor.j-n "&.j-n" as_well_as and_also and_even "and/or.n" but.j-n but_also.j-n:
-  <joiner> & ((SJln- & {EB+} & {XJ-} & SJrn+ & {[@M*n+]0.2}) or (SJlb- & {XJ-} & {Dpn-} & {D*- & {Dpa-}} & {EB+} & SJrb+ & {@M*n+} & {R+ & B+}))
+  <joiner> & ((SJln- & {EB+ or EL+} & {XJ-} & SJrn+ & {[@M*n+]0.2}) or (SJlb- & {XJ-} & {Dpn-} & {D*- & {Dpa-}} & {EB+} & SJrb+ & {@M*n+} & {R+ & B+}))
   & {[@MX+]0.1} & (<many> or Oi- or [<one>]0.1);
 % "usually, but not always,"
 and.j-e or.j-e but.j-e but_also.j-e: <joiner> & ELl- & {XJ-} & {EB+} & ELr+ & {Xcc+} & (E+ or MVa- or EA+);
