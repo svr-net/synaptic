@@ -10,7 +10,7 @@ notes of a release are its section here (see `.github/release.sh`).
 - A grammar of English for `std:links`, `grammar/`: definitions of what each kind of word joins to, written here, and a program in
   Conforma that gives them to every noun, verb, adjective and adverb of WordNet by what WordNet says of it. The program holds no word
   itself: it fills in the templates of `grammar/en/templates.txt`. `docker build --target grammar` makes `en.links` of them (8.6 MB,
-  178,368 entries in the space) and `forms.txt`, the forms of every noun and verb, and reads the sentences of `tests/grammar/` by it;
+  178,388 entries in the space) and `forms.txt`, the forms of every noun and verb, and reads the sentences of `tests/grammar/` by it;
   `grammar/read.conforma` shows how a text is read. `grammar/README.md` says how it is made, what its links are and what it does
   not read yet.
 - `std:links`: a word's `entries` are those of its phrase's readings, the linkages whose links are the shortest in all. **This

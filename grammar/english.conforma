@@ -941,9 +941,27 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
       }
     }
   }
+  // the comparative and the superlative of each adjective, listed or by its ending
+  var compared: Map<String, List<String>> = map();
   for w in keys(adjectives) {
     if (known(w)) {
       classes.of(w, ADJECTIVE, adjectives[w]);
+      var out = odd_adjectives.of_word(w);
+      if (len(out) == 0 && (syllables(t, w) == 1 || (syllables(t, w) == 2 && t.ends("compared-by-ending", w)))) {
+        for form in ["more", "most"] {
+          let x = t.form(form, w);
+          // "a longer day", though one who longs is a longer too; but a "number" is what is more numb to nobody
+          if (!has(own, x) && (!has(nouns, x) || !has(classes.most, x) || classes.most[x][NOUN] < adjectives[w])) {
+            out.append(x);
+          }
+        }
+      }
+      compared[w] = out;
+    }
+  }
+  for w in keys(compared) {
+    for x in compared[w] {
+      classes.of(x, ADJECTIVE, adjectives[w]);
     }
   }
   for w in keys(adverbs) {
@@ -1066,18 +1084,8 @@ def english(t: Templates, dict: String, files: Map<String, Bytes>) -> English {
     } else {
       out.enter(t, w, place, [], cost);
     }
-    let odd = odd_adjectives.of_word(w);
-    for x in odd {
+    for x in compared[w] {
       out.enter(t, x, match (t.ends("ends-in-most", x)) { true => "adjective-most", false => "adjective-more", }, [], cost);
-    }
-    if (len(odd) == 0 && (syllables(t, w) == 1 || (syllables(t, w) == 2 && t.ends("compared-by-ending", w)))) {
-      for form in ["more", "most"] {
-        let x = t.form(form, w);
-        // "a longer day", though one who longs is a longer too; but a "number" is what is more numb to nobody
-        if (!has(own, x) && (!has(nouns, x) || !has(classes.most, x) || classes.most[x][NOUN] < classes.most[w][ADJECTIVE])) {
-          out.enter(t, x, "adjective-" + form, [], cost);
-        }
-      }
     }
   }
   for w in keys(adverbs) {

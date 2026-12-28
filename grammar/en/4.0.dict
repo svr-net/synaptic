@@ -546,7 +546,8 @@ opposite.a little.a: <adjective>;
 used.a: [<adjective-before>]0.02;
 near.a still.a even.a okay.a: [<adjective>]0.2;
 well.a over.a: [<adjective-after>]0.05;
-yes no.f well.i oh ok okay either.k: {Xcc+} & CO+;
+% (what is said before a sentence has a comma after it: "No, cats eat fish" is not "No cats eat fish")
+yes no.f well.i oh ok okay either.k: (Xcc+ & CO+) or [CO+]0.3;
 % "he, too, came", "he came, too"
 too.f also.f either.f as_well.f: ({Xdc-} & MVa- & {Xcc+}) or (Xdc- & Xcc+ & E+);
 more.e most.e less.e least.e: ({EA-} & EA+) or [MVa-]0.1 or [E+]0.2;
