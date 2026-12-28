@@ -734,7 +734,8 @@ def english(dict: String, files: Map<String, Bytes>) -> String {
     let particle = match (get(particles, w)) { Some(p) => "{" + p + "} & ", None => "", };
     let does = "((" + particle + active(takes[w], of) + " & {@MV+})" + match (particle != "" && takes[w][1] > 0) { true => " or [Od+ & (" + unwrap_or(get(particles, w), "") + ") & {@MV+}]0.02", false => "", } + ")";
     let done = "(" + particle + passive(takes[w], of, has(phrasal, w)) + " & {@MV+})";
-    let there = match (takes[w][0] > 0) { true => " or <stands-there>", false => "", };
+    // "there remains a doubt", "there seems to be a mistake"
+    let there = match (takes[w][0] > 0) { true => " or <stands-there>", false => "", } + match (takes[w][kind_of("to")] > 0 && takes[w][kind_of("it-that")] > 0) { true => " or (<there-helped> & TOv+)", false => "", };
     let said = match (takes[w][5] > 0) { true => costing("(<quoted> or <quoted-before> or <quoted-between>)", match (takes[w][5] * 5 >= of) { true => "", false => "0.3", }) + " or ", false => "", };
     // "it seems that dogs bark"
     let it = match (takes[w][kind_of("it-that")] > 0) { true => "(SFi- & (WV- or CV-) & {@MV+} & TH+) or ", false => "", };

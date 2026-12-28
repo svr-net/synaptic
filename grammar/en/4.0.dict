@@ -395,7 +395,7 @@ how.i: EAh+ & (({CO-} & Wq-) or QI- or [Jn-]0.1);
 % "be": what something is, is like, does or has done to it.
 <says>:
   ({N+} & {@MVa+} & (Od+ or [CVe+]0.3 or [I+]0.5 or Pa+ or Pv+ or Pg+ or Pp+ or [TOv+]0.1 or [TH+]0.1 or [QI+]0.05 or [MVs+]0.1 or [B-]0.2) & {@MV+});
-<says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & {@MVa+} & Od+ & {@MV+};
+<says-there>: SFt- & (WV- or CV- or [()]0.3) & {N+} & (({@MVa+} & Od+ & {@MV+}) or (Pv+ & {@MV+}));
 % "Below is a list", "In the box are two books"
 <says-where>: PF- & (WV- or CV-) & {N+} & SIn+ & {@MV+};
 % "There remains a doubt", "there exist rules", "here comes the bus"
@@ -413,17 +413,19 @@ being.g: {@E-} & ((<doing> & <says>) or (<says> & <doing-apart>));
 % The verbs that help another: "have", "do", and those that say what may, must or will be.
 <helps-done>: {N+} & (PP+ or TOv+);
 <helps-do>: {N+} & I+;
-has.vx hasn't.vx hasn’t.vx: <asked-after> or (<asked> & <helps-done>) or (<finite-one> & <helps-done>) or ({@E-} & VJrsn- & <helps-done>) or (<helps-done> & VJlsn+);
-have.vx haven't.vx haven’t.vx: <asked-after> or (<asked> & <helps-done>) or (<finite-many> & <helps-done>) or ({@E-} & I- & <helps-done>) or ({@E-} & VJrpn- & <helps-done>) or (<helps-done> & VJlpn+);
-had.vx hadn't.vx hadn’t.vx: <asked-after> or (<asked> & <helps-done>) or (<finite-any> & <helps-done>) or ({@E-} & VJrdn- & <helps-done>) or (<helps-done> & VJldn+);
+% "there may be a doubt", "there has been a change", "there used to be a shop", "there seems to be a mistake"
+<there-helped>: SFt- & (WV- or CV- or [()]0.3);
+has.vx hasn't.vx hasn’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-one> & <helps-done>) or ({@E-} & VJrsn- & <helps-done>) or (<helps-done> & VJlsn+);
+have.vx haven't.vx haven’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-many> & <helps-done>) or ({@E-} & I- & <helps-done>) or ({@E-} & VJrpn- & <helps-done>) or (<helps-done> & VJlpn+);
+had.vx hadn't.vx hadn’t.vx: (<there-helped> & {N+} & PP+) or <asked-after> or (<asked> & <helps-done>) or (<finite-any> & <helps-done>) or ({@E-} & VJrdn- & <helps-done>) or (<helps-done> & VJldn+);
 having.vx: (<doing> & PP+) or (PP+ & <doing-apart>);
 does.vx doesn't.vx doesn’t.vx: <asked-after> or (<asked> & <helps-do>) or (<finite-one> & <helps-do>) or ({@E-} & VJrsn- & <helps-do>) or (<helps-do> & VJlsn+);
 do.vx don't.vx don’t.vx: <asked-after> or (<asked> & <helps-do>) or (<finite-many> & <helps-do>) or ({@E-} & VJrpn- & <helps-do>) or (<helps-do> & VJlpn+) or (Wi- & {N+} & I+);
 did.vx didn't.vx didn’t.vx: <asked-after> or (<asked> & <helps-do>) or (<finite-any> & <helps-do>) or ({@E-} & VJrdn- & <helps-do>) or (<helps-do> & VJldn+);
 can.vm could.vm may.vm might.vm must.vm shall.vm should.vm will.vm would.vm cannot.vm can't.vm can’t.vm couldn't.vm couldn’t.vm mustn't.vm mustn’t.vm shouldn't.vm shouldn’t.vm won't.vm won’t.vm wouldn't.vm wouldn’t.vm
 "'ll.vm" "’ll.vm" "'d.vm" "’d.vm":
-  <asked-after> or (<asked> & <helps-do>) or (<finite-any> & <helps-do>) or ({@E-} & (VJrsn- or VJrpn- or VJrdn-) & <helps-do>) or (<helps-do> & (VJlsn+ or VJlpn+ or VJldn+));
-ought.vx used.vx: <finite-any> & {N+} & TOv+;
+  (<there-helped> & <helps-do>) or <asked-after> or (<asked> & <helps-do>) or (<finite-any> & <helps-do>) or ({@E-} & (VJrsn- or VJrpn- or VJrdn-) & <helps-do>) or (<helps-do> & (VJlsn+ or VJlpn+ or VJldn+));
+ought.vx used.vx: (<finite-any> or <there-helped>) & {N+} & TOv+;
 "'s.vx" "’s.vx": <says-there> or [(Ss- & (WV- or CV- or [()]0.3) & (<says> or <helps-done>))]0.45;
 "'re.vx" "’re.vx": Sp- & (WV- or CV- or [()]0.3) & <says>;
 "'ve.vx" "’ve.vx": (Sp- or Si-) & (WV- or CV- or [()]0.3) & <helps-done>;
@@ -444,7 +446,8 @@ got.vx: (<finite-any> or PP- or VJrdn-) & Pv+ & {@MV+};
 getting.vx: ((<doing> or VJrgn-) & Pv+ & {@MV+}) or (Pv+ & {@MV+} & <doing-apart>);
 
 there.x: (<opened> & SFt+) or SIn-;
-here.y there.y below.y above.y: (<opened> & PF+) or [{Xcc+} & CO+]0.05;
+here.y below.y above.y: (<opened> & PF+) or [{Xcc+} & CO+]0.05;
+there.y: [<opened> & PF+]0.1 or [{Xcc+} & CO+]0.05;
 % "the section below", "people there"
 here.s there.s below.s above.s inside.s outside.s nearby.s abroad.s ago.s: [Mpn-]0.1;
 
