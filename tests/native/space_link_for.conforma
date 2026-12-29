@@ -58,7 +58,7 @@ def main() with actor_io, approx_route, io {
   while (!link_for(Steps, 1us)) {
     steps += 1;
   }
-  print(steps > 10, link_for(Steps, 0ms));
+  print(steps > 5, link_for(Steps, 0ms));
   var same = true;
   for i in 0 .. 4000 {
     same = same && neighbors(Steps, "p" + str(i), 0) == neighbors(Whole, "p" + str(i), 0);

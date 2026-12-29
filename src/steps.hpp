@@ -7,13 +7,24 @@
 #pragma once
 
 #include <algorithm>
-#include <coroutine>
 #include <cstddef>
 #include <exception>
 #include <functional>
 #include <utility>
+#if __has_include(<coroutine>)
+#include <coroutine>
+#else  // the library of Emscripten 3.1.6, which Ubuntu 24.04 has
+#include <experimental/coroutine>
+#pragma clang diagnostic ignored "-Wdeprecated-experimental-coroutine"
+#endif
 
 namespace conforma {
+
+#if __has_include(<coroutine>)
+namespace coroutines = std;
+#else
+namespace coroutines = std::experimental;
+#endif
 
 /// body(k) for each k < count; what `body` names must stay until they have run.
 struct Pieces {
@@ -24,11 +35,11 @@ struct Pieces {
 class Steps {
  public:
   struct promise_type;
-  using Handle = std::coroutine_handle<promise_type>;
+  using Handle = coroutines::coroutine_handle<promise_type>;
 
   struct promise_type {
     promise_type* whole = this;  // the outermost, which has what follows
-    Handle inner;                // the one that goes on next
+    Handle next_up;              // the one that goes on next
     const std::function<void(std::size_t)>* body = nullptr;
     std::size_t count = 0;  // the pieces to be run before it does
     std::size_t next = 0;   // and those that have run
@@ -37,19 +48,10 @@ class Steps {
     std::exception_ptr thrown;
 
     Steps get_return_object() { return Steps(Handle::from_promise(*this)); }
-    std::suspend_always initial_suspend() const noexcept { return {}; }
-    auto final_suspend() const noexcept {
-      struct ToOuter {
-        bool await_ready() const noexcept { return false; }
-        std::coroutine_handle<> await_suspend(Handle own) const noexcept {
-          const Handle to = own.promise().outer;
-          if (!to) return std::noop_coroutine();
-          own.promise().whole->inner = to;
-          return to;
-        }
-        void await_resume() const noexcept {}
-      };
-      return ToOuter{};
+    coroutines::suspend_always initial_suspend() const noexcept { return {}; }
+    coroutines::suspend_always final_suspend() noexcept {
+      if (outer) whole->next_up = outer;
+      return {};
     }
     void return_void() const noexcept {}
     void unhandled_exception() noexcept { thrown = std::current_exception(); }
@@ -59,7 +61,7 @@ class Steps {
         promise_type* whole;
         Pieces pieces;
         bool await_ready() const noexcept { return pieces.count == 0; }
-        void await_suspend(Handle) const noexcept {
+        void await_suspend(coroutines::coroutine_handle<>) const noexcept {
           whole->body = &pieces.body;
           whole->count = pieces.count;
           whole->next = 0;
@@ -73,11 +75,10 @@ class Steps {
         promise_type* whole;
         Handle other;
         bool await_ready() const noexcept { return false; }
-        Handle await_suspend(Handle own) const noexcept {
+        void await_suspend(Handle own) const noexcept {
           other.promise().whole = whole;
           other.promise().outer = own;
-          whole->inner = other;
-          return other;
+          whole->next_up = other;
         }
         void await_resume() const {
           if (other.promise().thrown) std::rethrow_exception(other.promise().thrown);
@@ -113,7 +114,7 @@ class Steps {
         if (!more()) return false;
       }
       p.next = p.count = 0;
-      (p.inner ? p.inner : handle_).resume();
+      (p.next_up ? p.next_up : handle_).resume();
       if (handle_.done()) {
         if (p.thrown) std::rethrow_exception(p.thrown);
         return true;

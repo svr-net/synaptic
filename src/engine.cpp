@@ -1183,8 +1183,10 @@ class LayerRouterActor final : public Actor {
     if (t == "Layers") return static_cast<std::int64_t>(index.max_level() + 1);
     if (t == "Repair") return static_cast<std::int64_t>(index.repair());
     if (t == "LinkFor") {
-      const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(std::get<DurationV>(m.args.at(0).v).seconds);
-      return index.link_some(threads_, [end] { return std::chrono::steady_clock::now() < end; });
+      const double seconds = std::get<DurationV>(m.args.at(0).v).seconds;
+      const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+      // However short the time, some are made, unless there is none.
+      return index.link_some(threads_, [end, some = seconds > 0.0]() mutable { return std::exchange(some, false) || std::chrono::steady_clock::now() < end; });
     }
     if (t == "Compact") return static_cast<std::int64_t>(index.compact());
 

@@ -4326,11 +4326,10 @@ insert_all(S, names, places);
 let _ = link_for(S, 0ms);                        // none yet: but no search waits for them from now on
 print(nearest(S, places[7], 3) == exact(S, places[7], 3));
 
-var steps = 1;
 while (!link_for(S, 2ms)) {
-  steps += 1;                                    // here a program sees to whatever has come
+  // here a program sees to whatever has come
 }
-print(steps > 1, link_for(S, 2ms), len(neighbors(S, "p7", 0)) > 0);
+print(link_for(S, 2ms), len(neighbors(S, "p7", 0)) > 0);
 print(nearest(S, places[7], 1)[0].name);
 ```
 
@@ -4338,7 +4337,7 @@ prints
 
 ```
 true
-true true true
+true true
 p7
 ```
 
