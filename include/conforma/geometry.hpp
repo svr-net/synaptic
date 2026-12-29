@@ -53,6 +53,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -1078,6 +1079,11 @@ class EcHnsw {
   inline Grade link_grade(const MeetRef& link) const;
   inline const ShortList<MeetRef>& meet_list(std::uint32_t id) const;
   inline ShortList<MeetRef>& meet_list_w(std::uint32_t id);
+  /// An entry's meets are kept in four parts, in this order, so that a walk up, across or down the spheres reads the links it
+  /// goes along alone, however many entries a sphere holds.
+  enum class Part : std::uint8_t { Holders, Crossed, Spheres, Rest };  ///< spheres that hold it, that it crosses, that it holds; all others
+  inline Part part_of(const MeetRef& link) const;
+  inline std::span<const MeetRef> meets_in(std::uint32_t id, Part part) const;
   inline const ShortList<EdgeRef>& out_list(std::uint32_t id) const;
   inline const ShortList<EdgeRef>& in_list(std::uint32_t id) const;
   inline ShortList<EdgeRef>& out_list_w(std::uint32_t id);

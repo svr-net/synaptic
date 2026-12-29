@@ -1016,6 +1016,18 @@ inline ShortList<EcHnsw::MeetRef>& EcHnsw::meet_list_w(std::uint32_t id) {
   if (s.meets.empty()) s.meets.resize(kSpan);
   return s.meets[id & kInSpan];
 }
+inline EcHnsw::Part EcHnsw::part_of(const MeetRef& link) const {
+  if (link_grade(link) != Grade::Sphere) return Part::Rest;
+  if (link.how == Meet::Inside || link.how == Meet::On) return Part::Holders;
+  if (link.how == Meet::Overlaps) return Part::Crossed;
+  return link.how == Meet::Holds ? Part::Spheres : Part::Rest;
+}
+inline std::span<const EcHnsw::MeetRef> EcHnsw::meets_in(std::uint32_t id, Part part) const {
+  const ShortList<MeetRef>& list = meet_list(id);
+  const auto first = std::partition_point(list.begin(), list.end(), [&](const MeetRef& m) { return part_of(m) < part; });
+  const auto last = std::partition_point(first, list.end(), [&](const MeetRef& m) { return part_of(m) == part; });
+  return {first, last};
+}
 inline const ShortList<EcHnsw::EdgeRef>& EcHnsw::out_list(std::uint32_t id) const {
   static const ShortList<EdgeRef> none;
   const Span& s = span_of(id, false);
@@ -2617,6 +2629,9 @@ bool EcHnsw::check_invariants(std::string* why) const {
         if (dead(p) || grade_at(p) != Grade::Point) return fail("a pair reads the row of an entry that is no point");
       }
     }
+    if (!std::is_sorted(meet_list(id).begin(), meet_list(id).end(), [this](const MeetRef& a, const MeetRef& b) { return part_of(a) < part_of(b); })) {
+      return fail("the meets of an entry out of their parts");
+    }
     for (const MeetRef& m : meet_list(id)) {
       if (m.id >= count_ || dead(m.id) || m.id == id) return fail("a meet with no live entry");
       const Meet back = converse(m.how);
@@ -4185,9 +4200,7 @@ std::vector<std::uint32_t> EcHnsw::holders_of(std::uint32_t x) const {
     if ((marks.get(s) & kWalked) != 0) continue;
     marks.set(s, kWalked);
     deeper = false;
-    for (const MeetRef& m : meet_list(s)) {
-      if (m.how == Meet::Holds && link_grade(m) == Grade::Sphere) ask(m.id);
-    }
+    for (const MeetRef& m : meets_in(s, Part::Spheres)) ask(m.id);
     run();
     if (!deeper) out.push_back(s);
   }
@@ -4197,8 +4210,19 @@ std::vector<std::uint32_t> EcHnsw::holders_of(std::uint32_t x) const {
 
 void EcHnsw::link_meet(std::uint32_t a, std::uint32_t b, Meet how) {
   if (std::any_of(meet_list(a).begin(), meet_list(a).end(), [&](const MeetRef& m) { return m.id == b; })) return;
-  meet_list_w(a).push_back(MeetRef{b, how, grade_at(b)});
-  meet_list_w(b).push_back(MeetRef{a, converse(how), grade_at(a)});
+  // Each at the end of its part: the first of every part after it goes to that part's end.
+  const auto add = [this](ShortList<MeetRef>& list, const MeetRef& link) {
+    list.push_back(link);
+    auto at = list.end() - 1;
+    for (Part part = Part::Rest; part > part_of(link); part = static_cast<Part>(static_cast<int>(part) - 1)) {
+      const auto first = std::partition_point(list.begin(), at, [&](const MeetRef& m) { return part_of(m) < part; });
+      *at = *first;
+      at = first;
+    }
+    *at = link;
+  };
+  add(meet_list_w(a), MeetRef{b, how, grade_at(b)});
+  add(meet_list_w(b), MeetRef{a, converse(how), grade_at(a)});
   touch(a, kDirtyMeets);
   touch(b, kDirtyMeets);
 }
@@ -4229,9 +4253,7 @@ void EcHnsw::put_inside(std::uint32_t x, const std::vector<std::uint32_t>& holde
 
 std::vector<std::uint32_t> EcHnsw::holders_linked(std::uint32_t x) const {
   std::vector<std::uint32_t> out;
-  for (const MeetRef& m : meet_list(x)) {
-    if ((m.how == Meet::Inside || m.how == Meet::On) && link_grade(m) == Grade::Sphere) out.push_back(m.id);
-  }
+  for (const MeetRef& m : meets_in(x, Part::Holders)) out.push_back(m.id);
   return out;
 }
 
@@ -4319,8 +4341,7 @@ void EcHnsw::cross_new(std::uint32_t s, std::uint32_t start, std::vector<Cand> m
       for (std::size_t j = 0; j < step.n; ++j) met.push_back(Cand{step.d[j], step.ids[j]});
       step.n = 0;
     };
-    for (const MeetRef& m : meet_list(start)) {
-      if (m.how != Meet::Overlaps) continue;
+    for (const MeetRef& m : meets_in(start, Part::Crossed)) {
       if (step.n == Step::kMost) run();
       step_add(step, m.id, node(s).radius);
     }
@@ -4404,9 +4425,7 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
   };
   marks.set(first, kTested | kHolds);
   stack.push_back(first);
-  for (const MeetRef& link : meet_list(first)) {
-    if (link.how == Meet::Overlaps) ask(link.id);
-  }
+  for (const MeetRef& link : meets_in(first, Part::Crossed)) ask(link.id);
   run();
   while (!stack.empty()) {
     const std::uint32_t s = stack.back();
@@ -4414,9 +4433,7 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
     if ((marks.get(s) & kWalked) != 0) continue;
     marks.set(s, kWalked);
     deeper = false;
-    for (const MeetRef& link : meet_list(s)) {
-      if (link.how == Meet::Holds && link_grade(link) == Grade::Sphere) ask(link.id);
-    }
+    for (const MeetRef& link : meets_in(s, Part::Spheres)) ask(link.id);
     run();
     if (deeper) continue;
     if (!std::binary_search(allowed.begin(), allowed.end(), s)) return false;
@@ -4432,7 +4449,7 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
   // apart than eps are no further apart along any one axis, so one coordinate rules out nearly all.
   if (r == 0.0) {
     const double off = 1.5 * eps * std::sqrt(m.kappa);
-    for (const MeetRef& link : meet_list(from)) {
+    for (const MeetRef& link : meets_in(from, Part::Rest)) {
       if (link.how != Meet::Holds || link_grade(link) != Grade::Point) continue;
       const double* y = row(link.id);
       if (std::abs(y[0] - c[0]) > off && (m.model != Model::Elliptic || std::abs(y[0] + c[0]) > off)) continue;
@@ -4497,8 +4514,8 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
   }
   // A sphere it would cross that is not inside `from` meets `from` and crosses it (the ball
   // lies in `from`), so it is one of the crossings linked to `from`.
-  for (const MeetRef& link : meet_list(from)) {
-    if (link.how == Meet::Overlaps && !look(link.id, false)) return false;
+  for (const MeetRef& link : meets_in(from, Part::Crossed)) {
+    if (!look(link.id, false)) return false;
   }
   if (!all_clear(false)) return false;
   fit->holders = std::move(smallest);
@@ -4567,57 +4584,59 @@ bool EcHnsw::fit_in(const std::vector<std::uint32_t>& in, const Vec& start, doub
   double depth = 0.0;
   const Vec x = deepest_point(in, start, &depth);
   if (!(depth > 1e-9 * m.diameter())) return false;
-  // The tangent space at x: the axes, the least aligned with x first, less what lies along x
-  // and along those before (Gram-Schmidt). Its directions: 48 drawn from `seed` (splitmix64),
-  // which fall between the axes and their diagonals, where a program that places siblings along
-  // those has put them; then +-b_k.
-  std::vector<std::size_t> axes(dim_);
-  for (std::size_t k = 0; k < dim_; ++k) axes[k] = k;
-  std::stable_sort(axes.begin(), axes.end(), [&](std::size_t p, std::size_t q) { return std::fabs(x[p]) < std::fabs(x[q]); });
-  std::vector<Vec> basis;
-  for (const std::size_t k : axes) {
-    if (basis.size() + 1 == dim_) break;
-    Vec v(dim_, 0.0);
-    v[k] = 1.0;
-    const double along = dot(v, x);
-    for (std::size_t i = 0; i < dim_; ++i) v[i] -= along * x[i];
+  std::vector<Vec> dirs;  // worked out when about x there is no room
+  const auto directions = [&] {
+    // The tangent space at x: the axes, the least aligned with x first, less what lies along x
+    // and along those before (Gram-Schmidt). Its directions: 48 drawn from `seed` (splitmix64),
+    // which fall between the axes and their diagonals, where a program that places siblings along
+    // those has put them; then +-b_k.
+    std::vector<std::size_t> axes(dim_);
+    for (std::size_t k = 0; k < dim_; ++k) axes[k] = k;
+    std::stable_sort(axes.begin(), axes.end(), [&](std::size_t p, std::size_t q) { return std::fabs(x[p]) < std::fabs(x[q]); });
+    std::vector<Vec> basis;
+    for (const std::size_t k : axes) {
+      if (basis.size() + 1 == dim_) break;
+      Vec v(dim_, 0.0);
+      v[k] = 1.0;
+      const double along = dot(v, x);
+      for (std::size_t i = 0; i < dim_; ++i) v[i] -= along * x[i];
+      for (const Vec& b : basis) {
+        const double on = dot(v, b);
+        for (std::size_t i = 0; i < dim_; ++i) v[i] -= on * b[i];
+      }
+      const double n = norm(v);
+      if (n > 1e-6) {
+        for (double& e : v) e /= n;
+        basis.push_back(std::move(v));
+      }
+    }
+    std::uint64_t z = seed;
+    const auto next = [&z] {
+      z += 0x9E3779B97F4A7C15ULL;
+      std::uint64_t v = z;
+      v = (v ^ (v >> 30)) * 0xBF58476D1CE4E5B9ULL;
+      v = (v ^ (v >> 27)) * 0x94D049BB133111EBULL;
+      return v ^ (v >> 31);
+    };
+    for (int k = 0; k < 48; ++k) {
+      Vec v(dim_, 0.0);
+      for (const Vec& b : basis) {
+        const double a = static_cast<double>(next() >> 11) * 0x1.0p-52 - 1.0;  // in [-1, 1)
+        for (std::size_t i = 0; i < dim_; ++i) v[i] += a * b[i];
+      }
+      const double n = norm(v);
+      if (n > 1e-9) {
+        for (double& e : v) e /= n;
+        dirs.push_back(std::move(v));
+      }
+    }
     for (const Vec& b : basis) {
-      const double on = dot(v, b);
-      for (std::size_t i = 0; i < dim_; ++i) v[i] -= on * b[i];
+      dirs.push_back(b);
+      Vec neg = b;
+      for (double& e : neg) e = -e;
+      dirs.push_back(std::move(neg));
     }
-    const double n = norm(v);
-    if (n > 1e-6) {
-      for (double& e : v) e /= n;
-      basis.push_back(std::move(v));
-    }
-  }
-  std::vector<Vec> dirs;
-  std::uint64_t z = seed;
-  const auto next = [&z] {
-    z += 0x9E3779B97F4A7C15ULL;
-    std::uint64_t v = z;
-    v = (v ^ (v >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    v = (v ^ (v >> 27)) * 0x94D049BB133111EBULL;
-    return v ^ (v >> 31);
   };
-  for (int k = 0; k < 48; ++k) {
-    Vec v(dim_, 0.0);
-    for (const Vec& b : basis) {
-      const double a = static_cast<double>(next() >> 11) * 0x1.0p-52 - 1.0;  // in [-1, 1)
-      for (std::size_t i = 0; i < dim_; ++i) v[i] += a * b[i];
-    }
-    const double n = norm(v);
-    if (n > 1e-9) {
-      for (double& e : v) e /= n;
-      dirs.push_back(std::move(v));
-    }
-  }
-  for (const Vec& b : basis) {
-    dirs.push_back(b);
-    Vec neg = b;
-    for (double& e : neg) e = -e;
-    dirs.push_back(std::move(neg));
-  }
   // About x, then about it in each direction, out to nine tenths of the room the ball leaves
   // and then half as far: a point delta from x lies at least depth - delta inside each sphere,
   // so a ball of radius rr there lies in all of them while delta <= depth - rr. Then smaller.
@@ -4629,6 +4648,7 @@ bool EcHnsw::fit_in(const std::vector<std::uint32_t>& in, const Vec& start, doub
       *r = rr;
       return true;
     }
+    if (dirs.empty()) directions();
     for (const double part : {0.9, 0.45}) {
       const double angle = (depth - rr) * part * std::sqrt(m.kappa);
       for (const Vec& u : dirs) {
@@ -5640,6 +5660,9 @@ void EcHnsw::finish_load() {
     for (const MeetRef& m : meet_list(id)) {
       if (m.id >= count_) bad_record("a meet with an entry that does not exist");
     }
+    // An older file has them in the order they were made.
+    const auto before = [this](const MeetRef& a, const MeetRef& b) { return part_of(a) < part_of(b); };
+    if (!std::is_sorted(meet_list(id).begin(), meet_list(id).end(), before)) std::stable_sort(meet_list_w(id).begin(), meet_list_w(id).end(), before);
   }
   std::string why;
   if (!check_invariants(&why)) bad_record(why);
