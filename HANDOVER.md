@@ -145,7 +145,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0 and 4.3.0 are released (4.3.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0, 4.3.0 and 4.4.0 are released (4.4.0 by
+  pull request 122: JSON read a piece at a time, `JsonStream`; 4.3.0 by
   pull request 121: a WebAssembly library in workers, with files the browser keeps; 4.2.0 by
   pull request 120: `std:files` and `std:index`; 4.1.0 by
   pull request 119: a link grammar holds templates and is given its words beside it; 4.0.0 by
@@ -260,6 +261,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 37 | the docker target `browser`: the WebAssembly library of `tests/native/exported/` called from a page in Chromium's headless shell (item 7 (a) below); each docker stage installs only what it uses (clang only for the `clang` target) |
 | 38 | release 0.3.0: the version number and the section `## 0.3.0` of `CHANGELOG.md`; nothing in the runtime blocks (spin-wait and compare-exchange only); arithmetic on vectors and matrices on fused kernels, with backends registered by name (item 10 below, part one) |
 | 104 | release 3.0.1: `std:links` cuts a sentence whose phrases can be made in too many ways in two at the punctuation nearest its middle, and resolves each half by itself |
+| 122 | release 4.4.0: `JsonStream` of `std:json`, a JSON text read a piece at a time for the values at the end of a path ("JSON read a piece at a time" below) |
 | 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
 | 120 | release 4.2.0: `std:files`, whole files and a `Shelf` of files under their SHA-256; `std:index`, an index kept in files, written once, looked up by a few reads and merged a page at a time; both in `src/stdlib.cpp`, tested by `tests/native/library_files.conforma` and `library_index.conforma` |
 | 119 | release 4.1.0: `std:links` reads a word as a stem with an ending; the patterns the stems fill are in the grammar (`4.0.patterns`), the stems beside it (`links_words`, `links_load_words`, `links_forms`, `links_forms_by`, `links_stem`; `GivenWords` in `src/links.cpp`, views into the bytes with a table by spelling). The grammar of English is two files, `en.links` and `en.words`; `tests/grammar/apart.conforma` fails when a stem or a first name gets into the grammar. A reader keeps the words it has met (`LinkReader.meet`). `fit_caps` on all threads; a thread that waits for an actor takes parts of its loops. Left: a phrase that lies across a cut of a long sentence (`link_span`) is not seen as one; "a room of her own" is not linked, as "own" for a noun would read the verb "own" worse |
@@ -1233,9 +1235,32 @@ built:
   `Int(Int)` imported by a name) and `format.a_string_is_written_so_that_it_reads_back_the_same`
   (bytes that only look like UTF-8). `library.the_reference_names_everything_a_module_offers`
   now asks for enums too. No test was rewritten.
-- Not done: a reader that streams (a document is read whole; JSON lines are read a line at
-  a time with `read_line`), `\u` escapes on output (`ensure_ascii`), a nesting limit the
+- Not done: `\u` escapes on output (`ensure_ascii`), a nesting limit the
   program chooses, and integers past 64 bits (they are read as Floats).
+
+**JSON read a piece at a time: done in pull request 122.** As it was built:
+- `JsonStream` in `kJson`: a small machine over the bytes (`read_on`): `next` says what may come (a value, a name, `:`, `,` or an end,
+  the rest of a string), `open` the brackets around it. What of the path leads to a value is a set of numbers of steps, bit `k` for
+  `k` steps (`onward`, `closed` for what `**` lets through), so that `**` needs no going back; hence at most 62 steps.
+- A value the path leads to is only marked where it starts (`from`); when it has ended, `value`, the reader of `parse_json`, reads it.
+  Everything is therefore read by the same functions as `parse_json` reads: `string_on` and `number_on` go on with a string or a
+  number, and `value` uses them too. A string that goes on over many pieces is not read again from its start, nor is a number
+  (`far`); a string beside the path is let go of as it is read, its place kept for the error (`began`).
+- Errors inside are a `Wrong`, what and at which byte; line and column are counted only when one is given, and up to what was let go of
+  (`pass`).
+- An error is given by the call after the one that gave the values before it, so that what a program gets does not depend on where
+  the text is cut. A number at the very end of a text that is wrong right there (`[1,2`, `5-`) is not given: `finish` says one
+  thing, the error.
+- `parse_json` lost nothing: its last step is a `match` as a statement, as one that is the value of a `return` copied the whole value
+  that was read (a quarter to a third of the time). Its strings are faster by `plain`, which takes the bytes that stand for themselves in one go.
+- Checked in docker by a program that is not kept: 65 texts, right and wrong ones, cut into two pieces at every place and into pieces of
+  every size, 17,132 runs, each compared with `parse_json`, taken and passed over; and 23 texts
+  that go wrong after some values, or are odd, for four paths, 32,728 runs, each compared with the text in one piece.
+  `tests/native/library_json_stream.conforma` keeps 768 of the first and 90 of the second.
+- Tests: `library.a_json_stream_gives_the_values_a_path_leads_to`,
+  `library.a_json_stream_says_what_is_wrong_after_the_values_before_it`, the program above, and the example `lib_json_stream` of
+  the site and of `docs/language.md`. No test was rewritten.
+- Not done: a path that asks for an item by its number, a condition in a path, and writing in pieces.
 
 **Moves at the last use: done in pull request 30.** As it was built:
 

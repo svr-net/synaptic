@@ -2485,15 +2485,19 @@ A value is written as Python's `json.dumps` writes it - `json_text` as with
 `separators=(",", ":")`, `json_pretty` as with `indent` - and a `Number` with the fewest
 digits that give the same Float back, always with a point or an exponent so that it is
 read back as a `Number`. A Float that is not finite, which JSON cannot write, is written
-`null`. Compiled, it read 18.3 MB of JSON lines (10,000 records, each with a text of about
-1,700 bytes) and took each record's text in 122-130 ms, and read an array of 100,000 small
-objects (6.4 MB) in 162-175 ms and wrote it back in 66-75 ms (three runs each); Python's
-`json`, which is written in C, took 41, 98 and 68 ms (in docker, on the machine these
-lines were written on).
+`null`. Compiled, it read 17.6 MB of JSON lines (10,000 records, each with a text of about
+1,650 bytes) and took each record's text in 106-111 ms, and read an array of 100,000 small
+objects (9.2 MB) in 186-209 ms and wrote it back in 96-114 ms (five runs each); Python's
+`json`, which is written in C, took 53-58, 102-109 and 93-99 ms (on the machine these lines
+were written on).
 
 | Function | Gives |
 |---|---|
 | `parse_json(text)` | the `Json` a text writes, as a `Result`: the error says what is wrong, at which line and column |
+| `JsonStream.start(path)` | a `JsonStream`: a JSON text read in pieces, for the values at the end of a path |
+| `JsonStream.lenient(path)` | the same, for a text that also has what JSON does not and other programs write: `NaN`, `Infinity` and `-Infinity` are read as `Null`, half a UTF-16 pair in a string as U+FFFD |
+| `s.add(piece)` | takes the next bytes of the text, which may end anywhere; gives the values they complete, a `Result<List<Json>, String>` |
+| `s.finish()` | the end of the text: the value that ends only there (a number), if any; an error when the text ends inside a value |
 | `json_text(v)` | `v` as JSON on one line, without spaces |
 | `json_pretty(v, indent)` | `v` as JSON with each item of an array or an object on a line of its own, `indent` spaces further in than the line that holds it |
 | `json_quote(s)` | a `String` as a JSON string, in quotes |
@@ -2544,6 +2548,62 @@ a value expected, found `}` at line 1, column 19
   null,
   true
 ]
+```
+
+A `JsonStream` reads a text of any size as it arrives, and keeps only what the program asked for.
+Each step of its path goes one level into the text: a name goes to the value of that name in an
+object, `*` to every item of an array and every value of an object, and `**` any number of
+levels down, none too. So `["rows", "*", "text"]` gives the `text` of each of the `rows`,
+`["**", "text"]` every `text` wherever it is, and `[]` each value of the text itself. The text
+may write any number of values one after another, as JSON lines do. A path has at most 62 steps.
+
+A value the path leads to is given whole, and not looked into for more. Everything beside it is
+read as strictly as `parse_json` reads, with the same words for what is wrong, and with the line
+and column in the whole text. The values before a mistake are given first; every call after
+that gives the error. However the text is cut into pieces, the values are the same. In memory
+are the last piece, the brackets that are open and the value being taken: compiled, 1.06 GB of
+JSON lines in pieces of 64 KiB, the text of each of 600,000 records taken, took 8.7-11.5 s in
+less than 5 MB (three runs, on the same machine).
+
+```conforma
+import "std:json";
+
+def main() -> Result<Unit, String> {
+  // An answer that arrives in pieces, cut anywhere.
+  let pieces: List<String> = ["{\"total\": 2, \"rows\": [{\"id\": 1, \"te", "xt\": \"caf\\u00", "e9\"}, {\"id\": 2, \"te", "xt\": \"tea\"}]}"];
+  var texts = JsonStream.start(["rows", "*", "text"]);
+  for piece in pieces {
+    let found = try texts.add(bytes(piece));
+    print(len(piece), "bytes:", found);
+  }
+  let last = try texts.finish();
+  print(last);
+  // JSON lines are values one after another; a mistake is given after the values before it.
+  var lines = JsonStream.start([]);
+  let records = try lines.add(bytes("{\"id\": 1}\n{\"id\": 2}\n{\"id\": }\n"));
+  print(records);
+  match (lines.finish()) {
+    Ok(more) => {
+      print(more);
+    }
+    Err(e) => {
+      print(e);
+    }
+  }
+  return Ok();
+}
+```
+
+prints
+
+```
+35 bytes: []
+13 bytes: []
+19 bytes: [Text(café)]
+13 bytes: [Text(tea)]
+[]
+[Object({id: Integer(1)}), Object({id: Integer(2)})]
+a value expected, found `}` at line 3, column 8
 ```
 
 `std:files` reads and writes whole files, and keeps files that never change under the
@@ -3513,9 +3573,9 @@ all its room at once - a map's table the smallest power of two that keeps it at 
 full, 2^ceil(log2 2n) slots for n entries - where growing one entry at a time doubles it
 and copies it each time.
 
-The program does the same either way: only copies are left out. Reading the 6.4 MB
-document of the `std:json` measurement in [the library](#the-library) took 436-459 ms
-when these values were copied and takes 162-175 ms now.
+The program does the same either way: only copies are left out. Reading an array of 100,000
+small objects as JSON (6.4 MB) took 436-459 ms when these values were copied, and 162-175 ms
+once they were not.
 
 A loop over `bytes(s)`, `keys(m)` or `values(m)` makes no list: it walks the bytes of the
 string or the entries of the map where they are, and in a loop over `keys(m)`, `m[k]` with

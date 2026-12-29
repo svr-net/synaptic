@@ -5,6 +5,17 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 4.4.0
+
+- `std:json` reads a text of any size a piece at a time. A `JsonStream` takes the text as it arrives, cut anywhere, and gives the
+  values at the end of a path: `JsonStream.start(["rows", "*", "text"])`, where `*` is every item and `**` any number of levels.
+  It is as strict as `parse_json`, with the same words for what is wrong and the line and column in the whole text; the values before
+  a mistake are given first. The text may be one value or many, as JSON lines are. In memory are the last piece, the open brackets
+  and the value being taken: 1.06 GB of JSON lines were read in less than 5 MB.
+- `JsonStream.lenient(path)` also takes what other programs write and JSON does not have: `NaN`, `Infinity` and `-Infinity` as `Null`,
+  and half a UTF-16 pair as U+FFFD.
+- Long lists of strings are read faster by `parse_json`: 600,000 short ones took 126-130 ms where they took 171-175 ms.
+
 ## 4.3.0
 
 - A WebAssembly library runs in workers: `conformaLoad({ workers: 1 })` starts the program in one, and every function gives a Promise,

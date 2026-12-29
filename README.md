@@ -340,11 +340,11 @@ move by some per cent from run to run):
 
 | What | Result |
 |---|---|
-| test suite, g++ / clang++ / ASan+UBSan / TSan | 787 of 787 tests pass with g++ (4.3.0); the other three builds run them for every pull request |
-| command-line checks (`tests/cli.sh`) | 147 of 147 pass (4.3.0) |
-| compiled programs against the interpreter (`tests/native.sh`) | 202 programs (4.3.0): the same standard output, standard error and exit status |
-| the same programs compiled to WebAssembly (`docker build --target wasm`) | 195 programs (4.3.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
-| a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.3.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 789 of 789 tests pass with g++ (4.4.0); the other three builds run them for every pull request |
+| command-line checks (`tests/cli.sh`) | 147 of 147 pass (4.4.0) |
+| compiled programs against the interpreter (`tests/native.sh`) | 203 programs (4.4.0): the same standard output, standard error and exit status |
+| the same programs compiled to WebAssembly (`docker build --target wasm`) | 196 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
+| a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.4.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
 | math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |
 | `par_fold` compiled, the sum of the squares of 0 .. 10^8 over `range(0, n)` (4 cores, shared) | 44.0 ms on one thread, 18.6 ms on four, the plain loop `for i in 0 .. n` 36.1 ms, best of three, the same value; peak resident memory 6.8 MiB, against 1,031 MiB when the list `range(0, n)` is made and folded |
 | `par_collect` compiled, one thread against four (4 cores) | the Collatz steps of 1 to 3,000,000: 876 ms with `threads: 1`, 254 ms with `threads: 4` (3.4x), best of three, the same output |
@@ -447,10 +447,11 @@ Not measured: the throughput of the actor runtime before and after it lost its l
   them with `private import`. A package is a directory with a `conforma.package` (its
   name, its version, the versions of the packages it needs). The packages a program needs
   are directories `packages/NAME` beside its manifest: nothing fetches them from a
-  network, and a program holds one version of each. The library is twelve modules:
+  network, and a program holds one version of each. The library is fourteen modules:
   lists, strings, maps, sets, numbers, time (UTC only: no time zones and no leap seconds),
   hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
-  compression (DEFLATE, zlib, gzip), JSON, and text read by a grammar learned from a treebank
+  compression (DEFLATE, zlib, gzip), JSON (whole, or a piece at a time), files kept once under
+  their SHA-256, an index kept in files, and text read by a grammar learned from a treebank
   or by a link grammar; there is no module yet for the network. A map
   keeps its keys in the order they were first set, and so does a set. `ParMap` and
   `ParSet` keep theirs in the order of the keys, and in more orders - by a part of each
