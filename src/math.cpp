@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 namespace conforma::math {
 
@@ -71,8 +72,74 @@ CONFORMA_ALWAYS_INLINE void rows_of_lanes(const double* u, std::size_t n, const 
   }
 }
 
+// Points side by side: a vector holds one coordinate of eight points, so that what is a lane of dot_rows is a vector here, and
+// the lanes are added in its order. They have a name each: an array of them would be kept in memory, not in registers.
+CONFORMA_ALWAYS_INLINE void columns_of_lanes(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+  for (std::size_t j = 0; j < count; j += kLanes) {
+    const RowItems* v = reinterpret_cast<const RowItems*>(columns + j * n);
+    RowItems total = {};
+    for (std::size_t b = 0; b < n; b += kBlock) {
+      const std::size_t end = b + kBlock < n ? b + kBlock : n;
+      RowItems l0 = {}, l1 = {}, l2 = {}, l3 = {}, l4 = {}, l5 = {}, l6 = {}, l7 = {};
+      std::size_t i = b;
+      for (; i + kLanes <= end; i += kLanes) {
+        l0 += v[i] * u[i];
+        l1 += v[i + 1] * u[i + 1];
+        l2 += v[i + 2] * u[i + 2];
+        l3 += v[i + 3] * u[i + 3];
+        l4 += v[i + 4] * u[i + 4];
+        l5 += v[i + 5] * u[i + 5];
+        l6 += v[i + 6] * u[i + 6];
+        l7 += v[i + 7] * u[i + 7];
+      }
+      const std::size_t rest = end - i;
+      if (rest > 0) l0 += v[i] * u[i];
+      if (rest > 1) l1 += v[i + 1] * u[i + 1];
+      if (rest > 2) l2 += v[i + 2] * u[i + 2];
+      if (rest > 3) l3 += v[i + 3] * u[i + 3];
+      if (rest > 4) l4 += v[i + 4] * u[i + 4];
+      if (rest > 5) l5 += v[i + 5] * u[i + 5];
+      if (rest > 6) l6 += v[i + 6] * u[i + 6];
+      total += ((l0 + l1) + (l2 + l3)) + ((l4 + l5) + (l6 + l7));
+    }
+    *reinterpret_cast<RowItems*>(out + j) = total;
+  }
+}
+
+typedef long long RowPlaces __attribute__((vector_size(kLanes * sizeof(double)), aligned(sizeof(double)), may_alias));
+
+// The smallest is known with its place at the end of the pass that takes the others out: no second look for it.
+CONFORMA_ALWAYS_INLINE std::size_t next_of_lanes(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+  const RowItems out = RowItems{} + std::numeric_limits<double>::infinity();
+  RowItems low = out;
+  RowPlaces here = {0, 1, 2, 3, 4, 5, 6, 7};
+  RowPlaces place = here;
+  for (std::size_t j = 0; j < count; j += kLanes) {
+    RowItems* at = reinterpret_cast<RowItems*>(left + j);
+    const RowItems x = *reinterpret_cast<const RowItems*>(row + j) < *reinterpret_cast<const RowItems*>(limits + j) ? out : *at;
+    *at = x;
+    const RowPlaces lower = x < low;
+    low = lower ? x : low;
+    place = lower ? here : place;
+    here += static_cast<long long>(kLanes);
+  }
+  std::size_t best = 0;
+  for (std::size_t k = 1; k < kLanes; ++k) {
+    if (low[k] < low[best] || (low[k] == low[best] && place[k] < place[best])) best = k;
+  }
+  return static_cast<std::size_t>(place[best]);
+}
+
 void rows_as_built(const double* u, std::size_t n, const double* const* rows, std::size_t count, double* out) noexcept {
   rows_of_lanes(u, n, rows, count, out);
+}
+
+void columns_as_built(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+  columns_of_lanes(u, columns, n, count, out);
+}
+
+std::size_t next_as_built(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+  return next_of_lanes(left, row, limits, count);
 }
 
 #if defined(__x86_64__)
@@ -85,6 +152,22 @@ __attribute__((target("avx512f"))) void rows_avx512(const double* u, std::size_t
                                                     double* out) noexcept {
   rows_of_lanes(u, n, rows, count, out);
 }
+
+__attribute__((target("avx2"))) void columns_avx2(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+  columns_of_lanes(u, columns, n, count, out);
+}
+
+__attribute__((target("avx512f"))) void columns_avx512(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+  columns_of_lanes(u, columns, n, count, out);
+}
+
+__attribute__((target("avx2"))) std::size_t next_avx2(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+  return next_of_lanes(left, row, limits, count);
+}
+
+__attribute__((target("avx512f"))) std::size_t next_avx512(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+  return next_of_lanes(left, row, limits, count);
+}
 #endif
 #else
 void rows_as_built(const double* u, std::size_t n, const double* const* rows, std::size_t count, double* out) noexcept {
@@ -93,6 +176,22 @@ void rows_as_built(const double* u, std::size_t n, const double* const* rows, st
     for (std::size_t b = 0; b < n; b += kBlock) total += dot_block(rows[r] + b, u + b, n - b < kBlock ? n - b : kBlock);
     out[r] = total;
   }
+}
+
+void columns_as_built(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+  for (std::size_t j = 0; j < (count + kLanes - 1) / kLanes * kLanes; ++j) {
+    const double* v = columns + j / kLanes * kLanes * n + j % kLanes;
+    out[j] = sum(n, [&](std::size_t i) { return v[i * kLanes] * u[i]; }, OneThread{});
+  }
+}
+
+std::size_t next_as_built(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+  std::size_t best = 0;
+  for (std::size_t j = 0; j < (count + kLanes - 1) / kLanes * kLanes; ++j) {
+    if (row[j] < limits[j]) left[j] = std::numeric_limits<double>::infinity();
+    if (left[j] < left[best]) best = j;
+  }
+  return best;
 }
 #endif
 
@@ -553,6 +652,44 @@ void dot_rows(const double* u, std::size_t n, const double* const* rows, std::si
     chosen.store(run, std::memory_order_relaxed);
   }
   run(u, n, rows, count, out);
+}
+
+ColumnForms column_forms() noexcept {
+  ColumnForms forms{{columns_as_built, nullptr, nullptr}, {next_as_built, nullptr, nullptr}, 1};
+#if defined(CONFORMA_ALWAYS_INLINE) && defined(__x86_64__)
+  __builtin_cpu_init();
+  if (__builtin_cpu_supports("avx2")) {
+    forms.dots[forms.count] = columns_avx2;
+    forms.next[forms.count++] = next_avx2;
+  }
+  if (__builtin_cpu_supports("avx512f")) {
+    forms.dots[forms.count] = columns_avx512;
+    forms.next[forms.count++] = next_avx512;
+  }
+#endif
+  return forms;
+}
+
+void dot_columns(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+  static std::atomic<void (*)(const double*, const double*, std::size_t, std::size_t, double*) noexcept> chosen{nullptr};
+  auto run = chosen.load(std::memory_order_relaxed);
+  if (run == nullptr) {
+    const ColumnForms forms = column_forms();
+    run = forms.dots[forms.count - 1];
+    chosen.store(run, std::memory_order_relaxed);
+  }
+  run(u, columns, n, count, out);
+}
+
+std::size_t next_left(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+  static std::atomic<std::size_t (*)(double*, const double*, const double*, std::size_t) noexcept> chosen{nullptr};
+  auto run = chosen.load(std::memory_order_relaxed);
+  if (run == nullptr) {
+    const ColumnForms forms = column_forms();
+    run = forms.next[forms.count - 1];
+    chosen.store(run, std::memory_order_relaxed);
+  }
+  return run(left, row, limits, count);
 }
 
 bool offer(const Backend* backend, const conforma_math_kernel& k, double* out) {

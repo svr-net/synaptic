@@ -8,6 +8,8 @@
   entry made where two objects meet (the circle where two spheres cross). A pair or a circle
   stays where it was made when its points move. `insert_all` makes points only. `nearest`
   routes through the points' channel; `nearest_grade` searches the others.
+- Many entries are linked together only when the space has no limit on memory, no `min_angle` and no metric of its own. With one of
+  those each is searched for as it comes, which takes many times as long.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no
   length, so no way is shorter by miles. What repeats is one arrow, not a row of them, and

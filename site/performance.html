@@ -44,7 +44,7 @@
 <p>This release</p>
 <ul>
 <li><a href="performance.html" aria-current="page">Performance</a>
-<ul class="sections"><li><a href="#compiled">Compiled against the interpreter and against hand-written C++</a></li><li><a href="#streams">Streams in bounded memory</a></li><li><a href="#parallel">Parallel loops</a></li><li><a href="#links">Text read by a link grammar</a></li><li><a href="#search">Search and the quantum simulators</a></li><li><a href="#spaces">Placing entries, edges, and a limit on memory</a></li><li><a href="#math">Math backends</a></li><li><a href="#log">The actor store's write-ahead log</a></li><li><a href="#parmap">ParMap</a></li><li><a href="#tests">How it is tested</a></li></ul></li>
+<ul class="sections"><li><a href="#compiled">Compiled against the interpreter and against hand-written C++</a></li><li><a href="#streams">Streams in bounded memory</a></li><li><a href="#parallel">Parallel loops</a></li><li><a href="#links">Text read by a link grammar</a></li><li><a href="#search">Search and the quantum simulators</a></li><li><a href="#linking">Linking entries, and what a search finds</a></li><li><a href="#spaces">Placing entries, edges, and a limit on memory</a></li><li><a href="#math">Math backends</a></li><li><a href="#log">The actor store's write-ahead log</a></li><li><a href="#parmap">ParMap</a></li><li><a href="#tests">How it is tested</a></li></ul></li>
 <li><a href="limits.html">Limits</a></li>
 <li><a href="releases.html">What is new</a></li>
 </ul>
@@ -161,13 +161,26 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </tbody></table></div>
 </div></section>
 <section class="band"><div class="in">
+<h2 id="linking">Linking entries, and what a search finds</h2>
+<p>With 4.4.0, on 4 threads, <code>M: 16</code>, <code>ef_construction: 200</code>, one run each. Found is the share of the 10 truly nearest, checked against a look at every entry.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Entries</th><th>Put in and linked</th><th>Found, <code>ef_search: 64</code></th><th>Found, <code>ef_search: 200</code></th></tr></thead>
+<tbody>
+<tr><td>192,376 points of 16 numbers that lie in groups, as names of things do; places near one of them</td><td>582 ms</td><td>98.8%</td><td>99.7%</td></tr>
+<tr><td>the same; places between two of them</td><td>582 ms</td><td>89.4%</td><td>95.8%</td></tr>
+<tr><td>34,243 spheres of the same space; places near one of them</td><td>106 ms</td><td>99.3%</td><td>100%</td></tr>
+<tr><td>the same; places between two of them</td><td>106 ms</td><td>80.8%</td><td>92.3%</td></tr>
+<tr><td>20,000 points spread evenly, of 3 numbers</td><td>39 ms</td><td>100%</td><td>100%</td></tr>
+<tr><td>20,000 points spread evenly, of 16 numbers</td><td>385 ms</td><td>99.9%</td><td>100%</td></tr>
+<tr><td>20,000 points spread evenly, of 64 numbers</td><td>2,137 ms</td><td>75.1%</td><td>97.1%</td></tr>
+<tr><td>200,000 points spread evenly, of 16 numbers</td><td>8,051 ms</td><td>99.6%</td><td>100%</td></tr>
+</tbody></table></div>
 <h2 id="spaces">Placing entries, edges, and a limit on memory</h2>
-<p>From the notes of 3.6.0: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.</p>
+<p>From the notes of 3.6.0, before entries were linked together: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>Time</th></tr></thead>
 <tbody>
 <tr><td>100,000 points, each fitted into one of 400 spheres (<code>fit_caps</code>, a channel for each grade)</td><td>1.0 s</td></tr>
-<tr><td>20,000 points put in (<code>insert_all</code>, <code>M: 16</code>)</td><td>2.4 s</td></tr>
 <tr><td>300,000 edges between the points (<code>insert_edges</code>)</td><td>0.34 s</td></tr>
 </tbody></table></div>
 <p><a href="spaces.html#memory"><code>memory: N</code></a>: 1,000,000 points of 16 numbers and 5,000,000 edges, in batches of 10,000 points and 100,000 edges, by a C++ program against the library.</p>

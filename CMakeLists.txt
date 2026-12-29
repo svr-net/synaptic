@@ -55,6 +55,7 @@ find_package(Threads REQUIRED)
 set(CONFORMA_SOURCES
   src/common.cpp
   src/geometry.cpp
+  src/link_all.cpp
   src/grammar.cpp
   src/links.cpp
   src/space_file.cpp
@@ -88,6 +89,7 @@ set(CONFORMA_TEST_SOURCES
   tests/test_common.cpp
   tests/test_tables.cpp
   tests/test_geometry.cpp
+  tests/test_link_all.cpp
   tests/test_space.cpp
   tests/test_quantum.cpp
   tests/test_actor.cpp

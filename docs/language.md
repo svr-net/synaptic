@@ -4283,6 +4283,22 @@ squared, so no root is taken), and a neighbour whose bound is beyond the farthes
 with a margin a thousand times the rounding, is passed over without its `acos`. The
 hits, their digits and the graph are those of computing every distance.
 
+### When the links between neighbours are made
+
+In a space of 1,024 entries or more, new entries wait for their links, and the first call that needs them makes them all:
+`nearest` and the other searches, a walk, `remove`, `update` or `save`. So filling a space takes little time, the first search
+after it takes a little longer, and every one after that finds the links there. Nothing ever answers without them. To have them
+made at a moment of your own, ask one `nearest` when the space is filled.
+
+Many entries are linked together, on all of the program's threads: near ones are gathered in small groups, all of a group are
+compared with each other, and each entry keeps the links worth having. Each grade of a space with `channels: grade` is linked on
+its own, and so are the spheres of `fit_caps`. If only a few are new, one in 32 or fewer, each is searched for instead, and the
+links of the others stay. The links are the same on any number of threads. `ef_construction` says how widely an entry looks:
+entries are gathered once for each hundred of it, twice at the usual 200.
+
+Entries are linked one part after another, as they come, in a space of fewer than 1,024 entries, with a limit on memory
+(`memory: N`), with `min_angle` and with a metric of your own. Times and what is found are in [measured.md](measured.md).
+
 ### The links between neighbours are always there
 
 `nearest` and the calls like it go along links that each entry keeps to some of its near neighbours: that is the HNSW of the
@@ -4976,15 +4992,8 @@ prints
 true
 ```
 
-`insert_all` takes the names in parts of 256: each entry of a part is searched for in the
-graph as it was before the part, then chooses its links from what it found and from the
-earlier entries of its part (both on the threads: a choice reads only the points, which
-linking does not change). Then each entry's own lists are written, and the links back to
-each list are made in the order of the entries, the lists on the threads, so that every
-list comes out as when the entries are linked one after the other. That graph is not the
-one that `insert` one name at a time builds, but its recall is as high (see the
-measurements in the changelog). All the names, or none, are inserted: a name that is already there is an
-error before anything changes. `space_bytes(S)` is what the index and the directory of
+All the names, or none, are inserted: a name that is already there is an error before anything
+changes. `space_bytes(S)` is what the index and the directory of
 names hold in memory, in bytes.
 
 ### Saving and loading

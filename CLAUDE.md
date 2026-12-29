@@ -87,7 +87,7 @@ The border between Conforma and the programs written in it - the meaning engine
   changed and run only the tests it touches (`test_conforma --filter=...`): the cloud
   machine has 4 processors, and a full `native` run there takes about ten minutes alone.
 - The pull request runs all eleven targets (`test`, `native`, `clang`, `sanitize`, `tsan`,
-  `direct`, `dist`, `wasm`, `grammar`, `browser`, `gpu`) as thirteen jobs: `native` and `wasm` in two parts
+  `direct`, `dist`, `wasm`, `grammar`, `browser`, `gpu`) as fifteen jobs: `native` and `wasm` in two parts
   each (`--build-arg CONFORMA_SHARD=i/2`). Nothing merges unless all are green there.
 - CI keeps each job's layers in the registry cache `ghcr.io/svr-net/conforma-cache:<job>`
   (every stage, `mode=max`): a layer whose files have not changed is not made again. A

@@ -451,13 +451,15 @@ class EcHnsw {
   /// diameter, the whole space), and each tag is one the filtered searches can ask for.
   /// The graph routes on the centre either way.
   int insert(Label label, const Vec& v, double radius, const std::vector<std::string>& tags);
-  /// Many inserts at once, in the order given; returns how many. The search for each new
-  /// entry's neighbours runs on `threads` threads (0: one per core, at most 16) over the
-  /// graph as it was before the part of the batch (up to 256 entries) the entry is in;
-  /// then, on one thread and in order, each entry is linked to the best of what it found
-  /// and of the entries of its part before it (exact distances). Levels are drawn in order
-  /// from the index's Rng. The result does not depend on the number of threads, but it is
-  /// not the graph one insert after another builds (recall is measured, not assumed).
+  /// Many inserts at once, in the order given; returns how many. With 1024 entries or more
+  /// they wait, and are linked together (link_all.hpp) on `threads` threads (0: one per core,
+  /// at most 16) by the first call that needs the links. With fewer, or a limit on memory, the
+  /// search for each new entry's neighbours runs on the threads over the graph as it was before
+  /// the part of the batch (up to 256 entries) the entry is in; then, in order, each entry is
+  /// linked to the best of what it found and of the entries of its part before it (exact
+  /// distances). Levels are drawn in order from the index's Rng. The result does not depend on
+  /// the number of threads, but it is not the graph one insert after another builds (recall is
+  /// measured, not assumed).
   /// Throws, inserting nothing, on a duplicate label or a wrong dimension.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, unsigned threads = 0);
   /// insert_batch for points of an index with channels: entry i's level from keys[i] (none: the
@@ -921,6 +923,31 @@ class EcHnsw {
   /// detached helpers that claim runs of items by fetch-add; the caller works too and spins until
   /// the helpers are out.
   void parallel_for(std::size_t n, unsigned threads, const std::function<void(std::size_t)>& body) const;
+  // --- entries that wait for their links ---
+  // In an index of kTogether entries or more a new entry waits, and whatever goes along the links, changes them or saves them
+  // links those that wait first (settle): a few by a search for each, many together with all others (link_all), which takes
+  // about as long as a search for one in fifty of them.
+  static constexpr std::size_t kTogether = 1024;
+  static constexpr std::size_t kWorthAll = 32;  ///< one waiting for each so many entries, and all are linked together
+  static constexpr std::size_t kPart = 256;     ///< entries searched for at once
+  enum LinksState : int { kLinked, kWaiting, kLinking };
+  mutable std::atomic<int> links_state_{kLinked};
+  std::vector<std::uint32_t> waiting_;  ///< by node id, in the order they came
+  unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
+  /// So many entries follow: whether they wait.
+  bool expect(std::size_t more, unsigned threads);
+  void wait_for_links(std::uint32_t id);
+  /// Links those that wait. Threads that ask at once do it once: the others spin until it is done.
+  void settle() const {
+    if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
+  }
+  void link_waiting() const;
+  void link_those(const std::vector<std::uint32_t>& ids);
+  void link_channel(int ch);  ///< all entries of a channel together
+  /// Up to kPart entries of one channel: each is searched for on the threads, then linked in order.
+  void link_part(const std::uint32_t* part, std::size_t count, unsigned threads);
+  void count_in(std::uint32_t id);     ///< a new entry is one of those the index holds
+  void connect_new(std::uint32_t id);  ///< and is linked to the others
   /// One new entry of a batch: what the parallel phase found for it on each layer.
   struct Found;
   /// insert_batch, with what holds each new point (the smallest spheres, sorted) when that is known: null, it is searched for.

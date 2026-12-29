@@ -8,10 +8,10 @@ move by some per cent from run to run):
 
 | What | Result |
 |---|---|
-| test suite, g++ / clang++ / ASan+UBSan / TSan | 793 of 793 tests pass with g++ (4.4.0); the other three builds run them for every pull request |
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 803 of 803 tests pass with g++ (4.4.0); the other three builds run them for every pull request |
 | command-line checks (`tests/cli.sh`) | 150 of 150 pass (4.4.0) |
-| compiled programs against the interpreter (`tests/native.sh`) | 204 programs (4.4.0): the same standard output, standard error and exit status |
-| the same programs compiled to WebAssembly (`docker build --target wasm`) | 197 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
+| compiled programs against the interpreter (`tests/native.sh`) | 205 programs (4.4.0): the same standard output, standard error and exit status |
+| the same programs compiled to WebAssembly (`docker build --target wasm`) | 198 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
 | a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.4.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
 | math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |
 | `par_fold` compiled, the sum of the squares of 0 .. 10^8 over `range(0, n)` (4 cores, shared) | 44.0 ms on one thread, 18.6 ms on four, the plain loop `for i in 0 .. n` 36.1 ms, best of three, the same value; peak resident memory 6.8 MiB, against 1,031 MiB when the list `range(0, n)` is made and folded |
@@ -61,14 +61,32 @@ The compiled `scan` on files of growing size - the memory does not grow with the
 
 Not measured: the throughput of the actor runtime before and after it lost its locks.
 
+## Linking entries, and what a search finds
+
+With 4.4.0, on 4 threads, `M: 16`, `ef_construction: 200`, one run each. Found is the share of the 10 truly nearest, checked
+against a look at every entry, over 200 to 1,000 places asked for.
+
+| Entries | Put in and linked | Found, `ef_search: 64` | Found, `ef_search: 200` |
+|---|---|---|---|
+| 192,376 points of 16 numbers that lie in groups, as names of things do; places near one of them | 582 ms | 98.8% | 99.7% |
+| the same; places between two of them | 582 ms | 89.4% | 95.8% |
+| 34,243 spheres of the same space; places near one of them | 106 ms | 99.3% | 100% |
+| the same; places between two of them | 106 ms | 80.8% | 92.3% |
+| 20,000 points spread evenly, of 3 numbers | 39 ms | 100% | 100% |
+| 20,000 points spread evenly, of 16 numbers | 385 ms | 99.9% | 100% |
+| 20,000 points spread evenly, of 64 numbers | 2,137 ms | 75.1% | 97.1% |
+| 200,000 points spread evenly, of 16 numbers | 8,051 ms | 99.6% | 100% |
+
+Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
+other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
+
 ## Placing entries, edges, and a limit on memory
 
-From the notes of 3.6.0: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.
+From the notes of 3.6.0, before entries were linked together: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.
 
 | What | Time |
 |---|---|
 | 100,000 points, each fitted into one of 400 spheres (`fit_caps`, a channel for each grade) | 1.0 s |
-| 20,000 points put in (`insert_all`, `M: 16`) | 2.4 s |
 | 300,000 edges between the points (`insert_edges`) | 0.34 s |
 
 `memory: N`: 1,000,000 points of 16 numbers and 5,000,000 edges, in batches of 10,000 points and 100,000 edges, by a C++ program against the library.

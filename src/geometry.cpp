@@ -21,6 +21,7 @@
 #include "conforma/kernel.hpp"
 #include "conforma/math.hpp"
 #include "conforma/space_file.hpp"
+#include "link_all.hpp"
 
 namespace conforma {
 
@@ -1270,6 +1271,7 @@ void EcHnsw::trim_now() {
 }
 
 void EcHnsw::set_memory(std::size_t bytes) {
+  settle();
   if (params_.memory == 0 && bytes != 0) {
     // Spans made without a limit were not listed: all of them are in memory.
     for (std::size_t at = 0; at < slots_.size(); ++at) {
@@ -1421,6 +1423,7 @@ void EcHnsw::refresh_route() noexcept {
 }
 
 void EcHnsw::set_field(const ConformalField& field) {
+  settle();
   space_.field = field;
   for (std::uint32_t id = 0; id < count_; ++id) {
     trim_now();
@@ -1429,6 +1432,7 @@ void EcHnsw::set_field(const ConformalField& field) {
 }
 
 void EcHnsw::set_route_metric(std::shared_ptr<const IDistanceMetric> metric) {
+  settle();
   metric_ = metric ? std::move(metric) : std::make_shared<MidpointConformalMetric>(&space_);
   refresh_route();
 }
@@ -1770,18 +1774,150 @@ void EcHnsw::pick_new_entry(int ch) {
   max_level_ = *std::max_element(top_.begin(), top_.end());
 }
 
-int EcHnsw::link_new(std::uint32_t id) {
+void EcHnsw::connect_new(std::uint32_t id) {
   const auto ch = static_cast<std::size_t>(channel_of(id));
   const int level = node(id).level;
-  ++live_;
-  const bool first = clive_[ch]++ == 0;
+  const bool first = entry_[ch] == kNone;
   if (!first) connect_from_top(id);
   if (first || level > top_[ch]) {
     entry_[ch] = id;
     top_[ch] = level;
   }
-  max_level_ = std::max(max_level_, level);
-  return level;
+}
+
+void EcHnsw::count_in(std::uint32_t id) {
+  ++live_;
+  ++clive_[static_cast<std::size_t>(channel_of(id))];
+  max_level_ = std::max(max_level_, node(id).level);
+}
+
+int EcHnsw::link_new(std::uint32_t id) {
+  count_in(id);
+  if (expect(1, waiting_threads_)) {
+    wait_for_links(id);
+  } else {
+    connect_new(id);
+  }
+  return node(id).level;
+}
+
+// --- many entries linked together -------------------------------------------------------------
+bool EcHnsw::expect(std::size_t more, unsigned threads) {
+  if (waiting_.empty()) {
+    // Not with a memory limit, as all points are read; nor by a metric or a rule of links that link_all does not know.
+    if (params_.memory != 0 || route_ == nullptr || prune_.theta_min > 0.0 || live_ + more < kTogether) return false;
+  }
+  waiting_threads_ = threads;
+  return true;
+}
+
+void EcHnsw::wait_for_links(std::uint32_t id) {
+  waiting_.push_back(id);
+  links_state_.store(kWaiting, std::memory_order_release);
+}
+
+void EcHnsw::link_waiting() const {
+  Backoff backoff;
+  for (;;) {
+    int state = links_state_.load(std::memory_order_acquire);
+    if (state == kLinked) return;
+    if (state == kWaiting && links_state_.compare_exchange_strong(state, kLinking, std::memory_order_acq_rel)) break;
+    backoff.pause();  // another thread links them
+  }
+  // The links are the index's own affair: what it holds, and what it answers, is the same before and after.
+  auto* self = const_cast<EcHnsw*>(this);
+  try {
+    self->link_those(self->waiting_);
+  } catch (...) {
+    links_state_.store(kWaiting, std::memory_order_release);
+    throw;
+  }
+  self->waiting_.clear();
+  self->waiting_.shrink_to_fit();
+  links_state_.store(kLinked, std::memory_order_release);
+}
+
+void EcHnsw::link_those(const std::vector<std::uint32_t>& ids) {
+  for (std::size_t ch = 0; ch < kChannels; ++ch) {
+    std::vector<std::uint32_t> of;
+    for (const std::uint32_t id : ids) {
+      if (static_cast<std::size_t>(channel_of(id)) == ch) of.push_back(id);
+    }
+    if (of.empty()) continue;
+    // A search for each of a few costs less than linking all again, for each of many more: measured, a search costs as much as
+    // some 50 entries linked together.
+    if (clive_[ch] >= kTogether && of.size() >= clive_[ch] / kWorthAll) {
+      link_channel(static_cast<int>(ch));
+      continue;
+    }
+    for (std::size_t at = 0; at < of.size(); at += kPart) link_part(&of[at], std::min(kPart, of.size() - at), waiting_threads_);
+  }
+}
+
+void EcHnsw::link_channel(int ch) {
+  std::vector<std::uint32_t> on;  // the entries of a layer, from layer 0 up
+  std::uint32_t top = kNone;
+  bool even = true;  // Omega is the same everywhere
+  for (std::uint32_t id = 0; id < count_; ++id) {
+    if (dead(id) || channel_of(id) != ch) continue;
+    if (top == kNone || node(id).level > node(top).level) top = id;
+    even = even && omega_of(id) == omega_of(on.empty() ? id : on.front());
+    on.push_back(id);
+  }
+  // What the products of the points put in order is put in the same order by d_E, and by d_EC where Omega is even.
+  const bool plain = prune_.gamma == 1.0 && (even || !route_conformal_);
+  std::vector<const double*> points;
+  std::vector<std::uint32_t> lists;
+  std::vector<std::uint32_t> counts;
+  LinkAll how;
+  how.dim = dim_;
+  how.elliptic = route_->model == Model::Elliptic;
+  // How widely an entry looks: once over the groups for each hundred of ef_construction.
+  how.passes = std::clamp<std::size_t>((params_.ef_construction + 50) / 100, 1, 8);
+  how.fill = prune_.backfill;
+  how.gamma = prune_.gamma;
+  how.backend = route_->backend;
+  how.run = [this](std::size_t n, const std::function<void(std::size_t)>& body) { parallel_for(n, waiting_threads_, body); };
+  if (!plain) {
+    how.measure = [&](std::uint32_t i, const std::uint32_t* to, std::size_t n, double* distances, double* limits) {
+      thread_local std::vector<const double*> rows;
+      thread_local std::vector<double> omegas;
+      rows.resize(n);
+      omegas.resize(n);
+      for (std::size_t j = 0; j < n; ++j) {
+        rows[j] = points[to[j]];
+        omegas[j] = omega_of(on[to[j]]);
+      }
+      const double omega = omega_of(on[i]);
+      route_rows(points[i], omega, rows.data(), omegas.data(), n, distances);
+      for (std::size_t j = 0; j < n; ++j) limits[j] = omega / omegas[j] * distances[j];
+    };
+  }
+  for (int layer = 0; layer <= node(top).level; ++layer) {
+    if (layer > 0) std::erase_if(on, [&](std::uint32_t id) { return node(id).level < layer; });
+    points.resize(on.size());
+    for (std::size_t i = 0; i < on.size(); ++i) points[i] = row(on[i]);
+    how.count = on.size();
+    how.points = points.data();
+    how.room = cap(layer);
+    how.seed = Rng::mix(params_.seed, static_cast<std::uint64_t>(layer * static_cast<int>(kChannels) + ch));
+    link_all(how, lists, counts);
+    parallel_for(on.size(), waiting_threads_, [&](std::size_t i) {
+      std::uint32_t* list = &lists[i * how.room];
+      for (std::uint32_t k = 0; k < counts[i]; ++k) list[k] = on[list[k]];
+      set_links(on[i], layer, list, counts[i]);
+    });
+  }
+  // Every entry of the channel has new links, and those removed lead nowhere: nothing leads to them.
+  for (std::uint32_t id = 0; id < count_; ++id) {
+    if (channel_of(id) != ch) continue;
+    if (dead(id)) {
+      for (int layer = 0; layer <= node(id).level; ++layer) set_links(id, layer, nullptr, 0);
+    }
+    touch(id, kDirtyLinks);
+  }
+  entry_[static_cast<std::size_t>(ch)] = top;
+  top_[static_cast<std::size_t>(ch)] = node(top).level;
 }
 
 int EcHnsw::insert(Label label, const Vec& v) {
@@ -1797,6 +1933,7 @@ int EcHnsw::insert(Label label, const Vec& v) {
 }
 
 bool EcHnsw::update_vec(Label label, const Vec& v) {
+  settle();
   const std::uint32_t entry = id_of(label);
   if (entry == kNone) return false;
   if (v.size() != space_.manifold.dim) throw std::invalid_argument("vector dimension does not match the space");
@@ -1833,6 +1970,7 @@ bool EcHnsw::update_vec(Label label, const Vec& v) {
 }
 
 bool EcHnsw::remove(Label label) {
+  settle();
   const std::uint32_t entry = id_of(label);
   if (entry == kNone) return false;
   const std::uint32_t id = entry;
@@ -1852,6 +1990,7 @@ bool EcHnsw::remove(Label label) {
 }
 
 std::size_t EcHnsw::repair() {
+  settle();
   if (tombstones_ == 0) return 0;
   std::size_t rewired = 0;
   constexpr std::size_t kMaxBridged = 64;  // bound on tombstones walked per list
@@ -1908,6 +2047,7 @@ std::size_t EcHnsw::repair() {
 }
 
 std::size_t EcHnsw::compact() {
+  settle();
   repair();
   if (tombstones_ == 0) return 0;
   forget_tag_edges();
@@ -2029,6 +2169,7 @@ int EcHnsw::default_channel() const noexcept {
 }
 
 RouteState EcHnsw::descend(const Vec& q_raw, int to_layer, SearchStats* stats) const {
+  settle();
   return descend_in(q_raw, to_layer, stats, default_channel());
 }
 
@@ -2061,6 +2202,7 @@ RouteState EcHnsw::descend_in(const Vec& q_raw, int to_layer, SearchStats* stats
 }
 
 RouteState EcHnsw::refine(const Vec& q_raw, const RouteState& from, std::size_t ef, SearchStats* stats) const {
+  settle();
   RouteState out;
   if (live_ == 0) return out;
   if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
@@ -2135,6 +2277,7 @@ std::vector<Hit> EcHnsw::search_in(const Vec& q, int ch, std::size_t k, std::siz
 
 std::vector<Hit> EcHnsw::search(const Vec& q, std::size_t k, std::size_t ef, SearchStats* stats,
                                 const IDistanceMetric* rerank_metric) const {
+  settle();
   if (live_ == 0 || k == 0) return {};
   const std::size_t width = std::max(ef == 0 ? params_.ef_search : ef, k);
   std::vector<Hit> hits;
@@ -2156,6 +2299,7 @@ std::vector<Hit> EcHnsw::search(const Vec& q, std::size_t k, std::size_t ef, Sea
 }
 
 std::vector<Hit> EcHnsw::search_radius(const Vec& q, double radius, std::size_t ef, SearchStats* stats) const {
+  settle();
   if (live_ == 0) return {};
   std::size_t width = std::max<std::size_t>(ef == 0 ? params_.ef_search : ef, 16);
   std::vector<Hit> hits;
@@ -2172,6 +2316,7 @@ std::vector<Hit> EcHnsw::search_radius(const Vec& q, double radius, std::size_t 
 
 std::vector<Hit> EcHnsw::search_arc(const Vec& a, const Vec& b, std::size_t steps, std::size_t k_per_step,
                                     SearchStats* stats) const {
+  settle();
   if (live_ == 0 || k_per_step == 0) return {};
   if (a.size() != space_.manifold.dim || b.size() != space_.manifold.dim) {
     throw std::invalid_argument("arc endpoint dimension does not match the space");
@@ -2274,6 +2419,7 @@ bool EcHnsw::point_of(Label label, Vec& out) const {
 }
 
 std::vector<Label> EcHnsw::neighbors(Label label, int layer) const {
+  settle();
   std::vector<Label> out;
   const std::uint32_t entry = id_of(label);
   if (entry == kNone || layer < 0 || layer > node(entry).level) return out;
@@ -2286,6 +2432,7 @@ std::vector<Label> EcHnsw::neighbors(Label label, int layer) const {
 }
 
 GraphStats EcHnsw::graph_stats() const {
+  settle();
   GraphStats s;
   s.nodes = count_;
   s.live = live_;
@@ -2309,6 +2456,7 @@ GraphStats EcHnsw::graph_stats() const {
 }
 
 bool EcHnsw::check_invariants(std::string* why) const {
+  settle();
   const auto fail = [why](std::string message) {
     if (why != nullptr) *why = std::move(message);
     return false;
@@ -3088,6 +3236,7 @@ void EcHnsw::search_layer_tagged(const double* q, double omega_q, const std::vec
 
 std::vector<Hit> EcHnsw::search_tagged(const Vec& q_raw, std::size_t k, const std::string& tag, std::size_t ef,
                                        SearchStats* stats, TagPlan plan) const {
+  settle();
   const std::uint32_t t = tag_id(tag);
   if (live_ == 0 || k == 0 || t == kNone) return {};
   if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
@@ -3337,6 +3486,7 @@ std::vector<Hit> EcHnsw::caps_disjoint(Label label, std::size_t k) const {
 
 // --- the graph ---------------------------------------------------------------------------
 std::vector<Hit> EcHnsw::expand(Label start, std::size_t hops, std::size_t limit) const {
+  settle();
   const std::uint32_t from = node_of(start);
   std::vector<Hit> out;
   if (limit == 0) return out;
@@ -3375,6 +3525,7 @@ std::vector<Hit> EcHnsw::expand(Label start, std::size_t hops, std::size_t limit
 }
 
 std::vector<Label> EcHnsw::graph_path(Label from_label, Label to_label, std::size_t max_hops) const {
+  settle();
   const std::uint32_t from = node_of(from_label);
   const std::uint32_t to = node_of(to_label);
   if (from == to) return {from_label};
@@ -3473,6 +3624,7 @@ void EcHnsw::parallel_for(std::size_t n, unsigned threads, const std::function<v
 
 std::vector<std::vector<Hit>> EcHnsw::search_batch(const std::vector<Vec>& queries, std::size_t k, std::size_t ef,
                                                    unsigned threads) const {
+  settle();
   for (const Vec& q : queries) {
     if (q.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
   }
@@ -3541,159 +3693,32 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
   if (!metric_->concurrent()) threads = 1;
   // Room for the slots of the whole batch at once.
   slots_.reserve((count_ + labels.size() + kSpan - 1) >> kSpanBits);
-  constexpr std::size_t kPart = 256;
-  std::vector<Found> found;
+  // Of a few, each is searched for and linked at once; of many, and after others that wait, they are linked together when
+  // something needs the links (link_waiting).
+  const bool wait = expect(labels.size(), threads);
   std::vector<std::uint32_t> part;
-  std::vector<int> tops;                                         // the top layer each entry links
-  struct Choice {
-    bool made = false;  // the entry's list on the layer is written (with what was chosen, maybe nothing)
-    std::vector<std::uint32_t> ids;
-  };
-  std::vector<std::vector<Choice>> chosen;  // each entry's choice on each layer
-  struct LinkBack {
-    std::uint32_t node;
-    int layer;
-    std::uint32_t entry;  // the entry that links to node, by its place in the part
-  };
-  std::vector<LinkBack> back;
-  std::vector<std::size_t> tasks;  // where each list's links back start in `back`
-  std::vector<std::uint8_t> wrote;
   for (std::size_t first = 0; first < labels.size(); first += kPart) {
     const std::size_t count = std::min(kPart, labels.size() - first);
-    // 1. The entries of the part, their levels drawn in order; nothing links to them yet.
+    // The entries of the part, their levels drawn in order; nothing links to them yet.
     part.clear();
     for (std::size_t i = first; i < first + count; ++i) {
       const Vec unit = normalize(vs[i]);
+      std::uint32_t id = 0;
       if (params_.channels) {
-        part.push_back(add_graded(labels[i], unit, Grade::Point, keys.empty() ? Rng::mix(labels[i], 0) : keys[i]));
-        continue;
+        id = add_graded(labels[i], unit, Grade::Point, keys.empty() ? Rng::mix(labels[i], 0) : keys[i]);
+      } else {
+        const double omega = space_.omega(unit);
+        id = add_node(labels[i], unit, omega, sample_level(rng_, params_.M, omega / space_.field.omega0(), params_.alpha, params_.max_level));
       }
-      const double omega = space_.omega(unit);
-      const int level = sample_level(rng_, params_.M, omega / space_.field.omega0(), params_.alpha, params_.max_level);
-      const std::uint32_t id = add_node(labels[i], unit, omega, level);
+      count_in(id);
+      if (wait) wait_for_links(id);
       part.push_back(id);
     }
-    const auto ch = static_cast<std::size_t>(channel_of(part[0]));
-    std::size_t start = 0;
-    if (clive_[ch] == 0) {  // an empty channel: the first entry is the entry point
-      entry_[ch] = part[0];
-      top_[ch] = node(part[0]).level;
-      max_level_ = std::max(max_level_, top_[ch]);
-      start = 1;
-    }
-    live_ += count;
-    clive_[ch] += count;
-    // 2. Each entry's search over the graph as it was, on the threads.
-    found.assign(count, Found{});
-    parallel_for(count - start, threads, [&](std::size_t i) { find_for(part[start + i], found[start + i]); });
-    // 3. Each entry's choice of links on each layer, on the threads: the best of what it found
-    //    and of the part before it. A choice reads the points, Omega, the levels and the
-    //    tombstones, which linking does not change, so no entry waits for the ones before it.
-    //    The layers of entry i: up to its level and to the top as it is when i's turn comes.
-    tops.assign(count, -1);
-    for (std::size_t i = start; i < count; ++i) {
-      const int level = node(part[i]).level;
-      tops[i] = std::min(level, top_[ch]);
-      if (level > top_[ch]) {
-        entry_[ch] = part[i];
-        top_[ch] = level;
-        max_level_ = std::max(max_level_, level);
-      }
-    }
-    // The entries of the part on each layer, in their order: their nodes, and their places in the part.
-    struct OnLayer {
-      std::vector<std::uint32_t> ids;
-      std::vector<std::size_t> at;
-    };
-    std::vector<OnLayer> on(static_cast<std::size_t>(*std::max_element(tops.begin(), tops.end()) + 1));
-    for (std::size_t i = 0; i < count; ++i) {
-      const std::size_t layers = std::min(on.size(), static_cast<std::size_t>(node(part[i]).level) + 1);
-      for (std::size_t l = 0; l < layers; ++l) {
-        on[l].ids.push_back(part[i]);
-        on[l].at.push_back(i);
-      }
-    }
-    chosen.resize(count);
-    parallel_for(count - start, threads, [&](std::size_t k) {
-      const std::size_t i = start + k;
-      const std::uint32_t id = part[i];
-      const double* q = row(id);
-      const double omega_q = omega_of(id);
-      std::vector<Choice>& mine = chosen[i];
-      mine.assign(static_cast<std::size_t>(tops[i] + 1), Choice{});
-      std::vector<double> dists;
-      std::vector<Cand> candidates;
-      const std::size_t most = params_.ef_construction;
-      for (int l = tops[i]; l >= 0; --l) {
-        candidates.clear();
-        if (static_cast<std::size_t>(l) < found[i].layers.size()) candidates = found[i].layers[static_cast<std::size_t>(l)];
-        const std::size_t searched = candidates.size();
-        const OnLayer& peers = on[static_cast<std::size_t>(l)];
-        const auto before = static_cast<std::size_t>(std::lower_bound(peers.at.begin(), peers.at.end(), i) - peers.at.begin());
-        if (before != 0) {
-          // With as many found as are kept, one further off than the farthest of them is not among the best.
-          // The entry point of a channel that was empty is found and one of the part: then all are compared.
-          const double limit =
-              start == 0 && searched >= most ? candidates.back().dist : std::numeric_limits<double>::infinity();
-          dists.resize(before);
-          Counters unused;
-          dist_batch(q, omega_q, peers.ids.data(), before, dists.data(), unused, limit);
-          for (std::size_t j = 0; j < before; ++j) {
-            if (!(dists[j] <= limit)) continue;
-            if (start != 0 && peers.at[j] == 0) {  // the entry point: once, at its smaller distance
-              const auto known = std::find_if(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(searched),
-                                              [&](const Cand& c) { return c.id == peers.ids[j]; });
-              if (known != candidates.begin() + static_cast<std::ptrdiff_t>(searched)) {
-                known->dist = std::min(known->dist, dists[j]);
-                continue;
-              }
-            }
-            candidates.push_back(Cand{dists[j], peers.ids[j]});
-          }
-        }
-        keep_nearest(candidates, most);
-        if (candidates.empty()) continue;
-        mine[static_cast<std::size_t>(l)] = Choice{true, select(id, q, omega_q, candidates, l)};
-      }
-    });
-    // 4. Each entry's own lists, then the links back. Entry i links only to nodes from before
-    //    the part and to entries before it, so a node's list is written first as its own entry's
-    //    (if it is one) and then by the links back from later entries, one after the other in
-    //    the order of the entries; and a link back writes only the list it goes to. The links
-    //    back to one list, in that order, are one task, the lists' tasks run on the threads, and
-    //    each list comes out as when the entries were linked one after the other.
-    back.clear();
-    for (std::size_t i = start; i < count; ++i) {
-      for (int l = tops[i]; l >= 0; --l) {
-        const Choice& choice = chosen[i][static_cast<std::size_t>(l)];
-        if (!choice.made) continue;
-        const std::vector<std::uint32_t>& sel = choice.ids;
-        set_links(part[i], l, sel.data(), sel.size());
-        touch(part[i], kDirtyLinks);
-        for (const std::uint32_t other : sel) back.push_back(LinkBack{other, l, static_cast<std::uint32_t>(i)});
-      }
-    }
-    std::stable_sort(back.begin(), back.end(), [](const LinkBack& a, const LinkBack& b) {
-      return a.node < b.node || (a.node == b.node && a.layer < b.layer);
-    });
-    tasks.clear();
-    for (std::size_t r = 0; r < back.size(); ++r) {
-      if (r == 0 || back[r].node != back[r - 1].node || back[r].layer != back[r - 1].layer) tasks.push_back(r);
-    }
-    tasks.push_back(back.size());
-    wrote.assign(tasks.size() - 1, 0);
-    parallel_for(tasks.size() - 1, threads, [&](std::size_t t) {
-      for (std::size_t r = tasks[t]; r < tasks[t + 1]; ++r) {
-        if (link_back(back[r].node, back[r].layer, part[back[r].entry])) wrote[t] = 1;
-      }
-    });
-    for (std::size_t t = 0; t + 1 < tasks.size(); ++t) {
-      if (wrote[t] != 0) touch(back[tasks[t]].node, kDirtyLinks);
-    }
+    if (!wait) link_part(part.data(), count, threads);
     if (params_.channels) {
-      // 5. What each point meets: found on the threads (the spheres that hold it, walked down
-      //    from the roots; the circles it lies on, a scan), which reads only what a point does
-      //    not change; then linked one after the other, in the order of the entries.
+      // What each point meets: found on the threads (the spheres that hold it, walked down
+      // from the roots; the circles it lies on, a scan), which reads only what a point does
+      // not change; then linked one after the other, in the order of the entries.
       std::vector<std::vector<std::uint32_t>> holders(count);
       std::vector<std::vector<std::uint32_t>> circles(count);
       std::vector<std::uint32_t> all_circles;
@@ -3715,6 +3740,137 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
     trim();  // nothing of the part is held from here on
   }
   return labels.size();
+}
+
+void EcHnsw::link_part(const std::uint32_t* part, std::size_t count, unsigned threads) {
+  std::vector<Found> found;
+  std::vector<int> tops;  // the top layer each entry links
+  struct Choice {
+    bool made = false;  // the entry's list on the layer is written (with what was chosen, maybe nothing)
+    std::vector<std::uint32_t> ids;
+  };
+  std::vector<std::vector<Choice>> chosen;  // each entry's choice on each layer
+  struct LinkBack {
+    std::uint32_t node;
+    int layer;
+    std::uint32_t entry;  // the entry that links to node, by its place in the part
+  };
+  std::vector<LinkBack> back;
+  std::vector<std::size_t> tasks;  // where each list's links back start in `back`
+  std::vector<std::uint8_t> wrote;
+  const auto ch = static_cast<std::size_t>(channel_of(part[0]));
+  std::size_t start = 0;
+  if (entry_[ch] == kNone) {  // none linked yet: the first entry is the entry point
+    entry_[ch] = part[0];
+    top_[ch] = node(part[0]).level;
+    start = 1;
+  }
+  // 1. Each entry's search over the graph as it was, on the threads.
+  found.assign(count, Found{});
+  parallel_for(count - start, threads, [&](std::size_t i) { find_for(part[start + i], found[start + i]); });
+  // 2. Each entry's choice of links on each layer, on the threads: the best of what it found
+  //    and of the part before it. A choice reads the points, Omega, the levels and the
+  //    tombstones, which linking does not change, so no entry waits for the ones before it.
+  //    The layers of entry i: up to its level and to the top as it is when i's turn comes.
+  tops.assign(count, -1);
+  for (std::size_t i = start; i < count; ++i) {
+    const int level = node(part[i]).level;
+    tops[i] = std::min(level, top_[ch]);
+    if (level > top_[ch]) {
+      entry_[ch] = part[i];
+      top_[ch] = level;
+    }
+  }
+  // The entries of the part on each layer, in their order: their nodes, and their places in the part.
+  struct OnLayer {
+    std::vector<std::uint32_t> ids;
+    std::vector<std::size_t> at;
+  };
+  std::vector<OnLayer> on(static_cast<std::size_t>(*std::max_element(tops.begin(), tops.end()) + 1));
+  for (std::size_t i = 0; i < count; ++i) {
+    const std::size_t layers = std::min(on.size(), static_cast<std::size_t>(node(part[i]).level) + 1);
+    for (std::size_t l = 0; l < layers; ++l) {
+      on[l].ids.push_back(part[i]);
+      on[l].at.push_back(i);
+    }
+  }
+  chosen.resize(count);
+  parallel_for(count - start, threads, [&](std::size_t k) {
+    const std::size_t i = start + k;
+    const std::uint32_t id = part[i];
+    const double* q = row(id);
+    const double omega_q = omega_of(id);
+    std::vector<Choice>& mine = chosen[i];
+    mine.assign(static_cast<std::size_t>(tops[i] + 1), Choice{});
+    std::vector<double> dists;
+    std::vector<Cand> candidates;
+    const std::size_t most = params_.ef_construction;
+    for (int l = tops[i]; l >= 0; --l) {
+      candidates.clear();
+      if (static_cast<std::size_t>(l) < found[i].layers.size()) candidates = found[i].layers[static_cast<std::size_t>(l)];
+      const std::size_t searched = candidates.size();
+      const OnLayer& peers = on[static_cast<std::size_t>(l)];
+      const auto before = static_cast<std::size_t>(std::lower_bound(peers.at.begin(), peers.at.end(), i) - peers.at.begin());
+      if (before != 0) {
+        // With as many found as are kept, one further off than the farthest of them is not among the best.
+        // The entry point of a channel that was empty is found and one of the part: then all are compared.
+        const double limit =
+            start == 0 && searched >= most ? candidates.back().dist : std::numeric_limits<double>::infinity();
+        dists.resize(before);
+        Counters unused;
+        dist_batch(q, omega_q, peers.ids.data(), before, dists.data(), unused, limit);
+        for (std::size_t j = 0; j < before; ++j) {
+          if (!(dists[j] <= limit)) continue;
+          if (start != 0 && peers.at[j] == 0) {  // the entry point: once, at its smaller distance
+            const auto known = std::find_if(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(searched),
+                                            [&](const Cand& c) { return c.id == peers.ids[j]; });
+            if (known != candidates.begin() + static_cast<std::ptrdiff_t>(searched)) {
+              known->dist = std::min(known->dist, dists[j]);
+              continue;
+            }
+          }
+          candidates.push_back(Cand{dists[j], peers.ids[j]});
+        }
+      }
+      keep_nearest(candidates, most);
+      if (candidates.empty()) continue;
+      mine[static_cast<std::size_t>(l)] = Choice{true, select(id, q, omega_q, candidates, l)};
+    }
+  });
+  // 3. Each entry's own lists, then the links back. Entry i links only to nodes from before
+  //    the part and to entries before it, so a node's list is written first as its own entry's
+  //    (if it is one) and then by the links back from later entries, one after the other in
+  //    the order of the entries; and a link back writes only the list it goes to. The links
+  //    back to one list, in that order, are one task, the lists' tasks run on the threads, and
+  //    each list comes out as when the entries were linked one after the other.
+  back.clear();
+  for (std::size_t i = start; i < count; ++i) {
+    for (int l = tops[i]; l >= 0; --l) {
+      const Choice& choice = chosen[i][static_cast<std::size_t>(l)];
+      if (!choice.made) continue;
+      const std::vector<std::uint32_t>& sel = choice.ids;
+      set_links(part[i], l, sel.data(), sel.size());
+      touch(part[i], kDirtyLinks);
+      for (const std::uint32_t other : sel) back.push_back(LinkBack{other, l, static_cast<std::uint32_t>(i)});
+    }
+  }
+  std::stable_sort(back.begin(), back.end(), [](const LinkBack& a, const LinkBack& b) {
+    return a.node < b.node || (a.node == b.node && a.layer < b.layer);
+  });
+  tasks.clear();
+  for (std::size_t r = 0; r < back.size(); ++r) {
+    if (r == 0 || back[r].node != back[r - 1].node || back[r].layer != back[r - 1].layer) tasks.push_back(r);
+  }
+  tasks.push_back(back.size());
+  wrote.assign(tasks.size() - 1, 0);
+  parallel_for(tasks.size() - 1, threads, [&](std::size_t t) {
+    for (std::size_t r = tasks[t]; r < tasks[t + 1]; ++r) {
+      if (link_back(back[r].node, back[r].layer, part[back[r].entry])) wrote[t] = 1;
+    }
+  });
+  for (std::size_t t = 0; t + 1 < tasks.size(); ++t) {
+    if (wrote[t] != 0) touch(back[tasks[t]].node, kDirtyLinks);
+  }
 }
 
 // --- router channels by grade ----------------------------------------------------------
@@ -4790,6 +4946,7 @@ std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& la
     }
   }
   if (!metric_->concurrent()) threads = 1;
+  waiting_threads_ = threads;
   std::vector<std::vector<Label>> out(n);
   // Each part's spheres look for their places on the threads, by what is in before the part, and go in one after the other.
   // One put in before another of its part holds none of the spheres that other may lie in, so it only takes places away: where
@@ -5059,6 +5216,7 @@ std::size_t channel_index(Grade grade) {
 }  // namespace
 
 std::vector<Hit> EcHnsw::search_grade(const Vec& q, Grade grade, std::size_t k, std::size_t ef) const {
+  settle();
   need_channels("search_grade");
   const std::size_t ch = channel_index(grade);
   if (q.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
@@ -5070,6 +5228,7 @@ std::vector<Hit> EcHnsw::search_grade(const Vec& q, Grade grade, std::size_t k, 
 }
 
 std::vector<Hit> EcHnsw::search_across(const Vec& q, Grade from, Grade to, std::size_t k, std::size_t ef) const {
+  settle();
   need_channels("search_across");
   const std::size_t want = channel_index(to);
   const std::vector<Hit> near = search_grade(q, from, ef == 0 ? params_.ef_search : ef, ef);
@@ -5092,6 +5251,7 @@ std::vector<Hit> EcHnsw::search_across(const Vec& q, Grade from, Grade to, std::
 }
 
 Label EcHnsw::level_up(Label label) const {
+  settle();
   need_channels("level_up");
   const std::uint32_t id = node_of(label);
   const int ch = channel_of(id);
@@ -5102,6 +5262,7 @@ Label EcHnsw::level_up(Label label) const {
 }
 
 std::vector<Label> EcHnsw::level_down(Label label) const {
+  settle();
   need_channels("level_down");
   const std::uint32_t id = node_of(label);
   const int level = node(id).level;
@@ -5126,6 +5287,7 @@ void put_tags(spacefile::Out& p, const ShortList<std::uint32_t>& tags) {
 }  // namespace
 
 bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
+  settle();
   full = full || renumbered_;
   spacefile::Out p;
   // A node's grade, its shape (a pair, a circle) and what it meets.

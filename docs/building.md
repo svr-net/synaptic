@@ -37,7 +37,7 @@ Each target writes what it ran into `out/` (`test.txt`, `cli.txt`, `bench.txt`,
 `native.txt`, `native_bench.txt`, `dist.txt`). A stage copies only the files it reads, so
 docker makes a layer again only when they change: `native`, `wasm` and `browser` compile
 the command and the library alone, without the unit tests. CI runs eleven of the targets as
-thirteen jobs on every pull request (`native` and `wasm` in two parts each), and `coverage` after
+fifteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), and `coverage` after
 a push to `main`, and keeps every job's layers in a
 registry cache, `ghcr.io/svr-net/conforma-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough:
 
@@ -92,6 +92,7 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | Part | Files |
 |---|---|
 | manifold math, conformal field, EC-HNSW index (with tags, caps, the graph walk and batches) | `include/conforma/geometry.hpp`, `src/geometry.cpp` |
+| the links of many entries made together | `src/link_all.hpp`, `src/link_all.cpp` |
 | the file of a saved space (records with CRC-32, appended to) | `include/conforma/space_file.hpp`, `src/space_file.cpp` |
 | virtual actor runtime | `include/conforma/actor.hpp`, `src/actor.cpp` |
 | simulators, gates and modifiers, timing, noise, kernels, OpenQASM 3 export | `include/conforma/quantum.hpp`, `src/quantum.cpp` |
@@ -100,7 +101,7 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | interpreter and the engine's actors | `include/conforma/engine.hpp`, `src/engine.cpp` |
 | ahead-of-time compiler: C++ generation and what generated code calls | `src/codegen.hpp`, `src/codegen.cpp`, `include/conforma/native.hpp` |
 | typed binary records (`pack`, `unpack`) | `src/pack.hpp`, `src/pack.cpp` |
-| the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index` | `src/stdlib.cpp` |
+| the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links` | `src/stdlib.cpp` |
 | fused math kernels: the description every backend reads (C), the CPU loops, the registry of backends and the chains `gpu` and `qpu` | `include/conforma/math.h`, `include/conforma/math.hpp`, `src/math.cpp` |
 | the levels of the chains: the GPU simulated on the CPU, the engine's Vulkan GPU and its compute shader (`-DCONFORMA_GPU=ON`), the QPU's circuit simulated on a level of `gpu` | `src/math_levels.hpp`, `src/math_gpu.cpp`, `src/math_vulkan.cpp`, `src/math_gpu.comp`, `src/math_qpu.cpp` |
 | elliptic conformal geometric algebra on the kernels (`ga_` built-ins) | `include/conforma/ecga.hpp`, `src/ecga.cpp`; objects, relations, maps, grades, inverses, exp and log in `include/conforma/ecga_ops.hpp`, `src/ecga_ops.cpp` |
