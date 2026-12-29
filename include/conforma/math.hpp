@@ -182,6 +182,22 @@ struct RowForms {
 };
 RowForms row_forms() noexcept;
 
+/// Points side by side: eight of them (kLanes) by their first coordinates, then by their second, and so on, then the next eight;
+/// `count` rounded up to a multiple of eight has room, the places past it zeros. out[j] = <u, point j>, for as many places as
+/// have room: dot_rows' digits, eight points at a time.
+void dot_columns(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept;
+/// Of the values left[0 .. count), those go out (infinity) for which row[j] < limits[j]; then where the smallest of those left
+/// is, the first of equals (any place when none is left). count is rounded up to a multiple of eight, which `left`, `row` and
+/// `limits` have. With row = limits none goes out.
+std::size_t next_left(double* left, const double* row, const double* limits, std::size_t count) noexcept;
+/// Each form of the two that the processor can run, the widest last, for the tests: forms.count is the same for both.
+struct ColumnForms {
+  void (*dots[3])(const double*, const double*, std::size_t, std::size_t, double*) noexcept;
+  std::size_t (*next[3])(double*, const double*, const double*, std::size_t) noexcept;
+  std::size_t count;
+};
+ColumnForms column_forms() noexcept;
+
 /// Calls body(first, last) for ranges of the blocks [0, blocks): `split` runs them on
 /// threads (split(count, body) must call body over ranges covering [0, count)).
 inline std::size_t blocks_of(std::size_t n) noexcept { return (n + kBlock - 1) / kBlock; }

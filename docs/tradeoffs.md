@@ -84,8 +84,8 @@ tens of microseconds between the two rows are not a property of the spaces.
 The knobs: a larger `ef_search` or `M` raises recall and cost; `ef_construction` raises
 build time and the quality of the links. Latency through the language is higher than
 the numbers above, because every search is several messages between actors; that
-overhead has not been measured separately. `M: 0` keeps no graph at all: a space is filled
-sooner and is smaller, and `nearest` looks at every entry.
+overhead has not been measured separately. A smaller `M` and
+`ef_construction` fill a space sooner and find less; the links cannot be left out.
 
 Level assignment draws random numbers, so two indexes over the same points with
 different `seed`s differ, and so can their answers. With the same seed and the same

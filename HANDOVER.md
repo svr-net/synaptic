@@ -12,8 +12,7 @@ Work that is not on `main` is listed under "Work that is not on `main`".
 
 ## In one minute
 
-1. Read `CLAUDE.md`, `README.md` (its last section, "What it is not yet", is the list of
-   limits) and `docs/language.md`.
+1. Read `CLAUDE.md`, `README.md`, `docs/limits.md` (what is missing) and `docs/language.md`.
 2. Run `git log --oneline -8 origin/main` and read `CHANGELOG.md` under `## Unreleased`
    and the latest version: that is what is really done. Trust it over the lists below if
    they disagree.
@@ -145,7 +144,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0 and 4.3.0 are released (4.3.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0, 4.3.0 and 4.4.0 are released (4.4.0 by
+  pull request 122: JSON read a piece at a time, `JsonStream`; 4.3.0 by
   pull request 121: a WebAssembly library in workers, with files the browser keeps; 4.2.0 by
   pull request 120: `std:files` and `std:index`; 4.1.0 by
   pull request 119: a link grammar holds templates and is given its words beside it; 4.0.0 by
@@ -260,6 +260,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 37 | the docker target `browser`: the WebAssembly library of `tests/native/exported/` called from a page in Chromium's headless shell (item 7 (a) below); each docker stage installs only what it uses (clang only for the `clang` target) |
 | 38 | release 0.3.0: the version number and the section `## 0.3.0` of `CHANGELOG.md`; nothing in the runtime blocks (spin-wait and compare-exchange only); arithmetic on vectors and matrices on fused kernels, with backends registered by name (item 10 below, part one) |
 | 104 | release 3.0.1: `std:links` cuts a sentence whose phrases can be made in too many ways in two at the punctuation nearest its middle, and resolves each half by itself |
+| 122 | release 4.4.0: `JsonStream` of `std:json`, a JSON text read a piece at a time for the values at the end of a path ("JSON read a piece at a time" below); a space always keeps its links between near neighbours, and `check` warns of one nobody searches ("The links that cannot be left out" below) |
 | 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
 | 120 | release 4.2.0: `std:files`, whole files and a `Shelf` of files under their SHA-256; `std:index`, an index kept in files, written once, looked up by a few reads and merged a page at a time; both in `src/stdlib.cpp`, tested by `tests/native/library_files.conforma` and `library_index.conforma` |
 | 119 | release 4.1.0: `std:links` reads a word as a stem with an ending; the patterns the stems fill are in the grammar (`4.0.patterns`), the stems beside it (`links_words`, `links_load_words`, `links_forms`, `links_forms_by`, `links_stem`; `GivenWords` in `src/links.cpp`, views into the bytes with a table by spelling). The grammar of English is two files, `en.links` and `en.words`; `tests/grammar/apart.conforma` fails when a stem or a first name gets into the grammar. A reader keeps the words it has met (`LinkReader.meet`). `fit_caps` on all threads; a thread that waits for an actor takes parts of its loops. Left: a phrase that lies across a cut of a long sentence (`link_span`) is not seen as one; "a room of her own" is not linked, as "own" for a noun would read the verb "own" worse |
@@ -376,9 +377,9 @@ pull request 12, which changed the release script:
   printed `conforma 0.2.1`, and `examples/actors.conforma` printed what
   `examples/actors.expected` holds.
 
-Not verified, as `README.md` also says: the AVX2 kernel (`-DCONFORMA_SIMD=ON`), the
+Not verified, as `docs/limits.md` also says: the AVX2 kernel (`-DCONFORMA_SIMD=ON`), the
 WebAssembly flags of the library (`-DCONFORMA_WASM=ON`), and the items under "Not
-measured" in the README.
+measured" in `docs/limits.md`.
 
 ### Work that is not on `main`
 
@@ -476,7 +477,7 @@ imported by name, its plain functions are not reachable as `x.name()`.
 
 ## What comes next, in order
 
-Each item removes a limit listed in `README.md` under "What it is not yet"; when an item
+Each item removes a limit listed in `docs/limits.md`; when an item
 merges, that list is edited in the same pull request.
 
 **Next, after release 0.6.0 (the geometric algebra and the EC-HNSW basis are done), in
@@ -487,7 +488,7 @@ Atomic in a message to an actor whose state is kept in a store is not verified);
 (2) the speed of the EC-HNSW index (done in pull request 47: an insert from about 2.1 ms to
 0.62 ms and a query from 484 to 115 us at 100000 entries, same graph and digits; left:
 storing rows in chunks to bound the doubling slack, an AVX2 path, the `search_layer_tagged`
-change, the speed of custom route metrics, and the README's bench table at 20000 points);
+change, the speed of custom route metrics, and the bench table of `docs/measured.md` at 20000 points);
 released as 0.7.0 with pull request 47;
 (3) the write-ahead log of actor state, so a killed process loses nothing it acknowledged
 (done in pull request 50: `durability: "flush" | "sync" | "none"` and `log_bytes`; left:
@@ -1233,9 +1234,67 @@ built:
   `Int(Int)` imported by a name) and `format.a_string_is_written_so_that_it_reads_back_the_same`
   (bytes that only look like UTF-8). `library.the_reference_names_everything_a_module_offers`
   now asks for enums too. No test was rewritten.
-- Not done: a reader that streams (a document is read whole; JSON lines are read a line at
-  a time with `read_line`), `\u` escapes on output (`ensure_ascii`), a nesting limit the
+- Not done: `\u` escapes on output (`ensure_ascii`), a nesting limit the
   program chooses, and integers past 64 bits (they are read as Floats).
+
+**The links that cannot be left out: done in pull request 122.** Release 3.10.0 had let a space leave out its links between near
+neighbours (`M: 0`). The program it was made for then ran for five releases with the HNSW of its spaces switched off, and nothing
+said so; the owner had asked for all of it to be used. What was changed:
+
+- `M: 0` is E0306. `EcHnsw` raises an `M` below 2 to 2, as it did before 3.10.0, and `scan_channel` is gone.
+- A saved space whose settings say `M` 0 is refused by `load` and `load_bytes`. Before, its settings took the place of the
+  declaration's, so a space declared with links had none after loading one.
+- `Checker::advise` gives W0601 for each space of the program that no call searches by nearness: `space_arg` notes the space where the
+  call is one of those that walk the links. Only `conforma check` asks for it (`Engine::check_and_advise`), so `run` and `build` print
+  what they printed; `check --strict` ends with 1. The library's spaces are left out by their file number, `kLibraryFile` and above.
+- Many entries are linked together (`src/link_all.cpp`) instead of each being searched for: `insert_batch`, `insert` and the spheres
+  of `fit_spheres` only note the new entries (`waiting_`), and `settle()`, first in every function that reads or changes links, has
+  them linked, once, by the thread that comes first (`links_state_`, compare-exchange; the others spin). A new public function that
+  goes along the links must call `settle()` too. One waiting for every 128 entries or more: the whole channel is linked anew
+  (`link_channel`); fewer: `connect_new`, the search for each, which is also what a memory limit, `min_angle`, a metric of its own and
+  a small index use. The batch's own search on several threads (`find_for`) is gone.
+- `tests/native/space_threads.conforma` holds the total distance of 2,000 hits, which is the exact answer's: a change of the links
+  that misses one of the nearest shows there.
+- Points spread evenly are why `Linking::share_there` asks a few points whether a look at their neighbours' neighbours would choose
+  other links: from the groups alone 95.6% of the nearest were found among 20,000 such points of 16 numbers, with the looks 99.9%.
+  Points in heaps do not need it, and it would take them nearly three times as long.
+- Times and recall: `docs/measured.md`. What a search costs is unchanged.
+- `space_plain` became `space_few_links`, a space with `M: 2`; the two tests `plain_index.*` became `always_linked.*`.
+- `README.md` was 5,632 words for people who know the inside; it is now for people who want to use it, and its details are
+  `docs/building.md`, `docs/measured.md` and `docs/limits.md`.
+- The release tarball had neither the grammar nor the runtime of WebAssembly programs, so two things the README named did not work
+  for who downloaded it. It has `grammar/`, all of `docs/`, and `lib/wasm/make.sh` with the sources it compiles (a compiled one
+  would bind the user to one version of Emscripten). `tests/dist.sh` follows the README: its links, its program, a sentence read
+  by the grammar, and in the mode `wasm` a program and a library built with an Emscripten.
+- The `wasm` target takes a second Emscripten (`--build-arg WASM_TOOLCHAIN=wasm-toolchain-new`), and CI runs both.
+
+**JSON read a piece at a time: done in pull request 122.** As it was built:
+- `JsonStream` in `kJson`: a small machine over the bytes (`read_on`): `next` says what may come (a value, a name, `:`, `,` or an end,
+  the rest of a string), `open` the brackets around it. What of the path leads to a value is a set of numbers of steps, bit `k` for
+  `k` steps (`onward`, `closed` for what `**` lets through), so that `**` needs no going back; hence at most 62 steps.
+- A value the path leads to is only marked where it starts (`from`); when it has ended, `value`, the reader of `parse_json`, reads it.
+  Everything is therefore read by the same functions as `parse_json` reads: `string_on` and `number_on` go on with a string or a
+  number, and `value` uses them too. A string that goes on over many pieces is not read again from its start, nor is a number
+  (`far`); a string beside the path is let go of as it is read, its place kept for the error (`began`).
+- Errors inside are a `Wrong`, what and at which byte; line and column are counted only when one is given, and up to what was let go of
+  (`pass`).
+- An error is given by the call after the one that gave the values before it, so that what a program gets does not depend on where
+  the text is cut. A number at the very end of a text that is wrong right there (`[1,2`, `5-`) is not given: `finish` says one
+  thing, the error.
+- `parse_json` lost nothing: its last step is a `match` as a statement, as one that is the value of a `return` copied the whole value
+  that was read (a quarter to a third of the time). Its strings are faster by `plain`, which takes the bytes that stand for themselves in one go.
+- Checked in docker by a program that is not kept: 65 texts, right and wrong ones, cut into two pieces at every place and into pieces of
+  every size, 17,132 runs, each compared with `parse_json`, taken and passed over; and 23 texts
+  that go wrong after some values, or are odd, for four paths, 32,728 runs, each compared with the text in one piece.
+  `tests/native/library_json_stream.conforma` keeps 768 of the first and 90 of the second.
+- Tests: `library.a_json_stream_gives_the_values_a_path_leads_to`,
+  `library.a_json_stream_says_what_is_wrong_after_the_values_before_it`, the program above, and the example `lib_json_stream` of
+  the site and of `docs/language.md`. No test was rewritten.
+- Found with Emscripten 7.0.5, which no target here had (the `wasm` target's was Ubuntu's 3.1.6 alone): its libc++ works a map's constructors
+  out ahead of time and looked into `Json` before it was whole, so no program with `std:json` was compiled. `OrderedMap`'s constructors,
+  assignments and destructor are now declared in the class and defined below it (`include/conforma/map.hpp`). The test
+  `tables.a_map_can_be_a_part_of_its_own_values` fails without that only with such a compiler; g++ took both.
+- Not done: a path that asks for an item by its number, a condition in a path, and writing in pieces.
 
 **Moves at the last use: done in pull request 30.** As it was built:
 
@@ -1830,5 +1889,5 @@ Conforma has, and turn each gap into a language item here before porting code th
   (`name.conforma` and `name.expected`: standard output, standard error, a line `exit N`).
   Every ```conforma block in `docs/language.md` is run by the tests, and compared with
   the block after the word `prints` when there is one.
-- The counts table in `README.md` ("Measured") is filled from the final logs of `test`
+- The counts table in `docs/measured.md` is filled from the final logs of `test`
   and `native`.

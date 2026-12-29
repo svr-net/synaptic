@@ -2485,15 +2485,19 @@ A value is written as Python's `json.dumps` writes it - `json_text` as with
 `separators=(",", ":")`, `json_pretty` as with `indent` - and a `Number` with the fewest
 digits that give the same Float back, always with a point or an exponent so that it is
 read back as a `Number`. A Float that is not finite, which JSON cannot write, is written
-`null`. Compiled, it read 18.3 MB of JSON lines (10,000 records, each with a text of about
-1,700 bytes) and took each record's text in 122-130 ms, and read an array of 100,000 small
-objects (6.4 MB) in 162-175 ms and wrote it back in 66-75 ms (three runs each); Python's
-`json`, which is written in C, took 41, 98 and 68 ms (in docker, on the machine these
-lines were written on).
+`null`. Compiled, it read 17.6 MB of JSON lines (10,000 records, each with a text of about
+1,650 bytes) and took each record's text in 106-111 ms, and read an array of 100,000 small
+objects (9.2 MB) in 186-209 ms and wrote it back in 96-114 ms (five runs each); Python's
+`json`, which is written in C, took 53-58, 102-109 and 93-99 ms (on the machine these lines
+were written on).
 
 | Function | Gives |
 |---|---|
 | `parse_json(text)` | the `Json` a text writes, as a `Result`: the error says what is wrong, at which line and column |
+| `JsonStream.start(path)` | a `JsonStream`: a JSON text read in pieces, for the values at the end of a path |
+| `JsonStream.lenient(path)` | the same, for a text that also has what JSON does not and other programs write: `NaN`, `Infinity` and `-Infinity` are read as `Null`, half a UTF-16 pair in a string as U+FFFD |
+| `s.add(piece)` | takes the next bytes of the text, which may end anywhere; gives the values they complete, a `Result<List<Json>, String>` |
+| `s.finish()` | the end of the text: the value that ends only there (a number), if any; an error when the text ends inside a value |
 | `json_text(v)` | `v` as JSON on one line, without spaces |
 | `json_pretty(v, indent)` | `v` as JSON with each item of an array or an object on a line of its own, `indent` spaces further in than the line that holds it |
 | `json_quote(s)` | a `String` as a JSON string, in quotes |
@@ -2544,6 +2548,62 @@ a value expected, found `}` at line 1, column 19
   null,
   true
 ]
+```
+
+A `JsonStream` reads a text of any size as it arrives, and keeps only what the program asked for.
+Each step of its path goes one level into the text: a name goes to the value of that name in an
+object, `*` to every item of an array and every value of an object, and `**` any number of
+levels down, none too. So `["rows", "*", "text"]` gives the `text` of each of the `rows`,
+`["**", "text"]` every `text` wherever it is, and `[]` each value of the text itself. The text
+may write any number of values one after another, as JSON lines do. A path has at most 62 steps.
+
+A value the path leads to is given whole, and not looked into for more. Everything beside it is
+read as strictly as `parse_json` reads, with the same words for what is wrong, and with the line
+and column in the whole text. The values before a mistake are given first; every call after
+that gives the error. However the text is cut into pieces, the values are the same. In memory
+are the last piece, the brackets that are open and the value being taken: compiled, 1.06 GB of
+JSON lines in pieces of 64 KiB, the text of each of 600,000 records taken, took 8.7-11.5 s in
+less than 5 MB (three runs, on the same machine).
+
+```conforma
+import "std:json";
+
+def main() -> Result<Unit, String> {
+  // An answer that arrives in pieces, cut anywhere.
+  let pieces: List<String> = ["{\"total\": 2, \"rows\": [{\"id\": 1, \"te", "xt\": \"caf\\u00", "e9\"}, {\"id\": 2, \"te", "xt\": \"tea\"}]}"];
+  var texts = JsonStream.start(["rows", "*", "text"]);
+  for piece in pieces {
+    let found = try texts.add(bytes(piece));
+    print(len(piece), "bytes:", found);
+  }
+  let last = try texts.finish();
+  print(last);
+  // JSON lines are values one after another; a mistake is given after the values before it.
+  var lines = JsonStream.start([]);
+  let records = try lines.add(bytes("{\"id\": 1}\n{\"id\": 2}\n{\"id\": }\n"));
+  print(records);
+  match (lines.finish()) {
+    Ok(more) => {
+      print(more);
+    }
+    Err(e) => {
+      print(e);
+    }
+  }
+  return Ok();
+}
+```
+
+prints
+
+```
+35 bytes: []
+13 bytes: []
+19 bytes: [Text(café)]
+13 bytes: [Text(tea)]
+[]
+[Object({id: Integer(1)}), Object({id: Integer(2)})]
+a value expected, found `}` at line 3, column 8
 ```
 
 `std:files` reads and writes whole files, and keeps files that never change under the
@@ -2870,8 +2930,8 @@ is read is a program made once from the dictionary, and a sentence's words only 
 its parts run. `links_space` gives the number of entries it put in. The space is saved and
 loaded as any space is (`save_bytes`, `load_bytes`), so a program puts the dictionary in
 once. `links_reader(name)` reads the parser's tables back from the space alone; it fails when
-the space holds no dictionary, or that of another grammar. The space keeps no graph of
-neighbours (`M: 0`), as nothing asks which of its entries are near one another.
+the space holds no dictionary, or that of another grammar. The space keeps
+only a few links between near neighbours (`M: 2`), as nothing in the module searches it by nearness.
 
 A reader keeps the templates as they were compiled and opens one when a word first needs it, so it
 is loaded and starts in little time and memory. `reader.meet(texts)` looks up the words of texts,
@@ -3513,9 +3573,9 @@ all its room at once - a map's table the smallest power of two that keeps it at 
 full, 2^ceil(log2 2n) slots for n entries - where growing one entry at a time doubles it
 and copies it each time.
 
-The program does the same either way: only copies are left out. Reading the 6.4 MB
-document of the `std:json` measurement in [the library](#the-library) took 436-459 ms
-when these values were copied and takes 162-175 ms now.
+The program does the same either way: only copies are left out. Reading an array of 100,000
+small objects as JSON (6.4 MB) took 436-459 ms when these values were copied, and 162-175 ms
+once they were not.
 
 A loop over `bytes(s)`, `keys(m)` or `values(m)` makes no list: it walks the bytes of the
 string or the entries of the map where they are, and in a loop over `keys(m)`, `m[k]` with
@@ -3537,7 +3597,7 @@ machine code itself.
 Both back ends are held to the same behaviour: every program on this page, every
 example and every program of `tests/native/` is run by the interpreter and as a compiled
 executable, and standard output, standard error and the exit status are compared.
-Measured times are in the [README](../README.md#measured).
+Measured times are in [measured.md](measured.md).
 
 ### WebAssembly
 
@@ -3548,8 +3608,8 @@ node program.js first second
 
 With `--target wasm` the same translation unit is compiled by Emscripten's `em++`
 (`--cxx`, `$EMXX` or `em++`) and linked with the runtime compiled for WebAssembly,
-`lib/wasm/libconforma.a` beside the native library (`docker build --target wasm` shows
-the two commands that make it). The program is compiled with `-O2`, as the runtime is;
+`lib/wasm/libconforma.a` beside the native library (in a release
+`sh lib/wasm/make.sh` makes it, once). The program is compiled with `-O2`, as the runtime is;
 the link is Emscripten's quick one (`-O1`), without its pass over the whole module, which
 would make the module an eighth smaller and the build more than twice as long (measured
 on the programs of `bench/`). The result is two files: `program.wasm`, the module, and
@@ -4116,8 +4176,8 @@ for title in ["curved space", "actor mailbox", "qubit register"] {
 print(nearest(Docs, embed(Docs, "Qubit Registers"), 1)[0].name, size(Docs), layers(Docs) >= 1);
 ```
 
-All settings: `dim`, `kappa`, `model`, `omega0`, `M` (0 keeps no graph, see
-[A space without a graph](#a-space-without-a-graph)), `M_max` (links on layer 0),
+All settings: `dim`, `kappa`, `model`, `omega0`, `M` (links between near
+neighbours, [always there](#the-links-between-neighbours-are-always-there)), `M_max` (the same on layer 0),
 `ef_construction`, `ef_search`, `alpha` (how strongly a large conformal scale lifts a
 point to upper layers), `gamma` and `min_angle_deg` and `prune_mode` (`point` or `edge`)
 and `backfill` (neighbour selection), `max_level`, `seed`, `metric` (`midpoint`, `path`,
@@ -4223,16 +4283,42 @@ squared, so no root is taken), and a neighbour whose bound is beyond the farthes
 with a margin a thousand times the rounding, is passed over without its `acos`. The
 hits, their digits and the graph are those of computing every distance.
 
-### A space without a graph
+### When the links between neighbours are made
 
-The graph of neighbours is there for `nearest` and the calls like it. A program that asks its space only what lies in what, by
-tags and along edges never walks that graph, and still pays for it: each entry put in is searched for and linked, and its links
-take memory. `M: 0` leaves the graph out. All else is the same: the spheres an entry lies in or meets, which are found from the
-outermost sphere inwards, the tags, the edges and the patterns of them, saving and loading. A search by nearness then looks at
-every entry, so it is exact and takes as long as `exact`.
+In a space of 1,024 entries or more, new entries wait for their links, and the first call that needs them makes them all:
+`nearest` and the other searches, a walk, `remove`, `update` or `save`. So filling a space takes little time, the first search
+after it takes a little longer, and every one after that finds the links there. Nothing ever answers without them. To have them
+made at a moment of your own, ask one `nearest` when the space is filled.
+
+Many entries are linked together, on all of the program's threads: near ones are gathered in small groups, all of a group are
+compared with each other, and each entry keeps the links worth having. Each grade of a space with `channels: grade` is linked on
+its own, and so are the spheres of `fit_caps`. If only a few are new, fewer than one in 128, each is searched for instead, and
+the links of the others stay. The links are the same on any number of threads. `ef_construction` says how widely an entry looks:
+entries are gathered once for each hundred of it, and twice at least.
+
+Entries are linked one after another, each by a search as it comes, in a space of fewer than 1,024 entries, with a limit on memory
+(`memory: N`), with `min_angle` and with a metric of your own. Times and what is found are in [measured.md](measured.md).
+
+### The links between neighbours are always there
+
+`nearest` and the calls like it go along links that each entry keeps to some of its near neighbours: that is the HNSW of the
+EC-HNSW index. A space always has them. `M` says how many (16 when it is left out, `M_max` on layer 0, twice as many), and
+`ef_construction` how widely an entry looks for its neighbours when it is put in. Fewer links and a narrower look make a space
+faster to fill, smaller, and less complete in what `nearest` finds; `recall` measures that. `M: 0` is an error (E0306), and so is
+loading a file saved without links, as releases 3.10 to 4.3 could write.
+
+A program that never searches by nearness leaves these links unused, and most often that is an oversight. `conforma check` names
+each such space, and `conforma check --strict` fails:
+
+```
+rooms.conforma:1:1: warning[W0601]: nothing searches the space `Rooms` by nearness
+```
+
+What counts as a search by nearness: `nearest`, `nearest_all`, `nearest_where`, `nearest_grade`, `nearest_across`, `within`, `arc`,
+`hop`, `neighbors`, `expand`, `graph_path`, `level_up` and `level_down`. `exact` does not: it looks at every entry.
 
 ```conforma
-space Rooms { dim: 3, model: spherical, channels: grade, seed: 1, M: 0 }
+space Rooms { dim: 3, model: spherical, channels: grade, seed: 1, M: 4, ef_construction: 32 }
 
 insert_caps(Rooms, ["house", "kitchen"], [[0.0, 0.0, 1.0], [0.0, 0.1, 1.0]], [0.8, 0.2]);
 insert(Rooms, "table", [0.0, 0.12, 1.0]);
@@ -4240,7 +4326,7 @@ insert(Rooms, "bed", [0.5, -0.2, 1.0]);
 for h in over(Rooms, "table") {
   print(h.name);
 }
-print(nearest(Rooms, [0.0, 0.0, 1.0], 1)[0].name, layers(Rooms));
+print(nearest(Rooms, [0.0, 0.0, 1.0], 1)[0].name, neighbors(Rooms, "table", 0));
 ```
 
 prints
@@ -4248,7 +4334,7 @@ prints
 ```
 kitchen
 house
-table 1
+table [bed]
 ```
 
 ### Entities
@@ -4757,8 +4843,11 @@ its span. With `memory: N`, a space keeps at most about N MiB of spans in memory
 call on the space (and within a long one, such as `insert_all`, `save` or `load`) the spans
 used least lately are written out to a file of the space's own, made in `TMPDIR` and gone
 with the program, and a span is read back when an entry of it is needed, by whichever
-thread needs it first, with no lock. The limit is the only reason a span leaves memory, and
-the space answers as the same space without one, to the bit. What stays in memory whatever
+thread needs it first, with no lock. The limit is the only reason a span leaves memory. The space holds
+what the same space without a limit holds, and `exact`, the edges and what lies in what give the
+same answers, to the bit. Its entries are linked one after another, as linking them together would need
+all of their points in memory, so `nearest`, which finds nearly all of the nearest and not always each,
+can now and then name another entry than without a limit. What stays in memory whatever
 the limit: each entry's name and label and where its span is, the tags, and the edges of each tag once
 `edges_within` has been asked for one (8 bytes an edge).
 
@@ -4906,15 +4995,8 @@ prints
 true
 ```
 
-`insert_all` takes the names in parts of 256: each entry of a part is searched for in the
-graph as it was before the part, then chooses its links from what it found and from the
-earlier entries of its part (both on the threads: a choice reads only the points, which
-linking does not change). Then each entry's own lists are written, and the links back to
-each list are made in the order of the entries, the lists on the threads, so that every
-list comes out as when the entries are linked one after the other. That graph is not the
-one that `insert` one name at a time builds, but its recall is as high (see the
-measurements in the changelog). All the names, or none, are inserted: a name that is already there is an
-error before anything changes. `space_bytes(S)` is what the index and the directory of
+All the names, or none, are inserted: a name that is already there is an error before anything
+changes. `space_bytes(S)` is what the index and the directory of
 names hold in memory, in bytes.
 
 ### Saving and loading
@@ -5753,6 +5835,9 @@ space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Im
 `conforma check --json` prints one JSON object per diagnostic (`severity`, `code`,
 `message`, `file`, `line`, `col`, `len`, `hint`).
 
+An error stops a program from running. A warning (its code starts with W) does not: only `check` gives it, and
+`check --strict` ends with status 1 for it, for the checks a program must pass before it is released.
+
 | Codes | Meaning |
 |---|---|
 | E0101 - E0105 | characters, numbers and strings the lexer cannot read; an escape a string does not know |
@@ -5790,6 +5875,7 @@ space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Im
 | E0801 | `conforma build --target wasm`: what a WebAssembly program does not have (a pool of threads) |
 | E0802 | a program that calls C++ (`extern`) given to the interpreter (`explain`, `export-qasm`, the `repl`, the engine): it runs compiled |
 | E0900 | an error while the program runs, with the line it happened on |
+| W0601 | a space that nothing searches by nearness |
 
 ## Command line
 
@@ -5809,7 +5895,7 @@ conforma build --lib <file> [-o name] [--target wasm]
                                                 name.a and name.h, or name.wasm and name.js
 conforma emit-cpp <file> [-o out.cpp] [--lib] [--lines]
                                                 the C++ translation unit `build` compiles
-conforma check <file> [--json]                  report problems; nothing runs
+conforma check <file> [--strict] [--json]       report problems; nothing runs; --strict: a warning fails it too
 conforma fmt <file> [--write | --check]         the canonical form
 conforma explain <file> [--ir] [--json]         run and print the trace
 conforma export-qasm <file> [-o out.qasm]       run and write the executed circuit as OpenQASM 3

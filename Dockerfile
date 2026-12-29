@@ -33,6 +33,8 @@
 # Each target writes what it measured into the output directory (test.txt, cli.txt, bench.txt, ...).
 # The base image is pinned by digest and taken from Google's mirror of Docker Hub. So is the image the release
 # build is tried on, which must not be the one that builds it.
+# The Emscripten of the targets `wasm` and `browser`: `wasm-toolchain` is Ubuntu's, `wasm-toolchain-new` a recent one.
+ARG WASM_TOOLCHAIN=wasm-toolchain
 ARG DIST_CHECK_IMAGE=mirror.gcr.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # Each stage installs only what it uses: g++, cmake and make here (326 MB on the base image),
 # clang only for the clang target, Emscripten only for WebAssembly, a headless Chromium only
@@ -78,6 +80,7 @@ FROM gcc-build AS gcc-tree
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 
 # The unit tests as one process for each processor (tests/run_tests.sh), each test once.
 FROM gcc-tree AS gcc-run
@@ -113,6 +116,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out && cp /build.txt /out/build.txt \
  && { sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
@@ -125,6 +129,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out \
  && { ASAN_OPTIONS=detect_leaks=1 sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
@@ -136,6 +141,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out \
  && { TSAN_OPTIONS=halt_on_error=1 sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
@@ -160,6 +166,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out && { sh tests/gpu.sh /app/build > /out/gpu.txt 2>&1; s=$?; cat /out/gpu.txt; exit $s; }
 
 FROM scratch AS gpu
@@ -252,6 +259,7 @@ COPY tests/run_tests.sh tests/cli.sh tests/native.sh tests/coverage_cxx.sh tests
 COPY tests/native/ tests/native/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 ENV CXX=/app/tests/coverage_cxx.sh CONFORMA_COVERAGE_DIR=/cov/programs
 # The unit tests run beside tests/cli.sh and tests/native.sh, so that the processors their
 # last, longest tests leave idle do the rest; each run's time is from its own start.
@@ -297,6 +305,20 @@ RUN t=$(date +%s) \
 FROM scratch AS coverage
 COPY --from=coverage-report /out/ /
 
+# --- Emscripten, for the targets dist, wasm and browser ------------------------------------
+# Emscripten and Node.js as Ubuntu 24.04 packages them (em++ 3.1.6 on clang 15, node 18.19): 1.4 GB
+# installed, in a stage of its own, so that no other target pays for them.
+FROM mirror.gcr.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS wasm-toolchain
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends emscripten nodejs \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+
+# A recent Emscripten, as its makers publish it: its libc++ is stricter than the old one about types that are not whole yet, so
+# what only one of the two takes is found here (--build-arg WASM_TOOLCHAIN=wasm-toolchain-new).
+FROM mirror.gcr.io/emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS wasm-toolchain-new
+WORKDIR /app
+
 # --- the release build for Linux x86_64 ---------------------------------------------------
 # The objects of the g++ Release build, linked again with -static: the binary asks nothing of the system it runs
 # on, the C++ library least of all. The unit tests are linked the same way and run again, because the worker
@@ -311,9 +333,14 @@ RUN mkdir -p /out \
 # compiles against), and the documents, under one directory conforma-<version>/. The name takes the version from
 # the binary itself.
 COPY README.md CHANGELOG.md LICENSE ./
+COPY grammar/README.md grammar/read.conforma /release/grammar/
+COPY grammar/wordnet/LICENSE /release/grammar/wordnet/LICENSE
+COPY --from=grammar-run /out/en.links /out/en.words /release/grammar/
 RUN version=$(build/conforma version | sed 's/^conforma //') && top=conforma-$version && tarball=$top-linux-x86_64.tar.gz \
  && cmake --install build --prefix /dist/$top --strip > /dev/null \
- && mkdir /dist/$top/docs && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp docs/language.md /dist/$top/docs/ \
+ && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /dist/$top/ \
+ && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp /dist/$top/lib/wasm/src/ \
+ && rm /dist/$top/lib/wasm/src/main.cpp \
  && readelf -l /dist/$top/bin/conforma > /elf.txt && readelf -d /dist/$top/bin/conforma >> /elf.txt \
  && ! grep -E 'INTERP|NEEDED' /elf.txt \
  && tar -C /dist --sort=name --owner=0 --group=0 --numeric-owner -I 'gzip -9n' -cf /out/$tarball $top \
@@ -343,11 +370,22 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ \
  && rm -rf /var/lib/apt/lists/*
 
+# The same tarball where there is an Emscripten: its WebAssembly runtime is made as the README says, and a program and a library
+# are built with it and run.
+FROM ${WASM_TOOLCHAIN} AS dist-wasm
+COPY --from=dist-build /out/ /out/
+COPY examples/ /check/examples/
+COPY tests/native/exported/ /check/examples/exported/
+COPY tests/dist.sh /check/dist.sh
+RUN { sh /check/dist.sh wasm /out /check/examples > /check/wasm.txt 2>&1; s=$?; cat /check/wasm.txt; exit $s; }
+
 FROM dist-compiler AS dist-check
 COPY --from=dist-tools /out/ /out/
 COPY --from=dist-tools /check/ /check/
 RUN { sh /check/dist.sh build /out /check/examples > /check/build.txt 2>&1; s=$?; \
       cat /check/build.txt >> /out/dist.txt; cat /check/build.txt; exit $s; }
+COPY --from=dist-wasm /check/wasm.txt /check/wasm.txt
+RUN cat /check/wasm.txt >> /out/dist.txt
 COPY CMakeLists.txt CHANGELOG.md /check/repository/
 COPY include/conforma/common.hpp /check/repository/include/conforma/common.hpp
 COPY .github/release.sh /check/repository/.github/release.sh
@@ -359,17 +397,9 @@ FROM scratch AS dist
 COPY --from=dist-check /out/ /
 
 # --- programs compiled to WebAssembly against the interpreter ---------------------------
-# Emscripten and Node.js as Ubuntu 24.04 packages them (em++ 3.1.6 on clang 15, node 18.19): 1.4 GB
-# installed, in a stage of its own, so that no other target pays for them.
-FROM mirror.gcr.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS wasm-toolchain
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends emscripten nodejs \
- && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-
 # The runtime library compiled for WebAssembly (warnings are errors): what `conforma build --target wasm`
 # links a program with, lib/wasm/libconforma.a beside the native library.
-FROM wasm-toolchain AS wasm-build
+FROM ${WASM_TOOLCHAIN} AS wasm-build
 COPY include/ include/
 COPY src/ src/
 RUN mkdir -p /wasm \
@@ -377,7 +407,7 @@ RUN mkdir -p /wasm \
       'em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
  && emar rcs /wasm/libconforma.a /wasm/*.o
 
-FROM wasm-toolchain AS wasm-run
+FROM ${WASM_TOOLCHAIN} AS wasm-run
 ARG CONFORMA_SHARD=1/1
 COPY --from=installed /opt/conforma /opt/conforma
 COPY --from=wasm-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
@@ -397,7 +427,7 @@ COPY --from=wasm-run /out/ /
 # page with its JavaScript host (tests/browser.sh), and the page shown by Chromium's headless
 # shell as Debian 13 packages it (539 MB with its libraries, against 736 MB for the whole
 # browser): it must show what the program's .expected holds.
-FROM wasm-toolchain AS browser-build
+FROM ${WASM_TOOLCHAIN} AS browser-build
 COPY --from=installed /opt/conforma /opt/conforma
 COPY --from=wasm-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
 COPY tests/ tests/

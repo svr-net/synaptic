@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Conforma — a compiled language for geometry, actors and quantum kernels</title>
-<meta name="description" content="Conforma is a statically typed, compiled programming language with native ahead-of-time builds and WebAssembly, no locks anywhere, fused math kernels, conformal geometric algebra, curved similarity spaces, virtual actors and quantum operations.">
+<title>Conforma — a programming language that can say what things are, do and resemble</title>
+<meta name="description" content="Conforma is a compiled programming language with a space built in: it holds things by what they are, what they do and what they are like. Fast native programs and web pages from one text.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/site.css">
 <script>document.documentElement.className += ' js';</script>
@@ -13,12 +13,12 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.3.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.4.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
 <li><a href="index.html" aria-current="page">Overview</a>
-<ul class="sections"><li><a href="#a-program">A program</a></li><li><a href="#what-it-is">What Conforma is</a></li><li><a href="#built-in">Three things built in</a></li><li><a href="#how-it-is-built">How it is built</a></li></ul></li>
+<ul class="sections"><li><a href="#a-space">What a space does</a></li><li><a href="#rightly">Using it rightly</a></li><li><a href="#a-program">The language</a></li><li><a href="#what-it-is">What else it gives</a></li><li><a href="#how-it-is-built">How it works</a></li><li><a href="#built-in">All together</a></li></ul></li>
 <li><a href="start.html">Getting started</a></li>
 </ul>
 <p>The language</p>
@@ -52,16 +52,78 @@
 <main id="main">
 <section class="band"><div class="in">
 <h1>Conforma</h1>
-<p class="lede">A statically typed, compiled language: checked before it starts, compiled to a native executable or to WebAssembly, and the same in the interpreter.</p>
+<p class="lede">A programming language. You write a program once; Conforma checks it before it starts, and turns it into a fast native program or into one that runs in a web page. Built in is a space, which holds things by what they are, what they do and what they are like.</p>
 <p class="actions">
 <a class="button primary" href="start.html">Get started</a>
-<a class="button" href="https://github.com/svr-net/conforma/releases/tag/v4.3.0">Download 4.3.0</a>
+<a class="button" href="https://github.com/svr-net/conforma/releases/tag/v4.4.0">Download 4.4.0</a>
 <a class="button" href="basics.html">Tour the language</a>
 </p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="a-program">A program</h2>
-<p>An enum, a <code>match</code> that must cover every case, a <code>Result</code> the caller has to look at, and a loop shared out among threads:</p>
+<h2 id="a-space">What a space does</h2>
+<figure class="code">
+<figcaption><a href="examples/zoo.conforma">zoo.conforma</a><span>conforma run zoo.conforma</span></figcaption>
+<pre data-example="zoo"><code>// Three ways to ask a space: what a thing is, what it does, and what is like it.
+space Zoo {
+  dim: 3,
+  model: spherical,
+  channels: grade,
+  seed: 1,
+}
+
+// Two spheres, "dog" inside "animal", and four points.
+insert_caps(Zoo, ["animal", "dog"], [[1.0, 0.0, 0.0], [1.0, 0.2, 0.0]], [0.6, 0.2]);
+insert(Zoo, "poodle", [1.0, 0.25, 0.0]);
+insert(Zoo, "beagle", [1.0, 0.27, 0.05]);
+insert(Zoo, "cat", [1.0, -0.2, 0.1]);
+insert(Zoo, "stone", [0.0, 0.0, 1.0]);
+// A fact: a labelled link from one entry to another.
+insert_edges(Zoo, ["dog"], ["cat"], ["chases"]);
+// 1. What is it? The spheres it lies in, the smallest first.
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+// 2. What does it do? The labelled links.
+for way in match ("dog") -["chases"]-&gt; () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+// 3. What is like it? The nearest entries, found along the HNSW links; a smaller distance is closer.
+for h in nearest(Zoo, lookup(Zoo, "poodle"), 3) {
+  print("near a poodle:", h.name, round(h.dist, 2));
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="zoo.out"><code>a poodle is a kind of dog
+a poodle is a kind of animal
+dog chases cat
+near a poodle: poodle 0
+near a poodle: beagle 0.05
+near a poodle: cat 0.45
+</code></pre></div>
+</figure>
+<p>A space answers three questions. Each has its own part of the index, EC-HNSW:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Question</th><th>What answers it</th><th>Calls</th></tr></thead>
+<tbody>
+<tr><td>What is it?</td><td><strong>Spheres in spheres.</strong> “dog” lies inside “animal”, so whatever lies in “dog” is an animal too.</td><td><code>over</code>, <code>under</code>, <code>caps_containing</code></td></tr>
+<tr><td>What does it do?</td><td><strong>Labelled links</strong>, one for each fact.</td><td><code>insert_edges</code>, <code>edges_of</code>, <code>match</code></td></tr>
+<tr><td>What is like it?</td><td><strong>HNSW: links between near neighbours.</strong> A search steps from neighbour to neighbour and looks at a few entries, not at all.</td><td><code>nearest</code>, <code>nearest_where</code>, <code>neighbors</code></td></tr>
+</tbody>
+</table></div>
+<p>The first two answers are exact. The third is approximate: it can miss a neighbour, and <code>exact</code> looks at every entry when that matters. More on the page about <a href="spaces.html">spaces</a>.</p>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="rightly">Using it rightly</h2>
+<ul>
+<li><strong>Ask all three questions, or know why not.</strong> A program that never asks “what is like it?” uses a space as a plain list of names, and <code>conforma check</code> warns of it.</li>
+<li><strong>Make the warning count.</strong> <code>conforma check --strict</code> fails on it: put that line into the checks a program must pass before it is released.</li>
+<li><strong>The links between neighbours cannot be switched off.</strong> Fewer of them (<code>M: 4</code>) fill a space faster and make its answers less complete; <code>recall</code> measures how complete they are.</li>
+<li><strong>Place things by what matters.</strong> Two entries are near only if the program puts them near.</li>
+</ul>
+</div></section>
+<section class="band b2"><div class="in">
+<h2 id="a-program">The language</h2>
+<p>A choice between shapes that must cover every case, an error the caller has to look at, and a loop shared out among the processors:</p>
 <figure class="code">
 <figcaption><a href="examples/hello.conforma">hello.conforma</a><span>conforma run hello.conforma</span></figcaption>
 <pre data-example="hello"><code>import "std:list";
@@ -105,25 +167,30 @@ Err(not a number: two)
 <p><code>conforma check</code> finds type errors, missing cases and unhandled results before anything runs; <code>conforma run</code> interprets; <code>conforma build</code> compiles to an executable that prints the same.</p>
 </div></section>
 <section class="band"><div class="in">
-<h2 id="what-it-is">What Conforma is</h2>
-<p>The backbone of its owner's meaning-extraction and reasoning engines. The first of them, <a href="https://github.com/svr-net/meaning"><code>svr-net/meaning</code></a>, <a href="https://svr-net.github.io/meaning/">runs in a page</a> as a Conforma program compiled to WebAssembly.</p>
-
+<h2 id="what-it-is">What else it gives</h2>
 <ul class="cards">
-<li><h3><a href="start.html#build">Compiled ahead of time</a></h3><p>One typed C++20 translation unit, compiled at <code>-O2</code> and linked with the parts of the runtime the program uses: 0.67 MB for one that prints a line.</p></li>
-<li><h3><a href="concurrency.html#no-locks">No locks anywhere</a></h3><p>No shared state between actors, no mutex, no blocking wait: compare-exchange and spin-wait only.</p></li>
-<li><h3><a href="math.html">Fused math kernels</a></h3><p>Vectors, matrices, the geometry of spaces and geometric algebra run as fused kernels on <code>cpu</code>, <code>gpu</code> or <code>qpu</code>, each a chain that falls back to the CPU.</p></li>
-<li><h3><a href="math.html#geometric-algebra">Conformal geometric algebra</a></h3><p>In full, in 1 to 10 dimensions: every grade and product, conformal maps, exp and log.</p></li>
-<li><h3><a href="spaces.html">Spaces with EC-HNSW</a></h3><p>Points, concepts as spheres and tagged edges in a curved space, found through an approximate index and by patterns of edges, saved to files and larger than memory.</p></li>
-<li><h3><a href="library.html#links">Text read by a link grammar</a></h3><p>Every cheapest way to link the words of a sentence, by a dictionary people write. Nothing is learned or counted.</p></li>
-<li><h3><a href="concurrency.html#parmap">ParMap, ParSet, ParIndex</a></h3><p>Ordered maps and sets shared by threads without a lock, walked both ways, in several orders at once.</p></li>
-<li><h3><a href="concurrency.html#actors">Virtual actors with a log</a></h3><p>One message at a time, passivation, supervision, and state kept from run to run by a write-ahead log.</p></li>
-<li><h3><a href="quantum.html">Quantum kernels</a></h3><p>Gates, mid-circuit measurement, timing and noise on built-in simulators, exported to OpenQASM 3.</p></li>
-<li><h3><a href="binary.html">Its own binary format</a></h3><p><code>pack</code> and <code>unpack</code> store a typed record as bytes; spaces and actor stores are files of records with a CRC-32 each.</p></li>
-<li><h3><a href="programs.html#effects">Effects in the signature</a></h3><p>No exceptions and no null. A signature says whether an answer is exact, approximate, random, or touches the system.</p></li>
+<li><h3><a href="start.html#build">Fast programs</a></h3><p>Compiled, a program runs at about the speed of C++: on nine test programs, from a little faster to about twice as slow (<a href="performance.html">measured</a>).</p></li>
+<li><h3><a href="programs.html#effects">Mistakes found early</a></h3><p>Types, missing cases and unhandled errors are found before the program runs. There is no null, and there are no exceptions.</p></li>
+<li><h3><a href="concurrency.html#actors">Actors</a></h3><p>Small independent workers that send each other messages. Each keeps its own state, on disk too if asked.</p></li>
+<li><h3><a href="concurrency.html#no-locks">No locks anywhere</a></h3><p>No part of a program waits for a lock, so none can hang on one.</p></li>
+<li><h3><a href="math.html">One set of kernels</a></h3><p>All vector maths runs on the same few routines, on the CPU, a GPU or a simulated quantum computer. What is not there falls back to the CPU.</p></li>
+<li><h3><a href="library.html#links">Text read by grammar</a></h3><p>How the words of a sentence are linked, by rules people wrote. Nothing is learned from text.</p></li>
+<li><h3><a href="binary.html">Files of any size</a></h3><p>Files are read a piece at a time, so a program needs little memory however large they are.</p></li>
+<li><h3><a href="quantum.html">Quantum programs</a></h3><p>Gates, measurement, timing and noise, on simulators.</p></li>
+<li><h3><a href="interop.html">Other languages</a></h3><p>A program can call C++, and be called from C, from JavaScript and from a web page.</p></li>
 </ul>
+<p>One program written in it reads text into facts and answers questions of them, in your browser: <a href="https://svr-net.github.io/meaning/">Meaning</a>. What Conforma does not do yet is on the page of <a href="limits.html">limits</a>.</p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="built-in">Three things built in</h2>
+<h2 id="how-it-is-built">How it works</h2>
+<ol>
+<li><strong>Check.</strong> <code>conforma check</code> reads the program and finds what is wrong with it: the line, what is wrong, and most often how to put it right.</li>
+<li><strong>Run or compile.</strong> <code>conforma run</code> runs it at once. <code>conforma build</code> writes it as C++ and hands that to the machine's C++ compiler, for a program that starts by itself; with <code>--target wasm</code> it is one for a web page. All of them print the same: the tests compare them.</li>
+<li><strong>Answer.</strong> While it runs, each space has two actors, one that knows the names and one that holds the index, and searches are actors too. <code>conforma explain</code> shows every step they take.</li>
+</ol>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="built-in">A space, an actor and a quantum kernel together</h2>
 <p>A space of notes, an actor that counts, and a quantum kernel that compares the hits of a search:</p>
 <figure class="code">
 <figcaption><a href="examples/tour.conforma">tour.conforma</a><span>conforma run tour.conforma</span></figcaption>
@@ -162,15 +229,6 @@ looked 1 time(s)
 </figure>
 <p><code>nearest</code> goes through the index, so it has the effect <code>approx_route</code>; the kernel is a swap test on the simulator; the actor <code>Reader("me")</code> exists as soon as it is named.</p>
 </div></section>
-<section class="band"><div class="in">
-<h2 id="how-it-is-built">How it is built</h2>
-<pre data-lang="text"><code>source -&gt; lexer -&gt; parser -&gt; checker -+-&gt; high-level IR -&gt; route plans + scheduled quantum blocks -&gt; interpreter
-files     (syntax tree)      (types, spaces, effects,  |                                              (actors)
-                              qubits, messages)        +-&gt; typed C++20 -&gt; the system's C++ compiler -&gt; native executable
-                                                           (conforma build)                           + runtime library
-</code></pre>
-<p><code>conforma build</code> writes C++ with static types (a struct is a struct, <code>List&lt;Fact&gt;</code> a vector of them, <code>match</code> a switch) and hands it to the C++ compiler, with <code>-ffp-contract=off</code> so that each step of a Float rounds as in the interpreter. Conforma is C++20 with no dependency beyond the standard library, under the MIT License.</p>
-</div></section>
 <section class="band pager-band"><div class="in">
 <nav class="pager" aria-label="Previous and next page">
 <a class="next" href="start.html"><span class="pager-label">Next</span><span class="pager-title">Getting started</span></a>
@@ -178,7 +236,7 @@ files     (syntax tree)      (types, spaces, effects,  |                        
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.3.0 &middot; MIT License &middot; This site describes release 4.3.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 4.4.0 &middot; MIT License &middot; This site describes release 4.4.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

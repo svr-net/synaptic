@@ -1479,6 +1479,81 @@ show(nested(129));
                 "arrays and objects nested more than 128 deep at line 1, column 129"});
 }
 
+TEST(library, a_json_stream_gives_the_values_a_path_leads_to) {
+  // A name, `*` and `**` in a path, in a text cut into pieces of 7 bytes, and in JSON lines; a
+  // value the path leads to is given whole, a number at the end of the text only by `finish`.
+  expect_lines(R"cf(import "std:json";
+def values(s: String, path: List<String>, lenient: Bool) -> String {
+  var stream = JsonStream.start(path);
+  if (lenient) {
+    stream = JsonStream.lenient(path);
+  }
+  let b = bytes(s);
+  var all: List<Json> = [];
+  var at = 0;
+  while (at < len(b)) {
+    match (stream.add(slice(b, at, min(len(b), at + 7)))) {
+      Ok(vs) => {
+        for v in vs {
+          all.append(v);
+        }
+      }
+      Err(e) => {
+        return json_text(Array(all)) + " " + e;
+      }
+    }
+    at += 7;
+  }
+  match (stream.finish()) {
+    Ok(vs) => {
+      return json_text(Array(all)) + " " + json_text(Array(vs));
+    }
+    Err(e) => {
+      return json_text(Array(all)) + " " + e;
+    }
+  }
+}
+let doc = "{\"n\": 2, \"rows\": [{\"text\": \"caf\\u00e9\"}, {\"in\": {\"text\": [\"tea\", {\"text\": 1}]}}]} 17";
+print(values(doc, ["rows", "*", "text"], false));
+print(values(doc, ["**", "text"], false));
+print(values(doc, ["rows", "*", "*"], false));
+print(values(doc, ["n"], false), values(doc, ["rows", "0"], false));
+print(values("1 [2] {\"a\": 3}\n\"four\" 5", [], false));
+print(values(" \n", [], false), values("", [], false));
+print(values("[NaN, -Infinity, \"\\ud83d!\"]", ["*"], true), values("[1, NaN]", ["*"], false));
+)cf",
+               {"[\"caf\303\251\"] []", "[\"caf\303\251\",[\"tea\",{\"text\":1}]] []",
+                "[\"caf\303\251\",{\"text\":[\"tea\",{\"text\":1}]}] []", "[2] [] [] []", "[1,[2],{\"a\":3},\"four\"] [5]", "[] [] [] []",
+                "[null,null,\"\357\277\275!\"] [] [1] a value expected, found `N` at line 1, column 5"});
+}
+
+TEST(library, a_json_stream_says_what_is_wrong_after_the_values_before_it) {
+  // The place is the one in the whole text, and every call after gives the error again; a text
+  // that ends inside a value is an error of `finish`; a path has at most 62 steps.
+  expect_lines(R"cf(import "std:json";
+var s = JsonStream.start(["*"]);
+let s1 = s.add(bytes("[1,\n 2"));
+let s2 = s.add(bytes(",\n tru, 4]"));
+let s3 = s.add(bytes(""));
+let s4 = s.finish();
+print(s1, s2);
+print(s3, s4);
+var t = JsonStream.start(["none"]);
+let t1 = t.add(bytes("{\"a\":\n[\"b"));
+let t2 = t.add(bytes("c\", {\"d\""));
+let t3 = t.finish();
+print(t1, t2, t3);
+var u = JsonStream.start([]);
+let u1 = u.add(bytes("\"no end"));
+let u2 = u.finish();
+print(u1, u2);
+)cf",
+               {"Ok([Integer(1)]) Ok([Integer(2)])",
+                "Err(a value expected, found `t` at line 3, column 2) Err(a value expected, found `t` at line 3, column 2)",
+                "Ok([]) Ok([]) Err(`:` expected after the name, found the end of the text at line 2, column 12)",
+                "Ok([]) Err(a string without its closing quote at line 1, column 1)"});
+}
+
 TEST(library, a_json_value_is_read_by_its_names_and_items) {
   // What is missing is `Null`, and the `as_` functions give `None` for a value of another
   // kind; a Number that is a whole number an Int holds is an Int too. Values made by the

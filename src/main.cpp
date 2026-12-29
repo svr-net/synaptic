@@ -1,7 +1,7 @@
 // conforma - command-line driver.
 //
 //   conforma run <file> [--seed N] [--threads N|all] [--store DIR] [--verbose] [--] [the program's arguments]
-//   conforma check <file> [--json]
+//   conforma check <file> [--strict] [--json]
 //   conforma fmt <file> [--write | --check]
 //   conforma explain <file> [--ir] [--json] [--seed N] [--threads N|all] [--store DIR]
 //   conforma export-qasm <file> [-o out.qasm] [--seed N] [--store DIR]
@@ -47,7 +47,8 @@ const char* const kUsage =
     "                                            DIR keeps the state of its actors (as `system { store }`); a\n"
     "                                            program that calls C++ (`extern`) is built first and run compiled;\n"
     "                                            --verbose: then, on stderr, the level its math backend ran at\n"
-    "  check <file> [--json]                     syntax, types, spaces, effects and qubit use; nothing runs\n"
+    "  check <file> [--strict] [--json]          syntax, types, spaces, effects and qubit use; nothing runs; with\n"
+    "                                            --strict a warning fails it too\n"
     "  fmt <file> [--write | --check]            print the canonical form, rewrite the file, or compare\n"
     "  explain <file> [--ir] [--json]            run and print the trace: routes hop by hop, conformal\n"
     "                                            factors, quantum instructions, actor lifecycle, messages\n"
@@ -86,6 +87,7 @@ struct Args {
   std::vector<std::string> program_args;  ///< run: what the program itself is given
   bool keep_cpp = false;
   bool lines = false;  ///< build --lines: the C++ names the program's lines
+  bool strict = false;  ///< check --strict: a warning fails the check
   bool lib = false;  ///< build --lib: the exported functions, for C and JavaScript to call
   std::vector<std::string> links;  ///< build, run: what the linker is also handed (`--link`)
   std::optional<std::uint64_t> seed;
@@ -172,6 +174,8 @@ Args parse_args(int argc, char** argv) {
       args.keep_cpp = true;
     } else if (arg == "--lines") {
       args.lines = true;
+    } else if (arg == "--strict") {
+      args.strict = true;
     } else if (arg == "--lib") {
       args.lib = true;
     } else if (arg == "--link") {
@@ -295,10 +299,12 @@ int cmd_check(const Args& args) {
   std::vector<Diagnostic> diagnostics;
   const auto program = load(args, sources, diagnostics);
   if (!program) return 2;
-  const bool ok = !conforma::has_errors(diagnostics) && conforma::Engine::check(*program, diagnostics);
+  const bool ok = !conforma::has_errors(diagnostics) && conforma::Engine::check_and_advise(*program, diagnostics);
   report(diagnostics, sources, args.json);
-  if (ok && !args.json) std::printf("%s: no errors\n", args.file.c_str());
-  return ok ? 0 : 1;
+  if (ok && !args.json) {
+    std::printf("%s: no errors%s\n", args.file.c_str(), diagnostics.empty() ? "" : diagnostics.size() == 1 ? ", 1 warning" : (", " + std::to_string(diagnostics.size()) + " warnings").c_str());
+  }
+  return ok && (diagnostics.empty() || !args.strict) ? 0 : 1;
 }
 
 /// Writes the file; false, after saying so unless `quiet`, when it cannot be written. The
@@ -540,7 +546,8 @@ int cmd_build(const Args& args) {
   std::string library;
   if (!find_runtime(args, wasm, include_dir, library)) {
     std::fprintf(stderr, wasm ? "conforma: the runtime of WebAssembly programs was not found (include/conforma/native.hpp and "
-                                "lib/wasm/libconforma.a, the library compiled by Emscripten); pass --runtime DIR or set CONFORMA_HOME\n"
+                                "lib/wasm/libconforma.a, compiled by Emscripten). In a release, `sh lib/wasm/make.sh` makes it, once; or "
+                                "pass --runtime DIR or set CONFORMA_HOME\n"
                               : "conforma: the runtime of compiled programs was not found (include/conforma/native.hpp and "
                                 "libconforma.a); pass --runtime DIR or set CONFORMA_HOME\n");
     return 2;

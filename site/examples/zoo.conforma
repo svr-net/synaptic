@@ -1,0 +1,28 @@
+// Three ways to ask a space: what a thing is, what it does, and what is like it.
+space Zoo {
+  dim: 3,
+  model: spherical,
+  channels: grade,
+  seed: 1,
+}
+
+// Two spheres, "dog" inside "animal", and four points.
+insert_caps(Zoo, ["animal", "dog"], [[1.0, 0.0, 0.0], [1.0, 0.2, 0.0]], [0.6, 0.2]);
+insert(Zoo, "poodle", [1.0, 0.25, 0.0]);
+insert(Zoo, "beagle", [1.0, 0.27, 0.05]);
+insert(Zoo, "cat", [1.0, -0.2, 0.1]);
+insert(Zoo, "stone", [0.0, 0.0, 1.0]);
+// A fact: a labelled link from one entry to another.
+insert_edges(Zoo, ["dog"], ["cat"], ["chases"]);
+// 1. What is it? The spheres it lies in, the smallest first.
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+// 2. What does it do? The labelled links.
+for way in match ("dog") -["chases"]-> () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+// 3. What is like it? The nearest entries, found along the HNSW links; a smaller distance is closer.
+for h in nearest(Zoo, lookup(Zoo, "poodle"), 3) {
+  print("near a poodle:", h.name, round(h.dist, 2));
+}

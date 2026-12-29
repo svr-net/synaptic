@@ -1,13 +1,28 @@
 // A space with a memory limit of 1 MiB, compiled (and in WebAssembly, where its file is in
 // the module's memory): its spans go out to its file and come back while points, edges and
-// searches run, and it answers as the same space without a limit, to the bit. A build for
-// coverage, on a busy machine, takes longer than the 5 s an ask waits by default.
+// searches run. What it holds is the same as without a limit, to the bit (`exact`, the edges);
+// `nearest` goes along links made in another way, and finds as many of the nearest in both.
+// A build for coverage, on a busy machine, takes longer than the 5 s an ask waits by default.
 system {
   ask_timeout: 120s,
 }
 
-space Big { dim: 8, M: 8, ef_construction: 48, ef_search: 32, seed: 3, memory: 1 }
-space Free { dim: 8, M: 8, ef_construction: 48, ef_search: 32, seed: 3 }
+space Big {
+  dim: 8,
+  M: 8,
+  ef_construction: 48,
+  ef_search: 32,
+  seed: 3,
+  memory: 1,
+}
+
+space Free {
+  dim: 8,
+  M: 8,
+  ef_construction: 48,
+  ef_search: 32,
+  seed: 3,
+}
 
 def point(i: Int) -> Vec {
   let t = float(i);
@@ -39,13 +54,25 @@ for i in 0 .. 200 {
 let a = nearest_all(Big, queries, 8);
 let b = nearest_all(Free, queries, 8);
 var same = true;
+var found_big = 0;
+var found_free = 0;
 for q in 0 .. 200 {
+  let truth = exact(Free, queries[q], 8);
+  let own = exact(Big, queries[q], 8);
   for k in 0 .. 8 {
-    if (a[q][k].name != b[q][k].name || a[q][k].dist != b[q][k].dist) {
+    if (own[k].name != truth[k].name || own[k].dist != truth[k].dist) {
       same = false;
+    }
+    if (a[q][k].dist <= truth[7].dist) {
+      found_big += 1;
+    }
+    if (b[q][k].dist <= truth[7].dist) {
+      found_free += 1;
     }
   }
 }
+print(found_big >= 1584, found_free >= 1584);
+// 99 of 100
 var edges_same = true;
 for i in 0 .. 6000 {
   if (i % 97 == 0) {

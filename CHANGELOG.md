@@ -5,6 +5,40 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 4.4.0
+
+- `std:json` reads a text of any size a piece at a time. A `JsonStream` takes the text as it arrives, cut anywhere, and gives the
+  values at the end of a path: `JsonStream.start(["rows", "*", "text"])`, where `*` is every item and `**` any number of levels.
+  It is as strict as `parse_json`, with the same words for what is wrong and the line and column in the whole text; the values before
+  a mistake are given first. The text may be one value or many, as JSON lines are. In memory are the last piece, the open brackets
+  and the value being taken: 1.06 GB of JSON lines were read in less than 5 MB.
+- `JsonStream.lenient(path)` also takes what other programs write and JSON does not have: `NaN`, `Infinity` and `-Infinity` as `Null`,
+  and half a UTF-16 pair as U+FFFD.
+- Breaking: a space always keeps its links between near neighbours, the HNSW of its index. `M: 0`, which left them out since 3.10.0,
+  is an error, and a file saved without them is refused with the reason. A space declared with them lost them, and said nothing,
+  when it loaded such a file.
+- Many entries are linked together, on all threads, in milliseconds: 192,376 points of 16 numbers in 636 ms on 4 processors, with
+  98.8% of the truly nearest found near an entry (`ef_search: 64`; more in `docs/measured.md`). It is done by the first call that
+  needs the links, for points and for the spheres of `fit_caps`, in spaces of 1,024 entries or more. The links
+  differ from those of earlier releases, so a search that finds nearly all of the nearest may find others of them.
+- The search on several threads for each entry of a batch, which that replaces, is gone. In a small space, or one with a limit on
+  memory, `min_angle` or a metric of its own, `insert_all` links entries as `insert` does, one after another on one thread. With a
+  limit on memory that takes about four times as long as before, and `nearest` can now and then name another entry than in the
+  same space without a limit; until now both gave the same to the bit, as `exact`, the edges and what lies in what still do.
+- `conforma check` warns of a space that nothing searches by nearness (W0601): its links are made and never used. `check --strict`
+  fails on a warning.
+- The release holds what its documents say it does: the English grammar and its words (`grammar/`), all of `docs/`, and what WebAssembly
+  programs are linked with, as sources and the script that compiles them once by the Emscripten of the machine
+  (`sh lib/wasm/make.sh`). Until now `build --target wasm` could not work from a release, and the grammar was only made by the
+  Dockerfile.
+- A library for WebAssembly is built without a warning by Emscripten 7 too.
+- The README says in plain words what Conforma is, what each part of a space answers and how to use it rightly; its program is run by
+  the tests. What was measured, what is missing and how Conforma is built are pages of their own (`docs/measured.md`,
+  `docs/limits.md`, `docs/building.md`), and the tests hold the website's numbers to the first.
+- A program with a map in its own values, as every program that uses `std:json` is, builds for WebAssembly with a newer Emscripten
+  too (7.0.5; 3.1.6 took it before).
+- Long lists of strings are read faster by `parse_json`: 600,000 short ones took 126-130 ms where they took 171-175 ms.
+
 ## 4.3.0
 
 - A WebAssembly library runs in workers: `conformaLoad({ workers: 1 })` starts the program in one, and every function gives a Promise,

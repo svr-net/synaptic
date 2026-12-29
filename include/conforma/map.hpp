@@ -86,6 +86,15 @@ class SlotTable {
 template <class K, class V, class Hash>
 class OrderedMap {
  public:
+  // Written here and defined below, so that a map can be a part of its own values (a `Json` holds a map of them): a compiler
+  // that works such functions out ahead of time would look into V before V is whole.
+  OrderedMap() noexcept;
+  OrderedMap(const OrderedMap&);
+  OrderedMap(OrderedMap&&) noexcept;
+  OrderedMap& operator=(const OrderedMap&);
+  OrderedMap& operator=(OrderedMap&&) noexcept;
+  ~OrderedMap();
+
   std::size_t size() const noexcept { return live_; }
   bool empty() const noexcept { return live_ == 0; }
 
@@ -224,6 +233,18 @@ class OrderedMap {
   SlotTable table_;
   std::size_t live_ = 0;
 };
+template <class K, class V, class Hash>
+OrderedMap<K, V, Hash>::OrderedMap() noexcept = default;
+template <class K, class V, class Hash>
+OrderedMap<K, V, Hash>::OrderedMap(const OrderedMap&) = default;
+template <class K, class V, class Hash>
+OrderedMap<K, V, Hash>::OrderedMap(OrderedMap&&) noexcept = default;
+template <class K, class V, class Hash>
+OrderedMap<K, V, Hash>& OrderedMap<K, V, Hash>::operator=(const OrderedMap&) = default;
+template <class K, class V, class Hash>
+OrderedMap<K, V, Hash>& OrderedMap<K, V, Hash>::operator=(OrderedMap&&) noexcept = default;
+template <class K, class V, class Hash>
+OrderedMap<K, V, Hash>::~OrderedMap() = default;
 
 /// Names, each with a label, added in the order of their labels: the label of a name, the name of a label. The names lie one
 /// after another in one text, so a name takes its letters, 16 bytes and its slots. A removed name's letters go when half

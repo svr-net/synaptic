@@ -9,6 +9,9 @@
 #   tests/dist.sh build <directory of the tarball and its .sha256> <examples/>
 #       with the system's own g++: `conforma build` on every example, each run and compared with its
 #       expected output
+#   tests/dist.sh wasm <directory of the tarball and its .sha256> <examples/>
+#       with an Emscripten: lib/wasm/make.sh, then a program and a library (examples/exported/) built for WebAssembly
+#       and run by Node.js
 set -u
 mode=$1
 out=$2
@@ -53,7 +56,8 @@ if [ "$mode" = tools ]; then
   if (cd "$out" && sha256sum -c "$name.sha256" > /dev/null 2>&1); then ok "sha256sum -c $name.sha256"; else fail "sha256sum -c $name.sha256"; fi
 
   if [ "$(tar -tzf "$tarball" | sed 's|/.*||' | sort -u)" = "$top" ]; then ok "everything is under $top/"; else fail "the tarball holds something outside $top/"; fi
-  for f in bin/conforma lib/libconforma.a include/conforma/native.hpp README.md CHANGELOG.md LICENSE docs/language.md; do
+  for f in bin/conforma lib/libconforma.a include/conforma/native.hpp README.md CHANGELOG.md LICENSE docs/language.md docs/measured.md docs/limits.md docs/building.md \
+           grammar/en.links grammar/en.words grammar/README.md grammar/wordnet/LICENSE lib/wasm/make.sh lib/wasm/src/wasm.cpp; do
     if [ -f "$home/$top/$f" ]; then ok "holds $f"; else fail "no $f in the tarball"; fi
   done
 
@@ -82,6 +86,19 @@ if [ "$mode" = tools ]; then
   else
     fail "check errors/space_mix.conforma reported something else"
   fi
+  # What the README links to within the tree is in it.
+  for f in $(grep -o '](\([^)#:]*\)' "$home/$top/README.md" | sed 's/^](//' | grep -v '^http' | sort -u); do
+    if [ -e "$home/$top/$f" ]; then ok "the README's link to $f leads somewhere"; else fail "the README links to $f, which the tarball does not hold"; fi
+  done
+  # The README's program prints what the README says.
+  awk '/^```conforma$/ { on = 1; next } /^```$/ { on = 0 } on' "$home/$top/README.md" > readme.conforma
+  awk '/^prints$/ { near = 1 } /^```$/ && near { if (on) exit; on = 1; next } on' "$home/$top/README.md" > readme.expected
+  if [ -s readme.expected ] && conforma run readme.conforma > "$tmp/out.txt" 2>&1 && cmp -s "$tmp/out.txt" readme.expected; then
+    ok "the README's program prints what the README says"
+  else
+    fail "the README's program: $(head -n 3 "$tmp/out.txt")"
+  fi
+
   # The pool of worker threads, in this statically linked binary, on this system.
   if conforma run --threads 2 "$examples/semantic_search.conforma" > "$tmp/out.txt" 2>&1 && cmp -s "$tmp/out.txt" "$examples/semantic_search.expected"; then
     ok "run --threads 2 prints the same"
@@ -115,6 +132,36 @@ if [ "$mode" = build ]; then
     fi
     rm -f "$tmp/work/program"
   done
+  # A sentence read by the grammar of English that comes with it, as the README says to.
+  echo "The dog chases a cat." > sentence.txt
+  g=$home/$top/grammar
+  if conforma build "$g/read.conforma" -o "$tmp/work/read" > "$tmp/out.txt" 2>&1 && ./read "$g/en.links" "$g/en.words" sentence.txt > "$tmp/out.txt" 2>&1 &&
+    grep -q "dog-[A-Za-z]*-chases" "$tmp/out.txt" && grep -q "chases-[A-Za-z]*-cat" "$tmp/out.txt"; then
+    ok "the grammar that comes with it reads a sentence:$(tail -n 1 "$tmp/out.txt")"
+  else
+    fail "the grammar did not read a sentence: $(head -n 5 "$tmp/out.txt")"
+  fi
+fi
+
+if [ "$mode" = wasm ]; then
+  if conforma build --target wasm "$examples/tour.conforma" -o program > "$tmp/out.txt" 2>&1; then
+    fail "a WebAssembly program was built before its runtime was made"
+  elif grep -q "lib/wasm/make.sh" "$tmp/out.txt"; then
+    ok "build --target wasm says how its runtime is made"
+  else
+    fail "build --target wasm without its runtime: $(head -n 3 "$tmp/out.txt")"
+  fi
+  if sh "$home/$top/lib/wasm/make.sh" > "$tmp/out.txt" 2>&1; then ok "lib/wasm/make.sh: $(head -n 1 "$tmp/out.txt")"; else fail "lib/wasm/make.sh: $(head -n 20 "$tmp/out.txt")"; fi
+  if conforma build --target wasm "$examples/tour.conforma" -o program > "$tmp/out.txt" 2>&1 && node program.js > "$tmp/out.txt" 2>&1 && cmp -s "$tmp/out.txt" "$examples/tour.expected"; then
+    ok "build --target wasm tour.conforma, and Node.js prints what is expected"
+  else
+    fail "tour.conforma for WebAssembly: $(head -n 5 "$tmp/out.txt")"
+  fi
+  if (cd "$examples/exported" && conforma build --target wasm --lib workers.conforma -o "$tmp/work/workers") > "$tmp/out.txt" 2>&1 && [ -s workers.wasm ] && [ -s workers.js ]; then
+    ok "build --target wasm --lib workers.conforma"
+  else
+    fail "a library for WebAssembly: $(head -n 5 "$tmp/out.txt")"
+  fi
 fi
 
 cd /
@@ -125,6 +172,8 @@ if [ "$failures" -ne 0 ]; then
 fi
 if [ "$mode" = tools ]; then
   echo "all checks of the unpacked release passed with no compiler on the system ($checks checks)"
+elif [ "$mode" = wasm ]; then
+  echo "all checks of the unpacked release passed with an Emscripten on the system ($checks checks)"
 else
   echo "all checks of conforma build passed with the compiler of the system ($checks programs built and compared)"
 fi
