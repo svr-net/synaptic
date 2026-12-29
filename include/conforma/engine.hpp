@@ -113,6 +113,9 @@ class Engine {
   /// Static part only: parse and check, nothing runs.
   static bool check(std::string_view source, std::vector<Diagnostic>& diagnostics);
   static bool check(const ast::Program& program, std::vector<Diagnostic>& diagnostics);
+  /// The same, and what a program without errors might have meant otherwise, as warnings (W0601: a space that nothing
+  /// searches by nearness).
+  static bool check_and_advise(const ast::Program& program, std::vector<Diagnostic>& diagnostics);
 
   /// The level the program's math backend (`math { backend: ... }`) resolved to, as
   /// `math_backend()` gives it, and, for a level of the chains `gpu` and `qpu`, how many

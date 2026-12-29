@@ -35,7 +35,7 @@ what comes next. These are the rules that do not change.
 - "Make sure there is no redundancy in the EC-HNSW and if need to consolidate in order to avoid
   it" (settled as: a space that no question searches by nearness need not keep the graph of
   neighbours, `M: 0`; what lies in what, the tags, the edges and their patterns are the same
-  without it)
+  without it. This was the session's reading, not the owner's, and it was wrong: see below)
 - "So meaning should pass knowledge storage references required by conforma to provide effective
   focused EC-HNSW walks" (settled as: a map's keys have numbers, `place_of` and `key_at`, so a
   program names an entry of a space by the number of its own record, and what a walk comes to
@@ -45,6 +45,13 @@ what comes next. These are the rules that do not change.
   written here by the analysis of that book, which is under copyright and is not copied, and the
   words of the open classes from WordNet, with what it says each verb takes; nothing is learned
   from text; no definition is written for one sentence or for one word of an open class)
+- "REVIEW THE ... CONFORMA AND MAKE SURE IS WORKING AND DESCRIBED CORRECTLY IN THE SIMPLE
+  UNDERSTABLE STYLE. HOW WE CAN MAKE SURE IT IS NOT MISUSED LIKE YOU ... DID????" (after `M: 0`
+  had let a program run its spaces without HNSW; settled as: a space always keeps its links between
+  near neighbours, `M: 0` is an error and so is a file saved without them; `conforma check` warns of a
+  space nothing searches by nearness, and `--strict` fails on it; the README says in plain words what
+  each part of a space is for and how to use it rightly, its programs are run by the tests, and a
+  number is written in one place)
 - "Do not hardcode anything in the confirms or meaning. They should contain only precompiled
   templated implementations. The lists must go into git store and be referenced from there."
   (settled as: no program here holds a word of a language: the words, the endings, the numbers of
@@ -97,14 +104,21 @@ The border between Conforma and the programs written in it - the meaning engine
 - A feature comes with unit tests, a section in `docs/language.md` with a program that
   runs and its output after the word `prints`, a bullet under `## Unreleased` in
   `CHANGELOG.md`, and a program in `tests/native/` with its `.expected` file where it
-  reaches the compiled back end. When it removes a limit, the list "What it is not yet"
-  in `README.md` is edited too.
+  reaches the compiled back end. When it removes a limit, the list in `docs/limits.md`
+  is edited too.
+- A number (a time, a size, how many tests) is written in `docs/measured.md` and nowhere else but the
+  website's page on performance, which copies it.
 - Tests are never skipped, disabled or weakened. A test that locks in behaviour the
   language is moving away from is rewritten to test the new behaviour, and every such
   test is listed in the pull request with the reason.
 - Comments say what the code is for, in plain words. Keep the style of the code around.
 
 ## Reporting and git
+
+- What the owner asked for is not switched off, left out or made optional without the owner's own word
+  for it, however sensible it looks. Such a change is said first, in one plain sentence, with what it
+  costs either way, measured; and a "settled as" note says what the owner settled, not what the
+  session chose.
 
 - Report only what was measured; say "not verified" for anything else.
 - One pull request per finished item; merge commit; never push to `main`; no force push.

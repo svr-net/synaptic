@@ -14,6 +14,16 @@ notes of a release are its section here (see `.github/release.sh`).
   and the value being taken: 1.06 GB of JSON lines were read in less than 5 MB.
 - `JsonStream.lenient(path)` also takes what other programs write and JSON does not have: `NaN`, `Infinity` and `-Infinity` as `Null`,
   and half a UTF-16 pair as U+FFFD.
+- Breaking: a space always keeps its links between near neighbours, the HNSW of its index. `M: 0`, which left them out since 3.10.0,
+  is an error, and a file saved without them is refused with the reason. A space declared with them lost them, and said nothing,
+  when it loaded such a file.
+- `conforma check` warns of a space that nothing searches by nearness (W0601): its links are made and never used. `check --strict`
+  fails on a warning.
+- The README says in plain words what Conforma is, what each part of a space answers and how to use it rightly; its program is run by
+  the tests. What was measured, what is missing and how Conforma is built are pages of their own (`docs/measured.md`,
+  `docs/limits.md`, `docs/building.md`), and the tests hold the website's numbers to the first.
+- A program with a map in its own values, as every program that uses `std:json` is, builds for WebAssembly with a newer Emscripten
+  too (7.0.5; 3.1.6 took it before).
 - Long lists of strings are read faster by `parse_json`: 600,000 short ones took 126-130 ms where they took 171-175 ms.
 
 ## 4.3.0

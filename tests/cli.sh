@@ -44,6 +44,17 @@ has() {
 "$bin" check --json space_mix.conforma > "$tmp/json.txt" 2>&1
 has '"code":"E0301"' "$tmp/json.txt" "check --json"
 
+# A space that nothing searches by nearness: a warning, which --strict makes a failure.
+printf 'space Rooms { dim: 3 }\n\ninsert(Rooms, "a", [1.0, 0.0, 0.0]);\nprint(size(Rooms));\n' > "$tmp/unused.conforma"
+"$bin" check "$tmp/unused.conforma" > "$tmp/out.txt" 2>&1 || fail "check: a warning alone does not fail it"
+has "warning.W0601.: nothing searches the space .Rooms. by nearness" "$tmp/out.txt" "check: a space nobody searches by nearness"
+has "no errors, 1 warning" "$tmp/out.txt" "check: how many warnings"
+if "$bin" check --strict "$tmp/unused.conforma" > "$tmp/out.txt" 2>&1; then fail "check --strict let a warning pass"; else echo "ok    check --strict: a warning fails it"; fi
+printf 'print(len(nearest(Rooms, [1.0, 0.0, 0.0], 1)));\n' >> "$tmp/unused.conforma"
+"$bin" check --strict "$tmp/unused.conforma" > "$tmp/out.txt" 2>&1 || fail "check --strict: a space that is searched"
+printf 'import "std:links";\n\nprint(1);\n' > "$tmp/library.conforma"
+"$bin" check --strict "$tmp/library.conforma" > "$tmp/out.txt" 2>&1 || fail "check --strict: a space of the library is not the program's"
+
 "$bin" explain "$examples/semantic_search.conforma" > "$tmp/explain.txt" 2>&1 || fail "explain semantic_search"
 has "nearest in Docs: descend -> beam -> take" "$tmp/explain.txt" "explain: the route plan"
 has "beam layer 0" "$tmp/explain.txt" "explain: the layers of a route"

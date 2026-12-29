@@ -33,6 +33,8 @@
 # Each target writes what it measured into the output directory (test.txt, cli.txt, bench.txt, ...).
 # The base image is pinned by digest and taken from Google's mirror of Docker Hub. So is the image the release
 # build is tried on, which must not be the one that builds it.
+# The Emscripten of the targets `wasm` and `browser`: `wasm-toolchain` is Ubuntu's, `wasm-toolchain-new` a recent one.
+ARG WASM_TOOLCHAIN=wasm-toolchain
 ARG DIST_CHECK_IMAGE=mirror.gcr.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # Each stage installs only what it uses: g++, cmake and make here (326 MB on the base image),
 # clang only for the clang target, Emscripten only for WebAssembly, a headless Chromium only
@@ -78,6 +80,7 @@ FROM gcc-build AS gcc-tree
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 
 # The unit tests as one process for each processor (tests/run_tests.sh), each test once.
 FROM gcc-tree AS gcc-run
@@ -367,9 +370,14 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
+# A recent Emscripten, as its makers publish it: its libc++ is stricter than the old one about types that are not whole yet, so
+# what only one of the two takes is found here (--build-arg WASM_TOOLCHAIN=wasm-toolchain-new).
+FROM mirror.gcr.io/emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS wasm-toolchain-new
+WORKDIR /app
+
 # The runtime library compiled for WebAssembly (warnings are errors): what `conforma build --target wasm`
 # links a program with, lib/wasm/libconforma.a beside the native library.
-FROM wasm-toolchain AS wasm-build
+FROM ${WASM_TOOLCHAIN} AS wasm-build
 COPY include/ include/
 COPY src/ src/
 RUN mkdir -p /wasm \
@@ -377,7 +385,7 @@ RUN mkdir -p /wasm \
       'em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
  && emar rcs /wasm/libconforma.a /wasm/*.o
 
-FROM wasm-toolchain AS wasm-run
+FROM ${WASM_TOOLCHAIN} AS wasm-run
 ARG CONFORMA_SHARD=1/1
 COPY --from=installed /opt/conforma /opt/conforma
 COPY --from=wasm-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
@@ -397,7 +405,7 @@ COPY --from=wasm-run /out/ /
 # page with its JavaScript host (tests/browser.sh), and the page shown by Chromium's headless
 # shell as Debian 13 packages it (539 MB with its libraries, against 736 MB for the whole
 # browser): it must show what the program's .expected holds.
-FROM wasm-toolchain AS browser-build
+FROM ${WASM_TOOLCHAIN} AS browser-build
 COPY --from=installed /opt/conforma /opt/conforma
 COPY --from=wasm-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
 COPY tests/ tests/

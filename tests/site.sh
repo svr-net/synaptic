@@ -6,6 +6,8 @@
 #
 #   tests/site.sh <absolute path of conforma> <absolute path of site/> [<absolute path of src/>]
 #
+# Beside docs/, the numbers in the tables of site/performance.html must be those of docs/measured.md.
+#
 # Given src/, it also checks site/reference.html, the page of every function: it has an
 # entry (<dt id="...">) for each name the checker takes as a built-in function (src/typecheck.cpp),
 # each method of ParMap, ParSet and ParIndex, each gate (src/quantum.cpp) and each function of
@@ -289,6 +291,20 @@ for page in "$site"/*.html; do
   done
 done
 echo "ok    one menu on every page, with the sections of the open one"
+
+# --- site/performance.html: no number that docs/measured.md does not have ----------------
+# The page of measurements is docs/measured.md; the website shows a part of it. A number in a table there that is not in
+# docs/measured.md was changed in one place and not in the other.
+measured=$(dirname "$site")/docs/measured.md
+if [ -f "$measured" ]; then
+  numbers() { grep -oE '[0-9]([0-9,.]*[0-9])?' | sort -u; }
+  numbers < "$measured" > "$tmp/measured.txt"
+  tr '\n' ' ' < "$site/performance.html" | sed 's/<td>/\n<td>/g' | sed -n 's/^<td>\(.*\)/\1/p' | sed -e 's/<\/td>.*//' -e 's/<[^>]*>//g' |
+    numbers > "$tmp/shown.txt"
+  [ "$(wc -l < "$tmp/shown.txt")" -gt 100 ] || fail "only $(wc -l < "$tmp/shown.txt") numbers found on performance.html: the check reads it wrong"
+  for n in $(comm -23 "$tmp/shown.txt" "$tmp/measured.txt"); do fail "performance.html says $n, which docs/measured.md does not"; done
+  echo "ok    performance.html says no number that docs/measured.md does not ($(wc -l < "$tmp/shown.txt") numbers)"
+fi
 
 # --- site/reference.html: every function, and nothing else ------------------------------
 reference=0

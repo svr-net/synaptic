@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "conforma/map.hpp"
@@ -18,6 +19,17 @@ struct KeyMix {
 };
 struct AllTheSame {  // every key in one chain of slots, with the same bits of its hash
   std::size_t operator()(std::int64_t) const noexcept { return 7; }
+};
+
+struct Tree;
+struct Leaf {
+  int n{};
+};
+struct Branch {
+  OrderedMap<std::int64_t, Tree, KeyMix> of{};
+};
+struct Tree {
+  std::variant<Leaf, Branch> value{};
 };
 
 /// A long run of insertions, removals and lookups, held against a map of the standard library and a list of the keys in
@@ -80,6 +92,19 @@ TEST(tables, a_map_with_room_made_first_and_one_emptied) {
   CHECK(map.find(3) == nullptr);
   map.slot(3) = "new";
   CHECK(map.values() == std::vector<std::string>{"new"});
+}
+
+TEST(tables, a_map_can_be_a_part_of_its_own_values) {
+  // As `Json` is: a value that is a map of values. That this file compiles is half of the test.
+  Tree tree;
+  Branch branch;
+  branch.of.slot(1) = Tree{Leaf{3}};
+  tree.value = branch;
+  const Tree copy = tree;
+  tree = Tree{};
+  const Tree* leaf = std::get<Branch>(copy.value).of.find(1);
+  CHECK(leaf != nullptr);
+  if (leaf != nullptr) CHECK_EQ(std::get<Leaf>(leaf->value).n, 3);
 }
 
 TEST(tables, names_by_their_labels_and_labels_by_their_names) {

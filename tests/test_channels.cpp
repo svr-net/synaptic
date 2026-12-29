@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -2221,60 +2222,64 @@ TEST(channels_lang, a_space_with_channels_is_saved_and_loaded_by_another_program
   std::filesystem::remove(plain);
 }
 
-// --- an index without a graph of neighbours (M = 0) -------------------------------------------
+// --- the links between near neighbours are always there -----------------------------------------
 
-TEST(plain_index, holds_what_a_linked_one_holds_and_finds_the_nearest_by_looking_at_all) {
-  HnswParams plain = channel_params();
-  plain.M = 0;
-  EcHnsw a(space_of(Model::Spherical), plain);
-  EcHnsw b(space_of(Model::Spherical), channel_params());
-  CHECK_EQ(a.params().M, std::size_t{0});
-  CHECK_EQ(a.params().M_max0, std::size_t{0});
-  CHECK(a.search(kNorth, 3).empty());
-  std::vector<Label> labels;
-  std::vector<Vec> places;
-  Rng rng(11);
-  for (Label l = 0; l < 6000; ++l) {
-    labels.push_back(100 + l);
-    places.push_back(polar(std::acos(1.0 - 2.0 * rng.uniform()), 2.0 * kPi * rng.uniform()));
-  }
-  for (EcHnsw* index : {&a, &b}) {
-    index->insert(1, kNorth, 0.8, {});
-    index->insert(2, polar(0.1, 0.0), 0.3, {});
-    index->insert_batch(labels, places, 3);
-    index->insert(Label{7}, polar(0.05, 1.0));
-    for (Label l = 100; l < 6100; l += 9) index->add_tag(l, "ninth");
-  }
+TEST(always_linked, an_index_asked_for_no_links_has_them) {
+  HnswParams none = channel_params();
+  none.M = 0;
+  none.M_max0 = 0;
+  EcHnsw a(space_of(Model::Spherical), none);
+  CHECK_EQ(a.params().M, std::size_t{2});
+  CHECK_EQ(a.params().M_max0, std::size_t{2});
+  for (Label l = 1; l <= 200; ++l) a.insert(l, polar(0.01 * static_cast<double>(l), 0.3 * static_cast<double>(l)));
   CHECK(sound(a));
-  CHECK_EQ(a.max_level(), 0);
-  CHECK(a.memory_bytes() < b.memory_bytes());
-  Rng ask(12);
-  for (int i = 0; i < 40; ++i) {
-    const Vec q = polar(std::acos(1.0 - 2.0 * ask.uniform()), 2.0 * kPi * ask.uniform());
-    // the points' channel is every live entry but the two spheres: as many as asked for, in order
-    std::vector<Hit> all = b.brute_force(q, 6003);
-    all.erase(std::remove_if(all.begin(), all.end(), [](const Hit& h) { return h.label < 7; }), all.end());
-    all.resize(10);
-    const auto found = a.search_grade(q, Grade::Point, 10);
-    CHECK(labels_of(found) == labels_of(all));
-    for (std::size_t k = 0; k < found.size() && k < all.size(); ++k) CHECK_EQ(found[k].dist, all[k].dist);
-    CHECK(labels_of(a.brute_force(q, 10)) == labels_of(b.brute_force(q, 10)));
-    CHECK(labels_of(a.search_tagged(q, 5, "ninth", 0, nullptr, EcHnsw::TagPlan::Beam)) == labels_of(b.brute_force_tagged(q, 5, "ninth")));
-  }
+  std::size_t linked = 0;
+  for (Label l = 1; l <= 200; ++l) linked += a.neighbors(l, 0).empty() ? 0 : 1;
+  CHECK_EQ(linked, std::size_t{200});
 }
 
-TEST(plain_index, removes_packs_and_repairs) {
-  HnswParams plain = channel_params();
-  plain.M = 0;
-  EcHnsw a(space_of(Model::Spherical), plain);
-  for (Label l = 1; l <= 200; ++l) a.insert(l, polar(0.01 * static_cast<double>(l), 0.3 * static_cast<double>(l)));
-  for (Label l = 1; l <= 200; l += 2) CHECK(a.remove(l));
-  CHECK(sound(a));
-  a.repair();
-  CHECK(labels_of(a.search(polar(0.0, 0.0), 3)) == (Labels{2, 4, 6}));
-  CHECK_EQ(a.compact(), std::size_t{100});
-  CHECK(sound(a));
-  a.update_vec(200, polar(0.0, 0.0));
-  CHECK(labels_of(a.search(polar(0.0, 0.0), 3)) == (Labels{200, 2, 4}));
-  CHECK(a.search(polar(0.0, 0.0), 500).size() == 100);
+TEST(always_linked, a_program_cannot_switch_them_off) {
+  const auto run = run_program("space S { dim: 3, M: 0 }\nprint(size(S));\n");
+  CHECK(!run.ok);
+  CHECK_MSG(run.errors.find("a space always keeps its links between near neighbours: `M` is 1 or more") != std::string::npos, run.errors);
+}
+
+TEST(always_linked, a_file_saved_without_them_is_refused_and_says_why) {
+  // What release 4.3.0 saved of `space Old { dim: 3, M: 0, seed: 1 }` with two entries.
+  const std::string hex =
+      "4346535041434500010000000000000001570000000300000000000000000000f03f080000006d6964706f696e74200000000000000000000000"
+      "00000000c800000040000000000000000000f03f000000000000f03f000000000000000000010000000001000000000000008b32391d02410000"
+      "00000000000100000000000000000000000000000000000000000000000003000000000000000000f03f00000000000000000000000000000000"
+      "01000000000000004e11390f02410000000100000002000000000000000000000000000000000000000000000000030000002a2ec83b58d7ef3f"
+      "558b06631379b93f00000000000000000100000000000000cbd84a8d064000000002000000000000000000000002000000000000000000000000"
+      "0000002cad16549bbdff0dca958ebf616089fb3270c063bf4dbd29dbca68f37b2a901a000000008036c8190714000000000000000000f03f0000"
+      "00000000f03f00000000b641044e082000000002000000010100000000000000010000006101020000000000000001000000620098d0f9090800"
+      "00000300000000000000773d62000a0800000084eb4f4426b8e02373b48104";
+  const std::string path = (std::filesystem::temp_directory_path() / "conforma_no_links.space").string();
+  {
+    std::ofstream out(path, std::ios::binary);
+    for (std::size_t i = 0; i < hex.size(); i += 2) out.put(static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16)));
+  }
+  const auto run = run_program("space Old { dim: 3, seed: 1 }\nmatch (load(Old, \"" + path +
+                                    "\")) {\n  Ok(n) => { print(n); }\n  Err(e) => { print(e); }\n}\n");
+  CHECK_MSG(run.ok, run.errors);
+  CHECK_EQ(run.lines.size(), 1u);
+  if (!run.lines.empty()) CHECK_MSG(run.lines[0].find("holds a space without links between near neighbours") != std::string::npos, run.lines[0]);
+  std::filesystem::remove(path);
+}
+
+TEST(always_linked, a_space_nobody_searches_by_nearness_is_told_of) {
+  const auto advice = [](const std::string& text) {
+    std::vector<Diagnostic> found;
+    const std::unique_ptr<ast::Program> program = parse(text, found);
+    CHECK(Engine::check_and_advise(*program, found));
+    std::string all;
+    for (const Diagnostic& d : found) all += d.code + " " + d.message + "\n";
+    return all;
+  };
+  const std::string make = "space S { dim: 3 }\nspace T { dim: 3 }\ninsert(S, \"a\", [1.0, 0.0, 0.0]);\n";
+  CHECK_EQ(advice(make + "print(nearest(S, [1.0, 0.0, 0.0], 1)[0].name);\n"), std::string("W0601 nothing searches the space `T` by nearness\n"));
+  CHECK_EQ(advice(make + "print(len(neighbors(S, \"a\", 0)), len(within(T, [1.0, 0.0, 0.0], 0.5)));\n"), std::string());
+  CHECK_EQ(advice("space S { dim: 3 }\nprint(len(exact(S, [1.0, 0.0, 0.0], 1)));\n"),
+           std::string("W0601 nothing searches the space `S` by nearness\n"));
 }

@@ -28,7 +28,7 @@ jobs:
     # gpu: built with the Vulkan level of the math backend `gpu` and run on Mesa's lavapipe (Vulkan in software).
     # native and wasm are each run as two jobs, part 1 and part 2 of the programs (CONFORMA_SHARD, tests/native.sh);
     # the unit tests run as one process for each processor (tests/run_tests.sh).
-    name: ${{ matrix.target }}${{ matrix.part && format(' (part {0} of 2)', matrix.part) || '' }}
+    name: ${{ matrix.target }}${{ matrix.toolchain && '-new' || '' }}${{ matrix.part && format(' (part {0} of 2)', matrix.part) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -52,12 +52,19 @@ jobs:
             part: 1
           - target: wasm
             part: 2
+          # The same programs with a recent Emscripten: each of the two finds what the other lets pass.
+          - target: wasm
+            part: 1
+            toolchain: wasm-toolchain-new
+          - target: wasm
+            part: 2
+            toolchain: wasm-toolchain-new
           - target: grammar
           - target: browser
           - target: gpu
     env:
       # The name of this job's artifact, output directory and cache: the target, and its part when it has parts.
-      JOB_KEY: ${{ matrix.target }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+      JOB_KEY: ${{ matrix.target }}${{ matrix.toolchain && '-new' || '' }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -78,7 +85,9 @@ jobs:
         with:
           context: .
           target: ${{ matrix.target }}
-          build-args: CONFORMA_SHARD=${{ matrix.part || 1 }}/${{ matrix.part && 2 || 1 }}
+          build-args: |
+            CONFORMA_SHARD=${{ matrix.part || 1 }}/${{ matrix.part && 2 || 1 }}
+            WASM_TOOLCHAIN=${{ matrix.toolchain || 'wasm-toolchain' }}
           outputs: type=local,dest=_out/${{ env.JOB_KEY }}
           provenance: false
           sbom: false

@@ -2930,8 +2930,8 @@ is read is a program made once from the dictionary, and a sentence's words only 
 its parts run. `links_space` gives the number of entries it put in. The space is saved and
 loaded as any space is (`save_bytes`, `load_bytes`), so a program puts the dictionary in
 once. `links_reader(name)` reads the parser's tables back from the space alone; it fails when
-the space holds no dictionary, or that of another grammar. The space keeps no graph of
-neighbours (`M: 0`), as nothing asks which of its entries are near one another.
+the space holds no dictionary, or that of another grammar. The space keeps
+only a few links between near neighbours (`M: 2`), as nothing in the module searches it by nearness.
 
 A reader keeps the templates as they were compiled and opens one when a word first needs it, so it
 is loaded and starts in little time and memory. `reader.meet(texts)` looks up the words of texts,
@@ -3597,7 +3597,7 @@ machine code itself.
 Both back ends are held to the same behaviour: every program on this page, every
 example and every program of `tests/native/` is run by the interpreter and as a compiled
 executable, and standard output, standard error and the exit status are compared.
-Measured times are in the [README](../README.md#measured).
+Measured times are in [measured.md](measured.md).
 
 ### WebAssembly
 
@@ -4176,8 +4176,8 @@ for title in ["curved space", "actor mailbox", "qubit register"] {
 print(nearest(Docs, embed(Docs, "Qubit Registers"), 1)[0].name, size(Docs), layers(Docs) >= 1);
 ```
 
-All settings: `dim`, `kappa`, `model`, `omega0`, `M` (0 keeps no graph, see
-[A space without a graph](#a-space-without-a-graph)), `M_max` (links on layer 0),
+All settings: `dim`, `kappa`, `model`, `omega0`, `M` (links between near
+neighbours, [always there](#the-links-between-neighbours-are-always-there)), `M_max` (the same on layer 0),
 `ef_construction`, `ef_search`, `alpha` (how strongly a large conformal scale lifts a
 point to upper layers), `gamma` and `min_angle_deg` and `prune_mode` (`point` or `edge`)
 and `backfill` (neighbour selection), `max_level`, `seed`, `metric` (`midpoint`, `path`,
@@ -4283,16 +4283,26 @@ squared, so no root is taken), and a neighbour whose bound is beyond the farthes
 with a margin a thousand times the rounding, is passed over without its `acos`. The
 hits, their digits and the graph are those of computing every distance.
 
-### A space without a graph
+### The links between neighbours are always there
 
-The graph of neighbours is there for `nearest` and the calls like it. A program that asks its space only what lies in what, by
-tags and along edges never walks that graph, and still pays for it: each entry put in is searched for and linked, and its links
-take memory. `M: 0` leaves the graph out. All else is the same: the spheres an entry lies in or meets, which are found from the
-outermost sphere inwards, the tags, the edges and the patterns of them, saving and loading. A search by nearness then looks at
-every entry, so it is exact and takes as long as `exact`.
+`nearest` and the calls like it go along links that each entry keeps to some of its near neighbours: that is the HNSW of the
+EC-HNSW index. A space always has them. `M` says how many (16 when it is left out, `M_max` on layer 0, twice as many), and
+`ef_construction` how widely an entry looks for its neighbours when it is put in. Fewer links and a narrower look make a space
+faster to fill, smaller, and less complete in what `nearest` finds; `recall` measures that. `M: 0` is an error (E0306), and so is
+loading a file saved without links, as releases 3.10 to 4.3 could write.
+
+A program that never searches by nearness leaves these links unused, and most often that is an oversight. `conforma check` names
+each such space, and `conforma check --strict` fails:
+
+```
+rooms.conforma:1:1: warning[W0601]: nothing searches the space `Rooms` by nearness
+```
+
+What counts as a search by nearness: `nearest`, `nearest_all`, `nearest_where`, `nearest_grade`, `nearest_across`, `within`, `arc`,
+`hop`, `neighbors`, `expand`, `graph_path`, `level_up` and `level_down`. `exact` does not: it looks at every entry.
 
 ```conforma
-space Rooms { dim: 3, model: spherical, channels: grade, seed: 1, M: 0 }
+space Rooms { dim: 3, model: spherical, channels: grade, seed: 1, M: 4, ef_construction: 32 }
 
 insert_caps(Rooms, ["house", "kitchen"], [[0.0, 0.0, 1.0], [0.0, 0.1, 1.0]], [0.8, 0.2]);
 insert(Rooms, "table", [0.0, 0.12, 1.0]);
@@ -4300,7 +4310,7 @@ insert(Rooms, "bed", [0.5, -0.2, 1.0]);
 for h in over(Rooms, "table") {
   print(h.name);
 }
-print(nearest(Rooms, [0.0, 0.0, 1.0], 1)[0].name, layers(Rooms));
+print(nearest(Rooms, [0.0, 0.0, 1.0], 1)[0].name, neighbors(Rooms, "table", 0));
 ```
 
 prints
@@ -4308,7 +4318,7 @@ prints
 ```
 kitchen
 house
-table 1
+table [bed]
 ```
 
 ### Entities
@@ -5813,6 +5823,9 @@ space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Im
 `conforma check --json` prints one JSON object per diagnostic (`severity`, `code`,
 `message`, `file`, `line`, `col`, `len`, `hint`).
 
+An error stops a program from running. A warning (its code starts with W) does not: only `check` gives it, and
+`check --strict` ends with status 1 for it, for the checks a program must pass before it is released.
+
 | Codes | Meaning |
 |---|---|
 | E0101 - E0105 | characters, numbers and strings the lexer cannot read; an escape a string does not know |
@@ -5850,6 +5863,7 @@ space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Im
 | E0801 | `conforma build --target wasm`: what a WebAssembly program does not have (a pool of threads) |
 | E0802 | a program that calls C++ (`extern`) given to the interpreter (`explain`, `export-qasm`, the `repl`, the engine): it runs compiled |
 | E0900 | an error while the program runs, with the line it happened on |
+| W0601 | a space that nothing searches by nearness |
 
 ## Command line
 
@@ -5869,7 +5883,7 @@ conforma build --lib <file> [-o name] [--target wasm]
                                                 name.a and name.h, or name.wasm and name.js
 conforma emit-cpp <file> [-o out.cpp] [--lib] [--lines]
                                                 the C++ translation unit `build` compiles
-conforma check <file> [--json]                  report problems; nothing runs
+conforma check <file> [--strict] [--json]       report problems; nothing runs; --strict: a warning fails it too
 conforma fmt <file> [--write | --check]         the canonical form
 conforma explain <file> [--ir] [--json]         run and print the trace
 conforma export-qasm <file> [-o out.qasm]       run and write the executed circuit as OpenQASM 3

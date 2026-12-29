@@ -1025,12 +1025,12 @@ TEST(examples, rejected_programs_get_their_expected_diagnostics) {
 
 // --- the reference -----------------------------------------------------------------------------
 
-// docs/language.md shows programs in ```conforma blocks; a block followed by "prints"
-// and a plain block states its output. Each one is run here, so the page cannot drift
+// README.md and docs/language.md show programs in ```conforma blocks; a block followed by "prints"
+// and a plain block states its output. Each one is run here, so the pages cannot drift
 // away from the implementation.
-TEST(docs, the_programs_in_the_reference_run) {
-  const std::string text = read_file(std::filesystem::path(CONFORMA_DOCS_DIR) / "language.md");
-  CHECK_MSG(!text.empty(), "docs/language.md was not found in " << CONFORMA_DOCS_DIR);
+void run_the_programs_of(const std::string& page, std::size_t programs_at_least, std::size_t compared_at_least) {
+  const std::string text = read_file(std::filesystem::path(CONFORMA_DOCS_DIR).parent_path() / page);
+  CHECK_MSG(!text.empty(), page << " was not found beside " << CONFORMA_DOCS_DIR);
   const std::string open = "```conforma\n";
   const std::string close = "```";
   const std::string prints = "\n\nprints\n\n```\n";
@@ -1044,7 +1044,7 @@ TEST(docs, the_programs_in_the_reference_run) {
     const auto line = 1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n');
     const Outcome out = run(text.substr(begin, end - begin));
     ++programs;
-    CHECK_MSG(out.ok, "docs/language.md line " << line << " failed:\n" << out.errors());
+    CHECK_MSG(out.ok, page << " line " << line << " failed:\n" << out.errors());
     at = end + close.size();
     if (text.compare(at, prints.size(), prints) == 0) {
       const std::size_t expected_begin = at + prints.size();
@@ -1052,12 +1052,17 @@ TEST(docs, the_programs_in_the_reference_run) {
       if (expected_end == std::string::npos) break;
       ++compared;
       CHECK_MSG(out.text() == text.substr(expected_begin, expected_end - expected_begin),
-                "docs/language.md line " << line << " printed:\n" << out.text());
+                page << " line " << line << " printed:\n" << out.text());
       at = expected_end + close.size();
     }
   }
-  CHECK_MSG(programs >= 12 && compared >= 6, programs << " programs, " << compared << " with a stated output");
+  CHECK_MSG(programs >= programs_at_least && compared >= compared_at_least,
+            page << ": " << programs << " programs, " << compared << " with a stated output");
 }
+
+TEST(docs, the_programs_in_the_reference_run) { run_the_programs_of("docs/language.md", 12, 6); }
+
+TEST(docs, the_programs_in_the_readme_run) { run_the_programs_of("README.md", 1, 1); }
 
 // --- plugins and the C ABI --------------------------------------------------------------------
 

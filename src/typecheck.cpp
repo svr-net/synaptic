@@ -1349,7 +1349,13 @@ struct Checker::Impl {
       } else if (kv.key == "seed") {
         check_number_setting(kv, 0, 9e15, true);
       } else {
-        check_number_setting(kv, kv.key == "M" ? 0 : 1, 100000, true);  // M: 0 keeps no graph of neighbours
+        double m = 1.0;
+        if (kv.key == "M" && constant(*kv.value, m) && m == 0.0) {
+          error(kv.value->span, "E0306", "a space always keeps its links between near neighbours: `M` is 1 or more",
+                "`nearest` and the calls like it go along them; a small `M` (2 to 6) makes them cheap");
+        } else {
+          check_number_setting(kv, 1, 100000, true);
+        }
       }
     }
     if (!has_dim) {
@@ -3887,9 +3893,16 @@ struct Checker::Impl {
     return got;
   }
 
+  /// The spaces some call searches by nearness, along the links between near neighbours.
+  std::set<std::string> searched;
+
   bool space_arg(const Expr& e, std::string& space, const std::string& fn) {
     if (e.kind == Expr::Kind::Ident && info.spaces.count(e.text) != 0 && find(e.text) == nullptr) {
       space = e.text;
+      static const std::set<std::string> by_nearness = {"nearest", "nearest_all", "nearest_where", "nearest_grade", "nearest_across",
+                                                        "within", "arc", "hop", "neighbors", "expand", "graph_path",
+                                                        "level_up", "level_down"};
+      if (by_nearness.count(fn) != 0) searched.insert(space);
       info.expr_types[&e] = make(K::Space, e.text);
       return true;
     }
@@ -8072,6 +8085,17 @@ bool Checker::check(const ast::Program& program, std::vector<Diagnostic>& diagno
     impl_ = std::make_unique<Impl>(std::move(work));
   }
   return ok;
+}
+
+void Checker::advise(const ast::Program& program, std::vector<Diagnostic>& diagnostics) const {
+  for (const ast::Item& item : program.items) {
+    // A space of the library (its files are numbered below 0) is not the program's to be told about.
+    if (item.kind != ast::Item::Kind::Space || item.space->span.file < 0 || impl_->searched.count(item.space->name) != 0) continue;
+    diagnostics.push_back({Diagnostic::Severity::Warning, "W0601", "nothing searches the space `" + item.space->name + "` by nearness",
+                           item.space->span,
+                           "`nearest` and the calls like it find what is most like an entry, along the links a space keeps for them; "
+                           "without one, that part of the space is made and never used"});
+  }
 }
 
 void Checker::forget_last_variables() {

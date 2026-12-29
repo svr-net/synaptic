@@ -52,7 +52,7 @@
 <main id="main">
 <section class="band"><div class="in">
 <h1>Performance, as measured</h1>
-<p class="lede">Measured on the shared 4-core machine Conforma is developed on, through the Dockerfile's targets; the README, the changelog and <code>docs/language.md</code> have the conditions. Times move by some per cent from run to run.</p>
+<p class="lede">Measured on the shared 4-core machine Conforma is developed on, through the Dockerfile's targets; <a href="https://github.com/svr-net/conforma/blob/main/docs/measured.md">docs/measured.md</a> has the conditions. Times move by some per cent from run to run.</p>
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="compiled">Compiled against the interpreter and against hand-written C++</h2>
@@ -148,7 +148,7 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="search">Search and the quantum simulators</h2>
-<p><code>docker build --target bench</code>, from the README:</p>
+<p><code>docker build --target bench</code>:</p>
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>Result</th></tr></thead>
 <tbody>
@@ -214,7 +214,7 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 <section class="band"><div class="in">
 <h2 id="tests">How it is tested</h2>
-<p>Every pull request runs 763 unit tests, 144 command-line checks, and 186 programs both compiled and interpreted, with g++, clang++, ASan+UBSan, TSan, WebAssembly, a browser and a GPU in software. Every program and every function on this site is checked too (<code>tests/site.sh</code>). Coverage of <code>src/</code> and <code>include/</code> (release 3.3.0): 99.6% of the lines, 99.7% of the functions, 84.5% of the branches.</p>
+<p>Every pull request runs the unit tests, the command-line checks, and every test program both compiled and interpreted, with g++, clang++, ASan+UBSan, TSan, WebAssembly by an old and a new Emscripten, a browser and a GPU in software; how many there are is in <a href="https://github.com/svr-net/conforma/blob/main/docs/measured.md">docs/measured.md</a>. Every program and every function on this site is checked too (<code>tests/site.sh</code>). Coverage of <code>src/</code> and <code>include/</code> (release 3.3.0): 99.6% of the lines, 99.7% of the functions, 84.5% of the branches.</p>
 <p class="note">Not measured: actor throughput against a runtime with locks, recall after large changes to the field, fairness of the pool under load.</p>
 </div></section>
 <section class="band pager-band"><div class="in">

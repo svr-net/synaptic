@@ -321,7 +321,7 @@ std::vector<std::uint32_t> prune_neighbors(const Manifold& m, const IDistanceMet
 using Label = std::uint64_t;
 
 struct HnswParams {
-  std::size_t M = 16;        ///< degree cap on layers >= 1; 0: no graph of neighbours, a search looks at every entry
+  std::size_t M = 16;        ///< degree cap on layers >= 1, at least 2
   std::size_t M_max0 = 32;   ///< degree cap on layer 0 ("M_max")
   std::size_t ef_construction = 200;
   std::size_t ef_search = 64;
@@ -878,10 +878,6 @@ class EcHnsw {
   /// route_rows' `limit`).
   void dist_batch(const double* q, double omega_q, const std::uint32_t* ids, std::size_t count, double* out,
                   Counters& c, double limit = std::numeric_limits<double>::infinity()) const;
-  /// The ef nearest live nodes of a channel but `exclude`, ascending, into out: every one is looked at. What a search is in
-  /// an index that keeps no graph (M = 0).
-  void scan_channel(const double* q, double omega_q, int ch, std::size_t ef, Counters& c, std::uint32_t exclude,
-                    std::vector<Cand>& out) const;
   /// The beam search of one layer: the ef nearest live nodes found from `entries`, ascending,
   /// into out (which may be `entries` itself).
   void search_layer(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, int layer,

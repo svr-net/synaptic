@@ -1576,6 +1576,10 @@ class LayerRouterActor final : public Actor {
     }
     HnswParams params;
     params.M = in.u32();
+    if (params.M == 0) {
+      throw std::runtime_error(path + " holds a space without links between near neighbours, as releases 3.10 to 4.3 made with `M: 0`; `" +
+                               name_ + "` keeps them: put its entries in again and save it");
+    }
     params.M_max0 = in.u32();
     params.ef_construction = in.u32();
     params.ef_search = spec_.params.ef_search;
@@ -5806,6 +5810,13 @@ bool Engine::check(std::string_view source, std::vector<Diagnostic>& diagnostics
 bool Engine::check(const ast::Program& program, std::vector<Diagnostic>& diagnostics) {
   Checker checker;
   return checker.check(program, diagnostics);
+}
+
+bool Engine::check_and_advise(const ast::Program& program, std::vector<Diagnostic>& diagnostics) {
+  Checker checker;
+  const bool ok = checker.check(program, diagnostics);
+  if (ok) checker.advise(program, diagnostics);
+  return ok;
 }
 
 bool Engine::run(std::string_view source, std::vector<Diagnostic>& diagnostics) {

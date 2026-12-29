@@ -813,6 +813,8 @@ class Checker {
   /// Returns true when no error was reported for this program. A program
   /// with errors leaves the checker's state as it was before.
   bool check(const ast::Program& program, std::vector<Diagnostic>& diagnostics);
+  /// Warnings about a program that passed check(): a space that nothing searches by nearness (W0601).
+  void advise(const ast::Program& program, std::vector<Diagnostic>& diagnostics) const;
   /// For a program that passed check() and then failed while running: forgets
   /// the top-level variables it declared and what it recorded about earlier
   /// ones (a qubit it measured counts as before; the machine still knows).

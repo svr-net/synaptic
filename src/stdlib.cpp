@@ -4768,14 +4768,16 @@ private import "std:list" as list;
 private import "std:text" as txt;
 
 // The dictionary of the grammar `links_space` was given: a space of 16 dimensions whose
-// entries are found by grade. It keeps no graph of neighbours (`M: 0`): what lies in what, the tags
-// and the edges say all there is to ask of a dictionary.
+// entries are found by grade. What lies in what, the tags and the edges say most of what there is to
+// ask of a dictionary, so it keeps few links between near neighbours.
 space LinkDictionary {
   dim: 16,
   model: spherical,
   channels: grade,
   seed: 1,
-  M: 0,
+  M: 2,
+  M_max: 2,
+  ef_construction: 2,
 }
 
 // A word of a sentence as read: `form` as written, `start` and `end` where it is in the text in
