@@ -689,8 +689,10 @@ TEST(space, the_bound_that_skips_distances_is_under_each_distance) {
   bool known = false;
   const math::Backend* backend = math::find_backend("bound_check", &known);
   CHECK(backend != nullptr);
-  Built a = build(1500, 12, 41, {}, false);
-  Built b = build(1500, 12, 41, {}, false);
+  HnswParams limited;  // each entry is linked by a search of its own, which asks for the bounds
+  limited.memory = std::uint64_t{1} << 30;
+  Built a = build(1500, 12, 41, limited, false);
+  Built b = build(1500, 12, 41, limited, false);
   Space space = b.index->space();
   space.manifold.backend = backend;
   HnswParams params = b.index->params();

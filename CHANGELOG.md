@@ -5,6 +5,13 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 4.4.1
+
+- The entries of a small space are linked together too, by the first call that needs the links. Below 1,024 entries each was linked by a
+  search as it came, which asks for many tiny sums: with the math backend `gpu` in a browser each was a trip to the GPU of its own, and
+  a page that fills a small space, ready in 0.7 s on the CPU, was not ready after 45 s. Now it is in 7.4 s (a GPU in software). A program
+  that never asks for the nearest makes no links. The links of a space of fewer than 1,024 entries differ from those of 4.4.0.
+
 ## 4.4.0
 
 - `std:json` reads a text of any size a piece at a time. A `JsonStream` takes the text as it arrives, cut anywhere, and gives the
