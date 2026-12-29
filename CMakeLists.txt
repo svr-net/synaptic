@@ -77,6 +77,7 @@ set(CONFORMA_SOURCES
   src/wasm.cpp
   src/pack.cpp
   src/stdlib.cpp
+  src/stdlib_links.cpp
   src/engine.cpp
   src/interop.cpp
   src/bench.cpp

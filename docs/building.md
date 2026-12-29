@@ -101,7 +101,7 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | interpreter and the engine's actors | `include/conforma/engine.hpp`, `src/engine.cpp` |
 | ahead-of-time compiler: C++ generation and what generated code calls | `src/codegen.hpp`, `src/codegen.cpp`, `include/conforma/native.hpp` |
 | typed binary records (`pack`, `unpack`) | `src/pack.hpp`, `src/pack.cpp` |
-| the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links` | `src/stdlib.cpp` |
+| the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links` | `src/stdlib.cpp`, `src/stdlib_links.cpp` |
 | fused math kernels: the description every backend reads (C), the CPU loops, the registry of backends and the chains `gpu` and `qpu` | `include/conforma/math.h`, `include/conforma/math.hpp`, `src/math.cpp` |
 | the levels of the chains: the GPU simulated on the CPU, the engine's Vulkan GPU and its compute shader (`-DCONFORMA_GPU=ON`), the QPU's circuit simulated on a level of `gpu` | `src/math_levels.hpp`, `src/math_gpu.cpp`, `src/math_vulkan.cpp`, `src/math_gpu.comp`, `src/math_qpu.cpp` |
 | elliptic conformal geometric algebra on the kernels (`ga_` built-ins) | `include/conforma/ecga.hpp`, `src/ecga.cpp`; objects, relations, maps, grades, inverses, exp and log in `include/conforma/ecga_ops.hpp`, `src/ecga_ops.cpp` |
