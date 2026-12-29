@@ -116,6 +116,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out && cp /build.txt /out/build.txt \
  && { sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
@@ -128,6 +129,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out \
  && { ASAN_OPTIONS=detect_leaks=1 sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
@@ -139,6 +141,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out \
  && { TSAN_OPTIONS=halt_on_error=1 sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
@@ -163,6 +166,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 RUN mkdir -p /out && { sh tests/gpu.sh /app/build > /out/gpu.txt 2>&1; s=$?; cat /out/gpu.txt; exit $s; }
 
 FROM scratch AS gpu
@@ -255,6 +259,7 @@ COPY tests/run_tests.sh tests/cli.sh tests/native.sh tests/coverage_cxx.sh tests
 COPY tests/native/ tests/native/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY README.md ./
 ENV CXX=/app/tests/coverage_cxx.sh CONFORMA_COVERAGE_DIR=/cov/programs
 # The unit tests run beside tests/cli.sh and tests/native.sh, so that the processors their
 # last, longest tests leave idle do the rest; each run's time is from its own start.
