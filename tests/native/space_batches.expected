@@ -1,6 +1,6 @@
-9 9
+9 true
 [part2, world] [dot2] 8
 2 [world] 7
-2 contains
-2 0
+3 4 [part2] [part2]
+[] [dot2] 5
 exit 0

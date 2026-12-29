@@ -1,14 +1,14 @@
 # What Conforma does not do yet
 
-- Router channels by grade (`channels: grade`) find what a new entry meets by testing the
+- A space finds what a new entry meets by testing the
   round objects' own coordinates (inner products on the kernels), not through the meet and
   outer products of the geometric algebra. A new circle looks at every point, and a new
   sphere that no sphere holds at every entry no sphere holds; the rest walks the links.
   Pairs and circles are made from points only: no tangent objects, no flat points, and no
   entry made where two objects meet (the circle where two spheres cross). A pair or a circle
-  stays where it was made when its points move. `insert_all` makes points only. `nearest`
-  routes through the points' channel; `nearest_grade` searches the others.
-- Many entries are linked together only when the space has no limit on memory, no `min_angle` and no metric of its own. With one of
+  stays where it was made when its points move. `nearest` searches one grade at a time: the
+  points, or the one `grade:` names.
+- Many entries are linked together only when the space has no limit on memory, no `min_angle_deg` and no metric of its own. With one of
   those each is searched for as it comes, which takes many times as long.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no
@@ -94,5 +94,5 @@
   device in software on the CPU (`docker build --target gpu`); no hardware GPU, and no real
   QPU, is in the docker stages, so the digits of a hardware device are not verified. The QPU
   is a simulation of its circuit (a state vector), run on the levels of `gpu`.
-- Not measured: recall after large changes to the field, message overhead per search,
+- Not measured: recall after a strong `zoom`, message overhead per search,
   fairness of the pool under load.

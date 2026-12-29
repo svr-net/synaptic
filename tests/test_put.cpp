@@ -11,9 +11,13 @@
 #include "conforma/geometry.hpp"
 #include "conforma/interop.hpp"
 #include "conforma/space_file.hpp"
+#include "index_tools.hpp"
 #include "test_framework.hpp"
 
 using namespace conforma;
+using conforma::testing::edges_in;
+using conforma::testing::edges_out;
+using conforma::testing::point_of;
 
 namespace {
 
@@ -26,7 +30,6 @@ Space space_of(Model model, std::size_t dim) {
 
 HnswParams by_grade() {
   HnswParams p;
-  p.channels = true;
   return p;
 }
 
@@ -126,7 +129,7 @@ TEST(put, whatever_is_said_in_whatever_order) {
         said[label].insert(within.begin(), within.end());
         if (step % 100 == 0) {
           check_said(index, said);
-          (void)index.search_grade(named(1, dim), Grade::Point, 3);  // what waits for its links is given them
+          (void)index.nearest(named(1, dim), {.k = 3, .grade = Grade::Point});  // what waits for its links is given them
         }
       }
       check_said(index, said);
@@ -151,10 +154,10 @@ TEST(put, things_on_one_spot_come_apart_when_one_holds_something) {
     Said said{{1, {}}, {2, {}}, {3, {}}, {4, {1}}, {5, {2}}, {6, {4}}};
     const Vec spot{1.0, 2.0, 3.0, 4.0};
     for (const Label label : {1, 2, 3}) index.put(label, spot, {}, label);
-    if (linked) CHECK(index.search_grade(spot, Grade::Point, 3).size() == 3);
+    if (linked) CHECK(index.nearest(spot, {.k = 3, .grade = Grade::Point}).size() == 3);
     for (const Label label : {4, 5, 6}) index.put(label, spot, {label == 6 ? 4 : static_cast<Label>(label) - 3}, label);
     check_said(index, said);
-    CHECK(index.space().manifold.geodesic(*index.vector_of(3), normalize(spot)) < 1e-9);
+    CHECK(index.space().manifold.geodesic(point_of(index, 3), normalize(spot)) < 1e-9);
   }
 }
 
@@ -168,11 +171,11 @@ TEST(put, a_thing_goes_where_it_is_said_to_with_what_lies_in_it) {
   index.put(3, north, {2}, 3);
   index.put(4, Vec{0.0, 1.0, 0.0}, {}, 4);
   const Manifold& m = index.space().manifold;
-  CHECK(m.geodesic(*index.vector_of(1), north) < 1e-9);
+  CHECK(m.geodesic(point_of(index, 1), north) < 1e-9);
   index.put(1, east, {}, 0, {}, true);
   check_said(index, said);
-  CHECK(m.geodesic(*index.vector_of(1), east) < 1e-9);
-  CHECK(m.geodesic(*index.vector_of(3), east) < 0.5);
+  CHECK(m.geodesic(point_of(index, 1), east) < 1e-9);
+  CHECK(m.geodesic(point_of(index, 3), east) < 0.5);
 }
 
 TEST(put, a_long_chain_and_many_in_one) {
@@ -197,17 +200,17 @@ TEST(put, tags_and_edges_go_along_and_the_nearest_are_others) {
   for (Label label = 1; label <= 30; ++label) index.put(label, named(label, 16), {}, label * 7, {"t"});
   index.insert_edge(4, 5, "likes");
   index.insert_edge(6, 4, "likes");
-  (void)index.search_grade(named(1, 16), Grade::Point, 3);
+  (void)index.nearest(named(1, 16), {.k = 3, .grade = Grade::Point});
   for (Label label = 31; label <= 33; ++label) index.put(label, named(label, 16), {4}, label * 7, {"small"});
   index.put(4, named(4, 16), {7}, 0, {"moved"});
   CHECK(index.tags_of(4) == (std::vector<std::string>{"t", "moved"}));
-  CHECK(index.edges_out(4).size() == 1);
-  CHECK(index.edges_in(4).size() == 1);
+  CHECK(edges_out(index, 4).size() == 1);
+  CHECK(edges_in(index, 4).size() == 1);
   CHECK(labels_of(index.over(32)) == (std::set<Label>{4, 7}));
-  const std::vector<Hit> near = index.like(4, 40);
+  const std::vector<Hit> near = index.nearest(4, {.k = 40});
   const std::set<Label> found = labels_of(near);
   CHECK(found.size() == 28);  // all but itself, the one it lies in and the three in it
   for (const Label not_there : {4, 7, 31, 32, 33}) CHECK(found.count(static_cast<Label>(not_there)) == 0);
   for (std::size_t i = 1; i < near.size(); ++i) CHECK(near[i - 1].dist <= near[i].dist);
-  CHECK(index.like(named(9, 16), 1).front().label == 9);
+  CHECK(index.nearest(named(9, 16), {.k = 1}).front().label == 9);
 }

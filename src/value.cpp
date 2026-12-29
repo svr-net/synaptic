@@ -19,7 +19,7 @@ std::uint64_t BitsV::to_uint() const noexcept {
 
 const char* RuntimeValue::type_name() const noexcept {
   static const char* const names[] = {"Unit",  "Bool", "Int",   "Float", "String", "Angle", "Duration", "Vec", "List",
-                                      "Actor", "Point", "Hit",  "Route", "Qubit",  "QReg",  "Bits",     "Future",
+                                      "Actor", "Point", "Hit",  "Qubit",  "QReg",  "Bits",     "Future",
                                       "Opaque", "U64", "Bytes", "Record", "Map", "Fn",
                                       "I128", "U128"};
   return names[v.index()];
@@ -141,10 +141,6 @@ struct Printer {
   std::string operator()(const ActorId& id) const { return id.str(); }
   std::string operator()(const PointV& p) const { return p.space + vec_text(p.v); }
   std::string operator()(const HitV& h) const { return "Hit(" + h.entity.str() + ", " + format_double(h.dist) + ")"; }
-  std::string operator()(const RouteV& r) const {
-    return "Route(" + r.space + ", layer " + std::to_string(r.layer) + ", " + std::to_string(r.candidates.size()) +
-           (r.candidates.size() == 1 ? " candidate)" : " candidates)");
-  }
   std::string operator()(const QubitV& q) const { return "qubit#" + std::to_string(q.index); }
   std::string operator()(const QRegV& r) const { return "qreg[" + std::to_string(r.indices.size()) + "]"; }
   std::string operator()(const BitsV& b) const {
@@ -271,14 +267,6 @@ struct Writer {
     put_doubles(out, p.v);
   }
   void operator()(const HitV& h) const { put_hit(out, h); }
-  void operator()(const RouteV& r) const {
-    put_string(out, r.space);
-    put_doubles(out, r.query);
-    put(out, static_cast<std::int32_t>(r.layer));
-    put(out, static_cast<std::uint8_t>(r.refined ? 1 : 0));
-    put(out, static_cast<std::uint32_t>(r.candidates.size()));
-    for (const HitV& h : r.candidates) put_hit(out, h);
-  }
   void operator()(const QubitV&) const { throw std::runtime_error("a Qubit cannot be serialized"); }
   void operator()(const QRegV&) const { throw std::runtime_error("a QReg cannot be serialized"); }
   void operator()(const BitsV& b) const {
@@ -328,8 +316,14 @@ struct Writer {
 
 std::string RuntimeValue::to_string() const { return std::visit(Printer{}, v); }
 
+/// What a value's kind is written as. 12 was a kind releases before 5.0 had: what they stored is read as it was.
+static std::uint8_t tag_of(const RuntimeValue& value) {
+  const std::size_t kind = value.v.index();
+  return static_cast<std::uint8_t>(kind < 12 ? kind : kind + 1);
+}
+
 void serialize(const RuntimeValue& value, std::string& out) {
-  put(out, static_cast<std::uint8_t>(value.v.index()));
+  put(out, tag_of(value));
   std::visit(Writer{out}, value.v);
 }
 
@@ -370,16 +364,6 @@ RuntimeValue deserialize(std::string_view& in) {
       return p;
     }
     case 11: return take_hit(in);
-    case 12: {
-      RouteV r;
-      r.space = take_string(in);
-      r.query = take_doubles(in);
-      r.layer = take<std::int32_t>(in);
-      r.refined = take<std::uint8_t>(in) != 0;
-      const auto size = take<std::uint32_t>(in);
-      for (std::uint32_t i = 0; i < size; ++i) r.candidates.push_back(take_hit(in));
-      return r;
-    }
     case 15: {
       BitsV b;
       b.is_register = take<std::uint8_t>(in) != 0;

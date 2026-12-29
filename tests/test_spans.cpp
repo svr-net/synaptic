@@ -14,9 +14,12 @@
 
 #include "conforma/geometry.hpp"
 #include "conforma/space_file.hpp"
+#include "index_tools.hpp"
 #include "test_framework.hpp"
 
 using namespace conforma;
+using conforma::testing::edges_in;
+using conforma::testing::edges_out;
 
 namespace {
 
@@ -28,9 +31,8 @@ Space space16() {
   return s;
 }
 
-HnswParams params_with(std::size_t memory, bool channels = true) {
+HnswParams params_with(std::size_t memory) {
   HnswParams p;
-  p.channels = channels;
   p.M = 6;
   p.M_max0 = 12;
   p.ef_construction = 24;
@@ -49,11 +51,7 @@ Vec point_of_number(std::size_t i) {
 /// n points, labels 1..n, put in one at a time (one thread: the same graph each time).
 void fill(EcHnsw& index, std::size_t n, std::size_t from = 1) {
   for (std::size_t i = from; i <= n; ++i) {
-    if (index.params().channels) {
-      index.insert_point(i, point_of_number(i), 0);
-    } else {
-      index.insert(i, point_of_number(i));
-    }
+    index.insert_point(i, point_of_number(i), 0);
   }
 }
 
@@ -91,12 +89,12 @@ std::unique_ptr<EcHnsw> load_from(const std::string& path, const HnswParams& par
 }
 
 /// The same answers: searches (labels and distances, to the bit), points and edges.
-void same_answers(const EcHnsw& a, const EcHnsw& b, std::size_t n) {
+void same_answers(EcHnsw& a, EcHnsw& b, std::size_t n) {
   CHECK_EQ(a.size(), b.size());
   CHECK_EQ(a.edge_count(), b.edge_count());
   for (std::size_t i = 1; i <= n; i += 37) {
-    const std::vector<Hit> ha = a.search(point_of_number(i * 3 + 1), 8);
-    const std::vector<Hit> hb = b.search(point_of_number(i * 3 + 1), 8);
+    const std::vector<Hit> ha = a.nearest(point_of_number(i * 3 + 1), {.k = 8});
+    const std::vector<Hit> hb = b.nearest(point_of_number(i * 3 + 1), {.k = 8});
     CHECK_EQ(ha.size(), hb.size());
     for (std::size_t k = 0; k < ha.size() && k < hb.size(); ++k) {
       CHECK_EQ(ha[k].label, hb[k].label);
@@ -107,8 +105,8 @@ void same_answers(const EcHnsw& a, const EcHnsw& b, std::size_t n) {
     CHECK(a.point_of(i, pa));
     CHECK(b.point_of(i, pb));
     CHECK(pa == pb);
-    CHECK(a.edges_out(i) == b.edges_out(i));
-    CHECK(a.edges_in(i) == b.edges_in(i));
+    CHECK(edges_out(a, i) == edges_out(b, i));
+    CHECK(edges_in(a, i) == edges_in(b, i));
   }
 }
 
@@ -156,7 +154,7 @@ TEST(spans, an_index_over_its_limit_writes_spans_out_and_answers_as_one_without_
   tight.trim();
   CHECK(sound(tight));
   CHECK_EQ(free.size(), tight.size());
-  for (Label l = 1; l <= n; l += 3) CHECK(free.edges_out(l) == tight.edges_out(l));
+  for (Label l = 1; l <= n; l += 3) CHECK(edges_out(free, l) == edges_out(tight, l));
 }
 
 TEST(spans, ways_through_edges_out_of_memory_are_those_with_them_in_it) {
@@ -248,13 +246,13 @@ TEST(spans, edges_saved_with_spans_out_of_memory_load_in_the_order_they_were_mad
   save_to(tight, path, true);
   const auto loaded = load_from(path, params_with(1));
   CHECK(sound(*loaded));
-  const auto in = loaded->edges_in(1);
+  const auto in = edges_in(*loaded, 1);
   CHECK_EQ(in.size(), std::size_t{n - 1});
   CHECK(in.front().first == n);
   CHECK(in.back().first == 2);
-  CHECK(in == tight.edges_in(1));
-  CHECK(loaded->edges_out(1) == tight.edges_out(1));
-  CHECK(loaded->edges_out(1).front().first == n);
+  CHECK(in == edges_in(tight, 1));
+  CHECK(edges_out(*loaded, 1) == edges_out(tight, 1));
+  CHECK(edges_out(*loaded, 1).front().first == n);
   std::filesystem::remove(path);
 }
 
@@ -285,7 +283,7 @@ TEST(spans, saved_and_loaded_with_spans_out_of_memory) {
     const auto loaded = load_from(path, params_with(1));
     CHECK(sound(*loaded));
     same_answers(tight, *loaded, n + 300);
-    CHECK_EQ(loaded->edges_in(1).size(), tight.edges_in(1).size());
+    CHECK_EQ(edges_in(*loaded, 1).size(), edges_in(tight, 1).size());
   }
   // The same without a limit: the append writes the edges made and removed, as it always did.
   EcHnsw free(space16(), params_with(0));
@@ -304,16 +302,16 @@ TEST(spans, saved_and_loaded_with_spans_out_of_memory) {
 
 TEST(spans, read_back_on_many_threads_at_once) {
   constexpr std::size_t n = 4000;
-  EcHnsw free(space16(), params_with(0, false));
-  EcHnsw tight(space16(), params_with(1, false));
+  EcHnsw free(space16(), params_with(0));
+  EcHnsw tight(space16(), params_with(1));
   fill(free, n);
   fill(tight, n);
   tight.trim();
   CHECK_EQ(tight.span_stats().in_memory, std::size_t{0});
   std::vector<Vec> queries;
   for (std::size_t i = 0; i < 400; ++i) queries.push_back(point_of_number(i * 11 + 5));
-  const auto a = free.search_batch(queries, 6, 0, 1);
-  const auto b = tight.search_batch(queries, 6, 0, 8);  // the spans are read back by whichever thread needs one first
+  const auto a = free.nearest(queries, {.k = 6}, 1);
+  const auto b = tight.nearest(queries, {.k = 6}, 8);  // the spans are read back by whichever thread needs one first
   CHECK_EQ(a.size(), b.size());
   for (std::size_t q = 0; q < a.size() && q < b.size(); ++q) {
     CHECK_EQ(a[q].size(), b[q].size());

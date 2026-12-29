@@ -104,7 +104,7 @@ bool has_errors(const std::vector<Diagnostic>& diagnostics) noexcept;
 enum Effect : unsigned {
   kPure = 0,
   kActorIo = 1u << 0,           ///< sends, asks, awaits, space mutation, passivation
-  kApproxRoute = 1u << 1,       ///< ~, cdist, omega, hop, refine, take, nearest, within, arc
+  kApproxRoute = 1u << 1,       ///< `~`, `nearest`: what may miss, or is no metric
   kQuantumStochastic = 1u << 2, ///< measure, reset, expect, channels, swap kernels
   kIo = 1u << 3,                ///< files, the standard streams and the clocks: open, read, write, clock_ns, ...
   kAllEffects = kActorIo | kApproxRoute | kQuantumStochastic | kIo,
@@ -136,7 +136,7 @@ namespace ast {
 
 struct TypeRef {
   std::string name;               ///< empty = not written
-  std::string arg;                ///< Point<S>, Hit<S>, Route<S>, Actor<A>: the name inside; Array<T, N>: the constant N names
+  std::string arg;                ///< Point<S>, Hit<S>, Actor<A>: the name inside; Array<T, N>: the constant N names
   int n = -1;                     ///< QReg<N>, CReg<N>, Array<T, N>: the size written as a number
   std::shared_ptr<TypeRef> elem;  ///< List<T>, Future<T>, Option<T>; the T of Result<T, E>; the K of Map<K, V>
   std::shared_ptr<TypeRef> elem2; ///< the E of Result<T, E>; the V of Map<K, V>
@@ -311,7 +311,8 @@ struct Modifier {
 /// what a stop or an arrow names, `!` when it is any but those, `i` when what lies in them counts too, and an `n` for each
 /// expression; after a stop `;`, after an arrow its direction (`>`, `<`, `-`). A stretch is its arrows, `v` and a stop where each
 /// edge must lead to such an entry, how many edges (`1` one, `x` {n}, `r` {n, m}, `o` {n,}) and a stop; at the end `l` when
-/// there is a limit. In front of it all `z` for `match last`: of each way its last edge alone.
+/// there is a limit. In front of it all `z` for `match last`: of each way its last edge alone; `a` for `match all`: every edge
+/// that its one arrow fits.
 struct PatternShape {
   struct Fit {
     bool but = false;
@@ -333,6 +334,7 @@ struct PatternShape {
     Fit to;
   };
   bool last = false;
+  bool all = false;  ///< every link that fits, of one arrow
   Fit from;
   std::vector<Stretch> stretches;
   std::size_t limit = 0;  ///< where the limit is; 0: none
@@ -350,6 +352,7 @@ struct PatternShape {
       return f;
     };
     if (text[at] == 'z') last = true, ++at;
+    if (text[at] == 'a') all = true, ++at;
     from = fit();
     ++at;
     while (at < text.size() && text[at] != 'l') {
@@ -679,7 +682,7 @@ ast::ExprPtr copy(const ast::Expr& expr);
 /// A resolved type.
 struct Type {
   enum class Kind {
-    Error, Unit, Bool, Int, Float, String, Angle, Duration, Stretch, Vec, Point, Hit, Route, List,
+    Error, Unit, Bool, Int, Float, String, Angle, Duration, Stretch, Vec, Point, Hit, List,
     Qubit, QReg, CBit, CReg, Actor, Future, Space, Any,
     U8, U16, U32, U64, U128, I8, I16, I32, I128,  ///< integers of a fixed width (Int is the 64-bit signed one); keep together
     Struct, Enum, Option, Result, Map,
@@ -693,7 +696,7 @@ struct Type {
     Par
   };
   Kind kind = Kind::Error;
-  std::string name;            ///< space of Point / Hit / Route / Space; actor type of Actor; name of a Struct / Enum
+  std::string name;            ///< space of Point / Hit / Space; actor type of Actor; name of a Struct / Enum
   int n = -1;                  ///< size of QReg / CReg (-1 = not known statically)
   std::shared_ptr<Type> elem;  ///< element of List, result of Future, inside of Option, Ok of Result, key of Map
   std::shared_ptr<Type> elem2; ///< Err of Result, value of Map

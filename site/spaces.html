@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">5.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -85,26 +85,27 @@ like a poodle: beagle
 like a poodle: cat
 </code></pre></div>
 </figure>
-<p>These are all the calls a program needs:</p>
+<p>These are the calls. What stands with a colon may be left out, and where one name goes a list of names goes too.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>To say</th><th></th></tr></thead>
 <tbody>
-<tr><td><code>put(S, name, in: holder, tags: [...])</code></td><td><code>name</code> lies in <code>holder</code>: a poodle is a dog. A name or a list of names; <code>in:</code> one, several or none; <code>tags:</code> words to mark it with.</td></tr>
-<tr><td><code>link(S, from, label, to)</code></td><td><code>from</code> does <code>label</code> to <code>to</code>. Each is a name or a list of names.</td></tr>
-<tr><td><code>remove(S, name)</code></td><td>Takes it out, with its links. What lay in it lies in what held it.</td></tr>
+<tr><td><code>put(S, name, in: holder, tags: words)</code></td><td><code>name</code> lies in <code>holder</code>: a poodle is a dog. <code>tags:</code> are words to mark it with.</td></tr>
+<tr><td><code>link(S, from, label, to)</code></td><td><code>from</code> does <code>label</code> to <code>to</code>: a dog chases a cat. Lists go in step, the first with the first; a single name goes with each.</td></tr>
+<tr><td><code>remove(S, name)</code></td><td>Takes it out, with its links. What lay in it lies in what held it. <code>remove(S, from, label, to)</code> takes out a link, <code>remove(S, name, tags: words)</code> tags.</td></tr>
 </tbody>
 <thead><tr><th>To ask</th><th></th></tr></thead>
 <tbody>
 <tr><td><code>over(S, name)</code></td><td>All it lies in: what it is.</td></tr>
 <tr><td><code>under(S, name)</code></td><td>All that lies in it.</td></tr>
 <tr><td><code>match (a) -["label"]-&gt; (b) in S</code></td><td>What it does: the links, one after another as far as <a href="#ways">the pattern</a> goes.</td></tr>
-<tr><td><code>nearest(S, name, k)</code></td><td>The <code>k</code> things most like it.</td></tr>
+<tr><td><code>nearest(S, name, k)</code></td><td>The <code>k</code> things most like it; <code>tag: "live"</code>: of those with that tag.</td></tr>
 </tbody>
 <thead><tr><th>To keep</th><th></th></tr></thead>
 <tbody>
 <tr><td><code>save(S, path)</code>, <code>load(S, path)</code></td><td>To <a href="#save-load">a file</a> and back.</td></tr>
-<tr><td><code>size(S)</code>, <code>tags(S, name)</code></td><td>How many things it holds; the tags of one.</td></tr>
+<tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
 </tbody></table></div>
+<p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
 <p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all, so it can miss one.</p>
 </div></section>
 <section class="band"><div class="in">
@@ -127,7 +128,7 @@ put(Home, ["dog", "cat"], in: "animal");
 put(Home, "rex", in: "dog", tags: ["mine"]);
 put(Home, "tom", in: ["cat", "pet"]);
 print(names(over(Home, "rex")));
-put(Home, "dog", in: "pet");                   // said later: a dog is a pet too, and so is rex
+put(Home, "dog", in: "pet");               // said later: a dog is a pet too, and so is rex
 print(names(over(Home, "rex")));
 print(names(under(Home, "pet")));
 print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex"));
@@ -136,7 +137,7 @@ print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex
 <pre data-output="home.out"><code>[dog, animal]
 [dog, pet, animal]
 [tom, rex, dog]
-true [pet, animal] 5 [mine]
+1 [pet, animal] 5 [mine]
 </code></pre></div>
 </figure>
 <p><code>in:</code> names something the space holds already. A name it does not hold is an error, and so is putting a thing in what lies in it.</p>
@@ -161,11 +162,12 @@ a map of curved space
 </div></section>
 <section class="band"><div class="in">
 <h2 id="ways">Ways through the links</h2>
-<p>A question about links that follow one another is asked with a pattern, as they would be drawn. The space gets it in one message and gives, for each entry the pattern can end at, the way with the fewest edges.</p>
+<p>A question about links that follow one another is asked with a pattern, as they would be drawn. The space gets it in one message and gives, for each thing the pattern can end at, the way with the fewest links.</p>
 <ul>
-<li><code>-["road"]-&gt;</code> goes out of an entry, <code>&lt;-["road"]-</code> into it, <code>-["road"]-</code> either way; <code>{1, 3}</code> is one to three such edges, <code>{1,}</code> any number. <code>(-["road"]-&gt; (!"Barr")){1,}</code>: each to an entry that is not Barr.</li>
+<li><code>-["road"]-&gt;</code> goes out of a thing, <code>&lt;-["road"]-</code> into it, <code>-["road"]-</code> either way; <code>{1, 3}</code> is one to three such links, <code>{1,}</code> any number. <code>(-["road"]-&gt; (!"Barr")){1,}</code>: each to a thing that is not Barr.</li>
 <li>In either brackets <code>"a", "b"</code> stands for any of these, <code>in "a"</code> for what lies in it, <code>!</code> for any but those, and nothing for any at all.</li>
-<li>An edge of a way is <code>[from, tag, to, "-&gt;"]</code>, or <code>[to, tag, from, "&lt;-"]</code> gone along backwards. <code>match last</code> gives the last edge of each way alone, <code>limit n</code> the first <code>n</code>.</li>
+<li>A link of a way is <code>[from, tag, to, "-&gt;"]</code>, or <code>[to, tag, from, "&lt;-"]</code> gone along backwards. <code>match last</code> gives the last link of each way alone, <code>limit n</code> the first <code>n</code>.</li>
+<li><code>match all (a) -["road"]-&gt; (b)</code>, a pattern of one link, gives every link that fits it.</li>
 </ul>
 <figure class="code">
 <figcaption><a href="examples/ways.conforma">ways.conforma</a><span>conforma run ways.conforma</span></figcaption>
@@ -185,7 +187,7 @@ link(Parts, "Bolt", "makes", "wheel");
 for way in match ("cable") &lt;-["needs"]-{1,} () in Parts {
   print(len(way), way[len(way) - 1][2]);
 }
-// What else the maker of the spoke makes; of each way its last edge.
+// What else the maker of the spoke makes; of each way its last link.
 print(match last ("spoke") &lt;-["makes"]- () -["makes"]-&gt; () in Parts);
 // What any maker makes.
 print(match last (in "maker") -["makes"]-&gt; () in Parts);
@@ -231,7 +233,7 @@ a poodle is a kind of animal
 <section class="band"><div class="in">
 <h2 id="inside">What happens inside</h2>
 <p>A thing that holds others is a sphere, the rest are points, and a thing lies inside the spheres of what holds it. Every link is kept with the two things it joins, and near neighbours are linked with each other. That is the index, EC-HNSW, and <code>put</code> works all of it out: where a thing goes, how large its sphere is and what it is linked to. Two spheres that do not meet hold no point together, so a thing said to lie in both lies in one and is linked to the other; <code>over</code> and <code>under</code> give both.</p>
-<p>How long it takes is on the page about <a href="performance.html#put">performance</a>. A program that works with positions, distances and spheres themselves finds the calls for that under <a href="positions.html">positions and shapes</a>.</p>
+<p>How long it takes is on the page about <a href="performance.html#put">performance</a>.</p>
 </div></section>
 
 <section class="band pager-band"><div class="in">
@@ -242,7 +244,7 @@ a poodle is a kind of animal
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 5.0.0 &middot; MIT License &middot; This site describes release 5.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

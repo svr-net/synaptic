@@ -5,5 +5,5 @@ true 3
 true true
 true true
 false true true
-false true true [last]
+false 1 true [last]
 exit 0

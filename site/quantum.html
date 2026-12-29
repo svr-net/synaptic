@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">5.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -293,7 +293,7 @@ print(abs(estimate - cos(dist(u, v)) * cos(dist(u, v))) &lt; 0.1);
 <p>A hybrid query: the index proposes candidates (classical, approximate) and a quantum kernel re-ranks them (stochastic). This is the repository's <code>examples/hybrid_kernel.conforma</code>:</p>
 <figure class="code">
 <figcaption><a href="examples/hybrid_kernel.conforma">hybrid_kernel.conforma</a><span>conforma run hybrid_kernel.conforma</span></figcaption>
-<pre data-example="hybrid_kernel"><code>// A hybrid query: the conformal index proposes candidates (classical, approximate) and a
+<pre data-example="hybrid_kernel"><code>// A hybrid query: a space proposes candidates (classical, approximate) and a
 // quantum kernel re-ranks them (stochastic).
 //
 // q_swap_kernel(u, v, S) encodes two points of S as amplitudes and runs a swap test. Its
@@ -304,9 +304,6 @@ print(abs(estimate - cos(dist(u, v)) * cos(dist(u, v))) &lt; 0.1);
 space Items {
   dim: 4,
   model: elliptic,
-  M: 6,
-  ef_construction: 32,
-  seed: 2,
 }
 
 quantum {
@@ -315,12 +312,12 @@ quantum {
   max_qubits: 12,
 }
 
-insert(Items, "north", [0.0, 0.0, 1.0, 0.1]);
-insert(Items, "north-east", [0.7, 0.0, 0.7, 0.1]);
-insert(Items, "east", [1.0, 0.0, 0.0, 0.1]);
-insert(Items, "up", [0.0, 0.0, 0.1, 1.0]);
-insert(Items, "front", [0.0, 1.0, 0.0, 0.0]);
-insert(Items, "front-up", [0.0, 0.7, 0.0, 0.7]);
+put(Items, "north", at: [0.0, 0.0, 1.0, 0.1]);
+put(Items, "north-east", at: [0.7, 0.0, 0.7, 0.1]);
+put(Items, "east", at: [1.0, 0.0, 0.0, 0.1]);
+put(Items, "up", at: [0.0, 0.0, 0.1, 1.0]);
+put(Items, "front", at: [0.0, 1.0, 0.0, 0.0]);
+put(Items, "front-up", at: [0.0, 0.7, 0.0, 0.7]);
 
 def kernel(u: Point&lt;Items&gt;, v: Point&lt;Items&gt;) -&gt; Float with quantum_stochastic {
   return q_swap_kernel(u, v, Items);
@@ -331,7 +328,7 @@ let candidates = nearest(Items, q, 4);
 var best = "";
 var best_value = -1.0;
 for h in candidates {
-  let p = lookup(Items, h.name);
+  let p = point(Items, h.name);
   let value = kernel(q, p);
   let exact_value = cos(dist(q, p)) * cos(dist(q, p));
   print(h.name, "- conformal distance", round(h.dist, 4), "kernel", round(value, 2), "exact cos^2", round(exact_value, 2));
@@ -542,7 +539,7 @@ after the box: P(d = 1) = 0.5
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 5.0.0 &middot; MIT License &middot; This site describes release 5.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

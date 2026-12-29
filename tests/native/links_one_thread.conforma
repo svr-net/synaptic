@@ -223,10 +223,10 @@ def run() -> Result<Unit, String> with actor_io, io {
     print(accepted(found[0]));
   }
   // The space saved, emptied and loaded: the same readings.
-  let saved = save_bytes(LinkDictionary);
-  renew(LinkDictionary);
+  let saved = save(LinkDictionary);
+  clear(LinkDictionary);
   print(links_reader("small"));
-  try load_bytes(LinkDictionary, saved);
+  try load(LinkDictionary, saved);
   let again = try links_reader("small");
   try show(again, "the dog sees a cat.");
   // Read in parallel.

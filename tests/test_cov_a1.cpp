@@ -70,7 +70,6 @@ TEST(cov_a_types, every_kind_has_its_text) {
   CHECK_EQ(of(K::Duration).str(), std::string("Duration"));
   CHECK_EQ(of(K::Stretch).str(), std::string("Stretch"));
   CHECK_EQ(of(K::Hit, "S").str(), std::string("Hit<S>"));
-  CHECK_EQ(of(K::Route, "S").str(), std::string("Route<S>"));
   CHECK_EQ(of(K::QReg, {}, 3).str(), std::string("QReg<3>"));
   CHECK_EQ(of(K::QReg).str(), std::string("QReg"));
   CHECK_EQ(of(K::CBit).str(), std::string("CBit"));
@@ -290,9 +289,9 @@ TEST(cov_a_functions, what_a_fn_takes_with_it_is_written_as_its_type) {
   CHECK_ACCEPTS(
       "space S { dim: 3 }\nactor A { on P() -> Int { return 1; } }\ndef each(xs: List<Int>, f: Fn(Int)) { for x in xs { f(x); } }\n"
       "def main() with actor_io, quantum_stochastic, approx_route {\n  let p: Point<S> = point(S, [1.0, 0.0, 0.0]);\n"
-      "  insert(S, \"a\", [1.0, 0.0, 0.0]);\n  let hits = nearest(S, p, 1);\n  let h = hits[0];\n  let route = hop(S, p, 0);\n"
+      "  put(S, \"a\", at: [1.0, 0.0, 0.0]);\n  let hits = nearest(S, p, 1);\n  let h = hits[0];\n  let place = point(S, \"a\");\n"
       "  let r: Result<Int, String> = Ok(1);\n  let a: Actor<A> = A(\"x\");\n  let fut = a ? P();\n  let c = measure(qreg(2));\n"
-      "  let ns: List<Int> = [1];\n  each(ns, fn(k: Int) { print(p, r, a.key, c, h.name, route.layer); let g = fut; });\n  print(await fut);\n}");
+      "  let ns: List<Int> = [1];\n  each(ns, fn(k: Int) { print(p, r, a.key, c, h.name, place); let g = fut; });\n  print(await fut);\n}");
 }
 
 TEST(cov_a_functions, a_struct_with_type_parameters_holds_a_function) {
@@ -338,23 +337,26 @@ TEST(cov_a_expressions, lists_arrays_and_maps_of_what_they_cannot_hold) {
 }
 
 TEST(cov_a_expressions, things_put_in_by_name) {
-  const char* const takes = "`put` takes a space, a name or a list of names, and then `in:`, `tags:` and `at:`, each once at most";
+  const char* const takes = "`put` is written `put(S, name, in: holder, tags: [...], at: position, radius: r, between: [...])`";
   CHECK_SAYS("space Zoo;\nput(Zoo);", takes);
   CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", \"b\");", takes);
   CHECK_SAYS("space Zoo;\nput(Zoo, name: \"a\");", takes);
   CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", in: \"b\", in: \"c\");", takes);
   CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", within: \"b\");", takes);
-  CHECK_SAYS("put(1, \"a\");", "the first argument of `put` must be a declared space");
   CHECK_SAYS("space Zoo;\nput(Zoo, 1);", "what is put in needs a String or a List<String>, found Int");
-  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", in: 1);", "what it lies in needs a String or a List<String>, found Int");
-  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", tags: 1);", "what it is tagged with needs a String or a List<String>");
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", in: 1);", "what it lies in needs a String, a List<String> or a List<List<String>>, found Int");
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", tags: 1);", "what it is tagged with needs a String, a List<String> or a List<List<String>>");
   CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", at: 1);", "the position needs a Vec or a Point<Zoo>, found Int");
   CHECK_SAYS("space Zoo { dim: 2 }\nput(Zoo, \"a\");", "`put` needs a space of 3 dimensions or more, and `Zoo` has 2");
-  CHECK_SAYS("space Zoo { channels: one }\nput(Zoo, \"a\");", "`put` needs a space with a channel for each grade of entry");
   CHECK_SAYS("space Zoo;\ndef f() { put(Zoo, \"a\"); }", "`put`");
-  CHECK_SAYS("link(1, \"a\", \"b\", \"c\");", "the first argument of `link` must be a declared space");
   CHECK_SAYS("space Zoo;\nlink(Zoo, \"a\", 1, \"c\");", "what the link says needs a String or a List<String>, found Int");
   CHECK_SAYS("space Zoo;\nprint(len(nearest(Zoo, \"a\", \"b\")));", "the number of hits");
+  // What releases before 5.0 had: the error says what to write.
+  CHECK_SAYS("space Zoo;\ninsert(Zoo, \"a\", [1.0]);", "a space has no call `insert`");
+  CHECK_SAYS("space Zoo;\nprint(caps_over(Zoo, \"a\"));", "a space has no call `caps_over`");
+  CHECK_SAYS("space Zoo;\nprint(sideways(Zoo));", "a space has no call `sideways`");
+  CHECK_SAYS("space Zoo;\nremove(Zoo, \"a\", \"b\");", "`remove` is written `remove(S, name)`");
+  CHECK_SAYS("space Zoo;\nprint(nearest(Zoo, \"a\"));", "`nearest` is written `nearest(S, name, k");
   // A program's own `put` and `link` are its own.
   CHECK_ACCEPTS("def put(a: Int, b: Int) -> Int { return a + b; }\ndef link(a: Int) -> Int { return a; }\nprint(put(1, link(2)));");
 }
@@ -398,8 +400,6 @@ TEST(cov_a_expressions, calls_of_the_library_with_the_wrong_values) {
   CHECK_SAYS("var s = \"x\";\nlet v = erase(s, 1);", "`erase` needs a map, found String");
   CHECK_SAYS("var s = \"x\";\npush(s, 1);", "`push` needs a list, found String");
   CHECK_SAYS("let xs: List<Int> = [1];\nvar ys = xs;\npush(ys, \"a\");", "the list holds Int, found String");
-  CHECK_SAYS("print(refine(3, 2));", "`refine` needs a Route (from hop or refine), found Int");
-  CHECK_SAYS("print(recall(1, 2));", "`recall` compares two lists of hits, found Int and Int");
   CHECK_SAYS("let r = qreg();", "`qreg` takes 1 argument, found 0");
   CHECK_SAYS("let r = qreg(3);\nprint(expect());", "`expect` takes 2 to 99 arguments, found 0");
   CHECK_SAYS("print(prob(3));", "`prob` reads qubits or registers, found Int");
@@ -411,7 +411,7 @@ TEST(cov_a_expressions, calls_of_the_library_with_the_wrong_values) {
 }
 
 TEST(cov_a_expressions, messages_to_an_entity) {
-  const std::string e = "space S { dim: 3 }\ninsert(S, \"a\", [1.0, 0.0, 0.0]);\nlet e = nearest(S, [1.0, 0.1, 0.0], 1)[0].entity;\n";
+  const std::string e = "space S { dim: 3 }\nput(S, \"a\", at: [1.0, 0.0, 0.0]);\nlet e = nearest(S, [1.0, 0.1, 0.0], 1)[0].entity;\n";
   CHECK_SAYS(e + "e ! Colour();", "an entity does not handle `Colour`");
   CHECK_SAYS(e + "e ! Set(\"a\");", "`Set` of an entity takes 2 argument(s), found 1");
   CHECK_SAYS(e + "e ! Get(3);", "argument 1 of `Get` needs String, found Int");
@@ -425,10 +425,8 @@ TEST(cov_a_expressions, values_operators_and_fields) {
   CHECK_ACCEPTS("def neg<T: Number>(x: T) -> T { return -x; }\nprint(neg(2));");
   CHECK_SAYS("print(-\"a\");", "`-` needs a number, found String");
   CHECK_SAYS("let b = true;\nprint(b[0]);", "Bool cannot be indexed");
-  const std::string s = "space S { dim: 3 }\ninsert(S, \"a\", [1.0, 0.0, 0.0]);\nlet h = nearest(S, [1.0, 0.1, 0.0], 1)[0];\n"
-                        "let r = hop(S, [1.0, 0.1, 0.0], 0);\n";
+  const std::string s = "space S { dim: 3 }\nput(S, \"a\", at: [1.0, 0.0, 0.0]);\nlet h = nearest(S, [1.0, 0.1, 0.0], 1)[0];\n";
   CHECK_SAYS(s + "print(h.colour);", "a hit has the fields name, dist, label and entity, not `colour`");
-  CHECK_SAYS(s + "print(r.colour);", "a route has the fields layer, size and refined, not `colour`");
   CHECK_SAYS(s + "print(h.entity.colour);", "an actor reference has the fields type and key, not `colour`");
   CHECK_SAYS("print(measure(3));", "`measure` needs a qubit or a register, found Int");
 }

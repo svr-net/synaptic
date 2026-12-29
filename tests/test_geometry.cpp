@@ -7,9 +7,11 @@
 
 #include "conforma/bench.hpp"
 #include "conforma/geometry.hpp"
+#include "index_tools.hpp"
 #include "test_framework.hpp"
 
 using namespace conforma;
+using conforma::testing::point_of;
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -61,13 +63,13 @@ Fixture build(std::size_t n, std::size_t dim, Model model, std::uint64_t seed, H
   }
   params.seed = seed;
   f.index = std::make_unique<EcHnsw>(space, params);
-  for (std::size_t i = 0; i < f.data.size(); ++i) f.index->insert(static_cast<Label>(i), f.data[i]);
+  for (std::size_t i = 0; i < f.data.size(); ++i) f.index->insert_point(static_cast<Label>(i), f.data[i], static_cast<Label>(i));
   return f;
 }
 
-double mean_recall(const Fixture& f, std::size_t k, std::size_t ef) {
+double mean_recall(const Fixture& f, std::size_t k) {
   double sum = 0.0;
-  for (const Vec& q : f.queries) sum += recall(f.index->search(q, k, ef), f.index->brute_force(q, k));
+  for (const Vec& q : f.queries) sum += recall(f.index->nearest(q, {.k = k}), f.index->nearest(q, {.k = k, .exact = true}));
   return sum / static_cast<double>(f.queries.size());
 }
 }  // namespace
@@ -237,7 +239,7 @@ TEST(geometry, conformal_rescaling_preserves_angles) {
   CHECK_NEAR(ratio_after, ratio_before, 1e-3 * ratio_before);
 }
 
-TEST(geometry, dynamic_anchor_updates_and_online_adaptation) {
+TEST(geometry, an_anchor_changes_the_field_around_it) {
   Space s = test_space(3, Model::Spherical);
   const Vec p = polar(0.4, 0.5);
   const std::size_t idx = s.field.add_anchor(Anchor{p, 1.0, 0.3});
@@ -246,23 +248,9 @@ TEST(geometry, dynamic_anchor_updates_and_online_adaptation) {
   CHECK(s.field.update_anchor(idx, 0.25, 0.3));
   CHECK_NEAR(s.omega(p), 1.25, 1e-15);
   CHECK(s.field.version() > v0);
-  CHECK(s.field.move_anchor(idx, polar(2.0, 0.5)));
-  CHECK(s.omega(p) < 1.01);
   CHECK(!s.field.update_anchor(7, 1.0, 1.0));
   CHECK(!s.field.update_anchor(idx, 1.0, 0.0));
-  CHECK(s.field.remove_anchor(idx));
-  CHECK_NEAR(s.omega(p), 1.0, 0.0);
   CHECK_THROWS(s.field.add_anchor(Anchor{p, 1.0, -1.0}));
-  // Online adaptation: no anchor nearby, so the first step creates one.
-  double value = s.field.adapt(s.manifold, p, 2.0, 0.5);
-  CHECK_EQ(s.field.anchors().size(), std::size_t{1});
-  CHECK_NEAR(value, 1.5, 1e-12);
-  for (int i = 0; i < 40; ++i) value = s.field.adapt(s.manifold, p, 2.0, 0.5);
-  CHECK_NEAR(value, 2.0, 1e-9);
-  CHECK_EQ(s.field.anchors().size(), std::size_t{1});
-  // Adapting downward compresses.
-  for (int i = 0; i < 60; ++i) value = s.field.adapt(s.manifold, p, 0.5, 0.5);
-  CHECK_NEAR(value, 0.5, 1e-9);
 }
 
 // --- level sampling and pruning ---------------------------------------------------
@@ -379,33 +367,35 @@ TEST(hnsw, builds_a_valid_layered_graph) {
   CHECK_EQ(g.nodes_per_layer[0], std::size_t{1500});
   for (std::size_t l = 1; l < g.nodes_per_layer.size(); ++l) CHECK(g.nodes_per_layer[l] < g.nodes_per_layer[l - 1]);
   CHECK(g.edges_per_layer[0] <= 1500 * f.index->params().M_max0);
-  CHECK_THROWS(f.index->insert(3, f.data[3]));               // duplicate label
-  CHECK_THROWS(f.index->insert(99999, Vec{1.0, 0.0}));       // wrong dimension
+  CHECK_THROWS(f.index->insert_point(3, f.data[3], 3));               // duplicate label
+  CHECK_THROWS(f.index->insert_point(99999, Vec{1.0, 0.0}, 99999));       // wrong dimension
 }
 
 TEST(hnsw, recall_against_brute_force) {
   Fixture f = build(2000, 16, Model::Elliptic, 11);
-  const double r10 = mean_recall(f, 10, 64);
-  const double r1 = mean_recall(f, 1, 64);
+  const double r10 = mean_recall(f, 10);
+  const double r1 = mean_recall(f, 1);
   std::printf("    n=2000 dim=16 elliptic M=16 M_max=32 efc=200 ef=64 seed=11: recall@10=%.4f recall@1=%.4f\n",
               r10, r1);
   CHECK(r10 >= 0.90);
   CHECK(r1 >= 0.90);
   // A wider beam can only see more candidates.
-  CHECK(mean_recall(f, 10, 256) >= r10 - 1e-12);
+  HnswParams wide;
+  wide.ef_search = 256;
+  CHECK(mean_recall(build(2000, 16, Model::Elliptic, 11, wide), 10) >= r10 - 1e-12);
   // Hits come back sorted and carry the routing distance d_EC.
-  const auto hits = f.index->search(f.queries[0], 10, 64);
+  const auto hits = f.index->nearest(f.queries[0], {.k = 10});
   CHECK_EQ(hits.size(), std::size_t{10});
   const Vec q = normalize(f.queries[0]);
   for (std::size_t i = 0; i < hits.size(); ++i) {
     if (i > 0) CHECK(hits[i - 1].dist <= hits[i].dist);
-    CHECK_NEAR(hits[i].dist, f.index->space().conformal(q, *f.index->vector_of(hits[i].label)), 1e-12);
+    CHECK_NEAR(hits[i].dist, f.index->space().conformal(q, point_of(*f.index, hits[i].label)), 1e-12);
   }
 }
 
 TEST(hnsw, spherical_model_recall) {
   Fixture f = build(2000, 16, Model::Spherical, 13);
-  const double r10 = mean_recall(f, 10, 64);
+  const double r10 = mean_recall(f, 10);
   std::printf("    n=2000 dim=16 spherical M=16 M_max=32 efc=200 ef=64 seed=13: recall@10=%.4f\n", r10);
   CHECK(r10 >= 0.90);
 }
@@ -418,22 +408,22 @@ TEST(hnsw, elliptic_antipodal_routing) {
   for (const Vec& q : e.queries) {
     Vec minus_q(q.size());
     for (std::size_t i = 0; i < q.size(); ++i) minus_q[i] = -q[i];
-    const auto a = e.index->search(q, 5, 64);
-    const auto b = e.index->search(minus_q, 5, 64);
+    const auto a = e.index->nearest(q, {.k = 5});
+    const auto b = e.index->nearest(minus_q, {.k = 5});
     bool equal = a.size() == b.size();
     for (std::size_t i = 0; equal && i < a.size(); ++i) {
       equal = a[i].label == b[i].label && std::fabs(a[i].dist - b[i].dist) < 1e-9;
     }
     same += equal ? 1 : 0;
-    const auto c = s.index->search(q, 5, 64);
-    const auto d = s.index->search(minus_q, 5, 64);
+    const auto c = s.index->nearest(q, {.k = 5});
+    const auto d = s.index->nearest(minus_q, {.k = 5});
     differ += (!c.empty() && !d.empty() && c[0].label != d[0].label) ? 1 : 0;
   }
   CHECK_EQ(same, static_cast<int>(e.queries.size()));    // q and -q are the same query
   CHECK_EQ(differ, static_cast<int>(s.queries.size()));  // on the sphere they are opposite
 }
 
-TEST(hnsw, same_seed_same_graph_different_seed_different_levels) {
+TEST(hnsw, the_same_entries_make_the_same_graph_and_the_keys_the_levels) {
   Fixture a = build(600, 8, Model::Elliptic, 5);
   Fixture b = build(600, 8, Model::Elliptic, 5);
   bool identical = true;
@@ -444,11 +434,9 @@ TEST(hnsw, same_seed_same_graph_different_seed_different_levels) {
     }
   }
   CHECK(identical);
-  // Same data, different sampling seed.
-  HnswParams other;
-  other.seed = 6;
-  EcHnsw c(a.index->space(), other);
-  for (std::size_t i = 0; i < a.data.size(); ++i) c.insert(static_cast<Label>(i), a.data[i]);
+  // The same data under other keys.
+  EcHnsw c(a.index->space(), HnswParams{});
+  for (std::size_t i = 0; i < a.data.size(); ++i) c.insert_point(static_cast<Label>(i), a.data[i], Rng::mix(7, static_cast<std::uint64_t>(i)));
   int level_differences = 0;
   for (Label i = 0; i < 600; ++i) level_differences += a.index->level_of(i) != c.level_of(i) ? 1 : 0;
   CHECK(level_differences > 0);
@@ -467,8 +455,8 @@ TEST(hnsw, conformal_field_raises_levels_near_anchors) {
   int up_boosted = 0;
   int up_plain = 0;
   for (std::size_t i = 0; i < data.size(); ++i) {
-    up_boosted += boosted.insert(static_cast<Label>(i), data[i]) >= 1 ? 1 : 0;
-    up_plain += plain.insert(static_cast<Label>(i), data[i]) >= 1 ? 1 : 0;
+    up_boosted += boosted.insert_point(static_cast<Label>(i), data[i], static_cast<Label>(i)) >= 1 ? 1 : 0;
+    up_plain += plain.insert_point(static_cast<Label>(i), data[i], static_cast<Label>(i)) >= 1 ? 1 : 0;
   }
   std::printf("    nodes above layer 0: Omega=2*Omega_0 -> %d of 3000, Omega=Omega_0 -> %d of 3000\n", up_boosted,
               up_plain);
@@ -481,13 +469,13 @@ TEST(hnsw, update_vec_moves_a_point) {
   Fixture f = build(1000, 8, Model::Elliptic, 31);
   const Vec target = normalize(f.queries[3]);
   const Label moved = 123;
-  const auto before = f.index->search(target, 1, 64);
+  const auto before = f.index->nearest(target, {.k = 1});
   CHECK(before[0].label != moved);
   Vec nudged = target;
   nudged[0] += 1e-4;
   CHECK(f.index->update_vec(moved, nudged));
   CHECK(!f.index->update_vec(999999, nudged));
-  const auto after = f.index->search(target, 1, 64);
+  const auto after = f.index->nearest(target, {.k = 1});
   CHECK_EQ(after[0].label, moved);
   CHECK(after[0].dist < before[0].dist);
   std::string why;
@@ -501,14 +489,14 @@ TEST(hnsw, update_vec_moves_a_point) {
     f.data[i] = normalize(v);
   }
   CHECK_MSG(f.index->check_invariants(&why), why);
-  const double r = mean_recall(f, 10, 64);
+  const double r = mean_recall(f, 10);
   std::printf("    recall@10 after moving 201 of 1000 points: %.4f\n", r);
   CHECK(r >= 0.85);
 }
 
-TEST(hnsw, tombstones_repair_and_compaction) {
+TEST(hnsw, removed_entries_and_compaction) {
   Fixture f = build(1200, 8, Model::Elliptic, 41);
-  (void)f.index->search(f.queries.front(), 1);  // makes the links: an entry removed before has none, and there is nothing to repair
+  (void)f.index->nearest(f.queries.front(), {.k = 1});  // makes the links: an entry removed before has none
   // Remove every third point (including whatever the entry point is).
   std::unordered_set<Label> removed;
   for (Label i = 0; i < 1200; i += 3) {
@@ -524,132 +512,96 @@ TEST(hnsw, tombstones_repair_and_compaction) {
   CHECK_MSG(f.index->check_invariants(&why), why);
   // Tombstones are traversed but never returned.
   for (const Vec& q : f.queries) {
-    for (const Hit& h : f.index->search(q, 10, 64)) CHECK(removed.count(h.label) == 0);
+    for (const Hit& h : f.index->nearest(q, {.k = 10})) CHECK(removed.count(h.label) == 0);
   }
-  const double with_tombstones = mean_recall(f, 10, 64);
-  // Repair: no live node points at a tombstone any more.
-  const std::size_t rewired = f.index->repair();
-  CHECK(rewired > 0);
+  const double with_tombstones = mean_recall(f, 10);
+  // Compaction: tombstones are physically gone, labels are stable.
+  CHECK_EQ(f.index->compact(), std::size_t{400});
+  CHECK_EQ(f.index->tombstones(), std::size_t{0});
   for (Label i = 0; i < 1200; ++i) {
-    if (removed.count(i) != 0) continue;
     for (int l = 0; l <= f.index->level_of(i); ++l) {
       for (const Label n : f.index->neighbors(i, l)) CHECK(removed.count(n) == 0);
     }
   }
-  CHECK_MSG(f.index->check_invariants(&why), why);
-  const double repaired = mean_recall(f, 10, 64);
-  // Compaction: tombstones are physically gone, labels are stable.
-  CHECK_EQ(f.index->compact(), std::size_t{400});
-  CHECK_EQ(f.index->tombstones(), std::size_t{0});
   CHECK_EQ(f.index->graph_stats().nodes, std::size_t{800});
   CHECK_MSG(f.index->check_invariants(&why), why);
   CHECK(f.index->contains(1) && f.index->contains(1199));
-  CHECK_NEAR(dot(*f.index->vector_of(1), f.data[1]), 1.0, 1e-12);
-  const double compacted = mean_recall(f, 10, 64);
-  std::printf("    recall@10 with 400 tombstones=%.4f, after repair=%.4f, after compaction=%.4f\n", with_tombstones,
-              repaired, compacted);
+  CHECK_NEAR(dot(point_of(*f.index, 1), f.data[1]), 1.0, 1e-12);
+  const double compacted = mean_recall(f, 10);
+  std::printf("    recall@10 with 400 tombstones=%.4f, after compaction=%.4f\n", with_tombstones, compacted);
   CHECK(with_tombstones >= 0.85);
-  CHECK(repaired >= 0.85);
   CHECK(compacted >= 0.85);
   // A removed label can be inserted again.
-  f.index->insert(0, f.data[0]);
+  f.index->insert_point(0, f.data[0], 0);
   CHECK(f.index->contains(0));
-  const auto hit = f.index->search(f.data[0], 1, 64);
+  const auto hit = f.index->nearest(f.data[0], {.k = 1});
   CHECK_EQ(hit[0].label, Label{0});
   // Deleting everything and starting again works.
   EcHnsw small(test_space(3, Model::Spherical), HnswParams{});
-  small.insert(1, polar(0.1, 0.0));
-  small.insert(2, polar(0.2, 0.0));
+  small.insert_point(1, polar(0.1, 0.0), 1);
+  small.insert_point(2, polar(0.2, 0.0), 2);
   CHECK(small.remove(1) && small.remove(2));
-  CHECK(small.search(polar(0.1, 0.0), 1).empty());
-  small.insert(3, polar(0.3, 0.0));
-  CHECK_EQ(small.search(polar(0.1, 0.0), 1)[0].label, Label{3});
+  CHECK(small.nearest(polar(0.1, 0.0), {.k = 1}).empty());
+  small.insert_point(3, polar(0.3, 0.0), 3);
+  CHECK_EQ(small.nearest(polar(0.1, 0.0), {.k = 1})[0].label, Label{3});
   CHECK_EQ(small.compact(), std::size_t{2});
   CHECK_MSG(small.check_invariants(&why), why);
-  CHECK_EQ(small.search(polar(0.1, 0.0), 1)[0].label, Label{3});
+  CHECK_EQ(small.nearest(polar(0.1, 0.0), {.k = 1})[0].label, Label{3});
 }
 
-TEST(hnsw, hop_refine_and_rerank_stages) {
+TEST(hnsw, a_search_says_where_it_went) {
   Fixture f = build(2000, 16, Model::Elliptic, 51);
-  const Vec q = f.queries[5];
   SearchStats stats;
-  const int top = f.index->max_level();
-  CHECK(top >= 1);
-  const RouteState coarse = f.index->descend(q, top, &stats);
-  CHECK_EQ(coarse.layer, top);
-  CHECK_EQ(coarse.candidates.size(), std::size_t{1});
-  CHECK(f.index->level_of(coarse.candidates[0].label) >= top);  // a top-layer representative
-  const RouteState mid = f.index->descend(q, 1);
-  CHECK(f.index->level_of(mid.candidates[0].label) >= 1);
-  CHECK(mid.candidates[0].dist <= coarse.candidates[0].dist + 1e-12);  // lower layers only get closer
-  const RouteState fine = f.index->refine(q, mid, 64, &stats);
-  CHECK_EQ(fine.layer, 0);
-  const auto direct = f.index->search(q, 10, 64);
-  for (std::size_t i = 0; i < direct.size(); ++i) CHECK_EQ(fine.candidates[i].label, direct[i].label);
+  const auto found = f.index->nearest(f.queries[5], {.k = 10}, &stats);
   CHECK(stats.hops > 0 && stats.dist_evals > 0);
-  CHECK(!stats.layers.empty());
+  CHECK(stats.dist_evals < 2000);  // not every entry was compared
+  CHECK(stats.layers.size() >= 2);
+  for (std::size_t i = 1; i < stats.layers.size(); ++i) CHECK(stats.layers[i].layer < stats.layers[i - 1].layer);
   CHECK_EQ(stats.layers.back().layer, 0);
-  // A target above the top layer leaves every layer to refine().
-  const RouteState above = f.index->descend(q, top + 5);
-  CHECK_EQ(above.layer, top + 1);
-  const RouteState from_above = f.index->refine(q, above, 64);
-  CHECK_EQ(from_above.candidates[0].label, direct[0].label);
-  // Reranking with the path-integral metric re-scores and re-sorts the beam.
-  const PathIntegralConformalMetric exact(&f.index->space(), 32);
-  const auto reranked = f.index->search(q, 10, 64, nullptr, &exact);
-  CHECK_EQ(reranked.size(), std::size_t{10});
-  const Vec qn = normalize(q);
-  for (std::size_t i = 0; i < reranked.size(); ++i) {
-    if (i > 0) CHECK(reranked[i - 1].dist <= reranked[i].dist);
-    CHECK_NEAR(reranked[i].dist, exact.distance(qn, *f.index->vector_of(reranked[i].label)), 1e-12);
-  }
+  CHECK_EQ(stats.layers.back().best, found[0].dist);
 }
 
-TEST(hnsw, radius_and_arc_queries) {
+TEST(hnsw, what_lies_within_a_distance) {
   Fixture f = build(1500, 8, Model::Elliptic, 61);
   double recall_sum = 0.0;
   int counted = 0;
   for (std::size_t i = 0; i < 30; ++i) {
     const Vec& q = f.queries[i];
-    const double radius = f.index->brute_force(q, 25).back().dist;  // about 25 points inside
-    const auto exact = f.index->brute_force_radius(q, radius);
-    const auto approx = f.index->search_radius(q, radius, 32);
+    const double radius = f.index->nearest(q, {.k = 25, .exact = true}).back().dist;  // about 25 points inside
+    const auto exact = f.index->nearest(q, {.within = radius, .exact = true});
+    const auto approx = f.index->nearest(q, {.within = radius});
     for (const Hit& h : approx) CHECK(h.dist <= radius);  // no false positives
     recall_sum += recall(approx, exact);
     ++counted;
   }
   std::printf("    radius query recall over %d queries: %.4f\n", counted, recall_sum / counted);
   CHECK(recall_sum / counted >= 0.90);
-  // Arc query: both endpoints' nearest neighbours are found, and every hit is
-  // close to some sample of the arc.
-  const Vec a = f.data[10];
-  const Vec b = f.data[20];
-  const auto arc = f.index->search_arc(a, b, 8, 5);
-  std::unordered_set<Label> labels;
-  for (const Hit& h : arc) labels.insert(h.label);
-  CHECK(labels.count(10) != 0);
-  CHECK(labels.count(20) != 0);
-  CHECK(arc.size() >= 5);
-  for (std::size_t i = 1; i < arc.size(); ++i) CHECK(arc[i - 1].dist <= arc[i].dist);
+  // No more than asked for, the nearest first.
+  const double radius = f.index->nearest(f.queries[0], {.k = 25, .exact = true}).back().dist;
+  const auto few = f.index->nearest(f.queries[0], {.k = 5, .within = radius, .exact = true});
+  const auto all = f.index->nearest(f.queries[0], {.within = radius, .exact = true});
+  CHECK_EQ(few.size(), std::size_t{5});
+  for (std::size_t i = 0; i < few.size(); ++i) CHECK_EQ(few[i].label, all[i].label);
+  CHECK(f.index->nearest(f.queries[0], {.within = -1.0}).empty());
 }
 
 TEST(hnsw, field_change_and_custom_route_metric) {
   Fixture f = build(800, 8, Model::Elliptic, 71, HnswParams{}, false);
   const Vec q = normalize(f.queries[1]);
-  const auto before = f.index->search(q, 5, 64);
-  CHECK_NEAR(before[0].dist, f.index->space().geodesic(q, *f.index->vector_of(before[0].label)), 1e-12);
+  const auto before = f.index->nearest(q, {.k = 5});
+  CHECK_NEAR(before[0].dist, f.index->space().geodesic(q, point_of(*f.index, before[0].label)), 1e-12);
   ConformalField zoomed = f.index->space().field;
   zoomed.set_zoom(3.0);
   f.index->set_field(zoomed);
-  const auto after = f.index->search(q, 5, 64);
+  const auto after = f.index->nearest(q, {.k = 5});
   for (std::size_t i = 0; i < 5; ++i) {
     CHECK_EQ(after[i].label, before[i].label);          // a uniform zoom keeps the order
     CHECK_NEAR(after[i].dist, 3.0 * before[i].dist, 1e-12);
   }
-  CHECK(f.index->search_radius(q, before[4].dist).size() < 5);  // the same radius now holds fewer points
+  CHECK(f.index->nearest(q, {.within = before[4].dist}).size() < 5);  // the same radius now holds fewer points
   // Any IDistanceMetric can route. With the geodesic metric the zoom is ignored.
   f.index->set_route_metric(std::make_shared<GeodesicMetric>(f.index->space().manifold));
-  const auto geo = f.index->search(q, 5, 64);
+  const auto geo = f.index->nearest(q, {.k = 5});
   for (std::size_t i = 0; i < 5; ++i) CHECK_NEAR(geo[i].dist, before[i].dist, 1e-12);
   CHECK(f.index->route_metric().is_metric());
 }
@@ -671,10 +623,10 @@ TEST(hnsw, min_angle_pruning_in_the_index) {
   CHECK(!nbrs.empty());
   for (std::size_t i = 0; i < nbrs.size(); ++i) {
     for (std::size_t j = i + 1; j < nbrs.size(); ++j) {
-      CHECK(m.angle(*f.index->vector_of(nbrs[i]), *f.index->vector_of(nbrs[j])) >= theta_min - 1e-12);
+      CHECK(m.angle(point_of(*f.index, nbrs[i]), point_of(*f.index, nbrs[j])) >= theta_min - 1e-12);
     }
   }
-  const double r = mean_recall(f, 10, 64);
+  const double r = mean_recall(f, 10);
   std::printf("    recall@10 with min_angle_deg=8, no backfill: %.4f\n", r);
   CHECK(r >= 0.80);
 }

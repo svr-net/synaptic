@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">5.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -45,7 +45,7 @@
 <p>This release</p>
 <ul>
 <li><a href="performance.html" aria-current="page">Performance</a>
-<ul class="sections"><li><a href="#compiled">Compiled against the interpreter and against hand-written C++</a></li><li><a href="#streams">Streams in bounded memory</a></li><li><a href="#parallel">Parallel loops</a></li><li><a href="#links">Text read by a link grammar</a></li><li><a href="#search">Search and the quantum simulators</a></li><li><a href="#linking">Linking entries, and what a search finds</a></li><li><a href="#put">Putting things in by name</a></li><li><a href="#spaces">Placing entries, edges, and a limit on memory</a></li><li><a href="#math">Math backends</a></li><li><a href="#log">The actor store's write-ahead log</a></li><li><a href="#parmap">ParMap</a></li><li><a href="#tests">How it is tested</a></li></ul></li>
+<ul class="sections"><li><a href="#compiled">Compiled against the interpreter and against hand-written C++</a></li><li><a href="#streams">Streams in bounded memory</a></li><li><a href="#parallel">Parallel loops</a></li><li><a href="#links">Text read by a link grammar</a></li><li><a href="#search">Search and the quantum simulators</a></li><li><a href="#linking">Linking entries, and what a search finds</a></li><li><a href="#put">Putting things in by name</a></li><li><a href="#spaces">Things with positions, links, and a limit on memory</a></li><li><a href="#math">Math backends</a></li><li><a href="#log">The actor store's write-ahead log</a></li><li><a href="#parmap">ParMap</a></li><li><a href="#tests">How it is tested</a></li></ul></li>
 <li><a href="limits.html">Limits</a></li>
 <li><a href="releases.html">What is new</a></li>
 </ul>
@@ -153,8 +153,8 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>EC-HNSW, 20,000 points, 32 dimensions, k = 10, elliptic</td><td>recall@10 0.9324; 330.1 us per query against 2,272 us for the exact scan; 71.84 node expansions per query</td></tr>
-<tr><td>the same, spherical</td><td>recall@10 0.9624; 349.6 us per query against 2,377 us; 71.28 node expansions per query</td></tr>
+<tr><td>EC-HNSW, 20,000 points, 32 dimensions, k = 10, elliptic (5.0.0)</td><td>recall@10 0.9146; 119.7 us per query against 571.6 us for the exact scan; 72 node expansions per query</td></tr>
+<tr><td>the same, spherical</td><td>recall@10 0.9522; 172.3 us per query against 916.3 us; 71.8 node expansions per query</td></tr>
 <tr><td>search through the language and the actors, 3,000 points, 200 queries</td><td>recall@10 of 1</td></tr>
 <tr><td>statevector simulator, 8 / 12 / 16 / 20 qubits</td><td>587,015 / 46,750 / 3,518 / 193 gates per second</td></tr>
 <tr><td>density-matrix simulator, 4 / 6 / 8 / 10 qubits</td><td>390,027 / 26,616 / 2,009 / 102 gates per second</td></tr>
@@ -176,40 +176,41 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 <tr><td>20,000 points spread evenly, of 64 numbers</td><td>2,390 ms</td><td>75.1%</td><td>97.1%</td></tr>
 <tr><td>200,000 points spread evenly, of 16 numbers</td><td>9,437 ms</td><td>99.6%</td><td>100%</td></tr>
 </tbody></table></div>
-<p>In WebAssembly, on one thread (4.5.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest): a first <code>nearest</code> that has all links made takes 5.2 s. With <a href="reference.html#fn-link_for"><code>link_for</code></a> before it the first takes 11 to 12 ms and each after it 4.9 to 5.3 ms, as it compares every entry; all links are there after 254 to 261 steps of 20 ms, the longest 34 ms, 5.3 to 5.4 s in all, and a <code>nearest</code> along them takes 0.24 to 0.25 ms.</p>
+<p>In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with <a href="reference.html#fn-prepare"><code>prepare</code></a> before it the first <code>nearest</code> takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a <code>nearest</code> along them takes 0.25 to 0.28 ms. Without <code>prepare</code> the first makes all links before it answers: 5.2 s, measured with 4.5.0.</p>
 <h2 id="put">Putting things in by name</h2>
-<p><code>put</code>, <code>link</code> and the questions, compiled, on 4 threads, in spaces with no settings (<code>space Zoo;</code>: 16 numbers for each place, <code>M: 16</code>, <code>ef_construction: 200</code>), the least and the most of three runs on the build after 4.5.0. The 100,000 names are of the kind “red house 12”.</p>
+<p><code>put</code>, <code>link</code> and the questions, compiled, on 4 threads, in spaces with no settings (<code>space Zoo;</code>: 16 numbers for each place, <code>M: 16</code>, <code>ef_construction: 200</code>), the least and the most of three runs of 5.0.0. The 100,000 names are of the kind “red house 12”.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>Time</th></tr></thead>
 <tbody>
-<tr><td>100,000 names, one call of <code>put</code></td><td>103 to 170 ms</td></tr>
-<tr><td>the first <code>nearest</code> after it, which makes the links between near neighbours</td><td>1,017 to 1,438 ms</td></tr>
-<tr><td>each <code>nearest</code> after that, the 5 most like a name</td><td>0.07 to 0.11 ms</td></tr>
-<tr><td>10,000 names in 100 groups, a call for each group</td><td>32 to 56 ms</td></tr>
-<tr><td>10,000 times <code>over</code></td><td>29 to 43 ms</td></tr>
-<tr><td>100 times <code>under</code>, 100 names each</td><td>2.2 to 3.3 ms</td></tr>
-<tr><td>10,000 times <code>link</code></td><td>20 to 34 ms</td></tr>
-<tr><td>100 names, each in the one before</td><td>4.6 to 4.8 ms</td></tr>
-<tr><td>5,000 groups with one name in each, 10,000 calls</td><td>2,087 to 2,498 ms</td></tr>
+<tr><td>100,000 names, one call of <code>put</code></td><td>118 to 179 ms</td></tr>
+<tr><td>the first <code>nearest</code> after it, which makes the links between near neighbours</td><td>995 to 1,328 ms</td></tr>
+<tr><td>each <code>nearest</code> after that, the 5 most like a name</td><td>0.07 to 0.1 ms</td></tr>
+<tr><td>10,000 names in 100 groups, a call for each group</td><td>34 to 54 ms</td></tr>
+<tr><td>10,000 times <code>over</code></td><td>21 to 33 ms</td></tr>
+<tr><td>100 times <code>under</code>, 100 names each</td><td>2.2 to 3.2 ms</td></tr>
+<tr><td>10,000 times <code>link</code></td><td>17 to 27 ms</td></tr>
+<tr><td>100 names, each in the one before</td><td>4.9 to 8.1 ms</td></tr>
+<tr><td>5,000 groups with one name in each, 10,000 calls</td><td>2,004 to 2,285 ms</td></tr>
 </tbody></table></div>
-<p>The last row is the slow case: a new group looks for room among all the groups that stand beside it. How many of the truly nearest are found is measured under <a href="#linking">linking entries</a>; for those 100,000 names, asked for the 10 nearest to 200 of them, it was 99.3%.</p>
-<h2 id="spaces">Placing entries, edges, and a limit on memory</h2>
-<p>From the notes of 3.6.0, before entries were linked together: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.</p>
+<p>The last row is the slow case: a new group looks for room among all the groups that stand beside it. How many of the truly nearest are found is measured under <a href="#linking">linking entries</a>; for those 100,000 names, asked for the 10 nearest to 200 of them, it was 99.8%.</p>
+<h2 id="spaces">Things with positions, links, and a limit on memory</h2>
+<p>5.0.0, compiled, on 4 threads, in spaces of 16 numbers, the least and the most of three runs.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>Time</th></tr></thead>
 <tbody>
-<tr><td>100,000 points, each fitted into one of 400 spheres (<code>fit_caps</code>, a channel for each grade)</td><td>1.0 s</td></tr>
-<tr><td>300,000 edges between the points (<code>insert_edges</code>)</td><td>0.34 s</td></tr>
+<tr><td>100,000 points in one call of <code>put</code>, each with <code>at:</code> and <code>in:</code> one of 400 spheres</td><td>2.4 to 3.8 s</td></tr>
+<tr><td>300,000 links between them, one call of <code>link</code></td><td>0.14 to 0.2 s</td></tr>
+<tr><td>10,000 times <code>match all</code> for the three links that go out of one</td><td>58 to 78 ms</td></tr>
 </tbody></table></div>
-<p><a href="positions.html#memory"><code>memory: N</code></a>: 1,000,000 points of 16 numbers and 5,000,000 edges, in batches of 10,000 points and 100,000 edges, by a C++ program against the library.</p>
+<p><a href="positions.html#memory"><code>memory: N</code></a>: 50,000 points of 16 numbers in batches of 2,000 (<code>M: 8</code>, <code>ef_construction: 40</code>), all linked with near neighbours, and 250,000 links in batches of 10,000; one run each.</p>
 <div class="table-wrap"><table>
-<thead><tr><th>Limit</th><th>Peak resident memory</th><th>Points</th><th>Edges</th><th>10,000 <code>edges_out</code></th><th>1,000 searches</th></tr></thead>
+<thead><tr><th>Limit</th><th>Peak resident memory</th><th>Points</th><th>Links</th><th>10,000 <code>match all</code></th><th>1,000 <code>nearest</code></th></tr></thead>
 <tbody>
-<tr><td>none</td><td>659 MB</td><td>45.4 s</td><td>1.8 s</td><td>16 ms</td><td>85 ms</td></tr>
-<tr><td>256 MiB</td><td>414 MB</td><td>48.8 s</td><td>32.5 s</td><td>1,786 ms</td><td>12,559 ms</td></tr>
-<tr><td>128 MiB</td><td>281 MB</td><td>98.8 s</td><td>35.4 s</td><td>2,807 ms</td><td>17,372 ms</td></tr>
+<tr><td>none</td><td>53 MB</td><td>0.45 s</td><td>0.09 s</td><td>58 ms</td><td>54 ms</td></tr>
+<tr><td>32 MiB</td><td>32 MB</td><td>12.5 s</td><td>0.1 s</td><td>57 ms</td><td>38 ms</td></tr>
+<tr><td>16 MiB</td><td>36 MB</td><td>12.6 s</td><td>0.32 s</td><td>89 ms</td><td>3,486 ms</td></tr>
 </tbody></table></div>
-<p>Release 1.3.0. A search pays for each span it reads back, so a limit suits filling a space more than searching it. Points now go in one after another when there is a limit, no longer on several threads: 20,000 points of 16 numbers took 2.4 s before and take 10.0 s in 4.4.0, one run each.</p>
+<p>With a limit points are linked one after another, on one thread. A search pays for each span it reads back, so a limit suits filling a space more than searching it. What a limit does not bound, names and tags, stays in memory.</p>
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="math">Math backends</h2>
@@ -256,7 +257,7 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 5.0.0 &middot; MIT License &middot; This site describes release 5.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

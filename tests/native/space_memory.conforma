@@ -8,7 +8,7 @@ system {
 }
 
 space Big {
-  dim: 8,
+  dim: 8, model: elliptic,
   M: 8,
   ef_construction: 48,
   ef_search: 32,
@@ -17,7 +17,7 @@ space Big {
 }
 
 space Free {
-  dim: 8,
+  dim: 8, model: elliptic,
   M: 8,
   ef_construction: 48,
   ef_search: 32,
@@ -35,7 +35,8 @@ for i in 0 .. 6000 {
   names = push(names, "e" + str(i));
   places = push(places, point(i));
 }
-print(insert_all(Big, names, places), insert_all(Free, names, places));
+put(Big, names, at: places);
+put(Free, names, at: places);
 var froms: List<String> = [];
 var tos: List<String> = [];
 var tags: List<String> = [];
@@ -44,21 +45,21 @@ for i in 0 .. 30000 {
   tos = push(tos, "e" + str((i * 7919 + 13) % 6000));
   tags = push(tags, "t" + str(i % 3));
 }
-print(insert_edges(Big, froms, tos, tags), insert_edges(Free, froms, tos, tags));
-let spans = space_spans(Big);
-print(spans[0], spans[1] < spans[0], spans[2] > 0, space_spans(Free)[2]);
+link(Big, froms, tags, tos);
+link(Free, froms, tags, tos);
+print(size(Big, "links"), size(Free, "links"), size(Big, "bytes") < size(Free, "bytes"));
 var queries: List<Vec> = [];
 for i in 0 .. 200 {
   queries = push(queries, point(100000 + i * 7));
 }
-let a = nearest_all(Big, queries, 8);
-let b = nearest_all(Free, queries, 8);
+let a = nearest(Big, queries, 8);
+let b = nearest(Free, queries, 8);
 var same = true;
 var found_big = 0;
 var found_free = 0;
 for q in 0 .. 200 {
-  let truth = exact(Free, queries[q], 8);
-  let own = exact(Big, queries[q], 8);
+  let truth = nearest(Free, queries[q], 8, exact: true);
+  let own = nearest(Big, queries[q], 8, exact: true);
   for k in 0 .. 8 {
     if (own[k].name != truth[k].name || own[k].dist != truth[k].dist) {
       same = false;
@@ -77,9 +78,11 @@ var edges_same = true;
 for i in 0 .. 6000 {
   if (i % 97 == 0) {
     let n = "e" + str(i);
-    if (edges_out(Big, n, "t1") != edges_out(Free, n, "t1") || edges_in(Big, n, "t2") != edges_in(Free, n, "t2")) {
-      edges_same = false;
-    }
+    let out_big = match all (n) -["t1"]-> () in Big;
+    let out_free = match all (n) -["t1"]-> () in Free;
+    let in_big = match all (n) <-["t2"]- () in Big;
+    let in_free = match all (n) <-["t2"]- () in Free;
+    edges_same = edges_same && out_big == out_free && in_big == in_free;
   }
 }
-print(same, edges_same, edge_count(Big), space_spans(Big)[3] > spans[3]);
+print(same, edges_same, size(Big, "bytes") < size(Free, "bytes"));

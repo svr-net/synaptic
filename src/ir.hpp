@@ -3,14 +3,11 @@
 //   AST (checked)  --lower-->  HIR: a register machine per function / handler,
 //                              typed by the checker, with explicit moves and
 //                              releases of qubits and explicit jumps
-//                  --at run--> LIR: * RoutePlan  - a geometric query as a list of
-//                                     routing steps (descend, beam, take, ...),
-//                                     executed step by step by the QueryActor
-//                                   * QisaBlock  - a straight-line list of QISA
-//                                     instructions with concrete qubits, sent to
-//                                     the QuantumExecutorActor; `schedule` puts
-//                                     it on per-qubit timelines and resolves
-//                                     stretches inside a box
+//                  --at run--> LIR: QisaBlock - a straight-line list of QISA
+//                              instructions with concrete qubits, sent to the
+//                              QuantumExecutorActor; `schedule` puts it on
+//                              per-qubit timelines and resolves stretches
+//                              inside a box
 //
 // The engine executes exactly these structures (src/engine.cpp is the HIR
 // interpreter); `conforma explain --ir` prints them with `print`.
@@ -57,7 +54,6 @@ enum class OpCode {
   Jump,       ///< goto index
   JumpIfNot,  ///< if (!a) goto index
   Return,     ///< return a (kNoReg = unit)
-  Route,      ///< dst = run plans[index] with args
   QAlloc,     ///< dst = one qubit (index 0), or a register of `a` qubits (index 1)
   QRelease,   ///< give the qubits in a back (nothing if a was moved away)
   Quantum,    ///< append qops[index] to the pending QISA block
@@ -134,23 +130,6 @@ struct QTemplate {
   Reg text = kNoReg;          ///< the Pauli string of expect
 };
 
-/// LIR of a geometric query. The arguments are read from the Route op.
-struct RoutePlan {
-  enum class Step {
-    Descend,  ///< greedy descent to a layer                 (approximate)
-    Beam,     ///< beam search on layer 0                     (approximate)
-    Take,     ///< keep the k nearest candidates
-    Radius,   ///< expanding beam up to a conformal radius    (approximate)
-    Arc,      ///< k hits per sample along a great-circle arc (approximate)
-    Scan,     ///< exact scan of every live point             (exact)
-  };
-  std::string source;  ///< nearest, hop, refine, take, within, arc, exact
-  std::string space;   ///< empty for refine / take: the route carries its space
-  std::vector<Step> steps;
-  bool approximate = true;
-};
-const char* to_string(RoutePlan::Step step) noexcept;
-
 struct Function {
   std::string name;
   std::vector<std::string> params;  ///< held in registers 0 .. params.size()-1
@@ -170,7 +149,6 @@ struct ActorCode {
 struct Module {
   std::vector<RuntimeValue> consts;
   std::vector<QTemplate> qops;
-  std::vector<RoutePlan> plans;
   std::vector<Place> places;
   /// The fused kernels of Fused ops (conforma/math.h): vector arithmetic, dot, norm, matvec, dots, distances.
   std::vector<fuse::Kernel> kernels;

@@ -31,7 +31,6 @@ here is what both back ends do.
 - [Calling C++](#calling-c)
 - [Calling Conforma from C and JavaScript](#calling-conforma-from-c-and-javascript)
 - [Spaces](#spaces)
-- [Spaces by position](#spaces-by-position)
 - [Actors](#actors)
 - [Quantum operations](#quantum-operations)
 - [Diagnostics](#diagnostics)
@@ -89,7 +88,6 @@ makes a native executable of it instead ([compiling](#compiling-ahead-of-time)).
 | `File` | an open file or a standard stream, see [files](#files-and-streams) |
 | `Point<S>` | a point of the space `S` (a unit vector) |
 | `Hit<S>` | one search result: `.name`, `.dist`, `.label`, `.entity` |
-| `Route<S>` | the state of a search between stages: `.layer`, `.size`, `.refined` |
 | `Qubit`, `QReg<N>` | one qubit, a register of `N` qubits |
 | `CBit`, `CReg<N>` | the result of measuring a qubit, a register |
 | `Actor<A>` | a reference to an actor of the declared type `A` |
@@ -203,10 +201,10 @@ A function's effects are part of its signature. There are four:
 
 | Effect | What needs it |
 |---|---|
-| (none: the function is pure) | arithmetic, exact geometry (`dist`, `angle`, `point`), gates, `qubit()`, `print` |
-| `approx_route` | anything that reads the conformal field or routes through the index: `~`, `cdist`, `pathdist`, `omega`, `hop`, `refine`, `take`, `nearest`, `within`, `arc` |
+| (none: the function is pure) | arithmetic, exact geometry (`dist`), gates, `qubit()`, `print` |
+| `approx_route` | what goes by how far a space is stretched, or along the links between near neighbours: `~`, `nearest` |
 | `quantum_stochastic` | a random draw: `measure`, `reset`, `expect`, `prob`, `channel`, `q_angle_sim`, `q_swap_kernel` |
-| `actor_io` | messages (`!`, `?`, `await`) and everything owned by an actor: `put`, `link`, `remove`, `over`, `insert`, `update`, `lookup`, `exact`, `embed`, `anchor`, `zoom`, `adapt`, `size`, ... |
+| `actor_io` | messages (`!`, `?`, `await`) and everything owned by an actor, a space too: `put`, `link`, `remove`, `over`, `match`, `size`, `zoom`, ... |
 | `io` | files, directories, the standard streams, the clocks, the environment and random bytes: `open`, `create`, `read`, `write`, `stdin`, `file_size`, `list_dir`, ..., `clock_ns`, `unix_ms`, `env`, `random_bytes` |
 
 A `def` without `with` is pure. A function may only do what its effects allow, including
@@ -2925,7 +2923,7 @@ the nearest first, and one that takes those to the right, and which end of the o
 which end of the other at what cost. The template is a tag of the definition's point, so what
 is read is a program made once from the dictionary, and a sentence's words only say which of
 its parts run. `links_space` gives the number of entries it put in. The space is saved and
-loaded as any space is (`save_bytes`, `load_bytes`), so a program puts the dictionary in
+loaded as any space is (`save`, `load`), so a program puts the dictionary in
 once. `links_reader(name)` reads the parser's tables back from the space alone; it fails when
 the space holds no dictionary, or that of another grammar. The space keeps
 only a few links between near neighbours (`M: 2`), as nothing in the module searches it by nearness.
@@ -4186,30 +4184,48 @@ like a poodle: beagle
 like a poodle: cat
 ```
 
-These are all the calls a program needs:
+These are all the calls of a space:
 
 | To say | |
 |---|---|
-| `put(S, name, in: holder, tags: [...])` | `name` lies in `holder`: a poodle is a dog. A name or a list of names; `in:` one or several, or none; `tags:` words to mark it with |
-| `link(S, from, label, to)` | `from` does `label` to `to`; each a name or a list of names, each of the first linked to each of the last |
-| `remove(S, name)` | takes it out, with its links; what lay in it lies in what held it. False when it was not there |
+| `put(S, name, in: holder)` | `name` lies in `holder`: a poodle is a dog. Said of a name that is there already, it adds to what is known of it |
+| `link(S, from, label, to)` | `from` does `label` to `to` |
+| `remove(S, name)` | takes it out, with its links; what lay in it lies in what held it |
+| `remove(S, name, tags: "old")`, `remove(S, from, label, to)` | takes only tags, or a link, away |
 
 | To ask | |
 |---|---|
-| `over(S, name)` | all it lies in: what it is |
-| `under(S, name)` | all that lies in it |
+| `over(S, name)`, `under(S, name)` | all it lies in: what it is. All that lies in it |
 | `match (a) -["label"]-> (b) in S` | the links, one after another as far as the pattern goes: [Ways through the links](#ways-through-the-links) |
-| `nearest(S, name, k)` | the `k` things most like it. A name the space does not hold is taken as a text, and what is spelled most like it is found |
+| `nearest(S, name, k)` | the `k` things most like it: [What is nearest](#what-is-nearest) |
+| `tags(S, name)` | the words it is marked with |
+| `size(S)`, `size(S, "links")`, `size(S, "bytes")` | how many things it holds, how many links, how much memory it takes |
 
 | To keep | |
 |---|---|
-| `size(S)`, `tags(S, name)` | how many things it holds; the tags of one |
 | `save(S, path)`, `load(S, path)` | to a file and back: [Saving and loading](#saving-and-loading) |
+| `save(S)`, `load(S, bytes)` | the same as bytes, without a file |
+| `clear(S)` | empties it, as it was declared |
+| `prepare(S, 20ms)` | gets ready for questions, a little at a time: [What is nearest](#what-is-nearest) |
 
-`over`, `under` and `nearest` give a `List<Hit<S>>`: `h.name` is the name. The first two and
-`match` are exact. `nearest` goes along the links between near neighbours (HNSW) and looks at
-a few things, not at all of them, so it can miss one: it is `approx_route`, `put` and `link`
-are `actor_io`.
+| For a program with positions of its own | |
+|---|---|
+| `point(S, name)`, `radius(S, name)`, `grade(S, name)` | where a thing lies, how large it is, whether it is a point, a pair, a circle or a sphere: [Positions and sizes](#positions-and-sizes) |
+| `meets(S, name, "inside")` | the things it lies directly in, holds, touches, crosses or joins: [Points, pairs, circles and spheres](#points-pairs-circles-and-spheres) |
+| `zoom(S, 2.0)` | stretches the distances, everywhere or about a place |
+
+`put` takes a name or a list of names, and what else is to be said of them, each part where it
+is needed: `in:` one or several things they lie in, `tags:` words to mark them with, `at:` a
+position, `radius:` a size, `between:` the points a pair or a circle joins. `link` and `remove`
+take lists too. The parts go in step: the first of one with the first of the other. A single
+one goes with each: `link(S, ["Ayr", "Barr"], "road", ["Barr", "Crail"])` makes two roads, and
+`put(S, ["dog", "cat"], in: "animal")` puts both in one. Everything one call says goes in as
+one message, and all of it or none.
+
+`over`, `under` and `nearest` give a `List<Hit<S>>`: `h.name` is the name, `h.dist` how far.
+Everything but `nearest` is exact. `nearest` goes along the links between near neighbours
+(HNSW) and looks at a few things, not at all of them, so it can miss one: it is
+`approx_route`, the other calls are `actor_io`.
 
 Things may be said in any order and at any time. What is said of a thing holds for all that
 lies in it:
@@ -4242,11 +4258,12 @@ prints
 [dog, animal]
 [dog, pet, animal]
 [tom, rex, dog]
-true [pet, animal] 5 [mine]
+1 [pet, animal] 5 [mine]
 ```
 
 `in:` names something the space holds already; a name it does not hold is an error, and so is
-putting a thing in what lies in it.
+putting a thing in what lies in it. `remove` gives how many it took out: 0 for a name that is
+not there.
 
 What the space does with it: a thing that holds others is a sphere, the rest are points, and
 a thing lies inside the spheres of what holds it. Where that is, and how large a sphere is, is
@@ -4254,12 +4271,6 @@ worked out by `put`: a thing goes where its name puts it, by its spelling or by 
 `embedding`, as far as what holds it leaves room. Two spheres that do not meet hold no point
 together, so a thing said to lie in both lies in one and is linked to the other: `over` and
 `under` follow those links and give both.
-
-`space Zoo;` is a space with every setting as it is when left out. A program that has
-positions of its own, from a model of language or of pictures, gives them with
-`at:` (`put(Docs, "a title", at: position)`) or registers the model as the space's `embedding`,
-and says how many numbers a position has: `space Docs { dim: 384 }`. `put` needs 3 or more;
-16 is what a space has that does not say.
 
 How long it takes is in `docs/measured.md`.
 
@@ -4307,33 +4318,267 @@ Ayr by road to Barr by rail to Crail by road to Dunoon
 0
 ```
 
-- In the round brackets stand the entries: `("Ayr")`, several `("Ayr", "Barr")` (each a
+- In the round brackets stand the things: `("Ayr")`, several `("Ayr", "Barr")` (each a
   `String` or a `List<String>`), what lies in one, itself included, `(in "north")`, any but
-  those `(!"Ayr")`, `(!in "north")`, or any at all `()`. The first names some.
-- An arrow is one edge: `-[]->` out of the entry before it, `<-[]-` into it, `-[]-` either.
-  Its tags are given as the entries are: `-["road", "rail"]->`, `-[!"ferry"]->`,
-  `-[in "land"]->` for the tag `land` and each tag that is the name of an entry that lies in
-  `land`, `-[]->` for any. `(-["needs"]-> | <-["breaks"]-)` is one edge that fits either.
-- After it, how many such edges one after another: `{3}`, `{1, 3}`, `{1,}` for any number;
+  those `(!"Ayr")`, `(!in "north")`, or any at all `()`.
+- An arrow is one link: `-[]->` out of the thing before it, `<-[]-` into it, `-[]-` either.
+  Its labels are given as the things are: `-["road", "rail"]->`, `-[!"ferry"]->`,
+  `-[in "land"]->` for the label `land` and each label that is the name of a thing that lies in
+  `land`, `-[]->` for any. `(-["needs"]-> | <-["breaks"]-)` is one link that fits either.
+- After it, how many such links one after another: `{3}`, `{1, 3}`, `{1,}` for any number;
   one where nothing is said. The numbers may be any `Int`: `{1, hops}`. What each of them
   may lead to stands with the arrow: `(-["road"]-> (!"Barr")){1,}` goes by road and never by
   way of Barr.
-- The answer has one way, of one edge at least, for each entry the pattern can end at: one
-  with the fewest edges. The ways with fewer edges come first; of ways with as many, the
-  first by the order of the names, the arrows and the edges in the space. `limit n` gives
+- The answer has one way, of one link at least, for each thing the pattern can end at: one
+  with the fewest links. The ways with fewer links come first; of ways with as many, the
+  first by the order of the names, the arrows and the links in the space. `limit n` gives
   the first `n`.
-- A way is a list of its edges in the order gone along, each `[from, tag, to, "->"]`, or
-  `[to, tag, from, "<-"]` for one gone along backwards. `match last` gives the last edge of
-  each way instead: what each entry was reached by, when many are.
-- A way may come by an entry twice, so that `match ("a") -[]->{1,} ("a") in S` finds a
-  circle. It never goes straight back along the edge it has just come by: what else a maker
+- A way is a list of its links in the order gone along, each `[from, label, to, "->"]`, or
+  `[to, label, from, "<-"]` for one gone along backwards. `match last` gives the last link of
+  each way instead: what each thing was reached by, when many are.
+- A way may come by a thing twice, so that `match ("a") -[]->{1,} ("a") in S` finds a
+  circle. It never goes straight back along the link it has just come by: what else a maker
   makes, `match ("spoke") <-["makes"]- () -["makes"]-> () in S`, does not list the spoke.
 
-The whole ways to thousands of entries take longer to write out than to find: `match last`
+The whole ways to thousands of things take longer to write out than to find: `match last`
 gives what each was reached by, and faster. A way between two named ends, `{1,}` or `{1, n}`
-edges long, is looked for from both ends at once. What lies in an entry is known from its
-links in a space with channels, and by a scan of every entry in one without. A name the
-space does not hold is an error; a tag no edge has fits none. A pattern needs `actor_io`.
+links long, is looked for from both ends at once. A name the space does not hold is an error;
+a label no link has fits none.
+
+`match all` gives every link that fits, not one way to each end: a pattern of one arrow.
+
+```conforma
+space Trade;
+
+put(Trade, ["north", "south"]);
+put(Trade, ["Ayr", "Barr"], in: "north");
+put(Trade, "Crail", in: "south");
+link(Trade, ["Ayr", "Ayr", "Barr"], ["sells to", "buys from", "sells to"], ["Barr", "Crail", "Crail"]);
+
+print(match all ("Ayr") -[]- () in Trade);                       // all it does and all done to it
+print(match all ("Crail") <-["sells to"]- () in Trade);
+print(match all (in "north") -[]-> (in "south") in Trade);
+print(len(match all () -["sells to"]-> () in Trade), size(Trade, "links"));
+print(remove(Trade, "Ayr", "buys from", "Crail"), size(Trade, "links"));
+```
+
+prints
+
+```
+[[Ayr, sells to, Barr, ->], [Ayr, buys from, Crail, ->]]
+[[Crail, sells to, Barr, <-]]
+[[Ayr, buys from, Crail, ->], [Barr, sells to, Crail, ->]]
+2 3
+1 2
+```
+
+A link has no name and no place of its own. It costs a few bytes at each of its two ends, and
+goes when one of them does. A link made twice is there twice, and removed at once.
+
+### What is nearest
+
+`nearest(S, what, k)` gives the `k` things nearest to what it is asked about, the nearest
+first. `what` is a name, a position, or a list of positions, which gives a list of hits for
+each. Asked about a thing the space holds, it leaves out that thing, what it is and what is
+one: like a poodle is a beagle, not a dog. A name the space does not hold is taken as a text,
+and what is spelled most like it is found.
+
+What else can be asked is said by name:
+
+| | |
+|---|---|
+| `tag: "mine"` | only things with that tag |
+| `grade: 4` | only spheres (1: points, the rule; 2: pairs; 3: circles) |
+| `within: 0.5` | no further off than that; `k` may be left out |
+| `exact: true` | every thing compared: none is missed, and it takes longer |
+
+```conforma
+space Songs { dim: 4, seed: 5 }
+
+for i in 0 .. 400 {
+  let t = float(i);
+  put(Songs, "song " + str(i), at: [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+put(Songs, ["song 3", "song 77", "song 210"], tags: "live");
+
+let q: Vec = [1.0, 0.0, 0.0, 0.0];
+print(nearest(Songs, q, 1)[0].name, nearest(Songs, q, 1, exact: true)[0].name);
+for h in nearest(Songs, q, 2, tag: "live") {
+  print(h.name, str(h.dist, 4));
+}
+print(len(nearest(Songs, q, within: 1.0)), len(nearest(Songs, q, 3, within: 1.0)));
+
+let many = nearest(Songs, [q, [0.0, 1.0, 0.0, 0.0]], 5);
+print(len(many), len(many[1]));
+```
+
+prints
+
+```
+song 134 song 134
+song 77 0.7997
+song 210 1.197
+87 3
+2 5
+```
+
+A filter afterwards would leave few: `tag:` and `grade:` are part of the search, and `k` things
+come back where there are as many. The number of a few things with a tag are compared one by
+one; of many, the search goes along the links.
+
+**The links between near neighbours.** Each thing keeps links to some of its near neighbours:
+that is the HNSW of the EC-HNSW index, and a space always has them. New things wait for their
+links, and the first call that needs them makes them all, on all of the program's threads. So
+filling a space takes little time, the first `nearest` after it takes a little longer, and
+every one after that finds the links there.
+
+A program that has to answer meanwhile, a web page above all, need not wait for all links:
+`prepare(S, 20ms)` makes links for about that long and gives `true` once every thing has them.
+Ask again when there is nothing else to do. From the first `prepare` until all links are there
+`nearest` compares its point with every thing: that takes longer, and finds the nearest exactly.
+
+```conforma
+space Stars { dim: 4, seed: 5 }
+
+var names: List<String> = [];
+var places: List<Vec> = [];
+for i in 0 .. 3000 {
+  let t = float(i);
+  names = push(names, "star " + str(i));
+  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+put(Stars, names, at: places);
+
+let _ = prepare(Stars, 0ms);                        // none yet: but no question waits for them from now on
+print(nearest(Stars, places[7], 1)[0].name);
+while (!prepare(Stars, 2ms)) {
+  // here a program sees to whatever has come
+}
+print(prepare(Stars, 2ms), nearest(Stars, places[7], 1)[0].name);
+```
+
+prints
+
+```
+star 7
+true star 7
+```
+
+The links are the same on any number of threads, and however they were made. If only a few
+things are new, fewer than one in 128, each is searched for instead, and the links of the
+others stay. Things are linked one after another in a space with a limit on memory, with
+`min_angle_deg`, or with a metric of your own.
+
+A program that never asks `nearest` leaves these links unused, and most often that is an
+oversight. `conforma check` names each such space, and `conforma check --strict` fails:
+
+```
+rooms.conforma:1:1: warning[W0601]: nothing searches the space `Rooms` by nearness
+```
+
+### Positions and sizes
+
+A program that has positions of its own, from a model of language or of pictures, gives them
+with `at:` and says how many numbers a position has. Things lie on a sphere of that many
+dimensions: a position is a direction, and its length does not matter.
+
+```conforma
+space Shop { dim: 3 }
+
+put(Shop, "fruit", at: [1.0, 0.0, 0.0], radius: 0.5);           // a sphere: all within 0.5 of it
+put(Shop, ["apple", "pear"], at: [[1.0, 0.1, 0.0], [1.0, 0.0, 0.2]]);
+put(Shop, "nail", at: [0.0, 0.0, 1.0]);
+print(over(Shop, "pear")[0].name, len(over(Shop, "nail")), radius(Shop, "fruit"));
+print(over(Shop, [1.0, 0.2, 0.0])[0].name);                      // what holds a position
+print(nearest(Shop, [1.0, 0.3, 0.0], 1)[0].name);
+
+let a = point(Shop, "apple");
+let p = point(Shop, "pear");
+print(str(dist(a, p), 4), str(a ~ p, 4));
+zoom(Shop, 2.0);                                                // everywhere
+print(str(dist(a, p), 4), str(a ~ p, 4));
+zoom(Shop, 3.0, at: a, width: 0.5);                             // about the apple
+print(a ~ p > 4.0 * dist(a, p));
+
+put(Shop, "nail", at: [1.0, 0.0, 0.1]);                         // moved
+print(over(Shop, "nail")[0].name);
+put(Shop, "fruit", radius: 0.05);                               // smaller
+print(len(under(Shop, "fruit")));
+```
+
+prints
+
+```
+fruit 0 0.5
+fruit
+apple
+0.2208 0.2208
+0.2208 0.4417
+true
+fruit
+0
+```
+
+- What lies in what is read from the positions: a thing lies in a sphere when all of it is
+  within the sphere's radius. With `in:` beside `at:`, a thing goes as near to its position as
+  it can and lies in what is named and in nothing else, smaller than its `radius:` where there
+  is no more room.
+- `point(S, name)` is where a thing lies, a `Point<S>`; `point(S, [1.0, 0.0, 0.0])` makes one of
+  numbers; in a space with an `embedding`, `point(S, "some text")` is where the text lies. Where
+  a call takes a position, a `Vec` or a `Point<S>` may be given. Points of two spaces never mix
+  (E0301), and a literal of the wrong length is an error (E0308).
+- `dist(a, b)` is the angle between two points, over `sqrt(kappa)`: exact, and pure. An angle
+  under about 2.6 degrees is taken from the chord, where `acos` would lose half of its digits.
+- `a ~ b` is the distance `nearest` goes by: `dist` times how far the space is stretched there.
+  `zoom(S, factor)` sets how far that is everywhere, `zoom(S, factor, at: place, width: w)`
+  stretches it `factor` times about a place, less and less further off, on top of what was
+  there. It is no metric; see [trade-offs](tradeoffs.md).
+- `h.dist` is that distance for `nearest`; for `over` it is the radius of what holds the thing,
+  the smallest first; for `under` how far a thing lies from the middle, the nearest first.
+
+### Points, pairs, circles and spheres
+
+A thing is a point, or a sphere when it has a radius or holds something. `between:` makes the
+two others: a pair joins two points, a circle goes through three. These are the grades of
+conformal geometric algebra's round objects, and `grade(S, name)` gives 1 for a point, 2 a
+pair, 3 a circle, 4 a sphere, 0 for a name the space does not hold.
+
+```conforma
+space Shapes { dim: 3 }
+
+put(Shapes, "near", at: [0.0, 0.0, 1.0], radius: 0.9);
+put(Shapes, ["e", "n", "w", "s"], at: [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]]);
+put(Shapes, "e-n", between: ["e", "n"], tags: "street");
+put(Shapes, "ring", between: ["e", "n", "w"]);
+
+print(grade(Shapes, "e"), grade(Shapes, "e-n"), grade(Shapes, "ring"), grade(Shapes, "near"), grade(Shapes, "nobody"));
+print(meets(Shapes, "e-n", "joins"), meets(Shapes, "e", "end"));
+print(meets(Shapes, "ring", "through"));               // s lies on it too, and so does the pair
+print(meets(Shapes, "ring", "inside"), nearest(Shapes, [0.0, 0.1, 1.0], 1, grade: 3)[0].name);
+```
+
+prints
+
+```
+1 2 3 4 0
+[e, n] [e-n]
+[e, n, w, s, e-n]
+[near] ring
+```
+
+`meets(S, name, how)` gives the names a thing meets directly, in the order they came in:
+
+| How `a` meets `b` | When |
+|---|---|
+| `"inside"` / `"holds"` | `a` lies in the sphere `b`: the smallest that hold it, where `over` gives them all |
+| `"overlaps"` | `a` and `b` are spheres that cross, and neither holds the other |
+| `"on"` / `"through"` | `a` lies on the boundary of the sphere `b` or on the circle `b`: within 1e-9 of the diameter |
+| `"end"` / `"joins"` | `a` is one of the points the pair or circle `b` was made from |
+
+Each grade has a graph of links between near neighbours of its own, and what meets is linked
+across them: how a thing meets the others is found exactly when it comes in, down the links,
+without a look at everything. Of two spheres at one place and of one size the older holds the
+newer. A pair or a circle stays where it was made when its points move.
 
 ### Saving and loading
 
@@ -4368,246 +4613,148 @@ a poodle is a kind of dog
 a poodle is a kind of animal
 ```
 
-What the file holds, and how a space is kept as bytes where there are no files:
-[Space files](#space-files).
-
-## Spaces by position
-
-What a space is made of, for a program that has to do with positions, distances and spheres
-themselves. Nothing here is needed to `put` things in and to ask of them.
+Where there are no files, in a browser, or for a program that keeps a space inside a file of its
+own, `save(S)` gives the same as bytes and `load(S, bytes)` reads them. The same space gives the
+same bytes. `clear(S)` puts a space back as it was declared, empty: the same steps then make the
+same space again.
 
 ```conforma
-space Docs {
-  dim: 16,              // coordinates of a point: 16 when left out
-  model: elliptic,      // elliptic: u and -u are one point; spherical: they differ
-  kappa: 1.0,           // curvature; the radius is 1/sqrt(kappa)
-  omega0: 1.0,          // the conformal scale where no anchor acts
-  M: 8,                 // links per node on the upper layers
-  ef_construction: 64,  // beam width while inserting
-  ef_search: 32,        // beam width while searching
-  seed: 7,              // seed of the index (layer assignment)
-  embedding: hash,      // how embed(Docs, text) places a text
+space Zoo;
+space Again;
+
+def main() with actor_io {
+  put(Zoo, "animal");
+  put(Zoo, "dog", in: "animal");
+  let data = save(Zoo);
+  print(load(Again, data), size(Again), save(Again) == data);
+  print(load(Again, data));                            // it is not empty any more
+  clear(Again);
+  print(size(Again), load(Again, slice(data, 0, len(data) - 1)), size(Again));
 }
-
-for title in ["curved space", "actor mailbox", "qubit register"] {
-  insert(Docs, title, embed(Docs, title));
-}
-print(nearest(Docs, embed(Docs, "Qubit Registers"), 1)[0].name, size(Docs), layers(Docs) >= 1);
-```
-
-All settings: `dim`, `kappa`, `model`, `omega0`, `M` (links between near
-neighbours, [always there](#the-links-between-neighbours-are-always-there)), `M_max` (the same on layer 0),
-`ef_construction`, `ef_search`, `alpha` (how strongly a large conformal scale lifts a
-point to upper layers), `gamma` and `min_angle_deg` and `prune_mode` (`point` or `edge`)
-and `backfill` (neighbour selection), `max_level`, `seed`, `metric` (`midpoint`, `path`,
-or a registered plugin), `path_steps`, `embedding` (`hash` or a registered plugin),
-`channels` (`one`, the default, or `grade`: a graph for each grade, see
-[Channels by grade](#channels-by-grade)), `memory` (MiB the space keeps in memory, see
-[A space larger than memory](#a-space-larger-than-memory)). A space things are [put in by name](#spaces) has
-`channels: grade` and `model: spherical` where its declaration leaves them out.
-
-### Points and distances
-
-A position is a `Vec` of `dim` coordinates; it is normalised to a unit vector. Where a
-function takes a position, a `Vec` or a `Point<S>` may be given. Points of two spaces
-never mix (E0301), and a literal of the wrong length is an error (E0308).
-
-```conforma
-space S { dim: 3, model: elliptic }
-
-let u = point(S, [1.0, 2.0, 2.0]);
-let v = point(S, [-1.0, -2.0, -2.0]);
-print(u == v, dist(u, v));                 // antipodes are one point
-
-let a = point(S, [1.0, 0.0, 0.0]);
-let b = point(S, [1.0, 1.0, 0.0]);
-print(round(dist(a, b), 4), angle(a, b) / 1deg);
-
-let id = anchor(S, a, 2.0, 0.5);           // the field: weight 2, width 0.5, centred on a
-print(omega(a), round(omega(b), 4));
-print(round(a ~ b, 4), round(dist(a, b), 4));
-zoom(S, 2.0);
-print(round(a ~ b, 4));
 ```
 
 prints
 
 ```
-true 0
-0.7854 45
-3 1.5824
-1.7995 0.7854
-3.599
+Ok(2) 2 true
+Err(`load` needs an empty space: `Again` holds 2 entries)
+0 Err(the data holds no complete save) 0
 ```
 
-- `dist(a, b)` is the geodesic distance, `acos(|<a, b>|) / sqrt(kappa)` in an elliptic
-  space (without the absolute value in a spherical one); an angle under about 2.6 degrees
-  (a cosine above 0.999) is taken from the chord, `2 asin(|a -+ b| / 2)`, where `acos`
-  would lose half of its digits. It is exact and pure.
-- `omega(p)` is the conformal scale at `p`: `omega0` plus one Gaussian bump per anchor,
-  `w exp(-dist^2 / (2 width^2))`, times the zoom. The bumps are summed in the order of a
-  kernel's sum (lanes, then blocks), then added to `omega0`.
-- `a ~ b`, also written `cdist(a, b)`, is the conformal distance
-  `(omega(a) + omega(b)) / 2 * dist(a, b)`. `pathdist(a, b, steps)` integrates the scale
-  along the arc instead. Neither is a metric; see [trade-offs](tradeoffs.md).
-- `anchor(S, position, weight, width)` adds a bump and returns its index;
-  `set_anchor(S, index, weight, width)` changes it; `zoom(S, factor)` scales the whole
-  field; `adapt(S, position, target, rate)` moves the field at a position towards a
-  target value and returns the new value.
+The two spaces need the same `dim`, `model`, `kappa`, `metric` and `path_steps`; a file that
+does not fit is an error. The file is binary: a header (`CFSPACE` and the version of the
+format), then records, each a type, a length, the payload and a CRC-32 of the three; a commit
+record ends each save. A save to the file the last save or load of the space left appends only
+what changed; otherwise it writes the whole space to `path.part` and renames that over `path`
+in one step, and so it does once the file is larger than twice what the space holds in memory
+plus 1 MiB. A load applies the records up to the last commit. A file cut short in its last save
+loads to the save before it; a record whose CRC does not match or that does not fit is an error,
+and the space stays empty: it loads whole or not at all. A load holds one record at a time beside
+the space it builds. A file saved before 5.0 loads when its space had `channels: grade`, as every
+space filled by `put` had. One saved without has a single graph where a space now has one for each
+grade: loading it is an error, which says to put its entries in again.
 
-### Searching
+### Settings
+
+`space Zoo;` is a space with every setting as it is when left out.
 
 ```conforma
-space S { dim: 4, M: 6, ef_search: 32, seed: 3 }
-
-for i in 0 .. 200 {
-  let t = float(i);
-  insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+space Docs {
+  dim: 384,             // how many numbers a position has: 16 when left out
+  model: spherical,     // elliptic: a position and its opposite are one
+  embedding: hash,      // where a text lies: by its spelling, or by a model registered as a plugin
+  M: 16,                // links to near neighbours of each thing
 }
-let q = point(S, [0.3, 0.5, -0.2, 0.7]);
 
-let found = nearest(S, q, 5);                   // approximate
-let truth = exact(S, q, 5);                     // the full scan
-print(recall(found, truth));
-
-let coarse = hop(S, q, 1);                      // descend to layer 1
-let fine = refine(coarse, 32);                  // beam search on layer 0
-let staged = take(fine, 5);                     // the best five
-print(coarse.layer, fine.refined, staged[0].name == found[0].name);
-
-print(len(within(S, q, 0.3)) <= 200, len(arc(S, q, lookup(S, "p7"), 4, 1)) >= 1);
+put(Docs, ["curved space", "actor mailbox", "qubit register"]);
+print(nearest(Docs, "Qubit Registers", 1)[0].name, size(Docs));
 ```
 
-| Call | Result |
-|---|---|
-| `nearest(S, q, k)` | the `k` nearest by conformal distance, found through the index: approximate |
-| `exact(S, q, k)` | the same by scanning every point: exact, and costs a pass over the space |
-| `hop(S, q, layer)` | a `Route`: greedy descent from the top layer down to `layer` |
-| `refine(route, ef)` | the route continued down to layer 0 with a beam of `ef` |
-| `take(route, k)` | the best `k` hits of a route |
-| `within(S, q, radius)` | every point found within a conformal radius |
-| `arc(S, a, b, steps, k)` | the `k` nearest to each of `steps + 1` points along the arc from `a` to `b`, without repeats |
-| `recall(found, truth)` | the share of `truth` that is in `found` |
+prints
 
-`nearest(S, q, k)` is `take(refine(hop(S, q, 1), ef_search), k)`. Entities are managed
-with `insert(S, name, position)`, `update(S, name, position)`, `remove(S, name)`,
-`lookup(S, name)`, `size(S)`, `layers(S)`, `layer(S, name)`; `repair(S)` relinks around
-removed entries, `compact(S)` drops them, and `link_for(S, 20ms)` makes the links
-[a little at a time](#links-made-a-little-at-a-time).
+```
+qubit register 3
+```
 
-The index keeps the entries' points side by side in one block of memory, and a search
-takes the distances from a point to the neighbours it has not seen in one batch: one
-kernel of dot products, then one of the distances. Once the beam is full, only a neighbour
-that comes closer than its farthest member counts, so a kernel first gives a lower bound
-of each distance (`acos(c) >= 2 (h + h^3 / 6 + 3 h^5 / 40)` with `h^2 = (1 - c) / 2`,
-squared, so no root is taken), and a neighbour whose bound is beyond the farthest member,
-with a margin a thousand times the rounding, is passed over without its `acos`. The
-hits, their digits and the graph are those of computing every distance.
+| Setting | Left out | |
+|---|---|---|
+| `dim` | 16 | how many numbers a position has. `put` without `at:` needs 3 or more |
+| `model` | `spherical` | `elliptic`: `u` and `-u` are one point |
+| `kappa` | 1 | the curvature: distances are angles over `sqrt(kappa)` |
+| `embedding` | by spelling | `hash`, or a registered plugin: where `put` places a name, and `nearest` and `point` a text |
+| `metric` | `midpoint` | `path` (with `path_steps`), or a registered plugin: how `~` takes the stretch between two points |
+| `omega0` | 1 | how far the space is stretched before any `zoom` |
+| `M`, `M_max` | 16, 32 | links to near neighbours of each thing, and on the lowest layer. `M: 0` is an error: a space always has them |
+| `ef_construction` | 200 | how widely a thing looks for its neighbours. Fewer links and a narrower look fill a space faster and find less |
+| `ef_search` | 64 | how widely `nearest` looks: more finds more and takes longer |
+| `seed` | the program's | the draws of how things are gathered to be linked |
+| `memory` | no limit | MiB the space keeps in memory: [A space larger than memory](#a-space-larger-than-memory) |
+| `max_level` | 24 | layers of links above the lowest, at most |
+| `alpha` | 1 | how much further up a thing goes where the space is stretched |
+| `gamma`, `min_angle_deg`, `prune_mode`, `backfill` | 1, 0, `point`, `true` | which of a thing's near neighbours keep a link: how different, and how far apart as seen from it (from the thing, `point`, or along the links, `edge`); and whether what was passed over fills what is left |
 
-### When the links between neighbours are made
+### A space larger than memory
 
-New entries wait for their links, and the first call that needs them makes them all:
-`nearest` and the other searches, a walk, `remove`, `update` or `save`. So filling a space takes little time, the first search
-after it takes a little longer, and every one after that finds the links there. Nothing ever answers without them. To have them
-made at a moment of your own, ask one `nearest` when the space is filled, or have them made
-[a little at a time](#links-made-a-little-at-a-time).
-
-Many entries are linked together, on all of the program's threads: near ones are gathered in small groups, all of a group are
-compared with each other, and each entry keeps the links worth having. Each grade of a space with `channels: grade` is linked on
-its own, and so are the spheres of `fit_caps`. If only a few are new, fewer than one in 128, each is searched for instead, and
-the links of the others stay. The links are the same on any number of threads. `ef_construction` says how widely an entry looks:
-entries are gathered once for each hundred of it, and twice at least.
-
-Entries are linked one after another, each by a search as it comes, in a space with a limit on memory (`memory: N`), with `min_angle`
-or with a metric of your own. Times and what is found are in [measured.md](measured.md).
-
-### Links made a little at a time
-
-A program that has to answer meanwhile, a web page above all, need not wait for all links: `link_for(S, 20ms)` makes links for about
-that long and gives `true` once every entry has them. Ask again when there is nothing else to do; what was begun is gone on with.
-
-From the first `link_for` until all links are there, a search does not wait for them: it compares its point with every entry of
-the space. That takes longer than going along the links, and finds the nearest exactly, as `exact` does. When the links are there
-the searches go along them. The links are those that one call would have made. What else needs them, a walk, `remove`, `update` or
-`save`, still has the rest made first, and entries that come meanwhile are linked with the others.
+A space keeps its things in spans of 256: the position, the links and the meets of each lie in
+its span. With `memory: N` it keeps at most about N MiB of spans in memory: the spans used least
+lately are written out to a file of the space's own, made in `TMPDIR` and gone with the program,
+and one is read back when something in it is needed, by whichever thread needs it first, with no
+lock. Every answer that is exact is the same, to the bit. Things are linked one after another, as
+linking them together would need all of their positions in memory, so `nearest` can now and then
+name another thing than without a limit.
 
 ```conforma
-space S { dim: 4, seed: 5 }
+space Big { dim: 8, seed: 1, memory: 1 }
+space Free { dim: 8, seed: 1 }
+
+def place(i: Int) -> List<Float> {
+  var v: List<Float> = [];
+  for k in 0..8 {
+    v = push(v, sin(float(i * 31 + k * 7) * 0.37));
+  }
+  return v;
+}
 
 var names: List<String> = [];
-var places: List<Vec> = [];
-for i in 0 .. 3000 {
-  let t = float(i);
+var places: List<List<Float>> = [];
+for i in 0..5000 {
   names = push(names, "p" + str(i));
-  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+  places = push(places, place(i));
 }
-insert_all(S, names, places);
-
-let _ = link_for(S, 0ms);                        // none yet: but no search waits for them from now on
-print(nearest(S, places[7], 3) == exact(S, places[7], 3));
-
-while (!link_for(S, 2ms)) {
-  // here a program sees to whatever has come
+put(Big, names, at: places);
+put(Free, names, at: places);
+print(size(Big, "bytes") < size(Free, "bytes"));
+let a = nearest(Big, places[7], 5, exact: true);
+let b = nearest(Free, places[7], 5, exact: true);
+var same = 0;
+for i in 0..5 {
+  if (a[i].name == b[i].name && a[i].dist == b[i].dist) {
+    same += 1;
+  }
 }
-print(link_for(S, 2ms), len(neighbors(S, "p7", 0)) > 0);
-print(nearest(S, places[7], 1)[0].name);
+print(same);
 ```
 
 prints
 
 ```
 true
-true true
-p7
+5
 ```
 
-### The links between neighbours are always there
-
-`nearest` and the calls like it go along links that each entry keeps to some of its near neighbours: that is the HNSW of the
-EC-HNSW index. A space always has them. `M` says how many (16 when it is left out, `M_max` on layer 0, twice as many), and
-`ef_construction` how widely an entry looks for its neighbours when it is put in. Fewer links and a narrower look make a space
-faster to fill, smaller, and less complete in what `nearest` finds; `recall` measures that. `M: 0` is an error (E0306), and so is
-loading a file saved without links, as releases 3.10 to 4.3 could write.
-
-A program that never searches by nearness leaves these links unused, and most often that is an oversight. `conforma check` names
-each such space, and `conforma check --strict` fails:
-
-```
-rooms.conforma:1:1: warning[W0601]: nothing searches the space `Rooms` by nearness
-```
-
-What counts as a search by nearness: `nearest`, `nearest_all`, `nearest_where`, `nearest_grade`, `nearest_across`, `within`, `arc`,
-`hop`, `neighbors`, `expand`, `graph_path`, `level_up` and `level_down`. `exact` does not: it looks at every entry.
-
-```conforma
-space Rooms { dim: 3, model: spherical, channels: grade, seed: 1, M: 4, ef_construction: 32 }
-
-insert_caps(Rooms, ["house", "kitchen"], [[0.0, 0.0, 1.0], [0.0, 0.1, 1.0]], [0.8, 0.2]);
-insert(Rooms, "table", [0.0, 0.12, 1.0]);
-insert(Rooms, "bed", [0.5, -0.2, 1.0]);
-for h in over(Rooms, "table") {
-  print(h.name);
-}
-print(nearest(Rooms, [0.0, 0.0, 1.0], 1)[0].name, neighbors(Rooms, "table", 0));
-```
-
-prints
-
-```
-kitchen
-house
-table [bed]
-```
+What stays in memory whatever the limit: the name of each thing and where its span is, the tags,
+and once `match all` has asked by a label, the list of the links of each label (8 bytes a link).
+Measured with 1,000,000 points and 5,000,000 links in [measured.md](measured.md).
 
 ### Entities
 
-Every inserted name is also a virtual actor, reached through a hit's `.entity`:
+Every thing in a space is also a virtual actor, reached through a hit's `.entity`:
 
 ```conforma
-space S { dim: 3 }
+space Zoo;
 
-insert(S, "a", [1.0, 0.0, 0.0]);
-let e = nearest(S, [1.0, 0.1, 0.0], 1)[0].entity;
+put(Zoo, ["dog", "cat"]);
+let e = nearest(Zoo, "dog", 1)[0].entity;
 print(is_active(e));                         // nothing has been created yet
 e ! Set("colour", "red");
 print(await e ? Get("colour"), await e ? Name(), await e ? Touch(), is_active(e));
@@ -4617,723 +4764,12 @@ prints
 
 ```
 false
-red a 1 true
+red cat 1 true
 ```
 
 An entity answers `Vector()`, `Name()`, `Space()`, `Touch()` (how often it was touched),
 `Set(key, value)` and `Get(key)`. It is created by its first message, passivated when
 idle (`system { entity_idle: 30s }`) and restored with its data by the next message.
-### Tags and filtered search
-
-An entry can carry tags, given at insert (`insert(S, name, position, tags)`) or later
-(`tag`, `untag`). `nearest_where(S, q, k, tag)` filters inside the search, so `k` matches
-come back where a filter on the hits afterwards would leave few or none. It takes one of
-two ways, whichever evaluates fewer distances. For a tag on `m` of the space's `n`
-entries, the beam on layer 0 still routes through every entry, but only entries with the
-tag fill its results, and it goes on until it holds `ef` of them, `ef` being the larger of
-`k` and `ef_search` (or until it has reached every entry it can): about
-`ef * M_max * n / m` distances, approximate. The other way scans the `m` entries with the
-tag (the index keeps a list for each tag): `m` distances, exact, the hits of
-`exact_where`. It scans when `m * m <= ef * M_max * n`.
-
-```conforma
-space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-for i in 0 .. 400 {
-  let t = float(i);
-  let at: Vec = [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)];
-  if (i % 40 == 0) {
-    insert(S, "p" + str(i), at, ["rare"]);
-  } else {
-    insert(S, "p" + str(i), at);
-  }
-}
-let q: Vec = [1.0, 0.0, 0.0, 0.0];
-let found = nearest_where(S, q, 5, "rare");      // through the index
-let truth = exact_where(S, q, 5, "rare");        // the full scan
-print(len(found), recall(found, truth), tags(S, found[0].name));
-
-var kept = 0;                                    // a filter on the hits afterwards
-for h in nearest(S, q, 5) {
-  if (len(tags(S, h.name)) > 0) {
-    kept += 1;
-  }
-}
-print(kept);
-
-print(tag(S, "p1", "rare"), tag(S, "p1", "rare"), untag(S, "p0", "rare"), tag(S, "nobody", "rare"));
-print(len(exact_where(S, q, 100, "rare")));
-```
-
-prints
-
-```
-5 1 [rare]
-0
-true false true false
-10
-```
-
-`tag` and `untag` give `false` when nothing changed (the tag was already there, or was
-not) and when the name is unknown. A tag no entry carries finds nothing. Here the tag is
-on 10 of 400 entries, so `nearest_where` scanned them; on 100000 entries of 32
-coordinates, a tag on every second entry goes through the beam (see the measurements in
-the changelog).
-
-### Concepts as caps
-
-`insert_cap(S, name, centre, radius)` inserts a cap: the closed ball of the space around
-`centre` whose geodesic radius is the concept's scope. A cap is an entry like a point (it
-is found by `nearest`, has a name, tags and an entity); a point is a cap of radius 0. How
-two entries meet is read from the distance `d` between their centres and their radii
-`ra` and `rb`, and is exact, because the geodesic distance is a metric and a geodesic
-reaches every distance up to the diameter:
-
-| `cap_relation(S, a, b)` | when |
-|---|---|
-| `"equal"` | the same centre and radius |
-| `"contains"` | `d + rb <= ra` (or `ra` is the diameter): `a` holds `b` - `b` is an `a` |
-| `"inside"` | `b` holds `a` |
-| `"overlaps"` | `d < ra + rb`, neither holds the other: some `a` are `b` |
-| `"touches"` | `d == ra + rb`: the boundaries meet at one point |
-| `"disjoint"` | `d > ra + rb`: no `a` is a `b` |
-
-```conforma
-space Kinds { dim: 3, seed: 1 }
-
-def names(hits: List<Hit<Kinds>>) -> List<String> {
-  var out: List<String> = [];
-  for h in hits {
-    out = push(out, h.name);
-  }
-  return out;
-}
-
-insert_cap(Kinds, "animal", [1.0, 0.0, 0.0], 0.8);
-insert_cap(Kinds, "mammal", [1.0, 0.2, 0.0], 0.4);
-insert_cap(Kinds, "dog", [1.0, 0.25, 0.05], 0.1, ["species"]);
-insert_cap(Kinds, "pet", [1.0, 0.6, 0.3], 0.3);
-insert_cap(Kinds, "plant", [0.0, 0.0, 1.0], 0.5);
-insert(Kinds, "rex", [1.0, 0.26, 0.05]);
-
-print(cap_relation(Kinds, "animal", "dog"), cap_relation(Kinds, "dog", "mammal"),
-      cap_relation(Kinds, "mammal", "pet"), cap_relation(Kinds, "animal", "plant"));
-print(names(caps_over(Kinds, "rex")));           // what rex is, the most specific first
-print(names(caps_under(Kinds, "mammal")));       // what is inside mammal, the nearest first
-print(names(caps_overlapping(Kinds, "mammal")), names(caps_disjoint(Kinds, "dog", 1)));
-print(names(caps_containing(Kinds, [1.0, 0.25, 0.05])));
-print(str(cap_depth(Kinds, "animal", "dog"), 6), str(cap_lens(Kinds, "mammal", "pet"), 6),
-      str(cap_gap(Kinds, "dog", "plant"), 6));
-print(cap_radius(Kinds, "rex"), set_radius(Kinds, "pet", 0.01), cap_relation(Kinds, "mammal", "pet"));
-```
-
-prints
-
-```
-contains inside overlaps disjoint
-[dog, mammal, animal]
-[dog, rex]
-[pet] [plant]
-[dog, mammal, animal]
-0.450367 0.277453 0.922327
-0 true disjoint
-```
-
-| Call | Gives |
-|---|---|
-| `insert_cap(S, name, centre, radius)`, `insert_cap(S, name, centre, radius, tags)` | the entry's top layer, as `insert` does; a radius over the diameter is the diameter, a negative one or one not finite is an error |
-| `cap_radius(S, name)`, `set_radius(S, name, r)` | the radius (0 for a point); `set_radius` gives `false` for an unknown name, and 0 makes a cap a point again |
-| `cap_relation(S, a, b)` | how `a` meets `b`, from the table above |
-| `cap_gap(S, a, b)` | `max(0, d - ra - rb)`: how far apart the boundaries are |
-| `cap_depth(S, a, b)` | `ra - d - rb`: at least 0 exactly when `a` contains `b`, and how deep |
-| `cap_lens(S, a, b)` | `max(0, min(ra + rb - d, 2 min(ra, rb)))`: the length of the lens along the line of the centres |
-| `caps_containing(S, q)` | the caps that hold the position `q`, the smallest radius first (`.dist` is the radius) |
-| `caps_over(S, name)` | the caps that hold the entry, itself left out, the smallest radius first: its kinds, the most specific first |
-| `caps_under(S, name)` | the entries (points and caps) the cap holds, itself left out, nearest its centre first (`.dist` is `d`) |
-| `caps_overlapping(S, name)` | the caps that cross the entry without either holding the other, the deepest lens first (`.dist` is `d - ra - rb`, below 0) |
-| `caps_disjoint(S, name, k)` | the `k` caps nearest the entry that do not meet it, the smallest gap first (`.dist` is the gap) |
-| `insert_caps(S, names, centres, radii)` | many caps in one message, inserted in the order given as `insert_cap` inserts each (a radius of 0 is a point); every name or none: a name the space holds, or one given twice, is an error before anything changes. Gives the number inserted |
-| `fit_caps(S, names, centres, radii, within[, tags])` | many spheres in one message, each put where it fits, in the order given, with channels only, crossing no sphere past its centre: at its centre and radius when that fits and lies in every sphere of its list `within`; else in the lens of as many of them as can hold it together, the list taken as a set (the sphere that meets the fewest of the rest left out first). Gives, for each name, the spheres of its list it lies in; none for a name it found no place for, which is not put in. A radius of 0 fits a point the same way. The points that follow each other in the lists look for their places on the space's threads, and so do the spheres, up to one that lies in another of them; they find the same ones on any number. `tags` gives each a list of tags. See below |
-| `remove_all(S, names)` | the entries of those names removed in one message, as `remove` removes each; a name the space does not hold is left out. Gives the number removed |
-
-`insert_caps` and `remove_all` are for many entries at once: each `insert_cap` or `remove` is
-a message to the space's actors and a reply, and a batch is one. In a space with channels
-each cap of a batch meets those before it as it comes in, so the links are those of the caps
-inserted one at a time:
-
-```conforma
-space Many { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-print(insert_caps(Many, ["outer", "inner", "dot"], [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.05, 1.0]], [0.8, 0.3, 0.0]));
-print(meets(Many, "dot", "inside"), meets(Many, "inner", "inside"), size(Many));
-print(remove_all(Many, ["inner", "nobody"]), meets(Many, "dot", "inside"), size(Many));
-```
-
-prints
-
-```
-3
-[inner] [outer] 3
-1 [outer] 2
-```
-
-`fit_caps` puts a sphere in a space with channels where it fits, so that what holds it is
-what it is given to lie in: it lies in one sphere of its list `within` at least, in no sphere
-but those of the list and the spheres that hold them, and it holds no entry. A sphere it crosses
-it crosses no deeper than to the centre: neither holds the centre of the other, so that a
-sphere crossed is never left almost all inside another, with no room for what it is to hold.
-A sphere that is to
-lie in two spheres that cross goes in their lens, and needs no copy in each. It goes at the
-centre and radius proposed when that fits and lies in every sphere of the list. Otherwise it
-goes in the lens of the whole list when there is room; else of all of the list but one, and
-so on, as long as that is more spheres than the proposal lies in. The one left out is the one
-that meets the fewest of the rest, missing them by most; when each meets every other, the one
-the point deepest inside them lies furthest out of; then the smallest. In none of them
-together, it goes in one alone, the widest first. Which spheres of the list it lies in is
-decided by where they are, not by their order in the list: the list is a set. A radius of 0
-is a point (as with `insert_caps`), put in the spheres in the same way: where it is proposed
-when it lies in each of them there, else at the point deepest inside as many of them as it can
-lie in together, never in another sphere and never on an entry. In a lens it
-goes about the point deepest inside the
-spheres, no wider than its radius nor than half of how deep that point is, or about that point
-in one of the directions of the space, nearer, then smaller, where it would lie in another
-sphere or hold an entry: 48 directions drawn from its label, which fall between the axes and
-their diagonals, then each axis both ways. A sphere of the list may be one of the batch, fitted before it.
-A name it found no place for is let go:
-
-```conforma
-space Lens { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-insert_cap(Lens, "a", [0.479425538604203, 0.0, 0.8775825618903728], 0.6);
-insert_cap(Lens, "b", [-0.479425538604203, 0.0, 0.8775825618903728], 0.6);
-print(fit_caps(Lens, ["both", "one"], [[0.0, 0.0, 1.0], [0.3, 0.3, 0.9]], [0.2, 0.05], [["a", "b"], ["a"]]));
-print(meets(Lens, "both", "inside"), meets(Lens, "a", "overlaps"), cap_radius(Lens, "both") < 0.051);
-print(fit_caps(Lens, ["dot"], [[0.4, 0.0, 0.9]], [0.0], [["a", "b"]]), grade(Lens, "dot"), meets(Lens, "dot", "inside"));
-```
-
-prints
-
-```
-[[a, b], [a]]
-[a, b] [b] true
-[[a, b]] 1 [a, b]
-```
-
-The cap queries are exact: each is one pass over the caps (`caps_under` over every
-entry), its distances worked out in batches by the kernels. They do not go through the
-index. A removed entry is left out of every answer. Names that are not in the space are
-an error, as with `lookup`.
-
-### Channels by grade
-
-A space declared with `channels: grade` keeps a router channel for each grade of entry, the
-grades of conformal geometric algebra's round objects: points (grade 1), point pairs (2),
-circles and lines (3), spheres and planes (4). Each channel is a graph of its own: an
-entry links only to entries of its grade, each channel has its own entry point and its own
-levels, and an entry's level comes from a hash of its name, so the same names make the
-same levels in any order. Where entries meet, they are linked across the channels, and the
-links are found exactly when an entry comes in:
-
-| How `a` meets `b` | When |
-|---|---|
-| `"inside"` / `"holds"` | `a` is in the closed ball of the sphere `b`: a point, a pair (both its points), a circle (all of it), or a sphere (`d + ra <= rb`; of two equal spheres the older holds the newer) |
-| `"on"` / `"through"` | `a` is a point on the boundary of the sphere `b`, a point on the circle `b`, or a pair whose points are both on the circle `b` |
-| `"end"` / `"joins"` | `a` is one of the points the pair or circle `b` was made from: it still is after it moves, and no longer once it is removed |
-| `"overlaps"` | `a` and `b` are spheres that cross: they share more than a point (`d < ra + rb`, beyond the 1e-9 of the diameter that "on" allows) and neither holds the other. It is its own converse |
-
-Containment is kept as its direct links only: an entry links to the smallest spheres that
-hold it, and a sphere to what it holds directly. So `over` and `under`, which walk those
-links, give every sphere that holds an entry and everything a sphere holds, without
-scanning the space. A new sphere between two takes what it holds from the outer one, and a
-removed sphere gives what it held to the spheres that held it. "On" allows 1e-9 of the
-diameter. Spheres that cross are linked to each other as a sphere comes in: a sphere that
-crosses the new one meets it, and so does every sphere that holds it, so it is found down the
-links from a holder of the new sphere through the spheres that meet it, or, when it lies
-outside that holder, among the spheres that cross the holder. Nothing is scanned. `insert` makes a point, `insert_cap` with a radius above 0 a sphere (a radius
-of a quarter turn, pi / (2 sqrt(kappa)), is a plane), and `insert_pair` and `insert_circle`
-make pairs and circles from points that are there. A pair is routed at the middle of the
-arc between its points; a circle at its centre on the sphere (a great circle, a line, at
-its first point). A pair or a circle stays where it was made when its points move or go: a
-pair reads its points' coordinates while they are where they were, and keeps a copy of its
-two ends before one of them moves or is removed, so a space of many pairs between few points
-holds no coordinates twice. A new point is checked against the circles only, not the pairs.
-
-```conforma
-space Shapes { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-def names(hits: List<Hit<Shapes>>) -> List<String> {
-  var out: List<String> = [];
-  for h in hits {
-    out = push(out, h.name);
-  }
-  return out;
-}
-
-insert_cap(Shapes, "near", [0.0, 0.0, 1.0], 0.9);   // a sphere: grade 4
-insert(Shapes, "e", [1.0, 0.0, 1.0]);                // points: grade 1
-insert(Shapes, "n", [0.0, 1.0, 1.0]);
-insert(Shapes, "w", [-1.0, 0.0, 1.0]);
-insert(Shapes, "s", [0.0, -1.0, 1.0]);
-insert(Shapes, "pole", [0.0, 0.0, 1.0]);
-insert(Shapes, "far", [0.0, 0.0, -1.0]);
-insert_pair(Shapes, "e-n", "e", "n");                // grade 2
-insert_circle(Shapes, "ring", "e", "n", "w");        // grade 3
-
-print(grade(Shapes, "pole"), grade(Shapes, "e-n"), grade(Shapes, "ring"), grade(Shapes, "near"), grade(Shapes, "nobody"));
-print(meets(Shapes, "ring", "through"));             // s lies on it too, and so does the pair
-print(meets(Shapes, "e", "end"), meets(Shapes, "e-n", "joins"), meets(Shapes, "ring", "inside"));
-print(names(over(Shapes, "pole")), names(under(Shapes, "near")));
-insert_cap(Shapes, "top", [0.0, 0.0, 1.0], 0.2);     // between near and the pole
-print(meets(Shapes, "pole", "inside"), names(over(Shapes, "pole")));
-print(names(nearest_grade(Shapes, 1, [0.0, 0.1, 1.0], 2)), names(nearest_grade(Shapes, 4, [0.0, 0.0, 1.0], 5)));
-print(names(nearest_across(Shapes, [1.0, 0.1, 1.0], 1, 3, 5)));
-print(remove(Shapes, "top"), meets(Shapes, "pole", "inside"));
-```
-
-prints
-
-```
-1 2 3 4 0
-[e, n, w, s, e-n]
-[e-n] [e, n] [near]
-[near] [pole, ring, e-n, e, n, w, s]
-[top] [top, near]
-[pole, n] [near, top]
-[ring]
-true [near]
-```
-
-| Call | Gives |
-|---|---|
-| `insert_pair(S, name, a, b)`, `insert_pair(S, name, a, b, tags)` | the pair of the points `a` and `b`, as an entry: its top layer. An error when `a` or `b` is no point, when they are one point, or when they are antipodal (no one arc joins them) |
-| `insert_circle(S, name, a, b, c)`, `insert_circle(S, name, a, b, c, tags)` | the circle through the points `a`, `b` and `c`: its top layer. An error when two of them are one point |
-| `insert_pairs(S, names, as, bs)`, `insert_pairs(S, names, as, bs, tags)` | many pairs in one message, the pair `names[i]` of the points `as[i]` and `bs[i]` (with the tags `tags[i]`), in the order given; every one or none: each is checked before any is put in. The number inserted |
-| `insert_circles(S, names, as, bs, cs)`, `insert_circles(S, names, as, bs, cs, tags)` | many circles in one message, the same way |
-| `ends(S, name)` | the points the pair or circle was made from, in the order given when it was made, those still there; none for a point or a sphere |
-| `insert_edges(S, froms, tos, tags)` | the edges `froms[i]` → `tos[i]` with the tags `tags[i]`, in the order given; every one or none: an error for a name the space does not hold or an edge from an entry to itself. The number made |
-| `remove_edges(S, froms, tos, tags)` | removes every edge `froms[i]` → `tos[i]` with the tag `tags[i]`: the number removed |
-| `edges_out(S, name, tag)`, `edges_in(S, name, tag)` | the other ends of the entry's edges with the tag, out of it or into it, in the order made |
-| `edges_of(S, name)` | every edge of the entry as `[from, tag, to]`: those out of it, then those into it, each in the order made |
-| `edges_within(S, from, tag, to)` | every edge as `[from, tag, to]` that comes from the entry `from` or one that lies in it, goes to `to` or one that lies in it, and has the tag; `""` for any. A tag that is the name of an entry stands for it and for every tag that is the name of an entry that lies in it. By the entry it comes from, then the one it goes to, in the order they were put in |
-| `match (a) -[tag]->{1, 3} (b) in S` | the ways through the edges that fit a pattern, the shortest to each entry it can end at (see [Ways through the links](#ways-through-the-links)) |
-| `edge_count(S)` | the number of edges |
-| `space_spans(S)` | `[spans, in memory, written out, read back]`: how the space's entries are kept (see [A space larger than memory](#a-space-larger-than-memory)) |
-| `grade(S, name)` | 1 for a point, 2 a pair, 3 a circle or a line, 4 a sphere or a plane; 0 for a name the space does not hold |
-| `meets(S, name, how)` | the names the entry meets as `how` (`"inside"`, `"holds"`, `"on"`, `"through"`, `"end"`, `"joins"` or `"overlaps"`), directly, in the order they came in |
-| `over(S, name)` | every sphere that holds the entry, the smallest radius first (`.dist` is the radius) |
-| `under(S, name)` | everything inside the sphere, nearest its centre first (`.dist` is `d`); nothing for an entry that is no sphere |
-| `nearest_grade(S, g, q, k)` | the `k` entries of grade `g` nearest `q`, searched in that channel only |
-| `nearest_across(S, q, from, to, k)` | the entries of grade `to` that the entries of grade `from` nearest `q` meet, the `k` nearest `q` |
-| `level_up(S, name)` | the entry of the same channel that a search for this one reaches one level above its top: the express lane over it (itself on the channel's top level) |
-| `level_down(S, name)` | the entry's links one level below its top (none on level 0) |
-
-`grade`, `meets`, `over` and `under` need `actor_io`; the searches and the levels,
-`approx_route`. In a space with channels, `nearest` and the routes (`hop`, `refine`) go
-through the points' channel (the first channel with entries, when there are no points);
-`nearest_grade` searches any other. What meets a new point is found on the threads when a
-batch comes in with `insert_all`. A new sphere with no sphere around it, or a new circle,
-looks at every entry no sphere holds, or at every point; the rest walks the links. A space
-with channels is saved and loaded as any other; loading it into a space declared without
-them, or the other way round, is an error that says so. `channels: one`, the default, is
-the one graph of every entry.
-
-Many pairs or circles come in one message with `insert_pairs` and `insert_circles`, each
-with its tags, and `ends` gives the points each was made from, in their order. A pair whose
-point moves stays where it was made, and the point still ends it:
-
-```conforma
-space Map { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-insert_cap(Map, "north", [0.0, 0.0, 1.0], 0.9);
-insert_all(Map, ["a", "b", "c", "d"], [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [-1.0, 0.0, 1.0], [0.0, 0.0, -1.0]]);
-print(insert_pairs(Map, ["a-b", "b-c", "c-d"], ["a", "b", "c"], ["b", "c", "d"], [["road"], ["road"], ["ferry"]]));
-print(insert_circles(Map, ["ring"], ["a"], ["b"], ["c"]));
-print(ends(Map, "b-c"), ends(Map, "ring"), tags(Map, "c-d"));
-print(meets(Map, "b", "end"), meets(Map, "north", "holds"), meets(Map, "ring", "through"));
-update(Map, "c", [0.0, -1.0, 0.0]);                 // c moves out of north
-print(meets(Map, "c", "end"), meets(Map, "b-c", "inside"), meets(Map, "c", "inside"));
-```
-
-prints
-
-```
-3
-1
-[b, c] [a, b, c] [ferry]
-[a-b, b-c] [a, b, c, a-b, b-c, ring] [a, b, c, a-b, b-c]
-[b-c, c-d] [north] []
-```
-
-### Edges
-
-An edge goes from one entry to another and carries a tag: `insert_edges(S, froms, tos,
-tags)` makes `froms[i]` → `tos[i]` with the tag `tags[i]`, in the order given, every one
-or none. An edge has no name, no place in the search graph and no shape, so it costs a
-few bytes at each of its two ends, and it joins entries of any grade, in a space with
-channels or without. `edges_out` and `edges_in` find the other ends from either end by
-tag, `edges_of` lists every edge of an entry as `[from, tag, to]`, those out of it first,
-each in the order made. An edge made twice is there twice; `remove_edges` removes every
-edge of each `(from, to, tag)` and gives how many went. An entry that is removed takes its
-edges with it. A saved space keeps its edges, and an append writes only the edges made and
-removed since the last save:
-
-```conforma
-space Towns { dim: 3, seed: 1 }
-
-insert_all(Towns, ["Ayr", "Barr", "Crail", "Dunoon"], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0, 0.0]]);
-print(insert_edges(Towns, ["Ayr", "Barr", "Ayr", "Dunoon"], ["Barr", "Crail", "Crail", "Ayr"], ["road", "road", "ferry", "road"]));
-print(edges_out(Towns, "Ayr", "road"), edges_in(Towns, "Crail", "road"), edges_in(Towns, "Crail", "ferry"));
-print(edges_of(Towns, "Ayr"));
-print(remove_edges(Towns, ["Ayr"], ["Crail"], ["ferry"]), edge_count(Towns));
-print(remove(Towns, "Barr"), edge_count(Towns), edges_of(Towns, "Ayr"));
-```
-
-prints
-
-```
-4
-[Barr] [Barr] [Ayr]
-[[Ayr, road, Barr], [Ayr, ferry, Crail], [Dunoon, road, Ayr]]
-1 3
-true 1 [[Dunoon, road, Ayr]]
-```
-
-`edges_within` asks of edges what the spheres ask of entries: which go from what lies in one
-entry to what lies in another. In a space with channels, an entry stands for all that lies in
-it (`under`), and so does a tag that is an entry's name: kinds of edge put in the space as
-spheres and points, each tag in the kinds it is of, are asked for at any level.
-The space keeps the edges of each tag in a list, from the first time a tag is asked for, and
-goes along the least of the three: the entries of the one end, those of the other, the edges
-of the tags:
-
-```conforma
-space Roads { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-insert_caps(Roads, ["north", "south", "way", "rail"], [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [0.5, 0.5, 0.5, 0.2]);
-print(fit_caps(Roads, ["Ayr", "Barr", "Crail", "road", "tram"],
-               [[0.1, 0.0, 1.0], [0.0, 0.2, 1.0], [0.0, 0.0, -1.0], [1.0, 0.4, 0.0], [1.0, 0.0, 0.1]], [0.0, 0.0, 0.0, 0.0, 0.0],
-               [["north"], ["north"], ["south"], ["way"], ["rail"]], [["port"], [], ["port"], [], []]));
-print(insert_edges(Roads, ["Ayr", "Barr", "Crail", "Ayr"], ["Barr", "Crail", "Ayr", "Crail"], ["road", "tram", "road", "ferry"]));
-print(edges_within(Roads, "north", "", "south"));
-print(edges_within(Roads, "", "rail", ""), edges_within(Roads, "", "way", "Barr"));
-print(edges_within(Roads, "Crail", "road", "north"), edges_within(Roads, "south", "rail", ""));
-```
-
-prints
-
-```
-[[north], [north], [south], [way], [rail]]
-4
-[[Ayr, ferry, Crail], [Barr, tram, Crail]]
-[[Barr, tram, Crail]] [[Ayr, road, Barr]]
-[[Crail, road, Ayr]] []
-```
-
-### A space larger than memory
-
-A space keeps its entries in spans of 256: each entry's point, links, meets and edges lie in
-its span. With `memory: N`, a space keeps at most about N MiB of spans in memory: after each
-call on the space (and within a long one, such as `insert_all`, `save` or `load`) the spans
-used least lately are written out to a file of the space's own, made in `TMPDIR` and gone
-with the program, and a span is read back when an entry of it is needed, by whichever
-thread needs it first, with no lock. The limit is the only reason a span leaves memory. The space holds
-what the same space without a limit holds, and `exact`, the edges and what lies in what give the
-same answers, to the bit. Its entries are linked one after another, as linking them together would need
-all of their points in memory, so `nearest`, which finds nearly all of the nearest and not always each,
-can now and then name another entry than without a limit. What stays in memory whatever
-the limit: each entry's name and label and where its span is, the tags, and the edges of each tag once
-`edges_within` has been asked for one (8 bytes an edge).
-
-`insert_edges` puts in a batch span by span: the spans it needs next are read back ahead on
-the space's threads, so a span is read once a batch, not once an edge. A search walks the
-graph wherever it leads, and pays for each span it reads back.
-`space_spans(S)` gives `[spans, in memory, written out, read back]`:
-
-```conforma
-space Big { dim: 8, seed: 1, memory: 1 }
-space Free { dim: 8, seed: 1 }
-
-def point_of(i: Int) -> List<Float> {
-  var v: List<Float> = [];
-  for k in 0..8 {
-    v = push(v, sin(float(i * 31 + k * 7) * 0.37));
-  }
-  return v;
-}
-
-var names: List<String> = [];
-var points: List<List<Float>> = [];
-for i in 0..5000 {
-  names = push(names, "p" + str(i));
-  points = push(points, point_of(i));
-}
-print(insert_all(Big, names, points), insert_all(Free, names, points));
-let spans = space_spans(Big);
-print(spans[0], spans[1] < spans[0], spans[2] > 0, space_spans(Free)[1]);
-let a = nearest(Big, lookup(Big, "p7"), 5);
-let b = nearest(Free, lookup(Free, "p7"), 5);
-var same = true;
-for i in 0..5 {
-  if (a[i].name != b[i].name || a[i].dist != b[i].dist) {
-    same = false;
-  }
-}
-print(a[0].name, same, space_spans(Big)[3] > spans[3]);
-```
-
-prints
-
-```
-5000 5000
-20 true true 20
-p7 true true
-```
-
-Measured (`docker build --target gcc-tree`, a program in C++ against the library, 4 cores): 1,000,000
-points of 16 numbers and 5,000,000 edges, in batches of 10,000 points and 100,000 edges.
-
-| Limit | Peak resident memory | Points | Edges | 10,000 `edges_out` | 1,000 searches |
-|---|---:|---:|---:|---:|---:|
-| none | 659 MB | 45.4 s | 1.8 s | 16 ms | 85 ms |
-| 256 MiB | 414 MB | 48.8 s | 32.5 s | 1,786 ms | 12,559 ms |
-| 128 MiB | 281 MB | 98.8 s | 35.4 s | 2,807 ms | 17,372 ms |
-
-Above the limit, what stays in memory: each entry's name and label, a slot for each span, the
-tags and, once the space has been saved or loaded, the list of edges made since the last save, which is let go when it outgrows an
-eighth of the limit (the next save then writes every edge).
-
-### The graph
-
-The index is a graph, and a reasoning engine can walk it: `neighbors(S, name, layer)` is
-the entry's links on a layer (none above its top layer), `expand(S, name, hops, limit)` a
-breadth-first walk of layer 0 as one call, and `graph_path(S, from, to, max_hops)` the
-fewest links between two entries. Removed entries are passed over. The hits of `expand`
-are those one link away first, then two, each hop by its routing distance from the
-start (`.dist`), at most `limit` of them; the start is left out.
-
-```conforma
-space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-for i in 0 .. 200 {
-  let t = float(i);
-  insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
-}
-let links = neighbors(S, "p10", 0);
-print(len(links) > 0, len(neighbors(S, "p10", layers(S))));
-
-let ring = expand(S, "p10", 2, 6);               // two hops, at most six entries
-for h in ring {
-  print(h.name, str(h.dist, 6));
-}
-let path = graph_path(S, "p10", "p150", 16);
-print(path[0], path[len(path) - 1], len(path) <= 17, graph_path(S, "p10", "p10", 0));
-```
-
-prints
-
-```
-true 0
-p51 0.196403
-p29 0.233033
-p176 0.354512
-p152 0.371052
-p73 0.197524
-p177 0.300098
-p10 p150 true [p10]
-```
-
-`graph_path` gives both ends, and nothing when `to` is more than `max_hops` links away;
-of several shortest paths, the one breadth-first order reaches first. Each actor of a
-pool can take a part of what `expand` gave and walk on from there: the calls only read the
-index, and the router answers them one after another.
-
-### Batches
-
-`insert_all(S, names, positions)` inserts many entries in one message, and
-`nearest_all(S, queries, k)` answers many queries. Both share their work out among the
-program's threads (`system { threads: 4 }`; one without it), those that have no message to
-handle meanwhile: a batch starts no threads of its own. Each thread searches with
-state of its own, each list of links is changed by one thread at a time, and no thread
-waits on a lock: the others spin until the last one is done. What they give does not
-depend on the number of threads: `nearest_all` gives what `nearest` gives for each query,
-and `insert_all` builds the same graph on one thread or many.
-
-```conforma
-space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-var names: List<String> = [];
-var places: List<Vec> = [];
-for i in 0 .. 1000 {
-  let t = float(i);
-  names = push(names, "p" + str(i));
-  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
-}
-print(insert_all(S, names, places), size(S));
-
-let queries: List<Vec> = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.3, 0.5, -0.2, 0.7]];
-let all = nearest_all(S, queries, 10);
-var hits = 0.0;
-for i in 0 .. len(queries) {
-  hits += recall(all[i], exact(S, queries[i], 10));
-}
-print(len(all), hits / float(len(queries)) >= 0.9, all[2][0].name == nearest(S, queries[2], 1)[0].name);
-print(space_bytes(S) / size(S) > 4 * 8);
-```
-
-prints
-
-```
-1000 1000
-3 true true
-true
-```
-
-All the names, or none, are inserted: a name that is already there is an error before anything
-changes. `space_bytes(S)` is what the index and the directory of
-names hold in memory, in bytes.
-
-### Space files
-
-`save(S, path)` writes the space to a file: its settings, its field, every entry with its
-links, tags, radius and removal, and the names. `load(S, path)` reads it into an empty
-space declared with the same `dim`, `model`, `kappa`, `metric` and `path_steps`, and then
-searches give the same hits with the same digits. Both need `io` and give a `Result`:
-the number of bytes written, and the number of entries loaded.
-
-```conforma
-space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-space Again { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-def main() -> Result<Unit, String> with io, actor_io, approx_route {
-  for i in 0 .. 500 {
-    let t = float(i);
-    insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
-  }
-  insert_cap(S, "near_x", [1.0, 0.0, 0.0, 0.0], 0.3, ["concept"]);
-  let path = "space_example.space";
-  let whole = try save(S, path);                 // the first save writes it all
-  insert(S, "late", [0.3, 0.5, -0.2, 0.7]);
-  let added = try save(S, path);                 // the next one appends what changed
-  print(added < whole / 10, try file_size(path) == whole + added);
-
-  print(try load(Again, path), size(Again), tags(Again, "near_x"));
-  let q: Vec = [0.3, 0.5, -0.2, 0.7];
-  print(nearest(S, q, 3)[2].name == nearest(Again, q, 3)[2].name,
-        str(nearest(S, q, 3)[2].dist, 17) == str(nearest(Again, q, 3)[2].dist, 17));
-  match (load(Again, path)) {
-    Ok(n) => { print(n); }
-    Err(e) => { print(e); }
-  }
-  return remove_file(path);
-}
-```
-
-prints
-
-```
-true true
-502 502 [concept]
-true true
-`load` needs an empty space: `Again` holds 502 entries
-```
-
-The file is binary (no JSON): a header (`CFSPACE`, the version of the format) and then
-records, each a type, a length, the payload and a CRC-32 of the three; a commit record
-ends each save. A save to the file the last save or load of the space left, unchanged
-since, appends only what changed: the new entries, the lists, tags, radii and removals
-that changed, the new names (and, with channels, each changed entry's grade, shape and
-meets, and the channels' entry points). Otherwise, and after `compact`, which renumbers the
-entries, it writes the whole space to `path.part` and renames that over `path` in one
-step, so the file is always a whole save. Once the file is larger than twice what the
-index holds in memory plus 1 MiB, the next save writes it whole again, so the file stays
-in proportion to the space however often it is appended to.
-
-A load applies the records up to the last commit. A file cut short in its last save (the
-program stopped while writing) loads to the save before; a record whose CRC does not
-match anywhere else, a record that does not fit the space (an id out of order, a link to
-no entry, names that are not the labels of the entries) and a file of another format are
-errors, and the space stays empty: the index and the names load together or not at all.
-A load reads the file a record at a time, three times over (to find the last commit, to
-build the index, to read the names), and never holds the whole file: besides the space it
-builds, it holds one record, which is one entry with its links, or at most 4096 names or
-tag names (about 1 MiB).
-
-`save_bytes(S)` gives the same save as bytes, with no file: the header, the records of the
-whole space and a commit. `load_bytes(S, data)` loads them into an empty space as `load`
-loads a file, checked the same way, all or nothing. Neither needs `io`: they serve where
-there is no file system (a program compiled to WebAssembly, in a browser), and a program
-that keeps a space inside a file of its own. The same space gives the same bytes, the
-commit's token included. The bytes are a space file: written to a file, `load` reads them,
-and `load_bytes` takes the bytes of a file `save` wrote. `save_bytes` holds the whole save
-in memory, beside the space; after it, the next `save` to a file writes the whole space.
-
-```conforma
-space S { dim: 3, seed: 2 }
-space Again { dim: 3, seed: 2 }
-space Other { dim: 3, seed: 2 }
-
-def main() with actor_io, approx_route {
-  insert(S, "a", [1.0, 0.0, 0.0]);
-  insert(S, "b", [0.0, 1.0, 0.0]);
-  insert_cap(S, "near_a", [1.0, 0.1, 0.0], 0.4, ["concept"]);
-  let data = save_bytes(S);
-  print(len(data) > 100, save_bytes(S) == data);
-  print(load_bytes(Again, data), size(Again), tags(Again, "near_a"));
-  print(save_bytes(Again) == data);
-  print(load_bytes(Other, slice(data, 0, len(data) - 1)), size(Other));
-}
-```
-
-prints
-
-```
-true true
-Ok(3) 3 [concept]
-true
-Err(the data holds no complete save) 0
-```
-
-`renew(S)` puts the space back as it was declared, empty: no entries and no names, labels
-from 1 again, the declared field and the random state of its seed. What a program does to
-it next it does as to a fresh space, so the same steps give the same space and the same
-bytes. Removing every entry and `compact` empty a space too, but the labels and the random
-state go on from where they were. An entity reached through a hit before is forgotten, as
-a removed one is.
-
-```conforma
-space S { dim: 3, seed: 4 }
-
-def build() -> Bytes with actor_io {
-  insert(S, "a", [1.0, 0.0, 0.0]);
-  insert(S, "b", [0.0, 1.0, 0.0]);
-  remove(S, "a");
-  insert(S, "c", [0.0, 0.0, 1.0]);
-  return save_bytes(S);
-}
-
-def main() with actor_io {
-  let first = build();
-  renew(S);
-  print(size(S));
-  print(build() == first);
-}
-```
-
-prints
-
-```
-0
-true
-```
-
-| Call | Gives |
-|---|---|
-| `save(S, path)` | `Result<Int, String>`: the bytes this save wrote (the whole file, or what it appended) |
-| `load(S, path)` | `Result<Int, String>`: the entries loaded; an error if `S` is not empty or the file does not fit it |
-| `save_bytes(S)` | `Bytes`: the whole space, saved as a file holds it |
-| `load_bytes(S, data)` | `Result<Int, String>`: the entries loaded; an error if `S` is not empty or the bytes do not fit it |
-| `renew(S)` | `Unit`: the space put back as declared, empty |
-| `space_bytes(S)` | `Int`: the bytes the index and its names hold in memory |
 
 ## Geometric algebra
 
@@ -6018,9 +5454,9 @@ probability; with `shots: N` it is an estimate from `N` runs.
 Every problem is reported with a code, the place, and usually a hint:
 
 ```
-space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Images`, but the operation works in `Words`
- 14 | insert(Words, "picture", i);
-    |                          ^
+space_mix.conforma:14:27: error[E0301]: the position is a point of the space `Images`, but the operation works in `Words`
+ 14 | put(Words, "picture", at: i);
+    |                           ^
     = hint: values of two spaces never mix; convert explicitly with point(Words, ...) from coordinates
 ```
 

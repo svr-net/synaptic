@@ -8,9 +8,7 @@
 //      SpaceCoordinator/<space>  the conformal field (anchors, zoom), the
 //                                entity directory (name <-> label), embeddings
 //      LayerRouter/<space>       the EC-HNSW index: inserts, updates, removals,
-//                                descents, beams, radius and arc searches, scans
-//      Query/<client>            runs one RoutePlan step by step against the
-//                                router and resolves the hits' names
+//                                links, searches, what lies in what
 //      Entity/<space>/<name>     one indexed point: activated on its first
 //                                message, passivated when idle, state in a snapshot
 //      QuantumExecutor/main      the quantum machine: gates, measurement,

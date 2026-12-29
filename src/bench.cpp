@@ -67,9 +67,9 @@ HnswResult run_hnsw(const HnswConfig& config) {
   params.seed = config.seed;
   EcHnsw index(space, params);
   const auto build_start = Clock::now();
-  for (std::size_t i = 0; i < data.size(); ++i) index.insert(static_cast<Label>(i), data[i]);
+  for (std::size_t i = 0; i < data.size(); ++i) (void)index.insert_point(static_cast<Label>(i), data[i], Rng::mix(i, 0));
+  result.graph = index.graph_stats();  // which has the links made
   result.build_seconds = seconds_since(build_start);
-  result.graph = index.graph_stats();
 
   std::vector<double> latencies;
   latencies.reserve(queries.size());
@@ -80,13 +80,13 @@ HnswResult run_hnsw(const HnswConfig& config) {
   for (const Vec& q : queries) {
     SearchStats stats;
     const auto start = Clock::now();
-    const std::vector<Hit> approx = index.search(q, config.k, params.ef_search, &stats);
+    const std::vector<Hit> approx = index.nearest(q, {.k = config.k}, &stats);
     latencies.push_back(seconds_since(start) * 1e6);
     hops += static_cast<double>(stats.hops);
     evals += static_cast<double>(stats.dist_evals);
 
     const auto brute_start = Clock::now();
-    const std::vector<Hit> exact = index.brute_force(q, config.k);
+    const std::vector<Hit> exact = index.nearest(q, {.k = config.k, .exact = true});
     brute_seconds += seconds_since(brute_start);
     std::unordered_set<Label> truth;
     for (const Hit& h : exact) truth.insert(h.label);

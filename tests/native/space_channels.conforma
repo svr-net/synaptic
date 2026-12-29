@@ -1,12 +1,10 @@
-// Router channels by grade: points, pairs, circles and spheres each in a graph of their own,
-// linked across the channels where they meet; the walks up and down the spheres; a search
-// of one grade, and one that starts in a grade and answers in another; a saved space with
-// channels that another space loads, from a file and from bytes. The first argument is a
-// directory to write in.
-space S { dim: 3, model: spherical, channels: grade, seed: 1 }
-space T { dim: 3, model: spherical, channels: grade, seed: 1 }
-space U { dim: 3, model: spherical, channels: grade, seed: 1 }
-space W { dim: 3, model: spherical, channels: grade, seed: 1 }
+// What a space holds: points, pairs, circles and spheres, each grade in a graph of its own, and where they meet; the walks up and
+// down the spheres; a search of one grade; links with a label from one to another; a saved space that another loads, from a file
+// and from bytes. The first argument is a directory to write in.
+space S { dim: 3, model: spherical, seed: 1 }
+space T { dim: 3, model: spherical, seed: 1 }
+space U { dim: 3, model: spherical, seed: 1 }
+space W { dim: 3, model: spherical, seed: 1 }
 
 def names_of(hits: List<Hit<S>>) -> List<String> {
   var out: List<String> = [];
@@ -18,14 +16,15 @@ def names_of(hits: List<Hit<S>>) -> List<String> {
 
 def main() -> Result<Unit, String> with io, actor_io, approx_route {
   let dir = args()[0];
-  insert_cap(S, "near", [0.0, 0.0, 1.0], 0.9);
-  insert(S, "e", [1.0, 0.0, 1.0]);
-  insert(S, "n", [0.0, 1.0, 1.0]);
-  insert(S, "w", [-1.0, 0.0, 1.0]);
-  insert(S, "pole", [0.0, 0.0, 1.0]);
-  insert(S, "far", [0.0, 0.0, -1.0]);
-  print(insert_pair(S, "e-n", "e", "n") >= 0, insert_circle(S, "ring", "e", "n", "w") >= 0);
-  print(insert_all(S, ["s", "x"], [[0.0, -1.0, 1.0], [0.1, 0.0, -1.0]]));
+  put(S, "near", at: [0.0, 0.0, 1.0], radius: 0.9);
+  put(S, "e", at: [1.0, 0.0, 1.0]);
+  put(S, "n", at: [0.0, 1.0, 1.0]);
+  put(S, "w", at: [-1.0, 0.0, 1.0]);
+  put(S, "pole", at: [0.0, 0.0, 1.0]);
+  put(S, "far", at: [0.0, 0.0, -1.0]);
+  put(S, "e-n", between: ["e", "n"]);
+  put(S, "ring", between: ["e", "n", "w"]);
+  put(S, ["s", "x"], at: [[0.0, -1.0, 1.0], [0.1, 0.0, -1.0]]);
 
   // What each is, what meets what.
   print(grade(S, "pole"), grade(S, "e-n"), grade(S, "ring"), grade(S, "near"), grade(S, "nobody"));
@@ -34,16 +33,15 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
 
   // Up and down the spheres: a sphere between two moves what it holds under it.
   print(names_of(over(S, "pole")), names_of(under(S, "near")));
-  insert_cap(S, "top", [0.0, 0.0, 1.0], 0.2, ["small"]);
+  put(S, "top", at: [0.0, 0.0, 1.0], radius: 0.2, tags: ["small"]);
   print(meets(S, "pole", "inside"), names_of(over(S, "pole")), meets(S, "near", "holds"));
-  print(set_radius(S, "top", 0.05), meets(S, "near", "holds"), remove(S, "top"), meets(S, "pole", "inside"));
+  put(S, "top", radius: 0.05);
+  print(meets(S, "near", "holds"), remove(S, "top"), meets(S, "pole", "inside"));
 
-  // Searches of one grade, and across.
-  print(names_of(nearest_grade(S, 1, [0.0, 0.1, 1.0], 2)), names_of(nearest_grade(S, 3, [0.0, 0.0, 1.0], 1)));
-  print(names_of(nearest_across(S, [1.0, 0.1, 1.0], 1, 3, 5)), names_of(nearest_across(S, [0.0, 0.0, 1.0], 1, 4, 5)));
-  print(layer(S, level_up(S, "far")) >= layer(S, "far"), len(level_down(S, "pole")) >= 0);
+  // Searches of one grade.
+  print(names_of(nearest(S, [0.0, 0.1, 1.0], 2, grade: 1)), names_of(nearest(S, [0.0, 0.0, 1.0], 1, grade: 3)));
 
-  // Saved, and loaded into another space with channels.
+  // Saved, and loaded into another space.
   let path = dir + "/channels.space";
   match (save(S, path)) {
     Ok(n) => { print(n > 0); }
@@ -56,50 +54,55 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   print(meets(T, "ring", "through"), grade(T, "e-n"), meets(T, "far", "inside"));
 
   // Saved into bytes and loaded from them: the same answers, and saved again the same bytes.
-  let bytes = save_bytes(S);
-  match (load_bytes(U, bytes)) {
+  let bytes = save(S);
+  match (load(U, bytes)) {
     Ok(n) => { print(n); }
     Err(e) => { return Err(e); }
   }
-  print(meets(U, "ring", "through"), grade(U, "e-n"), save_bytes(U) == bytes, save_bytes(S) == bytes);
-  print(load_bytes(U, bytes));
-  renew(U);
-  print(size(U), load_bytes(U, bytes), save_bytes(U) == bytes);
+  print(meets(U, "ring", "through"), grade(U, "e-n"), save(U) == bytes, save(S) == bytes);
+  print(load(U, bytes));
+  clear(U);
+  print(size(U), load(U, bytes), save(U) == bytes);
 
   // Two spheres that cross: neither holds the other, and they share more than a point.
-  insert_cap(S, "side", [1.0, 0.0, 0.0], 0.9);
+  put(S, "side", at: [1.0, 0.0, 0.0], radius: 0.9);
   print(meets(S, "side", "overlaps"), meets(S, "near", "overlaps"));
 
   // Fitted: one in the lens of the two (off the point e, which it would hold), and one inside that, of the same batch.
-  print(fit_caps(S, ["lens", "inner"], [[1.0, 0.0, 1.0], [1.0, 0.0, 1.0]], [0.3, 0.1], [["near", "side"], ["lens"]]));
+  put(S, ["lens", "inner"], in: [["near", "side"], ["lens"]], at: [1.0, 0.0, 1.0], radius: [0.3, 0.1]);
   print(meets(S, "lens", "inside"), meets(S, "inner", "inside"), meets(S, "lens", "holds"));
 
   // Many pairs and circles in one message, with tags; the points of each in the order given.
-  print(insert_pairs(S, ["w-n", "s-e"], ["w", "s"], ["n", "e"], [["road"], []]), insert_circles(S, ["loop"], ["s"], ["n"], ["w"]));
-  print(ends(S, "w-n"), ends(S, "loop"), ends(S, "pole"), tags(S, "w-n"), meets(S, "n", "end"));
+  put(S, ["w-n", "s-e"], between: [["w", "n"], ["s", "e"]], tags: [["road"], []]);
+  put(S, ["loop"], between: [["s", "n", "w"]]);
+  print(meets(S, "w-n", "joins"), meets(S, "loop", "through"), meets(S, "pole", "joins"), tags(S, "w-n"), meets(S, "n", "end"));
 
   // Tagged edges between entries of any grade, found from either end, kept in a saved space.
-  print(insert_edges(S, ["e", "n", "pole"], ["n", "near", "e"], ["road", "in", "road"]), edge_count(S));
-  print(edges_of(S, "e"), edges_out(S, "n", "in"), edges_in(S, "e", "road"));
-  let with_edges = save_bytes(S);
-  print(load_bytes(W, with_edges), edge_count(W), remove_edges(S, ["e"], ["n"], ["road"]), edge_count(S));
+  link(S, ["e", "n", "pole"], ["road", "in", "road"], ["n", "near", "e"]);
+  print(size(S, "links"));
+  print(match all ("e") -[]- () in S, match all ("n") -["in"]-> () in S, match all ("e") <-["road"]- () in S);
+  let with_edges = save(S);
+  print(load(W, with_edges), size(W, "links"), remove(S, ["e"], ["road"], ["n"]), size(S, "links"));
 
   // Edges into an entry come back from a saved space in the order they were made, not in the order of their entries.
-  print(insert_edges(S, ["s", "w", "n"], ["e", "e", "e"], ["road", "road", "road"]), edges_in(S, "e", "road"));
-  renew(W);
-  print(load_bytes(W, save_bytes(S)));
-  print(edges_in(W, "e", "road"));
+  link(S, ["s", "w", "n"], "road", "e");
+  print(match all ("e") <-["road"]- () in S);
+  clear(W);
+  print(load(W, save(S)));
+  print(match all ("e") <-["road"]- () in W);
 
   // A radius of 0 fits a point: in the lens of near and side, on no entry.
-  print(fit_caps(S, ["spot"], [[0.0, 1.0, 0.0]], [0.0], [["near", "side"]]), grade(S, "spot"), meets(S, "spot", "inside"));
+  put(S, "spot", in: ["near", "side"], at: [0.0, 1.0, 0.0], radius: 0.0);
+  print(grade(S, "spot"), meets(S, "spot", "inside"));
 
   // Points with tags, two proposed on one spot.
-  print(fit_caps(S, ["one", "two"], [[0.0, 0.3, 1.0], [0.0, 0.3, 1.0]], [0.0, 0.0], [["near"], ["near"]], [["town"], ["town", "port"]]));
-  print(tags(S, "one"), tags(S, "two"), names_of(exact_where(S, [0.0, 0.3, 1.0], 5, "town")));
+  put(S, ["one", "two"], in: "near", at: [0.0, 0.3, 1.0], tags: [["town"], ["town", "port"]]);
+  print(tags(S, "one"), tags(S, "two"), names_of(nearest(S, [0.0, 0.3, 1.0], 5, tag: "town", exact: true)));
 
-  // Edges found by what their ends lie in and by their tag; a tag that is an entry's name stands for all that lies in it.
-  print(insert_edges(S, ["one", "two", "w"], ["w", "s", "one"], ["road", "pole", "road"]));
-  print(edges_within(S, "near", "", "w"), edges_within(S, "", "road", "near"));
-  print(edges_within(S, "", "small", ""), edges_within(S, "near", "road", "w"), edges_within(S, "", "bridge", ""));
+  // Links found by what their ends lie in and by their label.
+  link(S, ["one", "two", "w"], ["road", "pole", "road"], ["w", "s", "one"]);
+  print(match all (in "near") -[]-> ("w") in S);
+  print(match all () -["road"]-> (in "near") in S);
+  print(match all (in "near") -["road", "pole"]-> ("w", "s") in S, match all () -["bridge"]-> () in S);
   return Ok();
 }

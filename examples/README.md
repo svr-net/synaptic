@@ -7,7 +7,7 @@ and compares.
 | Program | Shows |
 |---|---|
 | `tour.conforma` | a space of notes put in by name, an actor and a qubit |
-| `semantic_search.conforma` | a space by position, titled documents in an elliptic one: antipodal equivalence, `nearest` against the staged `hop` / `refine` / `take` and against `exact`, an anchor and zoom changing conformal distance while the geodesic stays, radius and arc queries, an entity as a virtual actor |
+| `semantic_search.conforma` | titled documents found by a text: `nearest` against a look at everything, of those with a tag and within a distance; opposite points of an elliptic space, a `zoom` about a place, a hit as a virtual actor |
 | `actors.conforma` | lazy activation, tell and ask, a transfer between two accounts, idle passivation and reactivation from a snapshot, a supervisor that restarts a failing clerk twice and then stops it |
 | `quantum.conforma` | declared gates, calibrated durations, a Bell pair, `ctrl @` / `negctrl @` / `inv @` / `pow(k) @`, teleportation with mid-circuit measurement and classical branching, `durationof`, a box with a stretch |
 | `hybrid_kernel.conforma` | search hits re-ranked by a swap-test kernel sampled with 4,000 shots, next to the exact value |

@@ -326,12 +326,12 @@ TEST(ecga, the_index_finds_the_same_neighbours_with_batches) {
   std::vector<Vec> data;
   for (int i = 0; i < 400; ++i) {
     data.push_back(unit(12, rng));
-    index.insert(static_cast<Label>(i), data.back());
+    index.insert_point(static_cast<Label>(i), data.back(), static_cast<Label>(i));
   }
   std::string why;
   CHECK_MSG(index.check_invariants(&why), why);
   const Vec q = unit(12, rng);
-  const std::vector<Hit> exact = index.brute_force(q, 5);
+  const std::vector<Hit> exact = index.nearest(q, {.k = 5, .exact = true});
   const double omega_q = index.space().omega(q);
   std::vector<Hit> by_hand;
   for (int i = 0; i < 400; ++i) {
@@ -345,7 +345,7 @@ TEST(ecga, the_index_finds_the_same_neighbours_with_batches) {
     CHECK(same_bits(exact[i].dist, by_hand[i].dist));
   }
   SearchStats stats;
-  const std::vector<Hit> found = index.search(q, 5, 64, &stats);
+  const std::vector<Hit> found = index.nearest(q, {.k = 5}, &stats);
   CHECK_EQ(found.size(), 5u);
   CHECK(stats.dist_evals > 0);
 }

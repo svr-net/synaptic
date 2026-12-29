@@ -3,7 +3,7 @@ import "std:list";
 
 space Zoo;
 space Again;
-space Towns { dim: 8, model: spherical, seed: 3 }  // `put` gives it a channel for each grade
+space Towns { dim: 8, model: spherical, seed: 3 }
 
 def names(hits: List<Hit<Zoo>>) -> List<String> {
   var out: List<String> = [];
@@ -35,7 +35,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   link(Zoo, "dog", "chases", ["cat", "tom"]);
   link(Zoo, ["cat", "tom"], ["sees", "hears"], "beagle");
   print(match ("dog") -["chases"]-> () in Zoo);
-  print(len(match last (in "cat") -[]-> () in Zoo), edge_count(Zoo));
+  print(len(match last (in "cat") -[]-> () in Zoo), size(Zoo, "links"));
 
   // The nearest to a thing are others, and not what it is or what is one.
   print(names(nearest(Zoo, "dog", 9)), names(nearest(Zoo, "poodle", 9)));
@@ -56,8 +56,8 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   let east: Vec = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
   put(Towns, "north", at: north);
   put(Towns, "Ayr", in: "north");
-  print(round(dist(lookup(Towns, "north"), point(Towns, north)), 6), over(Towns, "Ayr")[0].name);
+  print(round(dist(point(Towns, "north"), point(Towns, north)), 6), over(Towns, "Ayr")[0].name);
   put(Towns, "north", at: east);
-  print(round(dist(lookup(Towns, "north"), point(Towns, east)), 6), over(Towns, "Ayr")[0].name, nearest(Towns, east, 1)[0].name);
+  print(round(dist(point(Towns, "north"), point(Towns, east)), 6), over(Towns, "Ayr")[0].name, nearest(Towns, east, 1)[0].name);
   return Ok();
 }

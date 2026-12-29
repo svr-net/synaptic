@@ -1,7 +1,7 @@
 the same files, the same bytes: true
-Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one)
+Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one)
 entries put in the space: 174
-Err(the space LinkDictionary holds a dictionary already: `renew(LinkDictionary)` empties it)
+Err(the space LinkDictionary holds a dictionary already: `clear(LinkDictionary)` empties it)
 Err(the space LinkDictionary holds the dictionary of `small`, not of `other`)
 Err(no link grammar is loaded under the name `other`)
 -1
@@ -82,7 +82,7 @@ true
 true
 true
 true
-Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one)
+Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one)
 0-19 linked true whole true | 0..7[]0 | 0-2:Wd 0-6:Xp 1-2:D 2-3:Ss 3-5:O 4-5:D 6-7:RW
    LEFT-WALL@0-0[LEFT-WALL] the@0-3[the] dog@4-7[dog] sees@8-12[sees] a@13-14[a] cat@15-18[cat.n] .@18-19[.] RIGHT-WALL@19-19[RIGHT-WALL]
 [5, 7, 0, 9]

@@ -94,7 +94,7 @@ space S { dim: 6, model: elliptic, M: 8, ef_construction: 64, ef_search: 48, see
 var i = 0;
 while (i < 300) {
   let t = float(i);
-  insert(S, "p" + str(i), [sin(t * 1.7), cos(t * 2.3), sin(t * 0.9 + 1.0), cos(t * 3.1 + 0.5), sin(t * 4.3), cos(t * 0.37)]);
+  put(S, "p" + str(i), at: [sin(t * 1.7), cos(t * 2.3), sin(t * 0.9 + 1.0), cos(t * 3.1 + 0.5), sin(t * 4.3), cos(t * 0.37)]);
   i = i + 1;
 }
 )";
@@ -177,7 +177,7 @@ TEST(engine, antipodes_are_one_point_in_an_elliptic_space) {
                              "for k in 0 .. 5 { same = same && a[k].name == b[k].name && round(a[k].dist, 9) == round(b[k].dist, 9); }\n"
                              "print(same);\n"
                              "var longest = 0.0;\n"
-                             "for k in 0 .. 300 { longest = max(longest, dist(u, lookup(S, \"p\" + str(k)))); }\n"
+                             "for k in 0 .. 300 { longest = max(longest, dist(u, point(S, \"p\" + str(k)))); }\n"
                              "print(longest <= pi / 2 + 0.000000001);\n");
   CHECK_EQ(out.lines.size(), 3u);
   if (out.lines.size() != 3) return;
@@ -195,151 +195,118 @@ TEST(engine, antipodes_differ_on_a_sphere) {
 }
 
 TEST(engine, curvature_scales_geodesic_distance) {
-  const Outcome out = run_ok("space A { dim: 3, kappa: 1.0 }\nspace B { dim: 3, kappa: 4.0 }\n"
+  const Outcome out = run_ok("space A { dim: 3, model: elliptic, kappa: 1.0 }\nspace B { dim: 3, kappa: 4.0 }\n"
                              "let d1 = dist(point(A, [1.0, 0.0, 0.0]), point(A, [1.0, 1.0, 0.0]));\n"
                              "let d4 = dist(point(B, [1.0, 0.0, 0.0]), point(B, [1.0, 1.0, 0.0]));\n"
                              "print(round(d1, 6), round(d4, 6), round(d1 / d4, 6));\n");
   CHECK_EQ(out.last(), std::string("0.785398 0.392699 2"));  // radius 1/sqrt(kappa)
 }
 
-TEST(engine, the_field_scales_conformal_distance) {
-  const Outcome out = run_ok("space S { dim: 3, omega0: 1.5 }\n"
-                             "let a = point(S, [1.0, 0.0, 0.0]);\n"
-                             "let b = point(S, [1.0, 0.4, 0.0]);\n"
-                             "let far = point(S, [0.0, 0.0, 1.0]);\n"
-                             "let g = dist(a, b);\n"
-                             "print(round(omega(a), 9), round((a ~ b) / g, 9));\n"                 // 1: omega0 everywhere
-                             "let id = anchor(S, a, 2.0, 0.3);\n"
-                             "print(round(omega(a), 9), omega(far) < 1.5001, (a ~ b) / g > 1.5, round(dist(a, b) - g, 12));\n"  // 2
-                             "let before = a ~ b;\n"
-                             "zoom(S, 3.0);\n"
-                             "print(round((a ~ b) / before, 9), round(dist(a, b) - g, 12));\n"       // 3: zoom scales, geodesic stays
-                             "zoom(S, 1.0);\n"
-                             "print(round((a ~ b) - cdist(a, b), 12), abs(pathdist(a, b, 64) - (a ~ b)) / (a ~ b) < 0.05);\n"  // 4
-                             "print(set_anchor(S, id, -0.5, 0.3), omega(a) < 1.5, set_anchor(S, 99, 1.0, 1.0));\n"  // 5: a negative weight compresses
-                             "let target = adapt(S, far, 2.5, 1.0);\n"
-                             "print(round(omega(far), 3) == round(target, 3), omega(far) > 1.6);\n");  // 6
-  CHECK_EQ(out.lines.size(), 6u);
-  if (out.lines.size() != 6) return;
-  CHECK_EQ(out.lines[0], std::string("1.5 1.5"));
-  CHECK_EQ(out.lines[1], std::string("3.5 true true 0"));
-  CHECK_EQ(out.lines[2], std::string("3 0"));
-  CHECK_EQ(out.lines[3], std::string("0 true"));
-  CHECK_EQ(out.lines[4], std::string("true true false"));
-  CHECK_EQ(out.lines[5], std::string("true true"));
+TEST(engine, zoom_stretches_what_lies_near_a_place) {
+  const Outcome out = run_ok("space S { dim: 3, model: elliptic, omega0: 1.5 }\n"
+                             "let a = point(S, [1.0, 0.0, 0.0]);\nlet b = point(S, [1.0, 0.4, 0.0]);\n"
+                             "let far = point(S, [0.0, 0.0, 1.0]);\nlet low = point(S, [0.0, 0.1, 1.0]);\nlet g = dist(a, b);\n"
+                             "print(round((a ~ b) / g, 9));\n"                                         // omega0 everywhere
+                             "zoom(S, 2.0, at: a, width: 0.3);\n"                                      // near a, and not far from it
+                             "print((a ~ b) / g > 2.5, round((far ~ low) / dist(far, low), 9), dist(a, b) == g);\n"
+                             "let once = a ~ b;\nzoom(S, 2.0, at: a, width: 0.3);\n"                    // again: on top of the first
+                             "print((a ~ b) / once > 1.8);\n"
+                             "zoom(S, 0.25, at: a, width: 0.3);\n"                                     // and back
+                             "print(round((a ~ b) / g, 9));\n"
+                             "zoom(S, 3.0);\nprint(round((a ~ b) / g, 9), dist(a, b) == g);\n"          // all of the space
+                             "zoom(S, 1.0);\nprint(round((a ~ b) / g, 9));\n");
+  CHECK_EQ(out.text(), std::string("1.5\ntrue 1.5 true\ntrue\n1.5\n4.5 true\n1.5\n"));
+  expect_runtime_error("space S { dim: 3 }\nzoom(S, 0.0);", 2, "a zoom factor must be greater than 0");
+  expect_runtime_error("space S { dim: 3 }\nzoom(S, 2.0, at: [1.0, 0.0, 0.0], width: 0.0);", 2, "the width of a zoom must be greater than 0");
 }
 
-TEST(engine, staged_route_equals_nearest_and_recall_is_measured) {
+TEST(engine, nearest_finds_what_comparing_every_entry_finds) {
   const Outcome out = run_ok(std::string(kCloud) +
-                             "var same = true;\n"
-                             "var total = 0.0;\n"
-                             "var worst = 1.0;\n"
+                             "var total = 0;\n"
+                             "var sorted = true;\n"
                              "for j in 0 .. 40 {\n"
                              "  let t = float(j) + 0.5;\n"
                              "  let q = point(S, [cos(t * 1.1), sin(t * 2.9), cos(t * 0.7), sin(t * 1.9), cos(t * 3.3), sin(t * 0.21)]);\n"
                              "  let direct = nearest(S, q, 10);\n"
-                             "  let staged = take(refine(hop(S, q, 1), 48), 10);\n"
-                             "  for k in 0 .. 10 { same = same && direct[k].name == staged[k].name; }\n"
-                             "  let truth = exact(S, q, 10);\n"
-                             "  let r = recall(direct, truth);\n"
-                             "  total = total + r;\n"
-                             "  worst = min(worst, r);\n"
-                             "  for k in 1 .. 10 { same = same && direct[k - 1].dist <= direct[k].dist; }\n"
+                             "  let truth = nearest(S, q, 10, exact: true);\n"
+                             "  for h in direct { if (h.dist <= truth[9].dist) { total += 1; } }\n"
+                             "  for k in 1 .. 10 { sorted = sorted && direct[k - 1].dist <= direct[k].dist; }\n"
                              "}\n"
-                             "print(same, size(S), layers(S) > 1);\n"
-                             "print(total / 40);\n");
-  CHECK_EQ(out.lines.size(), 2u);
-  if (out.lines.size() != 2) return;
-  CHECK_EQ(out.lines[0], std::string("true 300 true"));
-  CHECK_MSG(number(out.lines[1]) >= 0.95, "mean recall@10 over 40 queries was " << out.lines[1]);
+                             "print(size(S), sorted, total);\n");
+  CHECK_EQ(out.lines.size(), 1u);
+  if (out.lines.size() != 1) return;
+  CHECK_EQ(out.lines[0].substr(0, 9), std::string("300 true "));
+  CHECK_MSG(number(out.lines[0].substr(9)) >= 380.0, "of the 400 nearest it found " << out.lines[0].substr(9));
 }
 
-TEST(engine, a_route_can_be_inspected_between_stages) {
-  const Outcome out = run_ok(std::string(kCloud) +
-                             "let q = point(S, [0.2, 0.4, -0.1, 0.8, 0.3, -0.5]);\n"
-                             "let coarse = hop(S, q, 1);\n"
-                             "let fine = refine(coarse, 32);\n"
-                             "print(coarse.layer, coarse.refined, coarse.size >= 1, fine.layer, fine.refined, fine.size >= 10);\n"
-                             "print(len(take(fine, 3)), len(take(fine, 0)), len(take(coarse, 1)));\n");
-  CHECK_EQ(out.lines.size(), 2u);
-  if (out.lines.size() != 2) return;
-  CHECK_EQ(out.lines[0], std::string("1 false true 0 true true"));
-  CHECK_EQ(out.lines[1], std::string("3 0 1"));
-}
-
-TEST(engine, insert_update_remove_lookup) {
-  const Outcome out = run_ok("space S { dim: 3 }\n"
-                             "insert(S, \"a\", [1.0, 0.0, 0.0]);\n"
-                             "insert(S, \"b\", [0.0, 1.0, 0.0]);\n"
-                             "insert(S, \"c\", [0.0, 0.0, 1.0]);\n"
+TEST(engine, put_moves_what_is_there_and_remove_takes_out) {
+  const Outcome out = run_ok("space S { dim: 3, model: elliptic }\n"
+                             "put(S, \"a\", at: [1.0, 0.0, 0.0]);\n"
+                             "put(S, \"b\", at: [0.0, 1.0, 0.0]);\n"
+                             "put(S, \"c\", at: [0.0, 0.0, 1.0]);\n"
                              "let q = point(S, [0.9, 0.1, 0.0]);\n"
-                             "print(size(S), nearest(S, q, 1)[0].name, lookup(S, \"a\") == point(S, [2.0, 0.0, 0.0]));\n"
-                             "print(update(S, \"a\", [0.0, 0.1, 1.0]), update(S, \"nobody\", [1.0, 0.0, 0.0]), nearest(S, q, 1)[0].name);\n"
-                             "print(remove(S, \"b\"), remove(S, \"b\"), size(S), len(exact(S, q, 10)), len(nearest(S, q, 10)));\n"
-                             "print(repair(S) >= 0, compact(S) >= 0, size(S), nearest(S, q, 1)[0].name);\n");
-  CHECK_EQ(out.lines.size(), 4u);
-  if (out.lines.size() != 4) return;
-  CHECK_EQ(out.lines[0], std::string("3 a true"));
-  CHECK_EQ(out.lines[1], std::string("true false b"));
-  CHECK_EQ(out.lines[2], std::string("true false 2 2 2"));
-  CHECK_EQ(out.lines[3], std::string("true true 2 a"));
-  expect_runtime_error("space S { dim: 3 }\ninsert(S, \"a\", [1.0, 0.0, 0.0]);\ninsert(S, \"a\", [0.0, 1.0, 0.0]);", 3, "already holds");
-  expect_runtime_error("space S { dim: 3 }\nprint(lookup(S, \"ghost\"));", 2, "no entity named");
-  expect_runtime_error("space S { dim: 3 }\nlet v = [1.0, 2.0];\nlet n = len(v);\nprint(point(S, push(v, 1.0)), nearest(S, push(push(v, 1.0), 2.0), 1));", 4, "dim 3");
+                             "print(size(S), nearest(S, q, 1)[0].name, point(S, \"a\") == point(S, [2.0, 0.0, 0.0]));\n"
+                             "put(S, \"a\", at: [0.0, 0.1, 1.0]);\n"
+                             "print(size(S), nearest(S, q, 1)[0].name, point(S, \"a\") == point(S, [0.0, 0.1, 1.0]));\n"
+                             "print(remove(S, \"b\"), remove(S, \"b\"), size(S), len(nearest(S, q, 10, exact: true)), len(nearest(S, q, 10)));\n"
+                             "put(S, \"b\", at: [0.0, 1.0, 0.0]);\n"
+                             "print(size(S), nearest(S, q, 1)[0].name);\n");
+  CHECK_EQ(out.text(), std::string("3 a true\n3 b true\n1 0 2 2 2\n3 b\n"));
+  expect_runtime_error("space S { dim: 3, model: elliptic }\nprint(point(S, \"ghost\"));", 2, "ghost");
+  // What `nearest` takes for a text of its own is not an entry afterwards.
+  expect_runtime_error("space S { dim: 3 }\nput(S, \"a\");\nprint(len(nearest(S, \"ghost\", 1)));\nprint(point(S, \"ghost\"));", 4, "ghost");
+  expect_runtime_error("space S { dim: 3, model: elliptic }\nlet v = [1.0, 2.0];\nlet n = len(v);\nprint(point(S, push(v, 1.0)), nearest(S, push(push(v, 1.0), 2.0), 1));", 4, "dim 3");
 }
 
 TEST(engine, an_empty_space_answers_with_nothing) {
-  const Outcome out = run_ok("space S { dim: 3 }\nlet q = point(S, [1.0, 0.0, 0.0]);\n"
-                             "print(len(nearest(S, q, 3)), len(exact(S, q, 3)), len(within(S, q, 1.0)), hop(S, q, 2).size, size(S));\n");
-  CHECK_EQ(out.last(), std::string("0 0 0 0 0"));
+  const Outcome out = run_ok("space S { dim: 3, model: elliptic }\nlet q = point(S, [1.0, 0.0, 0.0]);\n"
+                             "print(len(nearest(S, q, 3)), len(nearest(S, q, 3, exact: true)), len(nearest(S, q, within: 1.0)), size(S));\n");
+  CHECK_EQ(out.last(), std::string("0 0 0 0"));
 }
 
-TEST(engine, radius_and_arc_queries) {
-  const Outcome out = run_ok("space S { dim: 3, M: 4 }\n"
+TEST(engine, what_lies_within_a_distance) {
+  const Outcome out = run_ok("space S { dim: 3, model: elliptic, M: 4 }\n"
                              "for i in 0 .. 9 {\n"
                              "  let t = float(i) * 0.19;\n"
-                             "  insert(S, \"p\" + str(i), [cos(t), sin(t), 0.0]);\n"
+                             "  put(S, \"p\" + str(i), at: [cos(t), sin(t), 0.0]);\n"
                              "}\n"
-                             "insert(S, \"pole\", [0.0, 0.0, 1.0]);\n"
-                             "let near = within(S, point(S, [1.0, 0.0, 0.0]), 0.4);\n"
+                             "put(S, \"pole\", at: [0.0, 0.0, 1.0]);\n"
+                             "let near = nearest(S, point(S, [1.0, 0.0, 0.0]), within: 0.4);\n"
                              "var names = \"\";\n"
                              "for h in near { names = names + h.name + \" \"; }\n"
                              "print(names);\n"
                              "var all_inside = true;\n"
                              "for h in near { all_inside = all_inside && h.dist <= 0.4; }\n"
                              "print(all_inside);\n"
-                             "let along = arc(S, point(S, [1.0, 0.0, 0.0]), point(S, [0.0, 1.0, 0.0]), 8, 1);\n"
-                             "var pole_seen = false;\n"
-                             "for h in along { pole_seen = pole_seen || h.name == \"pole\"; }\n"
-                             "print(len(along) >= 5, pole_seen);\n");
+                             "print(len(nearest(S, point(S, [1.0, 0.0, 0.0]), 2, within: 0.4)), len(nearest(S, [1.0, 0.0, 0.0], within: 0.4, exact: true)));\n");
   CHECK_EQ(out.lines.size(), 3u);
   if (out.lines.size() != 3) return;
   CHECK_EQ(out.lines[0], std::string("p0 p1 p2 "));  // 0, 0.19 and 0.38 radians away, nearest first
   CHECK_EQ(out.lines[1], std::string("true"));
-  CHECK_EQ(out.lines[2], std::string("true false"));  // the arc stays on the equator
+  CHECK_EQ(out.lines[2], std::string("2 3"));  // no more than asked for
 }
 
 TEST(engine, a_plugin_free_embedding_places_text) {
-  const Outcome out = run_ok("space D { dim: 64, embedding: hash }\n"
-                             "for title in [\"conformal geometry\", \"quantum gates\", \"virtual actors\"] { insert(D, title, embed(D, title)); }\n"
-                             "print(nearest(D, embed(D, \"Quantum Gate\"), 1)[0].name, embed(D, \"abc\") == embed(D, \"ABC\"));\n");
+  const Outcome out = run_ok("space D { dim: 64, model: elliptic, embedding: hash }\n"
+                             "for title in [\"conformal geometry\", \"quantum gates\", \"virtual actors\"] { put(D, title, at: point(D, title)); }\n"
+                             "print(nearest(D, point(D, \"Quantum Gate\"), 1)[0].name, point(D, \"abc\") == point(D, \"ABC\"));\n");
   CHECK_EQ(out.last(), std::string("quantum gates true"));
-  expect_runtime_error("space D { dim: 8 }\nprint(embed(D, \"x\"));", 2, "no embedding");
+  expect_runtime_error("space D { dim: 8, model: elliptic }\nprint(point(D, \"x\"));", 2, "no embedding");
 }
 
 // --- actors -----------------------------------------------------------------------------
 
 TEST(engine, entities_are_virtual_actors) {
-  const Outcome out = run("space S { dim: 3 }\n"
-                             "insert(S, \"a\", [1.0, 0.0, 0.0]);\n"
-                             "insert(S, \"b\", [0.0, 1.0, 0.0]);\n"
+  const Outcome out = run("space S { dim: 3, model: elliptic }\n"
+                             "put(S, \"a\", at: [1.0, 0.0, 0.0]);\n"
+                             "put(S, \"b\", at: [0.0, 1.0, 0.0]);\n"
                              "let e = nearest(S, [0.9, 0.1, 0.0], 1)[0].entity;\n"
                              "print(e.type, e.key, is_active(e), activations(e));\n"                      // 1: nothing exists yet
                              "print(await e ? Name(), await e ? Space(), await e ? Touch(), await e ? Touch(), is_active(e));\n"  // 2
                              "e ! Set(\"colour\", \"red\");\n"
                              "print(passivate(e), is_active(e), state_of(e));\n"                          // 3
                              "print(await e ? Touch(), await e ? Get(\"colour\"), activations(e), passivations(e));\n"  // 4: state came back
-                             "update(S, \"a\", [0.0, 0.0, 1.0]);\n"
+                             "put(S, \"a\", at: [0.0, 0.0, 1.0]);\n"
                              "print(await e ? Vector());\n"                                               // 5: the entity follows its point
                              "remove(S, \"a\");\n"
                              "settle();\n"
@@ -361,7 +328,7 @@ TEST(engine, entities_are_virtual_actors) {
 
 TEST(engine, idle_entities_are_passivated_by_the_sweep) {
   const Outcome out = run_ok("system { entity_idle: 2s }\nspace S { dim: 3 }\n"
-                             "insert(S, \"a\", [1.0, 0.0, 0.0]);\n"
+                             "put(S, \"a\", at: [1.0, 0.0, 0.0]);\n"
                              "let e = nearest(S, [1.0, 0.0, 0.0], 1)[0].entity;\n"
                              "print(await e ? Touch(), sweep(), is_active(e));\n"
                              "advance(3s);\n"
@@ -534,8 +501,8 @@ TEST(engine, the_thread_pool_runs_the_same_program) {
                               "actor Feeder {\n"
                               "  on Feed(to: Actor<Tally>, count: Int) { for i in 0 .. count { to ! Add(1); } }\n"
                               "}\n"
-                              "space S { dim: 3 }\n"
-                              "for i in 0 .. 50 { insert(S, \"p\" + str(i), [cos(float(i)), sin(float(i)), 0.3]); }\n"
+                              "space S { dim: 3, model: elliptic }\n"
+                              "for i in 0 .. 50 { put(S, \"p\" + str(i), at: [cos(float(i)), sin(float(i)), 0.3]); }\n"
                               "for i in 0 .. 8 { Feeder(\"f\" + str(i)) ! Feed(Tally(\"t\"), 250); }\n"
                               "settle();\n"
                               "let q = qreg(2);\nh q[0];\ncx q[0], q[1];\n"
@@ -686,7 +653,7 @@ TEST(engine, noise_needs_the_density_backend_and_lowers_correlations) {
 }
 
 TEST(engine, quantum_kernels) {
-  const Outcome exact = run_ok("space S { dim: 4 }\n"
+  const Outcome exact = run_ok("space S { dim: 4, model: elliptic }\n"
                                "let u = point(S, [0.5, 0.0, 0.9, 0.1]);\n"
                                "let v = point(S, [0.7, 0.0, 0.7, 0.1]);\n"
                                "let w = point(S, [0.0, 1.0, 0.0, 0.0]);\n"
@@ -707,7 +674,7 @@ TEST(engine, quantum_kernels) {
 
   EngineOptions options;
   options.seed = 5;
-  const Outcome sampled = run_ok("space S { dim: 4 }\nquantum { shots: 4000 }\n"
+  const Outcome sampled = run_ok("space S { dim: 4, model: elliptic }\nquantum { shots: 4000 }\n"
                                  "let u = point(S, [0.5, 0.0, 0.9, 0.1]);\n"
                                  "let v = point(S, [0.7, 0.0, 0.7, 0.1]);\n"
                                  "print(q_swap_kernel(u, v, S), cos(dist(u, v)) * cos(dist(u, v)));\n",
@@ -758,11 +725,11 @@ TEST(engine, explain_trace_covers_routes_quantum_actors_and_messages) {
   options.out = [](std::string_view) {};
   Engine engine(std::move(options));
   std::vector<Diagnostic> diagnostics;
-  CHECK(engine.run("space S { dim: 3 }\n"
-                   "insert(S, \"a\", [1.0, 0.0, 0.0]);\ninsert(S, \"b\", [0.0, 1.0, 0.0]);\n"
+  CHECK(engine.run("space S { dim: 3, model: elliptic }\n"
+                   "put(S, \"a\", at: [1.0, 0.0, 0.0]);\nput(S, \"b\", at: [0.0, 1.0, 0.0]);\n"
                    "actor Echo { on Say(text: String) -> String { return text; } }\n"
                    "let hits = nearest(S, [0.9, 0.1, 0.0], 1);\n"
-                   "let truth = exact(S, [0.9, 0.1, 0.0], 1);\n"
+                   "let truth = nearest(S, [0.9, 0.1, 0.0], 1, exact: true);\n"
                    "let q = qubit();\nh q;\nlet m = measure q;\n"
                    "print(await Echo(\"e\") ? Say(\"hello\"));\n",
                    diagnostics));
@@ -780,10 +747,9 @@ TEST(engine, explain_trace_covers_routes_quantum_actors_and_messages) {
     CHECK_MSG(text_by_kind.count(kind) == 1, "no trace event of kind " << kind);
   }
   const std::string& route = text_by_kind["route"];
-  CHECK(route.find("Query/main nearest in S: descend -> beam -> take") != std::string::npos);
-  CHECK(route.find("approximate") != std::string::npos);
-  CHECK(route.find("exact in S: scan -> take   [exact scan]") != std::string::npos);
-  CHECK(route.find("result: a ") != std::string::npos);
+  CHECK(route.find("nearest in S: along the links between near neighbours   [approximate") != std::string::npos);
+  CHECK(route.find("nearest in S: compared one by one   [exact]") != std::string::npos);
+  CHECK(route.find("found: a ") != std::string::npos);
   CHECK(route.find("hops") != std::string::npos);
   CHECK(text_by_kind["quantum"].find("measure") != std::string::npos);
   CHECK(text_by_kind["quantum"].find("QuantumExecutor/main") != std::string::npos);
@@ -792,7 +758,6 @@ TEST(engine, explain_trace_covers_routes_quantum_actors_and_messages) {
   CHECK(text_by_kind["print"].find("hello") != std::string::npos);
   CHECK(!trace.empty() && to_json(trace.front()).find("\"seq\":") != std::string::npos);
   CHECK(engine.take_trace().empty());  // taken means taken
-  CHECK(engine.ir().find("route plans") != std::string::npos);
 }
 
 TEST(engine, chunks_share_one_session) {
@@ -801,10 +766,10 @@ TEST(engine, chunks_share_one_session) {
   options.out = sink.fn();
   Engine engine(std::move(options));
   std::vector<Diagnostic> d;
-  CHECK(engine.run("space S { dim: 3 }\nlet x = 20;\ndef twice(n: Int) -> Int { return n * 2; }\n"
+  CHECK(engine.run("space S { dim: 3, model: elliptic }\nlet x = 20;\ndef twice(n: Int) -> Int { return n * 2; }\n"
                    "actor Box { state v: Int = 0; on Put(n: Int) -> Int { v = v + n; return v; } }\n",
                    d));
-  CHECK(engine.run("insert(S, \"a\", [1.0, 0.0, 0.0]);\nlet y = twice(x) + 2;\nprint(y, await Box(\"b\") ? Put(y));\n", d));
+  CHECK(engine.run("put(S, \"a\", at: [1.0, 0.0, 0.0]);\nlet y = twice(x) + 2;\nprint(y, await Box(\"b\") ? Put(y));\n", d));
   CHECK(!engine.run("let z = y + nope;\n", d));       // a static error: nothing ran, nothing was declared
   CHECK(!engine.run("print(1 / (y - 42));\n", d));    // a run-time error
   d.clear();
@@ -905,7 +870,7 @@ TEST(engine, a_chunk_that_fails_while_running_declares_nothing) {
   CHECK(engine.run("quantum { max_qubits: 4 }\nspace S { dim: 3 }\nlet kept = qreg(1);\nvar count = 1;\n", d));
   // This chunk takes the three remaining qubits, changes a variable and the space,
   // declares a name and then fails.
-  CHECK(!engine.run("let a = qreg(3);\ncount = count + 1;\ninsert(S, \"p\", [1.0, 0.0, 0.0]);\nlet later = 5;\nfail(\"boom\");\n", d));
+  CHECK(!engine.run("let a = qreg(3);\ncount = count + 1;\nput(S, \"p\", at: [1.0, 0.0, 0.0]);\nlet later = 5;\nfail(\"boom\");\n", d));
   CHECK(!engine.global("a").has_value());
   CHECK(!engine.global("later").has_value());
   d.clear();
@@ -935,12 +900,12 @@ TEST(engine, a_chunk_whose_declarations_do_not_load_is_forgotten) {
   std::vector<Diagnostic> d;
   CHECK(engine.run("let x = 1;\n", d));
   // The metric does not exist, so nothing of this chunk takes effect.
-  CHECK(!engine.run("space P { dim: 3, metric: no_such_metric }\nlet y = 2;\ndef f() -> Int { return 1; }\n", d));
+  CHECK(!engine.run("space P { dim: 3, model: elliptic, metric: no_such_metric }\nlet y = 2;\ndef f() -> Int { return 1; }\n", d));
   CHECK(!d.empty() && d.back().code == "E0900" && d.back().span.line == 1);
   d.clear();
   // The space, the variable and the function can all be declared, differently.
-  CHECK(engine.run("space P { dim: 3 }\nlet y = \"two\";\ndef f() -> String { return \"one\"; }\n"
-                   "insert(P, \"a\", [1.0, 0.0, 0.0]);\nprint(x, y, f(), size(P));\n",
+  CHECK(engine.run("space P { dim: 3, model: elliptic }\nlet y = \"two\";\ndef f() -> String { return \"one\"; }\n"
+                   "put(P, \"a\", at: [1.0, 0.0, 0.0]);\nprint(x, y, f(), size(P));\n",
                    d));
   CHECK_MSG(d.empty(), (d.empty() ? std::string() : d[0].code + ": " + d[0].message));
   CHECK(!sink.lines.empty() && sink.lines.back() == "1 two one 1");
@@ -1138,16 +1103,16 @@ TEST(interop, plugin_metric_embedding_and_backend) {
   CHECK_EQ(conforma_register_backend("test_broken", &broken, nullptr), 0);
 
   const int calls_before = g_metric_calls.load();
-  const Outcome space = run_ok("space P { dim: 8, metric: test_chord, embedding: test_bytes }\n"
-                               "for word in [\"aaaa\", \"abab\", \"bbbb\", \"cccc\"] { insert(P, word, embed(P, word)); }\n"
-                               "let q = embed(P, \"aaab\");\n"
+  const Outcome space = run_ok("space P { dim: 8, model: elliptic, metric: test_chord, embedding: test_bytes }\n"
+                               "for word in [\"aaaa\", \"abab\", \"bbbb\", \"cccc\"] { put(P, word, at: point(P, word)); }\n"
+                               "let q = point(P, \"aaab\");\n"
                                "let found = nearest(P, q, 2);\n"
-                               "print(found[0].name, found[1].name, recall(found, exact(P, q, 2)));\n");
-  CHECK_EQ(space.last(), std::string("aaaa abab 1"));
+                               "print(found[0].name, found[1].name, found == nearest(P, q, 2, exact: true));\n");
+  CHECK_EQ(space.last(), std::string("aaaa abab true"));
   CHECK(g_metric_calls.load() > calls_before);  // the index routed with the plugin's distance
-  expect_runtime_error("space P { dim: 8, embedding: test_bytes }\nprint(embed(P, \"\"));", 2, "embedding plugin");
-  expect_runtime_error("space P { dim: 8, metric: no_such_metric }", 1, "no metric named");
-  expect_runtime_error("space P { dim: 8, embedding: no_such_embedding }", 1, "no embedding named");
+  expect_runtime_error("space P { dim: 8, model: elliptic, embedding: test_bytes }\nprint(point(P, \"\"));", 2, "embedding plugin");
+  expect_runtime_error("space P { dim: 8, model: elliptic, metric: no_such_metric }", 1, "no metric named");
+  expect_runtime_error("space P { dim: 8, model: elliptic, embedding: no_such_embedding }", 1, "no embedding named");
 
   const int applies_before = g_backend_applies.load();
   const Outcome circuit = run_ok("quantum { backend: test_sv }\n"
@@ -1205,14 +1170,14 @@ BENCH(engine_query_through_actors) {
   options.out = sink.fn();
   Engine engine(std::move(options));
   std::vector<Diagnostic> d;
-  const bool ok = engine.run("space S { dim: 16, M: 12, ef_construction: 96, ef_search: 64, seed: 3 }\n"
+  const bool ok = engine.run("space S { dim: 16, model: elliptic, M: 12, ef_construction: 96, ef_search: 64, seed: 3 }\n"
                              "var i = 0;\n"
                              "while (i < 3000) {\n"
                              "  let t = float(i);\n"
                              "  var v = [0.0];\n"
                              "  v = [sin(t * 1.7), cos(t * 2.3), sin(t * 0.9), cos(t * 3.1), sin(t * 4.3), cos(t * 0.37), sin(t * 5.9), cos(t * 7.7),\n"
                              "       sin(t * 0.13), cos(t * 1.31), sin(t * 2.71), cos(t * 0.57), sin(t * 3.3), cos(t * 6.1), sin(t * 8.3), cos(t * 9.1)];\n"
-                             "  insert(S, \"p\" + str(i), v);\n"
+                             "  put(S, \"p\" + str(i), at: v);\n"
                              "  i = i + 1;\n"
                              "}\n"
                              "var total = 0.0;\n"
@@ -1220,7 +1185,8 @@ BENCH(engine_query_through_actors) {
                              "  let t = float(j) + 0.5;\n"
                              "  let q = [cos(t * 1.1), sin(t * 2.9), cos(t * 0.7), sin(t * 1.9), cos(t * 3.3), sin(t * 0.21), cos(t * 4.1), sin(t * 6.3),\n"
                              "           cos(t * 0.33), sin(t * 1.77), cos(t * 2.05), sin(t * 0.81), cos(t * 5.5), sin(t * 3.9), cos(t * 7.3), sin(t * 8.8)];\n"
-                             "  total = total + recall(nearest(S, q, 10), exact(S, q, 10));\n"
+                             "  let truth = nearest(S, q, 10, exact: true);\n"
+                             "  for h in nearest(S, q, 10) { if (h.dist <= truth[9].dist) { total = total + 0.1; } }\n"
                              "}\n"
                              "print(\"language-level recall@10 over 200 queries on 3000 points:\", total / 200);\n",
                              d);
@@ -1524,7 +1490,7 @@ TEST(engine, the_state_of_actors_outlasts_the_run_in_the_store) {
   const std::filesystem::path dir = fresh_directory("store");
   const std::string program = "system { store: \"" + dir.string() + "\" }\n"
                               "struct Entry { who: String, amount: Int }\n"
-                              "space S { dim: 2 }\n"
+                              "space S { dim: 2, model: elliptic }\n"
                               "actor Ledger {\n"
                               "  state total: Int = 0;\n"
                               "  state entries: List<Entry> = [];\n"
@@ -1541,7 +1507,7 @@ TEST(engine, the_state_of_actors_outlasts_the_run_in_the_store) {
                               "  on Meet(other: Actor<Ledger>) { peers = push(peers, other); }\n"
                               "  on Show() -> String { return str(total) + \" \" + str(len(entries)) + \" \" + str(by_name) + \" \" + str(len(peers)) + \" \" + str(last); }\n"
                               "}\n"
-                              "insert(S, \"p\", [1.0, 0.0]);\n"
+                              "put(S, \"p\", at: [1.0, 0.0]);\n"
                               "let book = Ledger(\"main\");\n"
                               "print(await (book ? Show()));\n"
                               "print(await (book ? Add(\"ann\", 5)), await (book ? Add(\"bob\", 7)));\n"

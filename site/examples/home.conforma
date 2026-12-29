@@ -13,7 +13,7 @@ put(Home, ["dog", "cat"], in: "animal");
 put(Home, "rex", in: "dog", tags: ["mine"]);
 put(Home, "tom", in: ["cat", "pet"]);
 print(names(over(Home, "rex")));
-put(Home, "dog", in: "pet");                   // said later: a dog is a pet too, and so is rex
+put(Home, "dog", in: "pet");               // said later: a dog is a pet too, and so is rex
 print(names(over(Home, "rex")));
 print(names(under(Home, "pet")));
 print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex"));

@@ -1,10 +1,10 @@
 space Net {
-  dim: 3,
+  dim: 3, model: elliptic,
   seed: 1,
 }
 
 space Kept {
-  dim: 3,
+  dim: 3, model: elliptic,
   seed: 1,
   memory: 1,
 }
@@ -17,8 +17,8 @@ def reached(from: String, tags: Map<String, Bool>, most: Int) -> List<List<Strin
   for hop in 0 .. most {
     var next: List<String> = [];
     for n in front {
-      for e in edges_of(Net, n) {
-        if (e[0] == n && has(tags, e[1]) && !has(seen, e[2])) {
+      for e in match all (n) -[]-> () in Net {
+        if (has(tags, e[1]) && !has(seen, e[2])) {
           seen[e[2]] = true;
           next.append(e[2]);
           out.append([e[0], e[1], e[2], "->"]);
@@ -38,7 +38,7 @@ def main() -> Result<Unit, String> with actor_io {
     names.append("p" + str(i));
     pts.append([1.0, float(i), 0.5]);
   }
-  insert_all(Net, names, pts);
+  put(Net, names, at: pts);
   var x: U64 = 88172645463325252;
   var froms: List<String> = [];
   var tos: List<String> = [];
@@ -55,8 +55,8 @@ def main() -> Result<Unit, String> with actor_io {
       tags.append("t" + str(int((x >> 40) % 3)));
     }
   }
-  insert_edges(Net, froms, tos, tags);
-  let r = load_bytes(Kept, save_bytes(Net));
+  link(Net, froms, tags, tos);
+  let r = load(Kept, save(Net));
   print(is_ok(r));
   var same = true;
   var total = 0;

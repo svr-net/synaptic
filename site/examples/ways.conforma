@@ -14,7 +14,7 @@ link(Parts, "Bolt", "makes", "wheel");
 for way in match ("cable") <-["needs"]-{1,} () in Parts {
   print(len(way), way[len(way) - 1][2]);
 }
-// What else the maker of the spoke makes; of each way its last edge.
+// What else the maker of the spoke makes; of each way its last link.
 print(match last ("spoke") <-["makes"]- () -["makes"]-> () in Parts);
 // What any maker makes.
 print(match last (in "maker") -["makes"]-> () in Parts);

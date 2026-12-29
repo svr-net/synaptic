@@ -39,13 +39,13 @@ like a poodle: beagle
 like a poodle: cat
 ```
 
-These are all the calls a program needs:
+These are the calls. A list of names goes where one name goes:
 
 | To say | |
 |---|---|
 | `put(S, name, in: holder)` | a poodle is a dog; what is said of dogs holds for poodles |
 | `link(S, from, label, to)` | a dog chases a cat |
-| `remove(S, name)` | takes it out |
+| `remove(S, name)`, `remove(S, from, label, to)` | takes a thing, or a link, out |
 
 | To ask | | What answers it |
 |---|---|---|
@@ -56,6 +56,7 @@ These are all the calls a program needs:
 | To keep | |
 |---|---|
 | `save(S, path)`, `load(S, path)` | to a file and back |
+| `size(S)`, `tags(S, name)`, `clear(S)` | how many things, the tags of one, all taken out |
 
 Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first
 two questions are answered exactly. The third is answered by looking at a few things, not at all, so it can miss one.
@@ -71,8 +72,8 @@ two questions are answered exactly. The third is answered by looking at a few th
 - **The links between neighbours cannot be switched off.** They take time to make: fewer of them (`M: 4`) and a smaller
   `ef_construction` make a space faster to fill and its answers less complete.
 
-A program that works with positions, distances and spheres themselves finds those calls in the reference, under
-[Spaces by position](docs/language.md#spaces-by-position). Nobody else needs them.
+There are seven more, for programs with positions of their own: `point`, `dist`, `radius`, `grade`, `meets`, `zoom` and
+`prepare`. The reference says what each does, and what `put` and `nearest` take besides: [Spaces](docs/language.md#spaces).
 
 ## What else the language gives
 

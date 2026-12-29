@@ -130,15 +130,14 @@ Consequences:
 
 - The engine's own leaf actors - coordinator, router, executor, console, trace - are
   registered as `never_waits`: they answer from their own state and at most `tell`.
-  Operations that involve several of them are driven by the client, step by step. An
-  insert, for example, is `Reserve` at the coordinator (which refuses a duplicate name),
-  then `Insert` at the router, and `Unreserve` if that fails. `insert_all` is `ReserveAll`
-  (every name or none), `InsertAll`, and `UnreserveAll` if that fails. `save` is
+  Operations that involve several of them are driven by the client, step by step. `put`,
+  for example, is `PutAll` at the coordinator (which gives each name its label), then `Put`
+  at the router, and `UnreserveAll` for the new names if that fails. `save` is
   `SaveIndex` at the router, then `SaveNames` at the coordinator, both writing to the same
   file in turn, then the commit record; `load` is `LoadIndex`, then `LoadNames`, which
   checks the names against the labels the router loaded, and `Unload` at the router if
   the names do not fit, so that the space stays empty.
-- Inside one handler of the router, `insert_all` and `nearest_all` share their work out
+- Inside one handler of the router, a `put` or a `nearest` of many shares its work out
   among the program's threads: helper threads claim runs of the batch with a fetch-add,
   each searches with visit marks and buffers of its own (thread-local), only the router's
   thread changes the graph, and the router's thread spins until the helpers have left.
@@ -161,10 +160,10 @@ Tests: `actor.a_waiting_handler_runs_only_the_actor_it_waits_for` (25 seeds),
 
 - Messages from one sender to one receiver are handled in the order they were sent.
 - Nothing is promised about messages from different senders.
-- A change to a space's field (`anchor`, `set_anchor`, `zoom`, `adapt`) is applied by the
-  coordinator, which sends the new field to the router before it replies. The client that
+- A change to how far a space is stretched (`zoom`) is applied by the
+  coordinator, which sends it to the router before it replies. The client that
   made the change therefore sees it in its next search. Another actor searching at the
-  same moment sees the field from before or after the change, never a mixture: the router
+  same moment sees the space from before or after the change, never a mixture: the router
   replaces its copy inside one handler.
 - A `tell` returns as soon as the message is queued. `settle()` at the top level runs
   until no message is left.

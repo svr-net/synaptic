@@ -85,8 +85,8 @@ void expect_error(const std::string& source, const std::string& code, int line, 
 
 TEST(cov_b_engine, settings_written_as_constant_expressions) {
   expect_out("system { seed: 1 + 2 * 3 - 4 / 2, sweep: 10ms }\nquantum { seed: -(-3), dt: 2ns }\nprint(1);\n", "1\n");
-  expect_out("space S { dim: 3, omega0: pi }\nspace T { dim: 3, omega0: -(-2.0) * 2.0 / 1.0 - 1.0 + 1.0 }\nprint(1);\n", "1\n");
-  expect_out("space S { dim: 3, metric: path }\ninsert(S, \"a\", [1.0, 0.0, 0.0]);\nprint(size(S));\n", "1\n");
+  expect_out("space S { dim: 3, model: elliptic, omega0: pi }\nspace T { dim: 3, model: elliptic, omega0: -(-2.0) * 2.0 / 1.0 - 1.0 + 1.0 }\nprint(1);\n", "1\n");
+  expect_out("space S { dim: 3, model: elliptic, metric: path }\nput(S, \"a\", at: [1.0, 0.0, 0.0]);\nprint(size(S));\n", "1\n");
 }
 
 TEST(cov_b_engine, a_later_chunk_cannot_undo_what_an_earlier_one_set) {
@@ -106,7 +106,7 @@ TEST(cov_b_engine, integers_of_128_bits_and_u64_in_min_max_and_operators) {
 }
 
 TEST(cov_b_engine, values_of_the_rarer_kinds) {
-  expect_out("space S { dim: 3 }\nlet p = point(S, [1.0, 0.0, 0.0]);\nprint(p.space);\n", "S\n");
+  expect_out("space S { dim: 3, model: elliptic }\nlet p = point(S, [1.0, 0.0, 0.0]);\nprint(p.space);\n", "S\n");
   expect_out("var s = \"a\";\ns += \"b\";\nprint(s);\n", "ab\n");
   expect_out("let b: Bytes = [1];\nprint(push(b, 2));\nlet e: Bytes = [];\nprint(e, len(e), push(e, 1));\n", "[1, 2]\n[] 0 [1]\n");
   expect_out("def main() with io { print(stdout()); }\n", "<file stdout>\n");
@@ -131,100 +131,105 @@ TEST(cov_b_engine, lists_of_numbers_and_bytes_change_in_place) {
   expect_error("var v: Vec = [];\nlet z = v.pop();\nprint(z);\n", "E0900", 2, "pop from an empty list");
 }
 
-TEST(cov_b_engine, caps_inserted_and_removed_in_batches) {
-  // In a space without channels: the caps answer as caps inserted one at a time, and a removal of names the space does not
-  // hold leaves them out. A batch that fails inserts nothing.
+TEST(cov_b_engine, things_put_in_and_removed_together) {
+  // A removal of names the space does not hold leaves them out, and says how many went; no names, nothing done.
   expect_out("space S { dim: 3, seed: 1 }\n"
-             "print(insert_caps(S, [\"animal\", \"dog\", \"rex\"], [[1.0, 0.0, 0.0], [1.0, 0.1, 0.0], [1.0, 0.11, 0.0]], [0.8, 0.2, 0.0]));\n"
+             "put(S, [\"animal\", \"dog\", \"rex\"], at: [[1.0, 0.0, 0.0], [1.0, 0.1, 0.0], [1.0, 0.11, 0.0]], radius: [0.8, 0.2, 0.0]);\n"
              "var names: List<String> = [];\n"
-             "for h in caps_over(S, \"rex\") {\n  names = push(names, h.name);\n}\n"
-             "print(names, cap_radius(S, \"dog\"), size(S));\n"
-             "print(remove_all(S, [\"dog\", \"cat\", \"rex\"]), size(S), remove_all(S, []));\n"
-             "let none: List<String> = [];\nlet nowhere: List<Vec> = [];\nlet zero: List<Float> = [];\n"
-             "print(insert_caps(S, none, nowhere, zero), size(S));\n",
-             "3\n[dog, animal] 0.2 3\n2 1 0\n0 1\n");
+             "for h in over(S, \"rex\") {\n  names = push(names, h.name);\n}\n"
+             "print(names, radius(S, \"dog\"), size(S));\n"
+             "let none: List<String> = [];\n"
+             "print(remove(S, [\"dog\", \"cat\", \"rex\"]), size(S), remove(S, none));\n"
+             "put(S, none, at: [1.0, 0.0, 0.0], radius: 0.5);\nlink(S, none, \"road\", \"animal\");\nprint(size(S), size(S, \"links\"));\n",
+             "[dog, animal] 0.2 3\n2 1 0\n1 0\n");
+  // A single position, radius, holder or list of tags goes with each name.
+  expect_out("space S { dim: 3, seed: 1 }\n"
+             "put(S, [\"a\", \"b\"], at: [1.0, 0.0, 0.0], radius: [0.5, 0.2], tags: [\"x\", \"y\"]);\n"
+             "put(S, [\"c\", \"d\"], in: [[\"b\"]], at: [1.0, 0.1, 0.0], tags: [[\"p\"], []]);\n"
+             "print(tags(S, \"b\"), meets(S, \"b\", \"inside\"), meets(S, \"d\", \"inside\"), tags(S, \"c\"), tags(S, \"d\"));\n",
+             "[x, y] [a] [b] [p] []\n");
+  // A name twice in one call, and one that is there already: moved, and made a sphere, not put in again.
+  expect_out("space S { dim: 3, seed: 1 }\n"
+             "put(S, \"x\", at: [1.0, 0.0, 0.0]);\nput(S, [\"b\", \"x\", \"x\"], at: [0.0, 1.0, 0.0], radius: 0.3);\n"
+             "print(size(S), grade(S, \"x\"), meets(S, \"x\", \"inside\"));\n",
+             "2 4 [b]\n");
 }
 
-TEST(cov_b_engine, pairs_and_circles_inserted_in_batches) {
-  // Many pairs and circles in one message, with tags or without; each pair's and circle's
-  // points in the order given. A batch is checked before any of it is put in.
+TEST(cov_b_engine, pairs_and_circles_put_in_together) {
+  // Many pairs and circles in one call, with tags or without; the points of a pair in the order given. All is checked before
+  // any of it is put in.
   const std::string points =
-      "space S { dim: 3, model: spherical, channels: grade, seed: 1 }\n"
-      "insert(S, \"e\", [1.0, 0.0, 1.0]);\ninsert(S, \"n\", [0.0, 1.0, 1.0]);\n"
-      "insert(S, \"w\", [-1.0, 0.0, 1.0]);\ninsert(S, \"s\", [0.0, -1.0, 1.0]);\n";
+      "space S { dim: 3, seed: 1 }\n"
+      "put(S, [\"e\", \"n\", \"w\", \"s\"], at: [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]]);\n";
   expect_out(points +
-                 "print(insert_pairs(S, [\"e-n\", \"w-n\"], [\"e\", \"w\"], [\"n\", \"n\"], [[\"road\"], []]), "
-                 "insert_circles(S, [\"ring\"], [\"s\"], [\"n\"], [\"w\"]), size(S));\n"
-                 "print(ends(S, \"w-n\"), ends(S, \"ring\"), ends(S, \"e\"), tags(S, \"e-n\"), tags(S, \"w-n\"), meets(S, \"n\", \"end\"));\n"
-                 "print(insert_pair(S, \"w-s\", \"w\", \"s\", [\"path\"]) >= 0, tags(S, \"w-s\"), "
-                 "insert_circle(S, \"ring2\", \"e\", \"w\", \"s\", [\"loop\"]) >= 0, tags(S, \"ring2\"));\n"
-                 "let none: List<String> = [];\nprint(insert_pairs(S, none, none, none), insert_circles(S, none, none, none, none), size(S));\n"
-                 "print(remove(S, \"w\"), ends(S, \"w-n\"), ends(S, \"ring\"), meets(S, \"w-n\", \"joins\"));\n",
-             "2 1 7\n[w, n] [s, n, w] [] [road] [] [e-n, w-n]\ntrue [path] true [loop]\n0 0 9\ntrue [n] [s, n] [n]\n");
-  expect_error(points + "print(insert_pairs(S, [\"x\"], [\"e\"], [\"nobody\"]));\n", "E0900", 6,
-               "the space `S` holds no entity named \"nobody\"");
-  expect_error(points + "print(insert_pairs(S, [\"x\", \"y\"], [\"e\", \"n\"], [\"n\", \"n\"]));\n", "E0900", 6,
-               "`y`: the two points of a pair are one point");
-  expect_error(points + "print(insert_circles(S, [\"c\"], [\"e\"], [\"n\"], [\"e\"]));\n", "E0900", 6,
-               "`c`: two of the points of a circle are one point");
-  expect_error(points + "print(insert_pairs(S, [\"x\", \"y\"], [\"e\"], [\"n\", \"w\"]));\n", "E0900", 6,
-               "`insert_pairs` needs one point of each list for each name: 2 names, 1 points in a list");
-  expect_error(points + "print(insert_pairs(S, [\"x\"], [\"e\"], [\"n\"], [[\"a\"], [\"b\"]]));\n", "E0900", 6,
-               "`insert_pairs` needs a list of tags for each name: 1 names, 2 lists of tags");
-  expect_error(points + "print(insert_pairs(S, [\"x\", \"x\"], [\"e\", \"w\"], [\"n\", \"n\"]));\n", "E0900", 6,
-               "the space `S` already holds an entity named \"x\"");
-  expect_error(points + "print(ends(S, \"nobody\"));\n", "E0900", 6, "the space `S` holds no entity named \"nobody\"");
-  expect_error("space P { dim: 3, seed: 1 }\ninsert(P, \"e\", [1.0, 0.0, 1.0]);\ninsert(P, \"n\", [0.0, 1.0, 1.0]);\n"
-               "print(insert_pairs(P, [\"x\"], [\"e\"], [\"n\"]));\n",
-               "E0900", 4, "`x`: pairs and circles need a space with channels (channels: grade)");
+                 "put(S, [\"e-n\", \"w-n\"], between: [[\"e\", \"n\"], [\"w\", \"n\"]], tags: [[\"road\"], []]);\n"
+                 "put(S, \"ring\", between: [\"s\", \"n\", \"w\"]);\nprint(size(S));\n"
+                 "print(meets(S, \"w-n\", \"joins\"), meets(S, \"ring\", \"joins\"), meets(S, \"e\", \"joins\"), tags(S, \"e-n\"), tags(S, \"w-n\"), meets(S, \"n\", \"end\"));\n"
+                 "put(S, \"w-s\", between: [\"w\", \"s\"], tags: [\"path\"]);\nput(S, \"ring2\", between: [\"e\", \"w\", \"s\"], tags: [\"loop\"]);\n"
+                 "print(tags(S, \"w-s\"), tags(S, \"ring2\"), grade(S, \"w-s\"), grade(S, \"ring2\"));\n"
+                 "let none: List<String> = [];\nlet pairs: List<List<String>> = [];\nput(S, none, between: pairs);\nprint(size(S));\n"
+                 "print(remove(S, \"w\"), meets(S, \"w-n\", \"joins\"));\n",
+             "7\n[w, n] [] [] [road] [] [e-n, w-n]\n[path] [loop] 2 3\n9\n1 [n]\n");
+  const auto refused = [&](const std::string& call, const std::string& why) {
+    expect_error(points + call + "\n", "E0900", 3, why);
+  };
+  refused("put(S, \"x\", between: [\"e\", \"nobody\"]);", "the space `S` holds no entity named \"nobody\"");
+  refused("put(S, [\"x\", \"y\"], between: [[\"e\", \"n\"], [\"n\", \"n\"]]);", "`y` cannot be put in: the two points of a pair are one point");
+  refused("put(S, \"c\", between: [\"e\", \"n\", \"e\"]);", "`c` cannot be put in: two of the points of a circle are one point");
+  refused("put(S, \"c\", between: [\"e\", \"n\", \"w\", \"s\"]);", "a pair is made from two points and a circle from three");
+  refused("put(S, [\"x\", \"y\", \"z\"], between: [[\"e\", \"n\"], [\"n\", \"w\"]]);", "`put` needs one list of points for all or one for each: 3 names, 2 found");
+  refused("put(S, \"x\", between: [\"e\", \"n\"], tags: [[\"a\"], [\"b\"]]);", "`put` needs one list of tags for all or one for each: 1 names, 2 found");
+  refused("put(S, \"x\", between: [\"e\", \"n\"], in: \"e\");", "`between:` stands alone, or with `tags:`");
+  refused("print(meets(S, \"nobody\", \"joins\"));", "the space `S` holds no entity named \"nobody\"");
 }
 
-TEST(cov_b_engine, edges_made_walked_saved_and_removed) {
-  // Tagged edges between entries of any grade, in a space with channels or without; found from
-  // either end, kept when the space is saved into bytes and loaded.
+TEST(cov_b_engine, links_made_asked_for_saved_and_removed) {
+  // Links with a label between entries, found from either end, kept when the space is saved into bytes and loaded.
   const std::string towns =
       "space S { dim: 3, seed: 1 }\nspace T { dim: 3, seed: 1 }\n"
-      "insert_all(S, [\"a\", \"b\", \"c\"], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);\n";
+      "put(S, [\"a\", \"b\", \"c\"], at: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);\n";
   expect_out(towns +
-                 "print(insert_edges(S, [\"a\", \"a\", \"b\"], [\"b\", \"c\", \"c\"], [\"road\", \"ferry\", \"road\"]), edge_count(S));\n"
-                 "print(edges_of(S, \"a\"), edges_of(S, \"c\"));\n"
-                 "print(edges_out(S, \"a\", \"road\"), edges_in(S, \"c\", \"road\"), edges_in(S, \"c\", \"bridge\"));\n"
-                 "let bytes = save_bytes(S);\nprint(load_bytes(T, bytes), edge_count(T), edges_of(T, \"b\"));\n"
-                 "print(remove_edges(S, [\"a\", \"a\", \"nobody\"], [\"b\", \"b\", \"c\"], [\"road\", \"road\", \"road\"]), edge_count(S));\n"
-                 "print(remove(S, \"c\"), edge_count(S), edges_of(S, \"a\"));\n",
-             "3 3\n[[a, road, b], [a, ferry, c]] [[a, ferry, c], [b, road, c]]\n[b] [b] []\nOk(3) 3 [[b, road, c], [a, road, b]]\n1 2\n"
-             "true 0 []\n");
-  expect_error(towns + "print(insert_edges(S, [\"a\"], [\"b\", \"c\"], [\"road\"]));\n", "E0900", 4,
-               "`insert_edges` needs one entry it goes to and one tag for each entry it comes from: 1 from, 2 to, 1 tags");
-  expect_error(towns + "print(insert_edges(S, [\"a\"], [\"nobody\"], [\"road\"]));\n", "E0900", 4,
-               "the space `S` holds no entity named \"nobody\"");
-  expect_error(towns + "print(insert_edges(S, [\"a\", \"b\"], [\"c\", \"b\"], [\"road\", \"road\"]), edge_count(S));\n", "E0900", 4,
-               "an edge joins two entries, not an entry to itself");
-  expect_error(towns + "print(edges_of(S, \"nobody\"));\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
+                 "link(S, [\"a\", \"a\", \"b\"], [\"road\", \"ferry\", \"road\"], [\"b\", \"c\", \"c\"]);\nprint(size(S, \"links\"));\n"
+                 "print(match all (\"a\") -[]- () in S);\nprint(match all (\"c\") -[]- () in S);\n"
+                 "print(match all (\"a\") -[\"road\"]-> () in S, match all (\"c\") <-[\"road\"]- () in S, match all (\"c\") <-[\"bridge\"]- () in S);\n"
+                 "let bytes = save(S);\nprint(load(T, bytes), size(T, \"links\"), match all () -[]-> () in T == match all () -[]-> () in S);\n"
+                 "print(remove(S, [\"a\", \"a\", \"nobody\"], \"road\", [\"b\", \"b\", \"c\"]), size(S, \"links\"));\n"
+                 "print(remove(S, \"c\"), size(S, \"links\"), match all (\"a\") -[]- () in S);\n",
+             "3\n[[a, road, b, ->], [a, ferry, c, ->]]\n[[c, ferry, a, <-], [c, road, b, <-]]\n[[a, road, b, ->]] [[c, road, b, <-]] []\nOk(3) 3 true\n1 2\n"
+             "1 0 []\n");
+  expect_error(towns + "link(S, [\"a\", \"b\", \"c\"], \"road\", [\"b\", \"c\"]);\n", "E0900", 4,
+               "`link` goes along its lists in step: 3 that links come from, 1 labels, 2 that links go to");
+  // A link may have no label; a name is never empty.
+  expect_out(towns + "link(S, \"a\", \"\", \"b\");\nprint(match all (\"a\") -[]-> () in S, remove(S, \"a\", \"\", \"b\"), size(S, \"links\"));\n", "[[a, , b, ->]] 1 0\n");
+  expect_error(towns + "put(S, [\"d\", \"\"]);\n", "E0900", 4, "a name in a space is not empty");
+  expect_error(towns + "link(S, \"a\", \"road\", \"nobody\");\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
+  expect_error(towns + "link(S, [\"a\", \"b\"], \"road\", [\"c\", \"b\"]);\n", "E0900", 4, "an edge joins two entries, not an entry to itself");
+  expect_error(towns + "print(match all (\"nobody\") -[]- () in S);\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
+  expect_error(towns + "print(size(S, \"words\"));\n", "E0900", 4, "`size` counts \"links\" or \"bytes\", or with nothing said the entries, not \"words\"");
 }
 
-TEST(cov_b_engine, edges_found_by_what_their_ends_lie_in_and_by_a_tag_or_what_lies_in_it) {
-  // Two regions with a town or two in each, and a region of the kinds of way: a tag that is the name of an entry stands for
-  // that entry and all that lies in it.
+TEST(cov_b_engine, links_found_by_what_their_ends_lie_in_and_by_their_label) {
+  // Two regions with a town or two in each, and a region of the kinds of way.
   const std::string regions =
-      "space R { dim: 3, model: spherical, channels: grade, seed: 1 }\n"
-      "insert_caps(R, [\"north\", \"south\", \"by land\", \"a\", \"b\", \"c\", \"road\", \"rail\"], [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], "
-      "[0.1, 0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 0.0, -1.0], [1.0, 0.1, 0.0], [1.0, 0.0, 0.1]], [0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]);\n"
-      "insert_edges(R, [\"a\", \"b\", \"c\", \"a\"], [\"c\", \"c\", \"a\", \"b\"], [\"road\", \"ferry\", \"rail\", \"road\"]);\n";
+      "space R { dim: 3, seed: 1 }\n"
+      "put(R, [\"north\", \"south\", \"by land\"], at: [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]], radius: 0.5);\n"
+      "put(R, [\"a\", \"b\", \"c\", \"road\", \"rail\"], at: [[0.1, 0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 0.0, -1.0], [1.0, 0.1, 0.0], [1.0, 0.0, 0.1]]);\n"
+      "link(R, [\"a\", \"b\", \"c\", \"a\"], [\"road\", \"ferry\", \"rail\", \"road\"], [\"c\", \"c\", \"a\", \"b\"]);\n";
   expect_out(regions +
-                 "print(edges_within(R, \"north\", \"\", \"south\"));\nprint(edges_within(R, \"\", \"by land\", \"\"));\n"
-                 "print(edges_within(R, \"north\", \"by land\", \"south\"), edges_within(R, \"\", \"ferry\", \"\"));\n"
-                 "print(edges_within(R, \"\", \"canal\", \"\"), edges_within(R, \"a\", \"\", \"north\"), len(edges_within(R, \"\", \"\", \"\")));\n",
-             "[[a, road, c], [b, ferry, c]]\n[[a, road, b], [a, road, c], [c, rail, a]]\n[[a, road, c]] [[b, ferry, c]]\n[] [[a, road, b]] 4\n");
-  expect_error(regions + "print(edges_within(R, \"nobody\", \"\", \"\"));\n", "E0900", 4, "the space `R` holds no entity named \"nobody\"");
+                 "print(match all (in \"north\") -[]-> (in \"south\") in R);\nprint(match all () -[in \"by land\"]-> () in R);\n"
+                 "print(match all (in \"north\") -[in \"by land\"]-> (in \"south\") in R, match all () -[\"ferry\"]-> () in R);\n"
+                 "print(match all () -[\"canal\"]-> () in R, match all (\"a\") -[]-> (in \"north\") in R, len(match all () -[]-> () in R));\n"
+                 "print(match all (\"a\", \"b\") -[!\"ferry\"]-> (!\"b\") in R, match all () -[]-> () in R limit 1);\n",
+             "[[a, road, c, ->], [b, ferry, c, ->]]\n[[a, road, b, ->], [a, road, c, ->], [c, rail, a, ->]]\n[[a, road, c, ->]] [[b, ferry, c, ->]]\n"
+             "[] [[a, road, b, ->]] 4\n[[a, road, c, ->]] [[a, road, b, ->]]\n");
+  expect_error(regions + "print(match all (in \"nobody\") -[]-> () in R);\n", "E0900", 5, "the space `R` holds no entity named \"nobody\"");
 }
 
 TEST(cov_b_engine, ways_through_the_edges_that_fit_a_pattern) {
   const std::string towns =
-      "space S { dim: 3, model: spherical, channels: grade, seed: 1 }\n"
-      "insert_caps(S, [\"north\", \"land\", \"a\", \"b\", \"c\", \"d\", \"road\", \"rail\"], [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.1, 0.0, 1.0], "
-      "[0.0, 0.1, 1.0], [0.0, 0.0, -1.0], [0.0, 0.1, -1.0], [1.0, 0.1, 0.0], [1.0, 0.0, 0.1]], [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);\n"
-      "insert_edges(S, [\"a\", \"a\", \"b\", \"c\"], [\"b\", \"d\", \"c\", \"d\"], [\"road\", \"ferry\", \"rail\", \"road\"]);\n";
+      "space S { dim: 3, model: spherical, seed: 1 }\n"
+      "put(S, [\"north\", \"land\", \"a\", \"b\", \"c\", \"d\", \"road\", \"rail\"], at: [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.1, 0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 0.0, -1.0], [0.0, 0.1, -1.0], [1.0, 0.1, 0.0], [1.0, 0.0, 0.1]], radius: [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);\n"
+      "link(S, [\"a\", \"a\", \"b\", \"c\"], [\"road\", \"ferry\", \"rail\", \"road\"], [\"b\", \"d\", \"c\", \"d\"]);\n";
   expect_out(towns +
                  "let both = [\"a\", \"b\"];\nlet n = 2;\n"
                  "print(match (\"a\") -[]-> () in S);\nprint(match (both, \"c\") -[\"rail\", [\"road\"]]->{n} () in S);\n"
@@ -250,69 +255,50 @@ TEST(cov_b_engine, ways_through_the_edges_that_fit_a_pattern) {
   expect_error(towns + "let n = 0;\nprint(match (\"a\") -[]->{n - 1, 2} () in S);\n", "E0900", 5, "how many edges must be 0 or more, found -1");
   expect_error(towns + "print(match (\"a\") -[]->{2, 1} () in S);\n", "E0900", 4, "how many edges at most must be 2 or more, found 1");
   expect_error(towns + "print(match (\"a\") -[]->{0} () in S);\n", "E0900", 4, "an arrow of `match` must have room for an edge");
-  expect_error(towns + "print(match (\"a\", 3) -[]-> () in S);\n", "E0302", 4, "the entry a way starts from is named by a String or a List<String>, found Int");
-  expect_error(towns + "print(match (\"a\") -[true]-> () in S);\n", "E0302", 4, "the tag of an edge is named by a String or a List<String>, found Bool");
-  expect_error(towns + "print(match (\"a\") -[]-> (!2) in S);\n", "E0302", 4, "the entry an arrow leads to is named by a String or a List<String>, found Int");
-  expect_error(towns + "print(match (\"a\") -[]->{1, \"b\"} () in S);\n", "E0302", 4, "how many edges at most");
-  expect_error(towns + "print(match (\"a\") -[]-> () in T);\n", "E0300", 4, "must be a declared space");
+  expect_error(towns + "print(match (\"a\", 3) -[]-> () in S);\n", "E0302", 4, "the entry a way starts from needs a String or a List<String>, found Int");
+  expect_error(towns + "print(match (\"a\") -[true]-> () in S);\n", "E0302", 4, "the label of a link needs a String or a List<String>, found Bool");
+  expect_error(towns + "print(match (\"a\") -[]-> (!2) in S);\n", "E0302", 4, "the entry an arrow leads to needs a String or a List<String>, found Int");
+  expect_error(towns + "print(match (\"a\") -[]->{1, \"b\"} () in S);\n", "E0302", 4, "how many links at most needs Int, found String");
+  expect_error(towns + "print(match (\"a\") -[]-> () in T);\n", "E0300", 4, "`T` is not declared");
   expect_error(towns + "def f() -> Int {\n  return len(match (\"a\") -[]-> () in S);\n}\n", "E0401", 5, "`match` in a space");
   expect_error(towns + "print(match (\"a\") -[]-> () in S limit -1);\n", "E0900", 4, "the limit of `match` must be 0 or more, found -1");
 }
 
-TEST(cov_b_engine, spheres_fitted_in_batches) {
-  // On a circle: a, and q1 and q2, which cross it and between them cover it. x fits nowhere in a alone and is let go; y
-  // is to lie in x, of the batch, which found no place, and in a: it finds none either; z lies in all three.
-  const std::string circle =
-      "space C { dim: 2, model: spherical, channels: grade, seed: 1 }\n"
-      "insert_cap(C, \"a\", [1.0, 0.0], 0.5);\n"
-      "insert_cap(C, \"q1\", [0.9800665778412416, -0.19866933079506122], 0.6);\n"
-      "insert_cap(C, \"q2\", [0.9800665778412416, 0.19866933079506122], 0.6);\n"
-      "insert(C, \"dot\", [0.0, -1.0]);\n";
-  expect_out(circle +
-                 "print(fit_caps(C, [\"x\", \"y\", \"z\"], [[1.0, 0.0], [1.0, 0.0], [-1.0, 0.0]], [0.25, 0.1, 0.1], "
-                 "[[\"a\"], [\"x\", \"a\"], [\"a\", \"q1\", \"q2\"]]), size(C));\n"
-                 "print(insert_cap(C, \"x\", [-1.0, 0.0], 0.1) >= 0, size(C), meets(C, \"z\", \"inside\"));\n",
-             "[[], [], [a, q1, q2]] 5\ntrue 6 [a, q1, q2]\n");
-  // With tags, for spheres and for points; a point whose only sphere found no place is let go with it.
-  expect_out(circle +
-                 "print(fit_caps(C, [\"x\", \"z\", \"p\", \"q\"], [[1.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [1.0, 0.0]], [0.25, 0.1, 0.0, 0.0], "
-                 "[[\"a\"], [\"a\", \"q1\", \"q2\"], [\"a\", \"q1\", \"q2\"], [\"x\"]], [[\"arc\"], [\"arc\", \"lens\"], [\"dot\"], [\"dot\"]]));\n"
-                 "print(tags(C, \"z\"), tags(C, \"p\"), grade(C, \"p\"), grade(C, \"q\"), size(C));\n",
-             "[[], [a, q1, q2], [a, q1, q2], []]\n[arc, lens] [dot] 1 0 6\n");
-  expect_error(circle + "print(fit_caps(C, [\"x\"], [[1.0, 0.0]], [0.1], [[\"a\"]], [[\"b\"], [\"c\"]]));\n", "E0900", 6,
-               "`fit_caps` needs one list of tags for each name: 1 names, 2 lists of tags");
-  expect_error(circle + "let n: List<String> = [\"x\", \"y\"];\nlet c: List<Vec> = [[1.0, 0.0], [1.0, 0.0]];\nlet r: List<Float> = [0.1, 0.1];\n"
-                        "let w: List<List<String>> = [[\"a\"]];\nprint(fit_caps(C, n, c, r, w));\n",
-               "E0900", 10, "`fit_caps` needs one centre, one radius and one list of spheres to lie in for each name: 2 names, 2 centres, 2 radii, 1 lists");
-  expect_error(circle + "print(fit_caps(C, [\"x\"], [[1.0, 0.0]], [-0.1], [[\"a\"]]));\n", "E0900", 6,
-               "a radius must be a finite number of 0 or more (0: a point)");
-  expect_error(circle + "let w: List<List<String>> = [[]];\nprint(fit_caps(C, [\"x\"], [[1.0, 0.0]], [0.1], w));\n", "E0900", 7,
-               "`fit_caps` fits each sphere within one sphere at least");
-  expect_error(circle + "print(fit_caps(C, [\"x\"], [[1.0, 0.0]], [0.1], [[\"nobody\"]]));\n", "E0900", 6,
-               "the space `C` holds no entity named \"nobody\"");
-  expect_error(circle + "print(fit_caps(C, [\"x\"], [[1.0, 0.0]], [0.1], [[\"dot\"]]));\n", "E0900", 6,
-               "`fit_caps` fits a sphere within spheres, of the space or of the batch before it");
-  expect_error("space P { dim: 2, seed: 1 }\ninsert_cap(P, \"a\", [1.0, 0.0], 0.5);\nprint(fit_caps(P, [\"x\"], [[1.0, 0.0]], [0.1], [[\"a\"]]));\n",
-               "E0900", 3, "`fit_caps` needs a space with channels (channels: grade)");
+TEST(cov_b_engine, things_put_near_a_place_and_in_what_holds_them) {
+  // a, and q1 and q2 that cross it: z lies in all three, by its place; w is said to lie in a alone, so it goes where a is and
+  // the two others are not.
+  const std::string three =
+      "space C { dim: 3, seed: 1 }\n"
+      "put(C, \"a\", at: [0.0, 0.0, 1.0], radius: 0.5);\n"
+      "put(C, [\"q1\", \"q2\"], at: [[0.4, 0.0, 1.0], [-0.4, 0.0, 1.0]], radius: 0.45);\n";
+  expect_out(three +
+                 "put(C, [\"z\", \"w\"], in: [[\"a\", \"q1\", \"q2\"], [\"a\"]], at: [0.0, 0.0, 1.0], radius: [0.02, 0.01], tags: [[\"arc\"], [\"arc\", \"lens\"]]);\n"
+                 "print(meets(C, \"z\", \"inside\"), meets(C, \"w\", \"inside\"), tags(C, \"w\"), grade(C, \"z\"));\n"
+                 "put(C, \"p\", in: \"w\", at: [0.0, 0.0, 1.0]);\nprint(grade(C, \"p\"), meets(C, \"p\", \"inside\"), size(C));\n",
+             "[a, q1, q2] [a] [arc, lens] 4\n1 [w] 6\n");
+  // On a circle, where q1 and q2 between them cover a, nothing in a can keep out of both: it lies in what was said all the same.
+  expect_out("space C { dim: 2, seed: 1 }\nput(C, \"a\", at: [1.0, 0.0], radius: 0.5);\n"
+             "put(C, [\"q1\", \"q2\"], at: [[0.9800665778412416, -0.19866933079506122], [0.9800665778412416, 0.19866933079506122]], radius: 0.6);\n"
+             "put(C, \"x\", in: \"a\", at: [1.0, 0.0], radius: 0.25);\nprint(meets(C, \"x\", \"inside\"), radius(C, \"x\"));\n",
+             "[a] 0.25\n");
+  expect_error(three + "put(C, \"x\", in: \"a\", at: [0.0, 0.0, 1.0], radius: -0.1);\n", "E0900", 4, "a radius must be a finite number of 0 or more");
+  expect_error(three + "put(C, \"x\", in: \"nobody\", at: [0.0, 0.0, 1.0]);\n", "E0900", 4, "the space `C` holds no entity named \"nobody\"");
+  expect_error(three + "put(C, [\"x\", \"y\"], in: [[\"a\"], [\"a\"], [\"a\"]]);\n", "E0900", 4, "`put` needs one list of what it lies in for all or one for each: 2 names, 3 found");
+  expect_error(three + "put(C, \"a\", in: \"a\");\n", "E0900", 4, "`a` cannot be put in `a`");
 }
 
 TEST(cov_b_engine, run_time_errors_of_numbers_spaces_and_observables) {
   expect_error("print(floor(1e300));\n", "E0900", 1, "the number 1e+300 has no integer value");
   expect_error("print(int(1e300));\n", "E0900", 1, "has no integer value");
-  expect_error("space S { dim: 2 }\nlet n: List<String> = [\"a\", \"b\"];\nlet p: List<Vec> = [[1.0, 0.0]];\nprint(insert_all(S, n, p));\n",
-               "E0900", 4, "`insert_all` needs one position for each name: 2 names, 1 positions");
-  expect_error("space S { dim: 2 }\nlet n: List<String> = [\"a\", \"a\"];\nlet p: List<Vec> = [[1.0, 0.0], [0.0, 1.0]];\nprint(insert_all(S, n, p));\n",
-               "E0900", 4, "the space `S` already holds an entity named \"a\"");
-  expect_error("space S { dim: 2 }\nlet n: List<String> = [\"a\", \"b\"];\nlet c: List<Vec> = [[1.0, 0.0], [0.0, 1.0]];\n"
-               "let r: List<Float> = [0.5];\nprint(insert_caps(S, n, c, r));\n",
-               "E0900", 5, "`insert_caps` needs one centre and one radius for each name: 2 names, 2 centres, 1 radii");
-  expect_error("space S { dim: 2 }\nlet n: List<String> = [\"a\"];\nlet c: List<Vec> = [[1.0, 0.0]];\nlet r: List<Float> = [-1.0];\n"
-               "print(insert_caps(S, n, c, r));\n",
+  expect_error("space S { dim: 2, model: elliptic }\nlet n: List<String> = [\"a\", \"b\", \"c\"];\nlet p: List<Vec> = [[1.0, 0.0], [0.0, 1.0]];\nprint(put(S, n, at: p));\n",
+               "E0900", 4, "`put` needs one position for all or one for each: 3 names, 2 found");
+  expect_error("space S { dim: 2, model: elliptic }\nlet n: List<String> = [\"a\", \"b\", \"c\"];\nlet c: Vec = [1.0, 0.0];\n"
+               "let r: List<Float> = [0.5, 0.1];\nprint(put(S, n, at: c, radius: r));\n",
+               "E0900", 5, "`put` needs one radius for all or one for each: 3 names, 2 found");
+  expect_error("space S { dim: 2, model: elliptic }\nlet n: List<String> = [\"a\"];\nlet c: List<Vec> = [[1.0, 0.0]];\nlet r: List<Float> = [-1.0];\n"
+               "print(put(S, n, at: c, radius: r));\n",
                "E0900", 5, "a radius must be a finite number of 0 or more");
-  expect_error("space S { dim: 2 }\ninsert(S, \"a\", [1.0, 0.0]);\nlet n: List<String> = [\"b\", \"a\"];\n"
-               "let c: List<Vec> = [[1.0, 0.0], [0.0, 1.0]];\nlet r: List<Float> = [0.5, 0.5];\nprint(insert_caps(S, n, c, r), size(S));\n",
-               "E0900", 6, "the space `S` already holds an entity named \"a\"");
-  expect_error("space S { dim: 3 }\nlet v: Vec = [1.0, 0.0];\ninsert(S, \"a\", v);\n", "E0900", 3,
+  expect_error("space S { dim: 3, model: elliptic }\nlet v: Vec = [1.0, 0.0];\nput(S, \"a\", at: v);\n", "E0900", 3,
                "the vector has 2 coordinates, but the space `S` has dim 3");
   expect_error("let o = \"Z\";\nlet r = qreg(2);\nprint(expect(o, r));\n", "E0900", 3, "the observable \"Z\" has 1 letters for 2 qubit(s)");
   expect_error("let o = \"AB\";\nlet r = qreg(2);\nprint(expect(o, r));\n", "E0900", 3, "an observable is a string of the letters I, X, Y and Z");
@@ -337,18 +323,18 @@ TEST(cov_b_engine, actors_supervisors_and_qubits_in_functions) {
              "actor W [supervisor: Boss(\"b\")] {\n on Go() { assert(false, \"no\"); }\n}\nW(\"w\") ! Go();\nprint(1);\n",
              "1\n");
   expect_out("def f() with quantum_stochastic { let q = qubit(); h q; let r = q; let m = measure r; print(len(str(m))); }\nf();\n", "1\n");
-  expect_out("space S { dim: 2 }\ninsert(S, \"a\", [1.0, 0.0]);\ninsert(S, \"b\", [0.0, 1.0]);\n"
-             "let q: List<Vec> = [[1.0, 0.0], [0.0, 1.0]];\nlet all = nearest_all(S, q, 1);\nprint(all[0][0].name, all[1][0].name);\n",
+  expect_out("space S { dim: 2, model: elliptic }\nput(S, \"a\", at: [1.0, 0.0]);\nput(S, \"b\", at: [0.0, 1.0]);\n"
+             "let q: List<Vec> = [[1.0, 0.0], [0.0, 1.0]];\nlet all = nearest(S, q, 1);\nprint(all[0][0].name, all[1][0].name);\n",
              "a b\n");
 }
 
 TEST(cov_b_engine, saving_and_loading_a_space_with_a_removal) {
   const std::string path = (std::filesystem::temp_directory_path() / "cov_b_remove_save_load.space").string();
-  expect_out("space S { dim: 2 }\nspace T { dim: 2 }\ndef main() -> Result<Unit, String> with io, actor_io, approx_route {\n"
-             "  insert(S, \"a\", [1.0, 0.0]);\n  insert(S, \"b\", [0.0, 1.0]);\n  let p = \"" + path + "\";\n  print(try save(S, p) > 0);\n"
+  expect_out("space S { dim: 2, model: elliptic }\nspace T { dim: 2, model: elliptic }\ndef main() -> Result<Unit, String> with io, actor_io, approx_route {\n"
+             "  put(S, \"a\", at: [1.0, 0.0]);\n  put(S, \"b\", at: [0.0, 1.0]);\n  let p = \"" + path + "\";\n  print(try save(S, p) > 0);\n"
              "  remove(S, \"a\");\n  print(try save(S, p) > 0);\n  print(try load(T, p), size(T));\n  print(load(T, p));\n  return remove_file(p);\n}\n",
              "true\ntrue\n1 1\nErr(`load` needs an empty space: `T` holds 1 entries)\n");
-  expect_out("space S { dim: 2 }\ndef main() with io, actor_io { insert(S, \"a\", [1.0, 0.0]);\n print(save(S, \"/no/such/dir/x.space\")); }\n",
+  expect_out("space S { dim: 2, model: elliptic }\ndef main() with io, actor_io { put(S, \"a\", at: [1.0, 0.0]);\n print(save(S, \"/no/such/dir/x.space\")); }\n",
              "Err(cannot create /no/such/dir/x.space.part: No such file or directory)\n");
 }
 
@@ -387,10 +373,10 @@ void copy_space_file(const std::string& from, const std::string& to, bool bad_fi
 TEST(cov_b_engine, a_saved_space_that_does_not_fit) {
   const std::string saved = (std::filesystem::temp_directory_path() / "cov_b_fit.space").string();
   const std::string tampered = saved + ".bad";
-  expect_out("space S { dim: 2 }\ndef main() with io, actor_io {\n"
-             "  insert(S, \"a\", [1.0, 0.0]);\n  insert(S, \"b\", [0.0, 1.0]);\n  print(is_ok(save(S, \"" + saved + "\")));\n}\n",
+  expect_out("space S { dim: 2, model: elliptic }\ndef main() with io, actor_io {\n"
+             "  put(S, \"a\", at: [1.0, 0.0]);\n  put(S, \"b\", at: [0.0, 1.0]);\n  print(is_ok(save(S, \"" + saved + "\")));\n}\n",
              "true\n");
-  const std::string load = "space T { dim: 2 }\ndef main() with io, actor_io, approx_route {\n  print(load(T, \"" + tampered + "\"));\n}\n";
+  const std::string load = "space T { dim: 2, model: elliptic }\ndef main() with io, actor_io, approx_route {\n  print(load(T, \"" + tampered + "\"));\n}\n";
   copy_space_file(saved, tampered, true, false);
   const Outcome field = run(load);
   CHECK_MSG(field.text().find("the saved field does not fit: omega0 and zoom must be positive") != std::string::npos, field.text() << field.errors());
@@ -405,28 +391,28 @@ TEST(cov_b_engine, a_space_saved_into_bytes_loads_from_them) {
   const std::string path = (std::filesystem::temp_directory_path() / "cov_b_bytes.space").string();
   // The same space gives the same bytes; another space loads them and saves the same bytes;
   // the bytes are a space file, and a space file's bytes load.
-  expect_out("space S { dim: 2 }\nspace T { dim: 2 }\nspace U { dim: 2 }\nspace V { dim: 2 }\n"
+  expect_out("space S { dim: 2, model: elliptic }\nspace T { dim: 2, model: elliptic }\nspace U { dim: 2, model: elliptic }\nspace V { dim: 2, model: elliptic }\n"
              "def main() -> Result<Unit, String> with io, actor_io, approx_route {\n"
-             "  insert(S, \"a\", [1.0, 0.0]);\n  insert(S, \"b\", [0.0, 1.0]);\n  remove(S, \"b\");\n  insert(S, \"c\", [0.6, 0.8]);\n"
-             "  let b = save_bytes(S);\n  print(len(b) > 0, save_bytes(S) == b);\n"
-             "  print(try load_bytes(T, b), size(T), nearest(T, [0.0, 1.0], 1)[0].name, save_bytes(T) == b);\n"
-             "  print(load_bytes(T, b));\n"
+             "  put(S, \"a\", at: [1.0, 0.0]);\n  put(S, \"b\", at: [0.0, 1.0]);\n  remove(S, \"b\");\n  put(S, \"c\", at: [0.6, 0.8]);\n"
+             "  let b = save(S);\n  print(len(b) > 0, save(S) == b);\n"
+             "  print(try load(T, b), size(T), nearest(T, [0.0, 1.0], 1)[0].name, save(T) == b);\n"
+             "  print(load(T, b));\n"
              "  let p = \"" + path + "\";\n  let out = try create(p);\n  try write(out, b);\n  try close(out);\n"
              "  print(try load(U, p), size(U));\n  print(try save(U, p) > 0);\n"
-             "  let f = try open(p);\n  let data = try read(f, 1 << 20);\n  try close(f);\n  print(try load_bytes(V, data), size(V));\n"
+             "  let f = try open(p);\n  let data = try read(f, 1 << 20);\n  try close(f);\n  print(try load(V, data), size(V));\n"
              "  return remove_file(p);\n}\n",
              "true true\n2 2 c true\nErr(`load` needs an empty space: `T` holds 2 entries)\n2 2\ntrue\n2 2\n");
 }
 
 TEST(cov_b_engine, bytes_that_are_not_a_whole_saved_space_do_not_load) {
-  expect_out("space S { dim: 2 }\nspace T { dim: 2 }\n"
+  expect_out("space S { dim: 2, model: elliptic }\nspace T { dim: 2, model: elliptic }\n"
              "def main() with io, actor_io, approx_route {\n"
-             "  let none: List<U8> = [];\n  print(load_bytes(T, none));\n"
-             "  let v2: List<U8> = [67, 70, 83, 80, 65, 67, 69, 0, 2, 0, 0, 0, 0, 0, 0, 0];\n  print(load_bytes(T, v2));\n"
-             "  let empty: List<U8> = [67, 70, 83, 80, 65, 67, 69, 0, 1, 0, 0, 0, 0, 0, 0, 0];\n  print(load_bytes(T, empty));\n"
-             "  insert(S, \"a\", [1.0, 0.0]);\n  var b = save_bytes(S);\n"
-             "  print(load_bytes(T, slice(b, 0, len(b) - 1)));\n"
-             "  if (b[30] == 7) { b[30] = 8; } else { b[30] = 7; }\n  print(load_bytes(T, b));\n  print(size(T));\n}\n",
+             "  let none: List<U8> = [];\n  print(load(T, none));\n"
+             "  let v2: List<U8> = [67, 70, 83, 80, 65, 67, 69, 0, 2, 0, 0, 0, 0, 0, 0, 0];\n  print(load(T, v2));\n"
+             "  let empty: List<U8> = [67, 70, 83, 80, 65, 67, 69, 0, 1, 0, 0, 0, 0, 0, 0, 0];\n  print(load(T, empty));\n"
+             "  put(S, \"a\", at: [1.0, 0.0]);\n  var b = save(S);\n"
+             "  print(load(T, slice(b, 0, len(b) - 1)));\n"
+             "  if (b[30] == 7) { b[30] = 8; } else { b[30] = 7; }\n  print(load(T, b));\n  print(size(T));\n}\n",
              "Err(the data is not a saved space)\n"
              "Err(the data is a saved space of version 2; this build reads version 1)\n"
              "Err(the data holds no complete save)\n"
@@ -440,17 +426,17 @@ TEST(cov_b_engine, bytes_whose_names_do_not_fit_load_nothing) {
   // the space loads the good bytes after.
   const std::string saved = (std::filesystem::temp_directory_path() / "cov_b_bytes_fit.space").string();
   const std::string tampered = saved + ".bad";
-  expect_out("space S { dim: 2 }\ndef main() -> Result<Unit, String> with io, actor_io {\n"
-             "  insert(S, \"a\", [1.0, 0.0]);\n  insert(S, \"b\", [0.0, 1.0]);\n  let out = try create(\"" + saved + "\");\n"
-             "  try write(out, save_bytes(S));\n  return close(out);\n}\n",
+  expect_out("space S { dim: 2, model: elliptic }\ndef main() -> Result<Unit, String> with io, actor_io {\n"
+             "  put(S, \"a\", at: [1.0, 0.0]);\n  put(S, \"b\", at: [0.0, 1.0]);\n  let out = try create(\"" + saved + "\");\n"
+             "  try write(out, save(S));\n  return close(out);\n}\n",
              "");
   copy_space_file(saved, tampered, false, true);
-  expect_out("space T { dim: 2 }\n"
+  expect_out("space T { dim: 2, model: elliptic }\n"
              "def all(path: String) -> Result<Bytes, String> with io {\n  let f = try open(path);\n  let data = try read(f, 1 << 20);\n"
              "  try close(f);\n  return Ok(data);\n}\n"
              "def main() -> Result<Unit, String> with io, actor_io, approx_route {\n"
-             "  print(load_bytes(T, try all(\"" + tampered + "\")));\n  print(size(T));\n"
-             "  print(load_bytes(T, try all(\"" + saved + "\")));\n  print(size(T));\n  return Ok();\n}\n",
+             "  print(load(T, try all(\"" + tampered + "\")));\n  print(size(T));\n"
+             "  print(load(T, try all(\"" + saved + "\")));\n  print(size(T));\n  return Ok();\n}\n",
              "Err(the data does not fit: a name or a label used twice)\n0\nOk(2)\n2\n");
   std::filesystem::remove(saved);
   std::filesystem::remove(tampered);
@@ -460,25 +446,25 @@ TEST(cov_b_engine, a_save_to_a_file_after_a_save_into_bytes_is_whole) {
   // Without it the next save would append only what changed since the bytes, and the file
   // would lack what changed between the file's last save and the bytes.
   const std::string path = (std::filesystem::temp_directory_path() / "cov_b_bytes_then_file.space").string();
-  expect_out("space S { dim: 2 }\nspace T { dim: 2 }\n"
+  expect_out("space S { dim: 2, model: elliptic }\nspace T { dim: 2, model: elliptic }\n"
              "def main() -> Result<Unit, String> with io, actor_io, approx_route {\n"
              "  let p = \"" + path + "\";\n"
-             "  insert(S, \"a\", [1.0, 0.0]);\n  print(try save(S, p) > 0);\n"
-             "  insert(S, \"b\", [0.0, 1.0]);\n  print(len(save_bytes(S)) > 0);\n"
+             "  put(S, \"a\", at: [1.0, 0.0]);\n  print(try save(S, p) > 0);\n"
+             "  put(S, \"b\", at: [0.0, 1.0]);\n  print(len(save(S)) > 0);\n"
              "  print(try save(S, p) > 0);\n  print(try load(T, p), size(T));\n  return remove_file(p);\n}\n",
              "true\ntrue\ntrue\n2 2\n");
 }
 
-TEST(cov_b_engine, a_renewed_space_is_as_declared) {
-  // Emptied by removals and compact, the labels and the random state go on; renewed, the same
+TEST(cov_b_engine, a_cleared_space_is_as_declared) {
+  // Emptied by removals, the labels and what it was go on; cleared, the same
   // steps give the same bytes. An entity woken before is forgotten.
-  expect_out("space S { dim: 2, seed: 3 }\n"
-             "def build() -> Bytes with actor_io {\n  insert(S, \"a\", [1.0, 0.0]);\n  insert(S, \"b\", [0.0, 1.0]);\n"
-             "  return save_bytes(S);\n}\n"
+  expect_out("space S { dim: 2, model: elliptic, seed: 3 }\n"
+             "def build() -> Bytes with actor_io {\n  put(S, \"a\", at: [1.0, 0.0]);\n  put(S, \"b\", at: [0.0, 1.0]);\n"
+             "  return save(S);\n}\n"
              "def main() with actor_io, approx_route {\n  let first = build();\n"
              "  let e = nearest(S, [1.0, 0.0], 1)[0].entity;\n  e ! Set(\"k\", 1);\n  print(await e ? Get(\"k\"));\n"
-             "  remove(S, \"a\");\n  remove(S, \"b\");\n  compact(S);\n  print(size(S), build() == first);\n"
-             "  renew(S);\n  print(size(S));\n  print(build() == first);\n  renew(S);\n  renew(S);\n  print(size(S));\n}\n",
+             "  remove(S, \"a\");\n  remove(S, \"b\");\n  print(size(S), build() == first);\n"
+             "  clear(S);\n  print(size(S));\n  print(build() == first);\n  clear(S);\n  clear(S);\n  print(size(S));\n}\n",
              "1\n0 false\n0\ntrue\n0\n");
 }
 
@@ -545,7 +531,7 @@ TEST(cov_b_engine, a_stopped_actor_refuses_a_message) {
 TEST(cov_b_engine, declarations_the_runtime_refuses) {
   // An embedding nobody registered; a gate defined again in a later chunk; a log of
   // messages that cannot be written.
-  const Outcome embedding = run("space S { dim: 2, embedding: nobody }\nprint(1);\n");
+  const Outcome embedding = run("space S { dim: 2, model: elliptic, embedding: nobody }\nprint(1);\n");
   CHECK_MSG(embedding.errors().find("no embedding named `nobody` is registered") != std::string::npos, embedding.errors());
   const Outcome gate = run_chunks({"gate g(a) {\n  h a;\n}\n", "gate g(a) {\n  x a;\n}\n"});
   CHECK_MSG(gate.errors().find("already defined") != std::string::npos, gate.errors());
@@ -558,8 +544,8 @@ TEST(cov_b_engine, declarations_the_runtime_refuses) {
 TEST(cov_b_engine, a_space_of_many_names_saves_them_in_parts) {
   // More than 4096 names: the record of names is written in more than one part.
   const std::string path = (std::filesystem::temp_directory_path() / "cov_b_many.space").string();
-  expect_out("space S { dim: 2 }\nspace T { dim: 2 }\ndef main() with io, actor_io, approx_route {\n"
-             "  for i in 0 .. 4100 {\n    insert(S, \"e\" + str(i), [1.0, float(i)]);\n  }\n"
+  expect_out("space S { dim: 2, model: elliptic }\nspace T { dim: 2, model: elliptic }\ndef main() with io, actor_io, approx_route {\n"
+             "  for i in 0 .. 4100 {\n    put(S, \"e\" + str(i), at: [1.0, float(i)]);\n  }\n"
              "  print(is_ok(save(S, \"" + path + "\")));\n  print(load(T, \"" + path + "\"), size(T));\n}\n",
              "true\nOk(4100) 4100\n");
   std::filesystem::remove(path);

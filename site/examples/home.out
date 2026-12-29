@@ -1,4 +1,4 @@
 [dog, animal]
 [dog, pet, animal]
 [tom, rex, dog]
-true [pet, animal] 5 [mine]
+1 [pet, animal] 5 [mine]
