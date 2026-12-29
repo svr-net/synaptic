@@ -451,15 +451,11 @@ class EcHnsw {
   /// diameter, the whole space), and each tag is one the filtered searches can ask for.
   /// The graph routes on the centre either way.
   int insert(Label label, const Vec& v, double radius, const std::vector<std::string>& tags);
-  /// Many inserts at once, in the order given; returns how many. With 1024 entries or more
-  /// they wait, and are linked together (link_all.hpp) on `threads` threads (0: one per core,
-  /// at most 16) by the first call that needs the links. With fewer, or a limit on memory, the
-  /// search for each new entry's neighbours runs on the threads over the graph as it was before
-  /// the part of the batch (up to 256 entries) the entry is in; then, in order, each entry is
-  /// linked to the best of what it found and of the entries of its part before it (exact
-  /// distances). Levels are drawn in order from the index's Rng. The result does not depend on
-  /// the number of threads, but it is not the graph one insert after another builds (recall is
-  /// measured, not assumed).
+  /// Many inserts at once, in the order given; returns how many. With 1024 entries or more in the
+  /// index they wait, and are linked together (link_all.hpp) on `threads` threads (0: one per core,
+  /// at most 16) by the first call that needs the links: the same links on any number of threads.
+  /// With fewer, or with a limit on memory, a rule of angles or a metric that is not d_EC, each is
+  /// linked as insert would. Levels are drawn in order from the index's Rng.
   /// Throws, inserting nothing, on a duplicate label or a wrong dimension.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, unsigned threads = 0);
   /// insert_batch for points of an index with channels: entry i's level from keys[i] (none: the
@@ -925,35 +921,26 @@ class EcHnsw {
   void parallel_for(std::size_t n, unsigned threads, const std::function<void(std::size_t)>& body) const;
   // --- entries that wait for their links ---
   // In an index of kTogether entries or more a new entry waits, and whatever goes along the links, changes them or saves them
-  // links those that wait first (settle): a few by a search for each, many together with all others (link_all), which takes
-  // about as long as a search for one in fifty of them.
+  // has those that wait linked first (settle): many together with all others (link_all), a few by a search for each.
   static constexpr std::size_t kTogether = 1024;
-  static constexpr std::size_t kWorthAll = 32;  ///< one waiting for each so many entries, and all are linked together
-  static constexpr std::size_t kPart = 256;     ///< entries searched for at once
+  static constexpr std::size_t kWorthAll = 128;  ///< one waiting for each so many entries, and all are linked together
   enum LinksState : int { kLinked, kWaiting, kLinking };
   mutable std::atomic<int> links_state_{kLinked};
   std::vector<std::uint32_t> waiting_;  ///< by node id, in the order they came
   unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
   /// So many entries follow: whether they wait.
   bool expect(std::size_t more, unsigned threads);
-  void wait_for_links(std::uint32_t id);
-  /// Links those that wait. Threads that ask at once do it once: the others spin until it is done.
+  /// Has those that wait linked. Threads that ask at once do it once: the others spin until it is done.
   void settle() const {
     if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
   }
   void link_waiting() const;
   void link_those(const std::vector<std::uint32_t>& ids);
-  void link_channel(int ch);  ///< all entries of a channel together
-  /// Up to kPart entries of one channel: each is searched for on the threads, then linked in order.
-  void link_part(const std::uint32_t* part, std::size_t count, unsigned threads);
-  void count_in(std::uint32_t id);     ///< a new entry is one of those the index holds
-  void connect_new(std::uint32_t id);  ///< and is linked to the others
-  /// One new entry of a batch: what the parallel phase found for it on each layer.
-  struct Found;
+  void link_channel(int ch);           ///< all entries of a channel together
+  void connect_new(std::uint32_t id);  ///< one entry, by a search for its neighbours
   /// insert_batch, with what holds each new point (the smallest spheres, sorted) when that is known: null, it is searched for.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,
                            const std::vector<std::vector<std::uint32_t>>* held_by, unsigned threads);
-  void find_for(std::uint32_t id, Found& out) const;
   // What changed since the last save, for the next incremental save.
   enum Dirty : std::uint8_t { kDirtyLinks = 1, kDirtyMeta = 2, kDirtyNode = 4, kDirtyMeets = 8 };
   void touch(std::uint32_t id, std::uint8_t what);
@@ -1078,7 +1065,7 @@ class EcHnsw {
   /// The node of a new entry of a channel (no links yet), its level from the key.
   std::uint32_t add_graded(Label label, const Vec& unit, Grade grade, std::uint64_t key);
   /// Links a new node in its channel and records it as live (insert's second half).
-  int link_new(std::uint32_t id);
+  int link_new(std::uint32_t id, bool wait);
   /// Whether the closed ball of the sphere s holds the node x; *on: x is a point on its boundary.
   bool ball_holds(std::uint32_t s, std::uint32_t x, bool* on) const;
   /// Whether the closed ball about `centre` of radius r holds the node x (ball_holds for a

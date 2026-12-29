@@ -4292,11 +4292,11 @@ made at a moment of your own, ask one `nearest` when the space is filled.
 
 Many entries are linked together, on all of the program's threads: near ones are gathered in small groups, all of a group are
 compared with each other, and each entry keeps the links worth having. Each grade of a space with `channels: grade` is linked on
-its own, and so are the spheres of `fit_caps`. If only a few are new, one in 32 or fewer, each is searched for instead, and the
-links of the others stay. The links are the same on any number of threads. `ef_construction` says how widely an entry looks:
-entries are gathered once for each hundred of it, twice at the usual 200.
+its own, and so are the spheres of `fit_caps`. If only a few are new, fewer than one in 128, each is searched for instead, and
+the links of the others stay. The links are the same on any number of threads. `ef_construction` says how widely an entry looks:
+entries are gathered once for each hundred of it, and twice at least.
 
-Entries are linked one part after another, as they come, in a space of fewer than 1,024 entries, with a limit on memory
+Entries are linked one after another, each by a search as it comes, in a space of fewer than 1,024 entries, with a limit on memory
 (`memory: N`), with `min_angle` and with a metric of your own. Times and what is found are in [measured.md](measured.md).
 
 ### The links between neighbours are always there

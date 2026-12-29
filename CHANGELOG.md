@@ -17,10 +17,13 @@ notes of a release are its section here (see `.github/release.sh`).
 - Breaking: a space always keeps its links between near neighbours, the HNSW of its index. `M: 0`, which left them out since 3.10.0,
   is an error, and a file saved without them is refused with the reason. A space declared with them lost them, and said nothing,
   when it loaded such a file.
-- Many entries are linked together, on all threads, in milliseconds: 192,376 points of 16 numbers in 582 ms on 4 processors, with
+- Many entries are linked together, on all threads, in milliseconds: 192,376 points of 16 numbers in 636 ms on 4 processors, with
   98.8% of the truly nearest found near an entry (`ef_search: 64`; more in `docs/measured.md`). It is done by the first call that
-  needs the links, for points and for the spheres of `fit_caps`, in spaces of 1,024 entries or more without a limit on memory. The
-  links differ from those of earlier releases, so a search that finds nearly all of the nearest may find others of them.
+  needs the links, for points and for the spheres of `fit_caps`, in spaces of 1,024 entries or more. The links
+  differ from those of earlier releases, so a search that finds nearly all of the nearest may find others of them.
+- The search on several threads for each entry of a batch, which that replaces, is gone. In a small space, or one with a limit on
+  memory, `min_angle` or a metric of its own, `insert_all` links entries as `insert` does, one after another on one thread. With a
+  limit on memory that takes about four times as long as before.
 - `conforma check` warns of a space that nothing searches by nearness (W0601): its links are made and never used. `check --strict`
   fails on a warning.
 - The release holds what its documents say it does: the English grammar and its words (`grammar/`), all of `docs/`, and what WebAssembly

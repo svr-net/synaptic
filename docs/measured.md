@@ -63,19 +63,20 @@ Not measured: the throughput of the actor runtime before and after it lost its l
 
 ## Linking entries, and what a search finds
 
-With 4.4.0, on 4 threads, `M: 16`, `ef_construction: 200`, one run each. Found is the share of the 10 truly nearest, checked
+With 4.4.0, on 4 threads, `M: 16`, `ef_construction: 200`: the points in groups the middle of five runs, the spheres and the 20,000 points of 16 numbers
+the middle of three, the others one run. Found is the share of the 10 truly nearest, checked
 against a look at every entry, over 200 to 1,000 places asked for.
 
 | Entries | Put in and linked | Found, `ef_search: 64` | Found, `ef_search: 200` |
 |---|---|---|---|
-| 192,376 points of 16 numbers that lie in groups, as names of things do; places near one of them | 582 ms | 98.8% | 99.7% |
-| the same; places between two of them | 582 ms | 89.4% | 95.8% |
-| 34,243 spheres of the same space; places near one of them | 106 ms | 99.3% | 100% |
-| the same; places between two of them | 106 ms | 80.8% | 92.3% |
-| 20,000 points spread evenly, of 3 numbers | 39 ms | 100% | 100% |
-| 20,000 points spread evenly, of 16 numbers | 385 ms | 99.9% | 100% |
-| 20,000 points spread evenly, of 64 numbers | 2,137 ms | 75.1% | 97.1% |
-| 200,000 points spread evenly, of 16 numbers | 8,051 ms | 99.6% | 100% |
+| 192,376 points of 16 numbers that lie in groups, as names of things do; places near one of them | 636 ms | 98.8% | 99.7% |
+| the same; places between two of them | 636 ms | 89.4% | 95.8% |
+| 34,243 spheres of the same space; places near one of them | 120 ms | 99.3% | 100% |
+| the same; places between two of them | 120 ms | 80.8% | 92.3% |
+| 20,000 points spread evenly, of 3 numbers | 51 ms | 100% | 100% |
+| 20,000 points spread evenly, of 16 numbers | 488 ms | 99.9% | 100% |
+| 20,000 points spread evenly, of 64 numbers | 2,390 ms | 75.1% | 97.1% |
+| 200,000 points spread evenly, of 16 numbers | 9,437 ms | 99.6% | 100% |
 
 Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
 other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
@@ -98,6 +99,7 @@ From the notes of 3.6.0, before entries were linked together: compiled, on 4 thr
 | 128 MiB | 281 MB | 98.8 s | 35.4 s | 2,807 ms | 17,372 ms |
 
 Release 1.3.0. A search pays for each span it reads back, so a limit suits filling a space more than searching it.
+Points now go in one after another when there is a limit, no longer on several threads: 20,000 points of 16 numbers took 2.4 s before and take 10.0 s in 4.4.0, one run each.
 
 ## The actor store's write-ahead log
 

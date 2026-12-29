@@ -394,7 +394,7 @@ class Linking {
       const std::size_t size = sizes[half];
       for (std::size_t pass = 0; pass < (size <= kGroup ? 1 : how.passes); ++pass) {
         std::copy(ranked.begin(), ranked.begin() + static_cast<std::ptrdiff_t>(size), order.begin());
-        const std::vector<Group> groups = parting.groups(static_cast<std::uint32_t>(size), Rng::mix(how.seed, (half << 32) + pass));
+        const std::vector<Group> groups = parting.groups(static_cast<std::uint32_t>(size), Rng::mix(how.seed, (static_cast<std::uint64_t>(half) << 32) + pass));
         if (beside.empty()) beside = order;
         passes.push_back(Pass{size, std::vector<std::uint32_t>(size * most)});
         std::vector<std::uint32_t>& found = passes.back().found;

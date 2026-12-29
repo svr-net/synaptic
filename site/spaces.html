@@ -482,7 +482,7 @@ p10 p150 true [p10]
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="batches">Batches</h2>
-<p><code>insert_all</code> puts in many entries in one message, <code>nearest_all</code> answers many queries, both on the program's threads. What they give does not depend on how many there are. The links between near neighbours are made for all new entries together, by the first call that needs them: some 190,000 names <a href="performance.html#linking">in about half a second</a>.</p>
+<p><code>insert_all</code> puts in many entries in one message, <code>nearest_all</code> answers many queries, both on the program's threads. What they give does not depend on how many there are. The links between near neighbours are made for all new entries together, by the first call that needs them: some 190,000 names <a href="performance.html#linking">in 0.6 seconds</a>.</p>
 <figure class="code">
 <figcaption><a href="examples/batches.conforma">batches.conforma</a><span>conforma run batches.conforma</span></figcaption>
 <pre data-example="batches"><code>space S { dim: 4, M: 6, ef_search: 24, seed: 5 }

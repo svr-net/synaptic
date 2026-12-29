@@ -1250,9 +1250,11 @@ said so; the owner had asked for all of it to be used. What was changed:
 - Many entries are linked together (`src/link_all.cpp`) instead of each being searched for: `insert_batch`, `insert` and the spheres
   of `fit_spheres` only note the new entries (`waiting_`), and `settle()`, first in every function that reads or changes links, has
   them linked, once, by the thread that comes first (`links_state_`, compare-exchange; the others spin). A new public function that
-  goes along the links must call `settle()` too. One waiting for every 32 entries or more: the whole channel is linked anew
-  (`link_channel`); fewer: `link_part`, the search for each, which is also what a memory limit, `min_angle`, a metric of its own and
-  a small index use.
+  goes along the links must call `settle()` too. One waiting for every 128 entries or more: the whole channel is linked anew
+  (`link_channel`); fewer: `connect_new`, the search for each, which is also what a memory limit, `min_angle`, a metric of its own and
+  a small index use. The batch's own search on several threads (`find_for`) is gone.
+- `tests/native/space_threads.conforma` holds the total distance of 2,000 hits, which is the exact answer's: a change of the links
+  that misses one of the nearest shows there.
 - Points spread evenly are why `Linking::share_there` asks a few points whether a look at their neighbours' neighbours would choose
   other links: from the groups alone 95.6% of the nearest were found among 20,000 such points of 16 numbers, with the looks 99.9%.
   Points in heaps do not need it, and it would take them nearly three times as long.

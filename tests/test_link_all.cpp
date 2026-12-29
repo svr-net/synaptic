@@ -280,7 +280,7 @@ TEST(link_all, a_few_more_are_linked_without_touching_all) {
   const auto index = index_of({});
   index->insert_batch(labels, points, 2);
   const std::vector<std::vector<Label>> before = links_of(*index, labels);
-  const std::vector<Vec> more = heaps(40, 8, 25);
+  const std::vector<Vec> more = heaps(15, 8, 25);
   index->insert_batch(numbered(more.size(), 9000), more, 2);
   const std::vector<std::vector<Label>> after = links_of(*index, labels);
   std::size_t kept = 0;
