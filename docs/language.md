@@ -4843,8 +4843,11 @@ its span. With `memory: N`, a space keeps at most about N MiB of spans in memory
 call on the space (and within a long one, such as `insert_all`, `save` or `load`) the spans
 used least lately are written out to a file of the space's own, made in `TMPDIR` and gone
 with the program, and a span is read back when an entry of it is needed, by whichever
-thread needs it first, with no lock. The limit is the only reason a span leaves memory, and
-the space answers as the same space without one, to the bit. What stays in memory whatever
+thread needs it first, with no lock. The limit is the only reason a span leaves memory. The space holds
+what the same space without a limit holds, and `exact`, the edges and what lies in what give the
+same answers, to the bit. Its entries are linked one after another, as linking them together would need
+all of their points in memory, so `nearest`, which finds nearly all of the nearest and not always each,
+can now and then name another entry than without a limit. What stays in memory whatever
 the limit: each entry's name and label and where its span is, the tags, and the edges of each tag once
 `edges_within` has been asked for one (8 bytes an edge).
 

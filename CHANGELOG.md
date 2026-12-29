@@ -23,7 +23,8 @@ notes of a release are its section here (see `.github/release.sh`).
   differ from those of earlier releases, so a search that finds nearly all of the nearest may find others of them.
 - The search on several threads for each entry of a batch, which that replaces, is gone. In a small space, or one with a limit on
   memory, `min_angle` or a metric of its own, `insert_all` links entries as `insert` does, one after another on one thread. With a
-  limit on memory that takes about four times as long as before.
+  limit on memory that takes about four times as long as before, and `nearest` can now and then name another entry than in the
+  same space without a limit; until now both gave the same to the bit, as `exact`, the edges and what lies in what still do.
 - `conforma check` warns of a space that nothing searches by nearness (W0601): its links are made and never used. `check --strict`
   fails on a warning.
 - The release holds what its documents say it does: the English grammar and its words (`grammar/`), all of `docs/`, and what WebAssembly

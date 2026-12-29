@@ -553,7 +553,7 @@ true true
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="memory">A space larger than memory</h2>
-<p>With <code>memory: N</code> a space keeps at most about N MiB of its entries in memory, in spans of 256. Those used least lately go to a file of the space's own and come back when they are needed, with no lock; the answers are the same to the bit.</p>
+<p>With <code>memory: N</code> a space keeps at most about N MiB of its entries in memory, in spans of 256. Those used least lately go to a file of the space's own and come back when they are needed, with no lock. It holds what the same space without a limit holds, to the bit; only its links are made one after another, so <code>nearest</code> can now and then name another entry.</p>
 <figure class="code">
 <figcaption><a href="examples/memory.conforma">memory.conforma</a><span>conforma run memory.conforma</span></figcaption>
 <pre data-example="memory"><code>space Big { dim: 8, seed: 1, memory: 1 }   // at most about 1 MiB of entries in memory
