@@ -85,6 +85,26 @@ In WebAssembly, on one thread (4.5.0, under Node.js 18, 130,000 points of 16 num
 made takes 5.2 s. With [`link_for`](language.md#links-made-a-little-at-a-time) before it the first takes 11 to 12 ms and each after it 4.9 to 5.3 ms, as it compares every
 entry; all links are there after 254 to 261 steps of 20 ms, the longest 34 ms, 5.3 to 5.4 s in all, and a `nearest` along them takes 0.24 to 0.25 ms.
 
+## Putting things in by name
+
+`put`, `link` and the questions, compiled, on 4 threads, in spaces with no settings (`space Zoo;`: 16 numbers for each place,
+`M: 16`, `ef_construction: 200`), the least and the most of three runs on the build after 4.5.0. The 100,000 names are of the kind "red house 12".
+
+| What | Time |
+|---|---|
+| 100,000 names, one call of `put` | 103 to 170 ms |
+| the first `nearest` after it, which makes the links between near neighbours | 1,017 to 1,438 ms |
+| each `nearest` after that, the 5 most like a name | 0.07 to 0.11 ms |
+| 10,000 names in 100 groups, a call for each group | 32 to 56 ms |
+| 10,000 times `over` | 29 to 43 ms |
+| 100 times `under`, 100 names each | 2.2 to 3.3 ms |
+| 10,000 times `link` | 20 to 34 ms |
+| 100 names, each in the one before | 4.6 to 4.8 ms |
+| 5,000 groups with one name in each, 10,000 calls | 2,087 to 2,498 ms |
+
+The last row is the slow case: a new group looks for room among all the groups that stand beside it. How many of the truly nearest are found is measured under
+"Linking entries, and what a search finds"; for those 100,000 names, asked for the 10 nearest to 200 of them, it was 99.3%.
+
 ## Placing entries, edges, and a limit on memory
 
 From the notes of 3.6.0, before entries were linked together: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.

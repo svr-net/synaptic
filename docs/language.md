@@ -31,6 +31,7 @@ here is what both back ends do.
 - [Calling C++](#calling-c)
 - [Calling Conforma from C and JavaScript](#calling-conforma-from-c-and-javascript)
 - [Spaces](#spaces)
+- [Spaces by position](#spaces-by-position)
 - [Actors](#actors)
 - [Quantum operations](#quantum-operations)
 - [Diagnostics](#diagnostics)
@@ -45,22 +46,19 @@ statements of its own (see [main](#several-files-constants-main)). Comments star
 `//` and run to the end of the line.
 
 ```conforma
-space Words { dim: 3, model: elliptic }
+space Words;
 
-insert(Words, "north", [0.0, 1.0, 0.0]);
-insert(Words, "east", [1.0, 0.0, 0.0]);
-
-let q = point(Words, [0.2, 0.9, 0.1]);
-for hit in nearest(Words, q, 2) {
-  print(hit.name, round(hit.dist, 3));
+put(Words, ["north wind", "north star", "east wind"]);
+for hit in nearest(Words, "the north", 2) {
+  print(hit.name);
 }
 ```
 
 prints
 
 ```
-north 0.244
-east 1.353
+north star
+north wind
 ```
 
 A run has four stages: the lexer and the parser build the syntax tree; the checker
@@ -176,14 +174,14 @@ loop started, so the body may change the variable it came from.
 ## Functions and effects
 
 ```conforma
-space Map { dim: 3 }
+space Zoo;
 
-def halfway(a: Point<Map>, b: Point<Map>) -> Float {
-  return dist(a, b) / 2;
+def half(x: Float) -> Float {
+  return x / 2;
 }
 
-def closest(q: Point<Map>) -> String with approx_route {
-  return nearest(Map, q, 1)[0].name;
+def like(name: String) -> String with approx_route {
+  return nearest(Zoo, name, 1)[0].name;
 }
 
 def coin() -> Int with quantum_stochastic {
@@ -192,14 +190,13 @@ def coin() -> Int with quantum_stochastic {
   return int(measure q);
 }
 
-def place(name: String, v: Vec) -> Int with actor_io {
-  return insert(Map, name, v);
+def add(name: String) with actor_io {
+  put(Zoo, name);
 }
 
-place("x", [1.0, 0.0, 0.0]);
-place("y", [0.0, 1.0, 0.0]);
-let p = point(Map, [0.9, 0.2, 0.0]);
-print(round(halfway(p, lookup(Map, "x")), 3), closest(p), coin() < 2);
+add("poodle");
+add("beagle");
+print(half(3.0), like("poodles"), coin() < 2);
 ```
 
 A function's effects are part of its signature. There are four:
@@ -209,7 +206,7 @@ A function's effects are part of its signature. There are four:
 | (none: the function is pure) | arithmetic, exact geometry (`dist`, `angle`, `point`), gates, `qubit()`, `print` |
 | `approx_route` | anything that reads the conformal field or routes through the index: `~`, `cdist`, `pathdist`, `omega`, `hop`, `refine`, `take`, `nearest`, `within`, `arc` |
 | `quantum_stochastic` | a random draw: `measure`, `reset`, `expect`, `prob`, `channel`, `q_angle_sim`, `q_swap_kernel` |
-| `actor_io` | messages (`!`, `?`, `await`) and everything owned by an actor: `insert`, `update`, `remove`, `lookup`, `exact`, `embed`, `anchor`, `zoom`, `adapt`, `size`, ... |
+| `actor_io` | messages (`!`, `?`, `await`) and everything owned by an actor: `put`, `link`, `remove`, `over`, `insert`, `update`, `lookup`, `exact`, `embed`, `anchor`, `zoom`, `adapt`, `size`, ... |
 | `io` | files, directories, the standard streams, the clocks, the environment and random bytes: `open`, `create`, `read`, `write`, `stdin`, `file_size`, `list_dir`, ..., `clock_ns`, `unix_ms`, `env`, `random_bytes` |
 
 A `def` without `with` is pure. A function may only do what its effects allow, including
@@ -4157,9 +4154,231 @@ a setting of the program: `conforma check` and the compiled code are the same ei
 
 ## Spaces
 
+A space holds things by name. A program says what a thing is and what it does; the space
+says what else it is, what it does and what is like it.
+
+```conforma
+space Zoo;
+
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
+
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+for way in match ("dog") -["chases"]-> () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
+}
+```
+
+prints
+
+```
+a poodle is a kind of dog
+a poodle is a kind of animal
+dog chases cat
+like a poodle: beagle
+like a poodle: cat
+```
+
+These are all the calls a program needs:
+
+| To say | |
+|---|---|
+| `put(S, name, in: holder, tags: [...])` | `name` lies in `holder`: a poodle is a dog. A name or a list of names; `in:` one or several, or none; `tags:` words to mark it with |
+| `link(S, from, label, to)` | `from` does `label` to `to`; each a name or a list of names, each of the first linked to each of the last |
+| `remove(S, name)` | takes it out, with its links; what lay in it lies in what held it. False when it was not there |
+
+| To ask | |
+|---|---|
+| `over(S, name)` | all it lies in: what it is |
+| `under(S, name)` | all that lies in it |
+| `match (a) -["label"]-> (b) in S` | the links, one after another as far as the pattern goes: [Ways through the links](#ways-through-the-links) |
+| `nearest(S, name, k)` | the `k` things most like it. A name the space does not hold is taken as a text, and what is spelled most like it is found |
+
+| To keep | |
+|---|---|
+| `size(S)`, `tags(S, name)` | how many things it holds; the tags of one |
+| `save(S, path)`, `load(S, path)` | to a file and back: [Saving and loading](#saving-and-loading) |
+
+`over`, `under` and `nearest` give a `List<Hit<S>>`: `h.name` is the name. The first two and
+`match` are exact. `nearest` goes along the links between near neighbours (HNSW) and looks at
+a few things, not at all of them, so it can miss one: it is `approx_route`, `put` and `link`
+are `actor_io`.
+
+Things may be said in any order and at any time. What is said of a thing holds for all that
+lies in it:
+
+```conforma
+space Home;
+
+def names(hits: List<Hit<Home>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+put(Home, ["animal", "pet"]);
+put(Home, ["dog", "cat"], in: "animal");
+put(Home, "rex", in: "dog", tags: ["mine"]);
+put(Home, "tom", in: ["cat", "pet"]);
+print(names(over(Home, "rex")));
+put(Home, "dog", in: "pet");               // said later: a dog is a pet too, and so is rex
+print(names(over(Home, "rex")));
+print(names(under(Home, "pet")));
+print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex"));
+```
+
+prints
+
+```
+[dog, animal]
+[dog, pet, animal]
+[tom, rex, dog]
+true [pet, animal] 5 [mine]
+```
+
+`in:` names something the space holds already; a name it does not hold is an error, and so is
+putting a thing in what lies in it.
+
+What the space does with it: a thing that holds others is a sphere, the rest are points, and
+a thing lies inside the spheres of what holds it. Where that is, and how large a sphere is, is
+worked out by `put`: a thing goes where its name puts it, by its spelling or by the space's
+`embedding`, as far as what holds it leaves room. Two spheres that do not meet hold no point
+together, so a thing said to lie in both lies in one and is linked to the other: `over` and
+`under` follow those links and give both.
+
+`space Zoo;` is a space with every setting as it is when left out. A program that has
+positions of its own, from a model of language or of pictures, gives them with
+`at:` (`put(Docs, "a title", at: position)`) or registers the model as the space's `embedding`,
+and says how many numbers a position has: `space Docs { dim: 384 }`. `put` needs 3 or more;
+16 is what a space has that does not say.
+
+How long it takes is in `docs/measured.md`.
+
+### Ways through the links
+
+A question about links that follow one another is asked with a pattern, as they would be
+drawn: `match (a) -[labels]->{1, 3} (b) in S`. The space gets the whole question in one
+message, follows only the links that fit and stops when it has what was asked for:
+
+```conforma
+space Towns;
+
+put(Towns, ["north", "south", "land"]);
+put(Towns, ["Ayr", "Barr"], in: "north");
+put(Towns, ["Crail", "Dunoon"], in: "south");
+put(Towns, ["road", "rail"], in: "land");
+link(Towns, "Ayr", "road", "Barr");
+link(Towns, "Ayr", "ferry", "Dunoon");
+link(Towns, "Barr", "rail", "Crail");
+link(Towns, "Crail", "road", "Dunoon");
+
+for way in match ("Ayr") -[in "land"]->{1, 3} (in "south") in Towns {
+  var line = "Ayr";
+  for step in way {
+    line += " by " + step[1] + " to " + step[2];
+  }
+  print(line);
+}
+print(match last ("Ayr") -[]->{1,} () in Towns);
+print(match ("Dunoon") <-[]-{1,} ("Barr", "Crail") in Towns limit 1);
+print(match last ("Ayr") -[!"ferry"]-> () -[]-{1, 2} (!"Ayr") in Towns);
+print(match ("Ayr") (-[]- (!"Dunoon")){1,} ("Crail") in Towns);
+print(len(match ("Dunoon") -[]->{1,} ("Ayr") in Towns));
+```
+
+prints
+
+```
+Ayr by road to Barr by rail to Crail
+Ayr by road to Barr by rail to Crail by road to Dunoon
+[[Ayr, road, Barr, ->], [Ayr, ferry, Dunoon, ->], [Barr, rail, Crail, ->]]
+[[[Dunoon, road, Crail, <-]]]
+[[Barr, rail, Crail, ->], [Crail, road, Dunoon, ->]]
+[[[Ayr, road, Barr, ->], [Barr, rail, Crail, ->]]]
+0
+```
+
+- In the round brackets stand the entries: `("Ayr")`, several `("Ayr", "Barr")` (each a
+  `String` or a `List<String>`), what lies in one, itself included, `(in "north")`, any but
+  those `(!"Ayr")`, `(!in "north")`, or any at all `()`. The first names some.
+- An arrow is one edge: `-[]->` out of the entry before it, `<-[]-` into it, `-[]-` either.
+  Its tags are given as the entries are: `-["road", "rail"]->`, `-[!"ferry"]->`,
+  `-[in "land"]->` for the tag `land` and each tag that is the name of an entry that lies in
+  `land`, `-[]->` for any. `(-["needs"]-> | <-["breaks"]-)` is one edge that fits either.
+- After it, how many such edges one after another: `{3}`, `{1, 3}`, `{1,}` for any number;
+  one where nothing is said. The numbers may be any `Int`: `{1, hops}`. What each of them
+  may lead to stands with the arrow: `(-["road"]-> (!"Barr")){1,}` goes by road and never by
+  way of Barr.
+- The answer has one way, of one edge at least, for each entry the pattern can end at: one
+  with the fewest edges. The ways with fewer edges come first; of ways with as many, the
+  first by the order of the names, the arrows and the edges in the space. `limit n` gives
+  the first `n`.
+- A way is a list of its edges in the order gone along, each `[from, tag, to, "->"]`, or
+  `[to, tag, from, "<-"]` for one gone along backwards. `match last` gives the last edge of
+  each way instead: what each entry was reached by, when many are.
+- A way may come by an entry twice, so that `match ("a") -[]->{1,} ("a") in S` finds a
+  circle. It never goes straight back along the edge it has just come by: what else a maker
+  makes, `match ("spoke") <-["makes"]- () -["makes"]-> () in S`, does not list the spoke.
+
+The whole ways to thousands of entries take longer to write out than to find: `match last`
+gives what each was reached by, and faster. A way between two named ends, `{1,}` or `{1, n}`
+edges long, is looked for from both ends at once. What lies in an entry is known from its
+links in a space with channels, and by a scan of every entry in one without. A name the
+space does not hold is an error; a tag no edge has fits none. A pattern needs `actor_io`.
+
+### Saving and loading
+
+`save(S, path)` writes the space to a file, and after the first time only what is new since.
+`load(S, path)` reads it into an empty space, which then gives the same answers. Both need
+`io` and give a `Result`: the number of bytes written, and the number of things loaded.
+
+```conforma
+space Zoo;
+space Again;
+
+def main() -> Result<Unit, String> with io, actor_io, approx_route {
+  put(Zoo, "animal");
+  put(Zoo, ["dog", "cat"], in: "animal");
+  link(Zoo, "dog", "chases", "cat");
+  let whole = try save(Zoo, "zoo.space");      // the first time all of it
+  put(Zoo, "poodle", in: "dog");
+  let added = try save(Zoo, "zoo.space");      // then what is new
+  print(added < whole, try load(Again, "zoo.space"));
+  for h in over(Again, "poodle") {
+    print("a poodle is a kind of", h.name);
+  }
+  return remove_file("zoo.space");
+}
+```
+
+prints
+
+```
+true 4
+a poodle is a kind of dog
+a poodle is a kind of animal
+```
+
+What the file holds, and how a space is kept as bytes where there are no files:
+[Space files](#space-files).
+
+## Spaces by position
+
+What a space is made of, for a program that has to do with positions, distances and spheres
+themselves. Nothing here is needed to `put` things in and to ask of them.
+
 ```conforma
 space Docs {
-  dim: 16,              // coordinates of a point (required)
+  dim: 16,              // coordinates of a point: 16 when left out
   model: elliptic,      // elliptic: u and -u are one point; spherical: they differ
   kappa: 1.0,           // curvature; the radius is 1/sqrt(kappa)
   omega0: 1.0,          // the conformal scale where no anchor acts
@@ -4184,7 +4403,8 @@ and `backfill` (neighbour selection), `max_level`, `seed`, `metric` (`midpoint`,
 or a registered plugin), `path_steps`, `embedding` (`hash` or a registered plugin),
 `channels` (`one`, the default, or `grade`: a graph for each grade, see
 [Channels by grade](#channels-by-grade)), `memory` (MiB the space keeps in memory, see
-[A space larger than memory](#a-space-larger-than-memory)).
+[A space larger than memory](#a-space-larger-than-memory)). A space things are [put in by name](#spaces) has
+`channels: grade` and `model: spherical` where its declaration leaves them out.
 
 ### Points and distances
 
@@ -4695,7 +4915,7 @@ true [near]
 | `edges_out(S, name, tag)`, `edges_in(S, name, tag)` | the other ends of the entry's edges with the tag, out of it or into it, in the order made |
 | `edges_of(S, name)` | every edge of the entry as `[from, tag, to]`: those out of it, then those into it, each in the order made |
 | `edges_within(S, from, tag, to)` | every edge as `[from, tag, to]` that comes from the entry `from` or one that lies in it, goes to `to` or one that lies in it, and has the tag; `""` for any. A tag that is the name of an entry stands for it and for every tag that is the name of an entry that lies in it. By the entry it comes from, then the one it goes to, in the order they were put in |
-| `match (a) -[tag]->{1, 3} (b) in S` | the ways through the edges that fit a pattern, the shortest to each entry it can end at (see [Ways through the edges](#ways-through-the-edges)) |
+| `match (a) -[tag]->{1, 3} (b) in S` | the ways through the edges that fit a pattern, the shortest to each entry it can end at (see [Ways through the links](#ways-through-the-links)) |
 | `edge_count(S)` | the number of edges |
 | `space_spans(S)` | `[spans, in memory, written out, read back]`: how the space's entries are kept (see [A space larger than memory](#a-space-larger-than-memory)) |
 | `grade(S, name)` | 1 for a point, 2 a pair, 3 a circle or a line, 4 a sphere or a plane; 0 for a name the space does not hold |
@@ -4808,75 +5028,6 @@ prints
 [[Barr, tram, Crail]] [[Ayr, road, Barr]]
 [[Crail, road, Ayr]] []
 ```
-
-### Ways through the edges
-
-A question about edges that follow one another is asked with a pattern, as they would be
-drawn: `match (a) -[tags]->{1, 3} (b) in S`. The space gets the whole question in one
-message, follows only the edges that fit and stops when it has what was asked for:
-
-```conforma
-space Towns { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-insert_caps(Towns, ["north", "south", "land"], [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]], [0.5, 0.5, 0.5]);
-fit_caps(Towns, ["Ayr", "Barr", "Crail", "Dunoon", "road", "rail"],
-         [[0.1, 0.0, 1.0], [0.0, 0.2, 1.0], [0.0, 0.0, -1.0], [0.0, 0.1, -1.0], [1.0, 0.4, 0.0], [1.0, 0.0, 0.1]],
-         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [["north"], ["north"], ["south"], ["south"], ["land"], ["land"]]);
-insert_edges(Towns, ["Ayr", "Ayr", "Barr", "Crail"], ["Barr", "Dunoon", "Crail", "Dunoon"], ["road", "ferry", "rail", "road"]);
-
-for way in match ("Ayr") -[in "land"]->{1, 3} (in "south") in Towns {
-  var line = "Ayr";
-  for step in way {
-    line += " by " + step[1] + " to " + step[2];
-  }
-  print(line);
-}
-print(match last ("Ayr") -[]->{1,} () in Towns);
-print(match ("Dunoon") <-[]-{1,} ("Barr", "Crail") in Towns limit 1);
-print(match last ("Ayr") -[!"ferry"]-> () -[]-{1, 2} (!"Ayr") in Towns);
-print(match ("Ayr") (-[]- (!"Dunoon")){1,} ("Crail") in Towns);
-print(len(match ("Dunoon") -[]->{1,} ("Ayr") in Towns));
-```
-
-prints
-
-```
-Ayr by road to Barr by rail to Crail
-Ayr by road to Barr by rail to Crail by road to Dunoon
-[[Ayr, road, Barr, ->], [Ayr, ferry, Dunoon, ->], [Barr, rail, Crail, ->]]
-[[[Dunoon, road, Crail, <-]]]
-[[Barr, rail, Crail, ->], [Crail, road, Dunoon, ->]]
-[[[Ayr, road, Barr, ->], [Barr, rail, Crail, ->]]]
-0
-```
-
-- In the round brackets stand the entries: `("Ayr")`, several `("Ayr", "Barr")` (each a
-  `String` or a `List<String>`), what lies in one, itself included, `(in "north")`, any but
-  those `(!"Ayr")`, `(!in "north")`, or any at all `()`. The first names some.
-- An arrow is one edge: `-[]->` out of the entry before it, `<-[]-` into it, `-[]-` either.
-  Its tags are given as the entries are: `-["road", "rail"]->`, `-[!"ferry"]->`,
-  `-[in "land"]->` for the tag `land` and each tag that is the name of an entry that lies in
-  `land`, `-[]->` for any. `(-["needs"]-> | <-["breaks"]-)` is one edge that fits either.
-- After it, how many such edges one after another: `{3}`, `{1, 3}`, `{1,}` for any number;
-  one where nothing is said. The numbers may be any `Int`: `{1, hops}`. What each of them
-  may lead to stands with the arrow: `(-["road"]-> (!"Barr")){1,}` goes by road and never by
-  way of Barr.
-- The answer has one way, of one edge at least, for each entry the pattern can end at: one
-  with the fewest edges. The ways with fewer edges come first; of ways with as many, the
-  first by the order of the names, the arrows and the edges in the space. `limit n` gives
-  the first `n`.
-- A way is a list of its edges in the order gone along, each `[from, tag, to, "->"]`, or
-  `[to, tag, from, "<-"]` for one gone along backwards. `match last` gives the last edge of
-  each way instead: what each entry was reached by, when many are.
-- A way may come by an entry twice, so that `match ("a") -[]->{1,} ("a") in S` finds a
-  circle. It never goes straight back along the edge it has just come by: what else a maker
-  makes, `match ("spoke") <-["makes"]- () -["makes"]-> () in S`, does not list the spoke.
-
-The whole ways to thousands of entries take longer to write out than to find: `match last`
-gives what each was reached by, and faster. A way between two named ends, `{1,}` or `{1, n}`
-edges long, is looked for from both ends at once. What lies in an entry is known from its
-links in a space with channels, and by a scan of every entry in one without. A name the
-space does not hold is an error; a tag no edge has fits none. A pattern needs `actor_io`.
 
 ### A space larger than memory
 
@@ -5041,7 +5192,7 @@ All the names, or none, are inserted: a name that is already there is an error b
 changes. `space_bytes(S)` is what the index and the directory of
 names hold in memory, in bytes.
 
-### Saving and loading
+### Space files
 
 `save(S, path)` writes the space to a file: its settings, its field, every entry with its
 links, tags, radius and removal, and the names. `load(S, path)` reads it into an empty
@@ -5183,7 +5334,6 @@ true
 | `load_bytes(S, data)` | `Result<Int, String>`: the entries loaded; an error if `S` is not empty or the bytes do not fit it |
 | `renew(S)` | `Unit`: the space put back as declared, empty |
 | `space_bytes(S)` | `Int`: the bytes the index and its names hold in memory |
-
 
 ## Geometric algebra
 

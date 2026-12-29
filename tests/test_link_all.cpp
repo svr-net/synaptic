@@ -248,12 +248,14 @@ TEST(link_all, whatever_goes_along_the_links_links_those_that_wait_first) {
   CHECK(fresh()->graph_stats().edges_per_layer == known->graph_stats().edges_per_layer);
   {
     const auto index = fresh();
-    CHECK(index->remove(5));
+    CHECK(index->remove(5));  // it has no links yet, and none are made to it
     CHECK(sound(*index));
     const auto after = hits(index->search(points[4], 5));
     CHECK(std::find(after.begin(), after.end(), Label{5}) == after.end());
+    CHECK_EQ(index->repair(), 0u);
+    CHECK(index->remove(6));  // it has, by now
     CHECK(index->repair() > 0);
-    CHECK_EQ(index->compact(), 1u);
+    CHECK_EQ(index->compact(), 2u);
     CHECK(sound(*index));
   }
   {

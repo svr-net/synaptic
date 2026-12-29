@@ -55,6 +55,7 @@
 #include <new>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "conforma/common.hpp"
@@ -604,6 +605,20 @@ class EcHnsw {
   std::vector<std::vector<Label>> fit_points(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                              const std::vector<std::vector<Label>>& withins, const std::vector<std::uint64_t>& keys,
                                              const std::vector<std::vector<std::string>>& tags = {}, unsigned threads = 0);
+  /// A thing put in by what it lies in, its place worked out: a point in the entries `within` (at the top, in none, when none
+  /// is given), `about` there when they hold that, else the way `about` lies from the middle of them. An entry that comes to
+  /// hold something becomes a sphere where it is, as wide as leaves what lies beside it as much room. An entry the index
+  /// holds goes into `within` too, with all that lies in it, by one conformal map, and with `there` to `about`. What cannot
+  /// be placed in all of `within` (spheres that do not meet hold no point together) lies in the rest because it was said:
+  /// over() and under() give both. Throws std::invalid_argument when it cannot lie there (why_not_in).
+  void put(Label label, const Vec& about, const std::vector<Label>& within, std::uint64_t key, const std::vector<std::string>& tags = {},
+           bool there = false);
+  /// Why `label` cannot be put in `holder`, null when it can.
+  const char* why_not_in(Label label, Label holder) const;
+  /// The k entries nearest to the entry `label`, leaving out itself, what holds it and what lies in it.
+  std::vector<Hit> like(Label label, std::size_t k) const;
+  /// The k points and spheres nearest to q, those of `out_of_it` left out.
+  std::vector<Hit> like(const Vec& q, std::size_t k, const std::unordered_set<Label>& out_of_it = {}) const;
   /// The pair of the points a and b (grade 2), routed at the middle of the arc between them;
   /// its radius is half the arc. In an elliptic space b is taken on a's side.
   int insert_pair(Label label, Label a, Label b, std::uint64_t key, const std::vector<std::string>& tags = {});
@@ -941,6 +956,8 @@ class EcHnsw {
   unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
   /// Entries follow, to be linked on so many threads: whether they wait.
   bool expect(unsigned threads);
+  /// The entry waits no more, as it is about to go: whether it did.
+  bool wait_no_more(std::uint32_t id);
   /// Has those that wait linked. Threads that ask at once do it once: the others spin until it is done.
   void settle() const {
     if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
@@ -1103,30 +1120,65 @@ class EcHnsw {
   };
   /// Whether the ball about c of radius r fits (fit_sphere): it lies in `first`, every smallest
   /// sphere that holds it is in `allowed` (sorted), and it holds no entry. What it learnt in
-  /// *fit, when it fits.
-  bool ball_fits(const Vec& c, double r, std::uint32_t first, const std::vector<std::uint32_t>& allowed, Fit* fit) const;
+  /// *fit, when it fits. With no `first` (kNone) it is to lie in no sphere.
+  /// Not `apart`: a point may go on the spot of another.
+  bool ball_fits(const Vec& c, double r, std::uint32_t first, const std::vector<std::uint32_t>& allowed, Fit* fit, bool apart = true) const;
   /// The point deepest inside the spheres `in`, from `start`: where the least of r_s - d(x, c_s)
   /// is greatest, that least in *depth (0 or less: they have no lens).
   Vec deepest_point(const std::vector<std::uint32_t>& in, const Vec& start, double* depth) const;
   /// Where a ball of radius r0 (0: a point) fits, and which of the spheres it was to lie in hold it there, by label (none:
   /// it fits nowhere).
   struct Place {
+    bool found = false;
     Vec at;
     double radius = 0.0;
     std::vector<Label> lies;
     Fit fit;
   };
+  /// An entry taken out, to be put back elsewhere or as a sphere.
+  struct Kept {
+    Label label = 0;
+    Grade grade = Grade::None;
+    int level = 0;
+    Vec at;
+    double radius = 0.0;
+    std::vector<Label> holders;
+    std::vector<std::string> tags;
+    std::vector<Edge> edges;
+  };
+  Kept take_out(std::uint32_t x);
+  void put_back(const Kept& k);         ///< without its edges, as their other ends may be out too
+  void put_edges(const Kept& k);
+  /// Whether no sphere holds x where it is (it may be said to lie in one).
+  bool at_top(std::uint32_t x) const;
+  /// x lies in the sphere h because it was said.
+  void say_inside(std::uint32_t x, std::uint32_t h);
+  /// The links of a new entry to what it meets, and to those of `holders` that do not hold it where it is.
+  void meet_holders(std::uint32_t x, const std::vector<Label>& holders);
+  /// How wide a sphere about c in `holders` may be: it holds nothing and leaves what lies beside it as much room. 0: next
+  /// to none, as something lies there or what holds it is as small.
+  double room(const Vec& c, const std::vector<Label>& holders) const;
+  /// The spheres and every one above them, sorted.
+  std::vector<std::uint32_t> and_above(std::vector<std::uint32_t> spheres) const;
+  /// The point becomes a sphere where it is.
+  void widen(Label label);
+  /// The entry that is out gets the radius there is room for where it is to go, or right beside it.
+  void widen_near(Kept& k) const;
+  /// Where the point `label` goes in `holders` (put).
+  Vec place_for(Label label, const Vec& about, const std::vector<Label>& holders) const;
+  /// The entry goes into `holders` as well, with what lies in it, there the way `about` lies.
+  void move_in(Label label, const std::vector<Label>& holders, const Vec& about);
   /// insert_sphere of a ball that was found to fit: nothing is asked again.
   int insert_sphere(Label label, const Vec& centre, double radius, std::uint64_t key, const std::vector<std::string>& tags, const Fit* fit);
   /// The spheres of `within` a new entry is fitted in, each once; throws as fit_sphere does.
   std::vector<std::uint32_t> fit_within(Label label, const Vec& centre, const std::vector<Label>& within) const;
   /// fit_sphere's search for a place, which changes nothing.
-  Place find_place(std::uint64_t seed, const Vec& centre, double r0, const std::vector<std::uint32_t>& in) const;
+  Place find_place(std::uint64_t seed, const Vec& centre, double r0, const std::vector<std::uint32_t>& in, bool apart = true) const;
   /// A ball that fits (ball_fits) in the lens of the spheres `in`: about the point deepest
   /// inside them, then about it in directions of the tangent space drawn from `seed` and along
   /// each axis, nearer and smaller in turn; what is known of it in *fit. False when none fits.
   bool fit_in(const std::vector<std::uint32_t>& in, const Vec& start, double radius, std::uint32_t first,
-              const std::vector<std::uint32_t>& allowed, std::uint64_t seed, Vec* centre, double* r, Fit* fit) const;
+              const std::vector<std::uint32_t>& allowed, std::uint64_t seed, Vec* centre, double* r, Fit* fit, bool apart) const;
   /// Whether two spheres cross, their centres d apart: they share more than a point and neither
   /// holds the other.
   bool balls_cross(std::uint32_t s, std::uint32_t t, double d) const;

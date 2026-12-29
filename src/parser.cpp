@@ -360,7 +360,7 @@ class Parser {
     auto decl = std::make_unique<SpaceDecl>();
     decl->span = take().span;  // space
     decl->name = expect_name("a space name").text;
-    decl->props = parse_props("{", "}");
+    if (!accept(";")) decl->props = parse_props("{", "}");  // `space Zoo;`: every setting as it is when left out
     return decl;
   }
 
@@ -1435,7 +1435,7 @@ class Parser {
   void parse_call_args(Expr& call) {
     bool named = false;
     while (!is_punct(")")) {
-      if (is_name() && is_punct(":", 1)) {  // Fact(subject: "a", weight: 2)
+      if ((is_name() || is_word("in")) && is_punct(":", 1)) {  // Fact(subject: "a", weight: 2), put(Zoo, "dog", in: "animal")
         call.names.push_back(take().text);
         take();  // :
         named = true;
@@ -1749,6 +1749,7 @@ class Formatter {
   std::string program(const Program& prog) {
     bool first = true;
     Item::Kind last = Item::Kind::Stmt;
+    bool last_one_line = false;
     const ExternDecl* open = nullptr;  // the `extern` block whose functions are being printed
     const auto close_extern = [this, &open]() {
       if (open == nullptr) return;
@@ -1764,9 +1765,11 @@ class Formatter {
         extern_func(*item.func);
         continue;
       }
-      // A blank line around every declaration; statements stay together.
+      // A blank line around every declaration; statements stay together, and so do declarations of one line.
+      const bool one_line = item.kind == Item::Kind::Space && item.space->props.empty();
       const bool together = item.kind == last && (item.kind == Item::Kind::Stmt || item.kind == Item::Kind::Import ||
-                                                  item.kind == Item::Kind::Const);
+                                                  item.kind == Item::Kind::Const || (one_line && last_one_line));
+      last_one_line = one_line;
       if (!first && !together) out_ += "\n";
       first = false;
       last = item.kind;
@@ -1782,9 +1785,13 @@ class Formatter {
       }
       switch (item.kind) {
         case Item::Kind::Space:
-          line("space " + item.space->name + " {");
-          props_block(item.space->props);
-          line("}");
+          if (item.space->props.empty()) {
+            line("space " + item.space->name + ";");
+          } else {
+            line("space " + item.space->name + " {");
+            props_block(item.space->props);
+            line("}");
+          }
           break;
         case Item::Kind::Config:
           line(item.config->section + " {");

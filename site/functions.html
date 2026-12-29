@@ -33,6 +33,7 @@
 <ul>
 <li><a href="math.html">Math</a></li>
 <li><a href="spaces.html">Spaces</a></li>
+<li><a href="positions.html">Positions and shapes</a></li>
 <li><a href="quantum.html">Quantum</a></li>
 </ul>
 <p>Libraries</p>
@@ -59,14 +60,14 @@
 <p>A <code>def</code> without <code>with</code> is pure; one that does I/O, routes through an index, measures a qubit or sends messages says so (<code>with io</code>, <code>with approx_route</code>, <code>with quantum_stochastic</code>, <code>with actor_io</code>). The checker reports anything beyond its <a href="programs.html#effects">effects</a> (E0401).</p>
 <figure class="code">
 <figcaption><a href="examples/effects_short.conforma">effects_short.conforma</a><span>conforma run effects_short.conforma</span></figcaption>
-<pre data-example="effects_short"><code>space Map { dim: 3 }
+<pre data-example="effects_short"><code>space Zoo;
 
-def halfway(a: Point&lt;Map&gt;, b: Point&lt;Map&gt;) -&gt; Float {
-  return dist(a, b) / 2;
+def half(x: Float) -&gt; Float {
+  return x / 2;
 }
 
-def closest(q: Point&lt;Map&gt;) -&gt; String with approx_route {
-  return nearest(Map, q, 1)[0].name;
+def like(name: String) -&gt; String with approx_route {
+  return nearest(Zoo, name, 1)[0].name;
 }
 
 def coin() -&gt; Int with quantum_stochastic {
@@ -75,17 +76,16 @@ def coin() -&gt; Int with quantum_stochastic {
   return int(measure q);
 }
 
-def place(name: String, v: Vec) -&gt; Int with actor_io {
-  return insert(Map, name, v);
+def add(name: String) with actor_io {
+  put(Zoo, name);
 }
 
-place("x", [1.0, 0.0, 0.0]);
-place("y", [0.0, 1.0, 0.0]);
-let p = point(Map, [0.9, 0.2, 0.0]);
-print(round(halfway(p, lookup(Map, "x")), 3), closest(p), coin() &lt; 2);
+add("poodle");
+add("beagle");
+print(half(3.0), like("poodles"), coin() &lt; 2);
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="effects_short.out"><code>0.109 x true
+<pre data-output="effects_short.out"><code>1.5 poodle true
 </code></pre></div>
 </figure>
 <p>A function sees its parameters, its own variables, constants, spaces, functions and actors, not the variables of the top level.</p>

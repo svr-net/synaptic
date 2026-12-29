@@ -5,6 +5,18 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+- A space is used by name, with a few calls: `put(S, name, in: holder)` says what a thing is, `link(S, from, label, to)` what it does to
+  another, and `nearest(S, name, k)` asks what is like it, beside `remove`, `over`, `under`, `match`, `save` and `load`. Where a thing
+  lies, how large its sphere is and what it is linked to is worked out inside. What is said later counts as what is said first: a
+  thing the space holds already can be put in more, with all that lies in it, and what was said is what `over` and `under` give. A
+  name or a list of names goes in each place; `tags:` and `at:` (a position of your own) can be left out.
+- `space Zoo;` is a whole declaration: 16 coordinates where `dim` is left out, and, in a space things are put in by name,
+  `channels: grade` and `model: spherical` where those are.
+- `nearest(S, name, k)` leaves out the thing itself, what it lies in and what lies in it. With a text the space does not hold it finds
+  the names most like that text; a space that declares no `embedding` places names by `hash`.
+- The documents, the website and the examples begin with these calls. What works with positions, distances and spheres themselves is
+  described after them, under "Spaces by position"; all of it is there as before.
+
 ## 4.5.0
 
 - `link_for(S, 20ms)` makes the links of a space a little at a time, for a program that has to answer meanwhile, and says whether all are

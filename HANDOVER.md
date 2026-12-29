@@ -265,6 +265,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 122 | release 4.4.0: `JsonStream` of `std:json`, a JSON text read a piece at a time for the values at the end of a path ("JSON read a piece at a time" below); a space always keeps its links between near neighbours, and `check` warns of one nobody searches ("The links that cannot be left out" below) |
 | 123 | release 4.4.1: the entries of a small space are linked together too, by the first call that needs the links ("The links that cannot be left out" below) |
 | 124 | release 4.5.0: `link_for`, links made a little at a time, so that no search has to wait for them ("The links that cannot be left out" below) |
+| 125 | not released yet: a space by name, `put` and `link`, `nearest` of a name, `space Zoo;` ("A space by name" below) |
 | 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
 | 120 | release 4.2.0: `std:files`, whole files and a `Shelf` of files under their SHA-256; `std:index`, an index kept in files, written once, looked up by a few reads and merged a page at a time; both in `src/stdlib.cpp`, tested by `tests/native/library_files.conforma` and `library_index.conforma` |
 | 119 | release 4.1.0: `std:links` reads a word as a stem with an ending; the patterns the stems fill are in the grammar (`4.0.patterns`), the stems beside it (`links_words`, `links_load_words`, `links_forms`, `links_forms_by`, `links_stem`; `GivenWords` in `src/links.cpp`, views into the bytes with a table by spelling). The grammar of English is two files, `en.links` and `en.words`; `tests/grammar/apart.conforma` fails when a stem or a first name gets into the grammar. A reader keeps the words it has met (`LinkReader.meet`). `fit_caps` on all threads; a thread that waits for an actor takes parts of its loops. Left: a phrase that lies across a cut of a long sentence (`link_span`) is not seen as one; "a room of her own" is not linked, as "own" for a noun would read the verb "own" worse |
@@ -1240,6 +1241,16 @@ built:
   now asks for enums too. No test was rewritten.
 - Not done: `\u` escapes on output (`ensure_ascii`), a nesting limit the
   program chooses, and integers past 64 bits (they are read as Floats).
+
+**A space by name.** The checker turns `put(S, name, in:, tags:, at:)` into `Space.put` with an empty text for what is left out
+(`settle_put` in `src/typecheck.cpp`) and gives the space `channels: grade` and `model: spherical` where its declaration says neither;
+the engine asks the coordinator for labels and places (`PutAll`) and the index does the rest (`EcHnsw::put`). A new thing is a point.
+One that comes to hold others is made a sphere (`widen_near`): as large as the room left at its place, and where something lies on its
+very spot it goes beside it, then into wider spheres above, then to the top. What cannot lie in a sphere it was said to lie in, as when
+two holders do not meet, lies elsewhere and has a link that says it (`say_inside`), so that `over` and `under` give what was said in
+whatever order; `tests/test_put.cpp` checks that against random groupings in 3, 4 and 16 dimensions. In two dimensions the room is
+used up at once, so `put` is an error there. A save that appends writes what was taken out before what was put in, as widening gives a
+label a new record.
 
 **The links that cannot be left out: done in pull request 122.** Release 3.10.0 had let a space leave out its links between near
 neighbours (`M: 0`). The program it was made for then ran for five releases with the HNSW of its spaces switched off, and nothing

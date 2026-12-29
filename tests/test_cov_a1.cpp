@@ -337,10 +337,32 @@ TEST(cov_a_expressions, lists_arrays_and_maps_of_what_they_cannot_hold) {
   CHECK_SAYS("let m = [\"a\": qubit()];", "a qubit cannot be put in a map; use a register (qreg)");
 }
 
+TEST(cov_a_expressions, things_put_in_by_name) {
+  const char* const takes = "`put` takes a space, a name or a list of names, and then `in:`, `tags:` and `at:`, each once at most";
+  CHECK_SAYS("space Zoo;\nput(Zoo);", takes);
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", \"b\");", takes);
+  CHECK_SAYS("space Zoo;\nput(Zoo, name: \"a\");", takes);
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", in: \"b\", in: \"c\");", takes);
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", within: \"b\");", takes);
+  CHECK_SAYS("put(1, \"a\");", "the first argument of `put` must be a declared space");
+  CHECK_SAYS("space Zoo;\nput(Zoo, 1);", "what is put in needs a String or a List<String>, found Int");
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", in: 1);", "what it lies in needs a String or a List<String>, found Int");
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", tags: 1);", "what it is tagged with needs a String or a List<String>");
+  CHECK_SAYS("space Zoo;\nput(Zoo, \"a\", at: 1);", "the position needs a Vec or a Point<Zoo>, found Int");
+  CHECK_SAYS("space Zoo { dim: 2 }\nput(Zoo, \"a\");", "`put` needs a space of 3 dimensions or more, and `Zoo` has 2");
+  CHECK_SAYS("space Zoo { channels: one }\nput(Zoo, \"a\");", "`put` needs a space with a channel for each grade of entry");
+  CHECK_SAYS("space Zoo;\ndef f() { put(Zoo, \"a\"); }", "`put`");
+  CHECK_SAYS("link(1, \"a\", \"b\", \"c\");", "the first argument of `link` must be a declared space");
+  CHECK_SAYS("space Zoo;\nlink(Zoo, \"a\", 1, \"c\");", "what the link says needs a String or a List<String>, found Int");
+  CHECK_SAYS("space Zoo;\nprint(len(nearest(Zoo, \"a\", \"b\")));", "the number of hits");
+  // A program's own `put` and `link` are its own.
+  CHECK_ACCEPTS("def put(a: Int, b: Int) -> Int { return a + b; }\ndef link(a: Int) -> Int { return a; }\nprint(put(1, link(2)));");
+}
+
 TEST(cov_a_expressions, positions_and_points) {
   CHECK_SAYS("space S { dim: 3 }\nprint(dist(1, 2));", "`dist` works on points of a space, found Int");
   CHECK_SAYS("space S { dim: 3 }\nlet p = point(S, [1.0, 0.0, 0.0]);\nprint(p ~ 3);", "`~` works on points of a space, found Int");
-  CHECK_SAYS("space S { kappa: 1.0 }\nlet p = point(S, [1.0]);", "the space `S` needs its dimension");
+  CHECK_SAYS("space S { kappa: 1.0 }\nlet p = point(S, [1.0]);", "but the space `S` has dim 16");
   CHECK_SAYS("space S { dim: x }\nlet p = point(S, [1.0]);", "the setting `dim` needs a constant number");
   CHECK_SAYS("space S { dim: 3 }\nlet p = point(S, 5);", "the position needs a Vec or a Point<S>, found Int");
   CHECK_SAYS("print(1.5 % 2);", "`%` needs two Int values, found Float and Int");

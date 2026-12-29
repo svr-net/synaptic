@@ -505,10 +505,20 @@ struct DefcalDecl {
   Span span;
 };
 
+/// The coordinates of a space that does not say how many it has: one for things known by name (`put`), whose places are worked out.
+inline constexpr int kNamedDim = 16;
+
 struct SpaceDecl {
   std::string name;
   std::vector<KeyValue> props;
   Span span;
+  /// The setting of that name, or null when it is left out.
+  const KeyValue* setting(std::string_view key) const {
+    for (const KeyValue& kv : props) {
+      if (kv.key == key) return &kv;
+    }
+    return nullptr;
+  }
 };
 
 /// `quantum { ... }` or `system { ... }`.

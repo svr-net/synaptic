@@ -192,6 +192,9 @@ struct EntryBatch final : MessagePayload {
   std::vector<double> radii;
   LabelLists of;
   std::vector<std::vector<std::string>> tags;
+  std::shared_ptr<const Names> within;  ///< put: the names of what they are to lie in, `of.all` their labels
+  std::shared_ptr<const Names> fresh;   ///< put: of the names, those the space did not hold
+  bool placed = false;                  ///< put: they go where the program says, to the one centre
   /// What an entry's level comes from in a space with channels, so that the same names make the same graph.
   std::vector<std::uint64_t> keys() const {
     std::vector<std::uint64_t> out(names->size());
@@ -835,6 +838,27 @@ class SpaceCoordinatorActor final : public Actor {
       }
       return OpaqueV{std::move(labels)};
     }
+    if (t == "PutAll") {  // the labels of the names, those it does not hold yet given one; where each goes by its name
+      const auto& asked = payload_of<EntryBatch>(m);
+      auto out = std::make_shared<EntryBatch>(asked);
+      auto fresh = std::make_shared<Names>();
+      for (std::size_t i = 0; i < asked.names->size(); ++i) {
+        const std::string_view name = (*asked.names)[i];
+        const std::size_t at = names_.find(name);
+        if (asked.centres.empty()) out->centres.push_back(embed(std::string(name)));
+        if (at != NameTable::kNone) {
+          out->labels.push_back(names_.label_at(at));
+          continue;
+        }
+        const Label label = next_++;
+        names_.add(name, label);
+        if (journaling_) note(true, label, std::string(name));
+        out->labels.push_back(label);
+        fresh->add(name);
+      }
+      out->fresh = std::move(fresh);
+      return OpaqueV{std::move(out)};
+    }
     if (t == "RemoveAll") {  // the labels of the names it held, each name let go; a name it does not hold is left out
       const Names& names = payload_of<Names>(m);
       auto labels = std::make_shared<Labels>();
@@ -979,10 +1003,16 @@ class SpaceCoordinatorActor final : public Actor {
           .distance(checked(m.args.at(0)), checked(m.args.at(1)));
     }
     if (t != "Embed") throw std::runtime_error("the space coordinator does not handle " + t);
-    if (!embedding_) {
+    if (!embedding_ && !m.args.at(1).as<bool>()) {
       throw std::runtime_error("the space `" + name_ + "` has no embedding (add `embedding: hash` or a plugin's name)");
     }
-    Vec v = (*embedding_)(to_text(m.args.at(0)), space_.manifold.dim);
+    return embed(to_text(m.args.at(0)));
+  }
+
+  /// Where a text lies by its embedding; by its spelling, when the space names none.
+  Vec embed(const std::string& text) {
+    if (!embedding_) embedding_ = interop::find_embedding("hash");
+    Vec v = (*embedding_)(text, space_.manifold.dim);
     if (v.size() != space_.manifold.dim) throw std::runtime_error("the embedding returned a vector of the wrong size");
     return normalize(v);
   }
@@ -1293,6 +1323,22 @@ class LayerRouterActor final : public Actor {
       }
       return OpaqueV{std::move(out)};
     }
+    if (t == "Put") {
+      const EntryBatch& batch = payload_of<EntryBatch>(m);
+      const std::vector<std::uint64_t> keys = batch.keys();
+      for (std::size_t i = 0; i < batch.labels.size(); ++i) {  // each is checked before any is put in
+        for (std::size_t h = 0; h < batch.of.all.size(); ++h) {
+          if (const char* why = index.why_not_in(batch.labels[i], batch.of.all[h])) {
+            throw std::runtime_error("`" + std::string((*batch.names)[i]) + "` cannot be put in `" + std::string((*batch.within)[h]) + "`: " + why);
+          }
+        }
+      }
+      for (std::size_t i = 0; i < batch.labels.size(); ++i) {
+        const Vec& at = batch.centres[batch.placed ? 0 : i];
+        index.put(batch.labels[i], at, batch.of.all, keys[i], batch.tags.front(), batch.placed);
+      }
+      return UnitV{};
+    }
     if (t == "RemoveAll") {
       std::int64_t removed = 0;
       for (const Label label : payload_of<Labels>(m).all) removed += index.remove(label) ? 1 : 0;
@@ -1460,9 +1506,13 @@ class LayerRouterActor final : public Actor {
       return OpaqueV{std::move(batch)};
     }
     if (t == "CapsContaining" || t == "CapsOver" || t == "CapsUnder" || t == "CapsOverlapping" || t == "CapsDisjoint" || t == "Expand" ||
-        t == "NearestWhere" || t == "ExactWhere" || t == "Over" || t == "Under" || t == "NearestGrade" || t == "NearestAcross") {
+        t == "NearestWhere" || t == "ExactWhere" || t == "Like" || t == "Over" || t == "Under" || t == "NearestGrade" || t == "NearestAcross") {
       auto found = std::make_shared<RoutePayload>();
       if (t == "Over") found->hits = index.over(label_of(m.args.at(0)));
+      if (t == "Like") {
+        const Label label = to_int(m.args.at(0)) < 0 ? 0 : label_of(m.args.at(0));
+        found->hits = label == 0 ? index.like(to_vec(m.args.at(2)), count_of(m.args.at(1))) : index.like(label, count_of(m.args.at(1)));
+      }
       if (t == "Under") found->hits = index.under(label_of(m.args.at(0)));
       if (t == "NearestGrade") found->hits = index.search_grade(to_vec(m.args.at(1)), grade_named(m.args.at(0)), count_of(m.args.at(2)));
       if (t == "NearestAcross") {
@@ -3110,6 +3160,7 @@ class Vm {
   /// files to save to and load from, and the memory a space holds.
   static bool space_basis(const std::string& fn, std::size_t args) {
     static const std::set<std::string> names = {
+        "Space.put",   "link",         "Space.nearest",
         "insert_cap",  "insert_caps",  "fit_caps",        "remove_all",      "insert_all",   "nearest_all",     "nearest_where",    "exact_where",   "tag",
         "untag",       "tags",         "cap_radius",      "set_radius",       "cap_relation",  "cap_gap",
         "cap_depth",   "cap_lens",     "caps_containing", "caps_over",        "caps_under",    "caps_overlapping",
@@ -3275,6 +3326,71 @@ class Vm {
       }
       return out;
     };
+    // A name or a list of names, none of them empty; with `left_out` "" stands for none.
+    const auto all_names = [&](std::size_t i, bool left_out = false) {
+      auto names = std::make_shared<Names>();
+      const auto add = [&](const std::string& name) {
+        if (name.empty()) throw std::runtime_error("a name in a space is not empty");
+        names->add(name);
+      };
+      if (const auto* one = std::get_if<std::string>(&a.at(i).v)) {
+        if (!left_out || !one->empty()) add(*one);
+      } else {
+        for (const RuntimeValue& name : std::get<ValueList>(a.at(i).v)) add(to_text(name));
+      }
+      return names;
+    };
+    if (fn == "Space.put") {  // the space, the names, what they lie in, their tags and, when it is given, a position
+      auto batch = std::make_shared<EntryBatch>();
+      batch->names = all_names(1);
+      batch->within = all_names(2, true);
+      batch->of.all = batch_of<Labels>(sys_, coordinator, "LabelsOf", batch->within)->all;
+      std::vector<std::string>& tags = batch->tags.emplace_back();
+      const std::shared_ptr<const Names> given = all_names(3, true);
+      for (std::size_t i = 0; i < given->size(); ++i) tags.emplace_back((*given)[i]);
+      batch->placed = a.size() > 4;
+      if (batch->placed) batch->centres.push_back(position(space, a.at(4)));
+      const std::shared_ptr<const EntryBatch> named = batch_of<EntryBatch>(sys_, coordinator, "PutAll", std::move(batch));
+      try {
+        return request(sys_, router, "Put", {}, std::const_pointer_cast<EntryBatch>(named));
+      } catch (...) {
+        (void)request(sys_, coordinator, "UnreserveAll", {}, named->fresh);
+        throw;
+      }
+    }
+    if (fn == "link") {  // each that it comes from with each that it goes to, by each of what it says
+      auto ends = all_names(1);
+      const std::size_t froms = ends->size();
+      const std::shared_ptr<const Names> tags = all_names(2);
+      const std::shared_ptr<const Names> tos = all_names(3);
+      for (std::size_t i = 0; i < tos->size(); ++i) ends->add((*tos)[i]);
+      const std::vector<Label> labels = batch_of<Labels>(sys_, coordinator, "LabelsOf", std::move(ends))->all;
+      auto edges = std::make_shared<EdgeBatch>();
+      for (std::size_t i = 0; i < froms; ++i) {
+        for (std::size_t t = 0; t < tags->size(); ++t) {
+          for (std::size_t j = froms; j < labels.size(); ++j) {
+            edges->froms.push_back(labels[i]);
+            edges->tos.push_back(labels[j]);
+            edges->tags.emplace_back((*tags)[t]);
+          }
+        }
+      }
+      (void)request(sys_, router, "InsertEdges", {}, std::move(edges));
+      return UnitV{};
+    }
+    if (fn == "Space.nearest") {  // the nearest others to a thing of the space; to where a text would lie, when it holds none of that name
+      const RuntimeValue id = request(sys_, coordinator, "Find", {a.at(1)});
+      const RuntimeValue at = to_int(id) < 0 ? request(sys_, coordinator, "Embed", {a.at(1), RuntimeValue(true)}) : RuntimeValue(Vec{});
+      ValueList named = hits_of(request(sys_, router, "Like", {id, count(2, "the number of hits"), at}));
+      if (shared_.trace) {
+        std::string text = "nearest to `" + to_text(a.at(1)) + "` in " + space;
+        text += to_int(id) < 0 ? ", a text it holds no thing by: along the links to where that text would lie" : ": along the links from where it lies, past what it is and what is one";
+        text += "   [approximate: the index may miss true neighbours]:";
+        for (const RuntimeValue& h : named) text += " " + hit_name(std::get<HitV>(h.v)) + " " + format_double(std::get<HitV>(h.v).dist) + ";";
+        trace_event(sys_, "route", router.str(), text + (named.empty() ? " nothing" : ""));
+      }
+      return named;
+    }
     if (fn == "insert" || fn == "insert_cap") {
       const Vec v = position(space, a.at(2));
       double radius = 0.0;
@@ -3853,7 +3969,7 @@ class Vm {
     if (fn == "zoom") return request(sys_, coordinator, "Zoom", {a.at(1)});
     if (fn == "adapt") return request(sys_, coordinator, "Adapt", {RuntimeValue(position(space, a.at(1))), a.at(2), a.at(3)});
     if (fn == "size") return request(sys_, coordinator, "Size");
-    if (fn == "embed") return PointV{space, to_vec(request(sys_, coordinator, "Embed", {a.at(1)}))};
+    if (fn == "embed") return PointV{space, to_vec(request(sys_, coordinator, "Embed", {a.at(1), RuntimeValue(false)}))};
     if (fn == "layers") return request(sys_, router, "Layers");
     if (fn == "link_for") return request(sys_, router, "LinkFor", {a.at(1)});
     return request(sys_, router, fn == "repair" ? "Repair" : "Compact");
@@ -5308,6 +5424,11 @@ std::chrono::nanoseconds const_duration(const ast::Expr& e, double dt) {
 void create_space(Shared& shared, ActorSystem& system, std::uint64_t seed, const ast::SpaceDecl& decl) {
   auto spec = std::make_shared<SpaceSpec>();
   spec->params.seed = Rng::mix(seed, Rng::hash(decl.name));
+  if (decl.setting("dim") == nullptr) {  // a space for things known by name
+    spec->manifold.dim = ast::kNamedDim;
+    spec->manifold.model = Model::Spherical;
+    spec->params.channels = true;
+  }
   for (const ast::KeyValue& kv : decl.props) {
     const ast::Expr& v = *kv.value;
     const auto count = [&v] { return static_cast<std::size_t>(const_number(v)); };

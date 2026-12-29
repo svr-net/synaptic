@@ -90,6 +90,7 @@ set(CONFORMA_TEST_SOURCES
   tests/test_tables.cpp
   tests/test_geometry.cpp
   tests/test_link_all.cpp
+  tests/test_put.cpp
   tests/test_space.cpp
   tests/test_quantum.cpp
   tests/test_actor.cpp

@@ -1,11 +1,14 @@
-space Parts { dim: 2, seed: 1 }
+space Parts;
 
 // What needs what, and who makes what.
-insert_all(Parts, ["bike", "wheel", "spoke", "brake", "cable", "Acme", "Bolt"],
-           [[1.0, 0.0], [0.9, 0.1], [0.8, 0.2], [0.7, 0.3], [0.6, 0.4], [0.0, 1.0], [0.1, 1.0]]);
-insert_edges(Parts, ["bike", "bike", "wheel", "brake", "Acme", "Acme", "Bolt"],
-             ["wheel", "brake", "spoke", "cable", "spoke", "cable", "wheel"],
-             ["needs", "needs", "needs", "needs", "makes", "makes", "makes"]);
+put(Parts, ["bike", "wheel", "spoke", "brake", "cable"]);
+put(Parts, "maker");
+put(Parts, ["Acme", "Bolt"], in: "maker");
+link(Parts, "bike", "needs", ["wheel", "brake"]);
+link(Parts, "wheel", "needs", "spoke");
+link(Parts, "brake", "needs", "cable");
+link(Parts, "Acme", "makes", ["spoke", "cable"]);
+link(Parts, "Bolt", "makes", "wheel");
 
 // What a broken cable reaches: whatever needs it, in one step or more.
 for way in match ("cable") <-["needs"]-{1,} () in Parts {
@@ -13,5 +16,5 @@ for way in match ("cable") <-["needs"]-{1,} () in Parts {
 }
 // What else the maker of the spoke makes; of each way its last edge.
 print(match last ("spoke") <-["makes"]- () -["makes"]-> () in Parts);
-// From Acme to the bike, by what it makes and what needs that.
-print(match ("Acme") -["makes"]-> () <-["needs"]-{1, 3} ("bike") in Parts);
+// What any maker makes.
+print(match last (in "maker") -["makes"]-> () in Parts);

@@ -1304,7 +1304,6 @@ struct Checker::Impl {
   }
 
   void check_space(const SpaceDecl& decl) {
-    bool has_dim = false;
     std::set<std::string> seen;
     for (const KeyValue& kv : decl.props) {
       if (!seen.insert(kv.key).second) error(kv.span, "E0306", "the setting `" + kv.key + "` is given twice");
@@ -1315,7 +1314,6 @@ struct Checker::Impl {
         continue;
       }
       if (kv.key == "dim") {
-        has_dim = true;
         check_number_setting(kv, 2, 4096, true);
       } else if (kv.key == "kappa") {
         double v = 0.0;
@@ -1357,10 +1355,6 @@ struct Checker::Impl {
           check_number_setting(kv, 1, 100000, true);
         }
       }
-    }
-    if (!has_dim) {
-      error(decl.span, "E0306", "the space `" + decl.name + "` needs its dimension",
-            "add `dim: 3` (the number of coordinates of its unit vectors)");
     }
   }
 
@@ -3913,11 +3907,22 @@ struct Checker::Impl {
   int space_dim(const std::string& space) const {
     const auto it = info.spaces.find(space);
     if (it == info.spaces.end()) return -1;
-    for (const KeyValue& kv : it->second->props) {
-      double v = 0.0;
-      if (kv.key == "dim" && constant(*kv.value, v)) return static_cast<int>(v);
-    }
-    return -1;
+    const KeyValue* dim = it->second->setting("dim");
+    double v = kNamedDim;
+    return dim == nullptr || constant(*dim->value, v) ? static_cast<int>(v) : -1;
+  }
+
+  /// Gives a space a setting its declaration leaves out.
+  void has_setting(const std::string& space, const char* key, const char* word) {
+    SpaceDecl& decl = const_cast<SpaceDecl&>(*info.spaces.at(space));
+    if (decl.setting(key) != nullptr) return;
+    KeyValue kv;
+    kv.key = key;
+    kv.value = std::make_unique<Expr>();
+    kv.value->kind = Expr::Kind::Ident;
+    kv.value->text = word;
+    kv.value->span = kv.span = decl.span;
+    decl.props.push_back(std::move(kv));
   }
 
   /// A Vec or a Point<space> where a position in `space` is expected.
@@ -3941,6 +3946,49 @@ struct Checker::Impl {
       return;
     }
     error(e.span, "E0302", where + " needs a Vec or a Point<" + space + ">, found " + t.str());
+  }
+
+  /// `put(S, name, in: "dog", tags: ["pet"], at: p)` as the call it stands for, what is left out empty:
+  /// `Space.put(S, name, holders, tags[, at])`.
+  bool settle_put(const Expr& written) {
+    Expr& e = const_cast<Expr&>(written);
+    std::vector<ExprPtr> given(3);
+    static const char* const options[] = {"in", "tags", "at"};
+    const auto wrong = [&](Span span) {
+      error(span, "E0303", "`put` takes a space, a name or a list of names, and then `in:`, `tags:` and `at:`, each once at most",
+            "`put(Zoo, \"poodle\", in: \"dog\");` says that a poodle is a dog");
+      return false;
+    };
+    if (e.args.size() < 2) return wrong(e.span);
+    for (std::size_t i = 0; i < e.args.size(); ++i) {
+      const std::string name = i < e.names.size() ? e.names[i] : std::string();
+      const auto* at = std::find(std::begin(options), std::end(options), name);
+      if (i < 2 ? !name.empty() : at == std::end(options) || given[static_cast<std::size_t>(at - options)] != nullptr) {
+        return wrong(e.args[i]->span);
+      }
+      if (i >= 2) given[static_cast<std::size_t>(at - options)] = std::move(e.args[i]);
+    }
+    e.args.resize(2);
+    e.names.clear();
+    for (std::size_t k = 0; k < 2; ++k) {
+      if (given[k] == nullptr) {
+        given[k] = std::make_unique<Expr>();
+        given[k]->kind = Expr::Kind::String;
+        given[k]->span = e.span;
+      }
+      e.args.push_back(std::move(given[k]));
+    }
+    if (given[2] != nullptr) e.args.push_back(std::move(given[2]));
+    e.text = "Space.put";
+    return true;
+  }
+
+  /// What is given as a name or as a list of names.
+  void names_arg(const Expr& e, const std::string& where) {
+    const Type t = check_expr(e);
+    if (!fits(t, make(K::String)) && !fits(t, list_of(make(K::String)))) {
+      error(e.span, "E0302", where + " needs a String or a List<String>, found " + t.str());
+    }
   }
 
   /// Two points that must share a space; returns the space (empty on error).
@@ -4967,6 +5015,7 @@ struct Checker::Impl {
       if (!e.names.empty()) error(e.span, "E0303", "only a struct is built with named values; `" + fn + "` takes its values in order");
       return build_variant(e, made, info.variants.at(fn).second);
     }
+    if (fn == "put" && info.funcs.count(fn) == 0 && generics.count(fn) == 0 && !settle_put(e)) return make(K::Error);
     if (!e.names.empty() && info.structs.count(fn) == 0) {
       error(e.span, "E0303", "only a struct is built with named values; `" + fn + "` takes its arguments in order");
     }
@@ -5941,6 +5990,33 @@ struct Checker::Impl {
       }
       return make(K::Int);
     }
+    if (fn == "Space.put") {  // `put`, as settle_put writes it
+      need(kActorIo, &e, e.span, "`put`");
+      if (!space_arg(arg(0), space, "put")) return make(K::Error);
+      if (const KeyValue* channels = info.spaces.at(space)->setting("channels"); channels != nullptr && channels->value->text != "grade") {
+        error(arg(0).span, "E0306", "`put` needs a space with a channel for each grade of entry, and `" + space + "` says `channels: one`",
+              "leave `channels` out");
+      }
+      // Things put in by name: where nothing else is said, a direction and its opposite are two places, and each grade has a channel.
+      has_setting(space, "channels", "grade");
+      has_setting(space, "model", "spherical");
+      if (const int dim = space_dim(space); dim == 2) {
+        error(arg(0).span, "E0306", "`put` needs a space of 3 dimensions or more, and `" + space + "` has 2", "leave `dim` out");
+      }
+      names_arg(arg(1), "what is put in");
+      names_arg(arg(2), "what it lies in");
+      names_arg(arg(3), "what it is tagged with");
+      if (e.args.size() == 5) position_arg(arg(4), space, "the position");
+      return make(K::Unit);
+    }
+    if (fn == "link") {
+      need(kActorIo, &e, e.span, "`link`");
+      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
+      names_arg(arg(1), "what the link comes from");
+      names_arg(arg(2), "what the link says");
+      names_arg(arg(3), "what the link goes to");
+      return make(K::Unit);
+    }
     if (fn == "insert_caps") {
       need(kActorIo, &e, e.span, "`insert_caps`");
       if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
@@ -6313,7 +6389,18 @@ struct Checker::Impl {
     if (fn == "nearest" || fn == "exact") {
       need(fn == "nearest" ? kApproxRoute : kActorIo, &e, e.span, "`" + fn + "`");
       if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
+      expect_type(arg(2), make(K::Int), "the number of hits");
+      if (fn == "nearest" && check_expr(arg(1)).kind == K::String) {  // the nearest to a thing of the space, or to a text
+        const_cast<Expr&>(e).text = "Space.nearest";
+      } else {
+        position_arg(arg(1), space, "the query");
+      }
+      return hits_of(space);
+    }
+    if (fn == "Space.nearest") {
+      need(kApproxRoute, &e, e.span, "`nearest`");
+      (void)space_arg(arg(0), space, "nearest");
+      expect_type(arg(1), make(K::String), "the name");
       expect_type(arg(2), make(K::Int), "the number of hits");
       return hits_of(space);
     }

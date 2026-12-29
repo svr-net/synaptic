@@ -387,7 +387,9 @@ TEST(checker, names_and_types) {
   CHECK_REJECTS("let x = 1;\nlet x = 2;", "E0305");
   CHECK_REJECTS("let pi = 3;", "E0305");
   CHECK_REJECTS("print(sqrt(1.0, 2.0));", "E0303");
-  CHECK_REJECTS("space S { kappa: 1.0 }", "E0306");
+  CHECK_ACCEPTS("space S { kappa: 1.0 }");  // 16 coordinates where nothing says how many
+  CHECK_ACCEPTS("space S;");
+  CHECK_REJECTS("space S { dim: 0 }", "E0306");
   CHECK_REJECTS("space S { dim: 3, colour: 1 }", "E0306");
   CHECK_REJECTS("quantum { colour: 1 }", "E0306");
   CHECK_REJECTS(std::string(kSpace) + "let p = point(S, [1.0, 0.0, 0.0]);\nprint(p.colour);", "E0304");

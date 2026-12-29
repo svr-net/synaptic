@@ -1,0 +1,5 @@
+2
+space_put_circle_error.conforma:7:1: error[E0900]: `animal` cannot be put in `dog`: it lies in that itself
+ 7 | put(Zoo, ["cat", "animal"], in: "dog");
+   | ^^^
+exit 1

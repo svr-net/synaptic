@@ -11,33 +11,21 @@ Website, with every example run by the tests: https://svr-net.github.io/conforma
 ## What a space does
 
 ```conforma
-// Three ways to ask a space: what a thing is, what it does, and what is like it.
-space Zoo {
-  dim: 3,
-  model: spherical,
-  channels: grade,
-  seed: 1,
-}
+space Zoo;
 
-// Two spheres, "dog" inside "animal", and four points.
-insert_caps(Zoo, ["animal", "dog"], [[1.0, 0.0, 0.0], [1.0, 0.2, 0.0]], [0.6, 0.2]);
-insert(Zoo, "poodle", [1.0, 0.25, 0.0]);
-insert(Zoo, "beagle", [1.0, 0.27, 0.05]);
-insert(Zoo, "cat", [1.0, -0.2, 0.1]);
-insert(Zoo, "stone", [0.0, 0.0, 1.0]);
-// A fact: a labelled link from one entry to another.
-insert_edges(Zoo, ["dog"], ["cat"], ["chases"]);
-// 1. What is it? The spheres it lies in, the smallest first.
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
+
 for h in over(Zoo, "poodle") {
   print("a poodle is a kind of", h.name);
 }
-// 2. What does it do? The labelled links.
 for way in match ("dog") -["chases"]-> () in Zoo {
   print(way[0][0], way[0][1], way[0][2]);
 }
-// 3. What is like it? The nearest entries, found along the HNSW links; a smaller distance is closer.
-for h in nearest(Zoo, lookup(Zoo, "poodle"), 3) {
-  print("near a poodle:", h.name, round(h.dist, 2));
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
 }
 ```
 
@@ -47,21 +35,30 @@ prints
 a poodle is a kind of dog
 a poodle is a kind of animal
 dog chases cat
-near a poodle: poodle 0
-near a poodle: beagle 0.05
-near a poodle: cat 0.45
+like a poodle: beagle
+like a poodle: cat
 ```
 
-A space answers three questions, and each has its own part of the index (EC-HNSW):
+These are all the calls a program needs:
 
-| Question | The part that answers it | Calls |
+| To say | |
+|---|---|
+| `put(S, name, in: holder)` | a poodle is a dog; what is said of dogs holds for poodles |
+| `link(S, from, label, to)` | a dog chases a cat |
+| `remove(S, name)` | takes it out |
+
+| To ask | | What answers it |
 |---|---|---|
-| What is it? | **Spheres in spheres.** "dog" lies inside "animal", so whatever lies in "dog" is an animal too. With `channels: grade`, points and spheres each have a channel of their own | `over`, `under`, `caps_containing` |
-| What does it do? | **Labelled links**, one for each fact | `insert_edges`, `edges_of`, `match (a) -["label"]-> (b)` |
-| What is like it? | **HNSW: links between near neighbours.** A search steps from neighbour to neighbour and looks at a few entries, not at all | `nearest`, `nearest_where`, `nearest_all`, `neighbors` |
+| `over(S, name)`, `under(S, name)` | What is it? What is one? | spheres in spheres |
+| `match (a) -["label"]-> (b) in S` | What does it do? | the links, followed as far as the pattern goes |
+| `nearest(S, name, k)` | What is like it? | HNSW: links between near neighbours |
 
-The first two answers are exact. The third is approximate: it can miss a neighbour, and `exact` looks at every entry when
-that matters.
+| To keep | |
+|---|---|
+| `save(S, path)`, `load(S, path)` | to a file and back |
+
+Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first
+two questions are answered exactly. The third is answered by looking at a few things, not at all, so it can miss one.
 
 ## Using a space rightly
 
@@ -69,10 +66,13 @@ that matters.
   list of names. `conforma check` warns of it: `nothing searches the space "Zoo" by nearness`.
 - **Make the warning count.** `conforma check --strict` fails on it. Put that line into the checks a program must pass
   before it is released.
+- **Know what "like it" means.** A thing goes where its name puts it, by its spelling, inside what holds it. For likeness
+  by meaning give each its place from a model of your own: `put(Docs, title, at: position)`.
 - **The links between neighbours cannot be switched off.** They take time to make: fewer of them (`M: 4`) and a smaller
-  `ef_construction` make a space faster to fill and its answers less complete. `recall` measures how complete they are.
-- **Place things by what matters.** Two entries are near only if the program puts them near. Places that say nothing
-  give neighbours that say nothing.
+  `ef_construction` make a space faster to fill and its answers less complete.
+
+A program that works with positions, distances and spheres themselves finds those calls in the reference, under
+[Spaces by position](docs/language.md#spaces-by-position). Nobody else needs them.
 
 ## What else the language gives
 

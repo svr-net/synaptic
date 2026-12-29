@@ -508,6 +508,7 @@ TEST(hnsw, update_vec_moves_a_point) {
 
 TEST(hnsw, tombstones_repair_and_compaction) {
   Fixture f = build(1200, 8, Model::Elliptic, 41);
+  (void)f.index->search(f.queries.front(), 1);  // makes the links: an entry removed before has none, and there is nothing to repair
   // Remove every third point (including whatever the entry point is).
   std::unordered_set<Label> removed;
   for (Label i = 0; i < 1200; i += 3) {
