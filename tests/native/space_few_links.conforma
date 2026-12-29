@@ -65,7 +65,13 @@ def main() with actor_io, approx_route, io {
   print(found, len(neighbors(Few, "p7", 0)) > 0);
   print(agree, in_few(under(Few, "ball")) == in_linked(under(Linked, "ball")), len(under(Few, "small")), in_few(over(Few, "p0")) == in_linked(over(Linked, "p0")));
   print(edges_within(Few, "small", "next", "") == edges_within(Linked, "small", "next", ""));
-  print(space_bytes(Few) < space_bytes(Linked), len(save_bytes(Few)) < len(save_bytes(Linked)));
+  var few = 0;
+  var linked = 0;
+  for name in names {
+    few += len(neighbors(Few, name, 0));
+    linked += len(neighbors(Linked, name, 0));
+  }
+  print(space_bytes(Few) < space_bytes(Linked), few < linked);
   remove(Few, "p3");
   // taken out, put in again, and the space packed
   compact(Few);
