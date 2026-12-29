@@ -81,6 +81,10 @@ against a look at every entry, over 200 to 1,000 places asked for.
 Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
 other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
 
+In WebAssembly, on one thread (after 4.4.1, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest): a first `nearest` that has all links
+made takes 5.2 s. With [`link_for`](language.md#links-made-a-little-at-a-time) before it the first takes 11 to 12 ms and each after it 4.9 to 5.3 ms, as it compares every
+entry; all links are there after 254 to 261 steps of 20 ms, the longest 34 ms, 5.3 to 5.4 s in all, and a `nearest` along them takes 0.24 to 0.25 ms.
+
 ## Placing entries, edges, and a limit on memory
 
 From the notes of 3.6.0, before entries were linked together: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.
