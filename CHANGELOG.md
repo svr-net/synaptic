@@ -5,10 +5,6 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
-- `fit_caps`, `insert_all` and `insert_caps` put entries in faster where spheres hold many: an entry's links to the spheres around it are
-  kept before those to the other entries it holds, so that a search for a free place reads the first alone. Every entry goes where it
-  went before. A saved space has those links in the new order; one saved by an earlier release loads as before.
-
 ## 4.5.0
 
 - `link_for(S, 20ms)` makes the links of a space a little at a time, for a program that has to answer meanwhile, and says whether all are
