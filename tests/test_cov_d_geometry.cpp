@@ -39,7 +39,7 @@ std::vector<Vec> spiral(std::size_t n) {
 }
 
 void fill(EcHnsw& index, const std::vector<Vec>& points) {
-  for (std::size_t i = 0; i < points.size(); ++i) index.insert(static_cast<Label>(i + 1), points[i]);
+  for (std::size_t i = 0; i < points.size(); ++i) index.insert_point(static_cast<Label>(i + 1), points[i], static_cast<Label>(i + 1));
 }
 
 /// A metric with the defaults of the interface: not concurrent.
@@ -109,13 +109,13 @@ TEST(cov_d_geometry, routing_by_the_geodesic_distance_on_the_sphere) {
   std::string why;
   CHECK_MSG(index.check_invariants(&why), why);
   const Vec q{0.3, -0.2, 0.9};
-  const std::vector<Hit> exact = index.brute_force(q, 5, geodesic.get());
-  const std::vector<Hit> found = index.search(q, 5, 64);
+  const std::vector<Hit> exact = index.nearest(q, {.k = 5, .exact = true});
+  const std::vector<Hit> found = index.nearest(q, {.k = 5});
   CHECK_EQ(found.size(), std::size_t{5});
   CHECK_EQ(found[0].label, exact[0].label);
   CHECK_NEAR(found[0].dist, exact[0].dist, 1e-12);
   CHECK_NEAR(geodesic->distance(q, points[0]), space.manifold.geodesic(q, points[0]), 0.0);
-  const auto batch = index.search_batch({q, Vec{-0.3, 0.2, 0.9}}, 3, 32, 2);
+  const auto batch = index.nearest({q, Vec{-0.3, 0.2, 0.9}}, {.k = 3}, 2);
   CHECK_EQ(batch[0][0].label, found[0].label);
 }
 
@@ -134,8 +134,8 @@ TEST(cov_d_geometry, every_metric_says_its_name) {
   index.set_route_metric(std::make_shared<PlainMetric>(space.manifold));
   fill(index, spiral(60));
   const Vec q{0.1, 0.2, 0.97};
-  const auto batch = index.search_batch({q}, 4, 16, 4);
-  const auto one = index.search(q, 4, 16);
+  const auto batch = index.nearest({q}, {.k = 4}, 4);
+  const auto one = index.nearest(q, {.k = 4});
   CHECK_EQ(batch[0].size(), one.size());
   CHECK_EQ(batch[0][0].label, one[0].label);
 }
@@ -148,7 +148,7 @@ TEST(cov_d_geometry, a_batch_whose_distances_throw_hands_the_error_back) {
   std::vector<Vec> queries(64, Vec{0.0, 0.0, 1.0});
   bool thrown = false;
   try {
-    index.search_batch(queries, 3, 16, 4);
+    index.nearest(queries, {.k = 3}, 4);
   } catch (const std::runtime_error& e) {
     thrown = std::string(e.what()) == "no distance here";
   }
@@ -165,7 +165,7 @@ TEST(cov_d_geometry, pruning_by_the_angle_at_the_query) {
   fill(index, spiral(200));
   std::string why;
   CHECK_MSG(index.check_invariants(&why), why);
-  CHECK_EQ(index.search(Vec{0.0, 1.0, 0.0}, 3).size(), std::size_t{3});
+  CHECK_EQ(index.nearest(Vec{0.0, 1.0, 0.0}, {.k = 3}).size(), std::size_t{3});
 }
 
 TEST(cov_d_geometry, an_index_with_every_entry_removed_compacts_to_nothing) {
@@ -173,24 +173,11 @@ TEST(cov_d_geometry, an_index_with_every_entry_removed_compacts_to_nothing) {
   fill(index, spiral(10));
   for (Label l = 1; l <= 10; ++l) CHECK(index.remove(l));
   CHECK_EQ(index.compact(), std::size_t{10});
-  CHECK(index.search(Vec{0.0, 0.0, 1.0}, 3).empty());
+  CHECK(index.nearest(Vec{0.0, 0.0, 1.0}, {.k = 3}).empty());
   std::string why;
   CHECK_MSG(index.check_invariants(&why), why);
-  index.insert(99, Vec{0.0, 0.0, 1.0});
-  CHECK_EQ(index.search(Vec{0.0, 0.0, 1.0}, 1)[0].label, Label{99});
-}
-
-TEST(cov_d_geometry, a_stale_route_starts_over_from_the_entry_point) {
-  EcHnsw index(sphere_space(3, Model::Elliptic), HnswParams{});
-  fill(index, spiral(50));
-  RouteState stale;
-  stale.layer = 0;
-  stale.candidates.push_back(Hit{12345, 0.0});  // a label the index does not hold
-  const Vec q{0.0, 0.6, 0.8};
-  const RouteState refined = index.refine(q, stale, 32);
-  const std::vector<Hit> direct = index.search(q, 1, 32);
-  CHECK(!refined.candidates.empty());
-  CHECK_EQ(refined.candidates[0].label, direct[0].label);
+  index.insert_point(99, Vec{0.0, 0.0, 1.0}, 99);
+  CHECK_EQ(index.nearest(Vec{0.0, 0.0, 1.0}, {.k = 1})[0].label, Label{99});
 }
 
 TEST(cov_d_geometry, a_radius_search_widens_its_beam_until_the_radius_is_reached) {
@@ -198,24 +185,19 @@ TEST(cov_d_geometry, a_radius_search_widens_its_beam_until_the_radius_is_reached
   fill(index, spiral(400));
   const Vec q{0.0, 0.0, 1.0};
   const double radius = 1.0;
-  const std::vector<Hit> hits = index.search_radius(q, radius, 16);
-  const std::vector<Hit> exact = index.brute_force_radius(q, radius);
+  const std::vector<Hit> hits = index.nearest(q, {.within = radius});
+  const std::vector<Hit> exact = index.nearest(q, {.within = radius, .exact = true});
   CHECK(hits.size() > 16);
   CHECK(hits.size() <= exact.size());
   CHECK(static_cast<double>(hits.size()) >= 0.8 * static_cast<double>(exact.size()));
   for (const Hit& h : hits) CHECK(h.dist <= radius);
 }
 
-TEST(cov_d_geometry, an_arc_needs_endpoints_of_the_space_dimension) {
+TEST(cov_d_geometry, a_search_needs_a_point_of_the_space) {
   EcHnsw index(sphere_space(3, Model::Elliptic), HnswParams{});
   fill(index, spiral(10));
-  bool thrown = false;
-  try {
-    index.search_arc(Vec{1.0, 0.0}, Vec{0.0, 1.0, 0.0}, 4, 2);
-  } catch (const std::invalid_argument&) {
-    thrown = true;
-  }
-  CHECK(thrown);
+  CHECK_THROWS(index.nearest(Vec{1.0, 0.0}, {.k = 2}));
+  CHECK_THROWS(index.nearest({Vec{0.0, 1.0, 0.0}, Vec{1.0, 0.0}}, {.k = 2}));
 }
 
 TEST(cov_d_geometry, the_marks_of_a_search_start_again_after_sixty_five_thousand_searches) {
@@ -228,7 +210,7 @@ TEST(cov_d_geometry, the_marks_of_a_search_start_again_after_sixty_five_thousand
   fill(index, points);
   std::size_t right = 0;
   for (std::size_t i = 0; i < 66000; ++i) {
-    const std::vector<Hit> hits = index.search(points[i % points.size()], 1, 1);
+    const std::vector<Hit> hits = index.nearest(points[i % points.size()], {.k = 1});
     right += hits.size() == 1 && hits[0].label == static_cast<Label>(i % points.size() + 1) ? 1 : 0;
   }
   CHECK_EQ(right, std::size_t{66000});
@@ -252,6 +234,13 @@ TEST(cov_d_geometry, a_saved_index_whose_links_are_not_a_graph_does_not_load) {
   node.u32(0);       // to itself
   spacefile::In in(node.bytes().data(), node.size());
   index.load_record(spacefile::kNode, in);
+  spacefile::Out grade;
+  grade.u32(0);  // id
+  grade.u8(1);   // a point
+  grade.u8(0);   // no shape
+  grade.u32(0);  // meets nothing
+  spacefile::In in_grade(grade.bytes().data(), grade.size());
+  index.load_record(spacefile::kGrade, in_grade);
   spacefile::Out state;
   state.u32(1);  // entries
   state.u32(0);  // entry point
@@ -262,6 +251,13 @@ TEST(cov_d_geometry, a_saved_index_whose_links_are_not_a_graph_does_not_load) {
   state.u32(0);  // tags
   spacefile::In in_state(state.bytes().data(), state.size());
   index.load_record(spacefile::kState, in_state);
+  spacefile::Out channels;
+  for (const std::uint32_t entry : {~0u, 0u, ~0u, ~0u, ~0u}) {  // the graph of the points starts at it
+    channels.u32(entry);
+    channels.i32(entry == 0 ? 0 : -1);
+  }
+  spacefile::In in_channels(channels.bytes().data(), channels.size());
+  index.load_record(spacefile::kChannels, in_channels);
   std::string message;
   try {
     index.finish_load();

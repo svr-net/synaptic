@@ -1,0 +1,18 @@
+space Shop { dim: 3 }
+
+put(Shop, "fruit", at: [1.0, 0.0, 0.0], radius: 0.5);    // a sphere: it holds all within 0.5
+put(Shop, ["apple", "pear"], at: [[1.0, 0.1, 0.0], [1.0, 0.0, 0.2]]);
+put(Shop, "nail", at: [0.0, 0.0, 1.0]);
+
+print("the pear lies in:", over(Shop, "pear")[0].name);
+print("the nail lies in:", len(over(Shop, "nail")), "things");
+print("nearest to this place:", nearest(Shop, [1.0, 0.3, 0.0], 1)[0].name);
+
+let apple = point(Shop, "apple");
+let pear = point(Shop, "pear");
+print("apart:", str(apple ~ pear, 3));
+zoom(Shop, 2.0);                                         // the whole space stretched
+print("apart now:", str(apple ~ pear, 3));
+
+put(Shop, "nail", at: [1.0, 0.0, 0.1]);                  // moved
+print("the nail lies in:", over(Shop, "nail")[0].name);

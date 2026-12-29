@@ -1,14 +1,10 @@
-true true
-2
 1 2 3 4 0
 [e, n, w, e-n, s] [ring]
 [e, n] [e-n] [near]
 [near] [pole, ring, e-n, e, n, w, s]
 [top] [top, near] [e, n, w, e-n, ring, s, top]
-true [e, n, w, e-n, ring, s, top] true [near]
+[e, n, w, e-n, ring, s, top] 1 [near]
 [pole, n] [ring]
-[ring] [near]
-true true
 true
 10
 [e, n, w, e-n, s] 2 []
@@ -17,20 +13,17 @@ true
 Err(`load` needs an empty space: `U` holds 10 entries)
 0 Ok(10) true
 [near] [side]
-[[near, side], [lens]]
 [near, side] [lens] [inner]
-2 1
-[w, n] [s, n, w] [] [road] [e-n, w-n]
-3 3
-[[e, road, n], [pole, road, e]] [near] [pole]
-Ok(16) 3 1 2
-3 [pole, s, w, n]
-Ok(16)
-[pole, s, w, n]
-[[near, side]] 1 [near, side]
-[[near], [near]]
-[town] [town, port] [one, two]
+[w, n] [e, n, w, e-n, s, w-n, s-e] [] [road] [e-n, w-n]
 3
-[[one, road, w]] [[n, road, e], [w, road, e], [w, road, one], [pole, road, e], [s, road, e], [one, road, w]]
-[] [[one, road, w]] []
+[[e, road, n, ->], [e, road, pole, <-]] [[n, in, near, ->]] [[e, road, pole, <-]]
+Ok(16) 3 1 2
+[[e, road, pole, <-], [e, road, s, <-], [e, road, w, <-], [e, road, n, <-]]
+Ok(16)
+[[e, road, pole, <-], [e, road, s, <-], [e, road, w, <-], [e, road, n, <-]]
+1 [near, side]
+[town] [town, port] [one, two]
+[[one, road, w, ->]]
+[[n, road, e, ->], [w, road, e, ->], [w, road, one, ->], [pole, road, e, ->], [s, road, e, ->], [one, road, w, ->]]
+[[one, road, w, ->], [two, pole, s, ->]] []
 exit 0

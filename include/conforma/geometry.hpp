@@ -32,16 +32,16 @@
 //    concrete violation). HNSW only needs a dissimilarity, but pruning
 //    arguments that rely on metric properties do not hold; recall is measured,
 //    never assumed.
-//  * EC-HNSW is an approximate index: `search` can miss true nearest
-//    neighbours. `brute_force` is the exact reference.
-//  * Level sampling is stochastic; it is reproducible because the index owns
-//    a seeded Rng.
+//  * EC-HNSW is an approximate index: `nearest` can miss true nearest
+//    neighbours. With `exact` it compares every entry, the reference.
+//  * An entry's level is drawn from a hash of its key: the same entries always
+//    get the same levels.
 //  * Concurrency: an EcHnsw instance is meant to be owned by exactly one actor
 //    (the LayerRouterActor) and reached through messages, which serialise every
 //    change. Its const queries keep their search state per thread (no member is
 //    written by a search), so any number of threads may search one index at once
-//    while nothing changes it: search_batch and the search phase of insert_batch
-//    do that, on threads that claim work by fetch-add and are awaited by spinning
+//    while nothing changes it: a search for many positions does
+//    that, on threads that claim work by fetch-add and are awaited by spinning
 //    (no lock, no join). Changing an index while another thread searches it is a
 //    data race; nothing here guards against it.
 #pragma once
@@ -55,6 +55,7 @@
 #include <new>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "conforma/common.hpp"
@@ -150,20 +151,12 @@ class ConformalField {
   const std::vector<Anchor>& anchors() const noexcept { return anchors_; }
   std::size_t add_anchor(Anchor anchor);
   bool update_anchor(std::size_t index, double w, double sigma);
-  bool move_anchor(std::size_t index, const Vec& position);
-  bool remove_anchor(std::size_t index);
 
   double omega(const Manifold& m, const Vec& u) const noexcept;
 
   /// Puts back a field as it was saved: the anchors' positions are taken as they are (they
   /// were normalised when added), so a loaded field gives the saved values to the last digit.
   void restore(double omega0, double zoom, std::vector<Anchor> anchors);
-
-  /// Online adaptation: one least-mean-squares step moving Omega(u) toward
-  /// `target`. Anchors near u have their weights adjusted; if none is near
-  /// (all basis values below 1e-3) a new anchor is created at u.
-  /// Returns Omega(u) after the step.
-  double adapt(const Manifold& m, const Vec& u, double target, double rate, double new_sigma = 0.5);
 
   /// Incremented by every mutation; lets caches detect staleness.
   std::uint64_t version() const noexcept { return version_; }
@@ -208,7 +201,7 @@ class IDistanceMetric {
   /// True only when the triangle inequality is guaranteed.
   virtual bool is_metric() const noexcept = 0;
   /// True when distances may be asked from several threads at once (the batches of
-  /// EcHnsw::search_batch and insert_batch). False unless a metric says otherwise.
+  /// EcHnsw::nearest and insert_batch). False unless a metric says otherwise.
   virtual bool concurrent() const noexcept { return false; }
 };
 
@@ -333,19 +326,14 @@ struct HnswParams {
   bool backfill = true;
   int max_level = 24;
   std::uint64_t seed = 42;
-  /// Router channels by grade: a channel each for points, point pairs, circles and lines,
-  /// spheres and planes. An entry links only to entries of its grade, each channel has its
-  /// own entry point and levels, and an entry's level comes from its key (key_level), not
-  /// from the Rng. Entries that meet are linked across the channels (EcHnsw::meets).
-  bool channels = false;
   /// The bytes the index's spans may hold in memory (0: no limit). Past it, trim() writes the
   /// spans used least lately to a file of the index's own and lets them go; a span is read
   /// back when it is next used.
   std::size_t memory = 0;
 };
 
-/// What an entry of an index with channels is: a point (grade 1), a point pair (2), a circle
-/// or a line (3), a sphere or a plane (4). The entries of an index without channels are None.
+/// What an entry is: a point (grade 1), a point pair (2), a circle or a line (3), a sphere or a plane (4). Each grade has a
+/// graph of its own, with its own entry point and levels. None: no entry.
 enum class Grade : std::uint8_t { None = 0, Point = 1, Pair = 2, Circle = 3, Sphere = 4 };
 
 /// How an entry meets another, said of the first. Inside: in the closed ball of a sphere (a
@@ -383,26 +371,6 @@ struct SearchStats {
   std::uint64_t hops = 0;
   std::uint64_t dist_evals = 0;
   std::vector<LayerTrace> layers;
-};
-
-/// Intermediate routing state: the candidates found on `layer`.
-struct RouteState {
-  int layer = 0;
-  std::vector<Hit> candidates;  ///< ascending distance
-};
-
-/// How two entries of an index meet, each a cap (a closed ball of the manifold: a centre
-/// and a geodesic radius, its scope) or a point (radius 0). d is d_E between the centres;
-/// every field is exact given d, because d_E is a true metric and a geodesic reaches every
-/// distance up to the diameter.
-struct CapRelation {
-  double d = 0.0;      ///< d_E(c_a, c_b)
-  double gap = 0.0;    ///< max(0, d - r_a - r_b): how far apart the boundaries are
-  double depth = 0.0;  ///< r_a - d - r_b: >= 0 exactly when a contains b (how far inside)
-  double lens = 0.0;   ///< max(0, min(r_a + r_b - d, 2 min(r_a, r_b))): the lens along the centres
-  /// "equal", "contains" (a holds b), "inside" (b holds a), "overlaps" (a proper lens),
-  /// "touches" (the boundaries meet in a point) or "disjoint".
-  const char* relation = "disjoint";
 };
 
 /// The records of a saved index (conforma/space_file.hpp writes and reads them).
@@ -443,28 +411,17 @@ class EcHnsw {
   const IDistanceMetric& route_metric() const noexcept { return *metric_; }
 
   // --- dynamic maintenance -------------------------------------------------
-  /// Inserts a vector (normalised with the zero-norm guard) and returns its
-  /// sampled level. Throws std::invalid_argument on a duplicate label or a
-  /// dimension mismatch.
-  int insert(Label label, const Vec& v);
-  /// insert(label, v) for an entry with a scope and tags: `radius` > 0 makes it a cap (a
-  /// ball of geodesic radius `radius` centred on v; a radius over the diameter is the
-  /// diameter, the whole space), and each tag is one the filtered searches can ask for.
-  /// The graph routes on the centre either way.
-  int insert(Label label, const Vec& v, double radius, const std::vector<std::string>& tags);
-  /// Many inserts at once, in the order given; returns how many. They wait, and are linked together
+  /// Many points at once, in the order given; returns how many. They wait, and are linked together
   /// (link_all.hpp) on `threads` threads (0: one per core, at most 16) by the first call that needs
   /// the links: the same links on any number of threads. With a limit on memory, a rule of angles or
-  /// a metric that is not d_EC, each is linked by a search as it comes. Levels are drawn in order from the index's Rng.
-  /// Throws, inserting nothing, on a duplicate label or a wrong dimension.
-  std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, unsigned threads = 0);
-  /// insert_batch for points of an index with channels: entry i's level from keys[i] (none: the
-  /// keys of the labels). What each new point meets is found on the threads and linked in order.
+  /// a metric that is not d_EC, each is linked by a search as it comes. Entry i's level comes from keys[i] (none: the keys of
+  /// the labels). What each new point meets is found on the threads and linked in order. Throws, inserting nothing, on a
+  /// duplicate label or a wrong dimension.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,
                            unsigned threads = 0);
-  /// Moves an existing point: repairs the lists of its former neighbours and
-  /// relinks the node on every layer it lives on. In-edges from nodes that
-  /// were not its out-neighbours are kept as they are (they stay valid edges).
+  /// Moves an entry exactly there, with all that lies in it; what holds it then is what the numbers say. The lists of its former
+  /// neighbours are mended and it is linked again on every layer it lives on; links from others lead to it still. False for an
+  /// unknown label.
   bool update_vec(Label label, const Vec& v);
   /// Links some of the entries that wait for their links, a piece of a millisecond or so after another while more() says so, on
   /// `threads` threads (0: one per core, at most 16): whether every entry has its links. From the first call on until then no
@@ -474,91 +431,43 @@ class EcHnsw {
   /// Soft delete: the node stays in the graph as a traversable tombstone but
   /// is never returned or linked to again.
   bool remove(Label label);
-  /// Rewires every live node that points at a tombstone, bridging through the
-  /// tombstone's own neighbours, then disconnects the tombstones. Returns the
-  /// number of adjacency lists rewritten.
-  std::size_t repair();
-  /// repair() followed by physical removal of the tombstones (internal ids
-  /// are renumbered; labels are stable). Returns the number of nodes removed.
+  /// Takes the tombstones out of the memory: every live entry whose links lead to one is linked past it, and the ids are given
+  /// anew (labels are stable). Returns how many there were.
   std::size_t compact();
 
   // --- queries ---------------------------------------------------------------
-  /// Approximate k nearest neighbours under the routing metric. `ef` = 0 uses
-  /// params.ef_search. If `rerank` is given, the ef candidates are re-scored
-  /// with it before the top k are taken.
-  std::vector<Hit> search(const Vec& q, std::size_t k, std::size_t ef = 0, SearchStats* stats = nullptr,
-                          const IDistanceMetric* rerank = nullptr) const;
-  /// Greedy descent from the top layer down to and including `to_layer`.
-  RouteState descend(const Vec& q, int to_layer, SearchStats* stats = nullptr) const;
-  /// Continues from `from`: greedy on the layers below from.layer, beam of
-  /// width `ef` on layer 0.
-  RouteState refine(const Vec& q, const RouteState& from, std::size_t ef, SearchStats* stats = nullptr) const;
-  /// Re-scores hits with another metric and sorts them.
-  std::vector<Hit> rerank(const Vec& q, std::vector<Hit> hits, const IDistanceMetric& metric) const;
-  /// All points with routing distance <= radius found by an expanding beam.
-  std::vector<Hit> search_radius(const Vec& q, double radius, std::size_t ef = 0,
-                                 SearchStats* stats = nullptr) const;
-  /// Points near the great-circle arc from a to b: `steps`+1 samples, k hits
-  /// per sample, merged by smallest distance to the arc samples.
-  std::vector<Hit> search_arc(const Vec& a, const Vec& b, std::size_t steps, std::size_t k_per_step,
-                              SearchStats* stats = nullptr) const;
-  /// Exact reference: scans every live node.
-  std::vector<Hit> brute_force(const Vec& q, std::size_t k, const IDistanceMetric* metric = nullptr) const;
-  std::vector<Hit> brute_force_radius(const Vec& q, double radius) const;
-  /// search() for many queries: queries[i]'s hits in place i, the same hits and digits
-  /// search() gives, the queries shared out among `threads` threads (0: one per core, at
-  /// most 16; one when the routing metric is not concurrent()).
-  std::vector<std::vector<Hit>> search_batch(const std::vector<Vec>& queries, std::size_t k, std::size_t ef = 0,
-                                             unsigned threads = 0) const;
+  /// What is asked of a search: the `k` nearest, or as many as there are `within` a distance; of one grade, with a tag.
+  struct Wanted {
+    std::size_t k = std::numeric_limits<std::size_t>::max();
+    std::string tag = {};
+    Grade grade = Grade::None;  ///< None: of every grade
+    double within = std::numeric_limits<double>::infinity();
+    bool exact = false;  ///< every entry is compared, not those met along the links
+  };
+  /// The nearest by the routing distance, the nearest first, then by label. Along the links it is approximate: a beam of
+  /// ef_search or k entries in the graph of each grade. A tag filters inside the beam: every entry still leads on, but only those
+  /// with the tag fill it. Such a beam measures about ef * M_max0 * live / m distances for a tag on m entries and a scan m, so
+  /// where m * m <= ef * M_max0 * live the m are compared, which is exact.
+  std::vector<Hit> nearest(const Vec& q, const Wanted& wanted, SearchStats* stats = nullptr) const;
+  /// The same for each of many positions, on up to `threads` threads (0: one per core, at most 16; one when the routing metric is
+  /// not concurrent()).
+  std::vector<std::vector<Hit>> nearest(const std::vector<Vec>& queries, const Wanted& wanted, unsigned threads = 0) const;
+  /// The others nearest to an entry: not itself, what holds it and what lies in it; with no grade asked for, points and spheres.
+  std::vector<Hit> nearest(Label label, const Wanted& wanted, SearchStats* stats = nullptr) const;
 
-  // --- tags and the filter inside the beam ----------------------------------------
+  // --- tags ----------------------------------------------------------------------
   /// Adds a tag to an entry (false if the label is unknown or the entry has it already).
   bool add_tag(Label label, const std::string& tag);
   bool remove_tag(Label label, const std::string& tag);
   /// The entry's tags in the order they were first used in the index.
   std::vector<std::string> tags_of(Label label) const;
-  /// How search_tagged finds the entries with a tag.
-  enum class TagPlan {
-    Auto,  ///< Scan when the tag is selective enough that a scan costs less (see below), else Beam.
-    Beam,  ///< The filter inside the beam: approximate.
-    Scan,  ///< Every entry with the tag: exact, brute_force_tagged.
-  };
-  /// The k nearest entries that carry `tag`. With Beam, the filter acts inside the beam on
-  /// layer 0: every entry still routes the search, but only those with the tag fill the
-  /// beam's results, so the search goes on until it holds k of them (or has reached every
-  /// entry it can); approximate, as search() is. Such a beam evaluates about
-  /// ef * M_max0 * live / m distances for a tag on m entries, a scan m: Auto scans when
-  /// m * m <= ef * M_max0 * live, so a rare tag is answered exactly and fast.
-  std::vector<Hit> search_tagged(const Vec& q, std::size_t k, const std::string& tag, std::size_t ef = 0,
-                                 SearchStats* stats = nullptr, TagPlan plan = TagPlan::Auto) const;
-  /// The same by scanning the entries with the tag (a list kept for each tag): exact.
-  std::vector<Hit> brute_force_tagged(const Vec& q, std::size_t k, const std::string& tag) const;
-  /// The entries that carry the tag, removed ones included until compact().
-  std::size_t tag_count(const std::string& tag) const;
-
-  // --- caps: entries with a scope -------------------------------------------------
-  /// Changes an entry's radius (0 makes it a point again). False if the label is unknown.
+  // --- radii ---------------------------------------------------------------------
+  /// Gives a point or a sphere a radius, 0 for a point: what it holds then is what lies within it. False for an unknown label.
   bool set_radius(Label label, double radius);
   /// The entry's radius, or -1 if the label is unknown.
   double radius_of(Label label) const;
-  /// How the entries a and b meet. Throws std::invalid_argument on an unknown label.
-  CapRelation relate(Label a, Label b) const;
-  /// The caps whose ball holds q: Hit.dist is the cap's radius, the smallest (the most
-  /// specific) first. Exact: one scan of the caps, the distances in batches of kernels.
-  std::vector<Hit> caps_containing(const Vec& q) const;
-  /// The caps that hold the entry `label` (a point or a cap), itself left out; as above.
-  std::vector<Hit> caps_over(Label label) const;
-  /// The entries (points and caps) inside the cap `label`, itself left out: Hit.dist is
-  /// d_E from the cap's centre to theirs, the nearest first. Exact: one scan of every entry.
-  std::vector<Hit> caps_under(Label label) const;
-  /// The caps that overlap the entry `label` without either holding the other: Hit.dist is
-  /// d - r_a - r_b (negative: the deepest lens first). Exact.
-  std::vector<Hit> caps_overlapping(Label label) const;
-  /// The k caps nearest to the entry `label` that do not meet it: Hit.dist is the gap
-  /// d - r_a - r_b (> 0), the smallest first. Exact.
-  std::vector<Hit> caps_disjoint(Label label, std::size_t k) const;
 
-  // --- router channels by grade (HnswParams::channels) ---------------------------------
+  // --- router channels by grade ----------------------------------------------------------
   // Each grade is a graph of its own: an entry links only to entries of its grade, from the
   // channel's own entry point, at the level its key gives. The links across channels say
   // where objects meet, found exactly at the insert (no tolerance but 1e-9 of the diameter,
@@ -566,44 +475,59 @@ class EcHnsw {
   // sphere or on it, on a circle or a line, at the end of a pair; a pair, a circle or a
   // sphere inside a sphere; a pair on a circle. Containment is kept as its direct links (to
   // the smallest spheres that hold an entry), so a walk up or down them is every sphere that
-  // holds it or everything inside it. Each throws std::invalid_argument on an index without
-  // channels, an unknown label, an end that is no point, or a label already present.
+  // holds it or everything inside it. Each throws std::invalid_argument on an unknown label, an
+  // end that is no point, or a label already present.
 
   /// A point (grade 1); its level from `key`.
   int insert_point(Label label, const Vec& v, std::uint64_t key, const std::vector<std::string>& tags = {});
   /// A sphere (grade 4): the closed ball of geodesic radius `radius` > 0 about `centre` (a
   /// radius of a quarter turn, pi / (2 sqrt(kappa)), is a plane: its boundary is a great sphere).
   int insert_sphere(Label label, const Vec& centre, double radius, std::uint64_t key, const std::vector<std::string>& tags = {});
-  /// A sphere put where it fits, with its spheres of `within` (each a live sphere; one at
-  /// least). It fits where it lies in one of `within` at least, in no sphere but those of
-  /// `within` and the spheres that hold them, holds no entry and crosses no sphere past its
-  /// centre. It goes at `centre` with `radius` when that fits and lies in every sphere of
-  /// `within`; else in the lens of all of them, or of all but one, and so on (left out first:
-  /// the one that meets the fewest of the rest, missing them by most; when each meets every
-  /// other, the one the point deepest in them lies furthest out of; then the smallest): about
-  /// the point deepest inside them, no larger than `radius` nor than half of how deep that
-  /// point is; the proposal, when it fits, is kept unless that lies in more of them; in none
-  /// together, in one alone, the widest first. Which of `within` it lies in does not depend on
-  /// their order. Returns the labels of `within` it lies in, in their order; none when it fits
-  /// nowhere, and then it is not put in. A radius of 0 is a point, put where it lies in the
-  /// spheres in the same way: in as many of `within` as it can lie in together, in no other
-  /// sphere, and not on an entry.
-  std::vector<Label> fit_sphere(Label label, const Vec& centre, double radius, const std::vector<Label>& within, std::uint64_t key,
-                                const std::vector<std::string>& tags = {});
-  /// Many spheres (every radius above 0) put where they fit, each as fit_sphere puts one, in the order given: labels[i]
-  /// about centres[i] with radii[i] in spheres of withins[i], which are in the index before the call, and the rest as
-  /// fit_points has it. Their places are found on up to `threads` threads, and are the same on any number.
+  /// Spheres put where they fit, one after the other: labels[i] about centres[i] with radii[i] (above 0) with its spheres of
+  /// `withins[i]` (each a live sphere of the index before the call; one at least), its level from keys[i], with tags[i] (no tags
+  /// at all: an empty list). One fits where it lies in one of `within` at least, in no sphere but those of `within` and the
+  /// spheres that hold them, holds no entry and crosses no sphere past its centre. It goes at its centre with its radius when
+  /// that fits and lies in every sphere of `within`; else in the lens of all of them, or of all but one, and so on (left out
+  /// first: the one that meets the fewest of the rest, missing them by most; when each meets every other, the one the point
+  /// deepest in them lies furthest out of; then the smallest): about the point deepest inside them, no larger than its radius nor
+  /// than half of how deep that point is; the proposal, when it fits, is kept unless that lies in more of them; in none together,
+  /// in one alone, the widest first. Which of `within` it lies in does not depend on their order. Returns for each the labels of
+  /// `within` it lies in, in their order; none when it fits nowhere, and then it is not put in. The places are found on up to
+  /// `threads` threads, and are the same on any number.
   std::vector<std::vector<Label>> fit_spheres(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                               const std::vector<double>& radii, const std::vector<std::vector<Label>>& withins,
                                               const std::vector<std::uint64_t>& keys,
                                               const std::vector<std::vector<std::string>>& tags = {}, unsigned threads = 0);
-  /// Many points put where they fit, each as fit_sphere puts one of radius 0, in the order given: labels[i] about centres[i]
-  /// in spheres of withins[i], its level from keys[i], with tags[i] (no tags at all: an empty list). Their places are found
-  /// and linked on up to `threads` threads (as insert_batch), and are the same on any number. Which of its spheres each lies
-  /// in; none for one that fits nowhere, which is not put in.
+  /// Points put where they fit in the same way: in as many of `withins[i]` as they can lie in together, in no other sphere, and
+  /// not on an entry.
   std::vector<std::vector<Label>> fit_points(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                              const std::vector<std::vector<Label>>& withins, const std::vector<std::uint64_t>& keys,
                                              const std::vector<std::vector<std::string>>& tags = {}, unsigned threads = 0);
+  /// A thing put in by what it lies in, its place worked out: a point in the entries `within` (at the top, in none, when none
+  /// is given), `about` there when they hold that, else the way `about` lies from the middle of them. An entry that comes to
+  /// hold something becomes a sphere where it is, as wide as leaves what lies beside it as much room. An entry the index
+  /// holds goes into `within` too, with all that lies in it, by one conformal map, and with `there` to `about`. What cannot
+  /// be placed in all of `within` (spheres that do not meet hold no point together) lies in the rest because it was said:
+  /// over() and under() give both. Throws std::invalid_argument when it cannot lie there (why_not_in).
+  void put(Label label, const Vec& about, const std::vector<Label>& within, std::uint64_t key, const std::vector<std::string>& tags = {},
+           bool there = false);
+  /// What a batch of put says of one entry.
+  struct Thing {
+    Label label = 0;
+    std::uint64_t key = 0;
+    const Vec* about = nullptr;  ///< where it goes, or near where
+    bool there = false;          ///< `about` is where the program says, not where the name puts it
+    double radius = -1.0;        ///< below 0: not said
+    std::vector<Label> in = {};
+    const std::vector<std::string>* tags = nullptr;
+  };
+  /// Many things, each after those before it, which it may lie in; the same on any number of threads. With a position or a
+  /// radius and nothing it lies in, an entry lies exactly there, and what holds what is what the numbers say; with something
+  /// it lies in, it is fitted there, near `about` and as large as fits, and lies in what it does not fit in because it was
+  /// said. An entry the index holds is moved, resized, tagged or put in more.
+  void put(const std::vector<Thing>& things, unsigned threads = 0);
+  /// Why `label` cannot be put in `holder`, null when it can.
+  const char* why_not_in(Label label, Label holder) const;
   /// The pair of the points a and b (grade 2), routed at the middle of the arc between them;
   /// its radius is half the arc. In an elliptic space b is taken on a's side.
   int insert_pair(Label label, Label a, Label b, std::uint64_t key, const std::vector<std::string>& tags = {});
@@ -614,12 +538,9 @@ class EcHnsw {
   /// Why the pair (two points) or the circle (three) through `points` cannot be made: the
   /// message insert_pair or insert_circle would throw, empty when it can.
   std::string shape_error(const std::vector<Label>& points) const;
-  /// The points the pair or circle `label` was made from that are still there, in the order
-  /// given when it was made; none for any other entry.
-  std::vector<Label> ends(Label label) const;
-  /// The entry's grade: None for an unknown label or an index without channels.
+  /// The entry's grade: None for an unknown label.
   Grade grade_of(Label label) const;
-  /// The live entries `label` meets as `how` (direct links), by label.
+  /// The live entries `label` meets as `how` (direct links), by label; what a pair joins in the order it was made of them.
   std::vector<Label> meets(Label label, Meet how) const;
   /// Every sphere whose closed ball holds the entry, walked up the links: Hit.dist is its
   /// radius, the smallest first (the most specific).
@@ -627,17 +548,8 @@ class EcHnsw {
   /// Every entry inside the sphere `label`, walked down the links: Hit.dist is d_E from the
   /// sphere's centre to the entry's, the nearest first. Nothing for an entry that is no sphere.
   std::vector<Hit> under(Label label) const;
-  /// The k nearest entries of one grade, searched in its channel only (approximate).
-  std::vector<Hit> search_grade(const Vec& q, Grade grade, std::size_t k, std::size_t ef = 0) const;
-  /// A search that starts in one grade and answers in another: the entries of grade `to` that
-  /// the ef nearest of grade `from` meet (their direct links), the k nearest to q of them.
-  std::vector<Hit> search_across(const Vec& q, Grade from, Grade to, std::size_t k, std::size_t ef = 0) const;
-  /// Coarser: the entry of the same channel that a search for this entry's point reaches one
-  /// level above its top level (the express lane over it); itself on its channel's top level.
-  Label level_up(Label label) const;
-  /// Finer: the entry's links one level below its top level, live entries only (none on level 0).
-  std::vector<Label> level_down(Label label) const;
-
+  /// The spheres that hold a position, the smallest first, with their radii.
+  std::vector<Hit> over(const Vec& q) const;
   // --- edges: tagged links from one entry to another, found from either end ----------
   /// An edge from `from` to `to` with the tag `tag`: entries of the index, of any grade; an
   /// edge has no name and no place in the search graph. An edge made twice is there twice.
@@ -651,23 +563,12 @@ class EcHnsw {
                            unsigned threads = 0);
   /// Removes every edge from `from` to `to` with the tag: how many there were.
   std::size_t remove_edge(Label from, Label to, const std::string& tag);
-  /// The edges out of `label` (to: the other end) or into it: the other end's label and the
-  /// tag's id (tag_name), in the order they were made. None for a label the index does not hold.
-  std::vector<std::pair<Label, std::uint32_t>> edges_out(Label label) const;
-  std::vector<std::pair<Label, std::uint32_t>> edges_in(Label label) const;
   /// An edge: its two ends' labels and its tag's id.
   struct Edge {
     Label from = 0;
     std::uint32_t tag = 0;
     Label to = 0;
   };
-  /// The edges that come from `from` or an entry that lies in it (under), go to `to` or an entry that lies in it, and carry
-  /// one of `tags`; an end or tags not given (null) may be any. By the entry each comes from, then the one it goes to, in the
-  /// order they were put in, then the tag, in the order of first use. Goes along whichever is least: the edges out of the
-  /// entries of one end, those into the entries of the other, or those of the tags.
-  std::vector<Edge> edges_within(const Label* from, const std::vector<std::string>* tags, const Label* to);
-  /// The entries that lie in the entry, itself left out: along the links of a space with channels (under), else by a scan (caps_under).
-  std::vector<Hit> lying_in(Label label) const { return params_.channels ? under(label) : caps_under(label); }
   /// What an entry on a way may be: any; one of `names`; with `within`, also what lies in one of them; with `but`, any but those.
   struct Stop {
     bool any = true;
@@ -698,6 +599,10 @@ class EcHnsw {
     Edge edge;
     bool forward = true;
   };
+  /// Every edge that one of `arrows` fits, as it is gone along: those of the entries `from` names, in the order named, each
+  /// one's in the order they were made; where `from` names none, or means what lies in them too, by the entries, in the order
+  /// these were put in.
+  std::vector<Walked> every(const Stop& from, const std::vector<Arrow>& arrows, const Stop& to, std::size_t limit = kNoEnd);
   /// The ways through the edges that fit a pattern: from an entry of `from` (which names some) along `pattern`, a stretch after
   /// the other. One way, of one edge or more, for each entry the pattern ends at: one with the fewest edges; the ways with the
   /// fewest edges first, at most `limit`. A way may pass an entry twice, but never goes straight back along the edge it has come
@@ -708,17 +613,6 @@ class EcHnsw {
   std::size_t edge_count() const noexcept { return edge_count_; }
   /// The name of a tag by its id.
   std::string_view tag_name(std::uint32_t tag) const { return tag_names_.name_at(tag); }
-
-  // --- the graph, for reasoning -----------------------------------------------------
-  /// Breadth-first over the live entries of layer 0 from `start`, at most `hops` links
-  /// away and at most `limit` entries: Hit.dist is the routing distance from `start`; the
-  /// entries one hop away first, each hop by distance (then label). `start` is left out.
-  std::vector<Hit> expand(Label start, std::size_t hops, std::size_t limit) const;
-  /// The fewest links of layer 0 from `from` to `to` through live entries, both ends
-  /// included; empty when `to` is more than `max_hops` links away or not reached. Of the
-  /// shortest paths, the one whose entries come first in breadth-first order (neighbour
-  /// lists in their stored order).
-  std::vector<Label> graph_path(Label from, Label to, std::size_t max_hops) const;
 
   // --- persistence (conforma/space_file.hpp) ----------------------------------------
   /// Writes the index's records: all of them when `full` (or when its nodes were renumbered
@@ -746,12 +640,7 @@ class EcHnsw {
   bool contains(Label label) const;
   /// Top layer of the node, or -1 if the label is unknown or deleted.
   int level_of(Label label) const;
-  /// The entry's point (unit length), or null if the label is unknown. The index keeps its
-  /// points in one array; this is a copy made on the first call, which stays valid until the
-  /// entry's point changes, the entry is removed by compact(), or the index is destroyed.
-  const Vec* vector_of(Label label) const;
-  /// Copies the entry's point (unit length) into out, keeping no copy of its own; false if
-  /// the label is unknown.
+  /// Copies the entry's point (unit length) into out; false if the label is unknown.
   bool point_of(Label label, Vec& out) const;
   /// The entry's links on `layer`, live entries only, in their stored order.
   std::vector<Label> neighbors(Label label, int layer) const;
@@ -840,9 +729,6 @@ class EcHnsw {
   std::uint64_t written_ = 0;           ///< spans written out
   mutable std::atomic<std::uint64_t> read_{0};  ///< spans read back
   std::size_t since_trim_ = 0;          ///< nodes added or changed since the last trim (trim_now)
-  /// vector_of's copy of node id's point: dropped when the point changes or the node moves.
-  void drop_view(std::uint32_t id);
-  void move_view(std::uint32_t from, std::uint32_t to);  ///< compact: the copy goes with the node
   inline const double* row(std::uint32_t id) const;
   inline double* row(std::uint32_t id);
   inline bool dead(std::uint32_t id) const;
@@ -916,10 +802,8 @@ class EcHnsw {
   void know_labels();                        ///< makes ids_ again, with room for as many more
   std::uint32_t node_of(Label label) const;  ///< throws std::invalid_argument when unknown
   double clamp_radius(double radius) const;
-  CapRelation relation_of(std::uint32_t a, std::uint32_t b, double d) const noexcept;
   /// d_E from the point `from` to each node of ids, into out (batches of kernels).
   void geodesic_batch(const double* from, const std::vector<std::uint32_t>& ids, std::vector<double>& out) const;
-  std::vector<std::uint32_t> live_caps() const;
   /// Runs body(i) for i in [0, n) on up to `threads` threads: those of the pool given (set_loops), else
   /// detached helpers that claim runs of items by fetch-add; the caller works too and spins until
   /// the helpers are out.
@@ -927,7 +811,7 @@ class EcHnsw {
   // --- entries that wait for their links ---
   // A new entry waits, and whatever goes along the links, changes them or saves them has those that wait linked first (settle):
   // many together with all others (link_all), a few by a search for each. But once a program has some made at a time (link_some), a
-  // search does not wait for the rest: until all are there it compares its point with every entry (compared).
+  // search does not wait for the rest: until all are there it compares its point with every entry (scan).
   static constexpr std::size_t kWorthAll = 128;  ///< one waiting for each so many entries, and all are linked together
   enum LinksState : int { kLinked, kWaiting, kLinking, kSome };
   /// The links being made, as far as they are (steps.hpp): what is left of link_those.
@@ -941,6 +825,8 @@ class EcHnsw {
   unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
   /// Entries follow, to be linked on so many threads: whether they wait.
   bool expect(unsigned threads);
+  /// The entry waits no more, as it is about to go: whether it did.
+  bool wait_no_more(std::uint32_t id);
   /// Has those that wait linked. Threads that ask at once do it once: the others spin until it is done.
   void settle() const {
     if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
@@ -956,8 +842,20 @@ class EcHnsw {
     settle();
     return true;
   }
-  /// The k nearest entries of a channel on a layer, each compared.
-  std::vector<Hit> compared(const Vec& q, int ch, int layer, std::size_t k, SearchStats* stats) const;
+  /// nearest(), with those of `without` left out; `things`: of points and spheres alone.
+  std::vector<Hit> nearest(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things) const;
+  /// The same with every entry that fits compared.
+  std::vector<Hit> scan(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things) const;
+  /// Along the links of one grade: a beam `width` wide, which with a tag only the entries that carry it fill (else kNone).
+  std::vector<Hit> search_in(const Vec& q, std::size_t ch, std::size_t width, std::uint32_t tag, SearchStats* stats) const;
+  // The parts of a batch (put): what is there already; a new entry that goes where there is room; new ones from `first` on that
+  // lie where the program says, and such as are fitted, which go in together. The latter two give the first after them.
+  void put_again(const Thing& thing);
+  void put_new(const Thing& thing);
+  std::size_t put_where(const std::vector<Thing>& things, std::size_t first, unsigned threads);
+  std::size_t put_fitting(const std::vector<Thing>& things, std::size_t first, unsigned threads);
+  /// Links every live node that points at a tombstone past it, then takes the tombstones' links away: the first half of compact.
+  void repair();
   void connect_new(std::uint32_t id);  ///< one entry, by a search for its neighbours
   /// insert_batch, with what holds each new point (the smallest spheres, sorted) when that is known: null, it is searched for.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,
@@ -981,9 +879,8 @@ class EcHnsw {
   mutable std::vector<std::unique_ptr<Slot>> slots_;
   std::vector<Label> labels_;  ///< by node id: they stay in memory when a span goes
   SlotTable ids_;              ///< the node ids by their labels, the removed ones too
-  // The router channels: channel 0 is the one graph of an index without channels; with
-  // channels, channel g holds the entries of grade g. Each has its entry point, its top level
-  // and its count of live entries; max_level_ is the top level of all of them.
+  // The router channels: channel g holds the entries of grade g, and channel 0 none. Each has its entry point, its top
+  // level and its count of live entries; max_level_ is the top level of all of them.
   static constexpr std::size_t kChannels = 5;
   std::array<std::uint32_t, kChannels> entry_{kNone, kNone, kNone, kNone, kNone};
   std::array<int, kChannels> top_{-1, -1, -1, -1, -1};
@@ -991,7 +888,6 @@ class EcHnsw {
   int max_level_ = -1;
   std::size_t live_ = 0;
   std::size_t tombstones_ = 0;
-  Rng rng_;
   // Tags: the names in the order of first use; each node holds the ids of its own, sorted.
   NameTable tag_names_;
   /// The id of a tag, given one when it is new.
@@ -1002,7 +898,7 @@ class EcHnsw {
     std::uint32_t tag = 0;
   };
   std::size_t edge_count_ = 0;
-  /// The edges of each tag, by its id: the channel edges_within goes along when it is given a tag. Made the first time it is
+  /// The edges of each tag, by its id: the channel `every` and `ways` go along when they are given a tag. Made the first time it is
   /// asked for one and kept from then on; made again after the entries' ids have changed (compact, load).
   struct EdgeEnds {
     std::uint32_t from = 0;
@@ -1033,10 +929,8 @@ class EcHnsw {
   void drop_edges(std::uint32_t id);
   std::vector<ShortList<std::uint32_t>> tag_members_;  ///< by tag id: the nodes with the tag
   void rebuild_tag_members();
-  // Nodes that have had a radius > 0 (the scans of the caps look only at these).
-  std::vector<std::uint32_t> cap_ids_;
   std::vector<std::uint32_t> circle_ids_;  ///< the circles, in the order made (some may be removed)
-  // --- channels by grade: what each node is and what it meets (empty without channels) ---
+  // --- channels by grade: what each node is and what it meets ---
   struct MeetRef {
     std::uint32_t id = 0;
     Meet how = Meet::Inside;
@@ -1082,7 +976,6 @@ class EcHnsw {
   inline const ShortList<EdgeRef>& in_list(std::uint32_t id) const;
   inline ShortList<EdgeRef>& out_list_w(std::uint32_t id);
   inline ShortList<EdgeRef>& in_list_w(std::uint32_t id);
-  void need_channels(const char* what) const;
   /// The node of a new entry of a channel (no links yet), its level from the key.
   std::uint32_t add_graded(Label label, const Vec& unit, Grade grade, std::uint64_t key);
   /// Links a new node in its channel and records it as live (insert's second half).
@@ -1103,30 +996,66 @@ class EcHnsw {
   };
   /// Whether the ball about c of radius r fits (fit_sphere): it lies in `first`, every smallest
   /// sphere that holds it is in `allowed` (sorted), and it holds no entry. What it learnt in
-  /// *fit, when it fits.
-  bool ball_fits(const Vec& c, double r, std::uint32_t first, const std::vector<std::uint32_t>& allowed, Fit* fit) const;
+  /// *fit, when it fits. With no `first` (kNone) it is to lie in no sphere.
+  /// Not `apart`: a point may go on the spot of another.
+  bool ball_fits(const Vec& c, double r, std::uint32_t first, const std::vector<std::uint32_t>& allowed, Fit* fit, bool apart = true) const;
   /// The point deepest inside the spheres `in`, from `start`: where the least of r_s - d(x, c_s)
   /// is greatest, that least in *depth (0 or less: they have no lens).
   Vec deepest_point(const std::vector<std::uint32_t>& in, const Vec& start, double* depth) const;
   /// Where a ball of radius r0 (0: a point) fits, and which of the spheres it was to lie in hold it there, by label (none:
   /// it fits nowhere).
   struct Place {
+    bool found = false;
     Vec at;
     double radius = 0.0;
     std::vector<Label> lies;
     Fit fit;
   };
+  /// An entry taken out, to be put back elsewhere or as a sphere.
+  struct Kept {
+    Label label = 0;
+    Grade grade = Grade::None;
+    int level = 0;
+    Vec at;
+    double radius = 0.0;
+    std::vector<Label> holders;
+    std::vector<std::string> tags;
+    std::vector<Edge> edges;
+  };
+  Kept take_out(std::uint32_t x);
+  void put_back(const Kept& k);         ///< without its edges, as their other ends may be out too
+  void put_edges(const Kept& k);
+  /// Whether no sphere holds x where it is (it may be said to lie in one).
+  bool at_top(std::uint32_t x) const;
+  /// x lies in the sphere h because it was said.
+  void say_inside(std::uint32_t x, std::uint32_t h);
+  /// The links of a new entry to what it meets, and to those of `holders` that do not hold it where it is.
+  void meet_holders(std::uint32_t x, const std::vector<Label>& holders);
+  /// How wide a sphere about c in `holders` may be: it holds nothing and leaves what lies beside it as much room. 0: next
+  /// to none, as something lies there or what holds it is as small.
+  double room(const Vec& c, const std::vector<Label>& holders) const;
+  /// The spheres and every one above them, sorted.
+  std::vector<std::uint32_t> and_above(std::vector<std::uint32_t> spheres) const;
+  /// The point becomes a sphere where it is.
+  void widen(Label label);
+  /// The entry that is out gets the radius there is room for where it is to go, or right beside it.
+  void widen_near(Kept& k) const;
+  /// Where the point `label` goes in `holders` (put).
+  Vec place_for(Label label, const Vec& about, const std::vector<Label>& holders) const;
+  /// The entry goes into `holders` as well, with what lies in it, there the way `about` lies; with `there` it goes exactly to
+  /// `about`, out of what held it.
+  void move_in(Label label, const std::vector<Label>& holders, const Vec& about, bool there = false);
   /// insert_sphere of a ball that was found to fit: nothing is asked again.
   int insert_sphere(Label label, const Vec& centre, double radius, std::uint64_t key, const std::vector<std::string>& tags, const Fit* fit);
   /// The spheres of `within` a new entry is fitted in, each once; throws as fit_sphere does.
   std::vector<std::uint32_t> fit_within(Label label, const Vec& centre, const std::vector<Label>& within) const;
   /// fit_sphere's search for a place, which changes nothing.
-  Place find_place(std::uint64_t seed, const Vec& centre, double r0, const std::vector<std::uint32_t>& in) const;
+  Place find_place(std::uint64_t seed, const Vec& centre, double r0, const std::vector<std::uint32_t>& in, bool apart = true) const;
   /// A ball that fits (ball_fits) in the lens of the spheres `in`: about the point deepest
   /// inside them, then about it in directions of the tangent space drawn from `seed` and along
   /// each axis, nearer and smaller in turn; what is known of it in *fit. False when none fits.
   bool fit_in(const std::vector<std::uint32_t>& in, const Vec& start, double radius, std::uint32_t first,
-              const std::vector<std::uint32_t>& allowed, std::uint64_t seed, Vec* centre, double* r, Fit* fit) const;
+              const std::vector<std::uint32_t>& allowed, std::uint64_t seed, Vec* centre, double* r, Fit* fit, bool apart) const;
   /// Whether two spheres cross, their centres d apart: they share more than a point and neither
   /// holds the other.
   bool balls_cross(std::uint32_t s, std::uint32_t t, double d) const;
@@ -1189,11 +1118,6 @@ class EcHnsw {
   void unmeet(std::uint32_t x, bool keep_ends = false);
   /// roots_ and free_ again from the links (after a load or compact).
   void rebuild_roots();
-  /// The live nodes of `ch` nearest q: a channel's own search.
-  std::vector<Hit> search_in(const Vec& q, int ch, std::size_t k, std::size_t width, SearchStats* stats) const;
-  /// The first channel with live entries (0 without channels): where hop and refine route.
-  int default_channel() const noexcept;
-  RouteState descend_in(const Vec& q, int to_layer, SearchStats* stats, int ch) const;
   // Persistence: what changed since the last save (each node's Dirty bits are in its span).
   inline std::uint8_t dirty_bits(std::uint32_t id) const;
   void clear_dirty();  ///< every node's Dirty bits off

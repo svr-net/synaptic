@@ -310,12 +310,13 @@ fi
 reference=0
 if [ -n "$src" ]; then
   # The names the checker takes as built-in functions: those it compares the called name with,
-  # and those of its tables (the math of one number, the integer conversions, the algebra).
+  # and those of its tables (the math of one number, the integer conversions, the algebra, the calls of a space).
   {
     grep -o 'fn == "[A-Za-z_0-9]*"' "$src/typecheck.cpp" | sed -e 's/^fn == "//' -e 's/"$//'
     sed -n '/unary_math = {/,/};/p' "$src/typecheck.cpp" | grep -o '"[a-z0-9_]*"' | tr -d '"'
     grep -o '{"[a-z0-9]*", K::' "$src/typecheck.cpp" | sed -e 's/^{"//' -e 's/", K::$//'
     grep -o '{"ga_[a-z_0-9]*"' "$src/typecheck.cpp" | sed -e 's/^{"//' -e 's/"$//'
+    sed -n '/space_calls() {/,/return calls;/p' "$src/typecheck.cpp" | grep -o '^ *{"[a-z]*", {"' | tr -dc 'a-z\n'
   } | sed 's/^/fn-/' > "$tmp/want.txt"
   sed -n '/static bool is_par_op/,/return ops.count/p' "$src/typecheck.cpp" | grep -o '"[a-z_]*"' | tr -d '"' |
     sed 's/^/par-/' >> "$tmp/want.txt"

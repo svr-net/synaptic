@@ -1,8 +1,7 @@
-// The program shown in the README: a space, an actor and a quantum kernel in one page.
-space Notes {
-  dim: 32,
-  model: elliptic,
-  embedding: hash,
+// A space, an actor and a qubit in one page.
+space Notes;
+
+quantum {
   seed: 7,
 }
 
@@ -15,13 +14,14 @@ actor Reader {
   }
 }
 
-for title in ["curved space", "actor mailbox", "qubit register", "conformal map"] {
-  insert(Notes, title, embed(Notes, title));
-}
-let q = embed(Notes, "conformal maps");
-let hits = nearest(Notes, q, 2);
+put(Notes, ["a map of curved space", "a conformal map", "the actor mailbox", "a register of qubits"]);
+let hits = nearest(Notes, "conformal maps of space", 2);
 for hit in hits {
-  let kernel = q_swap_kernel(q, lookup(Notes, hit.name), Notes);
-  print(hit.name, "- distance", round(hit.dist, 3), "- quantum kernel", round(kernel, 3));
+  print("like it:", hit.name);
 }
-print("looked", await Reader("me") ? Look(hits[0].name), "time(s)");
+// A fair coin made of one qubit picks one of the two to read.
+let coin = qubit();
+h coin;
+let pick = hits[int(measure coin)].name;
+print("reading", pick);
+print("read", await Reader("me") ? Look(pick), "time(s)");

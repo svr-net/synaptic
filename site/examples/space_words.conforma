@@ -1,9 +1,7 @@
-space Words { dim: 3, model: elliptic }
+space Words { dim: 3 }
 
-insert(Words, "north", [0.0, 1.0, 0.0]);
-insert(Words, "east", [1.0, 0.0, 0.0]);
-
-let q = point(Words, [0.2, 0.9, 0.1]);
-for hit in nearest(Words, q, 2) {
+put(Words, "north", at: [0.0, 1.0, 0.0]);
+put(Words, "east", at: [1.0, 0.0, 0.0]);
+for hit in nearest(Words, [0.2, 0.9, 0.1], 2) {
   print(hit.name, round(hit.dist, 3));
 }

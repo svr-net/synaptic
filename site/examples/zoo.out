@@ -1,6 +1,5 @@
 a poodle is a kind of dog
 a poodle is a kind of animal
 dog chases cat
-near a poodle: poodle 0
-near a poodle: beagle 0.05
-near a poodle: cat 0.45
+like a poodle: beagle
+like a poodle: cat

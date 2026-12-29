@@ -7,8 +7,8 @@ promise. The numbers were measured by `docker build --target bench` and
 
 | Kind | Examples | Effect | What you get |
 |---|---|---|---|
-| exact | `dist`, `angle`, `point`, `exact`, arithmetic | none (`exact` needs `actor_io` because it reads a space) | the same value every time |
-| approximate | `nearest`, `hop`, `refine`, `take`, `within`, `arc`, `~`, `omega` | `approx_route` | depends on the conformal field and on the index; a search can miss true neighbours |
+| exact | `dist`, `over`, `under`, `match`, `nearest` with `exact: true`, arithmetic | none; `actor_io` for what reads a space | the same value every time |
+| approximate | `nearest`, `~` | `approx_route` | depends on how far the space is stretched and on the index; a search can miss true neighbours |
 | random | `measure`, `reset`, `channel`, kernels with `shots` | `quantum_stochastic` | a draw; repeatable only through the seed |
 
 ## The conformal distance is not a metric
@@ -17,7 +17,7 @@ The geodesic distance `dist(u, v)` of a space is a metric. The conformal distanc
 
     u ~ v  =  (omega(u) + omega(v)) / 2 * dist(u, v)
 
-is not. It is symmetric, and zero for equal points, but the triangle inequality fails
+is not (`omega` is how far the space is stretched at a point: 1 everywhere until a `zoom` changes it). It is symmetric, and zero for equal points, but the triangle inequality fails
 whenever the scale is larger at the two ends than on the way between them.
 `tests/test_geometry.cpp` builds such a case and prints it:
 
@@ -28,24 +28,22 @@ Going through `m` is a third shorter than going straight. What follows from that
 - The index does not need a metric to work - it follows links towards smaller values -
   but nothing that is proved for metric spaces carries over. Recall is measured, never
   assumed.
-- "Nearest" means nearest by this value. With a strong anchor, a point inside the
-  anchor's region can rank behind one outside it that is further away along the surface.
-  That is the purpose of the field (it stretches the regions it marks), and it is why
-  `~` carries the `approx_route` effect while `dist` is pure.
-- `pathdist(u, v, steps)` integrates the scale along the arc from `u` to `v` instead of
-  averaging its two ends. It is the length of one particular path, so it is an upper
-  bound on the true conformal geodesic distance and not a metric either. A space uses it
-  for routing with `metric: path`.
+- "Nearest" means nearest by this value. After a strong `zoom` about a place, a point near
+  it can rank behind one that is further away along the surface. That is what a zoom is for
+  (it stretches the region it is about), and it is why `~` carries the `approx_route` effect
+  while `dist` is pure.
+- A space with `metric: path` takes the scale along the arc from `u` to `v` instead of
+  averaging its two ends. That is the length of one particular path, so it is an upper
+  bound on the true conformal geodesic distance and not a metric either.
 
-Changing the field (`anchor`, `set_anchor`, `zoom`, `adapt`) changes every conformal
-distance at once. It does not move anything in the index: the links and layer levels of
-points inserted earlier were chosen under the old field. Searches stay correct in the
-sense above - they rank by the current field - but recall after a large change has not
+`zoom` changes every such distance at once. It does not move anything in the index: the links
+and layer levels of points put in earlier were chosen before it. Searches stay correct in the
+sense above - they rank by the distance as it is now - but recall after a large change has not
 been measured.
 
 ## Elliptic spaces identify opposite points
 
-With `model: elliptic` a point and its antipode are the same point: `u == -u`,
+With `model: elliptic` (a setting; `spherical` is the rule) a point and its antipode are the same point: `u == -u`,
 `dist(u, -u)` is 0, no two points are further apart than a quarter of a great circle
 (`pi / 2` divided by `sqrt(kappa)`), and a search for `u` and for `-u` gives the same
 hits. With `model: spherical` they are opposite points at distance `pi / sqrt(kappa)`.
@@ -57,9 +55,9 @@ its digits next to 1; a point is therefore at distance exactly 0 from itself.
 
 ## The index is approximate
 
-`nearest`, `within` and `arc` go through EC-HNSW, a layered graph. A search visits a
-small part of the space and can miss a true neighbour. `exact` scans every point and is
-the reference; `recall(found, truth)` compares the two.
+`nearest` goes through EC-HNSW, a layered graph. A search visits a small part of the space
+and can miss a true neighbour. With `exact: true` it compares every point and is the
+reference; recall is the share of what that finds that the search found too.
 
 Measured by the bench target (g++ Release, scalar kernel, one thread; 20,000 points in 32
 dimensions around 32 clusters, 4 anchors, `M: 16`, `ef_construction: 200`,
@@ -87,9 +85,9 @@ the numbers above, because every search is several messages between actors; that
 overhead has not been measured separately. A smaller `M` and
 `ef_construction` fill a space sooner and find less; the links cannot be left out.
 
-Level assignment draws random numbers, so two indexes over the same points with
-different `seed`s differ, and so can their answers. With the same seed and the same
-order of insertions the index is identical.
+The layers of a thing are drawn from its name, and how things are gathered to be linked from
+the space's `seed`, so the links of two spaces with different `seed`s can differ, and so can
+their answers. With the same seed and the same calls the index is identical.
 
 ## Quantum results are draws
 

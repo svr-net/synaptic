@@ -145,6 +145,14 @@ table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
 caption { text-align: left; color: var(--soft); font-size: 14px; padding-bottom: 6px; }
 th { text-align: left; font-weight: 600; color: var(--soft); border-bottom: 1px solid var(--line); padding: 6px 12px 6px 0; vertical-align: bottom; }
 td { border-top: 1px solid var(--line); padding: 4px 12px 4px 0; vertical-align: top; }
+/* a table of calls: on a phone each call has a line of its own, and what it says stands under it */
+@media (max-width: 599px) {
+  .calls table, .calls thead, .calls tbody, .calls tr, .calls td, .calls th { display: block; }
+  .calls td, .calls th { border: 0; padding: 0; }
+  .calls tr { border-top: 1px solid var(--line); padding: 5px 0; }
+  .calls thead tr { border-top: 0; padding: 10px 0 2px; }
+  .calls th:nth-child(n+2) { display: none; }
+}
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 dl.terms { margin: 4px 0 12px; font-size: 14.5px; line-height: 1.42; }

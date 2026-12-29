@@ -110,9 +110,6 @@ class Ctx {
   virtual RuntimeValue field(const RuntimeValue& base, const char* name, Span where) = 0;
   virtual void print(std::string line) = 0;
 
-  // Geometric queries: `source` is nearest, hop, refine, take, within, arc or exact.
-  virtual RuntimeValue route(const char* source, const char* space, std::vector<RuntimeValue> args, Span where) = 0;
-
   // Actors.
   virtual RuntimeValue self(Span where) = 0;
   virtual void tell(const RuntimeValue& to, const char* message, std::vector<RuntimeValue> args, Span where) = 0;

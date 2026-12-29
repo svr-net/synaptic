@@ -1,7 +1,8 @@
-space S { dim: 3 }
+space Zoo;
 
-insert(S, "a", [1.0, 0.0, 0.0]);
-let e = nearest(S, [1.0, 0.1, 0.0], 1)[0].entity;
-print(is_active(e));                         // nothing has been created yet
+put(Zoo, ["dog", "cat"]);
+let e = nearest(Zoo, "dog", 1)[0].entity;
+print("made yet:", is_active(e));
 e ! Set("colour", "red");
-print(await e ? Get("colour"), await e ? Name(), await e ? Touch(), is_active(e));
+print(await e ? Name(), "is", await e ? Get("colour"));
+print("made yet:", is_active(e));

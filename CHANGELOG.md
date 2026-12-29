@@ -3,7 +3,53 @@
 A version is released when its number changes on `main` and every check has passed; the
 notes of a release are its section here (see `.github/release.sh`).
 
-## Unreleased
+## 5.0.0
+
+A space has nineteen calls in place of more than eighty. Programs written for 4.x must be changed; the checker names the new call
+for each old one that has one.
+
+- `put(S, name, in: holder)` says what a thing is, `link(S, from, label, to)` what it does to another, and `nearest(S, name, k)` asks what
+  is like it, beside `remove`, `over`, `under`, `match`, `size`, `tags`, `save`, `load` and `clear`. Where a thing lies, how large its sphere is
+  and what it is linked to is worked out inside. What is said later counts as what is said first: a thing the space holds already can
+  be put in more, with all that lies in it. A list of names goes where one name goes.
+- For programs with positions of their own `put` takes `at:`, `radius:` and `between:`, `nearest` takes `tag:`, `grade:`, `within:` and
+  `exact: true`, and there are `point`, `dist`, `radius`, `grade`, `meets`, `zoom` and `prepare`.
+- `nearest` of a position finds things of every grade; before, in a space with `channels: grade`, only points. `grade: 1` asks for points alone.
+- `match all (a) -["label"]-> (b) in S` gives every link that fits a pattern of one link. In a pattern `in ""` stands for any, so that one
+  pattern serves a question that may leave an end open.
+- `space Zoo;` is a whole declaration. Where they are left out, `dim` is 16 and `model` is `spherical` (it was `elliptic`). Every space has
+  a graph for each grade of entry, so the setting `channels` is gone.
+- `nearest(S, name, k)` leaves out the thing itself, what it lies in and what lies in it. A text the space does not hold is placed by the
+  space's `embedding`, `hash` where none is declared.
+- `conforma explain` prints one search as the layers it came down by and what it found.
+- Fixed: a search for a text the space does not hold made `point` answer for that text afterwards. A list of numbers is a position wherever
+  a `Vec` is.
+
+Breaking, old and new:
+
+| 4.x | 5.0 |
+|---|---|
+| `insert(S, name, p)`, `insert_all`, `update` | `put(S, name, at: p)`, with lists for many |
+| `insert_cap(S, name, p, r)`, `insert_caps`, `set_radius` | `put(S, name, at: p, radius: r)` |
+| `fit_caps(S, names, ps, rs, within, tags)` | `put(S, names, in: within, at: ps, radius: rs, tags: tags)` |
+| `insert_pair`, `insert_pairs`, `insert_circle`, `insert_circles` | `put(S, name, between: [a, b])`, `between: [a, b, c]` |
+| `insert_edges(S, froms, tos, tags)`, `remove_edges` | `link(S, froms, labels, tos)`, `remove(S, froms, labels, tos)` |
+| `remove_all(S, names)` | `remove(S, names)`, which gives how many |
+| `tag(S, name, t)`, `untag(S, name, t)` | `put(S, name, tags: t)`, `remove(S, name, tags: t)` |
+| `lookup(S, name)`, `embed(S, text)` | `point(S, name)`, `point(S, text)` |
+| `cap_radius`, `ends(S, name)` | `radius`, `meets(S, name, "joins")` |
+| `caps_containing(S, p)`, `caps_over`, `caps_under`, `caps_overlapping` | `over(S, p)`, `over`, `under`, `meets(S, name, "overlaps")` |
+| `edges_out`, `edges_in`, `edges_of`, `edges_within(S, a, t, b)` | `match all (a) -[t]-> () in S`, `<-[t]-`, `-[]-`, `match all (in a) -[in t]-> (in b) in S` |
+| `edge_count(S)`, `space_bytes(S)` | `size(S, "links")`, `size(S, "bytes")` |
+| `exact`, `nearest_where`, `exact_where`, `nearest_grade`, `nearest_all`, `within` | `nearest` with `exact: true`, `tag:`, `grade:`, a list of positions, `within:` |
+| `cdist(a, b)`, `anchor(S, p, w, width)` | `a ~ b`, `zoom(S, factor, at: p, width: w)` |
+| `link_for(S, time)` | `prepare(S, time)` |
+| `save_bytes(S)`, `load_bytes(S, data)`, `renew(S)` | `save(S)`, `load(S, data)`, `clear(S)` |
+| `angle`, `omega`, `pathdist`, `set_anchor`, `adapt`, `hop`, `refine`, `take`, `arc`, `recall`, `Route<S>`, `nearest_across`, `cap_relation`, `cap_gap`, `cap_depth`, `cap_lens`, `caps_disjoint`, `level_up`, `level_down`, `neighbors`, `expand`, `graph_path`, `layer`, `layers`, `space_spans` | none: how an index is built and walked is its own affair; what a sphere has to another follows from `dist` and `radius` |
+| `repair`, `compact` | none: done by the space itself |
+
+A space file saved by 4.x loads when its space had `channels: grade`; one without is refused with a message, and is made again by the
+program that made it. A program that declared no `model` and needs `u` and `-u` to be one point says `model: elliptic`.
 
 ## 4.5.0
 

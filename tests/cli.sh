@@ -45,7 +45,7 @@ has() {
 has '"code":"E0301"' "$tmp/json.txt" "check --json"
 
 # A space that nothing searches by nearness: a warning, which --strict makes a failure.
-printf 'space Rooms { dim: 3 }\n\ninsert(Rooms, "a", [1.0, 0.0, 0.0]);\nprint(size(Rooms));\n' > "$tmp/unused.conforma"
+printf 'space Rooms { dim: 3 }\n\nput(Rooms, "a", at: [1.0, 0.0, 0.0]);\nprint(size(Rooms));\n' > "$tmp/unused.conforma"
 "$bin" check "$tmp/unused.conforma" > "$tmp/out.txt" 2>&1 || fail "check: a warning alone does not fail it"
 has "warning.W0601.: nothing searches the space .Rooms. by nearness" "$tmp/out.txt" "check: a space nobody searches by nearness"
 has "no errors, 1 warning" "$tmp/out.txt" "check: how many warnings"
@@ -56,8 +56,10 @@ printf 'import "std:links";\n\nprint(1);\n' > "$tmp/library.conforma"
 "$bin" check --strict "$tmp/library.conforma" > "$tmp/out.txt" 2>&1 || fail "check --strict: a space of the library is not the program's"
 
 "$bin" explain "$examples/semantic_search.conforma" > "$tmp/explain.txt" 2>&1 || fail "explain semantic_search"
-has "nearest in Docs: descend -> beam -> take" "$tmp/explain.txt" "explain: the route plan"
-has "beam layer 0" "$tmp/explain.txt" "explain: the layers of a route"
+has "in Docs: along the links between near neighbours" "$tmp/explain.txt" "explain: how a search went"
+has "layer 0: entry #" "$tmp/explain.txt" "explain: the layers of a search"
+"$bin" explain "$examples/effects.conforma" > "$tmp/explain.txt" 2>&1 || fail "explain effects"
+has "nearest to \`poodle\` in Zoo: along the links between near neighbours" "$tmp/explain.txt" "explain: the nearest to a name"
 "$bin" explain "$examples/actors.conforma" > "$tmp/explain.txt" 2>&1 || fail "explain actors"
 has "Account/alice                activated" "$tmp/explain.txt" "explain: actor lifecycle"
 has "ask Account/alice Balance" "$tmp/explain.txt" "explain: messages"

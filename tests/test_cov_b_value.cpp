@@ -57,12 +57,6 @@ RuntimeValue round_trip(const RuntimeValue& value) {
 
 /// One value of every kind, in the order of the variant.
 std::vector<RuntimeValue> one_of_each() {
-  RouteV route;
-  route.space = "S";
-  route.query = {1.0, 0.0};
-  route.layer = 2;
-  route.refined = true;
-  route.candidates = {hit("a", 0.5)};
   RecordV record;
   record.type = record_type("P", false, {"x"});
   record.fields = {std::int64_t{1}};
@@ -82,7 +76,6 @@ std::vector<RuntimeValue> one_of_each() {
           ActorId{"A", "k"},
           PointV{"S", {0.6, 0.8}},
           hit("a", 0.25),
-          route,
           QubitV{3},
           QRegV{{0, 1}},
           BitsV{{1, 0, 1}, true},
@@ -101,7 +94,7 @@ std::vector<RuntimeValue> one_of_each() {
 
 TEST(cov_b_value, every_kind_has_its_name) {
   const char* const names[] = {"Unit",  "Bool",  "Int",   "Float", "String", "Angle",  "Duration", "Vec",   "List",
-                               "Actor", "Point", "Hit",   "Route", "Qubit",  "QReg",   "Bits",     "Future", "Opaque",
+                               "Actor", "Point", "Hit",   "Qubit",  "QReg",   "Bits",     "Future", "Opaque",
                                "U64",   "Bytes", "Record", "Map",  "Fn",     "I128",   "U128"};
   const std::vector<RuntimeValue> values = one_of_each();
   CHECK_EQ(values.size(), sizeof(names) / sizeof(names[0]));
@@ -197,7 +190,6 @@ TEST(cov_b_value, every_kind_prints) {
                                   "A/k",
                                   "S[0.6, 0.8]",
                                   "Hit(Entity/S/a, 0.25)",
-                                  "Route(S, layer 2, 1 candidate)",
                                   "qubit#3",
                                   "qreg[2]",
                                   "101",
@@ -212,10 +204,6 @@ TEST(cov_b_value, every_kind_prints) {
                                   "6"};
   for (std::size_t i = 0; i < v.size(); ++i) CHECK_EQ(v[i].to_string(), expected[i]);
 
-  RouteV two;
-  two.space = "S";
-  two.candidates = {hit("a", 0.1), hit("b", 0.2)};
-  CHECK_EQ(RuntimeValue(two).to_string(), std::string("Route(S, layer 0, 2 candidates)"));
   CHECK_EQ(RuntimeValue(OpaqueV{}).to_string(), std::string("<null payload>"));
   CHECK_EQ(RuntimeValue(OpaqueV{std::make_shared<AtomicCell>(7, true)}).to_string(), std::string("Atomic(7)"));
   CHECK_EQ(RuntimeValue(RecordV{}).to_string(), std::string("<record>"));

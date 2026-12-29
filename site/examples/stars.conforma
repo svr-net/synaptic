@@ -1,0 +1,17 @@
+space Stars { dim: 4, seed: 5 }
+
+var names: List<String> = [];
+var places: List<Vec> = [];
+for i in 0 .. 3000 {
+  let t = float(i);
+  names = push(names, "star " + str(i));
+  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+put(Stars, names, at: places);
+
+let _ = prepare(Stars, 0ms);                        // none yet: but no question waits for them from now on
+print("already answers:", nearest(Stars, places[7], 1)[0].name);
+while (!prepare(Stars, 2ms)) {
+  // here a program sees to whatever has come
+}
+print("all links made:", prepare(Stars, 2ms), nearest(Stars, places[7], 1)[0].name);

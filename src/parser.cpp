@@ -45,7 +45,7 @@
 //   unary    := ("-" | "!" | "~") unary | "measure" unary | "await" unary | "try" unary | "inout" place | postfix
 //   postfix  := primary {"(" callargs ")" | "[" expr "]" | "." NAME | "?" NAME "(" args ")"}
 //   callargs := [NAME ":"] expr {"," [NAME ":"] expr}
-//   path     := "match" ["last"] stop {arrows [times] stop} "in" NAME ["limit" expr]       (the ways through a space's edges)
+//   path     := "match" ["last" | "all"] stop {arrows [times] stop} "in" NAME ["limit" expr]       (the ways through a space's edges)
 //   stop     := "(" [fit] ")"  ;  fit := ["!"] ["in"] expr {"," expr}
 //   arrows   := arrow | "(" arrow {"|" arrow} [stop] ")"
 //   arrow    := "-" "[" [fit] "]" "->" | "<" "-" "[" [fit] "]" "-" | "-" "[" [fit] "]" "-"
@@ -360,7 +360,7 @@ class Parser {
     auto decl = std::make_unique<SpaceDecl>();
     decl->span = take().span;  // space
     decl->name = expect_name("a space name").text;
-    decl->props = parse_props("{", "}");
+    if (!accept(";")) decl->props = parse_props("{", "}");  // `space Zoo;`: every setting as it is when left out
     return decl;
   }
 
@@ -444,7 +444,7 @@ class Parser {
         type.elem = std::make_shared<TypeRef>(parse_type());
         expect(",", "between the two type arguments of `" + type.name + "`");
         type.elem2 = std::make_shared<TypeRef>(parse_type());
-      } else if (type.name == "Point" || type.name == "Hit" || type.name == "Route" || type.name == "Actor") {
+      } else if (type.name == "Point" || type.name == "Hit" || type.name == "Actor") {
         type.arg = expect_name("a name inside `<` `>`").text;
       } else {  // Pair<Int, String>: a struct or an enum with type parameters, and the types it is used with
         do {
@@ -1285,17 +1285,18 @@ class Parser {
     auto path = make(Expr::Kind::Call, take().span);
     path->text = "match";
     std::string shape;
-    const bool last = is_punct("(", 1) && accept_word("last");
-    if (last) shape += 'z';
-    expect("(", last ? "after `match last`" : "after `match`");
-    const bool stop = is_word("in") || is_punct(")") || (is_punct("!") && is_word("in", 1));
-    if (stop && !is_word("in")) {
+    const bool all = is_punct("(", 1) && accept_word("all");
+    const bool last = !all && is_punct("(", 1) && accept_word("last");
+    if (all || last) shape += all ? 'a' : 'z';
+    expect("(", all ? "after `match all`" : last ? "after `match last`" : "after `match`");
+    const bool stop = is_word("in") || is_punct(")") || (is_punct("!") && (all || is_word("in", 1)));
+    if (stop && !all && !is_word("in")) {
       fail(peek(), "E0201", "expected the names of the entries a way starts from, found " + describe(peek()),
            "to ask for what leads to an entry, start from it and turn the arrows round: `match (\"b\") <-[]- () in S`");
     }
     if (!stop) {
       ExprPtr value = parse_expr();
-      if (!last && is_punct(")") && !is_punct("-", 1) && !is_punct("<", 1) && !is_punct("(", 1)) {
+      if (!all && !last && is_punct(")") && !is_punct("-", 1) && !is_punct("<", 1) && !is_punct("(", 1)) {
         take();
         return value;
       }
@@ -1307,19 +1308,24 @@ class Parser {
     }
     expect(")", "to close the value of `match`");
     shape += ';';
+    int arrows = 0;
+    bool plain = true;  // one link each, whatever it leads to
     do {
+      ++arrows;
       const bool several = accept("(");
       do {
         parse_arrow(*path, shape);
       } while (several && accept("|"));
       if (several && accept("(")) {  // the entries each edge may lead to
         shape += 'v';
+        plain = false;
         parse_fit(*path, shape, ")");
         expect(")", "to close the entry");
         shape += ';';
       }
       if (several) expect(")", "to close the arrows");
       if (accept("{")) {
+        plain = false;
         path->args.push_back(parse_expr());
         char times = 'x';
         if (accept(",")) {
@@ -1337,6 +1343,9 @@ class Parser {
       shape += ';';
     } while (!is_word("in"));
     expect_word("in", "after the pattern, to say which space");
+    if (all && (arrows != 1 || !plain)) {
+      fail(peek(), "E0201", "`match all` gives every link that one arrow fits", "for ways of several links leave `all` out");
+    }
     auto space = make(Expr::Kind::Ident, peek().span);
     space->text = expect_name("a space").text;
     if (accept_word("limit")) {
@@ -1435,7 +1444,7 @@ class Parser {
   void parse_call_args(Expr& call) {
     bool named = false;
     while (!is_punct(")")) {
-      if (is_name() && is_punct(":", 1)) {  // Fact(subject: "a", weight: 2)
+      if ((is_name() || is_word("in")) && is_punct(":", 1)) {  // Fact(subject: "a", weight: 2), put(Zoo, "dog", in: "animal")
         call.names.push_back(take().text);
         take();  // :
         named = true;
@@ -1749,6 +1758,7 @@ class Formatter {
   std::string program(const Program& prog) {
     bool first = true;
     Item::Kind last = Item::Kind::Stmt;
+    bool last_one_line = false;
     const ExternDecl* open = nullptr;  // the `extern` block whose functions are being printed
     const auto close_extern = [this, &open]() {
       if (open == nullptr) return;
@@ -1764,9 +1774,11 @@ class Formatter {
         extern_func(*item.func);
         continue;
       }
-      // A blank line around every declaration; statements stay together.
+      // A blank line around every declaration; statements stay together, and so do declarations of one line.
+      const bool one_line = item.kind == Item::Kind::Space && item.space->props.empty();
       const bool together = item.kind == last && (item.kind == Item::Kind::Stmt || item.kind == Item::Kind::Import ||
-                                                  item.kind == Item::Kind::Const);
+                                                  item.kind == Item::Kind::Const || (one_line && last_one_line));
+      last_one_line = one_line;
       if (!first && !together) out_ += "\n";
       first = false;
       last = item.kind;
@@ -1782,9 +1794,13 @@ class Formatter {
       }
       switch (item.kind) {
         case Item::Kind::Space:
-          line("space " + item.space->name + " {");
-          props_block(item.space->props);
-          line("}");
+          if (item.space->props.empty()) {
+            line("space " + item.space->name + ";");
+          } else {
+            line("space " + item.space->name + " {");
+            props_block(item.space->props);
+            line("}");
+          }
           break;
         case Item::Kind::Config:
           line(item.config->section + " {");
@@ -2064,7 +2080,7 @@ class Formatter {
       for (std::size_t i = 0; i < f.count; ++i) out += (i > 0 ? ", " : "") + expr(*e.args[f.first + i]);
       return out;
     };
-    std::string out = std::string(shape.last ? "match last (" : "match (") + fit(shape.from) + ")";
+    std::string out = std::string(shape.all ? "match all (" : shape.last ? "match last (" : "match (") + fit(shape.from) + ")";
     for (const PatternShape::Stretch& s : shape.stretches) {
       std::string arrows;
       for (const PatternShape::Arrow& a : s.arrows) {

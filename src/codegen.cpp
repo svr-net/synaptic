@@ -1788,7 +1788,7 @@ class Generator {
     if (op == "~") {
       const Code x = boxed(lhs);
       const Code y = boxed(rhs);
-      return {"cf::from<double>(" + built_in("cdist", "{" + x.text + ", " + y.text + "}", sp) + ", " + sp + ")", true};
+      return {"cf::from<double>(" + built_in("~", "{" + x.text + ", " + y.text + "}", sp) + ", " + sp + ")", true};
     }
     return operate(op, gen(lhs), a, gen(rhs), b, t, e.span);
   }
@@ -2231,16 +2231,6 @@ class Generator {
       Code x = gen(arg(0));
       if (!have.integral() && have.kind != K::Bool) x = convert(x, have, make(K::Int), e.span);
       return {"static_cast<" + fixed_ctype(cast->second) + ">(" + x.text + ")", x.effect};
-    }
-
-    // --- geometric queries ----------------------------------------------------------------
-    static const std::set<std::string> routes = {"nearest", "hop", "refine", "take", "within", "arc", "exact"};
-    if (routes.count(fn) != 0) {
-      const std::size_t first = fn == "refine" || fn == "take" ? 0 : 1;
-      const std::string space = first == 1 ? arg(0).text : std::string();
-      std::vector<std::string> args;
-      for (std::size_t i = first; i < e.args.size(); ++i) args.push_back(boxed(arg(i)).text);
-      return convert({"ctx.route(" + quote(fn) + ", " + quote(space) + ", {" + join(args) + "}, " + sp + ")", true}, make(K::Any), t, e.span);
     }
 
     // --- qubits and quantum values --------------------------------------------------------

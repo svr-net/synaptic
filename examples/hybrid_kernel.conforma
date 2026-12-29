@@ -1,4 +1,4 @@
-// A hybrid query: the conformal index proposes candidates (classical, approximate) and a
+// A hybrid query: a space proposes candidates (classical, approximate) and a
 // quantum kernel re-ranks them (stochastic).
 //
 // q_swap_kernel(u, v, S) encodes two points of S as amplitudes and runs a swap test. Its
@@ -9,9 +9,6 @@
 space Items {
   dim: 4,
   model: elliptic,
-  M: 6,
-  ef_construction: 32,
-  seed: 2,
 }
 
 quantum {
@@ -20,12 +17,12 @@ quantum {
   max_qubits: 12,
 }
 
-insert(Items, "north", [0.0, 0.0, 1.0, 0.1]);
-insert(Items, "north-east", [0.7, 0.0, 0.7, 0.1]);
-insert(Items, "east", [1.0, 0.0, 0.0, 0.1]);
-insert(Items, "up", [0.0, 0.0, 0.1, 1.0]);
-insert(Items, "front", [0.0, 1.0, 0.0, 0.0]);
-insert(Items, "front-up", [0.0, 0.7, 0.0, 0.7]);
+put(Items, "north", at: [0.0, 0.0, 1.0, 0.1]);
+put(Items, "north-east", at: [0.7, 0.0, 0.7, 0.1]);
+put(Items, "east", at: [1.0, 0.0, 0.0, 0.1]);
+put(Items, "up", at: [0.0, 0.0, 0.1, 1.0]);
+put(Items, "front", at: [0.0, 1.0, 0.0, 0.0]);
+put(Items, "front-up", at: [0.0, 0.7, 0.0, 0.7]);
 
 def kernel(u: Point<Items>, v: Point<Items>) -> Float with quantum_stochastic {
   return q_swap_kernel(u, v, Items);
@@ -36,7 +33,7 @@ let candidates = nearest(Items, q, 4);
 var best = "";
 var best_value = -1.0;
 for h in candidates {
-  let p = lookup(Items, h.name);
+  let p = point(Items, h.name);
   let value = kernel(q, p);
   let exact_value = cos(dist(q, p)) * cos(dist(q, p));
   print(h.name, "- conformal distance", round(h.dist, 4), "kernel", round(value, 2), "exact cos^2", round(exact_value, 2));

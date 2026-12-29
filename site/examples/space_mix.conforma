@@ -11,5 +11,5 @@ let w = point(Words, [1.0, 0.0, 0.0]);
 let i = point(Images, [0.0, 1.0, 0.0]);
 print(dist(w, i));
 print(w ~ i);
-insert(Words, "picture", i);
+put(Words, "picture", at: i);
 let short = point(Words, [1.0, 0.0]);

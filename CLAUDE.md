@@ -55,6 +55,12 @@ what comes next. These are the rules that do not change.
 - "Make Conforma link on all processors and ... measure it. Tsrget is ms." (settled as: the entries of a
   space are linked together, on all of the program's threads, by the first call that needs the links; the
   times and how many of the truly nearest are found are in `docs/measured.md`)
+- "Not sure I understand inserts and points here. Should this be internal?", "Build put and link and rewrite the examples", then "can
+  we consolidate conforma into minimalistic public interfase", then "Take the older calls away as Conforma 5.0" (settled as: a space
+  has nineteen calls, in `space_calls()` of `src/typecheck.cpp`, and no other: a program puts things in by name with `put` and `link`,
+  takes them out with `remove`, asks with `over`, `under`, `match` and `nearest`, and keeps them with `save` and `load`; where a thing
+  lies is worked out inside. A program with positions of its own says them in the same calls (`at:`, `radius:`, `between:`). A new need
+  is an option of one of these calls, not a call; how the index is built and walked is not a program's to see)
 - "Do not hardcode anything in the confirms or meaning. They should contain only precompiled
   templated implementations. The lists must go into git store and be referenced from there."
   (settled as: no program here holds a word of a language: the words, the endings, the numbers of

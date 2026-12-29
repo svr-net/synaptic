@@ -3,7 +3,7 @@
 // What is checked before anything runs
 // ------------------------------------
 //  * Names and types, with Int -> Float as the only implicit conversion.
-//  * Space safety: Point<S>, Hit<S> and Route<S> carry their space; values of
+//  * Space safety: Point<S> and Hit<S> carry their space; values of
 //    two spaces never meet in `~`, `cdist`, `==`, a search or a kernel, and a
 //    literal vector must have the space's dimension.
 //  * Capabilities / effects: a `def` is pure unless it says `with ...`; a
@@ -64,7 +64,6 @@ std::string Type::str() const {
     case Kind::Vec: return "Vec";
     case Kind::Point: return "Point<" + name + ">";
     case Kind::Hit: return "Hit<" + name + ">";
-    case Kind::Route: return "Route<" + name + ">";
     case Kind::List:
       if (n >= 0) return "Array<" + (elem ? elem->str() : std::string("Any")) + ", " + std::to_string(n) + ">";
       return "List<" + (elem ? elem->str() : std::string("Any")) + ">";
@@ -260,7 +259,7 @@ using Scopes = std::vector<std::map<std::string, Var>>;
 const std::set<std::string>& space_keys() {
   static const std::set<std::string> keys = {"dim", "kappa", "model", "omega0", "M", "M_max", "ef_construction",
                                             "ef_search", "alpha", "gamma", "min_angle_deg", "prune_mode", "backfill",
-                                            "seed", "max_level", "metric", "path_steps", "embedding", "channels", "memory"};
+                                            "seed", "max_level", "metric", "path_steps", "embedding", "memory"};
   return keys;
 }
 
@@ -610,13 +609,13 @@ struct Checker::Impl {
       }
       return sized(ref.name == "QReg" ? K::QReg : K::CReg, ref.n);
     }
-    if (ref.name == "Point" || ref.name == "Hit" || ref.name == "Route") {
+    if (ref.name == "Point" || ref.name == "Hit") {
       if (info.spaces.count(ref.arg) == 0) {
         error(ref.span, "E0300", "`" + ref.name + "<" + ref.arg + ">` names no declared space",
               "declare it first: `space " + (ref.arg.empty() ? std::string("S") : ref.arg) + " { dim: 3 }`");
         return make(K::Error);
       }
-      return make(ref.name == "Point" ? K::Point : ref.name == "Hit" ? K::Hit : K::Route, ref.arg);
+      return make(ref.name == "Point" ? K::Point : K::Hit, ref.arg);
     }
     if (ref.name == "Actor") {
       if (info.actors.count(ref.arg) == 0 && declaring_actors.count(ref.arg) == 0 && ref.arg != kEntityActor) {
@@ -636,7 +635,7 @@ struct Checker::Impl {
     error(ref.span, "E0300", "`" + ref.name + "` is not a type",
           "the types are Int, Float, F32, Bool, String, Unit, U8, U16, U32, U64, U128, I8, I16, I32, I128, Bytes, List<T>, Map<K, V>, "
           "Option<T>, Result<T, E>, the structs and enums of the program, Angle, Duration, Stretch, Vec, Point<S>, "
-          "Hit<S>, Route<S>, Qubit, QReg<N>, CBit, CReg<N>, Actor<A>, Future<T> and File");
+          "Hit<S>, Qubit, QReg<N>, CBit, CReg<N>, Actor<A>, Future<T> and File");
     return make(K::Error);
   }
 
@@ -911,7 +910,6 @@ struct Checker::Impl {
       case K::Future:
       case K::Space:
       case K::Stretch:
-      case K::Route:
       case K::File:
       case K::Unit: return false;
       case K::Fn: return true;  // a function is held whatever it takes and gives; it does not travel (see travels)
@@ -1304,18 +1302,17 @@ struct Checker::Impl {
   }
 
   void check_space(const SpaceDecl& decl) {
-    bool has_dim = false;
     std::set<std::string> seen;
     for (const KeyValue& kv : decl.props) {
       if (!seen.insert(kv.key).second) error(kv.span, "E0306", "the setting `" + kv.key + "` is given twice");
       if (space_keys().count(kv.key) == 0) {
         error(kv.span, "E0306", "`" + kv.key + "` is not a setting of a space",
-              "the settings are dim, kappa, model, omega0, M, M_max, ef_construction, ef_search, alpha, gamma, "
-              "min_angle_deg, prune_mode, backfill, seed, max_level, metric, path_steps, embedding, channels and memory");
+              kv.key == "channels" ? "a space always has a graph for each grade of entry: leave `channels` out"
+                                   : "the settings are dim, kappa, model, omega0, M, M_max, ef_construction, ef_search, alpha, gamma, "
+                                     "min_angle_deg, prune_mode, backfill, seed, max_level, metric, path_steps, embedding and memory");
         continue;
       }
       if (kv.key == "dim") {
-        has_dim = true;
         check_number_setting(kv, 2, 4096, true);
       } else if (kv.key == "kappa") {
         double v = 0.0;
@@ -1327,8 +1324,6 @@ struct Checker::Impl {
         check_word_setting(kv, {"elliptic", "spherical"});
       } else if (kv.key == "prune_mode") {
         check_word_setting(kv, {"point", "edge"});
-      } else if (kv.key == "channels") {
-        check_word_setting(kv, {"grade", "one"});
       } else if (kv.key == "memory") {
         check_number_setting(kv, 1, 1 << 30, true);  // MiB
       } else if (kv.key == "metric" || kv.key == "embedding") {
@@ -1357,10 +1352,6 @@ struct Checker::Impl {
           check_number_setting(kv, 1, 100000, true);
         }
       }
-    }
-    if (!has_dim) {
-      error(decl.span, "E0306", "the space `" + decl.name + "` needs its dimension",
-            "add `dim: 3` (the number of coordinates of its unit vectors)");
     }
   }
 
@@ -1582,7 +1573,7 @@ struct Checker::Impl {
     }
     for (const StateDecl& s : decl.state) {
       Type t = resolve(s.type);
-      if (!travels(t) || t.kind == K::Route || holds_atomic(t) || holds_par(t)) {
+      if (!travels(t) || holds_atomic(t) || holds_par(t)) {
         error(s.span, "E0704", "the state variable `" + s.name + "` has type " + t.str() + ", which cannot be kept in a snapshot",
               affine(t) ? "a qubit lives in the quantum executor; an actor can only hold classical values"
               : holds_fn(t) ? "a function cannot be written to a snapshot; keep what tells which function to call, and choose it in the handler"
@@ -2203,7 +2194,7 @@ struct Checker::Impl {
     static const std::set<std::string> built_in = {"Unit",   "Bool",  "Int",    "Float", "String", "Angle", "Duration", "Stretch", "Vec",
                                                    "Qubit",  "CBit",  "Any",    "U8",    "U16",    "U32",   "U64",      "I8",      "I16",
                                                    "I32",    "I64",   "File",   "Bytes", "Option", "Result", "Map",     "List",    "Future",
-                                                   "Point",  "Hit",   "Route",  "Actor", "QReg",   "CReg",  "U128",     "I128", "Array", "Atomic",
+                                                   "Point",  "Hit",   "Actor", "QReg",   "CReg",  "U128",     "I128", "Array", "Atomic",
                                                    "ParMap", "ParSet", "ParIndex"};
     return built_in.count(name) != 0 || info.structs.count(name) != 0 || info.enums.count(name) != 0 || info.actors.count(name) != 0 ||
            is_pattern_type(name);
@@ -2236,7 +2227,6 @@ struct Checker::Impl {
       case K::Map: ref.name = "Map"; ref.elem = inner(t.elem); ref.elem2 = inner(t.elem2); break;
       case K::Point: ref.name = "Point"; ref.arg = t.name; break;
       case K::Hit: ref.name = "Hit"; ref.arg = t.name; break;
-      case K::Route: ref.name = "Route"; ref.arg = t.name; break;
       case K::Actor: ref.name = "Actor"; ref.arg = t.name; break;
       case K::QReg: ref.name = "QReg"; ref.n = t.n; break;
       case K::CReg: ref.name = "CReg"; ref.n = t.n; break;
@@ -3896,29 +3886,16 @@ struct Checker::Impl {
   /// The spaces some call searches by nearness, along the links between near neighbours.
   std::set<std::string> searched;
 
-  bool space_arg(const Expr& e, std::string& space, const std::string& fn) {
-    if (e.kind == Expr::Kind::Ident && info.spaces.count(e.text) != 0 && find(e.text) == nullptr) {
-      space = e.text;
-      static const std::set<std::string> by_nearness = {"nearest", "nearest_all", "nearest_where", "nearest_grade", "nearest_across",
-                                                        "within", "arc", "hop", "neighbors", "expand", "graph_path",
-                                                        "level_up", "level_down"};
-      if (by_nearness.count(fn) != 0) searched.insert(space);
-      info.expr_types[&e] = make(K::Space, e.text);
-      return true;
-    }
-    error(e.span, "E0300", "the first argument of `" + fn + "` must be a declared space, found " + describe(e));
-    return false;
-  }
-
   int space_dim(const std::string& space) const {
     const auto it = info.spaces.find(space);
     if (it == info.spaces.end()) return -1;
-    for (const KeyValue& kv : it->second->props) {
-      double v = 0.0;
-      if (kv.key == "dim" && constant(*kv.value, v)) return static_cast<int>(v);
-    }
-    return -1;
+    const KeyValue* dim = it->second->setting("dim");
+    double v = kNamedDim;
+    return dim == nullptr || constant(*dim->value, v) ? static_cast<int>(v) : -1;
   }
+
+  /// A Vec, or a list of numbers: one is as good as the other.
+  bool is_vec(const Type& t) const { return t.kind == K::Vec || fits(t, list_of(make(K::Float))) || fits(t, list_of(make(K::Int))); }
 
   /// A Vec or a Point<space> where a position in `space` is expected.
   void position_arg(const Expr& e, const std::string& space, const std::string& where) {
@@ -3931,7 +3908,7 @@ struct Checker::Impl {
       }
       return;
     }
-    if (t.kind == K::Vec || t.kind == K::Error || t.kind == K::Any) {
+    if (is_vec(t) || t.kind == K::Error || t.kind == K::Any) {
       const int dim = space_dim(space);
       if (e.kind == Expr::Kind::List && dim > 0 && static_cast<int>(e.args.size()) != dim) {
         error(e.span, "E0308",
@@ -3941,6 +3918,295 @@ struct Checker::Impl {
       return;
     }
     error(e.span, "E0302", where + " needs a Vec or a Point<" + space + ">, found " + t.str());
+  }
+
+  /// The calls of a space: how each is written, the values it takes in order after the space, and what it takes by name.
+  struct SpaceCall {
+    const char* written;
+    std::size_t least;
+    std::size_t most;
+    std::vector<std::string> options;
+  };
+  static const std::map<std::string, SpaceCall>& space_calls() {
+    static const std::map<std::string, SpaceCall> calls = {
+        {"put", {"put(S, name, in: holder, tags: [...], at: position, radius: r, between: [...])", 1, 1, {"in", "tags", "at", "radius", "between"}}},
+        {"link", {"link(S, from, label, to)", 3, 3, {}}},
+        {"remove", {"remove(S, name)`, `remove(S, name, tags: [...])` or `remove(S, from, label, to)", 1, 3, {"tags"}}},
+        {"over", {"over(S, name)", 1, 1, {}}},
+        {"under", {"under(S, name)", 1, 1, {}}},
+        {"nearest", {"nearest(S, name, k, tag: t, grade: g, within: r, exact: true)", 1, 2, {"tag", "grade", "within", "exact"}}},
+        {"size", {"size(S)`, `size(S, \"links\")` or `size(S, \"bytes\")", 0, 1, {}}},
+        {"tags", {"tags(S, name)", 1, 1, {}}},
+        {"save", {"save(S, path)` or `save(S)", 0, 1, {}}},
+        {"load", {"load(S, path)` or `load(S, bytes)", 1, 1, {}}},
+        {"point", {"point(S, position)` or `point(S, name)", 1, 1, {}}},
+        {"radius", {"radius(S, name)", 1, 1, {}}},
+        {"grade", {"grade(S, name)", 1, 1, {}}},
+        {"meets", {"meets(S, name, how)", 2, 2, {}}},
+        {"zoom", {"zoom(S, factor, at: position, width: w)", 1, 1, {"at", "width"}}},
+        {"prepare", {"prepare(S, 20ms)", 1, 1, {}}},
+        {"clear", {"clear(S)", 0, 0, {}}},
+    };
+    return calls;
+  }
+
+  /// What to write for a call that releases before 5.0 had.
+  static const char* instead_of(const std::string& fn) {
+    static const std::map<std::string, const char*> gone = {
+        {"insert", "put(S, name, at: position)"},
+        {"insert_all", "put(S, names, at: positions)"},
+        {"insert_cap", "put(S, name, at: position, radius: r)"},
+        {"insert_caps", "put(S, names, at: positions, radius: radii)"},
+        {"fit_caps", "put(S, names, in: holders, at: positions, radius: radii)"},
+        {"insert_pair", "put(S, name, between: [a, b])"},
+        {"insert_pairs", "put(S, names, between: ends)"},
+        {"insert_circle", "put(S, name, between: [a, b, c])"},
+        {"insert_circles", "put(S, names, between: ends)"},
+        {"insert_edges", "link(S, froms, labels, tos)"},
+        {"remove_edges", "remove(S, froms, labels, tos)"},
+        {"remove_all", "remove(S, names)"},
+        {"tag", "put(S, name, tags: [tag])"},
+        {"untag", "remove(S, name, tags: [tag])"},
+        {"update", "put(S, name, at: position)"},
+        {"set_radius", "put(S, name, radius: r)"},
+        {"lookup", "point(S, name)"},
+        {"embed", "point(S, text)"},
+        {"cap_radius", "radius(S, name)"},
+        {"ends", "meets(S, name, \"joins\")"},
+        {"caps_containing", "over(S, position)"},
+        {"caps_over", "over(S, name)"},
+        {"caps_under", "under(S, name)"},
+        {"caps_overlapping", "meets(S, name, \"overlaps\")"},
+        {"edges_out", "match all (name) -[label]-> () in S"},
+        {"edges_in", "match all (name) <-[label]- () in S"},
+        {"edges_of", "match all (name) -[]- () in S"},
+        {"edges_within", "match all (in a) -[in label]-> (in b) in S"},
+        {"edge_count", "size(S, \"links\")"},
+        {"space_bytes", "size(S, \"bytes\")"},
+        {"exact", "nearest(S, position, k, exact: true)"},
+        {"nearest_where", "nearest(S, position, k, tag: t)"},
+        {"exact_where", "nearest(S, position, k, tag: t, exact: true)"},
+        {"nearest_grade", "nearest(S, position, k, grade: g)"},
+        {"nearest_all", "nearest(S, positions, k)"},
+        {"within", "nearest(S, position, within: r)"},
+        {"cdist", "a ~ b"},
+        {"anchor", "zoom(S, factor, at: position, width: w)"},
+        {"link_for", "prepare(S, 20ms)"},
+        {"save_bytes", "save(S)"},
+        {"load_bytes", "load(S, bytes)"},
+        {"renew", "clear(S)"},
+    };
+    const auto it = gone.find(fn);
+    return it == gone.end() ? nullptr : it->second;
+  }
+
+  /// Whether the first value of a call is a declared space: then it is a call of a space, whatever functions the program has.
+  bool calls_space(const Expr& e) {
+    return e.kind == Expr::Kind::Call && !e.args.empty() && e.args[0]->kind == Expr::Kind::Ident && info.spaces.count(e.args[0]->text) != 0 &&
+           find(e.args[0]->text) == nullptr;
+  }
+
+  /// A call of a space with what it takes by name in its place, an empty string where something is left out:
+  /// `put(Zoo, "poodle", in: "dog")` is `Space.put(Zoo, "poodle", "dog", "", "", "", "")`.
+  bool settle_space(Expr& e, const SpaceCall& call) {
+    const auto wrong = [&](Span span) {
+      error(span, "E0303", "`" + e.text + "` is written `" + call.written + "`");
+      return false;
+    };
+    std::vector<ExprPtr> in_order;
+    std::vector<ExprPtr> given(call.options.size());
+    for (std::size_t i = 1; i < e.args.size(); ++i) {
+      const std::string name = i < e.names.size() ? e.names[i] : std::string();
+      if (name.empty()) {
+        if (std::any_of(given.begin(), given.end(), [](const ExprPtr& one) { return one != nullptr; })) return wrong(e.args[i]->span);
+        in_order.push_back(std::move(e.args[i]));
+        continue;
+      }
+      const auto at = std::find(call.options.begin(), call.options.end(), name);
+      if (at == call.options.end() || given[static_cast<std::size_t>(at - call.options.begin())] != nullptr) return wrong(e.args[i]->span);
+      given[static_cast<std::size_t>(at - call.options.begin())] = std::move(e.args[i]);
+    }
+    if (in_order.size() < call.least || in_order.size() > call.most) return wrong(e.span);
+    const auto left_out = [&] {
+      auto one = std::make_unique<Expr>();
+      one->kind = Expr::Kind::String;
+      one->span = e.span;
+      return one;
+    };
+    // `remove` takes one value, or three and nothing by name.
+    if (e.text == "remove" && in_order.size() == 3 ? given[0] != nullptr : e.text == "remove" && in_order.size() != 1) return wrong(e.span);
+    if (e.text == "nearest" && in_order.size() == 1) {
+      if (given[2] == nullptr) return wrong(e.span);  // as many as there are within a distance, or how many
+      in_order.push_back(left_out());
+    }
+    e.args.resize(1);
+    for (ExprPtr& one : in_order) e.args.push_back(std::move(one));
+    if (in_order.size() == 1 || e.text != "remove") {
+      for (ExprPtr& one : given) e.args.push_back(one != nullptr ? std::move(one) : left_out());
+    }
+    e.names.clear();
+    e.text = (e.text == "remove" && e.args.size() == 4 ? "Space.unlink" : "Space." + e.text);
+    return true;
+  }
+  static bool is_left_out(const Expr& e) { return e.kind == Expr::Kind::String && e.text.empty(); }
+
+  /// A call of a space.
+  Type space_call(const Expr& written) {
+    Expr& e = const_cast<Expr&>(written);
+    const std::string space = e.args[0]->text;
+    if (e.text == "match") return match_call(e, space);
+    if (e.text.rfind("Space.", 0) != 0) {
+      e.text = plain_name(e.text);  // a file with a private function of that name calls it otherwise
+      const auto call = space_calls().find(e.text);
+      if (call == space_calls().end()) {
+        const char* now = instead_of(e.text);
+        error(e.span, "E0300", "a space has no call `" + e.text + "`", now != nullptr ? "write `" + std::string(now) + "`" : "");
+        for (std::size_t i = 1; i < e.args.size(); ++i) check_expr(*e.args[i]);
+        return make(K::Error);
+      }
+      if (!settle_space(e, call->second)) return make(K::Error);
+    }
+    info.expr_types[e.args[0].get()] = make(K::Space, space);
+    const std::string fn = e.text.substr(6);
+    const auto arg = [&e](std::size_t i) -> const Expr& { return *e.args[i]; };
+    const auto hits_of = [&] { return list_of(make(K::Hit, space)); };
+    const auto needs = [&](std::uint32_t effect) { need(effect, &e, e.span, "`" + fn + "`"); };
+    if (fn == "nearest") {
+      const bool exact = arg(6).kind == Expr::Kind::Bool && arg(6).boolean;
+      if (!exact) needs(kApproxRoute);
+      if (!is_left_out(arg(6)) && arg(6).kind != Expr::Kind::Bool) needs(kActorIo);
+      if (exact) needs(kActorIo);
+      if (!exact) searched.insert(space);
+      const Type what = check_expr(arg(1));
+      const bool many = what.kind != K::String && positions_arg(arg(1), space, "what the nearest are to");
+      if (!is_left_out(arg(2))) expect_type(arg(2), make(K::Int), "the number of hits");
+      if (!is_left_out(arg(3))) expect_type(arg(3), make(K::String), "the tag");
+      if (!is_left_out(arg(4))) expect_type(arg(4), make(K::Int), "the grade");
+      if (!is_left_out(arg(5))) numeric_arg(arg(5), "the distance");
+      if (!is_left_out(arg(6))) expect_type(arg(6), make(K::Bool), "`exact`");
+      return many ? list_of(hits_of()) : hits_of();
+    }
+    if (fn == "point") {
+      if (check_expr(arg(1)).kind == K::String) {
+        needs(kActorIo);
+      } else {
+        position_arg(arg(1), space, "the position");
+      }
+      return make(K::Point, space);
+    }
+    needs(kActorIo);
+    if (fn == "put") {
+      names_arg(arg(1), "what is put in");
+      lists_arg(arg(2), "what it lies in");
+      lists_arg(arg(3), "what it is tagged with");
+      if (!is_left_out(arg(4))) (void)positions_arg(arg(4), space, "the position");
+      if (!is_left_out(arg(5))) numbers_arg(arg(5), "the radius");
+      if (!is_left_out(arg(6))) lists_arg(arg(6), "the points it goes through");
+      if (space_dim(space) == 2 && is_left_out(arg(4)) && is_left_out(arg(6))) {
+        error(arg(0).span, "E0306", "without `at:`, `put` needs a space of 3 dimensions or more, and `" + space + "` has 2", "leave `dim` out");
+      }
+      return make(K::Unit);
+    }
+    if (fn == "link" || e.text == "Space.unlink") {
+      names_arg(arg(1), "what the link comes from");
+      names_arg(arg(2), "what the link says");
+      names_arg(arg(3), "what the link goes to");
+      return make(fn == "link" ? K::Unit : K::Int);
+    }
+    if (fn == "remove") {
+      names_arg(arg(1), "what is taken out");
+      names_arg(arg(2), "the tags");
+      return make(K::Int);
+    }
+    if (fn == "over") {
+      if (check_expr(arg(1)).kind != K::String) position_arg(arg(1), space, "what the spheres hold");
+      return hits_of();
+    }
+    if (fn == "size") {
+      if (e.args.size() == 2) expect_type(arg(1), make(K::String), "what is counted (\"links\" or \"bytes\")");
+      return make(K::Int);
+    }
+    if (fn == "save" && e.args.size() == 1) return list_of(make(K::U8));
+    if (fn == "save" || fn == "load") {
+      const Type from = check_expr(arg(1));
+      if (from.kind == K::String || fn == "save") needs(kIo);
+      if (from.kind != K::String) expect_type(arg(1), fn == "save" ? make(K::String) : list_of(make(K::U8)), fn == "save" ? "the path" : "the path or the bytes");
+      return result_of(make(K::Int), make(K::String));
+    }
+    if (fn == "zoom") {
+      numeric_arg(arg(1), "the factor");
+      if (!is_left_out(arg(2))) position_arg(arg(2), space, "the position");
+      if (!is_left_out(arg(3))) numeric_arg(arg(3), "the width");
+      if (is_left_out(arg(2)) && !is_left_out(arg(3))) error(arg(3).span, "E0303", "a zoom of a width needs the place it is about: `at:`");
+      return make(K::Unit);
+    }
+    if (fn == "prepare") {
+      expect_type(arg(1), make(K::Duration), "`prepare`");
+      return make(K::Bool);
+    }
+    if (fn == "clear") return make(K::Unit);
+    expect_type(arg(1), make(K::String), "the name");
+    if (fn == "meets") expect_type(arg(2), make(K::String), "how they meet");
+    return fn == "under"    ? hits_of()
+           : fn == "radius" ? make(K::Float)
+           : fn == "grade"  ? make(K::Int)
+                            : list_of(make(K::String));  // tags, meets
+  }
+
+  /// A pattern of links (PatternShape), as the parser made it: the ways that fit it, or with `last` or `all` links.
+  Type match_call(const Expr& e, const std::string& space) {
+    const auto arg = [&e](std::size_t i) -> const Expr& { return *e.args[i]; };
+    need(kActorIo, &e, e.span, "`match` in a space");
+    info.expr_types[&arg(0)] = make(K::Space, space);
+    const PatternShape shape(arg(1).text);
+    const auto names = [&](const PatternShape::Fit& fit, const char* what) {
+      for (std::size_t i = fit.first; i < fit.first + fit.count; ++i) names_arg(arg(i), what);
+    };
+    names(shape.from, "the entry a way starts from");
+    for (const PatternShape::Stretch& s : shape.stretches) {
+      for (const PatternShape::Arrow& a : s.arrows) names(a.tags, "the label of a link");
+      if (s.times != '1') expect_type(arg(s.least), make(K::Int), "how many links");
+      if (s.times == 'r') expect_type(arg(s.most), make(K::Int), "how many links at most");
+      names(s.each, "the entry an arrow leads to");
+      names(s.to, "the entry an arrow leads to");
+    }
+    if (shape.limit != 0) expect_type(arg(shape.limit), make(K::Int), "the limit");
+    const Type links = list_of(list_of(make(K::String)));
+    return shape.last || shape.all ? links : list_of(links);
+  }
+
+  void names_arg(const Expr& e, const std::string& where) {
+    const Type t = check_expr(e);
+    if (!fits(t, make(K::String)) && !fits(t, list_of(make(K::String)))) {
+      error(e.span, "E0302", where + " needs a String or a List<String>, found " + t.str());
+    }
+  }
+
+  /// The same, or a list of such for each name.
+  void lists_arg(const Expr& e, const std::string& where) {
+    const Type t = check_expr(e);
+    if (!fits(t, make(K::String)) && !fits(t, list_of(make(K::String))) && !fits(t, list_of(list_of(make(K::String))))) {
+      error(e.span, "E0302", where + " needs a String, a List<String> or a List<List<String>>, found " + t.str());
+    }
+  }
+  void numbers_arg(const Expr& e, const std::string& where) {
+    const Type t = check_expr(e);
+    if (!is_vec(t)) numeric_arg(e, where);
+  }
+  /// A position in `space`, or a list of them (then true).
+  bool positions_arg(const Expr& e, const std::string& space, const std::string& where) {
+    const Type t = check_expr(e);
+    if (t.kind != K::List || !t.elem || (t.elem->kind != K::Point && !is_vec(*t.elem))) {
+      position_arg(e, space, where);
+      return false;
+    }
+    if (e.kind == Expr::Kind::List) {
+      for (const ExprPtr& one : e.args) position_arg(*one, space, where);
+    } else if (t.elem->kind == K::Point && t.elem->name != space) {
+      error(e.span, "E0301", where + " is a point of the space `" + t.elem->name + "`, but the operation works in `" + space + "`",
+            "values of two spaces never mix");
+    }
+    return true;
   }
 
   /// Two points that must share a space; returns the space (empty on error).
@@ -4967,6 +5233,7 @@ struct Checker::Impl {
       if (!e.names.empty()) error(e.span, "E0303", "only a struct is built with named values; `" + fn + "` takes its values in order");
       return build_variant(e, made, info.variants.at(fn).second);
     }
+    if (calls_space(e)) return space_call(e);
     if (!e.names.empty() && info.structs.count(fn) == 0) {
       error(e.span, "E0303", "only a struct is built with named values; `" + fn + "` takes its arguments in order");
     }
@@ -5924,427 +6191,10 @@ struct Checker::Impl {
       return make(K::Int);
     }
 
-    // --- spaces ---------------------------------------------------------------------------
-    std::string space;
-    // A space as the basis of a meaning engine: tags, caps (entries with a scope), the graph,
-    // batches, files. Exact scans need actor_io; what the approximate index answers, approx_route.
-    if ((fn == "insert" && e.args.size() == 4) || fn == "insert_cap") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 4, fn == "insert" ? 4 : 5) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      position_arg(arg(2), space, fn == "insert" ? "the position" : "the centre");
-      if (fn == "insert") {
-        expect_type(arg(3), list_of(make(K::String)), "the tags");
-      } else {
-        numeric_arg(arg(3), "the radius");
-        if (e.args.size() == 5) expect_type(arg(4), list_of(make(K::String)), "the tags");
-      }
-      return make(K::Int);
-    }
-    if (fn == "insert_caps") {
-      need(kActorIo, &e, e.span, "`insert_caps`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::String)), "the entity names");
-      expect_type(arg(2), list_of(make(K::Vec)), "the centres");
-      expect_type(arg(3), list_of(make(K::Float)), "the radii");
-      return make(K::Int);
-    }
-    if (fn == "fit_caps") {
-      need(kActorIo, &e, e.span, "`fit_caps`");
-      if (!arity(e, 5, 6) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::String)), "the entity names");
-      expect_type(arg(2), list_of(make(K::Vec)), "the centres");
-      expect_type(arg(3), list_of(make(K::Float)), "the radii");
-      expect_type(arg(4), list_of(list_of(make(K::String))), "the spheres each lies in");
-      if (e.args.size() == 6) expect_type(arg(5), list_of(list_of(make(K::String))), "the tags of each");
-      return list_of(list_of(make(K::String)));
-    }
-    if (fn == "remove_all") {
-      need(kActorIo, &e, e.span, "`remove_all`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::String)), "the entity names");
-      return make(K::Int);
-    }
-    if (fn == "insert_all") {
-      need(kActorIo, &e, e.span, "`insert_all`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::String)), "the entity names");
-      expect_type(arg(2), list_of(make(K::Vec)), "the positions");
-      return make(K::Int);
-    }
-    if (fn == "nearest_all") {
-      need(kApproxRoute, &e, e.span, "`nearest_all`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::Vec)), "the queries");
-      expect_type(arg(2), make(K::Int), "the number of hits");
-      return list_of(hits_of(space));
-    }
-    if (fn == "nearest_where" || fn == "exact_where") {
-      need(fn == "nearest_where" ? kApproxRoute : kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
-      expect_type(arg(2), make(K::Int), "the number of hits");
-      expect_type(arg(3), make(K::String), "the tag");
-      return hits_of(space);
-    }
-    if (fn == "tag" || fn == "untag" || fn == "set_radius") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      if (fn == "set_radius") {
-        numeric_arg(arg(2), "the radius");
-      } else {
-        expect_type(arg(2), make(K::String), "the tag");
-      }
-      return make(K::Bool);
-    }
-    if (fn == "tags" || fn == "cap_radius" || fn == "caps_over" || fn == "caps_under" || fn == "caps_overlapping") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      return fn == "tags" ? list_of(make(K::String)) : fn == "cap_radius" ? make(K::Float) : hits_of(space);
-    }
-    if (fn == "cap_relation" || fn == "cap_gap" || fn == "cap_depth" || fn == "cap_lens") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the first entity's name");
-      expect_type(arg(2), make(K::String), "the second entity's name");
-      return fn == "cap_relation" ? make(K::String) : make(K::Float);
-    }
-    if (fn == "caps_containing") {
-      need(kActorIo, &e, e.span, "`caps_containing`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
-      return hits_of(space);
-    }
-    if (fn == "caps_disjoint") {
-      need(kActorIo, &e, e.span, "`caps_disjoint`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      expect_type(arg(2), make(K::Int), "the number of caps");
-      return hits_of(space);
-    }
-    if (fn == "neighbors") {
-      need(kApproxRoute, &e, e.span, "`neighbors`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      expect_type(arg(2), make(K::Int), "the layer");
-      return list_of(make(K::String));
-    }
-    if (fn == "expand") {
-      need(kApproxRoute, &e, e.span, "`expand`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      expect_type(arg(2), make(K::Int), "the number of hops");
-      expect_type(arg(3), make(K::Int), "the number of entries");
-      return hits_of(space);
-    }
-    if (fn == "graph_path") {
-      need(kApproxRoute, &e, e.span, "`graph_path`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the first entity's name");
-      expect_type(arg(2), make(K::String), "the last entity's name");
-      expect_type(arg(3), make(K::Int), "the number of hops");
-      return list_of(make(K::String));
-    }
-    // --- router channels by grade (`channels: grade`): pairs and circles made from points,
-    // what meets what, the walks up and down the spheres, and the search of one grade.
-    if (fn == "insert_pair" || fn == "insert_circle") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      const std::size_t n = fn == "insert_pair" ? 4 : 5;
-      if (!arity(e, n, n + 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      for (std::size_t i = 2; i < n; ++i) expect_type(arg(i), make(K::String), "the name of a point");
-      if (e.args.size() == n + 1) expect_type(arg(n), list_of(make(K::String)), "the tags");
-      return make(K::Int);
-    }
-    if (fn == "insert_pairs" || fn == "insert_circles") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      const std::size_t n = fn == "insert_pairs" ? 4 : 5;
-      if (!arity(e, n, n + 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::String)), "the entity names");
-      for (std::size_t i = 2; i < n; ++i) expect_type(arg(i), list_of(make(K::String)), "the names of the points");
-      if (e.args.size() == n + 1) expect_type(arg(n), list_of(list_of(make(K::String))), "the tags of each");
-      return make(K::Int);
-    }
-    if (fn == "insert_edges" || fn == "remove_edges") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::String)), "the names the edges come from");
-      expect_type(arg(2), list_of(make(K::String)), "the names the edges go to");
-      expect_type(arg(3), list_of(make(K::String)), "the tags");
-      return make(K::Int);
-    }
-    if (fn == "edges_of") {
-      need(kActorIo, &e, e.span, "`edges_of`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      return list_of(list_of(make(K::String)));
-    }
-    if (fn == "edges_within") {
-      need(kActorIo, &e, e.span, "`edges_within`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the name the edges come from");
-      expect_type(arg(2), make(K::String), "the tag");
-      expect_type(arg(3), make(K::String), "the name the edges go to");
-      return list_of(list_of(make(K::String)));
-    }
-    if (fn == "match") {  // a pattern of edges (PatternShape), as the parser made it
-      need(kActorIo, &e, e.span, "`match` in a space");
-      if (!space_arg(arg(0), space, fn)) return make(K::Error);
-      const PatternShape shape(arg(1).text);
-      const auto names = [&](const PatternShape::Fit& fit, const char* what) {
-        for (std::size_t i = fit.first; i < fit.first + fit.count; ++i) {
-          const Type t = check_expr(arg(i));
-          if (!fits(t, make(K::String)) && !fits(t, list_of(make(K::String)))) {
-            error(arg(i).span, "E0302", std::string(what) + " is named by a String or a List<String>, found " + t.str());
-          }
-        }
-      };
-      names(shape.from, "the entry a way starts from");
-      for (const PatternShape::Stretch& s : shape.stretches) {
-        for (const PatternShape::Arrow& a : s.arrows) names(a.tags, "the tag of an edge");
-        if (s.times != '1') expect_type(arg(s.least), make(K::Int), "how many edges");
-        if (s.times == 'r') expect_type(arg(s.most), make(K::Int), "how many edges at most");
-        names(s.each, "the entry an arrow leads to");
-        names(s.to, "the entry an arrow leads to");
-      }
-      if (shape.limit != 0) expect_type(arg(shape.limit), make(K::Int), "the limit");
-      const Type edges = list_of(list_of(make(K::String)));
-      return shape.last ? edges : list_of(edges);
-    }
-    if (fn == "edges_out" || fn == "edges_in") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      expect_type(arg(2), make(K::String), "the tag");
-      return list_of(make(K::String));
-    }
-    if (fn == "edge_count") {
-      need(kActorIo, &e, e.span, "`edge_count`");
-      if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      return make(K::Int);
-    }
-    if (fn == "space_spans") {
-      need(kActorIo, &e, e.span, "`space_spans`");
-      if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      return list_of(make(K::Int));
-    }
-    if (fn == "ends") {
-      need(kActorIo, &e, e.span, "`ends`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      return list_of(make(K::String));
-    }
-    if (fn == "grade" || fn == "over" || fn == "under" || fn == "level_up" || fn == "level_down") {
-      need(fn == "level_up" || fn == "level_down" ? kApproxRoute : kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      if (fn == "grade") return make(K::Int);
-      if (fn == "level_up") return make(K::String);
-      return fn == "level_down" ? list_of(make(K::String)) : hits_of(space);
-    }
-    if (fn == "meets") {
-      need(kActorIo, &e, e.span, "`meets`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      expect_type(arg(2), make(K::String), "how they meet");
-      return list_of(make(K::String));
-    }
-    if (fn == "nearest_grade") {
-      need(kApproxRoute, &e, e.span, "`nearest_grade`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::Int), "the grade");
-      position_arg(arg(2), space, "the query");
-      expect_type(arg(3), make(K::Int), "the number of hits");
-      return hits_of(space);
-    }
-    if (fn == "nearest_across") {
-      need(kApproxRoute, &e, e.span, "`nearest_across`");
-      if (!arity(e, 5, 5) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
-      expect_type(arg(2), make(K::Int), "the grade searched");
-      expect_type(arg(3), make(K::Int), "the grade of the answers");
-      expect_type(arg(4), make(K::Int), "the number of hits");
-      return hits_of(space);
-    }
-    if (fn == "space_bytes") {
-      need(kActorIo, &e, e.span, "`space_bytes`");
-      if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      return make(K::Int);
-    }
-    if (fn == "renew") {
-      need(kActorIo, &e, e.span, "`renew`");
-      if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      return make(K::Unit);
-    }
-    if (fn == "save_bytes") {
-      need(kActorIo, &e, e.span, "`save_bytes`");
-      if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      return list_of(make(K::U8));
-    }
-    if (fn == "load_bytes") {
-      need(kActorIo, &e, e.span, "`load_bytes`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), list_of(make(K::U8)), "the bytes");
-      return result_of(make(K::Int), make(K::String));
-    }
-    if (fn == "save" || fn == "load") {
-      need(kIo, &e, e.span, "`" + fn + "`");
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the path");
-      return result_of(make(K::Int), make(K::String));
-    }
-    if (fn == "point") {
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the position");
-      return make(K::Point, space);
-    }
-    if (fn == "insert" || fn == "update") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      position_arg(arg(2), space, "the position");
-      return fn == "insert" ? make(K::Int) : make(K::Bool);
-    }
-    if (fn == "remove" || fn == "lookup" || fn == "layer") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the entity name");
-      return fn == "remove" ? make(K::Bool) : fn == "lookup" ? make(K::Point, space) : make(K::Int);
-    }
-    if (fn == "anchor") {
-      need(kActorIo, &e, e.span, "`anchor`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the anchor's position");
-      numeric_arg(arg(2), "the anchor's weight");
-      numeric_arg(arg(3), "the anchor's width");
-      return make(K::Int);
-    }
-    if (fn == "set_anchor") {
-      need(kActorIo, &e, e.span, "`set_anchor`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::Int), "the anchor's index");
-      numeric_arg(arg(2), "the anchor's weight");
-      numeric_arg(arg(3), "the anchor's width");
-      return make(K::Bool);
-    }
-    if (fn == "zoom") {
-      need(kActorIo, &e, e.span, "`zoom`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      numeric_arg(arg(1), "the zoom factor");
-      return make(K::Unit);
-    }
-    if (fn == "adapt") {
-      need(kActorIo, &e, e.span, "`adapt`");
-      if (!arity(e, 4, 4) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the position");
-      numeric_arg(arg(2), "the target value of the field");
-      numeric_arg(arg(3), "the learning rate");
-      return make(K::Float);
-    }
-    if (fn == "link_for") {
-      need(kActorIo, &e, e.span, "`link_for`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::Duration), "`link_for`");
-      return make(K::Bool);
-    }
-    if (fn == "repair" || fn == "compact" || fn == "size" || fn == "layers") {
-      need(kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      return make(K::Int);
-    }
-    if (fn == "omega") {
-      need(kApproxRoute, &e, e.span, "`omega` (the conformal scale field)");
-      if (arity(e, 1, 1)) {
-        const Type t = check_expr(arg(0));
-        if (t.kind != K::Point && t.kind != K::Error) error(arg(0).span, "E0302", "`omega` needs a point of a space, found " + t.str());
-      }
-      return make(K::Float);
-    }
+    // --- points of a space (the calls that take the space itself are in `space_call`) ---------
     if (fn == "dist") {
       // Exact geodesic distance of the manifold: no field and no index involved.
       if (arity(e, 2, 2)) same_space(arg(0), arg(1), fn);
-      return make(K::Float);
-    }
-    if (fn == "cdist") {
-      need(kApproxRoute, &e, e.span, "`cdist` (conformal distance)");
-      if (arity(e, 2, 2)) same_space(arg(0), arg(1), fn);
-      return make(K::Float);
-    }
-    if (fn == "embed") {
-      need(kActorIo, &e, e.span, "`embed`");
-      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      expect_type(arg(1), make(K::String), "the text to embed");
-      return make(K::Point, space);
-    }
-    if (fn == "pathdist") {
-      need(kApproxRoute, &e, e.span, "`pathdist`");
-      if (arity(e, 3, 3)) {
-        same_space(arg(0), arg(1), fn);
-        expect_type(arg(2), make(K::Int), "the number of integration steps");
-      }
-      return make(K::Float);
-    }
-    if (fn == "angle") {
-      // Exact manifold math on two points: no index and no field involved.
-      if (arity(e, 2, 2)) same_space(arg(0), arg(1), fn);
-      return make(K::Angle);
-    }
-    if (fn == "hop") {
-      need(kApproxRoute, &e, e.span, "`hop`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
-      expect_type(arg(2), make(K::Int), "the layer to descend to");
-      return make(K::Route, space);
-    }
-    if (fn == "refine" || fn == "take") {
-      need(kApproxRoute, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 2, 2)) return make(K::Error);
-      const Type route = check_expr(arg(0));
-      expect_type(arg(1), make(K::Int), fn == "refine" ? "the beam width" : "the number of hits");
-      if (route.kind != K::Route) {
-        if (route.kind != K::Error) error(arg(0).span, "E0302", "`" + fn + "` needs a Route (from hop or refine), found " + route.str());
-        return make(K::Error);
-      }
-      return fn == "refine" ? route : hits_of(route.name);
-    }
-    if (fn == "nearest" || fn == "exact") {
-      need(fn == "nearest" ? kApproxRoute : kActorIo, &e, e.span, "`" + fn + "`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
-      expect_type(arg(2), make(K::Int), "the number of hits");
-      return hits_of(space);
-    }
-    if (fn == "within") {
-      need(kApproxRoute, &e, e.span, "`within`");
-      if (!arity(e, 3, 3) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the query");
-      numeric_arg(arg(2), "the conformal radius");
-      return hits_of(space);
-    }
-    if (fn == "arc") {
-      need(kApproxRoute, &e, e.span, "`arc`");
-      if (!arity(e, 5, 5) || !space_arg(arg(0), space, fn)) return make(K::Error);
-      position_arg(arg(1), space, "the start of the arc");
-      position_arg(arg(2), space, "the end of the arc");
-      expect_type(arg(3), make(K::Int), "the number of steps");
-      expect_type(arg(4), make(K::Int), "the number of hits per step");
-      return hits_of(space);
-    }
-    if (fn == "recall") {
-      if (arity(e, 2, 2)) {
-        const Type a = check_expr(arg(0));
-        const Type b = check_expr(arg(1));
-        const bool hits_a = a.kind == K::List && a.elem && a.elem->kind == K::Hit;
-        const bool hits_b = b.kind == K::List && b.elem && b.elem->kind == K::Hit;
-        if (!hits_a || !hits_b) {
-          error(e.span, "E0302", "`recall` compares two lists of hits, found " + a.str() + " and " + b.str());
-        } else if (a.elem->name != b.elem->name) {
-          error(e.span, "E0301", "`recall` mixes hits of the spaces `" + a.elem->name + "` and `" + b.elem->name + "`");
-        }
-      }
       return make(K::Float);
     }
 
@@ -6425,7 +6275,12 @@ struct Checker::Impl {
     }
     if (fn == "q_swap_kernel") {
       need(kQuantumStochastic, &e, e.span, "`q_swap_kernel`");
-      if (arity(e, 3, 3) && space_arg(arg(2), space, fn)) {
+      if (!arity(e, 3, 3)) return make(K::Float);
+      const std::string space = arg(2).text;
+      if (arg(2).kind != Expr::Kind::Ident || info.spaces.count(space) == 0) {
+        error(arg(2).span, "E0300", "the last argument of `q_swap_kernel` must be a declared space, found " + describe(arg(2)));
+      } else {
+        info.expr_types[&arg(2)] = make(K::Space, space);
         position_arg(arg(0), space, "the first vector");
         position_arg(arg(1), space, "the second vector");
       }
@@ -6503,6 +6358,14 @@ struct Checker::Impl {
       }
     }
     if (hint.empty()) hint = module_hint(fn, e.span.file);
+    if (hint.empty() && !e.args.empty()) {
+      if (const auto call = space_calls().find(fn); fn == "match" || call != space_calls().end()) {
+        if (info.expr_types[&arg(0)].kind == K::Error) return make(K::Error);  // said already
+        error(arg(0).span, "E0300", "the first argument of `" + fn + "` must be a declared space, found " + describe(arg(0)));
+        return make(K::Error);
+      }
+      if (const char* now = instead_of(fn); now != nullptr) hint = "for a space, write `" + std::string(now) + "`";
+    }
     error(e.span, "E0300", "there is no function named `" + fn + "`", hint);
     return make(K::Error);
   }
@@ -6643,7 +6506,7 @@ struct Checker::Impl {
         if (e.text == "self" && !self_actor.empty()) return make(K::Actor, self_actor);
         if (info.spaces.count(e.text) != 0) {
           error(e.span, "E0302", "the space `" + e.text + "` is not a value",
-                "pass it as the first argument of point, insert, nearest, hop, ...");
+                "pass it as the first argument of put, link, nearest, over, ...");
           return make(K::Error);
         }
         error(e.span, "E0300", "`" + e.text + "` is not declared",
@@ -6837,12 +6700,6 @@ struct Checker::Impl {
           if (f == "label") return make(K::Int);
           if (f == "entity") return make(K::Actor, kEntityActor);
           error(e.span, "E0304", "a hit has the fields name, dist, label and entity, not `" + f + "`");
-          return make(K::Error);
-        }
-        if (base.kind == K::Route) {
-          if (f == "layer" || f == "size") return make(K::Int);
-          if (f == "refined") return make(K::Bool);
-          error(e.span, "E0304", "a route has the fields layer, size and refined, not `" + f + "`");
           return make(K::Error);
         }
         if (base.kind == K::Point) {
@@ -7765,7 +7622,7 @@ struct Checker::Impl {
       static const std::set<std::string> builtin_types = {
           "Unit", "Bool", "Int", "Float", "String", "Angle", "Duration", "Stretch", "Vec", "Qubit", "CBit", "Any", "U8",
           "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Bytes", "Option", "Result", "Map", "List", "Future", "Point",
-          "Hit", "Route", "Actor", "QReg", "CReg", "File", "U128", "I128", "Array", "Atomic", "ParMap", "ParSet", "ParIndex"};
+          "Hit", "Actor", "QReg", "CReg", "File", "U128", "I128", "Array", "Atomic", "ParMap", "ParSet", "ParIndex"};
       if (builtin_types.count(name) != 0 || reserved_variant(name)) {
         error(span, "E0305", "`" + name + "` is a type of the language itself");
       } else if (info.structs.count(name) != 0 || info.enums.count(name) != 0 || info.spaces.count(name) != 0 ||
@@ -7876,7 +7733,7 @@ struct Checker::Impl {
     }
     for (const Item& item : program.items) {
       if (item.kind == Item::Kind::Actor) {
-        static const std::set<std::string> reserved = {"SpaceCoordinator", "LayerRouter", "Entity", "Query",
+        static const std::set<std::string> reserved = {"SpaceCoordinator", "LayerRouter", "Entity",
                                                        "QuantumExecutor", "Console", "Trace"};
         if (reserved.count(item.actor->name) != 0) {
           error(item.actor->span, "E0305", "`" + item.actor->name + "` is an actor type of the engine itself");

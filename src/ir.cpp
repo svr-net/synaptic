@@ -39,7 +39,6 @@ const char* to_string(OpCode code) noexcept {
     case OpCode::Jump: return "jump";
     case OpCode::JumpIfNot: return "jumpifnot";
     case OpCode::Return: return "return";
-    case OpCode::Route: return "route";
     case OpCode::QAlloc: return "qalloc";
     case OpCode::QRelease: return "qrelease";
     case OpCode::Quantum: return "quantum";
@@ -60,18 +59,6 @@ const char* to_string(OpCode code) noexcept {
     case OpCode::MakeFn: return "makefn";
     case OpCode::CallValue: return "callvalue";
     case OpCode::Fused: return "fused";
-  }
-  return "?";
-}
-
-const char* to_string(RoutePlan::Step step) noexcept {
-  switch (step) {
-    case RoutePlan::Step::Descend: return "descend";
-    case RoutePlan::Step::Beam: return "beam";
-    case RoutePlan::Step::Take: return "take";
-    case RoutePlan::Step::Radius: return "radius";
-    case RoutePlan::Step::Arc: return "arc";
-    case RoutePlan::Step::Scan: return "scan";
   }
   return "?";
 }
@@ -725,16 +712,6 @@ class Lowerer {
     return expr(e);
   }
 
-  int plan(std::string source, std::string space, std::vector<RoutePlan::Step> steps, bool approximate) {
-    RoutePlan p;
-    p.source = std::move(source);
-    p.space = std::move(space);
-    p.steps = std::move(steps);
-    p.approximate = approximate;
-    module_.plans.push_back(std::move(p));
-    return static_cast<int>(module_.plans.size() - 1);
-  }
-
   int qop(QTemplate t) {
     module_.qops.push_back(std::move(t));
     return static_cast<int>(module_.qops.size() - 1);
@@ -742,7 +719,6 @@ class Lowerer {
 
   Reg call(const Expr& e) {
     const std::string& fn = e.text;
-    using Step = RoutePlan::Step;
     if (info_.funcs.count(fn) != 0) {
       // Arguments left to right; of an `inout` one, the indexes and keys on the way to its place.
       std::vector<Reg> args;
@@ -818,37 +794,6 @@ class Lowerer {
       op.dst = dst;
       op.name = fn;
       op.index = target;
-      op.args = std::move(args);
-      return dst;
-    }
-
-    // --- geometric queries: one RoutePlan each -------------------------------------
-    int plan_index = -1;
-    std::size_t first = 1;
-    if (fn == "nearest") {
-      plan_index = plan(fn, e.args[0]->text, {Step::Descend, Step::Beam, Step::Take}, true);
-    } else if (fn == "hop") {
-      plan_index = plan(fn, e.args[0]->text, {Step::Descend}, true);
-    } else if (fn == "refine") {
-      plan_index = plan(fn, "", {Step::Beam}, true);
-      first = 0;
-    } else if (fn == "take") {
-      plan_index = plan(fn, "", {Step::Take}, true);
-      first = 0;
-    } else if (fn == "within") {
-      plan_index = plan(fn, e.args[0]->text, {Step::Radius}, true);
-    } else if (fn == "arc") {
-      plan_index = plan(fn, e.args[0]->text, {Step::Arc}, true);
-    } else if (fn == "exact") {
-      plan_index = plan(fn, e.args[0]->text, {Step::Scan, Step::Take}, false);
-    }
-    if (plan_index >= 0) {
-      std::vector<Reg> args;
-      for (std::size_t i = first; i < e.args.size(); ++i) args.push_back(expr(*e.args[i]));
-      const Reg dst = fresh();
-      Op& op = emit(OpCode::Route, e.span);
-      op.dst = dst;
-      op.index = plan_index;
       op.args = std::move(args);
       return dst;
     }
@@ -1136,7 +1081,7 @@ class Lowerer {
           const Reg dst = fresh();
           Op& op = emit(OpCode::Call, e.span);
           op.dst = dst;
-          op.name = "cdist";
+          op.name = "~";
           op.args = {a, b};
           return dst;
         }
@@ -1594,15 +1539,6 @@ std::string print_place(const Place& p) {
   return out;
 }
 
-std::string print_plan(const RoutePlan& p) {
-  std::string out = p.source;
-  if (!p.space.empty()) out += " in " + p.space;
-  out += ":";
-  for (std::size_t i = 0; i < p.steps.size(); ++i) out += std::string(i == 0 ? " " : " -> ") + to_string(p.steps[i]);
-  out += p.approximate ? "   [approximate]" : "   [exact]";
-  return out;
-}
-
 void print_function(const Function& fn, const Module& module, const std::string& title, std::string& out) {
   out += title + "(";
   for (std::size_t i = 0; i < fn.params.size(); ++i) {
@@ -1626,9 +1562,6 @@ void print_function(const Function& fn, const Module& module, const std::string&
       }
       case OpCode::Jump: line += " -> " + std::to_string(op.index); break;
       case OpCode::JumpIfNot: line += " " + reg_name(op.a) + " -> " + std::to_string(op.index); break;
-      case OpCode::Route:
-        line += " p" + std::to_string(op.index) + " (" + reg_list(op.args) + ")";
-        break;
       case OpCode::Quantum:
       case OpCode::QValue:
         line += " q" + std::to_string(op.index) + "  ; " + print_qop(module.qops[static_cast<std::size_t>(op.index)]);
@@ -1791,10 +1724,6 @@ std::string print(const Module& module) {
   }
   if (!module.constant_slots.empty()) print_function(module.constants, module, "constants", out);
   print_function(module.main, module, "main", out);
-  if (!module.plans.empty()) out += "route plans\n";
-  for (std::size_t i = 0; i < module.plans.size(); ++i) {
-    out += "  p" + std::to_string(i) + "  " + print_plan(module.plans[i]) + "\n";
-  }
   return out;
 }
 

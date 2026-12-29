@@ -5,7 +5,6 @@ import "std:list";
 space Few {
   dim: 3,
   model: spherical,
-  channels: grade,
   seed: 5,
   M: 2,
   M_max: 4,
@@ -14,12 +13,11 @@ space Few {
 space Linked {
   dim: 3,
   model: spherical,
-  channels: grade,
   seed: 5,
 }
 
 space Points {
-  dim: 3,
+  dim: 3, model: elliptic,
   seed: 5,
 }
 
@@ -43,45 +41,38 @@ def main() with actor_io, approx_route, io {
     names.append("p" + str(i));
     places.append([sin(t), cos(t * 0.7), sin(t * 0.3) + 0.1]);
   }
-  insert_caps(Few, ["ball", "small"], [[1.0, 0.0, 0.0], [1.0, 0.05, 0.0]], [0.9, 0.3]);
-  insert_caps(Linked, ["ball", "small"], [[1.0, 0.0, 0.0], [1.0, 0.05, 0.0]], [0.9, 0.3]);
-  insert_all(Few, names, places);
-  insert_all(Linked, names, places);
-  insert_all(Points, names, places);
+  put(Few, ["ball", "small"], at: [[1.0, 0.0, 0.0], [1.0, 0.05, 0.0]], radius: [0.9, 0.3]);
+  put(Linked, ["ball", "small"], at: [[1.0, 0.0, 0.0], [1.0, 0.05, 0.0]], radius: [0.9, 0.3]);
+  put(Few, names, at: places);
+  put(Linked, names, at: places);
+  put(Points, names, at: places);
   for i in 0 .. 40 {
-    tag(Few, "p" + str(i * 7), "red");
-    tag(Linked, "p" + str(i * 7), "red");
-    insert_edges(Few, ["p" + str(i)], ["p" + str(i + 1)], ["next"]);
-    insert_edges(Linked, ["p" + str(i)], ["p" + str(i + 1)], ["next"]);
+    put(Few, "p" + str(i * 7), tags: "red");
+    put(Linked, "p" + str(i * 7), tags: "red");
+    link(Few, ["p" + str(i)], ["next"], ["p" + str(i + 1)]);
+    link(Linked, ["p" + str(i)], ["next"], ["p" + str(i + 1)]);
   }
   var agree = true;
   var found = 0;
   for v in places {
     found += len(nearest(Few, v, 1));
-    agree = agree && in_few(exact(Few, v, 5)) == in_linked(exact(Linked, v, 5));
-    agree = agree && in_few(exact_where(Few, v, 5, "red")) == in_linked(exact_where(Linked, v, 5, "red"));
-    agree = agree && in_few(caps_containing(Few, v)) == in_linked(caps_containing(Linked, v));
+    agree = agree && in_few(nearest(Few, v, 5, exact: true)) == in_linked(nearest(Linked, v, 5, exact: true));
+    agree = agree && in_few(nearest(Few, v, 5, tag: "red", exact: true)) == in_linked(nearest(Linked, v, 5, tag: "red", exact: true));
+    agree = agree && in_few(over(Few, v)) == in_linked(over(Linked, v));
   }
-  print(found, len(neighbors(Few, "p7", 0)) > 0);
+  print(found);
   print(agree, in_few(under(Few, "ball")) == in_linked(under(Linked, "ball")), len(under(Few, "small")), in_few(over(Few, "p0")) == in_linked(over(Linked, "p0")));
-  print(edges_within(Few, "small", "next", "") == edges_within(Linked, "small", "next", ""));
-  var few = 0;
-  var linked = 0;
-  for name in names {
-    few += len(neighbors(Few, name, 0));
-    linked += len(neighbors(Linked, name, 0));
-  }
-  print(space_bytes(Few) < space_bytes(Linked), few < linked);
+  let from_few = match all (in "small") -["next"]-> () in Few;
+  let from_linked = match all (in "small") -["next"]-> () in Linked;
+  print(from_few == from_linked, len(from_few) > 0);
+  print(size(Few, "bytes") < size(Linked, "bytes"));
   remove(Few, "p3");
-  // taken out, put in again, and the space packed
-  compact(Few);
-  insert(Few, "p3", places[3]);
-  update(Few, "p4", places[3]);
-  repair(Few);
+  // taken out, put in again
+  put(Few, "p3", at: places[3]);
+  put(Few, "p4", at: places[3]);
   print(in_few(nearest(Few, places[3], 2)), size(Few));
-  let staged = take(refine(hop(Points, places[9], 1), 64), 1);
-  print(in_points(staged), in_points(nearest(Points, places[9], 1)));
-  let data = save_bytes(Few);
-  renew(Few);
-  print(size(Few), load_bytes(Few, data), size(Few), in_few(nearest(Few, places[7], 1)), len(under(Few, "small")));
+  print(in_points(nearest(Points, places[9], 1)));
+  let data = save(Few);
+  clear(Few);
+  print(size(Few), load(Few, data), size(Few), in_few(nearest(Few, places[7], 1)), len(under(Few, "small")));
 }

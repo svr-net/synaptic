@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">5.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -33,6 +33,7 @@
 <ul>
 <li><a href="math.html">Math</a></li>
 <li><a href="spaces.html">Spaces</a></li>
+<li><a href="positions.html">Positions and shapes</a></li>
 <li><a href="quantum.html">Quantum</a></li>
 </ul>
 <p>Libraries</p>
@@ -271,10 +272,10 @@ def main() -&gt; Result&lt;Unit, String&gt; {
 <div class="table-wrap"><table>
 <thead><tr><th>Effect</th><th>What needs it</th></tr></thead>
 <tbody>
-<tr><td>(none: the function is pure)</td><td>arithmetic, exact geometry (<code>dist</code>, <code>angle</code>, <code>point</code>), gates, <code>qubit()</code>, <code>print</code></td></tr>
-<tr><td><code>approx_route</code></td><td>anything that reads the conformal field or routes through the index: <code>~</code>, <code>cdist</code>, <code>pathdist</code>, <code>omega</code>, <code>hop</code>, <code>refine</code>, <code>take</code>, <code>nearest</code>, <code>within</code>, <code>arc</code></td></tr>
+<tr><td>(none: the function is pure)</td><td>arithmetic, exact geometry (<code>dist</code>), gates, <code>qubit()</code>, <code>print</code></td></tr>
+<tr><td><code>approx_route</code></td><td>what goes by how far a space is stretched, or along the links between near neighbours: <code>~</code>, <code>nearest</code></td></tr>
 <tr><td><code>quantum_stochastic</code></td><td>a random draw: <code>measure</code>, <code>reset</code>, <code>expect</code>, <code>prob</code>, <code>channel</code>, <code>q_angle_sim</code>, <code>q_swap_kernel</code></td></tr>
-<tr><td><code>actor_io</code></td><td>messages (<code>!</code>, <code>?</code>, <code>await</code>) and everything owned by an actor: <code>insert</code>, <code>update</code>, <code>remove</code>, <code>lookup</code>, <code>exact</code>, <code>embed</code>, <code>anchor</code>, <code>zoom</code>, <code>adapt</code>, <code>size</code>, ...</td></tr>
+<tr><td><code>actor_io</code></td><td>messages (<code>!</code>, <code>?</code>, <code>await</code>) and everything owned by an actor, a space too: <code>put</code>, <code>link</code>, <code>remove</code>, <code>over</code>, <code>match</code>, <code>size</code>, <code>zoom</code>, ...</td></tr>
 <tr><td><code>io</code></td><td>files, directories, the standard streams, the clocks, the environment and random bytes</td></tr>
 </tbody></table></div>
 <figure class="code">
@@ -289,26 +290,20 @@ def main() -&gt; Result&lt;Unit, String&gt; {
 //
 // A function can only call what its own effects allow, so a caller always sees what it
 // is paying for. The files in examples/errors/ show what the checker rejects.
-space Map {
-  dim: 3,
-  model: elliptic,
-  M: 4,
-  ef_construction: 16,
-  seed: 1,
-}
+space Zoo;
 
 quantum {
   seed: 7,
 }
 
-// Pure: exact geometry of the manifold. No field and no index are involved.
-def midpoint_angle(a: Point&lt;Map&gt;, b: Point&lt;Map&gt;) -&gt; Angle {
-  return angle(a, b) / 2;
+// Pure: arithmetic. No space, no chance and no message is involved.
+def share(part: Int, whole: Int) -&gt; Float {
+  return float(part) / float(whole);
 }
 
-// approx_route: the conformal distance depends on the field, the route on the index.
-def closest(q: Point&lt;Map&gt;) -&gt; String with approx_route {
-  let hits = nearest(Map, q, 1);
+// approx_route: the answer is found along the links between near neighbours, and may miss one.
+def closest(name: String) -&gt; String with approx_route {
+  let hits = nearest(Zoo, name, 1);
   if (len(hits) == 0) {
     return "nothing";
   }
@@ -323,40 +318,40 @@ def coin() -&gt; Int with quantum_stochastic {
 }
 
 // actor_io: changes the space, which is owned by actors.
-def place(name: String, v: Vec) -&gt; Int with actor_io {
-  return insert(Map, name, v);
+def add(name: String, kind: String) with actor_io {
+  put(Zoo, name, in: kind);
 }
 
 // Effects add up: this function routes and draws.
-def random_neighbour(q: Point&lt;Map&gt;) -&gt; String with approx_route, quantum_stochastic {
-  let hits = nearest(Map, q, 2);
+def one_of_two(name: String) -&gt; String with approx_route, quantum_stochastic {
+  let hits = nearest(Zoo, name, 2);
   return hits[coin()].name;
 }
 
-place("x", [1.0, 0.0, 0.0]);
-place("y", [0.0, 1.0, 0.0]);
-place("z", [0.0, 0.0, 1.0]);
-let p = point(Map, [0.9, 0.1, 0.2]);
-print("pure:               half the angle to x is", round(midpoint_angle(p, lookup(Map, "x")) / 1deg, 3), "degrees");
-print("approx_route:       closest to p is", closest(p));
+put(Zoo, "dog");
+add("poodle", "dog");
+add("spaniel", "dog");
+add("beagle", "dog");
+print("pure:               a third is", round(share(1, 3), 3));
+print("approx_route:       closest to a poodle is a", closest("poodle"));
 print("quantum_stochastic: coins", coin(), coin(), coin(), coin(), coin(), coin(), coin(), coin());
-print("both:               a random one of the two nearest is", random_neighbour(p));
+print("both:               one of the two closest is a", one_of_two("poodle"));
 
 // An actor's handler has actor_io by default; `with` narrows it.
 actor Scout {
-  on Nearest(v: Vec) -&gt; String with approx_route {
-    return closest(point(Map, v));
+  on Closest(name: String) -&gt; String with approx_route {
+    return closest(name);
   }
 }
 
-print("through an actor:   closest to z is", await Scout("s") ? Nearest([0.1, 0.2, 0.9]));
+print("through an actor:   closest to a beagle is a", await Scout("s") ? Closest("beagle"));
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="effects.out"><code>pure:               half the angle to x is 6.976 degrees
-approx_route:       closest to p is x
+<pre data-output="effects.out"><code>pure:               a third is 0.333
+approx_route:       closest to a poodle is a beagle
 quantum_stochastic: coins 0 1 0 0 0 0 1 1
-both:               a random one of the two nearest is z
-through an actor:   closest to z is z
+both:               one of the two closest is a spaniel
+through an actor:   closest to a beagle is a poodle
 </code></pre></div>
 </figure>
 </div></section>
@@ -469,7 +464,7 @@ let w = point(Words, [1.0, 0.0, 0.0]);
 let i = point(Images, [0.0, 1.0, 0.0]);
 print(dist(w, i));
 print(w ~ i);
-insert(Words, "picture", i);
+put(Words, "picture", at: i);
 let short = point(Words, [1.0, 0.0]);
 </code></pre>
 <div class="prints"><div class="code-label"><code>conforma check space_mix.conforma</code> rejects it</div>
@@ -481,9 +476,9 @@ space_mix.conforma:13:7: error[E0301]: `~` mixes the spaces `Words` and `Images`
  13 | print(w ~ i);
     |       ^
     = hint: a distance is only defined inside one space
-space_mix.conforma:14:26: error[E0301]: the position is a point of the space `Images`, but the operation works in `Words`
- 14 | insert(Words, "picture", i);
-    |                          ^
+space_mix.conforma:14:27: error[E0301]: the position is a point of the space `Images`, but the operation works in `Words`
+ 14 | put(Words, "picture", at: i);
+    |                           ^
     = hint: values of two spaces never mix; convert explicitly with point(Words, ...) from coordinates
 space_mix.conforma:15:26: error[E0308]: the position has 2 coordinates, but the space `Words` has dim 3
  15 | let short = point(Words, [1.0, 0.0]);
@@ -598,7 +593,7 @@ print(ns[3]);
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 5.0.0 &middot; MIT License &middot; This site describes release 5.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

@@ -52,8 +52,8 @@ The compiled `scan` on files of growing size - the memory does not grow with the
 
 | What | Result |
 |---|---|
-| EC-HNSW, 20,000 points, 32 dimensions, k = 10, elliptic | recall@10 0.9324; 330.1 us per query against 2,272 us for the exact scan; 71.84 node expansions per query |
-| the same, spherical | recall@10 0.9624; 349.6 us per query against 2,377 us; 71.28 node expansions per query |
+| EC-HNSW, 20,000 points, 32 dimensions, k = 10, elliptic (5.0.0) | recall@10 0.9146; 119.7 us per query against 571.6 us for the exact scan; 72 node expansions per query |
+| the same, spherical | recall@10 0.9522; 172.3 us per query against 916.3 us; 71.8 node expansions per query |
 | search through the language and the actors, 3,000 points, 200 queries | recall@10 of 1 |
 | statevector simulator, 8 / 12 / 16 / 20 qubits | 587,015 / 46,750 / 3,518 / 193 gates per second |
 | density-matrix simulator, 4 / 6 / 8 / 10 qubits | 390,027 / 26,616 / 2,009 / 102 gates per second |
@@ -81,29 +81,52 @@ against a look at every entry, over 200 to 1,000 places asked for.
 Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
 other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
 
-In WebAssembly, on one thread (4.5.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest): a first `nearest` that has all links
-made takes 5.2 s. With [`link_for`](language.md#links-made-a-little-at-a-time) before it the first takes 11 to 12 ms and each after it 4.9 to 5.3 ms, as it compares every
-entry; all links are there after 254 to 261 steps of 20 ms, the longest 34 ms, 5.3 to 5.4 s in all, and a `nearest` along them takes 0.24 to 0.25 ms.
+In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with
+[`prepare`](language.md#what-is-nearest) before it the first `nearest` takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every
+thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a `nearest` along them takes 0.25 to
+0.28 ms. Without `prepare` the first makes all links before it answers: 5.2 s, measured with 4.5.0.
 
-## Placing entries, edges, and a limit on memory
+## Putting things in by name
 
-From the notes of 3.6.0, before entries were linked together: compiled, on 4 threads, in spaces of 16 dimensions, the middle of three runs.
+`put`, `link` and the questions, compiled, on 4 threads, in spaces with no settings (`space Zoo;`: 16 numbers for each place,
+`M: 16`, `ef_construction: 200`), the least and the most of three runs of 5.0.0. The 100,000 names are of the kind "red house 12".
 
 | What | Time |
 |---|---|
-| 100,000 points, each fitted into one of 400 spheres (`fit_caps`, a channel for each grade) | 1.0 s |
-| 300,000 edges between the points (`insert_edges`) | 0.34 s |
+| 100,000 names, one call of `put` | 118 to 179 ms |
+| the first `nearest` after it, which makes the links between near neighbours | 995 to 1,328 ms |
+| each `nearest` after that, the 5 most like a name | 0.07 to 0.1 ms |
+| 10,000 names in 100 groups, a call for each group | 34 to 54 ms |
+| 10,000 times `over` | 21 to 33 ms |
+| 100 times `under`, 100 names each | 2.2 to 3.2 ms |
+| 10,000 times `link` | 17 to 27 ms |
+| 100 names, each in the one before | 4.9 to 8.1 ms |
+| 5,000 groups with one name in each, 10,000 calls | 2,004 to 2,285 ms |
 
-`memory: N`: 1,000,000 points of 16 numbers and 5,000,000 edges, in batches of 10,000 points and 100,000 edges, by a C++ program against the library.
+The last row is the slow case: a new group looks for room among all the groups that stand beside it. How many of the truly nearest are found is measured under
+"Linking entries, and what a search finds"; for those 100,000 names, asked for the 10 nearest to 200 of them, it was 99.8%.
 
-| Limit | Peak resident memory | Points | Edges | 10,000 `edges_out` | 1,000 searches |
+## Things with positions, links, and a limit on memory
+
+5.0.0, compiled, on 4 threads, in spaces of 16 numbers, the least and the most of three runs.
+
+| What | Time |
+|---|---|
+| 100,000 points in one call of `put`, each with `at:` and `in:` one of 400 spheres | 2.4 to 3.8 s |
+| 300,000 links between them, one call of `link` | 0.14 to 0.2 s |
+| 10,000 times `match all` for the three links that go out of one | 58 to 78 ms |
+
+`memory: N`: 50,000 points of 16 numbers in batches of 2,000 (`M: 8`, `ef_construction: 40`), all linked with near neighbours, and 250,000 links in batches of
+10,000; one run each.
+
+| Limit | Peak resident memory | Points | Links | 10,000 `match all` | 1,000 `nearest` |
 |---|---|---|---|---|---|
-| none | 659 MB | 45.4 s | 1.8 s | 16 ms | 85 ms |
-| 256 MiB | 414 MB | 48.8 s | 32.5 s | 1,786 ms | 12,559 ms |
-| 128 MiB | 281 MB | 98.8 s | 35.4 s | 2,807 ms | 17,372 ms |
+| none | 53 MB | 0.45 s | 0.09 s | 58 ms | 54 ms |
+| 32 MiB | 32 MB | 12.5 s | 0.1 s | 57 ms | 38 ms |
+| 16 MiB | 36 MB | 12.6 s | 0.32 s | 89 ms | 3,486 ms |
 
-Release 1.3.0. A search pays for each span it reads back, so a limit suits filling a space more than searching it.
-Points now go in one after another when there is a limit, no longer on several threads: 20,000 points of 16 numbers took 2.4 s before and take 10.0 s in 4.4.0, one run each.
+With a limit points are linked one after another, on one thread. A search pays for each span it reads back, so a limit suits filling a space more than
+searching it. What a limit does not bound, names and tags, stays in memory.
 
 ## The actor store's write-ahead log
 

@@ -54,7 +54,7 @@ Built build(std::size_t n, std::size_t dim, std::uint64_t seed, HnswParams param
   params.seed = seed;
   b.index = std::make_unique<EcHnsw>(space, params);
   if (insert) {
-    for (std::size_t i = 0; i < b.data.size(); ++i) b.index->insert(static_cast<Label>(i), b.data[i]);
+    for (std::size_t i = 0; i < b.data.size(); ++i) b.index->insert_point(static_cast<Label>(i), b.data[i], Rng::mix(i, 0));
   }
   return b;
 }
@@ -126,15 +126,15 @@ std::unique_ptr<EcHnsw> load(const std::string& path, const Space& space, HnswPa
 
 TEST(space, searches_on_threads_give_the_digits_of_one_thread) {
   Built b = build(3000, 16, 11);
-  const std::vector<std::vector<Hit>> four = b.index->search_batch(b.queries, 10, 0, 4);
-  const std::vector<std::vector<Hit>> one = b.index->search_batch(b.queries, 10, 0, 1);
+  const std::vector<std::vector<Hit>> four = b.index->nearest(b.queries, {.k = 10}, 4);
+  const std::vector<std::vector<Hit>> one = b.index->nearest(b.queries, {.k = 10}, 1);
   CHECK_EQ(four.size(), b.queries.size());
   for (std::size_t i = 0; i < b.queries.size(); ++i) {
-    CHECK(same_hits(four[i], b.index->search(b.queries[i], 10)));
+    CHECK(same_hits(four[i], b.index->nearest(b.queries[i], {.k = 10})));
     CHECK(same_hits(one[i], four[i]));
   }
-  CHECK(b.index->search_batch({}, 10).empty());
-  CHECK_THROWS(b.index->search_batch({Vec{1.0, 0.0}}, 10));
+  CHECK(b.index->nearest(std::vector<Vec>{}, {.k = 10}).empty());
+  CHECK_THROWS(b.index->nearest({Vec{1.0, 0.0}}, {.k = 10}));
 }
 
 TEST(space, a_batch_builds_the_same_graph_on_any_number_of_threads) {
@@ -142,21 +142,21 @@ TEST(space, a_batch_builds_the_same_graph_on_any_number_of_threads) {
   Built b = build(2500, 12, 21, {}, false);
   std::vector<Label> labels(a.data.size());
   for (std::size_t i = 0; i < labels.size(); ++i) labels[i] = static_cast<Label>(i);
-  CHECK_EQ(a.index->insert_batch(labels, a.data, 1), labels.size());
-  CHECK_EQ(b.index->insert_batch(labels, b.data, 4), labels.size());
+  CHECK_EQ(a.index->insert_batch(labels, a.data, {}, 1), labels.size());
+  CHECK_EQ(b.index->insert_batch(labels, b.data, {}, 4), labels.size());
   std::string why;
   CHECK_MSG(a.index->check_invariants(&why), why);
   CHECK_MSG(b.index->check_invariants(&why), why);
   CHECK(graph_of(*a.index, labels.size()) == graph_of(*b.index, labels.size()));
   CHECK_EQ(a.index->size(), labels.size());
-  // Levels are drawn in order from the index's Rng, as one insert after another draws them.
+  // The levels are those of one insert after another.
   Built c = build(2500, 12, 21);
   for (Label i = 0; i < labels.size(); ++i) CHECK_EQ(a.index->level_of(i), c.index->level_of(i));
   double batch = 0.0;
   double serial = 0.0;
   for (const Vec& q : a.queries) {
-    batch += recall(a.index->search(q, 10), a.index->brute_force(q, 10));
-    serial += recall(c.index->search(q, 10), c.index->brute_force(q, 10));
+    batch += recall(a.index->nearest(q, {.k = 10}), a.index->nearest(q, {.k = 10, .exact = true}));
+    serial += recall(c.index->nearest(q, {.k = 10}), c.index->nearest(q, {.k = 10, .exact = true}));
   }
   batch /= static_cast<double>(a.queries.size());
   serial /= static_cast<double>(a.queries.size());
@@ -177,17 +177,17 @@ TEST(space, a_batch_on_the_threads_of_a_program_builds_the_same_graph) {
   Built b = build(1500, 12, 23, params, false);
   std::vector<Label> labels(a.data.size());
   for (std::size_t i = 0; i < labels.size(); ++i) labels[i] = static_cast<Label>(i);
-  CHECK_EQ(a.index->insert_batch(labels, a.data, 1), labels.size());
+  CHECK_EQ(a.index->insert_batch(labels, a.data, {}, 1), labels.size());
   b.index->set_loops(system.loops());
-  CHECK_EQ(b.index->insert_batch(labels, b.data, 4), labels.size());
+  CHECK_EQ(b.index->insert_batch(labels, b.data, {}, 4), labels.size());
   std::string why;
   CHECK_MSG(b.index->check_invariants(&why), why);
   CHECK(graph_of(*a.index, labels.size()) == graph_of(*b.index, labels.size()));
-  const std::vector<std::vector<Hit>> shared = b.index->search_batch(b.queries, 10, 0, 4);
-  const std::vector<std::vector<Hit>> alone = b.index->search_batch(b.queries, 10, 0, 1);  // one thread: the caller's
+  const std::vector<std::vector<Hit>> shared = b.index->nearest(b.queries, {.k = 10}, 4);
+  const std::vector<std::vector<Hit>> alone = b.index->nearest(b.queries, {.k = 10}, 1);  // one thread: the caller's
   for (std::size_t i = 0; i < b.queries.size(); ++i) CHECK(same_hits(shared[i], alone[i]));
   double sum = 0.0;
-  for (const Vec& q : b.queries) sum += recall(b.index->search(q, 10), b.index->brute_force(q, 10));
+  for (const Vec& q : b.queries) sum += recall(b.index->nearest(q, {.k = 10}), b.index->nearest(q, {.k = 10, .exact = true}));
   CHECK(sum / static_cast<double>(b.queries.size()) >= 0.95);
 }
 
@@ -197,27 +197,27 @@ TEST(space, a_batch_goes_into_a_graph_that_has_entries) {
   std::vector<Label> labels;
   for (std::size_t i = 0; i < more.size(); ++i) labels.push_back(static_cast<Label>(600 + i));
   b.index->remove(5);
-  CHECK_EQ(b.index->insert_batch(labels, more), more.size());
+  CHECK_EQ(b.index->insert_batch(labels, more, {}), more.size());
   std::string why;
   CHECK_MSG(b.index->check_invariants(&why), why);
   CHECK_EQ(b.index->size(), 1999u);
   double sum = 0.0;
-  for (const Vec& q : b.queries) sum += recall(b.index->search(q, 10), b.index->brute_force(q, 10));
+  for (const Vec& q : b.queries) sum += recall(b.index->nearest(q, {.k = 10}), b.index->nearest(q, {.k = 10, .exact = true}));
   CHECK(sum / static_cast<double>(b.queries.size()) >= 0.97);
   // Nothing goes in when one label is there already or a vector has the wrong size.
-  CHECK_THROWS(b.index->insert_batch({5000, 600}, {more[0], more[1]}));
-  CHECK_THROWS(b.index->insert_batch({5000, 5000}, {more[0], more[1]}));
-  CHECK_THROWS(b.index->insert_batch({5000}, {Vec{1.0}}));
-  CHECK_THROWS(b.index->insert_batch({5000}, {}));
+  CHECK_THROWS(b.index->insert_batch({5000, 600}, {more[0], more[1]}, {}));
+  CHECK_THROWS(b.index->insert_batch({5000, 5000}, {more[0], more[1]}, {}));
+  CHECK_THROWS(b.index->insert_batch({5000}, {Vec{1.0}}, {}));
+  CHECK_THROWS(b.index->insert_batch({5000}, {}, {}));
   CHECK_EQ(b.index->size(), 1999u);
   CHECK(!b.index->contains(5000));
   // An index of tombstones only: the batch's first entry is the entry point.
   EcHnsw empty(make_space(3), HnswParams{});
-  empty.insert(1, {1.0, 0.0, 0.0});
+  empty.insert_point(1, {1.0, 0.0, 0.0}, 1);
   empty.remove(1);
-  CHECK_EQ(empty.insert_batch({2, 3, 4}, {{0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 1.0, 0.0}}), 3u);
+  CHECK_EQ(empty.insert_batch({2, 3, 4}, {{0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 1.0, 0.0}}, {}), 3u);
   CHECK_MSG(empty.check_invariants(&why), why);
-  CHECK_EQ(empty.search({0.0, 1.0, 0.1}, 1).at(0).label, 2u);
+  CHECK_EQ(empty.nearest({0.0, 1.0, 0.1}, {.k = 1}).at(0).label, 2u);
 }
 
 // --- tags: the filter inside the beam ----------------------------------------------------
@@ -231,10 +231,9 @@ TEST(space, a_tagged_search_fills_the_beam_with_matches_only) {
   CHECK(!b.index->add_tag(99999, "kind"));
   double sum = 0.0;
   std::size_t post_filter_short = 0;
-  using Plan = EcHnsw::TagPlan;
   for (const Vec& q : b.queries) {
-    const std::vector<Hit> found = b.index->search_tagged(q, 10, "kind", 0, nullptr, Plan::Beam);
-    const std::vector<Hit> truth = b.index->brute_force_tagged(q, 10, "kind");
+    const std::vector<Hit> found = b.index->nearest(q, {.k = 10, .tag = "kind"});
+    const std::vector<Hit> truth = b.index->nearest(q, {.k = 10, .tag = "kind", .exact = true});
     CHECK_EQ(found.size(), 10u);
     CHECK_EQ(truth.size(), 10u);
     for (const Hit& h : found) CHECK(h.label % 10 == 0);
@@ -242,7 +241,7 @@ TEST(space, a_tagged_search_fills_the_beam_with_matches_only) {
     sum += recall(found, truth);
     // Filtering the 10 nearest afterwards leaves fewer than 10 almost always.
     std::size_t kept = 0;
-    for (const Hit& h : b.index->search(q, 10)) kept += h.label % 10 == 0 ? 1 : 0;
+    for (const Hit& h : b.index->nearest(q, {.k = 10})) kept += h.label % 10 == 0 ? 1 : 0;
     post_filter_short += kept < 10 ? 1 : 0;
   }
   const double mean = sum / static_cast<double>(b.queries.size());
@@ -252,26 +251,26 @@ TEST(space, a_tagged_search_fills_the_beam_with_matches_only) {
   CHECK(post_filter_short > b.queries.size() / 2);
   // A tag on three entries: the beam reaches every one of them.
   for (const Vec& q : b.queries) {
-    const std::vector<Hit> rare = b.index->search_tagged(q, 10, "rare", 0, nullptr, Plan::Beam);
-    CHECK(same_hits(rare, b.index->brute_force_tagged(q, 10, "rare")));
+    const std::vector<Hit> rare = b.index->nearest(q, {.k = 10, .tag = "rare"});
+    CHECK(same_hits(rare, b.index->nearest(q, {.k = 10, .tag = "rare", .exact = true})));
   }
-  // Auto scans a tag on few entries (m * m <= ef * M_max0 * live): the exact hits, with
-  // one distance for each entry that has the tag and no hop of the graph; a tag on every
-  // entry goes through the beam.
-  CHECK_EQ(b.index->tag_count("kind"), 400u);
+  // A tag on few entries (m * m <= ef * M_max0 * live) is scanned: the exact hits, with one distance for each entry that has
+  // the tag and no hop of the graph; a tag on every entry goes through the beam.
+  const auto with_tag = [&](const std::string& tag) { return b.index->nearest(b.queries[0], {.tag = tag, .exact = true}).size(); };
+  CHECK_EQ(with_tag("kind"), 400u);
   for (Label i = 0; i < 4000; ++i) CHECK(b.index->add_tag(i, "all"));
   for (const Vec& q : b.queries) {
     SearchStats scan;
-    CHECK(same_hits(b.index->search_tagged(q, 10, "kind", 0, &scan), b.index->brute_force_tagged(q, 10, "kind")));
+    CHECK(same_hits(b.index->nearest(q, {.k = 10, .tag = "kind"}, &scan), b.index->nearest(q, {.k = 10, .tag = "kind", .exact = true})));
     CHECK_EQ(scan.dist_evals, 400u);
     CHECK_EQ(scan.hops, 0u);
     SearchStats beam;
-    CHECK(same_hits(b.index->search_tagged(q, 10, "all", 0, &beam), b.index->search_tagged(q, 10, "all", 0, nullptr, Plan::Beam)));
+    CHECK(same_hits(b.index->nearest(q, {.k = 10, .tag = "all"}, &beam), b.index->nearest(q, {.k = 10})));
     CHECK(beam.hops > 0);
-    CHECK(same_hits(b.index->search_tagged(q, 10, "all", 0, nullptr, Plan::Scan), b.index->brute_force(q, 10)));
+    CHECK(same_hits(b.index->nearest(q, {.k = 10, .tag = "all", .exact = true}), b.index->nearest(q, {.k = 10, .exact = true})));
   }
-  CHECK(b.index->search_tagged(b.queries[0], 10, "nobody").empty());
-  CHECK(b.index->brute_force_tagged(b.queries[0], 10, "nobody").empty());
+  CHECK(b.index->nearest(b.queries[0], {.k = 10, .tag = "nobody"}).empty());
+  CHECK(b.index->nearest(b.queries[0], {.k = 10, .tag = "nobody", .exact = true}).empty());
   CHECK((b.index->tags_of(7) == std::vector<std::string>{"rare", "all"}));  // in the order first used
   CHECK((b.index->tags_of(10) == std::vector<std::string>{"kind", "all"}));
   CHECK(b.index->remove_tag(7, "rare"));
@@ -279,96 +278,81 @@ TEST(space, a_tagged_search_fills_the_beam_with_matches_only) {
   CHECK(!b.index->remove_tag(7, "nobody"));
   CHECK((b.index->tags_of(7) == std::vector<std::string>{"all"}));
   CHECK(b.index->tags_of(99999).empty());
-  CHECK_EQ(b.index->tag_count("rare"), 2u);
-  CHECK_EQ(b.index->tag_count("nobody"), 0u);
+  CHECK_EQ(with_tag("rare"), 2u);
+  CHECK_EQ(with_tag("nobody"), 0u);
   // A removed entry is never a match.
   b.index->remove(1007);
-  for (const Hit& h : b.index->search_tagged(b.data[1007], 10, "rare")) CHECK(h.label != 1007);
-  CHECK_EQ(b.index->brute_force_tagged(b.data[1007], 10, "rare").size(), 1u);
+  for (const Hit& h : b.index->nearest(b.data[1007], {.k = 10, .tag = "rare"})) CHECK(h.label != 1007);
+  CHECK_EQ(b.index->nearest(b.data[1007], {.k = 10, .tag = "rare", .exact = true}).size(), 1u);
 }
 
-// --- caps: entries with a scope ----------------------------------------------------------
+// --- spheres: entries with a radius ------------------------------------------------------
 
-TEST(space, how_two_caps_meet_is_exact) {
+TEST(space, how_two_spheres_meet_is_exact) {
   EcHnsw index(make_space(3), HnswParams{});
   const double pi = 3.14159265358979323846;
   const auto at = [](double theta) { return Vec{std::cos(theta), std::sin(theta), 0.0}; };
-  index.insert(1, at(0.0), 0.5, {"concept"});   // A
-  index.insert(2, at(0.1), 0.2, {});            // B, inside A: 0.1 + 0.2 <= 0.5
-  index.insert(3, at(0.6), 0.3, {});            // C, a lens with A
-  index.insert(4, at(1.4), 0.1, {});            // D, apart from A
-  index.insert(5, at(0.0), 0.5, {});            // A again: equal
-  index.insert(6, at(0.3), 0.0, {});            // a point inside A
-  const CapRelation ab = index.relate(1, 2);
-  CHECK_EQ(std::string(ab.relation), std::string("contains"));
-  CHECK_EQ(std::string(index.relate(2, 1).relation), std::string("inside"));
-  CHECK_NEAR(ab.d, 0.1, 1e-15);
-  CHECK_EQ(ab.gap, 0.0);
-  CHECK_NEAR(ab.depth, 0.5 - 0.1 - 0.2, 1e-15);
-  CHECK_NEAR(ab.lens, 0.4, 1e-15);  // capped by the inner ball's width
-  const CapRelation ac = index.relate(1, 3);
-  CHECK_EQ(std::string(ac.relation), std::string("overlaps"));
-  CHECK_NEAR(ac.lens, 0.5 + 0.3 - 0.6, 1e-15);
-  CHECK(ac.depth < 0.0);
-  const CapRelation ad = index.relate(1, 4);
-  CHECK_EQ(std::string(ad.relation), std::string("disjoint"));
-  CHECK_NEAR(ad.gap, 1.4 - 0.5 - 0.1, 1e-15);
-  CHECK_EQ(ad.lens, 0.0);
-  CHECK_EQ(std::string(index.relate(1, 5).relation), std::string("equal"));
-  CHECK_EQ(std::string(index.relate(1, 6).relation), std::string("contains"));
-  CHECK_EQ(std::string(index.relate(6, 6).relation), std::string("equal"));
-  // Two caps whose radii add up to their distance exactly meet in one point.
-  const double d = index.relate(1, 4).d;
-  index.insert(7, at(0.0), d / 2, {});
-  index.insert(8, at(1.4), d / 2, {});
-  CHECK_EQ(std::string(index.relate(7, 8).relation), std::string("touches"));
+  index.insert_sphere(1, at(0.0), 0.5, 1, {"concept"});  // A
+  index.insert_sphere(2, at(0.1), 0.2, 2);               // B, inside A: 0.1 + 0.2 <= 0.5
+  index.insert_sphere(3, at(0.6), 0.3, 3);               // C, which crosses A
+  index.insert_sphere(4, at(1.4), 0.1, 4);               // D, apart from A
+  index.insert_point(6, at(0.3), 6);                     // a point inside A
+  CHECK(index.meets(2, Meet::Inside) == std::vector<Label>{1});
+  CHECK(index.meets(1, Meet::Overlaps) == std::vector<Label>{3});
+  CHECK(index.meets(4, Meet::Inside).empty() && index.meets(4, Meet::Overlaps).empty());
+  // Two spheres whose radii add up to their distance exactly meet in one point: they do not cross.
+  const double d = index.space().manifold.geodesic(at(0.0), at(1.4));
+  index.insert_sphere(7, at(0.0), d / 2, 7);
+  index.insert_sphere(8, at(1.4), d / 2, 8);
+  CHECK(index.meets(7, Meet::Overlaps) == std::vector<Label>{3});
   // A radius over the diameter is the diameter: the whole space holds everything.
-  index.insert(9, at(2.0), 100.0, {});
+  index.insert_sphere(9, at(2.0), 100.0, 9);
   CHECK_EQ(index.radius_of(9), pi / 2);
-  CHECK_EQ(std::string(index.relate(9, 4).relation), std::string("contains"));
-  CHECK_THROWS(index.insert(10, at(0.0), -1.0, {}));
-  CHECK_THROWS(index.insert(10, at(0.0), std::nan(""), {}));
-  CHECK_THROWS(index.relate(1, 12345));
+  CHECK_THROWS(index.insert_sphere(10, at(0.0), -1.0, 10));
+  CHECK_THROWS(index.insert_sphere(10, at(0.0), std::nan(""), 10));
+  CHECK_THROWS(index.meets(12345, Meet::Inside));
   CHECK_EQ(index.radius_of(12345), -1.0);
   CHECK(!index.set_radius(12345, 1.0));
   CHECK_THROWS(index.set_radius(1, -0.5));
-  // The queries.
-  std::vector<Label> got;
-  for (const Hit& h : index.caps_containing(at(0.05))) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{2, 1, 5, 7, 9}));  // the most specific first (radius, then label)
-  got.clear();
-  for (const Hit& h : index.caps_over(2)) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{1, 5, 7, 9}));
-  got.clear();
-  for (const Hit& h : index.caps_under(1)) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{5, 2, 6}));  // by distance from A's centre; 7 is larger than A
-  got.clear();
-  for (const Hit& h : index.caps_overlapping(1)) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{3}));  // 7 and 9 hold A, 8 is apart
-  got.clear();
-  for (const Hit& h : index.caps_disjoint(1, 10)) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{8, 4}));  // the smallest gap first
-  got.clear();
-  for (const Hit& h : index.caps_disjoint(1, 1)) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{8}));
-  CHECK(index.caps_under(6).empty());  // a point holds nothing
-  CHECK(index.set_radius(6, 0.25));
-  CHECK_EQ(index.radius_of(6), 0.25);
+  const auto labels = [](const std::vector<Hit>& hits) {
+    std::vector<Label> out;
+    for (const Hit& h : hits) out.push_back(h.label);
+    return out;
+  };
+  CHECK((labels(index.over(at(0.05))) == std::vector<Label>{2, 1, 7, 9}));  // the smallest first
+  CHECK((labels(index.over(2)) == std::vector<Label>{1, 7, 9}));
+  CHECK((labels(index.under(1)) == std::vector<Label>{2, 6}));  // by distance from A's centre; 7 is larger than A
+  // A point that is given a radius holds what lies within it, and lets go of it when it is a point again.
+  CHECK(index.under(6).empty());
+  CHECK(index.grade_of(6) == Grade::Point);
+  CHECK(index.set_radius(6, 0.45));
+  CHECK_EQ(index.radius_of(6), 0.45);
+  CHECK(index.grade_of(6) == Grade::Sphere);
+  CHECK((labels(index.under(6)) == std::vector<Label>{2}));
+  CHECK((labels(index.over(2)) == std::vector<Label>{6, 1, 7, 9}));
+  std::string why;
+  CHECK_MSG(index.check_invariants(&why), why);
   CHECK(index.set_radius(6, 0.0));
-  index.remove(5);
-  got.clear();
-  for (const Hit& h : index.caps_over(2)) got.push_back(h.label);
-  CHECK((got == std::vector<Label>{1, 7, 9}));
+  CHECK(index.grade_of(6) == Grade::Point);
+  CHECK((labels(index.over(2)) == std::vector<Label>{1, 7, 9}));
+  index.remove(7);
+  CHECK((labels(index.over(2)) == std::vector<Label>{1, 9}));
+  CHECK_MSG(index.check_invariants(&why), why);
 }
 
-TEST(space, the_cap_queries_agree_with_every_pair) {
-  // 300 points and 60 caps at random; each query against the relation of every pair.
+TEST(space, what_lies_in_what_agrees_with_every_pair) {
+  // 300 points and 60 spheres at random; each answer against every pair.
   const std::vector<Vec> data = bench::make_dataset(360, 6, 8, 0.4, 51);
   EcHnsw index(make_space(6), HnswParams{});
   Rng rng(52);
+  std::vector<double> radii;
   for (std::size_t i = 0; i < data.size(); ++i) {
-    const double r = i % 6 == 0 ? 0.05 + 0.6 * rng.uniform() : 0.0;
-    index.insert(static_cast<Label>(i), data[i], r, {});
+    radii.push_back(i % 6 == 0 ? 0.05 + 0.6 * rng.uniform() : 0.0);
+    if (radii[i] > 0.0) {
+      index.insert_sphere(i, data[i], radii[i], i);
+    } else {
+      index.insert_point(i, data[i], i);
+    }
   }
   const auto labels = [](const std::vector<Hit>& hits) {
     std::set<Label> out;
@@ -376,84 +360,25 @@ TEST(space, the_cap_queries_agree_with_every_pair) {
     return out;
   };
   for (Label a = 0; a < data.size(); a += 7) {
-    std::set<Label> over, under, overlapping, disjoint;
+    std::set<Label> over, under, overlapping, containing;
     for (Label b = 0; b < data.size(); ++b) {
+      const double d = index.space().manifold.geodesic(data[a], data[b]);
+      if (radii[b] > 0.0 && d <= radii[b]) containing.insert(b);
       if (a == b) continue;
-      const std::string rel = index.relate(b, a).relation;  // how b meets a
-      const bool b_cap = index.radius_of(b) > 0.0;
-      if (b_cap && (rel == "contains" || rel == "equal")) over.insert(b);
-      if (index.radius_of(a) > 0.0 && (rel == "inside" || rel == "equal")) under.insert(b);
-      if (b_cap && rel == "overlaps") overlapping.insert(b);
-      if (b_cap && rel == "disjoint") disjoint.insert(b);
+      const bool in_b = radii[b] > 0.0 && d + radii[a] <= radii[b];
+      const bool in_a = radii[a] > 0.0 && d + radii[b] <= radii[a];
+      if (in_b) over.insert(b);
+      if (in_a) under.insert(b);
+      if (radii[a] > 0.0 && radii[b] > 0.0 && !in_a && !in_b && d < radii[a] + radii[b]) overlapping.insert(b);
     }
-    CHECK(labels(index.caps_over(a)) == over);
-    CHECK(labels(index.caps_under(a)) == under);
-    CHECK(labels(index.caps_overlapping(a)) == overlapping);
-    CHECK(labels(index.caps_disjoint(a, data.size())) == disjoint);
-    std::set<Label> containing;
-    for (Label b = 0; b < data.size(); ++b) {
-      const double r = index.radius_of(b);
-      if (r > 0.0 && index.space().manifold.geodesic(*index.vector_of(b), data[a]) <= r) containing.insert(b);
+    CHECK(labels(index.over(a)) == over);
+    CHECK(labels(index.under(a)) == under);
+    CHECK(labels(index.over(data[a])) == containing);
+    if (radii[a] > 0.0) {
+      const std::vector<Label> met = index.meets(a, Meet::Overlaps);
+      CHECK(std::set<Label>(met.begin(), met.end()) == overlapping);
     }
-    CHECK(labels(index.caps_containing(data[a])) == containing);
   }
-}
-
-// --- the graph ---------------------------------------------------------------------------
-
-TEST(space, a_walk_over_the_graph_follows_its_links) {
-  Built b = build(1500, 8, 61);
-  const Label start = 3;
-  // One hop: the links of layer 0, by distance.
-  const std::vector<Label> links = b.index->neighbors(start, 0);
-  std::vector<Hit> one = b.index->expand(start, 1, 1000);
-  std::set<Label> a(links.begin(), links.end());
-  std::set<Label> c;
-  for (const Hit& h : one) c.insert(h.label);
-  CHECK(a == c);
-  for (std::size_t i = 1; i < one.size(); ++i) CHECK(one[i - 1].dist <= one[i].dist);
-  // Two hops: breadth first, at most `limit`, never the start, each entry once.
-  const std::vector<Hit> two = b.index->expand(start, 2, 200);
-  CHECK(two.size() == 200u);
-  std::set<Label> seen;
-  for (const Hit& h : two) {
-    CHECK(h.label != start);
-    CHECK(seen.insert(h.label).second);
-  }
-  for (std::size_t i = 0; i < one.size(); ++i) CHECK_EQ(two[i].label, one[i].label);
-  CHECK(b.index->expand(start, 0, 10).empty());
-  CHECK(b.index->expand(start, 3, 0).empty());
-  // A path: consecutive entries linked, as short as breadth first finds.
-  std::map<Label, int> hops{{start, 0}};
-  std::vector<Label> frontier{start};
-  for (int h = 1; !frontier.empty(); ++h) {
-    std::vector<Label> next;
-    for (const Label f : frontier) {
-      for (const Label n : b.index->neighbors(f, 0)) {
-        if (hops.emplace(n, h).second) next.push_back(n);
-      }
-    }
-    frontier = next;
-  }
-  for (const Label to : {Label{10}, Label{700}, Label{1499}}) {
-    const std::vector<Label> path = b.index->graph_path(start, to, 64);
-    CHECK(!path.empty());
-    CHECK_EQ(path.front(), start);
-    CHECK_EQ(path.back(), to);
-    CHECK_EQ(static_cast<int>(path.size()) - 1, hops.at(to));
-    for (std::size_t i = 1; i < path.size(); ++i) {
-      const std::vector<Label> n = b.index->neighbors(path[i - 1], 0);
-      CHECK(std::find(n.begin(), n.end(), path[i]) != n.end());
-    }
-    if (hops.at(to) > 1) CHECK(b.index->graph_path(start, to, static_cast<std::size_t>(hops.at(to) - 1)).empty());
-  }
-  CHECK((b.index->graph_path(start, start, 0) == std::vector<Label>{start}));
-  CHECK_THROWS(b.index->graph_path(start, 99999, 3));
-  CHECK_THROWS(b.index->expand(99999, 1, 1));
-  // Removed entries are not walked through and not listed.
-  for (const Label n : links) b.index->remove(n);
-  CHECK(b.index->neighbors(start, 0).empty());
-  CHECK(b.index->expand(start, 3, 100).empty());
 }
 
 // --- the file of a space -----------------------------------------------------------------
@@ -466,7 +391,6 @@ TEST(space, a_saved_index_loads_to_the_same_hits_and_digits) {
   for (Label i = 0; i < 1200; i += 9) b.index->add_tag(i, "nine");
   for (Label i = 0; i < 1200; i += 50) b.index->set_radius(i, 0.2);
   for (Label i = 3; i < 1200; i += 101) b.index->remove(i);
-  b.index->repair();
   const std::string path = temp_path("index.space");
   const std::uint64_t whole = save(*b.index, path, true);
   std::unique_ptr<EcHnsw> loaded = load(path, b.index->space(), b.index->params());
@@ -476,13 +400,11 @@ TEST(space, a_saved_index_loads_to_the_same_hits_and_digits) {
     CHECK_EQ(x.size(), y.size());
     CHECK_EQ(x.tombstones(), y.tombstones());
     CHECK_EQ(x.max_level(), y.max_level());
-    CHECK_EQ(x.tag_count("nine"), y.tag_count("nine"));
+    CHECK_EQ(x.nearest(b.queries[0], {.tag = "nine", .exact = true}).size(), y.nearest(b.queries[0], {.tag = "nine", .exact = true}).size());
     for (const Vec& q : b.queries) {
-      CHECK(same_hits(x.search(q, 10), y.search(q, 10)));
-      CHECK(same_hits(x.search_tagged(q, 5, "nine"), y.search_tagged(q, 5, "nine")));
-      CHECK(same_hits(x.search_tagged(q, 5, "nine", 0, nullptr, EcHnsw::TagPlan::Beam),
-                      y.search_tagged(q, 5, "nine", 0, nullptr, EcHnsw::TagPlan::Beam)));
-      CHECK(same_hits(x.caps_containing(q), y.caps_containing(q)));
+      CHECK(same_hits(x.nearest(q, {.k = 10}), y.nearest(q, {.k = 10})));
+      CHECK(same_hits(x.nearest(q, {.k = 5, .tag = "nine"}), y.nearest(q, {.k = 5, .tag = "nine"})));
+      CHECK(same_hits(x.over(q), y.over(q)));
     }
     for (Label i = 0; i < 1500; ++i) {
       CHECK_EQ(x.level_of(i), y.level_of(i));
@@ -492,15 +414,15 @@ TEST(space, a_saved_index_loads_to_the_same_hits_and_digits) {
     }
   };
   same(*b.index, *loaded);
-  // The Rng travels with the file: the next insert lands on the same level, in the same place.
+  // The next insert lands on the same level, in the same place.
   const Vec extra = bench::make_dataset(1, 10, 1, 0.3, 72)[0];
-  CHECK_EQ(b.index->insert(5000, extra), loaded->insert(5000, extra));
+  CHECK_EQ(b.index->insert_point(5000, extra, 5000), loaded->insert_point(5000, extra, 5000));
   CHECK(b.index->neighbors(5000, 0) == loaded->neighbors(5000, 0));
   // Changes after a save are appended: new entries whole, changed lists, flags and tags alone.
   std::vector<Label> labels;
   const std::vector<Vec> more = bench::make_dataset(299, 10, 12, 0.35, 73);
   for (std::size_t i = 0; i < more.size(); ++i) labels.push_back(static_cast<Label>(1200 + i));
-  b.index->insert_batch(labels, more);
+  b.index->insert_batch(labels, more, {});
   b.index->add_tag(1250, "late");
   b.index->remove(20);
   b.index->update_vec(30, more[3]);
@@ -515,10 +437,8 @@ TEST(space, a_saved_index_loads_to_the_same_hits_and_digits) {
   // Saved again with nothing changed: the state alone.
   CHECK(save(*b.index, path, false) < 200u);
   // After compact the ids change: the next save is whole whatever was asked.
-  const std::size_t nines = b.index->tag_count("nine");
   b.index->compact();
   CHECK(b.index->needs_full_save());
-  CHECK(b.index->tag_count("nine") <= nines);
   save(*b.index, path, true);
   loaded = load(path, b.index->space(), b.index->params());
   same(*b.index, *loaded);
@@ -531,7 +451,7 @@ TEST(space, a_cut_file_loads_to_its_last_commit_and_damage_is_found) {
   save(*b.index, path, true);
   const auto first_size = std::filesystem::file_size(path);
   const std::vector<Vec> more = bench::make_dataset(50, 6, 4, 0.3, 82);
-  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert(static_cast<Label>(300 + i), more[i]);
+  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert_point(static_cast<Label>(300 + i), more[i], static_cast<Label>(300 + i));
   save(*b.index, path, false);
   const auto full_size = std::filesystem::file_size(path);
   spacefile::Scan scan;
@@ -635,27 +555,19 @@ TEST(space, a_list_longer_than_its_cap_is_refused_on_load) {
   CHECK_THROWS(index.load_record(spacefile::kNode, in));
 }
 
-TEST(space, the_vector_of_an_entry_stays_put_while_the_index_grows) {
+TEST(space, where_an_entry_lies_is_given_to_the_bit) {
   Built b = build(50, 8, 31);
-  const Vec* first = b.index->vector_of(7);
-  CHECK(first != nullptr);
-  CHECK(*first == normalize(b.data[7]));
-  CHECK(b.index->vector_of(7) == first);  // made once
-  std::vector<Vec> more = bench::make_dataset(3000, 8, 12, 0.35, 32);
-  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert(static_cast<Label>(1000 + i), more[i]);
-  CHECK(b.index->vector_of(7) == first);
-  CHECK(*first == normalize(b.data[7]));
-  // A new point: a new copy, of the new point.
+  Vec at;
+  CHECK(b.index->point_of(7, at));
+  CHECK(at == normalize(b.data[7]));
+  const std::vector<Vec> more = bench::make_dataset(3000, 8, 12, 0.35, 32);
+  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert_point(static_cast<Label>(1000 + i), more[i], static_cast<Label>(1000 + i));
+  CHECK(b.index->point_of(7, at));
+  CHECK(at == normalize(b.data[7]));
   CHECK(b.index->update_vec(7, more[0]));
-  const Vec* moved = b.index->vector_of(7);
-  CHECK(moved != nullptr);
-  CHECK(*moved == normalize(more[0]));
-  CHECK(b.index->vector_of(8000) == nullptr);
-  // A copy without one kept by the index.
-  Vec copy;
-  CHECK(b.index->point_of(9, copy));
-  CHECK(copy == normalize(b.data[9]));
-  CHECK(!b.index->point_of(8000, copy));
+  CHECK(b.index->point_of(7, at));
+  CHECK(at == normalize(more[0]));
+  CHECK(!b.index->point_of(8000, at));
 }
 
 namespace {
@@ -698,8 +610,8 @@ TEST(space, the_bound_that_skips_distances_is_under_each_distance) {
   HnswParams params = b.index->params();
   b.index = std::make_unique<EcHnsw>(space, params);
   for (std::size_t i = 0; i < a.data.size(); ++i) {
-    a.index->insert(static_cast<Label>(i), a.data[i]);
-    b.index->insert(static_cast<Label>(i), a.data[i]);
+    a.index->insert_point(static_cast<Label>(i), a.data[i], static_cast<Label>(i));
+    b.index->insert_point(static_cast<Label>(i), a.data[i], static_cast<Label>(i));
   }
   std::printf("    %zu bounds checked\n", bounds_checked.load());
   CHECK(bounds_checked.load() > 10000);
@@ -707,7 +619,7 @@ TEST(space, the_bound_that_skips_distances_is_under_each_distance) {
   // The bounds from the description skip what the compiled loop skips: the same graph, the
   // same hits.
   CHECK(graph_of(*a.index, a.data.size()) == graph_of(*b.index, a.data.size()));
-  for (const Vec& q : a.queries) CHECK(same_hits(a.index->search(q, 10), b.index->search(q, 10)));
+  for (const Vec& q : a.queries) CHECK(same_hits(a.index->nearest(q, {.k = 10}), b.index->nearest(q, {.k = 10})));
 }
 
 TEST(space, the_described_kernels_build_the_graph_of_the_compiled_loops) {
@@ -725,12 +637,12 @@ TEST(space, the_described_kernels_build_the_graph_of_the_compiled_loops) {
   for (std::size_t i = 0; i < labels.size(); ++i) labels[i] = static_cast<Label>(i);
   // A few points twice, so that some pairs are near (the chords).
   for (std::size_t i = 0; i < 20; ++i) a.data[600 + i] = a.data[i];
-  CHECK_EQ(a.index->insert_batch(labels, a.data, 2), labels.size());
-  CHECK_EQ(b.index->insert_batch(labels, a.data, 2), labels.size());
+  CHECK_EQ(a.index->insert_batch(labels, a.data, {}, 2), labels.size());
+  CHECK_EQ(b.index->insert_batch(labels, a.data, {}, 2), labels.size());
   CHECK(graph_of(*a.index, labels.size()) == graph_of(*b.index, labels.size()));
   for (const Vec& q : a.queries) {
-    CHECK(same_hits(a.index->search(q, 10), b.index->search(q, 10)));
-    CHECK(same_hits(a.index->brute_force(q, 10), b.index->brute_force(q, 10)));
+    CHECK(same_hits(a.index->nearest(q, {.k = 10}), b.index->nearest(q, {.k = 10})));
+    CHECK(same_hits(a.index->nearest(q, {.k = 10, .exact = true}), b.index->nearest(q, {.k = 10, .exact = true})));
   }
 }
 
@@ -774,12 +686,12 @@ std::vector<std::string> run_program(const std::string& source, bool* ok = nullp
 }
 
 const char* kSpace = R"(
-space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
+space S { dim: 4, model: elliptic, M: 6, ef_search: 24, seed: 5 }
 )";
 
 }  // namespace
 
-TEST(space_lang, tags_caps_and_the_graph_in_a_program) {
+TEST(space_lang, tags_spheres_and_many_searches_in_a_program) {
   const std::vector<std::string> lines = run_program(std::string(kSpace) + R"(
 var names: List<String> = [];
 var places: List<Vec> = [];
@@ -788,46 +700,37 @@ for i in 0 .. 300 {
   names = push(names, "p" + str(i));
   places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
 }
-print(insert_all(S, names, places), size(S));
-insert(S, "q", [1.0, 0.2, 0.0, 0.0], ["kind", "rare"]);
-print(tags(S, "q"), tag(S, "p3", "kind"), tag(S, "p3", "kind"), untag(S, "p4", "kind"), tag(S, "nobody", "kind"));
-let near = nearest_where(S, [1.0, 0.0, 0.0, 0.0], 5, "kind");
-let truth = exact_where(S, [1.0, 0.0, 0.0, 0.0], 5, "kind");
-print(len(near), len(truth), recall(near, truth), truth[0].name);
-insert_cap(S, "animal", [1.0, 0.0, 0.0, 0.0], 0.6);
-insert_cap(S, "dog", [1.0, 0.1, 0.0, 0.0], 0.2, ["concept"]);
-insert_cap(S, "plant", [0.0, 0.0, 1.0, 0.0], 0.3);
-print(cap_relation(S, "animal", "dog"), cap_relation(S, "dog", "animal"), cap_relation(S, "animal", "plant"));
-print(round(cap_gap(S, "dog", "plant"), 4), round(cap_depth(S, "animal", "dog"), 4), round(cap_lens(S, "animal", "dog"), 4));
-print(cap_radius(S, "dog"), set_radius(S, "dog", 0.25), cap_radius(S, "dog"), set_radius(S, "nobody", 1.0));
+put(S, names, at: places);
+put(S, "q", at: [1.0, 0.2, 0.0, 0.0], tags: ["kind", "rare"]);
+put(S, "p3", tags: "kind");
+print(size(S), tags(S, "q"), tags(S, "p3"), remove(S, "p4", tags: "kind"), remove(S, "nobody", tags: "kind"));
+let near = nearest(S, [1.0, 0.0, 0.0, 0.0], 5, tag: "kind");
+let truth = nearest(S, [1.0, 0.0, 0.0, 0.0], 5, tag: "kind", exact: true);
+print(len(near), len(truth), near == truth, truth[0].name);
+put(S, "animal", at: [1.0, 0.0, 0.0, 0.0], radius: 0.6);
+put(S, "dog", at: [1.0, 0.1, 0.0, 0.0], radius: 0.2, tags: ["concept"]);
+put(S, "plant", at: [0.0, 0.0, 1.0, 0.0], radius: 0.3);
+print(meets(S, "dog", "inside"), meets(S, "plant", "inside"), meets(S, "plant", "overlaps"));
+print(radius(S, "dog"));
+put(S, "dog", radius: 0.25);
 var over: List<String> = [];
-for h in caps_over(S, "dog") {
+for h in over(S, "dog") {
   over = push(over, h.name);
 }
-print(over, len(caps_containing(S, [1.0, 0.05, 0.0, 0.0])) >= 2, len(caps_disjoint(S, "dog", 5)), len(caps_overlapping(S, "dog")));
-print(len(caps_under(S, "animal")) >= 2, caps_under(S, "animal")[0].name);
-let links = neighbors(S, "p10", 0);
-let ring = expand(S, "p10", 1, 1000);
-print(len(links) == len(ring), len(expand(S, "p10", 2, 50)), len(neighbors(S, "p10", 99)));
-let path = graph_path(S, "p10", "p200", 32);
-print(path[0], path[len(path) - 1], len(graph_path(S, "p10", "p10", 0)));
-let many = nearest_all(S, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], 3);
+print(radius(S, "dog"), over, len(over(S, [1.0, 0.05, 0.0, 0.0])) >= 2, under(S, "animal")[0].name);
+let many = nearest(S, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], 3);
 print(len(many), len(many[0]), many[1][0].name == nearest(S, [0.0, 1.0, 0.0, 0.0], 1)[0].name);
-print(space_bytes(S) > 300 * 4 * 8);
+print(size(S, "bytes") > 300 * 4 * 8);
 )");
-  CHECK_EQ(lines.size(), 12u);
-  if (lines.size() < 12) return;
-  CHECK_EQ(lines[0], "300 300");
-  CHECK_EQ(lines[1], "[kind, rare] true false false false");
-  CHECK_EQ(lines[2], "2 2 1 q");  // "q" and "p3" carry the tag
-  CHECK_EQ(lines[3], "contains inside disjoint");
-  CHECK_EQ(lines[5], "0.2 true 0.25 false");
-  CHECK_EQ(lines[6].substr(0, 9), "[animal] ");
-  CHECK_EQ(lines[7], "true dog");
-  CHECK_EQ(lines[8].substr(0, 5), "true ");
-  CHECK_EQ(lines[9], "p10 p200 1");
-  CHECK_EQ(lines[10], "2 3 true");
-  CHECK_EQ(lines[11], "true");
+  CHECK_EQ(lines.size(), 7u);
+  if (lines.size() < 7) return;
+  CHECK_EQ(lines[0], "301 [kind, rare] [kind] 0 0");
+  CHECK_EQ(lines[1], "2 2 true q");  // "q" and "p3" carry the tag
+  CHECK_EQ(lines[2], "[animal] [] []");
+  CHECK_EQ(lines[3], "0.2");
+  CHECK_EQ(lines[4], "0.25 [animal] true dog");
+  CHECK_EQ(lines[5], "2 3 true");
+  CHECK_EQ(lines[6], "true");
 }
 
 TEST(space_lang, a_space_saved_by_one_program_is_loaded_by_another) {
@@ -836,17 +739,17 @@ TEST(space_lang, a_space_saved_by_one_program_is_loaded_by_another) {
   const std::string build_part = std::string(kSpace) + R"(
 for i in 0 .. 400 {
   let t = float(i);
-  insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)], ["all"]);
+  put(S, "p" + str(i), at: [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)], tags: ["all"]);
 }
-anchor(S, [1.0, 0.0, 0.0, 0.0], 1.5, 0.4);
-insert_cap(S, "c", [0.0, 1.0, 0.0, 0.0], 0.5);
+zoom(S, 2.5, at: [1.0, 0.0, 0.0, 0.0], width: 0.4);
+put(S, "c", at: [0.0, 1.0, 0.0, 0.0], radius: 0.5);
 remove(S, "p7");
 )";
   const std::string query_part = R"(
 for h in nearest(S, [0.3, 0.5, -0.2, 0.7], 5) {
   print(h.name, h.dist);
 }
-print(omega(point(S, [1.0, 0.0, 0.0, 0.0])), size(S), cap_radius(S, "c"), tags(S, "p9"));
+print(point(S, [1.0, 0.0, 0.0, 0.0]) ~ point(S, "p9"), size(S), radius(S, "c"), tags(S, "p9"));
 )";
   const std::vector<std::string> first =
       run_program(build_part + "match (save(S, \"" + path + "\")) {\n  Ok(n) => { print(n); }\n  Err(e) => { print(e); }\n}\n" + query_part);
@@ -860,7 +763,7 @@ print(omega(point(S, [1.0, 0.0, 0.0, 0.0])), size(S), cap_radius(S, "c"), tags(S
   for (std::size_t i = 1; i < 7; ++i) CHECK_EQ(first[i], second[i]);
   // The second program adds and saves again: an append, smaller than the whole.
   const std::string grow = std::string(kSpace) + "let _ = load(S, \"" + path + "\");\n" + R"(
-insert(S, "late", [0.3, 0.5, -0.2, 0.7]);
+put(S, "late", at: [0.3, 0.5, -0.2, 0.7]);
 match (save(S, ")" + path + R"(")) {
   Ok(n) => { print(n); }
   Err(e) => { print(e); }
@@ -877,9 +780,9 @@ match (save(S, ")" + path + R"(")) {
   CHECK((third == std::vector<std::string>{"401 late"}));
   // Errors are values: a space that is not empty, a file that is not there, another shape.
   const std::vector<std::string> errors = run_program(R"(
-space S { dim: 4 }
-space T { dim: 5 }
-insert(S, "x", [1.0, 0.0, 0.0, 0.0]);
+space S { dim: 4, model: elliptic }
+space T { dim: 5, model: elliptic }
+put(S, "x", at: [1.0, 0.0, 0.0, 0.0]);
 match (load(S, ")" + path + R"(")) {
   Ok(n) => { print(n); }
   Err(e) => { print(e); }
@@ -985,17 +888,17 @@ print(size(S), nearest(S, [0.3, 0.5, -0.2, 0.7], 1)[0].name);
   std::remove(path.c_str());
 }
 
-TEST(space_lang, the_checker_knows_the_new_built_ins) {
+TEST(space_lang, the_checker_knows_the_calls_of_a_space) {
   bool ok = true;
-  (void)run_program("space S { dim: 3 }\ndef f() { insert_cap(S, \"a\", [1.0, 0.0, 0.0], 0.5); }\n", &ok);
+  (void)run_program("space S { dim: 3, model: elliptic }\ndef f() { put(S, \"a\", at: [1.0, 0.0, 0.0], radius: 0.5); }\n", &ok);
   CHECK(!ok);  // actor_io is not declared
-  (void)run_program("space S { dim: 3 }\nlet x = nearest_where(S, [1.0, 0.0, 0.0], 2, 7);\n", &ok);
+  (void)run_program("space S { dim: 3, model: elliptic }\nlet x = nearest(S, [1.0, 0.0, 0.0], 2, tag: 7);\n", &ok);
   CHECK(!ok);  // the tag is a String
-  (void)run_program("space S { dim: 3 }\nlet x = save(S, \"p\") + 1;\n", &ok);
+  (void)run_program("space S { dim: 3, model: elliptic }\nlet x = save(S, \"p\") + 1;\n", &ok);
   CHECK(!ok);  // a Result, not an Int
-  (void)run_program("space S { dim: 3 }\ninsert(S, \"a\", [1.0, 0.0], [\"t\"]);\n", &ok);
+  (void)run_program("space S { dim: 3, model: elliptic }\nput(S, \"a\", at: [1.0, 0.0], tags: [\"t\"]);\n", &ok);
   CHECK(!ok);  // two coordinates in a space of three
-  (void)run_program("space S { dim: 3 }\nlet x = link_for(S, 20);\n", &ok);
+  (void)run_program("space S { dim: 3, model: elliptic }\nlet x = prepare(S, 20);\n", &ok);
   CHECK(!ok);  // for how long is a Duration
 }
 
@@ -1035,10 +938,10 @@ BENCH(space_basis_at_1e5_entries) {
 
   const auto measure = [&](const EcHnsw& index, const char* what) {
     std::vector<std::vector<Hit>> truth(queries.size());
-    for (std::size_t i = 0; i < queries.size(); ++i) truth[i] = index.brute_force(queries[i], 10);
+    for (std::size_t i = 0; i < queries.size(); ++i) truth[i] = index.nearest(queries[i], {.k = 10, .exact = true});
     double found = 0.0;
     const auto t = std::chrono::steady_clock::now();
-    for (std::size_t i = 0; i < queries.size(); ++i) found += recall(index.search(queries[i], 10), truth[i]);
+    for (std::size_t i = 0; i < queries.size(); ++i) found += recall(index.nearest(queries[i], {.k = 10}), truth[i]);
     const double latency = seconds_since(t) / static_cast<double>(queries.size()) * 1e6;
     std::printf("    %s: recall@10 %.4f, %.1f us a query\n", what, found / static_cast<double>(queries.size()), latency);
   };
@@ -1046,7 +949,7 @@ BENCH(space_basis_at_1e5_entries) {
   double before = rss_mb();
   auto serial = std::make_unique<EcHnsw>(space, params);
   auto t = std::chrono::steady_clock::now();
-  for (std::size_t i = 0; i < n; ++i) serial->insert(labels[i], data[i]);
+  for (std::size_t i = 0; i < n; ++i) serial->insert_point(labels[i], data[i], labels[i]);
   const double serial_s = seconds_since(t);
   const double serial_mb = rss_mb() - before;
   std::printf("    one insert after another: %.2f s; memory %.1f MB resident (%.0f bytes an entry), %.0f bytes an entry counted\n", serial_s,
@@ -1057,15 +960,15 @@ BENCH(space_basis_at_1e5_entries) {
   for (const unsigned threads : {1u, 4u}) {
     EcHnsw batch(space, params);
     t = std::chrono::steady_clock::now();
-    batch.insert_batch(labels, data, threads);
+    batch.insert_batch(labels, data, {}, threads);
     std::printf("    insert_batch on %u thread%s: %.2f s\n", threads, threads == 1 ? "" : "s", seconds_since(t));
     if (threads == 4) measure(batch, "insert_batch");
   }
 
   for (const unsigned threads : {1u, 4u}) {
     t = std::chrono::steady_clock::now();
-    const auto hits = serial->search_batch(queries, 10, 0, threads);
-    std::printf("    search_batch of %zu queries on %u thread%s: %.3f s\n", queries.size(), threads, threads == 1 ? "" : "s",
+    const auto hits = serial->nearest(queries, {.k = 10}, threads);
+    std::printf("    %zu queries at once on %u thread%s: %.3f s\n", queries.size(), threads, threads == 1 ? "" : "s",
                 seconds_since(t));
   }
 
@@ -1073,18 +976,17 @@ BENCH(space_basis_at_1e5_entries) {
   for (std::size_t i = 0; i < n; i += 1000) serial->add_tag(static_cast<Label>(i), "thousandth");
   for (std::size_t i = 0; i < n; i += 2) serial->add_tag(static_cast<Label>(i), "half");
   for (const char* tag : {"half", "tenth", "thousandth"}) {
-    for (const EcHnsw::TagPlan plan : {EcHnsw::TagPlan::Auto, EcHnsw::TagPlan::Beam, EcHnsw::TagPlan::Scan}) {
+    for (const bool exact : {false, true}) {
       double found = 0.0;
       double latency = 0.0;
       for (const Vec& q : queries) {
-        const auto truth = serial->brute_force_tagged(q, 10, tag);
+        const auto truth = serial->nearest(q, {.k = 10, .tag = tag, .exact = true});
         t = std::chrono::steady_clock::now();
-        const auto hits = serial->search_tagged(q, 10, tag, 0, nullptr, plan);
+        const auto hits = serial->nearest(q, {.k = 10, .tag = tag, .exact = exact});
         latency += seconds_since(t);
         found += recall(hits, truth);
       }
-      std::printf("    tag on %zu entries, %s: recall@10 %.4f, %.1f us a query\n", serial->tag_count(tag),
-                  plan == EcHnsw::TagPlan::Auto ? "auto" : plan == EcHnsw::TagPlan::Beam ? "beam" : "scan",
+      std::printf("    the tag %s, %s: recall@10 %.4f, %.1f us a query\n", tag, exact ? "every entry compared" : "as nearest does",
                   found / static_cast<double>(queries.size()), latency / static_cast<double>(queries.size()) * 1e6);
     }
   }
@@ -1101,7 +1003,7 @@ BENCH(space_basis_at_1e5_entries) {
   std::vector<Label> more_labels;
   const std::vector<Vec> more = bench::make_dataset(1000, dim, 32, 0.35, 44);
   for (std::size_t i = 0; i < more.size(); ++i) more_labels.push_back(static_cast<Label>(n + i));
-  serial->insert_batch(more_labels, more);
+  serial->insert_batch(more_labels, more, {});
   t = std::chrono::steady_clock::now();
   const std::uint64_t appended = save(*serial, path, false);
   std::printf("    1000 more entries appended: %.2f MB in %.3f s\n", static_cast<double>(appended) / (1024 * 1024), seconds_since(t));
@@ -1158,14 +1060,14 @@ BENCH(space_basis_profile) {
   for (std::size_t i = 0; i < n; ++i) labels[i] = static_cast<Label>(i);
   EcHnsw serial(space, params);
   auto t = std::chrono::steady_clock::now();
-  for (std::size_t i = 0; i < n; ++i) serial.insert(labels[i], data[i]);
+  for (std::size_t i = 0; i < n; ++i) serial.insert_point(labels[i], data[i], labels[i]);
   std::printf("    n %zu: one insert after another %.3f s, graph %016llx\n", n, seconds_since(t),
               static_cast<unsigned long long>(graph_digest(serial, n)));
   std::vector<std::vector<Hit>> truth(queries.size());
-  for (std::size_t i = 0; i < queries.size(); ++i) truth[i] = serial.brute_force(queries[i], 10);
+  for (std::size_t i = 0; i < queries.size(); ++i) truth[i] = serial.nearest(queries[i], {.k = 10, .exact = true});
   std::vector<std::vector<Hit>> found(queries.size());
   t = std::chrono::steady_clock::now();
-  for (std::size_t i = 0; i < queries.size(); ++i) found[i] = serial.search(queries[i], 10);
+  for (std::size_t i = 0; i < queries.size(); ++i) found[i] = serial.nearest(queries[i], {.k = 10});
   const double latency = seconds_since(t) / static_cast<double>(queries.size()) * 1e6;
   double r = 0.0;
   for (std::size_t i = 0; i < queries.size(); ++i) r += recall(found[i], truth[i]);
@@ -1174,11 +1076,11 @@ BENCH(space_basis_profile) {
   for (const unsigned threads : {1u, 4u}) {
     EcHnsw batch(space, params);
     t = std::chrono::steady_clock::now();
-    batch.insert_batch(labels, data, threads);
+    batch.insert_batch(labels, data, {}, threads);
     const double s = seconds_since(t);
     t = std::chrono::steady_clock::now();
-    const auto hits = batch.search_batch(queries, 10, 0, threads);
-    std::printf("    insert_batch on %u: %.3f s, graph %016llx; search_batch %.3f s, hits %016llx\n", threads, s,
+    const auto hits = batch.nearest(queries, {.k = 10}, threads);
+    std::printf("    insert_batch on %u: %.3f s, graph %016llx; the queries at once %.3f s, hits %016llx\n", threads, s,
                 static_cast<unsigned long long>(graph_digest(batch, n)), seconds_since(t),
                 static_cast<unsigned long long>(hits_digest(hits)));
   }

@@ -257,7 +257,7 @@ TEST(cov_load, a_function_with_type_parameters_keeps_the_modifiers_of_its_gates)
 
 // --- the IR and its listing ---------------------------------------------------------------------------
 
-TEST(cov_ir, every_operation_and_step_has_its_name) {
+TEST(cov_ir, every_operation_has_its_name) {
   std::vector<std::string> seen;
   for (int code = 0; code <= static_cast<int>(ir::OpCode::Fused); ++code) {
     const std::string name = ir::to_string(static_cast<ir::OpCode>(code));
@@ -265,17 +265,8 @@ TEST(cov_ir, every_operation_and_step_has_its_name) {
     for (const std::string& other : seen) CHECK_MSG(other != name, name << " is the name of two operations");
     seen.push_back(name);
   }
-  std::vector<std::string> steps;
-  for (int step = 0; step <= static_cast<int>(ir::RoutePlan::Step::Scan); ++step) {
-    const std::string name = ir::to_string(static_cast<ir::RoutePlan::Step>(step));
-    CHECK_MSG(name != "?", "step " << step << " has no name");
-    steps.push_back(name);
-  }
-  CHECK_EQ(steps.size(), 6u);
-  if (steps.size() == 6) CHECK_EQ(steps[4], std::string("arc"));
   // A value outside the enumeration (any int is one of its values) has a name too.
   CHECK_EQ(std::string(ir::to_string(static_cast<ir::OpCode>(1000))), std::string("?"));
-  CHECK_EQ(std::string(ir::to_string(static_cast<ir::RoutePlan::Step>(1000))), std::string("?"));
 }
 
 TEST(cov_ir, a_quantum_value_of_another_kind_is_listed_as_an_instruction) {

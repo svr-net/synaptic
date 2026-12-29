@@ -74,15 +74,6 @@ struct HitV {
   double dist = 0.0;
   friend bool operator==(const HitV&, const HitV&) = default;
 };
-/// Intermediate routing state produced by `hop` / `refine`.
-struct RouteV {
-  std::string space;
-  std::vector<double> query;
-  int layer = 0;
-  bool refined = false;
-  std::vector<HitV> candidates;
-  friend bool operator==(const RouteV&, const RouteV&) = default;
-};
 struct QubitV {
   std::uint32_t index = 0;
   friend bool operator==(const QubitV&, const QubitV&) = default;
@@ -202,7 +193,7 @@ struct FnV {
 struct RuntimeValue {
   // The order is part of the snapshot format: new kinds go at the end.
   using Variant = std::variant<UnitV, bool, std::int64_t, double, std::string, AngleV, DurationV,
-                               std::vector<double>, ValueList, ActorId, PointV, HitV, RouteV, QubitV, QRegV,
+                               std::vector<double>, ValueList, ActorId, PointV, HitV, QubitV, QRegV,
                                BitsV, FutureV, OpaqueV, std::uint64_t, BytesV, RecordV, MapV, FnV, I128V, U128V>;
   Variant v;
 

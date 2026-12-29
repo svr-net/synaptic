@@ -583,20 +583,6 @@ bool ConformalField::update_anchor(std::size_t index, double w, double sigma) {
   return true;
 }
 
-bool ConformalField::move_anchor(std::size_t index, const Vec& position) {
-  if (index >= anchors_.size() || position.size() != anchors_[index].a.size()) return false;
-  anchors_[index].a = normalize(position);
-  ++version_;
-  return true;
-}
-
-bool ConformalField::remove_anchor(std::size_t index) {
-  if (index >= anchors_.size()) return false;
-  anchors_.erase(anchors_.begin() + static_cast<std::ptrdiff_t>(index));
-  ++version_;
-  return true;
-}
-
 double ConformalField::omega(const Manifold& m, const Vec& u) const noexcept {
   double sum = omega0_;
   const std::size_t count = anchors_.size();
@@ -628,51 +614,6 @@ double ConformalField::omega(const Manifold& m, const Vec& u) const noexcept {
   }
   sum *= zoom_;
   return sum > kOmegaFloor ? sum : kOmegaFloor;  // also maps NaN to the floor
-}
-
-double ConformalField::adapt(const Manifold& m, const Vec& u, double target, double rate, double new_sigma) {
-  const double error = target - omega(m, u);
-  const std::size_t count = anchors_.size();
-  std::vector<double> phi(count);
-  double strongest = 0.0;
-  if (count != 0) {
-    // phi_k = exp(-d_k^2 / (2 sigma_k^2)): the anchors' distances in one batch, one map kernel.
-    std::vector<const Vec*> at(count);
-    std::vector<double> d(count);
-    std::vector<double> sigma(count);
-    for (std::size_t k = 0; k < count; ++k) {
-      at[k] = &anchors_[k].a;
-      sigma[k] = anchors_[k].sigma;
-    }
-    m.geodesics(u, at.data(), count, d.data());
-    static constexpr std::uint8_t code[] = {CONFORMA_GAUSSIAN(0, 1)};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, d.data(), nullptr}, {CONFORMA_MATH_VECTOR, sigma.data(), nullptr}};
-    const double sc[] = {2.0};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 2, sc, 1, count, 1, 1};
-    const double* dd = d.data();
-    const double* ss = sigma.data();
-    run_map(m.backend, k, phi.data(), [dd, ss](std::size_t i) { return std::exp(-(dd[i] * dd[i]) / (2.0 * ss[i] * ss[i])); });
-    for (const double p : phi) strongest = std::max(strongest, p);
-  }
-  if (anchors_.empty() || strongest < 1e-3) {
-    add_anchor(Anchor{normalize(u), rate * error, new_sigma});
-  } else {
-    // w_k + (rate * error) phi_k: one map kernel.
-    std::vector<double> w(count);
-    std::vector<double> next(count);
-    for (std::size_t k = 0; k < count; ++k) w[k] = anchors_[k].w;
-    static constexpr std::uint8_t code[] = {kIn, 0, kSc, 0, kIn, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_ADD};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, w.data(), nullptr}, {CONFORMA_MATH_VECTOR, phi.data(), nullptr}};
-    const double step = rate * error;
-    const double sc[] = {step};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 2, sc, 1, count, 1, 1};
-    const double* ww = w.data();
-    const double* pp = phi.data();
-    run_map(m.backend, k, next.data(), [ww, pp, step](std::size_t i) { return ww[i] + step * pp[i]; });
-    for (std::size_t k = 0; k < count; ++k) anchors_[k].w = next[k];
-    ++version_;
-  }
-  return omega(m, u);
 }
 
 #undef CONFORMA_GAUSSIAN
@@ -908,7 +849,7 @@ struct EcHnsw::Span {
   std::vector<std::uint8_t> dead;                     // 1 for a removed node (a tombstone)
   std::vector<std::uint32_t> links0;                  // stride0_ words of each node: its links on layer 0
   std::vector<Node> nodes;
-  std::vector<std::uint8_t> grade;                    // each node's Grade (a space with channels)
+  std::vector<std::uint8_t> grade;                    // each node's Grade
   std::vector<std::uint8_t> dirty;                    // each node's Dirty bits, for the next save
   std::vector<ShortList<MeetRef>> meets;              // what each node meets: none, or kSpan lists
   std::vector<ShortList<EdgeRef>> out;                // each node's edges out: none, or kSpan lists
@@ -922,9 +863,7 @@ struct EcHnsw::Span {
 // Where a span is. In memory (span), or written out to the index's file (at, length; `room`
 // bytes are kept for it there, so that it is written over in place while it fits); and the
 // flags of the clock: used since the last trim, changed since it was last written out, and
-// whether `bytes` counts it as it is now. The slot stays in memory when its span goes, with
-// vector_of's copies of its points (made on first use by compare-exchange, so that threads that
-// ask at once agree on one copy, and dropped when the point changes).
+// whether `bytes` counts it as it is now. The slot stays in memory when its span goes.
 struct EcHnsw::Slot {
   std::atomic<Span*> span{nullptr};
   std::atomic<std::uint8_t> used{1};
@@ -932,7 +871,6 @@ struct EcHnsw::Slot {
   std::atomic<std::uint8_t> sized{0};
   std::atomic<std::uint8_t> listed{0};  // in resident_ or on the stack of arrivals
   std::uint32_t index = 0;              // its place among the slots
-  std::atomic<std::atomic<Vec*>*> views{nullptr};
   std::uint64_t at = 0;
   std::uint64_t length = 0;
   std::uint64_t room = 0;
@@ -940,13 +878,7 @@ struct EcHnsw::Slot {
   Slot() = default;
   Slot(const Slot&) = delete;
   Slot& operator=(const Slot&) = delete;
-  ~Slot() {
-    delete span.load(std::memory_order_relaxed);
-    std::atomic<Vec*>* v = views.load(std::memory_order_relaxed);
-    if (v == nullptr) return;
-    for (std::uint32_t i = 0; i < kSpan; ++i) delete v[i].load(std::memory_order_relaxed);
-    delete[] v;
-  }
+  ~Slot() { delete span.load(std::memory_order_relaxed); }
 };
 
 std::size_t EcHnsw::span_bytes(const Span& s) {
@@ -1003,8 +935,8 @@ inline const std::uint32_t* EcHnsw::links(std::uint32_t id, int layer, std::size
   *count = block[0];
   return block + 1;
 }
-inline int EcHnsw::channel_of(std::uint32_t id) const { return params_.channels ? static_cast<int>(grade_byte(id)) : 0; }
-inline Grade EcHnsw::grade_at(std::uint32_t id) const { return params_.channels ? static_cast<Grade>(grade_byte(id)) : Grade::None; }
+inline int EcHnsw::channel_of(std::uint32_t id) const { return static_cast<int>(grade_byte(id)); }
+inline Grade EcHnsw::grade_at(std::uint32_t id) const { return static_cast<Grade>(grade_byte(id)); }
 inline Grade EcHnsw::link_grade(const MeetRef& link) const { return link.grade != Grade::None ? link.grade : grade_at(link.id); }
 inline const ShortList<EcHnsw::MeetRef>& EcHnsw::meet_list(std::uint32_t id) const {
   static const ShortList<MeetRef> none;
@@ -1294,25 +1226,6 @@ EcHnsw::SpanStats EcHnsw::span_stats() const {
   return out;
 }
 
-void EcHnsw::drop_view(std::uint32_t id) {
-  std::atomic<Vec*>* views = slots_[id >> kSpanBits]->views.load(std::memory_order_acquire);
-  if (views != nullptr) delete views[id & kInSpan].exchange(nullptr, std::memory_order_acq_rel);
-}
-
-void EcHnsw::move_view(std::uint32_t from, std::uint32_t to) {
-  drop_view(to);
-  std::atomic<Vec*>* views = slots_[from >> kSpanBits]->views.load(std::memory_order_acquire);
-  Vec* v = views == nullptr ? nullptr : views[from & kInSpan].exchange(nullptr, std::memory_order_acq_rel);
-  if (v == nullptr) return;
-  Slot& slot = *slots_[to >> kSpanBits];
-  std::atomic<Vec*>* into = slot.views.load(std::memory_order_acquire);
-  if (into == nullptr) {
-    into = new std::atomic<Vec*>[kSpan]();
-    slot.views.store(into, std::memory_order_release);
-  }
-  into[to & kInSpan].store(v, std::memory_order_release);
-}
-
 struct EcHnsw::Cand {
   double dist = 0.0;
   std::uint32_t id = 0;
@@ -1377,7 +1290,7 @@ std::vector<PruneItem>& prune_items() {
 }  // namespace
 
 EcHnsw::EcHnsw(Space space, HnswParams params)
-    : space_(std::move(space)), params_(params), rng_(params.seed) {
+    : space_(std::move(space)), params_(params) {
   if (!(space_.manifold.kappa > 0.0)) throw std::invalid_argument("curvature kappa must be > 0");
   if (space_.manifold.dim == 0) throw std::invalid_argument("dimension must be > 0");
   if (params_.M < 2) params_.M = 2;
@@ -1491,7 +1404,6 @@ std::uint32_t EcHnsw::add_node(Label label, const Vec& unit, double omega, int l
 
 void EcHnsw::shrink_to(std::uint32_t kept) {
   // The ids past `kept` in its span hold nothing again, and the spans after it go.
-  for (std::uint32_t id = kept; id < count_ && (id & kInSpan) != 0; ++id) drop_view(id);
   if ((kept & kInSpan) != 0) {
     Span& s = span_of(kept, true);
     for (std::uint32_t at = kept & kInSpan; at < kSpan; ++at) {
@@ -1946,39 +1858,27 @@ Steps EcHnsw::link_channel(int ch) {
   top_[static_cast<std::size_t>(ch)] = node(top).level;
 }
 
-int EcHnsw::insert(Label label, const Vec& v) {
-  if (params_.channels) return insert_point(label, v, Rng::mix(label, 0));
-  if (v.size() != space_.manifold.dim) throw std::invalid_argument("vector dimension does not match the space");
-  if (id_of(label) != kNone) throw std::invalid_argument("label already present in the index");
-  if (count_ >= kNone - 1) throw std::length_error("index is full");
-  const Vec unit = normalize(v);
-  const double omega = space_.omega(unit);
-  const int level = sample_level(rng_, params_.M, omega / space_.field.omega0(), params_.alpha, params_.max_level);
-  const std::uint32_t id = add_node(label, unit, omega, level);
-  return link_new(id, expect(waiting_threads_));
-}
-
 bool EcHnsw::update_vec(Label label, const Vec& v) {
   settle();
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return false;
+  const std::uint32_t id = id_of(label);
+  if (id == kNone) return false;
   if (v.size() != space_.manifold.dim) throw std::invalid_argument("vector dimension does not match the space");
-  const std::uint32_t id = entry;
   const Grade grade = grade_at(id);
   if (grade == Grade::Pair || grade == Grade::Circle) {
     throw std::invalid_argument("a pair or a circle is where its points were: remove it and insert it again");
   }
-  if (params_.channels) {
-    // The pairs made from a point stay where they were made, and it still ends them.
-    keep_pair_ends(id);
-    unmeet(id, true);
+  if (!under(label).empty()) {
+    move_in(label, {}, v, true);
+    return true;
   }
+  // The pairs made from a point stay where they were made, and it still ends them.
+  keep_pair_ends(id);
+  unmeet(id, true);
   const int level = node(id).level;
   std::vector<std::vector<std::uint32_t>> old(static_cast<std::size_t>(level) + 1);
   for (int l = 0; l <= level; ++l) old[static_cast<std::size_t>(l)] = links_of(id, l);
   const Vec unit = normalize(v);
   std::copy(unit.begin(), unit.end(), row(id));
-  drop_view(id);
   set_omega(id, space_.omega(unit));
   touch(id, kDirtyNode);
   // 1. Former neighbours re-evaluate their lists (the moved node competes at
@@ -1991,19 +1891,16 @@ bool EcHnsw::update_vec(Label label, const Vec& v) {
   }
   // 2. The node itself is linked again from the top.
   if (clive_[static_cast<std::size_t>(channel_of(id))] > 1) connect_from_top(id);
-  if (params_.channels) meet_new(id);
+  meet_new(id);
   return true;
 }
 
 bool EcHnsw::remove(Label label) {
-  settle();
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return false;
-  const std::uint32_t id = entry;
-  if (params_.channels) {
-    keep_pair_ends(id);  // the pairs made from it stay where they were made
-    unmeet(id);
-  }
+  const std::uint32_t id = id_of(label);
+  if (id == kNone) return false;
+  if (!wait_no_more(id)) settle();  // one that waits for its links has none to mend
+  keep_pair_ends(id);  // the pairs made from it stay where they were made
+  unmeet(id);
   drop_edges(id);
   set_dead(id, 1);
   touch(id, kDirtyMeta);
@@ -2015,10 +1912,7 @@ bool EcHnsw::remove(Label label) {
   return true;
 }
 
-std::size_t EcHnsw::repair() {
-  settle();
-  if (tombstones_ == 0) return 0;
-  std::size_t rewired = 0;
+void EcHnsw::repair() {
   constexpr std::size_t kMaxBridged = 64;  // bound on tombstones walked per list
   std::vector<std::uint32_t> pending;
   std::vector<std::uint32_t> bridges;
@@ -2056,7 +1950,6 @@ std::size_t EcHnsw::repair() {
         }
       }
       reselect(id, l, bridges.data(), bridges.size());
-      ++rewired;
     }
   }
   for (std::uint32_t id = 0; id < count_; ++id) {
@@ -2069,13 +1962,12 @@ std::size_t EcHnsw::repair() {
     }
     if (had) touch(id, kDirtyLinks);
   }
-  return rewired;
 }
 
 std::size_t EcHnsw::compact() {
+  if (tombstones_ == 0) return 0;
   settle();
   repair();
-  if (tombstones_ == 0) return 0;
   forget_tag_edges();
   const std::size_t n = count_;
   std::vector<std::uint32_t> remap(n, kNone);
@@ -2100,10 +1992,8 @@ std::size_t EcHnsw::compact() {
     };
     renumber(block0(i), block0_w(k));
     for (int l = 1; l <= node(i).level; ++l) renumber(block_w(i, l), block_w(i, l));
-    if (params_.channels) {
-      // A live node meets live nodes only (unmeet unlinked the removed ones).
-      for (MeetRef& m : meet_list_w(i)) m.id = remap[m.id];
-    }
+    // A live node meets live nodes only (unmeet unlinked the removed ones).
+    for (MeetRef& m : meet_list_w(i)) m.id = remap[m.id];
     // A live node's edges join live nodes only (drop_edges removed the others').
     const bool edges = !out_list(i).empty() || !in_list(i).empty() || !out_list(k).empty() || !in_list(k).empty();
     if (edges) {
@@ -2116,12 +2006,9 @@ std::size_t EcHnsw::compact() {
       set_dead(k, false);
       node_w(k) = std::move(node_w(i));
       labels_[k] = labels_[i];
-      move_view(i, k);
-      if (params_.channels) {
-        set_grade(k, grade_byte(i));
-        meet_list_w(k) = std::move(meet_list_w(i));
-        meet_list_w(i).clear();
-      }
+      set_grade(k, grade_byte(i));
+      meet_list_w(k) = std::move(meet_list_w(i));
+      meet_list_w(i).clear();
       if (edges) {
         out_list_w(k) = std::move(out_list_w(i));
         in_list_w(k) = std::move(in_list_w(i));
@@ -2134,25 +2021,23 @@ std::size_t EcHnsw::compact() {
   for (const std::uint32_t id : dirty_list_) span_of(id, true).dirty[id & kInSpan] = 0;
   dirty_list_.clear();
   shrink_to(kept);
-  if (params_.channels) {
-    // A shape keeps the points it was made from that are still there.
-    std::unordered_map<std::uint32_t, Shape> shapes;
-    for (auto& [id, shape] : shapes_) {
-      if (remap[id] == kNone) continue;
-      std::uint32_t kept_points = 0;
-      for (std::uint32_t k = 0; k < shape.points; ++k) {
-        const std::uint32_t p = shape.through[k];
-        if (p != kNone && remap[p] != kNone) shape.through[kept_points++] = remap[p];
-      }
-      for (std::uint32_t k = kept_points; k < 3; ++k) shape.through[k] = kNone;
-      shape.points = kept_points;
-      shapes.emplace(remap[id], std::move(shape));
+  // A shape keeps the points it was made from that are still there.
+  std::unordered_map<std::uint32_t, Shape> shapes;
+  for (auto& [id, shape] : shapes_) {
+    if (remap[id] == kNone) continue;
+    std::uint32_t kept_points = 0;
+    for (std::uint32_t k = 0; k < shape.points; ++k) {
+      const std::uint32_t p = shape.through[k];
+      if (p != kNone && remap[p] != kNone) shape.through[kept_points++] = remap[p];
     }
-    shapes_ = std::move(shapes);
-    circle_ids_.clear();
-    for (std::uint32_t i = 0; i < kept; ++i) {
-      if (grade_byte(i) == static_cast<std::uint8_t>(Grade::Circle)) circle_ids_.push_back(i);
-    }
+    for (std::uint32_t k = kept_points; k < 3; ++k) shape.through[k] = kNone;
+    shape.points = kept_points;
+    shapes.emplace(remap[id], std::move(shape));
+  }
+  shapes_ = std::move(shapes);
+  circle_ids_.clear();
+  for (std::uint32_t i = 0; i < kept; ++i) {
+    if (grade_byte(i) == static_cast<std::uint8_t>(Grade::Circle)) circle_ids_.push_back(i);
   }
   for (std::size_t ch = 0; ch < kChannels; ++ch) {
     entry_[ch] = clive_[ch] > 0 && entry_[ch] != kNone ? remap[entry_[ch]] : kNone;
@@ -2160,12 +2045,8 @@ std::size_t EcHnsw::compact() {
   }
   if (live_ == 0) max_level_ = -1;
   know_labels();
-  cap_ids_.clear();
-  for (std::uint32_t i = 0; i < count_; ++i) {
-    if (node(i).radius > 0.0) cap_ids_.push_back(i);
-  }
   rebuild_tag_members();
-  if (params_.channels) rebuild_roots();
+  rebuild_roots();
   tombstones_ = 0;
   edge_journal_.clear();
   // The ids changed: the next save writes everything.
@@ -2186,298 +2067,11 @@ void EcHnsw::record_layer(SearchStats* stats, int layer, std::uint32_t entry, co
   stats->layers.push_back(trace);
 }
 
-int EcHnsw::default_channel() const noexcept {
-  if (!params_.channels) return 0;
-  for (int ch = 1; ch < static_cast<int>(kChannels); ++ch) {
-    if (clive_[static_cast<std::size_t>(ch)] > 0) return ch;
-  }
-  return 1;
-}
-
-RouteState EcHnsw::descend(const Vec& q_raw, int to_layer, SearchStats* stats) const {
-  return descend_in(q_raw, to_layer, stats, default_channel());
-}
-
-RouteState EcHnsw::descend_in(const Vec& q_raw, int to_layer, SearchStats* stats, int ch) const {
-  RouteState out;
-  if (live_ == 0) return out;
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  const auto c_ = static_cast<std::size_t>(ch);
-  if (clive_[c_] == 0) return out;
-  if (!along_links()) {
-    out.layer = std::clamp(to_layer, 0, max_level_);
-    while ((out.candidates = compared(q_raw, ch, out.layer, 1, stats)).empty()) --out.layer;  // the channel ends below it
-    return out;
-  }
-  const Vec q = normalize(q_raw);
-  const double omega_q = space_.omega(q);
-  const int target = std::max(to_layer, 0);
-  const int top = top_[c_];
-  Counters c;
-  std::vector<Cand> cur{Cand{dist_query(q.data(), omega_q, entry_[c_], c), entry_[c_]}};
-  for (int l = top; l >= target; --l) {
-    const Counters before = c;
-    const std::uint32_t entry = cur.front().id;
-    search_layer(q.data(), omega_q, cur, 1, l, c, kNone, cur);
-    record_layer(stats, l, entry, cur, before, c);
-  }
-  // A target above the top layer means "no layer searched yet".
-  out.layer = target > top ? top + 1 : target;
-  for (const Cand& cand : cur) out.candidates.push_back(Hit{labels_[cand.id], cand.dist});
-  if (stats != nullptr) {
-    stats->hops += c.hops;
-    stats->dist_evals += c.evals;
-  }
-  return out;
-}
-
-RouteState EcHnsw::refine(const Vec& q_raw, const RouteState& from, std::size_t ef, SearchStats* stats) const {
-  RouteState out;
-  if (live_ == 0) return out;
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  if (!along_links()) {
-    const std::uint32_t entry = from.candidates.empty() ? kNone : id_of(from.candidates.front().label);
-    out.candidates = compared(q_raw, entry == kNone ? default_channel() : channel_of(entry), 0, std::max<std::size_t>(ef, 1), stats);
-    return out;
-  }
-  const Vec q = normalize(q_raw);
-  const double omega_q = space_.omega(q);
-  Counters c;
-  std::vector<Cand> cur;
-  {
-    std::vector<std::uint32_t> ids;
-    for (const Hit& hit : from.candidates) {
-      const std::uint32_t entry = id_of(hit.label);
-      if (entry != kNone) ids.push_back(entry);
-    }
-    std::vector<double> dists(ids.size());
-    dist_batch(q.data(), omega_q, ids.data(), ids.size(), dists.data(), c);
-    for (std::size_t j = 0; j < ids.size(); ++j) cur.push_back(Cand{dists[j], ids[j]});
-  }
-  int start = from.layer;
-  const auto ch = static_cast<std::size_t>(cur.empty() ? default_channel() : channel_of(cur.front().id));
-  if (cur.empty()) {  // stale or empty route: start over from the entry point
-    if (clive_[ch] == 0) return out;
-    cur.push_back(Cand{dist_query(q.data(), omega_q, entry_[ch], c), entry_[ch]});
-    start = top_[ch] + 1;
-  }
-  std::sort(cur.begin(), cur.end());
-  for (int l = std::min(start - 1, top_[ch]); l >= 1; --l) {
-    const Counters before = c;
-    const std::uint32_t entry = cur.front().id;
-    search_layer(q.data(), omega_q, cur, 1, l, c, kNone, cur);
-    record_layer(stats, l, entry, cur, before, c);
-  }
-  {
-    const Counters before = c;
-    const std::uint32_t entry = cur.front().id;
-    search_layer(q.data(), omega_q, cur, std::max<std::size_t>(ef, 1), 0, c, kNone, cur);
-    record_layer(stats, 0, entry, cur, before, c);
-  }
-  out.layer = 0;
-  for (const Cand& cand : cur) {
-    if (!dead(cand.id)) out.candidates.push_back(Hit{labels_[cand.id], cand.dist});
-  }
-  if (stats != nullptr) {
-    stats->hops += c.hops;
-    stats->dist_evals += c.evals;
-  }
-  return out;
-}
-
-std::vector<Hit> EcHnsw::rerank(const Vec& q_raw, std::vector<Hit> hits, const IDistanceMetric& metric) const {
-  const Vec q = normalize(q_raw);
-  std::vector<Hit> out;
-  out.reserve(hits.size());
-  Vec point;
-  for (const Hit& hit : hits) {
-    const std::uint32_t entry = id_of(hit.label);
-    if (entry == kNone) continue;
-    point.assign(row(entry), row(entry) + dim_);
-    out.push_back(Hit{hit.label, metric.distance(q, point)});
-  }
-  std::sort(out.begin(), out.end(), [](const Hit& a, const Hit& b) {
-    return a.dist < b.dist || (a.dist == b.dist && a.label < b.label);
-  });
-  return out;
-}
-
-std::vector<Hit> EcHnsw::compared(const Vec& q_raw, int ch, int layer, std::size_t k, SearchStats* stats) const {
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  if (k == 0) return {};
-  const Vec q = normalize(q_raw);
-  const double omega_q = space_.omega(q);
-  Counters c;
-  std::vector<Hit> nearest;  // the k so far, the farthest at the front
-  std::vector<std::uint32_t> ids;
-  std::vector<double> dists(kScanChunk);
-  const auto measure = [&] {
-    // One that is farther than all k need not be measured to the last digit.
-    const double limit = nearest.size() < k ? std::numeric_limits<double>::infinity() : std::nextafter(nearest.front().dist, std::numeric_limits<double>::infinity());
-    dist_batch(q.data(), omega_q, ids.data(), ids.size(), dists.data(), c, limit);
-    for (std::size_t j = 0; j < ids.size(); ++j) {
-      const Hit hit{labels_[ids[j]], dists[j]};
-      if (nearest.size() == k) {
-        if (!hit_less(hit, nearest.front())) continue;
-        std::pop_heap(nearest.begin(), nearest.end(), hit_less);
-        nearest.pop_back();
-      }
-      nearest.push_back(hit);
-      std::push_heap(nearest.begin(), nearest.end(), hit_less);
-    }
-    ids.clear();
-  };
-  ids.reserve(kScanChunk);
-  for (std::uint32_t id = 0; id < count_; ++id) {
-    if (dead(id) || channel_of(id) != ch || node(id).level < layer) continue;
-    ids.push_back(id);
-    if (ids.size() == kScanChunk) measure();
-  }
-  measure();
-  std::sort_heap(nearest.begin(), nearest.end(), hit_less);
-  if (stats != nullptr) stats->dist_evals += c.evals;
-  return nearest;
-}
-
-std::vector<Hit> EcHnsw::search_in(const Vec& q, int ch, std::size_t k, std::size_t width, SearchStats* stats) const {
-  if (!along_links()) return compared(q, ch, 0, k, stats);
-  const RouteState coarse = descend_in(q, 1, stats, ch);
-  RouteState fine = refine(q, coarse, width, stats);
-  return std::move(fine.candidates);
-}
-
-std::vector<Hit> EcHnsw::search(const Vec& q, std::size_t k, std::size_t ef, SearchStats* stats,
-                                const IDistanceMetric* rerank_metric) const {
-  if (live_ == 0 || k == 0) return {};
-  const std::size_t width = std::max(ef == 0 ? params_.ef_search : ef, k);
-  std::vector<Hit> hits;
-  if (!params_.channels) {
-    hits = search_in(q, 0, k, width, stats);
-  } else {
-    // Each channel its own search; the hits of all of them in one order.
-    for (int ch = 1; ch < static_cast<int>(kChannels); ++ch) {
-      if (clive_[static_cast<std::size_t>(ch)] == 0) continue;
-      std::vector<Hit> part = search_in(q, ch, k, width, stats);
-      hits.insert(hits.end(), part.begin(), part.end());
-    }
-    std::sort(hits.begin(), hits.end(), hit_less);
-    if (hits.size() > width) hits.resize(width);
-  }
-  if (rerank_metric != nullptr) hits = rerank(q, std::move(hits), *rerank_metric);
-  if (hits.size() > k) hits.resize(k);
-  return hits;
-}
-
-std::vector<Hit> EcHnsw::search_radius(const Vec& q, double radius, std::size_t ef, SearchStats* stats) const {
-  if (live_ == 0) return {};
-  if (!along_links()) return brute_force_radius(q, radius);
-  std::size_t width = std::max<std::size_t>(ef == 0 ? params_.ef_search : ef, 16);
-  std::vector<Hit> hits;
-  for (;;) {
-    width = std::min(width, live_);
-    hits = search(q, width, width, stats);
-    if (hits.size() < width || hits.back().dist > radius || width >= live_) break;
-    width *= 2;
-  }
-  hits.erase(std::remove_if(hits.begin(), hits.end(), [radius](const Hit& h) { return h.dist > radius; }),
-             hits.end());
-  return hits;
-}
-
-std::vector<Hit> EcHnsw::search_arc(const Vec& a, const Vec& b, std::size_t steps, std::size_t k_per_step,
-                                    SearchStats* stats) const {
-  if (live_ == 0 || k_per_step == 0) return {};
-  if (a.size() != space_.manifold.dim || b.size() != space_.manifold.dim) {
-    throw std::invalid_argument("arc endpoint dimension does not match the space");
-  }
-  const Vec start = normalize(a);
-  const Vec end = normalize(b);
-  const std::size_t n = std::max<std::size_t>(steps, 1);
-  std::unordered_map<Label, double> nearest;
-  for (std::size_t i = 0; i <= n; ++i) {
-    const Vec p = space_.manifold.arc_point(start, end, static_cast<double>(i) / static_cast<double>(n));
-    for (const Hit& hit : search(p, k_per_step, 0, stats)) {
-      const auto it = nearest.find(hit.label);
-      if (it == nearest.end() || hit.dist < it->second) nearest[hit.label] = hit.dist;
-    }
-  }
-  std::vector<Hit> out;
-  out.reserve(nearest.size());
-  for (const auto& [label, dist] : nearest) out.push_back(Hit{label, dist});
-  std::sort(out.begin(), out.end(), [](const Hit& x, const Hit& y) {
-    return x.dist < y.dist || (x.dist == y.dist && x.label < y.label);
-  });
-  return out;
-}
-
-std::vector<Hit> EcHnsw::brute_force(const Vec& q_raw, std::size_t k, const IDistanceMetric* metric) const {
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  const Vec q = normalize(q_raw);
-  const double omega_q = space_.omega(q);
-  std::vector<Hit> all;
-  all.reserve(live_);
-  if (metric != nullptr) {
-    Vec point;
-    for (std::uint32_t i = 0; i < count_; ++i) {
-      if (dead(i)) continue;
-      point.assign(row(i), row(i) + dim_);
-      all.push_back(Hit{labels_[i], metric->distance(q, point)});
-    }
-  } else {
-    // Every live node in one batch of kernels.
-    std::vector<std::uint32_t> ids;
-    ids.reserve(live_);
-    for (std::uint32_t i = 0; i < count_; ++i) {
-      if (!dead(i)) ids.push_back(i);
-    }
-    std::vector<double> dists(ids.size());
-    Counters unused;
-    dist_batch(q.data(), omega_q, ids.data(), ids.size(), dists.data(), unused);
-    for (std::size_t j = 0; j < ids.size(); ++j) all.push_back(Hit{labels_[ids[j]], dists[j]});
-  }
-  // The k closest, by distance then label (the labels differ, so these are the first k of the
-  // whole order).
-  const std::size_t keep = std::min(k, all.size());
-  std::partial_sort(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(keep), all.end(), hit_less);
-  all.resize(keep);
-  return all;
-}
-
-std::vector<Hit> EcHnsw::brute_force_radius(const Vec& q, double radius) const {
-  std::vector<Hit> all = brute_force(q, live_);
-  all.erase(std::remove_if(all.begin(), all.end(), [radius](const Hit& h) { return h.dist > radius; }),
-            all.end());
-  return all;
-}
-
 bool EcHnsw::contains(Label label) const { return id_of(label) != kNone; }
 
 int EcHnsw::level_of(Label label) const {
   const std::uint32_t entry = id_of(label);
   return entry == kNone ? -1 : node(entry).level;
-}
-
-const Vec* EcHnsw::vector_of(Label label) const {
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return nullptr;
-  const std::uint32_t id = entry;
-  Slot& slot = *slots_[id >> kSpanBits];
-  std::atomic<Vec*>* views = slot.views.load(std::memory_order_acquire);
-  if (views == nullptr) {
-    auto* made = new std::atomic<Vec*>[kSpan]();
-    if (slot.views.compare_exchange_strong(views, made, std::memory_order_acq_rel, std::memory_order_acquire)) {
-      views = made;
-    } else {
-      delete[] made;
-    }
-  }
-  std::atomic<Vec*>& view = views[id & kInSpan];
-  Vec* seen = view.load(std::memory_order_acquire);
-  if (seen != nullptr) return seen;
-  auto made = std::make_unique<Vec>(row(id), row(id) + dim_);
-  // Ours, or the one another thread made first (then ours is freed).
-  return view.compare_exchange_strong(seen, made.get(), std::memory_order_acq_rel, std::memory_order_acquire) ? made.release()
-                                                                                                             : seen;
 }
 
 bool EcHnsw::point_of(Label label, Vec& out) const {
@@ -2598,7 +2192,6 @@ bool EcHnsw::check_invariants(std::string* why) const {
       if (known != kept[t]) return fail("the edges of a tag out of sync");
     }
   }
-  if (!params_.channels) return true;
   // Channels: each node a grade, each pair and circle its shape, each link across the channels
   // between live nodes and kept both ways (the second as the first's converse).
   for (std::uint32_t id = 0; id < count_; ++id) {
@@ -2666,19 +2259,6 @@ std::uint32_t EcHnsw::tag_id(const std::string& tag) const noexcept {
 bool EcHnsw::has_tag(std::uint32_t id, std::uint32_t tag) const noexcept {
   const auto& tags = node(id).tags;
   return std::binary_search(tags.begin(), tags.end(), tag);
-}
-
-int EcHnsw::insert(Label label, const Vec& v, double radius, const std::vector<std::string>& tags) {
-  const double r = clamp_radius(radius);
-  if (params_.channels) {
-    return r > 0.0 ? insert_sphere(label, v, r, Rng::mix(label, 0), tags) : insert_point(label, v, Rng::mix(label, 0), tags);
-  }
-  const int level = insert(label, v);
-  const std::uint32_t id = node_of(label);
-  node_w(id).radius = r;
-  if (r > 0.0) cap_ids_.push_back(id);
-  for (const std::string& tag : tags) add_tag(label, tag);
-  return level;
 }
 
 std::uint32_t EcHnsw::intern_tag(const std::string& tag) {
@@ -2839,103 +2419,6 @@ void EcHnsw::drop_edges(std::uint32_t id) {
   }
 }
 
-std::vector<std::pair<Label, std::uint32_t>> EcHnsw::edges_out(Label label) const {
-  std::vector<std::pair<Label, std::uint32_t>> out;
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return out;
-  for (const EdgeRef& e : out_list(entry)) out.emplace_back(labels_[e.other], e.tag);
-  return out;
-}
-
-std::vector<std::pair<Label, std::uint32_t>> EcHnsw::edges_in(Label label) const {
-  std::vector<std::pair<Label, std::uint32_t>> out;
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return out;
-  for (const EdgeRef& e : in_list(entry)) out.emplace_back(labels_[e.other], e.tag);
-  return out;
-}
-
-std::vector<EcHnsw::Edge> EcHnsw::edges_within(const Label* from, const std::vector<std::string>* tags, const Label* to) {
-  // The entries an end may be: the one given and what lies in it.
-  const auto within = [&](const Label* end, std::vector<std::uint32_t>& ids, std::vector<std::uint8_t>& in) {
-    if (end == nullptr) return;
-    const std::uint32_t id = node_of(*end);
-    ids.push_back(id);
-    if (params_.channels) {
-      for (const Hit& h : under(*end)) ids.push_back(node_of(h.label));
-    }
-    std::sort(ids.begin(), ids.end());
-    in.assign(count_, 0);
-    for (const std::uint32_t i : ids) in[i] = 1;
-  };
-  std::vector<std::uint32_t> froms, tos;
-  std::vector<std::uint8_t> in_from, in_to, in_tags;
-  within(from, froms, in_from);
-  within(to, tos, in_to);
-  std::vector<std::uint32_t> its;  // the tags' ids, each once
-  std::size_t tagged = 0;          // the edges that carry them
-  if (tags != nullptr) {
-    in_tags.assign(tag_names_.size(), 0);
-    know_tag_edges();
-    for (const std::string& tag : *tags) {
-      const std::uint32_t t = tag_id(tag);
-      if (t == kNone || in_tags[t] != 0) continue;
-      in_tags[t] = 1;
-      its.push_back(t);
-      if (t < tag_edges_.size()) tagged += tag_edges_[t].size();
-    }
-    if (tagged == 0) return {};
-  }
-  struct Ids {
-    std::uint32_t from, to, tag;
-  };
-  std::vector<Ids> found;
-  const auto offer = [&](std::uint32_t a, std::uint32_t b, std::uint32_t tag) {
-    if (tags == nullptr || in_tags[tag] != 0) found.push_back(Ids{a, b, tag});
-  };
-  // Along the tags' edges when they are fewer than the entries of either end; else along the lists of the end with fewer
-  // entries; with neither given, along every list.
-  const std::size_t any = std::numeric_limits<std::size_t>::max();
-  if (tags != nullptr && tagged <= std::min(from == nullptr ? any : froms.size(), to == nullptr ? any : tos.size())) {
-    for (const std::uint32_t t : its) {
-      if (t >= tag_edges_.size()) continue;
-      for (const EdgeEnds& e : tag_edges_[t]) {
-        if ((from == nullptr || in_from[e.from] != 0) && (to == nullptr || in_to[e.to] != 0)) found.push_back(Ids{e.from, e.to, t});
-      }
-    }
-  } else if (from == nullptr && to == nullptr) {
-    for (std::uint32_t id = 0; id < count_; ++id) {
-      trim_now();
-      for (const EdgeRef& e : out_list(id)) offer(id, e.other, e.tag);
-    }
-  } else if (to == nullptr || (from != nullptr && froms.size() <= tos.size())) {
-    for (const std::uint32_t id : froms) {
-      trim_now();
-      for (const EdgeRef& e : out_list(id)) {
-        if (to == nullptr || in_to[e.other] != 0) offer(id, e.other, e.tag);
-      }
-    }
-  } else {
-    for (const std::uint32_t id : tos) {
-      trim_now();
-      for (const EdgeRef& e : in_list(id)) {
-        if (from == nullptr || in_from[e.other] != 0) offer(e.other, id, e.tag);
-      }
-    }
-  }
-  std::sort(found.begin(), found.end(), [](const Ids& a, const Ids& b) {
-    return a.from != b.from ? a.from < b.from : a.to != b.to ? a.to < b.to : a.tag < b.tag;
-  });
-  std::vector<Edge> out;
-  out.reserve(found.size());
-  for (const Ids& e : found) {
-    trim_now();
-    const Label a = labels_[e.from];
-    out.push_back(Edge{a, e.tag, labels_[e.to]});
-  }
-  return out;
-}
-
 namespace {
 
 /// The places a way has been, by the entry and by how far along the pattern it is: an open table that grows, as most questions
@@ -2984,6 +2467,116 @@ class Reached {
 
 }  // namespace
 
+std::vector<EcHnsw::Walked> EcHnsw::every(const Stop& from, const std::vector<Arrow>& arrows, const Stop& to, std::size_t limit) {
+  // Which entries (tags) an end (an arrow) names, marked by their ids; an empty list of marks: any.
+  struct Known {
+    std::vector<std::uint32_t> ids;  // in the order named, each followed by what lies in it, when that counts too
+    std::vector<std::uint8_t> named;
+    bool but = false;
+    bool holds(std::uint32_t id) const { return named.empty() || (named[id] != 0) != but; }
+    bool listed() const { return !named.empty() && !but; }
+  };
+  const auto know = [&](const Stop& stop) {
+    Known out;
+    if (stop.any) return out;
+    out.but = stop.but;
+    out.named.assign(std::size_t{count_} + 1, 0);
+    const auto add = [&](std::uint32_t id) {
+      if (std::exchange(out.named[id], std::uint8_t{1}) == 0) out.ids.push_back(id);
+    };
+    for (const Label label : stop.names) {
+      add(node_of(label));
+      if (!stop.within) continue;
+      for (const Hit& h : under(label)) add(node_of(h.label));
+    }
+    return out;
+  };
+  struct Go {
+    Arrow::Along along;
+    Known tag;
+  };
+  std::vector<Go> all;
+  std::size_t tagged = 0;  // how many edges the tags have, when every arrow names some
+  for (const Arrow& a : arrows) {
+    Go& go = all.emplace_back(Go{a.along, {}});
+    if (a.any || a.but) tagged = kNoEnd;
+    if (a.any) continue;
+    go.tag.but = a.but;
+    go.tag.named.assign(tag_names_.size() + 1, 0);
+    if (!a.but) know_tag_edges();
+    for (const std::string& tag : a.tags) {
+      const std::uint32_t t = tag_id(tag);
+      if (t == kNone || go.tag.named[t] != 0) continue;
+      go.tag.named[t] = 1;
+      go.tag.ids.push_back(t);
+      if (tagged != kNoEnd && t < tag_edges_.size()) tagged += tag_edges_[t].size();
+    }
+  }
+  const Known first = know(from);
+  const Known last = know(to);
+  struct Ids {
+    std::uint32_t from, to, tag;
+    bool forward;
+  };
+  std::vector<Ids> found;
+  const auto fits = [&](std::uint32_t tag, bool forward) {
+    return std::any_of(all.begin(), all.end(), [&](const Go& go) {
+      return (go.along == Arrow::Along::Either || (go.along == Arrow::Along::Out) == forward) && go.tag.holds(tag);
+    });
+  };
+  // Along the lists of the entries `one` gives: from the first end, or (turned) from the last.
+  const auto along = [&](std::uint32_t id, bool turned) {
+    trim_now();
+    for (const bool forward : {true, false}) {
+      for (const EdgeRef& e : forward != turned ? out_list(id) : in_list(id)) {
+        if (!(turned ? first : last).holds(e.other) || !fits(e.tag, forward)) continue;
+        found.push_back(turned ? Ids{e.other, id, e.tag, forward} : Ids{id, e.other, e.tag, forward});
+      }
+    }
+  };
+  const bool in_order = first.listed() && !from.within;
+  if (in_order) {
+    for (const std::uint32_t id : first.ids) along(id, false);
+  } else {
+    // Along whichever is least: the edges of the tags, or the lists of the end with fewer entries.
+    const std::size_t froms = first.listed() ? first.ids.size() : kNoEnd;
+    const std::size_t tos = last.listed() ? last.ids.size() : kNoEnd;
+    if (tagged != kNoEnd && tagged <= std::min(froms, tos)) {
+      std::vector<std::uint8_t> done(tag_names_.size() + 1, 0);
+      for (const Go& go : all) {
+        for (const std::uint32_t t : go.tag.ids) {
+          if (std::exchange(done[t], std::uint8_t{1}) != 0 || t >= tag_edges_.size()) continue;
+          for (const EdgeEnds& e : tag_edges_[t]) {
+            if (first.holds(e.from) && last.holds(e.to) && fits(t, true)) found.push_back(Ids{e.from, e.to, t, true});
+            if (first.holds(e.to) && last.holds(e.from) && fits(t, false)) found.push_back(Ids{e.to, e.from, t, false});
+          }
+        }
+      }
+    } else if (froms == kNoEnd && tos == kNoEnd) {
+      for (std::uint32_t id = 0; id < count_; ++id) {
+        if (first.holds(id)) along(id, false);
+      }
+    } else if (froms <= tos) {
+      for (const std::uint32_t id : first.ids) along(id, false);
+    } else {
+      for (const std::uint32_t id : last.ids) along(id, true);
+    }
+    std::sort(found.begin(), found.end(), [](const Ids& a, const Ids& b) {
+      return std::tie(a.from, a.to, a.tag, b.forward) < std::tie(b.from, b.to, b.tag, a.forward);
+    });
+  }
+  if (found.size() > limit) found.resize(limit);
+  std::vector<Walked> out;
+  out.reserve(found.size());
+  for (const Ids& e : found) {
+    trim_now();
+    const Label a = labels_[e.from];
+    const Label b = labels_[e.to];
+    out.push_back(Walked{e.forward ? Edge{a, e.tag, b} : Edge{b, e.tag, a}, e.forward});
+  }
+  return out;
+}
+
 std::vector<std::vector<EcHnsw::Walked>> EcHnsw::ways(const Stop& from, const std::vector<Stretch>& pattern, std::size_t limit, bool last) {
   if (from.any || from.but) throw std::invalid_argument("a way starts from entries that are named");
   if (pattern.empty()) throw std::invalid_argument("a way goes along one edge or more");
@@ -2994,7 +2587,7 @@ std::vector<std::vector<EcHnsw::Walked>> EcHnsw::ways(const Stop& from, const st
       ids.push_back(node_of(label));
       if (!stop.within) continue;
       const std::size_t first = ids.size();
-      for (const Hit& h : lying_in(label)) ids.push_back(node_of(h.label));
+      for (const Hit& h : under(label)) ids.push_back(node_of(h.label));
       std::sort(ids.begin() + static_cast<std::ptrdiff_t>(first), ids.end());
     }
     return ids;
@@ -3221,11 +2814,6 @@ void EcHnsw::rebuild_tag_members() {
   }
 }
 
-std::size_t EcHnsw::tag_count(const std::string& tag) const {
-  const std::uint32_t t = tag_id(tag);
-  return t == kNone || t >= tag_members_.size() ? 0 : tag_members_[t].size();
-}
-
 bool EcHnsw::remove_tag(Label label, const std::string& tag) {
   const std::uint32_t entry = id_of(label);
   const std::uint32_t t = tag_id(tag);
@@ -3303,138 +2891,34 @@ void EcHnsw::search_layer_tagged(const double* q, double omega_q, const std::vec
   out.assign(best.begin(), best.end());
 }
 
-std::vector<Hit> EcHnsw::search_tagged(const Vec& q_raw, std::size_t k, const std::string& tag, std::size_t ef,
-                                       SearchStats* stats, TagPlan plan) const {
-  if (!along_links()) plan = TagPlan::Scan;
-  const std::uint32_t t = tag_id(tag);
-  if (live_ == 0 || k == 0 || t == kNone) return {};
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  const std::size_t width = std::max(ef == 0 ? params_.ef_search : ef, k);
-  if (plan == TagPlan::Auto) {
-    const double m = static_cast<double>(tag_members_[t].size());
-    plan = m * m <= static_cast<double>(width) * static_cast<double>(params_.M_max0) * static_cast<double>(live_) ? TagPlan::Scan
-                                                                                                           : TagPlan::Beam;
-  }
-  if (plan == TagPlan::Scan) {
-    if (stats != nullptr) stats->dist_evals += tag_members_[t].size();
-    return brute_force_tagged(q_raw, k, tag);
-  }
-  const Vec q = normalize(q_raw);
-  const double omega_q = space_.omega(q);
-  Counters c;
-  std::vector<Hit> hits;
-  // The beam of each channel (one without channels), the hits of all of them in one order.
-  for (std::size_t ch = params_.channels ? 1 : 0; ch < (params_.channels ? kChannels : 1); ++ch) {
-    if (clive_[ch] == 0) continue;
-    std::vector<Cand> cur{Cand{dist_query(q.data(), omega_q, entry_[ch], c), entry_[ch]}};
-    for (int l = top_[ch]; l >= 1; --l) {
-      const Counters before = c;
-      const std::uint32_t entry = cur.front().id;
-      search_layer(q.data(), omega_q, cur, 1, l, c, kNone, cur);
-      record_layer(stats, l, entry, cur, before, c);
-    }
-    const Counters before = c;
-    const std::uint32_t entry = cur.front().id;
-    search_layer_tagged(q.data(), omega_q, cur, width, c, t, cur);
-    record_layer(stats, 0, entry, cur, before, c);
-    for (std::size_t i = 0; i < cur.size() && i < k; ++i) hits.push_back(Hit{labels_[cur[i].id], cur[i].dist});
-  }
-  if (stats != nullptr) {
-    stats->hops += c.hops;
-    stats->dist_evals += c.evals;
-  }
-  std::sort(hits.begin(), hits.end(), hit_less);
-  if (hits.size() > k) hits.resize(k);
-  return hits;
-}
-
-std::vector<Hit> EcHnsw::brute_force_tagged(const Vec& q_raw, std::size_t k, const std::string& tag) const {
-  const std::uint32_t t = tag_id(tag);
-  if (live_ == 0 || k == 0 || t == kNone) return {};
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  const Vec q = normalize(q_raw);
-  const double omega_q = space_.omega(q);
-  std::vector<std::uint32_t> ids;
-  ids.reserve(tag_members_[t].size());
-  for (const std::uint32_t i : tag_members_[t]) {
-    if (!dead(i)) ids.push_back(i);
-  }
-  std::vector<double> dists(ids.size());
-  Counters unused;
-  for (std::size_t from = 0; from < ids.size(); from += kScanChunk) {
-    const std::size_t n = std::min(kScanChunk, ids.size() - from);
-    dist_batch(q.data(), omega_q, ids.data() + from, n, dists.data() + from, unused);
-  }
-  std::vector<Hit> all;
-  all.reserve(ids.size());
-  for (std::size_t j = 0; j < ids.size(); ++j) all.push_back(Hit{labels_[ids[j]], dists[j]});
-  const std::size_t keep = std::min(k, all.size());
-  std::partial_sort(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(keep), all.end(), hit_less);
-  all.resize(keep);
-  return all;
-}
-
 // --- caps --------------------------------------------------------------------------------
 bool EcHnsw::set_radius(Label label, double radius) {
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return false;
+  const std::uint32_t id = id_of(label);
+  if (id == kNone) return false;
   const double r = clamp_radius(radius);
-  if (params_.channels) {
-    // A sphere stays a sphere (its grade is what it is); what it holds is found again.
-    if (grade_at(entry) != Grade::Sphere || r <= 0.0) {
-      throw std::invalid_argument("with channels, only a sphere has a radius, and it stays greater than 0");
-    }
-    if (node(entry).radius == r) return true;
-    unmeet(entry);
-    node_w(entry).radius = r;
-    touch(entry, kDirtyMeta);
-    meet_new(entry);
+  const Grade grade = grade_at(id);
+  if (grade == Grade::Pair || grade == Grade::Circle) throw std::invalid_argument("a pair or a circle is as large as its points make it");
+  if (node(id).radius == r) return true;
+  if (grade == Grade::Sphere && r > 0.0) {
+    unmeet(id);
+    node_w(id).radius = r;
+    touch(id, kDirtyMeta);
+    meet_new(id);
     return true;
   }
-  Node& nd = node_w(entry);
-  if (nd.radius == 0.0 && r > 0.0 && std::find(cap_ids_.begin(), cap_ids_.end(), entry) == cap_ids_.end()) {
-    cap_ids_.push_back(entry);
-  }
-  if (nd.radius != r) {
-    nd.radius = r;
-    touch(entry, kDirtyMeta);
-  }
+  // A point that becomes a sphere, or a sphere a point, goes into the other's graph.
+  Kept k = take_out(id);
+  k.grade = r > 0.0 ? Grade::Sphere : Grade::Point;
+  k.radius = r;
+  k.holders.clear();
+  put_back(k);
+  put_edges(k);
   return true;
 }
 
 double EcHnsw::radius_of(Label label) const {
   const std::uint32_t entry = id_of(label);
   return entry == kNone ? -1.0 : node(entry).radius;
-}
-
-CapRelation EcHnsw::relation_of(std::uint32_t a, std::uint32_t b, double d) const noexcept {
-  const double ra = node(a).radius;
-  const double rb = node(b).radius;
-  const double diameter = space_.manifold.diameter();
-  CapRelation out;
-  out.d = d;
-  out.gap = std::max(0.0, d - ra - rb);
-  out.depth = ra - d - rb;
-  out.lens = std::max(0.0, std::min(ra + rb - d, 2.0 * std::min(ra, rb)));
-  // A ball holds another exactly when d + r_inner <= r_outer (d_E is a metric, and the
-  // geodesic through both centres reaches the far side of the inner ball), or when the
-  // outer ball is the whole space.
-  const bool a_holds = ra >= diameter || d + rb <= ra;
-  const bool b_holds = rb >= diameter || d + ra <= rb;
-  if (a_holds && b_holds) {
-    out.relation = "equal";
-  } else if (a_holds) {
-    out.relation = "contains";
-  } else if (b_holds) {
-    out.relation = "inside";
-  } else if (d < ra + rb) {
-    out.relation = "overlaps";
-  } else if (d == ra + rb) {
-    out.relation = "touches";
-  } else {
-    out.relation = "disjoint";
-  }
-  return out;
 }
 
 void EcHnsw::geodesic_batch(const double* from, const std::vector<std::uint32_t>& ids, std::vector<double>& out) const {
@@ -3448,191 +2932,7 @@ void EcHnsw::geodesic_batch(const double* from, const std::vector<std::uint32_t>
   }
 }
 
-std::vector<std::uint32_t> EcHnsw::live_caps() const {
-  std::vector<std::uint32_t> out;
-  out.reserve(cap_ids_.size());
-  for (const std::uint32_t id : cap_ids_) {
-    if (!dead(id) && node(id).radius > 0.0) out.push_back(id);
-  }
-  std::sort(out.begin(), out.end());
-  return out;
-}
-
-CapRelation EcHnsw::relate(Label a, Label b) const {
-  const std::uint32_t ia = node_of(a);
-  const std::uint32_t ib = node_of(b);
-  std::vector<double> d;
-  geodesic_batch(row(ia), {ib}, d);
-  return relation_of(ia, ib, d[0]);
-}
-
-std::vector<Hit> EcHnsw::caps_containing(const Vec& q_raw) const {
-  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  const Vec q = normalize(q_raw);
-  const std::vector<std::uint32_t> caps = live_caps();
-  std::vector<double> d;
-  geodesic_batch(q.data(), caps, d);
-  const double diameter = space_.manifold.diameter();
-  std::vector<Hit> out;
-  for (std::size_t j = 0; j < caps.size(); ++j) {
-    const double r = node(caps[j]).radius;
-    if (r >= diameter || d[j] <= r) out.push_back(Hit{labels_[caps[j]], r});
-  }
-  std::sort(out.begin(), out.end(), hit_less);
-  return out;
-}
-
-std::vector<Hit> EcHnsw::caps_over(Label label) const {
-  const std::uint32_t x = node_of(label);
-  const std::vector<std::uint32_t> caps = live_caps();
-  std::vector<double> d;
-  geodesic_batch(row(x), caps, d);
-  std::vector<Hit> out;
-  for (std::size_t j = 0; j < caps.size(); ++j) {
-    if (caps[j] == x) continue;
-    const char* rel = relation_of(caps[j], x, d[j]).relation;
-    if (rel[0] == 'c' || rel[0] == 'e') out.push_back(Hit{labels_[caps[j]], node(caps[j]).radius});
-  }
-  std::sort(out.begin(), out.end(), hit_less);
-  return out;
-}
-
-std::vector<Hit> EcHnsw::caps_under(Label label) const {
-  const std::uint32_t c = node_of(label);
-  std::vector<Hit> out;
-  if (node(c).radius <= 0.0) return out;
-  std::vector<std::uint32_t> ids;
-  std::vector<double> d;
-  for (std::uint32_t from = 0; from < count_; from += static_cast<std::uint32_t>(kScanChunk)) {
-    ids.clear();
-    const std::uint32_t to = static_cast<std::uint32_t>(std::min<std::size_t>(count_, from + kScanChunk));
-    for (std::uint32_t i = from; i < to; ++i) {
-      if (!dead(i) && i != c) ids.push_back(i);
-    }
-    geodesic_batch(row(c), ids, d);
-    for (std::size_t j = 0; j < ids.size(); ++j) {
-      const char* rel = relation_of(c, ids[j], d[j]).relation;
-      if (rel[0] == 'c' || rel[0] == 'e') out.push_back(Hit{labels_[ids[j]], d[j]});
-    }
-  }
-  std::sort(out.begin(), out.end(), hit_less);
-  return out;
-}
-
-std::vector<Hit> EcHnsw::caps_overlapping(Label label) const {
-  const std::uint32_t x = node_of(label);
-  const std::vector<std::uint32_t> caps = live_caps();
-  std::vector<double> d;
-  geodesic_batch(row(x), caps, d);
-  std::vector<Hit> out;
-  for (std::size_t j = 0; j < caps.size(); ++j) {
-    if (caps[j] == x) continue;
-    if (relation_of(caps[j], x, d[j]).relation[0] == 'o') {
-      out.push_back(Hit{labels_[caps[j]], d[j] - node(caps[j]).radius - node(x).radius});
-    }
-  }
-  std::sort(out.begin(), out.end(), hit_less);
-  return out;
-}
-
-std::vector<Hit> EcHnsw::caps_disjoint(Label label, std::size_t k) const {
-  const std::uint32_t x = node_of(label);
-  const std::vector<std::uint32_t> caps = live_caps();
-  std::vector<double> d;
-  geodesic_batch(row(x), caps, d);
-  std::vector<Hit> out;
-  for (std::size_t j = 0; j < caps.size(); ++j) {
-    if (caps[j] == x) continue;
-    if (relation_of(caps[j], x, d[j]).relation[0] == 'd') {
-      out.push_back(Hit{labels_[caps[j]], d[j] - node(caps[j]).radius - node(x).radius});
-    }
-  }
-  const std::size_t keep = std::min(k, out.size());
-  std::partial_sort(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(keep), out.end(), hit_less);
-  out.resize(keep);
-  return out;
-}
-
 // --- the graph ---------------------------------------------------------------------------
-std::vector<Hit> EcHnsw::expand(Label start, std::size_t hops, std::size_t limit) const {
-  settle();
-  const std::uint32_t from = node_of(start);
-  std::vector<Hit> out;
-  if (limit == 0) return out;
-  Scratch& s = scratch();
-  s.begin(count_);
-  s.visit(from);
-  std::vector<std::uint32_t> frontier{from};
-  std::vector<std::uint32_t> next;
-  std::vector<double> dists;
-  Counters unused;
-  for (std::size_t hop = 1; hop <= hops && !frontier.empty() && out.size() < limit; ++hop) {
-    next.clear();
-    for (const std::uint32_t f : frontier) {
-      std::size_t count = 0;
-      const std::uint32_t* list = links(f, 0, &count);
-      for (std::size_t j = 0; j < count; ++j) {
-        if (!dead(list[j]) && s.visit(list[j])) next.push_back(list[j]);
-      }
-    }
-    dists.resize(next.size());
-    for (std::size_t at = 0; at < next.size(); at += kScanChunk) {
-      const std::size_t n = std::min(kScanChunk, next.size() - at);
-      dist_batch(row(from), omega_of(from), next.data() + at, n, dists.data() + at, unused);
-    }
-    std::vector<Hit> ring;
-    ring.reserve(next.size());
-    for (std::size_t j = 0; j < next.size(); ++j) ring.push_back(Hit{labels_[next[j]], dists[j]});
-    std::sort(ring.begin(), ring.end(), hit_less);
-    for (const Hit& h : ring) {
-      if (out.size() == limit) break;
-      out.push_back(h);
-    }
-    frontier.swap(next);
-  }
-  return out;
-}
-
-std::vector<Label> EcHnsw::graph_path(Label from_label, Label to_label, std::size_t max_hops) const {
-  settle();
-  const std::uint32_t from = node_of(from_label);
-  const std::uint32_t to = node_of(to_label);
-  if (from == to) return {from_label};
-  Scratch& s = scratch();
-  s.begin(count_);
-  s.visit(from);
-  std::unordered_map<std::uint32_t, std::uint32_t> parent;
-  std::vector<std::uint32_t> frontier{from};
-  std::vector<std::uint32_t> next;
-  bool found = false;
-  for (std::size_t hop = 1; hop <= max_hops && !frontier.empty() && !found; ++hop) {
-    next.clear();
-    for (const std::uint32_t f : frontier) {
-      std::size_t count = 0;
-      const std::uint32_t* list = links(f, 0, &count);
-      for (std::size_t j = 0; j < count; ++j) {
-        const std::uint32_t n = list[j];
-        if (dead(n) || !s.visit(n)) continue;
-        parent.emplace(n, f);
-        if (n == to) {
-          found = true;
-          break;
-        }
-        next.push_back(n);
-      }
-      if (found) break;
-    }
-    frontier.swap(next);
-  }
-  std::vector<Label> path;
-  if (!found) return path;
-  for (std::uint32_t at = to;; at = parent.at(at)) {
-    path.push_back(labels_[at]);
-    if (at == from) break;
-  }
-  std::reverse(path.begin(), path.end());
-  return path;
-}
 
 // --- batches on threads -----------------------------------------------------------------
 void EcHnsw::parallel_for(std::size_t n, unsigned threads, const std::function<void(std::size_t)>& body) const {
@@ -3691,22 +2991,6 @@ void EcHnsw::parallel_for(std::size_t n, unsigned threads, const std::function<v
   }
 }
 
-std::vector<std::vector<Hit>> EcHnsw::search_batch(const std::vector<Vec>& queries, std::size_t k, std::size_t ef,
-                                                   unsigned threads) const {
-  (void)along_links();  // before the threads ask
-  for (const Vec& q : queries) {
-    if (q.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  }
-  std::vector<std::vector<Hit>> out(queries.size());
-  if (!metric_->concurrent()) threads = 1;
-  parallel_for(queries.size(), threads, [&](std::size_t i) { out[i] = search(queries[i], k, ef); });
-  return out;
-}
-
-std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, unsigned threads) {
-  return insert_batch(labels, vs, std::vector<std::uint64_t>{}, threads);
-}
-
 std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,
                                  unsigned threads) {
   return insert_batch(labels, vs, keys, nullptr, threads);
@@ -3716,7 +3000,6 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
                                  const std::vector<std::vector<std::uint32_t>>* held_by, unsigned threads) {
   if (labels.size() != vs.size()) throw std::invalid_argument("a batch needs one vector for each label");
   if (!keys.empty() && keys.size() != labels.size()) throw std::invalid_argument("a batch needs one key for each label");
-  if (!keys.empty()) need_channels("a batch with keys");
   {
     std::unordered_set<Label> seen;
     seen.reserve(labels.size());
@@ -3740,36 +3023,29 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
     for (std::size_t i = first; i < first + count; ++i) {
       const Vec unit = normalize(vs[i]);
       std::uint32_t id = 0;
-      if (params_.channels) {
-        id = add_graded(labels[i], unit, Grade::Point, keys.empty() ? Rng::mix(labels[i], 0) : keys[i]);
-      } else {
-        const double omega = space_.omega(unit);
-        id = add_node(labels[i], unit, omega, sample_level(rng_, params_.M, omega / space_.field.omega0(), params_.alpha, params_.max_level));
-      }
+      id = add_graded(labels[i], unit, Grade::Point, keys.empty() ? Rng::mix(labels[i], 0) : keys[i]);
       (void)link_new(id, wait);
       part.push_back(id);
     }
-    if (params_.channels) {
-      // What each point meets: found on the threads (the spheres that hold it, walked down
-      // from the roots; the circles it lies on, a scan), which reads only what a point does
-      // not change; then linked one after the other, in the order of the entries.
-      std::vector<std::vector<std::uint32_t>> holders(count);
-      std::vector<std::vector<std::uint32_t>> circles(count);
-      std::vector<std::uint32_t> all_circles;
-      for (const auto& [id, shape] : shapes_) {
-        if (!dead(id) && grade_at(id) == Grade::Circle) all_circles.push_back(id);
+    // What each point meets: found on the threads (the spheres that hold it, walked down
+    // from the roots; the circles it lies on, a scan), which reads only what a point does
+    // not change; then linked one after the other, in the order of the entries.
+    std::vector<std::vector<std::uint32_t>> holders(count);
+    std::vector<std::vector<std::uint32_t>> circles(count);
+    std::vector<std::uint32_t> all_circles;
+    for (const auto& [id, shape] : shapes_) {
+      if (!dead(id) && grade_at(id) == Grade::Circle) all_circles.push_back(id);
+    }
+    std::sort(all_circles.begin(), all_circles.end());
+    parallel_for(count, threads, [&](std::size_t i) {
+      holders[i] = held_by != nullptr ? (*held_by)[first + i] : holders_of(part[i]);
+      for (const std::uint32_t c : all_circles) {
+        if (on_circle(c, row(part[i]))) circles[i].push_back(c);
       }
-      std::sort(all_circles.begin(), all_circles.end());
-      parallel_for(count, threads, [&](std::size_t i) {
-        holders[i] = held_by != nullptr ? (*held_by)[first + i] : holders_of(part[i]);
-        for (const std::uint32_t c : all_circles) {
-          if (on_circle(c, row(part[i]))) circles[i].push_back(c);
-        }
-      });
-      for (std::size_t i = 0; i < count; ++i) {
-        put_inside(part[i], holders[i]);
-        for (const std::uint32_t c : circles[i]) link_meet(part[i], c, Meet::On);
-      }
+    });
+    for (std::size_t i = 0; i < count; ++i) {
+      put_inside(part[i], holders[i]);
+      for (const std::uint32_t c : circles[i]) link_meet(part[i], c, Meet::On);
     }
     trim();  // nothing of the part is held from here on
   }
@@ -3795,10 +3071,6 @@ void EcHnsw::IdSet::erase(std::uint32_t id) {
   at[id] = kNone;
 }
 
-void EcHnsw::need_channels(const char* what) const {
-  if (!params_.channels) throw std::invalid_argument(std::string(what) + " needs an index with channels (channels: grade)");
-}
-
 std::uint32_t EcHnsw::add_graded(Label label, const Vec& unit, Grade grade, std::uint64_t key) {
   if (unit.size() != space_.manifold.dim) throw std::invalid_argument("vector dimension does not match the space");
   if (id_of(label) != kNone) throw std::invalid_argument("label already present in the index");
@@ -3811,7 +3083,6 @@ std::uint32_t EcHnsw::add_graded(Label label, const Vec& unit, Grade grade, std:
 }
 
 int EcHnsw::insert_point(Label label, const Vec& v, std::uint64_t key, const std::vector<std::string>& tags) {
-  need_channels("insert_point");
   const std::uint32_t id = add_graded(label, normalize(v), Grade::Point, key);
   const int level = link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
@@ -3825,12 +3096,10 @@ int EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, std::ui
 
 int EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, std::uint64_t key, const std::vector<std::string>& tags,
                           const Fit* fit) {
-  need_channels("insert_sphere");
   const double r = clamp_radius(radius);
   if (r <= 0.0) throw std::invalid_argument("a sphere's radius must be greater than 0");
   const std::uint32_t id = add_graded(label, normalize(centre), Grade::Sphere, key);
   node_w(id).radius = r;
-  cap_ids_.push_back(id);
   const int level = link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   if (fit != nullptr) {  // it holds nothing
@@ -3909,7 +3178,6 @@ std::string EcHnsw::make_shape(const std::vector<Label>& points, Shape* shape, V
 }
 
 std::string EcHnsw::shape_error(const std::vector<Label>& points) const {
-  if (!params_.channels) return "pairs and circles need a space with channels (channels: grade)";
   if (points.size() != 2 && points.size() != 3) return "a pair is made from two points and a circle from three";
   Shape shape;
   Vec centre;
@@ -3927,7 +3195,6 @@ int EcHnsw::insert_shape(Label label, Shape shape, const Vec& centre, Grade grad
 }
 
 int EcHnsw::insert_pair(Label label, Label a, Label b, std::uint64_t key, const std::vector<std::string>& tags) {
-  need_channels("insert_pair");
   Shape shape;
   Vec centre;
   const std::string why = make_shape({a, b}, &shape, &centre);
@@ -3936,24 +3203,11 @@ int EcHnsw::insert_pair(Label label, Label a, Label b, std::uint64_t key, const 
 }
 
 int EcHnsw::insert_circle(Label label, Label a, Label b, Label c, std::uint64_t key, const std::vector<std::string>& tags) {
-  need_channels("insert_circle");
   Shape shape;
   Vec centre;
   const std::string why = make_shape({a, b, c}, &shape, &centre);
   if (!why.empty()) throw std::invalid_argument(why);
   return insert_shape(label, std::move(shape), centre, Grade::Circle, key, tags);
-}
-
-std::vector<Label> EcHnsw::ends(Label label) const {
-  std::vector<Label> out;
-  const std::uint32_t entry = id_of(label);
-  if (entry == kNone) return out;
-  const auto shape = shapes_.find(entry);
-  if (shape == shapes_.end()) return out;
-  for (const std::uint32_t p : shape->second) {
-    if (!dead(p)) out.push_back(labels_[p]);
-  }
-  return out;
 }
 
 void EcHnsw::pair_ends(std::uint32_t x, Vec& a, Vec& b) const {
@@ -3969,7 +3223,7 @@ void EcHnsw::pair_ends(std::uint32_t x, Vec& a, Vec& b) const {
 }
 
 void EcHnsw::keep_pair_ends(std::uint32_t p) {
-  if (!params_.channels || grade_at(p) != Grade::Point) return;
+  if (grade_at(p) != Grade::Point) return;
   Vec a, b;
   for (const MeetRef& m : meet_list(p)) {
     if (m.how != Meet::End || grade_at(m.id) != Grade::Pair) continue;
@@ -4347,8 +3601,8 @@ bool EcHnsw::holds_ball(std::uint32_t s, const double* c, double r) const {
   return covers(diameter, rs, between(m, row(s), c, dim_, cover_reach(diameter, rs) - r), r, false, true);
 }
 
-bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::vector<std::uint32_t>& allowed, Fit* fit) const {
-  if (!holds_ball(first, c.data(), r)) return false;
+bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::vector<std::uint32_t>& allowed, Fit* fit, bool apart) const {
+  if (first != kNone && !holds_ball(first, c.data(), r)) return false;
   const Manifold& m = space_.manifold;
   const double diameter = m.diameter();
   const double eps = 1e-9 * diameter;
@@ -4402,12 +3656,17 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
     if (step.n == Step::kMost) run();
     step_add(step, s, as_far);
   };
-  marks.set(first, kTested | kHolds);
-  stack.push_back(first);
-  for (const MeetRef& link : meet_list(first)) {
-    if (link.how == Meet::Overlaps) ask(link.id);
+  if (first == kNone) {  // it is to lie in none: every sphere that would hold it lies in one at the top, or is one
+    for (const std::uint32_t s : roots_.ids) ask(s);
+  } else {
+    marks.set(first, kTested | kHolds);
+    stack.push_back(first);
+    for (const MeetRef& link : meet_list(first)) {
+      if (link.how == Meet::Overlaps) ask(link.id);
+    }
   }
   run();
+  if (first == kNone && !stack.empty()) return false;
   while (!stack.empty()) {
     const std::uint32_t s = stack.back();
     stack.pop_back();
@@ -4423,7 +3682,7 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
     smallest.push_back(s);
   }
   std::sort(smallest.begin(), smallest.end());
-  std::uint32_t from = smallest.front();
+  std::uint32_t from = smallest.empty() ? kNone : smallest.front();
   for (const std::uint32_t h : smallest) {
     if (meet_list(h).size() < meet_list(from).size()) from = h;
   }
@@ -4432,11 +3691,15 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
   // apart than eps are no further apart along any one axis, so one coordinate rules out nearly all.
   if (r == 0.0) {
     const double off = 1.5 * eps * std::sqrt(m.kappa);
-    for (const MeetRef& link : meet_list(from)) {
-      if (link.how != Meet::Holds || link_grade(link) != Grade::Point) continue;
-      const double* y = row(link.id);
-      if (std::abs(y[0] - c[0]) > off && (m.model != Model::Elliptic || std::abs(y[0] + c[0]) > off)) continue;
-      if (holds_at(c.data(), 0.0, link.id, false, nullptr)) return false;
+    const auto on_it = [&](std::uint32_t p) {
+      const double* y = row(p);
+      if (std::abs(y[0] - c[0]) > off && (m.model != Model::Elliptic || std::abs(y[0] + c[0]) > off)) return false;
+      return holds_at(c.data(), 0.0, p, false, nullptr);
+    };
+    if (apart && from != kNone) {
+      for (const MeetRef& link : meet_list(from)) {
+        if (link.how == Meet::Holds && link_grade(link) == Grade::Point && on_it(link.id)) return false;
+      }
     }
     fit->holders = std::move(smallest);
     fit->met.clear();
@@ -4445,8 +3708,11 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
   // What it would hold lies in each of those: down the links from the one with the fewest,
   // through the spheres that meet the ball (gather_inside's walk).
   std::vector<Cand> met;
-  marks.set(from, kReached);
-  stack.assign(1, from);
+  stack.clear();
+  if (from != kNone) {
+    marks.set(from, kReached);
+    stack.push_back(from);
+  }
   // Whether y, at d, is not in the way: held by the ball, or a sphere the ball would cross too
   // deep. A sphere it would cross, neither holding the other, it crosses no deeper than to the
   // other's centre: neither holds the centre of the other. Else a sphere crossed more deeply
@@ -4481,24 +3747,32 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
     step_add(step, y, as_far);
     return true;
   };
+  const auto free_of = [&](std::uint32_t y, Grade grade) {
+    if (grade == Grade::Sphere || grade == Grade::Point) return look(y, true);
+    return !holds_at(c.data(), r, y, false, nullptr);
+  };
+  if (from == kNone) {
+    for (const IdSet* top : {&roots_, &free_}) {
+      for (const std::uint32_t y : top->ids) {
+        if (!free_of(y, grade_at(y))) return false;
+      }
+    }
+    if (!all_clear(true)) return false;
+  }
   while (!stack.empty()) {
     const std::uint32_t t = stack.back();
     stack.pop_back();
     for (const MeetRef& link : meet_list(t)) {
-      if (link.how != Meet::Holds && link.how != Meet::Through) continue;
-      const Grade grade = link_grade(link);
-      if (grade == Grade::Sphere || grade == Grade::Point) {
-        if (!look(link.id, true)) return false;
-      } else if (holds_at(c.data(), r, link.id, false, nullptr)) {
-        return false;
-      }
+      if ((link.how == Meet::Holds || link.how == Meet::Through) && !free_of(link.id, link_grade(link))) return false;
     }
     if (!all_clear(true)) return false;
   }
   // A sphere it would cross that is not inside `from` meets `from` and crosses it (the ball
   // lies in `from`), so it is one of the crossings linked to `from`.
-  for (const MeetRef& link : meet_list(from)) {
-    if (link.how == Meet::Overlaps && !look(link.id, false)) return false;
+  if (from != kNone) {
+    for (const MeetRef& link : meet_list(from)) {
+      if (link.how == Meet::Overlaps && !look(link.id, false)) return false;
+    }
   }
   if (!all_clear(false)) return false;
   fit->holders = std::move(smallest);
@@ -4508,6 +3782,10 @@ bool EcHnsw::ball_fits(const Vec& c, double r, std::uint32_t first, const std::v
 
 Vec EcHnsw::deepest_point(const std::vector<std::uint32_t>& in, const Vec& start, double* depth) const {
   const Manifold& m = space_.manifold;
+  if (in.empty()) {
+    *depth = 0.5 * m.diameter();
+    return normalize(start);
+  }
   std::vector<double> away;
   const auto least = [&](const Vec& x, std::uint32_t* worst) {
     geodesic_batch(x.data(), in, away);
@@ -4562,7 +3840,7 @@ Vec EcHnsw::deepest_point(const std::vector<std::uint32_t>& in, const Vec& start
 }
 
 bool EcHnsw::fit_in(const std::vector<std::uint32_t>& in, const Vec& start, double radius, std::uint32_t first,
-                    const std::vector<std::uint32_t>& allowed, std::uint64_t seed, Vec* centre, double* r, Fit* fit) const {
+                    const std::vector<std::uint32_t>& allowed, std::uint64_t seed, Vec* centre, double* r, Fit* fit, bool apart) const {
   const Manifold& m = space_.manifold;
   double depth = 0.0;
   const Vec x = deepest_point(in, start, &depth);
@@ -4624,7 +3902,7 @@ bool EcHnsw::fit_in(const std::vector<std::uint32_t>& in, const Vec& start, doub
   double rr = std::min(radius, 0.5 * depth);
   for (int smaller = 0; smaller < 3; ++smaller, rr *= 0.5) {
     if (smaller > 0 && rr == 0.0) break;  // a point is no smaller the second time
-    if (ball_fits(x, rr, first, allowed, fit)) {
+    if (ball_fits(x, rr, first, allowed, fit, apart)) {
       *centre = x;
       *r = rr;
       return true;
@@ -4635,7 +3913,7 @@ bool EcHnsw::fit_in(const std::vector<std::uint32_t>& in, const Vec& start, doub
         Vec y(dim_);
         for (std::size_t i = 0; i < dim_; ++i) y[i] = x[i] * std::cos(angle) + u[i] * std::sin(angle);
         y = normalize(y);
-        if (ball_fits(y, rr, first, allowed, fit)) {
+        if (ball_fits(y, rr, first, allowed, fit, apart)) {
           *centre = std::move(y);
           *r = rr;
           return true;
@@ -4659,23 +3937,9 @@ std::vector<std::uint32_t> EcHnsw::fit_within(Label label, const Vec& centre, co
   return in;
 }
 
-EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r0, const std::vector<std::uint32_t>& in) const {
+EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r0, const std::vector<std::uint32_t>& in, bool apart) const {
   // What it may lie in: those spheres and every sphere above them.
-  std::vector<std::uint32_t> allowed;
-  {
-    WalkMarks& marks = walk_marks();
-    marks.start(count_);
-    std::vector<std::uint32_t> stack = in;
-    while (!stack.empty()) {
-      const std::uint32_t s = stack.back();
-      stack.pop_back();
-      if ((marks.get(s) & kWalked) != 0) continue;
-      marks.set(s, kWalked);
-      allowed.push_back(s);
-      for (const std::uint32_t h : holders_linked(s)) stack.push_back(h);
-    }
-    std::sort(allowed.begin(), allowed.end());
-  }
+  const std::vector<std::uint32_t> allowed = and_above(in);
   const Manifold& m = space_.manifold;
   const auto held = [&](const Vec& c, double r) {
     std::vector<std::uint32_t> out;
@@ -4698,9 +3962,18 @@ EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r
   std::vector<std::uint32_t> lies;  // the spheres of `in` the ball lies in
   Fit fit, now_fit;
   // Where it is proposed, when it fits there: in the spheres of `in` that hold it.
-  {
+  bool alone = false;  // in no sphere, as none was given
+  if (in.empty()) {
+    alone = true;
+    if (ball_fits(c0, r0, kNone, allowed, &fit, apart)) {
+      at = c0;
+      r = r0;
+    } else {
+      alone = fit_in(in, c0, r0, kNone, allowed, seed, &at, &r, &fit, apart);
+    }
+  } else {
     const std::vector<std::uint32_t> holding = held(c0, r0);
-    if (!holding.empty() && ball_fits(c0, r0, smallest(holding), allowed, &fit)) {
+    if (!holding.empty() && ball_fits(c0, r0, smallest(holding), allowed, &fit, apart)) {
       at = c0;
       r = r0;
       lies = holding;
@@ -4753,7 +4026,7 @@ EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r
         const std::vector<std::uint32_t> spheres = ids();
         Vec c;
         double rc = 0.0;
-        if (fit_in(spheres, c0, r0, smallest(spheres), allowed, seed, &c, &rc, &now_fit)) {
+        if (fit_in(spheres, c0, r0, smallest(spheres), allowed, seed, &c, &rc, &now_fit, apart)) {
           std::vector<std::uint32_t> now = held(c, rc);
           if (now.size() > lies.size()) {
             at = std::move(c);
@@ -4793,7 +4066,7 @@ EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r
       for (const std::size_t i : order) {
         Vec c;
         double rc = 0.0;
-        if (fit_in({in[i]}, c0, r0, in[i], allowed, seed, &c, &rc, &fit)) {
+        if (fit_in({in[i]}, c0, r0, in[i], allowed, seed, &c, &rc, &fit, apart)) {
           at = std::move(c);
           r = rc;
           lies = held(at, r);
@@ -4807,31 +4080,17 @@ EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r
   for (const std::uint32_t s : in) {
     if (std::find(lies.begin(), lies.end(), s) != lies.end()) place.lies.push_back(labels_[s]);
   }
+  place.found = alone || !place.lies.empty();
   place.at = std::move(at);
   place.radius = r;
   place.fit = std::move(fit);
   return place;
 }
 
-std::vector<Label> EcHnsw::fit_sphere(Label label, const Vec& centre, double radius, const std::vector<Label>& within, std::uint64_t key,
-                                      const std::vector<std::string>& tags) {
-  need_channels("fit_sphere");
-  const double r0 = clamp_radius(radius);  // 0: a point
-  Place place = find_place(label, centre, r0, fit_within(label, centre, within));
-  if (place.lies.empty()) return {};
-  if (place.radius > 0.0) {
-    (void)insert_sphere(label, place.at, place.radius, key, tags, &place.fit);
-  } else {
-    (void)insert_point(label, place.at, key, tags);
-  }
-  return place.lies;
-}
-
 std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                                     const std::vector<double>& radii, const std::vector<std::vector<Label>>& withins,
                                                     const std::vector<std::uint64_t>& keys,
                                                     const std::vector<std::vector<std::string>>& tags, unsigned threads) {
-  need_channels("fit_spheres");
   const std::size_t n = labels.size();
   if (centres.size() != n || radii.size() != n || withins.size() != n || keys.size() != n || (!tags.empty() && tags.size() != n)) {
     throw std::invalid_argument("fit_spheres needs one centre, one radius, one list of spheres and one key for each label");
@@ -4885,7 +4144,6 @@ std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& la
 std::vector<std::vector<Label>> EcHnsw::fit_points(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                                    const std::vector<std::vector<Label>>& withins, const std::vector<std::uint64_t>& keys,
                                                    const std::vector<std::vector<std::string>>& tags, unsigned threads) {
-  need_channels("fit_points");
   const std::size_t n = labels.size();
   if (centres.size() != n || withins.size() != n || keys.size() != n || (!tags.empty() && tags.size() != n)) {
     throw std::invalid_argument("fit_points needs one centre, one list of spheres and one key for each label");
@@ -4951,7 +4209,10 @@ std::vector<std::vector<Label>> EcHnsw::fit_points(const std::vector<Label>& lab
     for (std::size_t i = 0; i < count; ++i) {
       if (taken[i] == 0) continue;
       const std::size_t at = first + i;
-      out[at] = fit_sphere(labels[at], centres[at], 0.0, withins[at], keys[at], tags.empty() ? std::vector<std::string>{} : tags[at]);
+      Place place = find_place(labels[at], centres[at], 0.0, in[at]);
+      if (place.lies.empty()) continue;
+      (void)insert_point(labels[at], place.at, keys[at], tags.empty() ? std::vector<std::string>{} : tags[at]);
+      out[at] = std::move(place.lies);
     }
   }
   return out;
@@ -5021,11 +4282,16 @@ void EcHnsw::unmeet(std::uint32_t x, bool keep_ends) {
       const std::vector<std::uint32_t> rest = holders_linked(y);
       std::vector<std::uint32_t> add;
       for (const std::uint32_t h : above) {
-        if (std::none_of(rest.begin(), rest.end(), [&](std::uint32_t d) { return ball_holds(h, d, nullptr); })) add.push_back(h);
+        if (std::any_of(rest.begin(), rest.end(), [&](std::uint32_t d) { return ball_holds(h, d, nullptr); })) continue;
+        if (ball_holds(h, y, nullptr)) {
+          add.push_back(h);
+        } else {
+          say_inside(y, h);
+        }
       }
       if (!add.empty()) {
         put_inside(y, add);
-      } else if (rest.empty()) {
+      } else if (at_top(y)) {
         put_inside(y, {});  // held by nothing now: back at the top
       }
     }
@@ -5042,29 +4308,647 @@ void EcHnsw::rebuild_roots() {
   free_.clear();
   for (std::uint32_t id = 0; id < count_; ++id) {
     trim_now();
-    if (dead(id) || !holders_linked(id).empty()) continue;
+    if (dead(id) || !at_top(id)) continue;
     (grade_at(id) == Grade::Sphere ? roots_ : free_).add(id);
   }
 }
 
 Grade EcHnsw::grade_of(Label label) const {
-  if (!params_.channels) return Grade::None;
   const std::uint32_t entry = id_of(label);
   return entry == kNone ? Grade::None : grade_at(entry);
 }
 
 std::vector<Label> EcHnsw::meets(Label label, Meet how) const {
-  need_channels("meets");
+  const std::uint32_t id = node_of(label);
   std::vector<Label> out;
-  for (const MeetRef& m : meet_list(node_of(label))) {
+  if (how == Meet::Joins) {
+    if (grade_at(id) != Grade::Pair) return out;
+    for (const std::uint32_t p : shapes_.at(id)) {
+      if (!dead(p)) out.push_back(labels_[p]);
+    }
+    return out;
+  }
+  for (const MeetRef& m : meet_list(id)) {
     if (m.how == how) out.push_back(labels_[m.id]);
   }
   std::sort(out.begin(), out.end());
   return out;
 }
 
+// --- things put in by what they lie in: their places worked out ---------------------------------
+
+bool EcHnsw::at_top(std::uint32_t x) const {
+  const std::vector<std::uint32_t> holders = holders_linked(x);
+  return std::none_of(holders.begin(), holders.end(), [&](std::uint32_t h) { return ball_holds(h, x, nullptr); });
+}
+
+bool EcHnsw::wait_no_more(std::uint32_t id) {
+  const auto at = std::lower_bound(waiting_.begin(), waiting_.end(), id);
+  if (at == waiting_.end() || *at != id) return false;
+  waiting_.erase(at);
+  making_.reset();  // begun with it
+  if (node(id).level == max_level_) {  // nothing may be left as high as it was
+    max_level_ = *std::max_element(top_.begin(), top_.end());
+    for (const std::uint32_t other : waiting_) max_level_ = std::max(max_level_, node(other).level);
+  }
+  return true;
+}
+
+void EcHnsw::say_inside(std::uint32_t x, std::uint32_t h) {
+  unlink_meet(x, h);  // spheres that cross
+  link_meet(x, h, Meet::Inside);
+}
+
+void EcHnsw::meet_holders(std::uint32_t x, const std::vector<Label>& holders) {
+  meet_new(x);
+  for (const Label h : holders) {
+    const std::vector<Hit> all = over(labels_[x]);
+    if (std::none_of(all.begin(), all.end(), [h](const Hit& hit) { return hit.label == h; })) say_inside(x, id_of(h));
+  }
+}
+
+EcHnsw::Kept EcHnsw::take_out(std::uint32_t x) {
+  Kept k;
+  k.label = labels_[x];
+  k.grade = grade_at(x);
+  k.level = node(x).level;
+  k.at.assign(row(x), row(x) + dim_);
+  k.radius = node(x).radius;
+  for (const std::uint32_t h : holders_linked(x)) k.holders.push_back(labels_[h]);
+  k.tags = tags_of(k.label);
+  for (const EdgeRef& e : out_list(x)) k.edges.push_back(Edge{k.label, e.tag, labels_[e.other]});
+  for (const EdgeRef& e : in_list(x)) k.edges.push_back(Edge{labels_[e.other], e.tag, k.label});
+  (void)remove(k.label);
+  return k;
+}
+
+void EcHnsw::put_back(const Kept& k) {
+  const Vec unit = normalize(k.at);
+  const std::uint32_t id = add_node(k.label, unit, space_.omega(unit), k.level);
+  set_grade(id, static_cast<std::uint8_t>(k.grade));
+  node_w(id).radius = k.radius;
+  (void)link_new(id, expect(waiting_threads_));
+  for (const std::string& tag : k.tags) add_tag(k.label, tag);
+  meet_holders(id, k.holders);
+}
+
+/// The least radius of a sphere that things are put in, of the diameter: smaller, it would be full soon.
+constexpr double kLeastRoom = 1e-4;
+
+double EcHnsw::room(const Vec& c, const std::vector<Label>& holders) const {
+  const Manifold& m = space_.manifold;
+  double r = 0.25 * m.diameter();
+  std::vector<std::uint32_t> in;  // the first above it that hold it where it is
+  std::vector<std::uint32_t> beside;
+  std::vector<std::uint32_t> up;
+  for (const Label label : holders) up.push_back(id_of(label));
+  for (std::size_t i = 0; i < up.size(); ++i) {
+    const std::uint32_t h = up[i];
+    if (std::find(up.begin(), up.begin() + static_cast<std::ptrdiff_t>(i), h) != up.begin() + static_cast<std::ptrdiff_t>(i)) continue;
+    const double inside = node(h).radius - between(m, row(h), c.data(), dim_);
+    if (inside <= 0.0) {
+      for (const std::uint32_t a : holders_linked(h)) up.push_back(a);
+      continue;
+    }
+    in.push_back(h);
+    r = std::min(r, 0.9 * inside);
+    for (const MeetRef& link : meet_list(h)) {
+      if (link.how == Meet::Holds || link.how == Meet::Through) beside.push_back(link.id);
+    }
+  }
+  if (in.empty()) {
+    beside = roots_.ids;
+    beside.insert(beside.end(), free_.ids.begin(), free_.ids.end());
+  }
+  // As far as half of the way to what lies nearest beside it, so that this has as much room when something is put in it.
+  std::vector<double> away;
+  geodesic_batch(c.data(), beside, away);
+  for (std::size_t i = 0; i < beside.size(); ++i) {
+    const double gap = away[i] - node(beside[i]).radius;
+    if (gap > 0.0) r = std::min(r, 0.5 * gap);
+  }
+  // And no further than where it holds nothing and lies in the same spheres.
+  const std::vector<std::uint32_t> allowed = and_above(in);
+  std::uint32_t first = kNone;
+  for (const std::uint32_t h : in) {
+    if (first == kNone || node(h).radius < node(first).radius) first = h;
+  }
+  Fit fit;
+  while (r > kLeastRoom * m.diameter()) {
+    if (ball_fits(c, r, first, allowed, &fit)) return r;
+    r *= 0.5;
+  }
+  return 0.0;
+}
+
+std::vector<std::uint32_t> EcHnsw::and_above(std::vector<std::uint32_t> spheres) const {
+  WalkMarks& marks = walk_marks();
+  marks.start(count_);
+  std::vector<std::uint32_t> out;
+  while (!spheres.empty()) {
+    const std::uint32_t s = spheres.back();
+    spheres.pop_back();
+    if ((marks.get(s) & kWalked) != 0) continue;
+    marks.set(s, kWalked);
+    out.push_back(s);
+    for (const std::uint32_t h : holders_linked(s)) spheres.push_back(h);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+void EcHnsw::widen(Label label) {
+  const std::uint32_t x = id_of(label);
+  std::vector<Label> holders;
+  for (const std::uint32_t h : holders_linked(x)) holders.push_back(labels_[h]);
+  if (std::binary_search(waiting_.begin(), waiting_.end(), x)) {  // it has no links yet: it goes over to the spheres where it is
+    keep_pair_ends(x);
+    unmeet(x);
+    const double r = room(Vec(row(x), row(x) + dim_), holders);
+    if (r > 0.0) {
+      making_.reset();
+      --clive_[static_cast<std::size_t>(channel_of(x))];
+      set_grade(x, static_cast<std::uint8_t>(Grade::Sphere));
+      ++clive_[static_cast<std::size_t>(channel_of(x))];
+      node_w(x).radius = r;
+      touch(x, kDirtyNode);
+      meet_holders(x, holders);
+      return;
+    }
+  }
+  Kept k = take_out(x);
+  k.holders = std::move(holders);
+  widen_near(k);
+  put_back(k);
+  put_edges(k);
+}
+
+void EcHnsw::widen_near(Kept& k) const {
+  k.grade = Grade::Sphere;
+  k.radius = room(k.at, k.holders);
+  if (k.radius > 0.0) return;
+  // Something lies on its very spot: it goes a little beside it. Where there is no room it goes another way from the middle of
+  // what holds it, then in a sphere above that, twice as wide each time, and at last at the top.
+  std::vector<std::uint32_t> above;
+  for (const Label h : k.holders) above.push_back(id_of(h));
+  above = and_above(std::move(above));
+  std::sort(above.begin(), above.end(), [&](std::uint32_t a, std::uint32_t b) { return node(a).radius < node(b).radius; });
+  std::vector<Label> in = k.holders;
+  Rng rng(k.label);
+  const Vec about = normalize(k.at);
+  double wide = 8.0 * kLeastRoom * space_.manifold.diameter();
+  for (int turn = 1; k.radius == 0.0; ++turn) {
+    if (turn == 400) throw std::runtime_error("the space has no room left");  // GCOVR_EXCL_LINE: a free spot at the top, any way
+    if (turn % 4 == 0) {
+      const auto next = std::find_if(above.begin(), above.end(), [&](std::uint32_t s) { return node(s).radius >= wide; });
+      in.clear();
+      if (next != above.end()) {
+        in.push_back(labels_[*next]);
+        wide = 2.0 * node(*next).radius;
+      }
+    }
+    Vec at = about;
+    for (double& e : at) e += (turn < 4 ? kLeastRoom : 1.0) * (2.0 * rng.uniform() - 1.0);
+    k.at = place_for(k.label, at, in);
+    k.radius = room(k.at, in);
+  }
+}
+
+void EcHnsw::put_edges(const Kept& k) {
+  for (const Edge& e : k.edges) {
+    if (id_of(e.from) != kNone && id_of(e.to) != kNone) insert_edge(e.from, e.to, std::string(tag_name(e.tag)));
+  }
+}
+
+Vec EcHnsw::place_for(Label label, const Vec& about, const std::vector<Label>& holders) const {
+  const Manifold& m = space_.manifold;
+  std::vector<std::uint32_t> in;
+  for (const Label h : holders) {
+    const std::uint32_t id = id_of(h);
+    if (std::find(in.begin(), in.end(), id) == in.end()) in.push_back(id);
+  }
+  // Where nothing fits in what is to hold it, as deep in many spheres, it goes in what holds that.
+  for (;;) {
+    Vec start = normalize(about);
+    const bool there = std::all_of(in.begin(), in.end(), [&](std::uint32_t h) { return holds_ball(h, start.data(), 0.0); });
+    if (!there) {
+      // From the middle of what holds it, the way `about` lies.
+      double depth = 0.0;
+      Vec middle = deepest_point(in, start, &depth);
+      if (depth <= 0.0) {
+        const std::uint32_t widest = *std::max_element(in.begin(), in.end(), [&](std::uint32_t a, std::uint32_t b) { return node(a).radius < node(b).radius; });
+        middle.assign(row(widest), row(widest) + dim_);
+        depth = node(widest).radius;
+      }
+      const double way = m.geodesic(middle, start);
+      if (way > 0.0) start = m.arc_point(middle, start, std::min(1.0, 0.6 * depth / way));
+    }
+    const Place place = find_place(label, start, 0.0, in, false);
+    if (place.found) return place.at;
+    std::vector<std::uint32_t> above;
+    for (const std::uint32_t h : in) {
+      for (const std::uint32_t a : holders_linked(h)) above.push_back(a);
+    }
+    if (in.empty()) throw std::runtime_error("the space has no room left");  // GCOVR_EXCL_LINE: a point on each of some hundred places
+    std::sort(above.begin(), above.end());
+    above.erase(std::unique(above.begin(), above.end()), above.end());
+    in = std::move(above);
+  }
+}
+
+const char* EcHnsw::why_not_in(Label label, Label holder) const {
+  if (holder == label) return "nothing lies in itself";
+  const Grade grade = grade_of(holder);
+  if (grade == Grade::None) return "it is not there";
+  if (grade != Grade::Point && grade != Grade::Sphere) return "nothing lies in a pair or a circle";
+  const std::vector<Hit> above = over(holder);
+  return std::any_of(above.begin(), above.end(), [label](const Hit& hit) { return hit.label == label; }) ? "it lies in that itself" : nullptr;
+}
+
+void EcHnsw::put(Label label, const Vec& about, const std::vector<Label>& within, std::uint64_t key, const std::vector<std::string>& tags,
+                 bool there) {
+  if (about.size() != dim_) throw std::invalid_argument("vector dimension does not match the space");
+  for (const Label h : within) {
+    if (const char* why = why_not_in(label, h)) throw std::invalid_argument(why);
+  }
+  std::vector<Label> holders;
+  for (const Label h : within) {
+    if (std::find(holders.begin(), holders.end(), h) == holders.end()) holders.push_back(h);
+  }
+  const auto widen_them = [&] {
+    for (const Label h : holders) {
+      if (grade_of(h) == Grade::Point) widen(h);
+    }
+  };
+  if (id_of(label) == kNone) {
+    widen_them();
+    const Vec at = place_for(label, about, holders);
+    const std::uint32_t id = add_graded(label, at, Grade::Point, key);
+    (void)link_new(id, expect(waiting_threads_));
+    for (const std::string& tag : tags) add_tag(label, tag);
+    meet_holders(id, holders);
+    return;
+  }
+  for (const std::string& tag : tags) add_tag(label, tag);
+  const std::vector<Hit> known = over(label);
+  std::erase_if(holders, [&](Label h) { return std::any_of(known.begin(), known.end(), [h](const Hit& hit) { return hit.label == h; }); });
+  if (holders.empty() && !there) return;
+  widen_them();
+  move_in(label, holders, there ? about : Vec(row(id_of(label)), row(id_of(label)) + dim_));
+}
+
+void EcHnsw::move_in(Label label, const std::vector<Label>& holders, const Vec& about, bool there) {
+  const Manifold& m = space_.manifold;
+  // The entry and what lies in it, each after what holds it; pairs and circles stay where they were made.
+  std::vector<std::pair<std::size_t, Label>> order{{0, label}};
+  for (const Hit& hit : under(label)) {
+    const Grade grade = grade_of(hit.label);
+    if (grade == Grade::Point || grade == Grade::Sphere) order.emplace_back(over(hit.label).size() + 1, hit.label);
+  }
+  std::sort(order.begin() + 1, order.end());
+  std::vector<Kept> all;
+  for (const auto& [depth, one] : order) {
+    Kept k;
+    for (const std::uint32_t h : holders_linked(id_of(one))) k.holders.push_back(labels_[h]);
+    all.push_back(std::move(k));
+  }
+  for (std::size_t i = all.size(); i-- > 0;) {  // what is held first: a sphere that goes hands on nothing
+    std::vector<Label> its = std::move(all[i].holders);
+    all[i] = take_out(id_of(order[i].second));
+    all[i].holders = std::move(its);
+  }
+  Kept& top = all.front();
+  top.holders.insert(top.holders.end(), holders.begin(), holders.end());
+  const Vec from = normalize(top.at);
+  const double wide = top.radius;
+  if (there) {
+    top.holders.clear();
+    top.at = normalize(about);
+  } else {
+    top.at = place_for(label, about, top.holders);
+  }
+  if (wide > 0.0 && !there) {
+    widen_near(top);
+    top.radius = std::min(wide, top.radius);
+  }
+  const Vec to = m.representative(from, top.at);
+  const double scale = wide > 0.0 ? top.radius / wide : 1.0;
+  put_back(top);
+  // What lies in it goes along by the one conformal map: the motion that takes its centre there, nearer to it as it is smaller.
+  const double turn = 1.0 + dot(from, to);
+  for (std::size_t i = 1; i < all.size(); ++i) {
+    Kept& k = all[i];
+    const Vec p = m.representative(from, normalize(k.at));
+    const double c = std::clamp(dot(p, from), -1.0, 1.0);
+    Vec u(dim_);
+    for (std::size_t j = 0; j < dim_; ++j) u[j] = p[j] - c * from[j];
+    const double n = norm(u);
+    if (n > 0.0 && turn > 1e-9) {
+      for (double& e : u) e /= n;
+      const double along = dot(u, to) / turn;
+      const double angle = scale * std::atan2(n, c);
+      for (std::size_t j = 0; j < dim_; ++j) k.at[j] = std::cos(angle) * to[j] + std::sin(angle) * (u[j] - along * (from[j] + to[j]));
+    } else {
+      k.at = to;
+    }
+    k.at = place_for(k.label, k.at, k.holders);
+    if (k.radius > 0.0) {
+      const double small = scale * k.radius;
+      widen_near(k);
+      k.radius = std::min(small, k.radius);
+    }
+    put_back(k);
+  }
+  for (const Kept& k : all) put_edges(k);
+}
+
+// Entries of one batch that do not depend on each other go in together, on the threads.
+void EcHnsw::put(const std::vector<Thing>& things, unsigned threads) {
+  for (std::size_t i = 0; i < things.size();) {
+    const Thing& t = things[i];
+    if (id_of(t.label) != kNone) {
+      put_again(t);
+      ++i;
+    } else if (t.in.empty() && (t.there || t.radius > 0.0)) {
+      i = put_where(things, i, threads);
+    } else if (!t.in.empty() && (t.there || t.radius > 0.0) &&
+               std::all_of(t.in.begin(), t.in.end(), [&](Label h) { return grade_of(h) == Grade::Sphere; })) {
+      i = put_fitting(things, i, threads);
+    } else {
+      put_new(t);
+      ++i;
+    }
+  }
+}
+
+/// New entries that lie where the program says: the points from `first` on, or one sphere. Gives the first after them.
+std::size_t EcHnsw::put_where(const std::vector<Thing>& things, std::size_t first, unsigned threads) {
+  static const std::vector<std::string> none;
+  const auto tags_of_it = [](const Thing& t) -> const std::vector<std::string>& { return t.tags == nullptr ? none : *t.tags; };
+  const Thing& t = things[first];
+  if (t.radius > 0.0) {
+    (void)insert_sphere(t.label, *t.about, t.radius, t.key, tags_of_it(t));
+    return first + 1;
+  }
+  std::vector<Label> labels;
+  std::vector<Vec> places;
+  std::vector<std::uint64_t> keys;
+  std::unordered_set<Label> seen;
+  std::size_t i = first;
+  for (; i < things.size(); ++i) {
+    const Thing& one = things[i];
+    if (!one.in.empty() || !one.there || one.radius > 0.0 || id_of(one.label) != kNone || !seen.insert(one.label).second) break;
+    labels.push_back(one.label);
+    places.push_back(*one.about);
+    keys.push_back(one.key);
+  }
+  (void)insert_batch(labels, places, keys, threads);
+  for (std::size_t k = first; k < i; ++k) {
+    for (const std::string& tag : tags_of_it(things[k])) add_tag(things[k].label, tag);
+  }
+  return i;
+}
+
+/// New entries fitted in spheres: the points from `first` on, or the spheres none of which lies in another of them. One that
+/// finds no place in a sphere it is to lie in lies there because it was said; one that finds none at all goes where there is
+/// room for it, as put_new does.
+std::size_t EcHnsw::put_fitting(const std::vector<Thing>& things, std::size_t first, unsigned threads) {
+  static const std::vector<std::string> none;
+  const bool points = things[first].radius <= 0.0;
+  std::vector<Label> labels;
+  std::vector<Vec> centres;
+  std::vector<double> radii;
+  std::vector<std::vector<Label>> in;
+  std::vector<std::uint64_t> keys;
+  std::vector<std::vector<std::string>> tags;
+  std::unordered_set<Label> together;
+  std::size_t i = first;
+  for (; i < things.size(); ++i) {
+    const Thing& t = things[i];
+    if (t.in.empty() || (!t.there && t.radius <= 0.0) || (t.radius <= 0.0) != points || id_of(t.label) != kNone) break;
+    if (std::any_of(t.in.begin(), t.in.end(), [&](Label h) { return grade_of(h) != Grade::Sphere || together.count(h) != 0; })) break;
+    if (!together.insert(t.label).second) break;
+    labels.push_back(t.label);
+    centres.push_back(*t.about);
+    radii.push_back(t.radius);
+    in.push_back(t.in);
+    keys.push_back(t.key);
+    tags.push_back(t.tags == nullptr ? none : *t.tags);
+  }
+  const std::vector<std::vector<Label>> lies =
+      points ? fit_points(labels, centres, in, keys, tags, threads) : fit_spheres(labels, centres, radii, in, keys, tags, threads);
+  for (std::size_t k = 0; k < lies.size(); ++k) {
+    if (lies[k].empty()) {
+      put_new(things[first + k]);
+    } else if (lies[k].size() < in[k].size()) {
+      const std::vector<Hit> above = over(labels[k]);
+      for (const Label h : in[k]) {
+        if (std::none_of(above.begin(), above.end(), [h](const Hit& hit) { return hit.label == h; })) say_inside(id_of(labels[k]), id_of(h));
+      }
+    }
+  }
+  return i;
+}
+
+/// One new entry that goes where there is room for it.
+void EcHnsw::put_new(const Thing& t) {
+  put(t.label, *t.about, t.in, t.key, t.tags == nullptr ? std::vector<std::string>{} : *t.tags, t.there);
+  if (t.radius <= 0.0) return;
+  widen(t.label);
+  const std::uint32_t id = id_of(t.label);
+  if (node(id).radius <= t.radius) return;
+  node_w(id).radius = clamp_radius(t.radius);  // it holds nothing yet, so what it meets is what it met, or less
+  const std::vector<Label> holders = t.in;
+  unmeet(id);
+  meet_holders(id, holders);
+  touch(id, kDirtyMeta);
+}
+
+/// One the index holds: tagged, put in more, moved, resized.
+void EcHnsw::put_again(const Thing& t) {
+  if (!t.in.empty()) {
+    put(t.label, *t.about, t.in, t.key, t.tags == nullptr ? std::vector<std::string>{} : *t.tags, t.there);
+  } else {
+    if (t.tags != nullptr) {
+      for (const std::string& tag : *t.tags) add_tag(t.label, tag);
+    }
+    if (t.there) (void)update_vec(t.label, *t.about);
+  }
+  if (t.radius >= 0.0) (void)set_radius(t.label, t.radius);
+}
+
+/// The hits of one grade along its links, the nearest first: a beam `width` wide, which with a tag only the entries that carry
+/// it fill.
+std::vector<Hit> EcHnsw::search_in(const Vec& q_raw, std::size_t ch, std::size_t width, std::uint32_t tag, SearchStats* stats) const {
+  const Vec q = normalize(q_raw);
+  const double omega_q = space_.omega(q);
+  Counters c;
+  std::vector<Cand> cur{Cand{dist_query(q.data(), omega_q, entry_[ch], c), entry_[ch]}};
+  for (int l = top_[ch]; l >= 0; --l) {
+    const Counters before = c;
+    const std::uint32_t entry = cur.front().id;
+    if (l == 0 && tag != kNone) {
+      search_layer_tagged(q.data(), omega_q, cur, width, c, tag, cur);
+    } else {
+      search_layer(q.data(), omega_q, cur, l == 0 ? width : 1, l, c, kNone, cur);
+    }
+    record_layer(stats, l, entry, cur, before, c);
+  }
+  if (stats != nullptr) {
+    stats->hops += c.hops;
+    stats->dist_evals += c.evals;
+  }
+  std::vector<Hit> hits;
+  hits.reserve(cur.size());
+  for (const Cand& one : cur) {
+    if (!dead(one.id)) hits.push_back(Hit{labels_[one.id], one.dist});
+  }
+  return hits;
+}
+
+/// Every entry that fits compared with the query.
+std::vector<Hit> EcHnsw::scan(const Vec& q_raw, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without,
+                              bool things) const {
+  const Vec q = normalize(q_raw);
+  const double omega_q = space_.omega(q);
+  const auto fits = [&](std::uint32_t id) {
+    if (dead(id)) return false;
+    const Grade grade = grade_at(id);
+    if (wanted.grade != Grade::None ? grade != wanted.grade : things && grade != Grade::Point && grade != Grade::Sphere) return false;
+    return without.empty() || without.count(labels_[id]) == 0;
+  };
+  const std::size_t k = std::min(wanted.k, live_);
+  Counters c;
+  std::vector<Hit> nearest;  // the k so far, the farthest at the front
+  std::vector<std::uint32_t> ids;
+  ids.reserve(kScanChunk);
+  std::vector<double> dists(kScanChunk);
+  const auto measure = [&] {
+    // One that is farther than all k need not be measured to the last digit.
+    const double limit = nearest.size() < k ? wanted.within : std::min(wanted.within, nearest.front().dist);
+    dist_batch(q.data(), omega_q, ids.data(), ids.size(), dists.data(), c, std::nextafter(limit, std::numeric_limits<double>::infinity()));
+    for (std::size_t j = 0; j < ids.size(); ++j) {
+      const Hit hit{labels_[ids[j]], dists[j]};
+      if (hit.dist > wanted.within) continue;
+      if (nearest.size() == k) {
+        if (!hit_less(hit, nearest.front())) continue;
+        std::pop_heap(nearest.begin(), nearest.end(), hit_less);
+        nearest.pop_back();
+      }
+      nearest.push_back(hit);
+      std::push_heap(nearest.begin(), nearest.end(), hit_less);
+    }
+    ids.clear();
+  };
+  const auto offer = [&](std::uint32_t id) {
+    if (!fits(id)) return;
+    ids.push_back(id);
+    if (ids.size() == kScanChunk) measure();
+  };
+  if (k != 0) {
+    if (wanted.tag.empty()) {
+      for (std::uint32_t id = 0; id < count_; ++id) offer(id);
+    } else {
+      for (const std::uint32_t id : tag_members_[tag_id(wanted.tag)]) offer(id);
+    }
+    measure();
+  }
+  std::sort_heap(nearest.begin(), nearest.end(), hit_less);
+  if (stats != nullptr) stats->dist_evals += c.evals;
+  return nearest;
+}
+
+std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without,
+                                 bool things) const {
+  if (q.size() != dim_) throw std::invalid_argument("query dimension does not match the space");
+  const std::uint32_t tag = wanted.tag.empty() ? kNone : tag_id(wanted.tag);
+  if (live_ == 0 || wanted.k == 0 || (!wanted.tag.empty() && tag == kNone)) return {};
+  if (wanted.exact || !along_links()) return scan(q, wanted, stats, without, things);
+  if (tag != kNone) {
+    // Where few have the tag, comparing them all takes less than a beam that looks for them.
+    const auto m = static_cast<double>(tag_members_[tag].size());
+    const auto width = static_cast<double>(std::max(params_.ef_search, std::min(wanted.k, live_)));
+    if (m * m <= width * static_cast<double>(params_.M_max0) * static_cast<double>(live_)) return scan(q, wanted, stats, without, things);
+  }
+  std::vector<Hit> found;
+  for (std::size_t ch = 1; ch < kChannels; ++ch) {
+    const auto grade = static_cast<Grade>(ch);
+    const std::size_t live = clive_[ch];
+    if (live == 0 || (wanted.grade != Grade::None ? grade != wanted.grade : things && grade != Grade::Point && grade != Grade::Sphere)) continue;
+    // More than k, for those left out, and more again until there are k others, or some too far.
+    const std::size_t k = wanted.k;
+    std::size_t want = k + std::min<std::size_t>(without.size(), 16);
+    if (k == std::numeric_limits<std::size_t>::max()) want = params_.ef_search;
+    for (;; want *= 4) {
+      const std::size_t ask = std::min(want, live);
+      std::vector<Hit> hits = search_in(q, ch, std::max(params_.ef_search, ask), tag, stats);
+      const std::size_t met = hits.size();
+      std::erase_if(hits, [&](const Hit& hit) { return hit.dist > wanted.within; });
+      const bool beyond = hits.size() < met;
+      if (!without.empty()) std::erase_if(hits, [&](const Hit& hit) { return without.count(hit.label) != 0; });
+      if (hits.size() >= k || beyond || ask >= live) {
+        found.insert(found.end(), hits.begin(), hits.end());
+        break;
+      }
+    }
+  }
+  std::sort(found.begin(), found.end(), hit_less);
+  if (found.size() > wanted.k) found.resize(wanted.k);
+  return found;
+}
+
+std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats* stats) const { return nearest(q, wanted, stats, {}, false); }
+
+std::vector<std::vector<Hit>> EcHnsw::nearest(const std::vector<Vec>& queries, const Wanted& wanted, unsigned threads) const {
+  (void)along_links();  // before the threads ask
+  for (const Vec& q : queries) {
+    if (q.size() != dim_) throw std::invalid_argument("query dimension does not match the space");
+  }
+  std::vector<std::vector<Hit>> out(queries.size());
+  parallel_for(queries.size(), metric_->concurrent() ? threads : 1, [&](std::size_t i) { out[i] = nearest(queries[i], wanted); });
+  return out;
+}
+
+std::vector<Hit> EcHnsw::nearest(Label label, const Wanted& wanted, SearchStats* stats) const {
+  std::unordered_set<Label> without{label};
+  for (const Hit& hit : over(label)) without.insert(hit.label);
+  for (const Hit& hit : under(label)) without.insert(hit.label);
+  Vec at;
+  (void)point_of(label, at);
+  return nearest(at, wanted, stats, without, true);
+}
+
+std::vector<Hit> EcHnsw::over(const Vec& q_raw) const {
+  if (q_raw.size() != dim_) throw std::invalid_argument("query dimension does not match the space");
+  const Vec q = normalize(q_raw);
+  // A sphere that holds it lies in spheres that hold it too: down from those that lie in none.
+  std::vector<Hit> out;
+  WalkMarks& marks = walk_marks();
+  marks.start(count_);
+  std::vector<std::uint32_t> layer = roots_.ids;
+  std::vector<double> away;
+  const double diameter = space_.manifold.diameter();
+  while (!layer.empty()) {
+    geodesic_batch(q.data(), layer, away);
+    std::vector<std::uint32_t> next;
+    for (std::size_t i = 0; i < layer.size(); ++i) {
+      const std::uint32_t s = layer[i];
+      const double r = node(s).radius;
+      if (r < diameter && away[i] > r) continue;
+      out.push_back(Hit{labels_[s], r});
+      for (const MeetRef& m : meet_list(s)) {
+        if (m.how != Meet::Holds || grade_at(m.id) != Grade::Sphere || (marks.get(m.id) & kWalked) != 0) continue;
+        marks.set(m.id, kWalked);
+        next.push_back(m.id);
+      }
+    }
+    layer = std::move(next);
+  }
+  std::sort(out.begin(), out.end(), hit_less);
+  return out;
+}
+
 std::vector<Hit> EcHnsw::over(Label label) const {
-  need_channels("over");
   std::vector<Hit> out;
   WalkMarks& marks = walk_marks();
   marks.start(count_);
@@ -5082,7 +4966,6 @@ std::vector<Hit> EcHnsw::over(Label label) const {
 }
 
 std::vector<Hit> EcHnsw::under(Label label) const {
-  need_channels("under");
   const std::uint32_t s = node_of(label);
   std::vector<Hit> out;
   if (grade_at(s) != Grade::Sphere) return out;
@@ -5111,69 +4994,7 @@ std::vector<Hit> EcHnsw::under(Label label) const {
 
 namespace {
 
-std::size_t channel_index(Grade grade) {
-  if (grade == Grade::None || static_cast<int>(grade) > 4) throw std::invalid_argument("a grade is 1 (point), 2 (pair), 3 (circle) or 4 (sphere)");
-  return static_cast<std::size_t>(grade);
-}
-
 }  // namespace
-
-std::vector<Hit> EcHnsw::search_grade(const Vec& q, Grade grade, std::size_t k, std::size_t ef) const {
-  need_channels("search_grade");
-  const std::size_t ch = channel_index(grade);
-  if (q.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
-  if (clive_[ch] == 0 || k == 0) return {};
-  const std::size_t width = std::max(ef == 0 ? params_.ef_search : ef, k);
-  std::vector<Hit> hits = search_in(q, static_cast<int>(ch), k, width, nullptr);
-  if (hits.size() > k) hits.resize(k);
-  return hits;
-}
-
-std::vector<Hit> EcHnsw::search_across(const Vec& q, Grade from, Grade to, std::size_t k, std::size_t ef) const {
-  need_channels("search_across");
-  const std::size_t want = channel_index(to);
-  const std::vector<Hit> near = search_grade(q, from, ef == 0 ? params_.ef_search : ef, ef);
-  std::vector<std::uint32_t> ids;
-  std::unordered_set<std::uint32_t> seen;
-  for (const Hit& h : near) {
-    for (const MeetRef& m : meet_list(node_of(h.label))) {
-      if (static_cast<std::size_t>(grade_byte(m.id)) == want && seen.insert(m.id).second) ids.push_back(m.id);
-    }
-  }
-  const Vec unit = normalize(q);
-  std::vector<double> d;
-  geodesic_batch(unit.data(), ids, d);
-  std::vector<Hit> out;
-  out.reserve(ids.size());
-  for (std::size_t i = 0; i < ids.size(); ++i) out.push_back(Hit{labels_[ids[i]], d[i]});
-  std::sort(out.begin(), out.end(), hit_less);
-  if (out.size() > k) out.resize(k);
-  return out;
-}
-
-Label EcHnsw::level_up(Label label) const {
-  settle();
-  need_channels("level_up");
-  const std::uint32_t id = node_of(label);
-  const int ch = channel_of(id);
-  const int level = node(id).level;
-  if (level >= top_[static_cast<std::size_t>(ch)]) return label;
-  const RouteState up = descend_in(Vec(row(id), row(id) + dim_), level + 1, nullptr, ch);
-  return up.candidates.front().label;
-}
-
-std::vector<Label> EcHnsw::level_down(Label label) const {
-  settle();
-  need_channels("level_down");
-  const std::uint32_t id = node_of(label);
-  const int level = node(id).level;
-  std::vector<Label> out;
-  if (level == 0) return out;
-  for (const std::uint32_t other : links_of(id, level - 1)) {
-    if (!dead(other)) out.push_back(labels_[other]);
-  }
-  return out;
-}
 
 // --- the records of a saved index --------------------------------------------------------
 namespace {
@@ -5242,7 +5063,7 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
     const double* point = row(id);
     for (std::size_t i = 0; i < dim_; ++i) p.f64(point[i]);
     put_lists(id);
-    return out.record(spacefile::kNode, p) && (!params_.channels || grade_record(id));
+    return out.record(spacefile::kNode, p) && grade_record(id);
   };
   bool ok = true;
   // Tag names first: the nodes after them refer to their ids. A record holds at most 4096
@@ -5258,7 +5079,21 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
     ok = out.record(spacefile::kTags, p);
     from = to;
   }
+  const auto meta_record = [&](std::uint32_t id) {
+    const Node& n = node(id);
+    p.clear();
+    p.u32(id);
+    p.u8(dead(id) ? 1 : 0);
+    p.f64(n.radius);
+    put_tags(p, n.tags);
+    return out.record(spacefile::kMeta, p);
+  };
   const std::size_t nodes_from = full ? 0 : saved_nodes_;
+  if (!full) {  // those that went, before the new ones: one of these may have the label of one that went
+    for (const std::uint32_t id : dirty_list_) {
+      if (ok && id < nodes_from && dead(id)) ok = meta_record(id);
+    }
+  }
   for (std::size_t id = nodes_from; ok && id < count_; ++id) {
     trim_now();
     ok = node_record(static_cast<std::uint32_t>(id));
@@ -5270,7 +5105,6 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
       trim_now();
       const std::uint32_t id = changed[i];
       const std::uint8_t what = dirty_bits(id);
-      const Node& n = node(id);
       if ((what & kDirtyNode) != 0) {
         ok = node_record(id);
         continue;
@@ -5281,14 +5115,7 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
         put_lists(id);
         ok = out.record(spacefile::kLinks, p);
       }
-      if (ok && (what & kDirtyMeta) != 0) {
-        p.clear();
-        p.u32(id);
-        p.u8(dead(id) ? 1 : 0);
-        p.f64(n.radius);
-        put_tags(p, n.tags);
-        ok = out.record(spacefile::kMeta, p);
-      }
+      if (ok && (what & kDirtyMeta) != 0 && !dead(id)) ok = meta_record(id);
       if (ok && (what & kDirtyMeets) != 0) ok = grade_record(id);
     }
   }
@@ -5381,11 +5208,11 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
     p.i32(max_level_);
     p.u64(live_);
     p.u64(tombstones_);
-    for (const std::uint64_t word : rng_.state()) p.u64(word);
+    for (const std::uint64_t word : Rng(params_.seed).state()) p.u64(word);  // releases before 5.0 drew levels from it
     p.u32(static_cast<std::uint32_t>(tag_names_.size()));
     ok = out.record(spacefile::kState, p);
   }
-  if (ok && params_.channels) {
+  if (ok) {
     p.clear();
     for (std::size_t ch = 0; ch < kChannels; ++ch) {
       p.u32(entry_[ch]);
@@ -5542,17 +5369,13 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
       if (in.u32() != count_) bad_record("the state counts another number of entries");
       entry_[0] = in.u32();
       max_level_ = in.i32();
-      top_[0] = params_.channels ? -1 : max_level_;
       live_ = static_cast<std::size_t>(in.u64());
       tombstones_ = static_cast<std::size_t>(in.u64());
-      std::array<std::uint64_t, 4> state{};
-      for (std::uint64_t& word : state) word = in.u64();
-      rng_.set_state(state);
+      for (int word = 0; word < 4; ++word) (void)in.u64();  // what releases before 5.0 drew levels from
       if (in.u32() != tag_names_.size()) bad_record("the state counts another number of tags");
       break;
     }
     case spacefile::kGrade: {
-      if (!params_.channels) bad_record("a space with channels, loaded into one without");
       const std::uint32_t id = existing();
       const std::uint8_t g = in.u8();
       if (g < 1 || g > 4) bad_record("a grade out of range");
@@ -5602,7 +5425,6 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
       break;
     }
     case spacefile::kChannels: {
-      if (!params_.channels) bad_record("a space with channels, loaded into one without");
       for (std::size_t ch = 0; ch < kChannels; ++ch) {
         entry_[ch] = in.u32();
         top_[ch] = in.i32();
@@ -5630,26 +5452,24 @@ void EcHnsw::finish_load() {
   for (std::uint32_t id = 0; id < count_; ++id) {
     trim_now();
     if (dead(id)) continue;
-    if (params_.channels && grade_byte(id) == 0) bad_record("an entry without its grade");
+    if (grade_byte(id) == 0) bad_record("an entry without its grade");
     ++clive_[static_cast<std::size_t>(channel_of(id))];
   }
   for (std::size_t ch = 0; ch < kChannels; ++ch) {
     if (clive_[ch] > 0 && (entry_[ch] == kNone || entry_[ch] >= count_)) bad_record("no entry point");
   }
-  for (std::uint32_t id = 0; params_.channels && id < count_; ++id) {
+  for (std::uint32_t id = 0; id < count_; ++id) {
     for (const MeetRef& m : meet_list(id)) {
       if (m.id >= count_) bad_record("a meet with an entry that does not exist");
     }
   }
   std::string why;
   if (!check_invariants(&why)) bad_record(why);
-  if (params_.channels) rebuild_roots();
+  rebuild_roots();
   for (std::uint32_t id = 0; id < count_; ++id) set_omega(id, omega_at(id));
-  cap_ids_.clear();
   circle_ids_.clear();
   for (std::uint32_t i = 0; i < count_; ++i) {
-    if (node(i).radius > 0.0) cap_ids_.push_back(i);
-    if (params_.channels && grade_byte(i) == static_cast<std::uint8_t>(Grade::Circle)) circle_ids_.push_back(i);
+    if (grade_byte(i) == static_cast<std::uint8_t>(Grade::Circle)) circle_ids_.push_back(i);
   }
   rebuild_tag_members();
   clear_dirty();
@@ -5675,7 +5495,7 @@ std::uint64_t EcHnsw::memory_bytes() const {
   }
   bytes += labels_.capacity() * sizeof(Label) + ids_.bytes();
   bytes += tag_names_.bytes();
-  bytes += (cap_ids_.capacity() + circle_ids_.capacity()) * sizeof(std::uint32_t) + dirty_list_.capacity() * sizeof(std::uint32_t);
+  bytes += circle_ids_.capacity() * sizeof(std::uint32_t) + dirty_list_.capacity() * sizeof(std::uint32_t);
   bytes += tag_members_.capacity() * sizeof(ShortList<std::uint32_t>);
   for (const auto& members : tag_members_) bytes += members.bytes();
   bytes += shapes_.bucket_count() * sizeof(void*);

@@ -1,21 +1,29 @@
-space Big { dim: 8, seed: 1, memory: 1 }   // at most about 1 MiB of entries in memory
+space Big { dim: 8, seed: 1, memory: 1 }   // at most about 1 MiB in memory
 space Free { dim: 8, seed: 1 }
 
-var names: List<String> = [];
-var points: List<Vec> = [];
-for i in 0 .. 5000 {
-  let t = float(i);
-  names.append("p" + str(i));
-  points.append([sin(t), cos(t), sin(t * 1.7), cos(t * 1.7), sin(t * 0.3), cos(t * 0.3), sin(t * 2.9), cos(t * 2.9)]);
+def place(i: Int) -> List<Float> {
+  var v: List<Float> = [];
+  for k in 0..8 {
+    v = push(v, sin(float(i * 31 + k * 7) * 0.37));
+  }
+  return v;
 }
-print(insert_all(Big, names, points), insert_all(Free, names, points));
 
-let spans = space_spans(Big);              // [spans, in memory, written out, read back]
-print(spans[1] < spans[0], spans[2] > 0, space_spans(Free)[2]);
-let a = nearest(Big, lookup(Big, "p7"), 5);
-let b = nearest(Free, lookup(Free, "p7"), 5);
-var same = true;
-for i in 0 .. 5 {
-  same = same && a[i].name == b[i].name && a[i].dist == b[i].dist;
+var names: List<String> = [];
+var places: List<List<Float>> = [];
+for i in 0..5000 {
+  names = push(names, "p" + str(i));
+  places = push(places, place(i));
 }
-print(a[0].name, same, space_spans(Big)[3] > spans[3]);
+put(Big, names, at: places);
+put(Free, names, at: places);
+print("takes less memory:", size(Big, "bytes") < size(Free, "bytes"));
+let a = nearest(Big, places[7], 5, exact: true);
+let b = nearest(Free, places[7], 5, exact: true);
+var same = 0;
+for i in 0..5 {
+  if (a[i].name == b[i].name && a[i].dist == b[i].dist) {
+    same += 1;
+  }
+}
+print("of 5 nearest the same:", same);

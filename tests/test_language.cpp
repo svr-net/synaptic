@@ -80,7 +80,7 @@ std::string body_of(const std::string& cpp, const std::string& name) {
   return {};
 }
 
-const char* const kSpace = "space S { dim: 3 }\nspace T { dim: 3 }\n";
+const char* const kSpace = "space S { dim: 3, model: elliptic }\nspace T { dim: 3 }\n";
 
 /// A program that uses every construct of the grammar.
 const char* const kEverything = R"(// header comment
@@ -387,8 +387,10 @@ TEST(checker, names_and_types) {
   CHECK_REJECTS("let x = 1;\nlet x = 2;", "E0305");
   CHECK_REJECTS("let pi = 3;", "E0305");
   CHECK_REJECTS("print(sqrt(1.0, 2.0));", "E0303");
-  CHECK_REJECTS("space S { kappa: 1.0 }", "E0306");
-  CHECK_REJECTS("space S { dim: 3, colour: 1 }", "E0306");
+  CHECK_ACCEPTS("space S { kappa: 1.0 }");  // 16 coordinates where nothing says how many
+  CHECK_ACCEPTS("space S;");
+  CHECK_REJECTS("space S { dim: 0, model: elliptic }", "E0306");
+  CHECK_REJECTS("space S { dim: 3, model: elliptic, colour: 1 }", "E0306");
   CHECK_REJECTS("quantum { colour: 1 }", "E0306");
   CHECK_REJECTS(std::string(kSpace) + "let p = point(S, [1.0, 0.0, 0.0]);\nprint(p.colour);", "E0304");
   CHECK_ACCEPTS("let a: Angle = 90deg + 0.5rad;\nlet d: Duration = 3ns * 2;\nlet ratio: Float = 10ns / 5ns;\nprint(round(1.26, 1), round(2.5));");
@@ -425,18 +427,18 @@ TEST(checker, points_of_two_spaces_never_mix) {
   const std::string two = std::string(kSpace) + "let a = point(S, [1.0, 0.0, 0.0]);\nlet b = point(T, [0.0, 1.0, 0.0]);\n";
   CHECK_REJECTS(two + "print(dist(a, b));", "E0301");
   CHECK_REJECTS(two + "print(a ~ b);", "E0301");
-  CHECK_REJECTS(two + "print(angle(a, b));", "E0301");
   CHECK_REJECTS(two + "print(a == b);", "E0301");
-  CHECK_REJECTS(two + "insert(S, \"b\", b);", "E0301");
+  CHECK_REJECTS(two + "put(S, \"b\", at: b);", "E0301");
   CHECK_REJECTS(two + "let hits = nearest(S, b, 1);", "E0301");
-  CHECK_REJECTS(two + "print(recall(nearest(S, a, 1), exact(T, b, 1)));", "E0301");
+  CHECK_REJECTS(two + "zoom(S, 2.0, at: b);", "E0301");
+  CHECK_REJECTS(two + "print(over(S, b));", "E0301");
   CHECK_REJECTS(two + "def f(p: Point<S>) { }\nf(b);", "E0302");
-  CHECK_ACCEPTS(two + "print(dist(a, a), a ~ a, b ~ b);\ninsert(S, \"a\", a);");
+  CHECK_ACCEPTS(two + "print(dist(a, a), a ~ a, b ~ b);\nput(S, \"a\", at: a);");
 }
 
 TEST(checker, dimensions_are_checked_where_they_are_known) {
   CHECK_REJECTS(std::string(kSpace) + "let p = point(S, [1.0, 0.0]);", "E0308");
-  CHECK_REJECTS(std::string(kSpace) + "insert(S, \"x\", [1.0, 0.0, 0.0, 0.0]);", "E0308");
+  CHECK_REJECTS(std::string(kSpace) + "put(S, \"x\", at: [1.0, 0.0, 0.0, 0.0]);", "E0308");
   CHECK_REJECTS("print(nearest(Nowhere, [1.0], 1));", "E0300");
 }
 
@@ -448,8 +450,8 @@ TEST(checker, effects_must_be_declared) {
   CHECK_REJECTS(s + "def f(a: Point<S>, b: Point<S>) -> Float { return a ~ b; }", "E0401");
   CHECK_ACCEPTS(s + "def f(a: Point<S>, b: Point<S>) -> Float with approx_route { return a ~ b; }");
   CHECK_ACCEPTS(s + "def f(a: Point<S>, b: Point<S>) -> Float { return dist(a, b); }");  // exact geometry is pure
-  CHECK_REJECTS(s + "def f(a: Point<S>) -> Float { return omega(a); }", "E0401");
-  CHECK_REJECTS(s + "def f(v: Vec) with approx_route { insert(S, \"x\", v); }", "E0401");
+  CHECK_REJECTS(s + "def f(a: Point<S>) { zoom(S, 2.0, at: a); }", "E0401");
+  CHECK_REJECTS(s + "def f(v: Vec) with approx_route { put(S, \"x\", at: v); }", "E0401");
   CHECK_REJECTS("def f() -> Int { let q = qubit(); h q; return int(measure q); }", "E0401");
   CHECK_ACCEPTS("def f() -> Int with quantum_stochastic { let q = qubit(); h q; return int(measure q); }");
   CHECK_ACCEPTS("def f() { let q = qubit(); h q; }");  // a gate alone is deterministic
@@ -467,7 +469,7 @@ TEST(checker, effects_must_be_declared) {
 
 TEST(checker, effect_diagnostics_say_what_to_add) {
   std::vector<Diagnostic> diagnostics;
-  (void)Engine::check(std::string(kSpace) + "def f(a: Point<S>) -> Float with quantum_stochastic { return omega(a); }", diagnostics);
+  (void)Engine::check(std::string(kSpace) + "def f(a: Point<S>) -> Float with quantum_stochastic { return a ~ a; }", diagnostics);
   CHECK_EQ(diagnostics.size(), 1u);
   if (diagnostics.empty()) return;
   CHECK(diagnostics[0].message.find("approx_route") != std::string::npos);
@@ -557,7 +559,7 @@ TEST(checker, actors_may_name_themselves_and_each_other) {
 TEST(checker, state_is_kept_between_chunks_and_untouched_by_a_failed_one) {
   Checker checker;
   std::vector<Diagnostic> diagnostics;
-  const auto first = parse("space S { dim: 3 }\nlet x = 1;", diagnostics);
+  const auto first = parse("space S { dim: 3, model: elliptic }\nlet x = 1;", diagnostics);
   CHECK(checker.check(*first, diagnostics));
   const auto bad = parse("let y = x + nope;", diagnostics);
   CHECK(!checker.check(*bad, diagnostics));
@@ -589,44 +591,7 @@ std::unique_ptr<Lowered> lower_source(const std::string& source) {
   return out;
 }
 
-std::string steps_of(const ir::RoutePlan& plan) {
-  std::string out;
-  for (const ir::RoutePlan::Step step : plan.steps) out += std::string(out.empty() ? "" : " ") + ir::to_string(step);
-  return out;
-}
-
 }  // namespace
-
-TEST(ir, routes_lower_to_plans) {
-  const auto lowered = lower_source("space S { dim: 3 }\n"
-                                    "let q = point(S, [1.0, 0.0, 0.0]);\n"
-                                    "let a = nearest(S, q, 3);\n"
-                                    "let b = take(refine(hop(S, q, 1), 16), 3);\n"
-                                    "let c = exact(S, q, 3);\n"
-                                    "let d = within(S, q, 0.5);\n"
-                                    "let e = arc(S, q, q, 4, 1);\n");
-  const std::vector<ir::RoutePlan>& plans = lowered->module.plans;
-  CHECK_EQ(plans.size(), 7u);
-  std::map<std::string, const ir::RoutePlan*> by_source;
-  for (const ir::RoutePlan& plan : plans) by_source[plan.source] = &plan;
-  for (const char* source : {"nearest", "hop", "refine", "take", "exact", "within", "arc"}) {
-    CHECK_MSG(by_source.count(source) == 1, "no plan for " << source);
-  }
-  if (by_source.size() != 7) return;
-  // One call is the three stages in a row.
-  CHECK_EQ(steps_of(*by_source["nearest"]),
-           steps_of(*by_source["hop"]) + " " + steps_of(*by_source["refine"]) + " " + steps_of(*by_source["take"]));
-  CHECK_EQ(steps_of(*by_source["nearest"]), std::string("descend beam take"));
-  CHECK_EQ(steps_of(*by_source["exact"]), std::string("scan take"));
-  CHECK(by_source["nearest"]->approximate);
-  CHECK(by_source["within"]->approximate);
-  CHECK(!by_source["exact"]->approximate);  // the scan is the only exact plan
-  CHECK_EQ(by_source["nearest"]->space, std::string("S"));
-  CHECK(by_source["take"]->space.empty());  // refine and take get their space from the route
-  const std::string listing = ir::print(lowered->module);
-  CHECK(listing.find("route plans") != std::string::npos);
-  CHECK(listing.find("main") != std::string::npos);
-}
 
 TEST(ir, a_value_that_sits_in_a_variable_is_read_there) {
   const auto lowered = lower_source("def total(xs: List<Int>) -> Int { return len(xs); }\n"
@@ -1484,7 +1449,7 @@ TEST(checker, packed_records_take_their_type_from_where_they_go) {
   CHECK_REJECTS("let back: Result<Int, String> = unpack(pack(3), 1);", "E0303");
   CHECK_REJECTS("let back: Result<File, String> = unpack(pack(3));", "E0302");
   CHECK_REJECTS("def f() with io { let data = pack(stdin()); }", "E0302");
-  CHECK_REJECTS("space Words { dim: 3 }\nlet data = pack(point(Words, [1.0, 0.0, 0.0]));", "E0302");
+  CHECK_REJECTS("space Words { dim: 3, model: elliptic }\nlet data = pack(point(Words, [1.0, 0.0, 0.0]));", "E0302");
   CHECK_REJECTS("let data = pack(90deg);", "E0302");
   CHECK_REJECTS("let data = pack();", "E0303");
 }
@@ -2157,7 +2122,7 @@ TEST(checker, a_private_name_is_its_files_own_and_a_file_is_reached_by_name) {
   CHECK_REJECTS("import \"std:list\" as list;\nlet n = list.nothing(1);", "E0300");
   CHECK_REJECTS("import \"std:nothing\" as n;", "E0213");
   CHECK_REJECTS("private actor A { }", "E0214");
-  CHECK_REJECTS("private space S { dim: 3 }", "E0214");
+  CHECK_REJECTS("private space S { dim: 3, model: elliptic }", "E0214");
   CHECK_REJECTS("private def main() { }", "E0214");
   CHECK_REJECTS("private const K = 1;\nlet K = 2;", "E0305");
 }

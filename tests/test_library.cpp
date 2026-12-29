@@ -1731,7 +1731,7 @@ print(links_compile(f, "xx"));
                 "Ok(true) Err(`links_acceptable` needs two ends and a name for each link)",
                 "Err(no link grammar is loaded under the name `lib-links-none`) true Err(no link grammar is loaded under the name `lib-links-none`)",
                 "true Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one)",
+                "Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one)",
                 "Err(no link grammar is loaded under the name `lib-links-none`)",
                 "Ok(43)",
                 "0 12 1 0 [] true true",

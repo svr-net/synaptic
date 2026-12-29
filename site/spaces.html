@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Spaces and the EC-HNSW index — Conforma</title>
-<meta name="description" content="Curved similarity spaces in Conforma: elliptic and spherical manifolds, the conformal field, EC-HNSW search, concepts as caps, tags, spheres placed where they fit, edges, graph walks, batches, saving and loading, spaces larger than memory.">
+<title>Spaces — Conforma</title>
+<meta name="description" content="Spaces in Conforma: put things in by name, link them, ask what a thing is, what it does and what is like it, save and load.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/site.css">
 <script>document.documentElement.className += ' js';</script>
@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">5.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -32,7 +32,8 @@
 <ul>
 <li><a href="math.html">Math</a></li>
 <li><a href="spaces.html" aria-current="page">Spaces</a>
-<ul class="sections"><li><a href="#declare">Declaring a space</a></li><li><a href="#points">Points, distances and the conformal field</a></li><li><a href="#search">Searching</a></li><li><a href="#entities">Entities</a></li><li><a href="#tags">Tags and filtered search</a></li><li><a href="#caps">Concepts as caps</a></li><li><a href="#channels">Channels by grade</a></li><li><a href="#fit">Placed where they fit</a></li><li><a href="#edges">Edges</a></li><li><a href="#ways">Ways through the edges</a></li><li><a href="#graph">Walking the graph</a></li><li><a href="#batches">Batches</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#memory">A space larger than memory</a></li><li><a href="#whole-program">A whole program</a></li></ul></li>
+<ul class="sections"><li><a href="#say">Say and ask</a></li><li><a href="#later">In any order</a></li><li><a href="#nearest">What is like it</a></li><li><a href="#ways">Ways through the links</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#inside">What happens inside</a></li></ul></li>
+<li><a href="positions.html">Positions and shapes</a></li>
 <li><a href="quantum.html">Quantum</a></li>
 </ul>
 <p>Libraries</p>
@@ -51,669 +52,199 @@
 </nav>
 <main id="main">
 <section class="band"><div class="in">
-<h1>Spaces and EC-HNSW search</h1>
-<p class="lede">A space is a declared manifold, elliptic or spherical, with a conformal field on it and an index over its points, an elliptic conformal HNSW graph (EC-HNSW). Points of two spaces never mix; the checker sees to it.</p>
+<h1>Spaces</h1>
+<p class="lede">A space holds things by name. A program says what a thing is and what it does; the space says what else it is, what it does and what is like it.</p>
 </div></section>
+
 <section class="band b2"><div class="in">
-<h2 id="declare">Declaring a space</h2>
-<p>A space has a number of coordinates and a geometry. Entries go in by name and are found by distance:</p>
+<h2 id="say">Say and ask</h2>
 <figure class="code">
-<figcaption><a href="examples/space_words.conforma">space_words.conforma</a><span>conforma run space_words.conforma</span></figcaption>
-<pre data-example="space_words"><code>space Words { dim: 3, model: elliptic }
+<figcaption><a href="examples/zoo.conforma">zoo.conforma</a><span>conforma run zoo.conforma</span></figcaption>
+<pre data-example="zoo"><code>space Zoo;
 
-insert(Words, "north", [0.0, 1.0, 0.0]);
-insert(Words, "east", [1.0, 0.0, 0.0]);
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
 
-let q = point(Words, [0.2, 0.9, 0.1]);
-for hit in nearest(Words, q, 2) {
-  print(hit.name, round(hit.dist, 3));
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+for way in match ("dog") -["chases"]-&gt; () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
 }
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="space_words.out"><code>north 0.244
-east 1.353
+<pre data-output="zoo.out"><code>a poodle is a kind of dog
+a poodle is a kind of animal
+dog chases cat
+like a poodle: beagle
+like a poodle: cat
 </code></pre></div>
 </figure>
-<p>A search is approximate, and the run says so: <code>conforma explain</code> prints each route through the index, with its hops and distance evaluations.</p>
-<figure class="code">
-<figcaption><code>conforma explain space_words.conforma</code> prints</figcaption>
-<pre data-output="space_words.explain"><code>    2  actor    QuantumExecutor/main         activated
-    5  actor    SpaceCoordinator/Words       activated
-    7  actor    LayerRouter/Words            activated
-    9  actor    Query/main                   activated
-   10  route    Query/main                   nearest in Words: descend -&gt; beam -&gt; take   [approximate: the index may miss true neighbours; the distance is not a metric]
-   11  route    Query/main                     descend layer 0: entry #1, exit #1, hops 1, distance evaluations 1, best 0.243521
-   12  route    Query/main                     beam layer 0: entry #1, exit #1, hops 2, distance evaluations 1, best 0.243521
-   13  route    Query/main                     result: north 0.243521; east 1.35342;
-   14  print    main                         north 0.244
-   15  print    main                         east 1.353
-</code></pre>
-</figure>
-<p>All the settings of a space, with what each one does:</p>
-<figure class="code">
-<figcaption><a href="examples/space_settings.conforma">space_settings.conforma</a><span>conforma run space_settings.conforma</span></figcaption>
-<pre data-example="space_settings"><code>space Docs {
-  dim: 16,              // coordinates of a point (required)
-  model: elliptic,      // elliptic: u and -u are one point; spherical: they differ
-  kappa: 1.0,           // curvature; the radius is 1/sqrt(kappa)
-  omega0: 1.0,          // the conformal scale where no anchor acts
-  M: 8,                 // links per node on the upper layers
-  ef_construction: 64,  // beam width while inserting
-  ef_search: 32,        // beam width while searching
-  seed: 7,              // seed of the index (layer assignment)
-  embedding: hash,      // how embed(Docs, text) places a text
-}
-
-for title in ["curved space", "actor mailbox", "qubit register"] {
-  insert(Docs, title, embed(Docs, title));
-}
-print(nearest(Docs, embed(Docs, "Qubit Registers"), 1)[0].name, size(Docs), layers(Docs) &gt;= 1);
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="space_settings.out"><code>qubit register 3 true
-</code></pre></div>
-</figure>
-<p>Also: <code>omega0</code>, <code>alpha</code>, <code>gamma</code>, <code>min_angle_deg</code>, <code>prune_mode</code>, <code>backfill</code>, <code>max_level</code>, <code>seed</code>, <code>metric</code>, <code>path_steps</code>, <code>embedding</code> and <a href="#channels"><code>channels</code></a>; the <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">reference</a> says what each does.</p>
-<p>A space always keeps its links between near neighbours, the HNSW of its index: <code>M: 0</code> is an error. A small <code>M</code> (2 to 6) makes them cheap. <code>conforma check</code> warns of a space that nothing searches by nearness, and <code>--strict</code> fails on it.</p>
-</div></section>
-<section class="band"><div class="in">
-<h2 id="points">Points, distances and the conformal field</h2>
-<p>A position is a <code>Vec</code> of <code>dim</code> coordinates, normalised to a unit vector. Points of two spaces never mix (E0301), and a literal of the wrong length is an error (E0308).</p>
-<figure class="code">
-<figcaption><a href="examples/points.conforma">points.conforma</a><span>conforma run points.conforma</span></figcaption>
-<pre data-example="points"><code>space S { dim: 3, model: elliptic }
-
-let u = point(S, [1.0, 2.0, 2.0]);
-let v = point(S, [-1.0, -2.0, -2.0]);
-print(u == v, dist(u, v));                 // antipodes are one point
-
-let a = point(S, [1.0, 0.0, 0.0]);
-let b = point(S, [1.0, 1.0, 0.0]);
-print(round(dist(a, b), 4), angle(a, b) / 1deg);
-
-let id = anchor(S, a, 2.0, 0.5);           // the field: weight 2, width 0.5, centred on a
-print(omega(a), round(omega(b), 4));
-print(round(a ~ b, 4), round(dist(a, b), 4));
-zoom(S, 2.0);
-print(round(a ~ b, 4));
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="points.out"><code>true 0
-0.7854 45
-3 1.5824
-1.7995 0.7854
-3.599
-</code></pre></div>
-</figure>
-<ul>
-<li><code>dist(a, b)</code> is the geodesic distance: <code>acos(|&lt;a, b&gt;|) / sqrt(kappa)</code> in an elliptic space, without the absolute value in a spherical one.</li>
-<li><code>omega(p)</code> is the conformal scale at <code>p</code>: <code>omega0</code> plus one Gaussian bump per anchor, times the zoom.</li>
-<li><code>a ~ b</code>, or <code>cdist(a, b)</code>, is the conformal distance <code>(omega(a) + omega(b)) / 2 * dist(a, b)</code>; <code>pathdist(a, b, steps)</code> integrates the scale along the arc. Neither is a metric (<a href="https://github.com/svr-net/conforma/blob/main/docs/tradeoffs.md">what that costs</a>).</li>
-<li><code>anchor</code> adds a bump, <code>set_anchor</code> changes it, <code>zoom</code> scales the whole field, and <code>adapt</code> moves it at a position towards a target.</li>
-</ul>
-</div></section>
-<section class="band b2"><div class="in">
-<h2 id="search">Searching</h2>
-<figure class="code">
-<figcaption><a href="examples/search.conforma">search.conforma</a><span>conforma run search.conforma</span></figcaption>
-<pre data-example="search"><code>space S { dim: 4, M: 6, ef_search: 32, seed: 3 }
-
-for i in 0 .. 200 {
-  let t = float(i);
-  insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
-}
-let q = point(S, [0.3, 0.5, -0.2, 0.7]);
-
-let found = nearest(S, q, 5);                   // approximate
-let truth = exact(S, q, 5);                     // the full scan
-print(recall(found, truth));
-
-let coarse = hop(S, q, 1);                      // descend to layer 1
-let fine = refine(coarse, 32);                  // beam search on layer 0
-let staged = take(fine, 5);                     // the best five
-print(coarse.layer, fine.refined, staged[0].name == found[0].name);
-
-print(len(within(S, q, 0.3)) &lt;= 200, len(arc(S, q, lookup(S, "p7"), 4, 1)) &gt;= 1);
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="search.out"><code>1
-1 true true
-true true
-</code></pre></div>
-</figure>
-<p><code>nearest</code> is <code>take(refine(hop(S, q, 1), ef_search), k)</code>: a greedy descent, a beam on layer 0, the best <code>k</code>. <code>exact</code> scans every point, <code>within</code> and <code>arc</code> search a radius and along an arc: <a href="reference.html#space-search">every search</a>, <a href="reference.html#space-entries">every operation on entries</a>. Distances are worked out a batch at a time by the fused kernels, with the digits of computing each.</p>
-</div></section>
-<section class="band"><div class="in">
-<h2 id="entities">Entities</h2>
-<p>Every name in a space is also a virtual actor, reached through a hit's <code>.entity</code>: made by its first message, passivated when idle, and restored with its data by the next.</p>
-<figure class="code">
-<figcaption><a href="examples/entities.conforma">entities.conforma</a><span>conforma run entities.conforma</span></figcaption>
-<pre data-example="entities"><code>space S { dim: 3 }
-
-insert(S, "a", [1.0, 0.0, 0.0]);
-let e = nearest(S, [1.0, 0.1, 0.0], 1)[0].entity;
-print(is_active(e));                         // nothing has been created yet
-e ! Set("colour", "red");
-print(await e ? Get("colour"), await e ? Name(), await e ? Touch(), is_active(e));
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="entities.out"><code>false
-red a 1 true
-</code></pre></div>
-</figure>
-</div></section>
-<section class="band b2"><div class="in">
-<h2 id="tags">Tags and filtered search</h2>
-<p><code>nearest_where(S, q, k, tag)</code> filters inside the search, so <code>k</code> matches come back where a filter afterwards would leave few. It takes the cheaper of two ways: the beam, keeping only tagged entries, or a scan of the entries with the tag.</p>
-<figure class="code">
-<figcaption><a href="examples/tags.conforma">tags.conforma</a><span>conforma run tags.conforma</span></figcaption>
-<pre data-example="tags"><code>space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-for i in 0 .. 400 {
-  let t = float(i);
-  let at: Vec = [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)];
-  if (i % 40 == 0) {
-    insert(S, "p" + str(i), at, ["rare"]);
-  } else {
-    insert(S, "p" + str(i), at);
-  }
-}
-let q: Vec = [1.0, 0.0, 0.0, 0.0];
-let found = nearest_where(S, q, 5, "rare");      // through the index
-let truth = exact_where(S, q, 5, "rare");        // the full scan
-print(len(found), recall(found, truth), tags(S, found[0].name));
-
-var kept = 0;                                    // a filter on the hits afterwards
-for h in nearest(S, q, 5) {
-  if (len(tags(S, h.name)) &gt; 0) {
-    kept += 1;
-  }
-}
-print(kept);
-
-print(tag(S, "p1", "rare"), tag(S, "p1", "rare"), untag(S, "p0", "rare"), tag(S, "nobody", "rare"));
-print(len(exact_where(S, q, 100, "rare")));
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="tags.out"><code>5 1 [rare]
-0
-true false true false
-10
-</code></pre></div>
-</figure>
-</div></section>
-<section class="band"><div class="in">
-<h2 id="caps">Concepts as caps</h2>
-<p><code>insert_cap(S, name, centre, radius)</code> puts in a closed ball, a concept with its scope. How two entries meet is read from their centres and radii, exactly:</p>
-<div class="table-wrap"><table>
-<thead><tr><th><code>cap_relation(S, a, b)</code></th><th>When</th></tr></thead>
+<p>These are the calls. What stands with a colon may be left out, and where one name goes a list of names goes too.</p>
+<div class="table-wrap calls"><table>
+<thead><tr><th>To say</th><th></th></tr></thead>
 <tbody>
-<tr><td><code>"equal"</code></td><td>the same centre and radius</td></tr>
-<tr><td><code>"contains"</code></td><td><code>d + rb &lt;= ra</code>: <code>a</code> holds <code>b</code> - <code>b</code> is an <code>a</code></td></tr>
-<tr><td><code>"inside"</code></td><td><code>b</code> holds <code>a</code></td></tr>
-<tr><td><code>"overlaps"</code></td><td><code>d &lt; ra + rb</code>, neither holds the other: some <code>a</code> are <code>b</code></td></tr>
-<tr><td><code>"touches"</code></td><td><code>d == ra + rb</code>: the boundaries meet at one point</td></tr>
-<tr><td><code>"disjoint"</code></td><td><code>d &gt; ra + rb</code>: no <code>a</code> is a <code>b</code></td></tr>
+<tr><td><code>put(S, name, in: holder, tags: words)</code></td><td><code>name</code> lies in <code>holder</code>: a poodle is a dog. <code>tags:</code> are words to mark it with.</td></tr>
+<tr><td><code>link(S, from, label, to)</code></td><td><code>from</code> does <code>label</code> to <code>to</code>: a dog chases a cat. Lists go in step, the first with the first; a single name goes with each.</td></tr>
+<tr><td><code>remove(S, name)</code></td><td>Takes it out, with its links. What lay in it lies in what held it. <code>remove(S, from, label, to)</code> takes out a link, <code>remove(S, name, tags: words)</code> tags.</td></tr>
+</tbody>
+<thead><tr><th>To ask</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>over(S, name)</code></td><td>All it lies in: what it is.</td></tr>
+<tr><td><code>under(S, name)</code></td><td>All that lies in it.</td></tr>
+<tr><td><code>match (a) -["label"]-&gt; (b) in S</code></td><td>What it does: the links, one after another as far as <a href="#ways">the pattern</a> goes.</td></tr>
+<tr><td><code>nearest(S, name, k)</code></td><td>The <code>k</code> things most like it; <code>tag: "live"</code>: of those with that tag.</td></tr>
+</tbody>
+<thead><tr><th>To keep</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>save(S, path)</code>, <code>load(S, path)</code></td><td>To <a href="#save-load">a file</a> and back.</td></tr>
+<tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
 </tbody></table></div>
+<p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
+<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all, so it can miss one.</p>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="later">In any order</h2>
+<p>Things may be said in any order and at any time. What is said of a thing holds for all that lies in it, and a thing may lie in several others:</p>
 <figure class="code">
-<figcaption><a href="examples/caps.conforma">caps.conforma</a><span>conforma run caps.conforma</span></figcaption>
-<pre data-example="caps"><code>space Kinds { dim: 3, seed: 1 }
+<figcaption><a href="examples/home.conforma">home.conforma</a><span>conforma run home.conforma</span></figcaption>
+<pre data-example="home"><code>space Home;
 
-def names(hits: List&lt;Hit&lt;Kinds&gt;&gt;) -&gt; List&lt;String&gt; {
+def names(hits: List&lt;Hit&lt;Home&gt;&gt;) -&gt; List&lt;String&gt; {
   var out: List&lt;String&gt; = [];
   for h in hits {
-    out = push(out, h.name);
+    out.append(h.name);
   }
   return out;
 }
 
-insert_cap(Kinds, "animal", [1.0, 0.0, 0.0], 0.8);
-insert_cap(Kinds, "mammal", [1.0, 0.2, 0.0], 0.4);
-insert_cap(Kinds, "dog", [1.0, 0.25, 0.05], 0.1, ["species"]);
-insert_cap(Kinds, "pet", [1.0, 0.6, 0.3], 0.3);
-insert_cap(Kinds, "plant", [0.0, 0.0, 1.0], 0.5);
-insert(Kinds, "rex", [1.0, 0.26, 0.05]);
-
-print(cap_relation(Kinds, "animal", "dog"), cap_relation(Kinds, "dog", "mammal"),
-      cap_relation(Kinds, "mammal", "pet"), cap_relation(Kinds, "animal", "plant"));
-print(names(caps_over(Kinds, "rex")));           // what rex is, the most specific first
-print(names(caps_under(Kinds, "mammal")));       // what is inside mammal, the nearest first
-print(names(caps_overlapping(Kinds, "mammal")), names(caps_disjoint(Kinds, "dog", 1)));
-print(names(caps_containing(Kinds, [1.0, 0.25, 0.05])));
-print(str(cap_depth(Kinds, "animal", "dog"), 6), str(cap_lens(Kinds, "mammal", "pet"), 6),
-      str(cap_gap(Kinds, "dog", "plant"), 6));
-print(cap_radius(Kinds, "rex"), set_radius(Kinds, "pet", 0.01), cap_relation(Kinds, "mammal", "pet"));
+put(Home, ["animal", "pet"]);
+put(Home, ["dog", "cat"], in: "animal");
+put(Home, "rex", in: "dog", tags: ["mine"]);
+put(Home, "tom", in: ["cat", "pet"]);
+print(names(over(Home, "rex")));
+put(Home, "dog", in: "pet");               // said later: a dog is a pet too, and so is rex
+print(names(over(Home, "rex")));
+print(names(under(Home, "pet")));
+print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex"));
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="caps.out"><code>contains inside overlaps disjoint
-[dog, mammal, animal]
-[dog, rex]
-[pet] [plant]
-[dog, mammal, animal]
-0.450367 0.277453 0.922327
-0 true disjoint
+<pre data-output="home.out"><code>[dog, animal]
+[dog, pet, animal]
+[tom, rex, dog]
+1 [pet, animal] 5 [mine]
 </code></pre></div>
 </figure>
-<p><code>caps_over</code> gives an entry's kinds, the most specific first; <a href="reference.html#space-caps">the other questions and measures</a> are exact too, each one pass over the caps.</p>
+<p><code>in:</code> names something the space holds already. A name it does not hold is an error, and so is putting a thing in what lies in it.</p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="channels">Channels by grade</h2>
-<p>With <code>channels: grade</code> each grade of entry has a graph of its own: points (1), pairs of points (2), circles and lines (3), spheres and planes (4). Where entries meet they are linked across the channels, exactly, when an entry comes in:</p>
-<div class="table-wrap"><table>
-<thead><tr><th>How <code>a</code> meets <code>b</code></th><th>When</th></tr></thead>
-<tbody>
-<tr><td><code>"inside"</code> / <code>"holds"</code></td><td>all of <code>a</code> is in the closed ball of the sphere <code>b</code></td></tr>
-<tr><td><code>"on"</code> / <code>"through"</code></td><td><code>a</code> is on the boundary of the sphere <code>b</code>, or on the circle <code>b</code></td></tr>
-<tr><td><code>"end"</code> / <code>"joins"</code></td><td><code>a</code> is one of the two points the pair <code>b</code> was made from</td></tr>
-<tr><td><code>"overlaps"</code></td><td>the spheres <code>a</code> and <code>b</code> cross, and neither holds the other</td></tr>
-</tbody></table></div>
-<p>An entry links to the smallest spheres that hold it, and a sphere to what it holds directly and to those it crosses, so <code>over</code>, <code>under</code> and <code>meets</code> walk links and scan nothing. A sphere put between two takes over what it holds; one removed gives it back.</p>
+<h2 id="nearest">What is like it</h2>
+<p>A name the space holds: the things most like it, leaving out what it is and what is one. Any other name is taken as a text:</p>
 <figure class="code">
-<figcaption><a href="examples/channels.conforma">channels.conforma</a><span>conforma run channels.conforma</span></figcaption>
-<pre data-example="channels"><code>space Shapes { dim: 3, model: spherical, channels: grade, seed: 1 }
+<figcaption><a href="examples/notes.conforma">notes.conforma</a><span>conforma run notes.conforma</span></figcaption>
+<pre data-example="notes"><code>space Notes;
 
-def names(hits: List&lt;Hit&lt;Shapes&gt;&gt;) -&gt; List&lt;String&gt; {
-  var out: List&lt;String&gt; = [];
-  for h in hits {
-    out = push(out, h.name);
-  }
-  return out;
-}
-
-insert_cap(Shapes, "near", [0.0, 0.0, 1.0], 0.9);   // a sphere: grade 4
-insert(Shapes, "e", [1.0, 0.0, 1.0]);                // points: grade 1
-insert(Shapes, "n", [0.0, 1.0, 1.0]);
-insert(Shapes, "w", [-1.0, 0.0, 1.0]);
-insert(Shapes, "s", [0.0, -1.0, 1.0]);
-insert(Shapes, "pole", [0.0, 0.0, 1.0]);
-insert(Shapes, "far", [0.0, 0.0, -1.0]);
-insert_pair(Shapes, "e-n", "e", "n");                // grade 2
-insert_circle(Shapes, "ring", "e", "n", "w");        // grade 3
-
-print(grade(Shapes, "pole"), grade(Shapes, "e-n"), grade(Shapes, "ring"), grade(Shapes, "near"), grade(Shapes, "nobody"));
-print(meets(Shapes, "ring", "through"));             // s lies on it too, and so does the pair
-print(meets(Shapes, "e", "end"), meets(Shapes, "e-n", "joins"), meets(Shapes, "ring", "inside"));
-print(names(over(Shapes, "pole")), names(under(Shapes, "near")));
-insert_cap(Shapes, "top", [0.0, 0.0, 1.0], 0.2);     // between near and the pole
-print(meets(Shapes, "pole", "inside"), names(over(Shapes, "pole")));
-print(names(nearest_grade(Shapes, 1, [0.0, 0.1, 1.0], 2)), names(nearest_grade(Shapes, 4, [0.0, 0.0, 1.0], 5)));
-print(names(nearest_across(Shapes, [1.0, 0.1, 1.0], 1, 3, 5)));
-print(remove(Shapes, "top"), meets(Shapes, "pole", "inside"));
+put(Notes, ["a map of curved space", "a conformal map", "the actor mailbox", "a register of qubits"]);
+print(nearest(Notes, "Conformal maps", 1)[0].name);    // a text: the name most like it
+print(nearest(Notes, "a conformal map", 1)[0].name);   // a thing of the space: another like it
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="channels.out"><code>1 2 3 4 0
-[e, n, w, s, e-n]
-[e-n] [e, n] [near]
-[near] [pole, ring, e-n, e, n, w, s]
-[top] [top, near]
-[pole, n] [near, top]
-[ring]
-true [near]
+<pre data-output="notes.out"><code>a conformal map
+a map of curved space
 </code></pre></div>
 </figure>
-<p><code>insert</code> makes a point, <code>insert_cap</code> a sphere, <code>insert_pair</code> and <code>insert_circle</code> the grades between; <code>nearest_grade</code> searches one channel and <code>nearest_across</code> starts in one and answers in another: <a href="reference.html#space-channels">every call</a>.</p>
-<h3 id="fit">Placed where they fit</h3>
-<p><code>fit_caps(S, names, centres, radii, within, tags)</code> finds the place of an entry of which a program knows only what it is to lie in: where it is proposed, if it fits there, else where as many of the spheres of its list as can hold it together cross. It lies in no other sphere. A radius of 0 fits a point. The answer names the spheres each lies in, the same on any number of threads.</p>
-<figure class="code">
-<figcaption><a href="examples/fit.conforma">fit.conforma</a><span>conforma run fit.conforma</span></figcaption>
-<pre data-example="fit"><code>space Areas { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-insert_caps(Areas, ["farmland", "floodplain"], [[0.3, 0.0, 1.0], [-0.3, 0.0, 1.0]], [0.5, 0.5]);
-print(meets(Areas, "farmland", "overlaps"));
-
-// "meadow" lies in both, wherever it is proposed; a radius of 0 is a point.
-print(fit_caps(Areas, ["meadow", "barn", "ford"],
-               [[0.9, 0.2, 0.9], [0.6, 0.1, 1.0], [0.0, 0.1, 1.0]], [0.1, 0.0, 0.0],
-               [["farmland", "floodplain"], ["farmland"], ["meadow"]],
-               [["grass"], ["built"], ["water"]]));
-print(meets(Areas, "meadow", "inside"), meets(Areas, "barn", "inside"), meets(Areas, "ford", "inside"));
-print(grade(Areas, "meadow"), grade(Areas, "ford"), tags(Areas, "ford"));
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="fit.out"><code>[floodplain]
-[[farmland, floodplain], [farmland], [meadow]]
-[farmland, floodplain] [farmland] [meadow]
-4 1 [water]
-</code></pre></div>
-</figure>
+<p>How like two things are is how near they lie. A thing goes where its name puts it, by its spelling, as near to that as what holds it leaves room. For likeness by meaning, give each its place from a model of your own (<code>put(Docs, title, at: position)</code>), or register the model as the space's <a href="interop.html"><code>embedding</code></a>.</p>
 </div></section>
 <section class="band"><div class="in">
-<h2 id="edges">Edges</h2>
-<p>An edge goes from one entry to another and carries a tag; it has no place in the search graph and joins entries of any grade. <code>edges_out</code> and <code>edges_in</code> find the other ends from either side. A removed entry takes its edges with it.</p>
-<p><code>edges_within(S, from, tag, to)</code> gives the edges from what lies in one entry to what lies in another. A tag that is an entry's name stands for all that lies in that entry, so kinds of edge are asked for at any level; <code>""</code> stands for any.</p>
-<figure class="code">
-<figcaption><a href="examples/edges.conforma">edges.conforma</a><span>conforma run edges.conforma</span></figcaption>
-<pre data-example="edges"><code>space Map { dim: 3, model: spherical, channels: grade, seed: 1 }
-
-// Two countries, and two kinds of way: every rail is a way.
-insert_caps(Map, ["north", "south", "way", "rail"],
-            [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [0.5, 0.5, 0.5, 0.2]);
-fit_caps(Map, ["Ayr", "Barr", "Crail", "road", "tram"],
-         [[0.1, 0.0, 1.0], [0.0, 0.2, 1.0], [0.0, 0.0, -1.0], [1.0, 0.4, 0.0], [1.0, 0.0, 0.1]],
-         [0.0, 0.0, 0.0, 0.0, 0.0], [["north"], ["north"], ["south"], ["way"], ["rail"]]);
-print(insert_edges(Map, ["Ayr", "Barr", "Crail", "Ayr"], ["Barr", "Crail", "Ayr", "Crail"],
-                   ["road", "tram", "road", "ferry"]));
-
-print(edges_out(Map, "Ayr", "road"), edges_in(Map, "Crail", "ferry"));
-print(edges_of(Map, "Barr"));
-print(edges_within(Map, "north", "", "south"));   // from anything in north to anything in south
-print(edges_within(Map, "", "rail", ""));         // by any kind of rail
-print(edges_within(Map, "north", "way", ""));     // by any way: a road, a tram, no ferry
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="edges.out"><code>4
-[Barr] [Ayr]
-[[Barr, tram, Crail], [Ayr, road, Barr]]
-[[Ayr, ferry, Crail], [Barr, tram, Crail]]
-[[Barr, tram, Crail]]
-[[Ayr, road, Barr], [Barr, tram, Crail]]
-</code></pre></div>
-</figure>
-</div></section>
-<section class="band b2"><div class="in">
-<h2 id="ways">Ways through the edges</h2>
-<p>A question about edges that follow one another is asked with a pattern, as they would be drawn. The space gets it in one message and gives, for each entry the pattern can end at, the way with the fewest edges.</p>
+<h2 id="ways">Ways through the links</h2>
+<p>A question about links that follow one another is asked with a pattern, as they would be drawn. The space gets it in one message and gives, for each thing the pattern can end at, the way with the fewest links.</p>
 <ul>
-<li><code>-["road"]-&gt;</code> goes out of an entry, <code>&lt;-["road"]-</code> into it, <code>-["road"]-</code> either way; <code>{1, 3}</code> is one to three such edges, <code>{1,}</code> any number. <code>(-["road"]-&gt; (!"Barr")){1,}</code>: each to an entry that is not Barr.</li>
-<li>In either brackets <code>"a", "b"</code> stands for any of these, <code>in "a"</code> for what lies in it, <code>!</code> for any but those, and nothing for any at all.</li>
-<li>An edge of a way is <code>[from, tag, to, "-&gt;"]</code>, or <code>[to, tag, from, "&lt;-"]</code> gone along backwards. <code>match last</code> gives the last edge of each way alone, <code>limit n</code> the first <code>n</code>.</li>
+<li><code>-["road"]-&gt;</code> goes out of a thing, <code>&lt;-["road"]-</code> into it, <code>-["road"]-</code> either way; <code>{1, 3}</code> is one to three such links, <code>{1,}</code> any number. <code>(-["road"]-&gt; (!"Barr")){1,}</code>: each to a thing that is not Barr.</li>
+<li>In either brackets <code>"a", "b"</code> stands for any of these, <code>in "a"</code> for what lies in it, <code>!</code> for any but those, and nothing, or <code>in ""</code>, for any at all.</li>
+<li>A link of a way is <code>[from, tag, to, "-&gt;"]</code>, or <code>[to, tag, from, "&lt;-"]</code> gone along backwards. <code>match last</code> gives the last link of each way alone, <code>limit n</code> the first <code>n</code>.</li>
+<li><code>match all (a) -["road"]-&gt; (b)</code>, a pattern of one link, gives every link that fits it.</li>
 </ul>
 <figure class="code">
 <figcaption><a href="examples/ways.conforma">ways.conforma</a><span>conforma run ways.conforma</span></figcaption>
-<pre data-example="ways"><code>space Parts { dim: 2, seed: 1 }
+<pre data-example="ways"><code>space Parts;
 
 // What needs what, and who makes what.
-insert_all(Parts, ["bike", "wheel", "spoke", "brake", "cable", "Acme", "Bolt"],
-           [[1.0, 0.0], [0.9, 0.1], [0.8, 0.2], [0.7, 0.3], [0.6, 0.4], [0.0, 1.0], [0.1, 1.0]]);
-insert_edges(Parts, ["bike", "bike", "wheel", "brake", "Acme", "Acme", "Bolt"],
-             ["wheel", "brake", "spoke", "cable", "spoke", "cable", "wheel"],
-             ["needs", "needs", "needs", "needs", "makes", "makes", "makes"]);
+put(Parts, ["bike", "wheel", "spoke", "brake", "cable"]);
+put(Parts, "maker");
+put(Parts, ["Acme", "Bolt"], in: "maker");
+link(Parts, "bike", "needs", ["wheel", "brake"]);
+link(Parts, "wheel", "needs", "spoke");
+link(Parts, "brake", "needs", "cable");
+link(Parts, "Acme", "makes", ["spoke", "cable"]);
+link(Parts, "Bolt", "makes", "wheel");
 
 // What a broken cable reaches: whatever needs it, in one step or more.
 for way in match ("cable") &lt;-["needs"]-{1,} () in Parts {
   print(len(way), way[len(way) - 1][2]);
 }
-// What else the maker of the spoke makes; of each way its last edge.
+// What else the maker of the spoke makes; of each way its last link.
 print(match last ("spoke") &lt;-["makes"]- () -["makes"]-&gt; () in Parts);
-// From Acme to the bike, by what it makes and what needs that.
-print(match ("Acme") -["makes"]-&gt; () &lt;-["needs"]-{1, 3} ("bike") in Parts);
+// What any maker makes.
+print(match last (in "maker") -["makes"]-&gt; () in Parts);
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
 <pre data-output="ways.out"><code>1 brake
 2 bike
 [[Acme, makes, cable, -&gt;]]
-[[[Acme, makes, spoke, -&gt;], [spoke, needs, wheel, &lt;-], [wheel, needs, bike, &lt;-]]]
+[[Acme, makes, spoke, -&gt;], [Acme, makes, cable, -&gt;], [Bolt, makes, wheel, -&gt;]]
 </code></pre></div>
 </figure>
-<p>In a space of 20,000 towns and 60,000 roads, what a town reaches in 12 steps - 4,766 towns - is found in 4 ms by <code>match last</code> and in 18 ms by a loop over <code>edges_of</code>. The whole ways to all of them take 32 ms, most of it to write them out. One way between two named towns 12 edges apart takes 0.09 ms: it is looked for from both ends.</p>
-</div></section>
-<section class="band"><div class="in">
-<h2 id="graph">Walking the graph</h2>
-<p>The index can be walked: <code>neighbors</code> gives an entry's links on a layer, <code>expand</code> a breadth-first walk of layer 0, <code>graph_path</code> the fewest links between two entries.</p>
-<figure class="code">
-<figcaption><a href="examples/graph.conforma">graph.conforma</a><span>conforma run graph.conforma</span></figcaption>
-<pre data-example="graph"><code>space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-for i in 0 .. 200 {
-  let t = float(i);
-  insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
-}
-let links = neighbors(S, "p10", 0);
-print(len(links) &gt; 0, len(neighbors(S, "p10", layers(S))));
-
-let ring = expand(S, "p10", 2, 6);               // two hops, at most six entries
-for h in ring {
-  print(h.name, str(h.dist, 6));
-}
-let path = graph_path(S, "p10", "p150", 16);
-print(path[0], path[len(path) - 1], len(path) &lt;= 17, graph_path(S, "p10", "p10", 0));
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="graph.out"><code>true 0
-p51 0.196403
-p29 0.233033
-p176 0.354512
-p152 0.371052
-p73 0.197524
-p177 0.300098
-p10 p150 true [p10]
-</code></pre></div>
-</figure>
+<p>In a space of 20,000 towns and 60,000 roads, what a town reaches in 12 steps - 4,766 towns - is found in 4 ms by <code>match last</code>. The whole ways to all of them take 32 ms, most of it to write them out. One way between two named towns 12 edges apart takes 0.09 ms: it is looked for from both ends.</p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="batches">Batches</h2>
-<p><code>insert_all</code> puts in many entries in one message, <code>nearest_all</code> answers many queries, both on the program's threads. What they give does not depend on how many there are. The links between near neighbours are made for all new entries together, by the first call that needs them: some 190,000 names <a href="performance.html#linking">in 0.6 seconds</a>. A program that cannot wait has them made a little at a time (<a href="reference.html#fn-link_for"><code>link_for</code></a>).</p>
-<figure class="code">
-<figcaption><a href="examples/batches.conforma">batches.conforma</a><span>conforma run batches.conforma</span></figcaption>
-<pre data-example="batches"><code>space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-
-var names: List&lt;String&gt; = [];
-var places: List&lt;Vec&gt; = [];
-for i in 0 .. 1000 {
-  let t = float(i);
-  names = push(names, "p" + str(i));
-  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
-}
-print(insert_all(S, names, places), size(S));
-
-let queries: List&lt;Vec&gt; = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.3, 0.5, -0.2, 0.7]];
-let all = nearest_all(S, queries, 10);
-var hits = 0.0;
-for i in 0 .. len(queries) {
-  hits += recall(all[i], exact(S, queries[i], 10));
-}
-print(len(all), hits / float(len(queries)) &gt;= 0.9, all[2][0].name == nearest(S, queries[2], 1)[0].name);
-print(space_bytes(S) / size(S) &gt; 4 * 8);
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="batches.out"><code>1000 1000
-3 true true
-true
-</code></pre></div>
-</figure>
-</div></section>
-<section class="band"><div class="in">
 <h2 id="save-load">Saving and loading</h2>
-<p><code>save(S, path)</code> writes the space to a <a href="binary.html#space-files">binary file</a>, later only what changed, and <code>load(S, path)</code> reads it into an empty space, whose searches give the same hits with the same digits.</p>
+<p><code>save</code> writes the space to a <a href="binary.html#space-files">binary file</a>, later only what is new. <code>load</code> reads it into an empty space, which then gives the same answers.</p>
 <figure class="code">
-<figcaption><a href="examples/save_load.conforma">save_load.conforma</a><span>conforma run save_load.conforma</span></figcaption>
-<pre data-example="save_load"><code>space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
-space Again { dim: 4, M: 6, ef_search: 24, seed: 5 }
+<figcaption><a href="examples/keep.conforma">keep.conforma</a><span>conforma run keep.conforma</span></figcaption>
+<pre data-example="keep"><code>space Zoo;
+space Again;
 
 def main() -&gt; Result&lt;Unit, String&gt; with io, actor_io, approx_route {
-  for i in 0 .. 500 {
-    let t = float(i);
-    insert(S, "p" + str(i), [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+  put(Zoo, "animal");
+  put(Zoo, ["dog", "cat"], in: "animal");
+  link(Zoo, "dog", "chases", "cat");
+  let whole = try save(Zoo, "zoo.space");      // the first time all of it
+  put(Zoo, "poodle", in: "dog");
+  let added = try save(Zoo, "zoo.space");      // then what is new
+  print(added &lt; whole, try load(Again, "zoo.space"));
+  for h in over(Again, "poodle") {
+    print("a poodle is a kind of", h.name);
   }
-  insert_cap(S, "near_x", [1.0, 0.0, 0.0, 0.0], 0.3, ["concept"]);
-  let path = "space_example.space";
-  let whole = try save(S, path);                 // the first save writes it all
-  insert(S, "late", [0.3, 0.5, -0.2, 0.7]);
-  let added = try save(S, path);                 // the next one appends what changed
-  print(added &lt; whole / 10, try file_size(path) == whole + added);
-
-  print(try load(Again, path), size(Again), tags(Again, "near_x"));
-  let q: Vec = [0.3, 0.5, -0.2, 0.7];
-  print(nearest(S, q, 3)[2].name == nearest(Again, q, 3)[2].name,
-        str(nearest(S, q, 3)[2].dist, 17) == str(nearest(Again, q, 3)[2].dist, 17));
-  match (load(Again, path)) {
-    Ok(n) =&gt; { print(n); }
-    Err(e) =&gt; { print(e); }
-  }
-  return remove_file(path);
+  return remove_file("zoo.space");
 }
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="save_load.out"><code>true true
-502 502 [concept]
-true true
-`load` needs an empty space: `Again` holds 502 entries
+<pre data-output="keep.out"><code>true 4
+a poodle is a kind of dog
+a poodle is a kind of animal
 </code></pre></div>
 </figure>
-</div></section>
-<section class="band b2"><div class="in">
-<h2 id="memory">A space larger than memory</h2>
-<p>With <code>memory: N</code> a space keeps at most about N MiB of its entries in memory, in spans of 256. Those used least lately go to a file of the space's own and come back when they are needed, with no lock. It holds what the same space without a limit holds, to the bit; only its links are made one after another, so <code>nearest</code> can now and then name another entry.</p>
-<figure class="code">
-<figcaption><a href="examples/memory.conforma">memory.conforma</a><span>conforma run memory.conforma</span></figcaption>
-<pre data-example="memory"><code>space Big { dim: 8, seed: 1, memory: 1 }   // at most about 1 MiB of entries in memory
-space Free { dim: 8, seed: 1 }
-
-var names: List&lt;String&gt; = [];
-var points: List&lt;Vec&gt; = [];
-for i in 0 .. 5000 {
-  let t = float(i);
-  names.append("p" + str(i));
-  points.append([sin(t), cos(t), sin(t * 1.7), cos(t * 1.7), sin(t * 0.3), cos(t * 0.3), sin(t * 2.9), cos(t * 2.9)]);
-}
-print(insert_all(Big, names, points), insert_all(Free, names, points));
-
-let spans = space_spans(Big);              // [spans, in memory, written out, read back]
-print(spans[1] &lt; spans[0], spans[2] &gt; 0, space_spans(Free)[2]);
-let a = nearest(Big, lookup(Big, "p7"), 5);
-let b = nearest(Free, lookup(Free, "p7"), 5);
-var same = true;
-for i in 0 .. 5 {
-  same = same &amp;&amp; a[i].name == b[i].name &amp;&amp; a[i].dist == b[i].dist;
-}
-print(a[0].name, same, space_spans(Big)[3] &gt; spans[3]);
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="memory.out"><code>5000 5000
-true true 0
-p7 true true
-</code></pre></div>
-</figure>
-<p>Names, labels and tags stay in memory whatever the limit. What a limit costs in time is on <a href="performance.html#spaces">performance</a>.</p>
 </div></section>
 <section class="band"><div class="in">
-<h2 id="whole-program">A whole program</h2>
-<p><code>examples/semantic_search.conforma</code> puts these together:</p>
-<figure class="code">
-<figcaption><a href="examples/semantic_search.conforma">semantic_search.conforma</a><span>conforma run semantic_search.conforma</span></figcaption>
-<pre data-example="semantic_search"><code>// Semantic search in an elliptic conformal space.
-//
-// Docs is an elliptic manifold: a unit vector and its negation are one point, and the
-// geodesic distance between two points is at most pi/2. Routing through the index uses
-// the conformal distance (the geodesic distance scaled by the field omega). That
-// distance is not a metric and the index is approximate, so every approximate answer
-// below is compared with the exact scan.
-space Docs {
-  dim: 32,
-  model: elliptic,
-  embedding: hash,
-  M: 6,
-  ef_construction: 48,
-  ef_search: 24,
-  seed: 5,
-}
-
-def add(title: String) with actor_io {
-  insert(Docs, title, embed(Docs, title));
-}
-
-def show(label: String, hits: List&lt;Hit&lt;Docs&gt;&gt;) {
-  print(label);
-  for h in hits {
-    print("  " + h.name + "  " + str(round(h.dist, 4)));
-  }
-}
-
-add("conformal maps preserve angles");
-add("conformal scaling of a metric");
-add("elliptic geometry identifies antipodes");
-add("geodesics on the sphere are great circles");
-add("hierarchical navigable small world graphs");
-add("greedy routing in layered graphs");
-add("virtual actors are activated on demand");
-add("actors passivate when they are idle");
-add("supervisors restart failed actors");
-add("quantum gates are unitary matrices");
-add("measurement collapses a quantum state");
-add("controlled gates entangle qubits");
-print("documents:", size(Docs), "- layers:", layers(Docs));
-// 1. Antipodal equivalence: u and -u are the same point of an elliptic space.
-let u = point(Docs, embed(Docs, "conformal maps").vec);
-let minus_u = point(Docs, embed(Docs, "conformal maps").vec * -1.0);
-print("u == -u:", u == minus_u, "- dist(u, -u):", round(dist(u, minus_u), 9));
-let from_u = nearest(Docs, u, 3);
-let from_minus_u = nearest(Docs, minus_u, 3);
-print("same neighbours from u and from -u:", recall(from_u, from_minus_u) == 1.0);
-// 2. One call, or the same route stage by stage: hop (coarse layers) -&gt; refine (beam on layer 0) -&gt; take.
-let q = embed(Docs, "angle preserving conformal maps");
-show("nearest:", nearest(Docs, q, 3));
-let coarse = hop(Docs, q, 1);
-print("after hop: layer", coarse.layer, "- candidates", coarse.size);
-let fine = refine(coarse, 24);
-show("hop -&gt; refine -&gt; take:", take(fine, 3));
-print("recall against the exact scan:", recall(nearest(Docs, q, 3), exact(Docs, q, 3)));
-// 3. The conformal field: an anchor at the quantum documents stretches that region
-//    (omega &gt; 1 there), so conformal distances inside it grow while geodesic distances stay.
-let g = embed(Docs, "quantum gates");
-let m = lookup(Docs, "measurement collapses a quantum state");
-print("before the anchor: omega", round(omega(g), 4), "geodesic", round(dist(g, m), 4), "conformal", round(g ~ m, 4));
-let a = anchor(Docs, g, 2.0, 0.6);
-print("after the anchor:  omega", round(omega(g), 4), "geodesic", round(dist(g, m), 4), "conformal", round(g ~ m, 4));
-print("far from the anchor: omega", round(omega(u), 4));
-show("nearest to the quantum query under the new field:", nearest(Docs, g, 3));
-// 4. A whole-space zoom scales every conformal distance by the same factor: the order of the hits stays.
-zoom(Docs, 2.0);
-print("zoom 2: conformal", round(g ~ m, 4));
-zoom(Docs, 1.0);
-set_anchor(Docs, a, 0.0, 0.6);
-print("anchor switched off: omega", round(omega(g), 4));
-// 5. Radius and arc queries.
-show("within 0.9 of the actor query:", within(Docs, embed(Docs, "idle actors"), 0.9));
-show("along the arc from actors to graphs:", arc(Docs, embed(Docs, "actors"), embed(Docs, "graphs"), 4, 1));
-// 6. A hit is an entity actor: it exists only once a message reaches it.
-let best = nearest(Docs, q, 1)[0];
-print("entity active before:", is_active(best.entity));
-print("its name:", await best.entity ? Name(), "- touched:", await best.entity ? Touch());
-print("entity active after:", is_active(best.entity));
-</code></pre>
-<div class="prints"><div class="code-label">prints</div>
-<pre data-output="semantic_search.out"><code>documents: 12 - layers: 4
-u == -u: true - dist(u, -u): 0
-same neighbours from u and from -u: true
-nearest:
-  conformal maps preserve angles  0.6969
-  measurement collapses a quantum state  1.2108
-  conformal scaling of a metric  1.2152
-after hop: layer 1 - candidates 1
-hop -&gt; refine -&gt; take:
-  conformal maps preserve angles  0.6969
-  measurement collapses a quantum state  1.2108
-  conformal scaling of a metric  1.2152
-recall against the exact scan: 1
-before the anchor: omega 1 geodesic 1.0604 conformal 1.0604
-after the anchor:  omega 3 geodesic 1.0604 conformal 2.3432
-far from the anchor: omega 1.065
-nearest to the quantum query under the new field:
-  quantum gates are unitary matrices  1.838
-  measurement collapses a quantum state  2.3432
-  hierarchical navigable small world graphs  2.5745
-zoom 2: conformal 4.6865
-anchor switched off: omega 1
-within 0.9 of the actor query:
-  virtual actors are activated on demand  0.7726
-along the arc from actors to graphs:
-  virtual actors are activated on demand  0.636
-  greedy routing in layered graphs  1.1503
-entity active before: false
-its name: conformal maps preserve angles - touched: 1
-entity active after: true
-</code></pre></div>
-</figure>
+<h2 id="inside">What happens inside</h2>
+<p>A thing that holds others is a sphere, the rest are points, and a thing lies inside the spheres of what holds it. Every link is kept with the two things it joins, and near neighbours are linked with each other. That is the index, EC-HNSW, and <code>put</code> works all of it out: where a thing goes, how large its sphere is and what it is linked to. Two spheres that do not meet hold no point together, so a thing said to lie in both lies in one and is linked to the other; <code>over</code> and <code>under</code> give both.</p>
+<p>How long it takes is on the page about <a href="performance.html#put">performance</a>.</p>
 </div></section>
+
 <section class="band pager-band"><div class="in">
 <nav class="pager" aria-label="Previous and next page">
 <a class="prev" href="math.html"><span class="pager-label">Previous</span><span class="pager-title">Math and geometric algebra</span></a>
-<a class="next" href="quantum.html"><span class="pager-label">Next</span><span class="pager-title">Quantum</span></a>
+<a class="next" href="positions.html"><span class="pager-label">Next</span><span class="pager-title">Positions and shapes</span></a>
 </nav>
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 5.0.0 &middot; MIT License &middot; This site describes release 5.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

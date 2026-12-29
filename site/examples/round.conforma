@@ -1,0 +1,12 @@
+space Shapes { dim: 3 }
+
+put(Shapes, "near", at: [0.0, 0.0, 1.0], radius: 0.9);
+put(Shapes, ["e", "n", "w", "s"], at: [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]]);
+put(Shapes, "e-n", between: ["e", "n"], tags: "street");
+put(Shapes, "ring", between: ["e", "n", "w"]);
+
+print("grades:", grade(Shapes, "e"), grade(Shapes, "e-n"), grade(Shapes, "ring"), grade(Shapes, "near"));
+print("the pair joins:", meets(Shapes, "e-n", "joins"));
+print("on the ring lie:", meets(Shapes, "ring", "through"));     // s too, and so does the pair
+print("the ring lies in:", meets(Shapes, "ring", "inside"));
+print("the circle nearest to a place:", nearest(Shapes, [0.0, 0.1, 1.0], 1, grade: 3)[0].name);

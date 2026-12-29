@@ -4744,7 +4744,7 @@ const char kLinks0[] = R"conforma(// std:links - text read by a grammar written 
 // one goes with which end of the other. The words of a sentence are placeholders of
 // definitions: their templates are run, and nothing is written out for them.
 //
-// The space is saved and loaded as any space is (`save_bytes`, `load_bytes`), so a program puts
+// The space is saved and loaded as any space is (`save`, `load`), so a program puts
 // the dictionary in once. `links_reader(name)` reads the parser's tables back from the space
 // alone, and `read_links(reader, text)` reads text with them. Reading is a function of the
 // reader and the text: it may run in `par_collect`, and it reads the sentences of a text on
@@ -4767,13 +4767,11 @@ const char kLinks0[] = R"conforma(// std:links - text read by a grammar written 
 private import "std:list" as list;
 private import "std:text" as txt;
 
-// The dictionary of the grammar `links_space` was given: a space of 16 dimensions whose
-// entries are found by grade. What lies in what, the tags and the edges say most of what there is to
-// ask of a dictionary, so it keeps few links between near neighbours.
+// The dictionary of the grammar `links_space` was given: a space of 16 dimensions. What lies in
+// what, the tags and the links say most of what there is to ask of a dictionary, so it keeps few
+// links between near neighbours.
 space LinkDictionary {
   dim: 16,
-  model: spherical,
-  channels: grade,
   seed: 1,
   M: 2,
   M_max: 2,
@@ -4876,7 +4874,7 @@ private const MOST_WORDS: Int = 254;
 // holds no other: the number of entries it put in.
 def links_space(name: String) -> Result<Int, String> with actor_io {
   if (grade(LinkDictionary, "=SETTINGS") != 0) {
-    return Err("the space LinkDictionary holds a dictionary already: `renew(LinkDictionary)` empties it");
+    return Err("the space LinkDictionary holds a dictionary already: `clear(LinkDictionary)` empties it");
   }
   let d: Dict = try unpack(try links_dictionary(name));
   return Ok(build(d, name));
@@ -4886,7 +4884,7 @@ def links_space(name: String) -> Result<Int, String> with actor_io {
 // grammar loaded under `name`.
 def links_reader(name: String) -> Result<LinkReader, String> with actor_io {
   if (grade(LinkDictionary, "=SETTINGS") == 0) {
-    return Err("the space LinkDictionary holds no dictionary: `links_space` puts one in, `load_bytes` a saved one");
+    return Err("the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one");
   }
   let held = tag_value(tags(LinkDictionary, "=SETTINGS"), "grammar:");
   if (held != name) {
@@ -5427,7 +5425,7 @@ private def link_label(d: Dict, a: Int, b: Int) -> String {
 
 private def flush_points(inout names: List<String>, inout vecs: List<Vec>) with actor_io {
   if (len(names) > 0) {
-    insert_all(LinkDictionary, names, vecs);
+    put(LinkDictionary, names, at: vecs);
     names = [];
     vecs = [];
   }
@@ -5435,7 +5433,7 @@ private def flush_points(inout names: List<String>, inout vecs: List<Vec>) with 
 
 private def flush_edges(inout froms: List<String>, inout tos: List<String>, inout tags: List<String>) with actor_io {
   if (len(froms) > 0) {
-    insert_edges(LinkDictionary, froms, tos, tags);
+    link(LinkDictionary, froms, tags, tos);
     froms = [];
     tos = [];
     tags = [];
@@ -5466,27 +5464,23 @@ private def build(d: Dict, grammar: String) -> Int with actor_io {
   // The spheres: kinds of word, then kinds of link, then endings.
   var names: List<String> = [];
   var centres: List<Vec> = [];
-  var radii: List<Float> = [];
   for k in 0 .. kinds {
     names.append("k:" + str(k));
     centres.append(place(k));
-    radii.append(RADIUS);
   }
   for u in 0 .. len(d.uppers) {
     names.append("u:" + d.uppers[u]);
     centres.append(place(kinds + u));
-    radii.append(RADIUS);
   }
   let made = kinds + len(d.uppers);
   for i in 0 .. len(d.endings) {
     names.append("e:" + d.endings[i].name);
     centres.append(place(made + i));
-    radii.append(RADIUS);
   }
   var at = 0;
   while (at < len(names)) {
     let to = min(at + CAP_CHUNK, len(names));
-    insert_caps(LinkDictionary, slice(names, at, to), slice(centres, at, to), slice(radii, at, to));
+    put(LinkDictionary, slice(names, at, to), at: slice(centres, at, to), radius: RADIUS);
     at = to;
   }
   // The points: words in their kinds, the ends of the connectors in their kinds of link, the forms written out in their endings,
@@ -5550,28 +5544,25 @@ private def build(d: Dict, grammar: String) -> Int with actor_io {
   let points = len(words) + 2 * len(d.connectors) + forms + len(roots) + len(d.rules) + 1;
   // The pairs: the right end of a connector and the left end of one it joins.
   var qn: List<String> = [];
-  var qa: List<String> = [];
-  var qb: List<String> = [];
+  var qe: List<List<String>> = [];
   var qt: List<List<String>> = [];
   var j = 0;
   while (j < len(d.joins)) {
     let a = d.joins[j];
     let b = d.joins[j + 1];
     qn.append("j:" + d.connectors[a].name + "|" + d.connectors[b].name);
-    qa.append(end_name(d, a, 1));
-    qb.append(end_name(d, b, -1));
+    qe.append([end_name(d, a, 1), end_name(d, b, -1)]);
     qt.append([link_label(d, a, b)]);
     if (len(qn) >= CHUNK) {
-      insert_pairs(LinkDictionary, qn, qa, qb, qt);
+      put(LinkDictionary, qn, between: qe, tags: qt);
       qn = [];
-      qa = [];
-      qb = [];
+      qe = [];
       qt = [];
     }
     j += 2;
   }
   if (len(qn) > 0) {
-    insert_pairs(LinkDictionary, qn, qa, qb, qt);
+    put(LinkDictionary, qn, between: qe, tags: qt);
   }
   // The edges: kinds of word to the definitions of their forms, each by the ending that makes it and what the entry adds; and the
   // forms written out to their stems.
@@ -5603,7 +5594,7 @@ private def build(d: Dict, grammar: String) -> Int with actor_io {
   for e in d.endings {
     for i in 0 .. len(e.rules) {
       // (by its place: the first rule that fits a stem is the one that makes the form)
-      tag(LinkDictionary, "e:" + e.name, "rule:" + str(i) + " " + e.rules[i]);
+      put(LinkDictionary, "e:" + e.name, tags: "rule:" + str(i) + " " + e.rules[i]);
     }
   }
   // Definitions, compiled, to the ends they link by.
@@ -5613,15 +5604,15 @@ private def build(d: Dict, grammar: String) -> Int with actor_io {
   for k in 0 .. len(roots) {
     let x = parts[k % PARTS][k / PARTS];
     let name = def_name(k);
-    tag(LinkDictionary, name, "template:" + x.packed);
+    put(LinkDictionary, name, tags: "template:" + x.packed);
     if (d.empty_left[k]) {
-      tag(LinkDictionary, name, "empty");
+      put(LinkDictionary, name, tags: "empty");
     }
     if (d.common[k]) {
-      tag(LinkDictionary, name, "common");
+      put(LinkDictionary, name, tags: "common");
     }
     if (d.named[k]) {
-      tag(LinkDictionary, name, "name");
+      put(LinkDictionary, name, tags: "name");
     }
     for c in x.lefts {
       ef.append(name);
@@ -5639,25 +5630,25 @@ private def build(d: Dict, grammar: String) -> Int with actor_io {
   }
   // What the dictionary says of itself: its settings as tags of a point of its own, with edges to every kind of word,
   // every kind of link, every ending and every rule.
-  tag(LinkDictionary, "=SETTINGS", "grammar:" + grammar);
-  tag(LinkDictionary, "=SETTINGS", "definitions:" + str(len(roots)));
-  tag(LinkDictionary, "=SETTINGS", "connectors:" + str(len(d.connectors)));
+  put(LinkDictionary, "=SETTINGS", tags: "grammar:" + grammar);
+  put(LinkDictionary, "=SETTINGS", tags: "definitions:" + str(len(roots)));
+  put(LinkDictionary, "=SETTINGS", tags: "connectors:" + str(len(d.connectors)));
   if (d.empty_con >= 0) {
-    tag(LinkDictionary, "=SETTINGS", "empty:" + str(d.empty_con));
+    put(LinkDictionary, "=SETTINGS", tags: "empty:" + str(d.empty_con));
   }
   for q in d.quotes {
-    tag(LinkDictionary, "=SETTINGS", "quote:" + q);
+    put(LinkDictionary, "=SETTINGS", tags: "quote:" + q);
   }
   for q in d.bullets {
-    tag(LinkDictionary, "=SETTINGS", "bullet:" + q);
+    put(LinkDictionary, "=SETTINGS", tags: "bullet:" + q);
   }
   for c in 0 .. len(d.connectors) {
     var reach = d.connectors[c].reach;
     if (reach < 0) {
       reach = 255;
     }
-    tag(LinkDictionary, end_name(d, c, 1), "number:" + str(c));
-    tag(LinkDictionary, end_name(d, c, 1), "reach:" + str(reach));
+    put(LinkDictionary, end_name(d, c, 1), tags: "number:" + str(c));
+    put(LinkDictionary, end_name(d, c, 1), tags: "reach:" + str(reach));
   }
   for k in 0 .. kinds {
     ef.append("=SETTINGS");
@@ -5677,7 +5668,7 @@ private def build(d: Dict, grammar: String) -> Int with actor_io {
   // The rules of the knowledge file: each as written, with edges to the kinds of link it names.
   for i in 0 .. len(d.rules) {
     let name = "q:" + str(i);
-    tag(LinkDictionary, name, "rule:" + d.rules[i]);
+    put(LinkDictionary, name, tags: "rule:" + d.rules[i]);
     ef.append("=SETTINGS");
     et.append(name);
     eg.append("rule");
@@ -6250,7 +6241,7 @@ private def tables_from_space() -> Tables with actor_io {
   }
   var cid: Map<String, Int> = [:];
   var pairs: List<String> = [];
-  let kinds = edges_out(LinkDictionary, "=SETTINGS", "link kind");
+  let kinds = settings("link kind");
   for ui in 0 .. len(kinds) {
     let ub = bytes(after(kinds[ui], "u:"));
     for h in under(LinkDictionary, kinds[ui]) {
@@ -6278,7 +6269,7 @@ private def tables_from_space() -> Tables with actor_io {
   var pair_of: List<Int> = [];
   var made_of: List<String> = [];
   for p in pairs {
-    let two = ends(LinkDictionary, p);
+    let two = meets(LinkDictionary, p, "joins");
     let a = cid[after(two[0], "r:")];
     let b = cid[after(two[1], "l:")];
     bit_set(inout mbits, a * stride, b);
@@ -6645,11 +6636,21 @@ private def any_is(ps: List<String>, from: Int, name: String) -> Bool {
   return false;
 }
 
+// What the dictionary names of itself with the label, in its order.
+private def settings(label: String) -> List<String> with actor_io {
+  let links = match all ("=SETTINGS") -[label]-> () in LinkDictionary;
+  var out: List<String> = [];
+  for l in links {
+    out.append(l[2]);
+  }
+  return out;
+}
+
 private def rules_from_space(t: Tables) -> RuleBook with actor_io {
   var rules: List<List<String>> = [];
   var bars: List<Bool> = [];
   var sets: Map<String, List<String>> = [:];
-  for q in edges_out(LinkDictionary, "=SETTINGS", "rule") {
+  for q in settings("rule") {
     let x = txt.split(tag_value(tags(LinkDictionary, q), "rule:"), " ");
     if (x[0] == "needs" || x[0] == "bars") {
       rules.append(x);

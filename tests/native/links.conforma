@@ -288,10 +288,10 @@ def run() -> Result<Unit, String> with actor_io, io {
     print(accepted(found[0]));
   }
   // The space saved, emptied and loaded: the same readings.
-  let saved = save_bytes(LinkDictionary);
-  renew(LinkDictionary);
+  let saved = save(LinkDictionary);
+  clear(LinkDictionary);
   print(links_reader("small"));
-  try load_bytes(LinkDictionary, saved);
+  try load(LinkDictionary, saved);
   let again = try links_reader("small");
   try show(again, "the dog sees a cat.");
   // Read in parallel.
@@ -299,7 +299,7 @@ def run() -> Result<Unit, String> with actor_io, io {
   print(par_collect(texts, fn(t: String) => link_count(again, t)));
   // The readings of a phrase: its kept linkages whose links are the shortest in all, one for those that differ in the end
   // of a link's name alone.
-  renew(LinkDictionary);
+  clear(LinkDictionary);
   try links_load("ties", try links_compile(ties(), "yy"));
   print(try links_space("ties"));
   let tied = try links_reader("ties");
@@ -307,7 +307,7 @@ def run() -> Result<Unit, String> with actor_io, io {
     try readings(tied, t);
   }
   // Entries are those of the readings: "in" is read as the one that links to the nearer word, though the other costs as little.
-  renew(LinkDictionary);
+  clear(LinkDictionary);
   try links_load("spelled", try links_compile(spelled(), "ss"));
   print(try links_space("spelled"));
   let near = try links_reader("spelled");
@@ -315,7 +315,7 @@ def run() -> Result<Unit, String> with actor_io, io {
     print(s.words[6].form, s.words[6].entries, len(s.phrases[0].readings), len(s.links));
   }
   // The links inside an idiom have no length: it is read as the idiom, not word by word.
-  renew(LinkDictionary);
+  clear(LinkDictionary);
   try links_load("idiom", try links_compile(idiom(), "ii"));
   print(try links_space("idiom"));
   let whole = try links_reader("idiom");
@@ -323,7 +323,7 @@ def run() -> Result<Unit, String> with actor_io, io {
     try readings(whole, t);
   }
   // Words as stems with endings: what a word is a form of, by itself and as the links of a sentence tell.
-  renew(LinkDictionary);
+  clear(LinkDictionary);
   let patterns = try links_compile(stems(), "st");
   try links_load("stems", patterns);
   print(forms_shown(try links_forms("stems", "leaves")));   // a grammar holds no stem: they are given to it
