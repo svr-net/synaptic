@@ -208,6 +208,20 @@ TEST(cov_b_engine, links_made_asked_for_saved_and_removed) {
                      "len(match all (\"a\") -[in open]-> (in \"b\") in S), len(match all () -[!in \"road\"]-> (in open) in S));\n",
              "1 1 0\n");
   expect_error(towns + "print(match all (\"\") -[]-> () in S);\n", "E0900", 4, "holds no entity named");
+  // What has room in one of its two holders alone lies in the other because it was said; sizes may be a list.
+  const std::string apart = "import \"std:list\";\nspace S { dim: 3, seed: 1 }\n"
+                            "put(S, [\"left\", \"right\"], at: [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]], radius: 0.4);\n";
+  expect_out(apart + "put(S, [\"p\", \"q\"], in: [\"left\", \"right\"], at: [1.0, 0.1, 0.0]);\n"
+                     "put(S, \"ball\", in: [\"left\", \"right\"], at: [1.0, 0.0, 0.1], radius: 0.05);\n"
+                     "print(collect(over(S, \"p\"), fn(h: Hit<S>) => h.name), collect(under(S, \"right\"), fn(h: Hit<S>) => h.name));\n"
+                     "print(collect(over(S, \"ball\"), fn(h: Hit<S>) => h.name), radius(S, \"ball\"), meets(S, \"p\", \"inside\"));\n",
+             "[left, right] [p, ball, q]\n[left, right] 0.05 [left, right]\n");
+  expect_out(apart + "put(S, [\"one\", \"two\"], at: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], radius: collect([\"a\", \"bb\"], fn(s: String) => 0.01 * float(len(s))));\n"
+                     "print(radius(S, \"one\"), radius(S, \"two\"));\n",
+             "0.01 0.02\n");
+  // One the space holds may be put in a new one of the same call, but not in one that comes to lie in it.
+  expect_out(towns + "put(S, [\"d\", \"a\"], in: [[\"b\"], [\"d\"]]);\nfor h in over(S, \"a\") { print(h.name); }\n", "d\nb\n");
+  expect_error(towns + "put(S, \"b\", in: \"a\");\nput(S, [\"d\", \"a\"], in: [[\"b\"], [\"d\"]]);\n", "E0900", 5, "`a` cannot be put in `d`: it lies in that itself");
   // A link may have no label; a name is never empty.
   expect_out(towns + "link(S, \"a\", \"\", \"b\");\nprint(match all (\"a\") -[]-> () in S, remove(S, \"a\", \"\", \"b\"), size(S, \"links\"));\n", "[[a, , b, ->]] 1 0\n");
   expect_error(towns + "put(S, [\"d\", \"\"]);\n", "E0900", 4, "a name in a space is not empty");
