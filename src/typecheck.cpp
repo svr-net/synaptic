@@ -8089,8 +8089,8 @@ bool Checker::check(const ast::Program& program, std::vector<Diagnostic>& diagno
 
 void Checker::advise(const ast::Program& program, std::vector<Diagnostic>& diagnostics) const {
   for (const ast::Item& item : program.items) {
-    // A space of the library (its files are numbered below 0) is not the program's to be told about.
-    if (item.kind != ast::Item::Kind::Space || item.space->span.file < 0 || impl_->searched.count(item.space->name) != 0) continue;
+    // A space of the library is not the program's to be told about.
+    if (item.kind != ast::Item::Kind::Space || item.space->span.file >= kLibraryFile || impl_->searched.count(item.space->name) != 0) continue;
     diagnostics.push_back({Diagnostic::Severity::Warning, "W0601", "nothing searches the space `" + item.space->name + "` by nearness",
                            item.space->span,
                            "`nearest` and the calls like it find what is most like an entry, along the links a space keeps for them; "

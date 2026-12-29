@@ -121,7 +121,7 @@ hello, Grace!
 <pre data-lang="sh"><code>conforma build --target wasm first.conforma -o first
 node first.js Ada Grace
 </code></pre>
-<p>The same translation unit, compiled by Emscripten's <code>em++</code> (<code>--cxx</code> or <code>$EMXX</code>) with the runtime's <code>lib/wasm/libconforma.a</code> (the Dockerfile's <code>wasm</code> target makes it). <code>node first.js</code> takes the arguments and <code>--seed N</code>, and uses the machine's files and clocks.</p>
+<p>The same translation unit, compiled by Emscripten's <code>em++</code> (<code>--cxx</code> or <code>$EMXX</code>) with the runtime's <code>lib/wasm/libconforma.a</code> (<code>sh lib/wasm/make.sh</code> in the unpacked release makes it, once). <code>node first.js</code> takes the arguments and <code>--seed N</code>, and uses the machine's files and clocks.</p>
 <p>It runs on one thread: a pool is refused (E0801). To call a program from a page, see <a href="interop.html#browser">the library in a browser</a>.</p>
 </div></section>
 <section class="band"><div class="in">

@@ -8,7 +8,7 @@ move by some per cent from run to run):
 
 | What | Result |
 |---|---|
-| test suite, g++ / clang++ / ASan+UBSan / TSan | 790 of 790 tests pass with g++ (4.4.0); the other three builds run them for every pull request |
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 793 of 793 tests pass with g++ (4.4.0); the other three builds run them for every pull request |
 | command-line checks (`tests/cli.sh`) | 147 of 147 pass (4.4.0) |
 | compiled programs against the interpreter (`tests/native.sh`) | 204 programs (4.4.0): the same standard output, standard error and exit status |
 | the same programs compiled to WebAssembly (`docker build --target wasm`) | 197 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |

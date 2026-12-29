@@ -1246,13 +1246,17 @@ said so; the owner had asked for all of it to be used. What was changed:
   declaration's, so a space declared with links had none after loading one.
 - `Checker::advise` gives W0601 for each space of the program that no call searches by nearness: `space_arg` notes the space where the
   call is one of those that walk the links. Only `conforma check` asks for it (`Engine::check_and_advise`), so `run` and `build` print
-  what they printed; `check --strict` ends with 1. The library's spaces are left out by their file number, below 0.
+  what they printed; `check --strict` ends with 1. The library's spaces are left out by their file number, `kLibraryFile` and above.
 - What the links cost: a space of 16 dimensions with some 131,000 names and 284,000 edges was filled in 2.7 s without them and
   in 39.8 s with the usual settings (`M: 16`, `ef_construction: 200`), measured once. Spheres are put in one at a time, on one thread;
   points by `insert_all` on all of them. Filling a space of many spheres faster is the next thing to do here.
 - `space_plain` became `space_few_links`, a space with `M: 2`; the two tests `plain_index.*` became `always_linked.*`.
 - `README.md` was 5,632 words for people who know the inside; it is now for people who want to use it, and its details are
   `docs/building.md`, `docs/measured.md` and `docs/limits.md`.
+- The release tarball had neither the grammar nor the runtime of WebAssembly programs, so two things the README named did not work
+  for who downloaded it. It has `grammar/`, all of `docs/`, and `lib/wasm/make.sh` with the sources it compiles (a compiled one
+  would bind the user to one version of Emscripten). `tests/dist.sh` follows the README: its links, its program, a sentence read
+  by the grammar, and in the mode `wasm` a program and a library built with an Emscripten.
 - The `wasm` target takes a second Emscripten (`--build-arg WASM_TOOLCHAIN=wasm-toolchain-new`), and CI runs both.
 
 **JSON read a piece at a time: done in pull request 122.** As it was built:

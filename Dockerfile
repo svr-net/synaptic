@@ -314,9 +314,14 @@ RUN mkdir -p /out \
 # compiles against), and the documents, under one directory conforma-<version>/. The name takes the version from
 # the binary itself.
 COPY README.md CHANGELOG.md LICENSE ./
+COPY grammar/README.md grammar/read.conforma /release/grammar/
+COPY grammar/wordnet/LICENSE /release/grammar/wordnet/LICENSE
+COPY --from=grammar-run /out/en.links /out/en.words /release/grammar/
 RUN version=$(build/conforma version | sed 's/^conforma //') && top=conforma-$version && tarball=$top-linux-x86_64.tar.gz \
  && cmake --install build --prefix /dist/$top --strip > /dev/null \
- && mkdir /dist/$top/docs && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp docs/language.md /dist/$top/docs/ \
+ && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /dist/$top/ \
+ && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp /dist/$top/lib/wasm/src/ \
+ && rm /dist/$top/lib/wasm/src/main.cpp \
  && readelf -l /dist/$top/bin/conforma > /elf.txt && readelf -d /dist/$top/bin/conforma >> /elf.txt \
  && ! grep -E 'INTERP|NEEDED' /elf.txt \
  && tar -C /dist --sort=name --owner=0 --group=0 --numeric-owner -I 'gzip -9n' -cf /out/$tarball $top \
@@ -346,11 +351,22 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ \
  && rm -rf /var/lib/apt/lists/*
 
+# The same tarball where there is an Emscripten: its WebAssembly runtime is made as the README says, and a program and a library
+# are built with it and run.
+FROM ${WASM_TOOLCHAIN} AS dist-wasm
+COPY --from=dist-build /out/ /out/
+COPY examples/ /check/examples/
+COPY tests/native/exported/ /check/examples/exported/
+COPY tests/dist.sh /check/dist.sh
+RUN { sh /check/dist.sh wasm /out /check/examples > /check/wasm.txt 2>&1; s=$?; cat /check/wasm.txt; exit $s; }
+
 FROM dist-compiler AS dist-check
 COPY --from=dist-tools /out/ /out/
 COPY --from=dist-tools /check/ /check/
 RUN { sh /check/dist.sh build /out /check/examples > /check/build.txt 2>&1; s=$?; \
       cat /check/build.txt >> /out/dist.txt; cat /check/build.txt; exit $s; }
+COPY --from=dist-wasm /check/wasm.txt /check/wasm.txt
+RUN cat /check/wasm.txt >> /out/dist.txt
 COPY CMakeLists.txt CHANGELOG.md /check/repository/
 COPY include/conforma/common.hpp /check/repository/include/conforma/common.hpp
 COPY .github/release.sh /check/repository/.github/release.sh

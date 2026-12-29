@@ -80,14 +80,15 @@ std::string library_link_options(const std::vector<std::string>& exports) {
   //   library's files are Emscripten's, in memory.
   // --no-entry: nothing starts the module; the first call of an exported function starts
   //   the program (native::ExportCall).
-  // WASM_BIGINT: an Int crosses as a BigInt, all 64 bits of it.
+  // WASM_BIGINT: an Int crosses as a BigInt, all 64 bits of it. Emscripten 3 has to be told, a newer one does it by itself and
+  // warns of the setting: -Wno-deprecated keeps it quiet, in this step, which links and compiles nothing of the program.
   // EXPORTED_RUNTIME_METHODS=HEAPU8,FS: the loader reads and writes the module's memory and its files.
   // -O2: Emscripten's optimiser over the linked module and its JavaScript. A library is downloaded each time a page
   //   opens it: the module is about a seventh smaller and the JavaScript half, for a longer link.
   std::string names = "_malloc,_free,_conforma_error,_conforma_result,_conforma_close,_conforma_math_choose";
   for (const std::string& name : exports) names += ",_" + name;
   return "-O2 -fwasm-exceptions -sENVIRONMENT=web,worker,node -sMODULARIZE=1 -sEXPORT_NAME=conformaProgram "
-         "-sEXPORTED_FUNCTIONS=" + names + " -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS -sWASM_BIGINT=1 --no-entry "
+         "-sEXPORTED_FUNCTIONS=" + names + " -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS -sWASM_BIGINT=1 -Wno-deprecated --no-entry "
          "-sALLOW_MEMORY_GROWTH=1 -sTOTAL_STACK=8388608";
 }
 

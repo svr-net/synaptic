@@ -103,8 +103,23 @@ conforma --version
 ```
 
 `run`, `check` and `fmt` need nothing else. `build` hands its work to the C++20 compiler of the machine (`c++`, or `--cxx`),
-and needs glibc 2.39 and g++ 13 or newer: Ubuntu 24.04 and Debian 13 work, Debian 12 does not. `build --target wasm` needs
-Emscripten; 3.1.6 and 7.0.5 are tested.
+and needs glibc 2.39 and g++ 13 or newer: Ubuntu 24.04 and Debian 13 work, Debian 12 does not.
+
+For web pages you need [Emscripten](https://emscripten.org) (3.1.6 and 7.0.5 are tested). Make Conforma's own part for it once,
+which takes a few minutes; then `conforma build --target wasm` works:
+
+```
+sh conforma-<version>/lib/wasm/make.sh
+```
+
+To read English, use the grammar and the words that come with it. Compile the program that reads by them (run without compiling,
+it takes minutes to start), and it prints how the words of each sentence are linked:
+
+```
+echo "The dog chases a cat." > text.txt
+conforma build conforma-<version>/grammar/read.conforma -o read
+./read conforma-<version>/grammar/en.links conforma-<version>/grammar/en.words text.txt
+```
 
 ## The command line
 

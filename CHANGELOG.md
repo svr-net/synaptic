@@ -19,6 +19,11 @@ notes of a release are its section here (see `.github/release.sh`).
   when it loaded such a file.
 - `conforma check` warns of a space that nothing searches by nearness (W0601): its links are made and never used. `check --strict`
   fails on a warning.
+- The release holds what its documents say it does: the English grammar and its words (`grammar/`), all of `docs/`, and what WebAssembly
+  programs are linked with, as sources and the script that compiles them once by the Emscripten of the machine
+  (`sh lib/wasm/make.sh`). Until now `build --target wasm` could not work from a release, and the grammar was only made by the
+  Dockerfile.
+- A library for WebAssembly is built without a warning by Emscripten 7 too.
 - The README says in plain words what Conforma is, what each part of a space answers and how to use it rightly; its program is run by
   the tests. What was measured, what is missing and how Conforma is built are pages of their own (`docs/measured.md`,
   `docs/limits.md`, `docs/building.md`), and the tests hold the website's numbers to the first.

@@ -546,7 +546,8 @@ int cmd_build(const Args& args) {
   std::string library;
   if (!find_runtime(args, wasm, include_dir, library)) {
     std::fprintf(stderr, wasm ? "conforma: the runtime of WebAssembly programs was not found (include/conforma/native.hpp and "
-                                "lib/wasm/libconforma.a, the library compiled by Emscripten); pass --runtime DIR or set CONFORMA_HOME\n"
+                                "lib/wasm/libconforma.a, compiled by Emscripten). In a release, `sh lib/wasm/make.sh` makes it, once; or "
+                                "pass --runtime DIR or set CONFORMA_HOME\n"
                               : "conforma: the runtime of compiled programs was not found (include/conforma/native.hpp and "
                                 "libconforma.a); pass --runtime DIR or set CONFORMA_HOME\n");
     return 2;
