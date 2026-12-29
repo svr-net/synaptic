@@ -4325,6 +4325,8 @@ Ayr by road to Barr by rail to Crail by road to Dunoon
   Its labels are given as the things are: `-["road", "rail"]->`, `-[!"ferry"]->`,
   `-[in "land"]->` for the label `land` and each label that is the name of a thing that lies in
   `land`, `-[]->` for any. `(-["needs"]-> | <-["breaks"]-)` is one link that fits either.
+- In either brackets `in ""` stands for any too, so that one pattern serves a question that
+  may leave an end open: `match all (in from) -[in label]-> (in to) in Trade`.
 - After it, how many such links one after another: `{3}`, `{1, 3}`, `{1,}` for any number;
   one where nothing is said. The numbers may be any `Int`: `{1, hops}`. What each of them
   may lead to stands with the arrow: `(-["road"]-> (!"Barr")){1,}` goes by road and never by
@@ -4388,7 +4390,7 @@ What else can be asked is said by name:
 | | |
 |---|---|
 | `tag: "mine"` | only things with that tag |
-| `grade: 4` | only spheres (1: points, the rule; 2: pairs; 3: circles) |
+| `grade: 4` | only spheres (1: only points, 2: only pairs, 3: only circles) |
 | `within: 0.5` | no further off than that; `k` may be left out |
 | `exact: true` | every thing compared: none is missed, and it takes longer |
 

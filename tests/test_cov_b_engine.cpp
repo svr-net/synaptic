@@ -199,6 +199,15 @@ TEST(cov_b_engine, links_made_asked_for_saved_and_removed) {
              "1 0 []\n");
   expect_error(towns + "link(S, [\"a\", \"b\", \"c\"], \"road\", [\"b\", \"c\"]);\n", "E0900", 4,
                "`link` goes along its lists in step: 3 that links come from, 1 labels, 2 that links go to");
+  // With no grade said a search finds things of every grade.
+  expect_out("space G { dim: 3 }\nput(G, \"ball\", at: [1.0, 0.0, 0.0], radius: 0.2);\nput(G, \"p\", at: [0.0, 1.0, 0.0]);\n"
+             "for h in nearest(G, [1.0, 0.1, 0.0], 5) { print(h.name); }\nprint(len(nearest(G, [1.0, 0.1, 0.0], 5, grade: 1)));\n",
+             "ball\np\n1\n");
+  // `in ""` stands for any, as no thing is named so; without `in` it is the name of nothing.
+  expect_out(towns + "link(S, \"a\", \"road\", \"b\");\nlet open = \"\";\nprint(len(match all (in open) -[in open]-> (in open) in S), "
+                     "len(match all (\"a\") -[in open]-> (in \"b\") in S), len(match all () -[!in \"road\"]-> (in open) in S));\n",
+             "1 1 0\n");
+  expect_error(towns + "print(match all (\"\") -[]-> () in S);\n", "E0900", 4, "holds no entity named");
   // A link may have no label; a name is never empty.
   expect_out(towns + "link(S, \"a\", \"\", \"b\");\nprint(match all (\"a\") -[]-> () in S, remove(S, \"a\", \"\", \"b\"), size(S, \"links\"));\n", "[[a, , b, ->]] 1 0\n");
   expect_error(towns + "put(S, [\"d\", \"\"]);\n", "E0900", 4, "a name in a space is not empty");

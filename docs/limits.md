@@ -6,8 +6,7 @@
   sphere that no sphere holds at every entry no sphere holds; the rest walks the links.
   Pairs and circles are made from points only: no tangent objects, no flat points, and no
   entry made where two objects meet (the circle where two spheres cross). A pair or a circle
-  stays where it was made when its points move. `nearest` searches one grade at a time: the
-  points, or the one `grade:` names.
+  stays where it was made when its points move.
 - Many entries are linked together only when the space has no limit on memory, no `min_angle_deg` and no metric of its own. With one of
   those each is searched for as it comes, which takes many times as long.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each

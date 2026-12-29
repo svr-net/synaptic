@@ -2780,6 +2780,10 @@ class Vm {
       }
       return out;
     };
+    // `in ""` lies in nothing said: it stands for any.
+    const auto any = [](const ast::PatternShape::Fit& fit, const std::vector<std::string>& names) {
+      return fit.count == 0 || (fit.within && !fit.but && names.size() == 1 && names[0].empty());
+    };
     const auto count = [&](std::size_t i, std::int64_t least, const char* what) {
       const std::int64_t n = to_int(a.at(i));
       if (n < least) throw RuntimeError(std::string(what) + " must be " + std::to_string(least) + " or more, found " + std::to_string(n), span);
@@ -2792,8 +2796,11 @@ class Vm {
     // The entries named, in one message; their labels then go to the stops in the same order.
     auto entries = std::make_shared<Names>();
     const auto stop = [&](const ast::PatternShape::Fit& fit) {
-      EcHnsw::Stop s{fit.count == 0, fit.but, fit.within, {}};
-      for (const std::string& name : texts(fit)) entries->add(name);
+      const std::vector<std::string> said = texts(fit);
+      EcHnsw::Stop s{any(fit, said), fit.but, fit.within, {}};
+      if (!s.any) {
+        for (const std::string& name : said) entries->add(name);
+      }
       s.names.resize(entries->size());  // for now, how many names there are up to and with its own
       return s;
     };
@@ -2808,8 +2815,10 @@ class Vm {
         const EcHnsw::Arrow::Along along = arrow.along == '>'   ? EcHnsw::Arrow::Along::Out
                                            : arrow.along == '<' ? EcHnsw::Arrow::Along::In
                                                                 : EcHnsw::Arrow::Along::Either;
-        std::vector<std::string> tags = tags_within(space, texts(arrow.tags), arrow.tags.within);
-        stretch.arrows.push_back(EcHnsw::Arrow{along, arrow.tags.count == 0, arrow.tags.but, std::move(tags)});
+        std::vector<std::string> tags = texts(arrow.tags);
+        const bool all = any(arrow.tags, tags);
+        tags = all ? std::vector<std::string>{} : tags_within(space, std::move(tags), arrow.tags.within);
+        stretch.arrows.push_back(EcHnsw::Arrow{along, all, arrow.tags.but, std::move(tags)});
       }
       stretch.each = stop(s.each);
       stretch.to = stop(s.to);

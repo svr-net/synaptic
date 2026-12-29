@@ -14,7 +14,9 @@ for each old one that has one.
   be put in more, with all that lies in it. A list of names goes where one name goes.
 - For programs with positions of their own `put` takes `at:`, `radius:` and `between:`, `nearest` takes `tag:`, `grade:`, `within:` and
   `exact: true`, and there are `point`, `dist`, `radius`, `grade`, `meets`, `zoom` and `prepare`.
-- `match all (a) -["label"]-> (b) in S` gives every link that fits a pattern of one link.
+- `nearest` of a position finds things of every grade; before, in a space with `channels: grade`, only points. `grade: 1` asks for points alone.
+- `match all (a) -["label"]-> (b) in S` gives every link that fits a pattern of one link. In a pattern `in ""` stands for any, so that one
+  pattern serves a question that may leave an end open.
 - `space Zoo;` is a whole declaration. Where they are left out, `dim` is 16 and `model` is `spherical` (it was `elliptic`). Every space has
   a graph for each grade of entry, so the setting `channels` is gone.
 - `nearest(S, name, k)` leaves out the thing itself, what it lies in and what lies in it. A text the space does not hold is placed by the
