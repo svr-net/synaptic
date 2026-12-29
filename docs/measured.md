@@ -9,7 +9,7 @@ move by some per cent from run to run):
 | What | Result |
 |---|---|
 | test suite, g++ / clang++ / ASan+UBSan / TSan | 793 of 793 tests pass with g++ (4.4.0); the other three builds run them for every pull request |
-| command-line checks (`tests/cli.sh`) | 147 of 147 pass (4.4.0) |
+| command-line checks (`tests/cli.sh`) | 150 of 150 pass (4.4.0) |
 | compiled programs against the interpreter (`tests/native.sh`) | 204 programs (4.4.0): the same standard output, standard error and exit status |
 | the same programs compiled to WebAssembly (`docker build --target wasm`) | 197 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
 | a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.4.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
@@ -17,7 +17,7 @@ move by some per cent from run to run):
 | `par_fold` compiled, the sum of the squares of 0 .. 10^8 over `range(0, n)` (4 cores, shared) | 44.0 ms on one thread, 18.6 ms on four, the plain loop `for i in 0 .. n` 36.1 ms, best of three, the same value; peak resident memory 6.8 MiB, against 1,031 MiB when the list `range(0, n)` is made and folded |
 | `par_collect` compiled, one thread against four (4 cores) | the Collatz steps of 1 to 3,000,000: 876 ms with `threads: 1`, 254 ms with `threads: 4` (3.4x), best of three, the same output |
 | `read_links` of `std:links` compiled: 100 KB of web text (18,575 words and marks) by the Link Grammar project's English dictionary (4 cores, shared) | 2.1 to 3.3 s on one thread, 0.9 to 1.1 s on four, three runs each, the same linkages; loading the compiled dictionary and making its reader takes 0.5 s before that |
-| release build (`docker build --target dist`) | the tarball unpacked on Debian 13: 35 of 35 checks with no compiler there; 7 of 7 examples built with its g++ 14.2.0 print what is expected; 29 of 29 checks of the release script |
+| release build (`docker build --target dist`) | the tarball unpacked on Debian 13: 53 of 53 checks with no compiler there; 7 of 7 examples built with its g++ 14.2.0 print what is expected, and a sentence is read by the grammar that comes with it; with Emscripten 3.1.6 on Ubuntu 24.04 its WebAssembly runtime is made, and a program and a library are built with it (4.4.0); 29 of 29 checks of the release script |
 
 `docker build --target native-bench`: each program of `bench/` run by the interpreter, as
 a compiled executable, and as the same program written by hand in C++ (`g++ -O2`). Best

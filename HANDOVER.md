@@ -1248,8 +1248,10 @@ said so; the owner had asked for all of it to be used. What was changed:
   call is one of those that walk the links. Only `conforma check` asks for it (`Engine::check_and_advise`), so `run` and `build` print
   what they printed; `check --strict` ends with 1. The library's spaces are left out by their file number, `kLibraryFile` and above.
 - What the links cost: a space of 16 dimensions with some 131,000 names and 284,000 edges was filled in 2.7 s without them and
-  in 39.8 s with the usual settings (`M: 16`, `ef_construction: 200`), measured once. Spheres are put in one at a time, on one thread;
-  points by `insert_all` on all of them. Filling a space of many spheres faster is the next thing to do here.
+  in 39.8 s with the usual settings (`M: 16`, `ef_construction: 200`), 6.5 s with `M: 4`, `ef_construction: 32` and 3.4 s with 2 and 2,
+  each measured once. `fit_caps` finds the places of a batch on all threads and then links its entries one after another on one
+  (`connect_from_top`), where `insert_all` searches and links on all of them. Linking the entries of `fit_caps` as `insert_all` does
+  is the next thing to do here.
 - `space_plain` became `space_few_links`, a space with `M: 2`; the two tests `plain_index.*` became `always_linked.*`.
 - `README.md` was 5,632 words for people who know the inside; it is now for people who want to use it, and its details are
   `docs/building.md`, `docs/measured.md` and `docs/limits.md`.

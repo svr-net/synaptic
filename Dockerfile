@@ -300,6 +300,20 @@ RUN t=$(date +%s) \
 FROM scratch AS coverage
 COPY --from=coverage-report /out/ /
 
+# --- Emscripten, for the targets dist, wasm and browser ------------------------------------
+# Emscripten and Node.js as Ubuntu 24.04 packages them (em++ 3.1.6 on clang 15, node 18.19): 1.4 GB
+# installed, in a stage of its own, so that no other target pays for them.
+FROM mirror.gcr.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS wasm-toolchain
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends emscripten nodejs \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+
+# A recent Emscripten, as its makers publish it: its libc++ is stricter than the old one about types that are not whole yet, so
+# what only one of the two takes is found here (--build-arg WASM_TOOLCHAIN=wasm-toolchain-new).
+FROM mirror.gcr.io/emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS wasm-toolchain-new
+WORKDIR /app
+
 # --- the release build for Linux x86_64 ---------------------------------------------------
 # The objects of the g++ Release build, linked again with -static: the binary asks nothing of the system it runs
 # on, the C++ library least of all. The unit tests are linked the same way and run again, because the worker
@@ -378,19 +392,6 @@ FROM scratch AS dist
 COPY --from=dist-check /out/ /
 
 # --- programs compiled to WebAssembly against the interpreter ---------------------------
-# Emscripten and Node.js as Ubuntu 24.04 packages them (em++ 3.1.6 on clang 15, node 18.19): 1.4 GB
-# installed, in a stage of its own, so that no other target pays for them.
-FROM mirror.gcr.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS wasm-toolchain
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends emscripten nodejs \
- && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-
-# A recent Emscripten, as its makers publish it: its libc++ is stricter than the old one about types that are not whole yet, so
-# what only one of the two takes is found here (--build-arg WASM_TOOLCHAIN=wasm-toolchain-new).
-FROM mirror.gcr.io/emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS wasm-toolchain-new
-WORKDIR /app
-
 # The runtime library compiled for WebAssembly (warnings are errors): what `conforma build --target wasm`
 # links a program with, lib/wasm/libconforma.a beside the native library.
 FROM ${WASM_TOOLCHAIN} AS wasm-build

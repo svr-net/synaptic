@@ -87,7 +87,7 @@ if [ "$mode" = tools ]; then
     fail "check errors/space_mix.conforma reported something else"
   fi
   # What the README links to within the tree is in it.
-  for f in $(grep -o '](\([^)#:]*\)' "$home/$top/README.md" | sed 's/^](//' | sort -u); do
+  for f in $(grep -o '](\([^)#:]*\)' "$home/$top/README.md" | sed 's/^](//' | grep -v '^http' | sort -u); do
     if [ -e "$home/$top/$f" ]; then ok "the README's link to $f leads somewhere"; else fail "the README links to $f, which the tarball does not hold"; fi
   done
   # The README's program prints what the README says.
