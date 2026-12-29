@@ -4285,7 +4285,7 @@ hits, their digits and the graph are those of computing every distance.
 
 ### When the links between neighbours are made
 
-In a space of 1,024 entries or more, new entries wait for their links, and the first call that needs them makes them all:
+New entries wait for their links, and the first call that needs them makes them all:
 `nearest` and the other searches, a walk, `remove`, `update` or `save`. So filling a space takes little time, the first search
 after it takes a little longer, and every one after that finds the links there. Nothing ever answers without them. To have them
 made at a moment of your own, ask one `nearest` when the space is filled.
@@ -4296,8 +4296,8 @@ its own, and so are the spheres of `fit_caps`. If only a few are new, fewer than
 the links of the others stay. The links are the same on any number of threads. `ef_construction` says how widely an entry looks:
 entries are gathered once for each hundred of it, and twice at least.
 
-Entries are linked one after another, each by a search as it comes, in a space of fewer than 1,024 entries, with a limit on memory
-(`memory: N`), with `min_angle` and with a metric of your own. Times and what is found are in [measured.md](measured.md).
+Entries are linked one after another, each by a search as it comes, in a space with a limit on memory (`memory: N`), with `min_angle`
+or with a metric of your own. Times and what is found are in [measured.md](measured.md).
 
 ### The links between neighbours are always there
 
@@ -4941,11 +4941,11 @@ prints
 ```
 true 0
 p51 0.196403
-p73 0.197524
-p114 0.204
 p29 0.233033
+p176 0.354512
+p152 0.371052
+p73 0.197524
 p177 0.300098
-p136 0.343319
 p10 p150 true [p10]
 ```
 

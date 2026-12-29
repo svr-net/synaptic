@@ -1795,10 +1795,10 @@ int EcHnsw::link_new(std::uint32_t id, bool wait) {
 }
 
 // --- many entries linked together -------------------------------------------------------------
-bool EcHnsw::expect(std::size_t more, unsigned threads) {
+bool EcHnsw::expect(unsigned threads) {
   if (waiting_.empty()) {
     // Not with a memory limit, as all points are read; nor by a metric or a rule of links that link_all does not know.
-    if (params_.memory != 0 || route_ == nullptr || prune_.theta_min > 0.0 || live_ + more < kTogether) return false;
+    if (params_.memory != 0 || route_ == nullptr || prune_.theta_min > 0.0) return false;
   }
   waiting_threads_ = threads;
   return true;
@@ -1833,7 +1833,7 @@ void EcHnsw::link_those(const std::vector<std::uint32_t>& ids) {
     }
     if (of.empty()) continue;
     // Measured, the search that links one entry takes as long as linking some 150 together.
-    if (clive_[ch] >= kTogether && of.size() * kWorthAll >= clive_[ch]) {
+    if (of.size() * kWorthAll >= clive_[ch]) {
       link_channel(static_cast<int>(ch));
     } else {
       for (const std::uint32_t id : of) connect_new(id);
@@ -1917,7 +1917,7 @@ int EcHnsw::insert(Label label, const Vec& v) {
   const double omega = space_.omega(unit);
   const int level = sample_level(rng_, params_.M, omega / space_.field.omega0(), params_.alpha, params_.max_level);
   const std::uint32_t id = add_node(label, unit, omega, level);
-  return link_new(id, expect(1, waiting_threads_));
+  return link_new(id, expect(waiting_threads_));
 }
 
 bool EcHnsw::update_vec(Label label, const Vec& v) {
@@ -3650,7 +3650,7 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
   if (!metric_->concurrent()) threads = 1;
   // Room for the slots of the whole batch at once.
   slots_.reserve((count_ + labels.size() + kSpan - 1) >> kSpanBits);
-  const bool wait = expect(labels.size(), threads);
+  const bool wait = expect(threads);
   constexpr std::size_t kPart = 256;
   std::vector<std::uint32_t> part;
   for (std::size_t first = 0; first < labels.size(); first += kPart) {
@@ -3732,7 +3732,7 @@ std::uint32_t EcHnsw::add_graded(Label label, const Vec& unit, Grade grade, std:
 int EcHnsw::insert_point(Label label, const Vec& v, std::uint64_t key, const std::vector<std::string>& tags) {
   need_channels("insert_point");
   const std::uint32_t id = add_graded(label, normalize(v), Grade::Point, key);
-  const int level = link_new(id, expect(1, waiting_threads_));
+  const int level = link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   meet_new(id);
   return level;
@@ -3750,7 +3750,7 @@ int EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, std::ui
   const std::uint32_t id = add_graded(label, normalize(centre), Grade::Sphere, key);
   node_w(id).radius = r;
   cap_ids_.push_back(id);
-  const int level = link_new(id, expect(1, waiting_threads_));
+  const int level = link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   if (fit != nullptr) {  // it holds nothing
     put_inside(id, fit->holders);
@@ -3839,7 +3839,7 @@ int EcHnsw::insert_shape(Label label, Shape shape, const Vec& centre, Grade grad
   const std::uint32_t id = add_graded(label, centre, grade, key);
   if (grade == Grade::Circle) circle_ids_.push_back(id);
   shapes_.emplace(id, std::move(shape));
-  const int level = link_new(id, expect(1, waiting_threads_));
+  const int level = link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   meet_new(id);
   return level;

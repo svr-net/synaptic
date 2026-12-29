@@ -52,6 +52,9 @@ what comes next. These are the rules that do not change.
   space nothing searches by nearness, and `--strict` fails on it; the README says in plain words what
   each part of a space is for and how to use it rightly, its programs are run by the tests, and a
   number is written in one place)
+- "Make Conforma link on all processors and ... measure it. Tsrget is ms." (settled as: the entries of a
+  space are linked together, on all of the program's threads, by the first call that needs the links; the
+  times and how many of the truly nearest are found are in `docs/measured.md`)
 - "Do not hardcode anything in the confirms or meaning. They should contain only precompiled
   templated implementations. The lists must go into git store and be referenced from there."
   (settled as: no program here holds a word of a language: the words, the endings, the numbers of

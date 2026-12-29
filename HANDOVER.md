@@ -144,7 +144,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0, 4.3.0 and 4.4.0 are released (4.4.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0, 4.3.0, 4.4.0 and 4.4.1 are released (4.4.1 by
+  pull request 123: the entries of a small space linked together; 4.4.0 by
   pull request 122: JSON read a piece at a time, `JsonStream`; 4.3.0 by
   pull request 121: a WebAssembly library in workers, with files the browser keeps; 4.2.0 by
   pull request 120: `std:files` and `std:index`; 4.1.0 by
@@ -261,6 +262,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 38 | release 0.3.0: the version number and the section `## 0.3.0` of `CHANGELOG.md`; nothing in the runtime blocks (spin-wait and compare-exchange only); arithmetic on vectors and matrices on fused kernels, with backends registered by name (item 10 below, part one) |
 | 104 | release 3.0.1: `std:links` cuts a sentence whose phrases can be made in too many ways in two at the punctuation nearest its middle, and resolves each half by itself |
 | 122 | release 4.4.0: `JsonStream` of `std:json`, a JSON text read a piece at a time for the values at the end of a path ("JSON read a piece at a time" below); a space always keeps its links between near neighbours, and `check` warns of one nobody searches ("The links that cannot be left out" below) |
+| 123 | release 4.4.1: the entries of a small space are linked together too, by the first call that needs the links ("The links that cannot be left out" below) |
 | 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
 | 120 | release 4.2.0: `std:files`, whole files and a `Shelf` of files under their SHA-256; `std:index`, an index kept in files, written once, looked up by a few reads and merged a page at a time; both in `src/stdlib.cpp`, tested by `tests/native/library_files.conforma` and `library_index.conforma` |
 | 119 | release 4.1.0: `std:links` reads a word as a stem with an ending; the patterns the stems fill are in the grammar (`4.0.patterns`), the stems beside it (`links_words`, `links_load_words`, `links_forms`, `links_forms_by`, `links_stem`; `GivenWords` in `src/links.cpp`, views into the bytes with a table by spelling). The grammar of English is two files, `en.links` and `en.words`; `tests/grammar/apart.conforma` fails when a stem or a first name gets into the grammar. A reader keeps the words it has met (`LinkReader.meet`). `fit_caps` on all threads; a thread that waits for an actor takes parts of its loops. Left: a phrase that lies across a cut of a long sentence (`link_span`) is not seen as one; "a room of her own" is not linked, as "own" for a noun would read the verb "own" worse |
@@ -1251,8 +1253,9 @@ said so; the owner had asked for all of it to be used. What was changed:
   of `fit_spheres` only note the new entries (`waiting_`), and `settle()`, first in every function that reads or changes links, has
   them linked, once, by the thread that comes first (`links_state_`, compare-exchange; the others spin). A new public function that
   goes along the links must call `settle()` too. One waiting for every 128 entries or more: the whole channel is linked anew
-  (`link_channel`); fewer: `connect_new`, the search for each, which is also what a memory limit, `min_angle`, a metric of its own and
-  a small index use. The batch's own search on several threads (`find_for`) is gone.
+  (`link_channel`); fewer: `connect_new`, the search for each, which is also what a memory limit, `min_angle` and a metric of its own
+  use. Until 4.4.1 so did a space of fewer than 1,024 entries: every search asks for many tiny sums, and with the backend `gpu` in a
+  browser each is a trip to the GPU, so that a page filling a small space hung. The batch's own search on several threads (`find_for`) is gone.
 - `tests/native/space_threads.conforma` holds the total distance of 2,000 hits, which is the exact answer's: a change of the links
   that misses one of the nearest shows there.
 - Points spread evenly are why `Linking::share_there` asks a few points whether a look at their neighbours' neighbours would choose

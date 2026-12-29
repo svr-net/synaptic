@@ -451,11 +451,10 @@ class EcHnsw {
   /// diameter, the whole space), and each tag is one the filtered searches can ask for.
   /// The graph routes on the centre either way.
   int insert(Label label, const Vec& v, double radius, const std::vector<std::string>& tags);
-  /// Many inserts at once, in the order given; returns how many. With 1024 entries or more in the
-  /// index they wait, and are linked together (link_all.hpp) on `threads` threads (0: one per core,
-  /// at most 16) by the first call that needs the links: the same links on any number of threads.
-  /// With fewer, or with a limit on memory, a rule of angles or a metric that is not d_EC, each is
-  /// linked as insert would. Levels are drawn in order from the index's Rng.
+  /// Many inserts at once, in the order given; returns how many. They wait, and are linked together
+  /// (link_all.hpp) on `threads` threads (0: one per core, at most 16) by the first call that needs
+  /// the links: the same links on any number of threads. With a limit on memory, a rule of angles or
+  /// a metric that is not d_EC, each is linked by a search as it comes. Levels are drawn in order from the index's Rng.
   /// Throws, inserting nothing, on a duplicate label or a wrong dimension.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, unsigned threads = 0);
   /// insert_batch for points of an index with channels: entry i's level from keys[i] (none: the
@@ -920,16 +919,15 @@ class EcHnsw {
   /// the helpers are out.
   void parallel_for(std::size_t n, unsigned threads, const std::function<void(std::size_t)>& body) const;
   // --- entries that wait for their links ---
-  // In an index of kTogether entries or more a new entry waits, and whatever goes along the links, changes them or saves them
-  // has those that wait linked first (settle): many together with all others (link_all), a few by a search for each.
-  static constexpr std::size_t kTogether = 1024;
+  // A new entry waits, and whatever goes along the links, changes them or saves them has those that wait linked first (settle):
+  // many together with all others (link_all), a few by a search for each.
   static constexpr std::size_t kWorthAll = 128;  ///< one waiting for each so many entries, and all are linked together
   enum LinksState : int { kLinked, kWaiting, kLinking };
   mutable std::atomic<int> links_state_{kLinked};
   std::vector<std::uint32_t> waiting_;  ///< by node id, in the order they came
   unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
-  /// So many entries follow: whether they wait.
-  bool expect(std::size_t more, unsigned threads);
+  /// Entries follow, to be linked on so many threads: whether they wait.
+  bool expect(unsigned threads);
   /// Has those that wait linked. Threads that ask at once do it once: the others spin until it is done.
   void settle() const {
     if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
