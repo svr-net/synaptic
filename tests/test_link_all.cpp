@@ -13,6 +13,7 @@
 #include "conforma/common.hpp"
 #include "conforma/geometry.hpp"
 #include "conforma/math.hpp"
+#include "steps.hpp"
 #include "test_framework.hpp"
 
 using namespace conforma;
@@ -365,4 +366,102 @@ TEST(link_all, each_grade_has_links_of_its_own) {
   }
   CHECK_MSG(right >= 396, right << " of 400");
   for (const Label label : index.neighbors(5000, 0)) CHECK(label >= 5000);
+}
+
+// --- links made a little at a time (link_some, src/steps.hpp) ----------------------------------
+
+TEST(link_all, made_a_little_at_a_time_the_links_are_the_same) {
+  const std::vector<Vec> points = heaps(3000, 8, 32);
+  const std::vector<Label> labels = numbered(points.size());
+  const auto whole = index_of({});
+  whole->insert_batch(labels, points, 2);
+  const auto links = links_of(*whole, labels);
+  for (const unsigned threads : {1u, 3u}) {
+    const auto index = index_of({});
+    CHECK(index->link_some(threads, [] { return false; }));  // nothing waits
+    index->insert_batch(labels, points, 2);
+    int steps = 0;
+    while (!index->link_some(threads, [] { return false; }) && steps < 3) ++steps;
+    CHECK_EQ(steps, 3);  // asked for none, it makes none
+    // Until the links are there a search compares every entry.
+    while (!index->link_some(threads, [looks = 0]() mutable { return ++looks < 2; })) {
+      const Vec& q = points[static_cast<std::size_t>(steps++) * 7 % points.size()];
+      const std::vector<Hit> near = index->search(q, 5);
+      const std::vector<Hit> exact = index->brute_force(q, 5);
+      CHECK_EQ(near.size(), exact.size());
+      for (std::size_t i = 0; i < near.size(); ++i) CHECK(near[i].label == exact[i].label && same_bits(near[i].dist, exact[i].dist));
+    }
+    CHECK_MSG(steps > 20, steps << " steps");
+    CHECK(links_of(*index, labels) == links);
+    CHECK(sound(*index));
+  }
+}
+
+TEST(link_all, a_search_does_not_wait_for_links_that_are_being_made) {
+  const std::vector<Vec> points = heaps(3000, 8, 33);
+  const auto index = index_of({});
+  index->insert_batch(numbered(points.size() - 1), std::vector<Vec>(points.begin(), points.end() - 1), 2);
+  CHECK(index->add_tag(4, "odd"));
+  const auto step = [&] { return index->link_some(1, [looks = 0]() mutable { return ++looks < 3; }); };
+  CHECK(!step());
+  index->insert(points.size(), points.back());  // comes between two steps
+  CHECK(!step());
+  const Vec& q = points.back();
+  const std::vector<Hit> exact = index->brute_force(q, 200);
+  const auto same = [&](const std::vector<Hit>& hits, std::size_t count) {
+    CHECK_EQ(hits.size(), count);
+    for (std::size_t i = 0; i < count; ++i) CHECK_EQ(hits[i].label, exact[i].label);
+  };
+  same(index->search(q, 200), 200);
+  same(index->search_batch({q, q}, 3, 0, 2).at(1), 3);
+  same(index->search_radius(q, exact[9].dist), 10);
+  same(index->search_arc(q, q, 1, 4), 4);
+  CHECK_EQ(index->search_tagged(q, 1, "odd").at(0).label, 4u);
+  const RouteState high = index->descend(q, 1);
+  CHECK_EQ(high.layer, 1);
+  CHECK(index->level_of(high.candidates.at(0).label) >= 1);
+  same(index->refine(q, high, 20).candidates, 20);
+  same(index->refine(q, RouteState{}, 5).candidates, 5);
+  CHECK(!step());                    // and none of these had the rest made
+  CHECK(!index->neighbors(1, 0).empty());  // which what goes along the links does
+  CHECK(index->link_some(1, [] { return false; }));
+  CHECK(sound(*index));
+}
+
+TEST(link_all, an_error_in_a_piece_ends_the_steps) {
+  std::vector<int> ran;
+  const auto inner = [&](int fails) -> Steps {
+    const std::function<void(std::size_t)> piece = [&](std::size_t k) {
+      if (static_cast<int>(k) == fails) throw std::runtime_error("a piece");
+      ran.push_back(static_cast<int>(k));
+    };
+    co_await Pieces{3, piece};
+    if (fails == 7) throw std::runtime_error("between pieces");
+  };
+  const auto outer = [&](int fails) -> Steps {
+    co_await inner(fails);
+    ran.push_back(100);
+    co_await inner(-1);
+  };
+  const auto run = [](std::size_t n, const std::function<void(std::size_t)>& body) {
+    for (std::size_t k = 0; k < n; ++k) body(k);
+  };
+  Steps whole = outer(-1);
+  int looks = 0;
+  while (!whole.go_on(2, run, [] { return false; })) ++looks;
+  CHECK_EQ(looks, 4);
+  CHECK(ran == std::vector<int>({0, 1, 2, 100, 0, 1, 2}));
+  for (const auto& [fails, said] : {std::pair<int, std::string>{1, "a piece"}, {7, "between pieces"}}) {
+    Steps failing = outer(fails);
+    std::string what;
+    try {
+      (void)failing.go_on(8, run, [] { return true; });
+    } catch (const std::exception& e) {
+      what = e.what();
+    }
+    CHECK_EQ(what, said);
+  }
+  Steps left = outer(-1);  // let go before it is done
+  CHECK(!left.go_on(1, run, [] { return false; }));
+  left = outer(-1);
 }

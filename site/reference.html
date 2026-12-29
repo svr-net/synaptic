@@ -530,6 +530,8 @@
 <dd>Relinks every entry that links to a removed one, through the removed one's own links; how many lists of links were rewritten.</dd>
 <dt id="fn-compact"><code>compact(S) -&gt; Int with actor_io</code></dt>
 <dd><code>repair</code>, then drops the removed entries from memory; how many were dropped.</dd>
+<dt id="fn-link_for"><code>link_for(S, time: Duration) -&gt; Bool with actor_io</code></dt>
+<dd>Makes links between near neighbours for about that long: whether every entry has them. From the first call until then no search waits for the links: it compares its point with every entry.</dd>
 <dt id="fn-insert_all"><code>insert_all(S, names: List&lt;String&gt;, positions: List&lt;Vec&gt;) -&gt; Int with actor_io</code></dt>
 <dd>Inserts many entries in one message, shared out among the program's threads; how many. The graph is the same on one thread or many.</dd>
 <dt id="fn-tag"><code>tag(S, name: String, tag: String) -&gt; Bool with actor_io</code></dt>

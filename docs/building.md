@@ -92,7 +92,7 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | Part | Files |
 |---|---|
 | manifold math, conformal field, EC-HNSW index (with tags, caps, the graph walk and batches) | `include/conforma/geometry.hpp`, `src/geometry.cpp` |
-| the links of many entries made together | `src/link_all.hpp`, `src/link_all.cpp` |
+| the links of many entries made together, in steps | `src/link_all.hpp`, `src/link_all.cpp`, `src/steps.hpp` |
 | the file of a saved space (records with CRC-32, appended to) | `include/conforma/space_file.hpp`, `src/space_file.cpp` |
 | virtual actor runtime | `include/conforma/actor.hpp`, `src/actor.cpp` |
 | simulators, gates and modifiers, timing, noise, kernels, OpenQASM 3 export | `include/conforma/quantum.hpp`, `src/quantum.cpp` |

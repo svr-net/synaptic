@@ -10,8 +10,9 @@
 // each link is given back by the one it goes to, and a list with room left takes the nearest of what was found. Where points lie
 // evenly, groups part many near ones: then each point looks at those its neighbours link to and chooses anew, a few times.
 //
-// Each step is shared out on the threads: a point's list is written by the thread that works it out alone, and nothing waits for
-// anything within a step. What is drawn is drawn by the points' numbers, so the links are the same on any number of threads.
+// Each step is pieces of a millisecond or so, to be shared out on the threads or done a few at a time (steps.hpp): a point's list is
+// written by the thread that works it out alone, and nothing waits for anything within a step. What is drawn is drawn by the points'
+// numbers, so the links are the same however the pieces are run.
 #include "link_all.hpp"
 
 #include <algorithm>
@@ -33,7 +34,8 @@ constexpr std::uint32_t kLarge = 16384;  // a group whose points are shared out 
 constexpr int kDeepest = 40;             // splits after which a group is cut as it lies
 constexpr std::size_t kKept = 16;        // what a point keeps of a group: a half of its links, but as many as this
 constexpr std::size_t kKeptMost = 64;    // and no more than this
-constexpr std::size_t kRun = 64;         // points a thread takes at a time
+constexpr std::size_t kRun = 64;         // points whose links a thread chooses at a time
+constexpr std::size_t kMany = 1024;      // and points it puts into parts
 // A point's look at its neighbours' neighbours: how many of them it chooses from, the nearest, and how often all points look.
 constexpr std::size_t kAround = 64;
 constexpr std::size_t kLooks = 4;
@@ -99,7 +101,7 @@ class Parting {
  public:
   Parting(const LinkAll& how, std::vector<std::uint32_t>& order) : how_(how), order_(order), moved_(order.size()), part_(order.size()) {}
 
-  std::vector<Group> groups(std::uint32_t count, std::uint64_t key) {
+  Steps groups(std::uint32_t count, std::uint64_t key, std::vector<Group>& out) {
     std::vector<Group> done;
     std::vector<Group> open{Group{0, count, key, 0}};
     while (!open.empty()) {
@@ -107,13 +109,18 @@ class Parting {
       std::vector<Group> small;
       for (const Group& g : open) {
         if (g.size() > kLarge && g.depth < kDeepest) {
-          split(g, true, next);
+          const Drawn drawn(how_, order_, g);
+          const std::function<void(std::size_t)> place = [&](std::size_t k) {
+            drawn.place(how_, order_, g.first + k * kMany, std::min<std::size_t>(g.last, g.first + (k + 1) * kMany), part_);
+          };
+          co_await Pieces{(g.size() + kMany - 1) / kMany, place};
+          split(g, drawn.parts, next);
         } else {
           small.push_back(g);
         }
       }
       std::vector<std::vector<Group>> parts(small.size());
-      how_.run(small.size(), [&](std::size_t k) {
+      const std::function<void(std::size_t)> part = [&](std::size_t k) {
         std::vector<Group> todo{small[k]};
         while (!todo.empty()) {
           const Group g = todo.back();
@@ -123,16 +130,19 @@ class Parting {
           } else if (g.depth >= kDeepest) {  // points on one spot: nothing parts them
             for (std::uint32_t at = g.first; at < g.last; at += kGroup) parts[k].push_back(Group{at, std::min(g.last, at + kGroup), 0, 0});
           } else {
-            split(g, false, todo);
+            const Drawn drawn(how_, order_, g);
+            drawn.place(how_, order_, g.first, g.last, part_);
+            split(g, drawn.parts, todo);
           }
         }
-      });
+      };
+      co_await Pieces{small.size(), part};
       for (const std::vector<Group>& p : parts) done.insert(done.end(), p.begin(), p.end());
       open.swap(next);
     }
     // Small groups beside each other are one.
     std::sort(done.begin(), done.end(), [](const Group& a, const Group& b) { return a.first < b.first; });
-    std::vector<Group> out;
+    out.clear();
     for (const Group& g : done) {
       if (!out.empty() && g.last - out.back().first <= kGroup) {
         out.back().last = g.last;
@@ -140,34 +150,35 @@ class Parting {
         out.push_back(g);
       }
     }
-    return out;
   }
 
  private:
-  /// Each point of the group goes to the nearest of a few drawn from it.
-  void split(const Group& g, bool on_threads, std::vector<Group>& out) {
-    const std::uint32_t size = g.size();
-    const std::size_t parts = std::clamp<std::size_t>(2 * static_cast<std::size_t>(size) / kGroup / kWide * kWide, kWide, kDrawn);
-    std::uint32_t drawn[kDrawn];
-    const std::size_t apart = size / parts;
-    for (std::size_t p = 0; p < parts; ++p) drawn[p] = order_[g.first + p * apart + Rng::mix(g.key, p) % apart];
+  /// The parts of a group: a few points drawn from it, and each goes to the nearest of them.
+  struct Drawn {
+    std::size_t parts;
     std::vector<double> columns;
-    put_side_by_side(how_, drawn, parts, columns);
-    const auto place = [&](std::size_t first, std::size_t last) {
+
+    Drawn(const LinkAll& how, const std::vector<std::uint32_t>& order, const Group& g)
+        : parts(std::clamp<std::size_t>(2 * static_cast<std::size_t>(g.size()) / kGroup / kWide * kWide, kWide, kDrawn)) {
+      std::uint32_t drawn[kDrawn];
+      const std::size_t apart = g.size() / parts;
+      for (std::size_t p = 0; p < parts; ++p) drawn[p] = order[g.first + p * apart + Rng::mix(g.key, p) % apart];
+      put_side_by_side(how, drawn, parts, columns);
+    }
+
+    /// The part of each point of a run of `order`, into part_of.
+    void place(const LinkAll& how, const std::vector<std::uint32_t>& order, std::size_t first, std::size_t last, std::vector<std::uint8_t>& part_of) const {
       double near[kDrawn];
       for (std::size_t i = first; i < last; ++i) {
-        nearness(how_, how_.points[order_[i]], columns.data(), parts, near);
-        part_[i] = static_cast<std::uint8_t>(math::next_left(near, near, near, parts));
+        nearness(how, how.points[order[i]], columns.data(), parts, near);
+        part_of[i] = static_cast<std::uint8_t>(math::next_left(near, near, near, parts));
       }
-    };
-    if (on_threads) {
-      constexpr std::size_t kMany = 1024;
-      how_.run((size + kMany - 1) / kMany, [&](std::size_t k) {
-        place(g.first + k * kMany, std::min<std::size_t>(g.last, g.first + (k + 1) * kMany));
-      });
-    } else {
-      place(g.first, g.last);
     }
+  };
+
+  /// The points of a group put in the order of their parts, which are groups themselves.
+  void split(const Group& g, std::size_t parts, std::vector<Group>& out) {
+    const std::uint32_t size = g.size();
     std::uint32_t ends[kDrawn + 1] = {};
     for (std::size_t i = g.first; i < g.last; ++i) ++ends[part_[i] + 1u];
     for (std::size_t p = 0; p < parts; ++p) ends[p + 1] += ends[p];
@@ -326,18 +337,24 @@ class Linking {
   Linking(const LinkAll& all, std::vector<std::uint32_t>& to, std::vector<std::uint32_t>& how_many)
       : how(all), n(all.count), room(all.room), lists(to), counts(how_many) {}
 
-  void run() {
+  Steps run() {
+    using Gather = std::function<void(std::uint32_t, std::vector<std::uint32_t>&)>;
     rank_all();
-    group_all();
-    choose_all([&](std::uint32_t i, std::vector<std::uint32_t>& from) { found_by(i, from); });
+    co_await group_all();
+    const Gather found = [this](std::uint32_t i, std::vector<std::uint32_t>& from) { found_by(i, from); };
+    co_await choose_all(found);
     passes = {};
-    link_both_ways();
-    if (n <= kGroup) return;  // each was compared with all the others
+    co_await link_both_ways();
+    if (n <= kGroup) co_return;  // each was compared with all the others
+    const Gather look_around = [this](std::uint32_t i, std::vector<std::uint32_t>& from) { around(i, from); };
     double wanted = kEnough;
-    for (std::size_t look = 0; look < kLooks && share_there() < wanted; ++look) {
-      choose_all([&](std::uint32_t i, std::vector<std::uint32_t>& from) { around(i, from); });
-      link_both_ways();
+    double share = 0.0;
+    co_await share_there(share);
+    for (std::size_t look = 0; look < kLooks && share < wanted; ++look) {
+      co_await choose_all(look_around);
+      co_await link_both_ways();
       wanted = kDone;
+      if (look + 1 < kLooks) co_await share_there(share);
     }
   }
 
@@ -362,10 +379,11 @@ class Linking {
   std::vector<std::uint32_t> kept;  // how many those are
   std::vector<std::uint32_t> all;   // and how many there are
 
-  void for_each(const std::function<void(std::uint32_t)>& body) const {
-    how.run((n + kRun - 1) / kRun, [&](std::size_t k) {
+  Steps for_each(const std::function<void(std::uint32_t)>& body) const {
+    const std::function<void(std::size_t)> some = [&](std::size_t k) {
       for (std::size_t o = k * kRun; o < std::min(n, (k + 1) * kRun); ++o) body(beside[o]);
-    });
+    };
+    co_await Pieces{(n + kRun - 1) / kRun, some};
   }
 
   void rank_all() {
@@ -386,7 +404,7 @@ class Linking {
     }
   }
 
-  void group_all() {
+  Steps group_all() {
     most = std::clamp(room / 2, kKept, kKeptMost);
     std::vector<std::uint32_t> order(n);
     Parting parting(how, order);
@@ -394,14 +412,16 @@ class Linking {
       const std::size_t size = sizes[half];
       for (std::size_t pass = 0; pass < (size <= kGroup ? 1 : how.passes); ++pass) {
         std::copy(ranked.begin(), ranked.begin() + static_cast<std::ptrdiff_t>(size), order.begin());
-        const std::vector<Group> groups = parting.groups(static_cast<std::uint32_t>(size), Rng::mix(how.seed, (static_cast<std::uint64_t>(half) << 32) + pass));
+        std::vector<Group> groups;
+        co_await parting.groups(static_cast<std::uint32_t>(size), Rng::mix(how.seed, (static_cast<std::uint64_t>(half) << 32) + pass), groups);
         if (beside.empty()) beside = order;
         passes.push_back(Pass{size, std::vector<std::uint32_t>(size * most)});
         std::vector<std::uint32_t>& found = passes.back().found;
-        how.run(groups.size(), [&](std::size_t k) {
+        const std::function<void(std::size_t)> compare = [&](std::size_t k) {
           thread_local Table table;
           table.of(how, &order[groups[k].first], groups[k].size(), most, [&](std::uint32_t point) { return &found[rank[point] * most]; });
-        });
+        };
+        co_await Pieces{groups.size(), compare};
       }
       if (size <= kGroup) break;
     }
@@ -452,22 +472,22 @@ class Linking {
   }
 
   /// Each point's own choice, from what `gather(i, from)` puts together.
-  template <class Gather>
-  void choose_all(Gather&& gather) {
+  Steps choose_all(const std::function<void(std::uint32_t, std::vector<std::uint32_t>&)>& gather) {
     own.resize(n * room);
     kept.resize(n);
     all.resize(n);
-    for_each([&](std::uint32_t i) {
+    const std::function<void(std::uint32_t)> choose = [&](std::uint32_t i) {
       thread_local Choice choice;
       thread_local std::vector<std::uint32_t> from;
       gather(i, from);
       kept[i] = choice.of(how, i, from, &own[i * room], &all[i]);
-    });
+    };
+    co_await for_each(choose);
   }
 
   /// The lists: what each point chose and who chose it; too many are chosen from again, and a list with room left takes the
   /// nearest of the others found.
-  void link_both_ways() {
+  Steps link_both_ways() {
     std::vector<std::size_t> ends(n + 1, 0);
     for (std::size_t i = 0; i < n; ++i) {
       for (std::uint32_t k = 0; k < kept[i]; ++k) ++ends[own[i * room + k] + 1u];
@@ -478,7 +498,7 @@ class Linking {
     for (std::size_t i = 0; i < n; ++i) {
       for (std::uint32_t k = 0; k < kept[i]; ++k) back[at[own[i * room + k]]++] = static_cast<std::uint32_t>(i);
     }
-    for_each([&](std::uint32_t i) {
+    const std::function<void(std::uint32_t)> join = [&](std::uint32_t i) {
       thread_local Choice choice;
       thread_local std::vector<std::uint32_t> from;
       const std::uint32_t* mine = &own[i * room];
@@ -496,15 +516,16 @@ class Linking {
       }
       std::copy(from.begin(), from.end(), out);
       counts[i] = static_cast<std::uint32_t>(from.size());
-    });
+    };
+    co_await for_each(join);
   }
 
   /// Of the links a few points would choose by a look around, the share there already.
-  double share_there() const {
+  Steps share_there(double& share) const {
     const std::size_t asked = std::min(n, kAsked);
     std::vector<std::uint32_t> there(asked);
     std::vector<std::uint32_t> chosen(asked);
-    how.run(asked, [&](std::size_t k) {
+    const std::function<void(std::size_t)> ask = [&](std::size_t k) {
       thread_local Choice choice;
       thread_local std::vector<std::uint32_t> from;
       const std::uint32_t i = ranked[k];
@@ -514,18 +535,21 @@ class Linking {
       around(i, from);
       chosen[k] = choice.of(how, i, from, out.data(), &total);
       for (std::uint32_t c = 0; c < chosen[k]; ++c) there[k] += std::find(mine, mine + counts[i], out[c]) != mine + counts[i] ? 1u : 0u;
-    });
+    };
+    co_await Pieces{asked, ask};
     const auto sum = [](const std::vector<std::uint32_t>& of) { return static_cast<double>(std::accumulate(of.begin(), of.end(), 0u)); };
-    return sum(there) / std::max(sum(chosen), 1.0);
+    share = sum(there) / std::max(sum(chosen), 1.0);
   }
 };
 
 }  // namespace
 
-void link_all(const LinkAll& how, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts) {
+Steps link_all(const LinkAll& how, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts) {
   counts.assign(how.count, 0);
   lists.assign(how.count * how.room, 0);
-  if (how.count > 1) Linking(how, lists, counts).run();
+  if (how.count < 2) co_return;
+  Linking linking(how, lists, counts);
+  co_await linking.run();
 }
 
 }  // namespace conforma

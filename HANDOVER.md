@@ -1256,6 +1256,13 @@ said so; the owner had asked for all of it to be used. What was changed:
   (`link_channel`); fewer: `connect_new`, the search for each, which is also what a memory limit, `min_angle` and a metric of its own
   use. Until 4.4.1 so did a space of fewer than 1,024 entries: every search asks for many tiny sums, and with the backend `gpu` in a
   browser each is a trip to the GPU, so that a page filling a small space hung. The batch's own search on several threads (`find_for`) is gone.
+- Links made a little at a time (`link_for`, `EcHnsw::link_some`; after 4.4.1, not released yet): in a browser the links of 130,000 entries
+  take seconds on the one thread, and the first `nearest` waited for them all. `link_all`, `link_channel` and `link_those` return `Steps`
+  (`src/steps.hpp`, a coroutine that rests where it has pieces for the threads), so the same code makes all links at once (`settle`) or a
+  few pieces at a time. After the first `link_some` the state is `kSome`: a search asks `along_links()`, not `settle()`, and compares every
+  entry (`compared`) until all links are there; whatever else needs links still calls `settle()`, which goes on with what was begun. An
+  entry that comes meanwhile has them begun anew (`making_`), since each choice depends on all points. A new public search must ask
+  `along_links()`. Each piece should stay near a millisecond: what is done between two `co_await` cannot be cut.
 - `tests/native/space_threads.conforma` holds the total distance of 2,000 hits, which is the exact answer's: a change of the links
   that misses one of the nearest shows there.
 - Points spread evenly are why `Linking::share_there` asks a few points whether a look at their neighbours' neighbours would choose

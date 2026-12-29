@@ -995,6 +995,8 @@ TEST(space_lang, the_checker_knows_the_new_built_ins) {
   CHECK(!ok);  // a Result, not an Int
   (void)run_program("space S { dim: 3 }\ninsert(S, \"a\", [1.0, 0.0], [\"t\"]);\n", &ok);
   CHECK(!ok);  // two coordinates in a space of three
+  (void)run_program("space S { dim: 3 }\nlet x = link_for(S, 20);\n", &ok);
+  CHECK(!ok);  // for how long is a Duration
 }
 
 // --- measured at 10^5 entries ------------------------------------------------------------

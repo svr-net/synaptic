@@ -6244,6 +6244,12 @@ struct Checker::Impl {
       numeric_arg(arg(3), "the learning rate");
       return make(K::Float);
     }
+    if (fn == "link_for") {
+      need(kActorIo, &e, e.span, "`link_for`");
+      if (!arity(e, 2, 2) || !space_arg(arg(0), space, fn)) return make(K::Error);
+      expect_type(arg(1), make(K::Duration), "`link_for`");
+      return make(K::Bool);
+    }
     if (fn == "repair" || fn == "compact" || fn == "size" || fn == "layers") {
       need(kActorIo, &e, e.span, "`" + fn + "`");
       if (!arity(e, 1, 1) || !space_arg(arg(0), space, fn)) return make(K::Error);

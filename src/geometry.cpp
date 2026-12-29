@@ -1787,7 +1787,8 @@ int EcHnsw::link_new(std::uint32_t id, bool wait) {
   max_level_ = std::max(max_level_, node(id).level);
   if (wait) {
     waiting_.push_back(id);
-    links_state_.store(kWaiting, std::memory_order_release);
+    making_.reset();  // begun without it
+    if (links_state_.load(std::memory_order_relaxed) != kSome) links_state_.store(kWaiting, std::memory_order_release);
   } else {
     connect_new(id);
   }
@@ -1804,28 +1805,59 @@ bool EcHnsw::expect(unsigned threads) {
   return true;
 }
 
+struct EcHnsw::Making {
+  Steps steps;
+};
+
+void EcHnsw::MakingGone::operator()(Making* making) const noexcept { delete making; }
+
+bool EcHnsw::make_links(unsigned threads, const std::function<bool()>& more) {
+  if (making_ == nullptr) making_.reset(new Making{link_those(waiting_)});
+  if (threads == 0) threads = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+  const auto run = [&](std::size_t n, const std::function<void(std::size_t)>& body) { parallel_for(n, threads, body); };
+  try {
+    // As much at a time as keeps the threads busy, but no more than that between two looks at `more`.
+    if (!making_->steps.go_on(more ? (threads > 1 ? 4 * std::size_t{threads} : 1) : std::numeric_limits<std::size_t>::max(), run,
+                              [&] { return !more || more(); })) {
+      return false;
+    }
+  } catch (...) {
+    making_.reset();
+    throw;
+  }
+  making_.reset();
+  waiting_.clear();
+  waiting_.shrink_to_fit();
+  return true;
+}
+
+bool EcHnsw::link_some(unsigned threads, const std::function<bool()>& more) {
+  if (links_state_.load(std::memory_order_acquire) == kLinked) return true;
+  links_state_.store(kSome, std::memory_order_release);
+  if (!more() || !make_links(threads, more)) return false;
+  links_state_.store(kLinked, std::memory_order_release);
+  return true;
+}
+
 void EcHnsw::link_waiting() const {
   Backoff backoff;
   for (;;) {
     int state = links_state_.load(std::memory_order_acquire);
     if (state == kLinked) return;
-    if (state == kWaiting && links_state_.compare_exchange_strong(state, kLinking, std::memory_order_acq_rel)) break;
+    if (state != kLinking && links_state_.compare_exchange_strong(state, kLinking, std::memory_order_acq_rel)) break;
     backoff.pause();  // another thread links them
   }
   // The links are the index's own affair: what it holds, and what it answers, is the same before and after.
-  auto* self = const_cast<EcHnsw*>(this);
   try {
-    self->link_those(self->waiting_);
+    (void)const_cast<EcHnsw*>(this)->make_links(waiting_threads_, nullptr);
   } catch (...) {
     links_state_.store(kWaiting, std::memory_order_release);
     throw;
   }
-  self->waiting_.clear();
-  self->waiting_.shrink_to_fit();
   links_state_.store(kLinked, std::memory_order_release);
 }
 
-void EcHnsw::link_those(const std::vector<std::uint32_t>& ids) {
+Steps EcHnsw::link_those(std::vector<std::uint32_t> ids) {
   for (std::size_t ch = 0; ch < kChannels; ++ch) {
     std::vector<std::uint32_t> of;
     for (const std::uint32_t id : ids) {
@@ -1834,14 +1866,17 @@ void EcHnsw::link_those(const std::vector<std::uint32_t>& ids) {
     if (of.empty()) continue;
     // Measured, the search that links one entry takes as long as linking some 150 together.
     if (of.size() * kWorthAll >= clive_[ch]) {
-      link_channel(static_cast<int>(ch));
+      co_await link_channel(static_cast<int>(ch));
     } else {
-      for (const std::uint32_t id : of) connect_new(id);
+      for (const std::uint32_t id : of) {
+        const std::function<void(std::size_t)> one = [&](std::size_t) { connect_new(id); };
+        co_await Pieces{1, one};
+      }
     }
   }
 }
 
-void EcHnsw::link_channel(int ch) {
+Steps EcHnsw::link_channel(int ch) {
   std::vector<std::uint32_t> on;  // the entries of a layer, from layer 0 up
   std::uint32_t top = kNone;
   bool even = true;  // Omega is the same everywhere
@@ -1865,7 +1900,6 @@ void EcHnsw::link_channel(int ch) {
   how.fill = prune_.backfill;
   how.gamma = prune_.gamma;
   how.backend = route_->backend;
-  how.run = [this](std::size_t n, const std::function<void(std::size_t)>& body) { parallel_for(n, waiting_threads_, body); };
   if (!plain) {
     how.measure = [&](std::uint32_t i, const std::uint32_t* to, std::size_t n, double* distances, double* limits) {
       thread_local std::vector<const double*> rows;
@@ -1889,12 +1923,16 @@ void EcHnsw::link_channel(int ch) {
     how.points = points.data();
     how.room = cap(layer);
     how.seed = Rng::mix(params_.seed, static_cast<std::uint64_t>(layer * static_cast<int>(kChannels) + ch));
-    link_all(how, lists, counts);
-    parallel_for(on.size(), waiting_threads_, [&](std::size_t i) {
-      std::uint32_t* list = &lists[i * how.room];
-      for (std::uint32_t k = 0; k < counts[i]; ++k) list[k] = on[list[k]];
-      set_links(on[i], layer, list, counts[i]);
-    });
+    co_await link_all(how, lists, counts);
+    constexpr std::size_t kMany = 1024;
+    const std::function<void(std::size_t)> write = [&](std::size_t some) {
+      for (std::size_t i = some * kMany; i < std::min(on.size(), (some + 1) * kMany); ++i) {
+        std::uint32_t* list = &lists[i * how.room];
+        for (std::uint32_t k = 0; k < counts[i]; ++k) list[k] = on[list[k]];
+        set_links(on[i], layer, list, counts[i]);
+      }
+    };
+    co_await Pieces{(on.size() + kMany - 1) / kMany, write};
   }
   // Every entry of the channel has new links, and those removed lead nowhere: nothing leads to them.
   for (std::uint32_t id = 0; id < count_; ++id) {
@@ -2157,7 +2195,6 @@ int EcHnsw::default_channel() const noexcept {
 }
 
 RouteState EcHnsw::descend(const Vec& q_raw, int to_layer, SearchStats* stats) const {
-  settle();
   return descend_in(q_raw, to_layer, stats, default_channel());
 }
 
@@ -2167,6 +2204,11 @@ RouteState EcHnsw::descend_in(const Vec& q_raw, int to_layer, SearchStats* stats
   if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
   const auto c_ = static_cast<std::size_t>(ch);
   if (clive_[c_] == 0) return out;
+  if (!along_links()) {
+    out.layer = std::clamp(to_layer, 0, max_level_);
+    while ((out.candidates = compared(q_raw, ch, out.layer, 1, stats)).empty()) --out.layer;  // the channel ends below it
+    return out;
+  }
   const Vec q = normalize(q_raw);
   const double omega_q = space_.omega(q);
   const int target = std::max(to_layer, 0);
@@ -2190,10 +2232,14 @@ RouteState EcHnsw::descend_in(const Vec& q_raw, int to_layer, SearchStats* stats
 }
 
 RouteState EcHnsw::refine(const Vec& q_raw, const RouteState& from, std::size_t ef, SearchStats* stats) const {
-  settle();
   RouteState out;
   if (live_ == 0) return out;
   if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
+  if (!along_links()) {
+    const std::uint32_t entry = from.candidates.empty() ? kNone : id_of(from.candidates.front().label);
+    out.candidates = compared(q_raw, entry == kNone ? default_channel() : channel_of(entry), 0, std::max<std::size_t>(ef, 1), stats);
+    return out;
+  }
   const Vec q = normalize(q_raw);
   const double omega_q = space_.omega(q);
   Counters c;
@@ -2256,8 +2302,45 @@ std::vector<Hit> EcHnsw::rerank(const Vec& q_raw, std::vector<Hit> hits, const I
   return out;
 }
 
+std::vector<Hit> EcHnsw::compared(const Vec& q_raw, int ch, int layer, std::size_t k, SearchStats* stats) const {
+  if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
+  if (k == 0) return {};
+  const Vec q = normalize(q_raw);
+  const double omega_q = space_.omega(q);
+  Counters c;
+  std::vector<Hit> nearest;  // the k so far, the farthest at the front
+  std::vector<std::uint32_t> ids;
+  std::vector<double> dists(kScanChunk);
+  const auto measure = [&] {
+    // One that is farther than all k need not be measured to the last digit.
+    const double limit = nearest.size() < k ? std::numeric_limits<double>::infinity() : std::nextafter(nearest.front().dist, std::numeric_limits<double>::infinity());
+    dist_batch(q.data(), omega_q, ids.data(), ids.size(), dists.data(), c, limit);
+    for (std::size_t j = 0; j < ids.size(); ++j) {
+      const Hit hit{labels_[ids[j]], dists[j]};
+      if (nearest.size() == k) {
+        if (!hit_less(hit, nearest.front())) continue;
+        std::pop_heap(nearest.begin(), nearest.end(), hit_less);
+        nearest.pop_back();
+      }
+      nearest.push_back(hit);
+      std::push_heap(nearest.begin(), nearest.end(), hit_less);
+    }
+    ids.clear();
+  };
+  ids.reserve(kScanChunk);
+  for (std::uint32_t id = 0; id < count_; ++id) {
+    if (dead(id) || channel_of(id) != ch || node(id).level < layer) continue;
+    ids.push_back(id);
+    if (ids.size() == kScanChunk) measure();
+  }
+  measure();
+  std::sort_heap(nearest.begin(), nearest.end(), hit_less);
+  if (stats != nullptr) stats->dist_evals += c.evals;
+  return nearest;
+}
+
 std::vector<Hit> EcHnsw::search_in(const Vec& q, int ch, std::size_t k, std::size_t width, SearchStats* stats) const {
-  (void)k;
+  if (!along_links()) return compared(q, ch, 0, k, stats);
   const RouteState coarse = descend_in(q, 1, stats, ch);
   RouteState fine = refine(q, coarse, width, stats);
   return std::move(fine.candidates);
@@ -2265,7 +2348,6 @@ std::vector<Hit> EcHnsw::search_in(const Vec& q, int ch, std::size_t k, std::siz
 
 std::vector<Hit> EcHnsw::search(const Vec& q, std::size_t k, std::size_t ef, SearchStats* stats,
                                 const IDistanceMetric* rerank_metric) const {
-  settle();
   if (live_ == 0 || k == 0) return {};
   const std::size_t width = std::max(ef == 0 ? params_.ef_search : ef, k);
   std::vector<Hit> hits;
@@ -2287,8 +2369,8 @@ std::vector<Hit> EcHnsw::search(const Vec& q, std::size_t k, std::size_t ef, Sea
 }
 
 std::vector<Hit> EcHnsw::search_radius(const Vec& q, double radius, std::size_t ef, SearchStats* stats) const {
-  settle();
   if (live_ == 0) return {};
+  if (!along_links()) return brute_force_radius(q, radius);
   std::size_t width = std::max<std::size_t>(ef == 0 ? params_.ef_search : ef, 16);
   std::vector<Hit> hits;
   for (;;) {
@@ -2304,7 +2386,6 @@ std::vector<Hit> EcHnsw::search_radius(const Vec& q, double radius, std::size_t 
 
 std::vector<Hit> EcHnsw::search_arc(const Vec& a, const Vec& b, std::size_t steps, std::size_t k_per_step,
                                     SearchStats* stats) const {
-  settle();
   if (live_ == 0 || k_per_step == 0) return {};
   if (a.size() != space_.manifold.dim || b.size() != space_.manifold.dim) {
     throw std::invalid_argument("arc endpoint dimension does not match the space");
@@ -3224,7 +3305,7 @@ void EcHnsw::search_layer_tagged(const double* q, double omega_q, const std::vec
 
 std::vector<Hit> EcHnsw::search_tagged(const Vec& q_raw, std::size_t k, const std::string& tag, std::size_t ef,
                                        SearchStats* stats, TagPlan plan) const {
-  settle();
+  if (!along_links()) plan = TagPlan::Scan;
   const std::uint32_t t = tag_id(tag);
   if (live_ == 0 || k == 0 || t == kNone) return {};
   if (q_raw.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
@@ -3612,7 +3693,7 @@ void EcHnsw::parallel_for(std::size_t n, unsigned threads, const std::function<v
 
 std::vector<std::vector<Hit>> EcHnsw::search_batch(const std::vector<Vec>& queries, std::size_t k, std::size_t ef,
                                                    unsigned threads) const {
-  settle();
+  (void)along_links();  // before the threads ask
   for (const Vec& q : queries) {
     if (q.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
   }
@@ -5038,7 +5119,6 @@ std::size_t channel_index(Grade grade) {
 }  // namespace
 
 std::vector<Hit> EcHnsw::search_grade(const Vec& q, Grade grade, std::size_t k, std::size_t ef) const {
-  settle();
   need_channels("search_grade");
   const std::size_t ch = channel_index(grade);
   if (q.size() != space_.manifold.dim) throw std::invalid_argument("query dimension does not match the space");
@@ -5050,7 +5130,6 @@ std::vector<Hit> EcHnsw::search_grade(const Vec& q, Grade grade, std::size_t k, 
 }
 
 std::vector<Hit> EcHnsw::search_across(const Vec& q, Grade from, Grade to, std::size_t k, std::size_t ef) const {
-  settle();
   need_channels("search_across");
   const std::size_t want = channel_index(to);
   const std::vector<Hit> near = search_grade(q, from, ef == 0 ? params_.ef_search : ef, ef);
