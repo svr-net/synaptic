@@ -146,5 +146,6 @@ The border between Conforma and the programs written in it - the meaning engine
 - Functions do not see top-level variables.
 - A function with type parameters is made, and checked, once for each set of types it is
   used with.
-- Library modules are Conforma text in `src/stdlib.cpp`, in the form `conforma fmt`
+- Library modules are Conforma text in `src/stdlib.cpp` (`std:links` in `src/stdlib_links.cpp`: no
+  source is to reach 10,000 lines, which gcovr cannot read), in the form `conforma fmt`
   prints; `conforma lib std:list` prints one.
