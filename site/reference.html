@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.4.1</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -530,6 +530,8 @@
 <dd>Relinks every entry that links to a removed one, through the removed one's own links; how many lists of links were rewritten.</dd>
 <dt id="fn-compact"><code>compact(S) -&gt; Int with actor_io</code></dt>
 <dd><code>repair</code>, then drops the removed entries from memory; how many were dropped.</dd>
+<dt id="fn-link_for"><code>link_for(S, time: Duration) -&gt; Bool with actor_io</code></dt>
+<dd>Makes links between near neighbours for about that long: whether every entry has them. From the first call until then no search waits for the links: it compares its point with every entry.</dd>
 <dt id="fn-insert_all"><code>insert_all(S, names: List&lt;String&gt;, positions: List&lt;Vec&gt;) -&gt; Int with actor_io</code></dt>
 <dd>Inserts many entries in one message, shared out among the program's threads; how many. The graph is the same on one thread or many.</dd>
 <dt id="fn-tag"><code>tag(S, name: String, tag: String) -&gt; Bool with actor_io</code></dt>
@@ -1374,7 +1376,7 @@
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.4.1 &middot; MIT License &middot; This site describes release 4.4.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

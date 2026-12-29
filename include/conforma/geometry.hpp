@@ -63,6 +63,7 @@
 namespace conforma {
 
 class KernelPool;
+class Steps;
 
 namespace math {
 struct Backend;
@@ -465,6 +466,11 @@ class EcHnsw {
   /// relinks the node on every layer it lives on. In-edges from nodes that
   /// were not its out-neighbours are kept as they are (they stay valid edges).
   bool update_vec(Label label, const Vec& v);
+  /// Links some of the entries that wait for their links, a piece of a millisecond or so after another while more() says so, on
+  /// `threads` threads (0: one per core, at most 16): whether every entry has its links. From the first call on until then no
+  /// search waits for the links, but compares its point with every entry; what else needs them makes the rest. The links are
+  /// those one call would have made.
+  bool link_some(unsigned threads, const std::function<bool()>& more);
   /// Soft delete: the node stays in the graph as a traversable tombstone but
   /// is never returned or linked to again.
   bool remove(Label label);
@@ -920,9 +926,16 @@ class EcHnsw {
   void parallel_for(std::size_t n, unsigned threads, const std::function<void(std::size_t)>& body) const;
   // --- entries that wait for their links ---
   // A new entry waits, and whatever goes along the links, changes them or saves them has those that wait linked first (settle):
-  // many together with all others (link_all), a few by a search for each.
+  // many together with all others (link_all), a few by a search for each. But once a program has some made at a time (link_some), a
+  // search does not wait for the rest: until all are there it compares its point with every entry (compared).
   static constexpr std::size_t kWorthAll = 128;  ///< one waiting for each so many entries, and all are linked together
-  enum LinksState : int { kLinked, kWaiting, kLinking };
+  enum LinksState : int { kLinked, kWaiting, kLinking, kSome };
+  /// The links being made, as far as they are (steps.hpp): what is left of link_those.
+  struct Making;
+  struct MakingGone {
+    void operator()(Making* making) const noexcept;
+  };
+  std::unique_ptr<Making, MakingGone> making_;
   mutable std::atomic<int> links_state_{kLinked};
   std::vector<std::uint32_t> waiting_;  ///< by node id, in the order they came
   unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
@@ -933,8 +946,18 @@ class EcHnsw {
     if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
   }
   void link_waiting() const;
-  void link_those(const std::vector<std::uint32_t>& ids);
-  void link_channel(int ch);           ///< all entries of a channel together
+  /// Goes on making links on so many threads while more() says so: whether all are made.
+  bool make_links(unsigned threads, const std::function<bool()>& more);
+  Steps link_those(std::vector<std::uint32_t> ids);
+  Steps link_channel(int ch);          ///< all entries of a channel together
+  /// Before a search: whether it is to go along the links, which are there then, or to compare its point with every entry.
+  bool along_links() const {
+    if (links_state_.load(std::memory_order_acquire) == kSome) return false;
+    settle();
+    return true;
+  }
+  /// The k nearest entries of a channel on a layer, each compared.
+  std::vector<Hit> compared(const Vec& q, int ch, int layer, std::size_t k, SearchStats* stats) const;
   void connect_new(std::uint32_t id);  ///< one entry, by a search for its neighbours
   /// insert_batch, with what holds each new point (the smallest spheres, sorted) when that is known: null, it is searched for.
   std::size_t insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,

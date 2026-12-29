@@ -1,4 +1,4 @@
-// Conforma - the links of many points at once (a layer of an EC-HNSW index), on all the threads. See link_all.cpp.
+// Conforma - the links of many points at once (a layer of an EC-HNSW index), on all the threads or in steps. See link_all.cpp.
 #pragma once
 
 #include <cstddef>
@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "conforma/math.hpp"
+#include "steps.hpp"
 
 namespace conforma {
 
@@ -25,11 +26,10 @@ struct LinkAll {
   /// `to[0 .. n)`, and what each of those must be nearer than to one kept to go out, with a gamma of 1, into `limits`. Without
   /// it both are the order of the products.
   std::function<void(std::uint32_t i, const std::uint32_t* to, std::size_t n, double* distances, double* limits)> measure;
-  /// Runs body(k) for k < n, on the threads there are.
-  std::function<void(std::size_t n, const std::function<void(std::size_t)>& body)> run;
 };
 
-/// The links of point i are lists[i * room .. i * room + counts[i]). They do not depend on the threads.
-void link_all(const LinkAll& how, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts);
+/// The links of point i are lists[i * room .. i * room + counts[i]) when all steps are done. They do not depend on the threads,
+/// nor on how many steps are done at a time. What is given stays as it is until then.
+Steps link_all(const LinkAll& how, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts);
 
 }  // namespace conforma

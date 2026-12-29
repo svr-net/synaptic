@@ -1182,6 +1182,12 @@ class LayerRouterActor final : public Actor {
     if (t == "Level") return static_cast<std::int64_t>(index.level_of(label_of(m.args.at(0))));
     if (t == "Layers") return static_cast<std::int64_t>(index.max_level() + 1);
     if (t == "Repair") return static_cast<std::int64_t>(index.repair());
+    if (t == "LinkFor") {
+      const double seconds = std::get<DurationV>(m.args.at(0).v).seconds;
+      const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+      // However short the time, some are made, unless there is none.
+      return index.link_some(threads_, [end, some = seconds > 0.0]() mutable { return std::exchange(some, false) || std::chrono::steady_clock::now() < end; });
+    }
     if (t == "Compact") return static_cast<std::int64_t>(index.compact());
 
     // --- the space as a basis for meaning engines: tags, caps, the graph, batches, files ---
@@ -3094,7 +3100,8 @@ class Vm {
   /// The built-ins of spaces: these and the ones of space_basis.
   static bool space_builtin(const std::string& fn) {
     static const std::set<std::string> others = {"point",  "dist",   "angle", "recall",     "omega", "cdist", "pathdist", "insert",  "update", "remove", "lookup",
-                                                 "layer",  "anchor", "set_anchor", "zoom",  "adapt", "repair",   "compact", "size",   "layers", "embed"};
+                                                 "layer",  "anchor", "set_anchor", "zoom",  "adapt", "repair",   "compact", "size",   "layers", "embed",
+                                                 "link_for"};
     return others.count(fn) != 0 || space_basis(fn, 0);
   }
 
@@ -3848,6 +3855,7 @@ class Vm {
     if (fn == "size") return request(sys_, coordinator, "Size");
     if (fn == "embed") return PointV{space, to_vec(request(sys_, coordinator, "Embed", {a.at(1)}))};
     if (fn == "layers") return request(sys_, router, "Layers");
+    if (fn == "link_for") return request(sys_, router, "LinkFor", {a.at(1)});
     return request(sys_, router, fn == "repair" ? "Repair" : "Compact");
   }
 

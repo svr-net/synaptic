@@ -5,6 +5,12 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 4.5.0
+
+- `link_for(S, 20ms)` makes the links of a space a little at a time, for a program that has to answer meanwhile, and says whether all are
+  made. From the first call until then a search compares its point with every entry instead of waiting for the links, and finds the
+  nearest exactly. The links are those that one call would have made. Nothing changes for a program that does not call it.
+
 ## 4.4.1
 
 - The entries of a small space are linked together too, by the first call that needs the links. Below 1,024 entries each was linked by a

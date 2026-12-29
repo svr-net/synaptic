@@ -4272,7 +4272,8 @@ print(len(within(S, q, 0.3)) <= 200, len(arc(S, q, lookup(S, "p7"), 4, 1)) >= 1)
 `nearest(S, q, k)` is `take(refine(hop(S, q, 1), ef_search), k)`. Entities are managed
 with `insert(S, name, position)`, `update(S, name, position)`, `remove(S, name)`,
 `lookup(S, name)`, `size(S)`, `layers(S)`, `layer(S, name)`; `repair(S)` relinks around
-removed entries and `compact(S)` drops them.
+removed entries, `compact(S)` drops them, and `link_for(S, 20ms)` makes the links
+[a little at a time](#links-made-a-little-at-a-time).
 
 The index keeps the entries' points side by side in one block of memory, and a search
 takes the distances from a point to the neighbours it has not seen in one batch: one
@@ -4288,7 +4289,8 @@ hits, their digits and the graph are those of computing every distance.
 New entries wait for their links, and the first call that needs them makes them all:
 `nearest` and the other searches, a walk, `remove`, `update` or `save`. So filling a space takes little time, the first search
 after it takes a little longer, and every one after that finds the links there. Nothing ever answers without them. To have them
-made at a moment of your own, ask one `nearest` when the space is filled.
+made at a moment of your own, ask one `nearest` when the space is filled, or have them made
+[a little at a time](#links-made-a-little-at-a-time).
 
 Many entries are linked together, on all of the program's threads: near ones are gathered in small groups, all of a group are
 compared with each other, and each entry keeps the links worth having. Each grade of a space with `channels: grade` is linked on
@@ -4298,6 +4300,46 @@ entries are gathered once for each hundred of it, and twice at least.
 
 Entries are linked one after another, each by a search as it comes, in a space with a limit on memory (`memory: N`), with `min_angle`
 or with a metric of your own. Times and what is found are in [measured.md](measured.md).
+
+### Links made a little at a time
+
+A program that has to answer meanwhile, a web page above all, need not wait for all links: `link_for(S, 20ms)` makes links for about
+that long and gives `true` once every entry has them. Ask again when there is nothing else to do; what was begun is gone on with.
+
+From the first `link_for` until all links are there, a search does not wait for them: it compares its point with every entry of
+the space. That takes longer than going along the links, and finds the nearest exactly, as `exact` does. When the links are there
+the searches go along them. The links are those that one call would have made. What else needs them, a walk, `remove`, `update` or
+`save`, still has the rest made first, and entries that come meanwhile are linked with the others.
+
+```conforma
+space S { dim: 4, seed: 5 }
+
+var names: List<String> = [];
+var places: List<Vec> = [];
+for i in 0 .. 3000 {
+  let t = float(i);
+  names = push(names, "p" + str(i));
+  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+insert_all(S, names, places);
+
+let _ = link_for(S, 0ms);                        // none yet: but no search waits for them from now on
+print(nearest(S, places[7], 3) == exact(S, places[7], 3));
+
+while (!link_for(S, 2ms)) {
+  // here a program sees to whatever has come
+}
+print(link_for(S, 2ms), len(neighbors(S, "p7", 0)) > 0);
+print(nearest(S, places[7], 1)[0].name);
+```
+
+prints
+
+```
+true
+true true
+p7
+```
 
 ### The links between neighbours are always there
 

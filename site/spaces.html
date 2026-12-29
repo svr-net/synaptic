@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.4.1</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">4.5.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -482,7 +482,7 @@ p10 p150 true [p10]
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="batches">Batches</h2>
-<p><code>insert_all</code> puts in many entries in one message, <code>nearest_all</code> answers many queries, both on the program's threads. What they give does not depend on how many there are. The links between near neighbours are made for all new entries together, by the first call that needs them: some 190,000 names <a href="performance.html#linking">in 0.6 seconds</a>.</p>
+<p><code>insert_all</code> puts in many entries in one message, <code>nearest_all</code> answers many queries, both on the program's threads. What they give does not depend on how many there are. The links between near neighbours are made for all new entries together, by the first call that needs them: some 190,000 names <a href="performance.html#linking">in 0.6 seconds</a>. A program that cannot wait has them made a little at a time (<a href="reference.html#fn-link_for"><code>link_for</code></a>).</p>
 <figure class="code">
 <figcaption><a href="examples/batches.conforma">batches.conforma</a><span>conforma run batches.conforma</span></figcaption>
 <pre data-example="batches"><code>space S { dim: 4, M: 6, ef_search: 24, seed: 5 }
@@ -713,7 +713,7 @@ entity active after: true
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 4.4.1 &middot; MIT License &middot; This site describes release 4.4.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 4.5.0 &middot; MIT License &middot; This site describes release 4.5.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>
