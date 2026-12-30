@@ -1,0 +1,23 @@
+the same part, the same bytes: true true
+Err(a link of the part leads to `seeds`, which `Zoo` does not hold)
+2 and 6 entries; 9 in all, 4 links
+Err(the part holds `animals`, and so does `Zoo` already)
+[owl, wren] [animals, birds] [flies, hunts] 4 [animals]
+[[fox, eats, mouse, ->], [fox, eats, wren, ->]] [[owl, eats, mouse, ->], [wren, eats, seeds, ->]]
+owl
+[[mouse] [] 1, [mouse, wren] [] 1, [seeds] [fox] 1, [] [owl, fox] 1, [] [] 0]
+[flies, hunts] [] [[owl, eats, mouse, ->]]
+5 [[keeper, feeds, owl, ->]]
+[mouse, wren] 8 4 0 [owl, wren]
+2026 true
+9 6 [guest, owl, wren] 2
+8 4 [owl, wren] 1 2026
+[] [] 2 [seeds]
+[mouse, wren] [] 8
+saved again, the same bytes: true
+6 [lark, owl] [seeds] [mouse] []
+true true
+Ok(2) [seeds] true
+true true true true
+[] 0
+exit 0

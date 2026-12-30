@@ -47,13 +47,16 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <limits>
 #include <memory>
 #include <new>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -376,7 +379,9 @@ struct SearchStats {
 /// The records of a saved index (conforma/space_file.hpp writes and reads them).
 namespace spacefile {
 class Writer;
+class Out;
 class In;
+struct Part;
 }  // namespace spacefile
 
 struct GraphStats {
@@ -553,7 +558,7 @@ class EcHnsw {
   // --- edges: tagged links from one entry to another, found from either end ----------
   /// An edge from `from` to `to` with the tag `tag`: entries of the index, of any grade; an
   /// edge has no name and no place in the search graph. An edge made twice is there twice.
-  /// Throws for a label the index does not hold, or an edge from an entry to itself.
+  /// An entry may have an edge to itself. Throws for a label the index does not hold.
   void insert_edge(Label from, Label to, const std::string& tag);
   /// Many edges, as insert_edge one after another in the order given; each is checked before
   /// any is made. The lists are filled span by span: with a memory limit, the spans out of
@@ -636,6 +641,26 @@ class EcHnsw {
   /// Rng::mix(label, 0). A load checks the directory of names against it.
   std::uint64_t label_digest() const;
 
+  // --- a part of an index: a thing and all that lies in it ----------------------------------
+  /// The labels of a part's entries, the one all others lie in first, then in the order they were put in; and those of the things
+  /// outside that links from them lead to. Throws std::invalid_argument when the thing lies in another itself.
+  struct PartLabels {
+    std::vector<Label> all;
+    std::vector<Label> outside;
+  };
+  PartLabels part_of(Label top) const;
+  /// The PART record of these entries (space_file.hpp), by their names. A link into the part from outside is not in it.
+  void save_part(const PartLabels& labels, const std::vector<std::string_view>& names, const std::vector<std::string_view>& outside,
+                 spacefile::Out& out) const;
+  /// Adds a part to what the index holds: its entries get the labels from `first` on. An entry is opened when it is
+  /// asked for, with those near it; until then it stays as it was saved. Throws, and changes nothing, when something is where it lay.
+  void load_part(std::shared_ptr<const spacefile::Part> part, Label first, const std::vector<Label>& outside);
+  /// Takes out all but its loaded parts, which stay as they are with the links made among their entries. False, and nothing is
+  /// changed, unless they are `n`, came first, and are as they came: an index made anew is then to load them again.
+  bool keep_parts(std::size_t n);
+  /// The label of the entry that came last, of those it holds and of those removed since.
+  Label last_label() const { return labels_.back(); }
+
   // --- introspection -----------------------------------------------------------
   bool contains(Label label) const;
   /// Top layer of the node, or -1 if the label is unknown or deleted.
@@ -709,6 +734,12 @@ class EcHnsw {
   void write_out(Slot& slot, const Span& span);
   std::vector<std::uint8_t> encode_span(const Span& span) const;
   std::unique_ptr<Span> decode_span(const std::vector<std::uint8_t>& bytes) const;
+  /// A part that was added: its entries are the nodes from `base` on.
+  struct Added;
+  /// The entries of a part from number `from` on that belong in one span, into it.
+  void open_entries(const Added& added, std::uint32_t from, Span& span) const;
+  /// Where the engine puts points that are said to lie in one sphere, by their names alone: dim_ numbers of `out` for each.
+  void place_by_names(const std::vector<std::string_view>& names, const double* centre, double radius, double* out) const;
   /// trim(), within the index's own runs: only when the spans in memory may have outgrown the
   /// limit since the last one.
   void trim_now();
@@ -812,40 +843,99 @@ class EcHnsw {
   // A new entry waits, and whatever goes along the links, changes them or saves them has those that wait linked first (settle):
   // many together with all others (link_all), a few by a search for each. But once a program has some made at a time (link_some), a
   // search does not wait for the rest: until all are there it compares its point with every entry (scan).
+  // The entries of a loaded part are linked among themselves alone. A search looks into a part when something in there may be nearer
+  // than what it has found, and the first times it does it compares its point with all of them, as linking them takes longer.
   static constexpr std::size_t kWorthAll = 128;  ///< one waiting for each so many entries, and all are linked together
-  enum LinksState : int { kLinked, kWaiting, kLinking, kSome };
+  static constexpr std::size_t kFirstLooks = 256;
+  enum LinksState : int { kLinked, kWaiting, kSome };
   /// The links being made, as far as they are (steps.hpp): what is left of link_those.
   struct Making;
   struct MakingGone {
     void operator()(Making* making) const noexcept;
   };
-  std::unique_ptr<Making, MakingGone> making_;
-  mutable std::atomic<int> links_state_{kLinked};
-  std::vector<std::uint32_t> waiting_;  ///< by node id, in the order they came
+  /// How far the links of the entries that are linked with one another are: of those of one part, or of all that are of none.
+  struct Links {
+    std::atomic<int> state{kLinked};
+    std::atomic<std::size_t> looks{0};  ///< searches that looked into the part before it was linked
+    std::unique_ptr<Making, MakingGone> making;
+  };
+  /// A loaded part: its entries from the first to past the last; where they lie, all as near to its first entry as `reach`; and the
+  /// tags their edges have: a part none of whose edges has the tag asked for is not looked through for it, and its entries stay
+  /// closed.
+  struct LoadedPart {
+    std::uint32_t first = 0;
+    std::uint32_t past = 0;
+    Vec centre;
+    double reach = 0.0;
+    std::vector<std::uint8_t> has;
+    bool known = false;  ///< its edges are among tag_edges_
+    Links links;
+    bool holds(std::uint32_t id) const { return id >= first && id < past; }
+  };
+  std::deque<LoadedPart> parts_;
+  Links own_links_;                          ///< of the entries of no part
+  mutable std::atomic<bool> linking_{false};  ///< a thread makes links
+  /// Which entries are linked with one another: 0 those of no part, else those of parts_[group - 1].
+  std::size_t group_of(std::uint32_t id) const {
+    std::size_t at = 0;
+    while (at < parts_.size() && !parts_[at].holds(id)) ++at;
+    return at < parts_.size() ? at + 1 : 0;
+  }
+  Links& links_of_group(std::size_t group) const {
+    auto& self = const_cast<EcHnsw&>(*this);  // the links are the index's own affair: what it answers is the same before and after
+    return group == 0 ? self.own_links_ : self.parts_[group - 1].links;
+  }
+  /// An entry of a part lies somewhere else now.
+  void moved_in_part(std::uint32_t id);
+  /// Past the entries of the last part loaded.
+  std::uint32_t past_parts() const noexcept { return parts_.empty() ? 0 : parts_.back().past; }
+  std::size_t part_tags_ = 0;  ///< the tags there were when the last part had been loaded
+  bool part_changed_ = false;  ///< an entry of a part is no longer all that it came as, but for its links to other entries (keep_parts)
+  /// No distance from q (whose Omega is omega_q) to anything of a part is less.
+  double least_to(const LoadedPart& part, const Vec& q, double omega_q) const;
+  /// The parts as if their entries had been put in one by one: before the ids change, and before all is saved.
+  void dissolve_parts();
+  std::vector<std::uint32_t> waiting_;  ///< those of no part, by node id, in the order they came
   unsigned waiting_threads_ = 1;        ///< they are linked on so many, as the last batch gave them
   /// Entries follow, to be linked on so many threads: whether they wait.
   bool expect(unsigned threads);
+  bool waits(std::uint32_t id) const;
   /// The entry waits no more, as it is about to go: whether it did.
   bool wait_no_more(std::uint32_t id);
-  /// Has those that wait linked. Threads that ask at once do it once: the others spin until it is done.
-  void settle() const {
-    if (links_state_.load(std::memory_order_acquire) != kLinked) link_waiting();
+  /// Has those of a group that wait linked. Threads that ask at once do it once: the others spin until it is done.
+  void settle(std::size_t group) const {
+    if (links_of_group(group).state.load(std::memory_order_acquire) != kLinked) link_waiting(group);
   }
-  void link_waiting() const;
-  /// Goes on making links on so many threads while more() says so: whether all are made.
-  bool make_links(unsigned threads, const std::function<bool()>& more);
+  void settle() const {
+    for (std::size_t group = 0; group <= parts_.size(); ++group) settle(group);
+  }
+  void link_waiting(std::size_t group) const;
+  /// Goes on making a group's links on so many threads while more() says so: whether all are made.
+  bool make_links(std::size_t group, unsigned threads, const std::function<bool()>& more);
   Steps link_those(std::vector<std::uint32_t> ids);
+  Steps link_part(std::size_t group);
   Steps link_channel(int ch);          ///< all entries of a channel together
-  /// Before a search: whether it is to go along the links, which are there then, or to compare its point with every entry.
-  bool along_links() const {
-    if (links_state_.load(std::memory_order_acquire) == kSome) return false;
-    settle();
+  /// Before a search: whether it is to go along the links of a group, which are there then, or to compare its point with every entry.
+  /// Of searches that run at once (not `alone`) none makes links, so that all of them look the same way.
+  bool along_links(std::size_t group, bool alone) const {
+    Links& its = links_of_group(group);
+    const int state = its.state.load(std::memory_order_acquire);
+    if (state == kLinked) return true;
+    if (state == kSome) return false;
+    if (group > 0 && (its.looks.fetch_add(1, std::memory_order_relaxed) < kFirstLooks || !alone)) return false;
+    settle(group);
     return true;
   }
-  /// nearest(), with those of `without` left out; `things`: of points and spheres alone.
-  std::vector<Hit> nearest(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things) const;
-  /// The same with every entry that fits compared.
-  std::vector<Hit> scan(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things) const;
+  /// nearest(), with those of `without` left out; `things`: of points and spheres alone; `alone`: no other search runs.
+  std::vector<Hit> nearest(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,
+                           bool alone) const;
+  /// The same with every entry that fits compared: of one group, or of kEvery.
+  static constexpr std::size_t kEvery = static_cast<std::size_t>(-1);
+  std::vector<Hit> scan(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,
+                        std::size_t group) const;
+  /// And along the links of one group, behind the hits found already.
+  void search_group(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,
+                    std::size_t group, std::uint32_t tag, std::vector<Hit>& found) const;
   /// Along the links of one grade: a beam `width` wide, which with a tag only the entries that carry it fill (else kNone).
   std::vector<Hit> search_in(const Vec& q, std::size_t ch, std::size_t width, std::uint32_t tag, SearchStats* stats) const;
   // The parts of a batch (put): what is there already; a new entry that goes where there is room; new ones from `first` on that
@@ -879,12 +969,13 @@ class EcHnsw {
   mutable std::vector<std::unique_ptr<Slot>> slots_;
   std::vector<Label> labels_;  ///< by node id: they stay in memory when a span goes
   SlotTable ids_;              ///< the node ids by their labels, the removed ones too
-  // The router channels: channel g holds the entries of grade g, and channel 0 none. Each has its entry point, its top
-  // level and its count of live entries; max_level_ is the top level of all of them.
+  // The router channels: channel g holds the entries of grade g, and channel 0 none; the entries of a loaded part have as many of
+  // their own, behind those. Each has its entry point, its top level and its count of live entries; max_level_ is the top level of
+  // all of them.
   static constexpr std::size_t kChannels = 5;
-  std::array<std::uint32_t, kChannels> entry_{kNone, kNone, kNone, kNone, kNone};
-  std::array<int, kChannels> top_{-1, -1, -1, -1, -1};
-  std::array<std::size_t, kChannels> clive_{};
+  std::vector<std::uint32_t> entry_ = std::vector<std::uint32_t>(kChannels, kNone);
+  std::vector<int> top_ = std::vector<int>(kChannels, -1);
+  std::vector<std::size_t> clive_ = std::vector<std::size_t>(kChannels);
   int max_level_ = -1;
   std::size_t live_ = 0;
   std::size_t tombstones_ = 0;
@@ -907,7 +998,7 @@ class EcHnsw {
   };
   std::vector<std::vector<EdgeEnds>> tag_edges_;
   bool tag_edges_known_ = false;
-  void know_tag_edges();
+  void know_tag_edges(const std::vector<std::string>& asked);
   void forget_tag_edges();
   /// An edge made or removed, in the list of its tag, when the lists are known.
   void note_tag_edge(std::uint32_t from, std::uint32_t to, std::uint32_t tag, bool removed);

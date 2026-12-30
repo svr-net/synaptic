@@ -57,7 +57,7 @@ if [ "$mode" = tools ]; then
 
   if [ "$(tar -tzf "$tarball" | sed 's|/.*||' | sort -u)" = "$top" ]; then ok "everything is under $top/"; else fail "the tarball holds something outside $top/"; fi
   for f in bin/conforma lib/libconforma.a include/conforma/native.hpp README.md CHANGELOG.md LICENSE docs/language.md docs/measured.md docs/limits.md docs/building.md \
-           grammar/en.links grammar/en.words grammar/README.md grammar/wordnet/LICENSE lib/wasm/make.sh lib/wasm/src/wasm.cpp; do
+           grammar/en.grammar grammar/sample.words grammar/sample.txt grammar/README.md grammar/wordnet/LICENSE lib/wasm/make.sh lib/wasm/src/wasm.cpp; do
     if [ -f "$home/$top/$f" ]; then ok "holds $f"; else fail "no $f in the tarball"; fi
   done
 
@@ -135,7 +135,7 @@ if [ "$mode" = build ]; then
   # A sentence read by the grammar of English that comes with it, as the README says to.
   echo "The dog chases a cat." > sentence.txt
   g=$home/$top/grammar
-  if conforma build "$g/read.conforma" -o "$tmp/work/read" > "$tmp/out.txt" 2>&1 && ./read "$g/en.links" "$g/en.words" sentence.txt > "$tmp/out.txt" 2>&1 &&
+  if conforma build "$g/read.conforma" -o "$tmp/work/read" > "$tmp/out.txt" 2>&1 && ./read "$g/en.grammar" "$g/sample.words" sentence.txt > "$tmp/out.txt" 2>&1 &&
     grep -q "dog-[A-Za-z]*-chases" "$tmp/out.txt" && grep -q "chases-[A-Za-z]*-cat" "$tmp/out.txt"; then
     ok "the grammar that comes with it reads a sentence:$(tail -n 1 "$tmp/out.txt")"
   else

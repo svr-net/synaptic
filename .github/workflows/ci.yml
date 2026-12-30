@@ -23,7 +23,7 @@ jobs:
     # release build for Linux x86_64 - a tarball and its checksum, unpacked and used on another system before they
     # are let out; a release carries the two files this job uploads as the artifact "dist".
     # wasm: the programs of native compiled to WebAssembly by Emscripten, run by Node.js and compared the same way.
-    # grammar: the English grammar of grammar/ compiled with WordNet's words, and sentences read by it as expected.
+    # grammar: every entry of the English grammar of grammar/ found through the index, and sentences read by it as expected.
     # browser: the WebAssembly libraries of tests/native/exported called from a page in Chromium's headless shell.
     # gpu: built with the Vulkan level of the math backend `gpu` and run on Mesa's lavapipe (Vulkan in software).
     # native and wasm are each run as two jobs, part 1 and part 2 of the programs (CONFORMA_SHARD, tests/native.sh);

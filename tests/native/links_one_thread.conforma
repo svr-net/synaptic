@@ -48,24 +48,11 @@ def words(s: Linkage) -> String {
 }
 
 def show(r: LinkReader, text: String) -> Result<Unit, String> {
-  for s in try read_links(r, text) {
+  for s in read_links(r, text) {
     print(shown(s));
     print(" ", words(s));
   }
   return Ok();
-}
-
-// Whether the only linkage of a sentence is one the grammar accepts.
-def accepted(s: Linkage) -> Bool {
-  var lefts: List<Int> = [];
-  var rights: List<Int> = [];
-  var labels: List<String> = [];
-  for l in s.links {
-    lefts.append(l.left);
-    rights.append(l.right);
-    labels.append(l.label);
-  }
-  return unwrap_or(links_acceptable("small", len(s.words), lefts, rights, labels), false);
 }
 
 // How many readings of a text differ from the whole when it is read in two stretches cut at each blank, and grown word by
@@ -113,34 +100,16 @@ def many(word: String, n: Int) -> String {
 }
 
 def link_count(r: LinkReader, text: String) -> Int {
-  match (read_links(r, text)) {
-    Ok(found) => {
-      var n = 0;
-      for s in found {
-        n += len(s.links);
-      }
-      return n;
-    }
-    Err(_) => {
-      return -1;
-    }
-  }
+  return fold(read_links(r, text), 0, fn(n: Int, s: Linkage) => n + len(s.links));
 }
 
 def run() -> Result<Unit, String> with actor_io, io {
   let grammar = try links_compile(files(), "xx");
   print("the same files, the same bytes:", try links_compile(files(), "xx") == grammar);
-  try links_load("small", grammar);
-  print(links_reader("small"));
-  print("entries put in the space:", try links_space("small"));
-  print(links_space("small"));
-  print(links_reader("other"));
-  let r = try links_reader("small");
-  // A reader of a grammar the space does not hold reads nothing.
-  var stray = r;
-  stray.name = "other";
-  print(read_links(stray, "the dog runs."));
-  print(link_count(stray, "the dog runs."));
+  print(links_reader());
+  print("entries in the grammar's section:", try load(LinkDictionary, grammar));
+  print(links_compile(files(), "xx"), links_words(grammar, "noun: dog;"));
+  let r = try links_reader();
   // Every word linked, at the least cost.
   try show(r, "the dog sees a cat.");
   try show(r, "the big dog runs in the park.");
@@ -212,22 +181,18 @@ def run() -> Result<Unit, String> with actor_io, io {
   // middle.
   for t in [many("in ", 90) + "the dog runs, " + many("in ", 170), many("in ", 260)] {
     var line = "";
-    for s in try read_links(r, t) {
+    for s in read_links(r, t) {
       line = line + " " + str(s.start) + "-" + str(s.end) + ":" + str(len(s.words)) + " whole " + str(s.whole) + " phrases " + str(len(s.phrases)) + " aside " + str(len(s.aside));
     }
     print(line);
   }
-  // Every reading of a sentence with one linkage is one the grammar accepts.
-  for t in ["the dog sees a cat.", "the big dog runs in the park.", "see the cat", "the dog says \"", "the dog sees \"the cat\"."] {
-    let found = try read_links(r, t);
-    print(accepted(found[0]));
-  }
-  // The space saved, emptied and loaded: the same readings.
-  let saved = save(LinkDictionary);
+  // The section saved, the space emptied, and the section loaded: the same bytes, the same readings.
+  let saved = save(LinkDictionary, in: "grammar");
+  print(saved == grammar);
   clear(LinkDictionary);
-  print(links_reader("small"));
-  try load(LinkDictionary, saved);
-  let again = try links_reader("small");
+  print(links_reader());
+  print(try load(LinkDictionary, saved));
+  let again = try links_reader();
   try show(again, "the dog sees a cat.");
   // Read in parallel.
   let texts = ["the dog runs.", "the cat sees a dog.", "", "the big dog runs in the park."];

@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">5.0.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -25,7 +25,7 @@
 <li><a href="basics.html">Values and statements</a></li>
 <li><a href="types.html">Structs, enums, match</a></li>
 <li><a href="functions.html" aria-current="page">Functions</a>
-<ul class="sections"><li><a href="#def">Functions and their effects</a></li><li><a href="#inout">Changing the caller's value: inout</a></li><li><a href="#methods">Functions of a type</a></li><li><a href="#generics">Type parameters</a></li><li><a href="#generic-types">Structs and enums with type parameters</a></li><li><a href="#traits">Traits</a></li><li><a href="#handed">Functions handed to functions</a></li><li><a href="#values">Functions kept as values</a></li></ul></li>
+<ul class="sections"><li><a href="#def">Functions and their effects</a></li><li><a href="#inout">Changing the caller's value: inout</a></li><li><a href="#methods">Functions of a type</a></li><li><a href="#generics">Type parameters</a></li><li><a href="#generic-types">Structs and enums with type parameters</a></li><li><a href="#traits">Traits</a></li><li><a href="#handed">Functions handed to functions</a></li><li><a href="#values">Functions kept as values</a></li><li><a href="#kept">Answers that are kept</a></li></ul></li>
 <li><a href="programs.html">Programs and files</a></li>
 <li><a href="concurrency.html">Concurrency</a></li>
 </ul>
@@ -561,6 +561,25 @@ ok 4 Button(label: ok, on_click: &lt;fn&gt;)
 </figure>
 <p>Not kept (E0325): a <code>fn</code> that changes a <code>var</code> around it, a function with <code>inout</code> parameters, one that takes a qubit or a file. A kept function is not sent, not actor state, not packed, not a key and not compared; calling it goes through a pointer.</p>
 </div></section>
+<section class="band"><div class="in">
+<h2 id="kept">Answers that are kept</h2>
+<p>A pure function that is asked the same again and again may be a <code>kept def</code>: a compiled program keeps up to 16,384 of its answers for each thread and gives them again, so it changes nothing but the time. Its parameters are strings, whole numbers and Bools, and it does nothing else, not even print (E0331).</p>
+<figure class="code">
+<figcaption><a href="examples/kept.conforma">kept.conforma</a><span>conforma run kept.conforma</span></figcaption>
+<pre data-example="kept"><code>kept def ways(across: Int, down: Int) -&gt; Int {
+  if (across == 0 || down == 0) {
+    return 1;
+  }
+  return ways(across - 1, down) + ways(across, down - 1);
+}
+
+print(ways(9, 9));  // 99 different questions, asked in 97,239 calls where no answer is kept
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="kept.out"><code>48620
+</code></pre></div>
+</figure>
+</div></section>
 <section class="band pager-band"><div class="in">
 <nav class="pager" aria-label="Previous and next page">
 <a class="prev" href="types.html"><span class="pager-label">Previous</span><span class="pager-title">Structs, enums and match</span></a>
@@ -569,7 +588,7 @@ ok 4 Button(label: ok, on_click: &lt;fn&gt;)
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 5.0.0 &middot; MIT License &middot; This site describes release 5.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.0.0 &middot; MIT License &middot; This site describes release 6.0.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

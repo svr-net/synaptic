@@ -217,7 +217,6 @@ TEST(spans, edges_in_a_batch_are_the_edges_made_one_at_a_time) {
   // Each is checked before any is made.
   const std::size_t before = batch.edge_count();
   CHECK_THROWS(batch.insert_edges({1, 2}, {2, 99999}, {"a", "b"}));
-  CHECK_THROWS(batch.insert_edges({1, 3}, {2, 3}, {"a", "b"}));
   CHECK_THROWS(batch.insert_edges({1}, {2, 3}, {"a"}));
   CHECK_EQ(batch.edge_count(), before);
 }

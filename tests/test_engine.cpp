@@ -992,7 +992,8 @@ TEST(examples, rejected_programs_get_their_expected_diagnostics) {
 
 // README.md and docs/language.md show programs in ```conforma blocks; a block followed by "prints"
 // and a plain block states its output. Each one is run here, so the pages cannot drift
-// away from the implementation.
+// away from the implementation; one that needs files of the reader's own, in a ```conforma check
+// block, is checked.
 void run_the_programs_of(const std::string& page, std::size_t programs_at_least, std::size_t compared_at_least) {
   const std::string text = read_file(std::filesystem::path(CONFORMA_DOCS_DIR).parent_path() / page);
   CHECK_MSG(!text.empty(), page << " was not found beside " << CONFORMA_DOCS_DIR);
@@ -1020,6 +1021,13 @@ void run_the_programs_of(const std::string& page, std::size_t programs_at_least,
                 page << " line " << line << " printed:\n" << out.text());
       at = expected_end + close.size();
     }
+  }
+  const std::string checked = "```conforma check\n";
+  for (std::size_t from = text.find(checked); from != std::string::npos; from = text.find(checked, from + 1)) {
+    const std::size_t begin = from + checked.size();
+    std::vector<Diagnostic> diagnostics;
+    const std::string program = text.substr(begin, text.find(close, begin) - begin);
+    CHECK_MSG(Engine::check(program, diagnostics), page << ": " << program << (diagnostics.empty() ? "" : diagnostics[0].message));
   }
   CHECK_MSG(programs >= programs_at_least && compared >= compared_at_least,
             page << ": " << programs << " programs, " << compared << " with a stated output");

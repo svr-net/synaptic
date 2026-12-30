@@ -39,6 +39,7 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -53,6 +54,7 @@
 #include "conforma/grammar.hpp"
 #include "conforma/links.hpp"
 #include "conforma/interop.hpp"
+#include "conforma/kept.hpp"
 #include "conforma/kernel.hpp"
 #include "conforma/math.hpp"
 #include "conforma/native.hpp"
@@ -206,6 +208,25 @@ struct Named final : MessagePayload {
   std::vector<Label> labels;
   std::vector<Label> fresh;  ///< of the labels, those of the names it did not hold
   std::vector<Vec> centres;
+};
+/// A part of a space, to be saved: its entries and what its links lead to outside it, by their labels and their names.
+struct PartOf final : MessagePayload {
+  EcHnsw::PartLabels labels;
+};
+struct PartToSave final : MessagePayload {
+  std::shared_ptr<const PartOf> of;
+  std::shared_ptr<const Names> names;
+  std::shared_ptr<const Names> outside;
+};
+/// Parts as they were saved.
+struct Parts final : MessagePayload {
+  std::vector<std::shared_ptr<const spacefile::Part>> all;
+};
+/// A part as saved, to be added: the label its first entry is given, and those of what its links lead to outside it.
+struct PartToAdd final : MessagePayload {
+  std::shared_ptr<const spacefile::Part> part;
+  Label first = 0;
+  std::vector<Label> outside;
 };
 /// Edges between entries, in their order.
 struct EdgeBatch final : MessagePayload {
@@ -585,8 +606,135 @@ std::string qubits_text(const std::vector<std::uint32_t>& qubits) {
 }
 
 // --- shared, read-only after load -----------------------------------------------------
+/// The parts loaded into the spaces of a program, for `fixed S`: any thread reads them while others are added. One that is
+/// dropped, as its space is cleared, goes when nobody reads: a reader counts itself in one of a few places, so that threads
+/// that read at once do not write to one.
+class LoadedParts {
+ public:
+  LoadedParts() = default;
+  LoadedParts(const LoadedParts&) = delete;
+  LoadedParts& operator=(const LoadedParts&) = delete;
+  ~LoadedParts() {
+    for (const Loaded* x = newest_.load(); x != nullptr;) {
+      const Loaded* const gone = x;
+      x = x->before;
+      delete gone;
+    }
+    for (const LeftOut* x = left_out_.load(); x != nullptr;) {
+      const LeftOut* const gone = x;
+      x = x->before;
+      delete gone;
+    }
+  }
+
+  void add(const std::string& space, std::shared_ptr<const spacefile::Part> part) {
+    auto* made = new Loaded{space, part, {part.get()}, newest_.load(std::memory_order_relaxed)};
+    while (!newest_.compare_exchange_weak(made->before, made, std::memory_order_seq_cst)) {}
+    parts_changed.fetch_add(1, std::memory_order_release);
+  }
+  /// The loaded parts of a space that have these names, the one loaded first in front.
+  std::vector<std::shared_ptr<const spacefile::Part>> named(const std::string& space, const std::vector<std::string>& names) const {
+    std::vector<std::shared_ptr<const spacefile::Part>> out;
+    for (const Loaded* x = newest_.load(); x != nullptr; x = x->before) {
+      if (x->space == space && x->part.load() != nullptr && std::find(names.begin(), names.end(), x->held->names[0]) != names.end()) out.push_back(x->held);
+    }
+    if (out.size() != names.size()) throw std::runtime_error("`clear` keeps parts that were loaded, and one of those named was not");
+    for (const auto& part : out) {
+      for (const std::string_view end : part->outside) {
+        if (std::any_of(out.begin(), out.end(), [end](const auto& other) { return other->find(end) != spacefile::Part::kNone; })) continue;
+        throw std::runtime_error("`clear` cannot keep `" + std::string(part->names[0]) + "` alone: a link of it leads to `" + std::string(end) + "`");
+      }
+    }
+    std::reverse(out.begin(), out.end());
+    return out;
+  }
+  /// The parts of a space that `clear` kept, and that go in again when something asks the space itself: `put_in` is called for each, the
+  /// one loaded first in front, by the one thread that comes first; any other waits until they are in.
+  void leave_out(const std::string& space) {
+    LeftOut* its = left_out(space);
+    if (its == nullptr) {
+      its = new LeftOut{space, {kIn}, left_out_.load(std::memory_order_relaxed)};
+      while (!left_out_.compare_exchange_weak(its->before, its)) {}
+    }
+    its->state.store(kOut, std::memory_order_release);
+  }
+  template <class PutIn>
+  void put_back(const std::string& space, const PutIn& put_in) {
+    LeftOut* const its = left_out(space);
+    if (its == nullptr) return;
+    for (int state = its->state.load(std::memory_order_acquire); state != kIn; state = its->state.load(std::memory_order_acquire)) {
+      if (state != kOut || !its->state.compare_exchange_strong(state, kComing, std::memory_order_acq_rel)) {
+        std::this_thread::yield();
+        continue;
+      }
+      std::vector<std::shared_ptr<const spacefile::Part>> parts;
+      for (const Loaded* x = newest_.load(); x != nullptr; x = x->before) {
+        if (x->space == space && x->part.load() != nullptr) parts.push_back(x->held);
+      }
+      std::for_each(parts.rbegin(), parts.rend(), put_in);
+      its->state.store(kIn, std::memory_order_release);
+    }
+  }
+  /// All parts of a space dropped but those that stay.
+  void drop(const std::string& space, const std::vector<std::shared_ptr<const spacefile::Part>>& stay) {
+    for (Loaded* x = newest_.load(); x != nullptr; x = x->before) {
+      if (x->space != space || std::find(stay.begin(), stay.end(), x->held) != stay.end() || x->part.exchange(nullptr) == nullptr) continue;
+      for (Count& count : reading_) {
+        while (count.n.load() != 0) std::this_thread::yield();
+      }
+      x->held.reset();
+      parts_changed.fetch_add(1, std::memory_order_release);
+    }
+  }
+  /// The entry with a name in the parts of a space: found(part, number), where there is one.
+  template <class Found>
+  void find(const std::string& space, std::string_view name, const Found& found) const {
+    static std::atomic<std::size_t> threads{0};
+    thread_local const std::size_t mine = threads.fetch_add(1, std::memory_order_relaxed);
+    std::atomic<int>& here = reading_[mine % reading_.size()].n;
+    here.fetch_add(1);
+    const struct Leave {
+      std::atomic<int>& count;
+      ~Leave() { count.fetch_sub(1); }
+    } leave{here};
+    for (const Loaded* x = newest_.load(); x != nullptr; x = x->before) {
+      const spacefile::Part* const part = x->space == space ? x->part.load() : nullptr;
+      const std::uint32_t i = part == nullptr ? spacefile::Part::kNone : part->find(name);
+      if (i != spacefile::Part::kNone) return found(*part, i);
+    }
+  }
+
+ private:
+  struct Loaded {
+    std::string space;
+    std::shared_ptr<const spacefile::Part> held;
+    std::atomic<const spacefile::Part*> part;
+    Loaded* before;
+  };
+  static constexpr int kIn = 0;
+  static constexpr int kOut = 1;
+  static constexpr int kComing = 2;
+  struct LeftOut {
+    std::string space;
+    std::atomic<int> state;
+    LeftOut* before;
+  };
+  LeftOut* left_out(const std::string& space) const {
+    LeftOut* x = left_out_.load(std::memory_order_acquire);
+    while (x != nullptr && x->space != space) x = x->before;
+    return x;
+  }
+  struct alignas(64) Count {
+    std::atomic<int> n{0};
+  };
+  std::atomic<LeftOut*> left_out_{nullptr};
+  std::atomic<Loaded*> newest_{nullptr};
+  mutable std::array<Count, 16> reading_;
+};
+
 struct Shared {
   native::Parts parts;  ///< set before the actor system starts
+  mutable LoadedParts loaded;
   std::vector<std::unique_ptr<ast::Program>> programs;  ///< kept alive: the checker's info points into them
   std::vector<std::unique_ptr<ir::Module>> modules;
   struct Code {
@@ -845,11 +993,26 @@ class SpaceCoordinatorActor final : public Actor {
       return UnitV{};
     }
     if (t == "Renew") {  // the space as declared, empty: no names, labels from 1, the declared field, nothing journaled
+      const auto& stay = payload_of<Parts>(m).all;  // what is in these comes in again: what was set of it stays
       names_.each([&](std::string_view entity, Label) {
-        if (ctx.system().is_active(entity_of(entity))) (void)ctx.tell(entity_of(entity), msg("Forget"));
+        if (!ctx.system().is_active(entity_of(entity))) return;
+        const bool stays = std::any_of(stay.begin(), stay.end(), [entity](const auto& part) { return part->find(entity) != spacefile::Part::kNone; });
+        (void)ctx.tell(entity_of(entity), msg(stays ? "Again" : "Forget"));
       });
       names_.clear();
       next_ = 1;
+      space_.field = ConformalField(omega0_);
+      journal_.clear();
+      journaling_ = false;
+      field_saved_ = ~std::uint64_t{0};
+      return UnitV{};
+    }
+    if (t == "KeepNames") {  // of a space that keeps its first entries: the names up to this label alone, and the rest as declared
+      const Label last = static_cast<Label>(to_int(m.args.at(0)));
+      names_.back_to(last, [&](std::string_view entity) {
+        if (ctx.system().is_active(entity_of(entity))) (void)ctx.tell(entity_of(entity), msg("Forget"));
+      });
+      next_ = last + 1;
       space_.field = ConformalField(omega0_);
       journal_.clear();
       journaling_ = false;
@@ -879,6 +1042,27 @@ class SpaceCoordinatorActor final : public Actor {
       const std::vector<std::uint8_t>& data = std::get<BytesV>(m.args.at(0).v).data;
       (void)in.open_memory(data.data(), data.size(), why);  // the router has read the same bytes
       return load_names(ctx, in, "the data", limit, entries, digest);
+    }
+    if (t == "AddPart") {  // its names, with labels one after another; and the labels of what its links lead to outside it
+      const spacefile::Part& part = *payload_of<PartToAdd>(m).part;
+      auto out = std::make_shared<PartToAdd>();
+      out->part = payload_of<PartToAdd>(m).part;
+      for (const std::string_view name : part.outside) {
+        const std::size_t at = names_.find(name);
+        if (at == NameTable::kNone) throw std::runtime_error("a link of the part leads to `" + std::string(name) + "`, which `" + name_ + "` does not hold");
+        out->outside.push_back(names_.label_at(at));
+      }
+      for (const std::string_view name : part.names) {
+        if (names_.find(name) != NameTable::kNone) throw std::runtime_error("the part holds `" + std::string(name) + "`, and so does `" + name_ + "` already");
+      }
+      out->first = next_;
+      names_.reserve(part.names.size());
+      for (const std::string_view name : part.names) names_.add(name, next_++);
+      if (journaling_) {
+        Label label = out->first;
+        for (const std::string_view name : part.names) note(true, label++, std::string(name));
+      }
+      return OpaqueV{std::move(out)};
     }
     if (t == "Bytes") {
       std::uint64_t bytes = names_.bytes();
@@ -1132,6 +1316,14 @@ class LayerRouterActor final : public Actor {
       return UnitV{};
     }
     EcHnsw& index = *index_;
+    if (t == "KeepParts") {  // the last label of its loaded parts, when all but these is gone; -1 when it takes a new index
+      if (!index.keep_parts(static_cast<std::size_t>(to_int(m.args.at(0))))) return std::int64_t{-1};
+      before_load_.reset();
+      saved_path_.clear();
+      saved_size_ = 0;
+      saved_token_ = 0;
+      return static_cast<std::int64_t>(index.last_label());
+    }
     if (t == "SetField") {
       index.set_field(payload_of<FieldPayload>(m).field);
       return UnitV{};
@@ -1231,6 +1423,33 @@ class LayerRouterActor final : public Actor {
       saved_size_ = 0;
       saved_token_ = 0;
       return RuntimeValue(true);
+    }
+    if (t == "Part") {
+      auto out = std::make_shared<PartOf>();
+      out->labels = index.part_of(label_of(m.args.at(0)));
+      return OpaqueV{std::move(out)};
+    }
+    if (t == "SavePart") {
+      const auto& asked = payload_of<PartToSave>(m);
+      const auto views = [](const Names& names) {
+        std::vector<std::string_view> out;
+        for (std::size_t i = 0; i < names.size(); ++i) out.push_back(names[i]);
+        return out;
+      };
+      spacefile::Writer w;
+      w.open_memory(true);
+      spacefile::Out settings, part;
+      encode_settings(settings, index.params());
+      index.save_part(asked.of->labels, views(*asked.names), views(*asked.outside), part);
+      if (!w.record(spacefile::kSettings, settings) || !w.record(spacefile::kPart, part)) throw std::runtime_error(w.why());
+      return BytesV{w.take()};
+    }
+    if (t == "AddPart") {
+      const auto& given = payload_of<PartToAdd>(m);
+      spacefile::In settings(given.part->settings.data(), given.part->settings.size());
+      (void)decode_settings(settings, "the part");
+      index.load_part(given.part, given.first, given.outside);
+      return UnitV{};
     }
     if (t == "Over") return hits(m.args.at(0).is<Vec>() ? index.over(to_vec(m.args.at(0))) : index.over(label_of(m.args.at(0))));
     if (t == "Under") return hits(index.under(label_of(m.args.at(0))));
@@ -1453,10 +1672,10 @@ class LayerRouterActor final : public Actor {
   /// last COMMIT, once to build the index. Returns [the end of the last COMMIT, the entries,
   /// the digest of the labels].
   RuntimeValue load_index(const std::string& path) {
-    need_empty();
     spacefile::Scan scan;
     std::string why;
     if (!spacefile::scan(path, scan, why)) throw std::runtime_error(why);
+    need_empty();
     spacefile::Reader in;
     if (!in.open(path, why)) throw std::runtime_error(why);
     read_index(in, scan, path);
@@ -1468,10 +1687,10 @@ class LayerRouterActor final : public Actor {
 
   /// The same from bytes in memory: checked whole, then read.
   RuntimeValue load_index_bytes(const std::vector<std::uint8_t>& data) {
-    need_empty();
     spacefile::Scan scan;
     std::string why;
     if (!spacefile::scan(data.data(), data.size(), scan, why)) throw std::runtime_error(why);
+    need_empty();
     spacefile::Reader in;
     (void)in.open_memory(data.data(), data.size(), why);  // scan has checked the header
     read_index(in, scan, "the data");
@@ -1577,6 +1796,10 @@ class EntityActor final : public Actor {
     const std::string& t = m.type;
     if (t == "Forget") {
       gone_ = true;
+      return UnitV{};
+    }
+    if (t == "Again") {  // it gets another label
+      loaded_ = false;
       return UnitV{};
     }
     if (!loaded_) {
@@ -2745,7 +2968,7 @@ class Vm {
   }
 
   /// The calls of spaces, as the checker writes them, and what is asked of two points.
-  static bool space_builtin(const std::string& fn) { return fn.rfind("Space.", 0) == 0 || fn == "match" || fn == "dist" || fn == "~"; }
+  static bool space_builtin(std::string_view fn) { return fn.rfind("Space.", 0) == 0 || fn.rfind("Fixed.", 0) == 0 || fn == "match" || fn == "dist" || fn == "~"; }
 
   ValueList named_hits(const std::string& space, const std::vector<Hit>& hits) {
     const std::shared_ptr<const Names> names = names_for(sys_, space, hits);
@@ -2887,6 +3110,10 @@ class Vm {
       return request(sys_, coordinator_of(p.space), "Between", {RuntimeValue(p.v), RuntimeValue(point(a[1]).v)});
     }
     const std::string& space = to_text(a.at(0));
+    if (called.rfind("Fixed.", 0) == 0) return fixed_call(called.substr(6), space, a);
+    if (called != "Space.clear") {
+      shared_.loaded.put_back(space, [&](const std::shared_ptr<const spacefile::Part>& part) { add_part(space, part); });
+    }
     if (called == "match") return ways(space, a, span);
     const std::string fn = called.substr(6);
     const ActorId coordinator = coordinator_of(space);
@@ -2950,11 +3177,34 @@ class Vm {
     }
     if (fn == "prepare") return request(sys_, router, "LinkFor", {a.at(1)});
     if (fn == "clear") {
-      (void)request(sys_, coordinator, "Renew");
+      // The parts that stay are not read anew: `fixed S` goes on giving them, and they go in again when something asks the space.
+      std::vector<std::string> names;
+      if (given(1)) {
+        const auto* list = std::get_if<ValueList>(&a.at(1).v);
+        if (list == nullptr) names.push_back(to_text(a.at(1)));
+        for (std::size_t i = 0; list != nullptr && i < list->size(); ++i) names.push_back(to_text((*list)[i]));
+      }
+      const std::vector<std::shared_ptr<const spacefile::Part>> stay = shared_.loaded.named(space, names);
+      shared_.loaded.drop(space, stay);
+      if (!stay.empty()) {
+        const RuntimeValue last = request(sys_, router, "KeepParts", {RuntimeValue(static_cast<std::int64_t>(stay.size()))});
+        if (to_int(last) >= 0) return request(sys_, coordinator, "KeepNames", {last});
+      }
+      auto again = std::make_shared<Parts>();
+      again->all = stay;
+      (void)request(sys_, coordinator, "Renew", {}, std::move(again));
       (void)request(sys_, router, "Renew");
+      if (!stay.empty()) shared_.loaded.leave_out(space);
       return UnitV{};
     }
-    if (fn == "save" && a.size() == 1) return save_bytes(space, span);
+    if (fn == "save" && given(2)) {
+      RuntimeValue saved = save_part(space, to_text(a.at(2)));
+      if (!given(1)) return saved;
+      const std::vector<std::uint8_t>& data = std::get<BytesV>(saved.v).data;
+      const std::string why = spacefile::write_file(to_text(a.at(1)), data);
+      return why.empty() ? result_ok(RuntimeValue(static_cast<std::int64_t>(data.size()))) : result_err(why);
+    }
+    if (fn == "save" && !given(1)) return save_bytes(space, span);
     if (fn == "save") return save(space, to_text(a.at(1)));
     if (fn != "load") throw RuntimeError("there is no call `" + fn + "` of a space", span);
     return load(space, a.at(1));
@@ -3215,8 +3465,109 @@ class Vm {
     }
   }
 
-  /// The router's part (the header, the settings and the index), then the names' part, then a COMMIT whose token comes from
-  /// the bytes: the same space gives the same bytes.
+  /// What is asked of `fixed S`, the parts loaded into a space.
+  RuntimeValue fixed_call(const std::string& fn, const std::string& space, const Args& a) {
+    thread_local spacefile::PartEntry entry;
+    ValueList out;
+    std::int64_t grade = 0;
+    if (fn != "match") {
+      shared_.loaded.find(space, to_text(a.at(1)), [&](const spacefile::Part& part, std::uint32_t i) {
+        part.entry(i, entry);
+        grade = entry.grade;
+        for (const std::uint32_t tag : entry.tags) out.emplace_back(std::string(part.tags[tag]));
+      });
+      return fn == "grade" ? RuntimeValue(grade) : RuntimeValue(std::move(out));
+    }
+    const ast::PatternShape shape(to_text(a.at(1)));
+    const auto each = [&a](const ast::PatternShape::Fit& fit, const auto& say) {
+      for (std::size_t i = fit.first; i < fit.first + fit.count; ++i) {
+        const auto* list = std::get_if<ValueList>(&a.at(i).v);
+        if (list == nullptr) say(to_text(a.at(i)));
+        for (std::size_t k = 0; list != nullptr && k < list->size(); ++k) say(to_text((*list)[k]));
+      }
+    };
+    const ast::PatternShape::Arrow& arrow = shape.stretches[0].arrows[0];
+    std::vector<std::string> labels;
+    each(arrow.tags, [&labels](const std::string& label) { labels.push_back(label); });
+    each(shape.from, [&](const std::string& name) {
+      shared_.loaded.find(space, name, [&](const spacefile::Part& part, std::uint32_t i) {
+        part.entry(i, entry);
+        const auto say = [&](const std::vector<spacefile::PartEntry::Link>& links, const char* way) {
+          for (const spacefile::PartEntry::Link& link : links) {
+            const std::string_view label = part.tags[link.tag];
+            if (arrow.tags.count != 0 && std::find(labels.begin(), labels.end(), label) == labels.end()) continue;
+            if (arrow.along == '-' && *way == '<' && link.end == i) continue;  // a link to itself, met from its other end
+            ValueList row;
+            for (const std::string_view text : {std::string_view(name), label, part.name(link.end), std::string_view(way)}) row.emplace_back(std::string(text));
+            out.emplace_back(std::move(row));
+          }
+        };
+        if (arrow.along != '<') say(entry.out, "->");
+        if (arrow.along != '>') say(entry.in, "<-");
+      });
+    });
+    return RuntimeValue(std::move(out));
+  }
+
+  /// A thing and all that lies in it, as bytes: what `load` adds to a space again.
+  RuntimeValue save_part(const std::string& space, const std::string& top) {
+    const ActorId coordinator = coordinator_of(space);
+    const ActorId router = router_of(space);
+    auto part = std::make_shared<PartToSave>();
+    const RuntimeValue label = request(sys_, coordinator, "Label", {RuntimeValue(top)});
+    try {
+      part->of = batch_of<PartOf>(sys_, router, "Part", nullptr, {label});
+    } catch (const std::exception& e) {
+      throw std::runtime_error("`" + top + "` is no part of its own: " + e.what());
+    }
+    const auto names_of = [&](const std::vector<Label>& labels) {
+      auto asked = std::make_shared<Labels>();
+      asked->all = labels;
+      return batch_of<Names>(sys_, coordinator, "Names", std::move(asked));
+    };
+    part->names = names_of(part->of->labels.all);
+    part->outside = names_of(part->of->labels.outside);
+    RuntimeValue saved = request(sys_, router, "SavePart", {}, std::move(part));
+    return committed(std::move(std::get<BytesV>(saved.v).data));
+  }
+
+  /// The bytes with a COMMIT after them whose token comes from them: the same space gives the same bytes.
+  static RuntimeValue committed(std::vector<std::uint8_t> out) {
+    spacefile::Out commit;
+    commit.u64(Rng::mix(spacefile::crc32(out.data(), out.size()), out.size()) & 0x7FFFFFFFFFFFFFFFull);
+    spacefile::Writer w;
+    w.open_memory(false);
+    (void)w.record(spacefile::kCommit, commit);
+    const std::vector<std::uint8_t> tail = w.take();
+    out.insert(out.end(), tail.begin(), tail.end());
+    return BytesV{std::move(out)};
+  }
+
+  /// A part added to what the space holds: how many entries it has.
+  RuntimeValue load_part(const std::string& space, std::vector<std::uint8_t> bytes) {
+    const std::shared_ptr<const spacefile::Part> part = spacefile::read_part(std::move(bytes));
+    add_part(space, part);
+    shared_.loaded.add(space, part);
+    return result_ok(RuntimeValue(static_cast<std::int64_t>(part->names.size())));
+  }
+
+  /// The entries and the links of a part put into the space.
+  void add_part(const std::string& space, const std::shared_ptr<const spacefile::Part>& part) {
+    auto given = std::make_shared<PartToAdd>();
+    given->part = part;
+    const std::size_t n = part->names.size();
+    const std::shared_ptr<const PartToAdd> named = batch_of<PartToAdd>(sys_, coordinator_of(space), "AddPart", std::move(given));
+    try {
+      (void)request(sys_, router_of(space), "AddPart", {}, std::make_shared<PartToAdd>(*named));
+    } catch (...) {
+      auto labels = std::make_shared<Labels>();
+      for (std::size_t i = 0; i < n; ++i) labels->all.push_back(named->first + i);
+      (void)request(sys_, coordinator_of(space), "UnreserveAll", {}, std::move(labels));
+      throw;
+    }
+  }
+
+  /// The router's part (the header, the settings and the index), then the names' part, then a COMMIT.
   RuntimeValue save_bytes(const std::string& space, Span span) {
     RuntimeValue index_part;
     RuntimeValue names_part;
@@ -3229,14 +3580,7 @@ class Vm {
     std::vector<std::uint8_t> out = std::move(std::get<BytesV>(index_part.v).data);
     const std::vector<std::uint8_t>& names = std::get<BytesV>(names_part.v).data;
     out.insert(out.end(), names.begin(), names.end());
-    spacefile::Out commit;
-    commit.u64(Rng::mix(spacefile::crc32(out.data(), out.size()), out.size()) & 0x7FFFFFFFFFFFFFFFull);
-    spacefile::Writer w;
-    w.open_memory(false);
-    (void)w.record(spacefile::kCommit, commit);
-    const std::vector<std::uint8_t> tail = w.take();
-    out.insert(out.end(), tail.begin(), tail.end());
-    return BytesV{std::move(out)};
+    return committed(std::move(out));
   }
 
   /// From a file, or from bytes.
@@ -3244,6 +3588,12 @@ class Vm {
     const bool bytes = !what.is<std::string>();
     try {
       const RuntimeValue from = bytes && !what.is<BytesV>() ? RuntimeValue(BytesV{to_bytes(what)}) : what;
+      if (bytes) {
+        const std::vector<std::uint8_t>& data = std::get<BytesV>(from.v).data;
+        if (spacefile::is_part(data.data(), data.size())) return load_part(space, data);
+      } else if (std::vector<std::uint8_t> part = spacefile::part_in(to_text(what)); !part.empty()) {
+        return load_part(space, std::move(part));
+      }
       const RuntimeValue got_reply = request(sys_, router_of(space), bytes ? "LoadIndexBytes" : "LoadIndex", {from});
       const ValueList& got = std::get<ValueList>(got_reply.v);
       try {
@@ -3295,65 +3645,24 @@ class Vm {
     return result_ok(RuntimeValue(std::move(names)));
   }
 
-  // The built-ins of std:links (include/conforma/links.hpp): grammars written as rules, compiled from a dictionary's files.
+  // The built-ins of std:links (include/conforma/links.hpp): the text of a grammar and of its words read into tables.
   RuntimeValue links_builtin(const std::string& fn, const Args& a, Span) {
-    const auto bytes_of = [](const std::string& s) { return RuntimeValue(BytesV{std::vector<std::uint8_t>(s.begin(), s.end())}); };
-    if (fn == "links_compile") {
-      std::map<std::string, std::string> files;
-      const auto& entries = a.at(0).as<MapV>().entries;
-      const ValueList keys = entries.keys();
-      const ValueList texts = entries.values();
-      for (std::size_t i = 0; i < keys.size(); ++i) files[to_text(keys[i])] = to_text(texts[i]);
-      try {
-        return result_ok(bytes_of(links::Grammar::compile(files, to_text(a.at(1))).save()));
-      } catch (const std::exception& e) {
-        return result_err(e.what());
+    std::string read;
+    try {
+      if (fn == "links_read_words") {
+        read = links::read_words(to_text(a.at(0)));
+      } else {
+        std::map<std::string, std::string> files;
+        const auto& entries = a.at(0).as<MapV>().entries;
+        const ValueList keys = entries.keys();
+        const ValueList texts = entries.values();
+        for (std::size_t i = 0; i < keys.size(); ++i) files[to_text(keys[i])] = to_text(texts[i]);
+        read = links::read_grammar(files, to_text(a.at(1)));
       }
+    } catch (const std::invalid_argument& e) {
+      return result_err(e.what());
     }
-    if (fn == "links_load") {
-      const std::vector<std::uint8_t> data = to_bytes(a.at(1));
-      const std::string why = links::install(to_text(a.at(0)), std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
-      return why.empty() ? result_ok() : result_err(why);
-    }
-    if (fn == "links_words") {
-      const std::vector<std::uint8_t> data = to_bytes(a.at(0));
-      try {
-        return result_ok(bytes_of(links::Grammar::load(std::string_view(reinterpret_cast<const char*>(data.data()), data.size())).words(to_text(a.at(1)))));
-      } catch (const std::exception& e) {
-        return result_err(e.what());
-      }
-    }
-    if (fn == "links_load_words") {
-      const std::vector<std::uint8_t> data = to_bytes(a.at(1));
-      const std::string why = links::install_words(to_text(a.at(0)), std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
-      return why.empty() ? result_ok() : result_err(why);
-    }
-    const links::Grammar* g = links::installed(to_text(a.at(0)));
-    if (g == nullptr) return result_err("no link grammar is loaded under the name `" + to_text(a.at(0)) + "`");
-    if (fn == "links_acceptable") {
-      const ValueList& as = a.at(2).as<ValueList>();
-      const ValueList& bs = a.at(3).as<ValueList>();
-      const ValueList& ls = a.at(4).as<ValueList>();
-      if (bs.size() != as.size() || ls.size() != as.size()) return result_err("`links_acceptable` needs two ends and a name for each link");
-      std::vector<std::pair<int, int>> ends;
-      std::vector<std::string> labels;
-      for (std::size_t i = 0; i < as.size(); ++i) {
-        ends.emplace_back(static_cast<int>(to_int(as[i])), static_cast<int>(to_int(bs[i])));
-        labels.push_back(to_text(ls[i]));
-      }
-      return result_ok(RuntimeValue(g->acceptable(static_cast<int>(to_int(a.at(1))), ends, labels)));
-    }
-    if (fn == "links_sentences") return result_ok(bytes_of(links::pack_tokens(g->sentences(to_text(a.at(1))))));
-    if (fn == "links_dictionary") return result_ok(bytes_of(g->dictionary()));
-    if (fn == "links_lookup") return result_ok(bytes_of(g->lookup(to_text(a.at(1)))));
-    if (fn == "links_phrases") return result_ok(bytes_of(g->phrases(to_text(a.at(1)))));
-    if (fn == "links_stem") return result_ok(RuntimeValue(g->stem(to_text(a.at(1)))));
-    if (fn == "links_class") return result_ok(RuntimeValue(g->class_of(to_text(a.at(1)))));
-    ValueList names;
-    for (const std::string& n : fn == "links_entries"    ? g->entries_of(to_text(a.at(1)))
-                                : fn == "links_forms_by" ? g->forms_by(to_text(a.at(1)), to_text(a.at(2)))
-                                                         : g->link_names()) names.push_back(RuntimeValue(n));
-    return result_ok(RuntimeValue(std::move(names)));
+    return result_ok(RuntimeValue(BytesV{std::vector<std::uint8_t>(read.begin(), read.end())}));
   }
 
   /// Calls a built-in of a part of the runtime (native::Parts).
@@ -3366,6 +3675,8 @@ class Vm {
     // As a view, a comparison with a name of another length is one of two numbers, with no call.
     const std::string_view fn(called);
     const auto num = [&a](std::size_t i) { return to_double(a.at(i)); };
+    // Spaces, their points and their queries: first, as a program asks what a loaded part says many times.
+    if (space_builtin(fn)) return of_part(shared_.parts.spaces, called, a, span);
     // Atomic<Int> and Atomic<U64>: each operation one atomic instruction on the cell every copy
     // shares, as the compiled program does it (cf::Atomic).
     // ParMap, ParSet and ParIndex: the operations are methods, settled by the checker as
@@ -3577,9 +3888,7 @@ class Vm {
         fn == "grammar_tags") {
       return of_part(shared_.parts.grammars, called, a, span);
     }
-    if (fn == "links_compile" || fn == "links_load" || fn == "links_names" || fn == "links_entries" || fn == "links_forms_by" || fn == "links_stem" || fn == "links_sentences" ||
-        fn == "links_acceptable" || fn == "links_dictionary" || fn == "links_class" || fn == "links_lookup" || fn == "links_phrases" || fn == "links_words" ||
-        fn == "links_load_words") {
+    if (fn == "links_read_grammar" || fn == "links_read_words") {
       return of_part(shared_.parts.links, called, a, span);
     }
     if (fn == "bytes") {
@@ -3910,9 +4219,6 @@ class Vm {
       if (!a.at(0).as<bool>()) throw RuntimeError(a.size() > 1 ? "assertion failed: " + to_text(a[1]) : "assertion failed", span);
       return UnitV{};
     }
-
-    // spaces, their points and their queries
-    if (space_builtin(called)) return of_part(shared_.parts.spaces, called, a, span);
 
     // actors and the system
     if (fn == "passivate") {

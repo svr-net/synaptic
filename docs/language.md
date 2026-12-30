@@ -212,6 +212,29 @@ through the functions it calls; the checker reports the first thing that goes be
 them (E0401) and says what to add. A handler of an actor has `actor_io` unless it
 declares its own list. The top level may do everything.
 
+A pure function that is asked the same again and again may be a `kept def`: a compiled program
+keeps what it gave, each thread its own answers, 16,384 of them at most, and gives them again. It
+gives what it would give without the word, so nothing but the time changes, and the interpreter
+works each out anew. It does nothing else, not even print, and its parameters are strings, whole
+numbers and Bools (E0331).
+
+```conforma
+kept def ways(across: Int, down: Int) -> Int {
+  if (across == 0 || down == 0) {
+    return 1;
+  }
+  return ways(across - 1, down) + ways(across, down - 1);
+}
+
+print(ways(9, 9));  // 99 different questions, asked in 97,239 calls where no answer is kept
+```
+
+prints
+
+```
+48620
+```
+
 A function sees its parameters, its own variables, the constants, the declared spaces,
 functions and actors - not the variables of the top level. A pure function's answer
 therefore depends on its arguments alone.
@@ -2843,10 +2866,43 @@ the way the dictionary says it is read. A sentence is read when each word takes 
 choices, every link of it is joined to a matching link of another word, and the links
 neither cross nor leave a word apart. Such a set of links is a linkage. The links' labels
 are the dictionary's own, so the dictionary, not the program, says what kinds of relation a
-text holds: in the English dictionary of the Link Grammar project, `S` joins a subject to
+text holds: in the grammar of English that comes with the repository, `S` joins a subject to
 its verb, `O` a verb to its object, `D` a determiner to its noun, `A` an adjective to its
-noun, `J` a preposition to its object and `MV` a verb to what modifies it, among some 100
-others.
+noun, `J` a preposition to its object and `MV` a verb to what modifies it, among others.
+
+A grammar lies in a [space](#spaces), and everything in it is found there, as anything in a space
+is. It is a [part](#parts) of the space, the thing "grammar" and what lies in it, and the words it
+is used on are another, "words". So a program has two files, which it loads as it loads any part:
+
+```conforma check
+import "std:links";
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try load(LinkDictionary, "en.grammar");
+  try load(LinkDictionary, "en.words");
+  let reader = try links_reader();
+  for s in read_links(reader, "She took the leaves home.") {
+    for l in s.links {
+      print(s.words[l.left].form, l.label, s.words[l.right].form);
+    }
+  }
+  return Ok();
+}
+```
+
+`links_reader()` makes a reader of what the space holds, and `read_links(reader, text)` reads text
+with it. The space is the module's own, `LinkDictionary`; a program that keeps more beside a
+grammar names a space of its own instead, and the module's is not made:
+
+```conforma check
+import "std:links" in Language;
+
+space Language {
+  M: 2,
+  M_max: 2,
+  ef_construction: 2,
+}
+```
 
 `links_compile(files, language)` compiles a dictionary from its files, a map from each
 file's path to its text, in the format of the Link Grammar project's dictionaries
@@ -2885,51 +2941,50 @@ has no such file, and a dictionary without it is compiled as before. Its stateme
   there can be). Such a pattern has the one form of the stem itself.
 
 The file names no stem, and a compiled grammar has no place for one. `links_words(grammar, text)`
-compiles words for a grammar, which a program keeps wherever its data is: `noun: dog city
+makes the words of a grammar, which a program keeps wherever its data is: `noun: dog city
 leaf(many: leaves);` gives the pattern `noun` three stems, and writes out the form of the third
 that no rule makes; `adverb: often at_home;` gives `adverb` a stem of two words. A stem may be of
-several patterns. `links_load_words(name, words)` gives them to the grammar loaded under `name`,
-once, for the rest of the program; words compiled for another grammar are refused. It is done
-before texts are read, as what a reader has met it does not look up again, and before `links_space`
-where the words are to be in the space too: a reader needs only the grammar there, and finds the
-words where they are given.
+several patterns.
 
-A word is looked up by taking each ending off it, so the words hold a stem once and no form. A
-phrase is found where its words stand side by side, each joined to the next by links of its own
-(`_IA`, `_IB`, ...), and what it links to beyond itself hangs from its last word, as with an idiom
-of the dictionary. `links_forms(name, word)` gives the forms (`LinkForm`) of a word as written: its `entry`, its `stem`
-and its `ending` ("" for what no ending makes). A text's links tell which of them it is there.
-The other way round, `links_forms_by(name, stem, ending)` gives the forms an ending makes of a
-stem ("take", "past": "took"). `links_stem(name, word)` gives a stem's number among the words
-given, by the order of their spelling, so that a program can keep what else it knows of each stem
-in a list of its own.
+Both give bytes, the same from the same files on every machine: the part of the space that they
+made there. They need the space empty and leave it empty, and a program that has the bytes needs
+neither of them. What is wrong in a file is said with the file and the line.
 
-A grammar is bytes, the same from the same files on every machine; `links_load(name,
-grammar)` gives a name its grammar for the rest of the program, as `grammar_load` does;
-`links_names(name)` lists its links' upper-case parts, and `links_entries(name, word)` the
-entries its dictionary lists for a word as written ("dogs" gives `[dogs.n]`, a word it does
-not list none: its class is not looked at).
+A word is looked up as it is spelled, and by taking each ending off it, so the words hold a stem
+once and no form an ending makes. A phrase is found where its words stand side by side, each
+joined to the next by links of its own (`_IA`, `_IB`, ...), and what it links to beyond itself
+hangs from its last word, as with an idiom of the dictionary. `links_forms(word)` gives the forms
+(`LinkForm`) of a word as written: its `entry`, its `stem` and its `ending` ("" for what no ending
+makes); none of a word that the space does not have, whose class is not looked at. A text's links
+tell which of them it is there. The other way round, `links_forms_by(stem, ending)` gives the forms
+an ending makes of a stem ("take", "past": "took").
 
-The dictionary is read from a space. `links_space(name)` puts the dictionary of the grammar
-of `name` into the space `LinkDictionary`, which the module declares: each kind of word (the
-words with the same entries) and each kind of link a sphere; each word and each end of a
-connector a point inside its kind; each ending a sphere tagged with its rules, with the forms no
-rule makes inside it; each two connectors that join a pair, tagged with the
-name of the link they make; each definition (a formula, which many entries share) a point,
-with edges to the ends of connectors it links by; and each rule of the knowledge file a
-point, with edges to the kinds of link it names. A definition is compiled as it is put in:
-its formula becomes a template of two small automata, one that takes the links to the left,
-the nearest first, and one that takes those to the right, and which end of the one goes with
-which end of the other at what cost. The template is a tag of the definition's point, so what
-is read is a program made once from the dictionary, and a sentence's words only say which of
-its parts run. `links_space` gives the number of entries it put in. The space is saved and
-loaded as any space is (`save`, `load`), so a program puts the dictionary in
-once. `links_reader(name)` reads the parser's tables back from the space alone; it fails when
-the space holds no dictionary, or that of another grammar. The space keeps
-only a few links between near neighbours (`M: 2`), as nothing in the module searches it by nearness.
+What the space holds is written so that a program can ask it, and change it, by its names:
 
-A reader keeps the templates as they were compiled and opens one when a word first needs it, so it
-is loaded and starts in little time and memory. `reader.meet(texts)` looks up the words of texts,
+| Entry | Is |
+|---|---|
+| `w:of` | a word of the dictionary, a wall or a word class (`w:<NUMBERS>`), with a link to the definition of each of its entries, named by the letters after the entry's dot |
+| `d:17` | a definition, the formula many entries share, compiled: links `left` and `right` to its two lanes and `both` to what goes with what |
+| `t:3` | a lane, a small automaton that takes the links to one side, the nearest first: its tag is the template, its links lead to the connector ends it can link by |
+| `o:2` | which end of the one lane goes with which end of the other, and what the two cost |
+| `u:S` | a kind of link, a sphere with its connector ends in it: `r:Ss` links to the right, `l:Ss` to the left, and each right end has a link, named as the link they make, to each left end it joins |
+| `e:past`, `-ed` | an ending, and what a word may end in: each rule is a link from the one to the other, named by the rule (`-ied` `?Cy>ied` `e:past`), in their order |
+| `p:verb` | a pattern, with a link to the definition of each of its forms, named by the ending and the letters of its entry |
+| `x:0` | what tells the class of a word by its spelling: one table for many classes, all looked for in one pass over the word |
+| `q:0` | a rule of the knowledge file, with links to the kinds of link it names |
+| `=left` | a list, with a link `has` to each thing in it, in its order: the marks cut from words (`=left`, `=right`, `=middle`), the connectors, the endings, the rules |
+| `s:leaf` | in the words: a stem, with a link `fills` to its pattern; `s:leaves`, a form no ending makes, with a link to its stem named by the pattern and the ending; `s:at_home`, a stem of several words, with a link `begins with` to its first |
+
+So a template is a program made once from the dictionary, which names no word, and a stem names the
+template it fills: a sentence's words only say which templates run. A grammar is changed as anything
+in a space is, by `put`, `link` and `remove`, and saved again: `save(LinkDictionary, "en.grammar",
+in: "grammar")`. What else a program knows of a word it can put there too, as tags or links of its
+entry. The space keeps few links between near neighbours (`M: 2`), as nothing in the module searches
+it by nearness.
+
+The reader asks the space on any thread and without a message, as what a loaded part says does not
+change ([`fixed`](#parts)). It opens a template when a word first needs it, so it starts in little
+time and memory. `reader.meet(texts)` looks up the words of texts,
 each once, and opens their templates, and the reader has them from then on, for these texts and for
 any after them: a program that reads many texts lets its reader meet each batch before it reads it.
 A text whose words the reader has not met is read the same; its words are then looked up again each
@@ -2972,49 +3027,28 @@ keeps what each run of its words can link; `join_spans(reader, a, b)` makes one 
 follow each other, in which what lies in either is kept and only what spans the seam is
 worked out; and `read_span(reader, span)` reads the stretch as a sentence. So a stretch
 grows on either side, by a word or by another stretch, and however it was put together it is
-read as the whole is, but for a phrase of the words given that lies across a seam: its words are
-then read each by itself. The texts are cut at blanks; `opens` says whether a stretch's first
+read as the whole is, but for a phrase of the words that lies across a seam: its words are then
+read each by itself. The texts are cut at blanks; `opens` says whether a stretch's first
 word may be capitalized because of where it stands.
 
-The English dictionary of the Link Grammar project (release 5.12.5: 80,699 words in 102,874
-entries) compiled to 2.77 MB in 0.4 s. `links_space` put it into 100,836 entries in 15 s on
-four threads; those saved to 29.1 MB, and `links_reader` made a reader of them in 0.3 to
-0.4 s. On 100 KB of English web text (FineWeb-Edu), reading took 2.1 to 3.3 s on one thread
-and 0.9 to 1.1 s on four, with the same linkages. Of its 974 sentences and parts, 728 are
-linked, and of all 18,575 words and marks, 132 are set aside. A sentence of 250 words with
-no punctuation took 0.6 s: what stretches can link grows with the cube of a sentence's
-length. A heading of 231 words, each capitalized, took 0.1 s.
-(On the machine these lines were written on, 4 cores.)
-
-A grammar of English comes with the repository: `grammar/` holds definitions of what each kind of word joins to,
-written here, and a program that says which of them each noun, verb, adjective and adverb of WordNet fills; `docker build
---target grammar` makes `en.links` of the definitions, which `links_load` takes, and `en.words` of the words, which
-`links_load_words` takes (`grammar/README.md`: how they are made, the links and what is not read yet).
+A grammar of English comes with the repository, and with a release: `grammar/en.grammar`, one file
+that a program loads ([`grammar/README.md`](../grammar/README.md): its links, what it does not read
+yet and how it is changed). The stems and names it is used on are a program's own; a release has a
+few hundred of them to try it with (`grammar/sample.words`). How fast text is read is measured in
+[`docs/measured.md`](measured.md).
 
 | Function | Gives |
 |---|---|
-| `links_compile(files, language)` | the grammar of a link-grammar dictionary's files, by their paths, as bytes, or why not |
-| `links_load(name, grammar)` | gives `name` the grammar of the bytes for the rest of the program (the effect `io`) |
-| `links_words(grammar, text)` | words for the patterns of a grammar's bytes, as bytes, or why not |
-| `links_load_words(name, words)` | gives the grammar of `name` its words for the rest of the program (the effect `io`) |
-| `links_names(name)` | the upper-case parts of the links of the grammar of `name` |
-| `links_entries(name, word)` | the entries the dictionary of the grammar of `name` lists for a word as written |
-| `links_forms(name, word)` | the same as `LinkForm`s: each entry with the stem and the ending that make the word |
-| `links_forms_by(name, stem, ending)` | the forms an ending makes of a stem of the words given, those written out first; none of any other word |
-| `links_stem(name, word)` | the number of a stem among the words given, in the order of their spelling from 0; -1 for any other word |
-| `links_space(name)` | puts the dictionary of the grammar of `name` into the space `LinkDictionary`: the number of entries (the effect `actor_io`) |
-| `links_reader(name)` | a `LinkReader` of the dictionary in `LinkDictionary`, which must be that of `name` (the effect `actor_io`) |
+| `links_compile(files, language)` | the grammar of a link-grammar dictionary's files, by their paths, as the bytes of a part, or why not (the effect `actor_io`, as the next) |
+| `links_words(grammar, text)` | words for the patterns of a grammar's bytes, as the bytes of a part, or why not |
+| `links_reader()` | a `LinkReader` of the grammar and the words that the space holds, or why not |
 | `LinkReader.meet(inout reader, texts)` | looks up the words of texts and opens their templates, each once, for `reader` to keep |
 | `read_links(reader, text)` | the `Linkage`s of the sentences of a text, or of their parts |
-| `link_span(reader, text, opens)` | a `LinkSpan`: a stretch of a text with what its words can link, to be joined with others |
-| `join_spans(reader, a, b)` | two stretches, the second right after the first, as one |
+| `links_forms(word)` | the readings the space has for a word as written, as `LinkForm`s: each entry with the stem and the ending that make the word |
+| `links_forms_by(stem, ending)` | the forms an ending makes of a stem of the words, those written out first; none of any other word |
+| `link_span(reader, text, opens)` | a `LinkSpan`: a stretch of a text with what its words can link, to be joined with others, or why not |
+| `join_spans(reader, a, b)` | two stretches, the second right after the first, as one, or why not |
 | `read_span(reader, span)` | the stretch as a sentence: its `Linkage`, its places those in the stretch |
-| `links_sentences(name, text)` | the sentences of a text as tokens, packed: what `read_links` reads |
-| `links_lookup(name, word)` | what `links_forms` gives, packed: what the reader looks words up by |
-| `links_phrases(name, word)` | the stems of several words that begin with a word, packed: what the reader finds phrases by |
-| `links_class(name, word)` | the first word class of the dictionary whose patterns a word matches, "" when none does |
-| `links_acceptable(name, words, lefts, rights, labels)` | whether a linkage of a sentence of `words` words passes the knowledge file's checks |
-| `links_dictionary(name)` | the whole dictionary, packed: what `links_space` puts into the space |
 
 A `Linkage` is one sentence, or one part of a sentence that was cut: its `start` and `end` in
 the text, in bytes, its `words`, the `links` of the kept linkages of its phrases, its
@@ -3034,9 +3068,8 @@ every one of its `readings` holds however it is read; of a phrase with more than
 unknown), and its `forms`: for each of `entries` the `stem` and the `ending` that make it. A `Link` joins the words `left` and `right` (their numbers in the sentence, 0 the
 first) with its `label` ("Ss", "MVp"), says which end is the `head` when its connectors mark
 one (1 the left word, -1 the right, 0 unmarked), and whether every kept linkage of the
-phrases around it has it (`sure`) or only some do. A `LinkReader` is the grammar's `name`;
-what it holds besides is the module's, as is what a `LinkSpan` holds. A reader may be packed
-(`pack`) with what it has met.
+phrases around it has it (`sure`) or only some do. What a `LinkReader` and a `LinkSpan` hold is
+the module's.
 
 ```conforma
 import "std:links";
@@ -3045,11 +3078,9 @@ def run() -> Result<Unit, String> with actor_io, io {
   var files: Map<String, String> = map();
   files["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {@A-} & {D-} & ((Wd- & Ss+) or O-);\nthe a: D+;\ndog cat: <noun>;\nbig: A+;\nsees: Ss- & {O+};\nsaw: [Ss- & {O+}] or (A+ & O-);\n";
   let grammar = try links_compile(files, "xx");
-  try links_load("tiny", grammar);
-  print(try links_names("tiny"));
-  print(try links_space("tiny"), "entries in LinkDictionary");
-  let reader = try links_reader("tiny");
-  for s in try read_links(reader, "the big dog sees a cat\nthe cat saw a dog\nthe dog the sees a cat") {
+  print(try load(LinkDictionary, grammar), "entries in LinkDictionary");
+  let reader = try links_reader();
+  for s in read_links(reader, "the big dog sees a cat\nthe cat saw a dog\nthe dog the sees a cat") {
     print(s.linked, s.phrases[0].cost, s.aside);
     for l in s.links {
       var mark = "";
@@ -3083,8 +3114,7 @@ def main() -> Int with actor_io, io {
 prints
 
 ```
-[W, A, D, S, O]
-58 entries in LinkDictionary
+57 entries in LinkDictionary
 true 0 []
   LEFT-WALL Wd dog
   the D dog
@@ -3539,7 +3569,7 @@ a debugger). With `--lines`, each line of the C++ names the line of the program 
 (`#line`), so that what goes by the lines of C++ goes by the program's: a debugger steps through
 them, and gcov counts those that a run reached. Built so, with a compiler that counts
 (`CXX` a script that calls `g++ "$@" -O0 --coverage`), a program's tests tell which of its lines
-none of them runs; `docker build --target grammar` tells it of `grammar/english.conforma`. A program that prints a line is 0.67 MB, and one that searches a space 1.3 MB,
+none of them runs. A program that prints a line is 0.67 MB, and one that searches a space 1.3 MB,
 where both were 5.5 MB with everything in them (Linux on x86-64, g++ 13).
 
 A value is moved, not copied, where a variable is read for the last time. When a `let`,
@@ -4205,7 +4235,8 @@ These are all the calls of a space:
 |---|---|
 | `save(S, path)`, `load(S, path)` | to a file and back: [Saving and loading](#saving-and-loading) |
 | `save(S)`, `load(S, bytes)` | the same as bytes, without a file |
-| `clear(S)` | empties it, as it was declared |
+| `save(S, path, in: thing)`, `load(S, path)` | a thing and all that lies in it, alone, into a space that may hold more: [Parts](#parts) |
+| `clear(S)` | empties it, as it was declared; `clear(S, keep: thing)`: but for parts that were loaded |
 | `prepare(S, 20ms)` | gets ready for questions, a little at a time: [What is nearest](#what-is-nearest) |
 
 | For a program with positions of its own | |
@@ -4375,7 +4406,8 @@ prints
 ```
 
 A link has no name and no place of its own. It costs a few bytes at each of its two ends, and
-goes when one of them does. A link made twice is there twice, and removed at once.
+goes when one of them does. A link made twice is there twice, and removed at once. A thing may
+be linked to itself, as a function calls itself.
 
 ### What is nearest
 
@@ -4655,6 +4687,111 @@ and the space stays empty: it loads whole or not at all. A load holds one record
 the space it builds. A file saved before 5.0 loads when its space had `channels: grade`, as every
 space filled by `put` had. One saved without has a single graph where a space now has one for each
 grade: loading it is an error, which says to put its entries in again.
+
+### Parts
+
+A thing and all that lies in it can be saved alone, with the links between them: a part of the
+space. `load` puts it into a space that may hold other things, where it lies as it lay. So what is
+the same for every program that uses it is made once and is one file, and what is a program's own
+lies beside it in the same space: both are found, linked and asked in the same way, and nothing
+tells them apart but the thing they lie in.
+
+```conforma
+space Zoo;
+space Shop;
+
+def main() -> Result<Unit, String> with io, actor_io, approx_route {
+  put(Zoo, "animals");
+  put(Zoo, "birds", in: "animals");
+  put(Zoo, ["owl", "wren"], in: "birds");
+  link(Zoo, "owl", "hunts", "wren");
+  let written = try save(Zoo, "animals.part", in: "animals");
+
+  let came = try load(Shop, "animals.part");
+  put(Shop, "for sale");                               // the shop's own
+  put(Shop, "cage", in: "for sale");
+  print(came, "loaded;", size(Shop), "in all");
+  link(Shop, "cage", "holds", "wren");                 // a link from the one into the other
+  for x in over(Shop, "wren") {
+    print("a wren is one of", x.name);
+  }
+  print(match all () -[]-> ("wren") in Shop);
+
+  clear(Shop, keep: "animals");                        // the shop's own goes, the part stays
+  print(size(Shop), size(Shop, "links"));
+  return remove_file("animals.part");
+}
+```
+
+prints
+
+```
+4 loaded; 6 in all
+a wren is one of birds
+a wren is one of animals
+[[owl, hunts, wren, ->], [cage, holds, wren, ->]]
+4 1
+```
+
+- `save(S, path, in: thing)` writes the part to a file and gives the bytes written; `save(S, in:
+  thing)` gives the bytes. The same part gives the same bytes, also after it was loaded elsewhere,
+  so its hash can name it. The thing may lie in nothing itself.
+- `load(S, path)` or `load(S, bytes)` gives how many things came in. A part needs a space of the
+  same `dim`, `model`, `kappa` and `metric`. A link that leads out of the part is loaded with it when
+  what it leads to is there already: of two parts of which one links to the other, load the other
+  first. A name that is there already, or a sphere where the part lay, is an error, and then nothing
+  was loaded. So load parts before a program's own things, which are put where there is room, and
+  give the outermost things of parts that are made apart places of their own (`at:`). Bytes that are
+  damaged, or go on after the part's end, are an error too.
+- `clear(S, keep: thing)`, or a list of them, takes out all but parts that were loaded, and what was
+  changed in those since: they are again as they came. When they were loaded first and nothing in them
+  was changed, only links to them made, they stay where they are, and so does their graph of near
+  neighbours: this takes as long as what goes is large, however large they are. What was `Set` of a
+  thing in such a part ([Entities](#entities)) stays too.
+- A part stays in memory as it came, packed, and an entry of it is read when it is asked for, so it
+  loads in milliseconds and takes little more than its file.
+- A part has a graph of its own of links between near neighbours. They are not in the file: `prepare`
+  makes them after those of the space's own things. Before that a search compares its position with
+  the part's things where one may be nearer than what it found, which is exact, and after 256 such
+  searches it makes them. So a large part costs a search that finds something nearer elsewhere
+  next to nothing.
+
+What a loaded part says of a thing does not change until the next `clear`, so a function may ask it
+without a message and on any thread: `fixed S` is the parts of `S` as they were loaded.
+`grade(fixed S, name)` (0 for a name no part holds), `tags(fixed S, name)` and `match all (name)
+-[label]-> () in fixed S`, with one end named, need no effect, so they may stand in a pure function,
+in `par_collect` and in a `kept def`:
+
+```conforma
+space Zoo;
+
+kept def prey(of: String) -> List<List<String>> {
+  return match all (of) -["hunts"]-> () in fixed Zoo;
+}
+
+def main() -> Result<Unit, String> with actor_io {
+  put(Zoo, "animals");
+  put(Zoo, ["owl", "wren", "mouse"], in: "animals");
+  link(Zoo, "owl", "hunts", ["wren", "mouse"]);
+  let animals = save(Zoo, in: "animals");
+  print(len(prey("owl")), "before it is loaded as a part");
+  clear(Zoo);
+  try load(Zoo, animals);
+  print(prey("owl"));
+  return Ok();
+}
+```
+
+prints
+
+```
+0 before it is loaded as a part
+[[owl, hunts, wren, ->], [owl, hunts, mouse, ->]]
+```
+
+A module that keeps something in a space of its own can be given one of the program's instead, so
+that both lie together: `import "std:links" in Zoo;`. The module must declare one space (E0305), and
+the space named must be the program's (E0300); the module's own is then not made.
 
 ### Settings
 
@@ -5498,6 +5635,7 @@ An error stops a program from running. A warning (its code starts with W) does n
 | E0330 | an exported function (`export def`) that takes or gives a type that does not cross to C and JavaScript (an `Option`, a `Result`, a map, a struct, a list of strings, Bools or lists, an array, a 128-bit number, a function, a qubit), takes an `inout` parameter, has type parameters or takes a function, is `main` or a function of a type, or is named as a word of C or C++, a function of the C library or the runtime (`conforma_...`), or as another exported function |
 | E0301, E0308 | a value of another space; the wrong number of coordinates |
 | E0306 | a setting that does not exist or has a wrong value |
+| E0331 | a `kept def` that does more than give a value (it has an effect, prints, uses qubits or calls a function kept as a value), has type parameters or takes a function, or has a parameter that is no string, whole number or Bool, or is `inout` |
 | E0401 | an effect that the signature does not declare |
 | E0501 - E0506 | qubit use: measured and not reset, moved, used twice, not handed back, maybe measured, put in a list |
 | E0601 - E0606 | gates, their operands, boxes and stretches, channels and backends, register indices, observables |

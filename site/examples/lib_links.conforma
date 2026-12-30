@@ -4,11 +4,9 @@ def run() -> Result<Unit, String> with actor_io, io {
   var files: Map<String, String> = map();
   files["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {@A-} & {D-} & ((Wd- & Ss+) or O-);\nthe a: D+;\ndog cat: <noun>;\nbig: A+;\nsees: Ss- & {O+};\nsaw: [Ss- & {O+}] or (A+ & O-);\n";
   let grammar = try links_compile(files, "xx");
-  try links_load("tiny", grammar);
-  print(try links_names("tiny"));
-  print(try links_space("tiny"), "entries in LinkDictionary");
-  let reader = try links_reader("tiny");
-  for s in try read_links(reader, "the big dog sees a cat\nthe cat saw a dog\nthe dog the sees a cat") {
+  print(try load(LinkDictionary, grammar), "entries in LinkDictionary");
+  let reader = try links_reader();
+  for s in read_links(reader, "the big dog sees a cat\nthe cat saw a dog\nthe dog the sees a cat") {
     print(s.linked, s.phrases[0].cost, s.aside);
     for l in s.links {
       var mark = "";

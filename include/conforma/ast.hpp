@@ -468,6 +468,7 @@ struct FuncDecl {
   bool instance = false;
   bool arrow = false;  ///< a `fn(...) => value`: the body is the one `return`
   bool is_private = false;  ///< `private def`: known in its own file only
+  bool kept = false;        ///< `kept def`: a compiled program keeps its answers (kept.hpp)
   /// A kernel of the library (`par_collect`, `par_fold`, `par_for` of std:list and their forms
   /// over a range): a compiled program shares the calls of the functions it is handed out
   /// among its threads, so the checker asks of those functions that they give a value and do
@@ -581,8 +582,10 @@ struct TraitDecl {
 /// The path is taken from the directory of the file that holds the import.
 /// `import "geometry/shapes.conforma" as shapes;`: the file's declarations are reached as
 /// `shapes.area(...)`, `shapes.Circle`; they do not join the names every file knows.
+/// `import "std:links" in Words;`: what the file keeps in the space it declares (its first) it keeps in `Words`.
 struct ImportDecl {
   std::string path;
+  std::string space;  ///< the name after `in`; empty: the file has its own
   std::string alias;  ///< the name after `as`; empty: the declarations join the program's names
   bool is_private = false;  ///< `private import "x" as y;`: `y` is not reached through this file
   Span span;

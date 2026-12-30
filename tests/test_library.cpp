@@ -1663,47 +1663,37 @@ print(grammar_learn("# only a comment\n", text));
   CHECK_EQ(first_error("let g = grammar_read(1, \"b\");\n"), std::string("E0302"));
 }
 
-TEST(library, a_link_grammar_is_compiled_loaded_put_in_its_space_and_read_with_and_says_what_is_wrong) {
-  // A dictionary of five words and a class. Everything a links built-in can say, and a text read from the dictionary's
-  // space, in the interpreter (a compiled program prints the same: tests/native/links.conforma).
+TEST(library, a_link_grammar_is_made_loaded_and_read_with_and_says_what_is_wrong) {
+  // A dictionary of five words and a class. Everything a call of std:links can say, and a text read, in the interpreter (a compiled
+  // program prints the same: tests/native/links.conforma).
   expect_lines(R"cf(import "std:links";
 
 var f: Map<String, String> = map();
 f["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {D-} & (Wd- & Ss+);\nthe: D+;\ndog: <noun>;\nruns: Ss-;\n<NUMBERS>: D+;\n";
 f["xx/4.0.regex"] = "<NUMBERS>: /^[0-9]+$/\n";
+f["xx/4.0.patterns"] = "ending many: >s;\npattern noun - .n: <noun>;\npattern noun many .p: <noun>;\n";
+print(links_reader());
 match (links_compile(f, "xx")) {
   Ok(g) => {
-    print(links_load("lib-links", g));
-    print(links_load("lib-links", g));
-    print(links_load("lib-links", bytes("12345678")));
-    print(links_load("lib-links-other", bytes("12345678")));
-    print(links_names("lib-links"), links_names("lib-links-none"));
-    print(links_entries("lib-links", "dog"), links_entries("lib-links", "cat"), links_entries("lib-links-none", "dog"));
-    print(links_class("lib-links", "12"), links_class("lib-links", "dog"), links_class("lib-links-none", "12"));
-    print(links_forms("lib-links", "dog"), links_forms("lib-links", "cat"), links_forms("lib-links-none", "dog"));
-    print(links_lookup("lib-links", "cat"), links_lookup("lib-links-none", "dog"));
-    print(links_acceptable("lib-links", 4, [0, 1, 2], [2, 2, 3], ["Wd", "D", "Ss"]), links_acceptable("lib-links", 4, [0], [2, 3], ["Wd"]));
-    print(links_acceptable("lib-links-none", 1, [], [], []), len(unwrap_or(links_dictionary("lib-links"), [])) > 0, links_dictionary("lib-links-none"));
-    print(len(unwrap_or(links_sentences("lib-links", "the dog runs"), [])) > 0, links_sentences("lib-links-none", "x"));
-    print(links_reader("lib-links"));
-    print(links_space("lib-links-none"));
-    print(links_space("lib-links"));
-    match (links_reader("lib-links")) {
+    print(links_words(g, "verb: run;"));
+    print(links_words(g, "noun: at_home;"));
+    print(links_words(g, "noun: cat(past: catted);"));
+    let words = unwrap(links_words(g, "noun: cat goose(many: geese);"));
+    print(is_ok(load(LinkDictionary, g)), is_ok(load(LinkDictionary, words)), is_err(load(LinkDictionary, g)));
+    print(is_err(links_compile(f, "xx")), is_err(links_words(g, "noun: cat;")));
+    for w in ["dog", "cats", "geese", "gooses", "cow"] {
+      print(w, links_forms(w));
+    }
+    print(links_forms_by("goose", "many"), links_forms_by("cat", "many"), links_forms_by("cow", "many"));
+    match (links_reader()) {
       Ok(r) => {
-        match (read_links(r, "the dog runs\n12 dog runs")) {
-          Ok(found) => {
-            for s in found {
-              print(s.start, s.end, len(s.phrases), s.phrases[0].cost, s.aside, s.linked, s.whole);
-              for w in s.words {
-                print(w.form, w.start, w.end, w.entries, w.guessed);
-              }
-              for l in s.links {
-                print(l.left, l.right, l.label, l.head, l.sure);
-              }
-            }
+        for s in read_links(r, "the dog runs\n12 cats runs") {
+          print(s.start, s.end, len(s.phrases), s.phrases[0].cost, s.aside, s.linked, s.whole);
+          for w in s.words {
+            print(w.form, w.start, w.end, w.entries, w.guessed);
           }
-          Err(e) => {
-            print(e);
+          for l in s.links {
+            print(l.left, l.right, l.label, l.head, l.sure);
           }
         }
       }
@@ -1716,24 +1706,22 @@ match (links_compile(f, "xx")) {
     print(e);
   }
 }
+clear(LinkDictionary);
 f["xx/4.0.dict"] = "x: (A+";
 print(links_compile(f, "xx"));
 )cf",
-               {"Ok",
-                "Ok",
-                "Err(the name `lib-links` holds another link grammar already)",
-                "Err(not a link grammar: it does not begin as one at byte 0)",
-                "Ok([W, D, S]) Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok([dog]) Ok([]) Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok(<NUMBERS>) Ok() Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok([LinkForm(entry: dog, stem: dog, ending: )]) Ok([]) Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok([0]) Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok(true) Err(`links_acceptable` needs two ends and a name for each link)",
-                "Err(no link grammar is loaded under the name `lib-links-none`) true Err(no link grammar is loaded under the name `lib-links-none`)",
-                "true Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one)",
-                "Err(no link grammar is loaded under the name `lib-links-none`)",
-                "Ok(43)",
+               {"Err(the space holds no grammar: `load` puts one in, as `links_compile` gives it)",
+                "Err(words, line 1: the grammar has no pattern verb)",
+                "Err(words, line 1: the pattern noun takes no phrase like at_home)",
+                "Err(words, line 1: the pattern noun of cat has no form by past)",
+                "true true true",
+                "true true",
+                "dog [LinkForm(entry: dog, stem: dog, ending: )]",
+                "cats [LinkForm(entry: cats.p, stem: cat, ending: many)]",
+                "geese [LinkForm(entry: geese.p, stem: goose, ending: many)]",
+                "gooses []",
+                "cow []",
+                "[geese] [cats] []",
                 "0 12 1 0 [] true true",
                 "LEFT-WALL 0 0 [LEFT-WALL] false",
                 "the 0 3 [the] false",
@@ -1742,23 +1730,22 @@ print(links_compile(f, "xx"));
                 "0 2 Wd 0 true",
                 "1 2 D 0 true",
                 "2 3 Ss 0 true",
-                "13 24 1 0 [] true true",
+                "13 25 1 0 [] true true",
                 "LEFT-WALL 13 13 [LEFT-WALL] false",
                 "12 13 15 [<NUMBERS>] true",
-                "dog 16 19 [dog] false",
-                "runs 20 24 [runs] false",
+                "cats 16 20 [cats.p] false",
+                "runs 21 25 [runs] false",
                 "0 2 Wd 0 true",
                 "1 2 D 0 true",
                 "2 3 Ss 0 true",
                 "Err(xx/4.0.dict, line 1: a formula that ends without ;)"});
-  CHECK_EQ(first_error("def f() -> Bool {\n  return is_ok(links_load(\"a\", bytes(\"b\")));\n}\n"), std::string("E0401"));
-  CHECK_EQ(first_error("let g = links_sentences(1, \"b\");\n"), std::string("E0302"));
-  CHECK_EQ(first_error("let g = links_compile(1, \"b\");\n"), std::string("E0302"));
-  CHECK_EQ(first_error("let g = links_names(1);\n"), std::string("E0302"));
-  CHECK_EQ(first_error("let g = links_entries(\"a\", 1);\n"), std::string("E0302"));
-  CHECK_EQ(first_error("let g = links_class(\"a\", 1);\n"), std::string("E0302"));
-  CHECK_EQ(first_error("let g = links_dictionary(1);\n"), std::string("E0302"));
-  CHECK_EQ(first_error("let g = links_acceptable(\"a\", 1, [1], [2], [3]);\n"), std::string("E0302"));
+  CHECK_EQ(first_error("import \"std:links\";\ndef f() -> Bool {\n  return is_ok(links_compile(map(), \"b\"));\n}\n"), std::string("E0401"));
+  CHECK_EQ(first_error("import \"std:links\";\nlet g = links_compile(1, \"b\");\n"), std::string("E0302"));
+  CHECK_EQ(first_error("import \"std:links\";\nlet g = links_words(\"a\", 1);\n"), std::string("E0302"));
+  CHECK_EQ(first_error("import \"std:links\";\nlet g = links_forms(1);\n"), std::string("E0302"));
+  // A module with a space of its own is given one of the program's instead, which has to be one.
+  CHECK_EQ(first_error("import \"std:links\" in Nowhere;\n"), std::string("E0300"));
+  CHECK_EQ(first_error("space S;\nimport \"std:list\" in S;\n"), std::string("E0305"));
 }
 
 TEST(library, the_reference_names_everything_a_module_offers) {

@@ -1,8 +1,8 @@
 // Shows how a grammar of std:links reads a text: read GRAMMAR WORDS TEXT.
 //
-// GRAMMAR and WORDS are files as english.conforma writes them, TEXT a file of text. For each sentence: its text, then the links of its first
-// reading, each as word-LINK-word, without the walls' and the marks'; the links inside an idiom ("such as") are all named "_". A
-// sentence no linkage links whole is given phrase by phrase, a line for each.
+// GRAMMAR is a file such as en.grammar, WORDS one of the stems that go with it (README.md), TEXT a file of text. For each sentence: its
+// text, then the links of its first reading, each as word-LINK-word, without the walls' and the marks'; the links inside an idiom ("such
+// as") are all named "_". A sentence no linkage links whole is given phrase by phrase, a line for each.
 
 import "std:links";
 import "std:text";
@@ -32,12 +32,11 @@ def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
     return Err("read GRAMMAR WORDS TEXT");
   }
   // the reader is made of the grammar alone; the words are looked up as a text has them
-  try links_load("read", try whole(args[0]));
-  try links_space("read");
-  let reader = try links_reader("read");
-  try links_load_words("read", try whole(args[1]));
+  try load(LinkDictionary, args[0]);
+  let reader = try links_reader();
+  try load(LinkDictionary, args[1]);
   let all = try whole(args[2]);
-  for s in try read_links(reader, text(all)) {
+  for s in read_links(reader, text(all)) {
     print(trim(text(slice(all, s.start, s.end))));
     let last = len(s.words) - 1;
     for p in s.phrases {

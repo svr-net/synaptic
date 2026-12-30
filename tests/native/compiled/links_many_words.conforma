@@ -11,7 +11,7 @@ def files() -> Map<String, String> {
   return f;
 }
 
-def words(from: Int, to: Int) -> List<String> {
+def some_words(from: Int, to: Int) -> List<String> {
   return collect(range(from, to), fn(i: Int) => match (i % 20) { 19 => "x" + str(i) + "\n", _ => "x" + str(i) + " ", });
 }
 
@@ -25,17 +25,17 @@ def joined_up(xs: List<String>) -> String {
 
 def main() -> Result<Unit, String> with actor_io, io {
   let grammar = try links_compile(files(), "xx");
-  try links_load("few", grammar);
-  try links_load_words("few", try links_words(grammar, "verb: see take;"));
-  try links_space("few");
-  var reader = try links_reader("few");
+  let words = try links_words(grammar, "verb: see take;");
+  try load(LinkDictionary, grammar);
+  try load(LinkDictionary, words);
+  var reader = try links_reader();
   let texts = ["the dog sees the cat. Rex takes the x7", "The wug sees Rex"];
-  let fresh = collect(texts, fn(t: String) => unwrap_or(read_links(reader, t), []));
+  let fresh = collect(texts, fn(t: String) => read_links(reader, t));
   print(collect(fresh, fn(ss: List<Linkage>) => collect(ss, fn(s: Linkage) => len(s.links))));
   for k in 0 .. 4 {
     let met_size = len(pack(reader));
-    try reader.meet([joined_up(words(k * 12000, (k + 1) * 12000))]);
-    print(len(pack(reader)) > met_size, collect(texts, fn(t: String) => unwrap_or(read_links(reader, t), [])) == fresh);
+    reader.meet([joined_up(some_words(k * 12000, (k + 1) * 12000))]);
+    print(len(pack(reader)) > met_size, collect(texts, fn(t: String) => read_links(reader, t)) == fresh);
   }
   return Ok();
 }

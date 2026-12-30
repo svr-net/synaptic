@@ -35,14 +35,20 @@
 //             0 to 0, tag 0, flag 2 clears every edge before it; an append writes it, then all
 //             the edges, when a memory limit let the list of changes go
 //   COMMIT    a token: the save is complete
+//
+// A part of a space - a thing and all that lies in it - is saved into a file of three records: SETTINGS, PART and COMMIT.
+//   PART      the names, those of the things outside that its links lead to, the tags, and the entries, each to be read alone
 #pragma once
 
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "conforma/map.hpp"
 
 namespace conforma::spacefile {
 
@@ -68,6 +74,7 @@ enum Record : std::uint8_t {
   kGrade = 11,
   kChannels = 12,
   kEdges = 13,
+  kPart = 14,
 };
 /// The bytes of a COMMIT record, frame included: a save's last record.
 inline constexpr std::size_t kCommitBytes = kFrameBytes + 8;
@@ -84,6 +91,10 @@ class Out {
   void i32(std::int32_t x) { u32(static_cast<std::uint32_t>(x)); }
   void f64(double x);
   void str(std::string_view s);
+  /// Seven bits to a byte, the lowest first: a small number takes one byte. `near`: of either sign.
+  void var(std::uint64_t x);
+  void near(std::int64_t x) { var(static_cast<std::uint64_t>(x) << 1 ^ static_cast<std::uint64_t>(x >> 63)); }
+  void raw(const std::vector<std::uint8_t>& bytes) { b_.insert(b_.end(), bytes.begin(), bytes.end()); }
   /// Writes x over the four bytes at `at` (a count known only after what follows it).
   void patch_u32(std::size_t at, std::uint32_t x);
   const std::vector<std::uint8_t>& bytes() const noexcept { return b_; }
@@ -104,6 +115,14 @@ class In {
   std::int32_t i32() { return static_cast<std::int32_t>(u32()); }
   double f64();
   std::string str();
+  std::uint64_t var();
+  std::int64_t near() {
+    const std::uint64_t x = var();
+    return static_cast<std::int64_t>(x >> 1) ^ -static_cast<std::int64_t>(x & 1);
+  }
+  /// A number of things that take a byte each at least.
+  std::size_t count();
+  std::string_view view(std::size_t n);
   bool done() const noexcept { return at_ == n_; }
   std::size_t left() const noexcept { return n_ - at_; }
 
@@ -194,6 +213,61 @@ struct Scan {
 bool scan(const std::string& path, Scan& out, std::string& why);
 /// The same for the `n` bytes at `data`: a space saved into memory.
 bool scan(const std::uint8_t* data, std::size_t n, Scan& out, std::string& why);
+
+/// An entry of a part as saved: a number stands for a tag or an entry of the part, or, from names.size() on, for a thing outside.
+struct PartEntry {
+  struct Meet {
+    std::uint32_t with;
+    std::uint8_t how;
+  };
+  struct Link {
+    std::uint32_t tag;
+    std::uint32_t end;
+  };
+  std::uint8_t grade = 0;
+  bool by_name = false;  ///< it lies where its name puts it in the first sphere it lies in: `place` is empty
+  double radius = 0.0;   ///< a sphere's
+  std::vector<std::uint32_t> through;  ///< a pair's or a circle's points, with its `round`, the radius, and `shape`
+  double round = 0.0;
+  std::vector<double> shape;
+  std::vector<double> place;
+  std::vector<Meet> meets;
+  std::vector<std::uint32_t> tags;
+  std::vector<Link> out;
+  std::vector<Link> in;  ///< those from entries of the part
+};
+
+/// A part of a space as it was saved, read where it lies in its bytes. It never changes, so any thread may ask it.
+struct Part {
+  static constexpr std::uint32_t kNone = 0xFFFFFFFFu;
+  std::vector<std::uint8_t> bytes;        ///< the whole file
+  std::vector<std::uint8_t> settings;     ///< its SETTINGS
+  std::uint32_t dim = 0;
+  std::vector<std::string_view> names;    ///< of its entries, the one all others lie in first
+  std::vector<std::string_view> outside;  ///< of the things outside that its links lead to
+  std::vector<std::string_view> tags;     ///< the tags and the labels of the links
+  std::uint64_t links = 0;                ///< how many come from its entries
+  std::vector<std::uint32_t> at;          ///< where each entry begins in `bytes`
+  SlotTable table;                        ///< its names
+
+  Part() = default;
+  Part(const Part&) = delete;
+  Part& operator=(const Part&) = delete;
+  /// The number of the entry with a name, kNone for none.
+  std::uint32_t find(std::string_view name) const;
+  void entry(std::uint32_t i, PartEntry& e) const;
+  std::string_view name(std::uint32_t i) const { return i < names.size() ? names[i] : outside[i - names.size()]; }
+};
+/// Writes an entry, the i-th of `n`, as a part keeps it.
+void write_entry(Out& out, std::uint32_t i, const PartEntry& e);
+/// Whether the bytes are those of a part (else of a whole space, or of neither).
+bool is_part(const std::uint8_t* data, std::size_t n);
+/// The whole of a file that holds a part; nothing where it holds something else or cannot be read.
+std::vector<std::uint8_t> part_in(const std::string& path);
+/// The bytes as the file at `path`, whole or not at all: "" or what went wrong.
+std::string write_file(const std::string& path, const std::vector<std::uint8_t>& bytes);
+/// Reads what a part says of itself, its checksums checked; throws std::runtime_error with the reason.
+std::shared_ptr<const Part> read_part(std::vector<std::uint8_t> bytes);
 
 /// True when the file at `path` is `size` bytes long and ends with a COMMIT of `token`:
 /// the file a save left, unchanged since, so the next save can append to it.

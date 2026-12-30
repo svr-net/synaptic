@@ -3710,6 +3710,23 @@ class Generator {
     return as(e, want);
   }
 
+  /// A `kept def`: looks its arguments up among the answers of this thread, and has only what is new worked out.
+  void keeping(const FuncDecl& fn, const FuncSig& sig, const std::string& name) {
+    std::string types;
+    std::string args;
+    for (std::size_t i = 0; i < fn.params.size(); ++i) {
+      types += ", " + ctype(sig.params[i].second);
+      args += (i == 0 ? "" : ", ") + first_name(fn.params[i].name);
+    }
+    line(signature(fn, sig, name, true) + " {");
+    ++indent_;
+    line("static thread_local conforma::Kept<" + ctype(sig.ret) + types + "> kept_;");
+    line("if (const auto* had = kept_.find(" + args + ")) return *had;");
+    line("return kept_.keep(" + name + "_anew(ctx" + (args.empty() ? "" : ", ") + args + ")" + (args.empty() ? "" : ", ") + args + ");");
+    --indent_;
+    line("}");
+  }
+
   void function(const FuncDecl& fn, const FuncSig& sig, const std::string& name, Body body) {
     const At at(*this, fn.span);
     body_ = body;
@@ -3721,7 +3738,8 @@ class Generator {
     for (std::size_t i = 0; i < fn.params.size(); ++i) {
       bind(fn.params[i].name, fresh(fn.params[i].name), sig.params[i].second, false, !sig.lends(i));
     }
-    line(signature(fn, sig, name, body == Body::Def) + " {");
+    const bool kept = fn.kept && body == Body::Def;
+    line(signature(fn, sig, kept ? name + "_anew" : name, body == Body::Def) + " {");
     ++indent_;
     if (body == Body::Def) line("cf::enter(ctx, " + span(fn.span) + ");");
     line("(void)ctx;");
@@ -3762,6 +3780,7 @@ class Generator {
     moves_.clear();
     taken_moves_.clear();
     lent_.clear();
+    if (kept) keeping(fn, sig, name);
   }
 
   void actor(const ActorDecl& decl) {

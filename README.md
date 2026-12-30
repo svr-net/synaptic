@@ -56,6 +56,7 @@ These are the calls. A list of names goes where one name goes:
 | To keep | |
 |---|---|
 | `save(S, path)`, `load(S, path)` | to a file and back |
+| `save(S, path, in: thing)` | one thing and all that lies in it, alone; `load` puts it into any space, beside what is there |
 | `size(S)`, `tags(S, name)`, `clear(S)` | how many things, the tags of one, all taken out |
 
 Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first
@@ -113,13 +114,13 @@ which takes a few minutes; then `conforma build --target wasm` works:
 sh conforma-<version>/lib/wasm/make.sh
 ```
 
-To read English, use the grammar and the words that come with it. Compile the program that reads by them (run without compiling,
-it takes minutes to start), and it prints how the words of each sentence are linked:
+To read English, use the grammar that comes with it, one file that a space loads, and a few hundred words to try it with. This
+prints how the words of each sentence are linked:
 
 ```
 echo "The dog chases a cat." > text.txt
-conforma build conforma-<version>/grammar/read.conforma -o read
-./read conforma-<version>/grammar/en.links conforma-<version>/grammar/en.words text.txt
+cd conforma-<version>/grammar
+conforma run read.conforma en.grammar sample.words ../../text.txt
 ```
 
 ## The command line

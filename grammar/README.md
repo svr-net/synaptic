@@ -1,62 +1,63 @@
 # English for std:links
 
-A grammar of English for `std:links` ("Link grammars" in `docs/language.md`), written here from nothing. A program loads two files,
-which are made apart and kept apart: `en.links`, the grammar, and `en.words`, the words it is used on.
+`en.grammar` is a grammar of English for `std:links` ("Link grammars" in [`docs/language.md`](../docs/language.md)): one binary file,
+a part of a space ("Parts" there), which a program loads into the space it keeps its own things in. Everything in it - each link,
+ending, pattern, list and rule - is an entry of that space, found by its name as anything in a space is.
 
-- **The grammar is templates.** `en/` holds the definitions: what each kind of word joins to, on which side and at what cost (`4.0.dict`), how text is cut into
-  words (`4.0.affix`), and what a word listed nowhere is taken for by its look (`4.0.regex`). They name only words of the closed
-  classes: determiners, pronouns, prepositions, conjunctions, auxiliaries, numbers, the days and months, and some idioms ("because
-  of", "such as"). For the words of the open classes there are placeholders, the patterns: what endings a word of the pattern takes
-  ("cities", "carried", "dying") and what each of its forms links to. No noun, verb, adjective, adverb or name is in the grammar,
-  and its format has no place for one; a test fails if one gets in.
-- **The words are stems.** Every noun, verb, adjective and adverb of WordNet 3.1, and the first names, each once, by the pattern it
-  fills, with the forms no ending makes ("take" and "took"). "Cities" is then read as "city" with the ending `many`. A program keeps
-  them wherever its data is, and could give the grammar other words.
-
-Both are made by `english.conforma`, a program in Conforma. It holds no word, no ending and no formula itself: it fills in the
-templates of `en/templates.txt`, where the entries of each kind of word stand with a place for what is told of the word, and beside
-them the rules of the endings, the clauses each sentence frame stands for, and the few lists there are. Words of which the same is
-told fill the same pattern. What a verb takes is what WordNet's sentence frames say it takes; which nouns
-take a clause or "to" and a verb, are not counted, or say when, is read off their types; and of a word that is of two classes, the
-one it has fewer senses in costs more.
+- **The grammar is templates.** It holds the definitions: what each kind of word joins to, on which side and at what cost, how text is
+  cut into words, and what a word listed nowhere is taken for by its look. They name only words of the closed classes: determiners,
+  pronouns, prepositions, conjunctions, auxiliaries, numbers, the days and months, and some idioms ("because of", "such as"). For the
+  words of the open classes there are placeholders, the patterns: what endings a word of the pattern takes ("cities", "carried",
+  "dying") and what each of its forms links to. Beside them are lists that a program which uses the links asks by name: which words
+  are pronouns or months, which prepositions go with which types of things.
+- **No noun, verb, adjective, adverb or name is in it**; a test fails if one gets in. The words are stems, each once, by the pattern
+  it fills, with the forms no ending makes ("take" and "took"). They are another part, which a program brings and keeps wherever its
+  data is, and loads beside the grammar; "cities" is then read as "city" with the ending `many`.
 
 The analysis is that of descriptive grammars of English, above all *The Oxford English Grammar*: word classes open and closed;
 phrases with one head; the functions of a clause (subject, object, complement, adverbial) and the patterns of verbs; clauses beside
 and inside one another; coordination; what is set off by commas; inversion, questions, commands, what is left out. The book is
 under copyright: it was not at hand when this was written, and no text, table or example of it is here. The definitions, their
-costs and the sentences of the tests are this repository's own.
+costs and the sentences of the tests are this repository's own. What a verb takes was taken from what WordNet's sentence frames say it
+takes. Nothing was learned from text and nothing in a text is counted: each cost was set by hand, after looking at what was read wrongly.
 
-Nothing is learned from text and nothing in a text is counted: each cost was set by hand, after looking at what was read wrongly.
-
-## Making and trying it
-
-```bash
-docker build --target grammar -o out .
-```
-
-writes `out/en.links` (the grammar), `out/en.words` (its words), both as text too (`out/patterns.txt`: the endings and the patterns;
-`out/words.txt`: the stems of each), `out/forms.txt` (the forms of every noun and verb: "take d took", "child n children") and `out/grammar.txt`. The steps by hand,
-`WORDNET` being the directory of WordNet 3.1's database files (the npm package `wordnet-db` carries them unchanged):
+## Reading with it
 
 ```bash
-cd grammar
-conforma build english.conforma -o /tmp/english
-/tmp/english en "$WORDNET" wordnet en.links en.words
-conforma build read.conforma -o /tmp/read
-/tmp/read en.links en.words text.txt
+conforma build read.conforma -o read
+./read en.grammar ../tests/grammar/en.words text.txt
 ```
 
-`read` prints each sentence and its links:
+prints each sentence and its links:
 
 ```
-He looked the word up.
-   He-Ssn-looked looked-Od-word looked-Kup-up the-Dsd-word
-The house he bought in May was sold.
-   The-Dsd-house house-Rn-he house-Bs-bought house-Ssn-was he-Ssn-bought bought-MVp-in in-Jn-May was-Pv-sold
+She took the leaves home.
+   She-Ssn-took took-Od-leaves took-MVa-home the-Dpd-leaves
+The dog chases a cat.
+   The-Dsd-dog dog-Ssn-chases chases-Od-cat a-Dsd-cat
 ```
 
-`tests/grammar/english.txt` holds sentences of each construction, `tests/grammar/english.expected` how they are read. A change to
-the definitions that reads one otherwise changes that file, and says why.
+`tests/grammar/en.words` holds the few hundred stems of the tests' sentences (`sample.words` in a release). A program makes its own with
+`links_words(grammar, "noun: dog leaf(many: leaves);")`; the pattern of a word is an entry `p:` of the grammar.
+
+## Asking it and changing it
+
+There is no text the file is made from: the file is the grammar. What is in it is asked of the space, and it is changed there and
+saved again:
+
+```
+try load(LinkDictionary, "en.grammar");
+print(match all ("e:past") <-[]- () in LinkDictionary);        // an ending: its rules, and what each adds
+print(match all ("w:of") -[]-> () in LinkDictionary);          // a word: the definitions of its entries
+print(match all ("=month") -["has"]-> () in LinkDictionary);   // a list
+link(LinkDictionary, "=month", "has", "w:Brumaire");
+print(try save(LinkDictionary, "en.grammar", in: "grammar"));
+```
+
+What the entries' names mean is told in `docs/language.md`. `links_compile` makes such a part of a dictionary in the format of the Link
+Grammar project, for a program that has one. `docker build --target grammar .` asks the space for every entry of the file and reads the 150 sentences
+of `tests/grammar/english.txt`; `tests/grammar/english.expected` holds how they are read, and a change that reads one otherwise changes
+that file, and says why.
 
 ## The links
 
@@ -89,34 +90,27 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-`en.links` is 405 KB: 5,846 forms of 1,307 patterns, and the words of the closed classes; 10,315 entries in the space, put there in
-1.6 to 2.0 s on 4 cores. `en.words` is 1.25 MB, 105,000 stems, loaded in 0.02 s; put into the space too, they make it 106,679
-entries, in 7.5 s. 100 KB of English web text (FineWeb-Edu), 18,391 words and marks, read in 0.7 to 0.8 s on 4 cores and in 2.5 s on
-one: 731 of its 862 sentences and parts are linked whole, and 159 words are set aside. Whether a linkage says what the sentence means
-is not measured here; the 150 sentences of `tests/grammar/` were looked at one by one.
+`en.grammar` is 3,447,970 bytes (1.03 MB with gzip) and holds 18,854 entries: 5,603 definitions, 7 endings, 1,307 patterns, 1,835 words
+of the closed classes, 512 kinds of link, 153 lists and rules of phrases, and the tables they share. How fast it loads and text is
+read by it is in [`docs/measured.md`](../docs/measured.md). Whether a linkage says what the sentence means is not measured here; the 150 sentences were looked
+at one by one.
 
 ## The entries
 
 `links_forms` and a word's `forms` give its stem and its ending: `many` ("cities"), `with-one` ("takes"), `past` ("took"), `done`
-("taken"), `doing` ("taking"), `more` ("bigger") and `most` ("biggest"). `links_entries` and a word's `entries` say how it was read,
-by the letters after its dot: `n` a noun, one (`n-u` one of what is
+("taken"), `doing` ("taking"), `more` ("bigger") and `most` ("biggest"). A word's `entries` say how it was read, by the letters after
+its dot: `n` a noun, one (`n-u` one of what is
 not counted; `n-h` a person, `n-m` a man, `n-f` a woman, `n-e` a person or a thing, where its first sense in WordNet is one),
 `p` many; `v` a verb (`v-d` its past or participle), `g` its "-ing" form; `a` an adjective, `e` an adverb; `l` the name of a place,
-`m` a man's given name, `f` a woman's, `b` either's, `o` another name, `t` and `g` what stands before a name ("President", "Queen"). The names are WordNet's, and
-the given names those of `en/men.txt` and `en/women.txt` too; any other is read by its capital (`<CAPITALIZED-WORDS>`).
+`m` a man's given name, `f` a woman's, `b` either's, `o` another name, `t` and `g` what stands before a name ("President", "Queen"). A
+name that is not among the words is read by its capital (`<CAPITALIZED-WORDS>`).
 
 ## What it does not read yet
 
 Two comparatives that go together ("the more he read, the less he knew"), some adjectives after an object ("painted the wall green"), "it was not until ... that", "15 times as many
 as". Which of two words a phrase hangs from ("saw the man with the telescope") is not told: both are given.
 
-## Licences of the words
+## Licences
 
-WordNet is Princeton University's, and its licence (`wordnet/LICENSE`) lets it be used and passed on with its notice. `wordnet/`
-holds the lists of irregular forms of WordNet 3.0 unchanged; those of 3.1 were not published apart. A grammar made here holds
-WordNet's words in `en.words`, so the notice goes with it.
-
-The given names, `en/women.txt` and `en/men.txt`, are those of Grady Ward's *Moby* word lists (2002), as the npm packages
-`@stdlib/datasets-female-first-names-en` and `@stdlib/datasets-male-first-names-en` 0.2.3 carry them: in the public domain (the lists under
-the Open Data Commons Public Domain Dedication, what they hold under CC0 1.0). Left out are names of fewer than three letters or with a
-hyphen.
+What verbs take, and the words of `tests/grammar/en.words`, are from WordNet 3.1, which is Princeton University's; its licence
+(`wordnet/LICENSE`) lets it be used and passed on with its notice. So the notice goes with the grammar.

@@ -1,0 +1,83 @@
+// Checks that everything a grammar's file holds is an entry the index finds: index GRAMMAR.
+//
+// The names are read here from the file's own bytes, not asked of the space. Each has to be found under its name, what links to it or
+// comes from it by the index too; none may be a stem, as those are given to a grammar beside it; and saved again it is the same file.
+
+import "std:links";
+import "std:list";
+import "std:map";
+import "std:text";
+
+def whole(path: String) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  var all: Bytes = [];
+  while (true) {
+    let chunk = try read(f, 1 << 20);
+    if (len(chunk) == 0) {
+      break;
+    }
+    for b in chunk {
+      all.append(b);
+    }
+  }
+  try close(f);
+  return Ok(all);
+}
+
+def number(b: Bytes, at: Int) -> Int {
+  return int(b[at]) + 256 * (int(b[at + 1]) + 256 * (int(b[at + 2]) + 256 * int(b[at + 3])));
+}
+
+// A number of seven bits a byte, the smallest first; `at` goes behind it.
+def short_number(b: Bytes, inout at: Int) -> Int {
+  var n = 0;
+  var by = 1;
+  while (b[at] >= 128) {
+    n += (int(b[at]) - 128) * by;
+    by *= 128;
+    at += 1;
+  }
+  at += 1;
+  return n + int(b[at - 1]) * by;
+}
+
+// The names of the entries of a part of a space: behind the file's first 16 bytes stand two records, each its type, its length, what it
+// holds and four bytes of checksum, the settings and the part, which begins with the names.
+def names_of(b: Bytes) -> List<String> {
+  var at = 16 + 5 + number(b, 17) + 4 + 5;
+  let n = short_number(b, inout at);
+  var out: List<String> = [];
+  for _ in 0 .. n {
+    let length = short_number(b, inout at);
+    out.append(text(slice(b, at, at + length)));
+    at += length;
+  }
+  return out;
+}
+
+def main(args: List<String>) -> Result<Unit, String> with io, actor_io {
+  let file = try whole(args[0]);
+  let names = names_of(file);
+  print(try load(LinkDictionary, file) == len(names), size(LinkDictionary) == len(names));
+  var kinds: Map<String, Int> = map();
+  var lost = 0;
+  var stems = 0;
+  for name in names {
+    let i = match (find_text(name, ":")) { Some(i) => i, None => 0, };
+    let kind = match (i == 1) { true => slice(name, 0, 2), false => slice(name, 0, min(1, len(name))), };
+    kinds[kind] = get_or(kinds, kind, 0) + 1;
+    stems += match (kind == "s:") { true => 1, false => 0, };
+    if (grade(LinkDictionary, name) == 0 || len(match all (name) -[]- () in LinkDictionary) + len(over(LinkDictionary, name)) + len(under(LinkDictionary, name)) == 0) {
+      lost += 1;
+      print("not found:", name);
+    }
+  }
+  print(str(len(names) - lost) + " of " + str(len(names)) + " entries found through the index");
+  for k in sorted(keys(kinds)) {
+    print("  " + k + " " + str(kinds[k]));
+  }
+  print(str(stems) + " of them stems");
+  let again = save(LinkDictionary, in: "grammar") == file;
+  print("saved again, the same file: " + str(again));
+  return match (lost + stems == 0 && again) { true => Ok(), false => Err("not everything of the grammar is found through the index, or some of it is not a grammar's"), };
+}

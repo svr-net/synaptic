@@ -88,6 +88,28 @@ class ByteScan {
   const std::vector<std::vector<std::uint32_t>>& found() const { return found_; }
   std::size_t states() const { return states_; }
 
+  /// The table itself, for a program that scans with it: from the state 0, each byte leads from the state `at` (a multiple of `wide`)
+  /// to `table[at + groups[byte]]`, and a text that ends in `at` has the set `ends[at / wide]` of the patterns.
+  std::size_t wide() const { return wide_; }
+  const std::array<std::uint16_t, 256>& groups() const { return group_; }
+  const std::vector<std::uint32_t>& table() const { return table_; }
+  const std::vector<std::uint32_t>& ends() const { return ends_; }
+
+  /// A pattern that is characters and sets of them, one after another: the bytes each place of it takes. Throws
+  /// std::invalid_argument for any other.
+  static std::vector<std::bitset<256>> sets_of(std::string_view pattern) {
+    Reader r{pattern, 0};
+    const Tree t = r.either();
+    if (r.at < pattern.size()) throw std::invalid_argument("a `)` that closes nothing");
+    std::vector<Set> out;
+    if (t.kind != Tree::Kind::kAll) throw std::invalid_argument("an `|`");
+    for (const Tree& part : t.parts) {
+      if (part.kind != Tree::Kind::kSet) throw std::invalid_argument("more than a set in one place");
+      out.push_back(part.set);
+    }
+    return out;
+  }
+
  private:
   using Set = std::bitset<256>;
   enum class Kind : std::uint8_t { kSet, kSplit, kBegin, kEnd, kMatch };

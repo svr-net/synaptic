@@ -1485,6 +1485,22 @@ struct Checker::Impl {
     }
   }
 
+  /// What a `kept def` gives comes from its arguments alone, and those are looked up.
+  void check_kept(const FuncDecl& fn, const FuncSig& sig) {
+    if (sig.effects != kPure) {
+      error(fn.span, "E0331", "a `kept def` gives what its arguments say and does nothing else, and `" + plain_name(fn.name) + "` has the effect " + effect_names(sig.effects),
+            "leave `kept` out: what it does would be left out where its answer is kept");
+    }
+    for (std::size_t i = 0; i < fn.params.size(); ++i) {
+      const Type& t = sig.params[i].second;
+      if (t.kind == K::String || t.integral() || t.is(K::Bool)) {
+        if (!fn.params[i].inout) continue;
+      }
+      error(fn.params[i].span, "E0331", "a `kept def` is asked by strings, whole numbers and Bools, and `" + fn.params[i].name + "` is " + (fn.params[i].inout ? "`inout`" : t.str()),
+            "its answers are looked up by its arguments");
+    }
+  }
+
   /// A function of the program that C and JavaScript call (`export def`).
   void check_export(const FuncDecl& fn, const FuncSig& sig) {
     static const char* const kHint =
@@ -2733,6 +2749,16 @@ struct Checker::Impl {
     }
   }
 
+  /// The same look at a `kept def`: where its answer is kept, whatever else it does is left out.
+  void check_kept_calls(const FuncDecl& fn) {
+    KernelLook look{info, {}, {}, {}};
+    look.function(fn.name);
+    if (look.what.empty()) return;
+    const std::string in = look.where == fn.name ? std::string() : " (in `" + plain_name(look.where) + "`, which it calls)";
+    error(fn.span, "E0331", "a `kept def` gives what its arguments say and does nothing else, and `" + plain_name(fn.name) + "` " + look.what + in,
+          "leave `kept` out: what it does would be left out where its answer is kept");
+  }
+
   bool lends_extra(const FnValue& f, std::size_t k) const {
     const auto sig = info.funcs.find(f.target);
     return sig != info.funcs.end() && sig->second.lends(sig->second.params.size() - f.extras.size() + k);
@@ -3937,7 +3963,7 @@ struct Checker::Impl {
         {"nearest", {"nearest(S, name, k, tag: t, grade: g, within: r, exact: true)", 1, 2, {"tag", "grade", "within", "exact"}}},
         {"size", {"size(S)`, `size(S, \"links\")` or `size(S, \"bytes\")", 0, 1, {}}},
         {"tags", {"tags(S, name)", 1, 1, {}}},
-        {"save", {"save(S, path)` or `save(S)", 0, 1, {}}},
+        {"save", {"save(S, path)` or `save(S)`, and with `in: name` a part of it", 0, 1, {"in"}}},
         {"load", {"load(S, path)` or `load(S, bytes)", 1, 1, {}}},
         {"point", {"point(S, position)` or `point(S, name)", 1, 1, {}}},
         {"radius", {"radius(S, name)", 1, 1, {}}},
@@ -3945,7 +3971,7 @@ struct Checker::Impl {
         {"meets", {"meets(S, name, how)", 2, 2, {}}},
         {"zoom", {"zoom(S, factor, at: position, width: w)", 1, 1, {"at", "width"}}},
         {"prepare", {"prepare(S, 20ms)", 1, 1, {}}},
-        {"clear", {"clear(S)", 0, 0, {}}},
+        {"clear", {"clear(S)` or `clear(S, keep: parts)", 0, 0, {"keep"}}},
     };
     return calls;
   }
@@ -4039,6 +4065,7 @@ struct Checker::Impl {
       if (given[2] == nullptr) return wrong(e.span);  // as many as there are within a distance, or how many
       in_order.push_back(left_out());
     }
+    if (e.text == "save" && in_order.empty()) in_order.push_back(left_out());  // as bytes, not to a path
     e.args.resize(1);
     for (ExprPtr& one : in_order) e.args.push_back(std::move(one));
     if (in_order.size() == 1 || e.text != "remove") {
@@ -4054,6 +4081,7 @@ struct Checker::Impl {
   Type space_call(const Expr& written) {
     Expr& e = const_cast<Expr&>(written);
     const std::string space = e.args[0]->text;
+    if (e.args[0]->boolean) return fixed_call(e, space);
     if (e.text == "match") return match_call(e, space);
     if (e.text.rfind("Space.", 0) != 0) {
       e.text = plain_name(e.text);  // a file with a private function of that name calls it otherwise
@@ -4126,11 +4154,15 @@ struct Checker::Impl {
       if (e.args.size() == 2) expect_type(arg(1), make(K::String), "what is counted (\"links\" or \"bytes\")");
       return make(K::Int);
     }
-    if (fn == "save" && e.args.size() == 1) return list_of(make(K::U8));
+    if (fn == "save" && is_left_out(arg(1))) {
+      if (!is_left_out(arg(2))) expect_type(arg(2), make(K::String), "the thing whose part is saved");
+      return list_of(make(K::U8));
+    }
     if (fn == "save" || fn == "load") {
       const Type from = check_expr(arg(1));
       if (from.kind == K::String || fn == "save") needs(kIo);
       if (from.kind != K::String) expect_type(arg(1), fn == "save" ? make(K::String) : list_of(make(K::U8)), fn == "save" ? "the path" : "the path or the bytes");
+      if (fn == "save" && !is_left_out(arg(2))) expect_type(arg(2), make(K::String), "the thing whose part is saved");
       return result_of(make(K::Int), make(K::String));
     }
     if (fn == "zoom") {
@@ -4144,13 +4176,41 @@ struct Checker::Impl {
       expect_type(arg(1), make(K::Duration), "`prepare`");
       return make(K::Bool);
     }
-    if (fn == "clear") return make(K::Unit);
+    if (fn == "clear") {
+      lists_arg(arg(1), "the parts that stay");
+      return make(K::Unit);
+    }
     expect_type(arg(1), make(K::String), "the name");
     if (fn == "meets") expect_type(arg(2), make(K::String), "how they meet");
     return fn == "under"    ? hits_of()
            : fn == "radius" ? make(K::Float)
            : fn == "grade"  ? make(K::Int)
                             : list_of(make(K::String));  // tags, meets
+  }
+
+  /// A call of `fixed S`, what was loaded into S as parts: it never changes, so a pure function may ask it, on any thread.
+  Type fixed_call(Expr& e, const std::string& space) {
+    info.expr_types[e.args[0].get()] = make(K::Space, space);
+    const std::string fn = e.text.rfind("Fixed.", 0) == 0 ? e.text.substr(6) : plain_name(e.text);
+    const auto refused = [&] {
+      error(e.span, "E0300", "of `fixed " + space + "` only `grade`, `tags` and the links of entries named are asked",
+            "`match all (name) -[]-> () in fixed " + space + "`, or leave `fixed` out to ask the space");
+      return make(K::Error);
+    };
+    e.text = "Fixed." + fn;
+    if (fn == "match") {
+      const PatternShape shape(e.args[1]->text);
+      const bool plain = shape.all && shape.limit == 0 && shape.from.count != 0 && !shape.from.but && !shape.from.within && shape.stretches[0].to.count == 0 &&
+                         !shape.stretches[0].to.but && !shape.stretches[0].arrows[0].tags.but && !shape.stretches[0].arrows[0].tags.within;
+      if (!plain) return refused();
+      for (std::size_t i = 2; i < e.args.size(); ++i) names_arg(*e.args[i], "the entry or the label of a link");
+      return list_of(list_of(make(K::String)));
+    }
+    if ((fn != "grade" && fn != "tags") || e.args.size() != 2 || std::any_of(e.names.begin(), e.names.end(), [](const std::string& n) { return !n.empty(); })) {
+      return refused();
+    }
+    expect_type(*e.args[1], make(K::String), "the name");
+    return fn == "grade" ? make(K::Int) : list_of(make(K::String));
   }
 
   /// A pattern of links (PatternShape), as the parser made it: the ways that fit it, or with `last` or `all` links.
@@ -5490,98 +5550,17 @@ struct Checker::Impl {
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the grammar's name");
       return result_of(list_of(make(K::String)), make(K::String));
     }
-    // Grammars written as rules (std:links): compiling and reading are functions of their arguments; loading gives a
-    // name its grammar for the rest of the program.
-    if (fn == "links_compile") {
+    // Grammars written as rules (std:links): their text read into tables, which the module puts into a space.
+    if (fn == "links_read_grammar") {
       if (arity(e, 2, 2)) {
         expect_type(arg(0), map_of(make(K::String), make(K::String)), "the dictionary's files, by their paths");
         expect_type(arg(1), make(K::String), "the dictionary's language: the directory of its files");
       }
       return result_of(list_of(make(K::U8)), make(K::String));
     }
-    if (fn == "links_words") {
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), list_of(make(K::U8)), "the grammar");
-        expect_type(arg(1), make(K::String), "the words, by the patterns of the grammar they are of");
-      }
+    if (fn == "links_read_words") {
+      if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the words, by the patterns they fill");
       return result_of(list_of(make(K::U8)), make(K::String));
-    }
-    if (fn == "links_load_words") {
-      need(kIo, &e, e.span, "`links_load_words`");
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), list_of(make(K::U8)), "the words");
-      }
-      return result_of(make(K::Unit), make(K::String));
-    }
-    if (fn == "links_load") {
-      need(kIo, &e, e.span, "`links_load`");
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), list_of(make(K::U8)), "the grammar");
-      }
-      return result_of(make(K::Unit), make(K::String));
-    }
-    if (fn == "links_acceptable") {
-      if (arity(e, 5, 5)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::Int), "the number of words of the sentence");
-        expect_type(arg(2), list_of(make(K::Int)), "the left end of each link");
-        expect_type(arg(3), list_of(make(K::Int)), "the right end of each link");
-        expect_type(arg(4), list_of(make(K::String)), "the name of each link");
-      }
-      return result_of(make(K::Bool), make(K::String));
-    }
-    if (fn == "links_sentences") {
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::String), "the text");
-      }
-      return result_of(list_of(make(K::U8)), make(K::String));
-    }
-    if (fn == "links_class") {
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::String), "the word");
-      }
-      return result_of(make(K::String), make(K::String));
-    }
-    if (fn == "links_lookup" || fn == "links_phrases") {
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::String), "the word");
-      }
-      return result_of(list_of(make(K::U8)), make(K::String));
-    }
-    if (fn == "links_dictionary") {
-      if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the grammar's name");
-      return result_of(list_of(make(K::U8)), make(K::String));
-    }
-    if (fn == "links_names") {
-      if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the grammar's name");
-      return result_of(list_of(make(K::String)), make(K::String));
-    }
-    if (fn == "links_entries") {
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::String), "the word");
-      }
-      return result_of(list_of(make(K::String)), make(K::String));
-    }
-    if (fn == "links_stem") {
-      if (arity(e, 2, 2)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::String), "the word");
-      }
-      return result_of(make(K::Int), make(K::String));
-    }
-    if (fn == "links_forms_by") {
-      if (arity(e, 3, 3)) {
-        expect_type(arg(0), make(K::String), "the grammar's name");
-        expect_type(arg(1), make(K::String), "the stem");
-        expect_type(arg(2), make(K::String), "the ending");
-      }
-      return result_of(list_of(make(K::String)), make(K::String));
     }
     if (fn == "bytes") {
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "`bytes`");
@@ -7780,6 +7759,10 @@ struct Checker::Impl {
             error(fn.span, "E0330", "an exported function takes no type parameters and no functions: C and JavaScript call one function",
                   "export a function for each type it is called with");
           }
+          if (fn.kept) {
+            error(fn.span, "E0331", "a `kept def` takes no type parameters and no functions: its answers are looked up by its arguments",
+                  "write one for each type it is asked with");
+          }
           check_bounds(fn.type_bounds, fn.span);
           generics[fn.name] = &fn;
           continue;
@@ -7788,6 +7771,7 @@ struct Checker::Impl {
         info.func_decls[fn.name] = &fn;
         if (fn.external) check_external(fn, info.funcs[fn.name]);
         if (!fn.export_name.empty()) check_export(fn, info.funcs[fn.name]);
+        if (fn.kept) check_kept(fn, info.funcs[fn.name]);
       }
     }
     for (const Item& item : program.items) {
@@ -7894,6 +7878,7 @@ struct Checker::Impl {
     // function it can reach has been checked.
     for (const Item& item : program.items) {
       if (item.kind == Item::Kind::Func && item.func->kernel && item.func->instance) check_kernel(*item.func);
+      if (item.kind == Item::Kind::Func && item.func->kept) check_kept_calls(*item.func);
     }
     // The keys of maps that are made of other types, now that every type is declared.
     std::set<std::string> keys_told;

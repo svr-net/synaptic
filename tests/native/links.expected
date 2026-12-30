@@ -1,10 +1,7 @@
 the same files, the same bytes: true
-Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one)
-entries put in the space: 174
-Err(the space LinkDictionary holds a dictionary already: `clear(LinkDictionary)` empties it)
-Err(the space LinkDictionary holds the dictionary of `small`, not of `other`)
-Err(no link grammar is loaded under the name `other`)
--1
+Err(the space holds no grammar: `load` puts one in, as `links_compile` gives it)
+entries in the grammar's section: 180
+Err(a grammar and its words are made in an empty space, and the grammar's space holds something) Err(a grammar and its words are made in an empty space, and the grammar's space holds something)
 0-19 linked true whole true | 0..7[]0 | 0-2:Wd 0-6:Xp 1-2:D 2-3:Ss 3-5:O 4-5:D 6-7:RW
    LEFT-WALL@0-0[LEFT-WALL] the@0-3[the] dog@4-7[dog] sees@8-12[sees] a@13-14[a] cat@15-18[cat.n] .@18-19[.] RIGHT-WALL@19-19[RIGHT-WALL]
 0-29 linked true whole true | 0..9[]0 | 0-3:Wd 0-8:Xp 1-3:D 2-3:A 3-4:Ss 4-5:MV 5-7:J 6-7:D 8-9:RW
@@ -17,7 +14,7 @@ Err(no link grammar is loaded under the name `other`)
    LEFT-WALL@14-14[LEFT-WALL] The@14-17[the] cat@18-21[cat.n] runs@22-26[runs] .@26-27[.] the@28-31[the] dog@32-35[dog] runs@36-40[runs] RIGHT-WALL@40-40[]
 41-52 linked true whole true | 0..4[]0 | 0-1:Wi 0-4:RW 1-3:O 2-3:D
    LEFT-WALL@41-41[LEFT-WALL] see@41-44[see] the@45-48[the] dog@49-52[dog] RIGHT-WALL@52-52[RIGHT-WALL]
-Ok([])
+[]
 0-15 linked false whole true | 0..1[1]0 2..3[3]0 4..5[4]0 6..7[6]0 | 0-1:Wd 2-3:D 4-5:Ss 6-7:RW
    LEFT-WALL@0-0[LEFT-WALL] (@0-1[<UNKNOWN-WORD>]? the@1-4[the] dog@5-8[dog] )@8-9[<UNKNOWN-WORD>]? runs@10-14[runs] .@14-15[.] RIGHT-WALL@15-15[RIGHT-WALL]
 0-18 linked false whole true | 0..2[2]0 4..5[4]0 aside [3, 6] | 0-2:Wd 1-2:D 4-5:Ss
@@ -78,15 +75,11 @@ a stretch of a text has at most 252 words
  0-397:133 whole false phrases 1 aside 130 398-793:134 whole false phrases 0 aside 134
  0-389:132 whole false phrases 0 aside 132 390-779:132 whole false phrases 0 aside 132
 true
-true
-true
-true
-true
-Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one)
+Err(the space holds no grammar: `load` puts one in, as `links_compile` gives it)
+180
 0-19 linked true whole true | 0..7[]0 | 0-2:Wd 0-6:Xp 1-2:D 2-3:Ss 3-5:O 4-5:D 6-7:RW
    LEFT-WALL@0-0[LEFT-WALL] the@0-3[the] dog@4-7[dog] sees@8-12[sees] a@13-14[a] cat@15-18[cat.n] .@18-19[.] RIGHT-WALL@19-19[RIGHT-WALL]
 [5, 7, 0, 9]
-90
 0..11 1
   LEFT-WALL-Wd-dog the-D-dog dog-Ss-sees sees-O-cat a-D-cat cat-Mp-in cat-Mv-in in-J-park the-D-park park-Mp-on park-Mv-on on-J-hill a-D-hill
 0..8 1
@@ -101,17 +94,15 @@ Err(the space LinkDictionary holds no dictionary: `links_space` puts one in, `lo
   LEFT-WALL-Wd-cat old-A-cat cat-Ss-sees sees-O-dog the-D-dog old-A-dog dog-Mp-in dog-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park
   LEFT-WALL-Wd-cat old-A-cat cat-Ss-sees sees-O-dog the-D-dog old-A-dog dog-Mp-in dog-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-AN-park
   LEFT-WALL-Wd-cat old-A-cat cat-Ss-sees sees-O-dog the-D-dog old-A-dog dog-Mp-in dog-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-A-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park park-Mp-on park-Mv-on on-J-hill the-D-hill old-AN-hill hill-Mp-in hill-Mv-in in-J-park the-D-park old-A-park
-62
 in [in.near] 1 9
-81
 0..8 1
   LEFT-WALL-Wd-dogs dogs-S-sleep sleep-MV-of in-_IAXA-the the-_IAXB-event event-_IAXC-of of-J-war a-D-war
 0..5 1
   LEFT-WALL-Wd-dogs dogs-S-sleep sleep-MV-in in-J-park the-D-park
+true Err(words, line 1: the grammar has no pattern nouns) Err(the data is not a saved space)
+Err(a link of the part leads to `p:adverb`, which `LinkDictionary` does not hold)
 []
-Err(no link grammar is loaded under the name `none`) Err(the words are those of another link grammar) Err(the grammar has been given other words already)
-Err(words, line 1: the grammar has no pattern nouns) Err(not a link grammar: it does not begin as one at byte 0) Err(no link grammar is loaded under the name `none`)
-105
+16
 leaves [leaves.p leaf+many, leaves.v leave+with-one]
 sheep [sheep.n sheep+, sheep.p sheep+many]
 put [put.v put+, put.d put+past]
@@ -120,9 +111,7 @@ carries [carries.v carry+with-one]
 the [the the+]
 seed []
 sheeps []
-Err(no link grammar is loaded under the name `none`)
-[leaves] [saw] [] Err(no link grammar is loaded under the name `none`)
-0 11 -1 Err(no link grammar is loaded under the name `none`)
+[leaves] [saw] [] [leaf]
   LEFT-WALL [LEFT-WALL LEFT-WALL+] false
   the [the the+] false
   sheep [sheep.n sheep+] false
@@ -182,5 +171,4 @@ true
   LEFT-WALL-Wd-dog The-D-dog dog-Ss-carries carries-O-leaf the-D-leaf
 7..8 1
   the-D-home
-Err(no link grammar is loaded under the name `none`)
 exit 0
