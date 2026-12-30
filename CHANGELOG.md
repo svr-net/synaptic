@@ -5,6 +5,8 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 6.0.0
+
 Breaking: the calls of `std:links` that kept a grammar by a name are gone, as a grammar now lies in a space.
 
 - **A part of a space.** `save(S, path, in: thing)`, or `save(S, in: thing)` for bytes, saves one thing and all that lies in it, with
