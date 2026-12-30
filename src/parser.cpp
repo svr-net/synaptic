@@ -3,10 +3,10 @@
 // Grammar (informal; the formatter prints exactly this shape):
 //
 //   program  := item*
-//   item     := import | ["private"] (const | def | struct | enum | trait) | "export" def | extern | space | actor | gate | defcal | config | stmt
+//   item     := import | ["private"] (const | ["kept"] def | struct | enum | trait) | "export" def | extern | space | actor | gate | defcal | config | stmt
 //   trait    := "trait" NAME "{" ("def" NAME "(" params ")" ["->" type] ["with" effects] ";")* "}"
 //   names    := "<" NAME [":" NAME {"+" NAME}] {"," ...} ">"     after the name of a def, a struct or an enum
-//   import   := "import" STRING ["as" NAME] ";"
+//   import   := "import" STRING ["in" NAME] ["as" NAME] ";"
 //   const    := "const" NAME [":" type] "=" expr ";"
 //   struct   := "struct" NAME "{" (NAME ":" type [","])* "}"
 //   enum     := "enum" NAME "{" (NAME ["(" type {"," type} ")"] [","])* "}"
@@ -45,7 +45,7 @@
 //   unary    := ("-" | "!" | "~") unary | "measure" unary | "await" unary | "try" unary | "inout" place | postfix
 //   postfix  := primary {"(" callargs ")" | "[" expr "]" | "." NAME | "?" NAME "(" args ")"}
 //   callargs := [NAME ":"] expr {"," [NAME ":"] expr}
-//   path     := "match" ["last" | "all"] stop {arrows [times] stop} "in" NAME ["limit" expr]       (the ways through a space's edges)
+//   path     := "match" ["last" | "all"] stop {arrows [times] stop} "in" ["fixed"] NAME ["limit" expr]  (the ways through a space's edges)
 //   stop     := "(" [fit] ")"  ;  fit := ["!"] ["in"] expr {"," expr}
 //   arrows   := arrow | "(" arrow {"|" arrow} [stop] ")"
 //   arrow    := "-" "[" [fit] "]" "->" | "<" "-" "[" [fit] "]" "-" | "-" "[" [fit] "]" "-"
@@ -257,7 +257,7 @@ class Parser {
       (void)take();
       is_export = true;
     } else if (is_word("private") &&
-        (is_word("def", 1) || is_word("const", 1) || is_word("struct", 1) || is_word("enum", 1) || (is_word("trait", 1) && is_name(2)))) {
+        (is_word("def", 1) || (is_word("kept", 1) && is_word("def", 2)) || is_word("const", 1) || is_word("struct", 1) || is_word("enum", 1) || (is_word("trait", 1) && is_name(2)))) {
       (void)take();
       is_private = true;
     } else if (is_word("private") && is_word("import", 1) && peek(2).kind == Token::Kind::String) {
@@ -267,6 +267,8 @@ class Parser {
       fail(peek(), "E0214", "`private` stands in front of a `def`, a `const`, a `struct` or an `enum`",
            "an actor, a space and a gate are the program's: they have one name in every file");
     }
+    const bool is_kept = is_word("kept") && is_word("def", 1);
+    if (is_kept) (void)take();
     if (is_word("space") && is_name(1)) {
       item.kind = Item::Kind::Space;
       item.space = parse_space();
@@ -280,6 +282,7 @@ class Parser {
       item.import->span = import_word.span;
       item.import->path = take().text;
       item.import->is_private = is_private;
+      if (accept_word("in")) item.import->space = expect_name("the space the imported file is to use").text;
       if (accept_word("as")) {
         item.import->alias = expect_name("the name the imported file is reached by").text;
       } else if (is_private) {
@@ -302,7 +305,8 @@ class Parser {
     } else if (is_word("def")) {
       item.func = std::make_unique<FuncDecl>(parse_func(true));
       item.func->is_private = is_private;
-      if (is_private || is_export) item.func->comments = item.comments;  // they stand in front of `private` or `export`
+      item.func->kept = is_kept;
+      if (is_private || is_export || is_kept) item.func->comments = item.comments;  // they stand in front of the first word
       if (is_export) item.func->export_name = item.func->name;
       const bool takes_fn = std::any_of(item.func->params.begin(), item.func->params.end(), [](const Param& p) { return p.type.is_fn; });
       item.kind = item.func->type_params.empty() && !takes_fn ? Item::Kind::Func : Item::Kind::Generic;
@@ -1279,6 +1283,14 @@ class Parser {
     expect(")", "to close what the case takes from the variant");
   }
 
+  /// `fixed S`: what was loaded into a space and never changes.
+  bool accept_fixed() {
+    const bool named = is_word("fixed") && peek(1).kind == Token::Kind::Ident && !is_keyword(peek(1).text) && peek(1).text != "in" &&
+                       peek(1).text != "limit" && peek(1).span.line == peek().span.line;
+    if (named) take();
+    return named;
+  }
+
   /// `match` and what stands before the cases: the value they are of, or, where an arrow follows the parentheses, a whole
   /// pattern of edges, as a call of `match` (PatternShape).
   ExprPtr parse_match_head() {
@@ -1347,6 +1359,7 @@ class Parser {
       fail(peek(), "E0201", "`match all` gives every link that one arrow fits", "for ways of several links leave `all` out");
     }
     auto space = make(Expr::Kind::Ident, peek().span);
+    space->boolean = accept_fixed();
     space->text = expect_name("a space").text;
     if (accept_word("limit")) {
       shape += 'l';
@@ -1589,8 +1602,8 @@ class Parser {
           fail(t, "E0209", "`" + t.text + "` cannot start an expression");
         }
         auto e = make(Expr::Kind::Ident, t.span);
-        e->text = t.text;
-        take();
+        e->boolean = accept_fixed();
+        e->text = take().text;
         return e;
       }
       case Token::Kind::Punct:
@@ -1832,7 +1845,7 @@ class Formatter {
         case Item::Kind::Stmt: stmt(*item.stmt); break;
         case Item::Kind::Import:
           line(std::string(item.import->is_private ? "private " : "") + "import " + quote(item.import->path) +
-               (item.import->alias.empty() ? "" : " as " + item.import->alias) + ";");
+               (item.import->space.empty() ? "" : " in " + item.import->space) + (item.import->alias.empty() ? "" : " as " + item.import->alias) + ";");
           break;
         case Item::Kind::Const: {
           const ConstDecl& c = *item.constant;
@@ -1926,7 +1939,7 @@ class Formatter {
       case Expr::Kind::Angle: return e.text;
       case Expr::Kind::String: return quote(e.text);
       case Expr::Kind::Bool: return e.boolean ? "true" : "false";
-      case Expr::Kind::Ident: return plain_name(e.text);
+      case Expr::Kind::Ident: return (e.boolean ? "fixed " : "") + plain_name(e.text);
       case Expr::Kind::List: return "[" + list(e.args, 0) + "]";
       case Expr::Kind::Map: {
         if (e.args.empty()) return "[:]";
@@ -2093,7 +2106,7 @@ class Formatter {
       }
       out += " (" + fit(s.to) + ")";
     }
-    out += " in " + e.args[0]->text;
+    out += " in " + expr(*e.args[0]);
     return shape.limit == 0 ? out : out + " limit " + expr(*e.args[shape.limit]);
   }
 
@@ -2175,7 +2188,7 @@ class Formatter {
 
   void func(const std::string& keyword, const FuncDecl& fn) {
     comments(fn.comments);
-    std::string head = std::string(fn.is_private ? "private " : "") + (fn.export_name.empty() ? "" : "export ") + keyword + " " +
+    std::string head = std::string(fn.is_private ? "private " : "") + (fn.export_name.empty() ? "" : "export ") + (fn.kept ? "kept " : "") + keyword + " " +
                        plain_name(fn.name);
     head += type_params(fn.type_params, fn.type_bounds);
     const bool hook = keyword == "on" && (fn.name == "activate" || fn.name == "passivate") && fn.params.empty();
@@ -2429,6 +2442,7 @@ struct ImportUse {
   int from = 0;       ///< the file that holds the import
   int target = -1;    ///< the file imported (a module of the library: kLibraryFile + k); -1: none
   std::string alias;  ///< the name after `as`; empty: the declarations join the program's names
+  std::string space;  ///< the name after `in`: the space it is to use in the place of its own
   bool is_private = false;  ///< `private import`: the name is not reached through the file
   Span span;
 };
@@ -2441,6 +2455,7 @@ void imports_of(const ast::Program& file, int from, const std::function<int(cons
     ImportUse use;
     use.from = from;
     use.alias = item.import->alias;
+    use.space = item.import->space;
     use.is_private = item.import->is_private;
     use.span = item.import->span;
     if (names_library(item.import->path)) {
@@ -2477,6 +2492,9 @@ class Namer {
     for (const int file : fresh) {
       if (named.count(file) != 0 && plain.count(file) == 0) names_.by_name.insert(file);
     }
+    for (const ImportUse& use : uses) {
+      if (use.target >= 0 && !use.space.empty()) in_space(program, use);
+    }
     for (Item& item : program.items) declare(item, false);
     for (Item& item : program.items) declare(item, true);
     for (const ImportUse& use : uses) {
@@ -2506,6 +2524,24 @@ class Namer {
   }
 
  private:
+  /// `import "x" in S;`: the first space the file declares is not made, and S stands wherever the file names it.
+  void in_space(ast::Program& program, const ImportUse& use) {
+    const auto [at, fresh] = in_place_.emplace(use.target, use.space);
+    if (!fresh) {
+      if (at->second != use.space) error(use.span, "the imported file uses the space `" + at->second + "` already", "a program has a file once, and it uses one space");
+      return;
+    }
+    const auto its = std::find_if(program.items.begin(), program.items.end(), [&](const Item& item) {
+      return item.kind == Item::Kind::Space && item.space->span.file == use.target;
+    });
+    if (its == program.items.end()) {
+      error(use.span, "the imported file declares no space `" + use.space + "` could stand for", "leave `in " + use.space + "` out");
+      return;
+    }
+    names_.own[use.target][its->space->name] = use.space;
+    program.items.erase(its);
+  }
+
   void error(Span span, std::string message, std::string hint = {}, std::string code = "E0305") {
     Diagnostic d;
     d.code = std::move(code);
@@ -2680,6 +2716,10 @@ class Namer {
     if (ref.elem) type(*ref.elem);
     if (ref.elem2) type(*ref.elem2);
     if (ref.is_fn) return;
+    if (ref.name == "Point" || ref.name == "Hit") {  // Hit<S>: the space may be another one here
+      if (const std::string* mine = own(ref.arg)) ref.arg = *mine;
+      return;
+    }
     if (ref.name == "Array" && !ref.arg.empty()) {  // Array<Float, BLADES>: the constant, as an expression names it
       if (const std::size_t dot = ref.arg.rfind('.'); dot != std::string::npos) {
         const std::string path = ref.arg.substr(0, dot);
@@ -2950,6 +2990,7 @@ class Namer {
   ModuleNames& names_;
   std::vector<Diagnostic>& diags_;
   std::map<int, std::set<std::string>> declared_;  ///< file -> the names it declares, as written
+  std::map<int, std::string> in_place_;            ///< file -> the space it uses in the place of its own
   std::map<int, std::set<std::string>> top_;       ///< file -> the variables of its statements so far
   int file_ = 0;
   std::vector<std::set<std::string>> scopes_;

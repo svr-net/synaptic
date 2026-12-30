@@ -1,0 +1,90 @@
+// A part of a space - a thing and all that lies in it - saved alone, loaded into a space that holds other things, kept when the rest goes,
+// changed as any entry is and saved again, and read by functions. The compiled program prints what the interpreter prints.
+import "std:list";
+
+space Zoo {
+  seed: 1,
+}
+
+space Copy {
+  seed: 1,
+}
+
+// What a loaded part says never changes, so a function without effects may read it (`fixed`), and what one worked out from it is kept.
+kept def eaten(x: String) -> List<String> {
+  return collect(match all (x) -["eats"]-> () in fixed Zoo, fn(e: List<String>) => e[2]);
+}
+
+kept def eaters(x: String) -> List<String> {
+  return collect(match all (x) <-["eats"]- () in fixed Zoo, fn(e: List<String>) => e[2]);
+}
+
+def names(h: List<Hit<Zoo>>) -> String {
+  var out: List<String> = [];
+  for x in h {
+    out.append(x.name);
+  }
+  sort(inout out);
+  return str(out);
+}
+
+def main() -> Result<Unit, String> with actor_io, approx_route, io {
+  put(Zoo, "animals", radius: 0.5);
+  put(Zoo, "birds", in: "animals", radius: 0.2);
+  put(Zoo, ["owl", "wren"], in: "birds", tags: [["flies", "hunts"], ["flies"]]);
+  put(Zoo, ["fox", "mouse"], in: "animals");
+  put(Zoo, "food", radius: 0.3);
+  put(Zoo, "seeds", in: "food");
+  link(Zoo, ["owl", "fox", "fox", "wren"], "eats", ["mouse", "mouse", "wren", "seeds"]);
+  let animals = save(Zoo, in: "animals");
+  let food = save(Zoo, in: "food");
+  print("the same part, the same bytes:", save(Zoo, in: "animals") == animals, len(animals) > len(food));
+
+  // Loaded into a space that holds something: what the part links to outside it must be there.
+  clear(Zoo);
+  put(Zoo, "keeper");
+  print(load(Zoo, animals));
+  print(try load(Zoo, food), "and", try load(Zoo, animals), "entries;", size(Zoo), "in all,", size(Zoo, "links"), "links");
+  print(load(Zoo, animals));
+  print(names(under(Zoo, "birds")), names(over(Zoo, "owl")), tags(Zoo, "owl"), grade(Zoo, "birds"), meets(Zoo, "birds", "inside"));
+  print(match all ("fox") -["eats"]-> () in Zoo, match all (in "birds") -[]-> () in Zoo);
+  print(nearest(Zoo, point(Zoo, "owl"), 1, tag: "hunts")[0].name);
+
+  // Read by functions, on any thread; a name no part holds has no grade and no links.
+  print(par_collect(["owl", "fox", "wren", "mouse", "dodo"], fn(x: String) => str(eaten(x)) + " " + str(eaters(x)) + " " + str(grade(fixed Zoo, x))));
+  print(tags(fixed Zoo, "owl"), tags(fixed Zoo, "keeper"), match all ("owl") -[]- () in fixed Zoo);
+
+  // A space emptied but for its parts.
+  link(Zoo, "keeper", "feeds", "owl");
+  print(size(Zoo, "links"), match all ("keeper") -[]-> () in Zoo);
+  clear(Zoo, keep: ["animals", "food"]);
+  print(eaten("fox"), size(Zoo), size(Zoo, "links"), grade(Zoo, "keeper"), names(under(Zoo, "birds")));
+  clear(Zoo, keep: "food");
+  print(eaten("fox"), eaters("seeds"), size(Zoo), names(under(Zoo, "food")));
+  try load(Zoo, animals);
+  print(eaten("fox"), eaters("seeds"), size(Zoo));
+
+  // Changed as anything in a space is, and saved again: loaded and saved unchanged, the bytes are the same.
+  print("saved again, the same bytes:", save(Zoo, in: "animals") == animals);
+  try load(Copy, food);
+  try load(Copy, animals);
+  put(Copy, "lark", in: "birds", tags: "flies");
+  link(Copy, "lark", "eats", "seeds");
+  remove(Copy, "wren");
+  let changed = save(Copy, in: "animals");
+  clear(Zoo, keep: "food");
+  print(try load(Zoo, changed), names(under(Zoo, "birds")), eaten("lark"), eaten("fox"), eaters("seeds"));
+
+  // To a file and back.
+  print(save(Zoo, "food.part", in: "food") == Ok(len(save(Zoo, in: "food"))), is_err(save(Zoo, "no/such/folder/food.part", in: "food")));
+  clear(Zoo);
+  print(load(Zoo, "food.part"), names(under(Zoo, "food")), is_err(load(Zoo, "no such file")));
+
+  // What is no part, or a damaged one, leaves the space as it was.
+  try load(Zoo, animals);
+  let before = size(Zoo);
+  print(is_err(load(Zoo, slice(animals, 0, len(animals) - 1))), is_err(load(Zoo, [])), is_err(load(Zoo, save(Copy))), size(Zoo) == before);
+  clear(Zoo);
+  print(eaten("fox"), size(Zoo));
+  return Ok();
+}

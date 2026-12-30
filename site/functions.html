@@ -25,7 +25,7 @@
 <li><a href="basics.html">Values and statements</a></li>
 <li><a href="types.html">Structs, enums, match</a></li>
 <li><a href="functions.html" aria-current="page">Functions</a>
-<ul class="sections"><li><a href="#def">Functions and their effects</a></li><li><a href="#inout">Changing the caller's value: inout</a></li><li><a href="#methods">Functions of a type</a></li><li><a href="#generics">Type parameters</a></li><li><a href="#generic-types">Structs and enums with type parameters</a></li><li><a href="#traits">Traits</a></li><li><a href="#handed">Functions handed to functions</a></li><li><a href="#values">Functions kept as values</a></li></ul></li>
+<ul class="sections"><li><a href="#def">Functions and their effects</a></li><li><a href="#inout">Changing the caller's value: inout</a></li><li><a href="#methods">Functions of a type</a></li><li><a href="#generics">Type parameters</a></li><li><a href="#generic-types">Structs and enums with type parameters</a></li><li><a href="#traits">Traits</a></li><li><a href="#handed">Functions handed to functions</a></li><li><a href="#values">Functions kept as values</a></li><li><a href="#kept">Answers that are kept</a></li></ul></li>
 <li><a href="programs.html">Programs and files</a></li>
 <li><a href="concurrency.html">Concurrency</a></li>
 </ul>
@@ -560,6 +560,25 @@ ok 4 Button(label: ok, on_click: &lt;fn&gt;)
 </code></pre></div>
 </figure>
 <p>Not kept (E0325): a <code>fn</code> that changes a <code>var</code> around it, a function with <code>inout</code> parameters, one that takes a qubit or a file. A kept function is not sent, not actor state, not packed, not a key and not compared; calling it goes through a pointer.</p>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="kept">Answers that are kept</h2>
+<p>A pure function that is asked the same again and again may be a <code>kept def</code>: a compiled program keeps up to 16,384 of its answers for each thread and gives them again, so it changes nothing but the time. Its parameters are strings, whole numbers and Bools, and it does nothing else, not even print (E0331).</p>
+<figure class="code">
+<figcaption><a href="examples/kept.conforma">kept.conforma</a><span>conforma run kept.conforma</span></figcaption>
+<pre data-example="kept"><code>kept def ways(across: Int, down: Int) -&gt; Int {
+  if (across == 0 || down == 0) {
+    return 1;
+  }
+  return ways(across - 1, down) + ways(across, down - 1);
+}
+
+print(ways(9, 9));  // 99 different questions, asked in 97,239 calls where no answer is kept
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="kept.out"><code>48620
+</code></pre></div>
+</figure>
 </div></section>
 <section class="band pager-band"><div class="in">
 <nav class="pager" aria-label="Previous and next page">

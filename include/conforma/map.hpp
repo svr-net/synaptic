@@ -280,6 +280,11 @@ class NameTable {
   }
   Label label_at(std::size_t place) const { return names_[place].label; }
 
+  /// Room for so many more.
+  void reserve(std::size_t more) {
+    names_.reserve(names_.size() + more);
+    if (table_.full(names_.size() + more)) rebuild(live_ + more);
+  }
   /// A name the table does not hold, with a label above all it has held. Gives its place.
   std::size_t add(std::string_view name, Label label) {
     if (table_.full(names_.size() + 1)) rebuild(live_ + 1);

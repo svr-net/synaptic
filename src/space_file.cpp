@@ -1,7 +1,9 @@
 #include "conforma/space_file.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <sys/stat.h>
@@ -69,6 +71,11 @@ void Out::str(std::string_view s) {
   b_.insert(b_.end(), s.begin(), s.end());
 }
 
+void Out::var(std::uint64_t x) {
+  for (; x >= 0x80; x >>= 7) b_.push_back(static_cast<std::uint8_t>(x | 0x80));
+  b_.push_back(static_cast<std::uint8_t>(x));
+}
+
 void In::need(std::size_t k) const {
   if (n_ - at_ < k) throw std::runtime_error("a record is shorter than its contents");
 }
@@ -99,12 +106,29 @@ double In::f64() {
   return x;
 }
 
-std::string In::str() {
-  const std::uint32_t n = u32();
+std::string In::str() { return std::string(view(u32())); }
+
+std::string_view In::view(std::size_t n) {
   need(n);
-  std::string s(reinterpret_cast<const char*>(p_ + at_), n);
+  const std::string_view s(reinterpret_cast<const char*>(p_ + at_), n);
   at_ += n;
   return s;
+}
+
+std::uint64_t In::var() {
+  std::uint64_t x = 0;
+  for (unsigned shift = 0; shift < 64; shift += 7) {
+    const std::uint8_t b = u8();
+    x |= static_cast<std::uint64_t>(b & 0x7F) << shift;
+    if (b < 0x80) return x;
+  }
+  throw std::runtime_error("a number in a record is too long");
+}
+
+std::size_t In::count() {
+  const std::uint64_t n = var();
+  if (n > left()) throw std::runtime_error("a record is shorter than its contents");
+  return static_cast<std::size_t>(n);
 }
 
 // --- Writer --------------------------------------------------------------------------------
@@ -308,6 +332,190 @@ bool scan(const std::string& path, Scan& out, std::string& why) {
 bool scan(const std::uint8_t* data, std::size_t n, Scan& out, std::string& why) {
   Reader in;
   return in.open_memory(data, n, why) && scan_records(in, "the data", out, why);
+}
+
+bool is_part(const std::uint8_t* data, std::size_t n) {
+  if (n < kHeaderBytes + 5 || std::memcmp(data, kMagic, sizeof kMagic) != 0 || data[kHeaderBytes] != kSettings) return false;
+  const std::size_t next = kHeaderBytes + kFrameBytes + le32(data + kHeaderBytes + 1);
+  return next < n && data[next] == kPart;
+}
+
+std::vector<std::uint8_t> part_in(const std::string& path) {
+  const std::unique_ptr<std::FILE, int (*)(std::FILE*)> f(std::fopen(path.c_str(), "rb"), &std::fclose);
+  std::vector<std::uint8_t> bytes;
+  // As much as tells what it is, then the rest.
+  for (std::size_t more = 1 << 12; f != nullptr; more = std::size_t{1} << 20) {
+    const std::size_t had = bytes.size();
+    bytes.resize(had + more);
+    bytes.resize(had + std::fread(bytes.data() + had, 1, more, f.get()));
+    if (had == 0 && !is_part(bytes.data(), bytes.size())) return {};
+    if (bytes.size() < had + more) return bytes;
+  }
+  return {};
+}
+
+std::string write_file(const std::string& path, const std::vector<std::uint8_t>& bytes) {
+  const std::string temporary = path + ".tmp";
+  errno = 0;
+  std::FILE* const f = std::fopen(temporary.c_str(), "wb");
+  if (f == nullptr) return "cannot write " + temporary + os_reason();
+  const bool all = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+  if (std::fclose(f) != 0 || !all) return "cannot write " + temporary + os_reason();  // GCOVR_EXCL_LINE: a full disk
+  return std::rename(temporary.c_str(), path.c_str()) == 0 ? "" : "cannot rename " + temporary + " to " + path + os_reason();
+}
+
+// An entry: what there is of it (a byte: its grade, and the flags below), a sphere's radius, a pair's or a circle's shape, its place,
+// what it meets, its tags and its links. The numbers of entries count from its own (`near`), or from the one before in a list.
+namespace {
+constexpr std::uint8_t kGrade = 7;
+constexpr std::uint8_t kByName = 8;
+constexpr std::uint8_t kHasTags = 16;
+constexpr std::uint8_t kHasOut = 32;
+constexpr std::uint8_t kHasIn = 64;
+constexpr std::uint8_t kHasMeets = 128;  // else it lies in the first entry and meets nothing more
+constexpr std::uint8_t kInside = 1;      // Meet::Inside
+
+[[noreturn]] void bad(const char* why) { throw std::runtime_error(std::string("the part does not fit: ") + why); }
+
+/// The next entry, the i-th of a part, whose parts are named by numbers below these.
+void read_entry(In& in, std::uint32_t i, std::uint32_t dim, std::size_t entries, std::size_t things, std::size_t tags, PartEntry& e) {
+  const auto thing = [&in](std::int64_t from, std::size_t below) {
+    const std::int64_t at = from + in.near();
+    if (at < 0 || static_cast<std::uint64_t>(at) >= below) bad("it names an entry it does not hold");
+    return static_cast<std::uint32_t>(at);
+  };
+  const auto number = [&in] {
+    const double x = in.f64();
+    if (!std::isfinite(x)) bad("a number that is not finite");
+    return x;
+  };
+  const auto links = [&](std::vector<PartEntry::Link>& to, bool there, std::size_t below) {
+    to.resize(there ? in.count() : 0);
+    for (PartEntry::Link& link : to) {
+      const std::uint64_t tag = in.var();
+      if (tag >= tags) bad("a label it does not name");
+      link.tag = static_cast<std::uint32_t>(tag);
+      link.end = thing(i, below);
+    }
+  };
+  const std::uint8_t what = in.u8();
+  e.grade = what & kGrade;
+  if (e.grade < 1 || e.grade > 4) bad("a grade out of range");
+  e.by_name = (what & kByName) != 0;
+  e.radius = e.grade == 4 ? number() : 0.0;
+  e.through.resize(e.grade == 2 || e.grade == 3 ? e.grade : 0);
+  for (std::uint32_t& t : e.through) t = thing(i, entries);
+  e.round = e.through.empty() ? 0.0 : number();
+  e.shape.resize(e.through.empty() ? 0 : in.count());
+  if (!e.shape.empty() && e.shape.size() != std::size_t{e.grade} * dim) bad("a shape without its geometry");
+  for (double& x : e.shape) x = number();
+  e.place.resize(e.by_name ? 0 : dim);
+  for (double& x : e.place) x = number();
+  if ((what & kHasMeets) == 0) {
+    e.meets.assign(1, PartEntry::Meet{0, kInside});
+  } else {
+    e.meets.resize(in.count());
+    std::int64_t last = i;
+    for (PartEntry::Meet& m : e.meets) {
+      m.how = in.u8();
+      if (m.how < 1 || m.how > 7) bad("a meet out of range");
+      last = m.with = thing(last, entries);
+    }
+  }
+  if (e.by_name && std::none_of(e.meets.begin(), e.meets.end(), [i](const PartEntry::Meet& m) { return m.how == kInside && m.with < i; })) {
+    bad("an entry without a place");
+  }
+  e.tags.resize((what & kHasTags) != 0 ? in.count() : 0);
+  for (std::uint32_t& tag : e.tags) {
+    const std::uint64_t t = in.var();
+    if (t >= tags) bad("a tag it does not name");
+    tag = static_cast<std::uint32_t>(t);
+  }
+  links(e.out, (what & kHasOut) != 0, things);
+  links(e.in, (what & kHasIn) != 0, entries);
+}
+}  // namespace
+
+void write_entry(Out& out, std::uint32_t i, const PartEntry& e) {
+  const auto near = [&out](std::uint32_t to, std::int64_t from) { out.near(static_cast<std::int64_t>(to) - from); };
+  const bool alone = e.meets.size() == 1 && e.meets[0].with == 0 && e.meets[0].how == kInside;
+  out.u8(static_cast<std::uint8_t>(e.grade | (e.by_name ? kByName : 0) | (e.tags.empty() ? 0 : kHasTags) | (e.out.empty() ? 0 : kHasOut) |
+                                   (e.in.empty() ? 0 : kHasIn) | (alone ? 0 : kHasMeets)));
+  if (e.grade == 4) out.f64(e.radius);
+  for (const std::uint32_t t : e.through) near(t, i);
+  if (!e.through.empty()) {
+    out.f64(e.round);
+    out.var(e.shape.size());
+    for (const double x : e.shape) out.f64(x);
+  }
+  for (const double x : e.place) out.f64(x);
+  if (!alone) {
+    out.var(e.meets.size());
+    std::int64_t last = i;
+    for (const PartEntry::Meet& m : e.meets) {
+      out.u8(m.how);
+      near(m.with, last);
+      last = m.with;
+    }
+  }
+  if (!e.tags.empty()) out.var(e.tags.size());
+  for (const std::uint32_t tag : e.tags) out.var(tag);
+  for (const std::vector<PartEntry::Link>* links : {&e.out, &e.in}) {
+    if (!links->empty()) out.var(links->size());
+    for (const PartEntry::Link& link : *links) {
+      out.var(link.tag);
+      near(link.end, i);
+    }
+  }
+}
+
+std::uint32_t Part::find(std::string_view name) const {
+  const std::size_t at = table.find(std::hash<std::string_view>{}(name), [&](std::size_t i) { return names[i] == name; });
+  return at == SlotTable::kNone ? kNone : static_cast<std::uint32_t>(at);
+}
+
+void Part::entry(std::uint32_t i, PartEntry& e) const {
+  In in(bytes.data() + at[i], bytes.size() - at[i]);
+  read_entry(in, i, dim, names.size(), names.size() + outside.size(), tags.size(), e);
+}
+
+std::shared_ptr<const Part> read_part(std::vector<std::uint8_t> bytes) {
+  auto part = std::make_shared<Part>();
+  part->bytes = std::move(bytes);
+  Scan whole;
+  std::string why;
+  if (!scan(part->bytes.data(), part->bytes.size(), whole, why)) throw std::runtime_error(why);
+  const std::uint8_t* const data = part->bytes.data();
+  const std::size_t settings = kHeaderBytes + 5;  // after its type and its length
+  const std::size_t settings_end = settings + le32(data + kHeaderBytes + 1);
+  part->settings.assign(data + settings, data + settings_end);
+  part->dim = In(data + settings, settings_end - settings).u32();
+  const std::size_t record = settings_end + 4;  // after its checksum
+  const std::size_t size = le32(data + record + 1);
+  In in(data + record + 5, size);
+  const auto texts = [&in](std::vector<std::string_view>& to) {
+    to.resize(in.count());
+    for (std::string_view& text : to) text = in.view(in.count());
+  };
+  texts(part->names);
+  texts(part->outside);
+  texts(part->tags);
+  part->links = in.var();
+  if (part->names.empty() || part->dim > 1024) bad("it holds nothing");
+  // Read once from end to end, so that nothing is wrong with an entry that is read later.
+  part->at.reserve(part->names.size());
+  part->table.make(part->names.size());
+  PartEntry e;
+  std::uint64_t links = 0;
+  for (std::uint32_t i = 0; i < part->names.size(); ++i) {
+    part->at.push_back(static_cast<std::uint32_t>(record + 5 + size - in.left()));
+    read_entry(in, i, part->dim, part->names.size(), part->names.size() + part->outside.size(), part->tags.size(), e);
+    links += e.out.size();
+    if (part->find(part->names[i]) != Part::kNone) bad("a name it holds twice");
+    part->table.place(std::hash<std::string_view>{}(part->names[i]), i);
+  }
+  if (!in.done() || links != part->links) bad("a record that says another number of entries or links than it has");
+  return part;
 }
 
 bool ends_with_commit(const std::string& path, std::uint64_t size, std::uint64_t token) {

@@ -619,7 +619,7 @@ sport sport NOUN 0 root
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="links">std:links</h2>
-<p>A link grammar is a dictionary people write: for each word, the links it can make to its left and right, and what each choice costs. <code>links_compile</code> compiles one from files in the format of the Link Grammar project, <code>links_space</code> puts it into a space once, and <code>links_reader</code> and <code>read_links</code> read text with it on every thread. A sentence gets every linkage of the least cost, none put before another: a link they all have is <code>sure</code>. Where no linkage takes in every word, the sentence is read as its largest phrases, and a word that joins nothing is set aside. <code>link_span</code> and <code>join_spans</code> read a text that comes in pieces, with the same linkages. A grammar need not hold the words of a language: it has patterns for them, and <code>links_load_words</code> gives it the words. <a href="https://github.com/svr-net/conforma/tree/main/grammar">A grammar of English</a> comes with the repository. Below is a dictionary of nine words; in the third sentence the second "the" is set aside:</p>
+<p>A link grammar is a dictionary people write: for each word, the links it can make to its left and right, and what each choice costs. It is a <a href="spaces.html#parts">part of a space</a>, one binary file that <code>load</code> puts in, and everything in it is found through the space. <code>links_reader</code> and <code>read_links</code> read text with it on every thread; <code>links_compile</code> makes one from files in the format of the Link Grammar project. A sentence gets every linkage of the least cost, none put before another: a link they all have is <code>sure</code>. Where no linkage takes in every word, the sentence is read as its largest phrases, and a word that joins nothing is set aside. <code>link_span</code> and <code>join_spans</code> read a text that comes in pieces, with the same linkages. A grammar need not hold the words of a language: it has patterns for them, and the words are another part, loaded beside it. <a href="https://github.com/svr-net/conforma/tree/main/grammar">A grammar of English</a> comes with the repository. Below is a dictionary of nine words; in the third sentence the second "the" is set aside:</p>
 <figure class="code">
 <figcaption><a href="examples/lib_links.conforma">lib_links.conforma</a><span>conforma run lib_links.conforma</span></figcaption>
 <pre data-example="lib_links"><code>import "std:links";
@@ -628,11 +628,9 @@ def run() -&gt; Result&lt;Unit, String&gt; with actor_io, io {
   var files: Map&lt;String, String&gt; = map();
   files["xx/4.0.dict"] = "LEFT-WALL: Wd+;\n&lt;noun&gt;: {@A-} &amp; {D-} &amp; ((Wd- &amp; Ss+) or O-);\nthe a: D+;\ndog cat: &lt;noun&gt;;\nbig: A+;\nsees: Ss- &amp; {O+};\nsaw: [Ss- &amp; {O+}] or (A+ &amp; O-);\n";
   let grammar = try links_compile(files, "xx");
-  try links_load("tiny", grammar);
-  print(try links_names("tiny"));
-  print(try links_space("tiny"), "entries in LinkDictionary");
-  let reader = try links_reader("tiny");
-  for s in try read_links(reader, "the big dog sees a cat\nthe cat saw a dog\nthe dog the sees a cat") {
+  print(try load(LinkDictionary, grammar), "entries in LinkDictionary");
+  let reader = try links_reader();
+  for s in read_links(reader, "the big dog sees a cat\nthe cat saw a dog\nthe dog the sees a cat") {
     print(s.linked, s.phrases[0].cost, s.aside);
     for l in s.links {
       var mark = "";
@@ -663,8 +661,7 @@ def main() -&gt; Int with actor_io, io {
 }
 </code></pre>
 <div class="prints"><div class="code-label">prints</div>
-<pre data-output="lib_links.out"><code>[W, A, D, S, O]
-58 entries in LinkDictionary
+<pre data-output="lib_links.out"><code>57 entries in LinkDictionary
 true 0 []
   LEFT-WALL Wd dog
   the D dog

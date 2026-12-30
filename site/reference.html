@@ -211,8 +211,8 @@
 <dd>Adds <code>item</code> at the end of the caller's list, where it is.</dd>
 <dt id="fn-pop"><code>pop(xs: List&lt;T&gt;) -&gt; T</code></dt>
 <dd>Takes the last item off the caller's list and gives it; an empty list stops the program.</dd>
-<dt id="fn-clear"><code>clear(x: List&lt;T&gt; or Map&lt;K, V&gt;); clear(S) with actor_io</code></dt>
-<dd>Takes every item out of the caller's list or map.</dd>
+<dt id="fn-clear"><code>clear(x: List&lt;T&gt; or Map&lt;K, V&gt;); clear(S, keep: String or List&lt;String&gt;) with actor_io</code></dt>
+<dd>Takes every item out of the caller's list or map. Of a space, everything; <code>keep:</code> names parts that were loaded, which stay as they came.</dd>
 <dt id="fn-map"><code>map() -&gt; Map&lt;K, V&gt;</code></dt>
 <dd>An empty map, the same as <code>[:]</code>; the place it goes to says what it holds (E0312 where nothing says).</dd>
 <dt id="fn-has"><code>has(m: Map&lt;K, V&gt;, key: K) -&gt; Bool</code></dt>
@@ -329,44 +329,20 @@
 <dd>The parts of speech the grammar of <code>name</code> gives (<code>NOUN</code>, <code>VERB</code>, ...), in order.</dd>
 </dl>
 <h3 id="link-grammars">Link grammars</h3>
-<p>A link grammar is a dictionary people write: for each word, the links it can make to the words on its left and right, and their costs. It is compiled to bytes, the same from the same files on every machine, and a name holds its grammar for the rest of the program. Reading is the module <a href="#lib-links"><code>std:links</code></a>, a program in Conforma, which reads the dictionary from a space; these give it the dictionary, the sentences and the checks.</p>
+<p>What <a href="#lib-links"><code>std:links</code></a> reads the text of a dictionary with, once, to put it into a space; a program calls <a href="#std-links-links_compile"><code>links_compile</code></a> and <a href="#std-links-links_words"><code>links_words</code></a>.</p>
 <dl class="terms">
-<dt id="fn-links_compile"><code>links_compile(files: Map&lt;String, String&gt;, language: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>The grammar of a dictionary in the format of the Link Grammar project's: <code>files</code> maps each file's path to its text, and <code>language</code> names the dictionary's directory. Its <code>4.0.dict</code> is required; <code>4.0.affix</code>, <code>4.0.regex</code>, <code>4.0.dialect</code>, <code>4.0.knowledge</code> and <code>4.0.patterns</code> (the endings, and the patterns that words given by <a href="#fn-links_load_words"><code>links_load_words</code></a> fill, which that project's format does not have) are read when given. An error names the file and the line of what is wrong.</dd>
-<dt id="fn-links_load"><code>links_load(name: String, grammar: Bytes) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
-<dd>Gives <code>name</code> the grammar of the bytes for the rest of the program. The same bytes again do nothing; other bytes under a name that holds a grammar, or bytes that are no link grammar, are an error.</dd>
-<dt id="fn-links_words"><code>links_words(grammar: Bytes, text: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>Words for the patterns of a grammar, as bytes: each stem by the pattern it fills (<code>"noun: dog leaf(many: leaves); adverb: at_home;"</code>), with the forms no ending makes. A grammar holds none of them itself. An error names the line of what is wrong.</dd>
-<dt id="fn-links_load_words"><code>links_load_words(name: String, words: Bytes) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
-<dd>Gives the grammar of <code>name</code> its words for the rest of the program. The same bytes again do nothing; other words, or those compiled for another grammar, are an error.</dd>
-<dt id="fn-links_names"><code>links_names(name: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
-<dd>The upper-case parts of the links of the grammar of <code>name</code> (<code>S</code>, <code>O</code>, <code>MV</code>, ...).</dd>
-<dt id="fn-links_entries"><code>links_entries(name: String, word: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
-<dd>The entries the dictionary of the grammar of <code>name</code> lists for a word as written (<code>"dogs"</code> gives <code>[dogs.n]</code>), in the dictionary's order; none for a word it does not list, whose classes are not looked at.</dd>
-<dt id="fn-links_forms_by"><code>links_forms_by(name: String, stem: String, ending: String) -&gt; Result&lt;List&lt;String&gt;, String&gt;</code></dt>
-<dd>The forms an ending makes of a stem of the words given to the grammar of <code>name</code> (<code>"take"</code> by <code>"past"</code> gives <code>[took]</code>), those written out for it first, each once; <code>""</code> for the stem itself. None of a stem it was not given.</dd>
-<dt id="fn-links_stem"><code>links_stem(name: String, word: String) -&gt; Result&lt;Int, String&gt;</code></dt>
-<dd>The number of a stem among the words given to the grammar of <code>name</code>, in the order of their spelling from 0; -1 for any other word. What else a program knows of each stem it can keep in a list by that number.</dd>
-<dt id="fn-links_lookup"><code>links_lookup(name: String, word: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>The readings the dictionary of the grammar of <code>name</code> has for a word as written, each with its entry, its stem and its ending: packed, for <code>std:links</code> to read (<a href="#std-links-links_forms"><code>links_forms</code></a> gives them).</dd>
-<dt id="fn-links_phrases"><code>links_phrases(name: String, word: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>The stems of several words given to the grammar of <code>name</code> that begin with a word as written, each with its words and how they are read in it: packed, for <code>std:links</code> to read.</dd>
-<dt id="fn-links_sentences"><code>links_sentences(name: String, text: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>The sentences of <code>text</code>, cut where the grammar of <code>name</code> cuts them (at the end of a line, and after a full stop, a question or exclamation mark or an ellipsis before a word that may begin a sentence), each as its tokens split off by the affix file, with where each is in the text: packed, for <code>std:links</code> to read.</dd>
-<dt id="fn-links_class"><code>links_class(name: String, word: String) -&gt; Result&lt;String, String&gt;</code></dt>
-<dd>The first word class of the dictionary of <code>name</code> whose patterns a word matches (<code>&lt;NUMBERS&gt;</code>, <code>&lt;CAPITALIZED-WORDS&gt;</code>), or <code>""</code> when none does.</dd>
-<dt id="fn-links_acceptable"><code>links_acceptable(name: String, words: Int, lefts: List&lt;Int&gt;, rights: List&lt;Int&gt;, labels: List&lt;String&gt;) -&gt; Result&lt;Bool, String&gt;</code></dt>
-<dd>Whether a linkage of a sentence of <code>words</code> words, given as the two ends and the label of each link, passes the checks of the knowledge file of <code>name</code>: the links that start a domain, and those a domain must hold, may not hold, must close in a cycle or may not reach past. True when the dictionary has no knowledge file.</dd>
-<dt id="fn-links_dictionary"><code>links_dictionary(name: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
-<dd>The whole dictionary of <code>name</code>, packed: its words, formulas, connectors, settings and rules, as <code>links_space</code> of <code>std:links</code> puts them into its space.</dd>
+<dt id="fn-links_read_grammar"><code>links_read_grammar(files: Map&lt;String, String&gt;, language: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
+<dd>The tables of a dictionary's files, packed for <code>std:links</code>; an error names the file and the line of what is wrong.</dd>
+<dt id="fn-links_read_words"><code>links_read_words(text: String) -&gt; Result&lt;Bytes, String&gt;</code></dt>
+<dd>The stems of a text (<code>"noun: dog leaf(many: leaves);"</code>), packed for <code>std:links</code>; an error names the line of what is wrong.</dd>
 </dl>
 <h3 id="atomics">Atomics</h3>
 <p>An <code>Atomic&lt;Int&gt;</code> or <code>Atomic&lt;U64&gt;</code> is one integer shared by every copy (a <code>let</code>, an argument, a message) and changed by atomic instructions, without a lock. Each operation can also be written as a method: <code>a.load()</code>, <code>a.fetch_add(1)</code>. At work: <a href="concurrency.html">Concurrency</a>.</p>
 <dl class="terms">
 <dt id="fn-atomic"><code>atomic(x: Int or U64) -&gt; Atomic&lt;Int&gt; or Atomic&lt;U64&gt;</code></dt>
 <dd>A new atomic integer holding <code>x</code>.</dd>
-<dt id="fn-load"><code>load(a: Atomic&lt;T&gt;) -&gt; T; load(S, path: String) -&gt; Result&lt;Int, String&gt;</code></dt>
-<dd>Of an atomic, its value. Of a space and a path (effects <code>io</code> and <code>actor_io</code>): the entries of a file <code>save</code> wrote, read into the empty space <code>S</code>; how many; an error if <code>S</code> is not empty or the file does not fit it (its settings differ).</dd>
+<dt id="fn-load"><code>load(a: Atomic&lt;T&gt;) -&gt; T; load(S, from: String or Bytes) -&gt; Result&lt;Int, String&gt;</code></dt>
+<dd>Of an atomic, its value. Of a space and a path (effects <code>io</code> and <code>actor_io</code>) or bytes (<code>actor_io</code>): what <code>save</code> wrote, read into <code>S</code>; how many entries. A whole space needs <code>S</code> empty; a part (<code>save</code> with <code>in:</code>) is added to what is there. An error if the settings differ or a name is there already, and then nothing is loaded.</dd>
 <dt id="fn-store"><code>store(a: Atomic&lt;T&gt;, x: T)</code></dt>
 <dd>The value becomes <code>x</code>.</dd>
 <dt id="fn-exchange"><code>exchange(a: Atomic&lt;T&gt;, x: T) -&gt; T</code></dt>
@@ -519,8 +495,8 @@
 <dd>Stretches the space by <code>factor</code>: all of it, or what lies about a place, less the further off (<code>width</code> is 0.5 when left out).</dd>
 <dt id="fn-prepare"><code>prepare(S, time: Duration) -&gt; Bool with actor_io</code></dt>
 <dd>Makes links between near neighbours for about that long: whether every thing has them. From the first call until then no search waits for the links: it compares its place with every thing.</dd>
-<dt id="fn-save"><code>save(S, path: String) -&gt; Result&lt;Int, String&gt; with io, actor_io; save(S) -&gt; Bytes with actor_io</code></dt>
-<dd>Writes the space to a file, or appends to it what changed since the last save; the bytes this save wrote. Without a path the whole space as bytes: the same bytes for the same space. <a href="#fn-load"><code>load</code></a> reads back either; it stands with the atomics, which have one too.</dd>
+<dt id="fn-save"><code>save(S, path: String, in: String) -&gt; Result&lt;Int, String&gt; with io, actor_io; save(S, in: String) -&gt; Bytes with actor_io</code></dt>
+<dd>Writes the space to a file, or appends to it what changed since the last save; the bytes this save wrote. Without a path the whole space as bytes: the same bytes for the same space. With <code>in:</code> a part of it: that thing and all that lies in it, with their links. <a href="#fn-load"><code>load</code></a> reads back either; it stands with the atomics, which have one too.</dd>
 </dl>
 <p><a href="#fn-clear"><code>clear(S)</code></a> takes everything out: the space is as it was declared.</p>
 <h3 id="ga">Geometric algebra: the algebra</h3>
@@ -1201,18 +1177,22 @@
 <dd>How well the grammar loaded under <code>name</code> reads the sentences of a treebank in CoNLL-U.</dd>
 </dl>
 <h3 id="lib-links">std:links - text read by a link grammar: a dictionary people write.</h3>
-<p>The dictionary is read from the space <code>LinkDictionary</code>, which the module declares: kinds of word and of link are spheres, words and connector ends points inside them, connectors that join pairs tagged with their link, definitions points with links to the ends they link by and their formula as a compiled template, and the dictionary's rules points too. It is saved and loaded as any space is (<code>save</code>, <code>load</code>). A sentence is read from its shortest stretches up into every linkage of the least cost that keeps the rules, none put before another; where none links every word, into its largest phrases. A sentence of more than 252 tokens is cut in two.</p>
-<p>A <code>Linkage</code> is one sentence, or one part of a cut sentence: its <code>start</code> and <code>end</code> in bytes, its <code>words</code>, the <code>links</code> of the kept linkages of its phrases, its <code>phrases</code>, the words set <code>aside</code>, whether one linkage links every other word (<code>linked</code>), and whether it is a <code>whole</code> sentence. A <code>LinkPhrase</code> is its <code>first</code> and <code>last</code> word, its <code>heads</code> (none when it is a whole linkage), the <code>cost</code> its kept linkages share, and its <code>readings</code>: the links of each kept linkage whose links are the shortest in all, one for those that differ only in what follows the capital letters of a link's name (64 at most). A <code>LinkedWord</code> is its <code>form</code>, its <code>start</code> and <code>end</code>, the <code>entries</code> some kept linkage reads it as, whether it was <code>guessed</code> (the dictionary does not list it), and its <code>forms</code>: a <code>LinkForm</code> for each of its entries, with the stem and the ending that make it. A <code>Link</code> joins the words <code>left</code> and <code>right</code> with its <code>label</code>, says which end is the <code>head</code> when its connectors mark one (1 left, -1 right, 0 unmarked), and whether every kept linkage of the phrases around it has it (<code>sure</code>). A <code>LinkReader</code> is the grammar's <code>name</code>; what it and a <code>LinkSpan</code> hold besides is the module's.</p>
+<p>A grammar is a part of a space, a binary file that <code>load</code> puts into <code>LinkDictionary</code>, which the module declares, or into a space of the program (<code>import "std:links" in Zoo;</code>). The words it is used on are another part. Kinds of link are spheres with their connector ends inside them, connectors that join pairs linked by what they make, definitions points with links to their compiled templates, and words, stems, endings, lists and the rules of clauses points too: all of it is found through the space, by its name. A sentence is read from its shortest stretches up into every linkage of the least cost that keeps the rules, none put before another; where none links every word, into its largest phrases. A sentence of more than 252 tokens is cut in two.</p>
+<p>A <code>Linkage</code> is one sentence, or one part of a cut sentence: its <code>start</code> and <code>end</code> in bytes, its <code>words</code>, the <code>links</code> of the kept linkages of its phrases, its <code>phrases</code>, the words set <code>aside</code>, whether one linkage links every other word (<code>linked</code>), and whether it is a <code>whole</code> sentence. A <code>LinkPhrase</code> is its <code>first</code> and <code>last</code> word, its <code>heads</code> (none when it is a whole linkage), the <code>cost</code> its kept linkages share, and its <code>readings</code>: the links of each kept linkage whose links are the shortest in all, one for those that differ only in what follows the capital letters of a link's name (64 at most). A <code>LinkedWord</code> is its <code>form</code>, its <code>start</code> and <code>end</code>, the <code>entries</code> some kept linkage reads it as, whether it was <code>guessed</code> (the dictionary does not list it), and its <code>forms</code>: a <code>LinkForm</code> for each of its entries, with the stem and the ending that make it. A <code>Link</code> joins the words <code>left</code> and <code>right</code> with its <code>label</code>, says which end is the <code>head</code> when its connectors mark one (1 left, -1 right, 0 unmarked), and whether every kept linkage of the phrases around it has it (<code>sure</code>). What a <code>LinkReader</code> and a <code>LinkSpan</code> hold is the module's.</p>
 <dl class="terms">
-<dt id="std-links-links_space"><code>links_space(name: String) -&gt; Result&lt;Int, String&gt; with actor_io</code></dt>
-<dd>Puts the dictionary of the grammar loaded under <code>name</code> into the space <code>LinkDictionary</code>, a few hundred entries at a time; the number of entries. An error when the space holds a dictionary already.</dd>
-<dt id="std-links-links_reader"><code>links_reader(name: String) -&gt; Result&lt;LinkReader, String&gt; with actor_io</code></dt>
-<dd>A reader of the dictionary in <code>LinkDictionary</code>, its tables read back from the space alone; an error when the space holds no dictionary, or that of another grammar.</dd>
-<dt id="std-links-LinkReader-meet"><code>LinkReader.meet(inout reader: LinkReader, texts: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt;</code></dt>
+<dt id="std-links-links_compile"><code>links_compile(files: Map&lt;String, String&gt;, language: String) -&gt; Result&lt;Bytes, String&gt; with actor_io</code></dt>
+<dd>The grammar of a dictionary in the format of the Link Grammar project's, as the bytes of a part: <code>files</code> maps each file's path to its text, and <code>language</code> names the dictionary's directory. Its <code>4.0.dict</code> is required; <code>4.0.affix</code>, <code>4.0.regex</code>, <code>4.0.dialect</code>, <code>4.0.knowledge</code> and <code>4.0.patterns</code> (the endings, and the patterns that stems fill, which that project's format does not have) are read when given. An error names the file and the line of what is wrong. The space must be empty, and is empty after.</dd>
+<dt id="std-links-links_words"><code>links_words(grammar: Bytes, text: String) -&gt; Result&lt;Bytes, String&gt; with actor_io</code></dt>
+<dd>Words for the patterns of a grammar, as the bytes of a part: each stem by the pattern it fills (<code>"noun: dog leaf(many: leaves); adverb: at_home;"</code>), with the forms no ending makes. An error names the line of what is wrong. The space must be empty, and is empty after.</dd>
+<dt id="std-links-links_reader"><code>links_reader() -&gt; Result&lt;LinkReader, String&gt;</code></dt>
+<dd>A reader of the grammar and the words the space holds, loaded as parts; an error when it holds no grammar.</dd>
+<dt id="std-links-LinkReader-meet"><code>LinkReader.meet(inout reader: LinkReader, texts: List&lt;String&gt;)</code></dt>
 <dd>Looks up the words of <code>texts</code> and opens their templates, each once, on every thread; the reader keeps them for these texts and any after them (up to 32,768 words). A text whose words it has not met is read the same, and looks them up again each time.</dd>
-<dt id="std-links-links_forms"><code>links_forms(name: String, word: String) -&gt; Result&lt;List&lt;LinkForm&gt;, String&gt;</code></dt>
-<dd>The readings the dictionary of the grammar loaded under <code>name</code> has for a word as written: each a <code>LinkForm</code>, its <code>entry</code> (<code>"leaves.p"</code>), the <code>stem</code> it is a form of (<code>"leaf"</code>) and the <code>ending</code> that makes it (<code>"many"</code>, by the grammar's name for it; <code>""</code> for a word no ending makes). None for a word it does not have.</dd>
-<dt id="std-links-read_links"><code>read_links(reader: LinkReader, text: String) -&gt; Result&lt;List&lt;Linkage&gt;, String&gt;</code></dt>
+<dt id="std-links-links_forms"><code>links_forms(word: String) -&gt; List&lt;LinkForm&gt;</code></dt>
+<dd>The readings the space has for a word as written: each a <code>LinkForm</code>, its <code>entry</code> (<code>"leaves.p"</code>), the <code>stem</code> it is a form of (<code>"leaf"</code>) and the <code>ending</code> that makes it (<code>"many"</code>, by the grammar's name for it; <code>""</code> for a word no ending makes). None for a word it does not have.</dd>
+<dt id="std-links-links_forms_by"><code>links_forms_by(stem: String, ending: String) -&gt; List&lt;String&gt;</code></dt>
+<dd>The forms an ending makes of a stem of the words (<code>"take"</code> by <code>"past"</code> gives <code>[took]</code>), those written out for it first, each once; <code>""</code> for the stem itself. None of any other word.</dd>
+<dt id="std-links-read_links"><code>read_links(reader: LinkReader, text: String) -&gt; List&lt;Linkage&gt;</code></dt>
 <dd>The sentences of <code>text</code>, read on every thread of the program. Pure: it may run in <code>par_collect</code>.</dd>
 <dt id="std-links-link_span"><code>link_span(reader: LinkReader, text: String, opens: Bool) -&gt; Result&lt;LinkSpan, String&gt;</code></dt>
 <dd>A stretch of a text with what each run of its words can link, to be joined with others. <code>opens</code>: its first word may be capitalized because of where it stands. An error for a stretch with no word, or more than 252.</dd>

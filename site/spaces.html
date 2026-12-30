@@ -32,7 +32,7 @@
 <ul>
 <li><a href="math.html">Math</a></li>
 <li><a href="spaces.html" aria-current="page">Spaces</a>
-<ul class="sections"><li><a href="#say">Say and ask</a></li><li><a href="#later">In any order</a></li><li><a href="#nearest">What is like it</a></li><li><a href="#ways">Ways through the links</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#inside">What happens inside</a></li></ul></li>
+<ul class="sections"><li><a href="#say">Say and ask</a></li><li><a href="#later">In any order</a></li><li><a href="#nearest">What is like it</a></li><li><a href="#ways">Ways through the links</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#parts">Parts</a></li><li><a href="#inside">What happens inside</a></li></ul></li>
 <li><a href="positions.html">Positions and shapes</a></li>
 <li><a href="quantum.html">Quantum</a></li>
 </ul>
@@ -103,6 +103,7 @@ like a poodle: cat
 <thead><tr><th>To keep</th><th></th></tr></thead>
 <tbody>
 <tr><td><code>save(S, path)</code>, <code>load(S, path)</code></td><td>To <a href="#save-load">a file</a> and back.</td></tr>
+<tr><td><code>save(S, path, in: thing)</code></td><td>One thing and all that lies in it, alone: <a href="#parts">a part</a>.</td></tr>
 <tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
 </tbody></table></div>
 <p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
@@ -231,6 +232,46 @@ a poodle is a kind of animal
 </figure>
 </div></section>
 <section class="band"><div class="in">
+<h2 id="parts">Parts</h2>
+<p>A thing and all that lies in it can be saved alone and loaded into a space that holds other things. So what is the same for every program is made once and is one file, and what is a program's own lies beside it in the same space: both are found, linked and asked in the same way.</p>
+<figure class="code">
+<figcaption><a href="examples/shop.conforma">shop.conforma</a><span>conforma run shop.conforma</span></figcaption>
+<pre data-example="shop"><code>space Zoo;
+space Shop;
+
+def main() -&gt; Result&lt;Unit, String&gt; with io, actor_io, approx_route {
+  put(Zoo, "animals");
+  put(Zoo, "birds", in: "animals");
+  put(Zoo, ["owl", "wren"], in: "birds");
+  link(Zoo, "owl", "hunts", "wren");
+  let written = try save(Zoo, "animals.part", in: "animals");
+
+  let came = try load(Shop, "animals.part");
+  put(Shop, "for sale");                               // the shop's own
+  put(Shop, "cage", in: "for sale");
+  print(came, "loaded;", size(Shop), "in all");
+  link(Shop, "cage", "holds", "wren");                 // a link from the one into the other
+  for x in over(Shop, "wren") {
+    print("a wren is one of", x.name);
+  }
+  print(match all () -[]-&gt; ("wren") in Shop);
+
+  clear(Shop, keep: "animals");                        // the shop's own goes, the part stays
+  print(size(Shop), size(Shop, "links"));
+  return remove_file("animals.part");
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="shop.out"><code>4 loaded; 6 in all
+a wren is one of birds
+a wren is one of animals
+[[owl, hunts, wren, -&gt;], [cage, holds, wren, -&gt;]]
+4 1
+</code></pre></div>
+</figure>
+<p>The same part is the same bytes, wherever it was loaded, so its hash can name it. Load parts first: what a program puts in after them goes where there is room. What a loaded part says does not change, so a pure function may ask it on any thread: <code>tags(fixed Zoo, "owl")</code>.</p>
+</div></section>
+<section class="band b2"><div class="in">
 <h2 id="inside">What happens inside</h2>
 <p>A thing that holds others is a sphere, the rest are points, and a thing lies inside the spheres of what holds it. Every link is kept with the two things it joins, and near neighbours are linked with each other. That is the index, EC-HNSW, and <code>put</code> works all of it out: where a thing goes, how large its sphere is and what it is linked to. Two spheres that do not meet hold no point together, so a thing said to lie in both lies in one and is linked to the other; <code>over</code> and <code>under</code> give both.</p>
 <p>How long it takes is on the page about <a href="performance.html#put">performance</a>.</p>

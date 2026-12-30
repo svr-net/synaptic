@@ -15,42 +15,54 @@ const char kLinks0[] = R"conforma(// std:links - text read by a grammar written 
 // what the links of a clause must hold and may not hold. What the links are, and so what kinds
 // of relation a text holds, is the dictionary's.
 //
-// `links_compile(files, language)` compiles a dictionary in the format of the Link Grammar
-// project's (data/<language>/4.0.dict and the files beside it): `files` maps each file's path
-// ("en/4.0.dict", "en/words/words.n.1") to its text. The grammar is bytes, the same bytes from
-// the same files on every machine, so a program compiles it once, stores it, and loads it when
-// it runs. `links_load(name, grammar)` gives a name its grammar for the rest of the program;
-// `links_names(name)` lists the grammar's links, and `links_entries(name, word)` the entries its
-// dictionary has for a word as written.
+// A grammar lies in a space, and everything in it is found there: a section of the space,
+// "grammar", holds the rules, and another, "words", the words that fill them. `load` puts either
+// into the space, `links_reader()` makes a reader of what the space holds, and `read_links(reader,
+// text)` reads text with it, on every thread of the program and without asking an actor.
 //
-// Most words of a language are a stem with an ending, and most stems link as many others do. So a
-// grammar need not list them: beside the dictionary, `en/4.0.patterns` has the placeholders they
-// fill (`links_compile`'s own addition to the format). It says how each ending makes a form of a
-// stem and which forms the stems of a pattern have, each with its formula, and names no stem. The
-// words are given to the grammar beside it, from wherever a program keeps them: `links_words(grammar,
-// text)` makes bytes of "noun: dog city leaf(many: leaves);", each stem by the pattern it fills, and
-// `links_load_words(name, words)` gives them to the grammar loaded under `name`, before a reader is
-// made or reads. A stem may be of several words ("at_home"), where the pattern takes such phrases.
-// A word is then read by its stem and its ending, and every reading says both: `links_forms(name,
-// word)` of a word alone, and the `forms` of the words of a sentence, where the links tell which of
-// them it is ("leaves" of "leaf" or of "leave").
+//     import "std:links" in Language;
+//     space Language { M: 2, M_max: 2, ef_construction: 2 }
+//     ...
+//     load(Language, grammar); load(Language, words);
+//     let reader = unwrap(links_reader());
 //
-// The dictionary is read from a space: `links_space(name)` puts the dictionary of the grammar
-// loaded under `name` into the space `LinkDictionary` - each kind of word and each kind of link
-// a sphere, each word, each stem and each end of a connector a point inside its kind, each two connectors
-// that join a pair tagged with the link they make, each definition (the formula many entries
-// share) a point with edges to the ends it links by and with its template, each ending a sphere with
-// its rules, the forms no rule makes inside it, and each rule of a clause a point
-// with edges to the kinds of link it names. A template is the definition compiled: two small
-// automata, one for the links to the left and one for those to the right, and which end of the
-// one goes with which end of the other. The words of a sentence are placeholders of
-// definitions: their templates are run, and nothing is written out for them.
+// Without the `in` the space is the module's own, `LinkDictionary`.
 //
-// The space is saved and loaded as any space is (`save`, `load`), so a program puts
-// the dictionary in once. `links_reader(name)` reads the parser's tables back from the space
-// alone, and `read_links(reader, text)` reads text with them. Reading is a function of the
-// reader and the text: it may run in `par_collect`, and it reads the sentences of a text on
-// every thread of the program. Nothing in the text is kept by the grammar or the reader.
+// What lies in the section "grammar":
+//   "w:of"    a word the grammar lists, with a link to the definition of each of its entries, named by
+//             what the entry adds to the word (".r"); so are the walls and the word classes
+//             ("w:<NUMBERS>")
+//   "d:17"    a definition, the formula many entries share, compiled: links to two lanes, "left" and "right",
+//             and to what goes with what ("both")
+//   "t:3"     a lane, a small automaton for the links to one side, with links to the connector ends it can link
+//             by; every definition that has it links to it
+//   "o:2"     which end of the one lane goes with which end of the other, and what the two cost
+//   "u:S"     a kind of link, a sphere with its connector ends in it: "r:Ss" links to the right and "l:Ss"
+//             to the left, and each right end has a link, named as the link they make, to each left
+//             end it joins
+//   "e:past"  an ending, and "-ied", what a word may end in: a rule is a link from this to that, named by it
+//             ("?Cy>ied"), in their order
+//   "p:verb"  a pattern: the placeholder a stem fills, with a link to the definition of each of its forms,
+//             named by the ending that makes it and what the entry adds ("past .v-d")
+//   "x:0"     what tells the class of a word by its spelling, one table for many classes
+//   "q:0"     a rule of a clause, with links to the kinds of link it names
+//   "=ending" a list: a link "has" to each thing in it, in its order. "=connector", "=ending", "=rule",
+//             "=spelling" and "=phrase" are lists, and so are the marks cut from words ("=left", "=right",
+//             "=middle", ..) and the definitions of names ("=named")
+//
+// What lies in the section "words", the stems: "s:leaf", with a link "fills" to its pattern; a form
+// no ending makes, "s:leaves", with a link to its stem named by the pattern and the ending ("noun
+// many"), or, where it is spelled as its stem is, to the pattern, named by the ending ("s:put", "past");
+// and a stem of several words, "s:at_home", with a link "begins with" to its first. So a word is
+// read by its stem and its ending, and every reading says both.
+//
+// A grammar is made once. `links_compile(files, language)` reads a dictionary in the format of the
+// Link Grammar project's (data/<language>/4.0.dict and the files beside it): `files` maps each
+// file's path ("en/4.0.dict", "en/words/words.n.1") to its text, and `en/4.0.patterns`, which is
+// this module's own addition, says how each ending makes a form and which forms a pattern has.
+// `links_words(grammar, text)` reads "noun: dog city leaf(many: leaves);", each stem by the pattern it
+// fills. Both give the bytes of a section, the same on every machine, made in the space, which must
+// be empty and is empty after. A program that has the bytes needs neither.
 //
 // A sentence is read from the shortest stretches of its words up. What a stretch can link
 // depends on its own words alone, so a longer one is made from shorter ones, and the rules of a
@@ -69,9 +81,9 @@ const char kLinks0[] = R"conforma(// std:links - text read by a grammar written 
 private import "std:list" as list;
 private import "std:text" as txt;
 
-// The dictionary of the grammar `links_space` was given: a space of 16 dimensions. What lies in
-// what, the tags and the links say most of what there is to ask of a dictionary, so it keeps few
-// links between near neighbours.
+// The grammar's own space, where a program names none: 16 dimensions, as any space it is put in has.
+// What lies in what, the tags and the links say what there is to ask of it, so it keeps few links
+// between near neighbours.
 space LinkDictionary {
   dim: 16,
   seed: 1,
@@ -144,12 +156,10 @@ struct Linkage {
   whole: Bool,
 }
 
-// What `read_links` reads with: the grammar's name, the dictionary's tables, templates and rules
-// read from the space, and what it has met: each word looked up once, and each template opened once,
-// when a word first asks for it. The templates are kept as they were compiled, and a reader packed
-// or just made has none open.
+// What `read_links` reads with: the tables, templates and rules of the grammar the space holds, and what it
+// has met: each word looked up once, and each template opened once, when a word first asks for it. The
+// templates are kept as they were compiled, and a reader just made has none open.
 struct LinkReader {
-  name: String,
   private tables: Tables,
   private templates: Templates,
   private rules: RuleBook,
@@ -171,60 +181,104 @@ struct LinkSpan {
 
 // The most words a sentence is read whole with, its walls among them.
 private const MOST_WORDS: Int = 254;
+// The sections of the space, and in the grammar's the sphere of what a word may end in ("-ing").
+private const GRAMMAR: String = "grammar";
+private const SUFFIXES: String = "suffixes";
+private const WORDS: String = "words";
 
-// Puts the dictionary of the grammar loaded under `name` into the space `LinkDictionary`, which
-// holds no other: the number of entries it put in.
-def links_space(name: String) -> Result<Int, String> with actor_io {
-  if (grade(LinkDictionary, "=SETTINGS") != 0) {
-    return Err("the space LinkDictionary holds a dictionary already: `clear(LinkDictionary)` empties it");
-  }
-  let d: Dict = try unpack(try links_dictionary(name));
-  return Ok(build(d, name));
+// The grammar a dictionary's files say, as the bytes of the section "grammar".
+def links_compile(files: Map<String, String>, language: String) -> Result<Bytes, String> with actor_io {
+  try nothing_there();
+  let d: Dict = try unpack(try links_read_grammar(files, language));
+  build(d);
+  return Ok(section(GRAMMAR));
 }
 
-// A reader of the dictionary in the space `LinkDictionary`, which must be the dictionary of the
-// grammar loaded under `name`.
-def links_reader(name: String) -> Result<LinkReader, String> with actor_io {
-  if (grade(LinkDictionary, "=SETTINGS") == 0) {
-    return Err("the space LinkDictionary holds no dictionary: `links_space` puts one in, `load` a saved one");
+// The words of a text, each stem by the pattern of `grammar` it fills, as the bytes of the section "words".
+def links_words(grammar: Bytes, text: String) -> Result<Bytes, String> with actor_io {
+  try nothing_there();
+  let n = try load(LinkDictionary, grammar);
+  let made = build_words(try unpack(try links_read_words(text)));
+  if (is_err(made)) {
+    clear(LinkDictionary);
   }
-  let held = tag_value(tags(LinkDictionary, "=SETTINGS"), "grammar:");
-  if (held != name) {
-    return Err("the space LinkDictionary holds the dictionary of `" + held + "`, not of `" + name + "`");
+  try made;
+  return Ok(section(WORDS));
+}
+
+private def nothing_there() -> Result<Unit, String> with actor_io {
+  if (size(LinkDictionary) > 0) {
+    return Err("a grammar and its words are made in an empty space, and the grammar's space holds something");
   }
-  let known = try links_names(name);
-  let t = tables_from_space();
-  return Ok(LinkReader(name, t, templates_from_space(len(t.empty)), rules_from_space(t), none_met()));
+  return Ok();
+}
+
+private def section(name: String) -> Bytes with actor_io {
+  let made = save(LinkDictionary, in: name);
+  clear(LinkDictionary);
+  return made;
+}
+
+// A reader of the grammar and the words the space holds, both loaded as sections.
+def links_reader() -> Result<LinkReader, String> {
+  if (grade(fixed LinkDictionary, GRAMMAR) == 0) {
+    return Err("the space holds no grammar: `load` puts one in, as `links_compile` gives it");
+  }
+  let connectors = list.collect(the("connector"), fn(e: String) => after(e, "r:"));
+  let t = tables_from_space(connectors);
+  return Ok(LinkReader(t, templates_from_space(connectors), rules_from_space(t), none_met()));
 }
 
 // The words of `texts` looked up and their templates opened, each once, and kept by the reader for
 // the reading of these texts and of any after them. A text whose words the reader has not met is read
 // the same, but looks them up again each time.
-def LinkReader.meet(inout reader: LinkReader, texts: List<String>) -> Result<Unit, String> {
+def LinkReader.meet(inout reader: LinkReader, texts: List<String>) {
   make_room(inout reader);
   let found = list.par_collect(texts, fn(t: String) => unmet_in(reader, t));
   for x in found {
-    learn(inout reader, try x);
+    learn(inout reader, x);
   }
-  return Ok();
 }
 
-// The readings the dictionary of the grammar loaded under `name` has for a word as written, in its
-// order: none for a word it does not have.
-def links_forms(name: String, word: String) -> Result<List<LinkForm>, String> {
-  let looked: List<Look> = try unpack(try links_lookup(name, word));
-  return Ok(list.collect(looked, fn(x: Look) => LinkForm(x.entry, x.stem, x.ending)));
+// The readings the grammar and its words have for a word as written: as a word of the grammar, as a
+// stem, as a form of one that no ending makes, and by each ending. None for a word they do not have.
+def links_forms(word: String) -> List<LinkForm> {
+  return list.collect(looked_up(word), fn(x: Look) => LinkForm(x.entry, x.stem, x.ending));
+}
+
+// The forms an ending makes of a stem ("take", "past": "took"), those written out for it first: of
+// each pattern it fills that has the ending ("" for the stem itself), each once.
+def links_forms_by(stem: String, ending: String) -> List<String> {
+  var out: List<String> = [];
+  for p in patterns_of(stem) {
+    if (!list.any(forms_of(p), fn(f: DForm) => f.ending == ending)) {
+      continue;
+    }
+    var made = written_out(stem, p, ending);
+    if (len(made) == 0 && ending == "") {
+      made = [stem];
+    }
+    if (len(made) == 0 && grade(fixed LinkDictionary, "e:" + ending) > 0) {
+      made = [text(form_by(ending_from("e:" + ending), vowels(), bytes(stem)))];
+    }
+    for x in made {
+      if (!list.contains(out, x)) {
+        out.append(x);
+      }
+    }
+  }
+  return out;
 }
 
 // The sentences of `text` with their linkages, read by `reader`, the sentences on every thread.
-def read_links(reader: LinkReader, text: String) -> Result<List<Linkage>, String> {
-  let runs = try runs_of(reader, text);
+def read_links(reader: LinkReader, text: String) -> List<Linkage> {
+  let runs = runs_of(reader, text);
   let new = unmet(reader, runs);
   if (len(new) == 0 && len(reader.met.walls) > 0) {
-    return Ok(list.par_collect(runs, fn(x: Run) => read_run(reader, x)));
+    return list.par_collect(runs, fn(x: Run) => read_run(reader, x));
   }
   let r = having_met(reader, new);
-  return Ok(list.par_collect(runs, fn(x: Run) => read_run(r, x)));
+  return list.par_collect(runs, fn(x: Run) => read_run(r, x));
 }
 
 // The words of a text as a stretch, whatever sentences it holds. `opens`: whether its first word
@@ -232,9 +286,8 @@ def read_links(reader: LinkReader, text: String) -> Result<List<Linkage>, String
 // quotation mark), and so is read as its lower-case word too. An error when it has no word, or
 // more than a sentence is read whole with.
 def link_span(reader: LinkReader, text: String, opens: Bool) -> Result<LinkSpan, String> {
-  let sentences: List<List<LinkToken>> = try unpack(try links_sentences(reader.name, text));
   var toks: List<LinkToken> = [];
-  for s in sentences {
+  for s in sentences_of(reader.tables, text) {
     for x in s {
       toks.append(x);
     }
@@ -313,13 +366,12 @@ private struct Run {
 }
 
 // The runs of a text, in its order.
-private def runs_of(r: LinkReader, text: String) -> Result<List<Run>, String> {
-  let sentences: List<List<LinkToken>> = try unpack(try links_sentences(r.name, text));
+private def runs_of(r: LinkReader, text: String) -> List<Run> {
   var out: List<Run> = [];
-  for toks in sentences {
+  for toks in sentences_of(r.tables, text) {
     add_runs(r.tables, toks, true, inout out);
   }
-  return Ok(out);
+  return out;
 }
 
 // A sentence as one run, or, where it has too many words, as two parts cut at the punctuation
@@ -552,7 +604,7 @@ private def holds(xs: List<Int>, x: Int) -> Bool {
   return a < len(xs) && xs[a] == x;
 }
 
-// --- the dictionary, put into its space ------------------------------------------------------------------------------
+// --- the grammar, put into its space ---------------------------------------------------------------------------------
 private struct DConnector {
   name: String,
   upper: Int,
@@ -572,7 +624,7 @@ private struct DNode {
   kids: List<Int>,
 }
 
-// A form of a word or a stem: what its entry adds to the spelling (".n" for "dog.n" of "dog"; the whole name after "=" when it
+// A form of a word or a pattern: what its entry adds to the spelling (".n" for "dog.n" of "dog"; the whole name after "=" when it
 // does not begin with it), its definition, and the ending that makes it, "" for the word or the stem itself.
 private struct DForm {
   adds: String,
@@ -590,72 +642,126 @@ private struct DEnding {
   rules: List<String>,
 }
 
-// A form no rule of its ending makes, and its stem.
-private struct DOther {
-  ending: String,
-  form: String,
-  stem: String,
+// A pattern: its forms, and per number of words from two the definition of the last word of a stem of so many.
+private struct DPattern {
+  name: String,
+  forms: List<DForm>,
+  last: List<Int>,
 }
 
-// What `links_dictionary` packs. `roots`: the formula of each definition. `empty_left`, `common`, `named`: per definition whether
-// it can link left by the empty connector, is a common word's that may name something when capitalized, or names something.
+// A mark the affix file has cut from a word, of a kind: "left" of it, "right", "suffix", "prefix", "middle", "quote" or "bullet".
+private struct DMark {
+  kind: String,
+  text: String,
+}
+
+// A mark told by what stands around it: which bytes each place takes, one place after another; those from
+// `from` up to `to` are the mark.
+private struct Cut {
+  from: Int,
+  to: Int,
+  sets: List<List<Bool>>,
+}
+
+// What tells a word's class by its spelling: from the state 0 each byte leads from the state `at` (a multiple of `wide`)
+// to `table[at + groups[byte]]`, and `says` has for each state the number of the class of a word that ends
+// in it, or -1.
+private struct Scan {
+  wide: Int,
+  groups: List<Int>,
+  table: List<Int>,
+  says: List<Int>,
+}
+
+// What `links_read_grammar` packs. `roots`: the formula of each definition. `phrase`: the definitions of the words of a stem of
+// several words before its last. `empty_left`, `common`, `named`: per definition whether it can link left by the empty
+// connector, is a common word's that may name something when capitalized, or names something.
 private struct Dict {
   uppers: List<String>,
   connectors: List<DConnector>,
   nodes: List<DNode>,
   roots: List<Int>,
   words: List<DWord>,
+  vowels: String,
   endings: List<DEnding>,
-  others: List<DOther>,
+  patterns: List<DPattern>,
+  phrase: List<Int>,
+  marks: List<DMark>,
+  cuts: List<Cut>,
+  classes: List<String>,
+  scans: List<Scan>,
   joins: List<Int>,
   max_cost: Float,
   empty_con: Int,
   empty_left: List<Bool>,
   common: List<Bool>,
   named: List<Bool>,
-  quotes: List<String>,
-  bullets: List<String>,
   rules: List<String>,
 }
 
-private const DIM: Int = 16;
-private const RADIUS: Float = 0.3;
-// How many entries one call puts into the space: each call is answered well within the program's ask timeout (5
-// seconds unless the program says otherwise) on a machine whose every thread is busy. A sphere costs more than a point.
-private const CHUNK: Int = 1024;
-private const CAP_CHUNK: Int = 128;
+// A form no ending makes, and the ending it stands for.
+private struct DWritten {
+  ending: String,
+  form: String,
+}
 
-// The k-th place for a sphere or a group of nodes: the k-th vector with four coordinates of 1 or -1 and the rest 0. Two
-// of them are at least 0.72 apart (a cosine of at most 3/4), so spheres of radius 0.3 about them never meet.
-private def place(k: Int) -> Vec {
+// What `links_read_words` packs: a stem, its pattern, the line it is written in, and the forms no ending makes.
+private struct DStem {
+  word: String,
+  pattern: String,
+  line: Int,
+  written: List<DWritten>,
+}
+
+// The two sections are spheres about the ends of one axis, which the entries a program puts beside them leave free.
+private const DIM: Int = 16;
+private const AXIS: Int = 2;
+private const RADIUS: Float = 0.35;
+// The kinds of link lie in a ring of the grammar's section that no name inside it is placed in.
+private const RING: Float = 0.29;
+private const LINK_RADIUS: Float = 0.04;
+// How many entries one call puts into the space: each call is answered well within the program's ask timeout (5
+// seconds unless the program says otherwise) on a machine whose every thread is busy.
+private const CHUNK: Int = 1024;
+
+private def pole(end: Float) -> Vec {
+  var v = none_of(DIM);
+  v[AXIS] = end;
+  return v;
+}
+
+private def none_of(n: Int) -> Vec {
   var v: Vec = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+  return v;
+}
+
+// The k-th place for a kind of link: in the ring, towards the k-th vector with four coordinates of 1 or -1 and the
+// rest 0, the axis among them never. Two of them are at least 0.2 apart (a cosine of at most 3/4 between their
+// directions), so spheres of radius 0.04 about them never meet.
+private def place(k: Int) -> Vec {
+  var v = none_of(DIM);
   var n = k / 16;
   let signs = k % 16;
-  var picked = 0;
-  for a in 0 .. DIM {
-    for b in a + 1 .. DIM {
-      for c in b + 1 .. DIM {
-        for d in c + 1 .. DIM {
-          if (picked == n) {
-            v[a] = 1.0;
-            v[b] = 1.0;
-            v[c] = 1.0;
-            v[d] = 1.0;
-            if (signs % 2 == 1) {
-              v[a] = -1.0;
+  for a in 0 .. DIM - 1 {
+    for b in a + 1 .. DIM - 1 {
+      for c in b + 1 .. DIM - 1 {
+        for d in c + 1 .. DIM - 1 {
+          if (n == 0) {
+            let at: List<Int> = [a, b, c, d];
+            for i in 0 .. 4 {
+              // (the coordinates past the axis are one farther on)
+              let x = match (at[i] < AXIS) {
+                true => at[i],
+                false => at[i] + 1,
+              };
+              v[x] = match (signs >> i & 1 == 1) {
+                true => -0.5,
+                false => 0.5,
+              };
             }
-            if (signs / 2 % 2 == 1) {
-              v[b] = -1.0;
-            }
-            if (signs / 4 % 2 == 1) {
-              v[c] = -1.0;
-            }
-            if (signs / 8 % 2 == 1) {
-              v[d] = -1.0;
-            }
-            return v * 0.5;
+            return pole(1.0) * cos(RING) + v * sin(RING);
           }
-          picked += 1;
+          n -= 1;
         }
       }
     }
@@ -663,48 +769,12 @@ private def place(k: Int) -> Vec {
   return v;
 }
 
-// A number from 0 to 1 drawn from `x` (splitmix64): the same `x`, the same number.
-private def drawn(x: Int) -> Float {
-  var z: U64 = u64(x) + 0x9E3779B97F4A7C15;
-  z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9;
-  z = (z ^ z >> 27) * 0x94D049BB133111EB;
-  z = z ^ z >> 31;
-  return float(int(z >> 11)) / 9007199254740992.0;
-}
-
-// The i-th point about centre `c`, at an angle of 0.02 to 0.27 from it, in a direction drawn from `i` and `salt`.
-private def about(c: Vec, i: Int, salt: Int) -> Vec {
-  var t: Vec = c * 0.0;
-  for k in 0 .. DIM {
-    t[k] = drawn(i * 64 + salt * 1000003 + k) - 0.5;
-  }
-  t = t - c * dot(t, c);
-  t = t * (1.0 / norm(t));
-  let a = 0.02 + 0.25 * drawn(i * 64 + salt * 1000003 + 63);
-  return c * cos(a) + t * sin(a);
-}
-
-private def kind_key(w: DWord) -> String {
-  var key = "";
-  for f in w.forms {
-    key += f.adds + "\x01" + str(f.formula) + "\x01" + f.ending + "\x02";
-  }
-  return key;
-}
-
-private def end_name(d: Dict, c: Int, dir: Int) -> String {
-  if (dir > 0) {
-    return "r:" + d.connectors[c].name;
-  }
-  return "l:" + d.connectors[c].name;
-}
-
 // The name of the link two connectors make: the upper part, then letter by letter the subscript of either where the
 // other has none or '*'.
-private def link_label(d: Dict, a: Int, b: Int) -> String {
-  let x = bytes(d.connectors[a].lower);
-  let y = bytes(d.connectors[b].lower);
-  var out = d.uppers[d.connectors[a].upper];
+private def link_label(upper: String, a: DConnector, b: DConnector) -> String {
+  let x = bytes(a.lower);
+  let y = bytes(b.lower);
+  var out = upper;
   var i = 0;
   while (i < len(x) || i < len(y)) {
     var cx: U8 = 42;
@@ -725,20 +795,34 @@ private def link_label(d: Dict, a: Int, b: Int) -> String {
   return out;
 }
 
-private def flush_points(inout names: List<String>, inout vecs: List<Vec>) with actor_io {
-  if (len(names) > 0) {
-    put(LinkDictionary, names, at: vecs);
-    names = [];
-    vecs = [];
+// Names put into a section, so many at a time.
+private def put_all(names: List<String>, part: String) with actor_io {
+  var at = 0;
+  while (at < len(names)) {
+    put(LinkDictionary, slice(names, at, min(at + CHUNK, len(names))), in: part);
+    at += CHUNK;
   }
 }
 
-private def flush_edges(inout froms: List<String>, inout tos: List<String>, inout tags: List<String>) with actor_io {
-  if (len(froms) > 0) {
-    link(LinkDictionary, froms, tags, tos);
-    froms = [];
-    tos = [];
-    tags = [];
+// Links to be made, in their order.
+private struct Edges {
+  froms: List<String>,
+  labels: List<String>,
+  tos: List<String>,
+}
+
+private def Edges.add(inout e: Edges, from: String, label: String, to: String) {
+  e.froms.append(from);
+  e.labels.append(label);
+  e.tos.append(to);
+}
+
+private def link_all(e: Edges) with actor_io {
+  var at = 0;
+  while (at < len(e.froms)) {
+    let to = min(at + CHUNK, len(e.froms));
+    link(LinkDictionary, slice(e.froms, at, to), slice(e.labels, at, to), slice(e.tos, at, to));
+    at = to;
   }
 }
 
@@ -746,251 +830,275 @@ private def def_name(k: Int) -> String {
   return "d:" + str(k);
 }
 
-// The dictionary put into the space: how many entries.
-private def build(d: Dict, grammar: String) -> Int with actor_io {
-  let words = d.words;
-  let roots = d.roots;
-  // Kinds of word: the words and the stems with the same forms, up to their spelling, in the order their first word comes.
-  var kind_of: Map<String, Int> = [:];
-  var first: List<Int> = [];
-  var word_kind: List<Int> = [];
-  for i in 0 .. len(words) {
-    let key = kind_key(words[i]);
-    if (!has(kind_of, key)) {
-      kind_of[key] = len(first);
-      first.append(i);
-    }
-    word_kind.append(kind_of[key]);
+// The name of the link to the definition of a form: the ending that makes it, if one does, and what the entry adds.
+private def form_label(f: DForm) -> String {
+  if (f.ending == "") {
+    return f.adds;
   }
-  let kinds = len(first);
-  // The spheres: kinds of word, then kinds of link, then endings.
-  var names: List<String> = [];
-  var centres: List<Vec> = [];
-  for k in 0 .. kinds {
-    names.append("k:" + str(k));
-    centres.append(place(k));
-  }
-  for u in 0 .. len(d.uppers) {
-    names.append("u:" + d.uppers[u]);
-    centres.append(place(kinds + u));
-  }
-  let made = kinds + len(d.uppers);
-  for i in 0 .. len(d.endings) {
-    names.append("e:" + d.endings[i].name);
-    centres.append(place(made + i));
-  }
+  return f.ending + " " + f.adds;
+}
+
+private def build(d: Dict) with actor_io {
+  put(LinkDictionary, GRAMMAR, at: pole(1.0), radius: RADIUS);
+  let kinds = list.collect(d.uppers, fn(u: String) => "u:" + u);
+  let places = list.collect(list.range(0, len(kinds)), fn(k: Int) => place(k));
   var at = 0;
-  while (at < len(names)) {
-    let to = min(at + CAP_CHUNK, len(names));
-    put(LinkDictionary, slice(names, at, to), at: slice(centres, at, to), radius: RADIUS);
+  while (at < len(kinds)) {
+    let to = min(at + CHUNK, len(kinds));
+    put(LinkDictionary, slice(kinds, at, to), at: slice(places, at, to), radius: LINK_RADIUS);
     at = to;
   }
-  // The points: words in their kinds, the ends of the connectors in their kinds of link, the forms written out in their endings,
-  // the definitions, the rules and what the dictionary says of itself in places of their own.
-  var pn: List<String> = [];
-  var pv: List<Vec> = [];
-  for i in 0 .. len(words) {
-    pn.append("w:" + words[i].form);
-    pv.append(about(centres[word_kind[i]], i, 1));
-    if (len(pn) >= CHUNK) {
-      flush_points(inout pn, inout pv);
+  var ends: List<List<String>> = list.collect(kinds, fn(u: String) => []);
+  for c in d.connectors {
+    ends[c.upper].append("r:" + c.name);
+    ends[c.upper].append("l:" + c.name);
+  }
+  for u in 0 .. len(kinds) {
+    put_all(ends[u], kinds[u]);
+  }
+  var names: List<String> = [];
+  var there: Map<String, Bool> = [:];
+  for w in d.words {
+    add_name(inout names, inout there, "w:" + w.form);
+  }
+  for m in d.marks {
+    add_name(inout names, inout there, "w:" + m.text);
+  }
+  for k in 0 .. len(d.roots) {
+    names.append(def_name(k));
+  }
+  var suffixes: Map<String, Bool> = [:];
+  for e in d.endings {
+    names.append("e:" + e.name);
+    for r in e.rules {
+      suffixes[suffix_of(r)] = true;
     }
   }
-  for c in 0 .. len(d.connectors) {
-    let centre = centres[kinds + d.connectors[c].upper];
-    pn.append(end_name(d, c, 1));
-    pv.append(about(centre, c, 2));
-    pn.append(end_name(d, c, -1));
-    pv.append(about(centre, c, 3));
-    if (len(pn) >= CHUNK) {
-      flush_points(inout pn, inout pv);
-    }
+  put(LinkDictionary, SUFFIXES, at: place(len(kinds)), radius: LINK_RADIUS);
+  put_all(keys(suffixes), SUFFIXES);
+  for p in d.patterns {
+    names.append("p:" + p.name);
   }
-  // (a form two stems have by one ending is one point: they come sorted by ending and form)
-  var ending_at: Map<String, Int> = [:];
-  for i in 0 .. len(d.endings) {
-    ending_at[d.endings[i].name] = made + i;
+  for i in 0 .. len(d.cuts) {
+    names.append("c:" + str(i));
   }
-  var forms = 0;
-  for i in 0 .. len(d.others) {
-    let o = d.others[i];
-    if (i == 0 || other_name(d.others[i - 1]) != other_name(o)) {
-      pn.append(other_name(o));
-      pv.append(about(centres[ending_at[o.ending]], i, 6));
-      forms += 1;
-      if (len(pn) >= CHUNK) {
-        flush_points(inout pn, inout pv);
-      }
-    }
+  for i in 0 .. len(d.scans) {
+    names.append("x:" + str(i));
   }
-  let groups = made + len(d.endings);
-  var beside = place(groups);
-  for k in 0 .. len(roots) {
-    if (k % 64 == 0) {
-      beside = place(groups + k / 64);
-    }
-    pn.append(def_name(k));
-    pv.append(about(beside, k, 4));
-    if (len(pn) >= CHUNK) {
-      flush_points(inout pn, inout pv);
-    }
-  }
-  let last = groups + len(roots) / 64 + 1;
   for i in 0 .. len(d.rules) {
-    pn.append("q:" + str(i));
-    pv.append(about(place(last), i, 5));
+    names.append("q:" + str(i));
   }
-  pn.append("=SETTINGS");
-  pv.append(place(last + 1));
-  flush_points(inout pn, inout pv);
-  let points = len(words) + 2 * len(d.connectors) + forms + len(roots) + len(d.rules) + 1;
-  // The pairs: the right end of a connector and the left end of one it joins.
-  var qn: List<String> = [];
-  var qe: List<List<String>> = [];
-  var qt: List<List<String>> = [];
+  put_all(names, GRAMMAR);
+  var e = Edges([], [], []);
+  // The connector ends that join, each pair by the link they make.
   var j = 0;
   while (j < len(d.joins)) {
-    let a = d.joins[j];
-    let b = d.joins[j + 1];
-    qn.append("j:" + d.connectors[a].name + "|" + d.connectors[b].name);
-    qe.append([end_name(d, a, 1), end_name(d, b, -1)]);
-    qt.append([link_label(d, a, b)]);
-    if (len(qn) >= CHUNK) {
-      put(LinkDictionary, qn, between: qe, tags: qt);
-      qn = [];
-      qe = [];
-      qt = [];
-    }
+    let a = d.connectors[d.joins[j]];
+    let b = d.connectors[d.joins[j + 1]];
+    e.add("r:" + a.name, link_label(d.uppers[a.upper], a, b), "l:" + b.name);
     j += 2;
   }
-  if (len(qn) > 0) {
-    put(LinkDictionary, qn, between: qe, tags: qt);
-  }
-  // The edges: kinds of word to the definitions of their forms, each by the ending that makes it and what the entry adds; and the
-  // forms written out to their stems.
-  var ef: List<String> = [];
-  var et: List<String> = [];
-  var eg: List<String> = [];
-  for k in 0 .. kinds {
-    let w = words[first[k]];
+  for w in d.words {
     for f in w.forms {
-      ef.append("k:" + str(k));
-      et.append(def_name(f.formula));
-      eg.append(match (f.ending == "") {
-        true => f.adds,
-        false => f.ending + " " + f.adds,
-      });
-    }
-    if (len(ef) >= CHUNK) {
-      flush_edges(inout ef, inout et, inout eg);
+      e.add("w:" + w.form, form_label(f), def_name(f.formula));
     }
   }
-  for o in d.others {
-    ef.append(other_name(o));
-    et.append("w:" + o.stem);
-    eg.append("form of");
-    if (len(ef) >= CHUNK) {
-      flush_edges(inout ef, inout et, inout eg);
+  for p in d.patterns {
+    for f in p.forms {
+      e.add("p:" + p.name, form_label(f), def_name(f.formula));
     }
-  }
-  for e in d.endings {
-    for i in 0 .. len(e.rules) {
-      // (by its place: the first rule that fits a stem is the one that makes the form)
-      put(LinkDictionary, "e:" + e.name, tags: "rule:" + str(i) + " " + e.rules[i]);
+    for k in p.last {
+      e.add("p:" + p.name, "last", def_name(k));
     }
   }
   // Definitions, compiled, to the ends they link by.
   let most = min(thousandths(d.max_cost), WAY_COST - NO_COST - 1);
   let nodes = d.nodes;
+  let roots = d.roots;
   let parts = list.par_collect_range(0, PARTS, fn(p: Int) => templates_of(nodes, roots, most, p));
+  // What is in the lists, each in its order.
+  var in_list: List<List<String>> = [];
+  var states = 1;
+  var ends_of = 1;
+  // The lanes and the tables, each kept once however many definitions have it.
+  var lanes: Map<List<String>, String> = [:];
+  var said: List<String> = [];
+  var tables: Map<String, String> = [:];
   for k in 0 .. len(roots) {
     let x = parts[k % PARTS][k / PARTS];
-    let name = def_name(k);
-    put(LinkDictionary, name, tags: "template:" + x.packed);
+    for side in [["left", "l:"], ["right", "r:"]] {
+      let lane = match (side[0] == "left") {
+        true => x.left,
+        false => x.right,
+      };
+      let by = list.collect(lane.connectors, fn(c: Int) => side[1] + d.connectors[c].name);
+      let key = list.concat(by, [lane.packed]);
+      if (!has(lanes, key)) {
+        lanes[key] = "t:" + str(len(lanes));
+        said.append(lane.packed);
+        for c in by {
+          e.add(lanes[key], "links by", c);
+        }
+      }
+      e.add(def_name(k), side[0], lanes[key]);
+      states = max(states, lane.states);
+    }
+    if (!has(tables, x.table)) {
+      tables[x.table] = "o:" + str(len(tables));
+    }
+    e.add(def_name(k), "both", tables[x.table]);
+    ends_of = max(ends_of, x.ends);
     if (d.empty_left[k]) {
-      put(LinkDictionary, name, tags: "empty");
+      in_list.append(["empty", def_name(k)]);
     }
     if (d.common[k]) {
-      put(LinkDictionary, name, tags: "common");
+      in_list.append(["common", def_name(k)]);
     }
     if (d.named[k]) {
-      put(LinkDictionary, name, tags: "name");
-    }
-    for c in x.lefts {
-      ef.append(name);
-      et.append(end_name(d, c, -1));
-      eg.append("links by");
-    }
-    for c in x.rights {
-      ef.append(name);
-      et.append(end_name(d, c, 1));
-      eg.append("links by");
-    }
-    if (len(ef) >= CHUNK) {
-      flush_edges(inout ef, inout et, inout eg);
+      in_list.append(["named", def_name(k)]);
     }
   }
-  // What the dictionary says of itself: its settings as tags of a point of its own, with edges to every kind of word,
-  // every kind of link, every ending and every rule.
-  put(LinkDictionary, "=SETTINGS", tags: "grammar:" + grammar);
-  put(LinkDictionary, "=SETTINGS", tags: "definitions:" + str(len(roots)));
-  put(LinkDictionary, "=SETTINGS", tags: "connectors:" + str(len(d.connectors)));
-  if (d.empty_con >= 0) {
-    put(LinkDictionary, "=SETTINGS", tags: "empty:" + str(d.empty_con));
+  put_all(list.concat(values(lanes), values(tables)), GRAMMAR);
+  for i in 0 .. len(said) {
+    put(LinkDictionary, "t:" + str(i), tags: "template:" + said[i]);
   }
-  for q in d.quotes {
-    put(LinkDictionary, "=SETTINGS", tags: "quote:" + q);
+  for t in keys(tables) {
+    put(LinkDictionary, tables[t], tags: "template:" + t);
   }
-  for q in d.bullets {
-    put(LinkDictionary, "=SETTINGS", tags: "bullet:" + q);
-  }
-  for c in 0 .. len(d.connectors) {
-    var reach = d.connectors[c].reach;
+  for c in d.connectors {
+    var reach = c.reach;
     if (reach < 0) {
       reach = 255;
     }
-    put(LinkDictionary, end_name(d, c, 1), tags: "number:" + str(c));
-    put(LinkDictionary, end_name(d, c, 1), tags: "reach:" + str(reach));
+    put(LinkDictionary, "r:" + c.name, tags: "reach:" + str(reach));
+    in_list.append(["connector", "r:" + c.name]);
   }
-  for k in 0 .. kinds {
-    ef.append("=SETTINGS");
-    et.append("k:" + str(k));
-    eg.append("kind");
+  for x in d.endings {
+    in_list.append(["ending", "e:" + x.name]);
+    for r in x.rules {
+      e.add(suffix_of(r), r, "e:" + x.name);
+    }
   }
-  for u in d.uppers {
-    ef.append("=SETTINGS");
-    et.append("u:" + u);
-    eg.append("link kind");
+  for k in d.phrase {
+    in_list.append(["phrase", def_name(k)]);
   }
-  for e in d.endings {
-    ef.append("=SETTINGS");
-    et.append("e:" + e.name);
-    eg.append("ending");
+  for m in d.marks {
+    in_list.append([m.kind, "w:" + m.text]);
   }
-  // The rules of the knowledge file: each as written, with edges to the kinds of link it names.
-  for i in 0 .. len(d.rules) {
-    let name = "q:" + str(i);
-    put(LinkDictionary, name, tags: "rule:" + d.rules[i]);
-    ef.append("=SETTINGS");
-    et.append(name);
-    eg.append("rule");
-    var named_kinds: Map<String, Bool> = [:];
-    for x in slice(txt.split(d.rules[i], " "), 1, len(txt.split(d.rules[i], " "))) {
-      let u = "u:" + upper_part(x);
-      if (!has(named_kinds, u) && list.contains(d.uppers, upper_part(x))) {
-        named_kinds[u] = true;
-        ef.append(name);
-        et.append(u);
-        eg.append("names");
+  for i in 0 .. len(d.cuts) {
+    let c = d.cuts[i];
+    var ns: Bytes = [];
+    numbers_packed([c.from, c.to, len(c.sets)], inout ns);
+    for set in c.sets {
+      numbers_packed(list.collect(set, fn(x: Bool) => match (x) {
+        true => 1,
+        false => 0,
+      }), inout ns);
+    }
+    put(LinkDictionary, "c:" + str(i), tags: "template:" + text(ns));
+    in_list.append(["cut", "c:" + str(i)]);
+  }
+  for i in 0 .. len(d.scans) {
+    let x = d.scans[i];
+    // (the states, not their places in the table: they are smaller numbers)
+    var ns: Bytes = [];
+    numbers_packed([x.wide, len(x.says)], inout ns);
+    numbers_packed(x.groups, inout ns);
+    numbers_packed(list.collect(x.table, fn(to: Int) => to / x.wide), inout ns);
+    numbers_packed(x.says, inout ns);
+    put(LinkDictionary, "x:" + str(i), tags: "template:" + text(ns));
+    in_list.append(["spelling", "x:" + str(i)]);
+    var said: Map<Int, Bool> = [:];
+    for c in x.says {
+      if (c >= 0 && !has(said, c)) {
+        said[c] = true;
+        e.add("x:" + str(i), str(c), "w:" + d.classes[c]);
       }
     }
   }
-  flush_edges(inout ef, inout et, inout eg);
-  return len(names) + points + len(d.joins) / 2;
+  // The rules of the knowledge file: each as written, with links to the kinds of link it names.
+  for i in 0 .. len(d.rules) {
+    let name = "q:" + str(i);
+    put(LinkDictionary, name, tags: "rule:" + d.rules[i]);
+    in_list.append(["rule", name]);
+    var named: Map<String, Bool> = [:];
+    let words = txt.split(d.rules[i], " ");
+    for x in slice(words, 1, len(words)) {
+      let u = upper_part(x);
+      if (!has(named, u) && list.contains(d.uppers, u)) {
+        named[u] = true;
+        e.add(name, "names", "u:" + u);
+      }
+    }
+  }
+  var lists: Map<String, Bool> = [:];
+  for x in in_list {
+    lists["=" + x[0]] = true;
+    e.add("=" + x[0], "has", x[1]);
+  }
+  put_all(keys(lists), GRAMMAR);
+  let longest = list.fold(keys(suffixes), 0, fn(n: Int, x: String) => max(n, len(x) - 1));
+  put(LinkDictionary, "=ending", tags: ["vowels:" + d.vowels, "longest:" + str(longest)]);
+  link_all(e);
+  var says = ["definitions:" + str(len(roots)), "states:" + str(states), "ends:" + str(ends_of)];
+  if (d.empty_con >= 0) {
+    says.append("empty:" + d.connectors[d.empty_con].name);
+  }
+  put(LinkDictionary, GRAMMAR, tags: says);
 }
 
-private def other_name(o: DOther) -> String {
-  return "f:" + o.ending + " " + o.form;
+// What a rule "?Cy>ied" leaves a form ending in: "-ied".
+private def suffix_of(rule: String) -> String {
+  return "-" + txt.split(rule, ">")[1];
+}
+
+// The words put into a section of their own, beside the grammar whose patterns they fill, by their spelling.
+private def build_words(given: List<DStem>) -> Result<Unit, String> with actor_io {
+  // by their spelling, those of one spelling as they are written
+  let order = list.sorted_by(list.range(0, len(given)), fn(a: Int, b: Int) => given[a].word < given[b].word || given[a].word == given[b].word && a < b);
+  let stems = list.collect(order, fn(i: Int) => given[i]);
+  var names: List<String> = [];
+  var there: Map<String, Bool> = [:];
+  var e = Edges([], [], []);
+  for i in 0 .. len(stems) {
+    let x = stems[i];
+    let wrong = "words, line " + str(x.line) + ": ";
+    let words = txt.split(x.word, "_");
+    if (grade(fixed LinkDictionary, "p:" + x.pattern) == 0) {
+      return Err(wrong + "the grammar has no pattern " + x.pattern);
+    }
+    if (len(words) > 1 && (len(words) - 1 > len(last_of(x.pattern)) || list.contains(words, ""))) {
+      return Err(wrong + "the pattern " + x.pattern + " takes no phrase like " + x.word);
+    }
+    add_name(inout names, inout there, "s:" + x.word);
+    e.add("s:" + x.word, "fills", "p:" + x.pattern);
+    if (len(words) > 1 && (i == 0 || stems[i - 1].word != x.word)) {
+      add_name(inout names, inout there, "s:" + words[0]);
+      e.add("s:" + x.word, "begins with", "s:" + words[0]);
+    }
+    for w in x.written {
+      if (!list.any(forms_of(x.pattern), fn(f: DForm) => f.ending == w.ending)) {
+        return Err(wrong + "the pattern " + x.pattern + " of " + x.word + " has no form by " + w.ending);
+      }
+      if (w.form == x.word) {
+        e.add("s:" + x.word, w.ending, "p:" + x.pattern);
+        continue;
+      }
+      add_name(inout names, inout there, "s:" + w.form);
+      e.add("s:" + w.form, x.pattern + " " + w.ending, "s:" + x.word);
+    }
+  }
+  put(LinkDictionary, WORDS, at: pole(-1.0), radius: RADIUS);
+  put_all(names, WORDS);
+  link_all(e);
+  return Ok();
+}
+
+private def add_name(inout names: List<String>, inout there: Map<String, Bool>, name: String) {
+  if (!has(there, name)) {
+    there[name] = true;
+    names.append(name);
+  }
 }
 
 private def upper_part(pattern: String) -> String {
@@ -1363,11 +1471,20 @@ private def template_of(inout c: Compiler, root: Int) -> Template {
   return Template(lane(c.l, lefts, lclass, lcost), lane(c.r, rights, rclass, rcost), table_rows);
 }
 
-// A definition as it is put into the space: the connectors it links by on each side, each once, and its template as
-// text.
+// A definition as it is put into the space: the connectors it links by on each side, each once, and its template as text: `table` says
+// which ends of the left lane go with which of the right and what each pair costs, `ends` how many ends the right lane has.
 private struct Compiled {
-  lefts: List<Int>,
-  rights: List<Int>,
+  left: Said,
+  right: Said,
+  table: String,
+  ends: Int,
+}
+
+// A lane as an entry says it: the connectors it links by, in order, and its states' links and ends,
+// a connector said by its place among those.
+private struct Said {
+  connectors: List<Int>,
+  states: Int,
   packed: String,
 }
 
@@ -1380,8 +1497,6 @@ private def templates_of(nodes: List<DNode>, roots: List<Int>, most: Int, part: 
   while (k < len(roots)) {
     let x = template_of(inout c, roots[k]);
     var ns: Bytes = [];
-    lane_packed(x.l, inout ns);
-    lane_packed(x.r, inout ns);
     number_packed(len(x.rows), inout ns);
     for row in x.rows {
       number_packed(len(row) / 2, inout ns);
@@ -1389,7 +1504,8 @@ private def templates_of(nodes: List<DNode>, roots: List<Int>, most: Int, part: 
         number_packed(v, inout ns);
       }
     }
-    out.append(Compiled(connectors_of(x.l), connectors_of(x.r), text(ns)));
+    let ends = list.fold(x.rows, 1, fn(n: Int, row: List<Int>) => list.fold(list.range(0, len(row) / 2), n, fn(m: Int, i: Int) => max(m, row[i * 2] + 1)));
+    out.append(Compiled(lane_said(x.l), lane_said(x.r), text(ns), ends));
     k += PARTS;
   }
   return out;
@@ -1405,24 +1521,28 @@ private def connectors_of(x: Lane) -> List<Int> {
   return out;
 }
 
-private def lane_packed(x: Lane, inout out: Bytes) {
+private def lane_said(x: Lane) -> Said {
+  let by = connectors_of(x);
+  var place: Map<Int, Int> = [:];
+  for i in 0 .. len(by) {
+    place[by[i]] = i;
+  }
+  var out: Bytes = [];
   number_packed(x.states, inout out);
   number_packed(len(x.edges), inout out);
+  var last = 0;
   for e in x.edges {
-    for v in e {
-      number_packed(v, inout out);
-    }
+    // (where a link leads from as from the one before it, where it leads to as from there)
+    numbers_packed([e[0] - last, e[1] - e[0], place[e[2]], e[3]], inout out);
+    last = e[0];
   }
   number_packed(len(x.ends), inout out);
   for e in x.ends {
-    for v in e {
-      number_packed(v, inout out);
-    }
+    numbers_packed(e, inout out);
   }
+  return Said(by, x.states, text(out));
 }
 
-// A number as characters of the 64 from '0' to 'o': five bits each, the lowest first, and a sixth
-// that says more follow; the sign is the lowest bit.
 private def number_packed(v: Int, inout out: Bytes) {
   var x = v * 2;
   if (v < 0) {
@@ -1433,6 +1553,12 @@ private def number_packed(v: Int, inout out: Bytes) {
     x = x / 32;
   }
   out.append(u8(48 + x));
+}
+
+private def numbers_packed(xs: List<Int>, inout out: Bytes) {
+  for x in xs {
+    number_packed(x, inout out);
+  }
 }
 
 private def number_at(b: Bytes, inout at: Int) -> Int {
@@ -1457,8 +1583,9 @@ private def number_at(b: Bytes, inout at: Int) -> Int {
 // by name and head mark (`kname`, `khead`: 1 the left word, -1 the right one, 0 neither), its
 // number in `kind_of` by right connector * `nc` + left connector; and the connectors each joins
 // (`j`, from `j0`). Per definition, `empty`, `common` and `named` say whether it can link left by the
-// empty connector, is a common word's, or a name's. What a word is read as, the grammar says itself
-// (`links_lookup`): the words are not kept a second time here.
+// empty connector, is a common word's, or a name's. `marks` are the marks cut from words, by their kinds, `cuts` those
+// told by what stands around them, and `scans` and `classes` tell the class of a word by its spelling. What a
+// word is read as is asked of the space: the words are not kept a second time here.
 private struct Tables {
   cupper: List<Int>,
   creach: List<Int>,
@@ -1475,6 +1602,33 @@ private struct Tables {
   common: List<Bool>,
   named: List<Bool>,
   empty_con: Int,
+  marks: Marks,
+  cuts: List<Cut>,
+  scans: List<Scan>,
+  classes: List<Map<Int, String>>,
+}
+
+// An ending, and its rules in their order.
+private struct Ending {
+  name: String,
+  rules: List<Rule>,
+}
+
+// A way a form is made of its stem ("?Cy>ies"): where the stem ends in `left` after what `before` asks for ('C' a letter that is no
+// vowel, '?' any letter; `whole`: and nothing before that), `right` takes the place of `left`.
+private struct Rule {
+  before: Bytes,
+  left: Bytes,
+  right: Bytes,
+  whole: Bool,
+}
+
+private struct Marks {
+  left: List<Bytes>,
+  right: List<Bytes>,
+  suffix: List<Bytes>,
+  prefix: List<Bytes>,
+  middle: List<Bytes>,
   quotes: List<String>,
   bullets: List<String>,
 }
@@ -1519,65 +1673,91 @@ private def head_of(a: String, b: String) -> Int {
   return 0;
 }
 
-private def tables_from_space() -> Tables with actor_io {
-  let st = tags(LinkDictionary, "=SETTINGS");
-  var quotes: List<String> = [];
-  var bullets: List<String> = [];
-  for x in st {
-    if (txt.starts_with(x, "quote:")) {
-      quotes.append(after(x, "quote:"));
-    }
-    if (txt.starts_with(x, "bullet:")) {
-      bullets.append(after(x, "bullet:"));
-    }
+// What is in a list of the grammar, in its order.
+private kept def the(name: String) -> List<String> {
+  return list.collect(match all ("=" + name) -[]-> () in fixed LinkDictionary, fn(l: List<String>) => l[2]);
+}
+
+private def number_of(name: String) -> Int {
+  return unwrap_or(txt.parse_int(after(name, "d:")), 0);
+}
+
+private def bytes_of(names: List<String>) -> List<Bytes> {
+  return list.collect(names, fn(w: String) => bytes(after(w, "w:")));
+}
+
+private def words_as(label: String) -> List<String> {
+  return list.collect(the(label), fn(w: String) => after(w, "w:"));
+}
+
+// The endings a word may be a form by, in the grammar's order: those that a rule links its last letters to.
+private def endings_of(w: Bytes, longest: Int) -> List<Ending> {
+  var tails: List<String> = [];
+  for k in 1 .. min(longest, len(w)) + 1 {
+    tails.append("-" + text(slice(w, len(w) - k, len(w))));
   }
-  // The connectors: each has its right end inside the sphere of its kind of link, and so have the pairs that join.
-  let nc = tag_number(st, "connectors:", 0);
+  let found = list.collect(match all (tails) -[]-> () in fixed LinkDictionary, fn(l: List<String>) => l[2]);
+  if (len(found) == 0) {
+    return [];
+  }
+  return list.collect(list.keep(the("ending"), fn(e: String) => list.contains(found, e)), fn(e: String) => ending_from(e));
+}
+
+// A rule is a link from the suffix it makes to its ending.
+private kept def ending_from(name: String) -> Ending {
+  let rules = list.keep(match all (name) <-[]- () in fixed LinkDictionary, fn(l: List<String>) => txt.starts_with(l[2], "-"));
+  return Ending(after(name, "e:"), list.collect(rules, fn(l: List<String>) => rule_of(bytes(l[1]))));
+}
+
+// The letters that are vowels.
+private kept def vowels() -> Bytes {
+  return bytes(tag_value(tags(fixed LinkDictionary, "=ending"), "vowels:"));
+}
+
+private def rule_of(b: Bytes) -> Rule {
+  var at = 0;
+  let whole = b[0] == 94;
+  if (whole) {
+    at = 1;
+  }
+  let from = at;
+  while (b[at] == 67 || b[at] == 63) {
+    at += 1;
+  }
+  let to = unwrap_or(list.find_index(b, fn(x: U8) => x == 62), 0);
+  return Rule(slice(b, from, at), slice(b, at, to), slice(b, to + 1, len(b)), whole);
+}
+
+private def tables_from_space(names: List<String>) -> Tables {
+  let nc = len(names);
+  let ends = list.collect(names, fn(c: String) => "r:" + c);
+  var cid: Map<String, Int> = [:];
+  var uid: Map<String, Int> = [:];
   var cupper: List<Int> = [];
-  var chead: List<String> = [];
   var creach: List<Int> = [];
   for c in 0 .. nc {
-    cupper.append(0);
-    chead.append("");
-    creach.append(0);
-  }
-  var cid: Map<String, Int> = [:];
-  var pairs: List<String> = [];
-  let kinds = settings("link kind");
-  for ui in 0 .. len(kinds) {
-    let ub = bytes(after(kinds[ui], "u:"));
-    for h in under(LinkDictionary, kinds[ui]) {
-      if (txt.starts_with(h.name, "r:")) {
-        let name = after(h.name, "r:");
-        let ts = tags(LinkDictionary, h.name);
-        let c = tag_number(ts, "number:", 0);
-        cid[name] = c;
-        cupper[c] = ui;
-        creach[c] = tag_number(ts, "reach:", 0);
-        // A connector's name is its head mark (h or d, when it has one), its upper part, then its subscript.
-        let b = bytes(name);
-        if (len(b) > len(ub) && is_lower_byte(b[0]) && slice(b, 1, 1 + len(ub)) == ub) {
-          chead[c] = text([b[0]]);
-        }
-      } else if (txt.starts_with(h.name, "j:")) {
-        pairs.append(h.name);
-      }
+    cid[names[c]] = c;
+    let u = upper_part(unmarked(names[c]));
+    if (!has(uid, u)) {
+      uid[u] = len(uid);
     }
+    cupper.append(uid[u]);
+    creach.append(tag_number(tags(fixed LinkDictionary, ends[c]), "reach:", 0));
   }
   let stride = (nc + 63) / 64;
   var mbits = zeros(nc * stride);
   // the links by name, then head mark
+  let pairs = match all (ends) -[]-> () in fixed LinkDictionary;
   var made: Map<String, Bool> = [:];
   var pair_of: List<Int> = [];
   var made_of: List<String> = [];
   for p in pairs {
-    let two = meets(LinkDictionary, p, "joins");
-    let a = cid[after(two[0], "r:")];
-    let b = cid[after(two[1], "l:")];
-    bit_set(inout mbits, a * stride, b);
-    let link = tags(LinkDictionary, p)[0] + " " + str(head_of(chead[a], chead[b]) + 1);
+    let x = after(p[0], "r:");
+    let y = after(p[2], "l:");
+    bit_set(inout mbits, cid[x] * stride, cid[y]);
+    let link = p[1] + " " + str(head_of(head_mark(x), head_mark(y)) + 1);
     made[link] = true;
-    pair_of.append(a * nc + b);
+    pair_of.append(cid[x] * nc + cid[y]);
     made_of.append(link);
   }
   var links = keys(made);
@@ -1608,16 +1788,79 @@ private def tables_from_space() -> Tables with actor_io {
     }
   }
   j0.append(len(j));
-  var empty: List<Bool> = [];
-  var common: List<Bool> = [];
-  var named: List<Bool> = [];
-  for k in 0 .. tag_number(st, "definitions:", 0) {
-    let ts = tags(LinkDictionary, def_name(k));
-    empty.append(list.contains(ts, "empty"));
-    common.append(list.contains(ts, "common"));
-    named.append(list.contains(ts, "name"));
+  let st = tags(fixed LinkDictionary, GRAMMAR);
+  let n = tag_number(st, "definitions:", 0);
+  let marks = Marks(bytes_of(the("left")), bytes_of(the("right")), bytes_of(the("suffix")), bytes_of(the("prefix")), bytes_of(the("middle")), words_as("quote"), words_as("bullet"));
+  let spellings = the("spelling");
+  return Tables(cupper, creach, len(uid), nc, stride, mbits, kind_of, kname, khead, j0, j, flags_of("empty", n), flags_of("common", n), flags_of("named", n), unwrap_or(get(cid, tag_value(st, "empty:")), -1), marks, list.collect(the("cut"), fn(c: String) => cut_from(c)), list.collect(spellings, fn(x: String) => scan_from(x)), list.collect(spellings, fn(x: String) => classes_from(x)));
+}
+
+// Of the `n` definitions, which are in a list.
+private def flags_of(label: String, n: Int) -> List<Bool> {
+  var out = list.collect(list.range(0, n), fn(k: Int) => false);
+  for d in the(label) {
+    out[number_of(d)] = true;
   }
-  return Tables(cupper, creach, len(kinds), nc, stride, mbits, kind_of, kname, khead, j0, j, empty, common, named, tag_number(st, "empty:", -1), quotes, bullets);
+  return out;
+}
+
+// A connector's name is its head mark (h or d, when it has one), its upper part, then its subscript.
+private def head_mark(name: String) -> String {
+  let b = bytes(name);
+  if (len(b) > 1 && is_lower_byte(b[0]) && !is_lower_byte(b[1])) {
+    return text([b[0]]);
+  }
+  return "";
+}
+
+private def unmarked(name: String) -> String {
+  return after(name, head_mark(name));
+}
+
+private def template_from(name: String) -> Bytes {
+  return bytes(tag_value(tags(fixed LinkDictionary, name), "template:"));
+}
+
+private def cut_from(name: String) -> Cut {
+  let b = template_from(name);
+  var at = 0;
+  let from = number_at(b, inout at);
+  let to = number_at(b, inout at);
+  let places = number_at(b, inout at);
+  var c = Cut(from, to, []);
+  for s in 0 .. places {
+    let set = numbers_from(b, 256, inout at);
+    c.sets.append(list.collect(set, fn(x: Int) => x == 1));
+  }
+  return c;
+}
+
+private def scan_from(name: String) -> Scan {
+  let b = template_from(name);
+  var at = 0;
+  let wide = number_at(b, inout at);
+  let states = number_at(b, inout at);
+  let groups = numbers_from(b, 256, inout at);
+  let to = numbers_from(b, wide * states, inout at);
+  let says = numbers_from(b, states, inout at);
+  return Scan(wide, groups, list.collect(to, fn(x: Int) => x * wide), says);
+}
+
+private def classes_from(name: String) -> Map<Int, String> {
+  var out: Map<Int, String> = [:];
+  for l in match all (name) -[]-> () in fixed LinkDictionary {
+    out[unwrap_or(txt.parse_int(l[1]), 0)] = after(l[2], "w:");
+  }
+  return out;
+}
+
+private def numbers_from(b: Bytes, n: Int, inout at: Int) -> List<Int> {
+  var out: List<Int> = [];
+  for i in 0 .. n {
+    let x = number_at(b, inout at);
+    out.append(x);
+  }
+  return out;
 }
 )conforma";
 const char kLinks1[] = R"conforma(
@@ -1662,16 +1905,16 @@ private struct Side {
   go: List<U64>,
 }
 
-// Every definition's template, as it was compiled: `kept` holds them one after another, that of
-// definition `k` from `k0[k]` to `k0[k + 1]`. One is opened, into the lists of the two lanes and those below, when
-// a word first needs it, and stays open (`open`; empty while none is). `most` is the most states a lane
+// The templates of the `count` definitions that are open. One is opened, read from the space into the lists of the two
+// lanes and those below, when a word first needs it, and stays open (`open`; empty while none is). `numbers` are the
+// numbers of the connectors by their names. `most` is the most states a lane
 // has, and `wide` the 64-bit words of a set of a definition's right ends. Per definition, `a0` is where
 // the rows of its left ends start; per row, `p0` is where its pairs start (right end `pb`, cost `pc`),
 // up to where the next row's do, the same as bits in `pw`. Per definition, `r0` is where its right ends
 // start, and per right end `rf0` where in the right lane's ends (`rf`) it is met.
 private struct Templates {
-  kept: Bytes,
-  k0: List<Int>,
+  count: Int,
+  numbers: Map<String, Int>,
   most: Int,
   wide: Int,
   open: List<Bool>,
@@ -1711,7 +1954,7 @@ private def all_open(tp: Templates, defs: List<Int>) -> Bool {
 
 private def open_all(inout tp: Templates, defs: List<Int>) {
   if (len(tp.open) == 0) {
-    let n = len(tp.k0) - 1;
+    let n = tp.count;
     for i in 0 .. n {
       tp.open.append(false);
     }
@@ -1731,10 +1974,12 @@ private def open_all(inout tp: Templates, defs: List<Int>) {
 private def open_one(inout tp: Templates, k: Int) {
   let wide = tp.wide;
   let none = u64(0);
-  let b = slice(tp.kept, tp.k0[k], tp.k0[k + 1]);
+  let made = match all (def_name(k)) -[]-> () in fixed LinkDictionary;
+  let numbers = tp.numbers;
+  open_lane(made[0][2], k, wide, numbers, inout tp.l);
+  open_lane(made[1][2], k, wide, numbers, inout tp.r);
+  let b = template_from(made[2][2]);
   var at = 0;
-  open_lane(b, k, wide, inout at, inout tp.l);
-  open_lane(b, k, wide, inout at, inout tp.r);
   tp.a0[k] = len(tp.p0);
   let rows = number_at(b, inout at);
   for a in 0 .. rows + 1 {
@@ -1787,16 +2032,24 @@ private def open_one(inout tp: Templates, k: Int) {
   lies_on(inout tp.r, k, wide);
 }
 
-private def open_lane(b: Bytes, k: Int, wide: Int, inout at: Int, inout s: Side) {
+private def open_lane(name: String, k: Int, wide: Int, numbers: Map<String, Int>, inout s: Side) {
+  // (the names of connectors begin with "l:" or "r:")
+  let connectors = list.collect(match all (name) -[]-> () in fixed LinkDictionary, fn(l: List<String>) => numbers[slice(l[2], 2, len(l[2]))]);
+  let b = template_from(name);
+  var at = 0;
   let states = number_at(b, inout at);
   s.states[k] = states;
   s.e0[k] = len(s.link);
   s.c0[k] = len(s.cs);
   let links = number_at(b, inout at);
+  var from = 0;
   for i in 0 .. links {
-    let from = number_at(b, inout at);
-    let to = number_at(b, inout at);
-    let con = number_at(b, inout at);
+    let step = number_at(b, inout at);
+    from += step;
+    let over = number_at(b, inout at);
+    let to = from + over;
+    let place = number_at(b, inout at);
+    let con = connectors[place];
     let cost = number_at(b, inout at);
     s.link.append(packed(from, to, con));
     s.cost.append(cost);
@@ -1828,45 +2081,14 @@ private def open_lane(b: Bytes, k: Int, wide: Int, inout at: Int, inout s: Side)
   }
 }
 
-// The templates of the `n` definitions as the space keeps them, none open.
-private def templates_from_space(n: Int) -> Templates with actor_io {
-  var kept: Bytes = [];
-  var k0: List<Int> = [];
-  var most = 1;
-  var classes = 1;
-  for k in 0 .. n {
-    k0.append(len(kept));
-    let b = bytes(tag_value(tags(LinkDictionary, def_name(k)), "template:"));
-    for x in b {
-      kept.append(x);
-    }
-    var at = 0;
-    for lane in 0 .. 2 {
-      let states = number_at(b, inout at);
-      most = max(most, states);
-      let links = number_at(b, inout at);
-      pass_over(b, links * 4, inout at);
-      let ends = number_at(b, inout at);
-      pass_over(b, ends * 3, inout at);
-    }
-    let rows = number_at(b, inout at);
-    for a in 0 .. rows {
-      let pairs = number_at(b, inout at);
-      for q in 0 .. pairs {
-        let end = number_at(b, inout at);
-        classes = max(classes, end + 1);
-        pass_over(b, 1, inout at);
-      }
-    }
+// The templates of the grammar, none open.
+private def templates_from_space(connectors: List<String>) -> Templates {
+  let st = tags(fixed LinkDictionary, GRAMMAR);
+  var numbers: Map<String, Int> = [:];
+  for c in 0 .. len(connectors) {
+    numbers[connectors[c]] = c;
   }
-  k0.append(len(kept));
-  return Templates(kept, k0, most, (classes + 63) / 64, [], side(0), side(0), [], [], [], [], [], [], [], []);
-}
-
-private def pass_over(b: Bytes, n: Int, inout at: Int) {
-  for i in 0 .. n {
-    let x = number_at(b, inout at);
-  }
+  return Templates(tag_number(st, "definitions:", 0), numbers, tag_number(st, "states:", 1), (tag_number(st, "ends:", 1) + 63) / 64, [], side(0), side(0), [], [], [], [], [], [], [], []);
 }
 
 // What lies on from a state lies on from those that lead to it.
@@ -1938,22 +2160,12 @@ private def any_is(ps: List<String>, from: Int, name: String) -> Bool {
   return false;
 }
 
-// What the dictionary names of itself with the label, in its order.
-private def settings(label: String) -> List<String> with actor_io {
-  let links = match all ("=SETTINGS") -[label]-> () in LinkDictionary;
-  var out: List<String> = [];
-  for l in links {
-    out.append(l[2]);
-  }
-  return out;
-}
-
-private def rules_from_space(t: Tables) -> RuleBook with actor_io {
+private def rules_from_space(t: Tables) -> RuleBook {
   var rules: List<List<String>> = [];
   var bars: List<Bool> = [];
   var sets: Map<String, List<String>> = [:];
-  for q in settings("rule") {
-    let x = txt.split(tag_value(tags(LinkDictionary, q), "rule:"), " ");
+  for q in the("rule") {
+    let x = txt.split(tag_value(tags(fixed LinkDictionary, q), "rule:"), " ");
     if (x[0] == "needs" || x[0] == "bars") {
       rules.append(x);
       bars.append(x[0] == "bars");
@@ -2103,7 +2315,7 @@ private struct Words {
   index: Table,
 }
 
-// What `links_lookup` packs: a reading of a word, and its definition's number.
+// A reading of a word, and its definition's number.
 private struct Look {
   entry: String,
   stem: String,
@@ -2144,15 +2356,409 @@ private def lower_ascii(s: String) -> String {
   return text(b);
 }
 
-// The readings the grammar has for a spelling: none when it has it not.
-private def looked_up(grammar: String, spelling: String) -> List<Look> {
-  let found: Result<List<Look>, String> = unpack(unwrap_or(links_lookup(grammar, spelling), []));
-  return unwrap_or(found, []);
+// --- a word looked up in the space -----------------------------------------------------------------------------------
+// The patterns a stem fills.
+private def patterns_of(stem: String) -> List<String> {
+  return list.collect(match all ("s:" + stem) -["fills"]-> () in fixed LinkDictionary, fn(l: List<String>) => after(l[2], "p:"));
+}
+
+// The forms of the stems of a pattern.
+private kept def forms_of(pattern: String) -> List<DForm> {
+  var out: List<DForm> = [];
+  for l in match all ("p:" + pattern) -[]-> () in fixed LinkDictionary {
+    if (l[1] == "last") {
+      continue;
+    }
+    let at = unwrap_or(txt.find_text(l[1], " "), -1);
+    out.append(DForm(slice(l[1], at + 1, len(l[1])), number_of(l[2]), slice(l[1], 0, max(at, 0))));
+  }
+  return out;
+}
+
+// What the last word of a phrase of a pattern is read as, of two words, of three, ..
+private def last_of(pattern: String) -> List<Int> {
+  return list.collect(match all ("p:" + pattern) -["last"]-> () in fixed LinkDictionary, fn(l: List<String>) => number_of(l[2]));
+}
+
+// The forms of a stem in a pattern that no ending makes.
+private def written_out(stem: String, pattern: String, ending: String) -> List<String> {
+  var out: List<String> = [];
+  for l in match all ("s:" + stem) -[ending]-> () in fixed LinkDictionary {
+    if (l[2] == "p:" + pattern) {
+      out.append(stem);
+    }
+  }
+  return list.concat(out, list.collect(match all ("s:" + stem) <-[pattern + " " + ending]- () in fixed LinkDictionary, fn(l: List<String>) => after(l[2], "s:")));
+}
+
+private def begins(b: Bytes, head: Bytes) -> Bool {
+  return len(b) >= len(head) && slice(b, 0, len(head)) == head;
+}
+
+private def ends(b: Bytes, tail: Bytes) -> Bool {
+  return len(b) >= len(tail) && slice(b, len(b) - len(tail), len(b)) == tail;
+}
+
+// What an ending makes of a stem, by the first of its rules that fits it; nothing where none does.
+private def form_by(e: Ending, vowels: Bytes, stem: Bytes) -> Bytes {
+  for r in e.rules {
+    let kept = len(stem) - len(r.left);
+    let n = len(r.before);
+    if (kept < n || !ends(stem, r.left) || r.whole && kept != n) {
+      continue;
+    }
+    var fits = true;
+    for i in 0 .. n {
+      fits = fits && (r.before[i] == 63 || !list.contains(vowels, stem[kept - n + i]));
+    }
+    if (fits) {
+      return list.concat(slice(stem, 0, kept), r.right);
+    }
+  }
+  return [];
+}
+
+// The readings of a word as written, in the order of the grammar: none when it has it not.
+private kept def looked_up(word: String) -> List<Look> {
+  var out: List<Look> = [];
+  for l in match all ("w:" + word) -[]-> () in fixed LinkDictionary {
+    if (!txt.starts_with(l[2], "d:")) {
+      continue;
+    }
+    if (txt.starts_with(l[1], "=")) {
+      out.append(Look(after(l[1], "="), word, "", number_of(l[2])));
+    } else {
+      out.append(Look(word + l[1], word, "", number_of(l[2])));
+    }
+  }
+  // as a stem, then as a form of one that no ending makes
+  let own = match all ("s:" + word) -[]-> () in fixed LinkDictionary;
+  for l in own {
+    if (l[1] == "fills") {
+      for f in forms_of(after(l[2], "p:")) {
+        if (f.ending == "") {
+          out.append(Look(word + f.adds, word, "", f.formula));
+        }
+      }
+    }
+  }
+  for l in own {
+    if (l[1] == "fills" || l[1] == "begins with") {
+      continue;
+    }
+    // ("noun many" to its stem, or "many" to the pattern where it is spelled as its stem is)
+    let itself = txt.starts_with(l[2], "p:");
+    let two = match (itself) {
+      true => [after(l[2], "p:"), l[1]],
+      false => txt.split(l[1], " "),
+    };
+    let stem = match (itself) {
+      true => word,
+      false => after(l[2], "s:"),
+    };
+    for f in forms_of(two[0]) {
+      if (f.ending == two[1]) {
+        out.append(Look(word + f.adds, stem, f.ending, f.formula));
+      }
+    }
+  }
+  // by each ending: back to the stem each of its rules would have made the word of
+  let w = bytes(word);
+  let says = tags(fixed LinkDictionary, "=ending");
+  let vowel = bytes(tag_value(says, "vowels:"));
+  for e in endings_of(w, tag_number(says, "longest:", 0)) {
+    var said: List<Bytes> = [];
+    for r in e.rules {
+      if (!ends(w, r.right)) {
+        continue;
+      }
+      let stem = list.concat(slice(w, 0, len(w) - len(r.right)), r.left);
+      if (list.contains(said, stem)) {
+        continue;
+      }
+      said.append(stem);
+      let name = text(stem);
+      let patterns = patterns_of(name);
+      if (len(patterns) == 0 || form_by(e, vowel, stem) != w) {
+        continue;
+      }
+      for p in patterns {
+        for f in forms_of(p) {
+          if (f.ending == e.name && len(written_out(name, p, e.name)) == 0) {
+            out.append(Look(word + f.adds, name, e.name, f.formula));
+          }
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // The readings of a word class ("<CAPITALIZED-WORDS>"), or of an unknown word, as those of `form`: it is its own stem.
-private def looked_up_as(grammar: String, class: String, form: String) -> List<Look> {
-  return list.collect(looked_up(grammar, class), fn(x: Look) => Look(x.entry, form, "", x.formula));
+private def looked_up_as(class: String, form: String) -> List<Look> {
+  return list.collect(looked_up(class), fn(x: Look) => Look(x.entry, form, "", x.formula));
+}
+
+// The class a word the grammar does not have is of, by its spelling; "" when it is of none.
+private def class_of(t: Tables, word: String) -> String {
+  let b = bytes(word);
+  for i in 0 .. len(t.scans) {
+    let x = t.scans[i];
+    var at = 0;
+    for c in b {
+      at = x.table[at + x.groups[int(c)]];
+    }
+    let says = x.says[at / x.wide];
+    if (says >= 0) {
+      return t.classes[i][says];
+    }
+  }
+  return "";
+}
+
+// The phrases of the words that begin with a word: every word of one but the last links to the next alone.
+private def phrases_with(word: String) -> List<Phrase> {
+  var out: List<Phrase> = [];
+  for l in match all ("s:" + word) <-["begins with"]- () in fixed LinkDictionary {
+    let stem = after(l[2], "s:");
+    let words = txt.split(stem, "_");
+    let n = len(words);
+    let inner = the("phrase");
+    for p in patterns_of(stem) {
+      var looks: List<Look> = [];
+      for k in 0 .. n - 1 {
+        looks.append(Look(words[k] + ".I", words[k], "", number_of(inner[k])));
+      }
+      looks.append(Look(stem + forms_of(p)[0].adds, stem, "", last_of(p)[n - 2]));
+      out.append(Phrase(words, looks));
+    }
+  }
+  return out;
+}
+
+// --- a text cut into words -------------------------------------------------------------------------------------------
+private def is_space(b: U8) -> Bool {
+  return b == 32 || b >= 9 && b <= 13;
+}
+
+// A token after which a sentence may end: one made of full stops, question and exclamation marks and ellipses.
+private def ends_sentence(b: Bytes) -> Bool {
+  var i = 0;
+  while (i < len(b)) {
+    if (b[i] == 46 || b[i] == 63 || b[i] == 33) {
+      i += 1;
+    } else if (i + 3 <= len(b) && list.contains(["…", "。"], text(slice(b, i, i + 3)))) {
+      i += 3;
+    } else {
+      return false;
+    }
+  }
+  return len(b) > 0;
+}
+
+// A token that closes what a sentence's end may be inside of: quotes and brackets.
+private def a_closing_mark(form: String) -> Bool {
+  return list.contains([")", "]", "}", "\"", "'", "”", "’", "»", "''"], form);
+}
+
+// A token a sentence may begin with: a capital letter or a digit first, an opening quote or bracket, or a letter outside ASCII.
+private def may_begin(form: String) -> Bool {
+  let c = bytes(form)[0];
+  return is_upper_byte(c) || c >= 48 && c <= 57 || c >= 128 || list.contains([34, 39, 40, 91], int(c));
+}
+
+// Is this a word the grammar reads as it is, with nothing to cut off?
+private def known(t: Tables, b: Bytes) -> Bool {
+  let word = text(b);
+  return len(looked_up(word)) > 0 || is_upper_byte(b[0]) && len(looked_up(lower_ascii(word))) > 0 || class_of(t, word) != "";
+}
+
+// The first of these marks that stands at a place of a word, with a letter after it; its length, 0 where none does.
+private def mark_at(marks: List<Bytes>, b: Bytes, at: Int) -> Int {
+  for m in marks {
+    if (at + len(m) < len(b) && slice(b, at, at + len(m)) == m) {
+      return len(m);
+    }
+  }
+  return 0;
+}
+
+private def mark_before_end(marks: List<Bytes>, b: Bytes) -> Int {
+  for m in marks {
+    if (len(b) > len(m) && ends(b, m)) {
+      return len(m);
+    }
+  }
+  return 0;
+}
+
+// Where a mark told by what stands around it is found first: where its places begin; -1 when it is not there.
+private def cut_at(c: Cut, b: Bytes) -> Int {
+  for i in 0 .. len(b) - len(c.sets) + 1 {
+    var fits = true;
+    for k in 0 .. len(c.sets) {
+      fits = fits && c.sets[k][int(b[i + k])];
+    }
+    if (fits) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The tokens of one run of characters without spaces, by the places they end: marks in its middle cut it, then those told
+// by what stands around them, and then marks come off the ends of each part until the rest is a word the grammar reads.
+private def cut_up(t: Tables, chunk: Bytes) -> List<Int> {
+  var ends_at: List<Int> = [];
+  var from = 0;
+  if (!known(t, chunk)) {
+    var i = 1;
+    while (i + 1 < len(chunk)) {
+      let n = mark_at(t.marks.middle, chunk, i);
+      if (n == 0) {
+        i += 1;
+        continue;
+      }
+      if (i > from) {
+        ends_at.append(i);
+      }
+      ends_at.append(i + n);
+      from = i + n;
+      i = from + 1;
+    }
+  }
+  if (from < len(chunk)) {
+    ends_at.append(len(chunk));
+  }
+  for c in t.cuts {
+    var next: List<Int> = [];
+    var at = 0;
+    for end in ends_at {
+      var cutting = true;
+      while (cutting) {
+        let rest = slice(chunk, at, end);
+        let found = cut_at(c, rest);
+        cutting = found >= 0 && found + c.from > 0 && found + c.to < len(rest) && !known(t, rest);
+        if (cutting) {
+          next.append(at + found + c.from);
+          next.append(at + found + c.to);
+          at += found + c.to;
+        }
+      }
+      next.append(end);
+      at = end;
+    }
+    ends_at = next;
+  }
+  var out: List<Int> = [];
+  var at = 0;
+  for end in ends_at {
+    var a = at;
+    var b = end;
+    var off: List<Int> = [];
+    var cutting = true;
+    while (cutting && !known(t, slice(chunk, a, b))) {
+      let rest = slice(chunk, a, b);
+      var front = mark_at(t.marks.left, rest, 0);
+      var back = 0;
+      if (front == 0) {
+        back = mark_before_end(t.marks.right, rest);
+      }
+      if (front == 0 && back == 0) {
+        back = mark_before_end(t.marks.suffix, rest);
+      }
+      if (front == 0 && back == 0) {
+        front = mark_at(t.marks.prefix, rest, 0);
+      }
+      cutting = front + back > 0;
+      if (front > 0) {
+        a += front;
+        out.append(a);
+      }
+      if (back > 0) {
+        off.append(b);
+        b -= back;
+      }
+    }
+    out.append(b);
+    for i in 0 .. len(off) {
+      out.append(off[len(off) - 1 - i]);
+    }
+    at = end;
+  }
+  return out;
+}
+
+// The sentences of a text as tokens: a line ends a sentence, and so does a token that ends one (with the
+// closing marks after it) when what follows may begin one, but for the full stop of an initial.
+private def sentences_of(t: Tables, whole: String) -> List<List<LinkToken>> {
+  let b = bytes(whole);
+  var out: List<List<LinkToken>> = [];
+  var cuts: Map<String, List<Int>> = [:];
+  var toks: List<LinkToken> = [];
+  var i = 0;
+  while (i < len(b)) {
+    if (b[i] == 10) {
+      add_sentences(toks, inout out);
+      toks = [];
+    }
+    let gap = space_at(b, i);
+    if (gap > 0) {
+      i += gap;
+      continue;
+    }
+    let from = i;
+    while (i < len(b) && space_at(b, i) == 0) {
+      i += 1;
+    }
+    let chunk = slice(b, from, i);
+    let form = text(chunk);
+    if (!has(cuts, form)) {
+      cuts[form] = cut_up(t, chunk);
+    }
+    var at = 0;
+    for end in cuts[form] {
+      toks.append(LinkToken(text(slice(chunk, at, end)), from + at, from + end));
+      at = end;
+    }
+  }
+  add_sentences(toks, inout out);
+  return out;
+}
+
+// How many bytes a space at a place of a text takes, 0 where there is none; one that does not break a line is a space.
+private def space_at(b: Bytes, i: Int) -> Int {
+  if (is_space(b[i])) {
+    return 1;
+  }
+  if (b[i] == 194 && i + 1 < len(b) && b[i + 1] == 160) {
+    return 2;
+  }
+  return 0;
+}
+
+private def add_sentences(toks: List<LinkToken>, inout out: List<List<LinkToken>>) {
+  var from = 0;
+  var k = 0;
+  while (k < len(toks)) {
+    if (!ends_sentence(bytes(toks[k].form))) {
+      k += 1;
+      continue;
+    }
+    var j = k + 1;
+    while (j < len(toks) && a_closing_mark(toks[j].form)) {
+      j += 1;
+    }
+    let initial = k > 0 && toks[k].form == "." && len(bytes(toks[k - 1].form)) == 1 && is_upper_byte(bytes(toks[k - 1].form)[0]);
+    if ((j == len(toks) || may_begin(toks[j].form)) && !initial) {
+      out.append(slice(toks, from, j));
+      from = j;
+    }
+    k = j;
+  }
+  if (from < len(toks)) {
+    out.append(slice(toks, from, len(toks)));
+  }
 }
 
 private def any_flag(flags: List<Bool>, looked: List<Look>) -> Bool {
@@ -2180,13 +2786,13 @@ private struct MetWord {
   phrases: List<MetPhrase>,
 }
 
-// A phrase of the words given that begins with a word: its words, and the number of the reading each has in it.
+// A phrase of the words that begins with a word: its words, and the number of the reading each has in it.
 private struct MetPhrase {
   words: List<String>,
   looks: List<Int>,
 }
 
-// What `links_phrases` packs: the words of a phrase, and the reading of each.
+// A phrase as it is looked up: its words, and the reading of each.
 private struct Phrase {
   words: List<String>,
   looks: List<Look>,
@@ -2214,7 +2820,7 @@ private def written(t: Tables, toks: List<LinkToken>, opens: Bool) -> List<Writt
   for tk in toks {
     let b = bytes(tk.form);
     let capital = len(b) > 0 && b[0] >= 65 && b[0] <= 90;
-    let conventional = capital && (first || before == ":" || before == "." || before == "..." || before == "…" || before == "?" || before == "!" || before == "？" || before == "！" || list.contains(t.bullets, before) || list.contains(t.quotes, before));
+    let conventional = capital && (first || before == ":" || before == "." || before == "..." || before == "…" || before == "?" || before == "!" || before == "？" || before == "！" || list.contains(t.marks.bullets, before) || list.contains(t.marks.quotes, before));
     out.append(Written(tk.form, conventional));
     before = tk.form;
     first = false;
@@ -2258,8 +2864,8 @@ private struct Found {
   phrases: List<Phrase>,
 }
 
-private def unmet_in(r: LinkReader, text: String) -> Result<List<Found>, String> {
-  return Ok(list.collect(unmet(r, try runs_of(r, text)), fn(w: Written) => found(r.tables, r.name, w)));
+private def unmet_in(r: LinkReader, text: String) -> List<Found> {
+  return list.collect(unmet(r, runs_of(r, text)), fn(w: Written) => found(r.tables, w));
 }
 
 // A reader that has met too many words starts anew; the walls are looked up first.
@@ -2268,9 +2874,9 @@ private def make_room(inout r: LinkReader) {
     r.met = none_met();
   }
   if (len(r.met.walls) == 0) {
-    let grammar = r.name;
     for form in ["LEFT-WALL", "RIGHT-WALL"] {
-      let ids = numbered_once(inout r, looked_up(grammar, form));
+      let looks = looked_up(form);
+      let ids = numbered_once(inout r, looks);
       r.met.walls.append(MetWord(ids, false, []));
     }
   }
@@ -2308,7 +2914,7 @@ private def having_met(reader: LinkReader, new: List<Written>) -> LinkReader {
   if (len(r.met.walls) == 0) {
     make_room(inout r);
   }
-  learn(inout r, list.collect(new, fn(w: Written) => found(reader.tables, reader.name, w)));
+  learn(inout r, list.collect(new, fn(w: Written) => found(reader.tables, w)));
   return r;
 }
 
@@ -2333,32 +2939,31 @@ private def numbered_from(inout r: LinkReader, from: Int, l: Look) -> Int {
   return len(r.met.looks) - 1;
 }
 
-// The phrases of the words given that begin with a word.
-private def phrases_from(grammar: String, w: Written) -> List<Phrase> {
-  let own: Result<List<Phrase>, String> = unpack(unwrap_or(links_phrases(grammar, w.form), []));
+// The phrases of the words that begin with a word.
+private def phrases_from(w: Written) -> List<Phrase> {
+  let own = phrases_with(w.form);
   if (!w.first) {
-    return unwrap_or(own, []);
+    return own;
   }
-  let small: Result<List<Phrase>, String> = unpack(unwrap_or(links_phrases(grammar, lower_ascii(w.form)), []));
-  return list.concat(unwrap_or(own, []), unwrap_or(small, []));
+  return list.concat(own, phrases_with(lower_ascii(w.form)));
 }
 
 // A word's readings, as the dictionary gives them: one written with a capital where capitals are a
 // convention is also read as its lower-case word, and a word not in the dictionary by its class, else
 // as an unknown word.
-private def found(t: Tables, grammar: String, w: Written) -> Found {
-  var looked = looked_up(grammar, w.form);
+private def found(t: Tables, w: Written) -> Found {
+  var looked = looked_up(w.form);
   let known = len(looked) > 0;
   if (w.first) {
-    let small = looked_up(grammar, lower_ascii(w.form));
+    let small = looked_up(lower_ascii(w.form));
     if (len(small) > 0) {
       for l in small {
         looked.append(l);
       }
       if (!known) {
-        let c = unwrap_or(links_class(grammar, w.form), "");
+        let c = class_of(t, w.form);
         if (c != "") {
-          let named = looked_up_as(grammar, c, w.form);
+          let named = looked_up_as(c, w.form);
           if (any_flag(t.common, small) || any_flag(t.named, named)) {
             for l in named {
               looked.append(l);
@@ -2368,16 +2973,16 @@ private def found(t: Tables, grammar: String, w: Written) -> Found {
       }
     }
   }
-  let phrases = phrases_from(grammar, w);
+  let phrases = phrases_from(w);
   if (len(looked) > 0) {
     return Found(w, looked, false, phrases);
   }
-  let c = unwrap_or(links_class(grammar, w.form), "");
+  let c = class_of(t, w.form);
   if (c != "") {
-    looked = looked_up_as(grammar, c, w.form);
+    looked = looked_up_as(c, w.form);
   }
   if (len(looked) == 0) {
-    looked = looked_up_as(grammar, "<UNKNOWN-WORD>", w.form);
+    looked = looked_up_as("<UNKNOWN-WORD>", w.form);
   }
   return Found(w, looked, len(looked) > 0, phrases);
 }

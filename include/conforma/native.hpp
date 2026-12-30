@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "conforma/ast.hpp"
+#include "conforma/kept.hpp"
 #include "conforma/math.hpp"
 #include "conforma/par.hpp"
 #include "conforma/quantum.hpp"

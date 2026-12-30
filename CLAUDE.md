@@ -64,9 +64,18 @@ what comes next. These are the rules that do not change.
 - "Do not hardcode anything in the confirms or meaning. They should contain only precompiled
   templated implementations. The lists must go into git store and be referenced from there."
   (settled as: no program here holds a word of a language: the words, the endings, the numbers of
-  WordNet's files and the formulas of the entries are data files in the repository,
-  `grammar/en/`, and `english.conforma` fills in their templates; what a program loads is the
-  grammar compiled from them)
+  WordNet's files and the formulas of the entries are data, not code; since the next instruction
+  they are in one binary file, `grammar/en.grammar`)
+- "Any file in pure text is a source. If we have binary presentations of grammars, links, suffixes,
+  lists, ... why are we keeping textual source?", then "No one is going to change any of the text from
+  the source ... it is supposed to be presented in binary form in ec-hnsw space and static ones would be
+  part of conforma and dynamic one to be in git store", then "Any binary representation should be
+  referencable by ec-hnsw it is just the place it leave" (settled as: the grammar of English is one
+  binary file, a part of a space, and no text of it is kept; every link, ending, pattern, list and
+  rule in it is an entry of the space it is loaded into, found by its name; the `grammar` target asks
+  the space for each of them by the names in the file's own bytes, and fails when one is missing. What
+  a program adds, its words and all else, is another part, loaded into the same space from wherever
+  the program keeps it)
 
 ## What belongs in Conforma (agreed with the owner)
 

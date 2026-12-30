@@ -3,6 +3,40 @@
 A version is released when its number changes on `main` and every check has passed; the
 notes of a release are its section here (see `.github/release.sh`).
 
+## Unreleased
+
+Breaking: the calls of `std:links` that kept a grammar by a name are gone, as a grammar now lies in a space.
+
+- **A part of a space.** `save(S, path, in: thing)`, or `save(S, in: thing)` for bytes, saves one thing and all that lies in it, with
+  their links. `load` puts it into a space that may hold other things, where both are found, linked and asked in the same way. The same
+  part gives the same bytes wherever it was loaded. It stays packed in memory and an entry is read when it is asked for. `clear(S,
+  keep: thing)` empties the space but for such parts.
+- `fixed S` is what the loaded parts of `S` say, which does not change: `grade(fixed S, x)`, `tags(fixed S, x)` and `match all (x) -[]-> ()
+  in fixed S` need no effect and no message, so a pure function asks them on any thread.
+- `kept def f(..)`: a pure function whose answers a compiled program keeps, 16,384 for each thread.
+- `import "std:links" in S;` has a module keep what it keeps in a space of the program, beside what the program has there.
+- **A grammar is a part of a space.** `load(LinkDictionary, "en.grammar")`, the words the same way, then `links_reader()`: everything in a
+  grammar - each word, link, ending, pattern, list and rule - is an entry of the space, found by its name, and is changed with `put`, `link`
+  and `remove`. A reader asks the space itself, so nothing of the grammar is held beside it.
+- `grammar/` holds the grammar of English as one binary file, `en.grammar`. The text it was compiled from, the program that compiled it and
+  WordNet's lists are gone; so is the file of WordNet's words, which a program brings itself (`links_words`, or a part it saved). A
+  release has a few hundred, `grammar/sample.words`, to try the grammar with.
+- Measured, 100 KB of web text: 1.4 to 1.7 s on one thread and 0.46 to 0.58 s on four; the grammar and 92,000 stems load in 60 ms (`docs/measured.md`).
+  `conforma run grammar/read.conforma` starts in a third of a second, not in minutes.
+
+| 5.0 | Now |
+|---|---|
+| `links_compile(files, "en")`, `links_words(grammar, text)`: a format of their own | the bytes of a part; both need the effect `actor_io` and the space empty |
+| `links_load(name, grammar)`, `links_load_words(name, words)`, `links_space(name)` | `load(LinkDictionary, grammar)`, `load(LinkDictionary, words)` |
+| `links_reader(name)` | `links_reader()`, without an effect |
+| `read_links(reader, text)`, `reader.meet(texts)`: a `Result` | the value itself |
+| `links_forms(name, word)`, `links_forms_by(name, stem, ending)`: a `Result` | `links_forms(word)`, `links_forms_by(stem, ending)`: a list |
+| `links_entries(name, word)` | the `entry` of each of `links_forms(word)` |
+| `links_names(name)` | `under(LinkDictionary, "grammar")`: the entries that begin with `u:` |
+| `links_stem(name, word)` | the entry `s:word`: what a program knows of a stem goes on it as tags or links |
+| `links_class`, `links_acceptable`, `links_sentences`, `links_lookup`, `links_phrases`, `links_dictionary` | none: they served the module |
+| `grammar/en.links`, `grammar/en.words` of a release | `grammar/en.grammar`, `grammar/sample.words` |
+
 ## 5.0.0
 
 A space has nineteen calls in place of more than eighty. Programs written for 4.x must be changed; the checker names the new call

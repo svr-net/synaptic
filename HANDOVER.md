@@ -1255,6 +1255,20 @@ whatever order; `tests/test_put.cpp` checks that against random groupings in 3, 
 used up at once, so `put` is an error there. A save that appends writes what was taken out before what was put in, as widening gives a
 label a new record.
 
+**Parts of a space, and a grammar that is one: on the branch, not released (`CHANGELOG.md`, "Unreleased").**
+
+- `save(S, in: x)` writes one record, `kPart` of `space_file.hpp`: the names, what the links lead to outside, the tags, then an entry for
+  each name, numbered as they stand in it. `read_part` checks all of it once, so that reading an entry later cannot fail; the bytes stay
+  as they came and are shared by the coordinator (names), the router (index) and every thread that asks `fixed S`.
+- In the index a part is a `LoadedPart`: its nodes stand together from `base`, its channels are its own (group g has the channels g * 5
+  and up; group 0 is what is in no part), and its links are made by `prepare` or once 256 searches had to look into it. A search goes into a
+  part only when something in it can be nearer than the farthest it holds. The tags' edges and the names' slots are read from the part, not
+  copied. `clear(S, keep:)` empties the actors and adds the kept parts again at the next call that asks the space itself; `fixed S` goes on meanwhile.
+- `fixed S` is a list of the loaded parts, published by compare-exchange, that only `load` and `clear` change.
+- `std:links` puts a dictionary into the space, saves it as a part and reads it through `fixed` (`tables_from_space`, `templates_from_space`,
+  `rules_from_space`); a word is looked up by `kept` functions. What is left in C++ (`src/links.cpp`) reads the text of dictionary files.
+- `tests/grammar/index.conforma` reads the names out of the bytes of `en.grammar` by itself and asks the space for each.
+
 **The links that cannot be left out: done in pull request 122.** Release 3.10.0 had let a space leave out its links between near
 neighbours (`M: 0`). The program it was made for then ran for five releases with the HNSW of its spaces switched off, and nothing
 said so; the owner had asked for all of it to be used. What was changed:

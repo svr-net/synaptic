@@ -135,6 +135,7 @@ print(pack(both), pack(1.0));
 <li><strong>Appending.</strong> A save to the file the space was last saved to or loaded from appends only what changed. Otherwise, or when the file has grown past twice the space in memory, it writes the whole space beside the file and renames it into place in one step.</li>
 <li><strong>Loading.</strong> A file cut short in its last save loads to the save before. Damage anywhere else is an error and the space stays empty.</li>
 <li><strong>Memory.</strong> Besides the space it builds, a load holds one record at a time.</li>
+<li><strong>Parts.</strong> <a href="spaces.html#parts">One thing and what lies in it</a> is one record: the names, what its links lead to outside it, the tags, and an entry for each name. It stays packed in memory, and an entry is read when it is asked for.</li>
 </ul>
 </div></section>
 <section class="band b2"><div class="in">

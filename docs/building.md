@@ -25,8 +25,8 @@ docker build --target dist     -o out .   # the release build: the tarball for L
                                           #   then unpacked and used on another system (see Install)
 docker build --target wasm     -o out .   # the programs of `native`, compiled to WebAssembly (Emscripten) and run
                                           #   by Node.js, compared with the interpreter
-docker build --target grammar  -o out .   # the English grammar of grammar/ for std:links (out/en.links, en.words), and
-                                          #   sentences read by it as expected
+docker build --target grammar  -o out .   # the grammar of English in grammar/ for std:links: every entry of it found
+                                          #   through the index, and sentences read by it as expected
 docker build --target browser  -o out .   # the WebAssembly libraries of tests/native/exported/, called from a page
                                           #   in Chromium's headless shell
 docker build --target coverage -o out .   # the lines, functions and branches of src/ and include/ that the unit
@@ -93,13 +93,15 @@ the parts of the runtime the program uses and the source lines a run-time error 
 |---|---|
 | manifold math, conformal field, EC-HNSW index (with tags, caps, the graph walk and batches) | `include/conforma/geometry.hpp`, `src/geometry.cpp` |
 | the links of many entries made together, in steps | `src/link_all.hpp`, `src/link_all.cpp`, `src/steps.hpp` |
-| the file of a saved space (records with CRC-32, appended to) | `include/conforma/space_file.hpp`, `src/space_file.cpp` |
+| the file of a saved space (records with CRC-32, appended to), and of a part of one | `include/conforma/space_file.hpp`, `src/space_file.cpp` |
 | virtual actor runtime | `include/conforma/actor.hpp`, `src/actor.cpp` |
 | simulators, gates and modifiers, timing, noise, kernels, OpenQASM 3 export | `include/conforma/quantum.hpp`, `src/quantum.cpp` |
 | lexer, parser and formatter, checker | `include/conforma/ast.hpp`, `src/lexer.cpp`, `src/parser.cpp`, `src/typecheck.cpp` |
 | intermediate form: route plans, quantum blocks, the schedule | `src/ir.hpp`, `src/ir.cpp` |
 | interpreter and the engine's actors | `include/conforma/engine.hpp`, `src/engine.cpp` |
 | ahead-of-time compiler: C++ generation and what generated code calls | `src/codegen.hpp`, `src/codegen.cpp`, `include/conforma/native.hpp` |
+| the answers a `kept def` keeps | `include/conforma/kept.hpp` |
+| the files of a link grammar read into tables, for `std:links` | `include/conforma/links.hpp`, `src/links.cpp` |
 | typed binary records (`pack`, `unpack`) | `src/pack.hpp`, `src/pack.cpp` |
 | the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links` | `src/stdlib.cpp`, `src/stdlib_links.cpp` |
 | fused math kernels: the description every backend reads (C), the CPU loops, the registry of backends and the chains `gpu` and `qpu` | `include/conforma/math.h`, `include/conforma/math.hpp`, `src/math.cpp` |

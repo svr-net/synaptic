@@ -139,12 +139,13 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 <section class="band"><div class="in">
 <h2 id="links">Text read by a link grammar</h2>
-<p><a href="library.html#links"><code>read_links</code></a>, compiled: 100 KB of web text, 18,575 words and marks, by the Link Grammar project's English dictionary, three runs each; the same linkages on any number of threads.</p>
+<p><a href="library.html#links"><code>read_links</code></a>, compiled: 100 KB of web text, 18,000 to 19,100 words and marks, by the grammar of English that comes with Conforma and the 92,000 stems of WordNet and first names, three runs each of two pieces; the same linkages on any number of threads.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>One thread</th><th>Four threads</th></tr></thead>
 <tbody>
-<tr><td>the text read</td><td>2.1 to 3.3 s</td><td>0.9 to 1.1 s</td></tr>
-<tr><td>the compiled dictionary loaded, once, before it</td><td colspan="2">0.5 s</td></tr>
+<tr><td>the text read</td><td>1.4 to 1.7 s</td><td>0.46 to 0.58 s</td></tr>
+<tr><td>the grammar loaded, once, before it</td><td colspan="2">22 to 24 ms</td></tr>
+<tr><td>the words loaded</td><td colspan="2">33 to 36 ms</td></tr>
 </tbody></table></div>
 </div></section>
 <section class="band b2"><div class="in">
