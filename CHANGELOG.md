@@ -5,6 +5,8 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 6.1.1
+
 - A thread that waits for long pauses between looks, a millisecond at most, where it asked for its processor all the time: a program with
   `threads: 4` and nothing to do took all of 4 processors, and takes a few hundredths of one (`docs/measured.md`). There is still no lock,
   and a short wait ends as soon as it did. A call of a library's function that waits for another one, and a message that waits for room,
