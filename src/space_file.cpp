@@ -485,6 +485,8 @@ std::shared_ptr<const Part> read_part(std::vector<std::uint8_t> bytes) {
   Scan whole;
   std::string why;
   if (!scan(part->bytes.data(), part->bytes.size(), whole, why)) throw std::runtime_error(why);
+  // The settings, the part and the commit: unlike the file of a space, it is saved once, so more is no save that was cut short.
+  if (whole.records != 3 || whole.limit != whole.size) throw std::runtime_error("the part is damaged: something follows its end");
   const std::uint8_t* const data = part->bytes.data();
   const std::size_t settings = kHeaderBytes + 5;  // after its type and its length
   const std::size_t settings_end = settings + le32(data + kHeaderBytes + 1);

@@ -4740,7 +4740,8 @@ a wren is one of animals
   what it leads to is there already: of two parts of which one links to the other, load the other
   first. A name that is there already, or a sphere where the part lay, is an error, and then nothing
   was loaded. So load parts before a program's own things, which are put where there is room, and
-  give the outermost things of parts that are made apart places of their own (`at:`).
+  give the outermost things of parts that are made apart places of their own (`at:`). Bytes that are
+  damaged, or go on after the part's end, are an error too.
 - `clear(S, keep: thing)`, or a list of them, takes out all but parts that were loaded, and what was
   changed in those since: they are again as they came. It takes no longer for a large part than for
   a small one.

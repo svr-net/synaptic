@@ -260,6 +260,13 @@ TEST(parts, a_part_that_was_changed_is_refused_or_does_no_harm) {
   CHECK(not_taken > 0);
   // Cut anywhere, it is no save.
   for (std::size_t n = 0; n < whole.size(); ++n) CHECK(!wrong_with({whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(n)}).empty());
+  // It is saved once, so nothing may follow it: a byte, or what would be a save after it.
+  std::vector<std::uint8_t> longer = whole;
+  longer.push_back(120);
+  CHECK_EQ(wrong_with(longer), std::string("the part is damaged: something follows its end"));
+  longer.pop_back();
+  longer.insert(longer.end(), whole.begin() + spacefile::kHeaderBytes, whole.end());
+  CHECK_EQ(wrong_with(longer), std::string("the part is damaged: something follows its end"));
 }
 
 TEST(parts, a_file_that_cannot_be_written_or_holds_no_part_is_said) {
