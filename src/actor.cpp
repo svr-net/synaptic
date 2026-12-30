@@ -1416,10 +1416,10 @@ struct ActorSystem::Impl {
       runnable.push_back(cell);
       return;
     }
-    while (!ring->push(cell)) {
+    for (Backoff backoff; !ring->push(cell);) {
       // The ring is full: make room by running something, or wait for the workers.
       if (stopping.load(std::memory_order_acquire)) return;
-      if (tl_pool_of != this || !help_one()) std::this_thread::yield();
+      if (tl_pool_of != this || !help_one()) backoff.pause();
     }
     wake.raise();
   }
@@ -1613,7 +1613,7 @@ struct ActorSystem::Impl {
       // Backpressure: wait for room in the bounded user lane.
       const auto deadline = std::chrono::steady_clock::now() + self->config_.send_timeout;
       std::size_t count = cell->user_count.load(std::memory_order_acquire);
-      for (;;) {
+      for (Backoff backoff;;) {
         if (count < capacity) {
           if (cell->user_count.compare_exchange_weak(count, count + 1, std::memory_order_acq_rel)) break;
           continue;
@@ -1626,7 +1626,7 @@ struct ActorSystem::Impl {
           const std::function<bool()> room = [cell, capacity] {
             return cell->user_count.load(std::memory_order_acquire) < capacity;
           };
-          if (tl_pool_of != this || !help_waiting(cell, room)) spin_pause();
+          if (tl_pool_of != this || !help_waiting(cell, room)) backoff.pause();
         }
         count = cell->user_count.load(std::memory_order_acquire);
       }

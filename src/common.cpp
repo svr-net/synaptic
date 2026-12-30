@@ -33,8 +33,12 @@ void spin_pause() noexcept {
 unsigned processors() noexcept { return std::clamp(std::thread::hardware_concurrency(), 1u, 256u); }
 
 void Backoff::pause() noexcept {
-  if (spins_ < 64) {
-    ++spins_;
+  constexpr unsigned kPauses = 64, kYields = 1000;
+  constexpr std::chrono::nanoseconds kLongest = std::chrono::milliseconds(1);
+  if (looks_ >= kPauses + kYields) {
+    std::this_thread::sleep_for(rest_);
+    rest_ = std::min(rest_ + rest_ / 32, kLongest);
+  } else if (looks_++ < kPauses) {
     spin_pause();
   } else {
     std::this_thread::yield();

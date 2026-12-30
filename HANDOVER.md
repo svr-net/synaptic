@@ -1099,8 +1099,8 @@ built:
 - `hmac_sha256` and `hmac_sha512` (RFC 2104): a key longer than a block is hashed first;
   `hmac_key` makes the padded key xor-ed with 0x36 or 0x5c. There is no HMAC that takes
   its data a piece at a time; one is made from `Sha256` as `hmac_sha256` does it.
-- `crc32_more(crc, data)` and `crc32(data)`: the reflected polynomial 0xedb88320, a bit at
-  a time (no table), so `crc32_more(crc32(a), b)` is the CRC-32 of `a` then `b`.
+- `crc32_more(crc, data)` and `crc32(data)`: the reflected polynomial 0xedb88320, a byte at
+  a time by a table, so `crc32_more(crc32(a), b)` is the CRC-32 of `a` then `b`.
 - Tests: `library.sha256_and_sha512_give_their_published_hashes` (FIPS 180-4's vectors,
   and n times "a" around the ends of blocks), `library.sha256_sha512_and_crc32_take_their_data_a_piece_at_a_time`,
   `library.hmac_gives_the_values_of_rfc_4231` (test cases 1, 2 and 6),
@@ -1723,7 +1723,13 @@ paralle actors and parallel fused kernels only spin-wait and compare-exchange."
 - `src/actor.cpp`, `src/kernel.cpp`: no timed sleep and no `join`. A pool counts its
   `running` threads; on shutdown it raises the stop word, spins until `running` is 0 and
   detaches the threads.
-- What it costs: an idle thread of a pool spins and yields, so it keeps asking for a core.
+- What it cost: an idle thread of a pool span and yielded, so it kept asking for a core. Since the
+  owner's instruction of 2026-12-30, "Try the short pause", a thread that has waited for most of a
+  millisecond pauses between looks (`Backoff::pause()`, `sleep_for`, 20 microseconds growing to a
+  millisecond), still with no lock and nobody to wake it, and every wait goes through `Backoff`: a call
+  of a library's function that waits for the one before it, a message that finds its queue full, and the
+  parts of a space did not. Tested by `common.a_thread_that_waits_for_long_leaves_its_processor`;
+  before and after in `docs/measured.md`.
 - Tests changed: `common.a_parked_thread_sleeps_until_the_word_changes` was rewritten as
   `common.a_spinning_thread_waits_until_the_word_changes`; `common.a_signal_never_loses_a_wake_up`
   now raises the signal with `raise()`; `actor.a_thread_asleep_on_a_reply_is_woken_by_the_answer`

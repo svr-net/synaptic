@@ -76,6 +76,9 @@ what comes next. These are the rules that do not change.
   the space for each of them by the names in the file's own bytes, and fails when one is missing. What
   a program adds, its words and all else, is another part, loaded into the same space from wherever
   the program keeps it)
+- "Try the short pause" (settled as: a thread that has waited for most of a millisecond pauses between
+  looks, a millisecond at most, so that threads with nothing to do leave the processors to others; it is
+  still compare-exchange and a spin-wait, with no lock and no thread that wakes another)
 
 ## What belongs in Conforma (agreed with the owner)
 

@@ -1,5 +1,6 @@
 #include <atomic>
 #include <chrono>
+#include <ctime>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -87,6 +88,19 @@ TEST(common, a_spinning_thread_waits_until_the_word_changes) {
   word.store(2);
   spinner.join();
   CHECK(saw.load());
+}
+
+TEST(common, a_thread_that_waits_for_long_leaves_its_processor) {
+  using namespace std::chrono_literals;
+  const auto worked = [] {  // the processor's time this thread has had
+    timespec t{};
+    (void)clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return std::chrono::seconds(t.tv_sec) + std::chrono::nanoseconds(t.tv_nsec);
+  };
+  const std::atomic<std::uint32_t> word{1};
+  const auto before = worked();
+  CHECK(!conforma::spin_while(word, 1, 400ms));
+  CHECK(worked() - before < 100ms);
 }
 
 TEST(common, a_signal_never_loses_a_wake_up) {
