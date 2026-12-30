@@ -5,6 +5,9 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+- `crc32` and `crc32_more` take a quarter of the time (`docs/measured.md`): a byte is looked up in a table, where it took eight steps. They give
+  the same.
+
 ## 6.1.0
 
 - Reading by a grammar (`std:links`) takes an eighth less time on ordinary web text, and a quarter of the time where sentences are long
