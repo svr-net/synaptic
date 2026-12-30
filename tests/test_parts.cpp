@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -297,6 +298,171 @@ TEST(parts, a_part_among_entries_with_a_limit_on_memory_or_a_metric_of_the_progr
   EcHnsw flat = index_of(4);
   CHECK_THROWS(flat.load_part(part, 0, {}));
   CHECK_EQ(index.nearest(Vec{1.0, 0.1, 0.0}, EcHnsw::Wanted{.k = 1, .grade = Grade::Point})[0].label, Label{1});
+}
+
+namespace {
+
+/// A sphere of many points with links and tags among them, saved as a part. Its labels run from `first`.
+std::shared_ptr<const spacefile::Part> ball_of(const std::string& name, const Vec& centre, std::size_t points, Label first, std::uint64_t seed) {
+  EcHnsw index = index_of(centre.size());
+  Rng rng(seed);
+  std::vector<std::string> names = {name};
+  (void)index.insert_sphere(first, centre, 0.5, Rng::hash(name), {"holder"});
+  for (Label i = 1; i <= points; ++i) {
+    names.push_back(name + std::to_string(i));
+    Vec at = centre;
+    for (double& x : at) x += 0.2 * rng.uniform() - 0.1;
+    index.put(first + i, at, {first}, Rng::hash(names.back()), {i % 3 == 0 ? "third" : "other", "of " + name});
+  }
+  for (Label i = 1; i < points; ++i) index.insert_edge(first + i, first + 1 + (i * 7) % points, i % 2 == 0 ? "even" : "odd");
+  std::vector<std::string_view> views(names.begin(), names.end());
+  spacefile::Out settings, part;
+  settings.u32(static_cast<std::uint32_t>(centre.size()));
+  index.save_part(index.part_of(first), views, {}, part);
+  return spacefile::read_part(Made::recorded(settings.bytes(), part.bytes()));
+}
+
+/// Things of a program beside two parts whose labels end at `last`: spheres, points in them and in the parts' spheres, links to one
+/// another and to what is in the parts, tags of its own and tags the parts have, and some of it removed again.
+void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
+  Rng rng(seed);
+  const auto some = [&](Label below) { return 1 + static_cast<Label>(rng.uniform() * static_cast<double>(below)) % below; };
+  const auto anywhere = [&] {
+    Vec v(8);
+    for (double& x : v) x = rng.normal();
+    return v;
+  };
+  Label next = last + 1;
+  std::vector<Label> held = {1};
+  for (int k = 0; k < 6; ++k) {
+    Vec at(8);
+    at[4 + static_cast<std::size_t>(k) % 4] = k < 4 ? 1.0 : -1.0;
+    (void)index.insert_sphere(next, at, 0.3, next, {"world"});
+    held.push_back(next++);
+  }
+  std::vector<Label> made;
+  for (int k = 0; k < 200; ++k) {
+    index.put(next, anywhere(), {held[some(held.size()) - 1]}, next, {k % 5 == 0 ? "third" : "its own", "n" + std::to_string(k % 17)});
+    made.push_back(next++);
+  }
+  for (int k = 0; k < 300; ++k) {
+    const Label from = made[some(made.size()) - 1];
+    const Label to = k % 3 == 0 ? some(last) : made[some(made.size()) - 1];
+    if (from == to) continue;
+    const std::string tag = k % 4 == 0 ? "even" : "says " + std::to_string(k % 11);
+    if (k % 2 == 0) index.insert_edge(from, to, tag);
+    if (k % 2 != 0) index.insert_edge(to, from, tag);
+  }
+  for (int k = 0; k < 20; ++k) (void)index.remove(made[some(made.size()) - 1]);
+}
+
+/// All an index says of its entries and of what is near some places, as text.
+std::string all_of(EcHnsw& index, Label last) {
+  std::string out = std::to_string(index.size()) + " " + std::to_string(index.edge_count()) + "\n";
+  const auto hits = [&](const std::vector<Hit>& found) {
+    for (const Hit& h : found) out += " " + std::to_string(h.label) + "@" + std::to_string(h.dist);
+    out += "\n";
+  };
+  for (Label label = 1; label <= last; ++label) {
+    if (!index.contains(label)) continue;
+    Vec at;
+    (void)index.point_of(label, at);
+    out += std::to_string(label) + ":";
+    for (const double x : at) out += " " + std::to_string(x);
+    std::vector<std::string> tags = index.tags_of(label);
+    std::sort(tags.begin(), tags.end());
+    for (const std::string& tag : tags) out += " " + tag;
+    out += " " + std::to_string(index.radius_of(label));
+    hits(index.over(label));
+    if (label % 50 == 1) hits(index.under(label));
+  }
+  EcHnsw::Stop any;
+  for (const std::string tag : {"", "even", "odd", "says 3"}) {
+    EcHnsw::Arrow arrow;
+    if (!tag.empty()) arrow.any = false;
+    if (!tag.empty()) arrow.tags = {tag};
+    std::vector<std::string> lines;
+    for (const EcHnsw::Walked& w : index.every(any, {arrow}, any)) {
+      lines.push_back(std::to_string(w.edge.from) + " " + std::string(index.tag_name(w.edge.tag)) + " " + std::to_string(w.edge.to));
+    }
+    std::sort(lines.begin(), lines.end());
+    out += tag + ":";
+    for (const std::string& line : lines) out += " " + line + ";";
+    out += "\n";
+  }
+  Rng rng(5);
+  for (int k = 0; k < 40; ++k) {
+    Vec q(8);
+    for (double& x : q) x = rng.normal();
+    hits(index.nearest(q, EcHnsw::Wanted{.k = 5, .exact = k % 2 == 0}));
+    hits(index.nearest(q, EcHnsw::Wanted{.k = 5, .tag = "third"}));
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST(parts, an_index_that_keeps_its_parts_is_as_one_that_loads_them_again) {
+  const std::shared_ptr<const spacefile::Part> a = ball_of("a", {1, 0, 0, 0, 0, 0, 0, 0}, 700, 1, 3);
+  const std::shared_ptr<const spacefile::Part> b = ball_of("b", {0, 1, 0, 0, 0, 0, 0, 0}, 300, 1, 4);
+  const Label last = 1002;  // of the parts
+  const auto loaded = [&] {
+    Space s;
+    s.manifold.dim = 8;
+    s.manifold.model = Model::Spherical;
+    auto index = std::make_unique<EcHnsw>(s, HnswParams{});
+    index->load_part(a, 1, {});
+    index->load_part(b, 702, {});
+    return index;
+  };
+  const std::unique_ptr<EcHnsw> kept = loaded();
+  CHECK_EQ(kept->last_label(), last);
+  for (std::uint64_t round = 0; round < 6; ++round) {
+    CHECK(kept->keep_parts(2));  // also when there is nothing more
+    put_more(*kept, last, 10 + round);
+    if (round % 2 == 0) (void)all_of(*kept, last + 300);  // the lists that asking makes, and the links between near neighbours
+    if (round == 3) {  // links that are half made are gone on with
+      int steps = 0;
+      CHECK(!kept->link_some(2, [&steps] { return ++steps < 4; }));
+    }
+    CHECK(kept->keep_parts(2));
+    std::string why;
+    CHECK(kept->check_invariants(&why));
+    CHECK_EQ(why, std::string());
+    CHECK_EQ(kept->last_label(), last);
+    CHECK_EQ(kept->size(), std::size_t{1002});
+    const std::unique_ptr<EcHnsw> fresh = loaded();
+    if (round % 2 == 1) {  // empty but for the parts, else with things of the next program
+      put_more(*kept, last, 50 + round);
+      put_more(*fresh, last, 50 + round);
+    }
+    CHECK(kept->link_some(2, [] { return true; }));
+    CHECK(fresh->link_some(2, [] { return true; }));
+    CHECK(all_of(*kept, last + 300) == all_of(*fresh, last + 300));
+  }
+  // What was changed in a part itself is not undone: such an index is to be made anew.
+  const auto changed = [&](const std::function<void(EcHnsw&)>& change) {
+    const std::unique_ptr<EcHnsw> index = loaded();
+    change(*index);
+    CHECK(!index->keep_parts(2));
+    CHECK(index->check_invariants());
+  };
+  changed([](EcHnsw& x) { (void)x.add_tag(5, "new"); });
+  changed([](EcHnsw& x) { CHECK(x.remove_tag(4, "third")); });
+  changed([](EcHnsw& x) { (void)x.remove(9); });
+  changed([](EcHnsw& x) { x.insert_edge(5, 9, "new"); });
+  changed([](EcHnsw& x) { (void)x.insert_edges({5, 6}, {9, 10}, {"new", "new"}, 1); });
+  changed([](EcHnsw& x) { CHECK_EQ(x.remove_edge(2, 9, "odd"), std::size_t{1}); });
+  changed([](EcHnsw& x) { (void)x.insert_sphere(2000, {1, 0, 0, 0, 0, 0, 0, 0}, 0.4, 7); });  // holds points of a part
+  changed([](EcHnsw& x) { x.set_field(ConformalField(2.0)); });
+  changed([](EcHnsw& x) { x.put(5, {0, 1, 0, 0, 0, 0, 0, 0}, {702}, 5); });  // a point of one part, in the other as well
+  // Nor is it one that holds other parts than said, had something before them, or none.
+  CHECK(!loaded()->keep_parts(1));
+  CHECK(!index_of(8).keep_parts(0));
+  EcHnsw after = index_of(8);
+  (void)after.insert_point(5000, {0, 0, 0, 0, 1, 0, 0, 0}, 1);
+  after.load_part(a, 5001, {});
+  CHECK(!after.keep_parts(1));
 }
 
 TEST(parts, what_is_placed_by_its_name_is_placed_a_block_at_a_time) {

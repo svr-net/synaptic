@@ -655,6 +655,11 @@ class EcHnsw {
   /// Adds a part to what the index holds: its entries get the labels from `first` on. An entry is opened when it is
   /// asked for, with those near it; until then it stays as it was saved. Throws, and changes nothing, when something is where it lay.
   void load_part(std::shared_ptr<const spacefile::Part> part, Label first, const std::vector<Label>& outside);
+  /// Takes out all but its loaded parts, which stay as they are with the links made among their entries. False, and nothing is
+  /// changed, unless they are `n`, came first, and are as they came: an index made anew is then to load them again.
+  bool keep_parts(std::size_t n);
+  /// The label of the entry that came last, of those it holds and of those removed since.
+  Label last_label() const { return labels_.back(); }
 
   // --- introspection -----------------------------------------------------------
   bool contains(Label label) const;
@@ -882,6 +887,10 @@ class EcHnsw {
   }
   /// An entry of a part lies somewhere else now.
   void moved_in_part(std::uint32_t id);
+  /// Past the entries of the last part loaded.
+  std::uint32_t past_parts() const noexcept { return parts_.empty() ? 0 : parts_.back().past; }
+  std::size_t part_tags_ = 0;  ///< the tags there were when the last part had been loaded
+  bool part_changed_ = false;  ///< an entry of a part is no longer all that it came as, but for its links to other entries (keep_parts)
   /// No distance from q (whose Omega is omega_q) to anything of a part is less.
   double least_to(const LoadedPart& part, const Vec& q, double omega_q) const;
   /// The parts as if their entries had been put in one by one: before the ids change, and before all is saved.

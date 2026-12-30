@@ -54,11 +54,20 @@ def main() -> Result<Unit, String> with actor_io, approx_route, io {
   print(par_collect(["owl", "fox", "wren", "mouse", "dodo"], fn(x: String) => str(eaten(x)) + " " + str(eaters(x)) + " " + str(grade(fixed Zoo, x))));
   print(tags(fixed Zoo, "owl"), tags(fixed Zoo, "keeper"), match all ("owl") -[]- () in fixed Zoo);
 
-  // A space emptied but for its parts.
+  // A space emptied but for its parts. What was set of a thing in one stays with it.
   link(Zoo, "keeper", "feeds", "owl");
+  let owl = nearest(Zoo, point(Zoo, "owl"), 1)[0].entity;
+  owl ! Set("ringed", 2026);
+  let there = await owl ? Vector();
   print(size(Zoo, "links"), match all ("keeper") -[]-> () in Zoo);
   clear(Zoo, keep: ["animals", "food"]);
   print(eaten("fox"), size(Zoo), size(Zoo, "links"), grade(Zoo, "keeper"), names(under(Zoo, "birds")));
+  print(await owl ? Get("ringed"), await owl ? Vector() == there);
+  put(Zoo, "guest", in: "birds", tags: "flies");
+  link(Zoo, ["guest", "owl"], "sees", ["owl", "guest"]);
+  print(size(Zoo), size(Zoo, "links"), names(under(Zoo, "birds")), len(nearest(Zoo, "owl", 9, tag: "flies")));
+  clear(Zoo, keep: ["animals", "food"]);   // the parts came first now: they stay where they are
+  print(size(Zoo), size(Zoo, "links"), names(under(Zoo, "birds")), len(nearest(Zoo, "owl", 9, tag: "flies")), await owl ? Get("ringed"));
   clear(Zoo, keep: "food");
   print(eaten("fox"), eaters("seeds"), size(Zoo), names(under(Zoo, "food")));
   try load(Zoo, animals);

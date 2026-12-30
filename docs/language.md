@@ -4743,8 +4743,10 @@ a wren is one of animals
   give the outermost things of parts that are made apart places of their own (`at:`). Bytes that are
   damaged, or go on after the part's end, are an error too.
 - `clear(S, keep: thing)`, or a list of them, takes out all but parts that were loaded, and what was
-  changed in those since: they are again as they came. It takes no longer for a large part than for
-  a small one.
+  changed in those since: they are again as they came. When they were loaded first and nothing in them
+  was changed, only links to them made, they stay where they are, and so does their graph of near
+  neighbours: this takes as long as what goes is large, however large they are. What was `Set` of a
+  thing in such a part ([Entities](#entities)) stays too.
 - A part stays in memory as it came, packed, and an entry of it is read when it is asked for, so it
   loads in milliseconds and takes little more than its file.
 - A part has a graph of its own of links between near neighbours. They are not in the file: `prepare`

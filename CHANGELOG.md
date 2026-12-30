@@ -9,8 +9,8 @@ Breaking: the calls of `std:links` that kept a grammar by a name are gone, as a 
 
 - **A part of a space.** `save(S, path, in: thing)`, or `save(S, in: thing)` for bytes, saves one thing and all that lies in it, with
   their links. `load` puts it into a space that may hold other things, where both are found, linked and asked in the same way. The same
-  part gives the same bytes wherever it was loaded. It stays packed in memory and an entry is read when it is asked for. `clear(S,
-  keep: thing)` empties the space but for such parts.
+  part gives the same bytes wherever it was loaded. It stays packed in memory and an entry is read when it is asked for, with those
+  beside it, all placed in one pass of a kernel. `clear(S, keep: thing)` empties the space but for such parts, which stay as they are.
 - `fixed S` is what the loaded parts of `S` say, which does not change: `grade(fixed S, x)`, `tags(fixed S, x)` and `match all (x) -[]-> ()
   in fixed S` need no effect and no message, so a pure function asks them on any thread.
 - `kept def f(..)`: a pure function whose answers a compiled program keeps, 16,384 for each thread.

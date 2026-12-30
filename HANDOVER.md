@@ -1263,7 +1263,11 @@ label a new record.
 - In the index a part is a `LoadedPart`: its nodes stand together from `base`, its channels are its own (group g has the channels g * 5
   and up; group 0 is what is in no part), and its links are made by `prepare` or once 256 searches had to look into it. A search goes into a
   part only when something in it can be nearer than the farthest it holds. The tags' edges and the names' slots are read from the part, not
-  copied. `clear(S, keep:)` empties the actors and adds the kept parts again at the next call that asks the space itself; `fixed S` goes on meanwhile.
+  copied. An entry is opened with the 255 beside it, those placed by their names in one pass of a kernel (`open_entries`).
+- `clear(S, keep:)` takes everything behind the parts out of the index (`EcHnsw::keep_parts`) and out of the names (`NameTable::back_to`), and the
+  parts stay as they are, opened entries and links between near neighbours too. It can when they came first, are all kept, and `part_changed_` is
+  false: no entry of theirs was moved, tagged or removed, put into something else, or linked to another of theirs. Else the actors are emptied and the kept parts are added
+  again at the next call that asks the space itself. `fixed S` goes on meanwhile.
 - `fixed S` is a list of the loaded parts, published by compare-exchange, that only `load` and `clear` change.
 - `std:links` puts a dictionary into the space, saves it as a part and reads it through `fixed` (`tables_from_space`, `templates_from_space`,
   `rules_from_space`); a word is looked up by `kept` functions. What is left in C++ (`src/links.cpp`) reads the text of dictionary files.

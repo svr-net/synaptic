@@ -9,6 +9,9 @@ owl
 [flies, hunts] [] [[owl, eats, mouse, ->]]
 5 [[keeper, feeds, owl, ->]]
 [mouse, wren] 8 4 0 [owl, wren]
+2026 true
+9 6 [guest, owl, wren] 2
+8 4 [owl, wren] 1 2026
 [] [] 2 [seeds]
 [mouse, wren] [] 8
 saved again, the same bytes: true

@@ -1345,6 +1345,7 @@ void EcHnsw::refresh_route() noexcept {
 
 void EcHnsw::set_field(const ConformalField& field) {
   settle();
+  part_changed_ = true;
   space_.field = field;
   for (std::uint32_t id = 0; id < count_; ++id) {
     trim_now();
@@ -2268,6 +2269,7 @@ void EcHnsw::clear_dirty() {
 }
 
 void EcHnsw::touch(std::uint32_t id, std::uint8_t what) {
+  if (id < past_parts() && (what & (kDirtyNode | kDirtyMeta)) != 0) part_changed_ = true;
   if (renumbered_ || id >= saved_nodes_) return;  // written whole by the next save anyway
   std::uint8_t& bits = span_of(id, true).dirty[id & kInSpan];
   if (bits == 0) dirty_list_.push_back(id);
@@ -2447,6 +2449,7 @@ void EcHnsw::forget_tag_edges() {
 }
 
 void EcHnsw::note_tag_edge(std::uint32_t from, std::uint32_t to, std::uint32_t tag, bool removed) {
+  if (std::max(from, to) < past_parts()) part_changed_ = true;
   for (LoadedPart& part : parts_) {
     if (part.known || !part.holds(from)) continue;
     if (part.has.size() <= tag) part.has.resize(tag + std::size_t{1});
@@ -3505,6 +3508,9 @@ std::vector<std::uint32_t> EcHnsw::holders_of(std::uint32_t x) const {
 
 void EcHnsw::link_meet(std::uint32_t a, std::uint32_t b, Meet how) {
   if (std::any_of(meet_list(a).begin(), meet_list(a).end(), [&](const MeetRef& m) { return m.id == b; })) return;
+  // What came with a part may hold or cross another entry and be as it was once that is gone; of any other meeting more is left behind.
+  const std::uint32_t past = past_parts();
+  if (std::min(a, b) < past && (std::max(a, b) < past || (how != Meet::Overlaps && how != (a < past ? Meet::Holds : Meet::Inside)))) part_changed_ = true;
   meet_list_w(a).push_back(MeetRef{b, how, grade_at(b)});
   meet_list_w(b).push_back(MeetRef{a, converse(how), grade_at(a)});
   touch(a, kDirtyMeets);
@@ -3515,6 +3521,7 @@ void EcHnsw::unlink_meet(std::uint32_t a, std::uint32_t b) {
   const auto drop = [](ShortList<MeetRef>& list, std::uint32_t other) {
     list.erase(std::remove_if(list.begin(), list.end(), [&](const MeetRef& m) { return m.id == other; }), list.end());
   };
+  if (std::max(a, b) < past_parts()) part_changed_ = true;
   drop(meet_list_w(a), b);
   drop(meet_list_w(b), a);
   touch(a, kDirtyMeets);
@@ -5855,6 +5862,88 @@ void EcHnsw::load_part(std::shared_ptr<const spacefile::Part> part, Label first,
   live_ += n;
   std::copy(grades.begin(), grades.end(), clive_.end() - kChannels);
   its.links.state.store(kWaiting, std::memory_order_relaxed);
+  part_tags_ = tag_names_.size();
+}
+
+bool EcHnsw::keep_parts(std::size_t n) {
+  std::uint32_t past = 0;
+  for (const LoadedPart& part : parts_) {
+    if (part.first != past) return false;
+    past = part.past;
+  }
+  if (n == 0 || parts_.size() != n || part_changed_ || params_.memory != 0) return false;
+  // The entries of the parts that others are linked to or meet, the tags those have, and the edges that go.
+  std::vector<std::uint32_t> linked;
+  std::vector<std::uint32_t> met;
+  std::vector<std::uint8_t> tagged(tag_names_.size());
+  std::vector<std::uint8_t> joined(tag_names_.size());
+  for (std::uint32_t id = past; id < count_; ++id) {
+    for (const std::uint32_t t : node(id).tags) tagged[t] = 1;
+    for (const EdgeRef& e : out_list(id)) {
+      joined[e.tag] = 1;
+      --edge_count_;
+      if (e.other < past) linked.push_back(e.other);
+    }
+    for (const EdgeRef& e : in_list(id)) {
+      if (e.other >= past) continue;
+      joined[e.tag] = 1;
+      --edge_count_;
+      linked.push_back(e.other);
+    }
+    for (const MeetRef& m : meet_list(id)) {
+      if (m.id < past) met.push_back(m.id);
+    }
+  }
+  const auto take_out = [](auto& list, const auto& other) { list.erase(std::remove_if(list.begin(), list.end(), other), list.end()); };
+  const auto once = [](std::vector<std::uint32_t>& ids) {
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+  };
+  once(linked);
+  once(met);
+  for (const std::uint32_t id : linked) {
+    take_out(out_list_w(id), [past](const EdgeRef& e) { return e.other >= past; });
+    take_out(in_list_w(id), [past](const EdgeRef& e) { return e.other >= past; });
+  }
+  for (const std::uint32_t id : met) take_out(meet_list_w(id), [past](const MeetRef& m) { return m.id >= past; });
+  for (std::size_t t = 0; t < part_tags_; ++t) {
+    if (tagged[t] != 0) take_out(tag_members_[t], [past](std::uint32_t id) { return id >= past; });
+    if (joined[t] != 0 && t < tag_edges_.size()) take_out(tag_edges_[t], [past](const EdgeEnds& e) { return std::max(e.from, e.to) >= past; });
+  }
+  if (tag_names_.size() > part_tags_) {
+    NameTable first;
+    for (std::size_t t = 0; t < part_tags_; ++t) first.add(tag_names_.name_at(t), t);
+    tag_names_ = std::move(first);
+    tag_members_.resize(part_tags_);
+    tag_edges_.resize(std::min(tag_edges_.size(), part_tags_));
+    for (LoadedPart& part : parts_) part.has.resize(std::min(part.has.size(), part_tags_));
+  }
+  std::erase_if(shapes_, [past](const auto& shape) { return shape.first >= past; });
+  take_out(circle_ids_, [past](std::uint32_t id) { return id >= past; });
+  clear_dirty();
+  for (std::uint32_t id = count_; id > past; --id) ids_.take_last(static_cast<std::size_t>(mix_key(labels_[id - 1])), id - 1);
+  shrink_to(past);
+  roots_.clear();
+  free_.clear();
+  for (const LoadedPart& part : parts_) {
+    if (holders_linked(part.first).empty()) (grade_at(part.first) == Grade::Sphere ? roots_ : free_).add(part.first);
+  }
+  own_links_.making.reset();
+  own_links_.state.store(kLinked, std::memory_order_relaxed);
+  waiting_.clear();
+  std::fill(entry_.begin(), entry_.begin() + kChannels, kNone);
+  std::fill(top_.begin(), top_.begin() + kChannels, -1);
+  std::fill(clive_.begin(), clive_.begin() + kChannels, std::size_t{0});
+  max_level_ = *std::max_element(top_.begin(), top_.end());
+  live_ = past;
+  tombstones_ = 0;
+  // Nothing of it is in a file.
+  saved_nodes_ = 0;
+  saved_tags_ = 0;
+  renumbered_ = true;
+  edges_whole_ = false;
+  std::vector<EdgeOp>().swap(edge_journal_);
+  return true;
 }
 
 void EcHnsw::moved_in_part(std::uint32_t id) {

@@ -155,6 +155,23 @@ TEST(tables, names_by_their_labels_and_labels_by_their_names) {
   plain[100000] = "n1";
   check_all();
   CHECK_EQ(names.label_at(names.find("n1")), std::uint64_t{100000});
+  // Back to a label: those added since are gone, as if they had never been there, however many they were.
+  for (const std::uint64_t more : {0, 1, 60, 5000}) {
+    for (std::uint64_t i = 1; i <= more; ++i) names.add("more" + std::to_string(i), 100000 + i);
+    for (std::uint64_t i = 3; i <= more; i += 3) names.remove(names.find("more" + std::to_string(i)));
+    std::size_t left = 0;
+    names.back_to(100000, [&](std::string_view name) {
+      ++left;
+      CHECK(name.substr(0, 4) == "more");
+    });
+    CHECK_EQ(left, static_cast<std::size_t>(more - more / 3));
+    CHECK(names.find("more1") == NameTable::kNone);
+    CHECK(names.place_of(100001) == NameTable::kNone);
+    check_all();
+  }
+  names.back_to(0, [](std::string_view) {});
+  CHECK(names.empty());
+  CHECK(names.find("n1") == NameTable::kNone);
   names.clear();
   CHECK(names.empty());
   CHECK(names.find("n1") == NameTable::kNone);

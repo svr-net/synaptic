@@ -62,6 +62,13 @@ class SlotTable {
     while (slots_[i] != 0) i = (i + 1) & mask;
     slots_[i] = mark_of(hash) | static_cast<std::uint32_t>(entry + 1);
   }
+  /// Takes out the entry placed last of those that are in: no search for another one passes its slot.
+  void take_last(std::size_t hash, std::size_t entry) {
+    const std::size_t mask = slots_.size() - 1;
+    std::size_t i = hash & mask;
+    while ((slots_[i] & mask) != entry + 1) i = (i + 1) & mask;
+    slots_[i] = 0;
+  }
   /// An empty table with room for `count` entries, at most half full with them.
   void make(std::size_t count) {
     std::size_t size = 8;
@@ -298,6 +305,19 @@ class NameTable {
     names_[place].end_gone |= 1;
     --live_;
     if (names_.size() > 16 && live_ * 2 < names_.size()) rebuild(live_);
+  }
+  /// Has it be as it was before any name with a label above `last` was added: leaving(name) for each that goes.
+  template <class Leaving>
+  void back_to(Label last, Leaving&& leaving) {
+    for (; !names_.empty() && names_.back().label > last; names_.pop_back()) {
+      const std::string_view name = name_at(names_.size() - 1);
+      table_.take_last(hash_of(name), names_.size() - 1);
+      if (!gone(names_.size() - 1)) {
+        leaving(name);
+        --live_;
+      }
+      text_.resize(text_.size() - name.size());
+    }
   }
   void clear() { *this = NameTable(); }
 

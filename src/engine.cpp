@@ -218,6 +218,10 @@ struct PartToSave final : MessagePayload {
   std::shared_ptr<const Names> names;
   std::shared_ptr<const Names> outside;
 };
+/// Parts as they were saved.
+struct Parts final : MessagePayload {
+  std::vector<std::shared_ptr<const spacefile::Part>> all;
+};
 /// A part as saved, to be added: the label its first entry is given, and those of what its links lead to outside it.
 struct PartToAdd final : MessagePayload {
   std::shared_ptr<const spacefile::Part> part;
@@ -989,11 +993,26 @@ class SpaceCoordinatorActor final : public Actor {
       return UnitV{};
     }
     if (t == "Renew") {  // the space as declared, empty: no names, labels from 1, the declared field, nothing journaled
+      const auto& stay = payload_of<Parts>(m).all;  // what is in these comes in again: what was set of it stays
       names_.each([&](std::string_view entity, Label) {
-        if (ctx.system().is_active(entity_of(entity))) (void)ctx.tell(entity_of(entity), msg("Forget"));
+        if (!ctx.system().is_active(entity_of(entity))) return;
+        const bool stays = std::any_of(stay.begin(), stay.end(), [entity](const auto& part) { return part->find(entity) != spacefile::Part::kNone; });
+        (void)ctx.tell(entity_of(entity), msg(stays ? "Again" : "Forget"));
       });
       names_.clear();
       next_ = 1;
+      space_.field = ConformalField(omega0_);
+      journal_.clear();
+      journaling_ = false;
+      field_saved_ = ~std::uint64_t{0};
+      return UnitV{};
+    }
+    if (t == "KeepNames") {  // of a space that keeps its first entries: the names up to this label alone, and the rest as declared
+      const Label last = static_cast<Label>(to_int(m.args.at(0)));
+      names_.back_to(last, [&](std::string_view entity) {
+        if (ctx.system().is_active(entity_of(entity))) (void)ctx.tell(entity_of(entity), msg("Forget"));
+      });
+      next_ = last + 1;
       space_.field = ConformalField(omega0_);
       journal_.clear();
       journaling_ = false;
@@ -1297,6 +1316,14 @@ class LayerRouterActor final : public Actor {
       return UnitV{};
     }
     EcHnsw& index = *index_;
+    if (t == "KeepParts") {  // the last label of its loaded parts, when all but these is gone; -1 when it takes a new index
+      if (!index.keep_parts(static_cast<std::size_t>(to_int(m.args.at(0))))) return std::int64_t{-1};
+      before_load_.reset();
+      saved_path_.clear();
+      saved_size_ = 0;
+      saved_token_ = 0;
+      return static_cast<std::int64_t>(index.last_label());
+    }
     if (t == "SetField") {
       index.set_field(payload_of<FieldPayload>(m).field);
       return UnitV{};
@@ -1769,6 +1796,10 @@ class EntityActor final : public Actor {
     const std::string& t = m.type;
     if (t == "Forget") {
       gone_ = true;
+      return UnitV{};
+    }
+    if (t == "Again") {  // it gets another label
+      loaded_ = false;
       return UnitV{};
     }
     if (!loaded_) {
@@ -3155,7 +3186,13 @@ class Vm {
       }
       const std::vector<std::shared_ptr<const spacefile::Part>> stay = shared_.loaded.named(space, names);
       shared_.loaded.drop(space, stay);
-      (void)request(sys_, coordinator, "Renew");
+      if (!stay.empty()) {
+        const RuntimeValue last = request(sys_, router, "KeepParts", {RuntimeValue(static_cast<std::int64_t>(stay.size()))});
+        if (to_int(last) >= 0) return request(sys_, coordinator, "KeepNames", {last});
+      }
+      auto again = std::make_shared<Parts>();
+      again->all = stay;
+      (void)request(sys_, coordinator, "Renew", {}, std::move(again));
       (void)request(sys_, router, "Renew");
       if (!stay.empty()) shared_.loaded.leave_out(space);
       return UnitV{};
