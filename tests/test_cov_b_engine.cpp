@@ -435,13 +435,14 @@ TEST(cov_b_engine, bytes_that_are_not_a_whole_saved_space_do_not_load) {
              "  let empty: List<U8> = [67, 70, 83, 80, 65, 67, 69, 0, 1, 0, 0, 0, 0, 0, 0, 0];\n  print(load(T, empty));\n"
              "  put(S, \"a\", at: [1.0, 0.0]);\n  var b = save(S);\n"
              "  print(load(T, slice(b, 0, len(b) - 1)));\n"
-             "  if (b[30] == 7) { b[30] = 8; } else { b[30] = 7; }\n  print(load(T, b));\n  print(size(T));\n}\n",
+             "  if (b[30] == 7) { b[30] = 8; } else { b[30] = 7; }\n  print(load(T, b));\n  print(size(T));\n  print(load(S, none));\n}\n",
              "Err(the data is not a saved space)\n"
              "Err(the data is a saved space of version 2; this build reads version 1)\n"
              "Err(the data holds no complete save)\n"
              "Err(the data holds no complete save)\n"
              "Err(the data is damaged: the record at byte 16 does not match its checksum)\n"
-             "0\n");
+             "0\n"
+             "Err(the data is not a saved space)\n");
 }
 
 TEST(cov_b_engine, bytes_whose_names_do_not_fit_load_nothing) {

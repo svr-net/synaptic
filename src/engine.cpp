@@ -1672,10 +1672,10 @@ class LayerRouterActor final : public Actor {
   /// last COMMIT, once to build the index. Returns [the end of the last COMMIT, the entries,
   /// the digest of the labels].
   RuntimeValue load_index(const std::string& path) {
-    need_empty();
     spacefile::Scan scan;
     std::string why;
     if (!spacefile::scan(path, scan, why)) throw std::runtime_error(why);
+    need_empty();
     spacefile::Reader in;
     if (!in.open(path, why)) throw std::runtime_error(why);
     read_index(in, scan, path);
@@ -1687,10 +1687,10 @@ class LayerRouterActor final : public Actor {
 
   /// The same from bytes in memory: checked whole, then read.
   RuntimeValue load_index_bytes(const std::vector<std::uint8_t>& data) {
-    need_empty();
     spacefile::Scan scan;
     std::string why;
     if (!spacefile::scan(data.data(), data.size(), scan, why)) throw std::runtime_error(why);
+    need_empty();
     spacefile::Reader in;
     (void)in.open_memory(data.data(), data.size(), why);  // scan has checked the header
     read_index(in, scan, "the data");
