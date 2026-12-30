@@ -17,7 +17,8 @@ Breaking: the calls of `std:links` that kept a grammar by a name are gone, as a 
 - `import "std:links" in S;` has a module keep what it keeps in a space of the program, beside what the program has there.
 - **A grammar is a part of a space.** `load(LinkDictionary, "en.grammar")`, the words the same way, then `links_reader()`: everything in a
   grammar - each word, link, ending, pattern, list and rule - is an entry of the space, found by its name, and is changed with `put`, `link`
-  and `remove`. A reader asks the space itself, so nothing of the grammar is held beside it.
+  and `remove`. A reader looks a word, its forms and its templates up in the space. To link words it numbers the kinds of link and the
+  rules it finds there once, when it is made (`links_reader`); that working copy is in memory alone and in no file.
 - `grammar/` holds the grammar of English as one binary file, `en.grammar`. The text it was compiled from, the program that compiled it and
   WordNet's lists are gone; so is the file of WordNet's words, which a program brings itself (`links_words`, or a part it saved). A
   release has a few hundred, `grammar/sample.words`, to try the grammar with.
