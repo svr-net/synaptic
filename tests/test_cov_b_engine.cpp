@@ -226,7 +226,19 @@ TEST(cov_b_engine, links_made_asked_for_saved_and_removed) {
   expect_out(towns + "link(S, \"a\", \"\", \"b\");\nprint(match all (\"a\") -[]-> () in S, remove(S, \"a\", \"\", \"b\"), size(S, \"links\"));\n", "[[a, , b, ->]] 1 0\n");
   expect_error(towns + "put(S, [\"d\", \"\"]);\n", "E0900", 4, "a name in a space is not empty");
   expect_error(towns + "link(S, \"a\", \"road\", \"nobody\");\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
-  expect_error(towns + "link(S, [\"a\", \"b\"], \"road\", [\"c\", \"b\"]);\n", "E0900", 4, "an edge joins two entries, not an entry to itself");
+  // An entry may be linked to itself: once along the arrow and once against it, and once where either will do.
+  const std::string calls = towns + "link(S, [\"a\", \"b\", \"b\"], \"calls\", [\"b\", \"b\", \"c\"]);\n";
+  expect_out(calls + "print(match all (\"b\") -[]-> () in S, match all (\"b\") <-[]- () in S);\nprint(match all (\"b\") -[]- () in S);\n"
+                     "print(match all () -[\"calls\"]- (\"b\") in S);\nprint(match all () -[\"calls\"]- () in S);\nprint(size(S, \"links\"));\n",
+             "[[b, calls, b, ->], [b, calls, c, ->]] [[b, calls, a, <-], [b, calls, b, <-]]\n"
+             "[[b, calls, b, ->], [b, calls, c, ->], [b, calls, a, <-]]\n"
+             "[[a, calls, b, ->], [b, calls, b, ->], [c, calls, b, <-]]\n"
+             "[[a, calls, b, ->], [b, calls, a, <-], [b, calls, b, ->], [b, calls, c, ->], [c, calls, b, <-]]\n3\n");
+  expect_out(calls + "print(match (\"b\") -[\"calls\"]-> (\"b\") in S, match (\"a\") -[\"calls\"]->{3} (\"c\") in S);\n"
+                     "put(S, \"b\", in: \"c\");\nprint(match all (\"b\") -[]-> () in S, size(S, \"links\"));\n"
+                     "print(remove(S, \"b\", \"calls\", \"b\"), match all (\"b\") -[]- () in S);\nlink(S, \"b\", \"calls\", \"b\");\nremove(S, \"b\");\nprint(size(S, \"links\"));\n",
+             "[[[b, calls, b, ->]]] [[[a, calls, b, ->], [b, calls, b, ->], [b, calls, c, ->]]]\n[[b, calls, b, ->], [b, calls, c, ->]] 3\n"
+             "1 [[b, calls, c, ->], [b, calls, a, <-]]\n0\n");
   expect_error(towns + "print(match all (\"nobody\") -[]- () in S);\n", "E0900", 4, "the space `S` holds no entity named \"nobody\"");
   expect_error(towns + "print(size(S, \"words\"));\n", "E0900", 4, "`size` counts \"links\" or \"bytes\", or with nothing said the entries, not \"words\"");
 }

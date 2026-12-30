@@ -3496,6 +3496,7 @@ class Vm {
           for (const spacefile::PartEntry::Link& link : links) {
             const std::string_view label = part.tags[link.tag];
             if (arrow.tags.count != 0 && std::find(labels.begin(), labels.end(), label) == labels.end()) continue;
+            if (arrow.along == '-' && *way == '<' && link.end == i) continue;  // a link to itself, met from its other end
             ValueList row;
             for (const std::string_view text : {std::string_view(name), label, part.name(link.end), std::string_view(way)}) row.emplace_back(std::string(text));
             out.emplace_back(std::move(row));

@@ -558,7 +558,7 @@ class EcHnsw {
   // --- edges: tagged links from one entry to another, found from either end ----------
   /// An edge from `from` to `to` with the tag `tag`: entries of the index, of any grade; an
   /// edge has no name and no place in the search graph. An edge made twice is there twice.
-  /// Throws for a label the index does not hold, or an edge from an entry to itself.
+  /// An entry may have an edge to itself. Throws for a label the index does not hold.
   void insert_edge(Label from, Label to, const std::string& tag);
   /// Many edges, as insert_edge one after another in the order given; each is checked before
   /// any is made. The lists are filled span by span: with a memory limit, the spans out of

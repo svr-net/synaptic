@@ -4406,7 +4406,8 @@ prints
 ```
 
 A link has no name and no place of its own. It costs a few bytes at each of its two ends, and
-goes when one of them does. A link made twice is there twice, and removed at once.
+goes when one of them does. A link made twice is there twice, and removed at once. A thing may
+be linked to itself, as a function calls itself.
 
 ### What is nearest
 

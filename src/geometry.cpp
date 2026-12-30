@@ -2306,7 +2306,6 @@ void EcHnsw::insert_edge(Label from, Label to, const std::string& tag) {
   const std::uint32_t a = id_of(from);
   const std::uint32_t b = id_of(to);
   if (a == kNone || b == kNone) throw std::invalid_argument("label not present in the index");
-  if (a == b) throw std::invalid_argument("an edge joins two entries, not an entry to itself");
   const EdgeOp op{a, b, intern_tag(tag), false};
   apply_edge(op);
   journal_edge(op);
@@ -2324,7 +2323,6 @@ std::size_t EcHnsw::insert_edges(const std::vector<Label>& froms, const std::vec
     const std::uint32_t a = id_of(froms[i]);
     const std::uint32_t b = id_of(tos[i]);
     if (a == kNone || b == kNone) throw std::invalid_argument("label not present in the index");
-    if (a == b) throw std::invalid_argument("an edge joins two entries, not an entry to itself");
     ops[i].from = a;
     ops[i].to = b;
   }
@@ -2467,7 +2465,7 @@ void EcHnsw::note_tag_edge(std::uint32_t from, std::uint32_t to, std::uint32_t t
 
 void EcHnsw::drop_edges(std::uint32_t id) {
   if (out_list(id).empty() && in_list(id).empty()) return;
-  // Each edge once: those out of it, then those into it (an edge to itself is never made).
+  // Each edge once: those out of it, then those into it (one to itself is both, and gone by then).
   std::vector<EdgeOp> gone;
   for (const EdgeRef& e : out_list(id)) gone.push_back(EdgeOp{id, e.other, e.tag, true});
   for (const EdgeRef& e : in_list(id)) gone.push_back(EdgeOp{e.other, id, e.tag, true});
@@ -2587,6 +2585,7 @@ std::vector<EcHnsw::Walked> EcHnsw::every(const Stop& from, const std::vector<Ar
     for (const bool forward : {true, false}) {
       for (const EdgeRef& e : forward != turned ? out_list(id) : in_list(id)) {
         if (!(turned ? first : last).holds(e.other) || !fits(e.tag, forward)) continue;
+        if (!forward && e.other == id && fits(e.tag, true)) continue;  // an edge to itself, met from its other end
         found.push_back(turned ? Ids{e.other, id, e.tag, forward} : Ids{id, e.other, e.tag, forward});
       }
     }
@@ -2605,6 +2604,7 @@ std::vector<EcHnsw::Walked> EcHnsw::every(const Stop& from, const std::vector<Ar
           if (std::exchange(done[t], std::uint8_t{1}) != 0 || t >= tag_edges_.size()) continue;
           for (const EdgeEnds& e : tag_edges_[t]) {
             if (first.holds(e.from) && last.holds(e.to) && fits(t, true)) found.push_back(Ids{e.from, e.to, t, true});
+            if (e.from == e.to && fits(t, true)) continue;
             if (first.holds(e.to) && last.holds(e.from) && fits(t, false)) found.push_back(Ids{e.to, e.from, t, false});
           }
         }
@@ -4444,7 +4444,9 @@ EcHnsw::Kept EcHnsw::take_out(std::uint32_t x) {
   for (const std::uint32_t h : holders_linked(x)) k.holders.push_back(labels_[h]);
   k.tags = tags_of(k.label);
   for (const EdgeRef& e : out_list(x)) k.edges.push_back(Edge{k.label, e.tag, labels_[e.other]});
-  for (const EdgeRef& e : in_list(x)) k.edges.push_back(Edge{labels_[e.other], e.tag, k.label});
+  for (const EdgeRef& e : in_list(x)) {
+    if (e.other != x) k.edges.push_back(Edge{labels_[e.other], e.tag, k.label});
+  }
   (void)remove(k.label);
   return k;
 }
@@ -5394,7 +5396,7 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
           forget_tag_edges();
           continue;
         }
-        if (op.from >= count_ || op.to >= count_ || op.from == op.to) bad_record("an edge between entries that do not exist");
+        if (op.from >= count_ || op.to >= count_) bad_record("an edge between entries that do not exist");
         if (op.tag >= tag_names_.size()) bad_record("an edge with a tag that does not exist");
         if (removed > 1) bad_record("a flag out of range");
         op.removed = removed == 1;

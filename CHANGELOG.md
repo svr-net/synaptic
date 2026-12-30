@@ -14,6 +14,7 @@ Breaking: the calls of `std:links` that kept a grammar by a name are gone, as a 
 - `fixed S` is what the loaded parts of `S` say, which does not change: `grade(fixed S, x)`, `tags(fixed S, x)` and `match all (x) -[]-> ()
   in fixed S` need no effect and no message, so a pure function asks them on any thread.
 - `kept def f(..)`: a pure function whose answers a compiled program keeps, 16,384 for each thread.
+- A link may join a thing to itself, as a function calls itself: `link(S, "fold", "calls", "fold")`. It was refused.
 - `import "std:links" in S;` has a module keep what it keeps in a space of the program, beside what the program has there.
 - **A grammar is a part of a space.** `load(LinkDictionary, "en.grammar")`, the words the same way, then `links_reader()`: everything in a
   grammar - each word, link, ending, pattern, list and rule - is an entry of the space, found by its name, and is changed with `put`, `link`

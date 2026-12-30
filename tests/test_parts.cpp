@@ -348,7 +348,6 @@ void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
   for (int k = 0; k < 300; ++k) {
     const Label from = made[some(made.size()) - 1];
     const Label to = k % 3 == 0 ? some(last) : made[some(made.size()) - 1];
-    if (from == to) continue;
     const std::string tag = k % 4 == 0 ? "even" : "says " + std::to_string(k % 11);
     if (k % 2 == 0) index.insert_edge(from, to, tag);
     if (k % 2 != 0) index.insert_edge(to, from, tag);

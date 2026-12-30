@@ -1319,7 +1319,6 @@ TEST(edges, made_walked_and_removed) {
   CHECK(sound(index));
   CHECK_THROWS(index.insert_edge(1, 999, "road"));
   CHECK_THROWS(index.insert_edge(999, 1, "road"));
-  CHECK_THROWS(index.insert_edge(1, 1, "road"));
   CHECK_EQ(index.remove_edge(1, 2, "road"), std::size_t{2});
   CHECK_EQ(index.remove_edge(1, 2, "road"), std::size_t{0});
   CHECK_EQ(index.remove_edge(1, 3, "bridge"), std::size_t{0});  // no such tag
@@ -1510,7 +1509,7 @@ TEST(edges, ways_are_those_a_walk_that_tries_everything_finds) {
     const std::uint64_t edges = n + rng.below(2 * n);
     for (std::uint64_t i = 0; i < edges; ++i) {
       const Label a = 1 + rng.below(n), b = 1 + rng.below(n);
-      if (a != b) index.insert_edge(a, b, tags[rng.below(3)]);
+      index.insert_edge(a, b, tags[rng.below(3)]);  // some from an entry to itself
     }
     const auto some = [&](std::uint64_t most) {
       Labels out;
@@ -1711,7 +1710,6 @@ TEST(edges, many_made_and_removed_at_random_load_in_the_order_they_were_made) {
     x ^= x << 17;
     const Label from = x % 40 + 1;
     const Label to = (x >> 20) % 40 + 1;
-    if (from == to) continue;
     made.emplace_back(from, to, "t" + std::to_string((x >> 40) % 3));
     index.insert_edge(from, to, std::get<2>(made.back()));
   }
@@ -1775,7 +1773,6 @@ TEST(edges, a_saved_index_whose_edges_do_not_fit_does_not_load) {
                    {spacefile::kChannels, chan}};
   };
   fits(two(edge(0, 5, 0, 0), false), "an edge between entries that do not exist");
-  fits(two(edge(0, 0, 0, 0), false), "an edge between entries that do not exist");
   fits(two(edge(0, 1, 7, 0), false), "an edge with a tag that does not exist");
   fits(two(edge(0, 1, 0, 2), false), "a flag out of range");
   spacefile::Out many;
@@ -1783,6 +1780,7 @@ TEST(edges, a_saved_index_whose_edges_do_not_fit_does_not_load) {
   fits(two(std::move(many), false), "a list of edges runs past its record");
   fits(two(edge(0, 1, 0, 0), true), "an edge with no live entry");
   CHECK(load_error(two(edge(0, 1, 0, 0), false), params).empty());
+  CHECK(load_error(two(edge(0, 0, 0, 0), false), params).empty());
 }
 
 TEST(channels, a_saved_index_with_channels_that_does_not_fit_does_not_load) {
