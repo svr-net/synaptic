@@ -186,6 +186,7 @@ def run() -> Result<Unit, String> with actor_io, io {
     }
     print(line);
   }
+  print("126 words in one piece, 127 in two:", len(read_links(r, many("in ", 126))), len(read_links(r, many("in ", 127))));
   // The section saved, the space emptied, and the section loaded: the same bytes, the same readings.
   let saved = save(LinkDictionary, in: "grammar");
   print(saved == grammar);

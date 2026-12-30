@@ -1467,12 +1467,16 @@ constexpr T bnot(T a) {
   return static_cast<T>(~a);
 }
 [[noreturn]] void fail_shift(const std::string& count, int bits, Span where);
+template <AnyInt N>
+[[noreturn, gnu::cold, gnu::noinline]] void fail_shift_by(N n, int bits, Span where) {
+  fail_shift(std::to_string(n), bits, where);
+}
 /// The count of a shift: 0 up to the width of the shifted type, exclusive.
 template <AnyInt T, AnyInt N>
-unsigned shift_count(N n, Span where) {
+[[gnu::always_inline]] inline unsigned shift_count(N n, Span where) {
   const int bits = static_cast<int>(sizeof(T) * 8);
   // A negative count is a huge unsigned one.
-  if (static_cast<std::uint64_t>(n) >= static_cast<std::uint64_t>(bits)) fail_shift(std::to_string(n), bits, where);
+  if (static_cast<std::uint64_t>(n) >= static_cast<std::uint64_t>(bits)) fail_shift_by(n, bits, where);
   return static_cast<unsigned>(n);
 }
 template <AnyInt T, AnyInt N>
@@ -1595,14 +1599,15 @@ T wide_rotate(T x, std::int64_t places, bool left) {
 
 [[noreturn]] void fail_index(std::int64_t i, std::size_t size, Span where);
 
-// Indexing is in every loop of a compiled program, so it is always inlined: in range it is one comparison.
+// Indexing is in every loop of a compiled program, so it is always inlined, and one comparison: an index below 0 is a huge one
+// without its sign.
 template <class T>
 [[gnu::always_inline]] inline const T& at(const std::vector<T>& xs, std::int64_t i, Span where) {
-  if (i < 0 || static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
+  if (static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
   return xs[static_cast<std::size_t>(i)];
 }
 [[gnu::always_inline]] inline bool at(const std::vector<bool>& xs, std::int64_t i, Span where) {
-  if (i < 0 || static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
+  if (static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
   return xs[static_cast<std::size_t>(i)];
 }
 
@@ -1623,7 +1628,7 @@ std::array<T, N> filled(const T& x) {
 
 template <class T, std::size_t N>
 [[gnu::always_inline]] inline const T& at(const std::array<T, N>& xs, std::int64_t i, Span where) {
-  if (i < 0 || static_cast<std::size_t>(i) >= N) fail_index(i, N, where);
+  if (static_cast<std::size_t>(i) >= N) fail_index(i, N, where);
   return xs[static_cast<std::size_t>(i)];
 }
 
@@ -1662,16 +1667,16 @@ std::int64_t len(const OrderedMap<K, V, H>& m) {
 
 template <class T>
 [[gnu::always_inline]] inline T& at_mut(std::vector<T>& xs, std::int64_t i, Span where) {
-  if (i < 0 || static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
+  if (static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
   return xs[static_cast<std::size_t>(i)];
 }
 template <class T, std::size_t N>
 [[gnu::always_inline]] inline T& at_mut(std::array<T, N>& xs, std::int64_t i, Span where) {
-  if (i < 0 || static_cast<std::size_t>(i) >= N) fail_index(i, N, where);
+  if (static_cast<std::size_t>(i) >= N) fail_index(i, N, where);
   return xs[static_cast<std::size_t>(i)];
 }
 [[gnu::always_inline]] inline std::vector<bool>::reference at_mut(std::vector<bool>& xs, std::int64_t i, Span where) {
-  if (i < 0 || static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
+  if (static_cast<std::size_t>(i) >= xs.size()) fail_index(i, xs.size(), where);
   return xs[static_cast<std::size_t>(i)];
 }
 /// An item of a List<Bool> lent to an `inout` parameter. C++ packs those bits, so the

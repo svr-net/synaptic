@@ -5,6 +5,15 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+- Reading by a grammar (`std:links`) takes an eighth less time on ordinary web text, and a quarter of the time where sentences are long
+  (`docs/measured.md`): the table of what is worked out already spreads its keys by the bits that have something of all of the key, where
+  a look-up took some seven steps and now takes one or two; and between two words only those are tried that can stand there, found 64 at
+  once as bits. The links are the same.
+- A sentence of more than 126 tokens, where it was 252, is cut in two at the punctuation nearest its middle: what a sentence takes grows
+  with the cube of its length, and a list of hundreds of words without punctuation took a minute. A stretch that a program makes itself
+  (`link_span`) may still have 252.
+- In a compiled program an index is checked by one comparison in place of two, and the check of a shift is part of the loop it is in.
+
 ## 6.0.0
 
 Breaking: the calls of `std:links` that kept a grammar by a name are gone, as a grammar now lies in a space.

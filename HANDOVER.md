@@ -221,7 +221,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 
 ## Where the work stands
 
-`main` is at the merge of pull request 112 once it is merged (111 before it). Merged so far:
+Merged so far:
 
 | Pull request | What it brought |
 |---|---|
@@ -269,6 +269,7 @@ results, and do not stop to ask what the order of work is: it is the order below
 | 124 | release 4.5.0: `link_for`, links made a little at a time, so that no search has to wait for them ("The links that cannot be left out" below) |
 | 125 | release 5.0.0: a space has nineteen calls in place of more than eighty ("A space by name" below) |
 | 127 | release 6.0.0: a part of a space saved alone and loaded beside others, `fixed S`, `kept def`, a grammar as a part of a space, a link from a thing to itself ("Parts of a space" below) |
+| 128 | no release: `std:links` faster where sentences are long (`Table` spreads its keys by the top bits of the product, `Spans.after` and `Spans.before` say which words can stand between two), a sentence cut above 126 tokens (`MOST_AT_ONCE`), an index checked by one comparison (`cf::at`); tried and left out, as they gained 3% or nothing: `-O3`, AVX2, larger caches of the allocator; a build guided by a run's profile gained 8% and would need every build twice |
 | 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
 | 120 | release 4.2.0: `std:files`, whole files and a `Shelf` of files under their SHA-256; `std:index`, an index kept in files, written once, looked up by a few reads and merged a page at a time; both in `src/stdlib.cpp`, tested by `tests/native/library_files.conforma` and `library_index.conforma` |
 | 119 | release 4.1.0: `std:links` reads a word as a stem with an ending; the patterns the stems fill are in the grammar (`4.0.patterns`), the stems beside it (`links_words`, `links_load_words`, `links_forms`, `links_forms_by`, `links_stem`; `GivenWords` in `src/links.cpp`, views into the bytes with a table by spelling). The grammar of English is two files, `en.links` and `en.words`; `tests/grammar/apart.conforma` fails when a stem or a first name gets into the grammar. A reader keeps the words it has met (`LinkReader.meet`). `fit_caps` on all threads; a thread that waits for an actor takes parts of its loops. Left: a phrase that lies across a cut of a long sentence (`link_span`) is not seen as one; "a room of her own" is not linked, as "own" for a noun would read the verb "own" worse |
