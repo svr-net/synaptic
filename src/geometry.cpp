@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <exception>
 #include <functional>
+#include <map>
 #include <numeric>
 #include <queue>
 #include <stdexcept>
@@ -5583,13 +5584,22 @@ struct EcHnsw::Added {
   }
 };
 
-Vec EcHnsw::place_by_name(std::string_view name, const double* centre, double radius) const {
+void EcHnsw::place_by_names(const std::vector<std::string_view>& names, const double* centre, double radius, double* out) const {
   const Manifold& m = space_.manifold;
-  const Vec about = normalize(normalize(interop::hash_embedding(name, dim_)));
+  std::vector<Vec> about(names.size());
+  std::vector<const Vec*> all(names.size());
+  for (std::size_t k = 0; k < names.size(); ++k) {
+    about[k] = normalize(normalize(interop::hash_embedding(names[k], dim_)));
+    all[k] = &about[k];
+  }
   const Vec middle(centre, centre + dim_);
-  const double way = m.geodesic(middle, about);
-  const Vec at = way <= radius ? about : m.arc_point(middle, about, std::min(1.0, 0.6 * radius / way));
-  return normalize(at);  // each as often as `put` does it, for the same digits
+  std::vector<double> way(names.size());
+  m.geodesics(middle, all.data(), all.size(), way.data());  // in one kernel: a GPU is not asked for one name at a time
+  for (std::size_t k = 0; k < names.size(); ++k) {
+    const Vec at = way[k] <= radius ? about[k] : m.arc_point(middle, about[k], std::min(1.0, 0.6 * radius / way[k]));
+    const Vec there = normalize(at);  // each as often as `put` does it, for the same digits
+    std::copy(there.begin(), there.end(), out + k * dim_);
+  }
 }
 
 EcHnsw::PartLabels EcHnsw::part_of(Label top) const {
@@ -5657,7 +5667,8 @@ void EcHnsw::save_part(const PartLabels& labels, const std::vector<std::string_v
     }
     if (e.grade == static_cast<std::uint8_t>(Grade::Point) && holders == 1 && holder < i) {
       const std::uint32_t h = node_of(labels.all[holder]);
-      const Vec there = place_by_name(names[i], row(h), node(h).radius);
+      Vec there(dim_);
+      place_by_names({names[i]}, row(h), node(h).radius, there.data());
       e.by_name = std::equal(there.begin(), there.end(), place);
     }
     if (!e.by_name) e.place.assign(place, place + dim_);
@@ -5687,22 +5698,28 @@ void EcHnsw::save_part(const PartLabels& labels, const std::vector<std::string_v
 void EcHnsw::open_entries(const Added& added, std::uint32_t from, Span& span) const {
   const spacefile::Part& part = *added.part;
   const std::uint32_t here = (added.base + from) >> kSpanBits;
+  // An entry's place, and what is told by it.
+  const auto settle = [&](std::uint32_t i, const double* place) {
+    const std::uint32_t at = (added.base + i) & kInSpan;
+    std::copy(place, place + dim_, span.coords.begin() + static_cast<std::ptrdiff_t>(at * dim_));
+    span.omegas[at] = space_.omega(Vec(place, place + dim_));
+    Node& node = span.nodes[at];
+    node.level = key_level(Rng::hash(part.names[i]), params_.M, span.omegas[at] / space_.field.omega0(), params_.alpha, params_.max_level);
+    node.upper.resize(static_cast<std::size_t>(node.level) * stride_);
+  };
+  std::map<std::uint32_t, std::vector<std::uint32_t>> by_name;  // the entries placed by their names, by what holds them
   spacefile::PartEntry e;
   for (std::uint32_t i = from; i < part.names.size() && (added.base + i) >> kSpanBits == here; ++i) {
     part.entry(i, e);
     const std::uint32_t at = (added.base + i) & kInSpan;
     if (e.by_name) {
-      const std::uint32_t h = added.base + std::find_if(e.meets.begin(), e.meets.end(), [](const auto& m) { return m.how == static_cast<std::uint8_t>(Meet::Inside); })->with;
-      const bool same = h >> kSpanBits == here;  // it was opened before this one, as it comes before it in the part
-      e.place = place_by_name(part.names[i], same ? span.coords.data() + (h & kInSpan) * dim_ : row(h), same ? span.nodes[h & kInSpan].radius : node(h).radius);
+      by_name[added.base + std::find_if(e.meets.begin(), e.meets.end(), [](const auto& m) { return m.how == static_cast<std::uint8_t>(Meet::Inside); })->with].push_back(i);
+    } else {
+      settle(i, e.place.data());
     }
-    std::copy(e.place.begin(), e.place.end(), span.coords.begin() + static_cast<std::ptrdiff_t>(at * dim_));
-    span.omegas[at] = space_.omega(e.place);
     span.grade[at] = e.grade;
     Node& node = span.nodes[at];
     node.radius = e.radius;
-    node.level = key_level(Rng::hash(part.names[i]), params_.M, span.omegas[at] / space_.field.omega0(), params_.alpha, params_.max_level);
-    node.upper.resize(static_cast<std::size_t>(node.level) * stride_);
     node.tags.resize(e.tags.size());
     std::transform(e.tags.begin(), e.tags.end(), node.tags.begin(), [&](std::uint32_t t) { return added.tags[t]; });
     std::sort(node.tags.begin(), node.tags.end());
@@ -5724,6 +5741,16 @@ void EcHnsw::open_entries(const Added& added, std::uint32_t from, Span& span) co
       links(span.out[at], e.out);
       links(span.in[at], e.in);
     }
+  }
+  std::vector<std::string_view> names;
+  std::vector<double> places;
+  for (const auto& [h, its] : by_name) {
+    const bool same = h >> kSpanBits == here;  // what holds something is no point, so its own place is there already
+    names.clear();
+    for (const std::uint32_t i : its) names.push_back(part.names[i]);
+    places.resize(its.size() * dim_);
+    place_by_names(names, same ? span.coords.data() + (h & kInSpan) * dim_ : row(h), same ? span.nodes[h & kInSpan].radius : node(h).radius, places.data());
+    for (std::size_t k = 0; k < its.size(); ++k) settle(its[k], places.data() + k * dim_);
   }
 }
 
@@ -5775,6 +5802,15 @@ void EcHnsw::load_part(std::shared_ptr<const spacefile::Part> part, Label first,
   its.past = count_;
   its.has.resize(tag_names_.size());
   tag_members_.resize(std::max<std::size_t>(tag_members_.size(), tag_names_.size()));
+  std::vector<Vec> places;  // of the entries that have their own, to be measured together
+  const auto reach = [&] {
+    std::vector<const Vec*> all;
+    for (const Vec& place : places) all.push_back(&place);
+    std::vector<double> way(all.size());
+    m.geodesics(its.centre, all.data(), all.size(), way.data());
+    for (const double w : way) its.reach = std::max(its.reach, w);
+    places.clear();
+  };
   for (std::uint32_t i = 0; i < n; ++i) {
     part->entry(i, e);
     ++grades[e.grade];
@@ -5782,7 +5818,8 @@ void EcHnsw::load_part(std::shared_ptr<const spacefile::Part> part, Label first,
       its.centre = e.place;
       its.reach = e.radius;
     } else if (!e.by_name) {
-      its.reach = std::max(its.reach, between(m, its.centre.data(), e.place.data(), dim_));
+      places.push_back(e.place);
+      if (places.size() == kScanChunk) reach();
     }
     if (!e.through.empty()) {
       Shape shape;
@@ -5799,6 +5836,7 @@ void EcHnsw::load_part(std::shared_ptr<const spacefile::Part> part, Label first,
       if (link.end >= n) in_list_w(added->node(link.end)).push_back(EdgeRef{base + i, added->tags[link.tag]});
     }
   }
+  reach();
   edge_count_ += static_cast<std::size_t>(part->links);
   std::vector<EdgeOp>().swap(edge_journal_);
   edges_whole_ = !renumbered_;  // the next save writes every link

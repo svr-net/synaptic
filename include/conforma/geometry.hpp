@@ -733,8 +733,8 @@ class EcHnsw {
   struct Added;
   /// The entries of a part from number `from` on that belong in one span, into it.
   void open_entries(const Added& added, std::uint32_t from, Span& span) const;
-  /// Where the engine puts what is said to lie in one sphere, by its name alone.
-  Vec place_by_name(std::string_view name, const double* centre, double radius) const;
+  /// Where the engine puts points that are said to lie in one sphere, by their names alone: dim_ numbers of `out` for each.
+  void place_by_names(const std::vector<std::string_view>& names, const double* centre, double radius, double* out) const;
   /// trim(), within the index's own runs: only when the spans in memory may have outgrown the
   /// limit since the last one.
   void trim_now();

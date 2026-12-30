@@ -2,6 +2,7 @@
 // `load` and by `clear`, and bytes that say something else than a save wrote. What parts do when all is well is in
 // tests/native/space_parts.conforma and space_part_search.conforma, compiled and in the interpreter.
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <limits>
@@ -12,6 +13,7 @@
 
 #include "conforma/engine.hpp"
 #include "conforma/geometry.hpp"
+#include "conforma/math.hpp"
 #include "conforma/space_file.hpp"
 #include "test_framework.hpp"
 
@@ -295,4 +297,48 @@ TEST(parts, a_part_among_entries_with_a_limit_on_memory_or_a_metric_of_the_progr
   EcHnsw flat = index_of(4);
   CHECK_THROWS(flat.load_part(part, 0, {}));
   CHECK_EQ(index.nearest(Vec{1.0, 0.1, 0.0}, EcHnsw::Wanted{.k = 1, .grade = Grade::Point})[0].label, Label{1});
+}
+
+TEST(parts, what_is_placed_by_its_name_is_placed_a_block_at_a_time) {
+  // A distance asked of a GPU alone takes as long as thousands together.
+  Made many;
+  many.names = {"ball"};
+  many.entries.push_back(sphere({1.0, 0.0, 0.0}, 0.5));
+  constexpr std::uint32_t kMany = 3000;
+  for (std::uint32_t i = 1; i <= kMany; ++i) {
+    many.names.push_back("n" + std::to_string(i));
+    many.entries[0].meets.push_back(holds(i));
+    PartEntry e;
+    e.grade = 1;
+    e.by_name = i % 3 != 0;
+    if (!e.by_name) e.place = {0.99, 0.1, 0.0};
+    e.meets = {PartEntry::Meet{0, 1}};
+    many.entries.push_back(e);
+  }
+  const std::shared_ptr<const spacefile::Part> part = spacefile::read_part(many.bytes());
+  static std::atomic<std::size_t> asked{0};
+  conforma_math_vtable declines{};
+  declines.run = [](void*, const conforma_math_kernel*, double*) {
+    ++asked;
+    return 0;
+  };
+  CHECK_EQ(conforma_register_math("counts_for_parts", &declines, nullptr), 1);
+  Space s;
+  s.manifold.dim = 3;
+  s.manifold.model = Model::Spherical;
+  s.manifold.backend = math::find_backend("counts_for_parts", nullptr);
+  EcHnsw counted(s, HnswParams{});
+  counted.load_part(part, 0, {});
+  EcHnsw plain = index_of(3);
+  plain.load_part(part, 0, {});
+  std::size_t alike = 0;
+  for (Label label = 0; label <= kMany; ++label) {
+    Vec here;
+    Vec there;
+    CHECK(counted.point_of(label, here) && plain.point_of(label, there));
+    alike += here == there ? 1 : 0;
+  }
+  CHECK_EQ(alike, std::size_t{kMany} + 1);
+  CHECK(asked.load() > 0);
+  CHECK(asked.load() < kMany / 20);
 }
