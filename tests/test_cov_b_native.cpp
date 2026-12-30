@@ -556,3 +556,15 @@ TEST(cov_b_native, a_program_built_without_a_part_of_the_runtime_says_which_buil
   const std::string with = run({&native::algebra});
   CHECK_MSG(with.find("without the part") == std::string::npos, with);
 }
+
+TEST(cov_b_native, an_item_of_a_list_of_bools_is_read_and_set_in_its_bounds) {
+  std::vector<bool> bits = {true, false};
+  native::at_mut(bits, 1, Span{}) = true;
+  native::at_mut(bits, 0, Span{}) = false;
+  CHECK(!native::at(bits, 0, Span{}) && native::at(bits, 1, Span{}));
+  for (const std::int64_t i : {std::int64_t{-1}, std::int64_t{2}}) {
+    const std::string read = failure_of([&] { (void)native::at(bits, i, Span{}); });
+    CHECK_EQ(read, "index " + std::to_string(i) + " is outside 0 .. 2 (exclusive)");
+    CHECK_EQ(failure_of([&] { native::at_mut(bits, i, Span{}) = true; }), read);
+  }
+}

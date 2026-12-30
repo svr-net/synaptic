@@ -469,6 +469,24 @@ TEST(grammar, plain_text_teaches_groups_of_words_used_alike_on_every_math_level)
   CHECK_EQ(Grammar::train(parse_bank(treebank(1, 240)), o, "one").group_depth(), 0);
 }
 
+TEST(grammar, groups_of_words_from_a_text_with_very_many_different_neighbours) {
+  // 500 words in no order at all: some 100,000 different pairs of a word and one near it
+  std::string text;
+  std::uint64_t x = 7;
+  for (int i = 0; i < 40000; ++i) {
+    x = x * 6364136223846793005ull + 1442695040888963407ull;
+    text += "w" + std::to_string((x >> 33) % 500) + (i % 12 == 11 ? "\n" : " ");
+  }
+  Options o;
+  o.group_depth = 3;
+  const Grammar g = Grammar::train(parse_bank(treebank(1, 20)), o, text);
+  CHECK_EQ(g.group_depth(), 3);
+  for (const Sentence& s : g.read("w1 w499 w250")) {
+    for (const Word& w : s.words) CHECK_MSG(w.group >= 0 && w.group < 8, w.group);
+  }
+  CHECK(Grammar::train(parse_bank(treebank(1, 20)), o, text).save() == g.save());
+}
+
 TEST(grammar, a_treebank_with_sentences_it_cannot_learn_from_learns_from_the_rest) {
   // a sentence of two roots, one with a cycle, one without heads, one whose words do not spell its text, one with no
   // text, and one whose relations cross (it is learned with its arcs lifted until none crosses)

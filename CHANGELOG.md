@@ -5,6 +5,8 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 6.1.0
+
 - Reading by a grammar (`std:links`) takes an eighth less time on ordinary web text, and a quarter of the time where sentences are long
   (`docs/measured.md`): the table of what is worked out already spreads its keys by the bits that have something of all of the key, where
   a look-up took some seven steps and now takes one or two; and between two words only those are tried that can stand there, found 64 at
