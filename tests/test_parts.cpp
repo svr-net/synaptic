@@ -352,6 +352,10 @@ void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
     if (k % 2 == 0) index.insert_edge(from, to, tag);
     if (k % 2 != 0) index.insert_edge(to, from, tag);
   }
+  (void)index.insert_pair(next, made[0], made[1], next, {"pair"});
+  ++next;
+  (void)index.insert_circle(next, made[2], made[3], made[4], next, {"ring"});
+  ++next;
   for (int k = 0; k < 20; ++k) (void)index.remove(made[some(made.size()) - 1]);
 }
 
