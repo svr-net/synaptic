@@ -72,8 +72,9 @@ Ok(0)
 a stretch of a text needs a word
 a stretch of a text has at most 252 words
 a stretch of a text has at most 252 words
- 0-397:133 whole false phrases 1 aside 130 398-793:134 whole false phrases 0 aside 134
- 0-389:132 whole false phrases 0 aside 132 390-779:132 whole false phrases 0 aside 132
+ 0-194:67 whole false phrases 0 aside 67 195-397:68 whole false phrases 1 aside 65 398-595:68 whole false phrases 0 aside 68 596-793:68 whole false phrases 0 aside 68
+ 0-194:67 whole false phrases 0 aside 67 195-389:67 whole false phrases 0 aside 67 390-584:67 whole false phrases 0 aside 67 585-779:67 whole false phrases 0 aside 67
+126 words in one piece, 127 in two: 1 2
 true
 Err(the space holds no grammar: `load` puts one in, as `links_compile` gives it)
 180

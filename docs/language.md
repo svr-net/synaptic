@@ -3016,7 +3016,7 @@ phrase, since what lies behind one may hang on once it is gone. Where the phrase
 in more ways than are worked out at once (2,097,152; a heading of two hundred capitalized
 words can have over thirty million), the sentence is cut in two after the punctuation nearest
 its middle, or at its middle, and each half is resolved by itself, cut again if it has to be:
-no phrase reaches over such a cut. A sentence of more than 252
+no phrase reaches over such a cut. A sentence of more than 126
 tokens is cut in two at the punctuation (a comma, semicolon, colon or dash) nearest its
 middle, or at its middle, and each part is read the same way. The same text gives the same
 linkages. Reading is a function of the reader and the text: `read_links` may run in

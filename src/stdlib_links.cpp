@@ -144,7 +144,7 @@ struct LinkPhrase {
 // kept linkages of its phrases, its phrases by their first word (none lies inside another, but
 // two may share words), the words set aside, whether one linkage links every word but those set
 // aside (`linked`: it is then the only phrase), and whether it is a whole sentence or a part of
-// one (a sentence of more than 252 tokens is cut in two at the punctuation nearest its middle).
+// one (a sentence of more than 126 tokens is cut in two at the punctuation nearest its middle).
 struct Linkage {
   start: Int,
   end: Int,
@@ -181,6 +181,8 @@ struct LinkSpan {
 
 // The most words a sentence is read whole with, its walls among them.
 private const MOST_WORDS: Int = 254;
+// The most words of a sentence read in one: what reading takes grows with their number cubed.
+private const MOST_AT_ONCE: Int = 126;
 // The sections of the space, and in the grammar's the sphere of what a word may end in ("-ing").
 private const GRAMMAR: String = "grammar";
 private const SUFFIXES: String = "suffixes";
@@ -380,7 +382,7 @@ private def add_runs(t: Tables, toks: List<LinkToken>, whole: Bool, inout out: L
   if (len(toks) == 0) {
     return;
   }
-  if (len(toks) <= MOST_WORDS - 2) {
+  if (len(toks) <= MOST_AT_ONCE) {
     out.append(Run(toks, written(t, toks, true), whole));
     return;
   }
@@ -2245,12 +2247,14 @@ private def value(t: Table, k: Int) -> Int {
   return t.vals[slot(t, k + 1)];
 }
 
-// A table from regions to numbers: open addressing, keys never 0 (a region's right end is past its left one).
+// A table from regions to numbers: open addressing, keys never 0 (a region's right end is past its left one). A key's place is
+// the top bits of its product, `shift` of them left out: only those have something of every bit of the key.
 private struct Table {
   keys: List<Int>,
   vals: List<Int>,
   size: Int,
   mask: Int,
+  shift: U64,
 }
 
 private def table(bits: Int) -> Table {
@@ -2260,12 +2264,11 @@ private def table(bits: Int) -> Table {
     keys.append(0);
     vals.append(0);
   }
-  return Table(keys, vals, 0, (1 << bits) - 1);
+  return Table(keys, vals, 0, (1 << bits) - 1, u64(64 - bits));
 }
 
 private def slot(t: Table, k: Int) -> Int {
-  let h: U64 = u64(k) * 0x9E3779B97F4A7C15;
-  var i = int(h >> 24) & t.mask;
+  var i = int(u64(k) * 0x9E3779B97F4A7C15 >> t.shift);
   while (t.keys[i] != 0 && t.keys[i] != k) {
     i = i + 1 & t.mask;
   }
@@ -3848,7 +3851,9 @@ private def grouped_edges(ns: Int, a: Alive, inout count: List<Int>, inout order
 // Per pair of words (left * (n + 1) + right), `at` is where its table starts (-1: not worked out), `rows` its rows and
 // `wide` the 64-bit words of a row; `mat` is where its `m` starts and `mwide` the words of a row of it (after its rows
 // stands one that has every bit some row has); and `some` and `somep`, `swide` words each at `sat`, are the rows that
-// have a bit in `r` or `p`, and in `p`.
+// have a bit in `r` or `p`, and in `p`. `after`, `nw` words for each left word, has as bits the right words that may go on
+// after it, and `before`, `nw` for each right word, the left words with a row in `some`: only a word in both can stand
+// between two others.
 private struct Spans {
   n: Int,
   at: List<Int>,
@@ -3863,6 +3868,9 @@ private struct Spans {
   swide: List<Int>,
   some: List<U64>,
   somep: List<U64>,
+  nw: Int,
+  after: List<U64>,
+  before: List<U64>,
 }
 
 // What the words of a stretch bring: per left end the right ends it goes with, as bits (`pairs`, from `pat` for a word,
@@ -3973,7 +3981,12 @@ private def seats_of(t: Tables, s: Sent) -> Seats {
 )conforma";
 const char kLinks2[] = R"conforma(
 private def no_spans(n: Int) -> Spans {
-  var c = Spans(n, [], [], [], [], [], [], [], [], [], [], [], []);
+  let nw = n / 64 + 1;
+  var c = Spans(n, [], [], [], [], [], [], [], [], [], [], [], [], nw, [], []);
+  for i in 0 .. nw * (n + 1) {
+    c.after.append(u64(0));
+    c.before.append(u64(0));
+  }
   for i in 0 .. n * (n + 1) {
     c.at.append(-1);
     c.rows.append(0);
@@ -3984,6 +3997,17 @@ private def no_spans(n: Int) -> Spans {
     c.swide.append(0);
   }
   return c;
+}
+
+private def note_some(inout c: Spans, l: Int, r: Int) {
+  let cell = l * (c.n + 1) + r;
+  let row = r * c.nw;
+  for z in c.sat[cell] .. c.sat[cell] + c.swide[cell] {
+    if (c.some[z] != u64(0)) {
+      bit_set(inout c.before, row, l);
+      return;
+    }
+  }
 }
 
 // Works out the tables of words `l` and `r` from those of the words between them.
@@ -4018,48 +4042,53 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
     c.r[base] = one;
     c.some[sb] = one;
   } else {
-    for w in l + 1 .. r {
-      let mc = l * n1 + w;
-      let wcell = w * n1 + r;
-      let ws = c.sat[wcell];
-      let mw = c.mwide[mc];
-      let rw = imin(mw, c.swide[wcell]);
-      // most often no state of the one goes on to a state of the other
-      let every = c.mat[mc] + c.rows[mc] * mw;
-      var hit = zero;
-      for z in 0 .. rw {
-        hit = hit | c.m[every + z] & c.some[ws + z];
-      }
-      if (hit == zero) {
-        continue;
-      }
-      let wb = c.at[wcell];
-      let ww = c.wide[wcell];
-      let ms = c.sat[mc];
-      for xz in 0 .. sw {
-        var xs = c.some[ms + xz];
-        while (xs != zero) {
-          let x = xz * 64 + trailing_zeros(xs);
-          xs = xs & xs - one;
-          let mrow = c.mat[mc] + x * mw;
-          let dst = base + x * wr;
-          for z in 0 .. rw {
-            if (x == 0) {
-              var b = c.m[mrow + z] & c.somep[ws + z];
-              while (b != zero) {
-                let src = wb + (z * 64 + trailing_zeros(b)) * ww;
-                b = b & b - one;
-                for q in 0 .. ww {
-                  c.r[dst + q] = c.r[dst + q] | c.p[src + q];
+    for nz in 0 .. c.nw {
+      var between = c.after[l * c.nw + nz] & c.before[r * c.nw + nz];
+      while (between != zero) {
+        let w = nz * 64 + trailing_zeros(between);
+        between = between & between - one;
+        let mc = l * n1 + w;
+        let wcell = w * n1 + r;
+        let ws = c.sat[wcell];
+        let mw = c.mwide[mc];
+        let rw = imin(mw, c.swide[wcell]);
+        // often no state of the one goes on to a state of the other
+        let every = c.mat[mc] + c.rows[mc] * mw;
+        var hit = zero;
+        for z in 0 .. rw {
+          hit = hit | c.m[every + z] & c.some[ws + z];
+        }
+        if (hit == zero) {
+          continue;
+        }
+        let wb = c.at[wcell];
+        let ww = c.wide[wcell];
+        let ms = c.sat[mc];
+        for xz in 0 .. sw {
+          var xs = c.some[ms + xz];
+          while (xs != zero) {
+            let x = xz * 64 + trailing_zeros(xs);
+            xs = xs & xs - one;
+            let mrow = c.mat[mc] + x * mw;
+            let dst = base + x * wr;
+            for z in 0 .. rw {
+              if (x == 0) {
+                var b = c.m[mrow + z] & c.somep[ws + z];
+                while (b != zero) {
+                  let src = wb + (z * 64 + trailing_zeros(b)) * ww;
+                  b = b & b - one;
+                  for q in 0 .. ww {
+                    c.r[dst + q] = c.r[dst + q] | c.p[src + q];
+                  }
                 }
-              }
-            } else {
-              var b = c.m[mrow + z] & c.some[ws + z];
-              while (b != zero) {
-                let src = wb + (z * 64 + trailing_zeros(b)) * ww;
-                b = b & b - one;
-                for q in 0 .. ww {
-                  c.r[dst + q] = c.r[dst + q] | c.p[src + q] | c.r[src + q];
+              } else {
+                var b = c.m[mrow + z] & c.some[ws + z];
+                while (b != zero) {
+                  let src = wb + (z * 64 + trailing_zeros(b)) * ww;
+                  b = b & b - one;
+                  for q in 0 .. ww {
+                    c.r[dst + q] = c.r[dst + q] | c.p[src + q] | c.r[src + q];
+                  }
                 }
               }
             }
@@ -4078,6 +4107,7 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
     }
   }
   if (r == s.n) {
+    note_some(inout c, l, r);
     return;
   }
   // the two words linked, over what is between
@@ -4117,6 +4147,7 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
   for z in 0 .. sw {
     c.some[sb + z] = c.some[sb + z] | c.somep[sb + z];
   }
+  note_some(inout c, l, r);
   go_on(s, o, inout c, l, r);
 }
 
@@ -4156,6 +4187,13 @@ private def go_on(s: Sent, o: Seats, inout c: Spans, l: Int, r: Int) {
       for z in 0 .. rw {
         c.m[every + z] = c.m[every + z] | c.m[dst + z];
       }
+    }
+  }
+  let row = l * c.nw;
+  for z in 0 .. rw {
+    if (c.m[every + z] != zero) {
+      bit_set(inout c.after, row, r);
+      return;
     }
   }
 }
@@ -4293,6 +4331,7 @@ private def take_tables(from: Spans, first: Int, last: Int, shift: Int, inout c:
       c.wide[j] = from.wide[i];
       c.sat[j] = from.sat[i] + sb;
       c.swide[j] = from.swide[i];
+      note_some(inout c, l + shift, r + shift);
     }
   }
 }
@@ -4369,40 +4408,45 @@ private def part(t: Tables, s: Sent, c: Spans, inout q: Items, kind: Int, l: Int
     if (r == l + 1) {
       best = 0;
     } else {
-      for w in l + 1 .. r {
-        let mc = l * (s.n + 1) + w;
-        let wc = w * (s.n + 1) + r;
-        if (x >= c.rows[mc]) {
-          continue;
-        }
-        let mrow = c.mat[mc] + x * c.mwide[mc];
-        for z in 0 .. imin(c.mwide[mc], c.swide[wc]) {
-          var b = c.m[mrow + z] & c.some[c.sat[wc] + z];
-          while (b != u64(0)) {
-            let v = z * 64 + trailing_zeros(b);
-            b = b & b - u64(1);
-            let hasp = has_linked(c, w, r, v, y);
-            let hasr = x != 0 && has_state(c, w, r, v, y);
-            if (!hasp && !hasr) {
-              continue;
-            }
-            let f = part(t, s, c, inout q, 2, l, w, x, v);
-            let fc = q.cost[f];
-            if (hasp) {
-              let g = part(t, s, c, inout q, 1, w, r, v, y);
-              q.sa.append(f);
-              q.sb.append(g);
-              q.sc.append(0);
-              q.st.append(-1);
-              best = imin(best, fc + q.cost[g]);
-            }
-            if (hasr) {
-              let g = part(t, s, c, inout q, 0, w, r, v, y);
-              q.sa.append(f);
-              q.sb.append(g);
-              q.sc.append(0);
-              q.st.append(-1);
-              best = imin(best, fc + q.cost[g]);
+      for nz in 0 .. c.nw {
+        var between = c.after[l * c.nw + nz] & c.before[r * c.nw + nz];
+        while (between != u64(0)) {
+          let w = nz * 64 + trailing_zeros(between);
+          between = between & between - u64(1);
+          let mc = l * (s.n + 1) + w;
+          let wc = w * (s.n + 1) + r;
+          if (x >= c.rows[mc]) {
+            continue;
+          }
+          let mrow = c.mat[mc] + x * c.mwide[mc];
+          for z in 0 .. imin(c.mwide[mc], c.swide[wc]) {
+            var b = c.m[mrow + z] & c.some[c.sat[wc] + z];
+            while (b != u64(0)) {
+              let v = z * 64 + trailing_zeros(b);
+              b = b & b - u64(1);
+              let hasp = has_linked(c, w, r, v, y);
+              let hasr = x != 0 && has_state(c, w, r, v, y);
+              if (!hasp && !hasr) {
+                continue;
+              }
+              let f = part(t, s, c, inout q, 2, l, w, x, v);
+              let fc = q.cost[f];
+              if (hasp) {
+                let g = part(t, s, c, inout q, 1, w, r, v, y);
+                q.sa.append(f);
+                q.sb.append(g);
+                q.sc.append(0);
+                q.st.append(-1);
+                best = imin(best, fc + q.cost[g]);
+              }
+              if (hasr) {
+                let g = part(t, s, c, inout q, 0, w, r, v, y);
+                q.sa.append(f);
+                q.sb.append(g);
+                q.sc.append(0);
+                q.st.append(-1);
+                best = imin(best, fc + q.cost[g]);
+              }
             }
           }
         }
