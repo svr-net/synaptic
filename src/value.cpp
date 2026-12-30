@@ -605,7 +605,7 @@ bool Reply::wait_for(std::chrono::nanoseconds at_most) const noexcept {
   std::atomic<std::uint32_t>& state = cell_->state;
   if (is_ready(state.load(std::memory_order_acquire))) return true;
   if (at_most.count() <= 0) return false;
-  // Spin on the word: processor pauses first, then the rest of the time slice is given away.
+  // Spin on the word until it is ready, with pauses between looks (Backoff).
   const bool bounded = at_most != kForever;
   const auto deadline = bounded ? std::chrono::steady_clock::now() + at_most : std::chrono::steady_clock::time_point::max();
   Backoff backoff;

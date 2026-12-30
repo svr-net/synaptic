@@ -37,7 +37,7 @@
 //   * the registered actor types, the in-memory write-ahead log and the list
 //     of root failures (lists that only grow, pushed by compare-exchange);
 //   * the reply of an `ask` (a state word; see Reply in value.hpp).
-//  No thread blocks: a thread with nothing to do spins on a 32-bit word until
+//  A thread with nothing to do spins, with short pauses, on a 32-bit word until
 //  another thread changes it (Signal in common.hpp), a caller waiting for a
 //  reply spins on the reply's word, and shutdown spins until every thread of
 //  the pool has left instead of joining it. The slot of one actor's snapshot
@@ -256,7 +256,7 @@ struct StateLogStats {
 /// thread that then needs the record durable becomes the flusher by compare-exchange (or
 /// spins, backing off, while another one is), seals the buffer, installs the other one and
 /// writes the sealed one in one write (and one fdatasync with Sync): the records of every
-/// actor that came in meanwhile share that write. No mutex, no condition variable, no sleep.
+/// actor that came in meanwhile share that write. No mutex, no condition variable.
 class StateLog final : public ISnapshotStore {
  public:
   /// Makes the directory if needed and recovers what a killed process left. Throws on a log

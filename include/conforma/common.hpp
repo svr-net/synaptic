@@ -17,7 +17,7 @@
 
 namespace conforma {
 
-inline constexpr const char* kVersion = "6.1.0";
+inline constexpr const char* kVersion = "6.1.1";
 
 /// xoshiro256** seeded through SplitMix64. Not cryptographic.
 class Rng {
@@ -48,27 +48,30 @@ class Rng {
 /// The processors this process may run on, 1 to 256: the threads of `threads: all`.
 unsigned processors() noexcept;
 
-// --- waiting without locks and without blocking -----------------------------------
-// The library holds no mutex, no condition variable and no lock of the standard
-// library, and no thread blocks: none sleeps in the kernel (no futex, no timed
-// sleep) and none joins another. Threads coordinate through atomics alone: a value
-// is claimed by compare-exchange, and a thread that waits spins on a word until
-// another thread changes it - processor pauses first, then it gives the rest of its
-// time slice away and looks again. A thread with nothing to do therefore keeps its
-// processor busy until there is work (the price of never blocking).
+// --- waiting without locks ---------------------------------------------------------
+// The library holds no mutex, no condition variable, no futex and no lock of the
+// standard library, and no thread joins another. Threads coordinate through atomics
+// alone: a value is claimed by compare-exchange, and a thread that waits spins on a
+// word until another thread changes it. No thread wakes another: each looks again by
+// itself, at once at first and after a short pause once it has waited for long
+// (Backoff), so that a thread with nothing to do leaves its processor to others.
 
-/// One step of a spin-wait: tells the processor that this thread is waiting.
+/// Tells the processor that this thread is waiting, for a wait of a few instructions.
 void spin_pause() noexcept;
 
-/// A spin-wait that backs off: processor pauses first, then it gives the
-/// rest of its time slice away.
+/// A spin-wait that backs off, and the one way threads wait: 64 processor pauses, then the
+/// rest of its time slice given away 1,000 times (together less than a millisecond), then a
+/// pause between looks that grows with the wait, by a thirty-second each time, from 20
+/// microseconds to a millisecond at most. So a short wait takes no longer for it, and a long
+/// one about a thirtieth, and never more than the last pause.
 class Backoff {
  public:
   void pause() noexcept;
-  void reset() noexcept { spins_ = 0; }
+  void reset() noexcept { *this = Backoff(); }
 
  private:
-  unsigned spins_ = 0;
+  unsigned looks_ = 0;
+  std::chrono::nanoseconds rest_ = std::chrono::microseconds(20);
 };
 
 inline constexpr std::chrono::nanoseconds kForever = std::chrono::nanoseconds::max();
@@ -98,7 +101,8 @@ class Signal {
 
 /// One word that a thread takes by compare-exchange and others spin for. It
 /// stands where a section is a few instructions long (one pointer is copied,
-/// one line is appended); nothing that can wait is ever done while it is held.
+/// one line is appended), with nothing in it that can wait, and for the calls
+/// of a library's exported functions, which run one at a time.
 class SpinWord {
  public:
   void take() noexcept;

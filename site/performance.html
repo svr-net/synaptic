@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.1</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -45,7 +45,7 @@
 <p>This release</p>
 <ul>
 <li><a href="performance.html" aria-current="page">Performance</a>
-<ul class="sections"><li><a href="#compiled">Compiled against the interpreter and against hand-written C++</a></li><li><a href="#streams">Streams in bounded memory</a></li><li><a href="#parallel">Parallel loops</a></li><li><a href="#links">Text read by a link grammar</a></li><li><a href="#search">Search and the quantum simulators</a></li><li><a href="#linking">Linking entries, and what a search finds</a></li><li><a href="#put">Putting things in by name</a></li><li><a href="#spaces">Things with positions, links, and a limit on memory</a></li><li><a href="#math">Math backends</a></li><li><a href="#log">The actor store's write-ahead log</a></li><li><a href="#parmap">ParMap</a></li><li><a href="#tests">How it is tested</a></li></ul></li>
+<ul class="sections"><li><a href="#compiled">Compiled against the interpreter and against hand-written C++</a></li><li><a href="#streams">Streams in bounded memory</a></li><li><a href="#parallel">Parallel loops, and waiting</a></li><li><a href="#links">Text read by a link grammar</a></li><li><a href="#search">Search and the quantum simulators</a></li><li><a href="#linking">Linking entries, and what a search finds</a></li><li><a href="#put">Putting things in by name</a></li><li><a href="#spaces">Things with positions, links, and a limit on memory</a></li><li><a href="#math">Math backends</a></li><li><a href="#log">The actor store's write-ahead log</a></li><li><a href="#parmap">ParMap</a></li><li><a href="#tests">How it is tested</a></li></ul></li>
 <li><a href="limits.html">Limits</a></li>
 <li><a href="releases.html">What is new</a></li>
 </ul>
@@ -129,12 +129,13 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </tbody></table></div>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="parallel">Parallel loops</h2>
+<h2 id="parallel">Parallel loops, and waiting</h2>
 <div class="table-wrap"><table>
 <thead><tr><th>What</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td><code>par_fold</code>, the sum of the squares of 0 .. 10^8 over <code>range(0, n)</code></td><td>44.0 ms on one thread, 18.6 ms on four, 36.1 ms for the plain loop; 6.8 MiB</td></tr>
 <tr><td><code>par_collect</code>, the Collatz steps of 1 to 3,000,000</td><td>876 ms on one thread, 254 ms on four (3.4x)</td></tr>
+<tr><td>a program with <code>threads: 4</code> that waits for its input: threads that only spin (6.1.0) against threads that pause</td><td>3.98 processors, then 0.03; a request answered by several actors after a rest of 0.05 s takes 1.5 ms, then 2.2 ms, and one right after another about 1 ms both ways</td></tr>
 </tbody></table></div>
 </div></section>
 <section class="band"><div class="in">
@@ -258,7 +259,7 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.0 &middot; MIT License &middot; This site describes release 6.1.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

@@ -43,12 +43,12 @@ whole of its mutual exclusion. Which of two independent senders is served first 
 reproducible. What one client does in sequence still is: `tests/cli.sh` runs an example
 with `--threads 2` and compares its output with the replay run.
 
-## No locks, no blocking
+## No locks
 
-The library holds no mutex, no condition variable and no `std::promise` / `std::future`,
-and no thread blocks: none sleeps in the kernel (no futex, no timed sleep) and none joins
-another. Threads coordinate through atomics alone: a thing is claimed by compare-exchange,
-and a thread that waits spins on a 32-bit word until another thread changes it.
+The library holds no mutex, no condition variable, no futex and no `std::promise` /
+`std::future`, and no thread joins another. Threads coordinate through atomics alone: a
+thing is claimed by compare-exchange, and a thread that waits spins on a 32-bit word until
+another thread changes it.
 
 | Shared thing | How it is shared |
 |---|---|
@@ -68,18 +68,20 @@ Two places spin for another thread, and both are a few instructions long: the sl
 one actor's snapshot while one pointer is copied or swapped (the bytes are copied and
 freed outside it), and the output buffer of a C-ABI engine handle while a printed line is
 appended. Nothing that can wait - no allocation of unknown size, no system call, no
-handler - runs while such a word is held.
+handler - runs while such a word is held. A call of a library's exported function waits in
+the same way for the one before it, which may take long.
 
-Waiting (`spin_while` and `Backoff` in `common.hpp`) is a spin: 64 processor pauses
-(`pause` on x86, `isb` on ARM), then the thread gives the rest of its time slice away
-(`std::this_thread::yield`) and looks at the word again, for as long as it waits. A
-waiter reads the word before it looks for work; a waker changes the word after the work
-is there. A waiter that read the word before the work came sees it change, so a wake-up
-cannot be lost, and there is nobody to wake: no system call is made
+All waiting is one spin (`Backoff` in `common.hpp`): 64 processor pauses (`pause` on x86,
+`isb` on ARM), then the rest of the thread's time slice given away 1,000 times
+(`std::this_thread::yield`), then a pause between looks that grows with the wait, from 20
+microseconds to a millisecond at most (`std::this_thread::sleep_for`). The first two take
+less than a millisecond, so a short wait is seen to end at once. A long one is seen late by
+about a thirtieth of itself, and by a millisecond at most, and a pool of threads with no
+messages leaves the processors to others (`common.a_thread_that_waits_for_long_leaves_its_processor`;
+`docs/measured.md`). A waiter reads the word before it looks for work; a waker changes the
+word after the work is there. A waiter that read the word before the work came sees it
+change, so a wake-up cannot be lost, and nobody has to be woken
 (`common.a_signal_never_loses_a_wake_up`, `actor.a_thread_spinning_on_a_reply_sees_the_answer`).
-The price of never blocking: a thread with nothing to do keeps asking for its processor.
-A pool of N threads with no messages uses up to N processors, handing each back at once
-when another thread of the machine wants it.
 
 Nothing in the directory, the type list or the plugin registry is ever removed, which is
 what lets a lookup run without a guard: what it found stays where it is until the system

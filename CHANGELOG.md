@@ -5,6 +5,15 @@ notes of a release are its section here (see `.github/release.sh`).
 
 ## Unreleased
 
+## 6.1.1
+
+- A thread that waits for long pauses between looks, a millisecond at most, where it asked for its processor all the time: a program with
+  `threads: 4` and nothing to do took all of 4 processors, and takes a few hundredths of one (`docs/measured.md`). There is still no lock,
+  and a short wait ends as soon as it did. A call of a library's function that waits for another one, and a message that waits for room,
+  do the same.
+- `crc32` and `crc32_more` take a quarter of the time (`docs/measured.md`): a byte is looked up in a table, where it took eight steps. They give
+  the same.
+
 ## 6.1.0
 
 - Reading by a grammar (`std:links`) takes an eighth less time on ordinary web text, and a quarter of the time where sentences are long

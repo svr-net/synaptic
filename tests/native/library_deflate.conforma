@@ -84,7 +84,16 @@ def main() -> Int {
   for i in 0 .. 70000 {
     pattern.append(u8(97 + i % 3));
   }
-  let inputs: List<Bytes> = [[], bytes("a"), long_text, sq, noise(3000, 88172645463325252), pattern];
+  // Each byte half as often as the one before: codes of one bit and of more than nine.
+  var halves: Bytes = [];
+  for b in noise(40000, 1234567) {
+    var k = 0;
+    while (k < 7 && b >> k & 1 == 0) {
+      k += 1;
+    }
+    halves.append(u8(k + 40 * (len(halves) % 5) / 4));
+  }
+  let inputs: List<Bytes> = [[], bytes("a"), long_text, sq, noise(3000, 88172645463325252), pattern, halves];
   for x in inputs {
     let c = deflate(x);
     print(len(x), len(c), same(inflate(c, len(x)), x), adler32(x));

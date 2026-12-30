@@ -144,7 +144,8 @@ results, and do not stop to ask what the order of work is: it is the order below
   if that version has no release yet. To release: in one pull request, change `kVersion`
   and the version in `CMakeLists.txt` to the new number and rename `## Unreleased` in
   `CHANGELOG.md` to `## <version>` (leave a new empty `## Unreleased` above it). Versions
-  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0, 4.3.0, 4.4.0, 4.4.1, 4.5.0, 5.0.0, 6.0.0 and 6.1.0 are released (6.1.0 by
+  0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.3.1, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.1, 0.13.0, 0.14.0, 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 2.0.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 3.10.0, 4.0.0, 4.1.0, 4.2.0, 4.3.0, 4.4.0, 4.4.1, 4.5.0, 5.0.0, 6.0.0, 6.1.0 and 6.1.1 are released (6.1.1 by
+  pull request 130: threads that wait leave the processors to others; 6.1.0 by
   pull request 129: reading by a grammar faster where sentences are long; 6.0.0 by
   pull request 127: parts of a space, and a grammar that is one; 5.0.0 by
   pull request 125: a space has nineteen calls; 4.5.0 by
@@ -270,6 +271,7 @@ Merged so far:
 | 124 | release 4.5.0: `link_for`, links made a little at a time, so that no search has to wait for them ("The links that cannot be left out" below) |
 | 125 | release 5.0.0: a space has nineteen calls in place of more than eighty ("A space by name" below) |
 | 127 | release 6.0.0: a part of a space saved alone and loaded beside others, `fixed S`, `kept def`, a grammar as a part of a space, a link from a thing to itself ("Parts of a space" below) |
+| 130 | release 6.1.1: a thread that waits for long pauses between looks (`Backoff::pause()`), and every wait goes through it; `crc32` by a table |
 | 129 | release 6.1.0, which holds what 128 made faster; tests of five functions that none reached (`EcHnsw::keep_parts` with a pair and a circle, `KeyCounts::grow`, an item of a packed list of Bools), as `main` fell below the floor for functions, 3590 of 3606 where 3592 are needed, when the CI's machine had no AVX-512 |
 | 128 | no release: `std:links` faster where sentences are long (`Table` spreads its keys by the top bits of the product, `Spans.after` and `Spans.before` say which words can stand between two), a sentence cut above 126 tokens (`MOST_AT_ONCE`), an index checked by one comparison (`cf::at`); tried and left out, as they gained 3% or nothing: `-O3`, AVX2, larger caches of the allocator; a build guided by a run's profile gained 8% and would need every build twice |
 | 121 | release 4.3.0: a WebAssembly library runs in workers (`conformaLoad({ workers: n })`, every function a Promise) and keeps its files in the browser (`keep: '/dir'`); `files` reads and writes them; the loader is one text, `wasm::library_loader()`, and codegen writes the lines before it (item 7 (b) and (d), "A library in workers" below) |
@@ -1099,8 +1101,8 @@ built:
 - `hmac_sha256` and `hmac_sha512` (RFC 2104): a key longer than a block is hashed first;
   `hmac_key` makes the padded key xor-ed with 0x36 or 0x5c. There is no HMAC that takes
   its data a piece at a time; one is made from `Sha256` as `hmac_sha256` does it.
-- `crc32_more(crc, data)` and `crc32(data)`: the reflected polynomial 0xedb88320, a bit at
-  a time (no table), so `crc32_more(crc32(a), b)` is the CRC-32 of `a` then `b`.
+- `crc32_more(crc, data)` and `crc32(data)`: the reflected polynomial 0xedb88320, a byte at
+  a time by a table, so `crc32_more(crc32(a), b)` is the CRC-32 of `a` then `b`.
 - Tests: `library.sha256_and_sha512_give_their_published_hashes` (FIPS 180-4's vectors,
   and n times "a" around the ends of blocks), `library.sha256_sha512_and_crc32_take_their_data_a_piece_at_a_time`,
   `library.hmac_gives_the_values_of_rfc_4231` (test cases 1, 2 and 6),
@@ -1723,7 +1725,13 @@ paralle actors and parallel fused kernels only spin-wait and compare-exchange."
 - `src/actor.cpp`, `src/kernel.cpp`: no timed sleep and no `join`. A pool counts its
   `running` threads; on shutdown it raises the stop word, spins until `running` is 0 and
   detaches the threads.
-- What it costs: an idle thread of a pool spins and yields, so it keeps asking for a core.
+- What it cost: an idle thread of a pool span and yielded, so it kept asking for a core. Since the
+  owner's instruction of 2026-12-30, "Try the short pause", a thread that has waited for most of a
+  millisecond pauses between looks (`Backoff::pause()`, `sleep_for`, 20 microseconds growing to a
+  millisecond), still with no lock and nobody to wake it, and every wait goes through `Backoff`: a call
+  of a library's function that waits for the one before it, a message that finds its queue full, and the
+  parts of a space did not. Tested by `common.a_thread_that_waits_for_long_leaves_its_processor`;
+  before and after in `docs/measured.md`.
 - Tests changed: `common.a_parked_thread_sleeps_until_the_word_changes` was rewritten as
   `common.a_spinning_thread_waits_until_the_word_changes`; `common.a_signal_never_loses_a_wake_up`
   now raises the signal with `raise()`; `actor.a_thread_asleep_on_a_reply_is_woken_by_the_answer`

@@ -662,9 +662,10 @@ class LoadedParts {
   void put_back(const std::string& space, const PutIn& put_in) {
     LeftOut* const its = left_out(space);
     if (its == nullptr) return;
+    Backoff backoff;
     for (int state = its->state.load(std::memory_order_acquire); state != kIn; state = its->state.load(std::memory_order_acquire)) {
       if (state != kOut || !its->state.compare_exchange_strong(state, kComing, std::memory_order_acq_rel)) {
-        std::this_thread::yield();
+        backoff.pause();
         continue;
       }
       std::vector<std::shared_ptr<const spacefile::Part>> parts;
@@ -680,7 +681,7 @@ class LoadedParts {
     for (Loaded* x = newest_.load(); x != nullptr; x = x->before) {
       if (x->space != space || std::find(stay.begin(), stay.end(), x->held) != stay.end() || x->part.exchange(nullptr) == nullptr) continue;
       for (Count& count : reading_) {
-        while (count.n.load() != 0) std::this_thread::yield();
+        for (Backoff backoff; count.n.load() != 0;) backoff.pause();
       }
       x->held.reset();
       parts_changed.fetch_add(1, std::memory_order_release);
@@ -5823,14 +5824,14 @@ int run(const Program& program, int argc, char** argv) {
 namespace {
 
 /// The program of the exported functions and its engine, made at the first call. Read and
-/// changed only by the caller that holds `export_busy`.
+/// changed only by the caller that holds `export_word`.
 struct Exported {
   Program program;
   std::unique_ptr<Engine> engine;
   Ctx* ctx = nullptr;
   std::string start_error;  ///< why the engine did not start
 };
-std::atomic<bool> export_busy{false};
+SpinWord export_word;  ///< one call runs at a time
 Exported* exported = nullptr;
 thread_local std::string export_error;
 thread_local std::vector<std::uint8_t> export_bytes;
@@ -5845,11 +5846,7 @@ ExportCall::ExportCall(void (*build)(Program&)) {
     export_error = "error: an exported function was called while another ran on the same thread (from C++ the program called)\n";
     return;
   }
-  bool expected = false;
-  while (!export_busy.compare_exchange_weak(expected, true, std::memory_order_acquire, std::memory_order_relaxed)) {
-    expected = false;
-    spin_pause();
-  }
+  export_word.take();
   holds_ = true;
   export_inside = true;
   export_error.clear();
@@ -5876,7 +5873,7 @@ ExportCall::~ExportCall() {
   std::fflush(stdout);  // what the call printed is on the console before JavaScript goes on
 #endif
   export_inside = false;
-  export_busy.store(false, std::memory_order_release);
+  export_word.give();
 }
 
 void ExportCall::done() {
@@ -5919,11 +5916,7 @@ CONFORMA_EXPORT void conforma_close(void) {
     export_error = "error: conforma_close() was called while an exported function ran on the same thread\n";
     return;
   }
-  bool expected = false;
-  while (!export_busy.compare_exchange_weak(expected, true, std::memory_order_acquire, std::memory_order_relaxed)) {
-    expected = false;
-    conforma::spin_pause();
-  }
+  export_word.take();
   export_error.clear();
   if (exported != nullptr) {
     std::vector<conforma::Diagnostic> diagnostics;
@@ -5931,7 +5924,7 @@ CONFORMA_EXPORT void conforma_close(void) {
     delete exported;
     exported = nullptr;
   }
-  export_busy.store(false, std::memory_order_release);
+  export_word.give();
 }
 }
 

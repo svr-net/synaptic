@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.0</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.1</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -56,16 +56,15 @@
 <p>Every release and its notes are in the repository's <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">CHANGELOG</a> and on the <a href="https://github.com/svr-net/conforma/releases">releases page</a>. How to install one is on <a href="start.html#install">getting started</a>.</p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="v6-1-0">6.1.0</h2>
-<p><strong>Reading by a grammar is faster where sentences are long.</strong> <a href="library.html"><code>std:links</code></a> takes a quarter of the time on text with long sentences and an eighth less on ordinary web text, and finds the same links.</p>
-<p><strong>A sentence of more than 126 tokens is cut in two</strong> at the punctuation nearest its middle; it was 252. What a sentence takes grows with the cube of its length, so a list of hundreds of words took a minute.</p>
-<p><strong>An index in a compiled program is checked by one comparison</strong> in place of two.</p>
-<p>Programs written for 6.0 go on as they are.</p>
-<p class="actions"><a class="button" href="https://github.com/svr-net/conforma/releases/tag/v6.1.0">Release 6.1.0 on GitHub</a></p>
+<h2 id="v6-1-1">6.1.1</h2>
+<p><strong>A program that waits leaves the processors to others.</strong> One with <code>threads: 4</code> and nothing to do took all of 4 processors, and takes 0.03 of one: a thread that has waited for most of a millisecond pauses between looks, a millisecond at most. There is still no lock. A request that comes after a rest may be seen that much later (<a href="performance.html#parallel">measured</a>).</p>
+<p><strong><code>crc32</code> takes a quarter of the time.</strong></p>
+<p>Programs written for 6.0 and 6.1 go on as they are.</p>
+<p class="actions"><a class="button" href="https://github.com/svr-net/conforma/releases/tag/v6.1.1">Release 6.1.1 on GitHub</a></p>
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.0 &middot; MIT License &middot; This site describes release 6.1.0. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>
