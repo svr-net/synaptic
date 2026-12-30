@@ -2968,7 +2968,7 @@ class Vm {
   }
 
   /// The calls of spaces, as the checker writes them, and what is asked of two points.
-  static bool space_builtin(const std::string& fn) { return fn.rfind("Space.", 0) == 0 || fn.rfind("Fixed.", 0) == 0 || fn == "match" || fn == "dist" || fn == "~"; }
+  static bool space_builtin(std::string_view fn) { return fn.rfind("Space.", 0) == 0 || fn.rfind("Fixed.", 0) == 0 || fn == "match" || fn == "dist" || fn == "~"; }
 
   ValueList named_hits(const std::string& space, const std::vector<Hit>& hits) {
     const std::shared_ptr<const Names> names = names_for(sys_, space, hits);
@@ -3674,6 +3674,8 @@ class Vm {
     // As a view, a comparison with a name of another length is one of two numbers, with no call.
     const std::string_view fn(called);
     const auto num = [&a](std::size_t i) { return to_double(a.at(i)); };
+    // Spaces, their points and their queries: first, as a program asks what a loaded part says many times.
+    if (space_builtin(fn)) return of_part(shared_.parts.spaces, called, a, span);
     // Atomic<Int> and Atomic<U64>: each operation one atomic instruction on the cell every copy
     // shares, as the compiled program does it (cf::Atomic).
     // ParMap, ParSet and ParIndex: the operations are methods, settled by the checker as
@@ -4216,9 +4218,6 @@ class Vm {
       if (!a.at(0).as<bool>()) throw RuntimeError(a.size() > 1 ? "assertion failed: " + to_text(a[1]) : "assertion failed", span);
       return UnitV{};
     }
-
-    // spaces, their points and their queries
-    if (space_builtin(called)) return of_part(shared_.parts.spaces, called, a, span);
 
     // actors and the system
     if (fn == "passivate") {

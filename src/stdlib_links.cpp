@@ -1690,10 +1690,11 @@ private def words_as(label: String) -> List<String> {
   return list.collect(the(label), fn(w: String) => after(w, "w:"));
 }
 
-// The endings a word may be a form by, in the grammar's order: those that a rule links its last letters to.
-private def endings_of(w: Bytes, longest: Int) -> List<Ending> {
+// The endings a word with these last letters may be a form by, in the grammar's order: those that a rule links some of them to.
+private kept def endings_of(last: String) -> List<Ending> {
+  let w = bytes(last);
   var tails: List<String> = [];
-  for k in 1 .. min(longest, len(w)) + 1 {
+  for k in 1 .. len(w) + 1 {
     tails.append("-" + text(slice(w, len(w) - k, len(w))));
   }
   let found = list.collect(match all (tails) -[]-> () in fixed LinkDictionary, fn(l: List<String>) => l[2]);
@@ -1707,6 +1708,11 @@ private def endings_of(w: Bytes, longest: Int) -> List<Ending> {
 private kept def ending_from(name: String) -> Ending {
   let rules = list.keep(match all (name) <-[]- () in fixed LinkDictionary, fn(l: List<String>) => txt.starts_with(l[2], "-"));
   return Ending(after(name, "e:"), list.collect(rules, fn(l: List<String>) => rule_of(bytes(l[1]))));
+}
+
+// The most letters a rule of an ending goes by.
+private kept def longest() -> Int {
+  return tag_number(tags(fixed LinkDictionary, "=ending"), "longest:", 0);
 }
 
 // The letters that are vowels.
@@ -2358,7 +2364,7 @@ private def lower_ascii(s: String) -> String {
 
 // --- a word looked up in the space -----------------------------------------------------------------------------------
 // The patterns a stem fills.
-private def patterns_of(stem: String) -> List<String> {
+private kept def patterns_of(stem: String) -> List<String> {
   return list.collect(match all ("s:" + stem) -["fills"]-> () in fixed LinkDictionary, fn(l: List<String>) => after(l[2], "p:"));
 }
 
@@ -2464,9 +2470,7 @@ private kept def looked_up(word: String) -> List<Look> {
   }
   // by each ending: back to the stem each of its rules would have made the word of
   let w = bytes(word);
-  let says = tags(fixed LinkDictionary, "=ending");
-  let vowel = bytes(tag_value(says, "vowels:"));
-  for e in endings_of(w, tag_number(says, "longest:", 0)) {
+  for e in endings_of(text(slice(w, max(0, len(w) - longest()), len(w)))) {
     var said: List<Bytes> = [];
     for r in e.rules {
       if (!ends(w, r.right)) {
@@ -2479,7 +2483,7 @@ private kept def looked_up(word: String) -> List<Look> {
       said.append(stem);
       let name = text(stem);
       let patterns = patterns_of(name);
-      if (len(patterns) == 0 || form_by(e, vowel, stem) != w) {
+      if (len(patterns) == 0 || form_by(e, vowels(), stem) != w) {
         continue;
       }
       for p in patterns {
