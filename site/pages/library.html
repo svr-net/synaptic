@@ -20,7 +20,7 @@
 <tr><td><a href="#json"><code>std:json</code></a></td><td>reading and writing JSON (RFC 8259), whole or a piece at a time</td></tr>
 <tr><td><a href="#files"><code>std:files</code></a></td><td>whole files, parts of files, and files kept once under their SHA-256</td></tr>
 <tr><td><a href="#index"><code>std:index</code></a></td><td>an index kept in files: which of many things have a key, looked up by a few reads</td></tr>
-<tr><td><a href="#igl"><code>std:igl</code></a></td><td>IGL, the intermediate grammar language: grammars of lines, kept in a space and compiled into Synaptic</td></tr>
+<tr><td><a href="#igl"><code>std:igl</code></a></td><td>IGL, the intermediate grammar language: grammars of lines, kept in a space and compiled into Synaptic; found in the lines where nobody has written one</td></tr>
 <tr><td><a href="#grammar"><code>std:grammar</code></a></td><td>text read by a grammar learned from a treebank: words, parts of speech, lemmas and the relations between words</td></tr>
 <tr><td><a href="#links"><code>std:links</code></a></td><td>text read by a link grammar: a dictionary people write, the links between words it allows, nothing learned</td></tr>
 <tr><td><a href="#reading"><code>std:reading</code></a></td><td>a text read into a space: <code>read_into</code>, which needs no import</td></tr>
@@ -603,7 +603,7 @@ does not fit: no such line
 [[log" install ", is, log:0:1, &lt;-]]
 </code></pre></div>
 </figure>
-<p>Where nobody has written a grammar, <code>igl_build</code> finds one in a sample of the lines: of all the ways to cut them at a mark and to tell groups of them apart by a word they share, the one that says the sample in the fewest bits. A place without a name is called by the number of its field. A field that has a form of its own, as <code>list.cpp</code>, gets rules of its own, and its parts are linked from it. Lines that belong together, as those of a package between two empty lines, or the files under the name of their folder, are read as one record, and a record may hold others: the hosts in a rack in a site, or the sections of a service's file. A text that comes in pieces goes to an <code>IglStream</code>, whose grammar is found in the first lines and grows when lines of another kind come. Of the lines of nine files of a machine that it had not seen, 96.8% fit the grammar it found; for prose it gives none.</p>
+<p>Where nobody has written a grammar, <code>igl_build</code> finds one in a sample of the lines: of all the ways to cut them at a mark and to tell groups of them apart by a word they share, the one that says the sample in the fewest bits. A place without a name is called by the number of its field. A field that has a form of its own, as <code>list.cpp</code>, gets rules of its own, and its parts are linked from it. Of the lines of nine files of a machine that it had not seen, 96.8% fit the grammar it found; for prose it gives none.</p>
 <figure class="code">
 <figcaption><a href="examples/lib_igl_build.synaptic">lib_igl_build.synaptic</a><span>synaptic run lib_igl_build.synaptic</span></figcaption>
 <pre data-example="lib_igl_build"><code>import "std:igl";
@@ -651,6 +651,71 @@ Some([[perl, remove 1, 12:31]])
 Err(these lines have no form that enough of them share)
 </code></pre></div>
 </figure>
+<h3 id="igl-records">Records of several lines</h3>
+<p>Lines that belong together are read as one record: those of a package between two empty lines, or the files under the name of their folder. A record may hold others, as the hosts in a rack in a site, or the sections of a service's file. <code>igl_build</code> finds the empty lines, the names or the blanks that divide them. A thing whose name comes again elsewhere is called with the name of what it is in: here both sites have a rack <code>r1</code>, and no host gets into the wrong one.</p>
+<figure class="code">
+<figcaption><a href="examples/lib_igl_records.synaptic">lib_igl_records.synaptic</a><span>synaptic run lib_igl_records.synaptic</span></figcaption>
+<pre data-example="lib_igl_records"><code>import "std:igl";
+
+const SITES: List&lt;String&gt; = [
+  "site oslo", "  rack r1", "    host ash 14", "    host elm 9", "  rack r2", "    host oak 21",
+  "site bonn", "  rack r1", "    host fir 30", "  rack r3", "    host yew 7", "    host box 12",
+  "site cork", "  rack r2", "    host bay 5", "    host fig 18", "  rack r4", "site kyiv",
+  "  rack r1", "    host nut 11"
+];
+
+def main() -&gt; Result&lt;Unit, String&gt; with actor_io {
+  var sites = "";
+  for line in SITES {
+    sites += line + "\n";
+  }
+  let reader = try igl_reader(try igl_put(try igl_build("sites", bytes(sites))));
+  // text that was not in the sample
+  for record in igl_records(reader, "site rome\n  rack r1\n    host ivy 3\nsite lima\n  rack r1\n    host gum 8\n") {
+    print(igl_read(reader, record));
+  }
+  return Ok();
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="lib_igl_records.out"><code>Some([[rome r1, rome], [ivy, rome r1], [ivy, host 3, 3]])
+Some([[lima r1, lima], [gum, lima r1], [gum, host 3, 8]])
+</code></pre></div>
+</figure>
+<h3 id="igl-stream">A grammar that grows with the stream</h3>
+<p>An <code>IglStream</code> takes a text as it comes, in pieces that may end anywhere. It looks for a grammar once 1,000 lines have come. When 1,000 lines have come that a rule does not fit, it looks for a form in those, adds it, and reads them again; a rule once there stays as it is. Its memory does not grow with the text (<a href="performance.html#lines">measured</a>), and a text of fewer lines is read at its end.</p>
+<figure class="code">
+<figcaption><a href="examples/lib_igl_stream.synaptic">lib_igl_stream.synaptic</a><span>synaptic run lib_igl_stream.synaptic</span></figcaption>
+<pre data-example="lib_igl_stream"><code>import "std:igl";
+
+def main() -&gt; Result&lt;Unit, String&gt; with actor_io {
+  var s = try IglStream.start("log");
+  var facts = 0;
+  for i in 0 .. 4000 {
+    let grown = s.grown;
+    // from line 1,500 on there are lines of a second kind
+    let line = match (i &gt;= 1500 &amp;&amp; i % 2 == 0) {
+      true =&gt; "disk d" + str(i % 97) + " is " + str(i % 89) + " percent full\n",
+      false =&gt; "user u" + str(i % 97) + " came from port " + str(4000 + i) + "\n",
+    };
+    let said = try s.add(bytes(line));
+    facts += len(said);
+    if (s.grown &gt; grown) {
+      print("line", i + 1, "- grammar", s.grown, "says", said[0]);
+    }
+  }
+  let rest = try s.finish();
+  print(facts + len(rest), "facts,", s.unread, "lines not understood");
+  return Ok();
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="lib_igl_stream.out"><code>line 1000 - grammar 1 says [u0, 6, 4000]
+line 3499 - grammar 2 says [d45, 4, 76]
+4000 facts, 0 lines not understood
+</code></pre></div>
+</figure>
+<p>What it cannot do is on the page of <a href="limits.html#lines">limits</a>.</p>
 </section>
 
 <section class="section">

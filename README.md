@@ -140,6 +140,7 @@ There are seven more, for programs with positions of their own: `point`, `dist`,
 | files larger than memory | read a piece at a time: a 1 GiB file is read through in 4.4 MiB of memory |
 | fast maths on vectors | one set of kernels for the CPU, the GPU and a simulated quantum computer; what is not there falls back to the CPU |
 | grammars of your own | `std:links` finds how the words of a sentence are linked, by rules people wrote ([grammar of English](grammar/README.md)) |
+| facts from logs and lists | `std:igl` finds a grammar in lines nobody has written one for, and lets it grow as more come ([how](docs/language.md#a-grammar-that-grows-with-the-stream)) |
 | the web page | `--target wasm --lib` gives a WebAssembly file and the JavaScript that loads it, whose calls can run in workers beside the page |
 | quantum programs | gates, measurement, timing and noise, on simulators |
 
