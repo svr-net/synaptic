@@ -136,6 +136,6 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | command line | `src/main.cpp` |
 
 At run time a space is two actors - `SpaceCoordinator` (the field and the names) and
-`LayerRouter` (the index) - each entity is an `Entity` actor, searches are run by a
-`Query` actor, and all quantum instructions go to one `QuantumExecutor`. No state is
+`LayerRouter` (the index) - each entity is an `Entity` actor, searches are run by the
+`LayerRouter`, and all quantum instructions go to one `QuantumExecutor`. No state is
 shared between actors; see [docs/concurrency.md](concurrency.md).

@@ -537,7 +537,7 @@ p43 3 4
 <tr><td>the pool's run queue</td><td>a bounded ring for many producers and many consumers, a sequence number per slot</td></tr>
 <tr><td>the actor directory</td><td>a hash trie that only grows: a lookup reads atomics, a new actor is one compare-exchange on an empty slot</td></tr>
 <tr><td>the reply of an ask</td><td>one state word; the first answer wins by compare-exchange</td></tr>
-<tr><td>the file write-ahead log</td><td>a file opened once with <code>O_APPEND</code>; a record is one <code>write</code></td></tr>
+<tr><td>the store's write-ahead log</td><td>records take room in a buffer by fetch-add; one thread, chosen by compare-exchange, writes the buffer for all</td></tr>
 <tr><td>idle workers, a thread waiting for a reply</td><td>spin on a word, or on the clock</td></tr>
 <tr><td>a parallel loop</td><td>one of 64 places, taken by compare-exchange; its items are claimed a few at a time by fetch-add, by the thread that started it and by the workers with no message to handle</td></tr>
 <tr><td>the threads of the pool at shutdown</td><td>each counts itself out as its last step; shutdown spins until the count is 0 (no join)</td></tr>

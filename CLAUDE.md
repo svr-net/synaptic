@@ -29,6 +29,9 @@ program written in it that keeps what texts say and answers questions about them
 - "Can we have reader written in conforma as well rather then to be c++ library" (settled as: the reader was written in the language
   already, but its text, as that of all the library, stood quoted inside C++ files; every module is a file in the language now, in
   `library/`)
+- "do we need to keep those repos? can we move everything into synaptic repo?", then "Merge & archive both" (settled as: the code of
+  svr-net/conforma and svr-net/meaning is here with all its history; the two are archived, read-only, so that their releases, old pages and
+  discussions stay where links find them; their pages say that the work goes on here)
 - "remove dependabot builds" (settled as: no bot opens pull requests here; what is pinned in the `Dockerfile` and in
   `.github/workflows` is brought up to date by hand)
 

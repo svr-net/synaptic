@@ -4269,7 +4269,7 @@ Everything but `nearest` is exact. `nearest` goes along the links between near n
 (HNSW) and looks at a few things, not at all of them, so it can miss one: it is
 `approx_route`, the other calls are `actor_io`.
 
-Things may be said in any order and at any time. What is said of a thing holds for all that
+Things may be said in any order and at any time. What a thing lies in holds for all that
 lies in it:
 
 ```synaptic
@@ -4725,7 +4725,7 @@ prints
 | `"inside"` / `"holds"` | `a` lies in the sphere `b`: the smallest that hold it, where `over` gives them all |
 | `"overlaps"` | `a` and `b` are spheres that cross, and neither holds the other |
 | `"on"` / `"through"` | `a` lies on the boundary of the sphere `b` or on the circle `b`: within 1e-9 of the diameter |
-| `"end"` / `"joins"` | `a` is one of the points the pair or circle `b` was made from |
+| `"end"` / `"joins"` | `a` is one of the two points the pair `b` was made from; the points of a circle are `"on"` it |
 
 Each grade has a graph of links between near neighbours of its own, and what meets is linked
 across them: how a thing meets the others is found exactly when it comes in, down the links,

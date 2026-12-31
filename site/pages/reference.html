@@ -245,7 +245,7 @@
 <dt id="fn-position"><code>position(f: File) -&gt; Result&lt;Int, String&gt; with io</code></dt>
 <dd>The byte the file is at, counted from the start.</dd>
 <dt id="fn-file_exists"><code>file_exists(path: String) -&gt; Bool with io</code></dt>
-<dd>Whether there is a file at <code>path</code>.</dd>
+<dd>Whether there is a file or a directory at <code>path</code>; <a href="#fn-is_dir"><code>is_dir</code></a> tells them apart.</dd>
 <dt id="fn-file_size"><code>file_size(path: String) -&gt; Result&lt;Int, String&gt; with io</code></dt>
 <dd>The size of the file in bytes.</dd>
 <dt id="fn-rename_file"><code>rename_file(from: String, to: String) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
@@ -623,7 +623,7 @@
 <dd>The same swap test for the states of two different registers (or qubits) of one size.</dd>
 </dl>
 <h3 id="gates">Gates</h3>
-<p>A gate is a statement, not a call: <code>h q;</code>, <code>rx(0.5) q;</code>, <code>cx a, b;</code>. It takes single qubits (<code>r[0]</code>), and the modifiers <code>ctrl @</code>, <code>ctrl(n) @</code>, <code>negctrl @</code>, <code>inv @</code> and <code>pow(k) @</code> stand before it, the controls the first operands. A program declares gates of its own with <code>gate name(parameters) qubits { ... }</code>. A state is written with 0 and 1 for the states of a qubit. At work: <a href="quantum.html">Quantum</a>.</p>
+<p>A gate is a statement, not a call: <code>h q;</code>, <code>rx(0.5) q;</code>, <code>cx a, b;</code>. It takes single qubits (<code>r[0]</code>), and the modifiers <code>ctrl @</code>, <code>ctrl(n) @</code>, <code>negctrl @</code>, <code>inv @</code> and <code>pow(k) @</code> stand before it, the controls the first operands. A program declares gates of its own with <code>gate name(parameters, qubits) { ... }</code>. A state is written with 0 and 1 for the states of a qubit. At work: <a href="quantum.html">Quantum</a>.</p>
 <dl class="terms">
 <dt id="gate-h"><code>h q;</code></dt>
 <dd>Hadamard: takes 0 to (0 + 1)/√2 and 1 to (0 − 1)/√2.</dd>
@@ -653,8 +653,8 @@
 <dd>The phase gate of the angle <code>a</code>: 1 takes the phase e^(ia).</dd>
 <dt id="gate-u"><code>u(a, b, c) q;</code></dt>
 <dd>Any gate of one qubit, of three angles: [[cos(a/2), −e^(ic) sin(a/2)], [e^(ib) sin(a/2), e^(i(b+c)) cos(a/2)]].</dd>
-<dt id="gate-gphase"><code>gphase(a);</code></dt>
-<dd>Multiplies the whole state by e^(ia); it takes no qubit.</dd>
+<dt id="gate-gphase"><code>ctrl @ gphase(a) q;</code></dt>
+<dd>The phase e^(ia) for the whole state. It takes no qubit of its own, so it is written under a control: the control's 1 takes the phase, as with <code>p(a)</code>.</dd>
 <dt id="gate-cx"><code>cx c, t;</code></dt>
 <dd>Controlled X (also written <code>cnot</code>): flips <code>t</code> when <code>c</code> is 1.</dd>
 <dt id="gate-cz"><code>cz a, b;</code></dt>
@@ -910,9 +910,9 @@
 <p>Two clocks are built into the language, both read with the <code>io</code> effect. <code>clock_ns()</code> counts nanoseconds from a start of its own and never goes back: it says how long something took. <code>unix_ms()</code> is the time of day, in milliseconds since 1970-01-01T00:00:00Z; whoever sets the machine's clock can set it back.</p>
 <p>The calendar needs no clock. It is arithmetic on a Unix time - seconds since 1970-01-01T00:00:00Z, negative before - in UTC, in the Gregorian calendar carried back before its start, every day 86400 seconds long (a Unix time has no leap seconds).</p>
 <dl class="terms">
-<dt id="std-time-elapsed_ns"><code>elapsed_ns(since: Int) -&gt; Int with io with io</code></dt>
+<dt id="std-time-elapsed_ns"><code>elapsed_ns(since: Int) -&gt; Int with io</code></dt>
 <dd>The nanoseconds since the reading <code>since</code> of <code>clock_ns()</code> was taken.</dd>
-<dt id="std-time-elapsed"><code>elapsed(since: Int) -&gt; Duration with io with io</code></dt>
+<dt id="std-time-elapsed"><code>elapsed(since: Int) -&gt; Duration with io</code></dt>
 <dd>The same as a <code>Duration</code>: <code>elapsed(start) &gt; 2s</code>, <code>elapsed(start) / 1ms</code>.</dd>
 <dt id="std-time-is_leap_year"><code>is_leap_year(year: Int) -&gt; Bool</code></dt>
 <dd>Whether a year has 366 days: every fourth year, but of the years that end a century only every fourth.</dd>
@@ -934,7 +934,7 @@
 <dd>The same of a Unix time.</dd>
 <dt id="std-time-DateTime-parse_iso"><code>DateTime.parse_iso(s: String) -&gt; Option&lt;DateTime&gt;</code></dt>
 <dd>The moment a text of exactly the form <code>2000-02-29T12:00:00Z</code> names: a year of four digits, whole seconds, UTC. <code>None</code> for any other text, and for a date or a time that does not exist (a 30th of February, an hour 24).</dd>
-<dt id="std-time-DateTime-now"><code>DateTime.now() -&gt; DateTime with io with io</code></dt>
+<dt id="std-time-DateTime-now"><code>DateTime.now() -&gt; DateTime with io</code></dt>
 <dd>The moment the machine's clock shows, in UTC.</dd>
 </dl>
 <h3 id="lib-hash">std:hash - hashes of bytes.</h3>
