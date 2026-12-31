@@ -83,8 +83,8 @@ that holds no code is not counted (`--exclude-noncode-lines`); a line that canno
 docker (a real GPU or QPU device) is marked in the source with `GCOVR_EXCL_LINE`, or
 `GCOVR_EXCL_START` ... `GCOVR_EXCL_STOP`, and the reason in the same comment. Branches are
 counted without the edges an exception takes, and are measured, not held to a floor. The CI
-job `coverage` (after a push to `main`, not on pull requests) fails when the lines or the functions covered, in percent, fall below
-`tests/coverage-floor.txt` (`tests/coverage_floor.sh`): the floor is what was last measured,
+job `coverage` (after a push to `main`, not on pull requests) fails when one of these runs failed (`tests/coverage_runs.sh`), or when the
+lines or the functions covered, in percent, fall below `tests/coverage-floor.txt` (`tests/coverage_floor.sh`): the floor is what was last measured,
 rounded down to a tenth, and is raised as tests are added, up to 100. The target took 37
 minutes on 4 processors that other builds shared (the unit tests, the longest run, 31; the
 other runs beside them); `--build-arg SYNAPTIC_TIMEOUT=<seconds>` sets how long one program

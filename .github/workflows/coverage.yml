@@ -1,8 +1,8 @@
 name: Coverage
-# The unit tests, tests/cli.sh, tests/native.sh and tests/site.sh on a build for coverage (docker target coverage); the lines,
-# functions and branches of src/ and include/ they ran (gcovr), held to the floor of tests/coverage-floor.txt. It runs everything
-# unoptimised (30 to 55 minutes, and over 90 on one slow machine), so it runs after a push to the default branch and on request,
-# not on pull requests, and a release does not wait for it: the job test of ci.yml runs every test on every pull request.
+# The unit tests, tests/cli.sh, tests/native.sh and tests/site.sh on a build for coverage (docker target coverage): every one of them
+# has to pass, and the lines and functions of src/ and include/ they ran (gcovr) are held to the floor of tests/coverage-floor.txt.
+# It runs everything unoptimised (30 to 55 minutes, and over 90 on one slow machine), so it runs after a push to the default branch
+# and on request, not on pull requests, and a release does not wait for it: the job test of ci.yml runs every test on every pull request.
 # A workflow of its own, because the runs of ci.yml on the default branch are one after the other: as a job there it kept the next
 # merge's website and release waiting until it had ended.
 on:
@@ -44,7 +44,10 @@ jobs:
           sbom: false
           cache-from: type=registry,ref=ghcr.io/svr-net/synaptic-cache:coverage
           cache-to: type=registry,ref=ghcr.io/svr-net/synaptic-cache:coverage,mode=max,ignore-error=true
+      - name: Every run the coverage was measured on passed
+        run: sh tests/coverage_runs.sh _out/coverage
       - name: Coverage is not below the floor of tests/coverage-floor.txt
+        if: ${{ success() || failure() }}  # said also when a run failed
         run: sh tests/coverage_floor.sh _out/coverage tests/coverage-floor.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: ${{ !cancelled() }}

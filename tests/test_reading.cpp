@@ -233,7 +233,8 @@ TEST(reading, texts_that_contradict_each_other_are_read_at_once) {
     back += "A " + word(2 * i + 1) + " is a " + word(2 * i) + ".\n";
   }
   const Text one("reading_there.txt", there), other("reading_back.txt", back);
-  prints("system {\n  threads: 4,\n}\nspace World;\nactor Lib {\n  on Read(path: String) -> Bool with actor_io, io {\n    return is_ok(read_into(World, path));\n  }\n}\n"
+  // The ask waits as long as a build where nothing is optimised takes (the target `coverage`), more than the usual 5 s.
+  prints("system {\n  threads: 4,\n  ask_timeout: 60s,\n}\nspace World;\nactor Lib {\n  on Read(path: String) -> Bool with actor_io, io {\n    return is_ok(read_into(World, path));\n  }\n}\n"
          "let a = Lib(\"a\") ? Read(" + one.quoted() + ");\nlet b = Lib(\"b\") ? Read(" + other.quoted() + ");\nprint(await a, await b, size(World) > 700);\n",
          "true true true\n");
 }
