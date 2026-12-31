@@ -2339,9 +2339,11 @@ std::size_t EcHnsw::insert_edges(const std::vector<Label>& froms, const std::vec
   for (std::size_t i = 0; i < n; ++i) ops[i].tag = intern_tag(tags[i]);
   // The lists out of each entry, in the order of the entries they come from; then the lists into
   // each, by the spans of the entries they go to. Sorted stably, so that each list gets its edges
-  // in the order given. An edge that is there, or was given before, is passed over: found in the
-  // list out of its entry, by a table of that list when many edges leave the entry.
+  // in the order given. An edge that is there, or was given before, is passed over. It is found in
+  // the list out of its entry, by a table of that list when many of the edges leave the entry; when
+  // the entry had far more than those, the ones it had are not all looked at: has_edge.
   constexpr std::size_t kFew = 8;
+  constexpr std::size_t kLong = 64;
   std::vector<bool> is_new(n, true);
   std::size_t added = n;
   std::unordered_set<std::uint64_t> there;
@@ -2377,17 +2379,17 @@ std::size_t EcHnsw::insert_edges(const std::vector<Label>& froms, const std::vec
           const std::uint32_t from = ops[order[k]].from;
           while (end < j && ops[order[end]].from == from) ++end;
           auto& out = out_list_w(from);
+          const std::size_t had = out.size();
           const bool many = end - k > kFew;
+          const bool far_more = had > std::max(kLong, 4 * (end - k));
+          const auto looked_at = [&] { return out.begin() + static_cast<std::ptrdiff_t>(far_more ? had : 0); };
           there.clear();
-          if (many) {
-            there.reserve(out.size() + (end - k));
-            for (const EdgeRef& e : out) there.insert(key(e.other, e.tag));
-          }
+          if (many) std::for_each(looked_at(), out.end(), [&](const EdgeRef& e) { there.insert(key(e.other, e.tag)); });
           for (std::size_t at = k; at < end; ++at) {
             const EdgeOp& op = ops[order[at]];
-            const bool found = many ? !there.insert(key(op.to, op.tag)).second
-                                    : std::any_of(out.begin(), out.end(), [&](const EdgeRef& e) { return e.other == op.to && e.tag == op.tag; });
-            if (found) {
+            const bool given = many ? !there.insert(key(op.to, op.tag)).second
+                                    : std::any_of(looked_at(), out.end(), [&](const EdgeRef& e) { return e.other == op.to && e.tag == op.tag; });
+            if (given || (far_more && has_edge(op))) {
               is_new[order[at]] = false;
               --added;
             } else {

@@ -1497,21 +1497,23 @@ TEST(edges, ways_that_fit_a_pattern) {
 }
 
 TEST(edges, one_made_again_alone_or_among_many_is_passed_over) {
-  // Many out of one entry are told by a table of its list, a few by looking through it; both as made one after another.
+  // Many out of one entry are told by a table of its list, a few by looking through it, and those of an entry that has far more by
+  // the shorter of the two lists they would be in; all as made one after another.
   Rng rng(11);
+  constexpr Label kEntries = 150;
   for (const std::size_t n : {std::size_t{3}, std::size_t{40}, std::size_t{400}}) {
     EcHnsw many(space_of(Model::Spherical), channel_params()), one(space_of(Model::Spherical), channel_params());
-    for (Label l = 1; l <= 9; ++l) {
-      many.insert_point(l, polar(0.1 * static_cast<double>(l), static_cast<double>(l)), l);
-      one.insert_point(l, polar(0.1 * static_cast<double>(l), static_cast<double>(l)), l);
+    for (Label l = 1; l <= kEntries; ++l) {
+      many.insert_point(l, polar(0.01 * static_cast<double>(l), static_cast<double>(l)), l);
+      one.insert_point(l, polar(0.01 * static_cast<double>(l), static_cast<double>(l)), l);
     }
-    for (int round = 0; round < 3; ++round) {
+    for (int round = 0; round < 60; ++round) {
       Labels froms, tos;
       Texts tags;
       std::size_t fresh = 0;
       for (std::size_t i = 0; i < n; ++i) {
         froms.push_back(1 + rng.below(3));
-        tos.push_back(1 + rng.below(9));
+        tos.push_back(1 + rng.below(round % 2 == 0 ? kEntries : 5));
         tags.push_back(rng.below(2) == 0 ? "a" : "b");
         const std::size_t before = one.edge_count();
         one.insert_edge(froms.back(), tos.back(), tags.back());
@@ -1519,10 +1521,10 @@ TEST(edges, one_made_again_alone_or_among_many_is_passed_over) {
       }
       CHECK_EQ(many.insert_edges(froms, tos, tags), fresh);
       CHECK_EQ(many.edge_count(), one.edge_count());
-      for (Label l = 1; l <= 9; ++l) CHECK(edges_out(many, l) == edges_out(one, l) && edges_in(many, l) == edges_in(one, l));
+      for (Label l = 1; l <= kEntries; ++l) CHECK(edges_out(many, l) == edges_out(one, l) && edges_in(many, l) == edges_in(one, l));
       CHECK(sound(many));
     }
-    CHECK(one.edge_count() <= std::size_t{3 * 9 * 2});
+    CHECK(one.edge_count() <= std::size_t{3 * kEntries * 2});
   }
 }
 
