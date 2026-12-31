@@ -18,6 +18,9 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   svr-net/meaning, the program that reads text, to release 13.0.1. Numbers of pull requests in older commits and documents are those of
   the repository they were made in.
 - Both have one version from 14.0.0 on, above either's last.
+- Reading a text is a call of the language, `read_into(S, path)`. The reader is the library's `std:reading` and its parts
+  (`src/stdlib_reading.cpp`), which Meaning uses too. `src/reading.conforma` is the program around it that is compiled when the language
+  is built (`conforma_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
 
 ## What comes next
 
@@ -141,7 +144,7 @@ Those that `CLAUDE.md` does not have, in the order they were given.
   added to both back ends and compared by the `native` target.
 - What a compiled program carries (`native::Program`): the parts of the runtime it uses, its
   declarations and the source lines an error can be at.
-  - A part (`native::spaces`, `qubits`, `algebra`, `grammars`, `links` in `engine.cpp`) sets
+  - A part (`native::spaces`, `qubits`, `algebra`, `grammars`, `links`, `reading` in `engine.cpp`) sets
     the pointers of `native::Parts` to its operations; nothing else in the runtime names
     them, so the linker (`--gc-sections`) leaves the code of a part out of a program that
     does not list it. `Generator::parts_used` finds the parts from the built-ins and the
@@ -155,7 +158,9 @@ Those that `CLAUDE.md` does not have, in the order they were given.
 - `include/conforma/map.hpp`: `OrderedMap` (the language's maps), `NameTable` (names and their
   labels: a space's directory, the tags), both on `SlotTable`, and `ShortList`, the lists an
   index keeps for each entry.
-- `src/stdlib.cpp`: the library, as Conforma text. `src/actor.cpp`: the actor runtime.
+- `src/stdlib.cpp`, `src/stdlib_links.cpp`, `src/stdlib_reading.cpp`: the library, as Conforma text. A module with a dot in its name is
+  a part of another (`is_part`): it is not listed and needs no entry in the reference.
+  `src/actor.cpp`: the actor runtime.
 - Tests: `tests/test_*.cpp` (`TEST(group, name)`, `CHECK`, `CHECK_EQ`, `CHECK_MSG`,
   `CHECK_REJECTS(source, "E0311")`, `CHECK_ACCEPTS(source)`, `formatted(source)`; engine
   tests print through a `Sink`), `tests/cli.sh`, `tests/native.sh` with `tests/native/`

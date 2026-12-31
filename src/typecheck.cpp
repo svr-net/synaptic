@@ -632,6 +632,10 @@ struct Checker::Impl {
       error(ref.span, "E0300", "`" + ref.name + "` is not a type", hint);
       return make(K::Error);
     }
+    if (ref.is_space()) {
+      error(ref.span, "E0302", "a space is not a value: only a parameter of a `def` is a `Space`", "`def fill(S: Space, names: List<String>)`, called `fill(Zoo, names)`");
+      return make(K::Error);
+    }
     error(ref.span, "E0300", "`" + ref.name + "` is not a type",
           "the types are Int, Float, F32, Bool, String, Unit, U8, U16, U32, U64, U128, I8, I16, I32, I128, Bytes, List<T>, Map<K, V>, "
           "Option<T>, Result<T, E>, the structs and enums of the program, Angle, Duration, Stretch, Vec, Point<S>, "
@@ -1563,6 +1567,17 @@ struct Checker::Impl {
     return sig;
   }
 
+  /// The reader of texts, which joins a program that calls `read_into`, has a space and actors of its own (src/reading.conforma).
+  void of_the_reader(const Program& program, const std::string& name, Span span) {
+    static const std::set<std::string> names = {"ReadingLanguage", "ReadingEnglish", "ReadingText"};
+    if (names.count(name) == 0) return;
+    const int module = kLibraryFile + library_index("std:reading");
+    const bool reads = std::any_of(program.items.begin(), program.items.end(), [&](const Item& item) {
+      return item.kind == Item::Kind::Generic && item.func->span.file == module;
+    });
+    if (reads) error(span, "E0305", "`" + name + "` is a name of the reader of texts, which `read_into` brings");
+  }
+
   void declare_actor(const ActorDecl& decl) {
     ActorInfo actor;
     actor.decl = &decl;
@@ -2211,7 +2226,7 @@ struct Checker::Impl {
                                                    "Qubit",  "CBit",  "Any",    "U8",    "U16",    "U32",   "U64",      "I8",      "I16",
                                                    "I32",    "I64",   "File",   "Bytes", "Option", "Result", "Map",     "List",    "Future",
                                                    "Point",  "Hit",   "Actor", "QReg",   "CReg",  "U128",     "I128", "Array", "Atomic",
-                                                   "ParMap", "ParSet", "ParIndex"};
+                                                   "ParMap", "ParSet", "ParIndex", "Space"};
     return built_in.count(name) != 0 || info.structs.count(name) != 0 || info.enums.count(name) != 0 || info.actors.count(name) != 0 ||
            is_pattern_type(name);
   }
@@ -2337,6 +2352,7 @@ struct Checker::Impl {
   }
   void put_types(TypeRef& ref, const std::map<std::string, Type>& bound) const {
     if (ref.empty()) return;
+    if (const auto it = bound.find(ref.arg); it != bound.end() && it->second.kind == K::Space) ref.arg = it->second.name;  // Hit<S>
     for (TypeRef& p : ref.fn_params) put_types(p, bound);
     for (TypeRef& p : ref.args) put_types(p, bound);
     if (const auto it = bound.find(ref.name); it != bound.end() && !ref.elem && !ref.elem2 && ref.arg.empty() && ref.args.empty()) {
@@ -2355,6 +2371,10 @@ struct Checker::Impl {
     }
   }
   void put_types(Expr& e, const std::map<std::string, Type>& bound) const {
+    if (e.kind == Expr::Kind::Ident) {
+      if (const auto it = bound.find(e.text); it != bound.end() && it->second.kind == K::Space) e.text = it->second.name;
+      return;
+    }
     for (ExprPtr& a : e.args) {
       if (a) put_types(*a, bound);
     }
@@ -2982,9 +3002,15 @@ struct Checker::Impl {
     return true;
   }
 
+  /// Whether a parameter of a pattern stays one: not a space, which the function made names, nor a function.
+  static bool is_value(const Param& p) { return !p.type.is_fn && !p.type.is_space(); }
+  static void drop_spaces(std::vector<Param>& params) {
+    params.erase(std::remove_if(params.begin(), params.end(), [](const Param& p) { return p.type.is_space(); }), params.end());
+  }
+
   /// A call of a pattern - a function with type parameters, or with parameters that take
-  /// functions: tells the types from the arguments, makes the function for these types and
-  /// functions if this is their first use, and turns the call into a call of it. From
+  /// functions or spaces: tells the types from the arguments, makes the function for these types,
+  /// spaces and functions if this is their first use, and turns the call into a call of it. From
   /// there on it is a call of an ordinary function.
   bool instantiate(const Expr& written_call, const FuncDecl& pattern) {
     Expr& e = const_cast<Expr&>(written_call);  // the tree is the caller's own; see settle_call
@@ -3000,10 +3026,21 @@ struct Checker::Impl {
       return false;
     }
     std::map<std::string, Type> bound;
+    std::string spaces;  // the spaces handed in, as they stand in the function's name
+    for (std::size_t i = 0; i < e.args.size(); ++i) {
+      if (!pattern.params[i].type.is_space()) continue;
+      const Expr& a = *e.args[i];
+      if (a.kind != Expr::Kind::Ident || find(a.text) != nullptr || info.spaces.count(a.text) == 0) {
+        error(a.span, "E0302", "`" + pattern.params[i].name + "` of `" + pattern.name + "` takes a space by its name, found " + describe(a));
+        return false;
+      }
+      bound[pattern.params[i].name] = make(K::Space, a.text);
+      spaces += (spaces.empty() ? "" : ", ") + a.text;
+    }
     for (int pass = 0; pass < 2; ++pass) {  // a bare number last: `largest(xs, 0)` takes the type of the list's items
       for (std::size_t i = 0; i < e.args.size(); ++i) {
         const Expr& a = e.args[i]->kind == Expr::Kind::InOut ? *e.args[i]->args[0] : *e.args[i];
-        if (pattern.params[i].type.is_fn) continue;  // after the values: see below
+        if (pattern.params[i].type.is_fn || pattern.params[i].type.is_space()) continue;  // a function after the values: see below
         if ((pass == 1) != literal_only(a) || !mentions_param(pattern, pattern.params[i].type)) continue;
         Type got;
         ++silent;
@@ -3029,8 +3066,8 @@ struct Checker::Impl {
       hands_functions = true;
       if (!function_argument(*e.args[i], pattern, pattern.params[i], bound, handed[i])) return false;
     }
-    std::string name = pattern.name + "<";
-    std::string sep;
+    std::string name = pattern.name + "<" + spaces;
+    std::string sep = spaces.empty() ? "" : ", ";
     for (std::size_t i = 0; i < pattern.type_params.size(); ++i) {
       const auto it = bound.find(pattern.type_params[i]);
       if (it == bound.end()) {
@@ -3087,14 +3124,15 @@ struct Checker::Impl {
       for (Param& p : made->params) put_types(p.type, bound);
       put_types(made->ret, bound);
       put_types(made->body, bound);
+      drop_spaces(made->params);  // named in the body, and nothing the function is given
       if (hands_functions) {
         // The parameters that took functions go; what travels with each function comes
         // after the others. Calls of such a parameter become calls of the function.
         std::map<std::string, FnValue> inner;
         std::vector<Param> kept;
         unsigned effects = pattern.has_effects ? pattern.effects : kPure;
-        for (std::size_t i = 0; i < pattern.params.size(); ++i) {
-          if (!pattern.params[i].type.is_fn) kept.push_back(made->params[i]);
+        for (const Param& p : made->params) {
+          if (!p.type.is_fn) kept.push_back(p);
         }
         for (std::size_t i = 0; i < pattern.params.size(); ++i) {
           if (!pattern.params[i].type.is_fn) continue;
@@ -3138,12 +3176,12 @@ struct Checker::Impl {
       info.func_decls[name] = made.get();
       fresh->push_back(std::move(made));
     }
-    if (hands_functions) {
+    if (hands_functions || !spaces.empty()) {
       // The call keeps its values; what travels with each function follows them.
       e.written = copy(e);
       std::vector<ExprPtr> args;
       for (std::size_t i = 0; i < e.args.size(); ++i) {
-        if (!pattern.params[i].type.is_fn) args.push_back(std::move(e.args[i]));
+        if (is_value(pattern.params[i])) args.push_back(std::move(e.args[i]));
       }
       for (std::size_t i = 0; i < handed.size(); ++i) {
         if (!pattern.params[i].type.is_fn) continue;
@@ -4028,6 +4066,7 @@ struct Checker::Impl {
 
   /// Whether the first value of a call is a declared space: then it is a call of a space, whatever functions the program has.
   bool calls_space(const Expr& e) {
+    if (generics.count(e.text) != 0) return false;  // a function that takes a space
     return e.kind == Expr::Kind::Call && !e.args.empty() && e.args[0]->kind == Expr::Kind::Ident && info.spaces.count(e.args[0]->text) != 0 &&
            find(e.args[0]->text) == nullptr;
   }
@@ -5334,12 +5373,15 @@ struct Checker::Impl {
       // The variables a `fn` changes travel as `inout` arguments after those written: from
       // `carried` on. `taker` is the function the `fn` was handed to.
       std::size_t carried = e.args.size();
+      std::vector<std::size_t> as_written;  // where each of its values stood in the call as it was written
       std::string taker;
       if (e.written) {
         if (const auto pattern = generics.find(e.written->text); pattern != generics.end()) {
           taker = pattern->first;
-          carried = 0;
-          for (const Param& p : pattern->second->params) carried += p.type.is_fn ? 0 : 1;
+          for (std::size_t i = 0; i < pattern->second->params.size(); ++i) {
+            if (is_value(pattern->second->params[i])) as_written.push_back(i);
+          }
+          carried = as_written.size();
         }
       }
       // A call that changes a variable stands on its own: nothing else in the statement then
@@ -5366,9 +5408,10 @@ struct Checker::Impl {
       std::set<std::string> lent;
       for (std::size_t i = 0; i < e.args.size(); ++i) {
         const Type& want = sig.params[i].second;
-        const std::string nth = e.method != 2 ? "argument " + std::to_string(i + 1) + " of `" + fn + "`"
-                                : i == 0      ? "the value in front of `" + fn + "`"
-                                              : "argument " + std::to_string(i) + " of `" + fn + "`";
+        const std::size_t at = i < as_written.size() ? as_written[i] : i;
+        const std::string nth = e.method != 2 ? "argument " + std::to_string(at + 1) + " of `" + fn + "`"
+                                : at == 0     ? "the value in front of `" + fn + "`"
+                                              : "argument " + std::to_string(at) + " of `" + fn + "`";
         if (sig.lends(i)) {
           if (arg(i).kind != Expr::Kind::InOut) {
             check_expr(arg(i));
@@ -5549,6 +5592,13 @@ struct Checker::Impl {
     if (fn == "grammar_relations" || fn == "grammar_tags") {
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the grammar's name");
       return result_of(list_of(make(K::String)), make(K::String));
+    }
+    // The reader of texts that comes compiled with the language: only its module calls it.
+    if (e.span.file >= kLibraryFile && (fn == kReadingOpen || fn == kReadingNext)) {
+      need(kIo | kActorIo, &e, e.span, "`" + fn + "`");
+      const bool opens = fn == kReadingOpen;
+      if (arity(e, 1, 1)) expect_type(arg(0), make(opens ? K::String : K::Int), opens ? "the path" : "the number of the reading");
+      return result_of(opens ? make(K::Int) : list_of(list_of(make(K::String))), make(K::String));
     }
     // Grammars written as rules (std:links): their text read into tables, which the module puts into a space.
     if (fn == "links_read_grammar") {
@@ -7532,6 +7582,18 @@ struct Checker::Impl {
     std::unique_ptr<FuncDecl> body = copy(pattern);
     body->type_params.clear();
     body->type_bounds.clear();
+    // Each space it takes is one of its own, as `space S;` declares it.
+    std::vector<std::unique_ptr<SpaceDecl>> its_own;
+    for (const Param& p : pattern.params) {
+      if (!p.type.is_space()) continue;
+      const std::string name = p.name + "$";
+      its_own.push_back(std::make_unique<SpaceDecl>());
+      its_own.back()->name = name;
+      its_own.back()->span = p.span;
+      info.spaces[name] = its_own.back().get();
+      stand[p.name] = make(K::Space, name);
+    }
+    drop_spaces(body->params);
     for (Param& p : body->params) {
       put_types(p.type, stand);
       // A function handed in may do what it does: the pattern takes that on where it is used.
@@ -7580,6 +7642,7 @@ struct Checker::Impl {
           if (info.spaces.count(item.space->name) != 0 || info.actors.count(item.space->name) != 0) {
             error(item.space->span, "E0305", "`" + item.space->name + "` is already declared");
           }
+          of_the_reader(program, item.space->name, item.space->span);
           check_space(*item.space);
           info.spaces[item.space->name] = item.space.get();
           break;
@@ -7601,7 +7664,7 @@ struct Checker::Impl {
       static const std::set<std::string> builtin_types = {
           "Unit", "Bool", "Int", "Float", "String", "Angle", "Duration", "Stretch", "Vec", "Qubit", "CBit", "Any", "U8",
           "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Bytes", "Option", "Result", "Map", "List", "Future", "Point",
-          "Hit", "Actor", "QReg", "CReg", "File", "U128", "I128", "Array", "Atomic", "ParMap", "ParSet", "ParIndex"};
+          "Hit", "Actor", "QReg", "CReg", "File", "U128", "I128", "Array", "Atomic", "ParMap", "ParSet", "ParIndex", "Space"};
       if (builtin_types.count(name) != 0 || reserved_variant(name)) {
         error(span, "E0305", "`" + name + "` is a type of the language itself");
       } else if (info.structs.count(name) != 0 || info.enums.count(name) != 0 || info.spaces.count(name) != 0 ||
@@ -7721,6 +7784,7 @@ struct Checker::Impl {
                    info.variants.count(item.actor->name) != 0 || is_pattern_type(item.actor->name)) {
           error(item.actor->span, "E0305", "`" + item.actor->name + "` is already declared");
         }
+        of_the_reader(program, item.actor->name, item.actor->span);
         declare_actor(*item.actor);
       }
     }
@@ -7755,12 +7819,15 @@ struct Checker::Impl {
             if (names_a_type(name)) error(fn.span, "E0305", "`" + name + "` is already the name of a type, so it cannot stand for one");
           }
           if (fn.name == "main") error(fn.span, "E0319", "`main` stands for itself: it takes no type parameters");
+          if (space_calls().count(fn.name) != 0 && !fn.params.empty() && fn.params[0].type.is_space()) {
+            error(fn.span, "E0305", "`" + fn.name + "` is a call every space has: give this function another name");
+          }
           if (!fn.export_name.empty()) {
-            error(fn.span, "E0330", "an exported function takes no type parameters and no functions: C and JavaScript call one function",
+            error(fn.span, "E0330", "an exported function takes no type parameters, no spaces and no functions: C and JavaScript call one function",
                   "export a function for each type it is called with");
           }
           if (fn.kept) {
-            error(fn.span, "E0331", "a `kept def` takes no type parameters and no functions: its answers are looked up by its arguments",
+            error(fn.span, "E0331", "a `kept def` takes no type parameters, no spaces and no functions: its answers are looked up by its arguments",
                   "write one for each type it is asked with");
           }
           check_bounds(fn.type_bounds, fn.span);

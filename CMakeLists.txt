@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(conforma VERSION 6.1.1 LANGUAGES CXX)
+project(conforma VERSION 14.0.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # Language level: C++20 by default; -DCONFORMA_CXX_STANDARD=23 is accepted.
@@ -78,6 +78,7 @@ set(CONFORMA_SOURCES
   src/pack.cpp
   src/stdlib.cpp
   src/stdlib_links.cpp
+  src/stdlib_reading.cpp
   src/engine.cpp
   src/interop.cpp
   src/bench.cpp
@@ -93,6 +94,7 @@ set(CONFORMA_TEST_SOURCES
   tests/test_link_all.cpp
   tests/test_put.cpp
   tests/test_parts.cpp
+  tests/test_reading.cpp
   tests/test_space.cpp
   tests/test_quantum.cpp
   tests/test_actor.cpp
@@ -160,14 +162,37 @@ function(conforma_configure target)
   endif()
 endfunction()
 
-add_library(conforma_lib STATIC ${CONFORMA_SOURCES})
+add_library(conforma_objects OBJECT ${CONFORMA_SOURCES})
+target_include_directories(conforma_objects PUBLIC include PRIVATE src)
+target_link_libraries(conforma_objects PUBLIC Threads::Threads)
+conforma_configure(conforma_objects)
+# -O2 where CMake's Release says -O3: programs, which carry parts of this library, are an eighth smaller. The loops of the
+# kernels are unrolled by hand and compiled for each width of register, so they are as fast.
+target_compile_options(conforma_objects PRIVATE $<$<CONFIG:Release>:-O2>)
+
+# The reader of texts (`read_into`) is a program in Conforma, src/reading.conforma. A first `conforma`, which reads no text,
+# makes C++ of it, and that is compiled into the library: a program that reads a text has it as it is. It is compiled as
+# `conforma build` compiles a program, whatever the build type (the sanitizers' flags stay, coverage counts src/ alone).
+add_executable(conforma_first src/main.cpp)
+target_include_directories(conforma_first PRIVATE src)
+target_link_libraries(conforma_first PRIVATE conforma_objects)
+target_compile_definitions(conforma_first PRIVATE CONFORMA_FIRST=1)
+conforma_configure(conforma_first)
+set(_conforma_reading ${CMAKE_CURRENT_BINARY_DIR}/generated/reading.cpp)
+add_custom_command(
+  OUTPUT ${_conforma_reading}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+  COMMAND conforma_first emit-cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.conforma --part reading_program -o ${_conforma_reading}
+  DEPENDS conforma_first ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.conforma
+  COMMENT "Making C++ of the reader of texts")
+set_source_files_properties(${_conforma_reading} PROPERTIES COMPILE_OPTIONS
+  "-O2;-w;$<$<CONFIG:Coverage>:-fno-profile-arcs>;$<$<CONFIG:Coverage>:-fno-test-coverage>")
+
+add_library(conforma_lib STATIC $<TARGET_OBJECTS:conforma_objects> ${_conforma_reading})
 set_target_properties(conforma_lib PROPERTIES OUTPUT_NAME conforma)
 target_include_directories(conforma_lib PUBLIC include PRIVATE src)
 target_link_libraries(conforma_lib PUBLIC Threads::Threads)
 conforma_configure(conforma_lib)
-# -O2 where CMake's Release says -O3: programs, which carry parts of this library, are an eighth smaller. The loops of the
-# kernels are unrolled by hand and compiled for each width of register, so they are as fast.
-target_compile_options(conforma_lib PRIVATE $<$<CONFIG:Release>:-O2>)
 if(CONFORMA_GPU)
   # The compute shader of the `gpu` level, compiled to SPIR-V here and kept in the engine as an
   # array (math_gpu_spirv.h): at run time it is only loaded. Vulkan is opened with dlopen.
@@ -180,9 +205,10 @@ if(CONFORMA_GPU)
             -o ${_conforma_spirv} ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
     COMMENT "Compiling the compute shader of the gpu level to SPIR-V")
-  target_sources(conforma_lib PRIVATE ${_conforma_spirv})
-  target_include_directories(conforma_lib PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated ${Vulkan_INCLUDE_DIRS})
-  target_compile_definitions(conforma_lib PRIVATE CONFORMA_GPU=1)
+  target_sources(conforma_objects PRIVATE ${_conforma_spirv})
+  target_include_directories(conforma_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated ${Vulkan_INCLUDE_DIRS})
+  target_compile_definitions(conforma_objects PRIVATE CONFORMA_GPU=1)
+  target_link_libraries(conforma_objects PUBLIC ${CMAKE_DL_LIBS})
   target_link_libraries(conforma_lib PUBLIC ${CMAKE_DL_LIBS})
 endif()
 
@@ -213,6 +239,8 @@ endif()
 install(TARGETS conforma_cli RUNTIME DESTINATION bin)
 install(TARGETS conforma_lib ARCHIVE DESTINATION lib)
 install(DIRECTORY include/conforma DESTINATION include)
+# What `read_into` reads English by: <prefix>/grammar
+install(FILES grammar/en.grammar grammar/en.words DESTINATION grammar)
 
 if(CONFORMA_TESTS)
   enable_testing()

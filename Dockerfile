@@ -71,6 +71,7 @@ COPY src/ src/
 
 FROM cli-sources AS sources
 COPY tests/*.cpp tests/*.hpp tests/
+COPY grammar/en.grammar grammar/en.words grammar/
 
 # --- g++ Release -------------------------------------------------------------
 # The command and the library alone (CONFORMA_TESTS=OFF): what native, wasm and browser use.
@@ -88,6 +89,7 @@ RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . 
 
 # What the tests and the release build read when they run.
 FROM gcc-build AS gcc-tree
+COPY grammar/en.grammar grammar/en.words grammar/
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
@@ -185,9 +187,10 @@ FROM scratch AS gpu
 COPY --from=gpu-build /out/ /
 
 # --- the plain g++ command of the README, without CMake -----------------------------
+# A `conforma` without the reader of texts, which is made with it (CMakeLists.txt, Makefile).
 FROM cli-sources AS direct-build
 COPY examples/ examples/
-RUN g++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc src/*.cpp -o conforma -pthread \
+RUN g++ -std=c++20 -O2 -DCONFORMA_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc src/*.cpp -o conforma -pthread \
  && mkdir -p /out && ./conforma run examples/tour.conforma > /out/direct.txt \
  && cmp /out/direct.txt examples/tour.expected && cat /out/direct.txt
 
@@ -197,6 +200,7 @@ COPY --from=direct-build /out/ /
 # --- ahead-of-time compiled programs against the interpreter ---------------------------
 # The command and the library installed, as `conforma build` finds them: no unit tests compiled.
 FROM cli-build AS installed
+COPY grammar/en.grammar grammar/en.words grammar/
 RUN cmake --install build --prefix /opt/conforma > /dev/null
 
 # --- the English grammar -----------------------------------------------------------------
@@ -342,12 +346,11 @@ RUN mkdir -p /out \
 # the binary itself.
 COPY README.md CHANGELOG.md LICENSE ./
 COPY grammar/ /release/grammar/
-COPY tests/grammar/en.words /release/grammar/sample.words
 COPY tests/grammar/english.txt /release/grammar/sample.txt
 RUN version=$(build/conforma version | sed 's/^conforma //') && top=conforma-$version && tarball=$top-linux-x86_64.tar.gz \
  && cmake --install build --prefix /dist/$top --strip > /dev/null \
  && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /dist/$top/ \
- && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp /dist/$top/lib/wasm/src/ \
+ && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp build/generated/reading.cpp /dist/$top/lib/wasm/src/ \
  && rm /dist/$top/lib/wasm/src/main.cpp \
  && readelf -l /dist/$top/bin/conforma > /elf.txt && readelf -d /dist/$top/bin/conforma >> /elf.txt \
  && ! grep -E 'INTERP|NEEDED' /elf.txt \
@@ -411,9 +414,11 @@ COPY --from=dist-check /out/ /
 FROM ${WASM_TOOLCHAIN} AS wasm-build
 COPY include/ include/
 COPY src/ src/
+COPY --from=cli-build /app/build/generated/ generated/
 RUN mkdir -p /wasm \
  && ls src/*.cpp | grep -v '^src/main.cpp$' | xargs -P "$(nproc)" -I{} sh -c \
       'em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
+ && em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -w -Iinclude -c generated/reading.cpp -o /wasm/reading.o \
  && emar rcs /wasm/libconforma.a /wasm/*.o
 
 FROM ${WASM_TOOLCHAIN} AS wasm-run
@@ -488,17 +493,18 @@ COPY --from=installed /opt/conforma /opt/conforma
 FROM wasm-toolchain-new AS simd-build
 COPY include/ include/
 COPY src/ src/
+COPY --from=cli-build /app/build/generated/ src/
 RUN mkdir -p /wasm \
  && ls src/*.cpp | grep -v '^src/main.cpp$' | xargs -P "$(nproc)" -I{} sh -c \
       'em++ -std=c++20 -O2 -msimd128 -ffp-contract=off -fwasm-exceptions -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
  && emar rcs /wasm/libconforma.a /wasm/*.o
 
 # --- what English is read by
-# What the reader reads English by, two files of the space's own bytes, loaded as they are (meaning/grammar/README.md): Conforma's grammar, the
+# What the reader reads English by, two files of the space's own bytes, loaded as they are (grammar/README.md): Conforma's grammar, the
 # same whatever is read, and the words that fill its patterns, which a store keeps. The page takes them packed, and by the words' SHA-256
 # whether it has them.
 FROM wasm-toolchain-new AS language
-COPY grammar/en.grammar meaning/grammar/en.words /
+COPY grammar/en.grammar grammar/en.words /
 RUN mkdir /packed && for f in en.grammar en.words; do gzip -9 -n -c /$f > /packed/$f.gz; done \
  && sha256sum /en.words | cut -c1-64 > /packed/en.words.sha256
 
@@ -534,8 +540,8 @@ COPY --from=engine-test-run /out/ /
 
 # Which lines of the engine its tests run: the executable, the engine's tests and the library built once more to count them
 # (`conforma build --lines` with a compiler that counts, read by gcov: tests/coverage.mjs), then run on tests/engine, tests/cli.sh and
-# the development sentences and the checks of tests/quality. It fails when fewer than 95 of 100 lines of src/engine run; the report is
-# out/coverage.md.
+# the development sentences and the checks of tests/quality. It fails when fewer than 95 of 100 lines of src/engine and of the reader,
+# std:reading.…, run; the report is out/coverage.md.
 FROM meaning-toolchain AS counted-build
 COPY meaning/src/engine/ src/engine/
 COPY meaning/tests/engine/ tests/engine/
@@ -560,7 +566,7 @@ RUN mkdir -p /out && printf '#!/bin/sh\n[ "$1" = --threads ] || set -- --threads
       'env MEANING_GRAMMAR=/en.grammar node tests/quality/score.mjs build/meaning tests/quality --checks' \
       'env MEANING_GRAMMAR=/en.grammar build/counted --repo /sentences put /sentences.txt' \
     | xargs -P 4 -I{} sh -c 'o=$(mktemp); {} > "$o" 2>&1 || { cat "$o"; echo "FAIL {}"; exit 1; }' \
- && node tests/coverage.mjs 95 /out /counts/meaning /counts/engine_test /counts/lib
+ && node tests/coverage.mjs 95 /out /opt/conforma/bin/conforma /counts/meaning /counts/engine_test /counts/lib
 FROM scratch AS meaning-coverage
 COPY --from=counted-run /out/ /
 
@@ -603,7 +609,6 @@ COPY --from=page-run /out/ /
 FROM wasm-toolchain-new AS pages
 COPY Dockerfile meaning/index.html meaning/tandem.html meaning/meaning.js /count/
 COPY meaning/src/ /count/src/
-COPY meaning/grammar/ /count/grammar/
 COPY meaning/tests/ /count/tests/
 COPY meaning/index.html meaning/codemap.html meaning/tandem.html meaning/meaning.js /pages/
 # The code map's line counts are counted here, so that none can be out of date.

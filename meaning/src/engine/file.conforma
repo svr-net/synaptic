@@ -17,7 +17,7 @@
 //             holds start, each as the difference from the one before: a dataset's rows, those that say a fact kept
 //   'N'       deflate(pack(NameCols)): the names in the order of their bytes, each the bytes it shares with the one before,
 //             the bytes it adds, and whether it names a kind; a name's number is its place in this order
-//   'R'       deflate(pack(List<Kind>)): the kinds of relation the facts are of (reader.conforma), each once, in the order of
+//   'R'       deflate(pack(List<Kind>)): the kinds of relation the facts are of (std:reading.facts), each once, in the order of
 //             their path and words; a kind's number is its place in this order
 //   'F'       deflate(FactCols): the facts ordered by kind, object, subject and place, one after another for each text that says
 //             it, as columns: the runs of one kind;

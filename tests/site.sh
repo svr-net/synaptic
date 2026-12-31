@@ -19,6 +19,7 @@
 #                               own, so what a program writes goes nowhere else)
 #   NAME.out2                   a second run in the same directory prints this (state kept)
 #   NAME.args                   the program's arguments, on one line
+#   NAME.txt                    a text the program reads, beside it when it runs
 #   NAME.status                 the exit status of the run (0 when there is no such file)
 #   NAME.err                    what the run writes on standard error (the program named
 #                               without its directory)
@@ -74,6 +75,7 @@ for f in "$examples"/*.conforma; do
     work=$(mktemp -d "$tmp/run-$name.XXXXXX")
     args=""
     if [ -f "$base.args" ]; then args=$(cat "$base.args"); fi
+    if [ -f "$base.txt" ]; then cp "$base.txt" "$work/"; fi
     # The arguments are split at spaces on purpose: each word is one argument.
     # shellcheck disable=SC2086
     (cd "$work" && "$bin" run "$f" $args > "$tmp/out.txt" 2> "$tmp/err.txt")
@@ -216,7 +218,7 @@ for page in "$site"/*.html; do
 done
 
 # Every program and every output is on a page.
-for f in "$examples"/*.conforma "$examples"/*.out "$examples"/*.out2 "$examples"/*.err "$examples"/*.diag "$examples"/*.qasm "$examples"/*.explain; do
+for f in "$examples"/*.conforma "$examples"/*.out "$examples"/*.out2 "$examples"/*.err "$examples"/*.diag "$examples"/*.qasm "$examples"/*.explain "$examples"/*.txt; do
   [ -f "$f" ] || continue
   name=$(basename "$f")
   grep -qxF "$name" "$tmp/shown.txt" || fail "no page shows site/examples/$name"

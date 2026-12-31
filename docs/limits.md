@@ -9,6 +9,10 @@
   stays where it was made when its points move.
 - Many entries are linked together only when the space has no limit on memory, no `min_angle_deg` and no metric of its own. With one of
   those each is searched for as it comes, which takes many times as long.
+- `read_into(S, path)` reads English, from a file of plain text in UTF-8, and gets things wrong: on ordinary web sentences
+  some facts are wrong and some are missed (`meaning/tests/quality` measures how many). Where in the text a fact stands is
+  not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
+  larger than memory. In a page a text is a file only where the program was given one.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no
   length, so no way is shorter by miles. What repeats is one arrow, not a row of them, and
@@ -53,12 +57,12 @@
   them with `private import`. A package is a directory with a `conforma.package` (its
   name, its version, the versions of the packages it needs). The packages a program needs
   are directories `packages/NAME` beside its manifest: nothing fetches them from a
-  network, and a program holds one version of each. The library is fourteen modules:
+  network, and a program holds one version of each. The library is fifteen modules:
   lists, strings, maps, sets, numbers, time (UTC only: no time zones and no leap seconds),
   hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
   compression (DEFLATE, zlib, gzip), JSON (whole, or a piece at a time), files kept once under
-  their SHA-256, an index kept in files, and text read by a grammar learned from a treebank
-  or by a link grammar; there is no module yet for the network. A map
+  their SHA-256, an index kept in files, text read by a grammar learned from a treebank
+  or by a link grammar, and a text read into a space; there is no module yet for the network. A map
   keeps its keys in the order they were first set, and so does a set. `ParMap` and
   `ParSet` keep theirs in the order of the keys, and in more orders - by a part of each
   value, or by a point in a Z order with box queries - shared by threads without a lock;

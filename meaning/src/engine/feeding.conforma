@@ -5,9 +5,9 @@
 // one step waits for the other. At most one batch waits to be read, and the facts of one to be added, however large a source is.
 
 import "std:links";
+import "std:reading.facts";
 import "program.conforma";
 import "file.conforma";
-import "reader.conforma";
 import "ingest.conforma";
 import "store.conforma";
 import "sections.conforma";
@@ -189,7 +189,7 @@ def read_path(path: String, o: Options) -> Result<Source, String> with io, actor
       break;
     }
     try r.feed(chunk, o);
-    if (len(r.parts) >= o.batch) {
+    if (len(r.text.parts) >= o.batch) {
       let b = r.batch();
       hand(b);
     }

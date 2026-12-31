@@ -2430,8 +2430,9 @@ TEST(format, imports_of_packages_and_names_through_modules_are_printed_as_they_a
   CHECK_EQ(formatted(text), text);
 }
 
-TEST(checker, a_private_import_names_the_file_it_imports) {
-  CHECK_REJECTS("private import \"geometry:lib\";\n", "E0214");
+TEST(checker, private_goes_in_front_of_an_import_and_of_no_actor) {
+  const std::string text = "private import \"geometry:lib\";\nprivate import \"std:text\";\n";
+  CHECK_EQ(formatted(text), text);
   CHECK_REJECTS("private actor A {\n}\n", "E0214");
 }
 

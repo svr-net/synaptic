@@ -15,6 +15,7 @@ import "std:hash";
 import "std:index";
 import "std:list";
 import "std:map";
+import "std:reading.english";
 import "std:text";
 import "program.conforma";
 import "file.conforma";
@@ -22,7 +23,6 @@ import "facts.conforma";
 import "store.conforma";
 import "texts.conforma";
 import "ingest.conforma";
-import "english.conforma";
 import "query.conforma";
 
 // Where the store keeps its sections, and the indexes that list them (below).

@@ -252,7 +252,7 @@ them. Read `HANDOVER.md` first: it says where the work stands and what comes nex
   that comes with its workers, its calls as promises and its kept files, so that `meaning.js` only names them (done: `conformaLoad`'s
   `workers` and `keep` of Conforma 4.3.0); JSON read as a stream, so
   that no C++ is left here (done: `JsonStream` of Conforma 4.4.0); and patterns over the links of a sentence, compiled as those over a space are, in place of the walks written out
-  in `reader.conforma`. Linking the words, four fifths of the time of reading, is Conforma's already, so that is where speed is to be won)
+  in the reader, `std:reading.facts`. Linking the words, four fifths of the time of reading, is Conforma's already, so that is where speed is to be won)
 - "... -> The "HNSW" part: the links between near neighbours are left out since 8.4.0, because no question used them. What remains are
   the spheres, the two channels and the facts.", then "WHAT HAVE YOU DONE?!?!?" (settled as: those links are a part of the EC-HNSW and
   stay in the space; that they were left out in 8.4.0 was never the owner's word, and is undone in 10.2.0)
@@ -409,6 +409,6 @@ The specification these add up to, as confirmed with the owner:
 - Functions do not see top-level variables.
 - A function with type parameters is made, and checked, once for each set of types it is
   used with.
-- Library modules are Conforma text in `src/stdlib.cpp` (`std:links` in `src/stdlib_links.cpp`: no
+- Library modules are Conforma text in `src/stdlib.cpp` (`std:reading` in `src/stdlib_reading.cpp`, `std:links` in `src/stdlib_links.cpp`: no
   source is to reach 10,000 lines, which gcovr cannot read), in the form `conforma fmt`
   prints; `conforma lib std:list` prints one.

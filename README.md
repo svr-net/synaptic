@@ -3,18 +3,64 @@
 One repository, one version, two things that belong together:
 
 - **Conforma**, a programming language with a space built in (this folder).
-- **[Meaning](meaning/README.md)**, a program written in it that reads text into facts and answers questions about them (`meaning/`).
+- **[Meaning](https://github.com/svr-net/synaptic/blob/main/meaning/README.md)**, a program written in it that reads text into facts and answers questions about them (`meaning/`).
   [Try it in the browser](https://svr-net.github.io/synaptic/meaning/index.html).
 
 Conforma is a programming language. You write a program once; Conforma checks it before it starts, and turns it into a
 fast native program or into one that runs in a web page.
 
 What other languages leave to a separate database, Conforma has built in: a **space**, which holds things by what they
-are, what they do and what they are like.
+are, what they do and what they are like. One call reads a text into it.
 
 Website, with every example run by the tests: https://svr-net.github.io/synaptic/
 
+## Ask a text
+
+`drugs.txt`:
+
+```
+Aspirin is a drug. Ibuprofen is a drug. A drug is a substance.
+Aspirin was invented by Felix Hoffmann in 1897. It relieves pain.
+Ibuprofen does not cure infections.
+```
+
+`drugs.conforma`:
+
+```conforma check
+space World;
+
+print(unwrap(read_into(World, "drugs.txt")), "facts");
+for h in over(World, "aspirin") {
+  print("aspirin is a kind of", h.name);
+}
+for way in match ("aspirin") <-["invent"]- () in World {
+  print("it was invented by", way[0][2]);
+}
+for way in match ("aspirin") -["relieve"]-> () in World {
+  print("it relieves", way[0][2]);
+}
+for h in nearest(World, "aspirin", 1) {
+  print("like aspirin:", h.name);
+}
+```
+
+`conforma run drugs.conforma` prints
+
+```
+7 facts
+aspirin is a kind of drug
+aspirin is a kind of substance
+it was invented by Felix Hoffmann
+it relieves pain
+like aspirin: ibuprofen
+```
+
+Reading goes by a grammar of English and rules people wrote; nothing is learned from text. It is not always right: how often, on
+ordinary web sentences, is measured at every release ([quality](https://github.com/svr-net/synaptic/blob/main/meaning/README.md)).
+
 ## What a space does
+
+A program can say the same things itself:
 
 ```conforma
 space Zoo;
@@ -51,6 +97,7 @@ These are the calls. A list of names goes where one name goes:
 |---|---|
 | `put(S, name, in: holder)` | a poodle is a dog; what is said of dogs holds for poodles |
 | `link(S, from, label, to)` | a dog chases a cat |
+| `read_into(S, path)` | all that a text says |
 | `remove(S, name)`, `remove(S, from, label, to)` | takes a thing, or a link, out |
 
 | To ask | | What answers it |
@@ -91,7 +138,7 @@ There are seven more, for programs with positions of their own: `point`, `dist`,
 | work spread over many processors | small independent workers (actors) and parallel loops, with no locks anywhere |
 | files larger than memory | read a piece at a time: a 1 GiB file is read through in 4.4 MiB of memory |
 | fast maths on vectors | one set of kernels for the CPU, the GPU and a simulated quantum computer; what is not there falls back to the CPU |
-| text read by grammar | `std:links` finds how the words of a sentence are linked, by rules people wrote ([grammar of English](grammar/README.md)) |
+| grammars of your own | `std:links` finds how the words of a sentence are linked, by rules people wrote ([grammar of English](grammar/README.md)) |
 | the web page | `--target wasm --lib` gives one JavaScript module, whose calls can run in workers beside the page |
 | quantum programs | gates, measurement, timing and noise, on simulators |
 
@@ -120,13 +167,13 @@ which takes a few minutes; then `conforma build --target wasm` works:
 sh conforma-<version>/lib/wasm/make.sh
 ```
 
-To read English, use the grammar that comes with it, one file that a space loads, and a few hundred words to try it with. This
-prints how the words of each sentence are linked:
+The folder `grammar/` has what English is read by: a compiled program that calls `read_into` finds it where it was built, or beside
+itself, or where the environment variable `CONFORMA_GRAMMAR` says. How the grammar links the words of a sentence is shown by
 
 ```
 echo "The dog chases a cat." > text.txt
 cd conforma-<version>/grammar
-conforma run read.conforma en.grammar sample.words ../../text.txt
+conforma run read.conforma en.grammar en.words ../../text.txt
 ```
 
 ## The command line
@@ -153,7 +200,7 @@ conforma lib [module]                  the library that comes with it
 - [docs/concurrency.md](docs/concurrency.md) and [docs/tradeoffs.md](docs/tradeoffs.md): how it works without locks, and what was
   given up for what.
 - [docs/building.md](docs/building.md): building and testing all of it.
-- [meaning/README.md](meaning/README.md): how Meaning works, what it keeps, and what was measured of it.
+- [meaning/README.md](https://github.com/svr-net/synaptic/blob/main/meaning/README.md): how Meaning works, what it keeps, and what was measured of it.
 - [CHANGELOG.md](CHANGELOG.md): what each release changed.
 
 MIT License.

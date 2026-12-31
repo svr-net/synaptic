@@ -9,6 +9,24 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.0.0
+
+Breaking for a program with a type of its own named `Space`, and for nothing else. The number is above that of Conforma's last release and
+of Meaning's, as the two are one repository and have one version from here on.
+
+- **`read_into(S, path)`: reading a text is a call of the language.** What an English text says becomes things and links of a space, and
+  `over`, `under`, `match`, `nearest` and `save` answer as they do for what a program said itself. It needs no import. The reader is that of
+  Meaning, now part of the library (`std:reading`) and used by both. It comes compiled with the language: a program of three lines that
+  reads a text runs in a tenth of a second, and `conforma build` compiles no reader. An installation has a new folder, `grammar/`, with
+  the grammar of English and its words; `CONFORMA_GRAMMAR` names another.
+- **A function that takes a space**: `def names(S: Space, hits: List<Hit<S>>)` is written once and called with any space of the program.
+  `Space` is now a name of the language: a program's own type cannot have it (E0305).
+- `private import "x.conforma";` without a name makes what the file declares known in the importing file alone. It was an error (E0214).
+- A call of a space (`put`, `load`, `save`, `prepare` and the rest) takes as long as it takes. In a program with `threads` it failed after
+  `ask_timeout`, five seconds when nothing else is said, with "no reply within the ask timeout"; that is now for `await` alone, as the
+  reference says.
+- A module that was given a space (`import "m" in S;`) can hand it on to a module it imports the same way.
+
 ## 6.1.1
 
 - A thread that waits for long pauses between looks, a millisecond at most, where it asked for its processor all the time: a program with

@@ -1711,9 +1711,12 @@ A file offers the files it imports by name, too. When `geo.conforma` holds
 `import "shapes.conforma" as shapes;`, a file that imports it as `geo` reaches
 `geo.shapes.area(c)`, `geo.shapes.SIDES`, the type `geo.shapes.Circle` and the trait
 `geo.shapes.Shape`, as deep as the files go. `private import "words.conforma" as words;`
-keeps the name to its own file: `geo.words` is E0300 elsewhere. `private` goes only in
-front of an import with a name (E0214): a plain import joins its declarations to every
-file.
+keeps the name to its own file: `geo.words` is E0300 elsewhere.
+
+A plain import joins its declarations to every file. `private import "words.conforma";`, without a
+name, joins them to its own file alone: it uses them as they are written, and no other file sees them.
+A declaration of the file's own stands before one that comes in so, and two files imported so that
+offer the same name clash (E0305).
 
 ### Packages
 
@@ -3137,6 +3140,13 @@ true 0 [3]
 true 6 17
 ```
 
+`std:reading` holds one function, `read_into(S, path)`, which reads a text into a space:
+[Reading a text](#reading-a-text). It needs no import: a program that calls `read_into` has the module. What the
+reader is made of - the links of a sentence walked for facts, what a pronoun stands for, which of two
+words a phrase belongs to - are parts of the module (`std:reading.facts`, `std:reading.pronouns`,
+`std:reading.phrases` and others), which `conforma lib` prints, and which a program that keeps more of a
+text than its facts can import, as `meaning/` does.
+
 The names of a module are the program's names once it is imported with a plain
 `import "std:list";`: such a program does not declare a `sort` of its own (E0305) unless
 that one is `private`. Imported by name - `import "std:list" as list;` - the module
@@ -4220,6 +4230,7 @@ These are all the calls of a space:
 |---|---|
 | `put(S, name, in: holder)` | `name` lies in `holder`: a poodle is a dog. Said of a name that is there already, it adds to what is known of it |
 | `link(S, from, label, to)` | `from` does `label` to `to` |
+| `read_into(S, path)` | what a text says: its things, what they are and what they do: [Reading a text](#reading-a-text) |
 | `remove(S, name)` | takes it out, with its links; what lay in it lies in what held it |
 | `remove(S, name, tags: "old")`, `remove(S, from, label, to)` | takes only tags, or a link, away |
 
@@ -4304,6 +4315,102 @@ together, so a thing said to lie in both lies in one and is linked to the other:
 `under` follow those links and give both.
 
 How long it takes is in `docs/measured.md`.
+
+### Reading a text
+
+`read_into(S, path)` reads a text and puts what it says into a space. A noun is a thing, by its base
+form ("Whales" is `whale`); a name is one as it is written; "Aspirin is a drug" says what aspirin lies
+in, and "Smoking causes cancer" is a link. What came in is then asked as anything in a space is:
+
+```conforma
+space World;
+
+def main() -> Result<Unit, String> with actor_io, io {
+  let text = try create("drugs.txt");
+  try write(text, "Aspirin is a drug. It relieves pain. A drug is a substance.\n");
+  try write(text, "Aspirin was invented by Felix Hoffmann in 1897.\n");
+  try write(text, "Ibuprofen is a drug. Some drugs can cause headaches.\n");
+  try close(text);
+  print(try read_into(World, "drugs.txt"), "facts");
+  for h in over(World, "aspirin") {
+    print("aspirin is a kind of", h.name);
+  }
+  for way in match all () -[]-> () in World {
+    print(way[0], "-", way[1], "->", way[2]);
+  }
+  return remove_file("drugs.txt");
+}
+```
+
+prints
+
+```
+7 facts
+aspirin is a kind of drug
+aspirin is a kind of substance
+Felix Hoffmann - invent -> aspirin
+drug - some can cause -> headache
+aspirin - relieve -> pain
+aspirin - be invented in -> 1897
+```
+
+It gives the number of facts it read, as `Ok(n)`, or an `Err` that says what could not be opened or
+read; the calls it makes are `io` and `actor_io`. The label of a link is what is done, by the verb's base
+form, with what goes with it ("be invented in"), from the one who does it: "Aspirin was invented by
+Felix Hoffmann" is `Felix Hoffmann -invent-> aspirin`. Before it stands `not` where the text denies it,
+`may`, `can` or another such word where it says it is only possible, and `some` where it says so of only
+some of a kind. Of a pronoun it is said by the name it stands for, as "it" is aspirin above.
+
+- The text is a file in UTF-8, in English. It is taken a stretch at a time, on all threads, so its length
+  does not matter; what it says is in memory with the space, and `save` keeps it.
+- What a text says is added to what the space holds. A name is one thing in a space, whichever text or
+  program said it, so two texts that mean different things by one word are read into two spaces.
+- Where in the text a fact stands is not kept. When A is a B and B is an A, the second is a link, `be`.
+- Reading is by a grammar and rules, with nothing learned from text, so the same text gives the same facts.
+  Some are wrong and some are missed: on ordinary web sentences that is measured at every release
+  (`meaning/tests/quality`).
+- It comes compiled with the language, so a program that reads starts as fast as one that does not. The
+  grammar and its words are two files, `en.grammar` and `en.words`: a program finds them in the folder that
+  the environment variable `CONFORMA_GRAMMAR` names, else in the folder `grammar` beside it or beside the
+  folder it is in, else in that of the compiler that made it.
+
+### Functions that take a space
+
+A parameter of the type `Space` takes a space by its name, and in the function its name is the space:
+`S: Space`, `put(S, "owl")`, `List<Hit<S>>`. So what is done to one space is written once for all of them:
+
+```conforma
+space Zoo;
+space Garden;
+
+def names(S: Space, hits: List<Hit<S>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+def sorted_into(S: Space, holder: String, things: List<String>) -> Int with actor_io {
+  put(S, holder);
+  put(S, things, in: holder);
+  return size(S);
+}
+
+print(sorted_into(Zoo, "bird", ["owl", "wren"]), sorted_into(Garden, "herb", ["mint", "sage", "dill"]));
+print(names(Zoo, over(Zoo, "owl")), names(Garden, over(Garden, "mint")));
+```
+
+prints
+
+```
+3 4
+[bird] [herb]
+```
+
+A space is not a value: it is named where the function is called, and is not kept in a variable, a
+list or a struct (E0302). For each space a function is called with, the checker makes one ordinary
+function, as it does for type parameters.
 
 ### Ways through the links
 
@@ -4791,7 +4898,8 @@ prints
 
 A module that keeps something in a space of its own can be given one of the program's instead, so
 that both lie together: `import "std:links" in Zoo;`. The module must declare one space (E0305), and
-the space named must be the program's (E0300); the module's own is then not made.
+the space named must be the program's (E0300), or the one a module that imports it was itself given; the
+module's own is then not made.
 
 ### Settings
 
@@ -5430,6 +5538,8 @@ print("configured");
 
 With `threads: 0` the same seed gives the same run: the same order of messages, the
 same index, the same measurement results. See [concurrency](concurrency.md).
+`ask_timeout` is for an `await`: a call of a space, `put` or `load` or `read_into`, answers when it
+is done, however long that takes.
 A compiled program also shares the calls of `par_collect`, `par_fold` and `par_for` out
 among the threads of the pool (see [the library](#the-library)).
 `store: "dir"` keeps the state of the actors in files, `durability` (`"flush"`, `"sync"` or

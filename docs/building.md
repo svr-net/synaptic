@@ -51,11 +51,16 @@ docker makes a layer again only when they change: `native`, `wasm` and `browser`
 the command and the library alone, without the unit tests. CI runs fifteen of the targets as
 nineteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), and `coverage` after
 a push to `main`, and keeps every job's layers in a
-registry cache, `ghcr.io/svr-net/synaptic-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough:
+registry cache, `ghcr.io/svr-net/synaptic-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough for
+a `conforma` that has everything but the reader of texts:
 
 ```
-g++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o conforma -pthread
+g++ -std=c++20 -O2 -DCONFORMA_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o conforma -pthread
 ```
+
+The reader (`read_into`) is a program in Conforma, `src/reading.conforma`. CMake and `make` first build such a `conforma`, have it make
+C++ of the reader (`conforma emit-cpp src/reading.conforma --part reading_program`), and compile that into the library and the `conforma`
+they give, so that a program which reads a text has the reader compiled already.
 
 CMake build types: `Debug`, `Release`, `ASan`, `UBSan`, `ASanUBSan`, `TSan`, `Coverage`;
 `-DCONFORMA_CXX_STANDARD=23` selects C++23.
@@ -114,7 +119,8 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | the answers a `kept def` keeps | `include/conforma/kept.hpp` |
 | the files of a link grammar read into tables, for `std:links` | `include/conforma/links.hpp`, `src/links.cpp` |
 | typed binary records (`pack`, `unpack`) | `src/pack.hpp`, `src/pack.cpp` |
-| the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links` | `src/stdlib.cpp`, `src/stdlib_links.cpp` |
+| the library, written in Conforma: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links`, `std:reading` | `src/stdlib.cpp`, `src/stdlib_links.cpp`, `src/stdlib_reading.cpp` |
+| the reader of texts, compiled with the language, and what it reads English by | `src/reading.conforma`; `grammar/en.grammar`, `grammar/en.words` |
 | fused math kernels: the description every backend reads (C), the CPU loops, the registry of backends and the chains `gpu` and `qpu` | `include/conforma/math.h`, `include/conforma/math.hpp`, `src/math.cpp` |
 | the levels of the chains: the GPU simulated on the CPU, the engine's Vulkan GPU and its compute shader (`-DCONFORMA_GPU=ON`), the QPU's circuit simulated on a level of `gpu` | `src/math_levels.hpp`, `src/math_gpu.cpp`, `src/math_vulkan.cpp`, `src/math_gpu.comp`, `src/math_qpu.cpp` |
 | elliptic conformal geometric algebra on the kernels (`ga_` built-ins) | `include/conforma/ecga.hpp`, `src/ecga.cpp`; objects, relations, maps, grades, inverses, exp and log in `include/conforma/ecga_ops.hpp`, `src/ecga_ops.cpp` |

@@ -6,11 +6,11 @@
 
 import "std:hash";
 import "std:list";
+import "std:reading.english";
 import "std:set";
 import "std:text";
 import "program.conforma";
 import "file.conforma";
-import "english.conforma";
 import "language.conforma";
 import "expand.conforma";
 import "compiled.conforma";

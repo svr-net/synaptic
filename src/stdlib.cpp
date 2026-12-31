@@ -7,6 +7,7 @@
 // Each text is in canonical form (`conforma fmt`); `conforma lib std:list` prints one.
 #include "conforma/ast.hpp"
 #include "stdlib_links.hpp"
+#include "stdlib_reading.hpp"
 
 namespace conforma {
 
@@ -5339,23 +5340,37 @@ def merge_indexes(from: List<String>, to: String) -> Result<Unit, String> with i
 }  // namespace
 
 const std::vector<LibraryModule>& library_modules() {
-  static const std::vector<LibraryModule> modules = {
-      {"std:list", kList},
-      {"std:text", kText},
-      {"std:map", kMap},
-      {"std:num", kNum},
-      {"std:time", kTime},
-      {"std:hash", kHash},
-      {"std:set", kSet},
-      {"std:sign", kSign},
-      {"std:deflate", kDeflate},
-      {"std:json", kJson},
-      {"std:grammar", kGrammar},
-      {"std:links", links_source()},
-      {"std:files", kFiles},
-      {"std:index", kIndex},
-  };
+  static const std::vector<LibraryModule> modules = [] {
+    std::vector<LibraryModule> all = {
+        {"std:list", kList},
+        {"std:text", kText},
+        {"std:map", kMap},
+        {"std:num", kNum},
+        {"std:time", kTime},
+        {"std:hash", kHash},
+        {"std:set", kSet},
+        {"std:sign", kSign},
+        {"std:deflate", kDeflate},
+        {"std:json", kJson},
+        {"std:grammar", kGrammar},
+        {"std:links", links_source()},
+        {"std:files", kFiles},
+        {"std:index", kIndex},
+    };
+    all.insert(all.end(), reading_modules().begin(), reading_modules().end());
+    return all;
+  }();
   return modules;
 }
+
+int library_index(std::string_view name) {
+  const std::vector<LibraryModule>& modules = library_modules();
+  for (std::size_t k = 0; k < modules.size(); ++k) {
+    if (modules[k].name == name) return static_cast<int>(k);
+  }
+  return -1;
+}
+
+bool is_part(std::string_view name) { return name.find('.') != std::string_view::npos; }
 
 }  // namespace conforma

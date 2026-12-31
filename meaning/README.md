@@ -25,7 +25,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
-Release 13.0.1, program format 9, built with Conforma 6.1.1. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.0.0, program format 9, of one version with Conforma, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -40,18 +40,18 @@ quality gate of `tests/quality` (below), and carries its report.
    from; of those still equal none is put before another, and a fact is what all of them say (of some of a kind, where they differ in
    whether it is of all). A phrase that the grammar lets hang from the verb and from the noun before it is told by what the words
    mean: "The boy ate the cake with a fork" is a boy who eats with a fork, "The boy ate the cake with cherries" a cake with cherries
-   (`src/engine/phrases.conforma`). First come the words that take the preposition ("a vaccine against", "add … to"), then the types of
+   (`std:reading.phrases`). First come the words that take the preposition ("a vaccine against", "add … to"), then the types of
    things that go together (a tool with a doing, food with food), by the nearest type a word lies in. The definitions were written by
    hand and are links of the grammar in the space, the types are WordNet's, and what each word says by them is tags of the word. Where
    nothing tells, both facts stay. The reader
-   (`src/engine/reader.conforma`) walks the links in every direction, as deep as they go: left and right along a list, down
+   (`std:reading.facts`) walks the links in every direction, as deep as they go: left and right along a list, down
    from a verb to its objects and their prepositions, up from what a comma adds to the one that does it ("Music can change
    the nature of routine tasks, facilitating new connections": the music facilitates them) or a clause without a subject says
    ("The village fights drought by creating glaciers": the village creates them), and between levels: quotation
    marks join nothing, an item of a list is a sentence of its own, and what brackets or a pair of dashes hold is read by
    itself. What a list of verbs shares is said of each ("The oceans absorb heat, store carbon and drive the weather": three facts of the
    oceans). A pronoun is read as what it stands for ("Aspirin is a drug. It relieves pain.": aspirin relieves pain) by fixed rules
-   (`src/engine/pronouns.conforma`): in its own sentence or the one before in the same paragraph, whoever does what it says comes
+   (`std:reading.pronouns`): in its own sentence or the one before in the same paragraph, whoever does what it says comes
    first, by number and by whether the grammar knows a name as a man's, a woman's or a thing's; where two names fit alike it stands
    for none, and an "it" that names nothing ("it rains", "it is clear that") for nothing. The reader takes a fact wherever the links join two names: a noun (a kind of thing, by its base form) or a proper noun (an individual, as
    written), with the words linked to it as parts of one name. Its kind is the grammar's: the link types between the two
@@ -120,7 +120,7 @@ quality gate of `tests/quality` (below), and carries its report.
    chooses where by the spheres, not by their order); a name in no tree is a point on the band between the worlds, inside no
    sphere.
 6. **Place what is said.** Everything a question asks by lies in that one space (`src/engine/world.conforma`), in which the grammar and
-   its words lie from the start (`src/engine/language.conforma`), each in a sphere of its own; they stay when a program is taken out. The kinds of
+   its words lie from the start (`std:reading.language`), each in a sphere of its own; they stay when a program is taken out. The kinds of
    link have a world of their own, across from the names: each stem a sphere, the verb that tells what is done ("cause") or the
    word that tells what a thing is ("toxic" of "be toxic to"), in it a sphere for each thing said by it that is worded in several ways, and in that a point for
    each wording ("cause", "can cause", "be caused by", denied, of some), tagged with the link types the grammar read it by. What a noun
@@ -164,7 +164,7 @@ quality gate of `tests/quality` (below), and carries its report.
    not "more toxic than lead", which need not be toxic, nor "length of the river" for "? is long", which only measures it.
    `ask leadership` says what it is made of, step by step ("leader + -ship, leader = lead + -er"), `ask leader` what is made of it,
    and `ask production` the other words of its family ("producer"). Which words are made of which is told by English's suffixes and the
-   words the program has (`made_of` in `src/engine/english.conforma`), and is compiled, not stored. A file holds the facts and nothing worked out from them, so it is as small as they are and never disagrees with
+   words the program has (`made_of` in `std:reading.english`), and is compiled, not stored. A file holds the facts and nothing worked out from them, so it is as small as they are and never disagrees with
    the release that runs it.
 8. **Math.** The engine's math (its 16-dimensional vectors, and every distance, product and fit of the space) is Conforma's
    fused kernels: each is one description that every math backend reads alike, and the host injects the backend.
@@ -350,6 +350,9 @@ passes between them, how long each takes, and what the design does not do. It re
 puts the same sentences and questions to the site's engine and fails when a fact, an answer or the file's size differs.
 
 ## Measured
+
+**Release 14.0.0** reads as 13.0.1 does: the reader is now a part of the language's library, which any program reads a text with
+(`read_into`), and Meaning takes it from there. Three texts, one of 463 KB, give the same files to the byte but for the release's name.
 
 **Release 13.0.1** is 13.0.0 built with Conforma 6.1.1, whose threads pause between looks when they have waited for most of a millisecond. The
 files and the answers are the same. Measured on 30 December 2026, the two in turn, on one machine with 4 processors and nothing else running:

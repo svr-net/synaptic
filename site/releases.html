@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.1</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">14.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -60,15 +60,17 @@
 <p>Every release and its notes are in the repository's <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">CHANGELOG</a> and on the <a href="https://github.com/svr-net/synaptic/releases">releases page</a>. How to install one is on <a href="start.html#install">getting started</a>.</p>
 </div></section>
 <section class="band b2"><div class="in">
-<h2 id="v6-1-1">6.1.1</h2>
-<p><strong>A program that waits leaves the processors to others.</strong> One with <code>threads: 4</code> and nothing to do took all of 4 processors, and takes 0.03 of one: a thread that has waited for most of a millisecond pauses between looks, a millisecond at most. There is still no lock. A request that comes after a rest may be seen that much later (<a href="performance.html#parallel">measured</a>).</p>
-<p><strong><code>crc32</code> takes a quarter of the time.</strong></p>
-<p>Programs written for 6.0 and 6.1 go on as they are.</p>
-<p class="actions"><a class="button" href="https://github.com/svr-net/synaptic/releases/tag/v6.1.1">Release 6.1.1 on GitHub</a></p>
+<h2 id="v14-0-0">14.0.0</h2>
+<p><strong>A text is read into a space by one call</strong>, <code>read_into(World, "text.txt")</code>: what it names, what that is and what it does. The space answers questions about it as about anything else (<a href="spaces.html#read">Read a text</a>). The reader comes compiled with the language, so a program that reads starts as fast as one that does not.</p>
+<p><strong>A function can take a space</strong>: <code>def names(S: Space, …)</code> is written once for all spaces of a program (<a href="spaces.html#functions">Functions that take a space</a>).</p>
+<p><strong>A file can import another for itself alone</strong>, without a name for it: <code>private import "x.conforma";</code></p>
+<p><strong>Conforma and Meaning are one.</strong> The language and the program that reads texts are one repository, one release and one website, and use the same reader. The number is above that of either's last release, 6.1.1 and 13.0.1.</p>
+<p>Programs written for 6.0 and 6.1 go on as they are, but for one with a type of its own named <code>Space</code>, which is now a name of the language.</p>
+<p class="actions"><a class="button" href="https://github.com/svr-net/synaptic/releases/tag/v14.0.0">Release 14.0.0 on GitHub</a></p>
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 14.0.0 &middot; MIT License &middot; This site describes release 14.0.0. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

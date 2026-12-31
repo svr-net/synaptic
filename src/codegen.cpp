@@ -438,8 +438,8 @@ bool appends(const Block& block) {
 
 class Generator {
  public:
-  Generator(const Program& program, const ProgramInfo& info, bool library, bool lines)
-      : program_(program), info_(info), library_(library), name_lines_(lines) {}
+  Generator(const Program& program, const ProgramInfo& info, bool library, bool lines, std::string part)
+      : program_(program), info_(info), library_(library), name_lines_(lines), part_(std::move(part)) {}
 
   std::string run(const SourceSet& sources) {
     sources_ = &sources;
@@ -499,7 +499,8 @@ class Generator {
     }
     const std::string parts = parts_used();
     if (!parts.empty()) out_ += "  program.parts = {" + parts + "};\n";
-    source_lines(sources);
+    if (built_ins_.count(std::string(kReadingOpen)) != 0) out_ += "#ifdef CONFORMA_GRAMMAR\n  program.grammar = CONFORMA_GRAMMAR;\n#endif\n";
+    if (part_.empty()) source_lines(sources);  // a part of the runtime shows no lines of its own
     for (const ActorDecl* decl : actors) {
       const std::string& name = decl->name;
       // The fields as the actor's stored state names them, with the hash of each shape.
@@ -514,7 +515,9 @@ class Generator {
     out_ += "  program.main = &program_main;\n}\n";
     out_ += "\n}  // namespace\n";
     if (library_) exports();
-    if (!library_) {
+    if (!part_.empty()) {
+      out_ += "\nvoid conforma::native::" + part_ + "(cf::Program& program) { conforma_program(program); }\n";
+    } else if (!library_) {
       out_ += "\nint main(int argc, char** argv) {\n  cf::Program program;\n  conforma_program(program);\n  return cf::run(program, argc, argv);\n}\n";
     }
     return std::move(out_);
@@ -586,6 +589,7 @@ class Generator {
       if (fn.rfind("ga_", 0) == 0) used.insert("algebra");
       if (fn.rfind("grammar_", 0) == 0) used.insert("grammars");
       if (fn.rfind("links_", 0) == 0) used.insert("links");
+      if (fn == kReadingOpen) used.insert("reading");
     }
     std::string out;
     for (const std::string& part : used) out += std::string(out.empty() ? "" : ", ") + "&cf::" + part;
@@ -3956,6 +3960,7 @@ class Generator {
   const ProgramInfo& info_;
   const bool library_;  ///< `conforma build --lib`: no `main`; C and JavaScript call the exported functions
   const bool name_lines_;  ///< `conforma build --lines`: each line of the C++ names the program's
+  const std::string part_;  ///< `conforma emit-cpp --part NAME`: no `main`; the function of the runtime that gives the program
   const SourceSet* sources_ = nullptr;
   std::optional<Span> at_;  ///< the statement, or the function, being written
   std::string out_;
@@ -3991,8 +3996,9 @@ class Generator {
 
 }  // namespace
 
-std::string emit_cpp(const ast::Program& program, const ProgramInfo& info, const SourceSet& sources, bool library, bool lines) {
-  return Generator(program, info, library, lines).run(sources);
+std::string emit_cpp(const ast::Program& program, const ProgramInfo& info, const SourceSet& sources, bool library, bool lines,
+                     const std::string& part) {
+  return Generator(program, info, library, lines, part).run(sources);
 }
 
 std::vector<std::string> cpp_sources(const ast::Program& program, const SourceSet& sources) {

@@ -6,6 +6,7 @@
 
 import "std:files";
 import "std:list";
+import "std:reading.english";
 import "std:set";
 import "std:text";
 import "program.conforma";
@@ -15,7 +16,6 @@ import "store.conforma";
 import "sections.conforma";
 import "texts.conforma";
 import "ingest.conforma";
-import "english.conforma";
 import "expand.conforma";
 import "compiled.conforma";
 import "world.conforma";

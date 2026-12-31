@@ -1,0 +1,18 @@
+   capital - of -> France
+   neuron - fire -> electrical signal
+   neuron - have -> axon
+   aspirin - be invented in -> 1897
+   aspirin - relieve -> pain
+   Felix Hoffmann - invent -> aspirin
+   smoking - can cause -> cancer
+   whale - not be -> fish
+   ocean - some absorb -> heat
+   ocean - some store -> carbon
+   ocean - some drive -> weather
+   dog - some chase -> cat
+   Paris - be capital of -> France
+17 facts, 23 things
+a poodle is a kind of dog
+a poodle is a kind of animal
+Ok(17) Ok(17) true
+Err(cannot open no such file.txt: No such file or directory)

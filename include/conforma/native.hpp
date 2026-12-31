@@ -196,6 +196,7 @@ void qubits(Parts& parts);    ///< the quantum machine, gates and calibrations
 void algebra(Parts& parts);   ///< `ga_...`
 void grammars(Parts& parts);  ///< `grammar_...`: a grammar learned from read sentences
 void links(Parts& parts);     ///< `links_...`: a dictionary of links
+void reading(Parts& parts);   ///< `read_into`: the reader of texts, a program of its own that joins this one
 
 /// The lines of one file that an error of the run can point at, each at its number (the others are empty).
 struct SourceText {
@@ -210,7 +211,11 @@ struct Program {
   std::vector<Part> parts;
   std::vector<ActorEntry> actors;
   void (*main)(Ctx&) = nullptr;
+  std::string_view grammar;  ///< the folder of the grammar and its words that the compiler of this program had
 };
+
+/// The reader of texts, src/reading.conforma, compiled with the language (`conforma emit-cpp --part reading_program`).
+void reading_program(Program& program);
 
 /// Runs a compiled program. `--seed N`, `--threads N` and `--store DIR` come first, as for
 /// `conforma run`; the first argument that is none of them, and all after it or after `--`,

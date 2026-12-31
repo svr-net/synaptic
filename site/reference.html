@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.1</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">14.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -39,7 +39,7 @@
 <ul>
 <li><a href="library.html">Standard library</a></li>
 <li><a href="reference.html" aria-current="page">Every function</a>
-<ul class="sections"><li><a href="#built-in">Built in</a></li><li><a href="#options">Option and Result</a></li><li><a href="#numbers">Numbers</a></li><li><a href="#conversions">Conversions, and numbers as text</a></li><li><a href="#bits">The bits of an integer</a></li><li><a href="#containers">Lists, strings and maps</a></li><li><a href="#packing">Packed records</a></li><li><a href="#program">The program and its surroundings</a></li><li><a href="#files">Files and directories</a></li><li><a href="#grammars">Grammars</a></li><li><a href="#link-grammars">Link grammars</a></li><li><a href="#atomics">Atomics</a></li><li><a href="#parmaps">ParMap, ParSet and ParIndex</a></li><li><a href="#parops">ParMap, ParSet and ParIndex: the methods</a></li><li><a href="#actors">Actors</a></li><li><a href="#vectors">Vectors and matrices</a></li><li><a href="#spaces">Spaces</a></li><li><a href="#ga">Geometric algebra: the algebra</a></li><li><a href="#ga-objects">Geometric algebra: objects and relations</a></li><li><a href="#ga-maps">Geometric algebra: conformal maps</a></li><li><a href="#quantum">Quantum</a></li><li><a href="#gates">Gates</a></li><li><a href="#library">The standard library</a></li><li><a href="#lib-list">std:list</a></li><li><a href="#lib-text">std:text</a></li><li><a href="#lib-map">std:map</a></li><li><a href="#lib-set">std:set</a></li><li><a href="#lib-num">std:num</a></li><li><a href="#lib-time">std:time</a></li><li><a href="#lib-hash">std:hash</a></li><li><a href="#lib-sign">std:sign</a></li><li><a href="#lib-deflate">std:deflate</a></li><li><a href="#lib-json">std:json</a></li><li><a href="#lib-files">std:files</a></li><li><a href="#lib-index">std:index</a></li><li><a href="#lib-grammar">std:grammar</a></li><li><a href="#lib-links">std:links</a></li></ul></li>
+<ul class="sections"><li><a href="#built-in">Built in</a></li><li><a href="#options">Option and Result</a></li><li><a href="#numbers">Numbers</a></li><li><a href="#conversions">Conversions, and numbers as text</a></li><li><a href="#bits">The bits of an integer</a></li><li><a href="#containers">Lists, strings and maps</a></li><li><a href="#packing">Packed records</a></li><li><a href="#program">The program and its surroundings</a></li><li><a href="#files">Files and directories</a></li><li><a href="#grammars">Grammars</a></li><li><a href="#link-grammars">Link grammars</a></li><li><a href="#atomics">Atomics</a></li><li><a href="#parmaps">ParMap, ParSet and ParIndex</a></li><li><a href="#parops">ParMap, ParSet and ParIndex: the methods</a></li><li><a href="#actors">Actors</a></li><li><a href="#vectors">Vectors and matrices</a></li><li><a href="#spaces">Spaces</a></li><li><a href="#ga">Geometric algebra: the algebra</a></li><li><a href="#ga-objects">Geometric algebra: objects and relations</a></li><li><a href="#ga-maps">Geometric algebra: conformal maps</a></li><li><a href="#quantum">Quantum</a></li><li><a href="#gates">Gates</a></li><li><a href="#library">The standard library</a></li><li><a href="#lib-list">std:list</a></li><li><a href="#lib-text">std:text</a></li><li><a href="#lib-map">std:map</a></li><li><a href="#lib-set">std:set</a></li><li><a href="#lib-num">std:num</a></li><li><a href="#lib-time">std:time</a></li><li><a href="#lib-hash">std:hash</a></li><li><a href="#lib-sign">std:sign</a></li><li><a href="#lib-deflate">std:deflate</a></li><li><a href="#lib-json">std:json</a></li><li><a href="#lib-files">std:files</a></li><li><a href="#lib-index">std:index</a></li><li><a href="#lib-grammar">std:grammar</a></li><li><a href="#lib-links">std:links</a></li><li><a href="#lib-reading">std:reading</a></li></ul></li>
 <li><a href="interop.html">C, C++ and JavaScript</a></li>
 <li><a href="binary.html">Binary data</a></li>
 </ul>
@@ -465,7 +465,7 @@
 <dd>Which level ran the kernels: <code>cpu</code>, <code>shared</code> or the name of a registered backend (for a <code>math { backend: gpu }</code> or <code>qpu</code> program, the level that took it). The backend is the host's when it chose one (<code>conforma_math_choose</code>, <code>CONFORMA_MATH</code> or <code>conformaLoad({ math })</code>), else the program's.</dd>
 </dl>
 <h3 id="spaces">Spaces</h3>
-<p>A space (<code>space Zoo;</code>) holds things by name. A program says what a thing is and what it does, and asks; where things lie is worked out inside. These are all its calls. What stands with a colon may be left out. At work: <a href="spaces.html">Spaces</a>, and with positions of your own, <a href="positions.html">Positions and shapes</a>.</p>
+<p>A space (<code>space Zoo;</code>) holds things by name. A program says what a thing is and what it does, and asks; where things lie is worked out inside. These are all its calls, with <a href="#lib-reading"><code>read_into(S, path)</code></a>, which puts in what a text says. What stands with a colon may be left out. At work: <a href="spaces.html">Spaces</a>, and with positions of your own, <a href="positions.html">Positions and shapes</a>.</p>
 <dl class="terms">
 <dt id="fn-put"><code>put(S, name, in: holder, tags: words, at: position, radius: r, between: names) with actor_io</code></dt>
 <dd>Puts <code>name</code> in <code>holder</code>: it lies in that, and in all that lies in. A name or a list of names; <code>in:</code> and <code>tags:</code> a word or a list of words for all, or a list of lists with one for each name. A thing the space holds already lies in the new ones too, with all that lies in it. With <code>at:</code> it lies at that position, with <code>radius:</code> as a sphere; <code>between:</code> two things makes a pair, three a circle.</dd>
@@ -1205,6 +1205,11 @@
 <dt id="std-links-read_span"><code>read_span(reader: LinkReader, span: LinkSpan) -&gt; Linkage</code></dt>
 <dd>The stretch read as a sentence: the same linkages as its text read at once. Its places are those in the stretch.</dd>
 </dl>
+<h3 id="lib-reading">std:reading - a text read into a space.</h3>
+<dl class="terms">
+<dt id="std-reading-read_into"><code>read_into(S: Space, path: String) -&gt; Result&lt;Int, String&gt; with io, actor_io</code></dt>
+<dd>Reads an English text, a file in UTF-8 of any length, and puts what it says into the space <code>S</code>: things, what they lie in, and links from who does something to whom it is done to. How many facts it read; an error says what could not be opened or read. It needs no import. The grammar is found in the folder that <code>CONFORMA_GRAMMAR</code> names, else in <code>grammar</code> beside the program.</dd>
+</dl>
 </div></section>
 <section class="band b2 pager-band"><div class="in">
 <nav class="pager" aria-label="Previous and next page">
@@ -1214,7 +1219,7 @@
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 14.0.0 &middot; MIT License &middot; This site describes release 14.0.0. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

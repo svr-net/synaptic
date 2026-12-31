@@ -48,9 +48,9 @@
 import "std:hash";
 import "std:list";
 import "std:map";
+import "std:reading.english";
 import "std:text";
 import "program.conforma";
-import "english.conforma";
 import "expand.conforma";
 import "compiled.conforma";
 import "language.conforma";

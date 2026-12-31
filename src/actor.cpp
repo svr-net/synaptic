@@ -2145,6 +2145,11 @@ RuntimeValue ActorSystem::ask_sync(const ActorId& to, ActorMessage message) {
   return await(reply, to);
 }
 
+RuntimeValue ActorSystem::ask_always(const ActorId& to, ActorMessage message) {
+  Reply reply = ask(to, std::move(message));
+  return await_from(reply, &to, std::chrono::hours(24 * 365 * 10));
+}
+
 Reply ActorSystem::passivate(const ActorId& id) {
   Cell* cell = impl_->stopping.load(std::memory_order_acquire) ? nullptr : impl_->find(id);
   if (cell == nullptr) return Reply::of(RuntimeValue(false));

@@ -28,8 +28,8 @@
 
 import "std:list";
 import "std:map";
+import "std:reading.english";
 import "program.conforma";
-import "english.conforma";
 import "language.conforma";
 import "spheres.conforma";
 

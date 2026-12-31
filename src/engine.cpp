@@ -95,6 +95,9 @@ struct native::Parts {
   BuiltIn algebra = nullptr;   ///< `ga_...`: conformal geometric algebra
   BuiltIn grammars = nullptr;  ///< `grammar_...`
   BuiltIn links = nullptr;     ///< `links_...`
+  // The reader of texts: its calls, and the program it is, which joins the one that reads.
+  BuiltIn reading = nullptr;
+  void (*reader)(Program& program) = nullptr;
   BuiltIn boxed_maps = nullptr;  ///< ParMap, ParSet and ParIndex of boxed values: a compiled program has its own, by type
   // Spaces: their calls, their actors, and what declares one.
   BuiltIn spaces = nullptr;
@@ -119,6 +122,9 @@ const char* const kEntity = "Entity";
 const char* const kQuantum = "QuantumExecutor";
 const char* const kConsole = "Console";
 const char* const kTrace = "Trace";
+// The actors of src/reading.conforma: one has the grammar and its words, one for each text reads it.
+const char* const kEnglish = "ReadingEnglish";
+const char* const kReader = "ReadingText";
 
 ActorId coordinator_of(const std::string& space) { return ActorId{kCoordinator, space}; }
 ActorId router_of(const std::string& space) { return ActorId{kRouter, space}; }
@@ -311,7 +317,7 @@ class BlockError : public std::runtime_error {
 /// ask + wait + check: the reply of an engine actor, or its error as an exception.
 RuntimeValue request(ActorSystem& sys, const ActorId& to, std::string type, std::vector<RuntimeValue> args = {},
                      std::shared_ptr<const MessagePayload> payload = nullptr) {
-  RuntimeValue reply = sys.ask_sync(to, msg(std::move(type), std::move(args), std::move(payload)));
+  RuntimeValue reply = sys.ask_always(to, msg(std::move(type), std::move(args), std::move(payload)));
   if (const ErrorReply* error = as_error(reply)) {
     if (error->index >= 0) throw BlockError(error->message, error->index);
     throw std::runtime_error(error->message);
@@ -754,6 +760,8 @@ struct Shared {
   /// the interpreter, the descriptions run on the CPU).
   const math::Backend* math = nullptr;
   std::vector<std::string> args;  ///< the program's own arguments (`args()`)
+  std::string grammar;            ///< the folder of the grammar and its words, for a program that reads texts
+  mutable std::atomic<std::int64_t> readings{0};  ///< the texts read so far, each known by its number
   // What `main` returned. Written by the top level only, read when the run is over.
   mutable int exit_status = 0;
   mutable std::string exit_error;  ///< the Err of a `main` that returns a Result
@@ -3666,6 +3674,15 @@ class Vm {
     return result_ok(RuntimeValue(BytesV{std::vector<std::uint8_t>(read.begin(), read.end())}));
   }
 
+  // The reader of texts, an actor of its own program (src/reading.conforma): one for each text, by its number.
+  RuntimeValue reading_builtin(const std::string& fn, const Args& a, Span) {
+    if (fn == kReadingNext) return request(sys_, {kReader, std::to_string(to_int(a.at(0)))}, "Next");
+    RuntimeValue loaded = request(sys_, {kEnglish, "en"}, "Load", {RuntimeValue(shared_.grammar)});
+    if (std::get<RecordV>(loaded.v).tag != 0) return loaded;
+    const std::int64_t number = ++shared_.readings;
+    return request(sys_, {kReader, std::to_string(number)}, "Begin", {a.at(0), RuntimeValue(number)});
+  }
+
   /// Calls a built-in of a part of the runtime (native::Parts).
   RuntimeValue of_part(BuiltIn operation, const std::string& fn, const Args& a, Span span) {
     if (operation == nullptr) throw std::runtime_error("the program was built without the part of the runtime that has `" + fn + "`");
@@ -3675,6 +3692,7 @@ class Vm {
   RuntimeValue builtin(const std::string& called, const Args& a, Span span) {
     // As a view, a comparison with a name of another length is one of two numbers, with no call.
     const std::string_view fn(called);
+    if (fn == kReadingOpen || fn == kReadingNext) return of_part(shared_.parts.reading, called, a, span);
     const auto num = [&a](std::size_t i) { return to_double(a.at(i)); };
     // Spaces, their points and their queries: first, as a program asks what a loaded part says many times.
     if (space_builtin(fn)) return of_part(shared_.parts.spaces, called, a, span);
@@ -5133,6 +5151,19 @@ class NoQubitsActor final : public Actor {
 
 }  // namespace
 
+/// Where the grammar and its words are: the folder CONFORMA_GRAMMAR names; else the folder `grammar` beside the program, or beside
+/// the directory it is in, as an installation has them (bin/, grammar/); else the one `built_with` names, the compiler's.
+std::string grammar_folder(std::string_view built_with) {
+  namespace fs = std::filesystem;
+  if (const char* named = std::getenv("CONFORMA_GRAMMAR"); named != nullptr && *named != '\0') return named;
+  std::error_code ec;
+  const fs::path beside = fs::read_symlink("/proc/self/exe", ec).parent_path();
+  for (const fs::path& folder : {beside / "grammar", beside.parent_path() / "grammar", fs::path(built_with)}) {
+    if (fs::exists(folder / "en.grammar", ec)) return folder.string();
+  }
+  return "grammar";
+}
+
 // The parts, by the names a compiled program gives them (native.hpp).
 namespace native {
 
@@ -5149,10 +5180,14 @@ void qubits(Parts& parts) {
 void algebra(Parts& parts) { parts.algebra = &Vm::geometric_algebra; }
 void grammars(Parts& parts) { parts.grammars = &Vm::grammar_builtin; }
 void links(Parts& parts) { parts.links = &Vm::links_builtin; }
+void reading(Parts& parts) {
+  parts.reading = &Vm::reading_builtin;
+  parts.reader = &reading_program;
+}
 
 /// What the interpreter runs with: any program may come.
 static void every_part(Parts& parts) {
-  for (const Part part : {&spaces, &qubits, &algebra, &grammars, &links}) part(parts);
+  for (const Part part : {&spaces, &qubits, &algebra, &grammars, &links, &reading}) part(parts);
   parts.boxed_maps = &Vm::par_op;
 }
 
@@ -5180,6 +5215,7 @@ struct Engine::Impl {
   /// The context the calls of a program's exported functions run in (`open_native`); it
   /// goes before the actor system does.
   std::unique_ptr<NativeCtx> exported;
+  bool has_reader = false;  ///< the reader of texts has joined the program (join_reader)
   std::atomic<bool> closing{false};
 
   // settings gathered from `system { }` and `quantum { }`
@@ -5392,6 +5428,10 @@ struct Engine::Impl {
   /// Applies the settings and declarations of a chunk and lowers its code.
   ir::Module* load(const ast::Program& program) {
     declare(program);
+    const int reading = kLibraryFile + library_index("std:reading");
+    if (std::any_of(program.items.begin(), program.items.end(), [&](const ast::Item& item) { return item.func && item.func->span.file == reading; })) {
+      join_reader({});
+    }
     ir::LowerOptions lower_options;
     lower_options.dt = shared.dt;
     shared.modules.push_back(std::make_unique<ir::Module>(ir::lower(program, checker->info(), lower_options)));
@@ -5434,6 +5474,17 @@ struct Engine::Impl {
         shared.parts.calibrate(*system, *item.defcal, quantum.config.timing.dt);
       }
     }
+  }
+
+  /// The reader of texts joins the program: its space, its actors, and where the grammar is that it reads by. `built_with`:
+  /// the folder the compiler of the program had.
+  void join_reader(std::string_view built_with) {
+    if (std::exchange(has_reader, true)) return;
+    shared.grammar = grammar_folder(built_with);
+    native::Program reader;
+    shared.parts.reader(reader);
+    if (reader.actors.empty()) throw RuntimeError("this `conforma` was built without its reader of texts: `make` and CMake build one with it", {});
+    run_native(reader, reader.main);  // its top level sets its constants
   }
 
   /// A natively compiled program: its declarations are applied as `load` applies
@@ -5635,6 +5686,7 @@ void Engine::Impl::run_native(const native::Program& program, void (*main)(nativ
   const ast::Program& declarations = *shared.programs.back();
   validate(declarations);
   declare(declarations);
+  if (shared.parts.reader != nullptr) join_reader(program.grammar);
   // The program's threads also share out the loops of its kernels (`par_collect`).
   if (threads > 1) shared.kernels = system->loops();
   for (const ast::Item& item : declarations.items) {

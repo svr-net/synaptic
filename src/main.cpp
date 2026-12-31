@@ -87,6 +87,7 @@ struct Args {
   std::vector<std::string> program_args;  ///< run: what the program itself is given
   bool keep_cpp = false;
   bool lines = false;  ///< build --lines: the C++ names the program's lines
+  std::string part;    ///< emit-cpp --part NAME: the program as a part of the runtime (how the reader of texts is built)
   bool strict = false;  ///< check --strict: a warning fails the check
   bool lib = false;  ///< build --lib: the exported functions, for C and JavaScript to call
   std::vector<std::string> links;  ///< build, run: what the linker is also handed (`--link`)
@@ -174,6 +175,8 @@ Args parse_args(int argc, char** argv) {
       args.keep_cpp = true;
     } else if (arg == "--lines") {
       args.lines = true;
+    } else if (arg == "--part" && i + 1 < argc) {
+      args.part = argv[++i];
     } else if (arg == "--strict") {
       args.strict = true;
     } else if (arg == "--lib") {
@@ -452,7 +455,7 @@ bool translate(const Args& args, std::string& cpp, bool wasm = false, std::vecto
     parts->header = conforma::codegen::exports_header(*program, checker.info(), sources.files[0].name);
     parts->js = conforma::codegen::exports_js(*program, checker.info(), parts->wasm_file);
   }
-  cpp = conforma::codegen::emit_cpp(*program, checker.info(), sources, parts != nullptr, args.lines);
+  cpp = conforma::codegen::emit_cpp(*program, checker.info(), sources, parts != nullptr, args.lines, args.part);
   if (cpp_files != nullptr) *cpp_files = conforma::codegen::cpp_sources(*program, sources);
   return true;
 }
@@ -506,6 +509,15 @@ std::string shell_quote(const std::string& text) {
   std::string out = "'";
   for (const char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
   return out + "'";
+}
+
+/// Where the grammar and its words are for a program that reads texts: the folder `grammar` of the installation (or the
+/// repository) whose runtime it is built with; "" for none.
+std::string find_grammar(const std::string& include_dir) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path folder = fs::absolute(fs::path(include_dir).parent_path() / "grammar", ec).lexically_normal();
+  return fs::exists(folder / "en.grammar", ec) ? folder.string() : std::string();
 }
 
 /// The linker's options to leave out every section that nothing reaches, and the names of what is left.
@@ -575,7 +587,10 @@ int cmd_build(const Args& args) {
   // works a constant out), g++ where the machine has the instruction.
   // A section for each function and each table, here and in the runtime library, so that the linker can leave out
   // those nothing reaches: the program carries what it uses.
-  const std::string flags = " -std=c++20 -O2 -ffp-contract=off -ffunction-sections -fdata-sections -I" + shell_quote(include_dir) + " ";
+  std::string flags = " -std=c++20 -O2 -ffp-contract=off -ffunction-sections -fdata-sections -I" + shell_quote(include_dir) + " ";
+  if (const std::string grammar = find_grammar(include_dir); !wasm && !grammar.empty() && cpp.find("&cf::reading") != std::string::npos) {
+    flags += "-DCONFORMA_GRAMMAR=" + shell_quote('"' + grammar + '"') + " ";
+  }
   std::string links;  // after the runtime, as a linker reads libraries
   for (const std::string& link : args.links) links += " " + shell_quote(link);
   std::string command;
@@ -772,6 +787,7 @@ int cmd_lib(const Args& args) {
   const std::vector<conforma::LibraryModule>& modules = conforma::library_modules();
   if (args.file.empty()) {
     for (const conforma::LibraryModule& m : modules) {
+      if (conforma::is_part(m.name)) continue;
       // A module's first line says what it is: `// std:list - working on lists.`
       std::string_view first = m.text.substr(0, m.text.find('\n'));
       if (first.rfind("// ", 0) == 0) first.remove_prefix(3);
@@ -790,6 +806,15 @@ int cmd_lib(const Args& args) {
 }
 
 }  // namespace
+
+#ifdef CONFORMA_FIRST
+// The `conforma` that makes the library its own reader of texts (CMakeLists.txt) has none.
+namespace conforma::native {
+struct Program;
+void reading_program(Program& program);
+void reading_program(Program&) {}
+}  // namespace conforma::native
+#endif
 
 int main(int argc, char** argv) {
   const Args args = parse_args(argc, argv);

@@ -57,7 +57,7 @@ if [ "$mode" = tools ]; then
 
   if [ "$(tar -tzf "$tarball" | sed 's|/.*||' | sort -u)" = "$top" ]; then ok "everything is under $top/"; else fail "the tarball holds something outside $top/"; fi
   for f in bin/conforma lib/libconforma.a include/conforma/native.hpp README.md CHANGELOG.md LICENSE docs/language.md docs/measured.md docs/limits.md docs/building.md \
-           grammar/en.grammar grammar/sample.words grammar/sample.txt grammar/README.md grammar/wordnet/LICENSE lib/wasm/make.sh lib/wasm/src/wasm.cpp; do
+           grammar/en.grammar grammar/en.words grammar/sample.txt grammar/README.md grammar/wordnet/LICENSE lib/wasm/make.sh lib/wasm/src/wasm.cpp; do
     if [ -f "$home/$top/$f" ]; then ok "holds $f"; else fail "no $f in the tarball"; fi
   done
 
@@ -99,6 +99,15 @@ if [ "$mode" = tools ]; then
     fail "the README's program: $(head -n 3 "$tmp/out.txt")"
   fi
 
+  # A text read by the reader that is in the binary, with the grammar and the words of the unpacked tree.
+  echo "A poodle is a dog. Neurons fire signals." > said.txt
+  printf 'space World;\nprint(read_into(World, "said.txt"), match all () -[]-> () in World, over(World, "poodle")[0].name);\n' > reading.conforma
+  if conforma run reading.conforma > "$tmp/out.txt" 2>&1 && grep -q '^Ok(2) \[\[neuron, fire, signal, ->\]\] dog$' "$tmp/out.txt"; then
+    ok "read_into reads a text: $(cat "$tmp/out.txt")"
+  else
+    fail "read_into: $(head -n 5 "$tmp/out.txt")"
+  fi
+
   # The pool of worker threads, in this statically linked binary, on this system.
   if conforma run --threads 2 "$examples/semantic_search.conforma" > "$tmp/out.txt" 2>&1 && cmp -s "$tmp/out.txt" "$examples/semantic_search.expected"; then
     ok "run --threads 2 prints the same"
@@ -132,10 +141,18 @@ if [ "$mode" = build ]; then
     fi
     rm -f "$tmp/work/program"
   done
+  # A program that reads a text, compiled: it finds the grammar of the compiler that made it.
+  echo "A poodle is a dog. Neurons fire signals." > said.txt
+  printf 'space World;\nprint(read_into(World, "said.txt"), match all () -[]-> () in World, over(World, "poodle")[0].name);\n' > reading.conforma
+  if conforma build reading.conforma -o "$tmp/work/reading" > "$tmp/out.txt" 2>&1 && ./reading > "$tmp/out.txt" 2>&1 && grep -q '^Ok(2) \[\[neuron, fire, signal, ->\]\] dog$' "$tmp/out.txt"; then
+    ok "a compiled program reads a text: $(cat "$tmp/out.txt")"
+  else
+    fail "the compiled program that reads a text: $(head -n 5 "$tmp/out.txt")"
+  fi
   # A sentence read by the grammar of English that comes with it, as the README says to.
   echo "The dog chases a cat." > sentence.txt
   g=$home/$top/grammar
-  if conforma build "$g/read.conforma" -o "$tmp/work/read" > "$tmp/out.txt" 2>&1 && ./read "$g/en.grammar" "$g/sample.words" sentence.txt > "$tmp/out.txt" 2>&1 &&
+  if conforma build "$g/read.conforma" -o "$tmp/work/read" > "$tmp/out.txt" 2>&1 && ./read "$g/en.grammar" "$g/en.words" sentence.txt > "$tmp/out.txt" 2>&1 &&
     grep -q "dog-[A-Za-z]*-chases" "$tmp/out.txt" && grep -q "chases-[A-Za-z]*-cat" "$tmp/out.txt"; then
     ok "the grammar that comes with it reads a sentence:$(tail -n 1 "$tmp/out.txt")"
   else

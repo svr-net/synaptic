@@ -9,14 +9,14 @@
 //   the facts        numbered in the program's order
 //   the doings       what each kind says is done (program.conforma, Kind.doing)
 //   the nouns made   the kinds a suffix makes of another word the program has: "production" and "crop production" of the verb
-//   of other words   "produce", "toxicity" of the adjective "toxic", "leadership" of the noun "leader" (english.conforma, made_of)
+//   of other words   "produce", "toxicity" of the adjective "toxic", "leadership" of the noun "leader" (std:reading.english, made_of)
 //   the wordings     what a fact says is done, in the words of its kind or, by such a noun, of its stem (Compiled.wording)
 
 import "std:list";
 import "std:map";
+import "std:reading.english";
+import "std:reading.facts";
 import "program.conforma";
-import "reader.conforma";
-import "english.conforma";
 import "language.conforma";
 import "expand.conforma";
 
@@ -490,7 +490,7 @@ def Compiled.more(inout c: Compiled, p: Program) -> Bool {
   return true;
 }
 
-// The kind of link that says what a short form stands for ("Climate Action Fund be CAF"; reader.conforma, Read.stands), by its number (-1: none).
+// The kind of link that says what a short form stands for ("Climate Action Fund be CAF"; std:reading.facts, Read.stands), by its number (-1: none).
 def Program.short_kind(p: Program) -> Int {
   return match (get(p.kind_ids, Kind("MX", the("be")))) { Some(k) => k, None => -1, };
 }

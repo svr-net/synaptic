@@ -30,10 +30,20 @@ $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/conforma: $(LIB_OBJS) $(BUILD)/src/main.o
+# The reader of texts, a program in Conforma: a first `conforma` makes C++ of it, which goes into the others.
+$(BUILD)/conforma_first: $(LIB_OBJS) src/main.cpp
+	$(CXX) $(FLAGS) -DCONFORMA_FIRST=1 $^ -o $@
+
+$(BUILD)/reading.cpp: $(BUILD)/conforma_first src/reading.conforma
+	$(BUILD)/conforma_first emit-cpp src/reading.conforma --part reading_program -o $@
+
+$(BUILD)/reading.o: $(BUILD)/reading.cpp
+	$(CXX) $(CXXSTD) -O2 -w -ffp-contract=off -pthread -Iinclude -c $< -o $@
+
+$(BUILD)/conforma: $(LIB_OBJS) $(BUILD)/reading.o $(BUILD)/src/main.o
 	$(CXX) $(FLAGS) $^ -o $@
 
-$(BUILD)/test_conforma: $(LIB_OBJS) $(TEST_OBJS)
+$(BUILD)/test_conforma: $(LIB_OBJS) $(BUILD)/reading.o $(TEST_OBJS)
 	$(CXX) $(FLAGS) $^ -o $@
 
 test: $(BUILD)/test_conforma

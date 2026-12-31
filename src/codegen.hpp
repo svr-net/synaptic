@@ -30,8 +30,9 @@ namespace conforma::codegen {
 /// (`export def`), and the first call starts it (see native::ExportCall).
 /// With `lines`, each line of the C++ names the line of the program it is there for (`#line`), so that what works by the
 /// lines of C++, gcov or a debugger, works by those of the program.
+/// With `part`, the program has no `main` either: it is a part of the runtime, and `conforma::native::<part>(program)` gives it.
 std::string emit_cpp(const ast::Program& program, const ProgramInfo& info, const SourceSet& sources, bool library = false,
-                     bool lines = false);
+                     bool lines = false, const std::string& part = {});
 
 /// The C++ files the `extern` blocks of `program` name, to compile and link with it: absolute
 /// paths, each once, in the order they are written.

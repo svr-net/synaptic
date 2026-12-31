@@ -14,9 +14,9 @@
 
 import "std:files";
 import "std:hash";
+import "std:reading.facts";
 import "program.conforma";
 import "language.conforma";
-import "reader.conforma";
 import "file.conforma";
 import "ingest.conforma";
 import "feeding.conforma";
@@ -128,7 +128,7 @@ def Pending.log(inout p: Pending, facts: List<Bytes>) -> Result<Unit, String> wi
 
 // The parts cut so far, packed, for whoever reads them (read_parts); none, no bytes.
 def Pending.handed(inout p: Pending) -> Bytes {
-  if (len(p.reading.parts) == 0) {
+  if (len(p.reading.text.parts) == 0) {
     return [];
   }
   let b = p.reading.batch();

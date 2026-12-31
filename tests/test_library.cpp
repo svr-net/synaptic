@@ -1761,6 +1761,7 @@ TEST(library, the_reference_names_everything_a_module_offers) {
   const std::string text = all.substr(from, to - from);
   std::size_t names = 0;
   for (const LibraryModule& m : library_modules()) {
+    if (is_part(m.name)) continue;  // what a module is made of: `conforma lib` prints it
     CHECK_MSG(text.find("`" + std::string(m.name) + "`") != std::string::npos, std::string(m.name) << " is not in the reference");
     std::vector<Diagnostic> diagnostics;
     const auto program = parse(m.text, diagnostics);

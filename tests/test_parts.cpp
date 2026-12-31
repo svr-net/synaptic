@@ -182,7 +182,7 @@ TEST(parts, a_kept_function_does_nothing_else_and_is_asked_by_plain_values) {
   refused("kept def f(x: Float) -> Float { return x; }\n", "E0331", "a `kept def` is asked by strings, whole numbers and Bools, and `x` is Float");
   refused("kept def f(inout x: Int) -> Int { return x; }\n", "E0331", "and `x` is `inout`");
   refused("kept def f(xs: List<Int>) -> Int { return len(xs); }\n", "E0331", "and `xs` is List<Int>");
-  refused("kept def f<T>(x: T) -> T { return x; }\n", "E0331", "a `kept def` takes no type parameters and no functions");
+  refused("kept def f<T>(x: T) -> T { return x; }\n", "E0331", "a `kept def` takes no type parameters, no spaces and no functions");
   refused("kept def f(x: Int) -> Int { print(x); return x; }\n", "E0331", "and `f` prints");
   refused("def g(x: Int) -> Int { print(x); return x; }\nkept def f(x: Int) -> Int { return g(x); }\n", "E0331", "and `f` prints (in `g`, which it calls)");
   prints("kept def f(x: Int, s: String, b: Bool) -> String { return s + str(x) + str(b); }\nprint(f(1, \"a\", true), f(1, \"a\", true));\n", "a1true a1true\n");

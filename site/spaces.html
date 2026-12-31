@@ -13,7 +13,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to the content</a>
-<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.1</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">14.0.0</a>
 <button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
 <nav class="menu" id="menu" aria-label="Pages" popover>
 <ul>
@@ -32,7 +32,7 @@
 <ul>
 <li><a href="math.html">Math</a></li>
 <li><a href="spaces.html" aria-current="page">Spaces</a>
-<ul class="sections"><li><a href="#say">Say and ask</a></li><li><a href="#later">In any order</a></li><li><a href="#nearest">What is like it</a></li><li><a href="#ways">Ways through the links</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#parts">Parts</a></li><li><a href="#inside">What happens inside</a></li></ul></li>
+<ul class="sections"><li><a href="#say">Say and ask</a></li><li><a href="#read">Read a text</a></li><li><a href="#later">In any order</a></li><li><a href="#nearest">What is like it</a></li><li><a href="#functions">Functions that take a space</a></li><li><a href="#ways">Ways through the links</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#parts">Parts</a></li><li><a href="#inside">What happens inside</a></li></ul></li>
 <li><a href="positions.html">Positions and shapes</a></li>
 <li><a href="quantum.html">Quantum</a></li>
 </ul>
@@ -95,6 +95,7 @@ like a poodle: cat
 <tbody>
 <tr><td><code>put(S, name, in: holder, tags: words)</code></td><td><code>name</code> lies in <code>holder</code>: a poodle is a dog. <code>tags:</code> are words to mark it with.</td></tr>
 <tr><td><code>link(S, from, label, to)</code></td><td><code>from</code> does <code>label</code> to <code>to</code>: a dog chases a cat. Lists go in step, the first with the first; a single name goes with each.</td></tr>
+<tr><td><code>read_into(S, path)</code></td><td>What <a href="#read">a text</a> says: its things, what they are and what they do.</td></tr>
 <tr><td><code>remove(S, name)</code></td><td>Takes it out, with its links. What lay in it lies in what held it. <code>remove(S, from, label, to)</code> takes out a link, <code>remove(S, name, tags: words)</code> tags.</td></tr>
 </tbody>
 <thead><tr><th>To ask</th><th></th></tr></thead>
@@ -114,6 +115,17 @@ like a poodle: cat
 <p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all, so it can miss one.</p>
 </div></section>
 <section class="band"><div class="in">
+<h2 id="read">Read a text</h2>
+<p><code>read_into</code> puts what a text says into a space, beside what is there. A noun is a thing, by its base form; a name is one as it is written. “Aspirin is a drug” says what aspirin lies in, and “Aspirin was invented by Felix Hoffmann” is a link from him to aspirin. The program at the top of <a href="index.html#a-text">the first page</a> does it.</p>
+<ul>
+<li><strong>It gives how many facts it read</strong>, or says what file it could not open.</li>
+<li><strong>What is denied, only possible or said of some is marked</strong> in the link's label: <code>not be</code>, <code>can cause</code>, <code>some chase</code>.</li>
+<li><strong>A name is one thing in a space</strong>, whichever text said it. Texts that mean different things by one word go into two spaces.</li>
+<li><strong>The text is a file of plain English of any length</strong>, taken a stretch at a time. What it says is in memory with the space; <code>save</code> keeps it. Where in the text a fact stands is not kept.</li>
+<li><strong>It makes mistakes.</strong> Reading goes by a grammar and rules, not by understanding: on ordinary web sentences some facts are wrong and some are missed.</li>
+</ul>
+</div></section>
+<section class="band b2"><div class="in">
 <h2 id="later">In any order</h2>
 <p>Things may be said in any order and at any time. What is said of a thing holds for all that lies in it, and a thing may lie in several others:</p>
 <figure class="code">
@@ -147,7 +159,7 @@ print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex
 </figure>
 <p><code>in:</code> names something the space holds already. A name it does not hold is an error, and so is putting a thing in what lies in it.</p>
 </div></section>
-<section class="band b2"><div class="in">
+<section class="band"><div class="in">
 <h2 id="nearest">What is like it</h2>
 <p>A name the space holds: the things most like it, leaving out what it is and what is one. Any other name is taken as a text:</p>
 <figure class="code">
@@ -164,6 +176,38 @@ a map of curved space
 </code></pre></div>
 </figure>
 <p>How like two things are is how near they lie. A thing goes where its name puts it, by its spelling, as near to that as what holds it leaves room. For likeness by meaning, give each its place from a model of your own (<code>put(Docs, title, at: position)</code>), or register the model as the space's <a href="interop.html"><code>embedding</code></a>.</p>
+</div></section>
+<section class="band b2"><div class="in">
+<h2 id="functions">Functions that take a space</h2>
+<p>A parameter of the type <code>Space</code> takes a space by its name, so what is done to one space is written once for all of them:</p>
+<figure class="code">
+<figcaption><a href="examples/any_space.conforma">any_space.conforma</a><span>conforma run any_space.conforma</span></figcaption>
+<pre data-example="any_space"><code>space Zoo;
+space Garden;
+
+def names(S: Space, hits: List&lt;Hit&lt;S&gt;&gt;) -&gt; List&lt;String&gt; {
+  var out: List&lt;String&gt; = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+def sorted_into(S: Space, holder: String, things: List&lt;String&gt;) -&gt; Int with actor_io {
+  put(S, holder);
+  put(S, things, in: holder);
+  return size(S);
+}
+
+print(sorted_into(Zoo, "bird", ["owl", "wren"]), sorted_into(Garden, "herb", ["mint", "sage", "dill"]));
+print(names(Zoo, over(Zoo, "owl")), names(Garden, over(Garden, "mint")));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="any_space.out"><code>3 4
+[bird] [herb]
+</code></pre></div>
+</figure>
+<p>A space is named where the function is called; it is not a value that a variable or a list keeps.</p>
 </div></section>
 <section class="band"><div class="in">
 <h2 id="ways">Ways through the links</h2>
@@ -289,7 +333,7 @@ a wren is one of animals
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 14.0.0 &middot; MIT License &middot; This site describes release 14.0.0. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

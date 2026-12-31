@@ -424,6 +424,8 @@ class ActorSystem {
   RuntimeValue await(Reply& reply, std::chrono::nanoseconds timeout);
   RuntimeValue await(Reply& reply, const ActorId& from);
   RuntimeValue ask_sync(const ActorId& to, ActorMessage message);
+  /// The same with no limit on the time, for an actor of the runtime itself: it waits for no other, so its answer comes.
+  RuntimeValue ask_always(const ActorId& to, ActorMessage message);
 
   /// Requests passivation; the reply is true if an activation was
   /// passivated, false if there was none or the actor is pinned.

@@ -145,10 +145,32 @@ class Parser {
       if (pos_ == before) ++pos_;  // never loop on one token
     }
     prog->trailing_comments = peek().comments;
+    import_of_calls(*prog);
     return prog;
   }
 
  private:
+  /// `read_into(S, path)` is a call of the language that the module std:reading answers: a program that calls it and
+  /// declares no function of that name imports the module without a line that says so.
+  void import_of_calls(Program& prog) const {
+    const Token* call = nullptr;
+    for (std::size_t k = 0; k + 1 < toks_.size(); ++k) {
+      if (toks_[k].kind != Token::Kind::Ident || toks_[k].text != "read_into") continue;
+      const std::string_view before = k == 0 ? std::string_view() : std::string_view(toks_[k - 1].text);
+      if (before == "def") return;
+      if (call == nullptr && before != "." && toks_[k + 1].text == "(") call = &toks_[k];
+    }
+    if (call == nullptr) return;
+    Item item;
+    item.kind = Item::Kind::Import;
+    item.import = std::make_unique<ImportDecl>();
+    item.import->path = "std:reading";
+    item.import->is_private = true;
+    item.import->is_implied = true;
+    item.import->span = call->span;
+    prog.items.push_back(std::move(item));
+  }
+
   struct Bail {};
 
   // --- token helpers ---------------------------------------------------------
@@ -261,7 +283,7 @@ class Parser {
       (void)take();
       is_private = true;
     } else if (is_word("private") && is_word("import", 1) && peek(2).kind == Token::Kind::String) {
-      (void)take();  // `private import "x" as y;`: `y` is not reached through this file
+      (void)take();  // what it brings, a name or the file's declarations, is known in this file alone
       is_private = true;
     } else if (is_word("private") && (is_word("actor", 1) || is_word("space", 1) || is_word("gate", 1) || is_word("defcal", 1))) {
       fail(peek(), "E0214", "`private` stands in front of a `def`, a `const`, a `struct` or an `enum`",
@@ -283,12 +305,7 @@ class Parser {
       item.import->path = take().text;
       item.import->is_private = is_private;
       if (accept_word("in")) item.import->space = expect_name("the space the imported file is to use").text;
-      if (accept_word("as")) {
-        item.import->alias = expect_name("the name the imported file is reached by").text;
-      } else if (is_private) {
-        fail(import_word, "E0214", "a `private import` names the file it imports: `private import \"x\" as x;`",
-             "a plain import joins the file's declarations to every file; `private` keeps a name to this one");
-      }
+      if (accept_word("as")) item.import->alias = expect_name("the name the imported file is reached by").text;
       expect(";", "after the import");
     } else if (is_word("const") && is_name(1) && (is_punct(":", 2) || is_punct("=", 2))) {
       item.kind = Item::Kind::Const;
@@ -308,8 +325,8 @@ class Parser {
       item.func->kept = is_kept;
       if (is_private || is_export || is_kept) item.func->comments = item.comments;  // they stand in front of the first word
       if (is_export) item.func->export_name = item.func->name;
-      const bool takes_fn = std::any_of(item.func->params.begin(), item.func->params.end(), [](const Param& p) { return p.type.is_fn; });
-      item.kind = item.func->type_params.empty() && !takes_fn ? Item::Kind::Func : Item::Kind::Generic;
+      const bool open = std::any_of(item.func->params.begin(), item.func->params.end(), [](const Param& p) { return p.type.is_fn || p.type.is_space(); });
+      item.kind = item.func->type_params.empty() && !open ? Item::Kind::Func : Item::Kind::Generic;
       item.comments.clear();  // the function carries them
     } else if (is_word("struct")) {
       item.kind = Item::Kind::Struct;
@@ -1844,6 +1861,7 @@ class Formatter {
         }
         case Item::Kind::Stmt: stmt(*item.stmt); break;
         case Item::Kind::Import:
+          if (item.import->is_implied) break;
           line(std::string(item.import->is_private ? "private " : "") + "import " + quote(item.import->path) +
                (item.import->space.empty() ? "" : " in " + item.import->space) + (item.import->alias.empty() ? "" : " as " + item.import->alias) + ";");
           break;
@@ -2390,14 +2408,6 @@ bool is_kernel_name(const std::string& name) {
 }
 }  // namespace
 
-int library_index(std::string_view name) {
-  const std::vector<LibraryModule>& modules = library_modules();
-  for (std::size_t k = 0; k < modules.size(); ++k) {
-    if (modules[k].name == name) return static_cast<int>(k);
-  }
-  return -1;
-}
-
 /// The library modules these programs import, and those the modules import in turn: each
 /// once, in the order first met, parsed. A module the library does not have is reported.
 std::vector<std::unique_ptr<ast::Program>> library_for(std::vector<const ast::Program*> todo, const std::vector<std::string>& taken,
@@ -2416,7 +2426,9 @@ std::vector<std::unique_ptr<ast::Program>> library_for(std::vector<const ast::Pr
         d.message = "the library has no module `" + name + "`";
         d.span = item.import->span;
         d.hint = "it has:";
-        for (const LibraryModule& m : library_modules()) d.hint += " " + std::string(m.name);
+        for (const LibraryModule& m : library_modules()) {
+          if (!is_part(m.name)) d.hint += " " + std::string(m.name);
+        }
         diagnostics.push_back(std::move(d));
         continue;
       }
@@ -2443,8 +2455,12 @@ struct ImportUse {
   int target = -1;    ///< the file imported (a module of the library: kLibraryFile + k); -1: none
   std::string alias;  ///< the name after `as`; empty: the declarations join the program's names
   std::string space;  ///< the name after `in`: the space it is to use in the place of its own
-  bool is_private = false;  ///< `private import`: the name is not reached through the file
+  bool is_private = false;  ///< `private import`: what it brings is known in the file alone
+  bool is_implied = false;  ///< of a call of the language: what the program declares itself stands
   Span span;
+
+  /// Whether the declarations of the file imported join the program's names.
+  bool joins() const { return alias.empty() && !is_private; }
 };
 
 /// The imports of one file. `find` gives the place of an imported file among the program's files;
@@ -2457,6 +2473,7 @@ void imports_of(const ast::Program& file, int from, const std::function<int(cons
     use.alias = item.import->alias;
     use.space = item.import->space;
     use.is_private = item.import->is_private;
+    use.is_implied = item.import->is_implied;
     use.span = item.import->span;
     if (names_library(item.import->path)) {
       const int k = library_index(item.import->path);
@@ -2476,7 +2493,7 @@ void imports_of(const ast::Program& file, int from, const std::function<int(cons
 /// which the checker settles with `ModuleNames`.
 ///
 /// Not known in every file: a `private` declaration, and every `def`, `const`, `struct`
-/// and `enum` of a file that is only imported by name. Actors, spaces and gates are the
+/// and `enum` of a file that is only imported by name or by a `private import`. Actors, spaces and gates are the
 /// program's: they keep their one name.
 class Namer {
  public:
@@ -2487,7 +2504,7 @@ class Namer {
     std::set<int> plain;
     std::set<int> named;
     for (const ImportUse& use : uses) {
-      if (use.target >= 0) (use.alias.empty() ? plain : named).insert(use.target);
+      if (use.target >= 0) (use.joins() ? plain : named).insert(use.target);
     }
     for (const int file : fresh) {
       if (named.count(file) != 0 && plain.count(file) == 0) names_.by_name.insert(file);
@@ -2495,8 +2512,10 @@ class Namer {
     for (const ImportUse& use : uses) {
       if (use.target >= 0 && !use.space.empty()) in_space(program, use);
     }
+    for (const ImportUse& use : uses) {
+      if (use.target >= 0 && !use.space.empty()) in_the_same_space(use);
+    }
     for (Item& item : program.items) declare(item, false);
-    for (Item& item : program.items) declare(item, true);
     for (const ImportUse& use : uses) {
       if (use.target < 0) continue;
       if (!use.alias.empty()) {
@@ -2511,15 +2530,20 @@ class Namer {
           if (use.is_private) names_.hidden[use.from].insert(use.alias);
         }
       } else if (names_.by_name.count(use.target) != 0) {
-        // A file a session reached by name before, imported plainly now: this file knows its names.
+        // Imported by a `private import` (or by name before, in a session): this file knows its names.
         const auto offered = names_.offers.find(use.target);
         if (offered == names_.offers.end()) continue;
         for (const auto& [written, name] : offered->second) {
-          if (names_.offers[use.from].count(written) != 0) continue;  // the file's own declaration of that name stands
-          names_.own[use.from].emplace(written, name);
+          if (declared_[use.from].count(written) != 0 || names_.offers[use.from].count(written) != 0) continue;  // its own stands
+          if (use.is_implied && known_to_all(written)) continue;  // so does that of a file which joins the program's names
+          const auto [at, fresh_name] = names_.own[use.from].emplace(written, name);
+          if (!fresh_name && at->second != name) {
+            error(use.span, "`" + written + "` comes from two of the files imported here", "import one of them by a name: `private import \"x\" as x;`");
+          }
         }
       }
     }
+    for (Item& item : program.items) declare(item, true);
     for (Item& item : program.items) settle(item);
   }
 
@@ -2527,6 +2551,7 @@ class Namer {
   /// `import "x" in S;`: the first space the file declares is not made, and S stands wherever the file names it.
   void in_space(ast::Program& program, const ImportUse& use) {
     const auto [at, fresh] = in_place_.emplace(use.target, use.space);
+    givers_.emplace(use.target, use.from);
     if (!fresh) {
       if (at->second != use.space) error(use.span, "the imported file uses the space `" + at->second + "` already", "a program has a file once, and it uses one space");
       return;
@@ -2540,6 +2565,31 @@ class Namer {
     }
     names_.own[use.target][its->space->name] = use.space;
     program.items.erase(its);
+  }
+
+  /// The file that gives its space to another may use one that is given to it: the other then uses that.
+  void in_the_same_space(const ImportUse& use) {
+    std::string& space = in_place_[use.target];
+    std::set<int> seen;
+    for (int file = use.from; seen.insert(file).second;) {
+      const std::string* given = own(file, space);
+      if (given == nullptr) break;
+      for (auto& [written, name] : names_.own[use.target]) {
+        if (name == space) name = *given;
+      }
+      space = *given;
+      const auto giver = givers_.find(file);
+      if (giver == givers_.end()) break;
+      file = giver->second;
+    }
+  }
+
+  /// Whether a file whose declarations join the program's names declares this one.
+  bool known_to_all(const std::string& written) const {
+    return std::any_of(names_.offers.begin(), names_.offers.end(), [&](const auto& file) {
+      const auto found = file.second.find(written);
+      return found != file.second.end() && found->second == written;
+    });
   }
 
   void error(Span span, std::string message, std::string hint = {}, std::string code = "E0305") {
@@ -2991,6 +3041,7 @@ class Namer {
   std::vector<Diagnostic>& diags_;
   std::map<int, std::set<std::string>> declared_;  ///< file -> the names it declares, as written
   std::map<int, std::string> in_place_;            ///< file -> the space it uses in the place of its own
+  std::map<int, int> givers_;                      ///< file -> the file that gives it that space
   std::map<int, std::set<std::string>> top_;       ///< file -> the variables of its statements so far
   int file_ = 0;
   std::vector<std::set<std::string>> scopes_;

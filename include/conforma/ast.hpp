@@ -54,6 +54,14 @@ struct LibraryModule {
   std::string_view text;  ///< its source, in canonical form
 };
 const std::vector<LibraryModule>& library_modules();
+/// The module of a name; -1 for none.
+int library_index(std::string_view name);
+/// Whether a module is a part of another (`std:reading.facts`): what that one is made of, and not listed beside it.
+bool is_part(std::string_view name);
+/// The two calls std:reading is made of, of the reader that comes compiled with the language (src/reading.conforma). No other
+/// file can call them.
+inline constexpr std::string_view kReadingOpen = "reading_open";  ///< (path) -> Result<Int, String>: its number
+inline constexpr std::string_view kReadingNext = "reading_next";  ///< (number) -> Result<List<List<String>>, String>
 /// The place of library module `k` among the files of any program: a span of its code
 /// carries `kLibraryFile + k`, and a diagnostic there shows the module's own text.
 inline constexpr int kLibraryFile = 1 << 20;
@@ -152,6 +160,8 @@ struct TypeRef {
   unsigned fn_effects = kPure;
   Span span;
   bool empty() const noexcept { return name.empty(); }
+  /// `S: Space`, a parameter that takes a space by its name: it makes the `def` a pattern, one function for each space.
+  bool is_space() const noexcept { return name == "Space"; }
   std::string str() const;
 };
 
@@ -587,7 +597,8 @@ struct ImportDecl {
   std::string path;
   std::string space;  ///< the name after `in`; empty: the file has its own
   std::string alias;  ///< the name after `as`; empty: the declarations join the program's names
-  bool is_private = false;  ///< `private import "x" as y;`: `y` is not reached through this file
+  bool is_private = false;  ///< `private import`: what it brings is known in this file alone
+  bool is_implied = false;  ///< not written: a call of the language that a module of the library answers
   Span span;
 };
 

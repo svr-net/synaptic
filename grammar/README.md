@@ -1,7 +1,8 @@
-# English for std:links
+# English
 
-`en.grammar` is a grammar of English for `std:links` ("Link grammars" in [`docs/language.md`](../docs/language.md)): one binary file,
-a part of a space ("Parts" there), which a program loads into the space it keeps its own things in. Everything in it - each link,
+The language reads English by two files. `en.grammar` is a grammar for `std:links` ("Link grammars" in
+[`docs/language.md`](../docs/language.md)), `en.words` the words that fill its templates: each one binary file, a part of a space ("Parts"
+there), which is loaded into a space beside a program's own things. Everything in it - each link,
 ending, pattern, list and rule - is an entry of that space, found by its name as anything in a space is.
 
 - **The grammar is templates.** It holds the definitions: what each kind of word joins to, on which side and at what cost, how text is
@@ -11,8 +12,8 @@ ending, pattern, list and rule - is an entry of that space, found by its name as
   "dying") and what each of its forms links to. Beside them are lists that a program which uses the links asks by name: which words
   are pronouns or months, which prepositions go with which types of things.
 - **No noun, verb, adjective, adverb or name is in it**; a test fails if one gets in. The words are stems, each once, by the pattern
-  it fills, with the forms no ending makes ("take" and "took"). They are another part, which a program brings and keeps wherever its
-  data is, and loads beside the grammar; "cities" is then read as "city" with the ending `many`.
+  it fills, with the forms no ending makes ("take" and "took"). They are a file of their own, `en.words`, which is loaded beside the
+  grammar; a program may bring others.
 
 The analysis is that of descriptive grammars of English, above all *The Oxford English Grammar*: word classes open and closed;
 phrases with one head; the functions of a clause (subject, object, complement, adverbial) and the patterns of verbs; clauses beside
@@ -23,12 +24,15 @@ takes. Nothing was learned from text and nothing in a text is counted: each cost
 
 ## Reading with it
 
+`read_into(World, "text.txt")` puts what a text says into a space ("Reading a text" in [`docs/language.md`](../docs/language.md)); it finds
+this folder by itself. The links the grammar gives a sentence are shown by
+
 ```bash
 conforma build read.conforma -o read
-./read en.grammar ../tests/grammar/en.words text.txt
+./read en.grammar en.words text.txt
 ```
 
-prints each sentence and its links:
+which prints each sentence and its links:
 
 ```
 She took the leaves home.
@@ -37,7 +41,7 @@ The dog chases a cat.
    The-Dsd-dog dog-Ssn-chases chases-Od-cat a-Dsd-cat
 ```
 
-`tests/grammar/en.words` holds the few hundred stems of the tests' sentences (`sample.words` in a release). A program makes its own with
+`tests/grammar/en.words` holds the few hundred stems of the tests' sentences. A program makes words of its own with
 `links_words(grammar, "noun: dog leaf(many: leaves);")`; the pattern of a word is an entry `p:` of the grammar.
 
 ## Asking it and changing it
@@ -58,6 +62,28 @@ What the entries' names mean is told in `docs/language.md`. `links_compile` make
 Grammar project, for a program that has one. `docker build --target grammar .` asks the space for every entry of the file and reads the 150 sentences
 of `tests/grammar/english.txt`; `tests/grammar/english.expected` holds how they are read, and a change that reads one otherwise changes
 that file, and says why.
+
+## The words
+
+`en.words` is 92,416 stems, forms of stems and first names, 2,241,283 bytes: another part of a space, loaded beside the grammar. It is
+tagged with the SHA-256 of the grammar whose patterns it fills, and another grammar is refused.
+
+- **A link to the pattern a stem fills** (`s:fork -[fills]-> p:n1`) says what links the word may make to its left and to its right and how
+  its endings are written, so that "cities" is read as "city" with the ending `many`.
+- **A link from each form no ending makes to its stem**: "women" to "woman" (`many`), "took" to "take" (`past`).
+- **Tags for what it says of the phrases beside it**: which prepositions it takes (`near:against`), and which sort of thing it is
+  (`may:tool`).
+
+The grammar lets a phrase hang from the noun before it and from the verb, and does not say which: read by it alone, "The boy ate the cake
+with a fork" gives both "eat with fork" and "cake with fork". The definitions that tell them apart were each written by hand and are lists
+and links of the grammar (`=word:…`, `=phrase:…`, `y:food`): the words that take a preposition ("access to", "add … to"), and what the
+types of the words say where no word is listed ("cake with cherries" is food with food; "cut with a saw" is a doing with a tool).
+`conforma lib std:reading.phrases` shows the order in which they are asked. Where none answers, both facts stay.
+
+What sort of thing a noun is was taken from WordNet: a fork is cutlery, which is tableware, and so on up; a noun is of a type by its first
+two senses, and beside a word whose type fits by any of them (a cherry is a wood, a tree and a fruit: beside a cake, the fruit). WordNet
+lists the senses of a word with the usual ones first, and its authors took that order partly from how often each was marked in texts.
+Nothing here is learned from text or counted by the language.
 
 ## The links
 
@@ -112,5 +138,7 @@ as". Which of two words a phrase hangs from ("saw the man with the telescope") i
 
 ## Licences
 
-What verbs take, and the words of `tests/grammar/en.words`, are from WordNet 3.1, which is Princeton University's; its licence
-(`wordnet/LICENSE`) lets it be used and passed on with its notice. So the notice goes with the grammar.
+What verbs take, and the words of `en.words` and `tests/grammar/en.words`, are from WordNet 3.1, a dictionary of English by its senses,
+which is Princeton University's (Christiane Fellbaum, ed., WordNet: An Electronic Lexical Database, MIT Press, 1998); its licence
+(`wordnet/LICENSE`) lets it be used and passed on with its notice. So the notice goes with the grammar, and in every file of words, as a
+tag of its sphere (`notice:`).
