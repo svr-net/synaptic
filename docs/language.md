@@ -2848,7 +2848,7 @@ does not fit: no such line
   first way that fits and do not come back for another when a later step fails.
 - `igl_say` links a thing by "is" to what lies in it already, and leaves out a fact with an empty name.
 
-Where nobody has written a grammar, `igl_build(name, sample)` finds one in a sample of the lines, given as
+Where nobody has written a grammar, `igl_build(name, sample)` finds one, on the threads the program has, in a sample of the lines, given as
 bytes. Of all the ways to cut the lines at a mark, and to tell groups of them apart by a word they share, it
 takes the one that says the sample in the fewest bits: each group its rule, each place what stands in it.
 

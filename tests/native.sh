@@ -194,6 +194,7 @@ fi
 # What the WebAssembly comparison leaves out: a line for each program, its name as the
 # report shows it, a colon and the reason.
 left_out="tests/native/kept.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/library_igl_threads.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
 tests/native/links.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads (links_one_thread.synaptic is the same on one)
 tests/native/par_collect.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
 tests/native/par_fold.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads

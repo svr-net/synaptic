@@ -1,0 +1,86 @@
+grammar found
+rule line
+  take p1 to " "
+  is " | wrote "
+  take p4 to " "
+  read p4 line_1_4
+  is " | took="
+  take p6 to ", "
+  is ", size="
+  take p7 digits
+  link p4 "wrote 1" p1
+  link p4 "took" p6
+  link p4 "size" p7
+rule line_1_4
+  whole all
+  take p1 to ":"
+  read p1 line_1_4_1_1
+  is ":"
+  take p2 digits
+  link all "1" p1
+  link all "2" p2
+rule line_1_4_1_1
+  whole all
+  take p1 to "."
+  is ".cpp"
+  link all "1" p1
+rule line_1_4_1_1
+  take all rest
+rule line_1_4
+  take all rest
+rule line
+  take p1 to " "
+  is " | read "
+  take p4 to " "
+  read p4 line_2_4
+  is " | took="
+  take p6 to ", "
+  is ", size="
+  take p7 digits
+  link p4 "read 1" p1
+  link p4 "took" p6
+  link p4 "size" p7
+rule line_2_4
+  whole all
+  take p1 to ":"
+  read p1 line_2_4_1_1
+  is ":"
+  take p2 digits
+  link all "1" p1
+  link all "2" p2
+rule line_2_4_1_1
+  whole all
+  take p1 to "."
+  is ".cpp"
+  link all "1" p1
+rule line_2_4_1_1
+  take all rest
+rule line_2_4
+  take all rest
+rule line
+  take p1 to " "
+  is " | closed "
+  take p4 rest
+  read p4 line_3_4
+  link p4 "closed 1" p1
+rule line_3_4
+  whole all
+  take p1 to ":"
+  read p1 line_3_4_1_1
+  is ":"
+  take p2 digits
+  link all "1" p1
+  link all "2" p2
+rule line_3_4_1_1
+  whole all
+  take p1 to "."
+  is ".cpp"
+  link all "1" p1
+rule line_3_4_1_1
+  take all rest
+rule line_3_4
+  take all rest
+
+Some([[main.cpp, 1, main], [main.cpp:12, 1, main.cpp], [main.cpp:12, 2, 12], [main.cpp:12, read 1, 10:59], [main.cpp:12, took, 3ms], [main.cpp:12, size, 77]])
+Some([[main.cpp, 1, main], [main.cpp:12, 1, main.cpp], [main.cpp:12, 2, 12], [main.cpp:12, closed 1, 12:01]])
+exit 0

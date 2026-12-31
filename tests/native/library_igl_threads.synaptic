@@ -1,0 +1,25 @@
+// std:igl: the marks a line may be cut at are weighed on the threads a program has (igl_build); the grammar is the one a single thread finds.
+import "std:igl";
+
+system {
+  threads: 4,
+}
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for i in 0 .. 240 {
+    let file = "part" + str(i % 40) + ".cpp:" + str(i * 37 % 900 + 1);
+    sample += match (i % 3) {
+      0 => "10:" + str(10 + i % 50) + " | read " + file + " | took=" + str(i * 7 % 90) + "ms, size=" + str(i * 911 % 7000),
+      1 => "11:" + str(10 + i % 50) + " | wrote " + file + " | took=" + str(i * 5 % 80) + "ms, size=" + str(i * 577 % 9000),
+      _ => "12:" + str(10 + i % 50) + " | closed " + file,
+    } + "\n";
+  }
+  let source = try igl_build("found", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  // lines that were not in the sample
+  print(igl_read(reader, "10:59 | read main.cpp:12 | took=3ms, size=77"));
+  print(igl_read(reader, "12:01 | closed main.cpp:12"));
+  return Ok();
+}

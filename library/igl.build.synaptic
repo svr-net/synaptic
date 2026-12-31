@@ -31,21 +31,17 @@ private struct Mark {
   run: Bool,
 }
 
-// The lines cut at a mark into as many fields as the shortest of them has, the last of which is the rest.
-private struct Table {
-  columns: List<List<String>>,
-  even: Bool,
-}
-
+// Lines in groups, and what those of each group have in its columns, as `columns_of` gives them.
 private struct Form {
   mark: Mark,
   groups: List<List<String>>,
+  columns: List<List<List<String>>>,
 }
 
-// A form as it is first weighed.
+// A form as it is first weighed, and as it is with the groups that are worth a rule.
 private struct Weighed {
   bits: Float,
-  form: Form,
+  tried: Tried,
 }
 
 // What all values of a place begin and end with.
@@ -58,7 +54,8 @@ private struct Tried {
   bits: Float,
   share: Float,
   even: Float,
-  form: Form,
+  mark: Mark,
+  groups: List<List<String>>,
 }
 
 // A place of a rule: its name, what it is called by, and what the lines have there.
@@ -117,10 +114,6 @@ private def column_bits(column: List<String>) -> Float {
   return map_of.fold_entries(counted(column), 0.0, fn(a: Float, v: String, c: Int) => a + value_bits(v) - float(c - 1) * log2(float(c) / n));
 }
 
-private def table_bits(t: Table) -> Float {
-  return list.fold(t.columns, 0.0, fn(a: Float, c: List<String>) => a + column_bits(c) + PLACE);
-}
-
 // The bits that tell which `n` of `all` are a rule's, and the rule.
 private def rule_bits(n: Int, all: Int) -> Float {
   return RULE - log2(float(n) / float(all)) * float(n);
@@ -149,13 +142,24 @@ private def cut(line: String, m: Mark, most: Int) -> List<String> {
   return out;
 }
 
-private def widths(lines: List<String>, m: Mark) -> List<Int> {
-  return list.collect(lines, fn(l: String) => len(cut(l, m, 0)));
+// How many fields a line has.
+private def fields_in(line: String, m: Mark) -> Int {
+  let b = bytes(line);
+  var n = 1;
+  for i in 0 .. len(b) {
+    if (b[i] == m.byte && !(m.run && i > 0 && b[i - 1] == m.byte)) {
+      n += 1;
+    }
+  }
+  return n;
 }
 
-private def table(lines: List<String>, m: Mark) -> Table {
-  let wide = widths(lines, m);
-  let least = unwrap(list.smallest(wide));
+// The lines cut into as many fields as the shortest of them has, the last of which is the rest: what they have in each.
+private def columns_of(lines: List<String>, m: Mark) -> List<List<String>> {
+  var least = fields_in(lines[0], m);
+  for l in lines {
+    least = min(least, fields_in(l, m));
+  }
   var columns: List<List<String>> = [];
   for i in 0 .. least {
     columns.append([]);
@@ -166,7 +170,18 @@ private def table(lines: List<String>, m: Mark) -> Table {
       columns[i].append(fields[i]);
     }
   }
-  return Table(columns, unwrap(list.largest(wide)) == least);
+  return columns;
+}
+
+// Some lists, one after the other in one.
+private def joined(lists: List<List<String>>) -> List<String> {
+  var out: List<String> = [];
+  for l in lists {
+    for x in l {
+      out.append(x);
+    }
+  }
+  return out;
 }
 
 // The marks that at least half of the lines have, and those of blanks once more as runs.
@@ -202,45 +217,209 @@ private def marks(lines: List<String>) -> List<Mark> {
 }
 
 // ---------------------------------------------------------------- groups
-// The lines apart by what they have in one column, or by how many fields they have, where that takes the fewest bits.
-private def apart(lines: List<String>, m: Mark) -> List<List<String>> {
-  let t = table(lines, m);
-  let n = float(len(lines));
-  let whole = table_bits(t) - PLACE * float(len(t.columns));
-  var best = 0.0;
-  var out = [lines];
-  for j in 0 .. len(t.columns) + 1 {
-    let by = match (j == 0) {
-      true => list.collect(widths(lines, m), fn(w: Int) => str(w)),
-      false => t.columns[j - 1],
-    };
-    var those: Map<String, List<String>> = map();
-    for i in 0 .. len(lines) {
-      if (!has(those, by[i])) {
-        those[by[i]] = [];
-      }
-      those[by[i]].append(lines[i]);
+// Lines cut at a mark, each once. What stands in a field is told by a number, the same for the same text, and lines by their numbers in
+// the list, so that weighing the ways to put them into groups counts numbers and makes no texts. `first` has for each line the number of
+// its first field among those of all lines, and one more at the end; `start`, `field` and `rest` have for each field where it begins in
+// its line, its text, and the text from there to the end of the line, -1 until that is asked for; `bits`, `digit` and `tally` have for
+// each of the `texts` the bits it is written out in, whether a digit is in it, and room to count it.
+private struct Cuts {
+  lines: List<String>,
+  mark: Mark,
+  first: List<Int>,
+  start: List<Int>,
+  field: List<Int>,
+  rest: List<Int>,
+  number: Map<String, Int>,
+  texts: List<String>,
+  bits: List<Float>,
+  digit: List<Bool>,
+  tally: List<Int>,
+}
+
+private def number_of(inout c: Cuts, s: String) -> Int {
+  match (get(c.number, s)) {
+    Some(i) => {
+      return i;
     }
-    if (len(those) < 2) {
+    None => {
+    }
+  }
+  let i = len(c.texts);
+  c.number[s] = i;
+  c.texts.append(s);
+  c.bits.append(value_bits(s));
+  c.digit.append(any_digit(s));
+  c.tally.append(0);
+  return i;
+}
+
+private def cuts(lines: List<String>, m: Mark) -> Cuts {
+  var c = Cuts(lines, m, [0], [], [], [], map(), [], [], [], []);
+  for line in lines {
+    let b = bytes(line);
+    var from = 0;
+    var at = 0;
+    while (at < len(b)) {
+      if (b[at] != m.byte) {
+        at += 1;
+        continue;
+      }
+      let i = number_of(inout c, slice(line, from, at));
+      c.start.append(from);
+      c.field.append(i);
+      c.rest.append(-1);
+      at += 1;
+      while (m.run && at < len(b) && b[at] == m.byte) {
+        at += 1;
+      }
+      from = at;
+    }
+    let i = number_of(inout c, slice(line, from, len(line)));
+    c.start.append(from);
+    c.field.append(i);
+    c.rest.append(i);
+    c.first.append(len(c.field));
+  }
+  return c;
+}
+
+private def width(c: Cuts, line: Int) -> Int {
+  return c.first[line + 1] - c.first[line];
+}
+
+// How many fields the shortest of some lines has.
+private def least(c: Cuts, lines: List<Int>) -> Int {
+  var out = width(c, lines[0]);
+  for l in lines {
+    out = min(out, width(c, l));
+  }
+  return out;
+}
+
+// What some lines have in a field of `wide`, the last of which is the rest of the line.
+private def column(inout c: Cuts, lines: List<Int>, j: Int, wide: Int) -> List<Int> {
+  var out: List<Int> = [];
+  for l in lines {
+    let at = c.first[l] + j;
+    if (j < wide - 1) {
+      out.append(c.field[at]);
       continue;
     }
+    if (c.rest[at] < 0) {
+      let left = slice(c.lines[l], c.start[at], len(c.lines[l]));
+      let i = number_of(inout c, left);
+      c.rest[at] = i;
+    }
+    out.append(c.rest[at]);
+  }
+  return out;
+}
+
+// Each number of a list once, in the order they come in; how often each comes is in `tally` until `clear`.
+private def told(inout tally: List<Int>, numbers: List<Int>) -> List<Int> {
+  var out: List<Int> = [];
+  for i in numbers {
+    while (i >= len(tally)) {
+      tally.append(0);
+    }
+    if (tally[i] == 0) {
+      out.append(i);
+    }
+    tally[i] += 1;
+  }
+  return out;
+}
+
+private def clear(inout tally: List<Int>, numbers: List<Int>) {
+  for i in numbers {
+    tally[i] = 0;
+  }
+}
+
+// Each value written out where it comes first, and told from the others where it comes again.
+private def numbers_bits(inout c: Cuts, numbers: List<Int>) -> Float {
+  let n = float(len(numbers));
+  let each = told(inout c.tally, numbers);
+  var bits = 0.0;
+  for i in each {
+    bits += c.bits[i];
+    if (c.tally[i] > 1) {
+      bits -= float(c.tally[i] - 1) * log2(float(c.tally[i]) / n);
+    }
+  }
+  clear(inout c.tally, each);
+  return bits;
+}
+
+private def table_bits(inout c: Cuts, lines: List<Int>) -> Float {
+  let wide = least(c, lines);
+  var bits = 0.0;
+  for j in 0 .. wide {
+    let numbers = column(inout c, lines, j, wide);
+    let own = numbers_bits(inout c, numbers);
+    bits += own;
+    bits += PLACE;
+  }
+  return bits;
+}
+
+// The lines apart by what they have in one column, or by how many fields they have, where that takes the fewest bits.
+private def apart(inout c: Cuts, lines: List<Int>) -> List<List<Int>> {
+  let n = len(lines);
+  let wide = least(c, lines);
+  let all = table_bits(inout c, lines);
+  let whole = all - PLACE * float(wide);
+  var best = 0.0;
+  var out = [lines];
+  for j in 0 .. wide + 1 {
+    var by: List<Int> = [];
+    if (j == 0) {
+      by = list.collect(lines, fn(l: Int) => width(c, l));
+    } else {
+      by = column(inout c, lines, j - 1, wide);
+    }
+    let each = told(inout c.tally, by);
+    // whether so many lines share a value, and no digit is in it; how many lines are left over in any case
+    let shared = list.collect(each, fn(v: Int) => c.tally[v] >= LEAST && (j == 0 || c.texts[v] != "" && !c.digit[v]));
+    var over = 0;
+    for k in 0 .. len(each) {
+      if (!shared[k]) {
+        over += c.tally[each[k]];
+      }
+    }
+    // a word tells kinds of lines apart where such words make up a quarter of what stands there; else it is one of many values
+    if (len(each) < 2 || over == n || j > 0 && over * 4 > n * 3) {
+      clear(inout c.tally, each);
+      continue;
+    }
+    var those: List<List<Int>> = [];
+    for k in 0 .. len(each) {
+      c.tally[each[k]] = k;
+      those.append([]);
+    }
+    for i in 0 .. n {
+      those[c.tally[by[i]]].append(lines[i]);
+    }
+    clear(inout c.tally, each);
     var won = 0.0;
-    var groups: List<List<String>> = [];
-    var rest: List<String> = [];
-    for v in keys(those) {
-      let own = those[v];
-      if (len(own) >= LEAST && (j == 0 || v != "" && !any_digit(v))) {
-        let less = float(len(own)) / n * whole - table_bits(table(own, m)) - rule_bits(len(own), len(lines));
+    var groups: List<List<Int>> = [];
+    var rest: List<Int> = [];
+    for k in 0 .. len(each) {
+      let own = those[k];
+      if (shared[k]) {
+        let bits = table_bits(inout c, own);
+        let less = float(len(own)) / float(n) * whole - bits - rule_bits(len(own), n);
         if (less > 0) {
           won += less;
           groups.append(own);
           continue;
         }
       }
-      rest = list.concat(rest, own);
+      for l in own {
+        rest.append(l);
+      }
     }
-    // a word tells kinds of lines apart where such words make up a quarter of what stands there; else it is one of many values
-    if (won > best && (j == 0 || len(rest) * 4 <= len(lines) * 3)) {
+    if (won > best && (j == 0 || len(rest) * 4 <= n * 3)) {
       best = won;
       if (len(rest) > 0) {
         groups.append(rest);
@@ -251,16 +430,16 @@ private def apart(lines: List<String>, m: Mark) -> List<List<String>> {
   return out;
 }
 
-private def groups_of(lines: List<String>, m: Mark) -> List<List<String>> {
-  var out: List<List<String>> = [];
-  var open = [lines];
+private def groups_of(inout c: Cuts) -> List<List<Int>> {
+  var out: List<List<Int>> = [];
+  var open = [list.range(0, len(c.lines))];
   while (len(open) > 0) {
     let next = open[len(open) - 1];
     open = slice(open, 0, len(open) - 1);
     if (len(next) < LEAST) {
       continue;
     }
-    let parts = apart(next, m);
+    let parts = apart(inout c, next);
     if (len(parts) == 1) {
       out.append(next);
     } else {
@@ -274,77 +453,81 @@ private def is_fixed(column: List<String>) -> Bool {
   return !any_digit(column[0]) && list.all(column, fn(v: String) => v == column[0]);
 }
 
-// The groups in the order their rules are tried in: what fixes more words before what fixes fewer, then what has more fields, as the
-// others would take its lines from it; then the larger.
+// A group worth a rule: how many words it fixes, how many fields it has, and its lines.
 private struct Ranked {
   fixed: Int,
   wide: Int,
-  group: List<String>,
+  lines: List<Int>,
 }
 
-private def in_order(groups: List<List<String>>, m: Mark) -> List<List<String>> {
-  var out: List<Ranked> = [];
-  for g in groups {
-    let c = table(g, m).columns;
-    out.append(Ranked(list.count(c, fn(x: List<String>) => is_fixed(x) && x[0] != ""), len(c), g));
-  }
-  list.sort_by(inout out, fn(a: Ranked, b: Ranked) => a.fixed > b.fixed || a.fixed == b.fixed && (a.wide > b.wide || a.wide == b.wide && len(a.group) > len(b.group)));
-  return list.collect(out, fn(x: Ranked) => x.group);
-}
-
-// The groups that are worth a rule, and the bits of all the lines by them.
-private def tried(lines: List<String>, m: Mark, groups: List<List<String>>, plain: Float) -> Tried {
-  let n = len(lines);
+// The groups that are worth a rule, and the bits of all the lines by them. The rules are tried in this order: what fixes more words
+// before what fixes fewer, then what has more fields, as the others would take its lines from it; then the larger.
+private def tried(inout c: Cuts, groups: List<List<Int>>, plain: Float) -> Tried {
+  let n = len(c.lines);
   var bits = 0.0;
   var held = 0;
   var ruled = 0;
-  var kept: List<List<String>> = [];
+  var kept: List<Ranked> = [];
   for g in groups {
     held += len(g);
     var own = rule_bits(len(g), n);
     var worded = false;
-    for c in table(g, m).columns {
-      if (!is_fixed(c)) {
-        own += PLACE + column_bits(c);
-      } else if (c[0] != "") {
-        own += value_bits(c[0]);
-        worded = worded || list.any(bytes(c[0]), fn(b: U8) => in_word(b));
+    var fixed = 0;
+    let wide = least(c, g);
+    for j in 0 .. wide {
+      let numbers = column(inout c, g, j, wide);
+      let word = c.texts[numbers[0]];
+      if (c.digit[numbers[0]] || list.any(numbers, fn(i: Int) => i != numbers[0])) {
+        let more = numbers_bits(inout c, numbers);
+        own += PLACE + more;
+      } else if (word != "") {
+        own += c.bits[numbers[0]];
+        fixed += 1;
+        worded = worded || list.any(bytes(word), fn(b: U8) => in_word(b));
       }
     }
-    let raw = column_bits(g);
+    let written = column(inout c, g, 0, 1);
+    let raw = numbers_bits(inout c, written);
     if (own <= raw * match (worded) {
       true => 1.0,
       false => LOOSE,
     }) {
       bits += own;
       ruled += len(g);
-      kept.append(g);
+      kept.append(Ranked(fixed, wide, g));
     } else {
       bits += raw;
     }
   }
-  let usual = unwrap(list.largest(values(map_of.count_by(widths(lines, m), fn(w: Int) => w))));
-  return Tried(bits + plain * float(n - held) / float(n), float(ruled) / float(n), float(usual) / float(n), Form(m, in_order(kept, m)));
+  list.sort_by(inout kept, fn(a: Ranked, b: Ranked) => a.fixed > b.fixed || a.fixed == b.fixed && (a.wide > b.wide || a.wide == b.wide && len(a.lines) > len(b.lines)));
+  let usual = unwrap(list.largest(values(map_of.count_by(list.range(0, n), fn(l: Int) => width(c, l)))));
+  let own = list.collect(kept, fn(x: Ranked) => list.collect(x.lines, fn(l: Int) => c.lines[l]));
+  return Tried(bits + plain * float(n - held) / float(n), float(ruled) / float(n), float(usual) / float(n), c.mark, own);
+}
+
+// The groups the lines fall into at a mark, weighed.
+private def weighed(lines: List<String>, m: Mark, plain: Float) -> Weighed {
+  let n = float(len(lines));
+  var c = cuts(lines, m);
+  let groups = groups_of(inout c);
+  var bits = plain;
+  for g in groups {
+    let own = table_bits(inout c, g);
+    bits += own + rule_bits(len(g), len(lines)) - plain * float(len(g)) / n;
+  }
+  let worth = tried(inout c, groups, plain);
+  return Weighed(bits, worth);
 }
 
 private def form_of(lines: List<String>) -> Option<Form> {
-  let n = len(lines);
   let plain = column_bits(lines);
-  var first: List<Weighed> = [];
-  for m in marks(lines) {
-    let groups = groups_of(lines, m);
-    var bits = plain;
-    for g in groups {
-      bits += table_bits(table(g, m)) + rule_bits(len(g), n) - plain * float(len(g)) / float(n);
-    }
-    first.append(Weighed(bits, Form(m, groups)));
-  }
+  // each mark by itself, on the threads there are
+  var first = list.par_collect(marks(lines), fn(m: Mark) => weighed(lines, m, plain));
   list.sort_by(inout first, fn(a: Weighed, b: Weighed) => a.bits < b.bits);
   var good: List<Tried> = [];
   for f in slice(first, 0, min(FOLLOWED, len(first))) {
-    let t = tried(lines, f.form.mark, f.form.groups, plain);
-    if (len(t.form.groups) > 0 && t.bits < plain) {
-      good.append(t);
+    if (len(f.tried.groups) > 0 && f.tried.bits < plain) {
+      good.append(f.tried);
     }
   }
   if (len(good) == 0) {
@@ -354,7 +537,7 @@ private def form_of(lines: List<String>) -> Option<Form> {
   good = list.keep(good, fn(t: Tried) => t.bits <= low * NEAR);
   list.sort_by(inout good, fn(a: Tried, b: Tried) => better(a, b));
   return match (good[0].share >= 0.5) {
-    true => Some(good[0].form),
+    true => Some(Form(good[0].mark, good[0].groups, list.collect(good[0].groups, fn(g: List<String>) => columns_of(g, good[0].mark)))),
     false => None,
   };
 }
@@ -369,7 +552,7 @@ private def better(a: Tried, b: Tried) -> Bool {
   if (a.even != b.even) {
     return a.even > b.even;
   }
-  return is_blank(a.form.mark.byte) && !is_blank(b.form.mark.byte);
+  return is_blank(a.mark.byte) && !is_blank(b.mark.byte);
 }
 
 // ---------------------------------------------------------------- what stands around a value
@@ -512,12 +695,11 @@ private def is_step(fixed: String) -> String {
   };
 }
 
-// Whether what stands in a field of a group's lines comes again in another record.
-private def comes_again(group: List<String>, f: Form, item: Int, records: List<List<String>>) -> Bool {
-  let c = table(group, f.mark).columns[item];
+// Whether what stands in a field of the lines of the group `g` comes again in another record.
+private def comes_again(f: Form, g: Int, item: Int, records: List<List<String>>) -> Bool {
   var name: Map<String, String> = map();
-  for i in 0 .. len(group) {
-    name[group[i]] = c[i];
+  for i in 0 .. len(f.groups[g]) {
+    name[f.groups[g][i]] = f.columns[g][item][i];
   }
   return again(list.collect(records, fn(r: List<String>) => list.collect(list.keep(r, fn(l: String) => has(name, l)), fn(l: String) => name[l])));
 }
@@ -539,31 +721,33 @@ private def again(lists: List<List<String>>) -> Bool {
 
 // The words a group has in fields where another group has something else, by the numbers of the fields: what the lines of a rule say
 // that those of the others do not.
-private def own_words(group: List<String>, f: Form) -> List<Place> {
-  let c = table(group, f.mark).columns;
+private def own_words(f: Form, g: Int) -> List<Place> {
+  let c = f.columns[g];
   var out: List<Place> = [];
   for j in 0 .. len(c) {
     let word = c[j][0];
-    if (is_fixed(c[j]) && word != "" && list.all(bytes(word), fn(b: U8) => in_word(b)) && list.any(f.groups, fn(g: List<String>) => list.any(g, fn(l: String) => !has_field(cut(l, f.mark, 0), j, word)))) {
+    if (is_fixed(c[j]) && word != "" && list.all(bytes(word), fn(b: U8) => in_word(b)) && list.any(f.columns, fn(d: List<List<String>>) => !all_have(d, j, word, written_mark(f.mark)))) {
       out.append(Place(word, str(j + 1), false, []));
     }
   }
   return out;
 }
 
-private def has_field(fields: List<String>, j: Int, word: String) -> Bool {
-  return j < len(fields) && fields[j] == word;
+// Whether all lines of a group have a word in a field: the last of its columns is the rest of the lines, and the shortest has no more.
+private def all_have(columns: List<List<String>>, j: Int, word: String, mark: String) -> Bool {
+  return j < len(columns) && list.all(columns[j], fn(v: String) => v == word || j == len(columns) - 1 && txt.starts_with(v, word + mark));
 }
 
-// The rule of a group, under the name `rule`, and what it calls. The rule of a line says what the line speaks of and links the other
+// The rule of the group `g`, under the name `rule`, and what it calls. The rule of a line says what the line speaks of and links the other
 // places from it; the rule of a field, `within`, links the parts of the field from all of it.
-private def rule_of(group: List<String>, f: Form, head: List<String>, rule: String, way: Int, deep: Int, role: Int, item: Int) -> String {
+private def rule_of(f: Form, g: Int, head: List<String>, rule: String, deep: Int, role: Int, item: Int) -> String {
   let within = deep > 0;
   let m = f.mark;
-  let t = table(group, m);
-  let n = len(t.columns);
+  let columns = f.columns[g];
+  let way = g + 1;
+  let n = len(columns);
   let mark = written_mark(m);
-  let words = own_words(group, f);
+  let words = own_words(f, g);
   let own = match (len(words) > 0) {
     true => words[0].name + " ",
     false => "",
@@ -577,7 +761,7 @@ private def rule_of(group: List<String>, f: Form, head: List<String>, rule: Stri
   var before = "";
   var places: List<Place> = [];
   for j in 0 .. n {
-    let c = t.columns[j];
+    let c = columns[j];
     if (j > 0) {
       fixed += mark;
       before += mark;
@@ -636,8 +820,8 @@ private def rule_of(group: List<String>, f: Form, head: List<String>, rule: Stri
     return out + calls;
   }
   if (role == ITEM || role == NODE || role == JOINED) {
-    let name = match (is_fixed(t.columns[item])) {
-      true => quoted(t.columns[item][0]),
+    let name = match (is_fixed(columns[item])) {
+      true => quoted(columns[item][0]),
       false => "p" + str(item + 1),
     };
     out += match (role) {
@@ -748,22 +932,23 @@ private def item_of(group: List<String>, places: List<Place>, records: List<List
   };
 }
 
-// The lines of a group and of those that are like it: as many fields, and a word in one of them that both have.
-private def alike(group: List<String>, f: Form) -> List<String> {
-  let c = table(group, f.mark).columns;
-  var out: List<String> = [];
-  for g in f.groups {
-    let d = table(g, f.mark).columns;
-    if (len(c) == len(d) && (g == group || list.any(list.range(0, len(c)), fn(j: Int) => is_fixed(c[j]) && is_fixed(d[j]) && c[j][0] != "" && c[j][0] == d[j][0]))) {
-      out = list.concat(out, g);
-    }
-  }
-  return out;
+// The groups like the group `g`, and itself: as many fields, and a word in one of them that both have.
+private def alike(f: Form, g: Int) -> List<Int> {
+  let c = f.columns[g];
+  return list.keep(list.range(0, len(f.groups)), fn(i: Int) => i == g || share_word(c, f.columns[i]));
+}
+
+private def share_word(c: List<List<String>>, d: List<List<String>>) -> Bool {
+  return len(c) == len(d) && list.any(list.range(0, len(c)), fn(j: Int) => c[j][0] != "" && c[j][0] == d[j][0] && is_fixed(c[j]) && is_fixed(d[j]));
 }
 
 // The field in which the lines of a group have the thing they speak of, where a record has several lines like them; else -1.
-private def item_field(group: List<String>, f: Form, records: List<List<String>>) -> Int {
-  let lines = alike(group, f);
+private def item_field(f: Form, g: Int, records: List<List<String>>) -> Int {
+  if (len(records) == 0) {
+    return -1;
+  }
+  let these = alike(f, g);
+  let lines = joined(list.collect(these, fn(i: Int) => f.groups[i]));
   var own: Map<String, Bool> = map();
   for l in lines {
     own[l] = true;
@@ -771,7 +956,7 @@ private def item_field(group: List<String>, f: Form, records: List<List<String>>
   if (!list.any(records, fn(r: List<String>) => list.count(r, fn(l: String) => has(own, l)) > 1)) {
     return -1;
   }
-  let c = table(lines, f.mark).columns;
+  let c = list.collect(list.range(0, len(f.columns[g])), fn(j: Int) => joined(list.collect(these, fn(i: Int) => f.columns[i][j])));
   let at = list.keep(list.range(0, len(c)), fn(j: Int) => !is_fixed(c[j]));
   return match (len(at) > 0) {
     true => at[item_of(lines, list.collect(at, fn(j: Int) => Place("", "", true, c[j])), records)],
@@ -808,7 +993,7 @@ private def fields_of(values: List<String>, rule: String, deep: Int) -> String {
     return "";
   }
   return match (form_of(all)) {
-    Some(f) => match (list.any(f.groups, fn(g: List<String>) => list.any(table(g, f.mark).columns, fn(c: List<String>) => !is_fixed(c) && !list.contains(c, "") && mostly_words(keys(counted(c)))))) {
+    Some(f) => match (list.any(f.columns, fn(d: List<List<String>>) => list.any(d, fn(c: List<String>) => !is_fixed(c) && !list.contains(c, "") && mostly_words(keys(counted(c)))))) {
       true => rules_of(f, [], rule, deep, ALONE, []) + "rule " + rule + "\n  take all rest\n",
       false => "",
     },
@@ -819,8 +1004,8 @@ private def fields_of(values: List<String>, rule: String, deep: Int) -> String {
 private def rules_of(f: Form, head: List<String>, rule: String, deep: Int, role: Int, records: List<List<String>>) -> String {
   var out = "";
   for i in 0 .. len(f.groups) {
-    let item = item_field(f.groups[i], f, records);
-    out += rule_of(f.groups[i], f, head, rule, i + 1, deep, match (item < 0) {
+    let item = item_field(f, i, records);
+    out += rule_of(f, i, head, rule, deep, match (item < 0) {
       true => match (role) {
         2 => PROPERTY,
         4 => UNDER,
@@ -828,7 +1013,7 @@ private def rules_of(f: Form, head: List<String>, rule: String, deep: Int, role:
         _ => role,
       },
       false => match (role == NODE || role == JOINED) {
-        true => match (comes_again(f.groups[i], f, item, match (role == NODE) {
+        true => match (comes_again(f, i, item, match (role == NODE) {
           true => records,
           // under which lines these stand is not known, so that a name has to be another one in each
           false => list.collect(f.groups[i], fn(l: String) => [l]),
@@ -856,7 +1041,7 @@ private def rules_of(f: Form, head: List<String>, rule: String, deep: Int, role:
 // fields, all different, and none of them is a value of its column.
 private def names_columns(line: String, form: Form) -> Bool {
   let head = cut(line, form.mark, 0);
-  return list.any(form.groups, fn(g: List<String>) => names_these(head, table(g, form.mark).columns));
+  return list.any(form.columns, fn(c: List<List<String>>) => names_these(head, c));
 }
 
 private def names_these(head: List<String>, columns: List<List<String>>) -> Bool {
@@ -906,7 +1091,7 @@ def built(name: String, sample: String) -> Result<String, String> {
 // More ways for the rule `rule` of a grammar, for lines none of its ways fits, given by the records they stand in; `fresh` begins the names
 // of the rules they call. "" where the lines have no form that enough of them share.
 def more_ways(left: List<List<String>>, rule: String, fresh: String, role: Int) -> String {
-  return match (form_of(list.fold(left, [], fn(a: List<String>, b: List<String>) => list.concat(a, b)))) {
+  return match (form_of(joined(left))) {
     Some(f) => txt.replace(rules_of(f, [], fresh, 0, role, left), "rule " + fresh + "\n", "rule " + rule + "\n"),
     None => "",
   };
@@ -1130,12 +1315,11 @@ private def about_of(tables: List<Map<String, String>>, names: List<String>, eve
 private def under_heads(d: Division) -> String {
   let heads = list.collect(d.records, fn(r: List<String>) => r[0]);
   var rest: List<List<String>> = [];
-  var under: List<String> = [];
   for r in d.records {
     let lines = list.keep(slice(r, 1, len(r)), fn(l: String) => l != "");
     rest.append(lines);
-    under = list.concat(under, lines);
   }
+  let under = joined(rest);
   if (len(distinct(heads)) * 10 < len(heads) * 9) {
     return "";
   }
@@ -1358,7 +1542,7 @@ private def node_rules(bodies: List<List<String>>, rule: String, more: Bool) -> 
     None => {
     }
   }
-  let lines = list.fold(bodies, [], fn(a: List<String>, b: List<String>) => list.concat(a, b));
+  let lines = joined(bodies);
   return match (form_of(lines)) {
     Some(f) => rules_of(f, [], rule, 0, NODE, bodies) + nothing,
     None => match (list.any(lines, fn(l: String) => txt.contains_text(l, " "))) {
