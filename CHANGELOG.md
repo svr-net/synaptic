@@ -18,6 +18,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - **A pull request waits less for its checks**, and no test is left out. The unit tests' processes take the next test that no other has
   taken, where each had a fixed quarter; the tests are compiled while the reader is; and no bot opens pull requests here any more. For the
   check for data races, on one machine of 4 processors: its build takes 166 s where it took 222 s, its tests 264 s.
+- The website and a release no longer wait for the coverage measurement of the merge before, which takes an hour or more: it is a
+  workflow of its own.
 - The pages and documents were read against the code once more: 37 statements that were wrong or no longer true are put right, among them
   how a gate is declared, what crosses to C and JavaScript, and what holds for a poodle because it is a dog.
 
