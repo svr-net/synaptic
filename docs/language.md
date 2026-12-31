@@ -3036,8 +3036,8 @@ word may be capitalized because of where it stands.
 
 A grammar of English comes with the repository, and with a release: `grammar/en.grammar`, one file
 that a program loads ([`grammar/README.md`](../grammar/README.md): its links, what it does not read
-yet and how it is changed). The stems and names it is used on are a program's own; a release has a
-few hundred of them to try it with (`grammar/sample.words`). How fast text is read is measured in
+yet and how it is changed), and the stems and names it is used on are one beside it,
+`grammar/en.words`; a program may have words of its own. How fast text is read is measured in
 [`docs/measured.md`](measured.md).
 
 | Function | Gives |

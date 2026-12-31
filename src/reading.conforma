@@ -41,8 +41,8 @@ def whole(folder: String, name: String) -> Result<Bytes, String> with io {
 // A text being read, by its number: a stretch at a time, so that no more of it than that is in memory.
 actor ReadingText [pinned: true] {
   state path: String = "";
-  state at: Int = 0;
   // the bytes of the file taken so far
+  state at: Int = 0;
   state ended: Bool = false;
   state cut: TextParts = TextParts.start();
   state shorts: Shorts = Shorts([], map());

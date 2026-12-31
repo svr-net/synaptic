@@ -110,11 +110,11 @@ void same_answers(EcHnsw& a, EcHnsw& b, std::size_t n) {
   }
 }
 
-/// Edges from i to (i * 7 + 3) mod n, tags t0 .. t4.
+/// Edges from i to (i * 7 + 3) mod n, 13 further on each time round, so that no two are the same, tags t0 .. t4.
 void edges_of(std::size_t n, std::size_t count, std::vector<Label>& froms, std::vector<Label>& tos, std::vector<std::string>& tags) {
   for (std::size_t i = 0; i < count; ++i) {
     const Label from = i % n + 1;
-    Label to = (i * 7 + 3) % n + 1;
+    Label to = (i * 7 + 3 + i / n * 13) % n + 1;
     if (to == from) to = to % n + 1;
     froms.push_back(from);
     tos.push_back(to);
@@ -214,6 +214,9 @@ TEST(spans, edges_in_a_batch_are_the_edges_made_one_at_a_time) {
   for (std::size_t i = 0; i < froms.size(); ++i) one.insert_edge(froms[i], tos[i], tags[i]);
   CHECK_EQ(batch.insert_edges(froms, tos, tags), froms.size());
   same_answers(one, batch, n);
+  // Made again, they are there already.
+  CHECK_EQ(batch.insert_edges(froms, tos, tags), std::size_t{0});
+  same_answers(one, batch, n);
   // Each is checked before any is made.
   const std::size_t before = batch.edge_count();
   CHECK_THROWS(batch.insert_edges({1, 2}, {2, 99999}, {"a", "b"}));
@@ -275,7 +278,7 @@ TEST(spans, saved_and_loaded_with_spans_out_of_memory) {
   // edges made since the save is let go at once: the append writes every edge, after the mark
   // that clears those the file holds.
   fill(tight, n + 300, n + 1);
-  CHECK_EQ(tight.remove_edge(froms[0], tos[0], tags[0]), std::size_t{3});  // made three times: i, i + n, i + 2n
+  CHECK_EQ(tight.remove_edge(froms[0], tos[0], tags[0]), std::size_t{1});
   tight.insert_edges({n + 1, n + 2}, {1, n + 300}, {"late", "late"});
   save_to(tight, path, false);
   {
@@ -289,7 +292,7 @@ TEST(spans, saved_and_loaded_with_spans_out_of_memory) {
   fill(free, n);
   free.insert_edges(froms, tos, tags);
   save_to(free, path, true);
-  CHECK_EQ(free.remove_edge(froms[0], tos[0], tags[0]), std::size_t{3});
+  CHECK_EQ(free.remove_edge(froms[0], tos[0], tags[0]), std::size_t{1});
   free.insert_edge(1, 2, "late");
   save_to(free, path, false);
   {

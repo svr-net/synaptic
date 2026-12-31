@@ -555,9 +555,8 @@ every pull request and on the deployed site.
 
 | Path | What it is |
 |---|---|
-| `src/engine/` | the engine, in Conforma: reader, program, ingest, file, store, the space (language, expand, world, index), compiled, query, main (the executable), lib (the page's library) |
-| `grammar/` | `en.words`, the words that fill the grammar's templates, as a store keeps them; what they are and the license of WordNet, which they come from |
-| `../` | the language: compiler, runtime, library and `grammar/en.grammar` |
+| `src/engine/` | the engine, in Conforma (its reader is the language's, `std:reading`): program, ingest, file, store, the space (language, expand, world, index), compiled, query, main (the executable), lib (the page's library) |
+| `../` | the language: compiler, runtime, library; `../grammar/` with the grammar of English, `en.grammar`, and `en.words`, the words that fill its templates, as a store keeps them, with the license of WordNet, which they come from |
 | `tests/` | `engine/` (the modules), `cli.sh` (the executable), `index_test.mjs` (all of it found through the index), `wasm_test.mjs`, `page_test.mjs`, `quality/` (the quality gate), `texts/` |
 | `docs/4.0-conforma.md` | why and how the engine moved onto Conforma, and what was removed |
 | `docs/earlier-releases.md` | what was measured of the releases before this one: time, memory, file size and quality |
