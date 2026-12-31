@@ -52,7 +52,7 @@ ARG DIST_CHECK_IMAGE=mirror.gcr.io/library/debian:13-slim@sha256:8aa5a7bf5a1955b
 # Each stage installs only what it uses: g++, cmake and make here (326 MB on the base image),
 # clang only for the clang target, Emscripten only for WebAssembly, a headless Chromium only
 # for the browser.
-FROM mirror.gcr.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS toolchain
+FROM mirror.gcr.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS toolchain
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ cmake make ccache \
  && rm -rf /var/lib/apt/lists/*
@@ -324,7 +324,7 @@ COPY --from=coverage-report /out/ /
 # --- Emscripten, for the targets dist, wasm and browser ------------------------------------
 # Emscripten and Node.js as Ubuntu 24.04 packages them (em++ 3.1.6 on clang 15, node 18.19): 1.4 GB
 # installed, in a stage of its own, so that no other target pays for them.
-FROM mirror.gcr.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS wasm-toolchain
+FROM mirror.gcr.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS wasm-toolchain
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends emscripten nodejs \
  && rm -rf /var/lib/apt/lists/*
