@@ -3,8 +3,9 @@
 #
 #   docker build --target test     -o out .   g++ Release, warnings are errors; runs test_synaptic as one process for
 #                                             each processor (tests/run_tests.sh), then the binary on every example
-#                                             and command (tests/cli.sh), and every program of the website
-#                                             against the page that shows it (tests/site.sh)
+#                                             and command (tests/cli.sh), every program of the website against the
+#                                             page that shows it (tests/site.sh), and the source for locks, of which
+#                                             it has none (tests/locks.sh)
 #   docker build --target clang    -o out .   the same with clang++
 #   docker build --target sanitize -o out .   AddressSanitizer + UndefinedBehaviorSanitizer run of the tests
 #   docker build --target tsan     -o out .   ThreadSanitizer run of the tests
@@ -36,7 +37,7 @@
 #   docker build --target meaning  -o out .   its tests: meaning/tests/engine, tests/cli.sh (the executable) and
 #                                             tests/index_test.mjs
 #   docker build --target tools    -o out .   the `meaning` executable, en.grammar and en.words
-#   docker build --target meaning-wasm -o out .  the page's WebAssembly library under Node.js (tests/wasm_test.mjs)
+#   docker build --target meaning-wasm -o out .  the page's WebAssembly library under Node.js (meaning/tests/wasm_test.mjs)
 #   docker build --target quality  -o out .   the quality gate: tests/quality scored, the report in out/quality.md
 #   docker build --target meaning-coverage -o out .  which lines of the engine its tests run, 95 of 100 at least
 #   docker build --target website  -o _site . the website: the pages site/build.synaptic makes, and in meaning/ the engine
@@ -108,6 +109,8 @@ RUN { sh tests/cli.sh /app/build/synaptic /app/examples > /out/cli.txt 2>&1; s=$
 COPY meaning/ meaning/
 COPY site/ site/
 RUN { sh tests/site.sh /app/build/synaptic /app/site /app/src > /out/site.txt 2>&1; s=$?; cat /out/site.txt; exit $s; }
+# No lock in the source, in C++ or in JavaScript: threads wait by spinning and compare-exchange alone (tests/locks.sh).
+RUN { sh tests/locks.sh /app > /out/locks.txt 2>&1; s=$?; cat /out/locks.txt; exit $s; }
 
 FROM scratch AS test
 COPY --from=gcc-run /out/ /
@@ -575,7 +578,7 @@ COPY --from=counted-run /out/ /
 # of them read in whole documents (precision and recall of the facts read), and on constructed checks (what is read, what
 # follows, what is found), and by the backtest, which writes sentences from facts with the nouns and verbs of WordNet and reads them
 # back; as a report in Markdown (/quality.md). It fails when a number falls below tests/quality/baseline.txt or a check fails,
-# and every deploy and release waits for it (.github/workflows/pages.yml). WordNet 3.1's database files, which the npm package
+# and every deploy and release waits for it (.github/workflows/ci.yml). WordNet 3.1's database files, which the npm package
 # wordnet-db carries unchanged, are pinned by the SHA-256 of its archive.
 FROM wasm-toolchain-new AS wordnet
 ADD --checksum=sha256:9b93831ae01771d02f360c1ebf3fe415ed2426a31f2201cb0943025c7403e79a \
@@ -607,16 +610,19 @@ RUN mkdir -p /out && { node tests/wasm_test.mjs build/wasm > /out/wasm.txt 2>&1;
 FROM scratch AS meaning-wasm
 COPY --from=page-run /out/ /
 
-# The website: the pages, and in meaning/ what the page ask.html runs: the engine, its grammar and words, and the samples.
+# The website: the pages, and in meaning/ what the page ask.html runs: the engine, its grammar and words, and the samples. The
+# style, the script, the icons and the engine have the commit in their address (site/build.synaptic). Beside the pages: one for a wrong
+# address, and one where the site before 14.0.0 had its chat, which leads to ask.html.
 FROM cli-build AS pages
 COPY meaning/ meaning/
 COPY site/ site/
 ARG BUILD_ID=dev
-RUN build/synaptic run site/build.synaptic . /pages && mkdir -p /pages/meaning \
- && sed "s#BUILD_ID = 'dev'#BUILD_ID = '${BUILD_ID}'#; s#meaning.js'#meaning.js?v=${BUILD_ID}'#" -i /pages/ask.html && cp meaning/meaning.js /pages/meaning/
+RUN build/synaptic run site/build.synaptic . /pages "${BUILD_ID}" && mkdir -p /pages/meaning /pages/chat \
+ && cp meaning/meaning.js /pages/meaning/ && cp site/404.html /pages/ && cp site/chat.html /pages/chat/index.html
 
 FROM scratch AS website
 COPY --from=pages /pages/ /
 COPY --from=page-build /app/build/wasm/ /meaning/
 COPY --from=language /packed/ /meaning/
+COPY grammar/wordnet/LICENSE /meaning/LICENSE-WordNet.txt
 COPY --from=fineweb /rows.json /large.jso[n] /meaning/fineweb/

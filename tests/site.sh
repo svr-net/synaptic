@@ -177,7 +177,9 @@ unescape() {
   sed -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&quot;/"/g' -e "s/&#39;/'/g" -e 's/&amp;/\&/g' "$1"
 }
 
-"$bin" run "$site/build.synaptic" "$(dirname "$site")" "$pages" > "$tmp/build.txt" 2>&1 || {
+# Made as the website is, with a name for the build ("tested"), which must stand in the address of the style, the script, the
+# icons and the engine.
+"$bin" run "$site/build.synaptic" "$(dirname "$site")" "$pages" tested > "$tmp/build.txt" 2>&1 || {
   fail "site/build.synaptic: $(cat "$tmp/build.txt")"
   exit 1
 }
@@ -231,7 +233,9 @@ done
 
 # --- links ------------------------------------------------------------------------------
 # Every href and src that stays on the site names a file of it, and an anchor an id of that
-# file; nothing (a script, a style, a font, an image) is loaded from anywhere else.
+# file; nothing (a script, a style, a font, an image) is loaded from anywhere else. The style, the
+# script, the icons and the engine have the build in their address, so that no browser takes one it
+# kept of the page before.
 for page in "$pages"/*.html; do
   pname=$(basename "$page")
   # Only the tags of the page count, not text that shows a tag (that is escaped: &lt;).
@@ -244,9 +248,15 @@ for page in "$pages"/*.html; do
   while read -r link; do
     case $link in
       http://* | https://* | mailto:*) continue ;;
+      /*)
+        fail "$pname links to $link: the site stands under /synaptic/, so a link must not begin with /"
+        continue
+        ;;
+      assets/*.css | assets/*.js | assets/icons.svg#*) fail "$pname loads $link without the build in its address" ;;
     esac
     links=$((links + 1))
     target=${link%%#*}
+    target=${target%%\?*}
     anchor=""
     case $link in
       *'#'*) anchor=${link#*#} ;;
@@ -263,6 +273,15 @@ for page in "$pages"/*.html; do
     fi
   done < "$tmp/links.txt"
 done
+grep -q "from './meaning/meaning.js?v=tested'" "$pages/ask.html" && grep -q "BUILD_ID = 'tested'" "$pages/ask.html" ||
+  fail "ask.html loads the engine without the build in its address"
+# The two files beside the pages, for a wrong address and for that of the chat the site had before (Dockerfile, the stage pages).
+for link in $(grep -ohE 'https://svr-net\.github\.io/synaptic/[^"]*' "$site/404.html") $(grep -ohE '\.\./[^"]*' "$site/chat.html"); do
+  links=$((links + 1))
+  target=${link#https://svr-net.github.io/synaptic/}
+  target=${target#../}
+  [ -f "$pages/${target:-index.html}" ] || fail "site/404.html or site/chat.html links to $link: no such page"
+done
 for css in "$pages"/assets/*.css "$pages"/assets/*.js; do
   [ -f "$css" ] || continue
   if grep -Eq 'url\((https?:)?//|@import|https?://' "$css"; then
@@ -271,8 +290,9 @@ for css in "$pages"/assets/*.css "$pages"/assets/*.js; do
 done
 
 # --- the menu ---------------------------------------------------------------------------
-# The open page is marked among those of its part; every page is in the foot of every page, so that none is out of reach. The
-# sections of a page (each <h2 id="...">), where it has more than three, are listed under its first words. An id is on a page once.
+# The open page is marked among those of its part, and its part in the header; every page is in the foot of every page, so that none
+# is out of reach. The sections of a page (each <h2 id="...">), where it has more than three, are listed under its first
+# words. An id is on a page once.
 for page in "$pages"/*.html; do
   pname=$(basename "$page")
   sed -n '/<footer class="site-footer">/,/<\/footer>/p' "$page" > "$tmp/foot.txt"
@@ -282,6 +302,7 @@ for page in "$pages"/*.html; do
   done
   [ "$pname" = ask.html ] || [ "$(sed -n '/<nav class="pages"/,/<\/nav>/p' "$page" | grep -c "<a href=\"$pname\" aria-current=\"page\">")" = 1 ] ||
     fail "$pname is not marked as the open page in its menu"
+  [ "$(sed -n '/<header class="site-header">/,/<\/header>/p' "$page" | grep -c ' aria-current=')" = 1 ] || fail "$pname does not mark one part of the site as open"
   sed -n '/<nav class="sections"/,/<\/nav>/p' "$page" > "$tmp/menu.txt"
   sed 's/^<h2 id="\([^"]*\)".*/\1/;t;d' "$page" > "$tmp/sections.txt"
   if [ "$(wc -l < "$tmp/sections.txt")" -gt 3 ]; then

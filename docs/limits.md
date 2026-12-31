@@ -10,7 +10,8 @@
 - Many entries are linked together only when the space has no limit on memory, no `min_angle_deg` and no metric of its own. With one of
   those each is searched for as it comes, which takes many times as long.
 - `read_into(S, path)` reads English, from a file of plain text in UTF-8, and gets things wrong: on ordinary web sentences
-  some facts are wrong and some are missed (`meaning/tests/quality` measures how many). Where in the text a fact stands is
+  some facts are wrong and some are missed (`meaning/tests/quality` measures how many). The end of a line ends a sentence, so
+  a text whose lines are broken at a fixed width has to be joined first. Where in the text a fact stands is
   not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
   larger than memory. In a page a text is a file only where the program was given one.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each

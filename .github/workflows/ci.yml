@@ -17,7 +17,8 @@ concurrency:
 jobs:
   docker:
     # Everything is built and tested through the Dockerfile, the same way as on a developer's machine: one docker
-    # target per job, all at once. test: gcc with warnings as errors, the unit tests and the command-line checks.
+    # target per job, all at once. test: gcc with warnings as errors, the unit tests, the command-line checks, the
+    # website's programs and pages, and that no lock stands in the source.
     # native: every example, every program of the reference and every program of tests/native compiled ahead of time
     # and compared with the interpreter. clang: the same tests built with clang. sanitize: address and
     # undefined-behaviour sanitizers. tsan: the thread sanitizer. direct: one compiler command, no CMake. dist: the
@@ -175,6 +176,7 @@ jobs:
     # The website: the pages and, in meaning/, the engine of the page that reads a text (docker target website). The programs the pages show are run by
     # tests/site.sh in the target test. A pull request runs the page test on its own build here; a push tests the published site.
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write  # the layer cache, ghcr.io/svr-net/synaptic-cache
@@ -218,7 +220,8 @@ jobs:
           EXPECT_BUILD: ${{ github.sha }}  # the footer must name the commit the site was built from
         run: node meaning/tests/page_test.mjs _site
   deploy:
-    # Publishes once every docker target and the website's build pass.
+    # Publishes once every docker target and the website's build pass. GitHub Pages must have "GitHub Actions" as its source
+    # (the repository's Settings, Pages), which only its owner can set.
     needs: [docker, website]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -238,6 +241,7 @@ jobs:
     needs: [deploy]
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -289,8 +293,9 @@ jobs:
           sh .github/release.sh _out/dist/synaptic-*-linux-x86_64.tar.gz _out/dist/synaptic-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md
   release-plan:
     # On a pull request, what the release job will do once it is merged (read-only; it creates nothing), with the
-    # files the dist target built in this run. It fails when the version has no section in CHANGELOG.md, when the two
-    # places that hold the version disagree, or when the files a release carries are not there.
+    # files the dist target built in this run. It fails when the version has no section in CHANGELOG.md, when the three
+    # places that hold the version (include/synaptic/common.hpp, CMakeLists.txt, meaning/src/engine/program.synaptic)
+    # disagree, or when the files a release carries are not there.
     needs: docker
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest

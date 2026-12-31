@@ -59,25 +59,13 @@ its digits next to 1; a point is therefore at distance exactly 0 from itself.
 and can miss a true neighbour. With `exact: true` it compares every point and is the
 reference; recall is the share of what that finds that the search found too.
 
-Measured by the bench target (g++ Release, scalar kernel, one thread; 20,000 points in 32
-dimensions around 32 clusters, 4 anchors, `M: 16`, `ef_construction: 200`,
-`ef_search: 64`, 500 queries, k = 10):
-
-| Space | recall@10 | node expansions per query | distance evaluations per query | time per query | exact scan per query | build |
-|---|---|---|---|---|---|---|
-| elliptic | 0.9324 | 71.84 | 1,824.3 | 329.4 us (95th percentile 425.7 us) | 2,289 us | 24.03 s |
-| spherical | 0.9624 | 71.28 | 1,705.8 | 354.5 us (95th percentile 459.1 us) | 2,510 us | 21.8 s |
-
-So about 7 of every 100 true neighbours were missed in the elliptic space at these
-settings, for a search 6.9 times faster than the scan. The test suite's smaller cases
-(2,000 points in 16 dimensions) measured recall@10 of 1.0000 (elliptic) and 0.9990
-(spherical). Through the language and the actors, 200 queries on 3,000 points in 16
-dimensions measured recall@10 of 1.
+Measured with 20,000 points in 32 dimensions around 32 clusters, 4 anchors, `M: 16`,
+`ef_construction: 200`, `ef_search: 64`, k = 10, one thread
+([measured.md](measured.md)): recall@10 is 0.9146, so 8 or 9 of every 100 true
+neighbours are missed, at 119.7 us per query against 571.6 us for the exact scan.
 
 Recall, node expansions and distance evaluations are the same in every run with the same
-seed. The times are not: an earlier run of the same benchmark on the same machine
-measured 286.2 us per query (elliptic) and 276.5 us (spherical), so differences of a few
-tens of microseconds between the two rows are not a property of the spaces.
+seed. The times are not.
 
 The knobs: a larger `ef_search` or `M` raises recall and cost; `ef_construction` raises
 build time and the quality of the links. Latency through the language is higher than

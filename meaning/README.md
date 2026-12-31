@@ -2,7 +2,7 @@
 
 Text in, its meaning out. The meaning engine reads text and keeps only what it means: the names of the things it names and
 the facts it states between them, each with where it was read (the source's SHA-1 and the offset of its sentence). No
-sentence, no word and no wording is kept. What it keeps is a program: files that hold every fact it read, and only grow by more of them
+sentence and no other word is kept. What it keeps is a program: files that hold every fact it read, and only grow by more of them
 (no limit is put on their size: 10.7 MB of FineWeb-Edu gives a program of 3.1 MB, 1/3.5 of the text);
 running the program works out what follows from them, which is never stored.
 
@@ -17,7 +17,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 
 | Where | What | |
 |---|---|---|
-| Synaptic, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,854 entries, 3,447,970 bytes |
+| the language, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,854 entries, 3,447,970 bytes |
 | the store, `<SHA-256>.words` | the words that fill the templates: stems, their forms, first names | 92,417 entries, 2,241,283 bytes, once for all branches |
 | the store, `<branch>.meaning` and `sections/` | what the texts say | as many as their facts need |
 
@@ -34,8 +34,9 @@ quality gate of `tests/quality` (below), and carries its report.
 1. **Read.** Each sentence is read by Synaptic's grammar of English (`../grammar`, `grammar/README.md`), linked by its
    `std:links`. The grammar is a fixed set of definitions and templates: a placeholder says which links a word may make to its left and
    to its right (a verb wants a subject to its left and may take an object to its right). The words that fill the placeholders,
-   WordNet's stems and first names, are the store's, and no noun, verb, adjective or name is in the grammar. A sentence is
-   read by linking its words so that every definition is met. Where linkages overlap, which one holds has
+   WordNet's stems and first names, are the store's; the grammar has such words only in its lists, where a rule goes by them. A
+   sentence is read by linking its words so that every definition is met. The end of a line ends a sentence, so one broken over two
+   lines is read as two pieces. Where linkages overlap, which one holds has
    an order: the least cost by the grammar, then the shortest links, so that a word hangs from the nearest word it can hang
    from; of those still equal none is put before another, and a fact is what all of them say (of some of a kind, where they differ in
    whether it is of all). A phrase that the grammar lets hang from the verb and from the noun before it is told by what the words
@@ -51,7 +52,7 @@ quality gate of `tests/quality` (below), and carries its report.
    marks join nothing, an item of a list is a sentence of its own, and what brackets or a pair of dashes hold is read by
    itself. What a list of verbs shares is said of each ("The oceans absorb heat, store carbon and drive the weather": three facts of the
    oceans). A pronoun is read as what it stands for ("Aspirin is a drug. It relieves pain.": aspirin relieves pain) by fixed rules
-   (`std:reading.pronouns`): in its own sentence or the one before in the same paragraph, whoever does what it says comes
+   (`std:reading.pronouns`): in its own sentence or the one before in the same paragraph (a new line begins one), whoever does what it says comes
    first, by number and by whether the grammar knows a name as a man's, a woman's or a thing's; where two names fit alike it stands
    for none, and an "it" that names nothing ("it rains", "it is clear that") for nothing. The reader takes a fact wherever the links join two names: a noun (a kind of thing, by its base form) or a proper noun (an individual, as
    written), with the words linked to it as parts of one name. Its kind is the grammar's: the link types between the two
@@ -90,7 +91,7 @@ quality gate of `tests/quality` (below), and carries its report.
    it. A branch that has sections names them in its own file, which holds what was read after them. Files that releases before 4.6 held to a size (`--ratio N`) may store the 2^g-byte window a sentence starts in (its
    grain g, at most 12: 4 KiB); they are read, and written again with that grain.
 5. **Run.** Running a program places its names in a Synaptic space of nested spheres
-   (`space Meaning { dim: 16, model: spherical, channels: grade, ... }`). The tree is the kinds. What is stated of
+   (`space Meaning { seed: 1 }`; the place of a name is 16 numbers). The tree is the kinds. What is stated of
    a whole kind places it ("a poodle is a dog", "Rex, a poodle", "crops such as barley", "barley and other crops"), and so does
    its own name: a "smoke detector" is a detector, where no fact denies it. What is said of one thing or a few of a kind
    (`D`) places nothing. What a text says of a word holds of that text's use of it, as a cell is a phone in one text and a unit of
@@ -144,10 +145,11 @@ quality gate of `tests/quality` (below), and carries its report.
    asked, in pieces of some milliseconds while no question waits, the names before the facts. A question does not wait for all of it: what
    it needs goes in before its turn, and the rest after it. `like` waits for the names, as what is near is asked of all of them, and
    `findings` and the drawing of everything for all the facts. A question finds the facts it is about there, by the space's edges and by
-   what lies in what, which are edges too. A command that answers one question puts in only what that one needs, picked by lists of the facts by name and by kind, and leaves nothing of it
-   in the space: putting all of it in takes longer than the answer is worth. `Held` does the same for a branch in
-   sections, of which a question reads the facts that name what it is about. The answers are the same in each of these ways, which the tests check, as no answer
-   depends on what else is in the space or on where anything was placed. What a short form stands for, what lies in what, what a word is made of and what is
+   what lies in what, which are edges too. A command that answers one question puts in only what that one needs, picked by lists of the
+   facts by name and by kind, and leaves nothing of it in the space: putting all of it in takes longer than the answer is worth. `Held`
+   does the same for a branch in sections, of which a question reads the facts that name what it is about. The answers are the same in
+   each of these ways, which the tests check, but for those of `like`, which searches by nearness: no other answer depends on what else
+   is in the space or on where anything was placed. What a short form stands for, what lies in what, what a word is made of and what is
    made of it, the word the text has for a verb, and which names are on a cycle are asked of the space too: the tables that say what of
    these to put there (`src/engine/compiled.synaptic`) are let go once all of the program is in. Which texts use a name in their own way,
    and what each kind says is done, are asked of it as well: a name has an edge to each such use, whose number says which name and which
@@ -218,7 +220,7 @@ sections, what was read last in the branch's own file:
   (`src/engine/texts.synaptic`). They lie in order, a name with its last word first, so that "oil price" and "house price" lie beside
   "price": a name is found with all its kinds by reading one page of 1,024 texts or two, and so is the name a number stands for. A section gets
   an index of its own when it is written; 16 of those are made one, a page of each at a time, and take their place.
-- **Reading more** adds to the branch's own file, and once that is full it becomes the next section. Nothing written before is read or
+- **Reading more** adds to the branch's own file, and once that is full it becomes the next section. No section written before is read or
   written again, so a branch grows by what is added, however large it is.
 - **A question** needs only the facts that name what it asks about, and then, step by step, those that say what that lies in or what lies in
   it, until none says more. The index says too of each name which sections say what it lies in or what lies
@@ -273,7 +275,8 @@ The store is `--repo` (default `$MEANING_REPO`, else `./.meaning`): one `<branch
 Synaptic's, the same whatever is read, and the words are tagged with the SHA-256 of the grammar whose patterns they fill, so that a source
 can be read again as it was. Each source names its words (`sources`, `info`), and `verify` checks that the store keeps those the branch's
 sources name and that their bytes are what their name says. `MEANING_GRAMMAR` names the grammar (else `/app/build/en.grammar`, where the
-Dockerfile puts it; `make tools` gives it beside the executable). The words are `en.words` beside it, else those the store keeps that read
+Dockerfile puts it). `docker build --target tools -o out/tools .` gives it beside the executable; there, set
+`MEANING_GRAMMAR=out/tools/en.grammar`. The words are `en.words` beside it, else those the store keeps that read
 the branch's last source; `--words SHA256` reads with some the store keeps. A question asks the same words what a form is a form of ("grew"). `facts --fields` gives each fact's subject, denial, hedge, kind path, kind words,
 object and place, separated by tabs.
 `SYNAPTIC_MATH` (`cpu`, `shared`, `gpu` or `qpu`) is the math backend the engine's kernels run on; a name that is none of
@@ -424,7 +427,8 @@ than with 12.0.0: `path water cancer` 0.22 and 0.28 s, not 0.19 and 0.20, and `f
 | 10,700,241 bytes | 61.9 s | 60.1 s | 543 MiB | 553 MiB | 3,083,320 | 3,083,320 | 283,632 |
 | 62,337,678 bytes: 3 sections and the branch's own file | 384.7 s, before | 361.4 s | 818 MiB | 863 MiB | 14,583,359 | 14,864,262 | 1,627,525 |
 
-The facts are the same. A branch in one file is written as before.
+The facts are the same. A branch in one file is written as before. The names of the 2.0 MB are 30,854, of the 10.7 MB 131,324, and of the
+62.3 MB 712,595, counted in each file.
 
 **Many questions**, `meaning serve` with the 10.7 MB text, 1,199 of them, asked 25 s after it began. The names were drawn at random:
 
@@ -443,8 +447,11 @@ question.
 - **Speed:** 155 to 199 KB/s on the 4 processors; 173 KB/s over the 62.3 MB. At that rate 50 GB would take 3.4 days on such a machine, and
   50 TB more than nine years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
   sections as they are. Not run beyond 1 GB: not verified.
-- **Sizes:** the executable is 5,741,304 bytes; the grammar, 3,447,970, and the words, 2,241,283, are kept once for all texts.
-- **The page** was measured with 11.0.0 ([earlier releases](docs/earlier-releases.md)) and not again.
+- **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,447,970, and the words, 2,241,283, are kept once for all texts.
+- **Where the time of reading goes** was measured with 9.0.0 and not again: of 400 KB of web text, on one thread, linking the words of 4,134
+  sentences takes 6.0 s, taking 10,638 facts from the links 1.4 s, and making the text ready 0.01 s.
+- **The page** was measured with 11.0.0 ([earlier releases](docs/earlier-releases.md)) and not again. Of the 10.7 MB, 283,622 facts, it gives
+  the first answer after 0.5 s, has all 337,903 entries and 635,377 links in the space after 6.2 s, and takes 4.6 ms for a usual `ask` from then on.
 - **Long headings:** a table of contents of 231 words, nearly all capitalized, is one sentence no linkage links whole:
   reading it alone takes 8 s and 605 MiB (measured with 6.2.0).
 
@@ -456,7 +463,7 @@ Every release passes the quality gate, `docker build --target quality` (`tests/q
 the executable reads three gold sets of FineWeb-Edu sentences, each annotated with the facts it states, 182 constructed
 checks of what is read, what follows and what is found, and reads back sentences written from facts with every common noun and verb of
 WordNet. CI deploys and releases only after it passes, and the release carries its report (`quality-<version>.md`). It fails when a check
-fails or a number falls below `tests/quality/baseline.txt`.
+fails or a number falls below `tests/quality/baseline.txt`. A number there is lowered only by a change that says which sentences got worse and why.
 
 Release 13.0.1 on the three sets. It reads by the grammar of 9.0.0 to 13.0.0, and its report is 13.0.0's but for the version. 8.5.0 is scored on the same
 sentences, with the facts judged for 9.0.0 listed, so that both are scored the same way:
@@ -543,7 +550,7 @@ docker build $F --target meaning .                      # tests/engine (Synaptic
 docker build $F --target quality -o out/quality .       # the quality gate, and its report quality.md
 docker build $F --target meaning-coverage -o out/cov .  # which lines of the engine the tests run, coverage.md
 docker build --target meaning-wasm .                    # the WebAssembly library under Node.js
-docker build $F --target website -o _site .             # the website, this program's page in meaning/
+docker build $F --target website -o _site .             # the website: this program's page is ask.html, its engine is in meaning/
 ```
 
 `make fineweb-cache` downloads the FineWeb-Edu samples (20 documents, 8 of 43 to 108 KB, 6 of 449 to 641 KB) once into `.cache/fineweb`;
@@ -558,5 +565,5 @@ every pull request and on the deployed site.
 | `src/engine/` | the engine, in Synaptic (its reader is the language's, `std:reading`): program, ingest, file, store, the space (language, expand, world, index), compiled, query, main (the executable), lib (the page's library) |
 | `../` | the language: compiler, runtime, library; `../grammar/` with the grammar of English, `en.grammar`, and `en.words`, the words that fill its templates, as a store keeps them, with the license of WordNet, which they come from |
 | `tests/` | `engine/` (the modules), `cli.sh` (the executable), `index_test.mjs` (all of it found through the index), `wasm_test.mjs`, `page_test.mjs`, `quality/` (the quality gate), `texts/` |
-| `docs/4.0-conforma.md` | why and how the engine moved onto Synaptic, and what was removed |
+| `docs/4.0-conforma.md` | why and how the engine moved onto this language, called Conforma then, and what was removed |
 | `docs/earlier-releases.md` | what was measured of the releases before this one: time, memory, file size and quality |

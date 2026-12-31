@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
   check("sources", told(sources(m.data(), m.size())).size() > 40);
   has("names", told(entities(m.data(), m.size(), 1000)), "poodle");
   has("the index, every part of it counted", told(index_text(m.data(), m.size(), none.data(), 0)), "every one is found through the index");
-  has("the index, one entry", told(index_text(m.data(), m.size(), "-ness", 5)), "-ness\n  is         a suffix\n  kept in    Synaptic\n");
+  has("the index, one entry", told(index_text(m.data(), m.size(), "-ness", 5)), "-ness\n  is         a suffix\n  kept in    the language\n");
   std::string rows;
   for (int i = 0; i < 40; ++i) rows += "{\"text\": \"Text " + std::to_string(i) + ". A poodle is a dog. Bacteria cause cholera.\"}\n";
   has("rows", put("rows", rows, 1000, true), "sha1 ");

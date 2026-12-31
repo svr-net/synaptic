@@ -62,6 +62,8 @@ bool is_part(std::string_view name);
 /// file can call them.
 inline constexpr std::string_view kReadingOpen = "reading_open";  ///< (path) -> Result<Int, String>: its number
 inline constexpr std::string_view kReadingNext = "reading_next";  ///< (number) -> Result<List<List<String>>, String>
+/// (S, names, in: a list of holders for each) -> List<Int>: `put` that tells which of them may not lie there, by their places in the list
+inline constexpr std::string_view kReadingPut = "reading_put";
 /// The place of library module `k` among the files of any program: a span of its code
 /// carries `kLibraryFile + k`, and a diagnostic there shows the module's own text.
 inline constexpr int kLibraryFile = 1 << 20;
@@ -246,7 +248,7 @@ struct MatchArm {
 struct Expr {
   enum class Kind {
     Int, Float, String, Bool, Duration, Angle,
-    Ident,       ///< text = name
+    Ident,       ///< text = name; integer = 1: the space a function was given, which no variable of that name hides
     List,        ///< args = items
     Map,         ///< [k: v, ...]: args = each key and then its value; [:] has none
     Repeat,      ///< [x; N]: args = the item and the count; an Array<T, N>, or a List where one is wanted

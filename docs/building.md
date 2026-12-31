@@ -8,7 +8,9 @@ Everything is built and tested through the Dockerfile:
 
 ```
 docker build --target test     -o out .   # g++, warnings are errors: the test suite (one process for each
-                                          #   processor, tests/run_tests.sh), then the binary on every example
+                                          #   processor, tests/run_tests.sh), then the binary on every
+                                          #   example, the checks of the website, and one that no lock
+                                          #   stands in the source
 docker build --target clang    -o out .   # the same suite with clang++
 docker build --target sanitize -o out .   # AddressSanitizer + UndefinedBehaviorSanitizer
 docker build --target tsan     -o out .   # ThreadSanitizer
@@ -49,8 +51,8 @@ Each target writes what it ran into `out/` (`test.txt`, `cli.txt`, `bench.txt`,
 `native.txt`, `native_bench.txt`, `dist.txt`). A stage copies only the files it reads, so
 docker makes a layer again only when they change: `native`, `wasm` and `browser` compile
 the command and the library alone, without the unit tests. CI runs fifteen of the targets as
-nineteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), and `coverage` after
-a push to `main`, and keeps every job's layers in a
+nineteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), builds the website
+and tests its page, and runs `coverage` after a push to `main`. It keeps every job's layers in a
 registry cache, `ghcr.io/svr-net/synaptic-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough for
 a `synaptic` that has everything but the reader of texts:
 
@@ -84,11 +86,11 @@ minutes on 4 processors that other builds shared (the unit tests, the longest ru
 other runs beside them); `--build-arg SYNAPTIC_TIMEOUT=<seconds>` sets how long one program
 may run there (3600 s by default).
 
-Every pull request runs them as its checks (`.github/workflows/ci.yml`). A version is released when its
+Every pull request runs those fifteen targets as its checks (`.github/workflows/ci.yml`). A version is released when its
 number changes on `main`, those checks pass and the published website passes its test: the tag `v<version>` and a release whose
 notes are that version's section of [CHANGELOG.md](../CHANGELOG.md), and which carries the
-tarball and the checksum that `dist` made in the same run (`.github/release.sh`). The
-release is made as a draft, given the two files and then published, because a published
+tarball and the checksum that `dist` made in the same run, and the report of `quality` (`.github/release.sh`). The
+release is made as a draft, given the three files and then published, because a published
 release of this repository takes no more files.
 
 ## How it is built

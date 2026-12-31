@@ -17,13 +17,25 @@ const TOGETHER = 16;
 
 // The grammar and its words, loaded when a program first reads a text.
 actor ReadingEnglish {
+  // both are loaded, and the words are made for the grammar
+  state ready: Bool = false;
+
   on Load(folder: String) -> Result<Unit, String> with actor_io, io {
-    if (knows(GRAMMAR) && knows(WORDS)) {
+    if (ready) {
       return Ok();
     }
     let grammar = try whole(folder, "en.grammar");
-    try know(grammar, try whole(folder, "en.words"));
-    return goes_with(grammar);
+    let words = try whole(folder, "en.words");
+    match (know(grammar, words)) {
+      Ok() => {
+      }
+      Err(why) => {
+        return Err("the grammar or the words in " + folder + " cannot be loaded: " + why);
+      }
+    }
+    try goes_with(grammar);
+    ready = true;
+    return Ok();
   }
 }
 
@@ -35,6 +47,9 @@ def whole(folder: String, name: String) -> Result<Bytes, String> with io {
   let file = try open(path);
   let data = try read(file, try file_size(path));
   try close(file);
+  if (len(data) == 0) {
+    return Err(path + " is empty");
+  }
   return Ok(data);
 }
 
@@ -48,9 +63,11 @@ actor ReadingText [pinned: true] {
   state shorts: Shorts = Shorts([], map());
   state readers: List<LinkReader> = [];
 
-  // the one that reads it, from its start to its end
+  // the one that reads it, from its start to its end; a file one cannot go to a place in, a pipe, is told so here
   on Begin(named: String, number: Int) -> Result<Int, String> with actor_io, io {
-    try close(try open(named));
+    let file = try open(named);
+    try seek(file, at);
+    try close(file);
     path = named;
     readers = [try links_reader()];
     return Ok(number);

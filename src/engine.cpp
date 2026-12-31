@@ -17,8 +17,8 @@
 //    state and at most `tell`. Clients (the top level, script actors, query
 //    and entity actors) orchestrate multi-actor operations step by step, so a
 //    waiting handler only ever waits for an actor that can run.
-//  * Errors a program can cause (a duplicate name, a qubit used after
-//    measurement, a box that is too short) are replies, not actor failures:
+//  * Errors a program can cause (a name the space does not hold, a qubit used
+//    after measurement, a box that is too short) are replies, not actor failures:
 //    the engine's actors keep their state, the caller gets the message.
 #include "synaptic/engine.hpp"
 
@@ -203,6 +203,7 @@ struct EntryBatch final : MessagePayload {
   std::shared_ptr<const Names> within;  ///< the names of `of.all`
   LabelLists of;              ///< what each lies in; with `shapes` the points it is made from
   bool shapes = false;        ///< pairs and circles
+  bool told = false;          ///< one after the other, and those that may not lie where they are to are told and left as they are
   std::vector<std::vector<std::string>> tags;
   template <class List>
   static std::size_t at(const List& list, std::size_t i) {
@@ -1349,8 +1350,7 @@ class LayerRouterActor final : public Actor {
       return index.link_some(threads_, [end, some = seconds > 0.0]() mutable { return std::exchange(some, false) || std::chrono::steady_clock::now() < end; });
     }
     if (t == "Put") {
-      put(index, payload_of<EntryBatch>(m));
-      return UnitV{};
+      return put(index, payload_of<EntryBatch>(m));
     }
     if (t == "RemoveAll") {
       std::int64_t removed = 0;
@@ -1476,7 +1476,7 @@ class LayerRouterActor final : public Actor {
   }
 
   /// The entries of a batch, each checked before any is put in: what one lies in is an entry of the space, or one before it.
-  void put(EcHnsw& index, const EntryBatch& batch) const {
+  RuntimeValue put(EcHnsw& index, const EntryBatch& batch) const {
     const std::size_t n = batch.labels.size();
     const auto refused = [&](std::size_t i, const std::string& why) {
       throw std::runtime_error("`" + std::string((*batch.names)[i]) + "` cannot be put in: " + why);
@@ -1501,8 +1501,9 @@ class LayerRouterActor final : public Actor {
           (void)index.insert_circle(batch.labels[i], points[0], points[1], points[2], key, tags_of_it(i));
         }
       }
-      return;
+      return UnitV{};
     }
+    ValueList left_out;  // of those that are told, the places in the list
     std::unordered_map<Label, std::size_t> before;  // the new entries of the batch so far, and where they stand in it
     std::vector<EcHnsw::Thing> things(n);
     const auto shared = [&](std::size_t i) { return batch.of.ends.size() == 1 ? 0 : i; };
@@ -1520,6 +1521,14 @@ class LayerRouterActor final : public Actor {
       }
       if (batch.of.all.empty()) continue;
       thing.in = batch.of[shared(i)];
+      if (batch.told) {
+        if (std::all_of(thing.in.begin(), thing.in.end(), [&](Label holder) { return index.why_not_in(thing.label, holder) == nullptr; })) {
+          index.put({thing}, threads_);
+        } else {
+          left_out.emplace_back(static_cast<std::int64_t>(i));
+        }
+        continue;
+      }
       const std::size_t first = shared(i) == 0 ? 0 : batch.of.ends[shared(i) - 1];
       for (std::size_t h = 0; h < thing.in.size(); ++h) {
         const Label holder = thing.in[h];
@@ -1531,7 +1540,9 @@ class LayerRouterActor final : public Actor {
       }
       if (grade == Grade::None) before.emplace(thing.label, i);
     }
+    if (batch.told) return left_out;
     index.put(things, threads_);
+    return UnitV{};
   }
   /// Whether the new entry `x` of a batch is to lie in `y`, an entry of the index, by what the batch says and what is known.
   static bool lies_in(const EcHnsw& index, const EntryBatch& batch, const std::unordered_map<Label, std::size_t>& before, Label x, Label y) {
@@ -3139,7 +3150,7 @@ class Vm {
       if (given(i) || i == 1) add_names(*out, a.at(i));
       return out;
     };
-    if (fn == "put") return put(space, a);
+    if (fn == "put" || fn == kReadingPut) return put(space, a, fn == kReadingPut);
     if (fn == "link" || fn == "unlink") return link(space, a, fn == "link");
     if (fn == "nearest") return nearest(space, a, span);
     if (fn == "point") {
@@ -3254,13 +3265,15 @@ class Vm {
   }
 
   /// `put(S, names, in:, tags:, at:, radius:, between:)`: one message to the names' keeper, one to the index.
-  RuntimeValue put(const std::string& space, const Args& a) {
+  /// With `told`, the places in the list of those that may not lie where they are to: nothing is done with them.
+  RuntimeValue put(const std::string& space, const Args& a, bool told) {
     const ActorId coordinator = coordinator_of(space);
     auto batch = std::make_shared<EntryBatch>();
     auto names = std::make_shared<Names>();
     add_names(*names, a.at(1));
     const std::size_t n = names->size();
     batch->names = names;
+    batch->told = told;
     const auto given = [&](std::size_t i) {
       const auto* text = std::get_if<std::string>(&a.at(i).v);
       return text == nullptr || !text->empty();
@@ -3314,7 +3327,7 @@ class Vm {
         if (!(r >= 0.0) || !std::isfinite(r)) throw std::runtime_error("a radius must be a finite number of 0 or more");
       }
     }
-    if (n == 0) return UnitV{};
+    if (n == 0) return told ? RuntimeValue(ValueList{}) : RuntimeValue(UnitV{});
     const std::shared_ptr<const Named> named = batch_of<Named>(sys_, coordinator, "PutAll", names, {RuntimeValue(!batch->placed && !batch->shapes)});
     try {
       batch->labels = named->labels;
@@ -4658,8 +4671,8 @@ class Vm {
 
 /// `system { store: "dir" }`: the state of the actors a program declares is kept in files
 /// in that directory, one for each actor, so that it outlasts the process. The runtime's own
-/// actors (the console, spaces and their entities, the quantum executor) keep theirs in
-/// memory, as without a store: what they hold is rebuilt by the program each run.
+/// actors (the console, spaces and their entities, the quantum executor, the reader of texts)
+/// keep theirs in memory, as without a store: what they hold is rebuilt by the program each run.
 /// With `durability` other than "none", every change a handled message makes is appended to
 /// the store's log before the message is acknowledged (StateLog in actor.hpp).
 class ProgramStore final : public ISnapshotStore {
@@ -4674,7 +4687,7 @@ class ProgramStore final : public ISnapshotStore {
 
  private:
   ISnapshotStore& pick(const ActorId& id) {
-    for (const char* own : {kCoordinator, kRouter, kEntity, kQuantum, kConsole, kTrace}) {
+    for (const char* own : {kCoordinator, kRouter, kEntity, kQuantum, kConsole, kTrace, kEnglish, kReader}) {
       if (id.type == own) return memory_;
     }
     return files_;
@@ -5159,7 +5172,7 @@ std::string grammar_folder(std::string_view built_with) {
   std::error_code ec;
   const fs::path beside = fs::read_symlink("/proc/self/exe", ec).parent_path();
   for (const fs::path& folder : {beside / "grammar", beside.parent_path() / "grammar", fs::path(built_with)}) {
-    if (fs::exists(folder / "en.grammar", ec)) return folder.string();
+    if (!folder.empty() && fs::exists(folder / "en.grammar", ec)) return folder.string();
   }
   return "grammar";
 }

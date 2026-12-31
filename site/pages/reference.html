@@ -3,7 +3,7 @@
 <main>
 <div class="page-hero">
 <h1>Every function</h1>
-<p class="lead story-lead">Each of the 279 functions built into the language, the 24 methods of its shared maps and sets, its 20 gates, and the 173 functions of the standard library: what each takes, what it gives and what it does. The pages before this one show them at work; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">the language reference</a> has the rest of the detail.</p>
+<p class="lead story-lead">Every function built into the language, the methods of its shared maps and sets, its gates, and every function of the standard library: what each takes, what it gives and what it does. The pages before this one show them at work; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">the language reference</a> has the rest of the detail.</p>
 </div>
 
 <section class="section">
@@ -670,7 +670,7 @@
 
 <section class="section">
 <h2 id="library">The standard library</h2>
-<p>Twelve modules written in Synaptic. <code>import "std:list";</code> joins one to a program; <code>synaptic lib std:list</code> prints its source. A function named <code>Type.name</code> is called on a value of the type: <code>s.add(x)</code>. At work: <a href="library.html">Standard library</a>.</p>
+<p>Fifteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program; <code>synaptic lib std:list</code> prints its source. A function named <code>Type.name</code> is called on a value of the type: <code>s.add(x)</code>. At work: <a href="library.html">Standard library</a>.</p>
 <h3 id="lib-list">std:list - working on lists.</h3>
 <p>Each function is made for the types and the functions it is used with, so a call costs what the loop written by hand costs. A function that gives a list back makes a new one; one that takes its list <code>inout</code> changes the caller's own.</p>
 <dl class="terms">
@@ -1156,7 +1156,7 @@
 <h3 id="lib-reading">std:reading - a text read into a space.</h3>
 <dl class="terms">
 <dt id="std-reading-read_into"><code>read_into(S: Space, path: String) -&gt; Result&lt;Int, String&gt; with io, actor_io</code></dt>
-<dd>Reads an English text, a file in UTF-8 of any length, and puts what it says into the space <code>S</code>: things, what they lie in, and links from who does something to whom it is done to. How many facts it read; an error says what could not be opened or read. It needs no import. The grammar is found in the folder that <code>SYNAPTIC_GRAMMAR</code> names, else in <code>grammar</code> beside the program.</dd>
+<dd>Reads an English text, a file in UTF-8 of any length, and puts what it says into the space <code>S</code>: things, what they lie in, and links from who does something to whom it is done to. How many facts it read; an error says what could not be opened or read. The end of a line ends a sentence. <code>S</code> needs three dimensions or more. It needs no import. The grammar is found in the folder that <code>SYNAPTIC_GRAMMAR</code> names, else in <code>grammar</code> beside the program or beside the folder it is in, else in that of the compiler that made it.</dd>
 </dl>
 </section>
 </main>

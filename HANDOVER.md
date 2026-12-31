@@ -41,9 +41,12 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
       gh api "repos/svr-net/synaptic/commits/<sha>/check-runs?per_page=100" --jq '.check_runs[] | "\(.name) \(.status) \(.conclusion)"'
       gh api -X PUT repos/svr-net/synaptic/pulls/<n>/merge -f merge_method=merge -f sha=<sha>
 
-- **Checks.** `.github/workflows/ci.yml` runs every target on every pull request, builds the website and tests its page. On `main` it
-  also publishes the website (GitHub Pages, from GitHub Actions), tests the published page, measures the coverage of the tests, and then
-  makes the release if the version is new.
+- **Checks.** On every pull request `.github/workflows/ci.yml` runs every target that checks something but `coverage`, builds the
+  website and tests its page. On `main` it also publishes the website, tests the published page, and then makes the release if the version
+  is new; `coverage` runs there too, and the release does not wait for it.
+- **Pages.** The source of the repository's Pages has to be "GitHub Actions" (Settings, Pages); before 14.0.0 it was the folder `docs/` of
+  `main`. Only the owner can set it, and switched Pages on on 31 December 2026. With another source the job `deploy` fails and no
+  release is made.
 - **Releases.** `.github/release.sh` releases the version of `include/synaptic/common.hpp`; `CMakeLists.txt` and
   `meaning/src/engine/program.synaptic` have to say the same, and `CHANGELOG.md` has to have its section, which is the release's notes.
   The version is also in `site/pages/releases.html`, in `meaning/README.md` and in Meaning's tests; the pages take it from `common.hpp`. A release carries the tarball for Linux,
@@ -68,15 +71,9 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 Those that `CLAUDE.md` does not have, in the order they were given.
 
 - "In parallel in the svr-net/conforma repo fevelop prototype based on attached" (a
-  specification of a language of conformal spaces, virtual actors and quantum kernels;
-  what was built from it is described in `README.md` and `docs/`).
-- "Use docker build"
-- "Conforma should address the issues the meaning engine facing now not to enforce them.
-  The idea is to develop programming language to provide basis to build on it. Address
-  Conforma limitations to become modern non-scrpting  programming language with native
-  aot capabilities."
-- "No mutex no locks. Only spin-wait and compare-exchange."
-- "Open PR and merge it on green. Start making releases at some point."
+  specification of a language of conformal spaces, virtual actors and quantum kernels, kept
+  as it was given in `docs/specification.md`; what was built from it is described in
+  `README.md` and `docs/`).
 - "Is it possible to accelerate full implementation" - answered with: parallel workers on
   independent pieces, fewer local checks, a pull request merged on green per finished
   item. The owner answered "Go ahead".
@@ -89,7 +86,7 @@ Those that `CLAUDE.md` does not have, in the order they were given.
 - "When QPU backend is not available fallback on GPU simulated QPU and further if GPU
   backend is not available fallback to CPU simulated GPU" (pull request 40).
 - "Extend test coverage to 100%" (started, then paused by the next instruction; given
-  again, twice, after release 0.7.0 and resumed: see "Work that is not on `main`").
+  again, twice, after release 0.7.0 and resumed).
 - "btw I presume we have elliptic conformal geometric algebra math in the fused kernels as
   well"; "Did I instruct you that all math goes to fused kernel? Can we accelerate work
   please!" (pull request 41).
@@ -132,7 +129,7 @@ Those that `CLAUDE.md` does not have, in the order they were given.
   channel the skip-list express lanes are chosen deterministically, not by a random seed -
   and "Across levels and grades" - from any entry a walk moves up or down the levels
   (coarser or finer), across to other grades through the objects the entry meets, and
-  sideways along its own level. The plan is item (4a) of "What comes next".
+  sideways along its own level. It was built in release 0.9.0.
 
 ## The code in one page
 

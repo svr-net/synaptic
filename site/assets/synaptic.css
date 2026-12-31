@@ -183,31 +183,10 @@ a.card .card-title::after { content: " →"; color: var(--accent); }
 .callout.warn .callout-title { color: var(--yellow); }
 .callout.warn li::before { background: var(--yellow); box-shadow: 0 0 0 3px rgba(210,153,34,.18); }
 
-/* ── Pipeline ── */
-.pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
-.pipeline span {
-  font: 12.5px/1.4 var(--mono); padding: 6px 10px; border-radius: 8px;
-  background: var(--code); border: 1px solid var(--border); color: var(--text);
-}
-.pipeline span.hl { border-color: var(--accent-edge); color: var(--accent); background: var(--accent-wash); }
-.pipeline i { font-style: normal; color: var(--muted); }
-
 /* ── Badges ── */
 .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; vertical-align: 1px; white-space: nowrap; }
 .badge.ok { color: var(--green); background: rgba(63,185,80,.12); border: 1px solid rgba(63,185,80,.35); }
 .badge.warn { color: var(--yellow); background: rgba(210,153,34,.12); border: 1px solid rgba(210,153,34,.35); }
-.badge.none { color: var(--muted); background: var(--surface2); border: 1px solid var(--border); }
-
-/* ── Inline code / example ── */
-.mono { font: .9em var(--mono); background: var(--code); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; }
-.mono.nb { white-space: nowrap; }
-.example {
-  margin: 16px 0; padding: 14px 16px; border-radius: var(--radius-lg);
-  background: var(--code); border: 1px solid var(--border); font: 13px/1.65 var(--mono); color: var(--text);
-  overflow-x: auto;
-}
-.example .q { color: var(--muted); }
-.example .a { color: var(--green); }
 
 /* ── Pager ── */
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 40px; }
@@ -228,7 +207,7 @@ a.card .card-title::after { content: " →"; color: var(--accent); }
 .footer-nav { display: flex; flex-direction: column; gap: 4px; }
 .footer-nav a { color: var(--text); opacity: .8; font-size: 13.5px; }
 .footer-nav a:hover { opacity: 1; color: var(--accent); }
-.footer-nav a.current { color: var(--accent); opacity: 1; }
+.footer-nav a[aria-current="page"] { color: var(--accent); opacity: 1; }
 .footer-copy { grid-column: 1 / -1; font-size: 12px; color: var(--muted); padding-top: 16px; border-top: 1px solid var(--border); }
 
 /* ── Story and the turn to the technical part ── */
@@ -279,12 +258,11 @@ a.card:hover .card-icon { color: var(--green); border-color: rgba(63,185,80,.45)
 .pager a { display: flex; flex-direction: column; gap: 2px; }
 .pager .next { align-items: flex-end; }
 .pager small { display: inline-flex; align-items: center; gap: 5px; }
-.pager small .icon { width: 12px; height: 12px; }
 .pg-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
 .pg-name .icon { width: 16px; height: 16px; color: var(--accent); }
 .footer-nav a { display: inline-flex; align-items: center; gap: 8px; }
 .footer-nav a .icon { width: 14px; height: 14px; color: var(--muted); }
-.footer-nav a:hover .icon, .footer-nav a.current .icon { color: var(--accent); }
+.footer-nav a:hover .icon, .footer-nav a[aria-current="page"] .icon { color: var(--accent); }
 
 ::selection { background: rgba(88,166,255,.3); }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -358,11 +336,10 @@ a.card:hover .card-icon { color: var(--green); border-color: rgba(63,185,80,.45)
 /* ══ What the pages of the language add ══ */
 :root { color-scheme: dark; --gold: #e3b341; --pink: #ff7b72; --violet: #d2a8ff; }
 [hidden] { display: none !important; }
-html { scroll-padding-top: 72px; }
+html { scroll-padding-top: 96px; }   /* the header is up to 87px high, where its menu has a line of its own */
 .section > :last-child { margin-bottom: 0; }
 .section ul, .section ol { max-width: 760px; margin: 0 0 14px; padding-left: 1.3em; }
 .section li + li { margin-top: 4px; }
-.section h4 { font-size: 14px; font-weight: 650; margin: 18px 0 6px; color: var(--muted); }
 .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 20; background: var(--surface); padding: 6px 10px; }
 .skip-link:focus { left: 8px; }
 .icon use { pointer-events: none; }
@@ -389,7 +366,6 @@ html { scroll-padding-top: 72px; }
 /* ── Code, and what it prints ── */
 code { font: .9em var(--mono); color: var(--gold); overflow-wrap: anywhere; }
 td:first-child code { overflow-wrap: break-word; }  /* the name a row is about stays whole; the table moves sideways instead */
-kbd { font: .85em var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 pre { overflow-x: auto; margin: 14px 0; padding: 12px 16px; font: 12.5px/1.6 var(--mono); color: var(--text); background: var(--code); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 pre code { font: inherit; color: inherit; overflow-wrap: normal; }
 .tok-keyword { color: var(--pink); }
@@ -412,10 +388,12 @@ figure.code > .prints { flex: 1 1 auto; max-width: 100%; margin-top: -1px; borde
 /* ── Tables, and lists of terms ── */
 .table-wrap { overflow-x: auto; margin: 14px 0 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.55; }
-caption { text-align: left; color: var(--muted); font-size: 12.5px; padding: 8px 14px; }
 th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: var(--muted); padding: 9px 14px; vertical-align: bottom; }
 td { border-top: 1px solid var(--border); padding: 7px 14px; vertical-align: top; }
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* a drawing wider than a phone keeps its size and moves sideways */
+.whole { overflow-x: auto; margin: 14px 0 18px; }
+.whole svg { display: block; width: 100%; min-width: 860px; height: auto; }
 dl.terms { margin: 10px 0 18px; font-size: 13.5px; line-height: 1.55; }
 dl.terms dt { font-weight: 600; break-after: avoid; }
 dl.terms dd { margin: 0 0 9px 1rem; color: var(--muted); break-inside: avoid; }
@@ -448,6 +426,9 @@ dl.terms dd { margin: 0 0 9px 1rem; color: var(--muted); break-inside: avoid; }
 @media print {
   :root { --bg: #fff; --surface: #fff; --surface2: #f6f8fa; --code: #f6f8fa; --border: #d0d7de; --text: #000; --muted: #444; --accent: #0550ae; --green: #116329; --gold: #6b4a00; }
   .site-header, .pages, .sections, .pager, .site-footer { display: none; }
+  .page-hero h1 { background: none; color: var(--text); }   /* its colour is a background, which is not printed */
+  .whole { background: #0d1117; print-color-adjust: exact; }   /* a drawing on a dark ground, and paper cannot be moved sideways */
+  .whole svg { min-width: 0; }
 }
 /* a program is shown by its characters: no two of them are drawn as one (after every `font:`, which sets this back) */
-code, pre, figcaption, .mono { font-variant-ligatures: none; }
+code, pre, figcaption { font-variant-ligatures: none; }

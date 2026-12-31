@@ -1,3 +1,4 @@
+   machine - be -> device
    capital - of -> France
    neuron - fire -> electrical signal
    neuron - have -> axon
@@ -11,9 +12,9 @@
    ocean - some drive -> weather
    dog - some chase -> cat
    Paris - be capital of -> France
-17 facts, 23 things
+19 facts, 25 things
 a poodle is a kind of dog
 a poodle is a kind of animal
-Ok(17) Ok(17) true
+Ok(19) Ok(19) true
 Err(cannot open no such file.txt: No such file or directory)
 exit 0

@@ -1752,6 +1752,16 @@ def Run.stated_only(r: Run, c: Compiled, tree: Int, node: Int) -> List<String> w
                  fn(h: Int) => entry_of(h));
 }
 
+// Whether a word is the plainer one to call a kind of link by: the shorter, and of two as long the first in order.
+def plainer(a: String, b: String) -> Bool {
+  return b == "" || len(a) < len(b) || (len(a) == len(b) && a < b);
+}
+
+// The word that tells what a wording's stem is, as the text wrote it: "located" of "be located in", "toxic" of "be toxic to".
+def stem_word(stem: String, words: String) -> String {
+  return match (starts_with(stem, "a ")) { true => slice(stem, 2, len(stem)), false => verb_said(words, map()), };
+}
+
 // The spheres of the kinds of link of some wordings (`labels`): their world, each stem, and each doing of several wordings, called
 // by the plainest words its facts have for it; and the wordings that lie in each directly. With `all`, every stem's, and the
 // suffixes'.
@@ -1766,7 +1776,6 @@ def link_spheres(p: Program, c: Compiled, run: Run, labels: List<String>, all: B
     return out;
   }
   let world = "kind of link";
-  let plainer = fn(a: String, b: String) => b == "" || len(a) < len(b) || (len(a) == len(b) && a < b);
   var called: Map<String, String> = map();
   var doings: Map<String, String> = map();     // the stem of each doing that has a sphere
   var stems: Map<String, Bool> = map();
@@ -1795,7 +1804,7 @@ def link_spheres(p: Program, c: Compiled, run: Run, labels: List<String>, all: B
     if (w.noun != "") {
       continue;   // the stem and the doing have their own words
     }
-    let plain = [match (starts_with(v, "a ")) { true => slice(v, 2, len(v)), false => verb_said(words, map()), }, words];
+    let plain = [stem_word(v, words), words];
     let whose = [v, d];
     for i in 0 .. 2 {
       if (plainer(plain[i], match (get(called, whose[i])) { Some(c) => c, None => "", })) {

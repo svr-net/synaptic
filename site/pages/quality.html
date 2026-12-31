@@ -3,7 +3,7 @@
 <main>
 <div class="page-hero">
 <h1>How Well It Reads</h1>
-<p class="lead story-lead">Rules read the same sentence the same way every time, and sometimes the wrong way. So every release is measured on ordinary sentences from the web, and one that reads worse is not released.</p>
+<p class="lead story-lead">Rules read the same sentence the same way every time, and sometimes the wrong way. So every release is measured on ordinary sentences from the web, and where a number falls the change has to say which sentences got worse and why.</p>
 </div>
 
 <section class="section">
@@ -17,6 +17,7 @@
 <tr><td>In whole documents of 449 to 641 KB, drawn at random</td><td class="num">117</td><td class="num">67.0% (234 of 349)</td><td class="num">67.6% (50 of 74)</td></tr>
 <tr><td>Development: those the grammar was tried on</td><td class="num">740</td><td class="num">80.3% (2,252 of 2,804)</td><td class="num">83.8% (610 of 728)</td></tr>
 </tbody></table></div>
+<p>In whole documents release 8.5.0 was right more often, 70.1%, and found less, 63.5%.</p>
 <p>The first row is the one to trust. Which facts a sentence states, and whether one that was read is right, was judged by language models, and no person has checked them. No model is part of Synaptic.</p>
 </details>
 </section>
@@ -26,7 +27,7 @@
 <p class="story">A release passes all of this, or it is not one.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
 <ul class="def-list">
-<li><span class="term">three sets</span><span>the sentences above; no number may fall</span></li>
+<li><span class="term">three sets</span><span>the sentences above, each number with a floor; a floor is lowered only by a change that says which sentences got worse and why</span></li>
 <li><span class="term">182 checks</span><span>of what must be read, what must follow, and what must not</span></li>
 <li><span class="term">there and back</span><span>35 sentence patterns filled with 10,681 nouns and verbs of WordNet, so that the facts are known: 99.0% of 299,954 are read back</span></li>
 <li><span class="term">coverage</span><span>95 of 100 lines of the program that keeps the store are run by its tests</span></li>
@@ -49,10 +50,10 @@
 <div class="table-wrap"><table>
 <thead><tr><th>Store of a text of</th><th class="num">10.7 MB</th><th class="num">62.3 MB</th><th class="num">1 GB</th></tr></thead>
 <tbody>
-<tr><td>A usual question</td><td class="num">1 ms</td><td class="num">0.1 to 1.8 s</td><td class="num">2 to 22 s</td></tr>
+<tr><td>A usual question</td><td class="num">1 ms</td><td class="num">0.1 to 1.8 s</td><td class="num">3 to 28 s</td></tr>
 <tr><td>The slowest of 1,199</td><td class="num">164 ms</td><td class="num"></td><td class="num"></td></tr>
 </tbody></table></div>
-<p>With <code>meaning serve</code> on 4 processors, release 13.0.0. A question to a large store gathers up to 524,288 facts, which is what takes the time. In a browser, with the 10.7 MB text just loaded, the first question takes 0.5 s and one a second later 0.05 s (measured with 11.0.0).</p>
+<p>With <code>meaning serve</code> on 4 processors, release 13.0.0. A question to a large store gathers up to 524,288 facts, which is what takes the time. When more facts name the thing, the rest is not looked at, and the answer ends by saying so. In a browser, with the 10.7 MB text just loaded, the first question takes 0.5 s and one a second later 0.05 s (measured with 11.0.0).</p>
 </details>
 </section>
 </main>

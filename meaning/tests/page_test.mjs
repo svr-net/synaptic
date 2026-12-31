@@ -3,9 +3,12 @@
 // in #selfcheck when what follows is in the answer. Then this test uses the page as a reader would: puts its text, asks,
 // finds, and puts a FineWeb-Edu sample when the site has one. With EXPECT_BUILD, the footer must name that commit. Then the
 // page again with ?math=gpu, where the browser's WebGPU runs the engine's kernels if it has one (EXPECT_WEBGPU=1: it must):
-// the page checks itself the same, and an answer is the CPU's. Before that, steps.html, which replays recorded output: its
-// sentences and questions are put to the site's engine, and what it shows must be what the engine says.
-//   node tests/page_test.mjs SITE_DIR|URL      (playwright-core; CHROME: the browser's path, else the installed Chrome)
+// the page checks itself the same, and an answer is the CPU's. Before that storage.html, whose drawing of a whole index must hold what the
+// engine keeps, and walkthrough.html, which replays recorded output: its sentences and questions are put to the site's engine, and what
+// it shows must be what the engine says.
+//   node meaning/tests/page_test.mjs SITE_DIR|URL    (playwright-core; CHROME: the browser's path, else the installed Chrome)
+// A URL is that of ask.html. Its query (?build=COMMIT after a deploy) goes with every page and file asked for here, so that no copy of the
+// site before is judged in place of the new one.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
@@ -15,7 +18,7 @@ const require = createRequire(import.meta.url);
 let pw;
 try { pw = require('playwright-core'); } catch { pw = require('playwright'); }
 const target = process.argv[2];
-if (!target) { console.error('usage: node tests/page_test.mjs SITE_DIR|URL'); process.exit(2); }
+if (!target) { console.error('usage: node meaning/tests/page_test.mjs SITE_DIR|URL'); process.exit(2); }
 const release = /RELEASE: String = "([^"]+)"/.exec(await readFile(new URL('../src/engine/program.synaptic', import.meta.url), 'utf8'))[1];
 let url = target, server;
 if (!/^https?:/.test(target)) {
@@ -32,6 +35,8 @@ if (!/^https?:/.test(target)) {
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   url = `http://127.0.0.1:${server.address().port}/ask.html`;
 }
+// another page or file of the site, with the same query
+const at = (file, more = '') => { const u = new URL(file, url); u.search = [new URL(url).search.slice(1), more].filter(Boolean).join('&'); return u.href; };
 let failed = 0;
 const check = (what, ok, why = '') => { console.log((ok ? 'ok ' : 'FAIL ') + what + (ok ? '' : ': ' + why)); if (!ok) failed = 1; };
 // --enable-unsafe-webgpu: WebGPU, which a browser without a window keeps behind the flag.
@@ -78,6 +83,21 @@ try {
   };
   // the page opens with a question to the example answered; a kind of question shows what it takes, and no more
   check('a first answer is there', (await page.textContent('#out')).includes('Marie Curie be born in Warsaw') && await page.inputValue('#branch') === 'example', await page.textContent('#out'));
+  // the example has a branch of its own: another text goes into the branch named before it, and so does a file
+  const example = await page.inputValue('#text');
+  const goesTo = async () => { await page.fill('#text', 'A wren is a bird.'); await run('put', 'wrote'); await page.fill('#text', example); return page.inputValue('#branch'); };
+  const first = await goesTo();
+  await page.fill('#branch', 'page-own');
+  await press(page, 'examples button');
+  const between = await page.inputValue('#branch'), second = await goesTo();
+  check("a reader's own text goes into their own branch, not the example's", [first, between, second].join(' ') === 'main example page-own', [first, between, second].join(' '));
+  await press(page, 'examples button');
+  await page.evaluate(() => { document.getElementById('out').textContent = ''; });
+  await page.setInputFiles('#file-in', { name: 'birds.txt', mimeType: 'text/plain', buffer: Buffer.from('A heron is a bird.') });
+  await page.waitForFunction(() => document.getElementById('out').textContent !== '' && document.getElementById('status').textContent === '', null, { timeout: 60000 });
+  check('a file is read into it too, and can be chosen again', (await page.textContent('#out')).startsWith('put birds.txt\nread ') && await page.inputValue('#branch') === 'page-own' && await page.inputValue('#file-in') === '', await page.textContent('#out'));
+  await page.focus('#put'); await page.keyboard.press('Tab');
+  check('the keyboard reaches the button for a file', await page.evaluate(() => document.activeElement.id) === 'file-in', await page.evaluate(() => document.activeElement.outerHTML));
   const takes = {};
   for (const kind of ['ask', 'path', 'impact', 'like', 'findings', 'find']) { await page.click('#' + kind); takes[kind] = await page.evaluate(() => ['name', 'kind', 'name2'].filter(id => document.getElementById(id).offsetParent).join(' ')); }
   check('each kind of question shows what it takes', JSON.stringify(takes) === JSON.stringify({ ask: 'name', path: 'name name2', impact: 'name', like: 'name', findings: '', find: 'name kind name2' }), JSON.stringify(takes));
@@ -116,8 +136,8 @@ try {
     await page.waitForFunction(() => document.getElementById('entry-out').textContent !== '' && document.getElementById('status').textContent === '', null, { timeout: 60000 }).catch(() => {});
     return page.textContent('#entry-out');
   };
-  for (const [name, is, kept] of [['MV', 'u:MV\n  is         a link of the grammar', 'Synaptic'], ['-ness', '-ness\n  is         a suffix', 'Synaptic'],
-                                  ['modal', '=modal\n  is         a list or a rule of phrases', 'Synaptic'], ['whales', 's:whale\n  is         a stem, a form of one or a name', 'the store'],
+  for (const [name, is, kept] of [['MV', 'u:MV\n  is         a link of the grammar', 'the language'], ['-ness', '-ness\n  is         a suffix', 'the language'],
+                                  ['modal', '=modal\n  is         a list or a rule of phrases', 'the language'], ['whales', 's:whale\n  is         a stem, a form of one or a name', 'the store'],
                                   ['Marie Curie', 'Marie Curie\n  is         a name of the texts', 'the store'], ['1867', '1867\n  is         a figure of the texts', 'the store']]) {
     const told = await entry(async () => { await page.fill('#entry', name); await page.press('#entry', 'Enter'); });
     check(`the index: "${name}" and where it is kept`, told.includes(is + '\n  kept in    ' + kept + '\n'), told.slice(0, 300));
@@ -180,20 +200,22 @@ try {
   check('what was read is told above that answer', meanwhile.after.startsWith('put into long') && meanwhile.after.includes(meanwhile.answer), meanwhile.after.slice(0, 200));
   check('the page never stands still for a second while it reads', meanwhile.frozen < 1000, meanwhile.frozen + ' ms');
   await page.fill('#text', own);
-  const sample = await (await fetch(url.replace(/index\.html.*$/, 'fineweb/rows.json'))).text();
+  const sample = await (await fetch(at('meaning/fineweb/rows.json'))).text();
   if (sample.length > 100) await run('fw-rows', 'wrote'); else console.log('skip FineWeb-Edu: no sample in this site');
   check('no error on the page', errors.length === 0, errors.join('; '));
 
   // A branch cut into sections, put through the same meaning.js: its files are in IndexedDB, each once, and go with it.
   const cut = await page.evaluate(async () => {
-    const { loadMeaning } = await import(new URL('meaning/meaning.js', location.href)), m = await loadMeaning();
+    const suffix = location.search, { loadMeaning } = await import(new URL('meaning/meaning.js' + suffix, location.href)), m = await loadMeaning({ suffix });
     const text = Array.from({ length: 400 }, (_, i) => `Town${i} is a town. Town${i} is located in Region${i % 20}. Region${i % 20} is a region.`).join('\n');
     const kept = () => new Promise((ok, no) => {
-      const r = indexedDB.open('synaptic meaning-core');
+      const r = indexedDB.open('conforma meaning-core');   // the language's name until 6.1.1, kept in src/wasm.cpp
       r.onerror = no;
       r.onsuccess = () => {
-        const q = r.result.transaction('files').objectStore('files').getAllKeys();
-        q.onsuccess = () => { r.result.close(); ok(q.result); };
+        try {
+          const q = r.result.transaction('files').objectStore('files').getAllKeys();
+          q.onsuccess = () => { r.result.close(); ok(q.result); };
+        } catch (e) { r.result.close(); no(e); }   // another name, and so no such store: told, not waited for
       };
     });
     const told = await m.put('page-cut', text, { section: 100 });
@@ -208,7 +230,7 @@ try {
 
   // A branch as a release up to 10.0.0 kept it, in a database of its own: the page's next visit has it in the store.
   await page.evaluate(async () => {
-    const { loadMeaning } = await import(new URL('meaning/meaning.js', location.href)), m = await loadMeaning({ persist: null });
+    const suffix = location.search, { loadMeaning } = await import(new URL('meaning/meaning.js' + suffix, location.href)), m = await loadMeaning({ persist: null, suffix });
     await m.put('page-old', 'A heron is a bird. A bird is an animal.');
     const file = await m.exportProgram('page-old');
     await new Promise((ok, no) => {
@@ -276,6 +298,10 @@ try {
         JSON.stringify([small, large]) + ' ' + await phone.textContent('#space-pick'));
   await phone.tap('#space-pick button:last-child');
   check('phone: and the whole picture is one tap away', Math.abs((await dog()).w - small.w) < 1, JSON.stringify(await dog()));
+  await phone.evaluate(() => [...document.querySelectorAll('#nest circle.sph')].find(e => e.textContent.startsWith('dog (')).focus());
+  await phone.keyboard.press('Enter');
+  const held = await phone.evaluate(() => document.activeElement.textContent);
+  check('a sphere is picked with the keyboard, and keeps it', held.startsWith('dog (') && (await dog()).w > 100 && /^dog \(/.test(await phone.textContent('#space-pick')), held.slice(0, 100));
   // the parts of the site are one tap away (tests/site.sh checks the menu of every page)
   const menu = await phone.evaluate(() => [...document.querySelectorAll('.site-header nav a')].map(a => { const r = a.getBoundingClientRect(); return [a.getAttribute('href'), r.width > 0 && r.right <= innerWidth].join(' '); }));
   check('phone: the menu is all on the screen', menu.join(', ') === 'index.html true, engine.html true, language.html true, ask.html true', menu.join(', '));
@@ -285,14 +311,14 @@ try {
 
   // The drawing of the whole index: its facts, its entries and the sizes of its files are what the engine gives now.
   const store = await browser.newPage();
-  await store.goto(url.replace(/ask\.html.*$/, 'storage.html'));
+  await store.goto(at('storage.html'));
   const whole = await store.evaluate(async () => {
-    const svg = document.querySelector('.whole svg'), m = await (await import('./meaning/meaning.js')).loadMeaning({ persist: '' });
+    const suffix = location.search, svg = document.querySelector('.whole svg'), m = await (await import('./meaning/meaning.js' + suffix)).loadMeaning({ persist: '', suffix });
     await m.put('whole', svg.dataset.text);
-    const mb = async name => ((await new Response((await fetch('./meaning/' + name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).byteLength / 1e6).toFixed(2) + ' MB';
+    const mb = async name => ((await new Response((await fetch('./meaning/' + name + suffix)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).byteLength / 1e6).toFixed(2) + ' MB';
     return { facts: [...svg.querySelectorAll('[data-fact]')].map(f => f.dataset.fact).sort().join('; '), read: (await m.facts('whole')).trim().split('\n').map(l => l.split('\t')[0]).sort().join('; '),
              entries: [svg.dataset.entries, /^entries\t(\d+)/m.exec(await m.space('whole'))[1]], bytes: [+svg.dataset.bytes, (await m.exportProgram('whole')).length],
-             drawn: svg.textContent, sizes: [await mb('en.grammar.gz'), await mb('en.words.gz')], words: (await (await fetch('./meaning/en.words.sha256')).text()).slice(0, 8) };
+             drawn: svg.textContent, sizes: [await mb('en.grammar.gz'), await mb('en.words.gz')], words: (await (await fetch('./meaning/en.words.sha256' + suffix)).text()).slice(0, 8) };
   });
   check('the whole index: the facts drawn are those the engine reads', whole.facts === whole.read, 'drawn ' + whole.facts + ', read ' + whole.read);
   check('the whole index: its entries', whole.entries[0] === whole.entries[1] && whole.drawn.includes('524 entries') && whole.drawn.includes('110,763 entries'), whole.entries.join(', '));
@@ -303,7 +329,7 @@ try {
   const steps = await browser.newPage({ viewport: { width: 380, height: 800 } });
   const stepErrors = [];
   steps.on('pageerror', e => stepErrors.push(e.message));
-  await steps.goto(url.replace(/ask\.html.*$/, 'walkthrough.html'));
+  await steps.goto(at('walkthrough.html'));
   const shown = await steps.evaluate(() => {
     const each = (id, read) => [...document.querySelectorAll('#' + id + ' button')].map(b => { b.click(); return { asked: b.textContent, ...read() }; });
     const said = p => [...p.childNodes].filter(n => n.nodeName !== 'SMALL').map(n => n.textContent).join('') + ' @' + /at byte (\d+)/.exec(p.textContent)[1];
@@ -312,7 +338,7 @@ try {
              bytes: +/The file is (\d+) bytes/.exec(document.body.textContent)[1], wide: document.documentElement.scrollWidth > innerWidth };
   });
   const given = await steps.evaluate(async ({ text, questions }) => {
-    const m = await (await import('./meaning/meaning.js')).loadMeaning({ persist: null });
+    const suffix = location.search, m = await (await import('./meaning/meaning.js' + suffix)).loadMeaning({ persist: null, suffix });
     await m.put('steps', text);
     const answers = [];
     for (const q of questions) {
@@ -335,7 +361,7 @@ try {
   const gpu = await browser.newPage();
   const gpuErrors = [];
   gpu.on('pageerror', e => gpuErrors.push(e.message));
-  await gpu.goto(url.replace(/ask\.html.*$/, 'ask.html?math=gpu'));
+  await gpu.goto(at('ask.html', 'math=gpu'));
   await gpu.waitForFunction(() => document.getElementById('selfcheck').textContent !== '', null, { timeout: 120000 }).catch(() => {});
   check('math gpu: the page checked itself', await gpu.textContent('#selfcheck') === 'ok', (await gpu.textContent('#selfcheck')) + ' ' + gpuErrors.join('; '));
   const level = (await gpu.textContent('#version-foot')).replace(/^.*math /, '');

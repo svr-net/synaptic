@@ -21,8 +21,8 @@
 // any of them. Findings still list the cycles as stated. Each tree lies in a world sphere of its own, on its own axis of
 // the space.
 //
-// The links are Synaptic's: the space keeps a router channel for each grade (`channels: grade`), and links each sphere to
-// the smallest spheres that hold it as it comes in, so that what is asked of a sphere is asked of all that lies in it. What the texts
+// The links are Synaptic's: the space keeps a router channel for each grade, and links each sphere to the
+// smallest spheres that hold it as it comes in, so that what is asked of a sphere is asked of all that lies in it. What the texts
 // say lies in what is an edge of the space besides, the fact's own, or that of the name whose words say it (world.synaptic): a question
 // walks those up or down, a level at a time (Nodes.ways), and so has the way to each name as well.
 

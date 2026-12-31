@@ -410,6 +410,7 @@ struct Checker::Impl {
       while (end < note.message.size() && note.message[end] >= '0' && note.message[end] <= '9') ++end;
       note.message.erase(at + 2, end - at - 2);
     }
+    if (note.message.find('$') != std::string::npos) note.message = plain_name(note.message);
     note.span = asked->second.second;
     diags->push_back(std::move(note));
   }
@@ -456,7 +457,8 @@ struct Checker::Impl {
     if (names_module(written, span.file)) {
       error(span, "E0305", "`" + written + "` is the name an imported file is reached by here");
     }
-    if (info.spaces.count(name) != 0 || info.actors.count(name) != 0) {
+    // Inside a module of the library a name of its own stands before one of the program, which it knows nothing of.
+    if (span.file < kLibraryFile && (info.spaces.count(name) != 0 || info.actors.count(name) != 0)) {
       error(span, "E0305", "`" + name + "` is already the name of a space or an actor");
     }
     if (info.variants.count(name) != 0 || info.structs.count(name) != 0 || info.enums.count(name) != 0 || is_pattern_type(name)) {
@@ -2372,7 +2374,10 @@ struct Checker::Impl {
   }
   void put_types(Expr& e, const std::map<std::string, Type>& bound) const {
     if (e.kind == Expr::Kind::Ident) {
-      if (const auto it = bound.find(e.text); it != bound.end() && it->second.kind == K::Space) e.text = it->second.name;
+      if (const auto it = bound.find(e.text); it != bound.end() && it->second.kind == K::Space) {
+        e.text = it->second.name;
+        e.integer = 1;
+      }
       return;
     }
     for (ExprPtr& a : e.args) {
@@ -3030,7 +3035,7 @@ struct Checker::Impl {
     for (std::size_t i = 0; i < e.args.size(); ++i) {
       if (!pattern.params[i].type.is_space()) continue;
       const Expr& a = *e.args[i];
-      if (a.kind != Expr::Kind::Ident || find(a.text) != nullptr || info.spaces.count(a.text) == 0) {
+      if (!names_space(a)) {
         error(a.span, "E0302", "`" + pattern.params[i].name + "` of `" + pattern.name + "` takes a space by its name, found " + describe(a));
         return false;
       }
@@ -4064,11 +4069,18 @@ struct Checker::Impl {
     return it == gone.end() ? nullptr : it->second;
   }
 
+  /// Whether an expression is the name of a declared space, not of a variable.
+  bool names_space(const Expr& e) {
+    return e.kind == Expr::Kind::Ident && info.spaces.count(e.text) != 0 && (e.integer == 1 || find(e.text) == nullptr);
+  }
+
   /// Whether the first value of a call is a declared space: then it is a call of a space, whatever functions the program has.
   bool calls_space(const Expr& e) {
-    if (generics.count(e.text) != 0) return false;  // a function that takes a space
-    return e.kind == Expr::Kind::Call && !e.args.empty() && e.args[0]->kind == Expr::Kind::Ident && info.spaces.count(e.args[0]->text) != 0 &&
-           find(e.args[0]->text) == nullptr;
+    if (const auto own = generics.find(e.text); own != generics.end()) {  // a function that takes a space first
+      const std::vector<ast::Param>& params = own->second->params;
+      if (!params.empty() && params[0].type.is_space()) return false;
+    }
+    return e.kind == Expr::Kind::Call && !e.args.empty() && names_space(*e.args[0]);
   }
 
   /// A call of a space with what it takes by name in its place, an empty string where something is left out:
@@ -4124,7 +4136,8 @@ struct Checker::Impl {
     if (e.text == "match") return match_call(e, space);
     if (e.text.rfind("Space.", 0) != 0) {
       e.text = plain_name(e.text);  // a file with a private function of that name calls it otherwise
-      const auto call = space_calls().find(e.text);
+      const bool of_reader = e.text == kReadingPut && e.span.file >= kLibraryFile;
+      const auto call = space_calls().find(of_reader ? "put" : e.text);
       if (call == space_calls().end()) {
         const char* now = instead_of(e.text);
         error(e.span, "E0300", "a space has no call `" + e.text + "`", now != nullptr ? "write `" + std::string(now) + "`" : "");
@@ -4162,17 +4175,17 @@ struct Checker::Impl {
       return make(K::Point, space);
     }
     needs(kActorIo);
-    if (fn == "put") {
+    if (fn == "put" || fn == kReadingPut) {
       names_arg(arg(1), "what is put in");
       lists_arg(arg(2), "what it lies in");
       lists_arg(arg(3), "what it is tagged with");
       if (!is_left_out(arg(4))) (void)positions_arg(arg(4), space, "the position");
       if (!is_left_out(arg(5))) numbers_arg(arg(5), "the radius");
       if (!is_left_out(arg(6))) lists_arg(arg(6), "the points it goes through");
-      if (space_dim(space) == 2 && is_left_out(arg(4)) && is_left_out(arg(6))) {
+      if (fn == "put" && space_dim(space) == 2 && is_left_out(arg(4)) && is_left_out(arg(6))) {
         error(arg(0).span, "E0306", "without `at:`, `put` needs a space of 3 dimensions or more, and `" + space + "` has 2", "leave `dim` out");
       }
-      return make(K::Unit);
+      return fn == "put" ? make(K::Unit) : list_of(make(K::Int));
     }
     if (fn == "link" || e.text == "Space.unlink") {
       names_arg(arg(1), "what the link comes from");

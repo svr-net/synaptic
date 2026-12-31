@@ -11,23 +11,26 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## 14.0.0
 
-Breaking: the language has another name, and with it its command and its files; a type of a program's own cannot be named `Space`; and a
-link said twice counts once. The number is above that of Conforma's last release and of Meaning's, as the two are one repository and have
-one version from here on.
+Breaking: the language has another name, and with it its command, its files and every name that C, C++ and JavaScript see; a type of a
+program's own cannot be named `Space`; and a link said twice counts once. The number is above that of Conforma's last release and of
+Meaning's, as the two are one repository and have one version from here on.
 
 - **The language is called Synaptic**, until 6.1.1 it was Conforma. The command is `synaptic`, a program a `.synaptic` file, a package's file
-  `synaptic.package`, the headers `include/synaptic`, the library `libsynaptic.a`, the variables of the environment `SYNAPTIC_...`, and a
-  page loads a library with `synapticLoad`. A program is brought over by renaming its files, and its imports of them; nothing in the
-  language's own words changed. A space that an earlier release saved loads as before, and so
-  does what an actor or a page kept.
-- **One website for all of it**, in the style of Synaptic's own pages: The Model, The Engine, The Language, and a page where a text is read
-  and asked in the browser. The pages are made by a program in Synaptic (`site/build.synaptic`).
+  `synaptic.package`, the headers `include/synaptic`, the library `libsynaptic.a`, the variables of the environment `SYNAPTIC_...`,
+  every name that C and C++ use (`synaptic_error`, `synaptic_result`, `synaptic_close`, `synaptic_register_...`,
+  `synaptic_engine_...`, `SYNAPTIC_MATH_...`, the namespace `synaptic`), and a page loads a library with `synapticLoad`. A program is
+  brought over by renaming its files and the file names in its imports, and a package's `conforma.package`; C, C++ and JavaScript that
+  call one use the new names. Nothing in the language's own words changed. A function whose name starts with `synaptic_` can no longer
+  be exported (E0330). A space that an earlier release saved loads as before, and so does what an actor or a page kept.
+- **One website for all of it**, in the style of the pages this repository had before: The Model, The Engine, The Language, and a page
+  where a text is read and asked in the browser. The pages are made by a program in Synaptic (`site/build.synaptic`).
 
 - **`read_into(S, path)`: reading a text is a call of the language.** What an English text says becomes things and links of a space, and
   `over`, `under`, `match`, `nearest` and `save` answer as they do for what a program said itself. It needs no import. The reader is that of
   Meaning, now part of the library (`std:reading`) and used by both. It comes compiled with the language: a program of three lines that
-  reads a text runs in a tenth of a second, and `synaptic build` compiles no reader. An installation has a new folder, `grammar/`, with
-  the grammar of English and its words; `SYNAPTIC_GRAMMAR` names another.
+  reads two sentences takes 0.09 s (`docs/measured.md`), and `synaptic build` compiles no reader. The end of a line ends a sentence. A
+  thing that may not lie where a text says gets a link, `be`, instead. The folder `grammar/` of an installation now holds all the words
+  of the grammar of English, `en.words`, in place of the few hundred of `sample.words`; `SYNAPTIC_GRAMMAR` names another folder.
 - **A function that takes a space**: `def names(S: Space, hits: List<Hit<S>>)` is written once and called with any space of the program.
   `Space` is now a name of the language: a program's own type cannot have it (E0305).
 - `private import "x.synaptic";` without a name makes what the file declares known in the importing file alone. It was an error (E0214).
@@ -38,6 +41,8 @@ one version from here on.
   same ends and label, and `match`, `size(S, "links")` and `remove` counted each; a text that says a thing in two places filled the space
   with doubles. A file saved with doubles still loads with them.
 - A module that was given a space (`import "m" in S;`) can hand it on to a module it imports the same way.
+- `meaning index` says of the parts of the grammar that they are kept in the language, and names a kind of link by the word the texts have
+  for it.
 
 ## 6.1.1
 

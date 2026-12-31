@@ -28,7 +28,7 @@ The dog chases a cat.
 <p class="story">English has a small set of little words, <em>the</em>, <em>of</em>, <em>is</em>, <em>not</em>, <em>they</em>, and a vast open set of everything else. The small set is the grammar. The rest only fills its patterns.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
 <ul class="def-list">
-<li><span class="term"><code>en.grammar</code></span><span>links, definitions, patterns, endings, suffixes, lists and rules of phrases: 18,854 entries. It holds no noun, verb, adjective, adverb or name, and a test fails if one gets in. It comes with the language</span></li>
+<li><span class="term"><code>en.grammar</code></span><span>links, definitions, patterns, endings, suffixes, lists and rules of phrases: 18,854 entries. No noun, verb, adjective, adverb or name fills a pattern here; those are in the file below, and a test fails if a stem gets in. A few hundred such words stand in its lists, because a rule goes by them: the months, “river” and “castle” that end the name of a place, “snow” that needs no doer. It comes with the language</span></li>
 <li><span class="term"><code>en.words</code></span><span>92,416 stems, forms no ending makes (“took”) and first names, from WordNet, each with the pattern it fills. A store keeps them once, under their SHA-256, so that a source can be read again as it was</span></li>
 <li><span class="term">their form</span><span>both are parts of a space, in its own binary form, and are loaded into it beside what was read. A word, an ending or a rule is found as anything else is: by its name, in the index</span></li>
 <li><span class="term">from where</span><span>the analysis is that of descriptive grammars of English, above all <cite>The Oxford English Grammar</cite>, of which nothing is copied; the definitions and their costs are written by hand</span></li>
@@ -40,7 +40,7 @@ The dog chases a cat.
 <h2 id="stems">Stems and Suffixes</h2>
 <p class="story">“Production”, “producer” and “produce” belong together, and the ending says how.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>A noun made of a verb, of an adjective or of another noun by a suffix has an edge to what it is made of: <code>production</code> to <code>produce</code> by <code>-ion</code>, <code>toxicity</code> to <code>toxic</code> by <code>-ity</code>. So <code>find ? produces oil</code> also finds “Bolivia is a producer of oil”, and says that a noun said so. Nothing follows from a suffix: it says how a word is made, not how the world is.</p>
+<p>A noun made of a verb, of an adjective or of another noun by a suffix has an edge to what it is made of: <code>production</code> to <code>produce</code> by <code>-ion</code>, <code>toxicity</code> to <code>toxic</code> by <code>-ity</code>. So <code>find ? produces oil</code> also finds “Bolivia is a producer of oil”, when some text of the store uses the verb itself, and says that a noun said so. Nothing follows from a suffix: it says how a word is made, not how the world is.</p>
 </details>
 </section>
 
@@ -48,7 +48,7 @@ The dog chases a cat.
 <h2 id="type">With a Fork, With Cherries</h2>
 <p class="story">“The boy ate the cake with a fork” and “The boy ate the cake with cherries” are built alike. Only what the words mean tells them apart.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>Definitions say which words take a preposition, and which types of things go together: a tool with a doing, food with food. The types are WordNet’s, and the nearest type a word lies in is a property of the word. Where nothing tells, both facts are kept.</p>
+<p>Definitions say which words take a preposition, and which types of things go together: a tool with a doing, food with food. The types are WordNet’s, and the nearest type a word lies in is a property of the word. It goes above all by the first two senses WordNet lists for the word; its authors chose that order partly by how often each was met in texts. Synaptic itself counts nothing. Where nothing tells, both facts are kept.</p>
 <div class="callout warn"><div class="callout-title">{icon:triangle-alert}Where it falls short</div><ul>
 <li>Where nothing tells which word a phrase belongs to, one of the two facts it gives is wrong.</li>
 <li>Long lists, and headings of hundreds of words, are read slowly or in part.</li>

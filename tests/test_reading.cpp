@@ -112,6 +112,11 @@ TEST(space_functions, a_space_goes_with_other_parameters_and_on_to_another_funct
          "6 6\n");
 }
 
+TEST(space_functions, a_function_of_types_named_as_a_call_of_a_space_leaves_that_call_alone) {
+  prints("def remove<T>(xs: List<T>, i: Int) -> List<T> {\n  return xs;\n}\nspace Zoo;\nput(Zoo, [\"dog\", \"cat\"]);\nprint(remove([1, 2], 1), remove(Zoo, \"dog\"), size(Zoo));\n",
+         "[1, 2] 1 1\n");
+}
+
 TEST(space_functions, what_is_no_space_is_refused) {
   const std::string start = "space Zoo;\ndef g(S: Space) with actor_io {\n  put(S, \"x\");\n}\n";
   refused(start + "let x = 3;\ng(x);\n", "E0302", "takes a space by its name");
@@ -208,15 +213,55 @@ TEST(reading, a_text_that_goes_in_a_circle_is_read) {
          "Ok(3)\n[vehicle, machine] [[machine, be, car, ->]]\n");
 }
 
+TEST(reading, what_may_not_lie_in_a_thing_is_linked_to_it) {
+  const Text text("reading_road.txt", "A street is a road.\n");
+  prints("space World;\nput(World, [\"a\", \"b\"]);\nput(World, \"road\", between: [\"a\", \"b\"]);\nprint(read_into(World, " + text.quoted() + "));\n"
+         "for way in match all () -[]-> () in World {\n  print(way[0], way[1], way[2]);\n}\n",
+         "Ok(1)\nstreet be road\n");
+}
+
+// Each of two texts says of 400 pairs of things what the other says the other way round: whichever is first, the other is a link.
+TEST(reading, texts_that_contradict_each_other_are_read_at_once) {
+  std::string there, back;
+  const auto word = [](int n) {
+    std::string out;
+    for (int i = 0; i < 4; ++i, n /= 8) out += std::string(1, "bdfgklmp"[n % 8]) + "aeio"[(n + i) % 4];
+    return out;
+  };
+  for (int i = 0; i < 400; ++i) {
+    there += "A " + word(2 * i) + " is a " + word(2 * i + 1) + ".\n";
+    back += "A " + word(2 * i + 1) + " is a " + word(2 * i) + ".\n";
+  }
+  const Text one("reading_there.txt", there), other("reading_back.txt", back);
+  prints("system {\n  threads: 4,\n}\nspace World;\nactor Lib {\n  on Read(path: String) -> Bool with actor_io, io {\n    return is_ok(read_into(World, path));\n  }\n}\n"
+         "let a = Lib(\"a\") ? Read(" + one.quoted() + ");\nlet b = Lib(\"b\") ? Read(" + other.quoted() + ");\nprint(await a, await b, size(World) > 700);\n",
+         "true true true\n");
+}
+
+TEST(reading, a_program_with_a_store_reads_its_texts_at_every_run) {
+  const Text text("reading_kept.txt", "A poodle is a dog.\n");
+  const std::filesystem::path store = std::filesystem::temp_directory_path() / "synaptic_reading_store";
+  std::filesystem::remove_all(store);
+  for (int i = 0; i < 2; ++i) {
+    prints("system {\n  store: \"" + store.string() + "\",\n}\nspace World;\nprint(read_into(World, " + text.quoted() + "), size(World));\n", "Ok(1) 2\n");
+  }
+  bool of_reader = false;
+  for (const auto& file : std::filesystem::directory_iterator(store)) of_reader = of_reader || file.path().filename().string().rfind("Reading", 0) == 0;
+  CHECK(!of_reader);
+  std::filesystem::remove_all(store);
+}
+
 TEST(reading, what_cannot_be_read_is_said_and_nothing_is_put_in) {
   prints("space World;\nprint(read_into(World, \"/nowhere/a.txt\"), size(World));\n", "Err(cannot open /nowhere/a.txt: No such file or directory) 0\n");
   refused("print(read_into(\"a.txt\"));\n", "E0303", "`read_into` takes 2");
   refused("space World;\nprint(read_into(World, 3));\n", "E0302", "");
+  refused("space Flat {\n  dim: 2,\n}\nprint(read_into(Flat, \"a.txt\"));\n", "E0306", "3 dimensions or more");
 }
 
 TEST(reading, a_function_of_that_name_that_a_program_declares_is_the_one_it_calls) {
   prints("def read_into(n: Int) -> Int {\n  return n + 1;\n}\nprint(read_into(3));\n", "4\n");
   prints(Files{{"main.synaptic", "import \"mine.synaptic\";\nprint(read_into(3));\n"}, {"mine.synaptic", "def read_into(n: Int) -> Int {\n  return n * 2;\n}\n"}}, "6\n");
+  prints(Files{{"main.synaptic", "private import \"mine.synaptic\";\nprint(read_into(3));\n"}, {"mine.synaptic", "def read_into(n: Int) -> Int {\n  return n * 2;\n}\n"}}, "6\n");
 }
 
 TEST(reading, a_program_may_have_types_and_functions_named_as_the_readers_are) {
@@ -224,6 +269,10 @@ TEST(reading, a_program_may_have_types_and_functions_named_as_the_readers_are) {
   prints("space World;\nstruct Kind {\n  n: Int,\n}\nstruct TextParts {\n  kind: Kind,\n}\ndef whole(k: Kind) -> Int {\n  return k.n;\n}\n"
          "print(read_into(World, " + text.quoted() + "), whole(TextParts(Kind(5)).kind));\n",
          "Ok(1) 5\n");
+  // Nor do the names inside `read_into` itself, or those of the library's lists, stand in a program's way.
+  prints("struct T {\n  n: Int,\n}\nactor A {\n  on Hi() -> Int {\n    return 1;\n  }\n}\nspace facts;\nspace i;\nspace path;\n"
+         "print(read_into(facts, " + text.quoted() + "), read_into(i, " + text.quoted() + "), read_into(path, " + text.quoted() + "), T(5), await A(\"a\") ? Hi());\n",
+         "Ok(1) Ok(1) Ok(1) T(n: 5) 1\n");
   // Its space and its actors are the program's as well, so there a name is taken; a program that reads no text has them for itself.
   refused("space ReadingLanguage;\nprint(read_into(ReadingLanguage, " + text.quoted() + "));\n", "E0305", "a name of the reader of texts");
   refused("space World;\nactor ReadingText {\n}\nprint(read_into(World, " + text.quoted() + "));\n", "E0305", "a name of the reader of texts");

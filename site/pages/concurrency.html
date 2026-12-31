@@ -265,7 +265,7 @@ print("configured");
 <li>A <code>tell</code> (<code>!</code>) returns as soon as the message is queued; <code>settle()</code> at the top level runs until no message is left.</li>
 <li>A change to a space's field is seen by its own client in the next search; another actor sees the field before or after it, never a mixture.</li>
 <li><strong>Activation</strong> comes with the first message: the object is made, its snapshot restored, <code>on activate</code> runs. <strong>Passivation</strong> stores a snapshot and removes the object: by <code>passivate(a)</code>, <code>sweep()</code> or a pool's sweeper. An actor that has received something newer stays active.</li>
-<li>An error a program causes inside an engine actor (a duplicate name, a qubit used after measurement) comes back as E0900 with the line; the engine actor keeps its state.</li>
+<li>An error a program causes inside an engine actor (a name the space does not hold, a qubit used after measurement) comes back as E0900 with the line; the engine actor keeps its state.</li>
 </ul>
 </section>
 

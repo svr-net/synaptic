@@ -34,8 +34,8 @@
 //     space [NAME] [--limit N]
 //                        the space a question about NAME runs in (every name, without one), as Synaptic holds it: the
 //                        spheres, and the links it keeps between them, at most N spheres (200)
-//     index [NAME]       what the space's index holds under a word, an ending, a link or a name, and whether that is kept in Synaptic or in
-//                        the store; without one, every part of it counted, each entry looked up again
+//     index [NAME]       what the space's index holds under a word, an ending, a link or a name, and whether that is kept in the
+//                        language or in the store; without one, every part of it counted, each entry looked up again
 //     serve              questions on the standard input, one a line, their fields separated by tabs (ask NAME [LIMIT],
 //                        find SUBJECT KIND OBJECT [LIMIT], impact NAME [HOPS [LIMIT]], like NAME [LIMIT], findings [LIMIT],
 //                        path A B, space [NAME [LIMIT]], index [NAME]), each answered and followed by a line ".": the program is read once for

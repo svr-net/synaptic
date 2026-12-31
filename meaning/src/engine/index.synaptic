@@ -2,8 +2,8 @@
 // up again by its name, and `meaning index NAME` shows the entries a word, an ending, a link or a name of a text has. All that a text is
 // read by and all that it says are entries of the one space (`Meaning`); they differ only in where their bytes are kept:
 //
-//   Synaptic    the grammar: the links and their templates, patterns, endings, suffixes, lists of words, and the rules of phrases
-//   the store   the words (stems and first names), and what each branch says (names, kinds of link, figures, dates and facts)
+//   the language   the grammar: the links and their templates, patterns, endings, suffixes, lists of words, and the rules of phrases
+//   the store      the words (stems and first names), and what each branch says (names, kinds of link, figures, dates and facts)
 
 import "std:links";
 import "std:list";
@@ -17,7 +17,7 @@ import "compiled.synaptic";
 import "world.synaptic";
 import "query.synaptic";
 
-const IN_SYNAPTIC = "Synaptic";
+const IN_LANGUAGE = "the language";
 const IN_STORE = "the store";
 
 // A part of the index: what its entries are, and what one of them is; how their names begin; and where their bytes are kept.
@@ -29,21 +29,21 @@ struct Part {
 }
 
 def language_parts() -> List<Part> {
-  return [Part("links of the grammar", "a link of the grammar", "u:", IN_SYNAPTIC),
-          Part("right ends of links", "the right end of a link", "r:", IN_SYNAPTIC),
-          Part("left ends of links", "the left end of a link", "l:", IN_SYNAPTIC),
-          Part("templates", "a template", "d:", IN_SYNAPTIC),
-          Part("lanes of templates", "a lane of a template", "t:", IN_SYNAPTIC),
-          Part("tables of templates", "a table of templates", "o:", IN_SYNAPTIC),
-          Part("patterns that words fill", "a pattern that words fill", "p:", IN_SYNAPTIC),
-          Part("endings", "an ending", "e:", IN_SYNAPTIC),
-          Part("suffixes", "a suffix", "-", IN_SYNAPTIC),
-          Part("rules of sentences", "a rule of sentences", "q:", IN_SYNAPTIC),
-          Part("rules of spelling", "a rule of spelling", "x:", IN_SYNAPTIC),
-          Part("cuts of words", "a cut of words", "c:", IN_SYNAPTIC),
-          Part("lists and rules of phrases", "a list or a rule of phrases", "=", IN_SYNAPTIC),
-          Part("types of things", "a type of things", "y:", IN_SYNAPTIC),
-          Part("words of the grammar", "a word of the grammar", "w:", IN_SYNAPTIC),
+  return [Part("links of the grammar", "a link of the grammar", "u:", IN_LANGUAGE),
+          Part("right ends of links", "the right end of a link", "r:", IN_LANGUAGE),
+          Part("left ends of links", "the left end of a link", "l:", IN_LANGUAGE),
+          Part("templates", "a template", "d:", IN_LANGUAGE),
+          Part("lanes of templates", "a lane of a template", "t:", IN_LANGUAGE),
+          Part("tables of templates", "a table of templates", "o:", IN_LANGUAGE),
+          Part("patterns that words fill", "a pattern that words fill", "p:", IN_LANGUAGE),
+          Part("endings", "an ending", "e:", IN_LANGUAGE),
+          Part("suffixes", "a suffix", "-", IN_LANGUAGE),
+          Part("rules of sentences", "a rule of sentences", "q:", IN_LANGUAGE),
+          Part("rules of spelling", "a rule of spelling", "x:", IN_LANGUAGE),
+          Part("cuts of words", "a cut of words", "c:", IN_LANGUAGE),
+          Part("lists and rules of phrases", "a list or a rule of phrases", "=", IN_LANGUAGE),
+          Part("types of things", "a type of things", "y:", IN_LANGUAGE),
+          Part("words of the grammar", "a word of the grammar", "w:", IN_LANGUAGE),
           Part("stems, their forms and names", "a stem, a form of one or a name", "s:", IN_STORE)];
 }
 
@@ -235,11 +235,24 @@ def stems_asked(word: String) -> List<String> {
   return out;
 }
 
-// An entry as it is shown: a name of the texts, a figure and a date as they are told, any other by its own name.
-def Run.called(r: Run, p: Program, entry: String) -> String {
+// An entry as it is shown: a name of the texts, a figure and a date as they are told, a kind of link by the plainest word its wordings
+// have for it, any other by its own name.
+def Run.called(r: Run, p: Program, entry: String) -> String with actor_io {
   let n = r.name_at(entry);
   if (n >= 0) {
     return p.names[n].name;
+  }
+  if (starts_with(entry, "v ") || starts_with(entry, "a ")) {
+    var out = "";
+    for h in under(Meaning, entry) {
+      if (starts_with(h.name, "w") && p.wording(h.name).noun == "") {
+        let word = stem_word(entry, p.kinds[kind_at(h.name)].words);
+        if (plainer(word, out)) {
+          out = word;
+        }
+      }
+    }
+    return match (out) { "" => slice(entry, 2, len(entry)), _ => out, };
   }
   return match (end_at(entry)) { Some(o) => p.end_str(o), None => entry, };
 }

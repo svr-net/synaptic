@@ -1,22 +1,22 @@
 // A text read into a space by the reader that comes compiled with the language: from a function of any space, from an actor and twice,
-// and a text that is not there. The compiled program reads as the interpreter does.
+// and a text that is not there. The space `facts` is called as a variable of `read_into` is. The compiled program reads as the interpreter does.
 space World;
 
-space Other {
+space facts {
   dim: 4,
 }
 
 def told(S: Space, path: String) -> Result<Int, String> with actor_io, io {
-  let facts = try read_into(S, path);
+  let number = try read_into(S, path);
   for way in match all () -[]-> () in S {
     print("  ", way[0], "-", way[1], "->", way[2]);
   }
-  return Ok(facts);
+  return Ok(number);
 }
 
 actor Librarian {
   on Read(path: String) -> Result<Int, String> with actor_io, io {
-    return read_into(Other, path);
+    return read_into(facts, path);
   }
 }
 
@@ -25,7 +25,7 @@ def main() -> Result<Unit, String> with actor_io, io {
   for h in over(World, "poodle") {
     print("a poodle is a kind of", h.name);
   }
-  print(await Librarian("a") ? Read("read_into.txt"), await Librarian("b") ? Read("read_into.txt"), size(Other) == size(World));
+  print(await Librarian("a") ? Read("read_into.txt"), await Librarian("b") ? Read("read_into.txt"), size(facts) == size(World));
   print(read_into(World, "no such file.txt"));
   return Ok();
 }

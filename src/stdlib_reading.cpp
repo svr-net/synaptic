@@ -17,36 +17,33 @@ const char kReading[] = R"synaptic(// std:reading - a text read into a space: `r
 // The language is Synaptic's grammar of English with its words (the folder grammar: en.grammar, en.words). Nothing is learned from a
 // text and no word is counted. The reader comes compiled with the language (src/reading.synaptic), and a program that calls `read_into`
 // needs no import for it.
-private import "std:list" as list;
-
+//
 /// What the text in a file says, put into a space; the number of facts it says. The file is read a stretch at a time and nothing of it
 /// is kept but what it says, so that it may be larger than memory; the space it is read into holds what it says.
 def read_into(S: Space, path: String) -> Result<Int, String> with actor_io, io {
-  let text = try reading_open(path);
+  let number = try reading_open(path);
   var facts = 0;
-  var said = try reading_next(text);
-  while (len(said) > 0) {
-    facts += put_said(S, said);
-    said = try reading_next(text);
+  var stretch = try reading_next(number);
+  while (len(stretch) > 0) {
+    facts += put_stretch(S, stretch);
+    stretch = try reading_next(number);
   }
   return Ok(facts);
 }
 
-// What a stretch says, as the reader gives it (ReadingText, Next). Two sentences may say each of two things to be the other: what is said
-// first holds, and the other is a link.
-private def put_said(S: Space, said: List<List<String>>) -> Int with actor_io {
-  put(S, said[0]);
-  for i in 0 .. len(said[1]) {
-    let one = said[1][i];
-    let other = said[2][i];
-    if (list.any(over(S, other), fn(h: Hit<S>) => h.name == one)) {
-      link(S, one, said[6][0], other);
-    } else {
-      put(S, one, in: other);
-    }
+// What a stretch says, as the reader gives it (ReadingText, Next). Where a thing may not lie in what it is said to be, that is a link: two
+// sentences may say each of two things to be the other, of which what is said first holds, and nothing lies in a pair or a circle.
+private def put_stretch(S: Space, stretch: List<List<String>>) -> Int with actor_io {
+  put(S, stretch[0]);
+  var holders: List<List<String>> = [];
+  for other in stretch[2] {
+    holders.append([other]);
   }
-  link(S, said[3], said[4], said[5]);
-  return len(said[1]) + len(said[3]);
+  for i in reading_put(S, stretch[1], in: holders) {
+    link(S, stretch[1][i], stretch[6][0], stretch[2][i]);
+  }
+  link(S, stretch[3], stretch[4], stretch[5]);
+  return len(stretch[1]) + len(stretch[3]);
 }
 )synaptic";
 

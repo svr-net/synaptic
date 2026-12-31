@@ -105,6 +105,18 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </section>
 
 <section class="section">
+<h2 id="read">A text read into a space</h2>
+<p><a href="spaces.html#read"><code>read_into</code></a>, whole programs with their start, <code>synaptic run</code>. The text is 463 KB of web pages: 13,548 facts.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>One thread</th><th>Four threads</th></tr></thead>
+<tbody>
+<tr><td>the text read into a space</td><td>8.7 to 8.9 s, 112 MiB</td><td>2.7 to 2.9 s, 232 MiB</td></tr>
+<tr><td>a program of three lines that reads two sentences</td><td>0.09 s, 39 MiB</td><td></td></tr>
+</tbody></table></div>
+<p>The reader comes compiled, so a program that mostly reads is not faster for being built.</p>
+</section>
+
+<section class="section">
 <h2 id="search">Search and the quantum simulators</h2>
 <p><code>docker build --target bench</code>:</p>
 <div class="table-wrap"><table>

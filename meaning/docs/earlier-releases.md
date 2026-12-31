@@ -1,6 +1,6 @@
 # What was measured of earlier releases
 
-The current release's numbers are in the [README](../README.md#measured), and each release from 4.7.0 on carries its quality
+"Conforma" in these notes is the language, called Synaptic since 14.0.0. The current release's numbers are in the [README](../README.md#measured), and each release from 4.7.0 on carries its quality
 report. These are kept as they were written with each release: the texts, sizes and sets differ from one to the next.
 
 ## Time, memory and size

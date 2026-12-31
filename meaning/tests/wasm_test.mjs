@@ -26,7 +26,7 @@ check('the words are what their name says', wordsSha === createHash('sha256').up
 has('sources: the SHA-256 of the words that read it', (await meaning.sources('main')), sha + '\t' + world.length + '\t' + wordsSha);
 has('info: the words that read the sources', (await meaning.info('main')), 'read by    ' + wordsSha + ' (1 source)');
 has('index: every part of it is found', (await meaning.index('main')), 'every one is found through the index');
-has('index: a link is kept in Synaptic', (await meaning.index('main', 'MV')), 'u:MV\n  is         a link of the grammar\n  kept in    Synaptic\n');
+has('index: a link is kept in the language', (await meaning.index('main', 'MV')), 'u:MV\n  is         a link of the grammar\n  kept in    the language\n');
 has('index: a stem is kept in the store', (await meaning.index('main', 'poodle')), 's:poodle\n  is         a stem, a form of one or a name\n  kept in    the store\n');
 let fed = 0;
 await meaning.put('progress', world, { progress: n => { fed = n; } });

@@ -186,8 +186,8 @@ passivation.
   `on failure` handler. A failure that nobody handles is recorded as a root failure and
   printed by the command line.
 
-Errors a program can cause inside an engine actor - a duplicate name, a qubit used after
-measurement, a box that is too short - are sent back as replies. The engine actor keeps
+Errors a program can cause inside an engine actor - a name the space does not hold, a qubit
+used after measurement, a box that is too short - are sent back as replies. The engine actor keeps
 its state and does not restart; the caller gets an E0900 with the line.
 
 ## Backpressure

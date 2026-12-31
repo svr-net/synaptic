@@ -3,7 +3,7 @@
 <main>
 <div class="page-hero">
 <h1>Points and Spheres</h1>
-<p class="lead story-lead">A thing has a place. A kind is a place with a reach: a sphere, and what is of that kind lies in it. So “is a poodle an animal?” is not a chain of reasoning to follow but a look at where poodles lie.</p>
+<p class="lead story-lead">A thing has a place. A kind is a place with a reach: a sphere, and what is of that kind lies in it. So “is a poodle an animal?” is answered from where poodles lie: in dogs, which lie in mammals, which lie in animals.</p>
 </div>
 
 <section class="section">
@@ -71,10 +71,10 @@ near a poodle: whale
 <h2 id="index">One Index: EC-HNSW</h2>
 <p class="story">A map is of no use if you must look at all of it. The index leads to the right part.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>Every space has one, made as things come in: a <strong>router</strong> with a channel for points and one for each kind of sphere, links from each sphere to the smallest that hold it and to those it crosses, the facts as links by their label, and <strong>HNSW</strong>, links between near neighbours in several layers. It cannot be switched off.</p>
+<p>Every space has one, made as things come in: a <strong>router</strong> with one channel for points and one for spheres (and one each for pairs and circles, if a program makes them), links from each sphere to the smallest that hold it and to those it crosses, the facts as links by their label, and <strong>HNSW</strong>, links between near neighbours in several layers. It cannot be switched off.</p>
 <ul class="def-list">
 <li><span class="term">exact</span><span>what lies in what, and what is linked to what</span></li>
-<li><span class="term">not exact</span><span><code>nearest</code>, on a large space: it goes along the links between neighbours and looks at a few hundred things, not at all, so it can miss one. How often is <a href="performance.html">measured</a></span></li>
+<li><span class="term">not exact</span><span><code>nearest</code>, on a large space: it goes along the links between neighbours and looks at a few hundred things, not at all of them, so it can miss one. How often is <a href="performance.html">measured</a></span></li>
 </ul>
 </details>
 </section>

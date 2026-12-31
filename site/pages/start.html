@@ -8,13 +8,13 @@
 
 <section class="section">
 <h2 id="install">Install a release</h2>
-<p>A release has a build for Linux x86_64, <code>synaptic-&lt;version&gt;-linux-x86_64.tar.gz</code>, and its checksum. Download both from <a href="https://github.com/svr-net/synaptic/releases/tag/v14.0.0">release 14.0.0</a>, then, where they are:</p>
+<p>A release has a build for Linux x86_64, <code>synaptic-&lt;version&gt;-linux-x86_64.tar.gz</code>, and its checksum. Download both from <a href="https://github.com/svr-net/synaptic/releases/tag/v{version}">release {version}</a>, then, where they are:</p>
 <pre data-lang="sh"><code>sha256sum -c synaptic-{version}-linux-x86_64.tar.gz.sha256
 tar -xzf synaptic-{version}-linux-x86_64.tar.gz
 export PATH="$PWD/synaptic-{version}/bin:$PATH"
 synaptic --version
 </code></pre>
-<p>The tree works from wherever it is unpacked: <code>synaptic build</code> finds its headers and library beside the binary. The README, the changelog, the license and <code>docs/language.md</code> are in it.</p>
+<p>The tree works from wherever it is unpacked: <code>synaptic build</code> finds its headers and library beside the binary. The README, the changelog, the license and the documents (<code>docs/</code>) are in it, and in <code>grammar/</code> the grammar of English and its words, which <code>read_into</code> reads by: keep that folder beside <code>bin/</code>, or name it with <code>SYNAPTIC_GRAMMAR</code>.</p>
 <ul>
 <li><code>bin/synaptic</code> is linked statically: it asks for no library of the system it runs on, the C++ library included.</li>
 <li><code>synaptic build</code> needs a C++20 compiler on the machine (<code>c++</code>, <code>$CXX</code> or <code>--cxx COMPILER</code>) with C and C++ libraries no older than those the library was built against: g++ 13.3.0 and glibc 2.39.</li>
@@ -85,8 +85,8 @@ node first.js Ada Grace
 synaptic build &lt;file&gt; [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--lines] [--link ARG]...
 synaptic build --target wasm &lt;file&gt; [-o program]
 synaptic build --lib &lt;file&gt; [-o name] [--target wasm]
-synaptic emit-cpp &lt;file&gt; [-o out.cpp] [--lib]
-synaptic check &lt;file&gt; [--json]
+synaptic emit-cpp &lt;file&gt; [-o out.cpp] [--lib] [--lines]
+synaptic check &lt;file&gt; [--strict] [--json]
 synaptic fmt &lt;file&gt; [--write | --check]
 synaptic explain &lt;file&gt; [--ir] [--json]
 synaptic export-qasm &lt;file&gt; [-o out.qasm]
@@ -101,7 +101,7 @@ synaptic version
 <tr><td><code>run</code></td><td>Runs a program in the interpreter. <code>--seed N</code> replays a run, <code>--threads N|all</code> runs the actors on a pool, <code>--store DIR</code> keeps their state, <code>--verbose</code> says which level the math ran at. One that calls C++ is built first. <code>-</code> reads standard input.</td></tr>
 <tr><td><code>build</code></td><td>Compiles ahead of time: a native executable, WebAssembly with <code>--target wasm</code>, or a library with <code>--lib</code>.</td></tr>
 <tr><td><code>emit-cpp</code></td><td>Prints the C++ translation unit <code>build</code> compiles.</td></tr>
-<tr><td><code>check</code></td><td>Reports problems (syntax, types, spaces, effects, qubit use); nothing runs. <code>--json</code> prints one JSON object per diagnostic.</td></tr>
+<tr><td><code>check</code></td><td>Reports problems (syntax, types, spaces, effects, qubit use); nothing runs. <code>--strict</code>: a warning fails it too. <code>--json</code> prints one JSON object per diagnostic.</td></tr>
 <tr><td><code>fmt</code></td><td>Prints the canonical form, rewrites the file with <code>--write</code>, or compares with <code>--check</code>.</td></tr>
 <tr><td><code>explain</code></td><td>Runs the program and prints the trace: routes, quantum blocks, actors, messages and printed lines. <code>--ir</code> prints the lowered program first.</td></tr>
 <tr><td><code>export-qasm</code></td><td>Runs the program and writes the executed circuit as OpenQASM 3.</td></tr>
@@ -120,24 +120,26 @@ synaptic version
 cd synaptic
 docker build --target cli -o out .    # out/synaptic
 </code></pre>
-<p>Without docker or CMake, the compiler alone is enough:</p>
-<pre data-lang="sh"><code>g++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o synaptic -pthread
+<p>Without docker or CMake, the compiler alone is enough for a <code>synaptic</code> that has everything but <code>read_into</code>:</p>
+<pre data-lang="sh"><code>g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o synaptic -pthread
 </code></pre>
-<p>The other targets of the Dockerfile, each writing what it ran into <code>out/</code>:</p>
+<p>Other targets of the Dockerfile, each writing what it ran into <code>out/</code>; <a href="https://github.com/svr-net/synaptic/blob/main/docs/building.md">docs/building.md</a> has them all, Meaning's too:</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Target</th><th>What it runs</th></tr></thead>
 <tbody>
-<tr><td><code>test</code></td><td>g++, warnings are errors: the test suite (one process for each processor), then the binary on every example and command, then the checks of this website</td></tr>
+<tr><td><code>test</code></td><td>g++, warnings are errors: the test suite (one process for each processor), then the binary on every example and command, the checks of this website, and one that no lock stands in the source</td></tr>
 <tr><td><code>clang</code></td><td>the same suite with clang++</td></tr>
 <tr><td><code>sanitize</code>, <code>tsan</code></td><td>AddressSanitizer with UndefinedBehaviorSanitizer; ThreadSanitizer</td></tr>
 <tr><td><code>gpu</code></td><td>built with the Vulkan level of the backend <code>gpu</code> and run on Mesa's lavapipe (Vulkan in software)</td></tr>
 <tr><td><code>native</code></td><td>every example, every program of the reference and of <code>tests/native/</code>, compiled ahead of time and compared with the interpreter</td></tr>
 <tr><td><code>wasm</code></td><td>the same programs compiled to WebAssembly and run by Node.js</td></tr>
 <tr><td><code>browser</code></td><td>the WebAssembly libraries of <code>tests/native/exported/</code> called from a page in Chromium's headless shell</td></tr>
+<tr><td><code>grammar</code></td><td>every entry of the grammar of English found through the index, and sentences read by it</td></tr>
+<tr><td><code>coverage</code></td><td>which lines, functions and branches the tests run</td></tr>
 <tr><td><code>dist</code></td><td>the release tarball and its checksum, made, then unpacked and used on another system</td></tr>
 <tr><td><code>bench</code>, <code>native-bench</code></td><td>recall, hops, latency and simulator speed; interpreter, compiled and hand-written C++ timed</td></tr>
 <tr><td><code>direct</code></td><td>the plain g++ command above, then one example</td></tr>
 </tbody></table></div>
-<p>CMake build types are <code>Debug</code>, <code>Release</code>, <code>ASan</code>, <code>UBSan</code>, <code>ASanUBSan</code> and <code>TSan</code>; <code>-DSYNAPTIC_CXX_STANDARD=23</code> selects C++23.</p>
+<p>CMake build types are <code>Debug</code>, <code>Release</code>, <code>ASan</code>, <code>UBSan</code>, <code>ASanUBSan</code>, <code>TSan</code> and <code>Coverage</code>; <code>-DSYNAPTIC_CXX_STANDARD=23</code> selects C++23.</p>
 </section>
 </main>

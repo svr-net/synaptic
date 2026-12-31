@@ -11,9 +11,10 @@ ending, pattern, list and rule - is an entry of that space, found by its name as
   words of the open classes there are placeholders, the patterns: what endings a word of the pattern takes ("cities", "carried",
   "dying") and what each of its forms links to. Beside them are lists that a program which uses the links asks by name: which words
   are pronouns or months, which prepositions go with which types of things.
-- **No noun, verb, adjective, adverb or name is in it**; a test fails if one gets in. The words are stems, each once, by the pattern
-  it fills, with the forms no ending makes ("take" and "took"). They are a file of their own, `en.words`, which is loaded beside the
-  grammar; a program may bring others.
+- **No stem is in it**: no noun, verb, adjective, adverb or name fills a pattern here, and a test fails if a stem gets in. A few hundred
+  such words stand in its lists, because a rule goes by them ("river", "castle", "snow"). The words that fill the patterns are a file of
+  their own, `en.words`, which is loaded beside the grammar: stems, each once, by the pattern it fills, with the forms no ending makes
+  ("take" and "took"). A program may bring others.
 
 The analysis is that of descriptive grammars of English, above all *The Oxford English Grammar*: word classes open and closed;
 phrases with one head; the functions of a clause (subject, object, complement, adverbial) and the patterns of verbs; clauses beside
@@ -25,7 +26,7 @@ takes. Nothing was learned from text and nothing in a text is counted: each cost
 ## Reading with it
 
 `read_into(World, "text.txt")` puts what a text says into a space ("Reading a text" in [`docs/language.md`](../docs/language.md)); it finds
-this folder by itself. The links the grammar gives a sentence are shown by
+this folder by itself. The end of a line ends a sentence. The links the grammar gives a sentence are shown by
 
 ```bash
 synaptic build read.synaptic -o read
@@ -117,9 +118,9 @@ the Link Grammar project's English dictionary has, it has that name.
 ## Measured
 
 `en.grammar` is 3,447,970 bytes (1.03 MB with gzip) and holds 18,854 entries: 5,603 definitions, 7 endings, 1,307 patterns, 1,835 words
-of the closed classes, 512 kinds of link, 153 lists and rules of phrases, and the tables they share. How fast it loads and text is
-read by it is in [`docs/measured.md`](../docs/measured.md). Whether a linkage says what the sentence means is not measured here; the 150 sentences were looked
-at one by one.
+(those of the closed classes and those its lists name), 512 kinds of link, 153 lists and rules of phrases, and the tables they share. How
+fast it loads and text is read by it is in [`docs/measured.md`](../docs/measured.md). Whether a linkage says what the sentence means is
+not measured here; the 150 sentences were looked at one by one.
 
 ## The entries
 

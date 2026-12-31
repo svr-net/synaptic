@@ -1,8 +1,9 @@
 // The website: every page of site/pages/ with the head, the menu and the foot that all pages have, and what they share beside them.
-//   synaptic run site/build.synaptic ROOT OUT
-// ROOT is the repository, OUT a folder for the pages. A source holds a page's <title>, its description, what stands in <main>, and
-// scripts after it if it has any. In it, {version} stands for the release, {icon:NAME} for an icon of assets/icons.svg, and
-// {lines:FILE} for the number of lines of a file of the repository.
+//   synaptic run site/build.synaptic ROOT OUT [BUILD]
+// ROOT is the repository, OUT a folder for the pages. BUILD names the commit: it goes into the address of the style, the script, the
+// icons and the engine (synaptic.css?v=BUILD), so that no browser shows a new page with one it kept of the page before. A source holds
+// a page's <title>, its description, what stands in <main>, and scripts after it if it has any. In it, {version} stands for the
+// release, {icon:NAME} for an icon of assets/icons.svg, and {lines:FILE} for the number of lines of a file of the repository.
 import "std:files";
 import "std:list";
 import "std:text";
@@ -63,12 +64,16 @@ def header(open: String) -> String {
   for part in parts() {
     let here = any(part.pages, fn(p: Page) => p.file == open);
     let mark = match (here) {
-      true => " class=\"active\"",
+      true => " class=\"active\" aria-current=\"true\"",
       false => "",
     };
     menu.append("<a href=\"" + part.pages[0].file + "\"" + mark + ">" + icon(part.icon) + part.name + "</a>");
   }
-  return "<header class=\"site-header\">\n<a class=\"brand\" href=\"index.html\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\">" + "<circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/><circle cx=\"8\" cy=\"8\" r=\"1.5\" fill=\"currentColor\"/>" + "</svg>SYNAPTIC</a>\n<nav aria-label=\"Parts\">\n" + join(menu, "\n") + "\n<a class=\"chat\" href=\"ask.html\">" + icon("message-circle") + "Ask a text</a>\n</nav>\n</header>\n";
+  let asking = match (open == "ask.html") {
+    true => " aria-current=\"page\"",
+    false => "",
+  };
+  return "<header class=\"site-header\">\n<a class=\"brand\" href=\"index.html\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\">" + "<circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/><circle cx=\"8\" cy=\"8\" r=\"1.5\" fill=\"currentColor\"/>" + "</svg>SYNAPTIC</a>\n<nav aria-label=\"Parts\">\n" + join(menu, "\n") + "\n<a class=\"chat\" href=\"ask.html\"" + asking + ">" + icon("message-circle") + "Ask a text</a>\n</nav>\n</header>\n";
 }
 
 // The pages of the part that is open.
@@ -134,6 +139,16 @@ def page(file: String, source: String, version: String) -> String {
   return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" + "<meta name=\"color-scheme\" content=\"dark\">\n<meta name=\"theme-color\" content=\"#0d1117\">\n" + replace(head, "<title>" + title, "<title>SYNAPTIC &mdash; " + title) + "<link rel=\"icon\" href=\"assets/favicon.svg\" type=\"image/svg+xml\">\n<link rel=\"stylesheet\" href=\"assets/synaptic.css\">\n" + "<script src=\"assets/site.js\" defer></script>\n</head>\n<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<div class=\"page\">\n" + header(file) + pages(file) + "<main id=\"main\">\n" + body + "</main>\n" + pager(file) + footer(file, version) + "</div>\n" + after + "</body>\n</html>\n";
 }
 
+// A finished page with the build in the address of what it loads, and in its script, which loads the engine the same way.
+def stamped(page: String, build: String) -> String {
+  var out = replace(page, "BUILD_ID = 'dev'", "BUILD_ID = '" + build + "'");
+  for name in ["assets/synaptic.css\"", "assets/site.js\"", "assets/icons.svg#", "meaning/meaning.js'"] {
+    let at = len(name) - 1;
+    out = replace(out, name, slice(name, 0, at) + "?v=" + build + slice(name, at, at + 1));
+  }
+  return out;
+}
+
 def read_text(path: String) -> Result<String, String> with io {
   return Ok(text(try read_file(path)));
 }
@@ -168,8 +183,8 @@ def copy_folder(from: String, to: String) -> Result<Unit, String> with io {
 }
 
 def main(args: List<String>) -> Result<Unit, String> with io {
-  if (len(args) != 2) {
-    return Err("synaptic run site/build.synaptic ROOT OUT");
+  if (len(args) != 2 && len(args) != 3) {
+    return Err("synaptic run site/build.synaptic ROOT OUT [BUILD]");
   }
   let root = args[0];
   let out = args[1];
@@ -183,7 +198,12 @@ def main(args: List<String>) -> Result<Unit, String> with io {
   try make_dir(out);
   for file in known {
     let source = try filled(try read_text(root + "/site/pages/" + file), root, version);
-    try write_file(out + "/" + file, bytes(page(file, source, version)));
+    let made = page(file, source, version);
+    let done = match (len(args) == 3) {
+      true => stamped(made, args[2]),
+      false => made,
+    };
+    try write_file(out + "/" + file, bytes(done));
   }
   try copy_folder(root + "/site/assets", out + "/assets");
   try copy_folder(root + "/site/examples", out + "/examples");

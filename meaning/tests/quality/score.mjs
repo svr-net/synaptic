@@ -1,13 +1,13 @@
 // The quality gate: the meaning executable measured against the gold sets and the checks of tests/quality, as a report in
 // Markdown on the standard output. It fails (exit 1) when a number falls below its baseline or a check fails, and every
-// release waits for it (.github/workflows/pages.yml).
+// release waits for it (.github/workflows/ci.yml).
 //   node tests/quality/score.mjs MEANING [DIR] [DOCUMENTS] [WORDNET]          DIR is tests/quality by default
 //   node tests/quality/score.mjs MEANING DIR DOCUMENTS WORDNET --baseline     prints the measured numbers in baseline.txt's form, and fails nothing
 //   node tests/quality/score.mjs MEANING DIR --checks                         the constructed checks alone
 //
 // DOCUMENTS is the whole documents that documents.txt's sentences stand in, as the datasets server answers (larger.json of
 // `make fineweb-cache`). Each is read whole, and a sentence is given the facts read at a place in it. Without the file that
-// set is not measured, and the report says so; a release needs it (.github/workflows/pages.yml).
+// set is not measured, and the report says so; a release needs it (.github/workflows/ci.yml).
 //
 // WORDNET is the directory of WordNet's database files, whose nouns and verbs the backtest puts into sentences that state facts by how
 // they are made (backtest.mjs), and of the forms of the nouns (forms.txt), by which "vertices" and "vertex" are one name. Without it the

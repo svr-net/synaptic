@@ -24,11 +24,13 @@
 <p class="lead story-lead">Four sentences go in, three questions are asked. Pick one and see what becomes of it at every step. What is shown was recorded, and each build of this site asks the engine again and compares.</p>
 </div>
 
+<noscript><p class="note">The sentences and drawings of this page are made with JavaScript, which is off. <a href="storage.html#whole">One drawing of the whole</a> needs none.</p></noscript>
+
 <section class="section">
 <h2 id="reading">Reading a Sentence</h2>
 <div class="pick" id="sentences" role="group" aria-label="Sentence"></div>
 <ol class="steps">
-<li><div class="step-title">The text is made ready</div><p>It is cut into parts at the ends of sentences, short forms are noted, and what brackets hold is set apart.</p></li>
+<li><div class="step-title">The text is made ready</div><p>It is cut into parts at the ends of lines or sentences, short forms are noted, and what brackets hold is set apart. The end of a line ends a sentence.</p></li>
 <li><div class="step-title">The words are linked<small>std:links</small></div><div class="draw" id="links"></div><p class="hint" id="linknote"></p></li>
 <li><div class="step-title">The facts are taken<small>std:reading</small></div><div id="facts"></div></li>
 </ol>
@@ -78,7 +80,7 @@
 </main>
 <script>{
 const $=i=>document.getElementById(i);
-// words, links [from, to, type], facts [subject, words, object, link path, byte, wrong?], and which links each path takes
+// words, links [from, to, type], facts [subject, words, object, link path, byte], and which links each path takes
 const S=[
 {t:'A poodle is a dog.',w:['A','poodle','is','a','dog'],l:[[0,1,'Dsd'],[1,2,'Ssn',1],[2,4,'Od',1],[3,4,'Dsd']],f:[['poodle','be','dog','S O',0]]},
 {t:'A dog is a mammal.',w:['A','dog','is','a','mammal'],l:[[0,1,'Dsd'],[1,2,'Ssn',1],[2,4,'Od',1],[3,4,'Dsd']],f:[['dog','be','mammal','S O',19]]},
@@ -111,7 +113,7 @@ const Q=[
  n:'The way goes along the edges, the facts, and not from sphere to sphere.',
  o:'poodle be dog\ndog be mammal'}];
 const sentence=i=>{const s=S[i];$('links').innerHTML=arcs(s);$('linknote').textContent='Gold: the links a fact was taken from. Links to the sentence\'s ends are left out.';
- $('facts').innerHTML=s.f.map(f=>`<p class="fact">${f[0]} <span class="does">${f[1]}</span> ${f[2]}<small>by the links ${f[3]}, at byte ${f[4]}</small>${f[5]?`<small class="no">${f[5]}</small>`:''}</p>`).join('')};
+ $('facts').innerHTML=s.f.map(f=>`<p class="fact">${f[0]} <span class="does">${f[1]}</span> ${f[2]}<small>by the links ${f[3]}, at byte ${f[4]}</small></p>`).join('')};
 const question=i=>{const q=Q[i];$('picks').textContent=q.p;$('puts').textContent=q.u;$('ask').textContent=q.a;$('holds').textContent=q.h;$('gives').textContent=q.g;$('drawn').innerHTML=q.d;$('spacenote').textContent=q.n;$('answer').textContent=q.o};
 const pick=(box,all,show,first)=>{const b=$(box);b.innerHTML=all.map((a,i)=>`<button id="${box}-${i}" type="button">${a.t}</button>`).join('');
  const go=i=>{[...b.children].forEach((x,k)=>x.setAttribute('aria-pressed',k===i));show(i)};[...b.children].forEach((x,i)=>x.addEventListener('click',()=>go(i)));go(first)};

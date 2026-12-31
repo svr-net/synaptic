@@ -1,10 +1,11 @@
 # What was measured
 
-Every number Synaptic states about its speed, its memory and its tests is on this page, and only here. The website
-shows a part of it.
+This page holds what was measured of the language: its speed, its memory and its tests. The website shows a part of it, and
+[language.md](language.md) says beside some functions what was measured of them alone. What was measured of Meaning is in
+[meaning/README.md](https://github.com/svr-net/synaptic/blob/main/meaning/README.md).
 
-On the machine this was developed on, through the Docker targets above (one run; times
-move by some per cent from run to run):
+On the machine this was developed on, through the targets of the Dockerfile ([building.md](building.md)), one run each where a row
+does not say otherwise; times move by some per cent from run to run:
 
 | What | Result |
 |---|---|
@@ -21,6 +22,12 @@ move by some per cent from run to run):
 | `crc32` compiled, 10,844,165 bytes, one thread, the function of 6.1.0 against the one that looks a byte up in a table (36 runs each, in turn, the middle one) | 124.6 ms and 28.9 ms |
 | a compiled program with `threads: 4` that waits for its input, on 4 processors: threads that only spin (6.1.0) against threads that pause (two runs each, in turn) | takes 3.98 to 3.99 processors, then 0.02 to 0.03; a request that several actors answer, 0.05 s after the last one, 1.5 ms and 2.2 ms (240 requests a run, the middle one), and one right after another 0.9 to 1.05 ms and 1.0 to 1.2 ms (360) |
 | the same two, busy, on 4 threads | one actor answering 10^6 asks of a thread outside the pool: 2.8 s and 2.6 s (the middle of nine, 1.7 to 3.1 and 2.1 to 3.5); a program of 80 to 90 s that waits in between: no slower, with 330 s and then 196 to 213 s of processor time |
+| ways through links: `match` in a space of 20,000 things and 60,000 links (3.9.0) | the 4,766 things that 12 steps reach from one: 4 ms with `match last`, 32 ms for the whole ways, most of it to write them out; one way of 12 links between two of them: 0.09 ms |
+| geometric algebra on one core: a point by a point, a rotor applied to a point, the meet of two spheres (0.6.0) | 0.6, 1.0 and 0.8 microseconds at n = 3; 10, 24 and 33 at n = 10; 28, 147 and 199 at n = 12 |
+| `std:deflate` compiled, 1 MiB of generated text of common English words (0.3.0) | 302,608 bytes, where zlib gives 302,107 at its default level; 195 ms to compress and 10 ms to read back |
+| a `JsonStream` of `std:json` compiled, 1.06 GB of JSON lines, the text of each of 600,000 records taken (4.4.0, three runs) | 8.7 to 11.5 s, in less than 5 MB of memory |
+| an index of `std:index` compiled, eight million entries with keys of 36 bits (4.2.0) | 21.9 MB; a lookup takes 0.19 ms |
+| coverage of `src/` and `include/` by the tests (`docker build --target coverage`, 3.3.0) | 99.6% of the lines, 99.7% of the functions, 84.5% of the branches |
 | release build (`docker build --target dist`) | the tarball unpacked on Debian 13: 53 of 53 checks with no compiler there; 7 of 7 examples built with its g++ 14.2.0 print what is expected, and a sentence is read by the grammar that comes with it; with Emscripten 3.1.6 on Ubuntu 24.04 its WebAssembly runtime is made, and a program and a library are built with it (4.4.0); 29 of 29 checks of the release script |
 
 `docker build --target native-bench`: each program of `bench/` run by the interpreter, as
@@ -64,6 +71,21 @@ The compiled `scan` on files of growing size - the memory does not grow with the
 | swap-test kernel, vectors of dimension 8 / 32 / 128 | 29.9 / 483.8 / 14,375.1 us each; value equal to cos^2 to six digits |
 
 Not measured: the throughput of the actor runtime before and after it lost its locks.
+
+## A text read into a space
+
+`read_into`, 14.0.0, the build of the `dist` target unpacked; whole programs with their start, on 4 processors, the machine shared. The least
+and the most of three runs. The text is 463,123 bytes of web pages (FineWeb-Edu): 13,548 facts, 7,761 things and 12,488 links.
+
+| What | One thread | `threads: 4` |
+|---|---|---|
+| the text read into a space, `synaptic run` | 8.7 to 8.9 s, 112 MiB | 2.7 to 2.9 s, 232 MiB |
+| the same program built with `synaptic build` | 9.1 to 11.0 s, 110 MiB | 2.8 to 3.9 s, 231 MiB |
+| a program of three lines that reads two sentences | 0.09 s, 39 MiB | |
+| the same built | 0.10 to 0.16 s, 37 MiB | |
+
+Building it takes 4.9 to 5.3 s and gives a program of 2.9 MB. Built or not, the reader is the same compiled code, so a program that mostly reads is
+not faster for being built.
 
 ## Linking entries, and what a search finds
 

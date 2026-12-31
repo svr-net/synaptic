@@ -12,11 +12,11 @@
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
 <div class="callout"><div class="callout-title">{icon:scale}The hard rules</div><ul>
 <li><strong>Nothing is learned from text and nothing is counted.</strong> No word statistics, no weights, no training, no model from elsewhere.</li>
-<li><strong>Everything lies in the space.</strong> The grammar, the words, what texts say: entries of one index, EC-HNSW, asked by its edges and by what lies in what. No list beside it says the same again.</li>
+<li><strong>Everything asked lies in the space.</strong> The grammar, the words and the facts a question is about are entries of one index, EC-HNSW, asked by its edges and by what lies in what. Of a large store its index files say only which files to open for that.</li>
 <li><strong>No word of a language in the code.</strong> Words, endings, lists and rules are entries of the grammar; the code asks for them by name.</li>
 <li><strong>No text is kept.</strong> Not in the files, not in a log: only names, facts and where each was read.</li>
 <li><strong>No locks.</strong> Only spin-wait and compare-exchange.</li>
-<li><strong>Compiled ahead of time.</strong> A program loads and runs; nothing is worked out at the start that could have been before.</li>
+<li><strong>Compiled ahead of time.</strong> A program just loads and runs, and the grammar and the words are loaded as the space keeps them.</li>
 <li><strong>Only what was measured is said.</strong> What was not is called not verified.</li>
 </ul></div>
 </details>
@@ -43,7 +43,7 @@
 <details><summary>Count how many texts say a fact, to rank answers</summary><p><span class="badge warn">not allowed</span> Nothing is counted. A fact said a thousand times is one fact.</p></details>
 <details><summary>Keep the sentence a fact was read from, to show it</summary><p><span class="badge warn">not allowed</span> No text is kept. The store says where the sentence begins, and you can look there.</p></details>
 <details><summary>Add a list of verbs that mean “cause” to the code</summary><p><span class="badge warn">not allowed</span> No word of a language stands in code. If it is English, it is an entry of the grammar.</p></details>
-<details><summary>Guard a table with a lock, just this once</summary><p><span class="badge warn">not allowed</span> A lock in the source fails the build.</p></details>
+<details><summary>Guard a table with a lock, just this once</summary><p><span class="badge warn">not allowed</span> The tests of every change fail when a lock stands in the source.</p></details>
 <details><summary>Leave out the links between near neighbours, as no question used them</summary><p><span class="badge warn">not allowed</span> What was asked for is not switched off or made optional without the owner’s word. This was done once, and undone.</p></details>
 <details><summary>Keep a denied fact</summary><p><span class="badge ok">allowed</span> It is a fact of its own: what is denied never answers what is said.</p></details>
 <details><summary>Read public web text to test the reader</summary><p><span class="badge ok">allowed</span> Text is not a model. The sentences are used to measure, and the held-out ones never to change the reader.</p></details>

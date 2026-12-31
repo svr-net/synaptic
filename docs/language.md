@@ -4361,15 +4361,26 @@ Felix Hoffmann" is `Felix Hoffmann -invent-> aspirin`. Before it stands `not` wh
 `may`, `can` or another such word where it says it is only possible, and `some` where it says so of only
 some of a kind. Of a pronoun it is said by the name it stands for, as "it" is aspirin above.
 
-- The text is a file in UTF-8, in English. It is taken a stretch at a time, on all threads, so its length
-  does not matter; what it says is in memory with the space, and `save` keeps it.
-- What a text says is added to what the space holds. A name is one thing in a space, whichever text or
-  program said it, so two texts that mean different things by one word are read into two spaces.
-- Where in the text a fact stands is not kept. When A is a B and B is an A, the second is a link, `be`.
+- The text is a file in UTF-8, in English. It is taken a stretch at a time, so its length does not matter,
+  on all of the program's threads: one, unless `system { threads: 4 }` or `--threads 4` asks for more. What
+  it says is in memory with the space, and `save` keeps it. The reader goes back to a place in the file, so
+  a named pipe is an error (`cannot move in ...`).
+- The end of a line ends a sentence. A text whose lines are broken at a fixed width has to be joined to one
+  line for each paragraph first; else what goes over the end of a line is missed or read wrongly.
+- What a text says is added to what the space holds, and several texts may be read into one space at once.
+  A name is one thing in a space, whichever text or program said it, so two texts that mean different
+  things by one word are read into two spaces. The space needs 3 dimensions or more, as it has when `dim`
+  is left out.
+- A thing that may not lie where the text says gets a link, `be`, instead: when A is a B and B is an A, the
+  second; and when a thing is said to be one of the space's pairs or circles, as nothing lies in those.
+- Where in the text a fact stands is not kept. A program that reads may have a `store`: nothing of the reader
+  goes there.
 - Reading is by a grammar and rules, with nothing learned from text, so the same text gives the same facts.
   Some are wrong and some are missed: on ordinary web sentences that is measured at every release
   (`meaning/tests/quality`).
-- It comes compiled with the language, so a program that reads starts as fast as one that does not. The
+- It comes compiled with the language, so nothing of it is checked or compiled with your program. The first
+  `read_into` of a program loads the grammar and its words, about a tenth of a second
+  ([measured](measured.md#a-text-read-into-a-space)); a program that reads no text loads neither. The
   grammar and its words are two files, `en.grammar` and `en.words`: a program finds them in the folder that
   the environment variable `SYNAPTIC_GRAMMAR` names, else in the folder `grammar` beside it or beside the
   folder it is in, else in that of the compiler that made it.
@@ -4513,7 +4524,7 @@ prints
 ```
 
 A link has no name and no place of its own. It costs a few bytes at each of its two ends, and
-goes when one of them does. A link made twice is there twice, and removed at once. A thing may
+goes when one of them does. A link made twice is there once. A thing may
 be linked to itself, as a function calls itself.
 
 ### What is nearest
@@ -4991,7 +5002,7 @@ true
 
 What stays in memory whatever the limit: the name of each thing and where its span is, the tags,
 and once `match all` has asked by a label, the list of the links of each label (8 bytes a link).
-Measured with 1,000,000 points and 5,000,000 links in [measured.md](measured.md).
+Measured with 50,000 points and 250,000 links in [measured.md](measured.md).
 
 ### Entities
 
@@ -5742,10 +5753,10 @@ An error stops a program from running. A warning (its code starts with W) does n
 | E0327 | a function handed to `par_collect`, `par_fold` or `par_for` that does more than give a value or change an `Atomic`: one with effects; one that prints, uses qubits or calls a function kept as a value, or calls a function that does; a `fn` that changes a variable around it; a function kept as a value; the key function of an index of a `ParMap` or a `ParSet` with effects |
 | E0328 | an index of an array, known before the program runs, outside the array: `[0; 3][3]` |
 | E0329 | a function written in C++ that takes or gives a type that does not cross to C++ (an `Option`, a `Result`, a map, a struct, a function, a qubit), or is `main` |
-| E0330 | an exported function (`export def`) that takes or gives a type that does not cross to C and JavaScript (an `Option`, a `Result`, a map, a struct, a list of strings, Bools or lists, an array, a 128-bit number, a function, a qubit), takes an `inout` parameter, has type parameters or takes a function, is `main` or a function of a type, or is named as a word of C or C++, a function of the C library or the runtime (`synaptic_...`), or as another exported function |
+| E0330 | an exported function (`export def`) that takes or gives a type that does not cross to C and JavaScript (an `Option`, a `Result`, a map, a struct, a list of strings, Bools or lists, an array, a 128-bit number, a function, a qubit), takes an `inout` parameter, has type parameters or takes a function or a space, is `main` or a function of a type, or is named as a word of C or C++, a function of the C library or the runtime (`synaptic_...`), or as another exported function |
 | E0301, E0308 | a value of another space; the wrong number of coordinates |
 | E0306 | a setting that does not exist or has a wrong value |
-| E0331 | a `kept def` that does more than give a value (it has an effect, prints, uses qubits or calls a function kept as a value), has type parameters or takes a function, or has a parameter that is no string, whole number or Bool, or is `inout` |
+| E0331 | a `kept def` that does more than give a value (it has an effect, prints, uses qubits or calls a function kept as a value), has type parameters or takes a function or a space, or has a parameter that is no string, whole number or Bool, or is `inout` |
 | E0401 | an effect that the signature does not declare |
 | E0501 - E0506 | qubit use: measured and not reset, moved, used twice, not handed back, maybe measured, put in a list |
 | E0601 - E0606 | gates, their operands, boxes and stretches, channels and backends, register indices, observables |

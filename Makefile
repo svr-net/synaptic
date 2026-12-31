@@ -4,11 +4,8 @@
 #   make CXX=clang++     # same with clang
 #   make test            # build and run the test binary
 #
-# Equivalent single commands (what this Makefile runs, minus the object caching):
-#   g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -pthread -Iinclude -Isrc \
-#       src/common.cpp src/geometry.cpp src/quantum.cpp src/actor.cpp src/lexer.cpp \
-#       src/parser.cpp src/typecheck.cpp src/ir.cpp src/engine.cpp src/interop.cpp \
-#       src/bench.cpp src/main.cpp -o synaptic
+# One command makes a `synaptic` without `read_into`, whose reader is a Synaptic program (docs/building.md):
+#   g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Iinclude -Isrc src/*.cpp -o synaptic -pthread
 CXX      ?= g++
 CXXSTD   ?= -std=c++20
 CXXFLAGS ?= -O2

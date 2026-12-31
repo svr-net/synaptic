@@ -38,7 +38,7 @@
 <h2 id="held">Kept Ready</h2>
 <p class="story">A question should not wait for the space to be built.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>The page and <code>meaning serve</code> put a whole program into the space once, a few milliseconds of work at a time while no question waits, and keep it there. A question asked before that is done is answered at once from the part it needs. A command that answers one question puts in only that part. The answers are the same each way, and the tests compare them.</p>
+<p>The page and <code>meaning serve</code> put a store of up to 524,288 facts into the space whole, once, a little at a time while no question waits, and keep it there. A question asked before that is done is answered from the part it needs; only <em>like</em> waits for all the names, and what looks at everything, such as the findings, for all the facts. Of a larger store each question gathers the facts it needs, and so does a command that answers one question. The answers are the same each way, which the tests check, but for <em>like</em>: it searches by nearness and may give another near name.</p>
 </details>
 </section>
 
@@ -46,7 +46,7 @@
 <h2 id="nolocks">No Locks</h2>
 <p class="story">Many threads, and none of them ever waits for a lock.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>Actors talk by messages; what threads share they change by compare-exchange, and wait by spinning, with short pauses once a wait gets long. A lock in the source fails the build. More on the page about <a href="concurrency.html">concurrency</a>.</p>
+<p>Actors talk by messages; what threads share they change by compare-exchange, and wait by spinning, with short pauses once a wait gets long. The tests of every change fail when a lock stands in the source. More on the page about <a href="concurrency.html">concurrency</a>.</p>
 </details>
 </section>
 </main>

@@ -1,7 +1,7 @@
 // What the page calls: the engine's functions by the names the page uses, and a text cut into the pieces they take. All else is
 // Synaptic's: the engine (meaning-core.js and meaning-core.wasm, built by `synaptic build --target wasm --lib
-// src/engine/lib.synaptic`) comes with its workers, its calls as Promises and its store kept in the browser, and every question is
-// answered by it. Used by index.html and tests/wasm_test.mjs.
+// meaning/src/engine/lib.synaptic`) comes with its workers, its calls as Promises and its store kept in the browser, and every question
+// is answered by it. Used by site/pages/ask.html, meaning/tests/wasm_test.mjs and meaning/tests/page_test.mjs.
 //
 // Nothing waits for the engine: it runs in a worker of its own, and the parts of a text are read by engines in more workers (as many as
 // the machine has processors to spare, at most READERS), several parts at once, while the first adds what they read and answers

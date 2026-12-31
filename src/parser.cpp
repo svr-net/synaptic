@@ -2535,7 +2535,8 @@ class Namer {
         if (offered == names_.offers.end()) continue;
         for (const auto& [written, name] : offered->second) {
           if (declared_[use.from].count(written) != 0 || names_.offers[use.from].count(written) != 0) continue;  // its own stands
-          if (use.is_implied && known_to_all(written)) continue;  // so does that of a file which joins the program's names
+          // So does that of a file which joins the program's names, or which this file imports for itself.
+          if (use.is_implied && (known_to_all(written) || names_.own[use.from].count(written) != 0)) continue;
           const auto [at, fresh_name] = names_.own[use.from].emplace(written, name);
           if (!fresh_name && at->second != name) {
             error(use.span, "`" + written + "` comes from two of the files imported here", "import one of them by a name: `private import \"x\" as x;`");

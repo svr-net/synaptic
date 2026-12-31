@@ -40,6 +40,7 @@ print(match ("Marie Curie") -[]-&gt;{1,4} ("Poland") in World);
 </code></pre></div>
 </figure>
 <p>Each way comes back step by step: from where, by what, to where, and in which direction the text said it. An arrow the other way round, <code>&lt;-[…]-</code>, asks who does it. <code>{1,4}</code> lets a step repeat up to four times, and the shortest way is given.</p>
+<p>“Radiation can cause cancer” has a label of its own, <code>can cause</code>: ask <code>&lt;-["cause", "can cause"]-</code> for both. The page <a href="ask.html">Ask a text</a> gives both by itself.</p>
 </details>
 </section>
 
@@ -47,15 +48,16 @@ print(match ("Marie Curie") -[]-&gt;{1,4} ("Poland") in World);
 <h2 id="inside">Asked of All That Lies in It</h2>
 <p class="story">Ask what dogs do, and what poodles do may be asked with it.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>The end of an arrow can be a kind: <code>(under "mammal")</code> stands for everything that lies in mammals. So can a label, and so can a stretch of years or sizes in <a href="ask.html">a store</a>: who was born between 1800 and 1900. The index leads to those links directly, from any side: by who, by what is done, by to whom. All the forms are on the page about <a href="spaces.html">spaces</a>.</p>
+<p>The end of an arrow can be a kind: <code>(in "mammal")</code> stands for mammals and everything that lies in them. So can a label, and so can a stretch of years or sizes in <a href="ask.html">a store</a>: who was born between 1800 and 1900. The index leads to those links directly, from any side: by who, by what is done, by to whom. All the forms are on the page about <a href="spaces.html">spaces</a>.</p>
 </details>
 </section>
 
 <section class="section">
 <h2 id="parallel">Many at Once, Without a Lock</h2>
-<p class="story">A large question is many small ones, so they are asked at the same time.</p>
+<p class="story">A large question is many small ones, and they can be asked at the same time.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
-<p>A search is shared out among actors, small workers that talk only by messages. They run on every processor and wait for no lock: only spin-wait and compare-exchange. The answer is put together in the order of the parts, so it does not depend on which was first.</p>
+<p>The work is done by actors, small workers that talk only by messages and answer one at a time. A space is two of them, and each file of facts in <a href="storage.html">a store</a> has one: a question of a large store asks several files at once, and they are read on every processor. The answers are put together in the order of the files, so it does not matter which came first.</p>
+<p>A program of your own runs on one thread until it says <code>threads: all</code> (<a href="concurrency.html#two-ways">two ways to run</a>). No thread waits for a lock: only spin-wait and compare-exchange.</p>
 <p>The arithmetic, distances and inner products, is done by one set of fused kernels: one description each, run by the CPU, a GPU or a simulated quantum computer, whichever the program is given (<a href="math.html#backends">math</a>).</p>
 </details>
 </section>

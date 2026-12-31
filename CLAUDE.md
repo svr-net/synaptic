@@ -20,7 +20,8 @@ program written in it that keeps what texts say and answers questions about them
   space has answer. This replaces the border agreed before, by which the language knew nothing of text or meaning)
 - "From now on call it "Synaptic" and update synaptic pages accordingly with latest but in the same style as existing pages
   extensions" (settled as: the language, until then Conforma, is called Synaptic: the command `synaptic`, the files `.synaptic`,
-  `include/synaptic`, `SYNAPTIC_...`. "Conforma" stands only in the owner's words and in notes of past releases. The command
+  `include/synaptic`, `SYNAPTIC_...`. "Conforma" stands only in the owner's words, in notes of what was done before 14.0.0, in links to
+  the old repository, and in two stored names (`src/value.cpp`, `src/wasm.cpp`), so that what was kept before still loads. The command
   `meaning` and the files it keeps, `.meaning`, keep their names. The pages this repository had, The Model, The Engine and those
   under them, say what is true now, and the pages of the language and the one that asks a text are extensions of them in their style)
 
@@ -69,7 +70,7 @@ program written in it that keeps what texts say and answers questions about them
 - "REVIEW THE ... CONFORMA AND MAKE SURE IS WORKING AND DESCRIBED CORRECTLY IN THE SIMPLE
   UNDERSTABLE STYLE. HOW WE CAN MAKE SURE IT IS NOT MISUSED LIKE YOU ... DID????" (after `M: 0`
   had let a program run its spaces without HNSW; settled as: a space always keeps its links between
-  near neighbours, `M: 0` is an error and so is a file saved without them; `conforma check` warns of a
+  near neighbours, `M: 0` is an error and so is a file saved without them; `synaptic check` warns of a
   space nothing searches by nearness, and `--strict` fails on it; the README says in plain words what
   each part of a space is for and how to use it rightly, its programs are run by the tests, and a
   number is written in one place)
@@ -215,9 +216,9 @@ program written in it that keeps what texts say and answers questions about them
 - "As well extracted naming should be in git store and referenced by templates. So meaning should use conforma precompiled templates and
   git store to present meaning" (settled as: the names read from a text are kept once, in the branch's `.meaning` file, and every fact
   refers to them, and to its kind, by number, as it did; no name read from a text is ever in code)
-- "test coverage must be 95%" (settled as: of the lines of the engine's own sources, `src/engine/*.conforma`, that its tests run,
-  counted by gcov by the program's own lines (`conforma build --lines`); the Dockerfile's
-  `coverage` target fails below it, and a release waits for it)
+- "test coverage must be 95%" (settled as: of the lines of the engine's own sources, `meaning/src/engine/*.synaptic`, that its tests run,
+  counted by gcov by the program's own lines (`synaptic build --lines`); the Dockerfile's
+  `meaning-coverage` target fails below it, and a release waits for it)
 - "introduce caching by precomiled templateing" (settled as: a template of the grammar is opened when a word first needs it, and the
   reader keeps each word it has met with its templates from one part of a text to the next)
 - "use virtual actors and fused kernels to improve performance", then "it is more async nature that we would need in order to blocking
@@ -286,9 +287,9 @@ program written in it that keeps what texts say and answers questions about them
   in binary form in ec-hnsw space and static ones would be part of conforma and dynamic one to be in git store.", then "Any binary
   representation should be referencable by ec-hnsw it is just the place it leave. As I said static ones live in conforma and dynamic ones
   live in git store.", then "Build it overnight ..." (settled as: one index holds all of it, and an entry differs from another only in where
-  its bytes are kept. Static is `conforma/grammar/en.grammar`: links, templates, patterns, endings, suffixes, the lists of words and the
+  its bytes are kept. Static is `grammar/en.grammar`: links, templates, patterns, endings, suffixes, the lists of words and the
   rules of phrases. Dynamic is the store: the words, `<SHA-256>.words` (in git as `grammar/en.words`), and what the texts say. No text of
-  a grammar, a list or a rule is kept in either project. `tests/index_test.mjs` reads the files by code of its own and asks the index for
+  a grammar, a list or a rule is kept in either project. `meaning/tests/index_test.mjs` reads the files by code of its own and asks the index for
   everything in them, and `meaning index` and the page show it; every release has to pass that test)
 - "Test 1gb text", then "this is very slow. any quick optimised fused kernel fixes we can do to improve performance" (settled as: four fifths of
   the time is the linking of words in Conforma, which looks things up and does no arithmetic, so that no kernel applies to it; what was
@@ -372,14 +373,15 @@ The specification these add up to, as confirmed with the owner:
 
 ## Code
 
-- No mutexes and no locks anywhere, in the runtime or in generated code.
+- No mutexes and no locks anywhere, in the runtime or in generated code: the target `test` fails when one stands in the source
+  (`tests/locks.sh`).
 - A feature comes with unit tests, a section in `docs/language.md` with a program that
   runs and its output after the word `prints`, a bullet under `## Unreleased` in
   `CHANGELOG.md`, and a program in `tests/native/` with its `.expected` file where it
   reaches the compiled back end. When it removes a limit, the list in `docs/limits.md`
   is edited too.
-- A number (a time, a size, how many tests) is written in `docs/measured.md` and nowhere else but the
-  website's page on performance, which copies it. What is measured of Meaning is in `meaning/README.md` and on its page.
+- A number (a time, a size, how many tests) is written in `docs/measured.md`; the website, and what `docs/language.md` says of a
+  function, copy it from there. What is measured of Meaning is in `meaning/README.md` and on its pages.
 - The specification comes before keeping existing behaviour or existing tests. Behaviour that conflicts with it is
   removed and rebuilt.
 - Tests are never skipped, disabled or weakened. A test that locks in behaviour the

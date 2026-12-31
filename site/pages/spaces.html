@@ -58,16 +58,18 @@ like a poodle: cat
 <tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
 </tbody></table></div>
 <p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
-<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all, so it can miss one.</p>
+<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all of them, so it can miss one.</p>
 </section>
 
 <section class="section">
 <h2 id="read">Read a text</h2>
-<p><code>read_into</code> puts what a text says into a space, beside what is there. A noun is a thing, by its base form; a name is one as it is written. “Aspirin is a drug” says what aspirin lies in, and “Aspirin was invented by Felix Hoffmann” is a link from him to aspirin. The program at the top of <a href="language.html#a-text">the first page</a> does it.</p>
+<p><code>read_into</code> puts what a text says into a space, beside what is there. A noun is a thing, by its base form; a name is one as it is written. “Aspirin is a drug” says what aspirin lies in, and “Aspirin was invented by Felix Hoffmann” is a link from Felix Hoffmann to aspirin. The program at the top of <a href="language.html#a-text">the first page</a> does it.</p>
 <ul>
-<li><strong>It gives how many facts it read</strong>, or says what file it could not open.</li>
+<li><strong>It gives how many facts it read</strong>, or says what file it could not open. The first text waits until the grammar and its words are loaded, about a tenth of a second (<a href="performance.html#read">measured</a>).</li>
+<li><strong>The end of a line ends a sentence.</strong> Where the lines of a text are broken at a fixed width, join those of each paragraph first; else what goes over the end of a line is missed or read wrongly.</li>
 <li><strong>What is denied, only possible or said of some is marked</strong> in the link's label: <code>not be</code>, <code>can cause</code>, <code>some chase</code>.</li>
-<li><strong>A name is one thing in a space</strong>, whichever text said it. Texts that mean different things by one word go into two spaces.</li>
+<li><strong>A name is one thing in a space</strong>, whichever text said it. Texts that mean different things by one word go into two spaces. The space needs three dimensions or more, as it has when <code>dim</code> is left out.</li>
+<li><strong>What may not lie where a text says gets a link</strong>, <code>be</code>, instead: when A is a B and B is an A, the second; and when a thing is said to be a pair or a circle of the space.</li>
 <li><strong>The text is a file of plain English of any length</strong>, taken a stretch at a time. What it says is in memory with the space; <code>save</code> keeps it. Where in the text a fact stands is not kept.</li>
 <li><strong>It makes mistakes.</strong> Reading goes by a grammar and rules, not by understanding: on ordinary web sentences some facts are wrong and some are missed.</li>
 </ul>
@@ -75,7 +77,7 @@ like a poodle: cat
 
 <section class="section">
 <h2 id="later">In any order</h2>
-<p>Things may be said in any order and at any time. What is said of a thing holds for all that lies in it, and a thing may lie in several others:</p>
+<p>Things may be said in any order and at any time. What a thing lies in holds for all that lies in it, and a thing may lie in several others:</p>
 <figure class="code">
 <figcaption><a href="examples/home.synaptic">home.synaptic</a><span>synaptic run home.synaptic</span></figcaption>
 <pre data-example="home"><code>space Home;

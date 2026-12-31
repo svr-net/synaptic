@@ -1,4 +1,4 @@
-<title>Synaptic — a programming language that can say what things are, do and resemble</title>
+<title>A programming language that can say what things are, do and resemble</title>
 <meta name="description" content="Synaptic is a compiled programming language with a space built in: it holds things by what they are, what they do and what they are like. Fast native programs and web pages from one text.">
 <main>
 <div class="page-hero">
@@ -48,7 +48,7 @@ it relieves pain
 like aspirin: ibuprofen
 </code></pre></div>
 </figure>
-<p>Reading goes by a grammar of English and rules people wrote; nothing is learned from text, so the same text always gives the same facts. It is not always right: how often, on ordinary web sentences, is measured at every release. <a href="spaces.html#read">More about reading</a>, and a page that does it in your browser: <a href="ask.html">Ask a text</a>.</p>
+<p>A sentence has to stand on one line. Reading goes by a grammar of English and rules people wrote; nothing is learned from text, so the same text always gives the same facts. It is not always right: how often, on ordinary web sentences, is measured at every release. <a href="spaces.html#read">More about reading</a>, and a page that does it in your browser: <a href="ask.html">Ask a text</a>.</p>
 </section>
 
 <section class="section">
@@ -102,7 +102,7 @@ like a poodle: cat
 <tr><td><code>save(S, path, in: thing)</code></td><td>One thing and all that lies in it, alone; <code>load</code> puts it into any space, beside what is there.</td><td></td></tr>
 </tbody>
 </table></div>
-<p>Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first two questions are answered exactly. The third is answered by looking at a few things, not at all, so it can miss one. More on the page about <a href="spaces.html">spaces</a>.</p>
+<p>Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first two questions are answered exactly. The third is answered by looking at a few things, not at all of them, so it can miss one. More on the page about <a href="spaces.html">spaces</a>.</p>
 </section>
 
 <section class="section">
@@ -181,8 +181,8 @@ Err(not a number: two)
 <h2 id="how-it-is-built">How it works</h2>
 <ol>
 <li><strong>Check.</strong> <code>synaptic check</code> reads the program and finds what is wrong with it: the line, what is wrong, and most often how to put it right.</li>
-<li><strong>Run or compile.</strong> <code>synaptic run</code> runs it at once. <code>synaptic build</code> writes it as C++ and hands that to the machine's C++ compiler, for a program that starts by itself; with <code>--target wasm</code> it is one for a web page. All of them print the same: the tests compare them.</li>
-<li><strong>Answer.</strong> While it runs, each space has two actors, one that knows the names and one that holds the index, and searches are actors too. <code>synaptic explain</code> shows every step they take.</li>
+<li><strong>Run or compile.</strong> <code>synaptic run</code> runs it at once. <code>synaptic build</code> writes it as C++ and hands that to the machine's C++ compiler, for a program that starts by itself; with <code>--target wasm</code> it makes one for Node.js, and with <code>--target wasm --lib</code> a library that a web page calls. All of them print the same: the tests compare them.</li>
+<li><strong>Answer.</strong> While it runs, each space has two actors, one that knows the names and one that holds the index. <code>synaptic explain</code> shows every step they take.</li>
 </ol>
 </section>
 

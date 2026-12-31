@@ -55,8 +55,9 @@ it relieves pain
 like aspirin: ibuprofen
 ```
 
-Reading goes by a grammar of English and rules people wrote; nothing is learned from text. It is not always right: how often, on
-ordinary web sentences, is measured at every release ([quality](https://github.com/svr-net/synaptic/blob/main/meaning/README.md)).
+The end of a line ends a sentence, so a sentence has to stand on one line. Reading goes by a grammar of English and rules people
+wrote; nothing is learned from text. It is not always right: how often, on ordinary web sentences, is measured at every release
+([quality](https://github.com/svr-net/synaptic/blob/main/meaning/README.md)).
 
 ## What a space does
 
@@ -113,7 +114,7 @@ These are the calls. A list of names goes where one name goes:
 | `size(S)`, `tags(S, name)`, `clear(S)` | how many things, the tags of one, all taken out |
 
 Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first
-two questions are answered exactly. The third is answered by looking at a few things, not at all, so it can miss one.
+two questions are answered exactly. The third is answered by looking at a few things, not at all of them, so it can miss one.
 
 ## Using a space rightly
 
@@ -139,7 +140,7 @@ There are seven more, for programs with positions of their own: `point`, `dist`,
 | files larger than memory | read a piece at a time: a 1 GiB file is read through in 4.4 MiB of memory |
 | fast maths on vectors | one set of kernels for the CPU, the GPU and a simulated quantum computer; what is not there falls back to the CPU |
 | grammars of your own | `std:links` finds how the words of a sentence are linked, by rules people wrote ([grammar of English](grammar/README.md)) |
-| the web page | `--target wasm --lib` gives one JavaScript module, whose calls can run in workers beside the page |
+| the web page | `--target wasm --lib` gives a WebAssembly file and the JavaScript that loads it, whose calls can run in workers beside the page |
 | quantum programs | gates, measurement, timing and noise, on simulators |
 
 What it does not do yet is listed in [docs/limits.md](docs/limits.md). The largest gaps: `synaptic build` needs a C++ compiler on
@@ -195,7 +196,7 @@ synaptic lib [module]                  the library that comes with it
 
 - [The website](https://svr-net.github.io/synaptic/): the language page by page.
 - [docs/language.md](docs/language.md): the full reference. Every program in it is run by the tests.
-- [docs/measured.md](docs/measured.md): every number, and how it was measured.
+- [docs/measured.md](docs/measured.md): what was measured, and how.
 - [docs/limits.md](docs/limits.md): what it does not do yet.
 - [docs/concurrency.md](docs/concurrency.md) and [docs/tradeoffs.md](docs/tradeoffs.md): how it works without locks, and what was
   given up for what.
