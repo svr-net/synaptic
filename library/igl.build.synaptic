@@ -2,7 +2,9 @@
 //
 // Lines of a machine repeat their form. Of all the ways to cut the lines at a mark, and to tell groups of them apart by a word they
 // share, the builder takes the one in which the lines are said in the fewest bits: each group its rule, each place what stands in it.
-// Where no form says the lines in fewer bits than they take as they stand, as in prose, there is none.
+// Where no form says the lines in fewer bits than they take as they stand, as in prose, there is none. Before that it looks whether several
+// lines make a record: divided by empty lines, by a name that begins each, or by lines that stand further in.
+private import "std:igl.run" as run;
 private import "std:list" as list;
 private import "std:map" as map_of;
 private import "std:text" as txt;
@@ -169,7 +171,7 @@ private def table(lines: List<String>, m: Mark) -> Table {
 
 // The marks that at least half of the lines have, and those of blanks once more as runs.
 private def marks(lines: List<String>) -> List<Mark> {
-  let kinds = list.dedup(lines);
+  let kinds = distinct(lines);
   var have: Map<Int, Int> = map();
   var runs: Map<Int, Bool> = map();
   for l in kinds {
@@ -237,7 +239,8 @@ private def apart(lines: List<String>, m: Mark) -> List<List<String>> {
       }
       rest = list.concat(rest, own);
     }
-    if (won > best) {
+    // a word tells kinds of lines apart where such words make up a quarter of what stands there; else it is one of many values
+    if (won > best && (j == 0 || len(rest) * 4 <= len(lines) * 3)) {
       best = won;
       if (len(rest) > 0) {
         groups.append(rest);
@@ -394,7 +397,7 @@ private def named_until(all: List<String>) -> Int {
 // What every value begins with and ends with that is not a part of it: a name and "=", quotation marks and brackets around it, and
 // from the first blank or quotation mark, or from the colons and commas at its end, what all of them have there.
 private def around(column: List<String>) -> Ends {
-  let all = list.dedup(column);
+  let all = distinct(column);
   var same = all[0];
   for v in all {
     var k = 0;
@@ -433,6 +436,11 @@ private def around(column: List<String>) -> Ends {
     true => Ends(before, after),
     false => Ends("", ""),
   };
+}
+
+// The values of a list, each once.
+private def distinct(values: List<String>) -> List<String> {
+  return keys(counted(values));
 }
 
 // ---------------------------------------------------------------- what is said of what
@@ -504,17 +512,18 @@ private def is_step(fixed: String) -> String {
   };
 }
 
-// The word a group has in a field where another group has something else: what the lines of a rule say that those of
-// the others do not, and a space.
-private def own_word(group: List<String>, f: Form) -> String {
+// The words a group has in fields where another group has something else, by the numbers of the fields: what the lines of a rule say
+// that those of the others do not.
+private def own_words(group: List<String>, f: Form) -> List<Place> {
   let c = table(group, f.mark).columns;
+  var out: List<Place> = [];
   for j in 0 .. len(c) {
     let word = c[j][0];
     if (is_fixed(c[j]) && word != "" && list.all(bytes(word), fn(b: U8) => in_word(b)) && list.any(f.groups, fn(g: List<String>) => list.any(g, fn(l: String) => !has_field(cut(l, f.mark, 0), j, word)))) {
-      return word + " ";
+      out.append(Place(word, str(j + 1), false, []));
     }
   }
-  return "";
+  return out;
 }
 
 private def has_field(fields: List<String>, j: Int, word: String) -> Bool {
@@ -523,13 +532,17 @@ private def has_field(fields: List<String>, j: Int, word: String) -> Bool {
 
 // The rule of a group, under the name `rule`, and what it calls. The rule of a line says what the line speaks of and links the other
 // places from it; the rule of a field, `within`, links the parts of the field from all of it.
-private def rule_of(group: List<String>, f: Form, head: List<String>, rule: String, way: Int, deep: Int) -> String {
+private def rule_of(group: List<String>, f: Form, head: List<String>, rule: String, way: Int, deep: Int, role: Int, item: Int) -> String {
   let within = deep > 0;
   let m = f.mark;
   let t = table(group, m);
   let n = len(t.columns);
   let mark = written_mark(m);
-  let own = own_word(group, f);
+  let words = own_words(group, f);
+  let own = match (len(words) > 0) {
+    true => words[0].name + " ",
+    false => "",
+  };
   var out = "rule " + rule + "\n" + match (within) {
     true => "  whole all\n",
     false => "",
@@ -597,6 +610,53 @@ private def rule_of(group: List<String>, f: Form, head: List<String>, rule: Stri
     }
     return out + calls;
   }
+  if (role == ITEM) {
+    let name = match (is_fixed(t.columns[item])) {
+      true => quoted(t.columns[item][0]),
+      false => "p" + str(item + 1),
+    };
+    out += "  lies " + name + " it\n";
+    for p in places {
+      if (p.name != name) {
+        out += "  link " + name + " " + quoted(p.label) + " " + p.name + "\n";
+      }
+    }
+    for p in slice(words, min(1, len(words)), len(words)) {
+      if (p.label != str(item + 1)) {
+        out += "  link " + name + " " + quoted(own + p.label) + " " + quoted(p.name) + "\n";
+      }
+    }
+    return out + calls;
+  }
+  if (role == PROPERTY) {
+    for p in places {
+      out += "  link it " + quoted(p.label) + " " + p.name + "\n";
+    }
+    for p in slice(words, min(1, len(words)), len(words)) {
+      out += "  link it " + quoted(own + p.label) + " " + quoted(p.name) + "\n";
+    }
+    return out + calls;
+  }
+  if (role == HEAD) {
+    let of = head_of(places);
+    let name = match (of < 0) {
+      true => "all",
+      false => places[of].name,
+    };
+    out += "  about " + name + "\n";
+    for i in 0 .. len(places) {
+      if (i != of) {
+        out += "  link it " + quoted(places[i].label) + " " + places[i].name + "\n";
+      }
+    }
+    for p in slice(words, min(1, len(words)), len(words)) {
+      out += "  link it " + quoted(own + p.label) + " " + quoted(p.name) + "\n";
+    }
+    return match (of < 0) {
+      true => txt.replace(out, "rule " + rule + "\n", "rule " + rule + "\n  whole all\n"),
+      false => out,
+    } + calls;
+  }
   if (len(places) == 1 && places[0].told) {
     return out + "  lies " + places[0].name + " " + quoted(places[0].label) + "\n" + calls;
   }
@@ -614,6 +674,81 @@ private def rule_of(group: List<String>, f: Form, head: List<String>, rule: Stri
   return out + calls;
 }
 
+// Of some places, by their numbers, one to call a thing by: rather a name than a number, and rather a number than what is neither, as
+// a time; of several names the one that tells most of the others. -1 where there is none.
+private def best_of(places: List<Place>, own: List<Int>) -> Int {
+  let names = list.keep(own, fn(i: Int) => mostly_words(distinct(places[i].values)));
+  if (len(names) > 0) {
+    return names[unwrap(thing(list.collect(names, fn(i: Int) => places[i])))];
+  }
+  return match (list.find(own, fn(i: Int) => list.all(places[i].values, fn(v: String) => all_digits(v)))) {
+    Some(i) => i,
+    None => match (len(own) > 0) {
+      true => own[0],
+      false => -1,
+    },
+  };
+}
+
+// The place whose value is another one in each record, so that no two records are taken for one; -1 where there is none.
+private def head_of(places: List<Place>) -> Int {
+  return best_of(places, list.keep(list.range(0, len(places)), fn(i: Int) => !list.contains(places[i].values, "") && len(distinct(places[i].values)) == len(places[i].values)));
+}
+
+// The place that has the thing a line speaks of where a record has several such lines: one whose values do not come again in a record,
+// as a folder has each name once.
+private def item_of(group: List<String>, places: List<Place>, records: List<List<String>>) -> Int {
+  var row: Map<String, Int> = map();
+  for i in 0 .. len(group) {
+    row[group[i]] = i;
+  }
+  let rows = list.collect(records, fn(r: List<String>) => list.collect(list.keep(r, fn(l: String) => has(row, l)), fn(l: String) => row[l]));
+  let own = list.keep(list.range(0, len(places)), fn(i: Int) => 50 * list.count(rows, fn(r: List<Int>) => len(distinct(list.collect(r, fn(k: Int) => places[i].values[k]))) < len(r)) <= len(records));
+  let best = best_of(places, own);
+  return match (best < 0) {
+    true => max(0, best_of(places, list.range(0, len(places)))),
+    false => best,
+  };
+}
+
+// The lines of a group and of those that are like it: as many fields, and a word in one of them that both have.
+private def alike(group: List<String>, f: Form) -> List<String> {
+  let c = table(group, f.mark).columns;
+  var out: List<String> = [];
+  for g in f.groups {
+    let d = table(g, f.mark).columns;
+    if (len(c) == len(d) && (g == group || list.any(list.range(0, len(c)), fn(j: Int) => is_fixed(c[j]) && is_fixed(d[j]) && c[j][0] != "" && c[j][0] == d[j][0]))) {
+      out = list.concat(out, g);
+    }
+  }
+  return out;
+}
+
+// The field in which the lines of a group have the thing they speak of, where a record has several lines like them; else -1.
+private def item_field(group: List<String>, f: Form, records: List<List<String>>) -> Int {
+  let lines = alike(group, f);
+  var own: Map<String, Bool> = map();
+  for l in lines {
+    own[l] = true;
+  }
+  if (!list.any(records, fn(r: List<String>) => list.count(r, fn(l: String) => has(own, l)) > 1)) {
+    return -1;
+  }
+  let c = table(lines, f.mark).columns;
+  let at = list.keep(list.range(0, len(c)), fn(j: Int) => !is_fixed(c[j]));
+  return match (len(at) > 0) {
+    true => at[item_of(lines, list.collect(at, fn(j: Int) => Place("", "", true, c[j])), records)],
+    false => -1,
+  };
+}
+
+// What a line has to do with the record it is in: it is one by itself, it heads the record, there are several such lines in a record,
+// or one at most.
+private const ALONE = 0;
+private const HEAD = 1;
+private const ITEM = 2;
+private const PROPERTY = 3;
+
 // The name of a rule that a rule has for itself: that of lines the plain name.
 private def own_rule(rule: String, name: String) -> String {
   return match (rule == "line") {
@@ -625,23 +760,27 @@ private def own_rule(rule: String, name: String) -> String {
 // The rules under a name that read what stands in one field, the last of which takes whatever it is; "" where the values have no form,
 // or no part of it is one that names stand in, as in a date.
 private def fields_of(values: List<String>, rule: String, deep: Int) -> String {
-  let all = list.keep(list.dedup(values), fn(v: String) => v != "");
+  let all = list.keep(distinct(values), fn(v: String) => v != "");
   if (deep > DEEPEST || len(all) < LEAST || list.all(all, fn(v: String) => all_digits(v))) {
     return "";
   }
   return match (form_of(all)) {
     Some(f) => match (list.any(f.groups, fn(g: List<String>) => list.any(table(g, f.mark).columns, fn(c: List<String>) => !is_fixed(c) && !list.contains(c, "") && mostly_words(keys(counted(c)))))) {
-      true => rules_of(f, [], rule, deep) + "rule " + rule + "\n  take all rest\n",
+      true => rules_of(f, [], rule, deep, ALONE, []) + "rule " + rule + "\n  take all rest\n",
       false => "",
     },
     None => "",
   };
 }
 
-private def rules_of(f: Form, head: List<String>, rule: String, deep: Int) -> String {
+private def rules_of(f: Form, head: List<String>, rule: String, deep: Int, role: Int, records: List<List<String>>) -> String {
   var out = "";
   for i in 0 .. len(f.groups) {
-    out += rule_of(f.groups[i], f, head, rule, i + 1, deep);
+    let item = item_field(f.groups[i], f, records);
+    out += rule_of(f.groups[i], f, head, rule, i + 1, deep, match (role == ITEM && item < 0) {
+      true => PROPERTY,
+      false => role,
+    }, item);
   }
   let mark = quoted(written_mark(f.mark));
   let blank = own_rule(rule, "blank");
@@ -664,10 +803,18 @@ private def names_columns(line: String, form: Form) -> Bool {
 
 private def names_these(head: List<String>, columns: List<List<String>>) -> Bool {
   let n = len(columns);
-  return len(head) == n && !list.contains(head, "") && len(list.dedup(head)) == n && !list.any(list.range(0, n), fn(i: Int) => list.contains(columns[i], head[i])) && list.any(columns, fn(c: List<String>) => list.all(c, fn(v: String) => any_digit(v)));
+  return len(head) == n && !list.contains(head, "") && len(distinct(head)) == n && !list.any(list.range(0, n), fn(i: Int) => list.contains(columns[i], head[i])) && list.any(columns, fn(c: List<String>) => list.all(c, fn(v: String) => any_digit(v)));
 }
 
 def built(name: String, sample: String) -> Result<String, String> {
+  let whole = txt.lines(sample);
+  match (in_records(name, slice(whole, 0, min(MOST, len(whole))))) {
+    Some(g) => {
+      return Ok(g);
+    }
+    None => {
+    }
+  }
   let all = list.keep(txt.lines(sample), fn(l: String) => l != "");
   let every = max(1, (len(all) + MOST - 1) / MOST);
   var lines: List<String> = [];
@@ -703,5 +850,234 @@ private def grammar_of(name: String, f: Form, head: List<String>, first: String)
   if (len(head) > 0) {
     out += "rule line\n" + is_step(first);
   }
-  return out + rules_of(f, head, "line", 0);
+  return out + rules_of(f, head, "line", 0, ALONE, []);
+}
+
+// ---------------------------------------------------------------- records of several lines
+// How a sample is divided: the way and the rule of it as IGL writes them, and the lines of each record.
+private struct Division {
+  how: String,
+  rule: String,
+  records: List<List<String>>,
+}
+
+private def is_indented(line: String) -> Bool {
+  return line != "" && is_blank(bytes(line)[0]);
+}
+
+private def divided(how: String, rule: String, lines: List<String>, fits: Fn(String) -> Bool) -> Division {
+  var out = list.collect(run.records(txt.join(lines, "\n"), how, fn(b: Bytes) => fits(text(b))), fn(r: String) => txt.lines(r));
+  // the sample may end within a record
+  if (len(out) > LEAST) {
+    out = slice(out, 0, len(out) - 1);
+  }
+  return Division(how, rule, out);
+}
+
+// A grammar for lines of which several belong together: divided by empty lines, by a name that comes again as the first of each
+// record, or by lines that stand further in. None where no such division makes records that have a form.
+private def in_records(name: String, lines: List<String>) -> Option<String> {
+  if (len(lines) < 2 * LEAST) {
+    return None;
+  }
+  var ways: List<Division> = [];
+  if (list.contains(lines, "")) {
+    ways.append(divided("between", "rule gap\n", lines, fn(l: String) => l == ""));
+  }
+  for mark in [":", "=", " "] {
+    let key = key_of(lines[0], mark);
+    if (key != "" && !any_digit(key)) {
+      let start = key + mark;
+      ways.append(divided("from", "rule start\n" + is_step(start) + "  take x rest\n", lines, fn(l: String) => txt.starts_with(l, start)));
+    }
+  }
+  if (!is_indented(lines[0]) && list.any(lines, fn(l: String) => is_indented(l))) {
+    var more = "";
+    for blank in [" ", "\t"] {
+      if (list.any(lines, fn(l: String) => txt.starts_with(l, blank))) {
+        more += "rule more\n" + is_step(blank) + "  take x rest\n";
+      }
+    }
+    if (list.contains(lines, "")) {
+      more += "rule more\n";
+    }
+    ways.append(divided("on", more, lines, fn(l: String) => l == "" || is_indented(l)));
+  }
+  for d in ways {
+    let n = list.fold(d.records, 0, fn(a: Int, r: List<String>) => a + len(r));
+    if (len(d.records) < LEAST || n < 2 * len(d.records)) {
+      continue;
+    }
+    var rules = keyed(d.records, true);
+    var headed = false;
+    if (rules == "") {
+      rules = under_heads(d);
+      headed = true;
+    }
+    if (rules != "") {
+      return Some("grammar " + name + "\nrecords " + d.how + " " + slice(txt.lines(d.rule)[0], 5, len(txt.lines(d.rule)[0])) + "\nrule record\n" + match (headed) {
+        true => "  take l to \"\\n\"\n  is \"\\n\"\n  read l head\n",
+        false => "",
+      } + "  many each\nrule each\n  take l to \"\\n\"\n  is \"\\n\"\n  read l line\n" + match (d.how == "between") {
+        true => "",
+        false => "rule each\n  is \"\\n\"\n",
+      } + d.rule + rules + "rule line\n  take all rest\n");
+    }
+  }
+  return None;
+}
+
+// What stands before a mark in a line, "" where that is no name: the mark is missing, or a digit begins it.
+private def key_of(line: String, mark: String) -> String {
+  return match (txt.find_text(line, mark)) {
+    Some(i) => match (i > 0 && !txt.is_digit(bytes(line)[0]) && in_word(bytes(line)[0])) {
+      true => slice(line, 0, i),
+      false => "",
+    },
+    None => "",
+  };
+}
+
+// The rules for records whose lines have each a name, a mark and a value, "" where they are not so: most lines that do not stand
+// further in have a name, a name comes once in a record, and again in others. `own`: one of the names tells what the record is about.
+private def keyed(records: List<List<String>>, own: Bool) -> String {
+  for mark in [":", "="] {
+    var all = 0;
+    var once = 0;
+    var names: Map<String, Int> = map();
+    var tables: List<Map<String, String>> = [];
+    for r in records {
+      let lines = list.keep(r, fn(l: String) => l != "" && !is_indented(l));
+      all += len(lines);
+      var t: Map<String, String> = map();
+      var twice = false;
+      for l in lines {
+        let k = key_of(l, mark);
+        if (k != "") {
+          twice = twice || has(t, k);
+          t[k] = txt.trim(slice(l, len(k) + 1, len(l)));
+          names[k] = map_of.get_or(names, k, 0) + 1;
+        }
+      }
+      if (!twice) {
+        once += 1;
+      }
+      tables.append(t);
+    }
+    let named = map_of.fold_entries(names, 0, fn(a: Int, k: String, c: Int) => a + c);
+    if (named == 0 || named * 10 < all * 8 || once * 20 < len(records) * 19 || named < LEAST * len(names)) {
+      continue;
+    }
+    var out = "";
+    for blank in [" ", "\t"] {
+      if (list.any(records, fn(r: List<String>) => list.any(r, fn(l: String) => txt.starts_with(l, blank)))) {
+        out += "rule line\n" + is_step(blank) + "  take x rest\n";
+      }
+    }
+    if (own) {
+      let k = about_of(tables, keys(names));
+      if (k == "") {
+        continue;
+      }
+      out += "rule line\n" + is_step(k + mark) + "  many blank\n  take v rest\n  about v\n";
+    }
+    // a name may have blanks between it and the mark
+    for blank in [" ", "\t"] {
+      if (list.any(keys(names), fn(k: String) => txt.ends_with(k, blank))) {
+        out += "rule line\n  take k to " + quoted(blank) + "\n  many blank\n" + is_step(mark) + "  many blank\n  take v rest\n  link it k v\n";
+      }
+    }
+    return out + "rule line\n  take k to " + quoted(mark) + "\n" + is_step(mark) + "  many blank\n  take v rest\n  link it k v\nrule blank\n  is \" \"\nrule blank\n  is \"\\t\"\n";
+  }
+  return "";
+}
+
+// The name whose value tells what each record is about: every record has it and another value of it, and rather one that does not
+// begin with a digit; of several the first. "" where there is none.
+private def about_of(tables: List<Map<String, String>>, names: List<String>) -> String {
+  var numbers = "";
+  for k in names {
+    let values = list.collect(tables, fn(t: Map<String, String>) => map_of.get_or(t, k, ""));
+    let all = keys(counted(values));
+    if (len(all) < len(values) || list.contains(values, "")) {
+      continue;
+    }
+    if (mostly_words(all)) {
+      return k;
+    }
+    if (numbers == "") {
+      numbers = k;
+    }
+  }
+  return numbers;
+}
+
+// The rules for records whose first line says what they are about, and whose others have a form, or names and values.
+private def under_heads(d: Division) -> String {
+  let heads = list.collect(d.records, fn(r: List<String>) => r[0]);
+  var rest: List<List<String>> = [];
+  var under: List<String> = [];
+  for r in d.records {
+    let lines = list.keep(slice(r, 1, len(r)), fn(l: String) => l != "");
+    rest.append(lines);
+    under = list.concat(under, lines);
+  }
+  if (len(distinct(heads)) * 10 < len(heads) * 9) {
+    return "";
+  }
+  // the heads by what they begin and end with, which the other lines do not; lines that stand further in are told by that
+  var ends = around(heads);
+  let word = words_before(heads);
+  if (ends.before == "" && word != "") {
+    ends = Ends(word, "");
+  }
+  var out = "";
+  if (d.how == "on") {
+    match (form_of(heads)) {
+      Some(f) => {
+        out = rules_of(f, [], "head", 0, HEAD, []);
+      }
+      None => {
+        return "";
+      }
+    }
+    out += "rule head\n  take h rest\n  about h\n";
+  } else {
+    let alike = list.count(under, fn(l: String) => txt.starts_with(l, ends.before) && txt.ends_with(l, ends.after));
+    if (ends.before + ends.after == "" || alike * 50 > len(under)) {
+      return "";
+    }
+    out = "rule head\n" + is_step(ends.before) + match (ends.after == "") {
+      true => "  take h rest\n",
+      false => "  take h to " + quoted(ends.after) + "\n" + is_step(ends.after),
+    } + "  about h\n";
+  }
+  let named = keyed(rest, false);
+  if (named != "") {
+    return out + named;
+  }
+  // where the lines are not told from the heads by a place of their own, a name for each is the sign that they belong together
+  if (d.how == "from") {
+    return "";
+  }
+  return match (form_of(under)) {
+    Some(f) => out + rules_of(f, [], "line", 0, ITEM, rest),
+    // the first lines have a form of their own: what stands under them is read, and nothing said of it
+    None => match (d.how == "on") {
+      true => out,
+      false => "",
+    },
+  };
+}
+
+// The words that all of some lines begin with, and the blank after them.
+private def words_before(lines: List<String>) -> String {
+  let first = lines[0];
+  var out = "";
+  for i in 0 .. len(first) {
+    if (is_blank(bytes(first)[i]) && list.all(lines, fn(l: String) => txt.starts_with(l, slice(first, 0, i + 1)))) {
+      out = slice(first, 0, i + 1);
+    }
+  }
+  return out;
 }

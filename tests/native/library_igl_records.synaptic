@@ -1,0 +1,22 @@
+// std:igl: records of several lines, found with the way they are divided (igl_build, `records`, `about`, igl_records).
+import "std:igl";
+
+const PARTS: List<String> = [
+  "Package: bash", "Version: 5.2", "Section: shells", "", "Version: 5.40", "Package: perl",
+  "Section: languages", "", "Package: grep", "Version: 3.11", "Section: utils", "", "Package: dash",
+  "Version: 0.5", "Section: shells", "", "Package: sed", "Version: 4.9", "Section: utils", ""
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for line in PARTS {
+    sample += line + "\n";
+  }
+  let source = try igl_build("packages", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  for record in igl_records(reader, "Version: 9.1\nPackage: vim\n\nPackage: nano\nSection: editors\n") {
+    print(igl_read(reader, record));
+  }
+  return Ok();
+}

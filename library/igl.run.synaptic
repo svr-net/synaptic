@@ -1,6 +1,8 @@
 // std:igl.run - what a grammar in IGL runs on, read from the space (std:igl) or compiled into Synaptic (igl_synaptic).
 //
 // A place in the bytes is a number; a step gives the place after what it took, or -1 where it does not fit.
+private import "std:text" as txt;
+
 // How deep rules may call one another; a line that needs more does not fit.
 const DEEPEST = 64;
 
@@ -60,4 +62,54 @@ private def some_of(at: Int, end: Int) -> Int {
 
 def piece(b: Bytes, at: Int, end: Int) -> String {
   return text(slice(b, at, end));
+}
+
+// The records of a text, how a line that `fits` divides them: "from" it on, "on" with it, or "between" them; "" makes each line one.
+def records(block: String, how: String, fits: Fn(Bytes) -> Bool) -> List<String> {
+  let lines = txt.lines(block);
+  if (how == "") {
+    return lines;
+  }
+  var out: List<String> = [];
+  var from = 0;
+  for i in 0 .. len(lines) + 1 {
+    let ends = i == len(lines) || i > from && fits(bytes(lines[i])) != (how == "on") || i == from && how == "between" && fits(bytes(lines[i]));
+    if (!ends) {
+      continue;
+    }
+    if (i > from) {
+      out.append(txt.join(slice(lines, from, i), "\n") + "\n");
+    }
+    from = match (how == "between") {
+      true => i + 1,
+      false => i,
+    };
+  }
+  return out;
+}
+
+// What was said while a line was read, with what `it` stands for put in. Until then a list of one name says what that is, and a fact in
+// which it stands begins with the numbers of its names that are `it`, and an empty name. Where nothing says what it is, the fact goes.
+def settled(facts: List<List<String>>) -> List<List<String>> {
+  var it: Option<String> = None;
+  for f in facts {
+    if (len(f) == 1 && is_none(it)) {
+      it = Some(f[0]);
+    }
+  }
+  var out: List<List<String>> = [];
+  for f in facts {
+    if (len(f) == 2 || len(f) == 3) {
+      out.append(f);
+    } else if (len(f) > 3 && is_some(it)) {
+      var fact = slice(f, 2, len(f));
+      for i in 0 .. len(fact) {
+        if (txt.contains_text(f[0], str(i))) {
+          fact[i] = unwrap(it);
+        }
+      }
+      out.append(fact);
+    }
+  }
+  return out;
 }
