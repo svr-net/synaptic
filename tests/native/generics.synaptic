@@ -136,7 +136,7 @@ def main() -> Int {
   var raw: Bytes = bytes("synaptic");
   sort(inout raw);
   let top: U8 = largest(raw, 0);
-  print(raw, top, contains(raw, 111), first(raw));
+  print(raw, top, contains(raw, 110), first(raw));
 
   var words = ["pear", "apple", "fig"];
   words.sort();
