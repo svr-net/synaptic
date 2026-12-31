@@ -1,4 +1,4 @@
-#include "conforma/space_file.hpp"
+#include "synaptic/space_file.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace conforma::spacefile {
+namespace synaptic::spacefile {
 
 namespace {
 
@@ -536,4 +536,4 @@ bool ends_with_commit(const std::string& path, std::uint64_t size, std::uint64_t
   return le64(last + 5) == token;
 }
 
-}  // namespace conforma::spacefile
+}  // namespace synaptic::spacefile

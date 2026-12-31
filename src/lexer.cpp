@@ -1,12 +1,12 @@
-// Conforma - lexer, diagnostics rendering and effect names.
+// Synaptic - lexer, diagnostics rendering and effect names.
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
 
-#include "conforma/ast.hpp"
-#include "conforma/common.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/common.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 bool has_errors(const std::vector<Diagnostic>& diagnostics) noexcept {
   for (const Diagnostic& d : diagnostics) {
@@ -403,4 +403,4 @@ std::vector<Token> lex(std::string_view source, std::vector<Diagnostic>& diagnos
   return tokens;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

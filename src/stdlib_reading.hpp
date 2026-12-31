@@ -3,10 +3,10 @@
 
 #include <vector>
 
-#include "conforma/ast.hpp"
+#include "synaptic/ast.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 const std::vector<LibraryModule>& reading_modules();
 
-}  // namespace conforma
+}  // namespace synaptic

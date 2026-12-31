@@ -1,4 +1,4 @@
-# The Conforma language
+# The Synaptic language
 
 This is the reference for the language in this repository. Every program on this page is
 run by `tests/test_engine.cpp` (`docs.the_programs_in_the_reference_run`) and compiled
@@ -29,7 +29,7 @@ here is what both back ends do.
 - [Packed records](#packed-records)
 - [Compiling ahead of time](#compiling-ahead-of-time)
 - [Calling C++](#calling-c)
-- [Calling Conforma from C and JavaScript](#calling-conforma-from-c-and-javascript)
+- [Calling Synaptic from C and JavaScript](#calling-synaptic-from-c-and-javascript)
 - [Spaces](#spaces)
 - [Actors](#actors)
 - [Quantum operations](#quantum-operations)
@@ -44,7 +44,7 @@ top level run in order; a program that declares `main` starts there instead and 
 statements of its own (see [main](#several-files-constants-main)). Comments start with
 `//` and run to the end of the line.
 
-```conforma
+```synaptic
 space Words;
 
 put(Words, ["north wind", "north star", "east wind"]);
@@ -64,7 +64,7 @@ A run has four stages: the lexer and the parser build the syntax tree; the check
 verifies types, spaces, effects, qubit use and messages; the program is lowered to an
 intermediate form in which every search is a route plan and every run of quantum
 statements is one scheduled block; the engine executes it on the actor runtime. A program
-with a static error does not start. `conforma build` takes the same checked program and
+with a static error does not start. `synaptic build` takes the same checked program and
 makes a native executable of it instead ([compiling](#compiling-ahead-of-time)).
 
 ## Values and types
@@ -108,7 +108,7 @@ sending it in a message gives the receiver its own. Nothing is shared, so nothin
 behind a name. Where a copy would cost, a function takes the caller's own value with
 [`inout`](#maps-and-changing-a-value-where-it-is).
 
-```conforma
+```synaptic
 let quarter = 90deg;
 let wait = 1us + 500ns;
 print(quarter / 1deg, wait, 10ns / 5ns, int(2us));
@@ -143,7 +143,7 @@ a number as text and back - is in [numbers](#numbers-their-bits-and-their-text).
 
 ## Statements
 
-```conforma
+```synaptic
 let fixed = 3;         // cannot be assigned again
 var total = 0;         // can
 for i in 0 .. 5 {      // 0, 1, 2, 3, 4
@@ -171,7 +171,7 @@ loop started, so the body may change the variable it came from.
 
 ## Functions and effects
 
-```conforma
+```synaptic
 space Zoo;
 
 def half(x: Float) -> Float {
@@ -218,7 +218,7 @@ gives what it would give without the word, so nothing but the time changes, and 
 works each out anew. It does nothing else, not even print, and its parameters are strings, whole
 numbers and Bools (E0331).
 
-```conforma
+```synaptic
 kept def ways(across: Int, down: Int) -> Int {
   if (across == 0 || down == 0) {
     return 1;
@@ -249,7 +249,7 @@ takes a value apart, and must have a case for every variant (or `_` for the rest
 variant added later is an error at every `match` that forgot it (E0311), not a surprise
 at run time. `match` works on `Option` and `Result` in the same way.
 
-```conforma
+```synaptic
 struct Fact {
   subject: String,
   relation: U16,
@@ -300,7 +300,7 @@ value; on a Bool, `true` and `false` are enough.
 Where a value is used, `match` gives one: each case is then an expression with a `,`
 after it instead of a block, and all cases give one type.
 
-```conforma
+```synaptic
 enum Token {
   Number(Int),
   Word(String),
@@ -367,7 +367,7 @@ before the case of the same variant or value that has none (after it, it would n
 reached: E0311). `_ if ...` takes every value for which its condition holds. The
 condition is a Bool (E0302 otherwise).
 
-```conforma
+```synaptic
 enum Reading {
   Level(Float),
   Missing,
@@ -412,7 +412,7 @@ out is E0311, and the message names a value no case takes (`no case for: Some(Do
 case whose values the cases before it take already is never reached (E0311). A case that
 looks inside its variant stands before the case that takes all of it.
 
-```conforma
+```synaptic
 enum Expr {
   Num(Int),
   Neg(Expr),
@@ -467,7 +467,7 @@ type: `Circle(r) | Ring(_, r) => r`. The body reads them from the way that took 
 value. A way that names a value the others do not, or names it with another type, is
 E0311, and so is a way that the ways and cases before it take already.
 
-```conforma
+```synaptic
 enum Shape {
   Circle(Float),
   Ring(Float, Float),
@@ -528,7 +528,7 @@ Nothing is thrown and nothing is null. A value that may be missing is an `Option
 function at once with the `None` or the `Err`. The function must itself return an
 `Option`, or a `Result` with the same type of error (E0313).
 
-```conforma
+```synaptic
 def digit(c: String) -> Result<Int, String> {
   let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   for i in 0 .. 10 {
@@ -602,7 +602,7 @@ Literals may be written in hexadecimal.
 `Bytes` is `List<U8>`. `bytes(text)` gives the UTF-8 bytes of a string, `text(bytes)`
 the string of them, `slice(data, from, to)` a part.
 
-```conforma
+```synaptic
 def fnv1a(data: Bytes) -> U64 {
   var h: U64 = 0xcbf29ce484222325;
   for b in data {
@@ -655,7 +655,7 @@ The bit functions count in the width of the type: a `U8` has 8 bits, an `I16` 16
 write six significant digits; `str(x, 17)` writes all a Float holds, and `shortest(x)` no
 more digits than that takes.
 
-```conforma
+```synaptic
 let flags: U8 = 0x16;
 print(count_ones(flags), leading_zeros(flags), trailing_zeros(flags), rotate_left(flags, 3));
 let x = 1234.5678;
@@ -701,7 +701,7 @@ and it is C++'s `float`: a compiled program holds an F32 as one.
   it is not a map key, as a Float is not. `print` and `str(x)` write six significant
   digits, as for a Float; `str(x, 9)` writes all an F32 holds.
 
-```conforma
+```synaptic
 let a: F32 = 0.1;
 let b: F32 = 0.2;
 let c = a + b;
@@ -746,7 +746,7 @@ hashes of 128 bits. A compiled program holds them as the compiler's `__int128` a
   them, and a map is keyed by them. Packed, each is a varint of up to 19 bytes (an `I128`
   in the zigzag form, as an `Int`).
 
-```conforma
+```synaptic
 let top: U128 = 0xffffffffffffffffffffffffffffffff;
 let big: I128 = 3037000500;
 print(top, top + 1, big * big * big, -big * big > 0);
@@ -785,7 +785,7 @@ them beside it. A new value leaves a key where it is; `erase` moves the keys aft
 take the time of a lookup, but in a map that has lost entries since it last grew, where they count
 those first.
 
-```conforma
+```synaptic
 var ports = ["http": 80, "https": 443, "ssh": 22];
 print(place_of(ports, "ssh"), key_at(ports, 1), place_of(ports, "ftp"));
 let gone = erase(ports, "http");
@@ -808,7 +808,7 @@ the type (`let e: Map<Int, String> = [:];`, a parameter, a result), the entries 
 in the order they are written, each key before its value; a key written twice keeps its
 first place and its last value, as two `m[k] = v` would.
 
-```conforma
+```synaptic
 struct Cell {
   row: Int,
   col: Int
@@ -837,7 +837,7 @@ A function that should change the caller's value declares the parameter `inout`;
 call says `inout` too. The function then works on the caller's own list, map, struct or
 number: nothing is copied in, nothing is copied back.
 
-```conforma
+```synaptic
 struct Tally {
   count: Int,
   names: List<String>
@@ -900,7 +900,7 @@ A compiled program holds an array where it is, as a `std::array`: in a variable,
 or another array, with nothing allocated, and a copy is a copy of the items. `pack` writes
 the items alone, with no count: the type says how many.
 
-```conforma
+```synaptic
 const DIM = 3;
 
 struct Body {
@@ -950,7 +950,7 @@ function `name` of its own, the function or the built-in of that name is called 
 first. So `xs.len()`, `m.has(key)`, `xs.append(3)` and `text.slice(0, 3).len()` read
 from left to right. A type's own function comes before a built-in of the same name.
 
-```conforma
+```synaptic
 struct Account {
   owner: String,
   cents: Int,
@@ -1041,7 +1041,7 @@ body cannot know: `==` on a type that holds a function (a function is never comp
 and a type that is no key where a name is the key of a map. Either is an error at the
 line of the body, naming the copy, with a note at the call that asked for it.
 
-```conforma
+```synaptic
 def largest<T: Ordered>(xs: List<T>, least: T) -> T {
   var best = least;
   for x in xs {
@@ -1075,7 +1075,7 @@ def get_or<K, V>(m: Map<K, V>, key: K, otherwise: V) -> V {
 
 var words = ["pear", "apple", "fig"];
 words.sort();
-var raw: Bytes = bytes("conforma");
+var raw: Bytes = bytes("synaptic");
 sort(inout raw);
 var ages: Map<String, Int> = map();
 ages["ada"] = 36;
@@ -1086,7 +1086,7 @@ print(ages.get_or("ada", 0), get_or(ages, "zed", -1));
 prints
 
 ```
-[apple, fig, pear] pear 97 114 9.25
+[apple, fig, pear] pear 97 121 9.25
 36 -1
 ```
 
@@ -1116,7 +1116,7 @@ compiled program, with no boxed values - and a different type from a `Pair<Strin
 them (`zip` below), and a function of the type is declared on the name alone: `def
 Tree.insert<T>(tree: Tree<T>, value: T)`, called `words.insert(w)`.
 
-```conforma
+```synaptic
 struct Pair<A, B> {
   first: A,
   second: B
@@ -1224,7 +1224,7 @@ A fourth is for maps: a type is a `Key` when it can be a map's key - an integer,
 them (every `Integer` is one). `struct Set<T: Key>` of `std:set` asks for it, so
 `Set<Float>` is refused where it is written.
 
-```conforma
+```synaptic
 trait Shape {
   def area(s: Self) -> Float;
   def scaled(s: Self, by: Float) -> Self;
@@ -1365,7 +1365,7 @@ calls typed C++ functions the C++ compiler can put in line. A function that chan
 argument where it is (`inout`) is not handed in (E0323). To keep a function in a
 variable or a field, or to give one back, see the next section.
 
-```conforma
+```synaptic
 struct Reading {
   place: String,
   level: Int,
@@ -1508,7 +1508,7 @@ depends on where the function goes, and the compiler finds that out:
 
 So a big value can be read through a function that is kept, at no cost for its size:
 
-```conforma
+```synaptic
 struct Table {
   names: List<String>,
 }
@@ -1544,7 +1544,7 @@ prints
 
 The ways to make one, to keep it and to call it:
 
-```conforma
+```synaptic
 struct Button {
   label: String,
   on_click: Fn(Int) -> Int,
@@ -1604,15 +1604,15 @@ ok 4 Button(label: ok, on_click: <fn>)
 
 ## Several files, constants, main
 
-`import "path.conforma";` joins another file's declarations to the program. The path is
+`import "path.synaptic";` joins another file's declarations to the program. The path is
 taken from the directory of the file that holds the import; a file imported from several
 places is read once. An imported file holds declarations only (E0212). Declarations are
 known in every file, in whatever order they are written, and every diagnostic names its
 own file and line.
 
 ```
-// main.conforma
-import "lib/geometry.conforma";
+// main.synaptic
+import "lib/geometry.synaptic";
 
 def main() -> Int {
   print(area(Rect(3.0, 4.0)), LIMIT);
@@ -1633,7 +1633,7 @@ changing it, or building the struct (which names every field) is E0326. The stru
 itself, its other fields, its functions, `==`, `print` and `pack` work everywhere. A file
 keeps what holds its values together this way, and offers functions that keep it so:
 
-```conforma
+```synaptic
 struct Tally {
   private counts: Map<String, Int>,
   private total: Int,
@@ -1672,7 +1672,7 @@ prints
 0.5 0
 ```
 
-`import "path.conforma" as name;` reaches the file's declarations by that name -
+`import "path.synaptic" as name;` reaches the file's declarations by that name -
 `name.area(...)`, `name.LIMIT`, `name.Circle(r: 1.5)`, the type `name.Circle` - in the
 file that holds the import. When every import of a file is written this way, its `def`s,
 `const`s, `struct`s and `enum`s are not among the names every file knows, so they clash
@@ -1686,7 +1686,7 @@ name it does not declare - is E0300 at the place that asks for it. Actors, space
 gates are the program's: each has one name in every file, and `private` does not stand in
 front of one (E0214).
 
-```conforma
+```synaptic
 import "std:list" as list;
 
 private def sort(n: Int) -> Int {
@@ -1707,20 +1707,20 @@ prints
 8 [1, 2, 3] [2, 3]
 ```
 
-A file offers the files it imports by name, too. When `geo.conforma` holds
-`import "shapes.conforma" as shapes;`, a file that imports it as `geo` reaches
+A file offers the files it imports by name, too. When `geo.synaptic` holds
+`import "shapes.synaptic" as shapes;`, a file that imports it as `geo` reaches
 `geo.shapes.area(c)`, `geo.shapes.SIDES`, the type `geo.shapes.Circle` and the trait
-`geo.shapes.Shape`, as deep as the files go. `private import "words.conforma" as words;`
+`geo.shapes.Shape`, as deep as the files go. `private import "words.synaptic" as words;`
 keeps the name to its own file: `geo.words` is E0300 elsewhere.
 
-A plain import joins its declarations to every file. `private import "words.conforma";`, without a
+A plain import joins its declarations to every file. `private import "words.synaptic";`, without a
 name, joins them to its own file alone: it uses them as they are written, and no other file sees them.
 A declaration of the file's own stands before one that comes in so, and two files imported so that
 offer the same name clash (E0305).
 
 ### Packages
 
-A package is a directory with a file `conforma.package`, one line for each thing it says:
+A package is a directory with a file `synaptic.package`, one line for each thing it says:
 
 ```
 # the application: `#` starts a note
@@ -1738,17 +1738,17 @@ needs text =0.3.1
     takes 0.3.0 up to before 0.4.0.
   - `0.0.3` and `=1.2.3` take that one version only.
 
-`import "geometry:shapes" as shapes;` imports the file `shapes.conforma` of the package
+`import "geometry:shapes" as shapes;` imports the file `shapes.synaptic` of the package
 `geometry`. What follows the `:` is a path inside the package's directory:
-`geometry:io/read` is `io/read.conforma`. A file names its own package the same way
+`geometry:io/read` is `io/read.synaptic`. A file names its own package the same way
 (`app:util/fmt`), or imports by a path as before.
 
 **Where packages are found.**
 
-- The package of a program is the nearest directory with a `conforma.package`, from the
+- The package of a program is the nearest directory with a `synaptic.package`, from the
   directory of the file it starts in upwards.
 - The packages it needs are the directories `packages/NAME` beside that manifest, each with
-  a `conforma.package` of its own.
+  a `synaptic.package` of its own.
 - The packages those need are looked for in the same place. So a program holds one version
   of each package, and every `needs` line of every package is checked against it.
 
@@ -1766,16 +1766,16 @@ nor the packages' directories when it runs.
 
 ```
 app/
-  conforma.package            name app, version 0.1.0, needs geometry 1.2
-  main.conforma               import "geometry:lib" as geo;  ...  geo.shapes.area(c)
+  synaptic.package            name app, version 0.1.0, needs geometry 1.2
+  main.synaptic               import "geometry:lib" as geo;  ...  geo.shapes.area(c)
   packages/geometry/
-    conforma.package          name geometry, version 1.4.0, needs text 0.3
-    lib.conforma              import "shapes.conforma" as shapes;
+    synaptic.package          name geometry, version 1.4.0, needs text 0.3
+    lib.synaptic              import "shapes.synaptic" as shapes;
                               private import "text:words" as words;
-    shapes.conforma
+    shapes.synaptic
   packages/text/
-    conforma.package          name text, version 0.3.2
-    words.conforma
+    synaptic.package          name text, version 0.3.2
+    words.synaptic
 ```
 
 `const NAME = value;` (or `const NAME: Type = value;`) names a number, a Bool, a String,
@@ -1789,10 +1789,10 @@ as a division by zero, stops the program there - and a function reads it where i
 `K[i]` and `f(K)` copy nothing. The interpreter reads it the same way, from a register each
 call fills once. In a compiled program a list or a map of numbers, Bools and Strings that is
 written out in full is data, not code that makes it: the start reads it from its bytes, and
-thousands of entries compile in seconds. `conforma fmt` writes a list or a map too long for
+thousands of entries compile in seconds. `synaptic fmt` writes a list or a map too long for
 one line with as many items to a line as fit in 100 columns.
 
-```conforma
+```synaptic
 private const ROUND: List<U32> = [
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
@@ -1807,7 +1807,7 @@ arguments (`args: List<String>`), and returns nothing, an `Int` - the exit statu
 0 .. 255 - or a `Result<Unit, String>`: an `Err` is reported on standard error and the
 status is 1. `args()` gives the arguments anywhere.
 
-```conforma
+```synaptic
 const KIB = 1024;
 const CHUNK = 64 * KIB;
 
@@ -1829,11 +1829,11 @@ prints
 
 ## The library
 
-The language comes with modules written in Conforma itself. `import "std:list";` joins
+The language comes with modules written in Synaptic itself. `import "std:list";` joins
 one to a program, from a file or from a single piece of text, exactly as a file of the
 program's own would be joined: its functions are checked with the program, run by the
-interpreter and compiled by `conforma build` like any others. A program that imports
-nothing holds nothing of it; `conforma lib` lists the modules and `conforma lib std:list`
+interpreter and compiled by `synaptic build` like any others. A program that imports
+nothing holds nothing of it; `synaptic lib` lists the modules and `synaptic lib std:list`
 prints the source of one.
 
 `std:list` works on lists. Every function has type parameters, so it is made for the
@@ -1879,7 +1879,7 @@ kept as a value; and a `fn` reads the variables around it but changes none. The 
 whatever `f` reads, are only read while the calls run. What the calls may change together is
 an `Atomic` (below).
 
-```conforma
+```synaptic
 import "std:list";
 
 def steps(n: Int) -> Int {
@@ -1932,7 +1932,7 @@ read as `par_collect_range(a, b, f)`, `par_fold_range(a, b, init, step, combine)
 (none when `b <= a`), in the interpreter and in a compiled program alike. A `for i in a .. b`
 loop makes no list either.
 
-```conforma
+```synaptic
 import "std:list";
 
 def square(acc: Int, i: Int) -> Int {
@@ -1984,7 +1984,7 @@ argument of the `print` has been worked out. Where several calls
 change one Atomic, the values they see on the way depend on the order the threads take, and
 only the end value is fixed (for additions, it is their sum).
 
-```conforma
+```synaptic
 import "std:list";
 
 let hits = atomic(0);
@@ -2035,7 +2035,7 @@ prints
 | `parse_int(s)` | the `Int` a string of digits writes, with a sign if it has one; `None` for anything else, a number outside `Int` included |
 | `is_space(b)`, `is_digit(b)`, `is_letter(b)` | a `Bool` for one byte |
 
-```conforma
+```synaptic
 import "std:list";
 import "std:text";
 
@@ -2102,7 +2102,7 @@ in is not here again: `has`, `get`, `keys`, `values`, `len`, `erase` and `clear`
 | `count_by(xs, key)` | how many items of a list give each key: a `Map<K, Int>` |
 | `index_by(xs, key)` | the items of a list by their key, the later of two with one key: a `Map<K, T>` |
 
-```conforma
+```synaptic
 import "std:list";
 import "std:map";
 
@@ -2147,7 +2147,7 @@ and works on it with the functions below. Two sets are equal (`==`) when they ho
 | `a.union(b)`, `a.intersection(b)`, `a.difference(b)` | a new set: the values of either; of both; of `a` and not `b`. In the order of `a`, then of `b` |
 | `a.is_subset(b)`, `a.is_disjoint(b)` | whether `b` holds every value of `a`; whether they share none |
 
-```conforma
+```synaptic
 import "std:set";
 
 struct Cell {
@@ -2205,7 +2205,7 @@ smallest and the largest item of a list are `smallest` and `largest` of `std:lis
 | `to_int(n)` | a `U64` as an `Int`, as an `Option`: `None` above the largest `Int` |
 | `truncated(x)` | the whole part of a `Float` as an `Int`; `None` where `int(x)` stops the program: outside `Int`, an infinity, not a number |
 
-```conforma
+```synaptic
 import "std:num";
 
 let sizes: List<Int> = [4096, 1500, 9000, 64];
@@ -2257,7 +2257,7 @@ year 0 is the year before year 1.
 | `days_in_month(year, month)` | 28 .. 31; 0 for a month that is not 1 .. 12 |
 | `days_from_date(year, month, day)` | the days from 1970-01-01 to a date, negative before it |
 
-```conforma
+```synaptic
 import "std:time";
 
 def main() with io {
@@ -2286,7 +2286,7 @@ checks against accidents; `crc32` is the one of zip, gzip and PNG. `sha1` is the
 hash that names a content - what a store keeps as the name of a source - and is no longer
 safe against someone who makes two contents with one hash on purpose; `sha256` and
 `sha512` are. `hmac_sha256` and `hmac_sha512` sign data with a secret key (RFC 2104):
-only someone who holds the key makes the same 32 or 64 bytes. All are written in Conforma,
+only someone who holds the key makes the same 32 or 64 bytes. All are written in Synaptic,
 and every hash takes its data whole or a piece at a time, so a file is hashed without
 being held.
 
@@ -2305,7 +2305,7 @@ being held.
 | `crc32_more(crc, data)` | the same continued from the CRC-32 `crc` of what came before; the CRC-32 of no bytes is 0 |
 | `hex(data)` | `Bytes` as text, two digits `0` .. `9`, `a` .. `f` a byte |
 
-```conforma
+```synaptic
 import "std:hash";
 
 def sha1_of_file(path: String) -> Result<String, String> with io {
@@ -2351,7 +2351,7 @@ f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8
 anyone. A signature over a message is 64 bytes: only the holder of the seed makes it, and
 anyone with the public key checks that it was made with that seed over exactly that
 message. With `hmac_sha256` whoever checks must hold the secret too; a signature is
-checked with the public key alone. The module is written in Conforma on `sha512`: a number
+checked with the public key alone. The module is written in Synaptic on `sha512`: a number
 of the curve's field is five limbs of 51 bits, multiplied in 128 bits, and a multiple of a
 point is worked out with the same steps for every value of the secret number. Whether
 compiled code takes the same time for every seed has not been measured.
@@ -2366,7 +2366,7 @@ A seed of any other length than 32 bytes stops the program with an error. In thi
 the seed is the hash of a phrase, so that the example prints the same lines on every run;
 a real seed comes from `random_bytes(32)` and is kept secret.
 
-```conforma
+```synaptic
 import "std:hash";
 import "std:sign";
 
@@ -2427,7 +2427,7 @@ it has not read yet and the last 32768 bytes it gave.
 | `zlib_compress(data)`, `zlib_decompress(data, limit)` | the zlib format: a header of 2 bytes, the DEFLATE stream, the Adler-32; reading it is an error when the check does not match or bytes follow it |
 | `gzip(data)`, `gunzip(data, limit)` | the gzip format: a header of 10 bytes, the DEFLATE stream, the CRC-32 and the length; `gunzip` reads every member of a file, one after another |
 
-```conforma
+```synaptic
 import "std:deflate";
 import "std:list";
 
@@ -2531,7 +2531,7 @@ The variants are names of the program: one that has a variant `Text` of its own 
 the module by a name (`import "std:json" as json;`) and makes `json.Text("a")`, while the
 cases of a `match` name the variants as they are, `Text(s) =>`.
 
-```conforma
+```synaptic
 import "std:json";
 
 def main() -> Int {
@@ -2586,7 +2586,7 @@ are the last piece, the brackets that are open and the value being taken: compil
 JSON lines in pieces of 64 KiB, the text of each of 600,000 records taken, took 8.7-11.5 s in
 less than 5 MB (three runs, on the same machine).
 
-```conforma
+```synaptic
 import "std:json";
 
 def main() -> Result<Unit, String> {
@@ -2675,7 +2675,7 @@ merged file 0.19 ms (in docker, on the machine these lines were written on). Eve
 entries, record and row of the table ends with its CRC-32, and what a lookup reads is
 checked.
 
-```conforma
+```synaptic
 import "std:files";
 import "std:hash" as hash;
 import "std:index";
@@ -2816,7 +2816,7 @@ treebank's (F1).
 A grammar learned from two sentences reads little: here it takes the full stop for a
 sentence of its own, which the grammar of the English Web Treebank does not.
 
-```conforma
+```synaptic
 import "std:grammar";
 
 def treebank() -> String {
@@ -2877,7 +2877,7 @@ A grammar lies in a [space](#spaces), and everything in it is found there, as an
 is. It is a [part](#parts) of the space, the thing "grammar" and what lies in it, and the words it
 is used on are another, "words". So a program has two files, which it loads as it loads any part:
 
-```conforma check
+```synaptic check
 import "std:links";
 
 def main() -> Result<Unit, String> with actor_io, io {
@@ -2897,7 +2897,7 @@ def main() -> Result<Unit, String> with actor_io, io {
 with it. The space is the module's own, `LinkDictionary`; a program that keeps more beside a
 grammar names a space of its own instead, and the module's is not made:
 
-```conforma check
+```synaptic check
 import "std:links" in Language;
 
 space Language {
@@ -3074,7 +3074,7 @@ one (1 the left word, -1 the right, 0 unmarked), and whether every kept linkage 
 phrases around it has it (`sure`) or only some do. What a `LinkReader` and a `LinkSpan` hold is
 the module's.
 
-```conforma
+```synaptic
 import "std:links";
 
 def run() -> Result<Unit, String> with actor_io, io {
@@ -3144,7 +3144,7 @@ true 6 17
 [Reading a text](#reading-a-text). It needs no import: a program that calls `read_into` has the module. What the
 reader is made of - the links of a sentence walked for facts, what a pronoun stands for, which of two
 words a phrase belongs to - are parts of the module (`std:reading.facts`, `std:reading.pronouns`,
-`std:reading.phrases` and others), which `conforma lib` prints, and which a program that keeps more of a
+`std:reading.phrases` and others), which `synaptic lib` prints, and which a program that keeps more of a
 text than its facts can import, as `meaning/` does.
 
 The names of a module are the program's names once it is imported with a plain
@@ -3244,7 +3244,7 @@ order the first 64 bits of the interleaved coordinates), so most comparisons in 
 load no key. A new key, its entry and its places in the indexes are one allocation. A compiled program and a
 WebAssembly one keep the same store as the interpreter.
 
-```conforma
+```synaptic
 let stock: ParMap<String, Int> = par_map();
 let by_count = stock.index(fn(n) => n);
 print(stock.put("pear", 12), stock.put("fig", 3), stock.put("apple", 7), stock.put("fig", 30), stock.put_new("pear", 1));
@@ -3275,7 +3275,7 @@ Some(7) false Some(30) ParMap{pear: 12}
 A set of places, a Z order of where they are and an order of their names, filled by 100
 calls on the program's threads; then 1000 puts of one key, of which one finds none:
 
-```conforma
+```synaptic
 import "std:list";
 
 struct At {
@@ -3335,7 +3335,7 @@ what the operating system said.
 | `file_exists(path)`, `file_size(path)` | a `Bool`; `Result<Int, String>` |
 | `rename_file(from, to)`, `remove_file(path)` | `Result<Unit, String>`; a rename within one file system replaces `to` in one step |
 
-```conforma
+```synaptic
 def save(path: String, lines: Int) -> Result<Unit, String> with io {
   let part = path + ".part";
   let out = try create(part);
@@ -3391,7 +3391,7 @@ it is handed over, and reading `stdin()` does the same before it waits. So a pro
 answers what it reads, one line at a time, is read as it answers, while its input is still
 open. `answer` is such a program, given `stdin()`; here it is given a file:
 
-```conforma
+```synaptic
 def answer(input: File) -> Result<Int, String> with io {
   var answered = 0;
   while (true) {
@@ -3443,7 +3443,7 @@ Directories, the environment and the operating system's random bytes need `io` t
 | `env(name)` | `Option<String>`: the variable of the environment the program was started with; a WebAssembly program has the same as a native one |
 | `random_bytes(n)` | `Bytes`: `n` bytes from the operating system's source of randomness (`/dev/urandom`), for keys and nonces; at most 1073741824 at a time |
 
-```conforma
+```synaptic
 // A directory and everything in it, or a file.
 def remove_all(path: String) -> Result<Unit, String> with io {
   if (!is_dir(path)) {
@@ -3483,7 +3483,7 @@ prints
 which both sides know from the program. A record is therefore as small as its content,
 and there is no text to parse.
 
-```conforma
+```synaptic
 enum Shape {
   Circle(Float),
   Rect(Float, Float),
@@ -3554,7 +3554,7 @@ version number first.
 ## Compiling ahead of time
 
 ```
-conforma build program.conforma -o program
+synaptic build program.synaptic -o program
 ./program first second
 ```
 
@@ -3565,7 +3565,7 @@ system's C++ compiler at `-O2`, linked with the runtime library for actors, spac
 the quantum simulators. It is compiled with `-ffp-contract=off`: each `*`, `+` and `-`
 of a Float or an F32 rounds on its own, as in the interpreter, and none is fused with
 the next into one multiply-add (which rounds once, and so can give another number:
-`big * 10.0 - big * 10.0` with `big = 1e308` is not a number, but -inf fused). `conforma emit-cpp` prints the translation unit. The executable starts in `main` (or at the first
+`big * 10.0 - big * 10.0` with `big = 1e308` is not a number, but -inf fused). `synaptic emit-cpp` prints the translation unit. The executable starts in `main` (or at the first
 statement), takes its arguments from the command line, and exits with the status `main`
 returns.
 
@@ -3625,8 +3625,8 @@ xs.append(0); t.rows.append(-1); }`) gives each list its copies at once, with ro
 them, instead of asking for room one item at a time.
 
 The compiler needs a C++20 compiler on the machine that builds (`--cxx`, `$CXX` or
-`c++`) and the runtime (`--runtime DIR`, `$CONFORMA_HOME`, or beside the `conforma`
-binary). The machine that runs the executable needs neither. Conforma does not emit
+`c++`) and the runtime (`--runtime DIR`, `$SYNAPTIC_HOME`, or beside the `synaptic`
+binary). The machine that runs the executable needs neither. Synaptic does not emit
 machine code itself.
 
 Both back ends are held to the same behaviour: every program on this page, every
@@ -3637,13 +3637,13 @@ Measured times are in [measured.md](measured.md).
 ### WebAssembly
 
 ```
-conforma build --target wasm program.conforma -o program
+synaptic build --target wasm program.synaptic -o program
 node program.js first second
 ```
 
 With `--target wasm` the same translation unit is compiled by Emscripten's `em++`
 (`--cxx`, `$EMXX` or `em++`) and linked with the runtime compiled for WebAssembly,
-`lib/wasm/libconforma.a` beside the native library (in a release
+`lib/wasm/libsynaptic.a` beside the native library (in a release
 `sh lib/wasm/make.sh` makes it, once). The program is compiled with `-O2`, as the runtime is;
 the link is Emscripten's quick one (`-O1`), without its pass over the whole module, which
 would make the module an eighth smaller and the build more than twice as long (measured
@@ -3706,7 +3706,7 @@ std::int64_t checked(std::int64_t x);  // throws std::invalid_argument when x < 
 ```
 
 A header in angle brackets is one of the system's. Any other header, and each C++ file, is
-a path from the directory of the file that holds the block, as an `import` is. `conforma
+a path from the directory of the file that holds the block, as an `import` is. `synaptic
 build` compiles the C++ files with the program, with the same compiler and options, and
 links them in; `--link ARG` (as often as needed) hands the linker a library (`--link
 -lz`, `--link -L/opt/lib`) or an object file. With `--target wasm` the C++ files are
@@ -3717,7 +3717,7 @@ no copy: a parameter is the C++ type the program has for it, a `const&` for a st
 list or an array, and a reference for an `inout` one, which the C++ function changes in
 place.
 
-| Conforma | C++ |
+| Synaptic | C++ |
 |---|---|
 | `Bool`, `Int`, `Float` | `bool`, `std::int64_t`, `double` |
 | `F32`, `U8` - `U64`, `I8` - `I32` | `float`, `std::uint8_t` - `std::uint64_t`, `std::int8_t` - `std::int32_t` |
@@ -3732,34 +3732,34 @@ A function that gives nothing (no `->`) may be a `void` one in C++. Other types 
 function written in C++ has the effects its `def` says, as any other: one that reads or
 writes files, or prints, is declared `with io`. It is a plain function: not a function of
 a type, with no type parameters, and not `main`. It is called, kept as a value and handed
-to functions as one written in Conforma is.
+to functions as one written in Synaptic is.
 
 An exception the C++ function throws is an error of the program, at the `def`. Called with
 `-2`, `checked` throws, and the program ends with:
 
 ```
-geo.conforma:9:7: error[E0900]: the C++ function `geo::checked` failed: a negative number: -2
+geo.synaptic:9:7: error[E0900]: the C++ function `geo::checked` failed: a negative number: -2
  9 |   def checked(x: Int) -> Int with io = "geo::checked";
    |       ^^^^^^^
 ```
 
 The interpreter has no C++ to call, so a program with an `extern` block runs compiled:
-`conforma run` builds it in a directory of its own, runs it with the same arguments,
+`synaptic run` builds it in a directory of its own, runs it with the same arguments,
 returns its exit status and removes the directory; `explain`, `export-qasm` and the
 `repl` refuse it (E0802). The checker, `fmt` and `emit-cpp` take it as any program.
-`tests/native/compiled/extern.conforma` calls the system's `std::sqrt` and `std::hypot`,
+`tests/native/compiled/extern.synaptic` calls the system's `std::sqrt` and `std::hypot`,
 and a header and a C++ file beside it, with every type above, natively and in
 WebAssembly.
 
-## Calling Conforma from C and JavaScript
+## Calling Synaptic from C and JavaScript
 
-A program offers functions to C and JavaScript with `export def`. `conforma build --lib`
+A program offers functions to C and JavaScript with `export def`. `synaptic build --lib`
 builds it as a library: natively `geo.a` and `geo.h`, which a C or C++ program includes
 and links, and with `--target wasm` `geo.wasm` and `geo.js`, which a page, a worker or
 Node.js loads.
 
 ```
-// geo.conforma
+// geo.synaptic
 print("geo is ready");  // once, at the first call
 
 export def add(a: Int, b: Int) -> Int {
@@ -3782,7 +3782,7 @@ export def scaled(xs: List<F32>, by: F32) -> List<F32> {
 From C, each is a function of its name, declared in `geo.h`:
 
 ```
-// conforma build --lib geo.conforma
+// synaptic build --lib geo.synaptic
 // cc -c main.c && c++ main.o geo.a -pthread -o main
 #include <stdio.h>
 #include "geo.h"
@@ -3790,19 +3790,19 @@ From C, each is a function of its name, declared in `geo.h`:
 int main(void) {
   printf("%lld\n", (long long)add(40, 2));
   size_t n = greet("C", 1);
-  printf("%.*s\n", (int)n, (const char*)conforma_result());
-  if (conforma_error() != NULL) fputs(conforma_error(), stderr);
-  conforma_close();
+  printf("%.*s\n", (int)n, (const char*)synaptic_result());
+  if (synaptic_error() != NULL) fputs(synaptic_error(), stderr);
+  synaptic_close();
   return 0;
 }
 ```
 
-From JavaScript, `conformaLoad()` gives a promise of an object with a function for each:
+From JavaScript, `synapticLoad()` gives a promise of an object with a function for each:
 
 ```
-// conforma build --target wasm --lib geo.conforma
-const conformaLoad = require('./geo.js');  // or a <script src="geo.js">
-conformaLoad().then((geo) => {
+// synaptic build --target wasm --lib geo.synaptic
+const synapticLoad = require('./geo.js');  // or a <script src="geo.js">
+synapticLoad().then((geo) => {
   console.log(geo.add(40n, 2n));             // 42n
   console.log(geo.greet('JavaScript'));      // hello, JavaScript!
   console.log(geo.scaled([0.5, 1.5], 2));    // Float32Array [ 1, 3 ]
@@ -3811,7 +3811,7 @@ conformaLoad().then((geo) => {
 
 What crosses, and how each side holds it:
 
-| Conforma | C | JavaScript |
+| Synaptic | C | JavaScript |
 |---|---|---|
 | `Bool` | `bool` | a boolean |
 | `Int`, `U64` | `int64_t`, `uint64_t` | a BigInt (a number is taken too) |
@@ -3822,19 +3822,19 @@ What crosses, and how each side holds it:
 | `List<T>` of numbers, `Vec` | `const T* xs, size_t xs_count` | a typed array (`Float32Array`, `BigInt64Array`, ...); an array is taken too |
 
 A function that gives a String, Bytes or a list gives C its length (bytes or items) and
-leaves what it gave at `conforma_result()`, until the next call on the thread; JavaScript
+leaves what it gave at `synaptic_result()`, until the next call on the thread; JavaScript
 gets the string or a typed array of its own. A function that gives nothing is a `void`
 one. Other types - an `Option`, a `Result`, a map, a struct, a list of strings, an array,
 a 128-bit number, a function, a qubit - do not cross (E0330); neither does an `inout`
 parameter, since C and JavaScript hand over copies. An exported function is a plain
 function: not `main`, not a function of a type, without type parameters or functions as
 parameters. Its name is its C name, so it is not a word of C or C++ (`double`), a function
-of the C library (`free`), or one that starts with `conforma_`, and two functions are not
+of the C library (`free`), or one that starts with `synaptic_`, and two functions are not
 exported by the same name.
 
 The first call starts the program: its declarations are applied and its statements
 outside functions run, once. Then the program stays, with its actors, for the calls that
-follow, until `conforma_close()` (JavaScript: `close()`) passivates the actors and writes
+follow, until `synaptic_close()` (JavaScript: `close()`) passivates the actors and writes
 their state, as the end of a program does; a call after that starts it again. Calls run
 one at a time: a call made while another runs, from another thread, waits for it, spinning
 on an atomic flag (no lock); one made from inside a call, by C++ the program calls, fails
@@ -3842,15 +3842,15 @@ with an error instead of waiting for itself. After each call the actors work unt
 to do.
 
 An error in a call - a run-time error, or an actor that failed while it worked - makes the
-function give 0 (nothing, a `false`, an empty result). `conforma_error()` then gives the
-message, with the line, as `conforma run` reports it, until the next call on the thread,
+function give 0 (nothing, a `false`, an empty result). `synaptic_error()` then gives the
+message, with the line, as `synaptic run` reports it, until the next call on the thread,
 and null after a call that went well; in JavaScript the function throws an `Error` with
 that message. The library's next call works as before.
 
 A WebAssembly library's files are in memory (Emscripten's), not the machine's, so that it
 loads in a browser as well as in Node.js; its program has no pool of threads. The module is
 taken from beside the library's JavaScript file: a page that asks for `geo.js?v=2` gets
-`geo.wasm?v=2`. `tests/native/exported/exported.conforma` is built as a library and called
+`geo.wasm?v=2`. `tests/native/exported/exported.synaptic` is built as a library and called
 from C, natively, and from JavaScript in Node.js and in a page that Chromium shows
 (`tests/browser.sh`), with every type above, an actor, an error and a `close()`.
 
@@ -3860,7 +3860,7 @@ below). Its functions then give Promises, run one after another, and the object'
 `true`; elsewhere `async` is `false` and each function gives its result. `await` takes both:
 
 ```
-const geo = await conformaLoad({ math: 'gpu' });  // or { webgpu: false }: no WebGPU
+const geo = await synapticLoad({ math: 'gpu' });  // or { webgpu: false }: no WebGPU
 console.log(geo.async, await geo.add(40n, 2n));  // true 42n, in a browser with WebGPU
 ```
 
@@ -3868,14 +3868,14 @@ console.log(geo.async, await geo.add(40n, 2n));  // true 42n, in a browser with 
 
 A function called as above runs on the thread that calls it: a page stands still until it has
 its result. The library's own JavaScript takes the program off the page, runs several of it
-at once, and keeps its files from one visit to the next, when `conformaLoad` is asked to:
+at once, and keeps its files from one visit to the next, when `synapticLoad` is asked to:
 
 ```
-const notes = await conformaLoad({ workers: 1, keep: '/notes' });
+const notes = await synapticLoad({ workers: 1, keep: '/notes' });
 await notes.add_line('milk');                       // the page goes on meanwhile
 console.log(await notes.files.list('/notes'));      // [ '/notes/list.txt' ], also after a reload
 
-const readers = await conformaLoad({ workers: 4, start: (its) => its.learn(words) });
+const readers = await synapticLoad({ workers: 4, start: (its) => its.learn(words) });
 const counts = await Promise.all(texts.map((text) => readers.count(text)));  // four at a time
 ```
 
@@ -3907,7 +3907,7 @@ Each page that is open has the files as they were when it loaded, and what two o
 the same file, the last to write it leaves. The browser may refuse to keep more than its quota:
 the call that wrote it then fails, and says so; the next one that writes tries again.
 
-`tests/native/exported/workers.conforma` is run so in Node.js and in Chromium.
+`tests/native/exported/workers.synaptic` is run so in Node.js and in Chromium.
 
 ## Math on vectors and matrices
 
@@ -3934,7 +3934,7 @@ operations of the kernel too: `sqrt(abs(a - b) * 0.5)` over two `Vec`s is one ke
 library's. `acos` and `asin` of a `Vec` first clip each item to `[-1, 1]` (so `acos` of
 1.0000000001, a cosine rounded past 1, is 0, not NaN); of a single number they do not.
 
-```conforma
+```synaptic
 let d = [0.0, 1.0, 2.0];
 print(exp(d * 0.0), sqrt(abs([-4.0, 9.0])), abs(d - [1.0, 1.0, 1.0]));
 print(acos([1.0, 2.0, -3.0]), asin([1.5, 0.0]));
@@ -3947,7 +3947,7 @@ prints
 [0, 0, 3.14159] [1.5708, 0]
 ```
 
-```conforma
+```synaptic
 let a = [1.0, 2.0, 3.0];
 let b = [0.5, -1.0, 4.0];
 print(a + b * 2.0, a / 4.0, dot(a, b), norm([3.0, 4.0]));
@@ -3968,7 +3968,7 @@ prints
 the precision of a double and rounded once (the [accurate sum](#the-accurate-sum) below):
 where the items cancel, they keep the digits a plain sum loses.
 
-```conforma
+```synaptic
 let x = [1e17, 1.0, -1e17];
 let ones = [1.0, 1.0, 1.0];
 print(dot(x, ones), dot_accurate(x, ones), norm_accurate([3.0, 4.0]));
@@ -4012,7 +4012,7 @@ precision, then rounded once: within one rounding of the exact value, plus about
 
 Every kernel has a description that every backend reads in the same way: its inputs, its
 scalars, and what is done to one item, as operations in postfix order on a stack. The C
-header `include/conforma/math.h` gives it (`conforma_math_kernel`), with the order of a sum
+header `include/synaptic/math.h` gives it (`synaptic_math_kernel`), with the order of a sum
 written down as above. The operations are `+ - * /` and negation, and on one value `ABS`,
 `SQRT`, `EXP`, `ACOS` and `ASIN` (the last two clip to `[-1, 1]`); a kernel is a map, a sum,
 a sum then its square root, an accurate sum, or an accurate sum then its square root. The geometry of the
@@ -4022,17 +4022,17 @@ backend. A backend is a function that takes a description and either runs it,
 writing the result, or hands it back to the CPU:
 
 ```c
-int run(void* user, const conforma_math_kernel* kernel, double* out);
-int conforma_register_math(const char* name, const conforma_math_vtable* vtable, void* user);
-int conforma_math_cpu(const conforma_math_kernel* kernel, double* out);
+int run(void* user, const synaptic_math_kernel* kernel, double* out);
+int synaptic_register_math(const char* name, const synaptic_math_vtable* vtable, void* user);
+int synaptic_math_cpu(const synaptic_math_kernel* kernel, double* out);
 ```
 
 A backend is registered by name by C or C++ code in the program's process: the host of a
-library (`conforma build --lib`), a C++ function the program calls (`extern`), or a host that
+library (`synaptic build --lib`), a C++ function the program calls (`extern`), or a host that
 embeds the engine. A program picks a backend by name in its settings: `backend: fpga` for
 one registered as `fpga`, or here the engine's own `shared`:
 
-```conforma
+```synaptic
 math {
   backend: shared,
 }
@@ -4050,7 +4050,7 @@ Then every kernel is offered to that backend first; one it hands back runs on th
 backend that is not registered when the program starts is an error (E0900 "no math backend
 named `fpga` is registered"). Four names are the engine's own: `cpu` (the compiled loops,
 the default), `shared` (the CPU running the description itself, as another backend
-would, with the same digits as `cpu`), and the chains `gpu` and `qpu` (below). `conforma_math_cpu` runs a description on the CPU,
+would, with the same digits as `cpu`), and the chains `gpu` and `qpu` (below). `synaptic_math_cpu` runs a description on the CPU,
 for a backend that hands a kernel back by doing it itself, or that compares its results. A
 backend is called from several threads at once when several actors compute, so it must be
 re-entrant. The registry takes no lock: a backend is added with a compare-exchange.
@@ -4066,22 +4066,22 @@ takes the first level that is available, and the program runs on it:
 | `qpu` | 1. the host's QPU device; 2. the QPU simulated on the level `gpu` takes (1, 2, 3 or 4) |
 
 - **A device of the host** is one that C or C++ code in the process puts at the head of a
-  chain, one of each kind, with `conforma_register_math_device("gpu" or "qpu", &device,
+  chain, one of each kind, with `synaptic_register_math_device("gpu" or "qpu", &device,
   user)`. Its `available(user)` is asked each time a program names the chain; its
   `run(user, kernel, out)` is a backend's `run`.
-- **The engine's Vulkan GPU** is in a build made with `-DCONFORMA_GPU=ON` (CMake; it
+- **The engine's Vulkan GPU** is in a build made with `-DSYNAPTIC_GPU=ON` (CMake; it
   needs the Vulkan headers and `glslangValidator`, which compiles the compute shader
   `src/math_gpu.comp` to SPIR-V into the engine). Vulkan is opened at run time, so the
   binary runs where there is none; the chain takes the first device that does 64-bit
   floats, a discrete GPU before an integrated one before a software one.
-  `conforma_math_use_vulkan(0)` keeps the chain off it from then on (1 lets it back) and
+  `synaptic_math_use_vulkan(0)` keeps the chain off it from then on (1 lets it back) and
   says whether there is one. The Dockerfile's target `gpu` builds it and runs it on Mesa's
   lavapipe, a Vulkan device in software on the CPU.
   The shader runs `NEG` and `ABS`, exact in any double; a kernel with `SQRT`, `EXP`,
   `ACOS` or `ASIN` is handed back to the CPU, since Vulkan's doubles have no `exp`, `acos`
   or `asin` and its double `sqrt` is not correctly rounded. An accurate sum is handed back
   too: Vulkan does not promise a correctly rounded double `fma`, which its digits need.
-- **The browser's WebGPU** is the level of a WebAssembly library (`conforma build --target
+- **The browser's WebGPU** is the level of a WebAssembly library (`synaptic build --target
   wasm --lib`) in a browser that has WebGPU and JavaScript Promise Integration (JSPI:
   `WebAssembly.Suspending` and `WebAssembly.promising`). When the backend is `gpu` or `qpu`
   (the host's choice, else the program's own), the library's loader asks the browser for an
@@ -4091,13 +4091,13 @@ takes the first level that is available, and the program runs on it:
   even, subnormals, infinities and NaN included. The module then waits for the GPU at each
   kernel: JSPI suspends it while the device runs the kernel and its results are read back,
   so every function of the library gives a Promise and the loader runs the calls one after
-  another (the library's `async` is `true`). `conformaLoad({ webgpu: false })` keeps to the
+  another (the library's `async` is `true`). `synapticLoad({ webgpu: false })` keeps to the
   GPU simulated on the CPU, and so does a browser without WebGPU or JSPI, Node.js, or a
   device the browser does not give; then each function gives its result, as before. Like the
   Vulkan level it hands back `SQRT`, `EXP`, `ACOS`, `ASIN` and an accurate sum, and a kernel
   larger than the device's storage buffers. The Dockerfile's target `browser` runs it in
   Chromium's headless shell on SwiftShader, a GPU in software on the CPU
-  (`tests/native/exported/webgpu.conforma` and `webgpu_qpu.conforma`).
+  (`tests/native/exported/webgpu.synaptic` and `webgpu_qpu.synaptic`).
 - **The GPU simulated on the CPU** runs what the compute shader runs, invocation by
   invocation, on the CPU's threads, and the operations on one value as the CPU computes
   them; it is always there.
@@ -4125,14 +4125,14 @@ a WebAssembly build, on Emscripten's C library, can give others than a native on
 on each of its levels. A device of the host gives its own digits.
 
 **Which level ran** is never hidden: `math_backend()` gives it as a `String`, and
-`conforma run --verbose` prints it on stderr after the run, with how many kernels it ran
+`synaptic run --verbose` prints it on stderr after the run, with how many kernels it ran
 and how many it handed back to the CPU, e.g. `math backend: qpu simulated on the gpu
 simulated on the CPU (3 kernels ran there, 1 handed back to the CPU)`. The levels are
 named `gpu (the host's device)`, `gpu (Vulkan: <device>)`, `gpu (WebGPU: <adapter>)`, `gpu simulated on the CPU`,
 `qpu (the host's device)`, and `qpu simulated on the gpu ...` with the level of `gpu`.
 `math_backend()` gives `cpu`, `shared` or a registered backend's name for the others.
 
-```conforma
+```synaptic
 import "std:text";
 
 math {
@@ -4158,21 +4158,21 @@ from then on offers its kernels to that backend in place of the one it names. Th
 chooses with
 
 ```c
-int conforma_math_choose(const char* name);
+int synaptic_math_choose(const char* name);
 ```
 
 in C or C++ (a library's host, a program's `extern` function before it starts another), or,
-without that, with the environment variable `CONFORMA_MATH`, for a program that
-`conforma run` runs and for a built one. A WebAssembly library's loader takes it as
-`conformaLoad({ math: "gpu" })`. The name is `cpu`, `shared`, `gpu`, `qpu` (each chain
+without that, with the environment variable `SYNAPTIC_MATH`, for a program that
+`synaptic run` runs and for a built one. A WebAssembly library's loader takes it as
+`synapticLoad({ math: "gpu" })`. The name is `cpu`, `shared`, `gpu`, `qpu` (each chain
 taking, when the program starts, the first level that is available) or a registered
 backend's; `NULL` or `""` withdraws the choice. A name that is none of those is refused
-(`conforma_math_choose` gives 0 and changes nothing, and the loader's promise is rejected);
-`CONFORMA_MATH` set to such a name stops the program as it starts, with E0900 "no math
-backend named `x` is registered (the host's choice, CONFORMA_MATH)". With neither, the
+(`synaptic_math_choose` gives 0 and changes nothing, and the loader's promise is rejected);
+`SYNAPTIC_MATH` set to such a name stops the program as it starts, with E0900 "no math
+backend named `x` is registered (the host's choice, SYNAPTIC_MATH)". With neither, the
 program's own `math { backend }` is the backend, and without that `cpu`.
 
-```conforma
+```synaptic
 math {
   backend: shared,
 }
@@ -4186,16 +4186,16 @@ prints
 shared 11
 ```
 
-and, run as `CONFORMA_MATH=qpu conforma run program.conforma` on a machine with neither a
+and, run as `SYNAPTIC_MATH=qpu synaptic run program.synaptic` on a machine with neither a
 QPU nor a GPU, `qpu simulated on the gpu simulated on the CPU 11`. The host's choice is not
-a setting of the program: `conforma check` and the compiled code are the same either way.
+a setting of the program: `synaptic check` and the compiled code are the same either way.
 
 ## Spaces
 
 A space holds things by name. A program says what a thing is and what it does; the space
 says what else it is, what it does and what is like it.
 
-```conforma
+```synaptic
 space Zoo;
 
 put(Zoo, "animal");
@@ -4272,7 +4272,7 @@ Everything but `nearest` is exact. `nearest` goes along the links between near n
 Things may be said in any order and at any time. What is said of a thing holds for all that
 lies in it:
 
-```conforma
+```synaptic
 space Home;
 
 def names(hits: List<Hit<Home>>) -> List<String> {
@@ -4322,7 +4322,7 @@ How long it takes is in `docs/measured.md`.
 form ("Whales" is `whale`); a name is one as it is written; "Aspirin is a drug" says what aspirin lies
 in, and "Smoking causes cancer" is a link. What came in is then asked as anything in a space is:
 
-```conforma
+```synaptic
 space World;
 
 def main() -> Result<Unit, String> with actor_io, io {
@@ -4371,7 +4371,7 @@ some of a kind. Of a pronoun it is said by the name it stands for, as "it" is as
   (`meaning/tests/quality`).
 - It comes compiled with the language, so a program that reads starts as fast as one that does not. The
   grammar and its words are two files, `en.grammar` and `en.words`: a program finds them in the folder that
-  the environment variable `CONFORMA_GRAMMAR` names, else in the folder `grammar` beside it or beside the
+  the environment variable `SYNAPTIC_GRAMMAR` names, else in the folder `grammar` beside it or beside the
   folder it is in, else in that of the compiler that made it.
 
 ### Functions that take a space
@@ -4379,7 +4379,7 @@ some of a kind. Of a pronoun it is said by the name it stands for, as "it" is as
 A parameter of the type `Space` takes a space by its name, and in the function its name is the space:
 `S: Space`, `put(S, "owl")`, `List<Hit<S>>`. So what is done to one space is written once for all of them:
 
-```conforma
+```synaptic
 space Zoo;
 space Garden;
 
@@ -4418,7 +4418,7 @@ A question about links that follow one another is asked with a pattern, as they 
 drawn: `match (a) -[labels]->{1, 3} (b) in S`. The space gets the whole question in one
 message, follows only the links that fit and stops when it has what was asked for:
 
-```conforma
+```synaptic
 space Towns;
 
 put(Towns, ["north", "south", "land"]);
@@ -4487,7 +4487,7 @@ a label no link has fits none.
 
 `match all` gives every link that fits, not one way to each end: a pattern of one arrow.
 
-```conforma
+```synaptic
 space Trade;
 
 put(Trade, ["north", "south"]);
@@ -4533,7 +4533,7 @@ What else can be asked is said by name:
 | `within: 0.5` | no further off than that; `k` may be left out |
 | `exact: true` | every thing compared: none is missed, and it takes longer |
 
-```conforma
+```synaptic
 space Songs { dim: 4, seed: 5 }
 
 for i in 0 .. 400 {
@@ -4578,7 +4578,7 @@ A program that has to answer meanwhile, a web page above all, need not wait for 
 Ask again when there is nothing else to do. From the first `prepare` until all links are there
 `nearest` compares its point with every thing: that takes longer, and finds the nearest exactly.
 
-```conforma
+```synaptic
 space Stars { dim: 4, seed: 5 }
 
 var names: List<String> = [];
@@ -4611,10 +4611,10 @@ others stay. Things are linked one after another in a space with a limit on memo
 `min_angle_deg`, or with a metric of your own.
 
 A program that never asks `nearest` leaves these links unused, and most often that is an
-oversight. `conforma check` names each such space, and `conforma check --strict` fails:
+oversight. `synaptic check` names each such space, and `synaptic check --strict` fails:
 
 ```
-rooms.conforma:1:1: warning[W0601]: nothing searches the space `Rooms` by nearness
+rooms.synaptic:1:1: warning[W0601]: nothing searches the space `Rooms` by nearness
 ```
 
 ### Positions and sizes
@@ -4623,7 +4623,7 @@ A program that has positions of its own, from a model of language or of pictures
 with `at:` and says how many numbers a position has. Things lie on a sphere of that many
 dimensions: a position is a direction, and its length does not matter.
 
-```conforma
+```synaptic
 space Shop { dim: 3 }
 
 put(Shop, "fruit", at: [1.0, 0.0, 0.0], radius: 0.5);           // a sphere: all within 0.5 of it
@@ -4684,7 +4684,7 @@ two others: a pair joins two points, a circle goes through three. These are the 
 conformal geometric algebra's round objects, and `grade(S, name)` gives 1 for a point, 2 a
 pair, 3 a circle, 4 a sphere, 0 for a name the space does not hold.
 
-```conforma
+```synaptic
 space Shapes { dim: 3 }
 
 put(Shapes, "near", at: [0.0, 0.0, 1.0], radius: 0.9);
@@ -4727,7 +4727,7 @@ newer. A pair or a circle stays where it was made when its points move.
 `load(S, path)` reads it into an empty space, which then gives the same answers. Both need
 `io` and give a `Result`: the number of bytes written, and the number of things loaded.
 
-```conforma
+```synaptic
 space Zoo;
 space Again;
 
@@ -4759,7 +4759,7 @@ own, `save(S)` gives the same as bytes and `load(S, bytes)` reads them. The same
 same bytes. `clear(S)` puts a space back as it was declared, empty: the same steps then make the
 same space again.
 
-```conforma
+```synaptic
 space Zoo;
 space Again;
 
@@ -4803,7 +4803,7 @@ the same for every program that uses it is made once and is one file, and what i
 lies beside it in the same space: both are found, linked and asked in the same way, and nothing
 tells them apart but the thing they lie in.
 
-```conforma
+```synaptic
 space Zoo;
 space Shop;
 
@@ -4869,7 +4869,7 @@ without a message and on any thread: `fixed S` is the parts of `S` as they were 
 -[label]-> () in fixed S`, with one end named, need no effect, so they may stand in a pure function,
 in `par_collect` and in a `kept def`:
 
-```conforma
+```synaptic
 space Zoo;
 
 kept def prey(of: String) -> List<List<String>> {
@@ -4905,7 +4905,7 @@ module's own is then not made.
 
 `space Zoo;` is a space with every setting as it is when left out.
 
-```conforma
+```synaptic
 space Docs {
   dim: 384,             // how many numbers a position has: 16 when left out
   model: spherical,     // elliptic: a position and its opposite are one
@@ -4950,7 +4950,7 @@ lock. Every answer that is exact is the same, to the bit. Things are linked one 
 linking them together would need all of their positions in memory, so `nearest` can now and then
 name another thing than without a limit.
 
-```conforma
+```synaptic
 space Big { dim: 8, seed: 1, memory: 1 }
 space Free { dim: 8, seed: 1 }
 
@@ -4997,7 +4997,7 @@ Measured with 1,000,000 points and 5,000,000 links in [measured.md](measured.md)
 
 Every thing in a space is also a virtual actor, reached through a hit's `.entity`:
 
-```conforma
+```synaptic
 space Zoo;
 
 put(Zoo, ["dog", "cat"]);
@@ -5071,7 +5071,7 @@ coordinates) or a point (n coordinates), as the column says; `List<Vec>` is a li
 | `ga_gp_all` | `(a: Vec, xs: List<Vec>) -> List<Vec>` | the geometric product `a X` for each `X` of `xs`, as one kernel |
 | `ga_dist` | `(X: Vec, Y: Vec) -> Float` | the elliptic geodesic distance between the points of the unit sphere that `X` and `Y` give (each normalised): the same as `dist` in an elliptic space of dim n |
 
-```conforma
+```synaptic
 let x = ga_point([1.0, 2.0, 3.0]);
 let y = ga_point([0.0, 1.0, 1.0]);
 print(len(x), ga_inner(x, y)[0], ga_inner(x, x)[0]);
@@ -5119,7 +5119,7 @@ matrix would pass 2^20 entries (dense multivectors of a large base) is applied t
 on its own, with `ga_apply`'s digits. `ga_gp_all(a, xs)` is the matrix of `X -> a X` (each
 entry a coordinate of `a` times a sign, exact) by the multivectors, in one kernel.
 
-```conforma
+```synaptic
 let quarter = ga_rotor(ga_outer(ga_blade(3, 1), ga_blade(3, 2)), 1.5707963267948966);
 let moved = ga_apply_all(quarter, [ga_point([2.0, 0.0, 0.0]), ga_point([0.0, 3.0, 0.0])]);
 for m in moved {
@@ -5179,7 +5179,7 @@ the outer product of points: `ga_round` (a point pair, a circle, a sphere...) an
 | `ga_other_end` | `(T: Vec, p: Vec) -> Vec` | the end of the point pair that is not `p` |
 | `ga_kind` | `(X: Vec) -> String` | what `X` is: `"point"`, `"sphere"`, `"imaginary sphere"`, `"plane"`, `"infinity"`, `"point pair"`, `"circle"`, `"sphere of dimension 3"`, `"flat point"`, `"line"`, `"flat of dimension 3"`, `"tangent"`, `"direction"`, `"scalar"`, `"pseudoscalar"`, `"zero"`, `"mixed grades"` (grade 1 is read as a dual object, higher grades as direct ones) |
 
-```conforma
+```synaptic
 let a = ga_sphere([0.0, 0.0, 0.0], 2.0);
 let b = ga_sphere([3.0, 0.0, 0.0], 2.0);
 let small = ga_sphere([0.5, 0.0, 0.0], 1.0);
@@ -5253,7 +5253,7 @@ geodesic distance, and its boosts, which keep angles.
 | `ga_sqrt` | `(V: Vec) -> Vec` | `exp(log(V) / 2)` |
 | `ga_interp` | `(V1: Vec, V2: Vec, t: Float) -> Vec` | `exp(t log(V2 V1^-1)) V1`: `V1` at `t = 0`, `V2` at `t = 1`, the motion between at constant speed |
 
-```conforma
+```synaptic
 let p = ga_point([1.0, 2.0, 0.5]);
 let mirror = ga_reflection([0.0, 0.0, 1.0], 1.0);
 let ball = ga_inversion([0.0, 0.0, 0.0], 3.0);
@@ -5276,7 +5276,7 @@ prints
 
 ## Actors
 
-```conforma
+```synaptic
 actor Account [idle: 5s] {
   state balance: Int = 0;
 
@@ -5340,7 +5340,7 @@ starts from the last snapshot), `supervisor`.
 A handler fails when it reaches a run-time error (`assert`, `fail`, a wrong index, ...).
 The asker, if there is one, gets the error; the actor then follows its policy.
 
-```conforma
+```synaptic
 actor Office {
   state seen: Int = 0;
 
@@ -5449,7 +5449,7 @@ and the second starts where the first ended:
 - `system { store: "dir" }` keeps the state of each actor the program declares in a file
   of its own in the directory `dir`, which is made when it is not there: `Tally@main.snap`
   for `Tally("main")`. A relative path is taken from the directory the program runs in.
-  `conforma run --store DIR`, and `--store DIR` given to a compiled program, name another
+  `synaptic run --store DIR`, and `--store DIR` given to a compiled program, name another
   directory for one run.
 - Every change a handled message makes to an actor's state is written to the store's log
   before anything acknowledges the message: its answer (what `await` gets) and every
@@ -5524,7 +5524,7 @@ system {
 
 ### The system
 
-```conforma
+```synaptic
 system {
   seed: 42,          // seed of the schedule, the index seeds and the measurements
   threads: 0,        // 0: one thread, replayed exactly by seed; N: a pool of N threads;
@@ -5548,7 +5548,7 @@ among the threads of the pool (see [the library](#the-library)).
 
 ## Quantum operations
 
-```conforma
+```synaptic
 quantum { seed: 5 }
 
 gate bell(a, b) {
@@ -5618,7 +5618,7 @@ program runs, with the same rules.
 
 ### Timing
 
-```conforma
+```synaptic
 defcal h [duration: 30ns];
 
 let q = qubit();
@@ -5653,7 +5653,7 @@ of a block without running it.
 
 ### Noise
 
-```conforma
+```synaptic
 quantum {
   backend: density,       // noise needs the density-matrix backend
   seed: 9,
@@ -5682,7 +5682,7 @@ A `defcal` can also give one gate its own noise:
 
 ### Quantum kernels
 
-```conforma
+```synaptic
 space S { dim: 4 }
 quantum { seed: 3, shots: 2000 }
 
@@ -5703,13 +5703,13 @@ probability; with `shots: N` it is an estimate from `N` runs.
 Every problem is reported with a code, the place, and usually a hint:
 
 ```
-space_mix.conforma:14:27: error[E0301]: the position is a point of the space `Images`, but the operation works in `Words`
+space_mix.synaptic:14:27: error[E0301]: the position is a point of the space `Images`, but the operation works in `Words`
  14 | put(Words, "picture", at: i);
     |                           ^
     = hint: values of two spaces never mix; convert explicitly with point(Words, ...) from coordinates
 ```
 
-`conforma check --json` prints one JSON object per diagnostic (`severity`, `code`,
+`synaptic check --json` prints one JSON object per diagnostic (`severity`, `code`,
 `message`, `file`, `line`, `col`, `len`, `hint`).
 
 An error stops a program from running. A warning (its code starts with W) does not: only `check` gives it, and
@@ -5721,7 +5721,7 @@ An error stops a program from running. A warning (its code starts with W) does n
 | E0201 - E0211 | syntax: a missing token, a reserved word, an unclosed block, a missing type or expression, a left side that cannot be assigned |
 | E0212, E0213 | an imported file with statements; an import that cannot be read, or a module the library does not have |
 | E0214 | `private` in front of something that has one name in every file (an actor, a space, a gate, `main`) |
-| E0215 | a package: one its own package does not need, a version a `needs` line does not take, a path that leaves the package, a manifest that says what it may not, no `conforma.package` for an import that names a package |
+| E0215 | a package: one its own package does not need, a version a `needs` line does not take, a path that leaves the package, a manifest that says what it may not, no `synaptic.package` for an import that names a package |
 | E0216 | an `extern` block: a header or a C++ file it cannot name, a C++ name that is not one (names joined by `::`), a function of a type, with type parameters or with a body, no function at all |
 | E0300, E0302 - E0305, E0307, E0309 | names, types, arity, fields, redeclaration, assignment to `let`, `return` |
 | E0310 | `break` or `continue` outside a loop |
@@ -5742,7 +5742,7 @@ An error stops a program from running. A warning (its code starts with W) does n
 | E0327 | a function handed to `par_collect`, `par_fold` or `par_for` that does more than give a value or change an `Atomic`: one with effects; one that prints, uses qubits or calls a function kept as a value, or calls a function that does; a `fn` that changes a variable around it; a function kept as a value; the key function of an index of a `ParMap` or a `ParSet` with effects |
 | E0328 | an index of an array, known before the program runs, outside the array: `[0; 3][3]` |
 | E0329 | a function written in C++ that takes or gives a type that does not cross to C++ (an `Option`, a `Result`, a map, a struct, a function, a qubit), or is `main` |
-| E0330 | an exported function (`export def`) that takes or gives a type that does not cross to C and JavaScript (an `Option`, a `Result`, a map, a struct, a list of strings, Bools or lists, an array, a 128-bit number, a function, a qubit), takes an `inout` parameter, has type parameters or takes a function, is `main` or a function of a type, or is named as a word of C or C++, a function of the C library or the runtime (`conforma_...`), or as another exported function |
+| E0330 | an exported function (`export def`) that takes or gives a type that does not cross to C and JavaScript (an `Option`, a `Result`, a map, a struct, a list of strings, Bools or lists, an array, a 128-bit number, a function, a qubit), takes an `inout` parameter, has type parameters or takes a function, is `main` or a function of a type, or is named as a word of C or C++, a function of the C library or the runtime (`synaptic_...`), or as another exported function |
 | E0301, E0308 | a value of another space; the wrong number of coordinates |
 | E0306 | a setting that does not exist or has a wrong value |
 | E0331 | a `kept def` that does more than give a value (it has an effect, prints, uses qubits or calls a function kept as a value), has type parameters or takes a function, or has a parameter that is no string, whole number or Bool, or is `inout` |
@@ -5750,7 +5750,7 @@ An error stops a program from running. A warning (its code starts with W) does n
 | E0501 - E0506 | qubit use: measured and not reset, moved, used twice, not handed back, maybe measured, put in a list |
 | E0601 - E0606 | gates, their operands, boxes and stretches, channels and backends, register indices, observables |
 | E0701 - E0705 | messages: unknown actor type or message, wrong arguments, a qubit in a message, state types, misplaced `await`/`settle`/`checkpoint` |
-| E0801 | `conforma build --target wasm`: what a WebAssembly program does not have (a pool of threads) |
+| E0801 | `synaptic build --target wasm`: what a WebAssembly program does not have (a pool of threads) |
 | E0802 | a program that calls C++ (`extern`) given to the interpreter (`explain`, `export-qasm`, the `repl`, the engine): it runs compiled |
 | E0900 | an error while the program runs, with the line it happened on |
 | W0601 | a space that nothing searches by nearness |
@@ -5758,28 +5758,28 @@ An error stops a program from running. A warning (its code starts with W) does n
 ## Command line
 
 ```
-conforma run <file> [--seed N] [--threads N|all] [--] [arguments]
+synaptic run <file> [--seed N] [--threads N|all] [--] [arguments]
                                                 run a program; what follows the file are its own arguments;
                                                 one that calls C++ is built first and run compiled
-conforma build <file> [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--lines] [--link ARG]...
+synaptic build <file> [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--lines] [--link ARG]...
                                                 compile ahead of time to a native executable; ARG goes to
                                                 the linker (a library or an object file); --lines: the C++
                                                 names the program's lines, for gcov or a debugger
-conforma build --target wasm <file> [-o program]
+synaptic build --target wasm <file> [-o program]
                                                 compile to WebAssembly: program.wasm and program.js,
                                                 run by `node program.js [arguments]`
-conforma build --lib <file> [-o name] [--target wasm]
+synaptic build --lib <file> [-o name] [--target wasm]
                                                 a library of the functions the program exports (`export def`):
                                                 name.a and name.h, or name.wasm and name.js
-conforma emit-cpp <file> [-o out.cpp] [--lib] [--lines]
+synaptic emit-cpp <file> [-o out.cpp] [--lib] [--lines]
                                                 the C++ translation unit `build` compiles
-conforma check <file> [--strict] [--json]       report problems; nothing runs; --strict: a warning fails it too
-conforma fmt <file> [--write | --check]         the canonical form
-conforma explain <file> [--ir] [--json]         run and print the trace
-conforma export-qasm <file> [-o out.qasm]       run and write the executed circuit as OpenQASM 3
-conforma repl [--seed N]                        one statement or declaration at a time
-conforma lib [module]                           the modules of the library, or the source of one
-conforma bench [--n N] [--dim D] [--queries Q] [--k K] [--seed N]
+synaptic check <file> [--strict] [--json]       report problems; nothing runs; --strict: a warning fails it too
+synaptic fmt <file> [--write | --check]         the canonical form
+synaptic explain <file> [--ir] [--json]         run and print the trace
+synaptic export-qasm <file> [-o out.qasm]       run and write the executed circuit as OpenQASM 3
+synaptic repl [--seed N]                        one statement or declaration at a time
+synaptic lib [module]                           the modules of the library, or the source of one
+synaptic bench [--n N] [--dim D] [--queries Q] [--k K] [--seed N]
 ```
 
 `explain` prints, in order, every route (the plan, each layer with its hops and distance

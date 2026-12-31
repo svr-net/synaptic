@@ -1,4 +1,4 @@
-#include "conforma/quantum.hpp"
+#include "synaptic/quantum.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -10,7 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace conforma::quantum {
+namespace synaptic::quantum {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -1662,18 +1662,18 @@ std::string OpenQasm3Exporter::export_instrs(std::span<const Instr> instrs, std:
         os << indent << "}\n";
         break;
       case Instr::Kind::Channel:
-        os << indent << "// conforma: noise channel " << in.name << "("
+        os << indent << "// synaptic: noise channel " << in.name << "("
            << qasm::number(in.params.empty() ? 0.0 : in.params[0]) << ") " << qubit_list(in.qubits)
            << " (not expressible in OpenQASM 3)\n";
         break;
       case Instr::Kind::Expect:
-        os << indent << "// conforma: expect(\"" << in.name << "\") on " << qubit_list(in.qubits) << "\n";
+        os << indent << "// synaptic: expect(\"" << in.name << "\") on " << qubit_list(in.qubits) << "\n";
         break;
       case Instr::Kind::SwapTest:
-        os << indent << "// conforma: swap test on " << qubit_list(in.qubits) << "\n";
+        os << indent << "// synaptic: swap test on " << qubit_list(in.qubits) << "\n";
         break;
       case Instr::Kind::SwapKernel:
-        os << indent << "// conforma: amplitude-encoded swap kernel (dimension " << in.vec_u.size() << ")\n";
+        os << indent << "// synaptic: amplitude-encoded swap kernel (dimension " << in.vec_u.size() << ")\n";
         break;
       case Instr::Kind::Alloc:
         break;
@@ -1685,4 +1685,4 @@ std::string OpenQasm3Exporter::export_instrs(std::span<const Instr> instrs, std:
   return os.str();
 }
 
-}  // namespace conforma::quantum
+}  // namespace synaptic::quantum

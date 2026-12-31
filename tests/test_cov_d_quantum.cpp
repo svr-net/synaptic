@@ -10,11 +10,11 @@
 #include <string>
 #include <vector>
 
-#include "conforma/quantum.hpp"
+#include "synaptic/quantum.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-using namespace conforma::quantum;
+using namespace synaptic;
+using namespace synaptic::quantum;
 
 namespace {
 constexpr double kTol = 1e-12;
@@ -249,11 +249,11 @@ TEST(cov_d_quantum, the_export_marks_what_openqasm_cannot_say) {
   const std::string text = OpenQasm3Exporter().export_instrs(prog, 2, nullptr);
   const auto has = [&](const char* needle) { return text.find(needle) != std::string::npos; };
   CHECK(has("box[300ns] {\n  box[100ns] {\n    x q[0];\n  }\n}"));
-  CHECK(has("// conforma: noise channel depolarizing(0.125) q[1] (not expressible in OpenQASM 3)"));
-  CHECK(has("// conforma: noise channel phase_damping(0) q[1]"));
-  CHECK(has("// conforma: expect(\"ZZ\") on q[0], q[1]"));
-  CHECK(has("// conforma: swap test on q[0], q[1]"));
-  CHECK(has("// conforma: amplitude-encoded swap kernel (dimension 3)"));
+  CHECK(has("// synaptic: noise channel depolarizing(0.125) q[1] (not expressible in OpenQASM 3)"));
+  CHECK(has("// synaptic: noise channel phase_damping(0) q[1]"));
+  CHECK(has("// synaptic: expect(\"ZZ\") on q[0], q[1]"));
+  CHECK(has("// synaptic: swap test on q[0], q[1]"));
+  CHECK(has("// synaptic: amplitude-encoded swap kernel (dimension 3)"));
 }
 
 TEST(cov_d_quantum, a_gate_table_lists_its_gates_and_calibrations) {

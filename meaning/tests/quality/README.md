@@ -123,7 +123,7 @@ package as the grammar does.
     the words the grammar knows wrongly, and the kinds of sentence it cannot read. The report lists the words missed in most patterns, and
     some missed sentences of each.
   - It says nothing of how good the reader is on real text, whose sentences are longer and mixed: the gold sets measure that.
-  - It changes nothing by itself. A person reads what is missed and mends the entries it comes from, in Conforma's grammar of English.
+  - It changes nothing by itself. A person reads what is missed and mends the entries it comes from, in Synaptic's grammar of English.
   - The patterns' numbers have floors in `baseline.txt` as the sets' have: the share of the stated facts found for each pattern, and the
     share of all facts read that are stated.
 - **`baseline.txt`:** the numbers a release may not fall below. Raise them when a release does better. Lower one only in a
@@ -145,7 +145,7 @@ required.
 
 ## The judging for release 9.0.0
 
-Release 9.0.0 reads by Conforma's own grammar of English. Every fact that it or 8.5.0 reads from the three sets and that no line listed
+Release 9.0.0 reads by Synaptic's own grammar of English. Every fact that it or 8.5.0 reads from the three sets and that no line listed
 was judged, 2,477 in all, and the 1,017 the sentences state are listed as acceptable (`~`). The judges were language models that were
 given the sentence, the facts mixed, and nothing of which reader gave each or what this project is; one judged each fact of the development
 set, two each fact of the other sets, where both had to say yes (they agreed on 519 of 538). No person has checked them. They were asked

@@ -2,7 +2,7 @@ total: 6
 turns: 1 2
 said: hello
 third: 0
-workers.conforma:39:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
+workers.synaptic:39:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
  39 |   return xs[2];
     |          ^^
 part: then of 18

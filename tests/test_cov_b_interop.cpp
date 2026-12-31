@@ -7,8 +7,8 @@
 #include <stdexcept>
 #include <string>
 
-#include "conforma/interop.hpp"
-#include "conforma/quantum.hpp"
+#include "synaptic/interop.hpp"
+#include "synaptic/quantum.hpp"
 #include "test_framework.hpp"
 
 // The test binary's own operator new: as the standard one, except that a test can make the
@@ -37,7 +37,7 @@ void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -63,8 +63,8 @@ int zero_embedding(const char*, size_t, double* out, size_t dim, void*) {
 quantum::StatevectorBackend* sv(void* state) { return static_cast<quantum::StatevectorBackend*>(state); }
 
 /// A backend through the C table with only the required entries: no expectation values.
-conforma_backend_vtable bare_vtable() {
-  conforma_backend_vtable vt{};
+synaptic_backend_vtable bare_vtable() {
+  synaptic_backend_vtable vt{};
   vt.create = [](void*) -> void* { return new quantum::StatevectorBackend(); };
   vt.destroy = [](void* state) { delete sv(state); };
   vt.num_qubits = [](void* state) -> size_t { return sv(state)->num_qubits(); };
@@ -94,11 +94,11 @@ TEST(cov_b_interop, a_plugin_metric_names_itself) {
 }
 
 TEST(cov_b_interop, a_plugin_backend_says_what_it_cannot_do) {
-  static const conforma_backend_vtable vt = bare_vtable();
-  CHECK_EQ(conforma_register_backend("cov_b_bare", &vt, nullptr), 1);
-  CHECK_EQ(conforma_register_backend("cov_b_bare", &vt, nullptr), 0);
-  CHECK_EQ(conforma_register_backend(nullptr, &vt, nullptr), 0);
-  CHECK_EQ(conforma_register_backend("cov_b_none", nullptr, nullptr), 0);
+  static const synaptic_backend_vtable vt = bare_vtable();
+  CHECK_EQ(synaptic_register_backend("cov_b_bare", &vt, nullptr), 1);
+  CHECK_EQ(synaptic_register_backend("cov_b_bare", &vt, nullptr), 0);
+  CHECK_EQ(synaptic_register_backend(nullptr, &vt, nullptr), 0);
+  CHECK_EQ(synaptic_register_backend("cov_b_none", nullptr, nullptr), 0);
   std::unique_ptr<quantum::IQuantumBackend> backend = interop::make_backend("cov_b_bare");
   CHECK(backend != nullptr);
   if (backend == nullptr) return;
@@ -118,48 +118,48 @@ TEST(cov_b_interop, a_plugin_backend_says_what_it_cannot_do) {
 }
 
 TEST(cov_b_interop, registering_while_memory_runs_out_answers_no) {
-  static const conforma_backend_vtable vt = bare_vtable();
+  static const synaptic_backend_vtable vt = bare_vtable();
   fail_allocation();
-  CHECK_EQ(conforma_register_metric("cov_b_oom_metric", &flat_metric, nullptr, 1), 0);
+  CHECK_EQ(synaptic_register_metric("cov_b_oom_metric", &flat_metric, nullptr, 1), 0);
   fail_allocation();
-  CHECK_EQ(conforma_register_embedding("cov_b_oom_embedding", &zero_embedding, nullptr), 0);
+  CHECK_EQ(synaptic_register_embedding("cov_b_oom_embedding", &zero_embedding, nullptr), 0);
   fail_allocation();
-  CHECK_EQ(conforma_register_backend("cov_b_oom_backend", &vt, nullptr), 0);
+  CHECK_EQ(synaptic_register_backend("cov_b_oom_backend", &vt, nullptr), 0);
   // Nothing was registered: the names are free afterwards.
-  CHECK_EQ(conforma_register_metric("cov_b_oom_metric", &flat_metric, nullptr, 1), 1);
-  CHECK_EQ(conforma_register_embedding("cov_b_oom_embedding", &zero_embedding, nullptr), 1);
-  CHECK_EQ(conforma_register_backend("cov_b_oom_backend", &vt, nullptr), 1);
-  CHECK_EQ(conforma_register_embedding(nullptr, &zero_embedding, nullptr), 0);
+  CHECK_EQ(synaptic_register_metric("cov_b_oom_metric", &flat_metric, nullptr, 1), 1);
+  CHECK_EQ(synaptic_register_embedding("cov_b_oom_embedding", &zero_embedding, nullptr), 1);
+  CHECK_EQ(synaptic_register_backend("cov_b_oom_backend", &vt, nullptr), 1);
+  CHECK_EQ(synaptic_register_embedding(nullptr, &zero_embedding, nullptr), 0);
 }
 
 TEST(cov_b_interop, an_engine_while_memory_runs_out) {
   fail_allocation();
-  CHECK(conforma_engine_new(1, 0) == nullptr);
+  CHECK(synaptic_engine_new(1, 0) == nullptr);
 
-  conforma_engine* engine = conforma_engine_new(1, 0);
+  synaptic_engine* engine = synaptic_engine_new(1, 0);
   CHECK(engine != nullptr);
   if (engine == nullptr) return;
   fail_allocation();
-  CHECK_EQ(conforma_engine_run(engine, "print(1);"), 1);
-  CHECK(std::string(conforma_engine_diagnostics(engine)).find("\"code\":\"E0900\"") != std::string::npos);
+  CHECK_EQ(synaptic_engine_run(engine, "print(1);"), 1);
+  CHECK(std::string(synaptic_engine_diagnostics(engine)).find("\"code\":\"E0900\"") != std::string::npos);
   // The engine is still usable.
-  CHECK_EQ(conforma_engine_run(engine, "print(2);"), 0);
-  CHECK_EQ(std::string(conforma_engine_output(engine)), std::string("2\n"));
-  CHECK_EQ(conforma_engine_run(engine, nullptr), 1);
-  CHECK_EQ(conforma_engine_run(nullptr, "print(3);"), 1);
-  CHECK_EQ(std::string(conforma_engine_output(nullptr)), std::string(""));
-  CHECK_EQ(std::string(conforma_engine_diagnostics(nullptr)), std::string(""));
-  conforma_engine_free(engine);
-  conforma_engine_free(nullptr);
+  CHECK_EQ(synaptic_engine_run(engine, "print(2);"), 0);
+  CHECK_EQ(std::string(synaptic_engine_output(engine)), std::string("2\n"));
+  CHECK_EQ(synaptic_engine_run(engine, nullptr), 1);
+  CHECK_EQ(synaptic_engine_run(nullptr, "print(3);"), 1);
+  CHECK_EQ(std::string(synaptic_engine_output(nullptr)), std::string(""));
+  CHECK_EQ(std::string(synaptic_engine_diagnostics(nullptr)), std::string(""));
+  synaptic_engine_free(engine);
+  synaptic_engine_free(nullptr);
 }
 
 TEST(cov_b_interop, what_is_not_a_standard_exception_stops_at_the_c_abi) {
   // A backend whose factory throws something that is not a std::exception, when the program
-  // names it: it leaves the engine and is stopped by conforma_engine_run.
+  // names it: it leaves the engine and is stopped by synaptic_engine_run.
   CHECK(interop::register_backend("cov_b_throwing", []() -> std::unique_ptr<quantum::IQuantumBackend> { throw 7; }));
-  conforma_engine* engine = conforma_engine_new(1, 0);
+  synaptic_engine* engine = synaptic_engine_new(1, 0);
   CHECK(engine != nullptr);
   if (engine == nullptr) return;
-  CHECK_EQ(conforma_engine_run(engine, "quantum { backend: cov_b_throwing }\nprint(1);"), 1);
-  conforma_engine_free(engine);
+  CHECK_EQ(synaptic_engine_run(engine, "quantum { backend: cov_b_throwing }\nprint(1);"), 1);
+  synaptic_engine_free(engine);
 }

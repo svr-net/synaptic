@@ -1,5 +1,5 @@
-// Conforma - the loops of a compiled program, shared out among its threads. See
-// conforma/kernel.hpp.
+// Synaptic - the loops of a compiled program, shared out among its threads. See
+// synaptic/kernel.hpp.
 //
 // A loop goes through these steps, each made visible by the one after it:
 //
@@ -18,11 +18,11 @@
 //
 // A part never waits for an actor, only for the loops it starts itself: whatever a helper has on
 // its stack below a part, the waits form a tree, so none is for ever.
-#include "conforma/kernel.hpp"
+#include "synaptic/kernel.hpp"
 
 #include <algorithm>
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 thread_local const void* tl_for = nullptr;  // whom the loops this thread starts are for
@@ -114,4 +114,4 @@ bool KernelPool::run(std::size_t n, std::size_t grain, const Part& part) {
   return true;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

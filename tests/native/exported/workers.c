@@ -1,4 +1,4 @@
-/* Calls the functions workers.conforma exports, from C: workers.js has a WebAssembly library
+/* Calls the functions workers.synaptic exports, from C: workers.js has a WebAssembly library
  * call them in workers and keep the program's files. Natively the files are the machine's. */
 #include <inttypes.h>
 #include <stdio.h>
@@ -6,12 +6,12 @@
 
 #include "workers.h"
 
-static const char* const kNote = "/tmp/conforma-workers/note";
-static const char* const kMoved = "/tmp/conforma-workers/moved";
+static const char* const kNote = "/tmp/synaptic-workers/note";
+static const char* const kMoved = "/tmp/synaptic-workers/moved";
 
 /* What went wrong in the last call, or "ok". */
 static void report(void) {
-  const char* error = conforma_error();
+  const char* error = synaptic_error();
   fputs(error != NULL ? error : "ok\n", stdout);
 }
 
@@ -29,17 +29,17 @@ int main(void) {
   add_to(kNote, strlen(kNote), ", then second", strlen(", then second"));
   move_to(kNote, strlen(kNote), kMoved, strlen(kMoved));
   const size_t n = part_of(kMoved, strlen(kMoved), 7, 4);
-  printf("part: %.*s\n", (int)n, (const char*)conforma_result());
+  printf("part: %.*s\n", (int)n, (const char*)synaptic_result());
   drop_file(kMoved, strlen(kMoved));
 
   /* The state of the actor is in the store: the program goes on where it ended. */
-  conforma_close();
+  synaptic_close();
   printf("after close: %" PRId64 "\n", turn());
-  conforma_close();
+  synaptic_close();
   report();
-  const char* const kState = "/tmp/conforma-workers/actors/Turns@all.snap";
+  const char* const kState = "/tmp/synaptic-workers/actors/Turns@all.snap";
   drop_file(kState, strlen(kState));
-  conforma_close();
+  synaptic_close();
   report();
   return 0;
 }

@@ -1,4 +1,4 @@
-// The functions the page calls (src/engine/lib.conforma), called natively, as `conforma build --lib` gives them to C: a source fed in
+// The functions the page calls (src/engine/lib.synaptic), called natively, as `synaptic build --lib` gives them to C: a source fed in
 // pieces, every answer, branches, a file exported and put back, a damaged one refused. tests/wasm_test.mjs calls the same ones compiled
 // to WebAssembly; this is what counts their lines (the Dockerfile's `coverage` target).
 //   lib_test GRAMMAR WORDS TEXT SECOND        (it keeps its files in /store and /work, as in WebAssembly)
@@ -26,14 +26,14 @@ void check(const char* what, bool ok, const std::string& why = "") {
 }
 
 std::string error() {
-  const char* e = conforma_error();
+  const char* e = synaptic_error();
   return e == nullptr ? "" : e;
 }
 
 /// What a call left: its text, or its error.
 std::string told(std::size_t size) {
   const std::string e = error();
-  return e.empty() ? std::string(static_cast<const char*>(conforma_result()), size) : "error: " + e;
+  return e.empty() ? std::string(static_cast<const char*>(synaptic_result()), size) : "error: " + e;
 }
 
 void has(const char* what, const std::string& text, const std::string& part) { check(what, text.find(part) != std::string::npos, text); }
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
   check("sources", told(sources(m.data(), m.size())).size() > 40);
   has("names", told(entities(m.data(), m.size(), 1000)), "poodle");
   has("the index, every part of it counted", told(index_text(m.data(), m.size(), none.data(), 0)), "every one is found through the index");
-  has("the index, one entry", told(index_text(m.data(), m.size(), "-ness", 5)), "-ness\n  is         a suffix\n  kept in    Conforma\n");
+  has("the index, one entry", told(index_text(m.data(), m.size(), "-ness", 5)), "-ness\n  is         a suffix\n  kept in    Synaptic\n");
   std::string rows;
   for (int i = 0; i < 40; ++i) rows += "{\"text\": \"Text " + std::to_string(i) + ". A poodle is a dog. Bacteria cause cholera.\"}\n";
   has("rows", put("rows", rows, 1000, true), "sha1 ");
@@ -152,7 +152,7 @@ int main(int argc, char** argv) {
   check("sections: the same facts as in one file", lines("cut") == lines("one") && lines("one").size() > 1000, std::to_string(lines("one").size()));
   check("sections: the same answer", told(ask("cut", 3, region.data(), region.size(), 50)) == told(ask("one", 3, region.data(), region.size(), 50)),
         told(ask("cut", 3, region.data(), region.size(), 50)));
-  // the files of the store, as a browser keeps them from one visit to the next (conformaLoad's `keep`)
+  // the files of the store, as a browser keeps them from one visit to the next (synapticLoad's `keep`)
   namespace fs = std::filesystem;
   std::vector<std::pair<std::string, std::string>> files{{"/store/cut.meaning", whole("/store/cut.meaning")}};
   for (const auto& entry : fs::recursive_directory_iterator("/store/sections")) {
@@ -182,6 +182,6 @@ int main(int argc, char** argv) {
   has("a branch nothing was put into says so", told(ask("nothing", 7, dog.data(), dog.size(), 50)), "put a text or a file into its branch first");
   check("a branch is deleted", delete_branch("other", 5), error());
   has("a name that is no branch's", put("../x", second, second.size()), "not a branch name");
-  conforma_close();
+  synaptic_close();
   return failed;
 }

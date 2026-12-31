@@ -9,12 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "conforma/bench.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/bench.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;

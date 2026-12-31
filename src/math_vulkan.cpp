@@ -1,5 +1,5 @@
-// Conforma - the engine's Vulkan GPU: a level of the chain `gpu` (conforma/math.h). Built
-// with -DCONFORMA_GPU=ON (CMakeLists.txt): the compute shader, src/math_gpu.comp, is compiled
+// Synaptic - the engine's Vulkan GPU: a level of the chain `gpu` (synaptic/math.h). Built
+// with -DSYNAPTIC_GPU=ON (CMakeLists.txt): the compute shader, src/math_gpu.comp, is compiled
 // to SPIR-V then and kept in the engine, so it is only loaded and run.
 //
 // Vulkan is opened at run time (dlopen of libvulkan.so.1): a binary built with it runs where
@@ -20,19 +20,19 @@
 
 #include "math_levels.hpp"
 
-#ifndef CONFORMA_GPU
+#ifndef SYNAPTIC_GPU
 
-// A build without CONFORMA_GPU (the default; the plain g++ command of the README and the
+// A build without SYNAPTIC_GPU (the default; the plain g++ command of the README and the
 // WebAssembly library compile this file too) has no Vulkan GPU: the chain `gpu` goes on to the
 // GPU simulated on the CPU, or starts at a device of the host.
-namespace conforma::math {
+namespace synaptic::math {
 bool vulkan_start(std::string* why) {
-  if (why != nullptr) *why = "this build has no Vulkan GPU (it is built with -DCONFORMA_GPU=ON)";
+  if (why != nullptr) *why = "this build has no Vulkan GPU (it is built with -DSYNAPTIC_GPU=ON)";
   return false;
 }
 std::string vulkan_device() { return {}; }  // GCOVR_EXCL_LINE: called once vulkan_start succeeds, which it never does here
-bool vulkan_run(const conforma_math_kernel&, double*) { return false; }  // GCOVR_EXCL_LINE: called once vulkan_start succeeds, which it never does here
-}  // namespace conforma::math
+bool vulkan_run(const synaptic_math_kernel&, double*) { return false; }  // GCOVR_EXCL_LINE: called once vulkan_start succeeds, which it never does here
+}  // namespace synaptic::math
 
 #else
 
@@ -47,14 +47,14 @@ bool vulkan_run(const conforma_math_kernel&, double*) { return false; }  // GCOV
 #include <string>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "math_gpu_spirv.h"  // conforma_gpu_spirv: the SPIR-V of src/math_gpu.comp
+#include "synaptic/common.hpp"
+#include "math_gpu_spirv.h"  // synaptic_gpu_spirv: the SPIR-V of src/math_gpu.comp
 
-namespace conforma::math {
+namespace synaptic::math {
 
 namespace {
 
-#define CONFORMA_VK_INSTANCE_FUNCTIONS(X)     \
+#define SYNAPTIC_VK_INSTANCE_FUNCTIONS(X)     \
   X(vkEnumeratePhysicalDevices)               \
   X(vkGetPhysicalDeviceProperties)            \
   X(vkGetPhysicalDeviceFeatures)              \
@@ -63,7 +63,7 @@ namespace {
   X(vkCreateDevice)                           \
   X(vkGetDeviceProcAddr)
 
-#define CONFORMA_VK_DEVICE_FUNCTIONS(X) \
+#define SYNAPTIC_VK_DEVICE_FUNCTIONS(X) \
   X(vkGetDeviceQueue)                   \
   X(vkCreateShaderModule)               \
   X(vkDestroyShaderModule)              \
@@ -97,7 +97,7 @@ namespace {
   X(vkGetFenceStatus)                   \
   X(vkQueueSubmit)
 
-#define CONFORMA_VK_DECLARE(name) PFN_##name name = nullptr;
+#define SYNAPTIC_VK_DECLARE(name) PFN_##name name = nullptr;
 
 /// The push constants of the shader.
 struct Push {
@@ -116,8 +116,8 @@ constexpr std::uint32_t kBindings = 5;
 /// The device and what every call shares: made once, never changed after, never freed.
 struct Gpu {
   PFN_vkGetInstanceProcAddr get_instance_proc = nullptr;
-  CONFORMA_VK_INSTANCE_FUNCTIONS(CONFORMA_VK_DECLARE)
-  CONFORMA_VK_DEVICE_FUNCTIONS(CONFORMA_VK_DECLARE)
+  SYNAPTIC_VK_INSTANCE_FUNCTIONS(SYNAPTIC_VK_DECLARE)
+  SYNAPTIC_VK_DEVICE_FUNCTIONS(SYNAPTIC_VK_DECLARE)
   VkInstance instance = VK_NULL_HANDLE;
   VkPhysicalDevice physical = VK_NULL_HANDLE;
   VkDevice device = VK_NULL_HANDLE;
@@ -176,17 +176,17 @@ bool open_vulkan(std::string* why) {
   if (create_instance == nullptr) return fail(why, "Vulkan has no vkCreateInstance");
   VkApplicationInfo app{};
   app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-  app.pApplicationName = "conforma";
-  app.pEngineName = "conforma";
+  app.pApplicationName = "synaptic";
+  app.pEngineName = "synaptic";
   app.apiVersion = VK_API_VERSION_1_0;
   VkInstanceCreateInfo instance_info{};
   instance_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
   instance_info.pApplicationInfo = &app;
   if (create_instance(&instance_info, nullptr, &gpu.instance) != VK_SUCCESS) return fail(why, "no Vulkan instance could be made");
-#define CONFORMA_VK_LOAD_INSTANCE(name)                                                 \
+#define SYNAPTIC_VK_LOAD_INSTANCE(name)                                                 \
   gpu.name = reinterpret_cast<PFN_##name>(gpu.get_instance_proc(gpu.instance, #name)); \
   if (gpu.name == nullptr) return fail(why, "Vulkan has no " #name);
-  CONFORMA_VK_INSTANCE_FUNCTIONS(CONFORMA_VK_LOAD_INSTANCE)
+  SYNAPTIC_VK_INSTANCE_FUNCTIONS(SYNAPTIC_VK_LOAD_INSTANCE)
 
   std::uint32_t count = 0;
   gpu.vkEnumeratePhysicalDevices(gpu.instance, &count, nullptr);
@@ -249,16 +249,16 @@ bool open_vulkan(std::string* why) {
   if (gpu.vkCreateDevice(gpu.physical, &device_info, nullptr, &gpu.device) != VK_SUCCESS) {
     return fail(why, "the Vulkan device could not be opened");  // GCOVR_EXCL_LINE: the driver refuses (lavapipe does not)
   }
-#define CONFORMA_VK_LOAD_DEVICE(name)                                                   \
+#define SYNAPTIC_VK_LOAD_DEVICE(name)                                                   \
   gpu.name = reinterpret_cast<PFN_##name>(gpu.vkGetDeviceProcAddr(gpu.device, #name)); \
   if (gpu.name == nullptr) return fail(why, "Vulkan has no " #name);
-  CONFORMA_VK_DEVICE_FUNCTIONS(CONFORMA_VK_LOAD_DEVICE)
+  SYNAPTIC_VK_DEVICE_FUNCTIONS(SYNAPTIC_VK_LOAD_DEVICE)
   gpu.vkGetDeviceQueue(gpu.device, gpu.family, 0, &gpu.queue);
 
   VkShaderModuleCreateInfo module_info{};
   module_info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-  module_info.codeSize = sizeof conforma_gpu_spirv;
-  module_info.pCode = conforma_gpu_spirv;
+  module_info.codeSize = sizeof synaptic_gpu_spirv;
+  module_info.pCode = synaptic_gpu_spirv;
   VkShaderModule module = VK_NULL_HANDLE;
   if (gpu.vkCreateShaderModule(gpu.device, &module_info, nullptr, &module) != VK_SUCCESS) {
     return fail(why, "the Vulkan device refused the shader");  // GCOVR_EXCL_LINE: the driver refuses (lavapipe does not)
@@ -457,7 +457,7 @@ bool vulkan_start(std::string* why) {
 
 std::string vulkan_device() { return ready ? gpu.name : std::string(); }
 
-bool vulkan_run(const conforma_math_kernel& k, double* out) {
+bool vulkan_run(const synaptic_math_kernel& k, double* out) {
   if (!ready) return false;
   // The kernel as the shader reads it, or handed back (math_levels.hpp, gpu_layout).
   GpuLayout layout;
@@ -491,6 +491,6 @@ bool vulkan_run(const conforma_math_kernel& k, double* out) {
   return true;
 }
 
-}  // namespace conforma::math
+}  // namespace synaptic::math
 
-#endif  // CONFORMA_GPU
+#endif  // SYNAPTIC_GPU

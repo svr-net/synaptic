@@ -8,13 +8,13 @@
 #include <stdexcept>
 
 #include "codegen.hpp"
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
 #include "ir.hpp"
 #include "test_framework.hpp"
 #include "wasm.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -63,7 +63,7 @@ std::string cpp_of(const std::string& source, bool library = false) {
   CHECK_MSG(ok, "errors in: " << source);
   if (!ok) return {};
   SourceSet sources;
-  sources.files.push_back(SourceFile{"moves.conforma", source});
+  sources.files.push_back(SourceFile{"moves.synaptic", source});
   return codegen::emit_cpp(*program, checker.info(), sources, library);
 }
 
@@ -339,13 +339,13 @@ TEST(parser, deep_nesting_is_an_error_not_a_crash) {
 TEST(parser, the_examples_are_in_canonical_form) {
   std::size_t seen = 0;
   for (const auto& entry : std::filesystem::recursive_directory_iterator(t::examples_dir())) {
-    if (entry.path().extension() != ".conforma") continue;
+    if (entry.path().extension() != ".synaptic") continue;
     ++seen;
     const std::string source = read_file(entry.path());
     std::vector<Diagnostic> diagnostics;
     const auto program = parse(source, diagnostics);
     CHECK_MSG(!has_errors(diagnostics), entry.path().string() << " has syntax errors");
-    CHECK_MSG(format(*program) == source, entry.path().string() << " is not what `conforma fmt` prints");
+    CHECK_MSG(format(*program) == source, entry.path().string() << " is not what `synaptic fmt` prints");
   }
   CHECK(seen >= 6);
 }
@@ -363,15 +363,15 @@ TEST(diagnostics, render_and_json) {
   CHECK_EQ(d.span.line, 3);
   CHECK_EQ(d.span.col, 3);
   CHECK(!d.hint.empty());
-  const std::string text = render(d, source, "prog.conforma");
-  CHECK(text.find("prog.conforma:3:3: error[E0501]") != std::string::npos);
+  const std::string text = render(d, source, "prog.synaptic");
+  CHECK(text.find("prog.synaptic:3:3: error[E0501]") != std::string::npos);
   CHECK(text.find("x q;") != std::string::npos);
   CHECK(text.find("^") != std::string::npos);
   CHECK(text.find("hint") != std::string::npos);
-  const std::string json = to_json(d, "prog.conforma");
+  const std::string json = to_json(d, "prog.synaptic");
   CHECK(json.find("\"code\":\"E0501\"") != std::string::npos);
   CHECK(json.find("\"line\":3") != std::string::npos);
-  CHECK(json.find("\"file\":\"prog.conforma\"") != std::string::npos);
+  CHECK(json.find("\"file\":\"prog.synaptic\"") != std::string::npos);
   CHECK(json.find("\"severity\":\"error\"") != std::string::npos);
   CHECK(json.find('\n') == std::string::npos);
 }
@@ -1266,7 +1266,7 @@ TEST(checker, an_array_holds_a_number_of_items_known_before_the_program_runs) {
 }
 
 TEST(checker, a_function_written_in_cpp_takes_and_gives_what_crosses_to_cpp) {
-  // tests/native/compiled/extern.conforma calls such functions in a compiled program.
+  // tests/native/compiled/extern.synaptic calls such functions in a compiled program.
   CHECK_ACCEPTS("extern \"<cmath>\" { def root(x: Float) -> Float = \"std::sqrt\"; }\nprint(root(2.0));");
   CHECK_ACCEPTS(
       "extern \"geo.hpp\", \"geo.cpp\" {\n"
@@ -1292,7 +1292,7 @@ TEST(checker, a_function_written_in_cpp_takes_and_gives_what_crosses_to_cpp) {
   CHECK_REJECTS("extern \"a.hpp\" { def f(g: Fn(Int) -> Int) -> Int; }", "E0329");
   CHECK_REJECTS("extern \"a.hpp\" { def f() -> List<Option<Int>>; }", "E0329");
   CHECK_REJECTS("extern \"a.hpp\" { def f(q: Qubit); }", "E0329");
-  // The program starts in Conforma.
+  // The program starts in Synaptic.
   CHECK_REJECTS("extern \"a.hpp\" { def main(); }", "E0329");
   // A function written in C++ has the effects it says, as any other.
   CHECK_REJECTS("extern \"a.hpp\" { def log(line: String) with io; }\ndef f() { log(\"x\"); }", "E0401");
@@ -1314,7 +1314,7 @@ TEST(checker, a_function_written_in_cpp_takes_and_gives_what_crosses_to_cpp) {
 }
 
 TEST(checker, an_exported_function_takes_and_gives_what_crosses_to_c_and_javascript) {
-  // tests/native/exported/exported.conforma is called from C and from JavaScript.
+  // tests/native/exported/exported.synaptic is called from C and from JavaScript.
   CHECK_ACCEPTS("export def add(a: Int, b: Int) -> Int { return a + b; }");
   CHECK_ACCEPTS(
       "export def f(a: Bool, b: String, c: Bytes, d: List<F32>, e: Vec, g: U64, h: I8, i: List<U16>, j: Float) -> String {\n"
@@ -1348,7 +1348,7 @@ TEST(checker, an_exported_function_takes_and_gives_what_crosses_to_c_and_javascr
   // The name is the C name: not a word of C or C++, not the runtime's.
   CHECK_REJECTS("export def double(x: Int) -> Int { return 2 * x; }", "E0330");
   CHECK_REJECTS("export def free(x: Int) { }", "E0330");
-  CHECK_REJECTS("export def conforma_mine() { }", "E0330");
+  CHECK_REJECTS("export def synaptic_mine() { }", "E0330");
   // An exported function has the effects it says, as any other.
   CHECK_REJECTS("export def f(path: String) { let s = open(path); }", "E0401");
 }
@@ -1905,13 +1905,13 @@ TEST(checker, a_private_field_is_known_in_the_file_of_its_struct) {
       "def Tally.new(label: String) -> Tally {\n  return Tally(counts: map(), label: label);\n}\n\n"
       "def Tally.size(t: Tally) -> Int {\n  return len(t.counts);\n}\n";
   const std::map<std::string, std::string> disk = {
-      {"ok/lib.conforma", lib},
-      {"ok/main.conforma",
-       "import \"lib.conforma\";\ndef main() {\n  var t = Tally.new(\"words\");\n  t.label = \"other\";\n"
+      {"ok/lib.synaptic", lib},
+      {"ok/main.synaptic",
+       "import \"lib.synaptic\";\ndef main() {\n  var t = Tally.new(\"words\");\n  t.label = \"other\";\n"
        "  print(t.label, t.size(), t == Tally.new(\"other\"), t);\n}\n"},
-      {"bad/lib.conforma", lib},
-      {"bad/main.conforma",
-       "import \"lib.conforma\";\ndef main() {\n  var t = Tally.new(\"words\");\n  print(t.counts);\n  t.counts = map();\n"
+      {"bad/lib.synaptic", lib},
+      {"bad/main.synaptic",
+       "import \"lib.synaptic\";\ndef main() {\n  var t = Tally.new(\"words\");\n  print(t.counts);\n  t.counts = map();\n"
        "  let u = Tally(counts: map(), label: \"x\");\n  print(u);\n}\n"},
   };
   const FileReader read = [&disk](const std::string& path, std::string& text) {
@@ -1923,7 +1923,7 @@ TEST(checker, a_private_field_is_known_in_the_file_of_its_struct) {
   {
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("ok/main.conforma", read, sources, diagnostics);
+    const auto program = load_program("ok/main.synaptic", read, sources, diagnostics);
     Checker checker;
     CHECK(checker.check(*program, diagnostics));
     CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
@@ -1931,7 +1931,7 @@ TEST(checker, a_private_field_is_known_in_the_file_of_its_struct) {
   {
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("bad/main.conforma", read, sources, diagnostics);
+    const auto program = load_program("bad/main.synaptic", read, sources, diagnostics);
     Checker checker;
     CHECK(!checker.check(*program, diagnostics));
     // Read on line 4, changed on line 5, built on line 6: each at its place in the importing file.
@@ -1948,11 +1948,11 @@ TEST(checker, a_private_field_is_known_in_the_file_of_its_struct) {
 TEST(parser, a_program_of_several_files_is_one_program) {
   // The files live in a map: the reader stands in for the disk.
   const std::map<std::string, std::string> disk = {
-      {"app/main.conforma", "import \"lib/a.conforma\";\nimport \"lib/b.conforma\";\ndef main() -> Int { return twice(ONE) + three(); }\n"},
-      {"app/lib/a.conforma", "import \"b.conforma\";\nimport \"../lib/./b.conforma\";\nconst ONE = 1;\ndef twice(n: Int) -> Int { return n * TWO; }\n"},
-      {"app/lib/b.conforma", "import \"a.conforma\";\nconst TWO = 2;\ndef three() -> Int { return ONE + TWO; }\n"},
-      {"bad/main.conforma", "import \"lib.conforma\";\nimport \"missing.conforma\";\ndef main() { }\n"},
-      {"bad/lib.conforma", "def f() -> Int {\n  return \"text\";\n}\nprint(1);\n"},
+      {"app/main.synaptic", "import \"lib/a.synaptic\";\nimport \"lib/b.synaptic\";\ndef main() -> Int { return twice(ONE) + three(); }\n"},
+      {"app/lib/a.synaptic", "import \"b.synaptic\";\nimport \"../lib/./b.synaptic\";\nconst ONE = 1;\ndef twice(n: Int) -> Int { return n * TWO; }\n"},
+      {"app/lib/b.synaptic", "import \"a.synaptic\";\nconst TWO = 2;\ndef three() -> Int { return ONE + TWO; }\n"},
+      {"bad/main.synaptic", "import \"lib.synaptic\";\nimport \"missing.synaptic\";\ndef main() { }\n"},
+      {"bad/lib.synaptic", "def f() -> Int {\n  return \"text\";\n}\nprint(1);\n"},
   };
   const FileReader read = [&disk](const std::string& path, std::string& text) {
     const auto found = disk.find(path);
@@ -1963,14 +1963,14 @@ TEST(parser, a_program_of_several_files_is_one_program) {
   {
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("app/main.conforma", read, sources, diagnostics);
+    const auto program = load_program("app/main.synaptic", read, sources, diagnostics);
     CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
     // Each file once, however often and by whatever spelling it is imported; cycles are fine.
     CHECK_EQ(sources.files.size(), 3u);
     if (sources.files.size() == 3) {
-      CHECK_EQ(sources.files[0].name, std::string("app/main.conforma"));
-      CHECK_EQ(sources.files[1].name, std::string("app/lib/a.conforma"));
-      CHECK_EQ(sources.files[2].name, std::string("app/lib/b.conforma"));
+      CHECK_EQ(sources.files[0].name, std::string("app/main.synaptic"));
+      CHECK_EQ(sources.files[1].name, std::string("app/lib/a.synaptic"));
+      CHECK_EQ(sources.files[2].name, std::string("app/lib/b.synaptic"));
     }
     Checker checker;
     CHECK(checker.check(*program, diagnostics));
@@ -1980,7 +1980,7 @@ TEST(parser, a_program_of_several_files_is_one_program) {
   {
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("bad/main.conforma", read, sources, diagnostics);
+    const auto program = load_program("bad/main.synaptic", read, sources, diagnostics);
     // A statement in an imported file, and a file that is not there: each at its own place.
     bool statement = false;
     bool missing = false;
@@ -1999,15 +1999,15 @@ TEST(parser, a_program_of_several_files_is_one_program) {
     CHECK(in_lib);
     if (!found.empty()) {
       const std::string shown = render(found[0], sources);
-      CHECK_MSG(shown.find("bad/lib.conforma:2:") == 0, "rendered as: " << shown);
+      CHECK_MSG(shown.find("bad/lib.synaptic:2:") == 0, "rendered as: " << shown);
       CHECK(shown.find("return \"text\";") != std::string::npos);
     }
   }
   // A chunk of text that is not a file has nothing to import from.
-  CHECK_REJECTS("import \"x.conforma\";", "E0213");
+  CHECK_REJECTS("import \"x.synaptic\";", "E0213");
   // The formatter keeps imports and constants as they are written.
   std::vector<Diagnostic> diagnostics;
-  const std::string text = "import \"a.conforma\";\nimport \"b.conforma\";\n\nconst A: U8 = 1;\nconst B = A + 1;\n\ndef f() -> U8 {\n  return B;\n}\n";
+  const std::string text = "import \"a.synaptic\";\nimport \"b.synaptic\";\n\nconst A: U8 = 1;\nconst B = A + 1;\n\ndef f() -> U8 {\n  return B;\n}\n";
   CHECK_EQ(format(*parse(text, diagnostics)), text);
   CHECK(diagnostics.empty());
 }
@@ -2015,40 +2015,40 @@ TEST(parser, a_program_of_several_files_is_one_program) {
 TEST(checker, a_private_name_is_its_files_own_and_a_file_is_reached_by_name) {
   // Three files, each with a `helper` of its own; two with a `sort`.
   const std::map<std::string, std::string> disk = {
-      {"main.conforma",
-       "import \"shapes.conforma\" as shapes;\nimport \"util.conforma\";\n"
+      {"main.synaptic",
+       "import \"shapes.synaptic\" as shapes;\nimport \"util.synaptic\";\n"
        "private def helper(n: Int) -> Int { return n + 1; }\n"
        "def sort(n: Int) -> Int { return n; }\n"
        "def main() -> Int {\n  let c: shapes.Circle = shapes.Circle(r: 2.0);\n  let s = shapes.Round(c);\n"
        "  match (s) {\n    Round(inner) => { print(inner.grown().r); }\n    Empty => { }\n  }\n"
        "  return helper(1) + util_helper() + sort(shapes.LIMIT) + shapes.sort(1);\n}\n"},
-      {"shapes.conforma",
+      {"shapes.synaptic",
        "const LIMIT = 3;\nstruct Circle { r: Float }\nenum Shape { Round(Circle), Empty }\n"
        "private def helper(x: Float) -> Float { return x * 2.0; }\n"
        "def Circle.grown(c: Circle) -> Circle { return Circle(r: helper(c.r)); }\n"
        "def sort(n: Int) -> Int { return n + LIMIT; }\n"},
-      {"util.conforma", "private def helper() -> Int { return 10; }\ndef util_helper() -> Int { return helper(); }\n"},
+      {"util.synaptic", "private def helper() -> Int { return 10; }\ndef util_helper() -> Int { return helper(); }\n"},
       // What another file keeps to itself, asked for plainly, by name, and as a type.
-      {"kept.conforma",
+      {"kept.synaptic",
        "private def hidden() -> Int { return 1; }\nprivate struct Inner { n: Int }\nstruct Open { n: Int }\n"
        "private def Open.secret(o: Open) -> Int { return o.n; }\ndef shown() -> Int { return hidden(); }\n"},
-      {"plain.conforma", "import \"kept.conforma\";\ndef main() -> Int { return hidden(); }\n"},
-      {"named.conforma", "import \"kept.conforma\" as kept;\ndef main() -> Int { return kept.hidden(); }\n"},
-      {"type.conforma", "import \"kept.conforma\" as kept;\ndef main() { let i: kept.Inner = kept.Inner(1); }\n"},
-      {"method.conforma", "import \"kept.conforma\" as kept;\ndef main() -> Int { return kept.Open(n: 1).secret(); }\n"},
-      {"unnamed.conforma", "import \"kept.conforma\" as kept;\ndef main() -> Int { return shown(); }\n"},
-      {"fine.conforma", "import \"kept.conforma\" as kept;\ndef main() -> Int { let o: kept.Open = kept.Open(n: 2); return kept.shown() + o.n; }\n"},
+      {"plain.synaptic", "import \"kept.synaptic\";\ndef main() -> Int { return hidden(); }\n"},
+      {"named.synaptic", "import \"kept.synaptic\" as kept;\ndef main() -> Int { return kept.hidden(); }\n"},
+      {"type.synaptic", "import \"kept.synaptic\" as kept;\ndef main() { let i: kept.Inner = kept.Inner(1); }\n"},
+      {"method.synaptic", "import \"kept.synaptic\" as kept;\ndef main() -> Int { return kept.Open(n: 1).secret(); }\n"},
+      {"unnamed.synaptic", "import \"kept.synaptic\" as kept;\ndef main() -> Int { return shown(); }\n"},
+      {"fine.synaptic", "import \"kept.synaptic\" as kept;\ndef main() -> Int { let o: kept.Open = kept.Open(n: 2); return kept.shown() + o.n; }\n"},
       // The name a file is reached by is that file's, in the file that holds the import.
-      {"variable.conforma", "import \"kept.conforma\" as kept;\ndef main() { let kept = 1; }\n"},
-      {"twice.conforma", "import \"kept.conforma\" as m;\nimport \"util.conforma\" as m;\ndef main() { }\n"},
-      {"taken.conforma", "import \"kept.conforma\" as shown2;\ndef shown2() { }\ndef main() { }\n"},
+      {"variable.synaptic", "import \"kept.synaptic\" as kept;\ndef main() { let kept = 1; }\n"},
+      {"twice.synaptic", "import \"kept.synaptic\" as m;\nimport \"util.synaptic\" as m;\ndef main() { }\n"},
+      {"taken.synaptic", "import \"kept.synaptic\" as shown2;\ndef shown2() { }\ndef main() { }\n"},
       // A file imported plainly somewhere is known everywhere, and by its name where it has one.
-      {"both.conforma", "import \"kept.conforma\" as kept;\nimport \"again.conforma\";\ndef main() -> Int { return kept.shown() + shown() + again(); }\n"},
-      {"again.conforma", "import \"kept.conforma\";\ndef again() -> Int { return shown(); }\n"},
+      {"both.synaptic", "import \"kept.synaptic\" as kept;\nimport \"again.synaptic\";\ndef main() -> Int { return kept.shown() + shown() + again(); }\n"},
+      {"again.synaptic", "import \"kept.synaptic\";\ndef again() -> Int { return shown(); }\n"},
       // Variants named as types, in a file reached by name.
-      {"boxes.conforma", "enum Box { Int(Int), Text(String) }\ndef Box.size(b: Box) -> Int {\n"
+      {"boxes.synaptic", "enum Box { Int(Int), Text(String) }\ndef Box.size(b: Box) -> Int {\n"
                          "  match (b) {\n    Int(n) => { return n; }\n    Text(s) => { return len(s); }\n  }\n}\n"},
-      {"boxed.conforma", "import \"boxes.conforma\" as boxes;\nenum Own { Text(Int) }\n"
+      {"boxed.synaptic", "import \"boxes.synaptic\" as boxes;\nenum Own { Text(Int) }\n"
                          "def main() -> Int { let b: boxes.Box = boxes.Int(2); return b.size() + boxes.Text(\"ab\").size(); }\n"},
   };
   const FileReader read = [&disk](const std::string& path, std::string& text) {
@@ -2074,12 +2074,12 @@ TEST(checker, a_private_name_is_its_files_own_and_a_file_is_reached_by_name) {
   {
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("main.conforma", read, sources, diagnostics);
+    const auto program = load_program("main.synaptic", read, sources, diagnostics);
     CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
     Checker checker;
     CHECK(checker.check(*program, diagnostics));
     CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
-    // One function per declaration: the program's `sort` and the one of shapes.conforma
+    // One function per declaration: the program's `sort` and the one of shapes.synaptic
     // (file 1), and a `helper` for each of the three files.
     const ProgramInfo& info = checker.info();
     CHECK_EQ(info.funcs.count("sort"), 1u);
@@ -2094,17 +2094,17 @@ TEST(checker, a_private_name_is_its_files_own_and_a_file_is_reached_by_name) {
     CHECK_EQ(info.structs.count("Circle"), 0u);
     CHECK_EQ(plain_name("Pair$2<Int, Fact$12>.first$0"), std::string("Pair<Int, Fact>.first"));
   }
-  CHECK_EQ(join(found_in("plain.conforma")), std::string("E0300"));
-  CHECK_EQ(join(found_in("named.conforma")), std::string("E0300"));
-  CHECK_EQ(join(found_in("type.conforma")), std::string("E0300 E0300"));
-  CHECK_EQ(join(found_in("method.conforma")), std::string("E0300"));
-  CHECK_EQ(join(found_in("unnamed.conforma")), std::string("E0300"));
-  CHECK_EQ(join(found_in("fine.conforma")), std::string("no errors"));
-  CHECK_EQ(join(found_in("variable.conforma")), std::string("E0305"));
-  CHECK_EQ(join(found_in("twice.conforma")), std::string("E0305"));
-  CHECK_EQ(join(found_in("taken.conforma")), std::string("E0305"));
-  CHECK_EQ(join(found_in("both.conforma")), std::string("no errors"));
-  CHECK_EQ(join(found_in("boxed.conforma")), std::string("no errors"));
+  CHECK_EQ(join(found_in("plain.synaptic")), std::string("E0300"));
+  CHECK_EQ(join(found_in("named.synaptic")), std::string("E0300"));
+  CHECK_EQ(join(found_in("type.synaptic")), std::string("E0300 E0300"));
+  CHECK_EQ(join(found_in("method.synaptic")), std::string("E0300"));
+  CHECK_EQ(join(found_in("unnamed.synaptic")), std::string("E0300"));
+  CHECK_EQ(join(found_in("fine.synaptic")), std::string("no errors"));
+  CHECK_EQ(join(found_in("variable.synaptic")), std::string("E0305"));
+  CHECK_EQ(join(found_in("twice.synaptic")), std::string("E0305"));
+  CHECK_EQ(join(found_in("taken.synaptic")), std::string("E0305"));
+  CHECK_EQ(join(found_in("both.synaptic")), std::string("no errors"));
+  CHECK_EQ(join(found_in("boxed.synaptic")), std::string("no errors"));
 
   // In one piece of text: a name of the text's own, and the library reached by name.
   CHECK_ACCEPTS("private def helper() -> Int { return 1; }\nlet helper = helper();\nprint(helper);");
@@ -2489,7 +2489,7 @@ TEST(format, a_case_with_a_condition_is_printed_after_its_names) {
 
 TEST(format, private_declarations_and_named_imports_are_printed_as_they_are_written) {
   const std::string text =
-      "import \"lib/shapes.conforma\" as shapes;\nimport \"std:list\" as list;\n\nprivate const SCALE = 2.0;\n\n"
+      "import \"lib/shapes.synaptic\" as shapes;\nimport \"std:list\" as list;\n\nprivate const SCALE = 2.0;\n\n"
       "private struct Mark {\n  at: shapes.Circle,\n}\n\nprivate enum Light {\n  Red,\n  Green,\n}\n\n"
       "// Doubles.\nprivate def twice(x: Float) -> Float {\n  return x * SCALE;\n}\n\n"
       "private def Mark.radius(m: Mark) -> Float {\n  return m.at.r;\n}\n\n"
@@ -2497,7 +2497,7 @@ TEST(format, private_declarations_and_named_imports_are_printed_as_they_are_writ
       "  print(m.radius(), shapes.LIMIT, shapes.area(shapes.Nothing), len(held));\n}\n";
   CHECK_EQ(formatted(text), text);
   CHECK_EQ(formatted("private   def f( ) { }\n"), std::string("private def f() {\n}\n"));
-  CHECK_EQ(formatted("import \"a.conforma\"   as  a ;\n"), std::string("import \"a.conforma\" as a;\n"));
+  CHECK_EQ(formatted("import \"a.synaptic\"   as  a ;\n"), std::string("import \"a.synaptic\" as a;\n"));
   // Checked, a piece of text is still printed as it is written, and stands when checked again.
   const std::string chunk =
       "private def helper(n: Int) -> Int {\n  return n + 1;\n}\n\nprivate struct Mark {\n  n: Int,\n}\n\n"
@@ -2573,7 +2573,7 @@ TEST(checker, an_inout_argument_lends_a_variable_to_a_function) {
 }
 
 TEST(codegen, a_variable_read_for_the_last_time_moves_and_is_copied_everywhere_else) {
-  // tests/native/moves.conforma runs these and more, natively and in the interpreter.
+  // tests/native/moves.synaptic runs these and more, natively and in the interpreter.
   const std::string cpp = cpp_of(R"(enum Tree {
   Leaf(Int),
   Node(List<Tree>),
@@ -2692,7 +2692,7 @@ def table(names: List<String>) -> Map<String, List<String>> {
 }
 
 TEST(codegen, a_case_of_a_match_on_a_value_of_its_own_moves_out_of_it_and_a_built_in_takes_a_last_read) {
-  // tests/native/moves.conforma runs these, natively and in the interpreter.
+  // tests/native/moves.synaptic runs these, natively and in the interpreter.
   const std::string cpp = cpp_of(R"(def find(n: Int) -> Option<List<Int>> {
   if (n < 0) {
     return None;
@@ -2769,7 +2769,7 @@ def unpacked(s: String) -> String {
 }
 
 TEST(codegen, a_loop_walks_a_string_or_a_map_where_it_is_unless_the_body_changes_it) {
-  // tests/native/walks.conforma runs these and more, natively and in the interpreter.
+  // tests/native/walks.synaptic runs these and more, natively and in the interpreter.
   const std::string cpp = cpp_of(R"(def total(s: String) -> Int {
   var n = 0;
   for c in bytes(s) {
@@ -2821,7 +2821,7 @@ def grows(m: Map<String, Int>) -> Map<String, Int> {
 }
 
 TEST(codegen, a_constant_list_is_one_vector_built_when_the_program_starts) {
-  // tests/native/consts.conforma runs these and more, natively and in the interpreter.
+  // tests/native/consts.synaptic runs these and more, natively and in the interpreter.
   const std::string cpp = cpp_of(R"(const K = 2;
 const A: List<List<Int>> = [B, [K]];
 const B: List<Int> = [1, K];
@@ -2850,7 +2850,7 @@ print(pick(1));
 }
 
 TEST(codegen, an_array_is_a_std_array_and_its_copies_are_made_in_place) {
-  // tests/native/arrays.conforma runs these and more, natively and in the interpreter.
+  // tests/native/arrays.synaptic runs these and more, natively and in the interpreter.
   const std::string cpp = cpp_of(R"(struct Cell {
   hits: Array<Int, 3>,
 }
@@ -2881,7 +2881,7 @@ print(total([1, 2, 3]), grid(), Cell([0; 3]), as_list([4; 3]));
 }
 
 TEST(codegen, a_map_literal_sets_its_entries_and_a_constant_map_is_built_when_the_program_starts) {
-  // tests/native/map_literals.conforma runs these and more, natively and in the interpreter.
+  // tests/native/map_literals.synaptic runs these and more, natively and in the interpreter.
   const std::string cpp = cpp_of(R"(const PORTS: Map<String, Int> = ["http": 80, "https": 443];
 def port(s: String) -> Int {
   return PORTS[s];
@@ -2909,7 +2909,7 @@ print(pair("http"), len(pair("https")));
 }
 
 TEST(codegen, a_function_written_in_cpp_is_called_through_a_function_that_turns_its_exceptions_into_errors) {
-  // tests/native/compiled/extern.conforma compiles, links and runs these, natively and in WebAssembly.
+  // tests/native/compiled/extern.synaptic compiles, links and runs these, natively and in WebAssembly.
   const std::string cpp = cpp_of(R"(extern "<cmath>" {
   def root(x: Float) -> Float = "std::sqrt";
 }
@@ -2927,7 +2927,7 @@ print(root(total(xs)), cube(8.0));
   const auto has = [&](const std::string& fn, const std::string& what) { return body_of(cpp, fn).find(what) != std::string::npos; };
   // Each header is included once, before the runtime: a header of the system as it is
   // written, another by its absolute path, made from the directory of the file that names it.
-  const std::size_t runtime = cpp.find("#include \"conforma/native.hpp\"");
+  const std::size_t runtime = cpp.find("#include \"synaptic/native.hpp\"");
   const std::size_t cmath = cpp.find("#include <cmath>\n");
   CHECK(cmath != std::string::npos && cmath < runtime);
   CHECK(cpp.find("#include <cmath>\n", cmath + 1) == std::string::npos);
@@ -2949,7 +2949,7 @@ print(root(total(xs)), cube(8.0));
 }
 
 TEST(codegen, an_exported_function_is_called_from_c_by_its_name) {
-  // tests/native/exported/exported.conforma is built so, natively and in WebAssembly, and
+  // tests/native/exported/exported.synaptic is built so, natively and in WebAssembly, and
   // called from C and JavaScript.
   const std::string source = R"(print("started");
 export def add(a: Int, b: Int) -> Int {
@@ -2969,21 +2969,21 @@ export def is_even(n: I32) -> Bool {
 }
 )";
   const std::string cpp = cpp_of(source, true);
-  // A library has no `main`: the program is built at the first call, by conforma_program.
+  // A library has no `main`: the program is built at the first call, by synaptic_program.
   CHECK(cpp.find("int main(") == std::string::npos);
-  CHECK(cpp.find("void conforma_program(cf::Program& program) {") != std::string::npos);
+  CHECK(cpp.find("void synaptic_program(cf::Program& program) {") != std::string::npos);
   // Each exported function is a C function of its name that calls the program's function in
   // the context the runtime keeps, and gives 0 after an error.
   const std::size_t add = cpp.find("extern \"C\" std::int64_t add(std::int64_t p_a, std::int64_t p_b) {\n");
   CHECK(add != std::string::npos);
   const std::string add_body = cpp.substr(add, cpp.find("\n}\n", add) - add);
-  CHECK(add_body.find("cf::ExportCall call(&conforma_program);") != std::string::npos);
+  CHECK(add_body.find("cf::ExportCall call(&synaptic_program);") != std::string::npos);
   CHECK(add_body.find("const std::int64_t made = fn_add(*ctx, p_a, p_b);") != std::string::npos);
   CHECK(add_body.find("call.done();") != std::string::npos);
   CHECK(add_body.find("call.failed(error);") != std::string::npos);
   CHECK(add_body.find("return {};") != std::string::npos);
   // A String comes as its bytes and their number; a String, Bytes or a list goes back
-  // through conforma_result(), the function giving its length.
+  // through synaptic_result(), the function giving its length.
   CHECK(cpp.find("extern \"C\" std::size_t greet(const char* p_name, std::size_t p_name_size) {") != std::string::npos);
   CHECK(cpp.find("cf::give(fn_greet(*ctx, std::string(p_name, p_name_size)))") != std::string::npos);
   CHECK(cpp.find("extern \"C\" std::size_t scaled(const float* p_xs, std::size_t p_xs_count, float p_by) {") != std::string::npos);
@@ -2993,7 +2993,7 @@ export def is_even(n: I32) -> Bool {
   CHECK(cpp.find("extern \"C\" bool is_even(std::int32_t p_n) {") != std::string::npos);
   // A program is built as before: its start, and no C functions.
   const std::string program = cpp_of(source);
-  CHECK(program.find("int main(int argc, char** argv) {\n  cf::Program program;\n  conforma_program(program);\n") != std::string::npos);
+  CHECK(program.find("int main(int argc, char** argv) {\n  cf::Program program;\n  synaptic_program(program);\n") != std::string::npos);
   CHECK(program.find("extern \"C\"") == std::string::npos);
 
   std::vector<Diagnostic> diagnostics;
@@ -3003,7 +3003,7 @@ export def is_even(n: I32) -> Bool {
   CHECK(codegen::export_names(*parsed) == (std::vector<std::string>{"add", "greet", "scaled", "note", "is_even"}));
   // The header C includes: each function as C declares it, with the declaration it was
   // written as, and what the runtime gives.
-  const std::string h = codegen::exports_header(*parsed, checker.info(), "lib.conforma");
+  const std::string h = codegen::exports_header(*parsed, checker.info(), "lib.synaptic");
   CHECK(h.find("#pragma once") != std::string::npos);
   CHECK(h.find("#ifdef __cplusplus\nextern \"C\" {\n#endif") != std::string::npos);
   CHECK(h.find("/* add(a: Int, b: Int) -> Int */\nint64_t add(int64_t a, int64_t b);") != std::string::npos);
@@ -3011,13 +3011,13 @@ export def is_even(n: I32) -> Bool {
   CHECK(h.find("size_t scaled(const float* xs, size_t xs_count, float by);") != std::string::npos);
   CHECK(h.find("/* note(line: String) */\nvoid note(const char* line, size_t line_size);") != std::string::npos);
   CHECK(h.find("bool is_even(int32_t n);") != std::string::npos);
-  CHECK(h.find("const char* conforma_error(void);") != std::string::npos);
-  CHECK(h.find("const void* conforma_result(void);") != std::string::npos);
-  CHECK(h.find("void conforma_close(void);") != std::string::npos);
+  CHECK(h.find("const char* synaptic_error(void);") != std::string::npos);
+  CHECK(h.find("const void* synaptic_result(void);") != std::string::npos);
+  CHECK(h.find("void synaptic_close(void);") != std::string::npos);
   // The end of the WebAssembly loader: how each function is called in the module, its arguments C's and what it gave
   // JavaScript's, and the text every library has the same (wasm::library_loader).
   const std::string js = codegen::exports_js(*parsed, checker.info(), "lib.wasm");
-  CHECK(js.find("var conformaLoad = (function (conformaProgram) {") != std::string::npos);
+  CHECK(js.find("var synapticLoad = (function (synapticProgram) {") != std::string::npos);
   CHECK(js.find("const MODULE = 'lib.wasm';\n") != std::string::npos);
   CHECK(codegen::exports_js(*parsed, checker.info(), "it's.wasm").find("const MODULE = 'it\\'s.wasm';\n") != std::string::npos);
   CHECK(js.find("  add: [(a0, a1) => m._add(BigInt(a0), BigInt(a1)), (r) => r],\n") != std::string::npos);
@@ -3025,13 +3025,13 @@ export def is_even(n: I32) -> Bool {
   CHECK(js.find("  scaled: [(a0, a1) => m._scaled(...x.items(Float32Array, a0), a1), (r) => x.list(Float32Array, r)],\n") != std::string::npos);
   CHECK(js.find("  note: [(a0) => m._note(...x.text(a0)), (r) => undefined],\n") != std::string::npos);
   CHECK(js.find("  is_even: [(a0) => m._is_even(a0), (r) => r !== 0],\n") != std::string::npos);
-  CHECK(js.find("  close: [() => m._conforma_close(), (r) => undefined],\n") != std::string::npos);
+  CHECK(js.find("  close: [() => m._synaptic_close(), (r) => undefined],\n") != std::string::npos);
   // The functions that may wait for WebGPU, its shader, and the backend the program names: here none.
-  CHECK(js.find("const NAMES = ['add', 'greet', 'scaled', 'note', 'is_even', 'conforma_close'];\n") != std::string::npos);
+  CHECK(js.find("const NAMES = ['add', 'greet', 'scaled', 'note', 'is_even', 'synaptic_close'];\n") != std::string::npos);
   CHECK(js.find("@compute @workgroup_size(64)") != std::string::npos);
   CHECK(js.find("const BACKEND = '';\n") != std::string::npos);
   CHECK(js.find(std::string(wasm::library_loader())) != std::string::npos);
-  CHECK(js.find("module.exports = conformaLoad;") != std::string::npos);
+  CHECK(js.find("module.exports = synapticLoad;") != std::string::npos);
   // A program whose own backend is gpu asks for WebGPU when the host names none.
   {
     const std::string gpu_source = "math { backend: gpu }\nexport def twice(x: Float) -> Float {\n  return 2.0 * x;\n}\n";
@@ -3059,11 +3059,11 @@ print(step([1.0], [2.0], 0.5), len2([1.0], [2.0]), nearest([[1.0]], [0.0]));
 )");
   const auto has = [&](const std::string& fn, const std::string& what) { return body_of(cpp, fn).find(what) != std::string::npos; };
   CHECK(has("step", "cf::fused_map(ctx, "));
-  CHECK(has("step", "CONFORMA_MATH_MAP"));
+  CHECK(has("step", "SYNAPTIC_MATH_MAP"));
   CHECK(!has("step", "ctx.binary("));
   CHECK(has("len2", "cf::fused_sum(ctx, "));
   CHECK(!has("len2", "ctx.binary("));
   CHECK(has("nearest", "cf::fused_grid(ctx, "));
-  CHECK(has("nearest", "CONFORMA_MATH_SUM_SQRT"));
+  CHECK(has("nearest", "SYNAPTIC_MATH_SUM_SQRT"));
   CHECK(has("nearest", "cf::math_check_rows("));
 }

@@ -1,13 +1,13 @@
-// The WebAssembly target of `conforma build`: what it refuses, and what it hands to
+// The WebAssembly target of `synaptic build`: what it refuses, and what it hands to
 // Emscripten. The programs themselves are compiled and run by `docker build --target wasm`.
 #include <string>
 
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
 #include "test_framework.hpp"
 #include "wasm.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -58,14 +58,14 @@ TEST(wasm, the_compiler_is_given_exceptions_files_and_a_loader) {
   CHECK(compile.find("-pthread") == std::string::npos);
   CHECK(link.find("-pthread") == std::string::npos);
   const std::string loader(wasm::loader());
-  CHECK(loader.find("conformaProgram(program)") != std::string::npos);
-  CHECK(link.find("-sEXPORT_NAME=conformaProgram") != std::string::npos);
+  CHECK(loader.find("synapticProgram(program)") != std::string::npos);
+  CHECK(link.find("-sEXPORT_NAME=synapticProgram") != std::string::npos);
   CHECK(loader.find("process.argv.slice(2)") != std::string::npos);
 }
 
 TEST(wasm, a_library_is_given_its_files_and_the_loader_every_library_has) {
   const std::string link = wasm::library_link_options({"add", "greet"});
-  CHECK(link.find("-sEXPORTED_FUNCTIONS=_malloc,_free,_conforma_error,_conforma_result,_conforma_close,_conforma_math_choose,_add,_greet ") !=
+  CHECK(link.find("-sEXPORTED_FUNCTIONS=_malloc,_free,_synaptic_error,_synaptic_result,_synaptic_close,_synaptic_math_choose,_add,_greet ") !=
         std::string::npos);
   CHECK(link.find("-sEXPORTED_RUNTIME_METHODS=HEAPU8,FS ") != std::string::npos);  // the module's memory, and its files
   CHECK(link.find("-sENVIRONMENT=web,worker,node ") != std::string::npos);
@@ -75,7 +75,7 @@ TEST(wasm, a_library_is_given_its_files_and_the_loader_every_library_has) {
   // takes what a library has of its own from the lines before it.
   const std::string loader(wasm::library_loader());
   for (const char* own : {"MODULE", "BACKEND", "SHADER", "NAMES", "CALLS(m, x)"}) CHECK_MSG(loader.find(own) != std::string::npos, own);
-  CHECK(loader.find("async function conformaLoad(options = {}) {") != std::string::npos);
+  CHECK(loader.find("async function synapticLoad(options = {}) {") != std::string::npos);
   CHECK(loader.find("SharedArrayBuffer") == std::string::npos);
   CHECK(loader.find("Atomics") == std::string::npos);
 }

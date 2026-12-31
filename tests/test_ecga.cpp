@@ -10,15 +10,15 @@
 #include <string>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/ecga.hpp"
-#include "conforma/ecga_ops.hpp"
-#include "conforma/engine.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/math.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/ecga.hpp"
+#include "synaptic/ecga_ops.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/math.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -72,15 +72,15 @@ Run run_ok(const std::string& source) {
 
 /// A backend that counts what it is offered and hands every kernel back to the CPU.
 std::atomic<int> declined{0};
-int decline(void*, const conforma_math_kernel*, double*) {
+int decline(void*, const synaptic_math_kernel*, double*) {
   declined.fetch_add(1);
   return 0;
 }
 
 const math::Backend* declining() {
   static const bool done = [] {
-    const conforma_math_vtable vtable{&decline};
-    return conforma_register_math("declines_for_tests", &vtable, nullptr) == 1;
+    const synaptic_math_vtable vtable{&decline};
+    return synaptic_register_math("declines_for_tests", &vtable, nullptr) == 1;
   }();
   CHECK(done);
   bool known = false;
@@ -109,14 +109,14 @@ bool near_all(const Vec& a, const Vec& b, double tol) {
 
 TEST(ecga, the_operations_on_one_value_give_the_digits_of_the_compiled_loop) {
   const std::vector<double> x = {-2.5, -1.0, -0.75, -0.0, 0.0, 0.3, 0.999, 1.0, 1.5, 4.0, 1e-300};
-  for (const std::uint8_t op : {std::uint8_t{CONFORMA_MATH_ABS}, std::uint8_t{CONFORMA_MATH_SQRT}, std::uint8_t{CONFORMA_MATH_EXP},
-                                std::uint8_t{CONFORMA_MATH_ACOS}, std::uint8_t{CONFORMA_MATH_ASIN}}) {
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, op};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, x.data(), nullptr}};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 1, nullptr, 0, x.size(), 1, 1};
+  for (const std::uint8_t op : {std::uint8_t{SYNAPTIC_MATH_ABS}, std::uint8_t{SYNAPTIC_MATH_SQRT}, std::uint8_t{SYNAPTIC_MATH_EXP},
+                                std::uint8_t{SYNAPTIC_MATH_ACOS}, std::uint8_t{SYNAPTIC_MATH_ASIN}}) {
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, op};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, x.data(), nullptr}};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 1, nullptr, 0, x.size(), 1, 1};
     CHECK_EQ(math::check(k), std::string());
     std::vector<double> described(x.size());
-    CHECK_EQ(conforma_math_cpu(&k, described.data()), 1);
+    CHECK_EQ(synaptic_math_cpu(&k, described.data()), 1);
     for (std::size_t i = 0; i < x.size(); ++i) {
       const double want = math::apply(op, x[i]);
       CHECK_MSG(same_bits(described[i], want) || (std::isnan(described[i]) && std::isnan(want)),
@@ -124,12 +124,12 @@ TEST(ecga, the_operations_on_one_value_give_the_digits_of_the_compiled_loop) {
     }
   }
   // ACOS and ASIN clip to [-1, 1]; a NaN stays NaN; the rest are the C library's.
-  CHECK(same_bits(math::apply(CONFORMA_MATH_ACOS, 1.5), 0.0));
-  CHECK(same_bits(math::apply(CONFORMA_MATH_ACOS, -2.0), std::acos(-1.0)));
-  CHECK(same_bits(math::apply(CONFORMA_MATH_ASIN, 7.0), std::asin(1.0)));
-  CHECK(std::isnan(math::apply(CONFORMA_MATH_ACOS, std::numeric_limits<double>::quiet_NaN())));
-  CHECK(same_bits(math::apply(CONFORMA_MATH_EXP, 0.5), std::exp(0.5)));
-  CHECK(same_bits(math::apply(CONFORMA_MATH_ABS, -0.0), 0.0));
+  CHECK(same_bits(math::apply(SYNAPTIC_MATH_ACOS, 1.5), 0.0));
+  CHECK(same_bits(math::apply(SYNAPTIC_MATH_ACOS, -2.0), std::acos(-1.0)));
+  CHECK(same_bits(math::apply(SYNAPTIC_MATH_ASIN, 7.0), std::asin(1.0)));
+  CHECK(std::isnan(math::apply(SYNAPTIC_MATH_ACOS, std::numeric_limits<double>::quiet_NaN())));
+  CHECK(same_bits(math::apply(SYNAPTIC_MATH_EXP, 0.5), std::exp(0.5)));
+  CHECK(same_bits(math::apply(SYNAPTIC_MATH_ABS, -0.0), 0.0));
 }
 
 TEST(ecga, an_operation_on_one_value_inside_a_sum_and_on_a_scalar) {
@@ -138,23 +138,23 @@ TEST(ecga, an_operation_on_one_value_inside_a_sum_and_on_a_scalar) {
   Rng rng(7);
   for (double& v : x) v = rng.normal();
   const double s[] = {0.25};
-  const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_ABS, CONFORMA_MATH_SQRT, CONFORMA_MATH_SCALAR, 0, CONFORMA_MATH_EXP,
-                               CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, x.data(), nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 1, s, 1, x.size(), 1, 1};
+  const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_ABS, SYNAPTIC_MATH_SQRT, SYNAPTIC_MATH_SCALAR, 0, SYNAPTIC_MATH_EXP,
+                               SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, x.data(), nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 1, s, 1, x.size(), 1, 1};
   double described = 0.0;
-  CHECK_EQ(conforma_math_cpu(&k, &described), 1);
+  CHECK_EQ(synaptic_math_cpu(&k, &described), 1);
   const double compiled = math::sum(x.size(), [&](std::size_t i) { return std::sqrt(std::fabs(x[i])) * std::exp(0.25); }, math::OneThread{});
   CHECK(same_bits(described, compiled));
 }
 
 TEST(ecga, a_description_with_an_operation_on_nothing_is_refused) {
-  const std::uint8_t code[] = {CONFORMA_MATH_EXP};
-  const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, nullptr, 0, nullptr, 0, 0, 1, 1};
+  const std::uint8_t code[] = {SYNAPTIC_MATH_EXP};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, nullptr, 0, nullptr, 0, 0, 1, 1};
   CHECK(math::check(k).find("takes a value where there is none") != std::string::npos);
-  const std::uint8_t unknown[] = {CONFORMA_MATH_SCALAR, 0, 13};
+  const std::uint8_t unknown[] = {SYNAPTIC_MATH_SCALAR, 0, 13};
   const double s[] = {1.0};
-  const conforma_math_kernel k2{CONFORMA_MATH_MAP, unknown, sizeof unknown, nullptr, 0, s, 1, 0, 1, 1};
+  const synaptic_math_kernel k2{SYNAPTIC_MATH_MAP, unknown, sizeof unknown, nullptr, 0, s, 1, 0, 1, 1};
   CHECK(math::check(k2).find("is not one of math.h") != std::string::npos);
 }
 

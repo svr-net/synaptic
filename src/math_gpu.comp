@@ -1,5 +1,5 @@
-// Conforma - the GPU math backend's compute shader (src/math_gpu.cpp). It is compiled to
-// SPIR-V when the engine is built (glslangValidator, with CONFORMA_GPU) and kept in the
+// Synaptic - the GPU math backend's compute shader (src/math_gpu.cpp). It is compiled to
+// SPIR-V when the engine is built (glslangValidator, with SYNAPTIC_GPU) and kept in the
 // engine: it is loaded and run, never compiled at run time.
 //
 // One shader runs every kernel: it reads the kernel's description (math.h) and runs it,

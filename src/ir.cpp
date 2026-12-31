@@ -1,4 +1,4 @@
-// Conforma - lowering of the checked AST to the register HIR, the listing, the
+// Synaptic - lowering of the checked AST to the register HIR, the listing, the
 // gate / calibration declarations and the QISA scheduler. See ir.hpp.
 #include "ir.hpp"
 
@@ -12,7 +12,7 @@
 #include <set>
 #include <stdexcept>
 
-namespace conforma::ir {
+namespace synaptic::ir {
 
 using namespace ast;
 
@@ -1593,22 +1593,22 @@ void print_function(const Function& fn, const Module& module, const std::string&
       case OpCode::Fused: {
         // The kernel's shape, then what it does to one item, in postfix order.
         const fuse::Kernel& k = module.kernels[static_cast<std::size_t>(op.index)];
-        line += std::string(" ") + (k.shape == CONFORMA_MATH_MAP ? "map" : k.shape == CONFORMA_MATH_SUM ? "sum" : k.shape == CONFORMA_MATH_SUM_SQRT ? "sqrt-sum" : k.shape == CONFORMA_MATH_SUM_ACCURATE ? "accurate-sum" : "sqrt-accurate-sum") + " " +
+        line += std::string(" ") + (k.shape == SYNAPTIC_MATH_MAP ? "map" : k.shape == SYNAPTIC_MATH_SUM ? "sum" : k.shape == SYNAPTIC_MATH_SUM_SQRT ? "sqrt-sum" : k.shape == SYNAPTIC_MATH_SUM_ACCURATE ? "accurate-sum" : "sqrt-accurate-sum") + " " +
                 quoted(op.name) + " (" + reg_list(op.args) + "):";
         for (std::size_t pc = 0; pc < k.code.size(); ++pc) {
           switch (k.code[pc]) {
-            case CONFORMA_MATH_INPUT: line += " in" + std::to_string(k.code[++pc]); break;
-            case CONFORMA_MATH_SCALAR: line += " s" + std::to_string(k.code[++pc]); break;
-            case CONFORMA_MATH_ADD: line += " +"; break;
-            case CONFORMA_MATH_SUB: line += " -"; break;
-            case CONFORMA_MATH_MUL: line += " *"; break;
-            case CONFORMA_MATH_DIV: line += " /"; break;
-            case CONFORMA_MATH_NEG: line += " neg"; break;
-            case CONFORMA_MATH_ABS: line += " abs"; break;
-            case CONFORMA_MATH_SQRT: line += " sqrt"; break;
-            case CONFORMA_MATH_EXP: line += " exp"; break;
-            case CONFORMA_MATH_ACOS: line += " acos"; break;
-            case CONFORMA_MATH_ASIN: line += " asin"; break;
+            case SYNAPTIC_MATH_INPUT: line += " in" + std::to_string(k.code[++pc]); break;
+            case SYNAPTIC_MATH_SCALAR: line += " s" + std::to_string(k.code[++pc]); break;
+            case SYNAPTIC_MATH_ADD: line += " +"; break;
+            case SYNAPTIC_MATH_SUB: line += " -"; break;
+            case SYNAPTIC_MATH_MUL: line += " *"; break;
+            case SYNAPTIC_MATH_DIV: line += " /"; break;
+            case SYNAPTIC_MATH_NEG: line += " neg"; break;
+            case SYNAPTIC_MATH_ABS: line += " abs"; break;
+            case SYNAPTIC_MATH_SQRT: line += " sqrt"; break;
+            case SYNAPTIC_MATH_EXP: line += " exp"; break;
+            case SYNAPTIC_MATH_ACOS: line += " acos"; break;
+            case SYNAPTIC_MATH_ASIN: line += " asin"; break;
           }
         }
         break;
@@ -1926,4 +1926,4 @@ Schedule schedule(const QisaBlock& block, const quantum::GateTable* gates, const
   return asap(block, gates, timing, lo);
 }
 
-}  // namespace conforma::ir
+}  // namespace synaptic::ir

@@ -1,10 +1,10 @@
-// Conforma - the WebAssembly target of `conforma build`.
+// Synaptic - the WebAssembly target of `synaptic build`.
 //
 //   source --emit_cpp--> C++20 --Emscripten's em++, with the runtime compiled for WebAssembly-->
 //          program.wasm (the module) and program.js (the code that loads and starts it)
 //
 // The translation unit is the one a native build compiles, and the runtime is the same
-// library compiled by Emscripten (lib/wasm/libconforma.a), so a WebAssembly program does
+// library compiled by Emscripten (lib/wasm/libsynaptic.a), so a WebAssembly program does
 // what the native executable does: `node program.js [arguments]` prints the same on
 // standard output and standard error and ends with the same status. Files and the
 // standard streams are those of the machine (Node.js gives them to the module).
@@ -18,9 +18,9 @@
 #include <string_view>
 #include <vector>
 
-#include "conforma/ast.hpp"
+#include "synaptic/ast.hpp"
 
-namespace conforma::wasm {
+namespace synaptic::wasm {
 
 /// What `program` asks for that a WebAssembly program does not have: an error each, with
 /// the place (E0801). Empty for a program the target can run.
@@ -36,7 +36,7 @@ std::string_view compile_options();
 /// optimised when they are compiled, and its slower pass over the whole module is left out.
 std::string_view link_options();
 
-/// The options em++ links a library with (`conforma build --target wasm --lib`): no start;
+/// The options em++ links a library with (`synaptic build --target wasm --lib`): no start;
 /// `exports` (the program's exported functions) and what their loader needs are reachable
 /// from JavaScript; it loads in a browser, a worker or Node.js; its files are in memory.
 std::string library_link_options(const std::vector<std::string>& exports);
@@ -46,9 +46,9 @@ std::string library_link_options(const std::vector<std::string>& exports);
 /// exit status.
 std::string_view loader();
 
-/// What the JavaScript of every library has the same: conformaLoad(options), its workers, its
+/// What the JavaScript of every library has the same: synapticLoad(options), its workers, its
 /// calls as Promises and the files it keeps in the browser. codegen::exports_js writes before
 /// it what a library has of its own (MODULE, BACKEND, SHADER, NAMES, CALLS).
 std::string_view library_loader();
 
-}  // namespace conforma::wasm
+}  // namespace synaptic::wasm

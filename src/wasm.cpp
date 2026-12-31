@@ -1,7 +1,7 @@
-// Conforma - the WebAssembly target of `conforma build`. See wasm.hpp.
+// Synaptic - the WebAssembly target of `synaptic build`. See wasm.hpp.
 #include "wasm.hpp"
 
-namespace conforma::wasm {
+namespace synaptic::wasm {
 
 namespace {
 
@@ -71,7 +71,7 @@ std::string_view link_options() {
   // EXPORTED_RUNTIME_METHODS=ENV: the loader gives the module the process's environment.
   return "-O1 -fwasm-exceptions "
          "-sENVIRONMENT=node -sNODERAWFS=1 -sWASM_ASYNC_COMPILATION=0 "
-         "-sMODULARIZE=1 -sEXPORT_NAME=conformaProgram -sEXPORTED_RUNTIME_METHODS=ENV "
+         "-sMODULARIZE=1 -sEXPORT_NAME=synapticProgram -sEXPORTED_RUNTIME_METHODS=ENV "
          "-sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -sTOTAL_STACK=8388608";
 }
 
@@ -85,16 +85,16 @@ std::string library_link_options(const std::vector<std::string>& exports) {
   // EXPORTED_RUNTIME_METHODS=HEAPU8,FS: the loader reads and writes the module's memory and its files.
   // -O2: Emscripten's optimiser over the linked module and its JavaScript. A library is downloaded each time a page
   //   opens it: the module is about a seventh smaller and the JavaScript half, for a longer link.
-  std::string names = "_malloc,_free,_conforma_error,_conforma_result,_conforma_close,_conforma_math_choose";
+  std::string names = "_malloc,_free,_synaptic_error,_synaptic_result,_synaptic_close,_synaptic_math_choose";
   for (const std::string& name : exports) names += ",_" + name;
-  return "-O2 -fwasm-exceptions -sENVIRONMENT=web,worker,node -sMODULARIZE=1 -sEXPORT_NAME=conformaProgram "
+  return "-O2 -fwasm-exceptions -sENVIRONMENT=web,worker,node -sMODULARIZE=1 -sEXPORT_NAME=synapticProgram "
          "-sEXPORTED_FUNCTIONS=" + names + " -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS -sWASM_BIGINT=1 -Wno-deprecated --no-entry "
          "-sALLOW_MEMORY_GROWTH=1 -sTOTAL_STACK=8388608";
 }
 
 std::string_view loader() {
   return R"js(
-// The loader of a Conforma program compiled to WebAssembly: `node program.js [arguments]`.
+// The loader of a Synaptic program compiled to WebAssembly: `node program.js [arguments]`.
 (function () {
   var threads = require('worker_threads');
   var fs = require('fs');
@@ -131,7 +131,7 @@ std::string_view loader() {
     quit: function (status, reason) {
       if (reason instanceof RangeError && /call stack/.test(reason.message)) {
         // The engine's stack ended before the module's: the same error, without the line.
-        program._conforma_stack_used_up();
+        program._synaptic_stack_used_up();
         status = 1;
       } else if (reason && reason.name !== 'ExitStatus') {
         fs.writeSync(2, 'error: ' + reason + '\n');
@@ -140,7 +140,7 @@ std::string_view loader() {
       process.exit(status);
     }
   };
-  conformaProgram(program);
+  synapticProgram(program);
 })();
 )js";
 }
@@ -148,7 +148,7 @@ std::string_view loader() {
 std::string_view library_loader() {
   return R"js(const inNode = typeof process === 'object' && process.versions && process.versions.node;
 const threads = inNode ? require('worker_threads') : null;
-const WORKER = 'conforma ' + MODULE;  // what a worker of this library is called
+const WORKER = 'synaptic ' + MODULE;  // what a worker of this library is called
 // Where this file came from: the module lies beside it, and a worker runs it.
 const script = typeof document === 'object' && document.currentScript ? document.currentScript.src
   : typeof self === 'object' && self.location ? self.location.href : '';
@@ -203,13 +203,13 @@ function webgpu() {
       return (buffers[key] = device.createBuffer({ size: size, usage: usage }));
     }
     var put = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
-    // conforma_webgpu_device: the adapter's name, in UTF-8, at `at`.
+    // synaptic_webgpu_device: the adapter's name, in UTF-8, at `at`.
     gpu.name = function (at, capacity) {
       var bytes = new TextEncoder().encode(name).subarray(0, capacity);
       new Uint8Array(gpu.memory.buffer, at >>> 0, bytes.length).set(bytes);
       return bytes.length;
     };
-    // conforma_webgpu_run: the kernel math_webgpu.cpp laid out, in the module's memory; 1 once
+    // synaptic_webgpu_run: the kernel math_webgpu.cpp laid out, in the module's memory; 1 once
     // the `work` doubles the shader wrote are at `out`, 0 when the device refuses it.
     gpu.run = function (code, codeWords, data, dataCount, meta, metaWords, scalars, scalarCount,
                         shape, n, cols, blocks, work, out) {
@@ -267,14 +267,14 @@ async function begin(options, module) {
   const wants = options.math !== undefined && options.math !== null ? String(options.math) : BACKEND;
   const gpu = (wants === 'gpu' || wants === 'qpu') && options.webgpu !== false ? await webgpu() : null;
   const m = await new Promise((resolve, reject) => {
-    conformaProgram({
+    synapticProgram({
       ...options,
       // With WebGPU the two imports of math_webgpu.cpp are the device's, one of them suspending the module, and the functions
       // that may wait give Promises.
       instantiateWasm(imports, done) {
         if (gpu) {
-          imports.env.conforma_webgpu_device = gpu.name;
-          imports.env.conforma_webgpu_run = new WebAssembly.Suspending(gpu.run);
+          imports.env.synaptic_webgpu_device = gpu.name;
+          imports.env.synaptic_webgpu_run = new WebAssembly.Suspending(gpu.run);
         }
         WebAssembly.instantiate(module, imports).then((instance) => {
           const exports = { ...instance.exports };
@@ -297,7 +297,7 @@ async function begin(options, module) {
     held.push(at);
     return [at, array.length];
   };
-  const given = (n) => { const at = m._conforma_result(); return m.HEAPU8.slice(at, at + n); };
+  const given = (n) => { const at = m._synaptic_result(); return m.HEAPU8.slice(at, at + n); };
   const x = {
     text: (s) => place(encoder.encode(String(s))),
     items: (Kind, values) => place(values instanceof Kind ? values
@@ -307,7 +307,7 @@ async function begin(options, module) {
   };
   const free = () => { for (const at of held) m._free(at); held = []; };
   const check = () => {
-    const at = m._conforma_error();
+    const at = m._synaptic_error();
     if (at) throw new Error(decoder.decode(m.HEAPU8.slice(at, m.HEAPU8.indexOf(0, at))));
   };
   let last = Promise.resolve();  // with WebGPU each call starts once the one before has ended
@@ -317,7 +317,7 @@ async function begin(options, module) {
     try { const r = call(...of); check(); return give(r); } finally { free(); }
   };
   if (options.math !== undefined && options.math !== null) {
-    const chosen = m._conforma_math_choose(x.text(options.math + '\0')[0]);
+    const chosen = m._synaptic_math_choose(x.text(options.math + '\0')[0]);
     free();
     if (!chosen) throw new Error('no math backend named `' + options.math + '` is registered');
   }
@@ -389,6 +389,7 @@ async function keeping({ library, FS }, dir) {
   const beneath = dir.replace(/\/*$/, '/');
   const from = (path) => IDBKeyRange.bound(path, path + '\uffff');
   const kept = (mode, work) => new Promise((resolve, reject) => {
+    // (the language's name until 6.1.1, so that what a page kept then is still there)
     const opening = indexedDB.open('conforma ' + MODULE.replace(/\.wasm$/, ''), 1);
     opening.onupgradeneeded = () => opening.result.createObjectStore('files');
     opening.onerror = () => reject(opening.error);
@@ -525,7 +526,7 @@ const functions = (call) => {
   return library;
 };
 
-async function conformaLoad(options = {}) {
+async function synapticLoad(options = {}) {
   const module = await compile(options);
   if (!options.workers && !options.keep) return (await begin(options, module)).library;
   let most = options.workers || 1;
@@ -580,4 +581,4 @@ async function conformaLoad(options = {}) {
 )js";
 }
 
-}  // namespace conforma::wasm
+}  // namespace synaptic::wasm

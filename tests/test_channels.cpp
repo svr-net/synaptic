@@ -13,17 +13,17 @@
 #include <tuple>
 #include <vector>
 
-#include "conforma/actor.hpp"
-#include "conforma/engine.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/actor.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/space_file.hpp"
 #include "index_tools.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-using conforma::testing::edges_in;
-using conforma::testing::edges_out;
-using conforma::testing::fit_one;
+using namespace synaptic;
+using synaptic::testing::edges_in;
+using synaptic::testing::edges_out;
+using synaptic::testing::fit_one;
 
 namespace {
 
@@ -75,7 +75,7 @@ bool sound(const EcHnsw& index) {
 using Labels = std::vector<Label>;
 
 std::string temp_path(const std::string& name) {
-  return (std::filesystem::temp_directory_path() / ("conforma_channels_" + std::to_string(::getpid()) + "_" + name)).string();
+  return (std::filesystem::temp_directory_path() / ("synaptic_channels_" + std::to_string(::getpid()) + "_" + name)).string();
 }
 
 void save_to(EcHnsw& index, const std::string& path, bool fresh) {

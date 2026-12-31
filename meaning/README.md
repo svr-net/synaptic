@@ -6,18 +6,18 @@ sentence, no word and no wording is kept. What it keeps is a program: files that
 (no limit is put on their size: 10.7 MB of FineWeb-Edu gives a program of 3.1 MB, 1/3.5 of the text);
 running the program works out what follows from them, which is never stored.
 
-The engine is a program (`src/engine/*.conforma`) in [Conforma](../README.md), the language of this repository, compiled ahead of time by
+The engine is a program (`src/engine/*.synaptic`) in [Synaptic](../README.md), the language of this repository, compiled ahead of time by
 the compiler of the same commit into one native executable, `meaning`, and into a WebAssembly library for
-the page. It reads text by Conforma's grammar of English, linked by its `std:links`; it learns nothing from text and counts nothing. It
+the page. It reads text by Synaptic's grammar of English, linked by its `std:links`; it learns nothing from text and counts nothing. It
 has no C++ of its own.
 
-**Everything it goes by is an entry of one index**, a Conforma space with its EC-HNSW: every link of the grammar, template, ending,
+**Everything it goes by is an entry of one index**, a Synaptic space with its EC-HNSW: every link of the grammar, template, ending,
 suffix, list and rule, every stem and first name, and every name, kind of link, figure, date and fact read from a text. All of it is
 binary, in the bytes the space keeps; no text of a grammar or a list is kept, and none is in the code. Entries differ only in where their bytes are:
 
 | Where | What | |
 |---|---|---|
-| Conforma, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,854 entries, 3,447,970 bytes |
+| Synaptic, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,854 entries, 3,447,970 bytes |
 | the store, `<SHA-256>.words` | the words that fill the templates: stems, their forms, first names | 92,417 entries, 2,241,283 bytes, once for all branches |
 | the store, `<branch>.meaning` and `sections/` | what the texts say | as many as their facts need |
 
@@ -25,13 +25,13 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
-Release 14.0.0, program format 9, of one version with Conforma, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.0.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
 ## How it works
 
-1. **Read.** Each sentence is read by Conforma's grammar of English (`../grammar`, `grammar/README.md`), linked by its
+1. **Read.** Each sentence is read by Synaptic's grammar of English (`../grammar`, `grammar/README.md`), linked by its
    `std:links`. The grammar is a fixed set of definitions and templates: a placeholder says which links a word may make to its left and
    to its right (a verb wants a subject to its left and may take an object to its right). The words that fill the placeholders,
    WordNet's stems and first names, are the store's, and no noun, verb, adjective or name is in the grammar. A sentence is
@@ -83,30 +83,30 @@ quality gate of `tests/quality` (below), and carries its report.
    text is a source, or a row of one read as rows (`ingest --rows`), and the program keeps where in it each starts. Names that differ only in case are
    one name ("INDIA" in a headline, "India" in the text): it is spelled the way, of those read, with the most lower-case
    letters (then the first in byte order), whatever order the text came in, and a question finds it in any case.
-4. **Write.** The file is Conforma's binary format: a header, then records of packed values, each framed by a kind, a length
+4. **Write.** The file is Synaptic's binary format: a header, then records of packed values, each framed by a kind, a length
    and a CRC-32; the names and facts are columns compressed with DEFLATE; a SHA-256 digest ends it, and an Ed25519 signature
    when a key is given. It holds every fact read, each with the byte offset of its sentence: no limit is put on its size,
    and none can be asked for, so that meaning and reasoning have all the text said; the file is as small as those facts make
    it. A branch that has sections names them in its own file, which holds what was read after them. Files that releases before 4.6 held to a size (`--ratio N`) may store the 2^g-byte window a sentence starts in (its
    grain g, at most 12: 4 KiB); they are read, and written again with that grain.
-5. **Run.** Running a program places its names in a Conforma space of nested spheres
+5. **Run.** Running a program places its names in a Synaptic space of nested spheres
    (`space Meaning { dim: 16, model: spherical, channels: grade, ... }`). The tree is the kinds. What is stated of
    a whole kind places it ("a poodle is a dog", "Rex, a poodle", "crops such as barley", "barley and other crops"), and so does
    its own name: a "smoke detector" is a detector, where no fact denies it. What is said of one thing or a few of a kind
    (`D`) places nothing. What a text says of a word holds of that text's use of it, as a cell is a phone in one text and a unit of
    life in the next: a name that several texts use has an entry in the space for each of those that says what it is, by itself or by
    what its own name says, and that entry lies in what that text says, as that text uses it (`Nodes` in
-   `src/engine/expand.conforma`). A question about a name asks all of its entries. No other kind of fact places a name or makes its object
+   `src/engine/expand.synaptic`). A question about a name asks all of its entries. No other kind of fact places a name or makes its object
    follow up: which kinds do (as "be located in" holds of what holds a place) is to be found from the facts, not listed by
    the engine; until then such a fact is stated, asked and walked by `path`, and places nothing. The tree lies in a world
    sphere on its own axis; whatever holds something is one
    sphere. A name with one holder is proposed inside it, siblings in directions at least 45 degrees apart; a name with
    more has no first holder: it is proposed among them all. A conformal map cannot keep every pair of spheres nested or
    apart, so spheres may cross: a sphere leans toward the nearest of the spheres it shares a member with (mammal and
-   pet share dog), and Conforma puts a name with two holders or more where as many of them as can cross
+   pet share dog), and Synaptic puts a name with two holders or more where as many of them as can cross
    (`put` with `in:`), which ones decided by where they lie, never by their order; a holder it cannot be put in is followed by
    the stated edge, so none is lost. Nothing is counted and no holder is ranked above another. The links are
-   Conforma's: the space keeps a router channel for each grade, and links each sphere to the smallest spheres that hold it and
+   Synaptic's: the space keeps a router channel for each grade, and links each sphere to the smallest spheres that hold it and
    to those it crosses (`meets`, inside and overlaps), so that what is asked of a sphere is asked of all that lies in it (`find`).
    What lies in what is an edge as well: the edge of the fact that says it, told from the rest by its label, or one from a name
    that says it by itself, "smoke detector" to "detector". `ask`, `find`, `impact` and `findings` walk those edges up or down, a
@@ -116,10 +116,10 @@ quality gate of `tests/quality` (below), and carries its report.
    between questions, so that none waits for them; those of the grammar and the words are made once and stay. `like` searches along those links, or, until they are all there, compares the name with
    every entry, and answers with the names near one of which the texts say something alike, the most said of both first. An entry of a name is called by the name's number in the program, so what a walk through the space
    comes to is the program's record itself, with no list between them. A poodle is a dog, a dog a mammal and a pet, so a poodle is a pet, a mammal and an animal.
-   A name that holds nothing is a point where the spheres of what holds it overlap (Conforma
+   A name that holds nothing is a point where the spheres of what holds it overlap (Synaptic
    chooses where by the spheres, not by their order); a name in no tree is a point on the band between the worlds, inside no
    sphere.
-6. **Place what is said.** Everything a question asks by lies in that one space (`src/engine/world.conforma`), in which the grammar and
+6. **Place what is said.** Everything a question asks by lies in that one space (`src/engine/world.synaptic`), in which the grammar and
    its words lie from the start (`std:reading.language`), each in a sphere of its own; they stay when a program is taken out. The kinds of
    link have a world of their own, across from the names: each stem a sphere, the verb that tells what is done ("cause") or the
    word that tells what a thing is ("toxic" of "be toxic to"), in it a sphere for each thing said by it that is worded in several ways, and in that a point for
@@ -139,8 +139,8 @@ quality gate of `tests/quality` (below), and carries its report.
    edges, a pattern (`match`): any number of them, either way, but none that says how a word is made or what a name says by itself, and
    by way of no figure or date. A fact of names that are told apart by text (below) has one edge more, between the names themselves, for that question.
 7. **Hold it all in the space, or expand what is asked.** The space is not stored in the file. The page and `meaning serve`, which
-   answer many questions, hold the program in it whole for as long as its file stays as it is (a pinned Conforma actor, `Held`,
-   `src/engine/held.conforma`). Every name, wording, figure, date and fact is put in as soon as the file is written, imported or first
+   answer many questions, hold the program in it whole for as long as its file stays as it is (a pinned Synaptic actor, `Held`,
+   `src/engine/held.synaptic`). Every name, wording, figure, date and fact is put in as soon as the file is written, imported or first
    asked, in pieces of some milliseconds while no question waits, the names before the facts. A question does not wait for all of it: what
    it needs goes in before its turn, and the rest after it. `like` waits for the names, as what is near is asked of all of them, and
    `findings` and the drawing of everything for all the facts. A question finds the facts it is about there, by the space's edges and by
@@ -149,13 +149,13 @@ quality gate of `tests/quality` (below), and carries its report.
    sections, of which a question reads the facts that name what it is about. The answers are the same in each of these ways, which the tests check, as no answer
    depends on what else is in the space or on where anything was placed. What a short form stands for, what lies in what, what a word is made of and what is
    made of it, the word the text has for a verb, and which names are on a cycle are asked of the space too: the tables that say what of
-   these to put there (`src/engine/compiled.conforma`) are let go once all of the program is in. Which texts use a name in their own way,
+   these to put there (`src/engine/compiled.synaptic`) are let go once all of the program is in. Which texts use a name in their own way,
    and what each kind says is done, are asked of it as well: a name has an edge to each such use, whose number says which name and which
    text it is, and a wording says itself, by its entry's name and tags. So beside the space are only the program's own records and, while
-   a text is read, the numbers Conforma's reader gives the kinds of link and the rules it finds in the space, to link words by. A doing is one doing whichever way the text says it: "bacteria
+   a text is read, the numbers Synaptic's reader gives the kinds of link and the rules it finds in the space, to link words by. A doing is one doing whichever way the text says it: "bacteria
    cause cholera", "bacteria can cause cholera" and "cholera is caused by bacteria" are one, for the links tell how a sentence
    was built, a modal how sure it is, and a passive with "by" is its verb with the two sides exchanged (`Kind.doing` in
-   `src/engine/program.conforma`; the file keeps each fact as it was read). `ask` gives it on one line, with each wording and
+   `src/engine/program.synaptic`; the file keeps each fact as it was read). `ask` gives it on one line, with each wording and
    where that is said; `findings` sets "cholera is not caused by bacteria" against it; `impact bacteria` reaches the cholera from
    either; `find ? causes cholera` gives what the facts say causes it, and what follows from what is said of what lies in it,
    with the way, and apart from both, by the same lookup, what the text says by a noun made of the verb ("? produces oil":
@@ -166,11 +166,11 @@ quality gate of `tests/quality` (below), and carries its report.
    and `ask production` the other words of its family ("producer"). Which words are made of which is told by English's suffixes and the
    words the program has (`made_of` in `std:reading.english`), and is compiled, not stored. A file holds the facts and nothing worked out from them, so it is as small as they are and never disagrees with
    the release that runs it.
-8. **Math.** The engine's math (its 16-dimensional vectors, and every distance, product and fit of the space) is Conforma's
+8. **Math.** The engine's math (its 16-dimensional vectors, and every distance, product and fit of the space) is Synaptic's
    fused kernels: each is one description that every math backend reads alike, and the host injects the backend.
-   `CONFORMA_MATH=gpu meaning ...` chooses it for the executable, and the page takes `?math=gpu` (`loadMeaning({ math })`);
-   without a choice, Conforma's compiled loops run on the CPU. `gpu` takes the host's GPU device, else a Vulkan GPU (in a
-   Conforma built with it), else the browser's WebGPU (on the page), else the GPU simulated on the CPU; `qpu` takes the host's QPU device, else the QPU simulated on
+   `SYNAPTIC_MATH=gpu meaning ...` chooses it for the executable, and the page takes `?math=gpu` (`loadMeaning({ math })`);
+   without a choice, Synaptic's compiled loops run on the CPU. `gpu` takes the host's GPU device, else a Vulkan GPU (in a
+   Synaptic built with it), else the browser's WebGPU (on the page), else the GPU simulated on the CPU; `qpu` takes the host's QPU device, else the QPU simulated on
    the level `gpu` took. `version` ends with the level that ran (`math qpu simulated on the gpu simulated on the CPU`). Every
    level of `gpu` gives the CPU's digits, so the program file and the answers are the CPU's, byte for byte. The QPU's
    circuit gives a dot product digits of its own (a few units of 2^-52), so a space differs in its last digits: the file is the
@@ -208,14 +208,14 @@ sections, what was read last in the branch's own file:
 - **A section** is a file of facts, `sections/<first two digits>/<SHA-256>.section`. It holds 524,288 facts or a little more (as
   many as a question's space holds whole), ends where a text ends, and is never written again. A single text that says more than twice as many,
   such as a book of 40 MB or a corpus in one plain file, is cut between two of its sentences. It holds
-  no name and no wording: its facts say the numbers of theirs (`src/engine/facts.conforma`). They stand in the order of the text, which
+  no name and no wording: its facts say the numbers of theirs (`src/engine/facts.synaptic`). They stand in the order of the text, which
   names again and again what it is about. So each name and wording is written as how many places back it stood last, one byte, and by its number
   only where it stands for the first time.
 - **Its facts lie in blocks** of up to 4,096, each packed by itself (the records `B`), and a directory (`D`) says which names each block has. So a
   question unpacks the blocks that have a name it asks about and no other. The facts that say what lies in what come first, in blocks of
   their own, as a walk up or down needs only those.
 - **An index** holds the names and wordings of up to 16 sections, each once, however many of them say it, and which of them do
-  (`src/engine/texts.conforma`). They lie in order, a name with its last word first, so that "oil price" and "house price" lie beside
+  (`src/engine/texts.synaptic`). They lie in order, a name with its last word first, so that "oil price" and "house price" lie beside
   "price": a name is found with all its kinds by reading one page of 1,024 texts or two, and so is the name a number stands for. A section gets
   an index of its own when it is written; 16 of those are made one, a page of each at a time, and take their place.
 - **Reading more** adds to the branch's own file, and once that is full it becomes the next section. Nothing written before is read or
@@ -270,16 +270,16 @@ meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [-
 
 The store is `--repo` (default `$MEANING_REPO`, else `./.meaning`): one `<branch>.meaning` per branch, the sections the branches name in
 `sections/`, the words that read their sources, each once as `<SHA-256>.words`, and nothing else. The grammar is not in the store: it is
-Conforma's, the same whatever is read, and the words are tagged with the SHA-256 of the grammar whose patterns they fill, so that a source
+Synaptic's, the same whatever is read, and the words are tagged with the SHA-256 of the grammar whose patterns they fill, so that a source
 can be read again as it was. Each source names its words (`sources`, `info`), and `verify` checks that the store keeps those the branch's
 sources name and that their bytes are what their name says. `MEANING_GRAMMAR` names the grammar (else `/app/build/en.grammar`, where the
 Dockerfile puts it; `make tools` gives it beside the executable). The words are `en.words` beside it, else those the store keeps that read
 the branch's last source; `--words SHA256` reads with some the store keeps. A question asks the same words what a form is a form of ("grew"). `facts --fields` gives each fact's subject, denial, hedge, kind path, kind words,
 object and place, separated by tabs.
-`CONFORMA_MATH` (`cpu`, `shared`, `gpu` or `qpu`) is the math backend the engine's kernels run on; a name that is none of
+`SYNAPTIC_MATH` (`cpu`, `shared`, `gpu` or `qpu`) is the math backend the engine's kernels run on; a name that is none of
 those stops it.
 `--threads` is the threads the text is read on (default: one for each processor of the machine). `space` gives the space a question about NAME runs in (every name
-without one) as Conforma holds it, in lines of fields separated by tabs: each sphere (its tree, name, or name as one text uses it, "cell in
+without one) as Synaptic holds it, in lines of fields separated by tabs: each sphere (its tree, name, or name as one text uses it, "cell in
 401a02a01a10:21" for the text that starts there, depth, radius, the spheres the space links it into, the holders it lies in by the stated edge alone, and the
 spheres it crosses), the names that hold nothing in each, how many entries and
 edges the space holds, and how many spheres lie where two holders or more cross, how many holders are followed by the stated edge alone and how many names found no place;
@@ -325,9 +325,9 @@ starts from what lies in a name by one text, and `findings` holds a denial only 
 
 ## The page
 
-`index.html` runs the same Conforma program compiled to WebAssembly (`src/engine/lib.conforma`, `export def` functions)
+[`ask.html`](../site/pages/ask.html) of the website runs the same Synaptic program compiled to WebAssembly (`src/engine/lib.synaptic`, `export def` functions)
 through `meaning.js`, which names the engine's functions and cuts a source into the pieces they take: the workers the engine runs
-in, its calls as Promises and the store the browser keeps are Conforma's own (`conformaLoad({ workers, keep })`). A source is fed
+in, its calls as Promises and the store the browser keeps are Synaptic's own (`synapticLoad({ workers, keep })`). A source is fed
 in pieces of 64 KiB; between pieces the engine keeps what it read, never the text: a small state, a log of the facts of the parts read since its program was last
 brought up to date, and that program, brought up to date once the log holds 16 MiB. So a piece takes as long however much
 came before it. The page shows how much of a file it has read. A file named `.json` or `.jsonl` is read as rows (the
@@ -339,14 +339,14 @@ each have the store as it was when they loaded: read into a branch from one of t
 put in the space once the branch is written, or by the first question to it, and kept for the next ones until the branch is written again; its links
 between near names are made after that, 20 ms at a time while no question waits. The engine uses WebAssembly's vector instructions, which Safari has
 since 16.4. The page draws the space a question runs in
-(`space`): the spheres inside one another by the links Conforma's space keeps;
+(`space`): the spheres inside one another by the links Synaptic's space keeps;
 clicking a sphere shows what holds it (`over`) and what it holds (`under`), and goes on into its own space. Of a branch with
 more spheres than can be told apart it draws 60: those that lie inside the most others, each with all that holds it. It draws
 the first lines of the example text when it loads. The questions beside that text are asked in a branch of its own, "example". `?math=gpu` (or `shared`, `qpu`) runs the engine's kernels on that math
 backend; the version at the foot of the page names the level that took them.
 
-`tandem.html` (Meaning and Conforma in tandem) follows four sentences and three questions through both: what each does, what
-passes between them, how long each takes, and what the design does not do. It replays recorded output; `tests/page_test.mjs`
+`walkthrough.html` follows four sentences and three questions step by step: what is done with each, how long it takes, and what the design
+does not do. It replays recorded output; `tests/page_test.mjs`
 puts the same sentences and questions to the site's engine and fails when a fact, an answer or the file's size differs.
 
 ## Measured
@@ -354,7 +354,7 @@ puts the same sentences and questions to the site's engine and fails when a fact
 **Release 14.0.0** reads as 13.0.1 does: the reader is now a part of the language's library, which any program reads a text with
 (`read_into`), and Meaning takes it from there. Three texts, one of 463 KB, give the same files to the byte but for the release's name.
 
-**Release 13.0.1** is 13.0.0 built with Conforma 6.1.1, whose threads pause between looks when they have waited for most of a millisecond. The
+**Release 13.0.1** is 13.0.0 built with 6.1.1 of the language, whose threads pause between looks when they have waited for most of a millisecond. The
 files and the answers are the same. Measured on 30 December 2026, the two in turn, on one machine with 4 processors and nothing else running:
 
 | | 13.0.0 | 13.0.1 |
@@ -539,7 +539,7 @@ Everything is built and tested through the repository's one `Dockerfile`, from i
 make fineweb-cache                                      # the samples the tests read, once
 F="--build-context fineweb=.cache/fineweb"
 docker build $F --target tools -o out/tools .           # the meaning executable, its grammar and its words
-docker build $F --target meaning .                      # tests/engine (Conforma), tests/cli.sh and tests/index_test.mjs
+docker build $F --target meaning .                      # tests/engine (Synaptic), tests/cli.sh and tests/index_test.mjs
 docker build $F --target quality -o out/quality .       # the quality gate, and its report quality.md
 docker build $F --target meaning-coverage -o out/cov .  # which lines of the engine the tests run, coverage.md
 docker build --target meaning-wasm .                    # the WebAssembly library under Node.js
@@ -548,15 +548,15 @@ docker build $F --target website -o _site .             # the website, this prog
 
 `make fineweb-cache` downloads the FineWeb-Edu samples (20 documents, 8 of 43 to 108 KB, 6 of 449 to 641 KB) once into `.cache/fineweb`;
 the builds pass them in when present, and the quality gate says so when it was not given the six.
-`node meaning/tests/page_test.mjs _site/meaning` opens the built page in Chrome (playwright-core) and uses it as a reader would; CI runs it on
+`node meaning/tests/page_test.mjs _site` opens the built page in Chrome (playwright-core) and uses it as a reader would; CI runs it on
 every pull request and on the deployed site.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `src/engine/` | the engine, in Conforma (its reader is the language's, `std:reading`): program, ingest, file, store, the space (language, expand, world, index), compiled, query, main (the executable), lib (the page's library) |
+| `src/engine/` | the engine, in Synaptic (its reader is the language's, `std:reading`): program, ingest, file, store, the space (language, expand, world, index), compiled, query, main (the executable), lib (the page's library) |
 | `../` | the language: compiler, runtime, library; `../grammar/` with the grammar of English, `en.grammar`, and `en.words`, the words that fill its templates, as a store keeps them, with the license of WordNet, which they come from |
 | `tests/` | `engine/` (the modules), `cli.sh` (the executable), `index_test.mjs` (all of it found through the index), `wasm_test.mjs`, `page_test.mjs`, `quality/` (the quality gate), `texts/` |
-| `docs/4.0-conforma.md` | why and how the engine moved onto Conforma, and what was removed |
+| `docs/4.0-conforma.md` | why and how the engine moved onto Synaptic, and what was removed |
 | `docs/earlier-releases.md` | what was measured of the releases before this one: time, memory, file size and quality |

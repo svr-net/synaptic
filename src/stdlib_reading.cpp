@@ -4,18 +4,18 @@
 
 #include <string>
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 
-const char kReading[] = R"conforma(// std:reading - a text read into a space: `read_into(World, "neurons.txt")`.
+const char kReading[] = R"synaptic(// std:reading - a text read into a space: `read_into(World, "neurons.txt")`.
 //
 // Each name the text says something of becomes a thing of the space, a noun by its base form ("neuron" for "Neurons"), a name as it is
 // written. What it says a thing is, the thing lies in, as `put` says it: "A poodle is a dog", "dogs such as poodles". All else it says
 // is a link between the two, labelled with what is done: `neuron -[fire]-> electrical signal`. The space is then asked as any other is.
 //
-// The language is Conforma's grammar of English with its words (the folder grammar: en.grammar, en.words). Nothing is learned from a
-// text and no word is counted. The reader comes compiled with the language (src/reading.conforma), and a program that calls `read_into`
+// The language is Synaptic's grammar of English with its words (the folder grammar: en.grammar, en.words). Nothing is learned from a
+// text and no word is counted. The reader comes compiled with the language (src/reading.synaptic), and a program that calls `read_into`
 // needs no import for it.
 private import "std:list" as list;
 
@@ -48,9 +48,9 @@ private def put_said(S: Space, said: List<List<String>>) -> Int with actor_io {
   link(S, said[3], said[4], said[5]);
   return len(said[1]) + len(said[3]);
 }
-)conforma";
+)synaptic";
 
-const char kReadingLanguage[] = R"conforma(// std:reading.language - the language a text is read in, as a space holds it: the thing "grammar", what is the same whatever is read
+const char kReadingLanguage[] = R"synaptic(// std:reading.language - the language a text is read in, as a space holds it: the thing "grammar", what is the same whatever is read
 // (the templates of the links, the endings and the patterns that words fill, the suffixes that make a word of another, the closed
 // classes, every list of words the reader goes by, and which word a phrase belongs to); and the thing "words", the stems that fill the
 // patterns, WordNet's words and first names, each with the pattern it fills and what it says of the phrases beside it.
@@ -247,9 +247,9 @@ kept def pairs() -> List<Pair> {
     return Pair(says[0] == "noun", says[1], says[2], written(l[2]));
   });
 }
-)conforma";
+)synaptic";
 
-const char kReadingEnglish[] = R"conforma(// std:reading.english - the words the reader and the questions go by, and what a word is made of. No word stands here: which lists there are, what a word becomes
+const char kReadingEnglish[] = R"synaptic(// std:reading.english - the words the reader and the questions go by, and what a word is made of. No word stands here: which lists there are, what a word becomes
 // and which words there are is asked of the space (std:reading.language), and the code names a list by what it is for: "women" is "woman" with
 // the ending for many. A word the space does not have is read by the rules of the endings. What a word is in a sentence, and what it is
 // joined to, is the linkage's to say (std:reading.facts).
@@ -558,7 +558,7 @@ def verb_mark(w: String, done: Bool) -> String {
   };
 }
 
-// Both marks of a word (verb_mark), so that of the many kinds of link of a program each word is looked up once (compiled.conforma, Words).
+// Both marks of a word (verb_mark), so that of the many kinds of link of a program each word is looked up once (compiled.synaptic, Words).
 struct Marks {
   verb: String,
   done: String,
@@ -611,7 +611,7 @@ def suffixes() -> List<String> {
   return set_of(list.concat(list.collect(all, fn(m: Making) => m.suffix), [the("suffix-of-measure")])).values();
 }
 
-// What such a noun is made of, as one key: the entry it has in the space (world.conforma), but for a noun, which has its name's.
+// What such a noun is made of, as one key: the entry it has in the space (world.synaptic), but for a noun, which has its name's.
 def Made.key(m: Made) -> String {
   return m.of + " " + m.stem;
 }
@@ -914,9 +914,9 @@ def is_all_capitals(w: String) -> Bool {
 def is_time(w: String) -> Bool {
   return is_in(singular(w), "time");
 }
-)conforma";
+)synaptic";
 
-const char kReadingPhrases[] = R"conforma(// std:reading.phrases - which word a phrase belongs to, where the grammar lets it hang from the noun before it and from the verb: "ate the cake with a
+const char kReadingPhrases[] = R"synaptic(// std:reading.phrases - which word a phrase belongs to, where the grammar lets it hang from the noun before it and from the verb: "ate the cake with a
 // fork", "ate the cake with cherries". What tells them apart are lists and links of the grammar's section, in this order, and what each
 // word says by them and by WordNet's types is said by the tags of its stem in the words' section (std:reading.language):
 //
@@ -1025,9 +1025,9 @@ def shares_with(first: String, middle: String, head: String, as: Listed) -> Bool
   }
   return general && far <= near + 1 || as.bare && far <= near || near > far;
 }
-)conforma";
+)synaptic";
 
-const char kReadingPronouns[] = R"conforma(// std:reading.pronouns - what a pronoun stands for: "It relieves pain" after "Aspirin is a drug" says it of aspirin. The reader (std:reading.facts) gives
+const char kReadingPronouns[] = R"synaptic(// std:reading.pronouns - what a pronoun stands for: "It relieves pain" after "Aspirin is a drug" says it of aspirin. The reader (std:reading.facts) gives
 // for each sentence what it names and its pronouns, with how each is linked; here fixed rules say, in the order of the text, which
 // of the names a pronoun stands for, and the reader then reads the sentence with that name in its place.
 //
@@ -1302,10 +1302,10 @@ def meant(told: List<Mentions>) -> List<Map<Int, List<Who>>> {
   }
   return out;
 }
-)conforma";
+)synaptic";
 
-const char kReadingFacts0[] = R"conforma(// std:reading.facts - what a text states between the things it names, read by Conforma's grammar of English (std:links, grammar/), in
-// which every word is a placeholder of the links its definitions may make (grammar/README.md). Conforma reads each sentence into
+const char kReadingFacts0[] = R"synaptic(// std:reading.facts - what a text states between the things it names, read by Synaptic's grammar of English (std:links, grammar/), in
+// which every word is a placeholder of the links its definitions may make (grammar/README.md). Synaptic reads each sentence into
 // every linkage of the least cost that keeps the grammar's rules, and a fact is two names those links
 // join. The kinds of relation are the grammar's: a kind is the path of link types between the two names and the base forms of
 // the words on it that are no name ("be", "die in", "be capital of", "such as"); this file holds no list of relations.
@@ -2922,9 +2922,9 @@ def Sent.who(t: Sent, i: Int) -> List<Who> {
     _ => [],
   };
 }
-)conforma";
+)synaptic";
 
-const char kReadingFacts1[] = R"conforma(
+const char kReadingFacts1[] = R"synaptic(
 // What a sentence names and its pronouns, for one to stand for another (std:reading.pronouns).
 def Sent.tells(t: Sent, names: List<Short>) -> Mentions {
   var named: List<Mention> = [];
@@ -4683,9 +4683,9 @@ def Sent.is_there(t: Sent, v: Int) -> Bool {
   }
   return false;
 }
-)conforma";
+)synaptic";
 
-const char kReadingFacts2[] = R"conforma(
+const char kReadingFacts2[] = R"synaptic(
 // The life in brackets after a name, "Edward Doheny (August 10, 1856 - September 8, 1935)": the days the one named was born
 // and died. `k` is the word before the bracket.
 def Sent.life(t: Sent, k: Int, inout out: List<Read>) {
@@ -5804,9 +5804,9 @@ def found_each(read: Linkage, means: Map<Int, Who>) -> List<Read> {
   }
   return out;
 }
-)conforma";
+)synaptic";
 
-const char kReadingKinds[] = R"conforma(// std:reading.kinds - what a kind of relation says (std:reading.facts, Kind): whether it is that one thing is another, and else what is
+const char kReadingKinds[] = R"synaptic(// std:reading.kinds - what a kind of relation says (std:reading.facts, Kind): whether it is that one thing is another, and else what is
 // done, whichever way the text put it: "X causes Y", "X can cause Y" and "Y is caused by X" say one.
 private import "std:list" as list;
 private import "std:text";
@@ -5815,7 +5815,7 @@ private import "std:reading.facts";
 private import "std:reading.language";
 
 // Whether a kind places its subject in a space when running the program: what says that one thing is another and no more, by
-// whatever links ("X is a Y"; "X, a Y"; "the astronaut X"; expand.conforma, Schema), but not what says it of some of a kind
+// whatever links ("X is a Y"; "X, a Y"; "the astronaut X"; expand.synaptic, Schema), but not what says it of some of a kind
 // ("the event was a success").
 def Kind.places(k: Kind) -> Bool {
   return k.words == the("be") && !k.of_few() && !k.to_few();
@@ -5986,9 +5986,9 @@ def said_str(words: String, neg: Bool, hedged: Bool) -> String {
     false => "",
   } + possible + words;
 }
-)conforma";
+)synaptic";
 
-const char kReadingText[] = R"conforma(// std:reading.text - a text read as it comes, in bounded memory however long it is: cut into parts, each ending where a line or a sentence
+const char kReadingText[] = R"synaptic(// std:reading.text - a text read as it comes, in bounded memory however long it is: cut into parts, each ending where a line or a sentence
 // ends when there is one (TextParts), the parts read together on every thread (facts_of), and what its short forms stand for written
 // out, from where the text has said it to its end (Shorts).
 private import "std:links";
@@ -6210,7 +6210,7 @@ def Shorts.written_out(inout s: Shorts, facts: List<Read>, base: Int, next: Int)
   s.known = known;
   return out;
 }
-)conforma";
+)synaptic";
 
 }  // namespace
 
@@ -6229,4 +6229,4 @@ const std::vector<LibraryModule>& reading_modules() {
   return modules;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

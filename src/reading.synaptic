@@ -1,0 +1,157 @@
+// The reader of texts that comes compiled with the language. `read_into` (std:reading) asks it what a text says and puts that into a
+// space of the program. This file is a program of its own: `synaptic emit-cpp --part` makes C++ of it when the language is built
+// (CMakeLists.txt), and it joins each program that calls `read_into`, so that no program checks, translates or compiles a reader.
+private import "std:links";
+private import "std:list" as list;
+private import "std:reading.english";
+private import "std:reading.facts";
+private import "std:reading.kinds";
+private import "std:reading.language";
+private import "std:reading.text";
+private import "std:text";
+
+// The bytes of a file taken at a time, those of a part of its text at most, and the parts that are read together.
+const PIECE = 65536;
+const PART = 65536;
+const TOGETHER = 16;
+
+// The grammar and its words, loaded when a program first reads a text.
+actor ReadingEnglish {
+  on Load(folder: String) -> Result<Unit, String> with actor_io, io {
+    if (knows(GRAMMAR) && knows(WORDS)) {
+      return Ok();
+    }
+    let grammar = try whole(folder, "en.grammar");
+    try know(grammar, try whole(folder, "en.words"));
+    return goes_with(grammar);
+  }
+}
+
+def whole(folder: String, name: String) -> Result<Bytes, String> with io {
+  let path = folder + "/" + name;
+  if (!file_exists(path)) {
+    return Err("no " + name + " in " + folder + ": a text is read by the grammar and its words, in the folder that SYNAPTIC_GRAMMAR names");
+  }
+  let file = try open(path);
+  let data = try read(file, try file_size(path));
+  try close(file);
+  return Ok(data);
+}
+
+// A text being read, by its number: a stretch at a time, so that no more of it than that is in memory.
+actor ReadingText [pinned: true] {
+  state path: String = "";
+  // the bytes of the file taken so far
+  state at: Int = 0;
+  state ended: Bool = false;
+  state cut: TextParts = TextParts.start();
+  state shorts: Shorts = Shorts([], map());
+  state readers: List<LinkReader> = [];
+
+  // the one that reads it, from its start to its end
+  on Begin(named: String, number: Int) -> Result<Int, String> with actor_io, io {
+    try close(try open(named));
+    path = named;
+    readers = [try links_reader()];
+    return Ok(number);
+  }
+
+  // What the next stretch says, as lists that go in step: the names; what lies in what, the one and the other; the links, what each
+  // goes from, its label and what it goes to; and the one word that says what lies in what. No list at all after the end.
+  on Next() -> Result<List<List<String>>, String> with actor_io, io {
+    if (ended) {
+      readers = [];
+      return Ok([]);
+    }
+    let file = try open(path);
+    try seek(file, at);
+    while (!ended && len(cut.parts) < TOGETHER) {
+      let data = try read(file, PIECE);
+      at += len(data);
+      ended = len(data) == 0;
+      cut.add(data, PART);
+    }
+    try close(file);
+    if (ended) {
+      cut.finish(PART);
+    }
+    let these = cut.take();
+    let facts = facts_of(inout readers[0], these.parts);
+    var said: List<Read> = [];
+    for i in 0 .. len(facts) {
+      let next = match (i + 1 < len(facts)) {
+        true => these.bases[i + 1],
+        false => these.base,
+      };
+      let more = shorts.written_out(try unpack(facts[i]), these.bases[i], next);
+      said = list.concat(said, more);
+    }
+    return Ok(as_lists(said));
+  }
+}
+
+def as_lists(said: List<Read>) -> List<List<String>> {
+  var names: Map<String, Bool> = map();
+  var one: List<String> = [];
+  var other: List<String> = [];
+  var from: List<String> = [];
+  var label: List<String> = [];
+  var to: List<String> = [];
+  for r in said {
+    let s = r.s.written();
+    let o = r.o.written();
+    if (!r.s.is_name() || o == "") {
+      continue;
+    }
+    names[s] = true;
+    names[o] = true;
+    let lies = match (r.neg || r.hedged || !r.o.is_name() || s == o) {
+      true => 0,
+      false => r.kind.lies(),
+    };
+    if (lies != 0) {
+      one.append(match (lies == UP) {
+        true => s,
+        false => o,
+      });
+      other.append(match (lies == UP) {
+        true => o,
+        false => s,
+      });
+    } else {
+      let turned = r.kind.says().turned && r.o.is_name();
+      from.append(match (turned) {
+        true => o,
+        false => s,
+      });
+      label.append(r.label());
+      to.append(match (turned) {
+        true => s,
+        false => o,
+      });
+    }
+  }
+  return [keys(names), one, other, from, label, to, [the("be")]];
+}
+
+// What a fact says is done, as the label of its link: "fire", "be capital of"; with "not" before what is denied, the modal the text has
+// or "may" before what is only possible, and "some" where it says so of only some of the kind that does it, or that it is done to. What
+// is said from the side of what it is done to ("is caused by") says "cause" of the other.
+def Read.label(r: Read) -> String {
+  let doing = r.kind.says();
+  var words = r.kind.words;
+  if (doing.turned && r.o.is_name()) {
+    let first = split(words, " ")[0];
+    words = match (is_modal(first)) {
+      true => first + " ",
+      false => "",
+    } + doing.words;
+  }
+  return match (doing.by_few) {
+    true => the("some") + " ",
+    false => "",
+  } + said_str(words, r.neg, r.hedged) + match (doing.to_few) {
+    true => " " + the("some"),
+    false => "",
+  };
+}

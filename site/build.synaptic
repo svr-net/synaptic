@@ -1,0 +1,192 @@
+// The website: every page of site/pages/ with the head, the menu and the foot that all pages have, and what they share beside them.
+//   synaptic run site/build.synaptic ROOT OUT
+// ROOT is the repository, OUT a folder for the pages. A source holds a page's <title>, its description, what stands in <main>, and
+// scripts after it if it has any. In it, {version} stands for the release, {icon:NAME} for an icon of assets/icons.svg, and
+// {lines:FILE} for the number of lines of a file of the repository.
+import "std:files";
+import "std:list";
+import "std:text";
+
+// A page: its file, the name it has in the menu, and its icon in assets/icons.svg.
+struct Page {
+  file: String,
+  name: String,
+  icon: String,
+}
+
+// The parts of the site, in the order they are read in; the first page of each is where the menu leads.
+struct Part {
+  name: String,
+  icon: String,
+  pages: List<Page>,
+}
+
+const REPOSITORY = "https://github.com/svr-net/synaptic";
+
+def parts() -> List<Part> {
+  return [Part("The Model", "book-open", [Page("index.html", "Overview", "compass"), Page("node.html", "Facts", "share-2"), Page("learning.html", "Points and Spheres", "graduation-cap"), Page("activation.html", "Asking", "zap"), Page("answer.html", "The Answer", "message-square-check"), Page("grammar.html", "The Grammar", "spell-check")]), Part("The Engine", "layers", [Page("engine.html", "The Engine", "layers"), Page("storage.html", "The Store", "database"), Page("ingestion.html", "Ingestion", "hard-drive-download"), Page("quality.html", "How Well It Reads", "circle-check"), Page("walkthrough.html", "Step by Step", "arrow-right"), Page("rules.html", "The Rules", "scale"), Page("codemap.html", "The Code", "file-text")]), Part("The Language", "cpu", [Page("language.html", "The Language", "cpu"), Page("start.html", "Getting started", "mouse-pointer-click"), Page("basics.html", "Values and statements", "file-text"), Page("types.html", "Structs, enums, match", "package"), Page("functions.html", "Functions", "zap"), Page("programs.html", "Programs and files", "hard-drive-download"), Page("concurrency.html", "Concurrency", "share-2"), Page("math.html", "Math", "wrench"), Page("spaces.html", "Spaces", "compass"), Page("positions.html", "Positions and shapes", "scale"), Page("quantum.html", "Quantum", "brain"), Page("library.html", "Standard library", "book-open"), Page("reference.html", "Every function", "database"), Page("interop.html", "C, C++ and JavaScript", "layers"), Page("binary.html", "Binary data", "archive-x"), Page("performance.html", "Performance", "circle-check"), Page("limits.html", "Limits", "scale"), Page("releases.html", "What is new", "message-square-check")])];
+}
+
+def icon(name: String) -> String {
+  return "<svg class=\"icon\" aria-hidden=\"true\"><use href=\"assets/icons.svg#" + name + "\"/></svg>";
+}
+
+def link_to(file: String, open: String, inside: String) -> String {
+  let mark = match (file == open) {
+    true => " aria-current=\"page\"",
+    false => "",
+  };
+  return "<a href=\"" + file + "\"" + mark + ">" + inside + "</a>";
+}
+
+def between(s: String, before: String, after: String) -> Option<String> {
+  let at = try find_text(s, before);
+  let from = at + len(before);
+  return Some(slice(s, from, try find_from(s, after, from)));
+}
+
+// The sections of a page that has several, by the headings that have an id.
+def sections(main: String) -> String {
+  var links: List<String> = [];
+  for part in slice(split(main, "<h2 id=\""), 1, len(split(main, "<h2 id=\""))) {
+    let id = split(part, "\"")[0];
+    links.append("<a href=\"#" + id + "\">" + slice(split(part, "</h2>")[0], len(id) + 2, len(split(part, "</h2>")[0])) + "</a>");
+  }
+  return match (len(links) > 3) {
+    true => "<nav class=\"sections\" aria-label=\"On this page\">" + join(links, "\n") + "</nav>\n",
+    false => "",
+  };
+}
+
+def header(open: String) -> String {
+  var menu: List<String> = [];
+  for part in parts() {
+    let here = any(part.pages, fn(p: Page) => p.file == open);
+    let mark = match (here) {
+      true => " class=\"active\"",
+      false => "",
+    };
+    menu.append("<a href=\"" + part.pages[0].file + "\"" + mark + ">" + icon(part.icon) + part.name + "</a>");
+  }
+  return "<header class=\"site-header\">\n<a class=\"brand\" href=\"index.html\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\">" + "<circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/><circle cx=\"8\" cy=\"8\" r=\"1.5\" fill=\"currentColor\"/>" + "</svg>SYNAPTIC</a>\n<nav aria-label=\"Parts\">\n" + join(menu, "\n") + "\n<a class=\"chat\" href=\"ask.html\">" + icon("message-circle") + "Ask a text</a>\n</nav>\n</header>\n";
+}
+
+// The pages of the part that is open.
+def pages(open: String) -> String {
+  for part in parts() {
+    if (any(part.pages, fn(p: Page) => p.file == open)) {
+      return "<nav class=\"pages\" aria-label=\"" + part.name + "\">\n" + join(collect(part.pages, fn(p: Page) => link_to(p.file, open, p.name)), "\n") + "\n</nav>\n";
+    }
+  }
+  return "";
+}
+
+def label(open: String) -> String {
+  for part in parts() {
+    for p in part.pages {
+      if (p.file == open) {
+        return "<div class=\"page-label\">" + icon(p.icon) + part.name + "</div>\n";
+      }
+    }
+  }
+  return "";
+}
+
+def pager(open: String) -> String {
+  let order = fold(parts(), [], fn(all: List<Page>, p: Part) => concat(all, p.pages));
+  let at = unwrap_or(find_index(order, fn(p: Page) => p.file == open), -1);
+  if (at < 0) {
+    return "";
+  }
+  var out = "<nav class=\"pager\" aria-label=\"Before and after\">\n";
+  if (at > 0) {
+    let p = order[at - 1];
+    out = out + "<a href=\"" + p.file + "\"><small>Previous</small><span class=\"pg-name\">" + icon(p.icon) + p.name + "</span></a>\n";
+  }
+  if (at + 1 < len(order)) {
+    let p = order[at + 1];
+    out = out + "<a class=\"next\" href=\"" + p.file + "\"><small>Next</small><span class=\"pg-name\">" + icon(p.icon) + p.name + "</span></a>\n";
+  }
+  return out + "</nav>\n";
+}
+
+def footer(open: String, version: String) -> String {
+  var out = "<footer class=\"site-footer\">\n";
+  for part in parts() {
+    let links = collect(part.pages, fn(p: Page) => link_to(p.file, open, icon(p.icon) + p.name));
+    out = out + "<div>\n<div class=\"footer-label\">" + part.name + "</div>\n<nav class=\"footer-nav\" aria-label=\"" + part.name + "\">\n" + join(links, "\n") + "\n</nav>\n</div>\n";
+  }
+  return out + "<p class=\"footer-copy\">Synaptic " + version + " &middot; MIT License &middot; nothing learned from text &middot; no text kept &middot; <a href=\"" + REPOSITORY + "\">Source</a> &middot; <a href=\"" + REPOSITORY + "/blob/main/CHANGELOG.md\">Changes</a></p>\n</footer>\n";
+}
+
+def page(file: String, source: String, version: String) -> String {
+  let main = split(split(source, "<main>\n")[1], "</main>")[0];
+  let head = split(source, "<main>")[0];
+  let after = split(source, "</main>\n")[1];
+  let title = unwrap_or(between(head, "<title>", "</title>"), "");
+  // the label of its part stands above a page's heading, the way to its sections below the first words
+  let labelled = replace(main, "<div class=\"page-hero\">\n", "<div class=\"page-hero\">\n" + label(file));
+  let hero = find_text(labelled, "\n\n<section");
+  let body = match (hero) {
+    Some(at) => slice(labelled, 0, at + 1) + sections(main) + slice(labelled, at + 1, len(labelled)),
+    None => labelled,
+  };
+  return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" + "<meta name=\"color-scheme\" content=\"dark\">\n<meta name=\"theme-color\" content=\"#0d1117\">\n" + replace(head, "<title>" + title, "<title>SYNAPTIC &mdash; " + title) + "<link rel=\"icon\" href=\"assets/favicon.svg\" type=\"image/svg+xml\">\n<link rel=\"stylesheet\" href=\"assets/synaptic.css\">\n" + "<script src=\"assets/site.js\" defer></script>\n</head>\n<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<div class=\"page\">\n" + header(file) + pages(file) + "<main id=\"main\">\n" + body + "</main>\n" + pager(file) + footer(file, version) + "</div>\n" + after + "</body>\n</html>\n";
+}
+
+def read_text(path: String) -> Result<String, String> with io {
+  return Ok(text(try read_file(path)));
+}
+
+// What a source leaves open: the release, how many lines a file has, and the icons.
+def filled(source: String, root: String, version: String) -> Result<String, String> with io {
+  let open = split(source, "{lines:");
+  var out = open[0];
+  for i in 1 .. len(open) {
+    let name = split(open[i], "}")[0];
+    out = out + str(len(split(try read_text(root + "/" + name), "\n")) - 1) + slice(open[i], len(name) + 1, len(open[i]));
+  }
+  let icons = split(replace(out, "{version}", version), "{icon:");
+  var drawn = icons[0];
+  for part in slice(icons, 1, len(icons)) {
+    let name = split(part, "}")[0];
+    drawn = drawn + icon(name) + slice(part, len(name) + 1, len(part));
+  }
+  return Ok(drawn);
+}
+
+def copy_folder(from: String, to: String) -> Result<Unit, String> with io {
+  try make_dir(to);
+  for name in try list_dir(from) {
+    if (contains(["fonts"], name)) {
+      try copy_folder(from + "/" + name, to + "/" + name);
+    } else {
+      try write_file(to + "/" + name, try read_file(from + "/" + name));
+    }
+  }
+  return Ok();
+}
+
+def main(args: List<String>) -> Result<Unit, String> with io {
+  if (len(args) != 2) {
+    return Err("synaptic run site/build.synaptic ROOT OUT");
+  }
+  let root = args[0];
+  let out = args[1];
+  let version = unwrap(between(try read_text(root + "/include/synaptic/common.hpp"), "kVersion = \"", "\""));
+  let known = fold(parts(), ["ask.html"], fn(all: List<String>, p: Part) => concat(all, collect(p.pages, fn(q: Page) => q.file)));
+  for file in try list_dir(root + "/site/pages") {
+    if (!contains(known, file)) {
+      return Err("site/pages/" + file + " is in no part of the site");
+    }
+  }
+  try make_dir(out);
+  for file in known {
+    let source = try filled(try read_text(root + "/site/pages/" + file), root, version);
+    try write_file(out + "/" + file, bytes(page(file, source, version)));
+  }
+  try copy_folder(root + "/site/assets", out + "/assets");
+  try copy_folder(root + "/site/examples", out + "/examples");
+  print(len(known), "pages of Synaptic", version, "in", out);
+  return Ok();
+}

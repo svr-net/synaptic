@@ -1,19 +1,19 @@
-// The library that comes with the language. Its modules are written in Conforma and held
+// The library that comes with the language. Its modules are written in Synaptic and held
 // here as text: `import "std:list";` joins one to a program like a file of the program's
 // own, so its functions are checked, run and compiled like any others. Nothing of it is
 // in a program that does not import it, and a function with type parameters is made only
 // for the types a program uses it with.
 //
-// Each text is in canonical form (`conforma fmt`); `conforma lib std:list` prints one.
-#include "conforma/ast.hpp"
+// Each text is in canonical form (`synaptic fmt`); `synaptic lib std:list` prints one.
+#include "synaptic/ast.hpp"
 #include "stdlib_links.hpp"
 #include "stdlib_reading.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 
-const char kList[] = R"conforma(// std:list - working on lists.
+const char kList[] = R"synaptic(// std:list - working on lists.
 //
 // Each function is made for the types and the functions it is used with, so a call costs
 // what the loop written by hand costs. A function that gives a list back makes a new
@@ -413,9 +413,9 @@ def smallest<T: Ordered>(xs: List<T>) -> Option<T> {
   }
   return Some(best);
 }
-)conforma";
+)synaptic";
 
-const char kText[] = R"conforma(// std:text - working on strings.
+const char kText[] = R"synaptic(// std:text - working on strings.
 //
 // A string is UTF-8. Positions and lengths count bytes, as `len` and `slice` do; the
 // functions that look at letters (`upper`, `lower`, `trim`) know the ASCII ones.
@@ -649,9 +649,9 @@ def parse_int(s: String) -> Option<Int> {
   }
   return Some(-value);
 }
-)conforma";
+)synaptic";
 
-const char kMap[] = R"conforma(// std:map - working on maps.
+const char kMap[] = R"synaptic(// std:map - working on maps.
 //
 // A map keeps its entries in the order their keys were first set, and every function here
 // walks them in that order. A function that gives a map back makes a new one. The names
@@ -830,9 +830,9 @@ def index_by<T, K>(xs: List<T>, key: Fn(T) -> K) -> Map<K, T> {
   }
   return out;
 }
-)conforma";
+)synaptic";
 
-const char kSet[] = R"conforma(// std:set - a set of values, each held once.
+const char kSet[] = R"synaptic(// std:set - a set of values, each held once.
 //
 // A set keeps its values in the order they were first added, and every function here
 // walks them in that order. A value is what a map's key may be: an integer, a String, a
@@ -961,9 +961,9 @@ def Set.is_disjoint<T: Key>(a: Set<T>, b: Set<T>) -> Bool {
   }
   return true;
 }
-)conforma";
+)synaptic";
 
-const char kNum[] = R"conforma(// std:num - working on numbers.
+const char kNum[] = R"synaptic(// std:num - working on numbers.
 //
 // `Int` wraps when a result does not fit, as the integers of a fixed width do; the
 // `checked_` functions and the `to_` conversions say so with `None` instead. A function
@@ -1179,9 +1179,9 @@ def truncated(x: Float) -> Option<Int> {
   }
   return Some(int(x));
 }
-)conforma";
+)synaptic";
 
-const char kTime[] = R"conforma(// std:time - clocks and the calendar.
+const char kTime[] = R"synaptic(// std:time - clocks and the calendar.
 //
 // Two clocks are built into the language, both read with the `io` effect. `clock_ns()`
 // counts nanoseconds from a start of its own and never goes back: it says how long
@@ -1360,9 +1360,9 @@ def DateTime.parse_iso(s: String) -> Option<DateTime> {
 def DateTime.now() -> DateTime with io {
   return DateTime.from_unix(unix_ms() / 1000);
 }
-)conforma";
+)synaptic";
 
-const char kHash[] = R"conforma(// std:hash - hashes of bytes.
+const char kHash[] = R"synaptic(// std:hash - hashes of bytes.
 //
 // `fnv1a` and `crc32` are fast and short, for tables and checks against accidents; `sha1`
 // is the 160-bit hash that names a content (it is no longer safe against someone who makes
@@ -1910,13 +1910,13 @@ def hex(data: Bytes) -> String {
   }
   return text(out);
 }
-)conforma";
+)synaptic";
 
-const char kSign[] = R"conforma(// std:sign - signatures with Ed25519 (RFC 8032).
+const char kSign[] = R"synaptic(// std:sign - signatures with Ed25519 (RFC 8032).
 //
 // A seed is 32 secret bytes (`random_bytes(32)` makes one); its public key is 32 bytes and
 // a signature 64. `ed25519_verify` says whether a signature was made with the seed of a
-// public key over exactly that message. Written in Conforma: a number of the curve's field
+// public key over exactly that message. Written in Synaptic: a number of the curve's field
 // is five limbs of 51 bits, multiplied in 128 bits, and a multiple of a point takes the
 // same steps whatever the bits of the number are.
 private import "std:hash" as hash;
@@ -2351,9 +2351,9 @@ def ed25519_verify(public_key: Bytes, message: Bytes, signature: Bytes) -> Bool 
     }
   }
 }
-)conforma";
+)synaptic";
 
-const char kDeflate[] = R"conforma(// std:deflate - DEFLATE (RFC 1951), the compression of zip, gzip, zlib and PNG, with the
+const char kDeflate[] = R"synaptic(// std:deflate - DEFLATE (RFC 1951), the compression of zip, gzip, zlib and PNG, with the
 // zlib (RFC 1950) and gzip (RFC 1952) wrappers.
 //
 // `deflate` finds repeats of 3 to 258 bytes up to 32768 bytes back (hash chains and a lazy
@@ -3555,9 +3555,9 @@ def gunzip(data: Bytes, limit: Int) -> Result<Bytes, String> {
   }
   return Ok(out);
 }
-)conforma";
+)synaptic";
 
-const char kJson[] = R"conforma(// std:json - JSON (RFC 8259): a text read into a value, whole or a piece at a time, and a value
+const char kJson[] = R"synaptic(// std:json - JSON (RFC 8259): a text read into a value, whole or a piece at a time, and a value
 // written as a text.
 //
 // A `Json` is one of seven variants. A number without a point or an exponent that an Int
@@ -4656,9 +4656,9 @@ def Json.as_text(v: Json) -> Option<String> {
     _ => None,
   };
 }
-)conforma";
+)synaptic";
 
-const char kGrammar[] = R"conforma(// std:grammar - text read by a grammar learned from a treebank.
+const char kGrammar[] = R"synaptic(// std:grammar - text read by a grammar learned from a treebank.
 //
 // A treebank is sentences that people have read: each word with its lemma, its part of speech
 // and the relation that joins it to the word it depends on, in CoNLL-U (universaldependencies.org).
@@ -4730,11 +4730,11 @@ def scores(name: String, treebank: String) -> Result<Scores, String> {
   let s: Scores = try unpack(packed);
   return Ok(s);
 }
-)conforma";
+)synaptic";
 
 // std:links is longer than the 65,536 bytes a C++ compiler must take in one string literal, so it is
 // written in pieces, cut at line ends, and joined once.
-const char kFiles[] = R"conforma(// std:files - whole files, parts of files, and files kept once, each under its SHA-256.
+const char kFiles[] = R"synaptic(// std:files - whole files, parts of files, and files kept once, each under its SHA-256.
 //
 // A file written here is whole or not there: it is written beside its place, forced to the
 // device and moved there. A `Shelf` keeps files that never change: each is called by the
@@ -4923,8 +4923,8 @@ private def named_digest(name: String) -> Option<Bytes> {
   }
   return Some(out);
 }
-)conforma";
-const char kIndex[] = R"conforma(// std:index - an index kept in files: which of many things have a key.
+)synaptic";
+const char kIndex[] = R"synaptic(// std:index - an index kept in files: which of many things have a key.
 //
 // An index is a file that is written once and only read after. It lists things, each a record of as many bytes as the program
 // says, and entries in the order of their keys: a key, the number of a thing that has it, and what the program marks of the
@@ -5335,7 +5335,7 @@ def merge_indexes(from: List<String>, to: String) -> Result<Unit, String> with i
   }
   return w.finish();
 }
-)conforma";
+)synaptic";
 
 }  // namespace
 
@@ -5373,4 +5373,4 @@ int library_index(std::string_view name) {
 
 bool is_part(std::string_view name) { return name.find('.') != std::string_view::npos; }
 
-}  // namespace conforma
+}  // namespace synaptic

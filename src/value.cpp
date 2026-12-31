@@ -1,4 +1,4 @@
-#include "conforma/value.hpp"
+#include "synaptic/value.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,9 +7,9 @@
 #include <stdexcept>
 #include <thread>
 
-#include "conforma/common.hpp"
+#include "synaptic/common.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 std::uint64_t BitsV::to_uint() const noexcept {
   std::uint64_t value = 0;
@@ -438,7 +438,7 @@ ValueList deserialize_list(std::string_view in) {
 namespace {
 
 /// What a snapshot of a program actor's state starts with: the form of what follows.
-constexpr std::string_view kStateForm = "conforma state 1";
+constexpr std::string_view kStateForm = "conforma state 1";  // the language's name until 6.1.1: what those releases kept is read
 
 }  // namespace
 
@@ -627,4 +627,4 @@ RuntimeValue Reply::get() {
   throw std::runtime_error("this reply was already taken");
 }
 
-}  // namespace conforma
+}  // namespace synaptic

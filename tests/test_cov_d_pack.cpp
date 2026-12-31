@@ -9,12 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/value.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/value.hpp"
 #include "pack.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 

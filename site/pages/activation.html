@@ -1,0 +1,62 @@
+<title>Asking</title>
+<meta name="description" content="A question in Synaptic is a way along the links, with a hole in it: what do plants need, what kills the bacteria that cause infections.">
+<main>
+<div class="page-hero">
+<h1>Asking</h1>
+<p class="lead story-lead">A question is a fact with a hole in it. “What do plants need?” names plants and need, and leaves the end open. Synaptic goes to plants, follows the links that say need, and what it arrives at fills the hole.</p>
+</div>
+
+<section class="section">
+<h2 id="way">A Question Is a Way</h2>
+<p class="story">Say where to start, which links to follow, and which way round. Every step is one arrow.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<figure class="code">
+<figcaption>asking.txt</figcaption>
+<pre data-output="asking.txt"><code>Plants need sunlight and water. Smoking causes cancer. Radiation can cause cancer.
+Penicillin is an antibiotic. Antibiotics kill bacteria. Bacteria cause infections.
+Marie Curie was born in Warsaw. Warsaw is located in Poland.
+</code></pre>
+</figure>
+<figure class="code">
+<figcaption><a href="examples/asking.synaptic">asking.synaptic</a><span>synaptic run asking.synaptic</span></figcaption>
+<pre data-example="asking"><code>space World;
+
+let facts = unwrap(read_into(World, "asking.txt"));
+
+// What do plants need?
+print(match ("plant") -["need"]-&gt; () in World);
+// What causes cancer?
+print(match ("cancer") &lt;-["cause"]- () in World);
+// What kills the bacteria that cause infections?
+print(match ("infection") &lt;-["cause"]- () &lt;-["kill"]- () in World);
+// How is Marie Curie related to Poland?
+print(match ("Marie Curie") -[]-&gt;{1,4} ("Poland") in World);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="asking.out"><code>[[[plant, need, sunlight, -&gt;]], [[plant, need, water, -&gt;]]]
+[[[cancer, cause, smoking, &lt;-]]]
+[[[infection, cause, bacterium, &lt;-], [bacterium, kill, antibiotic, &lt;-]]]
+[[[Marie Curie, be born in, Warsaw, -&gt;], [Warsaw, be located in, Poland, -&gt;]]]
+</code></pre></div>
+</figure>
+<p>Each way comes back step by step: from where, by what, to where, and in which direction the text said it. An arrow the other way round, <code>&lt;-[…]-</code>, asks who does it. <code>{1,4}</code> lets a step repeat up to four times, and the shortest way is given.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="inside">Asked of All That Lies in It</h2>
+<p class="story">Ask what dogs do, and what poodles do may be asked with it.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>The end of an arrow can be a kind: <code>(under "mammal")</code> stands for everything that lies in mammals. So can a label, and so can a stretch of years or sizes in <a href="ask.html">a store</a>: who was born between 1800 and 1900. The index leads to those links directly, from any side: by who, by what is done, by to whom. All the forms are on the page about <a href="spaces.html">spaces</a>.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="parallel">Many at Once, Without a Lock</h2>
+<p class="story">A large question is many small ones, so they are asked at the same time.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>A search is shared out among actors, small workers that talk only by messages. They run on every processor and wait for no lock: only spin-wait and compare-exchange. The answer is put together in the order of the parts, so it does not depend on which was first.</p>
+<p>The arithmetic, distances and inner products, is done by one set of fused kernels: one description each, run by the CPU, a GPU or a simulated quantum computer, whichever the program is given (<a href="math.html#backends">math</a>).</p>
+</details>
+</section>
+</main>

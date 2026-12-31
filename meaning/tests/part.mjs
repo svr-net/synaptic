@@ -1,4 +1,4 @@
-// A part of a Conforma space as its file holds it (include/conforma/space_file.hpp), read here by code of its own, so that what
+// A part of a Synaptic space as its file holds it (include/synaptic/space_file.hpp), read here by code of its own, so that what
 // the engine says of the grammar and the words is checked against their bytes.
 //   readPart(bytes) -> [{ name, tags, links: [[label, end]] }], the entries in the order they are kept
 const LIES_IN = 128, LINKS_IN = 64, LINKS_OUT = 32, TAGS = 16, BY_NAME = 8, GRADE = 7;

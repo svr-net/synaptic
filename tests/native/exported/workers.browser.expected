@@ -5,7 +5,7 @@ left: /in/b.txt; nothing
 one worker: async true, workers 1, kept false
 turns: 1 2 3
 said: hello
-third: workers.conforma:39:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
+third: workers.synaptic:39:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
  39 |   return xs[2];
     |          ^^
 a part of a list: 10, 1000 as before
@@ -17,20 +17,20 @@ turns: 2 2 3 3
 after close: 2 2 3 3
 both: `keep` goes with one worker: each of several has files of its own
 kept: async true, workers 1, kept true
-found: /tmp/conforma-workers/actors/Turns@all.snap /tmp/conforma-workers/of 1/long /tmp/conforma-workers/of 1/note
+found: /tmp/synaptic-workers/actors/Turns@all.snap /tmp/synaptic-workers/of 1/long /tmp/synaptic-workers/of 1/note
 read: line of text of 1040000; first of 5
 turn: 2
-found: /tmp/conforma-workers/actors/Turns@all.snap /tmp/conforma-workers/of 1/moved; first, then second
+found: /tmp/synaptic-workers/actors/Turns@all.snap /tmp/synaptic-workers/of 1/moved; first, then second
 removed: 0
 turn after the end: 2
 kept: async true, workers 0, kept true
-found: /tmp/conforma-workers/actors/Turns@all.snap /tmp/conforma-workers/of 0/long /tmp/conforma-workers/of 0/note
+found: /tmp/synaptic-workers/actors/Turns@all.snap /tmp/synaptic-workers/of 0/long /tmp/synaptic-workers/of 0/note
 read: line of text of 1040000; first of 5
 turn: 2
-found: /tmp/conforma-workers/actors/Turns@all.snap /tmp/conforma-workers/of 0/moved; first, then second
+found: /tmp/synaptic-workers/actors/Turns@all.snap /tmp/synaptic-workers/of 0/moved; first, then second
 removed: 0
 turn after the end: 2
 no room: the browser did not keep the files: it gives no reason
 read: 1 of 1
-found: /tmp/conforma-workers/one /tmp/conforma-workers/two
+found: /tmp/synaptic-workers/one /tmp/synaptic-workers/two
 no workers: async true, workers 0, kept false, turn 1

@@ -7,7 +7,7 @@
 200 196681650
 143
 8995500500
-par_collect.conforma:110:36: error[E0900]: index 9 is outside 0 .. 3 (exclusive)
+par_collect.synaptic:110:36: error[E0900]: index 9 is outside 0 .. 3 (exclusive)
  110 | print(len(par_collect(at, fn(i) => table[i])));
      |                                    ^^^^^
 exit 1

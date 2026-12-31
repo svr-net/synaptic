@@ -8,10 +8,10 @@
 #include <string>
 #include <vector>
 
-#include "conforma/engine.hpp"
+#include "synaptic/engine.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -412,7 +412,7 @@ TEST(library, the_indexes_of_a_par_set_or_a_par_map_order_its_entries_other_ways
 
 TEST(library, the_calls_of_par_for_put_add_and_pop_in_one_par_map) {
   // The interpreter makes the calls one after another; a compiled program shares them out
-  // among four threads (tests/native/par_map.conforma), and par.four_threads_... runs the
+  // among four threads (tests/native/par_map.synaptic), and par.four_threads_... runs the
   // store itself on four. 400 puts of one key: one finds no value, and each value but the
   // last one is given back by exactly one put (0 + 1 + ... + 399 = 79800). 1000 adds of 10
   // values: 10 are new. 20 pops of 10 entries: 10 find one.
@@ -1607,7 +1607,7 @@ match (v.item(0)) {
 
 TEST(library, a_grammar_is_learned_loaded_and_read_with_and_says_what_is_wrong) {
   // The bank: two sentences, in CoNLL-U. Everything a grammar built-in can say, in the interpreter (a compiled program
-  // prints the same: tests/native/grammar.conforma).
+  // prints the same: tests/native/grammar.synaptic).
   expect_lines(R"cf(import "std:grammar";
 let bank = "# text = Dogs bark.\n1\tDogs\tdog\tNOUN\tNNS\t_\t2\tnsubj\t_\t_\n2\tbark\tbark\tVERB\tVBP\t_\t0\troot\t_\tSpaceAfter=No\n3\t.\t.\tPUNCT\t.\t_\t2\tpunct\t_\t_\n\n# text = Cats sleep.\n1\tCats\tcat\tNOUN\tNNS\t_\t2\tnsubj\t_\t_\n2\tsleep\tsleep\tVERB\tVBP\t_\t0\troot\t_\tSpaceAfter=No\n3\t.\t.\tPUNCT\t.\t_\t2\tpunct\t_\t_\n\n";
 let text = "Dogs bark. Cats sleep. Dogs sleep. Cats bark. Dogs bark. Cats sleep. Dogs sleep. Cats bark. Dogs bark. Cats sleep.";
@@ -1665,7 +1665,7 @@ print(grammar_learn("# only a comment\n", text));
 
 TEST(library, a_link_grammar_is_made_loaded_and_read_with_and_says_what_is_wrong) {
   // A dictionary of five words and a class. Everything a call of std:links can say, and a text read, in the interpreter (a compiled
-  // program prints the same: tests/native/links.conforma).
+  // program prints the same: tests/native/links.synaptic).
   expect_lines(R"cf(import "std:links";
 
 var f: Map<String, String> = map();
@@ -1752,7 +1752,7 @@ TEST(library, the_reference_names_everything_a_module_offers) {
   // The library section of docs/language.md: every function, struct and constant a module
   // offers (what is not `private`) is written there: functions, structs, enums and constants.
   // A function of a type is found as `Type.name(` or, called on a value, as `.name(`.
-  std::ifstream in(std::filesystem::path(CONFORMA_DOCS_DIR) / "language.md", std::ios::binary);
+  std::ifstream in(std::filesystem::path(SYNAPTIC_DOCS_DIR) / "language.md", std::ios::binary);
   const std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const std::size_t from = all.find("\n## The library\n");
   const std::size_t to = all.find("\n## Files and streams\n");
@@ -1761,7 +1761,7 @@ TEST(library, the_reference_names_everything_a_module_offers) {
   const std::string text = all.substr(from, to - from);
   std::size_t names = 0;
   for (const LibraryModule& m : library_modules()) {
-    if (is_part(m.name)) continue;  // what a module is made of: `conforma lib` prints it
+    if (is_part(m.name)) continue;  // what a module is made of: `synaptic lib` prints it
     CHECK_MSG(text.find("`" + std::string(m.name) + "`") != std::string::npos, std::string(m.name) << " is not in the reference");
     std::vector<Diagnostic> diagnostics;
     const auto program = parse(m.text, diagnostics);

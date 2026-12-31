@@ -1,0 +1,211 @@
+// Sources read into a branch by actors that do not wait for each other: the caller cuts a source's text as it comes, the reader
+// (Reader) reads the parts of a batch, shared out among the machine's threads, and the keeper (Keeper) holds the program, adds the
+// facts and writes the versions. While a batch is read, the next one is cut, and the facts of the last one are added, or a version
+// written. Each hands what it has done on to the next in the order of the text, so the program is the same, to the byte, as when
+// one step waits for the other. At most one batch waits to be read, and the facts of one to be added, however large a source is.
+
+import "std:links";
+import "std:reading.facts";
+import "program.synaptic";
+import "file.synaptic";
+import "ingest.synaptic";
+import "store.synaptic";
+import "sections.synaptic";
+import "query.synaptic";
+
+// A reader of the grammar, which keeps the words it has met with their templates from one batch to the next.
+actor Reader [pinned: true] {
+  state readers: List<LinkReader> = [];
+
+  // A reader of the grammar and the words that the space holds (language.synaptic).
+  on Load() -> Result<Unit, String> {
+    readers = [try links_reader()];
+    return Ok();
+  }
+
+  // Answered when what it was sent before is read.
+  on Ready() -> Bool {
+    return true;
+  }
+
+  // The facts of each part of a text (facts_of).
+  on Facts(parts: List<String>) -> Result<List<Bytes>, String> {
+    if (len(readers) == 0) {
+      return Err("no grammar was given (grammar)");
+    }
+    let facts = facts_of(inout readers[0], parts);
+    return Ok(facts);
+  }
+
+  // A batch read for the keeper, once that has added the last.
+  on Read(batch: Batch) with actor_io {
+    let _ = await Keeper("main") ? Room();
+    let facts = facts_of(inout readers[0], batch.parts);
+    Keeper("main") ! Add(batch.places, facts);
+  }
+
+  // What the keeper is told once it has the facts of the batches before: a source's end, a version to be written on the way, and
+  // the last one, answered with what it holds.
+  on Close(path: String, src: Source) with actor_io {
+    Keeper("main") ! Close(path, src);
+  }
+
+  on Write() with actor_io {
+    Keeper("main") ! Write();
+  }
+
+  on Finish() -> Result<String, String> with actor_io {
+    readers = [];   // else the runtime writes them out as the process ends, for nobody
+    return await Keeper("main") ? Finish();
+  }
+}
+
+// What the program held when a source began.
+struct Before {
+  facts: Int,
+  read: Int,
+  parts: Int,
+}
+
+actor Keeper [pinned: true] {
+  state store: Store = Store("", "", []);
+  state options: Options = Options.standard();
+  state program: Program = Program.empty();
+  state growing: Growing = Growing.of(Store("", "", []), []);
+  state previous: Bytes = [];
+  state adding: Adding = Adding.start(0);
+  state before: Before = Before(0, 0, 0);
+  state failed: String = "";    // what went wrong first: nothing is written after it
+
+  // A branch opened: the words that read its last source.
+  on Open(its: Store) -> Result<Option<Bytes>, String> with io {
+    store = its;
+    let had = try store.load_into(inout program);
+    previous = had.previous;
+    growing = Growing.of(store, had.sections);
+    adding = Adding.start(len(program.sources));
+    before = held_in(growing, program);
+    return last_words(store.repo, program.sources, had.sections);
+  }
+
+  on Start(o: Options) -> Bool {
+    options = o;
+    return true;
+  }
+
+  // Answered when what it was sent before is done.
+  on Room() -> Bool {
+    return true;
+  }
+
+  on Add(places: Places, facts: List<Bytes>) with io {
+    match (added(inout program, inout adding, inout growing, places, facts, options)) {
+      Ok() => {}
+      Err(e) => {
+        failed = e;
+      }
+    }
+  }
+
+  on Close(path: String, src: Source) with io {
+    match (growing.end(inout program, adding.source, src, adding.from)) {
+      Ok() => {
+        adding = Adding.start(len(program.sources));
+        let now = held_in(growing, program);
+        print("read " + path + ": " + str(src.bytes) + " bytes, " + str(now.parts - before.parts) + " parts, " +
+              str(now.read - before.read) + " facts read, " + str(now.facts - before.facts) + " new, sha1 " + hex(src.sha1));
+        before = now;
+      }
+      Err(e) => {
+        failed = e;
+      }
+    }
+  }
+
+  on Write() with io {
+    if (failed == "") {
+      match (committed(store, inout program, inout growing, previous)) {
+        Ok(file) => {
+          previous = file_digest(file);
+        }
+        Err(e) => {
+          failed = e;
+        }
+      }
+    }
+  }
+
+  // The last version written: what it holds, the program let go.
+  on Finish() -> Result<String, String> with io {
+    if (failed != "") {
+      return Err(failed);
+    }
+    let file = try committed(store, inout program, inout growing, previous);
+    let said = "wrote " + store.path() + ": " + holds_text(program, growing.kept, len(file));
+    program = Program.empty();
+    return Ok(said);
+  }
+}
+
+// The facts of a batch added to the program, what fills up kept.
+def added(inout p: Program, inout a: Adding, inout g: Growing, places: Places, facts: List<Bytes>, o: Options) -> Result<Unit, String> with io {
+  let full = try a.add(inout p, places, facts, o);
+  return g.add(full);
+}
+
+// A version written, once the store keeps every index it names.
+def committed(s: Store, inout p: Program, inout g: Growing, previous: Bytes) -> Result<Bytes, String> with io {
+  let sections = try g.settled();
+  return s.commit(inout p, sections, previous);
+}
+
+// What a branch holds, its sections and its program together.
+def held_in(g: Growing, p: Program) -> Before {
+  var out = Before(len(p.facts), p.read, p.parts);
+  for one in g.kept {
+    out = Before(out.facts + one.facts, out.read + one.read, out.parts + one.parts);
+  }
+  return out;
+}
+
+// A batch handed to the reader: the caller waits only until it has read the last.
+def hand(b: Batch) with actor_io {
+  if (len(b.parts) > 0) {
+    let _ = await Reader("main") ? Ready();
+    Reader("main") ! Read(b);
+  }
+}
+
+// A file (or the standard input, "-") read to its end, 64 KiB at a time: the source it was.
+def read_path(path: String, o: Options) -> Result<Source, String> with io, actor_io {
+  var file = stdin();
+  if (path != "-") {
+    file = try open(path);
+  }
+  var r = Reading.start();
+  while (true) {
+    let chunk = try read(file, 65536);
+    if (len(chunk) == 0) {
+      break;
+    }
+    try r.feed(chunk, o);
+    if (len(r.text.parts) >= o.batch) {
+      let b = r.batch();
+      hand(b);
+    }
+  }
+  if (path != "-") {
+    try close(file);
+  }
+  match (r.end(o)) {
+    Ok(src) => {
+      let b = r.batch();
+      hand(b);
+      Reader("main") ! Close(path, src);
+      return Ok(src);
+    }
+    Err(e) => {
+      return Err(path + ": " + e);
+    }
+  }
+}

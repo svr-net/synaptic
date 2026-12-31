@@ -1,0 +1,1147 @@
+// Running a program: its facts expanded into a Synaptic space of nested spheres, and what follows read off the space. A
+// program stores only what the text stated; what follows from it is not stored but expanded when the program runs.
+//
+// The trees come from the grammar's relations (Kind.lies): the kinds tree is stated by the copula and the apposition ("a
+// poodle is a dog", "Rex, a poodle") and by the kinds' own names (named_kinds: a "smoke detector" is a detector), and each kind of
+// the program places its subject in a tree or none. This file names no relation of a text.
+//
+// Every name that holds something is one sphere of the space `Meaning`, a cap on the 15-sphere, placed after the spheres
+// of what holds it. A name with one holder is proposed in it: its centre at 0.7 of the holder's radius from the holder's
+// centre, its radius 0.23 of the holder's, and siblings (ordered by name) in directions at least 45 degrees apart in the
+// tangent space of the holder's centre, so they are disjoint; past 450 siblings, they are shared out among group spheres.
+// A name with two holders or more is to lie in each, and none of them comes first: it is proposed among them all, and the
+// spheres of what shares a name lean toward all of those placed, so that they cross: a conformal map cannot keep every
+// pair of spheres nested or apart, and two kinds that share a member (mammal and pet) cross, as do two places that share
+// a town. Synaptic puts each sphere where it fits (`put` with `in:`): in the lens of as many of its holders as can hold it
+// together, which of them decided by where they lie and not by their order, inside no sphere but those and what holds
+// them, and holding no sphere. A holder its sphere does not lie in is followed by the stated edge, so no holder is lost.
+// Nothing is counted and no holder is ranked above another. The edges on a cycle
+// (a is a b, b is a a: the strongly connected components of a tree, Tree.cycles) are left out: what lies on a cycle
+// names one thing twice or misreads the text, and placing it would put every kind on the cycle above every name below
+// any of them. Findings still list the cycles as stated. Each tree lies in a world sphere of its own, on its own axis of
+// the space.
+//
+// The links are Synaptic's: the space keeps a router channel for each grade (`channels: grade`), and links each sphere to
+// the smallest spheres that hold it as it comes in, so that what is asked of a sphere is asked of all that lies in it. What the texts
+// say lies in what is an edge of the space besides, the fact's own, or that of the name whose words say it (world.synaptic): a question
+// walks those up or down, a level at a time (Nodes.ways), and so has the way to each name as well.
+
+import "std:list";
+import "std:map";
+import "std:reading.english";
+import "program.synaptic";
+import "language.synaptic";
+import "spheres.synaptic";
+
+const MAX_DEPTH = 20;
+const WORLD_RADIUS = 1.2;        // two trees: their worlds, on the two ends of one axis, lie apart
+const WORLD_RADIUS_MANY = 0.7;   // more: worlds on axes a quarter turn apart lie apart
+const BATCH = 4096;              // spheres and points put in the space in one message
+
+// The trees of a program. Tree t, from 1, is stated by kinds whose words are `says[t]`, and what holds a name in it reads as
+// `above[t]`. Index 0 of these is no tree.
+//
+// One tree, the kinds: stated by the grammar's copula and apposition (Kind.lies). No kind is read as placing things in
+// places: which kinds do is to be found from the facts, not listed here.
+struct Schema {
+  names: List<String>,
+  says: List<String>,
+  above: List<String>,
+}
+
+// Where a fact places a name: `what` lies in `within`, in the tree `tree` (0: the fact places nothing).
+struct Lies {
+  tree: Int,
+  what: Int,
+  within: Int,
+}
+
+def Schema.standard() -> Schema {
+  return Schema(names: ["", "kind"], says: ["", the("be")], above: ["", "is"]);
+}
+
+// The number of trees; they are 1 .. count.
+def Schema.count(s: Schema) -> Int {
+  return len(s.names) - 1;
+}
+
+// The tree of that name (0: none).
+def Schema.named(s: Schema, name: String) -> Int {
+  for t in 1 .. len(s.names) {
+    if (s.names[t] == name) {
+      return t;
+    }
+  }
+  return 0;
+}
+
+// Where a fact places a name, given what its kind says of that (Kind.lies). Only what is asserted between two names places anything, and only
+// a kind holds ("Samaki is Nile perch" gives one thing two names).
+def Program.lies(p: Program, g: Gate, way: Int) -> Lies {
+  let none = Lies(0, 0, 0);
+  if (g.neg || g.hedged || way == 0) {
+    return none;
+  }
+  match (g.o) {
+    Ent(id) => {
+      let l = match (way == UP) { true => Lies(1, g.s, id), false => Lies(1, id, g.s), };
+      return match (p.names[l.within].kind) { true => l, false => none, };
+    }
+    _ => {
+      return none;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- names, and names as one text uses them
+
+// A name as one text uses it: a cell is a phone in one text and a unit of life in the next, and what each says of the cell holds
+// of its own.
+struct Use {
+  name: Int,
+  text: Int,   // Nodes.text_of
+}
+
+// What the trees hold, by number: each name of the program, by its number, and the names as one text uses them, for those that several
+// texts use and that this text says to be something, or by whose own name it does ("whale shark", when it says what a shark is).
+// Such a use lies in what its text says it is, as that text uses that, and in what the name says; a name of one text alone is that
+// text's use of it. So what follows from two facts follows only where one text says both, and what is asked of a name is asked of all
+// its uses. The number of a use says which name it is of and in which text. Which uses there are, the space says once all of a program is
+// in it (Run.uses_by).
+struct Nodes {
+  names: Int,                    // how many names the program has: a node below that is the name itself
+  apart: Bool,                   // whether there are uses
+  uses: Map<Int, Int>,           // until the space has them, the uses, each with how many are before it, in the order of the texts,
+  of: Map<Int, List<Int>>,       // those of each name, in that order,
+  only: List<Int>,               // the text each name is in, when that is one (NO_TEXT, SEVERAL),
+  firsts: List<Int>,             // and the number of each source's first text, the texts of all sources numbered one after another
+  texts: Int,                    // how many there are
+}
+
+const NO_TEXT = -1;
+const SEVERAL = -2;
+
+// The names of a program, its texts not told apart yet (Nodes.tell_apart, compiled.synaptic).
+def Nodes.of(p: Program) -> Nodes {
+  var x = Nodes(names: len(p.names), apart: false, uses: map(), of: map(), only: [], firsts: [], texts: 0);
+  for s in 0 .. len(p.sources) {
+    x.firsts.append(x.texts);
+    x.texts += p.texts_of(s);
+  }
+  return x;
+}
+
+// How many texts a source holds.
+def Program.texts_of(p: Program, source: Int) -> Int {
+  return 1 + match (source < len(p.starts)) { true => len(p.starts[source]), false => 0, };
+}
+
+// What says which uses there are let go: the space has them.
+def Nodes.let_go(inout x: Nodes) {
+  x.uses = map();
+  x.of = map();
+  x.only = [];
+  x.firsts = [];
+}
+
+// The number of a name as a text uses it.
+def Nodes.node_of(x: Nodes, name: Int, text: Int) -> Int {
+  return x.names * (text + 1) + name;
+}
+
+// The name a node is, or is a use of.
+def Nodes.name(x: Nodes, n: Int) -> Int {
+  return match (n < x.names) { true => n, false => n % x.names, };
+}
+
+// The text a node is in (SEVERAL: a name that several texts name, or the texts were not told apart).
+def Nodes.text(x: Nodes, n: Int) -> Int {
+  if (n >= x.names) {
+    return n / x.names - 1;
+  }
+  return match (len(x.only) == 0) { true => SEVERAL, false => x.only[n], };
+}
+
+// The `i`th node: the names, then their uses.
+def Nodes.at(x: Nodes, i: Int) -> Int {
+  return match (i < x.names) { true => i, false => key_at(x.uses, i - x.names), };
+}
+
+def Nodes.count(x: Nodes) -> Int {
+  return x.names + len(x.uses);
+}
+
+// The uses of some names, of each that has any.
+def Nodes.uses_by(x: Nodes, names: List<Int>) -> Map<Int, List<Int>> {
+  var out: Map<Int, List<Int>> = map();
+  for n in names {
+    match (get(x.of, n)) { Some(its) => { out[n] = its; } None => {} }
+  }
+  return out;
+}
+
+// Names, each followed by its uses (`uses`).
+def followed(names: List<Int>, uses: Map<Int, List<Int>>) -> List<Int> {
+  var out: List<Int> = [];
+  for n in names {
+    out.append(n);
+    match (get(uses, n)) { Some(its) => { out = concat(out, its); } None => {} }
+  }
+  return out;
+}
+
+def Nodes.all_of(x: Nodes, names: List<Int>) -> List<Int> {
+  return followed(names, x.uses_by(names));
+}
+
+// The names of nodes, each once, in their order.
+def Nodes.names_of(x: Nodes, nodes: List<Int>) -> List<Int> {
+  return keys(x.naming(nodes));
+}
+
+def Nodes.naming(x: Nodes, nodes: List<Int>) -> Map<Int, Bool> {
+  var seen: Map<Int, Bool> = map();
+  for n in nodes {
+    seen[x.name(n)] = true;
+  }
+  return seen;
+}
+
+// The number of the text a place is in.
+def Nodes.text_of(x: Nodes, p: Program, w: Where) -> Int {
+  return x.firsts[w.source] + p.text_in(w);
+}
+
+// A name as a text uses it: the use of its own it has there, else the name.
+def Nodes.used(x: Nodes, name: Int, text: Int) -> Int {
+  let n = x.node_of(name, text);
+  return match (has(x.uses, n)) { true => n, false => name, };
+}
+
+// ---------------------------------------------------------------- the trees
+
+// One tree's stated containment, between nodes (Nodes).
+struct Tree {
+  index: Int,                      // the tree, from 1
+  name: String,                    // its name, which names its spheres
+  parents: Map<Int, List<Int>>,
+  children: Map<Int, List<Int>>,
+}
+
+def Tree.empty(index: Int, name: String) -> Tree {
+  return Tree(index: index, name: name, parents: map(), children: map());
+}
+
+struct Two {
+  a: Int,
+  b: Int,
+}
+
+// b added to a's partners, once (`paired` holds the pairs added).
+def pair_up(inout partners: Map<Int, List<Int>>, inout paired: Map<Two, Bool>, a: Int, b: Int) {
+  let key = Two(a, b);
+  if (has(paired, key)) {
+    return;
+  }
+  paired[key] = true;
+  if (!has(partners, a)) {
+    partners[a] = [];
+  }
+  partners[a].append(b);
+}
+
+def add_to(inout m: Map<Int, List<Int>>, k: Int, v: Int) {
+  if (!has(m, k)) {
+    m[k] = [];
+  }
+  if (!contains(m[k], v)) {
+    m[k].append(v);
+  }
+}
+
+def Tree.lies_in(t: Tree, child: Int, parent: Int) -> Bool {
+  return has(t.parents, child) && contains(t.parents[child], parent);
+}
+
+def Tree.add(inout t: Tree, child: Int, parent: Int) {
+  if (t.lies_in(child, parent)) {   // so it is among the other's children too, which may be many
+    return;
+  }
+  if (!has(t.parents, child)) {
+    t.parents[child] = [];
+  }
+  t.parents[child].append(parent);
+  if (!has(t.children, parent)) {
+    t.children[parent] = [];
+  }
+  t.children[parent].append(child);
+}
+
+def Tree.parents_of(t: Tree, n: Int) -> List<Int> {
+  return match (has(t.parents, n)) { true => t.parents[n], false => [], };
+}
+
+def Tree.children_of(t: Tree, n: Int) -> List<Int> {
+  return match (has(t.children, n)) { true => t.children[n], false => [], };
+}
+
+// Whether a name says what it is by itself: "smoke detector", a detector.
+def names_kind(p: Program, n: Int, of: Int) -> Bool {
+  return p.names[n].kind && contains(wider_names(p.names[n].name), p.names[of].name);
+}
+
+// A step from a node to one it lies in, or to one that lies in it.
+struct Next {
+  from: Int,
+  to: Int,
+  named: Bool,       // no fact says it: it is what the name of the one that lies in the other says ("smoke detector", a detector)
+}
+
+// What some nodes lie in or, with `up` false, what lies in them: each once, with the first of the nodes that leads there.
+def Tree.next(t: Tree, nodes: List<Int>, up: Bool) -> Map<Int, Int> {
+  var from: Map<Int, Int> = map();
+  for n in nodes {
+    for k in match (up) { true => t.parents_of(n), false => t.children_of(n), } {
+      if (!has(from, k)) {
+        from[k] = n;
+      }
+    }
+  }
+  return from;
+}
+
+// Steps in the order they are told: what facts say before what names say by themselves, and each of the two in the program's order.
+def Nodes.in_order(x: Nodes, steps: List<Next>) -> List<Next> {
+  var out = steps;
+  sort_by(inout out, fn(a: Next, b: Next) -> Bool {
+    if (a.named != b.named) {
+      return b.named;
+    }
+    let i = x.name(a.to);
+    let j = x.name(b.to);
+    return i < j || (i == j && a.to < b.to);
+  });
+  return out;
+}
+
+// How often a walk may take what one text says of a name for what another does.
+const NEVER = 0;
+const ONCE = 1;
+const OFTEN = 2;
+
+// A walk of a tree from a name, over names: those it comes to, the fewest steps first, and the way to each. Where it is, is a node
+// and whether it took one text's use of a name for another's before (where).
+struct Ways {
+  names: List<Int>,        // of as many steps, in the order of Nodes.in_order
+  nodes: Map<Int, Bool>,   // the names and uses of names it was at, those it started from first: whether without such a turn
+  last: Map<Int, Int>,     // where each name was come to
+  before: Map<Int, Int>,   // where the walk was before (none: it starts there)
+}
+
+def where(n: Int, turned: Bool) -> Int {
+  return 2 * n + match (turned) { true => 1, false => 0, };
+}
+
+// The walk up the tree from a name, or down it, given as all its uses (Nodes.all_of) or as some, a level at a time: `next` gives what the
+// nodes of a level lie in, or what lies in them (Tree.next, Run.next), and `uses` the uses of names (Nodes.uses_by, Run.uses_by). From one text's use of a name to another's it goes as often as
+// `turns` lets it: what it comes to then need not follow, as the texts may mean two things by that name. Of ways as short the first in
+// the order the steps are told (Nodes.in_order), so that it is the same wherever `next` finds them.
+def Nodes.ways(x: Nodes, from: List<Int>, up: Bool, turns: Int, uses: Fn(List<Int>) -> Map<Int, List<Int>> with actor_io,
+               next: Fn(List<Int>, Bool) -> List<Next> with actor_io) -> Ways with actor_io {
+  var w = Ways([], map(), map(), map());
+  if (len(from) == 0) {
+    return w;
+  }
+  var seen: Map<Int, Bool> = map();
+  let name = x.name(from[0]);
+  var level: List<Int> = [];
+  for n in from {
+    seen[where(n, false)] = true;
+    level.append(where(n, false));
+  }
+  while (len(level) > 0) {
+    let others = match (turns == NEVER || !x.apart) { true => map(), false => uses(x.names_of(collect(level, fn(at: Int) => at / 2))), };
+    var i = 0;
+    while (turns != NEVER && i < len(level)) {
+      let at = level[i];
+      i += 1;
+      if (turns == ONCE && at % 2 == 1) {
+        continue;
+      }
+      // down the tree, to what lies in the name by its own name too; up it, that is what holds its uses as well
+      let its = x.name(at / 2);
+      let of = match (get(others, its)) { Some(us) => us, None => [], };
+      let there: List<Int> = match (up) { true => [], false => [its], };
+      for k in concat(there, of) {
+        let to = where(k, turns == ONCE);
+        if (k != at / 2 && !has(seen, to)) {
+          seen[to] = true;
+          w.before[to] = at;
+          level.append(to);
+        }
+      }
+    }
+    for at in level {
+      let its = x.name(at / 2);
+      w.nodes[at / 2] = at % 2 == 0 || (has(w.nodes, at / 2) && w.nodes[at / 2]);
+      if (its != name && !has(w.last, its)) {
+        w.last[its] = at;
+        w.names.append(its);
+      }
+    }
+    var further: List<Int> = [];
+    for turned in [false, true] {
+      let nodes = collect(keep(level, fn(at: Int) => (at % 2 == 1) == turned), fn(at: Int) => at / 2);
+      for s in match (len(nodes) > 0) { true => next(nodes, up), false => [], } {
+        let to = where(s.to, turned);
+        if (!has(seen, to)) {
+          seen[to] = true;
+          w.before[to] = where(s.from, turned);
+          further.append(to);
+        }
+      }
+    }
+    level = further;
+  }
+  return w;
+}
+
+// A name on a way.
+struct Step {
+  name: Int,
+  turned: Bool,   // whether the way takes one text's use of it for another's
+}
+
+// The names on the way up to a name, from the one the walk started at.
+def Ways.way(w: Ways, x: Nodes, to: Int) -> List<Step> {
+  var back: List<Step> = [];
+  var at = w.last[to];
+  while (has(w.before, at)) {
+    let from = w.before[at];
+    if (x.name(from / 2) != x.name(at / 2)) {
+      back.append(Step(x.name(from / 2), false));
+    } else if (len(back) > 0 && at / 2 >= x.names) {
+      back[len(back) - 1].turned = true;
+    }
+    at = from;
+  }
+  return reversed(back);
+}
+
+// The names of a tree that are on a cycle, each lying in the others through the tree, with the number of their cycle: its strongly
+// connected components of more than one name (Tarjan's way, without recursion).
+def Tree.cycles(t: Tree) -> Map<Int, Int> {
+  var out: Map<Int, Int> = map();
+  var met: Map<Int, Int> = map();     // the names met, each with its turn,
+  var names: List<Int> = [];          // and by its turn the name,
+  var low: List<Int> = [];            // the first turn it leads back to,
+  var stacked: List<Bool> = [];       // and whether its component is still open
+  var stack: List<Int> = [];
+  var cycles = 0;
+  for root in keys(t.parents) {
+    if (has(met, root)) {
+      continue;
+    }
+    var work: List<Int> = [];         // the turns of the names being walked, each with the next of its parents to look at
+    var pos: List<Int> = [];
+    var to = root;                    // the name to walk from next (-1: none)
+    while (to >= 0 || len(work) > 0) {
+      if (to >= 0) {
+        let turn = len(names);
+        met[to] = turn;
+        names.append(to);
+        low.append(turn);
+        stacked.append(true);
+        stack.append(turn);
+        work.append(turn);
+        pos.append(0);
+        to = -1;
+      }
+      let v = work[len(work) - 1];
+      let i = pos[len(pos) - 1];
+      let n = names[v];
+      if (has(t.parents, n) && i < len(t.parents[n])) {
+        pos[len(pos) - 1] = i + 1;
+        let up = t.parents[n][i];
+        match (get(met, up)) {
+          Some(w) => {
+            if (stacked[w]) {
+              low[v] = min(low[v], w);
+            }
+          }
+          None => {
+            to = up;
+          }
+        }
+        continue;
+      }
+      work.pop();
+      pos.pop();
+      if (len(work) > 0) {
+        let u = work[len(work) - 1];
+        low[u] = min(low[u], low[v]);
+      }
+      if (low[v] == v) {
+        let alone = stack[len(stack) - 1] == v;
+        var w = -1;
+        while (w != v) {
+          w = stack[len(stack) - 1];
+          stack.pop();
+          stacked[w] = false;
+          if (!alone) {
+            out[names[w]] = cycles;
+          }
+        }
+        cycles += 1;
+      }
+    }
+  }
+  return out;
+}
+
+// Those names, in the order of the tree.
+def Tree.on_cycles(t: Tree, cycles: Map<Int, Int>) -> List<Int> {
+  return keep(keys(t.parents), fn(n: Int) => has(cycles, n));
+}
+
+// The tree less the edges between two names of one cycle, but for those of `sure`, which are on none by themselves (what the
+// names say: each is shorter than the one it widens). On a cycle every name lies in every other, which cannot all hold (one of
+// its facts at least is wrong), and a run would make all of it, and all above it, follow for every name below it. What is left
+// has no cycle; the names on one keep their edges to the rest.
+def Tree.cut_cycles(inout t: Tree, cycles: Map<Int, Int>, looped: List<Int>, sure: Map<Int, Int>) {
+  let stays = fn(child: Int, parent: Int) => get(cycles, child) != get(cycles, parent) || match (get(sure, child)) { Some(k) => k == parent, None => false, };
+  for n in looped {
+    t.parents[n] = keep(t.parents[n], fn(k: Int) => stays(n, k));
+    t.children[n] = keep(t.children_of(n), fn(k: Int) => stays(k, n));
+    if (len(t.parents[n]) == 0) {
+      erase(t.parents, n);
+    }
+    if (len(t.children[n]) == 0) {
+      erase(t.children, n);
+    }
+  }
+}
+
+// What the names of the program's kinds say they are: by a kind, the narrowest other kind of the program that its name says it
+// is (wider_names), but where the text denies it ("a koala bear is not a bear"). No fact states it and none is stored: it is
+// read off the names when the program runs.
+def named_kinds(p: Program, facts: List<Gate>) -> Map<Int, Int> {
+  var denied: Map<Int, Bool> = map();   // a kind and what the text says it is not, as kind * the number of names + the other
+  for g in facts {
+    if (g.neg && !g.hedged && p.kinds[g.rel].places()) {
+      match (g.o) {
+        Ent(o) => {
+          denied[g.s * len(p.names) + o] = true;
+        }
+        _ => {}
+      }
+    }
+  }
+  let widest = par_collect(p.names, fn(n: Named) => match (n.kind && contains_text(n.name, " ")) { true => p.first_kind(wider_names(n.name)), false => -1, });
+  var out: Map<Int, Int> = map();
+  for i in 0 .. len(p.names) {
+    if (widest[i] >= 0 && !has(denied, i * len(p.names) + widest[i])) {
+      out[i] = widest[i];
+    }
+  }
+  return out;
+}
+
+// The first of `names` that is a kind of the program (-1: none is).
+def Program.first_kind(p: Program, names: List<String>) -> Int {
+  for w in names {
+    match (get(p.ids, Named(w, true))) {
+      Some(k) => {
+        return k;
+      }
+      None => {}
+    }
+  }
+  return -1;
+}
+
+// The tree with only the edges between names in `focus`.
+def Tree.within(t: Tree, focus: Map<Int, Bool>) -> Tree {
+  var out = Tree.empty(t.index, t.name);
+  let of = fn(m: Map<Int, List<Int>>, n: Int) => match (get(m, n)) { Some(ks) => keep(ks, fn(k: Int) => has(focus, k)), None => [], };
+  for n in keys(focus) {
+    let ups = of(t.parents, n);
+    if (len(ups) > 0) {
+      out.parents[n] = ups;
+    }
+    let downs = of(t.children, n);
+    if (len(downs) > 0) {
+      out.children[n] = downs;
+    }
+  }
+  return out;
+}
+
+// The names a question about `seeds` needs: what they lie in, what lies in them, and what that lies in, in each of the trees.
+def focus_of(ts: List<Tree>, seeds: List<Int>) -> Map<Int, Bool> {
+  var focus: Map<Int, Bool> = map();
+  for s in seeds {
+    focus[s] = true;
+  }
+  for t in ts {
+    // down from the seeds
+    var down: List<Int> = seeds;
+    var seen: Map<Int, Bool> = map();
+    for s in seeds {
+      seen[s] = true;
+    }
+    var at = 0;
+    while (at < len(down)) {
+      for ch in t.children_of(down[at]) {
+        if (!has(seen, ch)) {
+          seen[ch] = true;
+          down.append(ch);
+        }
+      }
+      at += 1;
+    }
+    // up from all of those
+    var up: List<Int> = down;
+    at = 0;
+    while (at < len(up)) {
+      for pa in t.parents_of(up[at]) {
+        if (!has(seen, pa)) {
+          seen[pa] = true;
+          up.append(pa);
+        }
+      }
+      at += 1;
+    }
+    for n in keys(seen) {
+      focus[n] = true;
+    }
+  }
+  return focus;
+}
+
+// ---------------------------------------------------------------- placing
+
+struct Slot {
+  node: Int,          // the name, or the use of one (Nodes); -1 a group sphere; -2 the tree's world
+  name: String,       // its name in the space
+  centre: Vec,        // where it was proposed, then where the space put it (read back when something goes in it)
+  radius: Float,
+  depth: Int,
+  up: Int,            // the slot it was proposed in (a group's, its holder's, or the holder it lies deepest in); -1 for the world
+}
+
+struct Geometry {
+  tree: Tree,
+  slots: List<Slot>,
+  of: Map<Int, Int>,             // a name's slot
+  by_name: Map<String, Int>,     // a slot by its name in the space
+  holders: Map<Int, List<Int>>,  // a name's holders, less those above another of them, by name
+  links: Map<Int, List<Int>>,    // the holders a name lies in by the stated edge alone: its sphere is not in theirs
+  lens: Int,                     // names whose sphere lies in two of its holders or more
+  unplaced: Int,                 // names that hold something and are no sphere: too deep
+}
+
+// The entry of a name, or of a use of one (Nodes), in the space: its number, so that an entry says which record of the program it
+// stands for, and a question that knows the record knows its entry. A name that holds others is a sphere so called, any other a point.
+def entry_of(node: Int) -> String {
+  return "n" + str(node);
+}
+
+// A slot placed: kept here once the space has put its sphere in.
+def Geometry.put(inout g: Geometry, node: Int, name: String, centre: Vec, radius: Float, depth: Int, up: Int) {
+  let s = len(g.slots);
+  g.slots.append(Slot(node, name, centre, radius, depth, up));
+  g.by_name[name] = s;
+  if (node >= 0) {
+    g.of[node] = s;
+  }
+}
+
+// The point `dist` from the unit point `a` toward `b`, on the arc between them.
+def toward(a: Vec, b: Vec, dist: Float) -> Vec {
+  let along = b - a * dot(a, b);
+  let n = norm(along);
+  if (n < 1e-12) {
+    return a;
+  }
+  return a * cos(dist) + along * (sin(dist) / n);
+}
+
+def angle(a: Vec, b: Vec) -> Float {
+  return acos(max(-1.0, min(1.0, dot(a, b))));
+}
+
+// Where a sphere of radius `r` proposed at `slot` in the sphere about `centre` of `radius` goes to cross a sphere it shares
+// a name with (about `target`, of radius `tr`): from the slot toward it, until its centre is on the boundary of the larger
+// of the two (half of it in the other, neither in the other), as far as it stays in its own.
+def leaning(slot: Vec, target: Vec, tr: Float, r: Float, centre: Vec, radius: Float) -> Vec {
+  let d = angle(slot, target);
+  let stop = max(tr, r);
+  if (d <= stop) {
+    return slot;
+  }
+  var lo = 0.0;
+  var hi = d - stop;
+  var steps = 0;
+  while (steps < 12) {
+    steps += 1;
+    let mid = (lo + hi) / 2.0;
+    if (angle(centre, toward(slot, target, mid)) + r <= radius * 0.98) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return toward(slot, target, lo);
+}
+
+// A sphere to put in the space: its slot, and the spheres it is to lie in (a set: their order does not decide where it goes).
+struct Ask {
+  node: Int,
+  name: String,
+  centre: Vec,
+  radius: Float,
+  depth: Int,
+  up: Int,
+  within: List<String>,
+}
+
+// A tree on its way into the space.
+struct Placing {
+  g: Geometry,
+  levels: List<List<Int>>,         // its names, each after all of its holders
+  at: Int,                         // how many of those levels are placed
+  kids_of: Map<Int, List<Int>>,    // the names each is the only holder of
+  partners: Map<Int, List<Int>>,   // what each shares a name with
+  first_of: Map<Int, Int>,         // the slot each name with one holder (or none) is proposed in: its holder's own, the world's, or a group's
+  next_dir: Map<Int, Int>,         // how many names were proposed in a slot
+  bases: Map<Int, List<Vec>>,      // the directions of a slot
+}
+
+// By name, a name before its uses, and those in the order of the texts.
+def Program.before(p: Program, x: Nodes, a: Int, b: Int) -> Bool {
+  let i = x.name(a);
+  let j = x.name(b);
+  if (i == j) {
+    return a < b;
+  }
+  return p.names[i].name < p.names[j].name || (p.names[i].name == p.names[j].name && !p.names[i].kind && p.names[j].kind);
+}
+
+// The tree placed in the space, one sphere for each name that holds something: from its world (a sphere on its own axis,
+// the first tree on the first axis's positive end, the second on its negative end, then the next axis, apart from the
+// worlds of the other trees, `count` in all), each name after its holders. A name with one holder is proposed in it (or
+// in a group sphere in it), where it crosses the spheres it shares a name with; a name with more, among all of them. Then
+// Synaptic puts it where it fits: in the lens of as many of its holders as can hold it, inside no other
+// sphere, holding none. A holder its sphere does not lie in is followed by the stated edge (`links`).
+def place(t: Tree, p: Program, x: Nodes, count: Int) -> Geometry with actor_io {
+  var all = Placing.of(t, p, x, count);
+  while (all.more(p, x)) {
+  }
+  return all.g;
+}
+
+// Its names put in levels, and the world they go in.
+def Placing.of(t: Tree, p: Program, x: Nodes, count: Int) -> Placing with actor_io {
+  var g = Geometry(tree: t, slots: [], of: map(), by_name: map(), holders: map(), links: map(), lens: 0, unplaced: 0);
+  let by_name = fn(a: Int, b: Int) => p.before(x, a, b);
+  // Each name's holders, less those above another of them (they follow from it), and the names each is the only holder of.
+  var kids_of: Map<Int, List<Int>> = map();
+  var caps: List<Int> = keys(t.children);
+  sort_by(inout caps, by_name);
+  for n in caps {
+    let ps = t.parents_of(n);
+    if (len(ps) == 0) {
+      continue;
+    }
+    var hs: List<Int> = ps;
+    if (len(ps) > 1) {
+      var above: Map<Int, Bool> = map();
+      var todo: List<Int> = [];
+      for q in ps {
+        todo = concat(todo, t.parents_of(q));
+      }
+      var at = 0;
+      while (at < len(todo)) {
+        let a = todo[at];
+        at += 1;
+        if (!has(above, a)) {
+          above[a] = true;
+          todo = concat(todo, t.parents_of(a));
+        }
+      }
+      hs = [];
+      for q in ps {
+        if (!has(above, q)) {
+          hs.append(q);
+        }
+      }
+    }
+    sort_by(inout hs, by_name);
+    g.holders[n] = hs;
+    if (len(hs) == 1) {
+      add_to(inout kids_of, hs[0], n);
+    }
+  }
+  // The names in levels, each after all of its holders.
+  var waiting: Map<Int, Int> = map();
+  var level: List<Int> = [];
+  for n in caps {
+    if (has(g.holders, n)) {
+      waiting[n] = len(g.holders[n]);
+    } else {
+      level.append(n);
+    }
+  }
+  var under: Map<Int, List<Int>> = map();
+  for n in caps {
+    if (has(g.holders, n)) {
+      for h in g.holders[n] {
+        add_to(inout under, h, n);
+      }
+    }
+  }
+  var levels: List<List<Int>> = [];
+  while (len(level) > 0) {
+    levels.append(level);
+    var next: List<Int> = [];
+    for n in level {
+      if (has(under, n)) {
+        for c in under[n] {
+          waiting[c] = waiting[c] - 1;
+          if (waiting[c] == 0) {
+            next.append(c);
+          }
+        }
+      }
+    }
+    sort_by(inout next, by_name);
+    level = next;
+  }
+  // What each name shares a name with: the other holders of a name it holds, and, for the names that lie in nothing, the
+  // tops the other holders lie under.
+  var tops_of: Map<Int, List<Int>> = map();
+  for lv in levels {
+    for n in lv {
+      if (has(g.holders, n)) {
+        var ts: List<Int> = [];
+        for h in g.holders[n] {
+          for t in tops_of[h] {
+            if (!contains(ts, t)) {
+              ts.append(t);
+            }
+          }
+        }
+        tops_of[n] = ts;
+      } else {
+        tops_of[n] = [n];
+      }
+    }
+  }
+  var partners: Map<Int, List<Int>> = map();
+  var paired: Map<Two, Bool> = map();
+  for n in caps {
+    if (!has(g.holders, n) || len(g.holders[n]) < 2) {
+      continue;
+    }
+    let hs = g.holders[n];
+    for i in 0 .. len(hs) {
+      for j in 0 .. len(hs) {
+        if (i != j) {
+          pair_up(inout partners, inout paired, hs[i], hs[j]);
+          // the tops they lie under, when each lies under one
+          let ta = tops_of[hs[i]];
+          let tb = tops_of[hs[j]];
+          if (len(ta) == 1 && len(tb) == 1 && ta[0] != tb[0]) {
+            pair_up(inout partners, inout paired, ta[0], tb[0]);
+          }
+        }
+      }
+    }
+  }
+  // The world, then the names that lie in nothing: those that share a name next to each other (a walk of what they share),
+  // in group spheres when there are more than the directions.
+  var world: Vec = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+  world[((t.index - 1) / 2) % DIM] = match ((t.index - 1) % 2 == 0) { true => 1.0, false => -1.0, };
+  let world_radius = match (count <= 2) { true => WORLD_RADIUS, false => WORLD_RADIUS_MANY, };
+  var roots: List<Int> = [];
+  var listed: Map<Int, Bool> = map();
+  if (len(levels) > 0) {
+    for r in levels[0] {
+      if (has(listed, r)) {
+        continue;
+      }
+      listed[r] = true;
+      var walk: List<Int> = [r];
+      var at = 0;
+      while (at < len(walk)) {
+        let x = walk[at];
+        at += 1;
+        roots.append(x);
+        if (has(partners, x)) {
+          var ns: List<Int> = [];
+          for y in partners[x] {
+            if (!has(g.holders, y) && !has(listed, y)) {
+              ns.append(y);
+            }
+          }
+          sort_by(inout ns, by_name);
+          for y in ns {
+            if (!has(listed, y)) {
+              listed[y] = true;
+              walk.append(y);
+            }
+          }
+        }
+      }
+    }
+  }
+  if (len(levels) > 0) {
+    levels[0] = roots;
+  }
+  put(Meaning, t.name + "world", at: world, radius: world_radius);
+  g.put(-2, t.name + "world", world, world_radius, 0, -1);
+  var out = Placing(g: g, levels: levels, at: 0, kids_of: kids_of, partners: partners, first_of: map(), next_dir: map(), bases: map());
+  out.grouped(0, roots);
+  return out;
+}
+
+// The next level placed: whether there was one. A name with one holder is proposed in its holder's slot (or a group's in it), leaning
+// toward what it shares a name with; a name with more is proposed among all of them (where their centres point together), and Synaptic
+// puts it in the lens of as many of them as can hold it together, chosen by where they lie, not by their order.
+def Placing.more(inout a: Placing, p: Program, x: Nodes) -> Bool with actor_io {
+  if (a.at == len(a.levels)) {
+    return false;
+  }
+  let dirs = direction_count();
+  let lv = a.levels[a.at];
+  a.at += 1;
+  var asks: List<Ask> = [];
+  var proposed: Map<Int, Vec> = map();
+  var proposed_r: Map<Int, Float> = map();
+  for n in lv {
+    var within: List<String> = [];
+    var slots: List<Int> = [];
+    if (has(a.first_of, n)) {
+      slots.append(a.first_of[n]);
+      within.append(a.g.slots[a.first_of[n]].name);
+    }
+    if (has(a.g.holders, n)) {
+      for h in a.g.holders[n] {
+        for s in a.g.lifted(h) {
+          let nm = a.g.slots[s].name;
+          if (!contains(within, nm)) {
+            within.append(nm);
+            slots.append(s);
+          }
+        }
+      }
+    }
+    if (len(slots) == 0) {
+      slots.append(0);
+      within.append(a.g.slots[0].name);
+    }
+    var c: Vec = a.g.slots[slots[0]].centre;
+    var f = slots[0];
+    if (len(slots) > 1 && !has(a.first_of, n)) {
+      // among all its holders: where their centres point together, in the one that point lies deepest in
+      var sum: Vec = a.g.slots[slots[0]].centre * 0.0;
+      for s in slots {
+        sum = sum + a.g.slots[s].centre;
+      }
+      let m = norm(sum);
+      c = match (m > 1e-12) { true => sum * (1.0 / m), false => a.g.slots[slots[0]].centre, };
+      for s in slots {
+        let slack = a.g.slots[s].radius - angle(c, a.g.slots[s].centre);
+        let best = a.g.slots[f].radius - angle(c, a.g.slots[f].centre);
+        if (slack > best || (slack == best && a.g.slots[s].radius > a.g.slots[f].radius)) {
+          f = s;
+        }
+      }
+    }
+    let fs = a.g.slots[f];
+    if (fs.depth + 1 > MAX_DEPTH) {
+      a.g.unplaced += 1;
+      continue;
+    }
+    let r = SHRINK * fs.radius;
+    if (len(slots) == 1 || has(a.first_of, n)) {
+      if (!has(a.bases, f)) {
+        a.bases[f] = tangent_basis(fs.centre);
+      }
+      let i = match (has(a.next_dir, f)) { true => a.next_dir[f], false => 0, };
+      a.next_dir[f] = i + 1;
+      c = fs.centre * cos(RHO * fs.radius) + direction(a.bases[f], i % dirs) * sin(RHO * fs.radius);
+      // toward the sphere it shares a name with that is placed already and lies nearest (by how far out of it the slot
+      // is; of two as near, the wider): which, is decided by where they lie
+      if (has(a.partners, n)) {
+        var near = -1;
+        var near_c: Vec = c;
+        var near_r = 0.0;
+        var near_gap = 0.0;
+        for q in a.partners[n] {
+          var qc: Vec = c;
+          var qr = -1.0;
+          if (has(proposed, q)) {
+            qc = proposed[q];
+            qr = proposed_r[q];
+          } else if (has(a.g.of, q)) {
+            qc = a.g.slots[a.g.of[q]].centre;
+            qr = a.g.slots[a.g.of[q]].radius;
+          }
+          if (qr > 0.0) {
+            let gap = angle(c, qc) - qr;
+            if (near < 0 || gap < near_gap || (gap == near_gap && qr > near_r)) {
+              near = q;
+              near_c = qc;
+              near_r = qr;
+              near_gap = gap;
+            }
+          }
+        }
+        if (near >= 0) {
+          c = leaning(c, near_c, near_r, r, fs.centre, fs.radius);
+        }
+      }
+    }
+    proposed[n] = c;
+    proposed_r[n] = r;
+    asks.append(Ask(n, entry_of(n), c, r, fs.depth + 1, f, within));
+  }
+  let start = len(a.g.slots);
+  a.g.fit(asks);
+  // where the space put each sphere a name will be proposed in, and the groups of one with more than the directions
+  for s in start .. len(a.g.slots) {
+    let n = a.g.slots[s].node;
+    if (n >= 0) {
+      a.g.slots[s].centre = point(Meaning, a.g.slots[s].name).vec;
+      a.g.slots[s].radius = radius(Meaning, a.g.slots[s].name);
+    }
+    if (has(a.kids_of, n)) {
+      if (len(a.kids_of[n]) > dirs) {
+        var members = a.kids_of[n];
+        sort_by(inout members, fn(m: Int, n: Int) => p.before(x, m, n));
+        a.grouped(s, members);
+      }
+    }
+  }
+  return true;
+}
+
+// The names to be proposed in slot `f`: in it when they fit in its directions, else shared out among group spheres in
+// it, at most as many as the directions in each, in the order given. Gives, in `first_of`, the slot each is proposed in.
+def Placing.grouped(inout a: Placing, f: Int, members: List<Int>) with actor_io {
+  let dirs = direction_count();
+  if (len(members) <= dirs) {
+    for m in members {
+      a.first_of[m] = f;
+    }
+    return;
+  }
+  let fs = a.g.slots[f];
+  let per = (len(members) + dirs - 1) / dirs;
+  let basis = tangent_basis(fs.centre);
+  var asks: List<Ask> = [];
+  var k = 0;
+  while (k * per < len(members)) {
+    let c = fs.centre * cos(RHO * fs.radius) + direction(basis, k) * sin(RHO * fs.radius);
+    asks.append(Ask(-1, a.g.tree.name + "g" + str(f) + "." + str(k), c, SHRINK * fs.radius, fs.depth + 1, f, [fs.name]));
+    k += 1;
+  }
+  a.g.fit(asks);
+  for j in 0 .. k {
+    let nm = a.g.tree.name + "g" + str(f) + "." + str(j);
+    var s = f;
+    if (has(a.g.by_name, nm)) {
+      s = a.g.by_name[nm];
+      a.g.slots[s].centre = point(Meaning, nm).vec;
+      a.g.slots[s].radius = radius(Meaning, nm);
+    }
+    for m in slice(members, j * per, min(len(members), (j + 1) * per)) {
+      a.first_of[m] = s;
+    }
+  }
+}
+
+// The slots a name's sphere stands for as a holder: its own, or, when it is no sphere, those of its holders (the world
+// when it has none).
+def Geometry.lifted(g: Geometry, n: Int) -> List<Int> {
+  if (has(g.of, n)) {
+    return [g.of[n]];
+  }
+  var out: List<Int> = [];
+  if (has(g.holders, n)) {
+    for h in g.holders[n] {
+      for s in g.lifted(h) {
+        if (!contains(out, s)) {
+          out.append(s);
+        }
+      }
+    }
+  }
+  if (len(out) == 0) {
+    out.append(0);
+  }
+  return out;
+}
+
+// Whether a sphere of the space lies in another by its place. One that has none there is held by a link of the space.
+def lies_in(name: String, holder: String) -> Bool with actor_io {
+  return dist(point(Meaning, name), point(Meaning, holder)) + radius(Meaning, name) <= radius(Meaning, holder) + 1e-9;
+}
+
+// The spheres right around one, by its place: what it lies in by a link of the space alone is not among them.
+def placed_in(name: String) -> List<String> with actor_io {
+  let around = meets(Meaning, name, "inside");
+  return match (len(around) < 2) { true => around, false => keep(around, fn(h: String) => lies_in(name, h)), };
+}
+
+// The spheres asked for put in the space, BATCH at a time, each where it fits in what it is to lie in; of a name, the holders
+// its sphere has no room in are followed by the space's links alone.
+def Geometry.fit(inout g: Geometry, asks: List<Ask>) with actor_io {
+  var at = 0;
+  while (at < len(asks)) {
+    let end = min(len(asks), at + BATCH);
+    var names: List<String> = [];
+    var centres: List<Vec> = [];
+    var radii: List<Float> = [];
+    var withins: List<List<String>> = [];
+    var tags: List<List<String>> = [];   // a name's sphere is tagged with its tree
+    for i in at .. end {
+      tags.append(match (asks[i].node >= 0) { true => [g.tree.name], false => [], });
+      names.append(asks[i].name);
+      centres.append(asks[i].centre);
+      radii.append(asks[i].radius);
+      withins.append(asks[i].within);
+    }
+    put(Meaning, names, in: withins, tags: tags, at: centres, radius: radii);
+    for i in at .. end {
+      let a = asks[i];
+      g.put(a.node, a.name, a.centre, a.radius, a.depth, a.up);
+      if (a.node < 0) {
+        continue;
+      }
+      // the names it lies in: a group stands for the name it is in
+      let around = match (len(a.within) < 2) { true => a.within, false => keep(a.within, fn(h: String) => lies_in(a.name, h)), };
+      var in_names: List<Int> = [];
+      for nm in around {
+        let s = g.slots[g.by_name[nm]];
+        let n = match (s.node == -1) { true => g.slots[s.up].node, false => s.node, };
+        if (n >= 0 && !contains(in_names, n)) {
+          in_names.append(n);
+        }
+      }
+      if (len(in_names) >= 2) {
+        g.lens += 1;
+      }
+      if (has(g.holders, a.node)) {
+        for h in g.holders[a.node] {
+          if (!contains(in_names, h)) {
+            add_to(inout g.links, a.node, h);
+          }
+        }
+      }
+    }
+    at = end;
+  }
+}

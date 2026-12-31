@@ -1,17 +1,17 @@
 #!/bin/sh
-# Runs test_conforma as several processes side by side, one for each processor
-# (CONFORMA_JOBS sets another number): process i of n runs every n-th test from the i-th
+# Runs test_synaptic as several processes side by side, one for each processor
+# (SYNAPTIC_JOBS sets another number): process i of n runs every n-th test from the i-th
 # (--shard=i/n), so each test runs once. It prints what each process printed, in turn,
-# then the totals of all of them, in the form test_conforma prints its own:
+# then the totals of all of them, in the form test_synaptic prints its own:
 #   <passed> passed, <failed> failed, <total> total
 # and the name of each test that failed. The exit status is 1 when a test failed or a
 # process ended without its totals (a sanitizer that stopped it, a crash), else 0.
 #
-#   tests/run_tests.sh <test_conforma> [its arguments...]
+#   tests/run_tests.sh <test_synaptic> [its arguments...]
 set -u
 bin=$1
 shift
-n=${CONFORMA_JOBS:-$(nproc 2> /dev/null || echo 2)}
+n=${SYNAPTIC_JOBS:-$(nproc 2> /dev/null || echo 2)}
 tmp=$(mktemp -d)
 
 i=1

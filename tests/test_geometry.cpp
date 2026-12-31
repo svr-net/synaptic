@@ -5,13 +5,13 @@
 #include <limits>
 #include <unordered_set>
 
-#include "conforma/bench.hpp"
-#include "conforma/geometry.hpp"
+#include "synaptic/bench.hpp"
+#include "synaptic/geometry.hpp"
 #include "index_tools.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-using conforma::testing::point_of;
+using namespace synaptic;
+using synaptic::testing::point_of;
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;

@@ -1,4 +1,4 @@
-// Conforma - the links of many points at once.
+// Synaptic - the links of many points at once.
 //
 // One entry after another, each is searched for in the graph before it is linked, which costs as much as a search each. With all
 // of them there, no search is needed. The points are parted into groups of near ones: a few of a group are drawn, each point goes
@@ -21,10 +21,10 @@
 #include <numeric>
 #include <utility>
 
-#include "conforma/common.hpp"
-#include "conforma/math.h"
+#include "synaptic/common.hpp"
+#include "synaptic/math.h"
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 
@@ -246,9 +246,9 @@ struct Table {
     if (how.backend == nullptr) return false;
     rows.resize(wide);
     for (std::size_t j = 0; j < wide; ++j) rows[j] = how.points[which[j < size ? j : 0]];
-    static constexpr std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
-    const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, rows.data()}, {CONFORMA_MATH_BY_COL, nullptr, rows.data()}};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, how.dim, size, wide};
+    static constexpr std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, rows.data()}, {SYNAPTIC_MATH_BY_COL, nullptr, rows.data()}};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, how.dim, size, wide};
     if (!math::offer(how.backend, k, near.data())) return false;
     for (double& x : near) x = how.elliptic && x < 0.0 ? x : -x;
     return true;
@@ -552,4 +552,4 @@ Steps link_all(const LinkAll& how, std::vector<std::uint32_t>& lists, std::vecto
   co_await linking.run();
 }
 
-}  // namespace conforma
+}  // namespace synaptic

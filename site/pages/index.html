@@ -1,0 +1,81 @@
+<title>The Model</title>
+<meta name="description" content="Synaptic reads text, keeps what it says as things and links between them in one space, and answers questions of it. No text is kept, and nothing is learned from it.">
+<main>
+<div class="page-hero">
+<h1>Meaning, Kept as a Space</h1>
+<p class="lead story-lead">Picture a librarian who never keeps a book. She reads each one, notes who did what to whom and what is a kind of what, and lets the book go. What she keeps is a map: every thing has a place in it, a kind is a sphere that holds what is of that kind, and every fact is a line from one thing to another. Ask her something and she goes along the lines and looks into the spheres. Synaptic is that librarian, and the language the librarian is written in.</p>
+</div>
+
+<div class="stats">
+<div class="stat">{icon:file-text}<b>0</b><span>sentences, titles or documents kept</span></div>
+<div class="stat">{icon:compass}<b>1</b><span>space for the grammar, the words and all that was read</span></div>
+<div class="stat">{icon:share-2}<b>8 bytes</b><span>of store for each fact, in a text of 1 GB</span></div>
+<div class="stat">{icon:brain}<b>0</b><span>things learned from text, or counted in it</span></div>
+</div>
+
+<section class="section">
+<h2 id="idea">The Central Idea</h2>
+<p class="story">Every sentence says who did what to whom, or what something is: Fleming discovered penicillin; penicillin is an antibiotic. Keep that, and let the sentence go.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>A few lines of Synaptic read a text and answer questions of it:</p>
+<figure class="code">
+<figcaption>fleming.txt</figcaption>
+<pre data-output="fleming.txt"><code>Alexander Fleming discovered penicillin in 1928. Penicillin is an antibiotic.
+Antibiotics are medicines. Antibiotics kill bacteria. Antibiotics do not kill viruses.
+Bacteria cause infections. Some infections can cause fever.
+</code></pre>
+</figure>
+<figure class="code">
+<figcaption><a href="examples/fleming.synaptic">fleming.synaptic</a><span>synaptic run fleming.synaptic</span></figcaption>
+<pre data-example="fleming"><code>space World;
+
+print(unwrap(read_into(World, "fleming.txt")), "facts");
+
+// Who discovered penicillin?
+for way in match ("penicillin") &lt;-["discover"]- () in World {
+  print("discovered by", way[0][2]);
+}
+// What is penicillin?
+for h in over(World, "penicillin") {
+  print("penicillin is a kind of", h.name);
+}
+// What kills the bacteria that cause infections?
+for way in match ("infection") &lt;-["cause"]- () &lt;-["kill"]- () in World {
+  print(way[1][2], "kills", way[0][2], "which causes infection");
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="fleming.out"><code>8 facts
+discovered by Alexander Fleming
+penicillin is a kind of antibiotic
+penicillin is a kind of medicine
+antibiotic kills bacterium which causes infection
+</code></pre></div>
+</figure>
+<p>“Penicillin is a medicine” stands nowhere in the text. It follows: penicillin lies in the sphere of antibiotics, and that lies in the sphere of medicines.</p>
+<div class="callout"><div class="callout-title">{icon:circle-check}What follows from building it this way</div><ul>
+<li><strong>No text is kept</strong>: the names, the facts between them and, in a store, where each was read. Not a sentence, not a word that is no name.</li>
+<li><strong>Nothing is learned from text and nothing is counted.</strong> English is read by a grammar people wrote; the same text gives the same facts, on every machine.</li>
+<li><strong>One fact, once.</strong> What a second text says again is the fact already there.</li>
+<li><strong>It is not always right.</strong> How often it is, on ordinary web sentences, is <a href="quality.html">measured at every release</a>.</li>
+</ul></div>
+</details>
+</section>
+
+<section class="section">
+<h2 id="pieces">The Pieces</h2>
+<p class="story">The Model is what a text becomes and how it is asked. The Engine is how that is done for texts of any size. The Language is what both are written in, and what you write your own programs in.</p>
+<div class="cards">
+<a class="card" href="node.html"><span class="card-icon">{icon:share-2}</span><div class="card-kicker">Model</div><div class="card-title">Facts</div><p>What a sentence says, taken apart: who, does what, to whom.</p></a>
+<a class="card" href="learning.html"><span class="card-icon">{icon:graduation-cap}</span><div class="card-kicker">Model</div><div class="card-title">Points and Spheres</div><p>Where a thing lies, and what that says of it.</p></a>
+<a class="card" href="activation.html"><span class="card-icon">{icon:zap}</span><div class="card-kicker">Model</div><div class="card-title">Asking</div><p>Questions as ways along the links and looks into the spheres.</p></a>
+<a class="card" href="answer.html"><span class="card-icon">{icon:message-square-check}</span><div class="card-kicker">Model</div><div class="card-title">The Answer</div><p>What is stated, what follows, and what is not known.</p></a>
+<a class="card" href="grammar.html"><span class="card-icon">{icon:spell-check}</span><div class="card-kicker">Model</div><div class="card-title">The Grammar</div><p>English as definitions that words fill.</p></a>
+<a class="card" href="engine.html"><span class="card-icon">{icon:layers}</span><div class="card-kicker">Engine</div><div class="card-title">The Engine</div><p>One program for all of it, and a question’s way through it.</p></a>
+<a class="card" href="storage.html"><span class="card-icon">{icon:database}</span><div class="card-kicker">Engine</div><div class="card-title">The Store</div><p>The files, and what is in them.</p></a>
+<a class="card" href="ingestion.html"><span class="card-icon">{icon:hard-drive-download}</span><div class="card-kicker">Engine</div><div class="card-title">Ingestion</div><p>Text of any length, a piece at a time.</p></a>
+<a class="card" href="quality.html"><span class="card-icon">{icon:circle-check}</span><div class="card-kicker">Engine</div><div class="card-title">How Well It Reads</div><p>Measured on ordinary web sentences.</p></a>
+<a class="card" href="language.html"><span class="card-icon">{icon:cpu}</span><div class="card-kicker">Language</div><div class="card-title">The Language</div><p>Spaces, actors, no locks, native and web programs.</p></a>
+</div>
+</section>
+</main>

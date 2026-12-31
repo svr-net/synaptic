@@ -1,7 +1,7 @@
-// Grammars learned from treebanks (include/conforma/grammar.hpp): CoNLL-U read and written, a grammar learned from a
+// Grammars learned from treebanks (include/synaptic/grammar.hpp): CoNLL-U read and written, a grammar learned from a
 // small treebank made here (so that no treebank of anyone else's is needed), saved, loaded, and read with, and the
 // bytes of a grammar checked as they are loaded. The built-ins and std:grammar are tested in test_library.cpp and
-// tests/native/grammar.conforma.
+// tests/native/grammar.synaptic.
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -9,12 +9,12 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/grammar.hpp"
-#include "conforma/math.h"
-#include "conforma/math.hpp"
+#include "synaptic/grammar.hpp"
+#include "synaptic/math.h"
+#include "synaptic/math.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma::grammar;
+using namespace synaptic::grammar;
 
 namespace {
 
@@ -455,10 +455,10 @@ TEST(grammar, plain_text_teaches_groups_of_words_used_alike_on_every_math_level)
   CHECK(Grammar::train(parse_bank(treebank(1, 240)), o, text).save() == bytes);
   // the splits' kernels on the GPU simulated on the CPU, and on the simulated QPU, give the CPU's grammar
   bool known = false;
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   for (const char* level : {"gpu", "qpu"}) {
     Options on = o;
-    on.backend = conforma::math::find_backend(level, &known);
+    on.backend = synaptic::math::find_backend(level, &known);
     CHECK(on.backend != nullptr && known);
     CHECK_MSG(Grammar::train(parse_bank(treebank(1, 240)), on, text).save() == bytes, level);
   }

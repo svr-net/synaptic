@@ -1,16 +1,16 @@
 // The C++ back end (src/codegen.cpp): what the other tests leave out of the translation unit it
 // writes and of the JavaScript of a library compiled to WebAssembly. The programs that reach
 // these paths and are compiled and run (par_for over a list among them, which needs an import)
-// are in tests/native/cov_c_*.conforma.
+// are in tests/native/cov_c_*.synaptic.
 #include <string>
 #include <vector>
 
 #include "codegen.hpp"
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -23,7 +23,7 @@ std::string cpp_of(const std::string& source, bool library = false) {
   for (const Diagnostic& d : diagnostics) t::fail(__FILE__, __LINE__, render(d, source, "cov-codegen"));
   if (!ok) return {};
   SourceSet sources;
-  sources.files.push_back(SourceFile{"cov.conforma", source});
+  sources.files.push_back(SourceFile{"cov.synaptic", source});
   return codegen::emit_cpp(*program, checker.info(), sources, library);
 }
 
@@ -55,7 +55,7 @@ TEST(cov_codegen, the_kernels_of_std_list_imported_by_name_are_shared_out_among_
   };
   SourceSet sources;
   std::vector<Diagnostic> diagnostics;
-  const auto program = load_program("main.conforma", read, sources, diagnostics);
+  const auto program = load_program("main.synaptic", read, sources, diagnostics);
   Checker checker;
   const bool ok = !has_errors(diagnostics) && checker.check(*program, diagnostics);
   for (const Diagnostic& d : diagnostics) t::fail(__FILE__, __LINE__, d.message);

@@ -1,20 +1,20 @@
-// Conforma - interop: the plugin registry and the C ABI.
+// Synaptic - interop: the plugin registry and the C ABI.
 //
 // Concurrency: the registry is the one piece of process-wide mutable state in
 // the library. A registered plugin is never replaced or removed, so each kind
 // of plugin is a list that only grows, at its head, by compare-exchange: a
 // lookup reads atomics and waits for nobody. Plugin functions themselves are
 // called from the actor that owns the space or the machine.
-#include "conforma/interop.hpp"
+#include "synaptic/interop.hpp"
 
 #include <atomic>
 #include <stdexcept>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/engine.hpp"
 
-namespace conforma::interop {
+namespace synaptic::interop {
 namespace {
 
 /// Names given once. Whoever registers a name that is already taken - by an
@@ -100,7 +100,7 @@ class PluginMetric final : public IDistanceMetric {
 /// A backend behind the C vtable.
 class PluginBackend final : public quantum::IQuantumBackend {
  public:
-  PluginBackend(std::string name, const conforma_backend_vtable& vtable, void* user)
+  PluginBackend(std::string name, const synaptic_backend_vtable& vtable, void* user)
       : name_(std::move(name)), vt_(vtable), state_(vtable.create(user)) {}
   ~PluginBackend() override {
     if (vt_.destroy != nullptr) vt_.destroy(state_);
@@ -151,7 +151,7 @@ class PluginBackend final : public quantum::IQuantumBackend {
 
  private:
   std::string name_;
-  conforma_backend_vtable vt_;
+  synaptic_backend_vtable vt_;
   void* state_;
 };
 
@@ -210,27 +210,27 @@ Vec hash_embedding(std::string_view text, std::size_t dim) {
   return out;
 }
 
-}  // namespace conforma::interop
+}  // namespace synaptic::interop
 
 // --- the C ABI ------------------------------------------------------------------
 // No exception crosses these functions.
 
-struct conforma_engine {
-  conforma::SpinWord word;  ///< held while a printed line is appended or the output is copied (the Console actor has its own thread)
+struct synaptic_engine {
+  synaptic::SpinWord word;  ///< held while a printed line is appended or the output is copied (the Console actor has its own thread)
   std::string output;
   std::string output_view;
   std::string diagnostics;
-  std::unique_ptr<conforma::Engine> engine;
+  std::unique_ptr<synaptic::Engine> engine;
 };
 
 extern "C" {
 
-int conforma_register_metric(const char* name, conforma_metric_fn fn, void* user, int is_metric) {
+int synaptic_register_metric(const char* name, synaptic_metric_fn fn, void* user, int is_metric) {
   if (name == nullptr || fn == nullptr) return 0;
   try {
-    return conforma::interop::register_metric(
+    return synaptic::interop::register_metric(
                name,
-               [fn, user](const conforma::Vec& u, const conforma::Vec& v) {
+               [fn, user](const synaptic::Vec& u, const synaptic::Vec& v) {
                  return fn(u.data(), v.data(), u.size() < v.size() ? u.size() : v.size(), user);
                },
                is_metric != 0)
@@ -241,12 +241,12 @@ int conforma_register_metric(const char* name, conforma_metric_fn fn, void* user
   }
 }
 
-int conforma_register_embedding(const char* name, conforma_embedding_fn fn, void* user) {
+int synaptic_register_embedding(const char* name, synaptic_embedding_fn fn, void* user) {
   if (name == nullptr || fn == nullptr) return 0;
   try {
-    return conforma::interop::register_embedding(name,
+    return synaptic::interop::register_embedding(name,
                                                  [fn, user](std::string_view text, std::size_t dim) {
-                                                   conforma::Vec out(dim, 0.0);
+                                                   synaptic::Vec out(dim, 0.0);
                                                    if (fn(text.data(), text.size(), out.data(), dim, user) != 0) {
                                                      throw std::runtime_error("the embedding plugin reported an error");
                                                    }
@@ -259,18 +259,18 @@ int conforma_register_embedding(const char* name, conforma_embedding_fn fn, void
   }
 }
 
-int conforma_register_backend(const char* name, const conforma_backend_vtable* vtable, void* user) {
+int synaptic_register_backend(const char* name, const synaptic_backend_vtable* vtable, void* user) {
   if (name == nullptr || vtable == nullptr) return 0;
   if (vtable->create == nullptr || vtable->num_qubits == nullptr || vtable->grow == nullptr || vtable->apply == nullptr ||
       vtable->prob_one == nullptr || vtable->collapse == nullptr) {
     return 0;
   }
   try {
-    const conforma_backend_vtable copy = *vtable;
+    const synaptic_backend_vtable copy = *vtable;
     const std::string id = name;
-    return conforma::interop::register_backend(id,
-                                               [id, copy, user]() -> std::unique_ptr<conforma::quantum::IQuantumBackend> {
-                                                 return std::make_unique<conforma::interop::PluginBackend>(id, copy, user);
+    return synaptic::interop::register_backend(id,
+                                               [id, copy, user]() -> std::unique_ptr<synaptic::quantum::IQuantumBackend> {
+                                                 return std::make_unique<synaptic::interop::PluginBackend>(id, copy, user);
                                                })
                ? 1
                : 0;
@@ -279,56 +279,56 @@ int conforma_register_backend(const char* name, const conforma_backend_vtable* v
   }
 }
 
-const char* conforma_version(void) { return conforma::kVersion; }
+const char* synaptic_version(void) { return synaptic::kVersion; }
 
-conforma_engine* conforma_engine_new(uint64_t seed, unsigned threads) {
+synaptic_engine* synaptic_engine_new(uint64_t seed, unsigned threads) {
   try {
-    auto handle = std::make_unique<conforma_engine>();
-    conforma_engine* raw = handle.get();
-    conforma::EngineOptions options;
+    auto handle = std::make_unique<synaptic_engine>();
+    synaptic_engine* raw = handle.get();
+    synaptic::EngineOptions options;
     options.seed = seed;
     options.threads = threads;
     options.out = [raw](std::string_view line) {
-      const conforma::SpinHold hold(raw->word);
+      const synaptic::SpinHold hold(raw->word);
       raw->output.append(line);
       raw->output.push_back('\n');
     };
-    handle->engine = std::make_unique<conforma::Engine>(std::move(options));
+    handle->engine = std::make_unique<synaptic::Engine>(std::move(options));
     return handle.release();
   } catch (...) {
     return nullptr;
   }
 }
 
-int conforma_engine_run(conforma_engine* engine, const char* source) {
+int synaptic_engine_run(synaptic_engine* engine, const char* source) {
   if (engine == nullptr || source == nullptr) return 1;
   try {
-    std::vector<conforma::Diagnostic> diagnostics;
+    std::vector<synaptic::Diagnostic> diagnostics;
     const bool ok = engine->engine->run(source, diagnostics);
     engine->diagnostics.clear();
-    for (const conforma::Diagnostic& d : diagnostics) engine->diagnostics += conforma::to_json(d, "<source>") + "\n";
+    for (const synaptic::Diagnostic& d : diagnostics) engine->diagnostics += synaptic::to_json(d, "<source>") + "\n";
     return ok ? 0 : 1;
   } catch (const std::exception& e) {
     engine->diagnostics = std::string("{\"severity\":\"error\",\"code\":\"E0900\",\"message\":\"") +
-                          conforma::json_escape(e.what()) + "\"}\n";
+                          synaptic::json_escape(e.what()) + "\"}\n";
     return 1;
   } catch (...) {
     return 1;
   }
 }
 
-const char* conforma_engine_output(conforma_engine* engine) {
+const char* synaptic_engine_output(synaptic_engine* engine) {
   if (engine == nullptr) return "";
-  const conforma::SpinHold hold(engine->word);
+  const synaptic::SpinHold hold(engine->word);
   engine->output_view = engine->output;
   return engine->output_view.c_str();
 }
 
-const char* conforma_engine_diagnostics(conforma_engine* engine) {
+const char* synaptic_engine_diagnostics(synaptic_engine* engine) {
   return engine == nullptr ? "" : engine->diagnostics.c_str();
 }
 
-void conforma_engine_free(conforma_engine* engine) {
+void synaptic_engine_free(synaptic_engine* engine) {
   if (engine == nullptr) return;
   engine->engine.reset();  // stops the actors before the output buffer goes away
   delete engine;

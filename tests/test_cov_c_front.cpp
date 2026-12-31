@@ -4,13 +4,13 @@
 #include <string>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
 #include "ir.hpp"
 #include "test_framework.hpp"
 #include "wasm.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -38,7 +38,7 @@ std::string all(const std::vector<std::string>& problems) {
 
 #define CHECK_PROBLEM(source, part) CHECK_MSG(has_problem(parse_problems(source), part), "expected " << (part) << ", found: " << all(parse_problems(source)))
 
-/// The source again, as `conforma fmt` prints it.
+/// The source again, as `synaptic fmt` prints it.
 std::string formatted(const std::string& source) {
   std::vector<Diagnostic> diagnostics;
   const auto program = parse(source, diagnostics);
@@ -177,18 +177,18 @@ TEST(cov_load, a_module_imported_by_name_gives_a_constant_and_a_trait) {
   // `Array<Float, geo.BLADES>` and `<T: geo.Shape>` name what the module offers; inside the module
   // its own trait is named by its plain name.
   const std::map<std::string, std::string> disk = {
-      {"/m/geo.conforma",
+      {"/m/geo.synaptic",
        "const BLADES = 4;\n\ntrait Shape {\n  def area(s: Self) -> Float;\n}\n\nstruct Circle {\n  r: Float,\n}\n\n"
        "def Circle.area(c: Circle) -> Float {\n  return 3.0 * c.r * c.r;\n}\n\n"
        "def total<T: Shape>(xs: List<T>) -> Float {\n  var sum = 0.0;\n  for x in xs {\n    sum += x.area();\n  }\n  return sum;\n}\n"},
-      {"/m/main.conforma",
-       "import \"geo.conforma\" as geo;\n\ndef sum_area<T: geo.Shape>(xs: List<T>) -> Float {\n  var sum = 0.0;\n  for x in xs {\n"
+      {"/m/main.synaptic",
+       "import \"geo.synaptic\" as geo;\n\ndef sum_area<T: geo.Shape>(xs: List<T>) -> Float {\n  var sum = 0.0;\n  for x in xs {\n"
        "    sum += x.area();\n  }\n  return sum;\n}\n\nlet a: Array<Float, geo.BLADES> = [1.0, 2.0, 3.0, 4.0];\n"
        "let cs = [geo.Circle(r: 1.0), geo.Circle(r: 2.0)];\nprint(len(a), sum_area(cs), geo.total(cs));\n"},
   };
   SourceSet sources;
   std::vector<Diagnostic> diagnostics;
-  auto program = load_program("/m/main.conforma", reader_of(disk), sources, diagnostics);
+  auto program = load_program("/m/main.synaptic", reader_of(disk), sources, diagnostics);
   CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
   std::vector<std::string> lines;
   EngineOptions options;
@@ -202,12 +202,12 @@ TEST(cov_load, a_module_imported_by_name_gives_a_constant_and_a_trait) {
 }
 
 TEST(cov_load, an_import_names_a_file) {
-  const std::map<std::string, std::string> disk = {{"/m/main.conforma", "import \"\";\nprint(1);\n"}};
-  CHECK(has_problem(load_problems(disk, "/m/main.conforma"), "an import names a file"));
+  const std::map<std::string, std::string> disk = {{"/m/main.synaptic", "import \"\";\nprint(1);\n"}};
+  CHECK(has_problem(load_problems(disk, "/m/main.synaptic"), "an import names a file"));
 }
 
 TEST(cov_load, a_name_of_a_file_that_is_not_there_is_a_mistake_too) {
-  const std::map<std::string, std::string> disk = {{"/m/main.conforma", "import \"gone.conforma\" as gone;\nprint(gone.f());\n"}};
+  const std::map<std::string, std::string> disk = {{"/m/main.synaptic", "import \"gone.synaptic\" as gone;\nprint(gone.f());\n"}};
   const FileReader read = [&disk](const std::string& path, std::string& text) {
     const auto found = disk.find(path);
     if (found == disk.end()) return false;
@@ -216,7 +216,7 @@ TEST(cov_load, a_name_of_a_file_that_is_not_there_is_a_mistake_too) {
   };
   SourceSet sources;
   std::vector<Diagnostic> diagnostics;
-  const auto program = load_program("/m/main.conforma", read, sources, diagnostics);
+  const auto program = load_program("/m/main.synaptic", read, sources, diagnostics);
   CHECK(program != nullptr);
   CHECK(has_errors(diagnostics));
   std::vector<Diagnostic> checked;
@@ -225,21 +225,21 @@ TEST(cov_load, a_name_of_a_file_that_is_not_there_is_a_mistake_too) {
 
 TEST(cov_load, what_a_manifest_may_say_once) {
   const std::map<std::string, std::string> base = {
-      {"/w/app/conforma.package", "name app\nversion 0.1.0\nneeds text 0.3\n"},
-      {"/w/app/main.conforma", "import \"text:words\" as words;\nprint(words.shout(\"x\"));\n"},
-      {"/w/app/packages/text/conforma.package", "name text\nversion 0.3.2\n"},
-      {"/w/app/packages/text/words.conforma", "def shout(s: String) -> String {\n  return s + \"!\";\n}\n"},
+      {"/w/app/synaptic.package", "name app\nversion 0.1.0\nneeds text 0.3\n"},
+      {"/w/app/main.synaptic", "import \"text:words\" as words;\nprint(words.shout(\"x\"));\n"},
+      {"/w/app/packages/text/synaptic.package", "name text\nversion 0.3.2\n"},
+      {"/w/app/packages/text/words.synaptic", "def shout(s: String) -> String {\n  return s + \"!\";\n}\n"},
   };
-  CHECK(load_problems(base, "/w/app/main.conforma").empty());
+  CHECK(load_problems(base, "/w/app/main.synaptic").empty());
   const auto with = [&base](const std::string& manifest) {
     std::map<std::string, std::string> changed = base;
-    changed["/w/app/conforma.package"] = manifest;
-    return load_problems(changed, "/w/app/main.conforma");
+    changed["/w/app/synaptic.package"] = manifest;
+    return load_problems(changed, "/w/app/main.synaptic");
   };
-  CHECK(has_problem(with("name app\nname app\nversion 0.1.0\nneeds text 0.3\n"), "/w/app/conforma.package:2: the package is named twice"));
-  CHECK(has_problem(with("name app\nversion 0.1.0\nversion 0.1.0\nneeds text 0.3\n"), "conforma.package:3: the version is given twice"));
+  CHECK(has_problem(with("name app\nname app\nversion 0.1.0\nneeds text 0.3\n"), "/w/app/synaptic.package:2: the package is named twice"));
+  CHECK(has_problem(with("name app\nversion 0.1.0\nversion 0.1.0\nneeds text 0.3\n"), "synaptic.package:3: the version is given twice"));
   CHECK(has_problem(with("name app\nversion 0.1.0\nneeds text\n"), "`needs` takes a package's name and the versions it takes"));
-  CHECK(has_problem(with("name app\nversion 0.1.0\nneeds text 0.3\nneeds text 0.3.1\n"), "conforma.package:4: `text` is needed twice"));
+  CHECK(has_problem(with("name app\nversion 0.1.0\nneeds text 0.3\nneeds text 0.3.1\n"), "synaptic.package:4: `text` is needed twice"));
   // Versions before 1: `0.0.3` takes 0.0.3 only, `0.0` takes 0.0.x, `0` takes 0.x.y.
   CHECK(has_problem(with("name app\nversion 0.1.0\nneeds text 0.0.3\n"), "needs `text` 0.0.3"));
   CHECK(has_problem(with("name app\nversion 0.1.0\nneeds text 0.0\n"), "needs `text` 0.0"));
@@ -415,11 +415,11 @@ TEST(cov_wasm, the_number_of_threads_is_worked_out_as_the_engine_does) {
 
 TEST(cov_wasm, a_library_exports_its_functions_and_the_runtime_s) {
   const std::string options = wasm::library_link_options({"add", "greet"});
-  CHECK(contains(options, "-sEXPORTED_FUNCTIONS=_malloc,_free,_conforma_error,_conforma_result,_conforma_close,_conforma_math_choose,_add,_greet "));
+  CHECK(contains(options, "-sEXPORTED_FUNCTIONS=_malloc,_free,_synaptic_error,_synaptic_result,_synaptic_close,_synaptic_math_choose,_add,_greet "));
   CHECK(contains(options, "--no-entry"));
   CHECK(contains(options, "-sWASM_BIGINT=1"));
   CHECK(!contains(options, "NODERAWFS"));  // a library's files are Emscripten's, in memory
-  CHECK(contains(wasm::library_link_options({}), "_conforma_close,_conforma_math_choose "));
+  CHECK(contains(wasm::library_link_options({}), "_synaptic_close,_synaptic_math_choose "));
 }
 
 TEST(cov_c_front, a_case_of_underscore_without_a_condition_takes_the_rest) {

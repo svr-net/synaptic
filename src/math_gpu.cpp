@@ -1,4 +1,4 @@
-// Conforma - the GPU simulated on the CPU: the last level of the chain `gpu` (conforma/math.h).
+// Synaptic - the GPU simulated on the CPU: the last level of the chain `gpu` (synaptic/math.h).
 //
 // What the compute shader of the Vulkan level (src/math_gpu.comp) does, done on the CPU,
 // invocation by invocation, in the same order: an invocation of a map works out one item; an
@@ -25,10 +25,10 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/common.hpp"
+#include "synaptic/common.hpp"
 #include "math_levels.hpp"
 
-namespace conforma::math {
+namespace synaptic::math {
 
 namespace {
 
@@ -40,15 +40,15 @@ constexpr std::size_t kThreadedItems = 1u << 16;
 
 /// Item i at (r, c): the first `size` operations of the description run on a stack, one
 /// operation at a time, as the shader runs them; the stack is left in `stack`.
-double item(const conforma_math_kernel& k, std::size_t r, std::size_t c, std::size_t i, std::size_t size, double* stack) {
+double item(const synaptic_math_kernel& k, std::size_t r, std::size_t c, std::size_t i, std::size_t size, double* stack) {
   std::size_t sp = 0;
   for (std::size_t p = 0; p < size; ++p) {
     const std::uint8_t op = k.code[p];
-    if (op == CONFORMA_MATH_INPUT) {
-      const conforma_math_input& in = k.inputs[k.code[++p]];
-      const double* base = in.axis == CONFORMA_MATH_VECTOR ? in.data : in.axis == CONFORMA_MATH_BY_ROW ? in.rows[r] : in.rows[c];
+    if (op == SYNAPTIC_MATH_INPUT) {
+      const synaptic_math_input& in = k.inputs[k.code[++p]];
+      const double* base = in.axis == SYNAPTIC_MATH_VECTOR ? in.data : in.axis == SYNAPTIC_MATH_BY_ROW ? in.rows[r] : in.rows[c];
       stack[sp++] = base[i];
-    } else if (op == CONFORMA_MATH_SCALAR) {
+    } else if (op == SYNAPTIC_MATH_SCALAR) {
       stack[sp++] = k.scalars[k.code[++p]];
     } else if (one_value(op)) {
       stack[sp - 1] = apply(op, stack[sp - 1]);  // NEG, ABS, SQRT, EXP, ACOS, ASIN: the CPU's
@@ -56,22 +56,22 @@ double item(const conforma_math_kernel& k, std::size_t r, std::size_t c, std::si
       --sp;
       const double a = stack[sp - 1];
       const double b = stack[sp];
-      stack[sp - 1] = op == CONFORMA_MATH_ADD ? a + b : op == CONFORMA_MATH_SUB ? a - b : op == CONFORMA_MATH_MUL ? a * b : a / b;
+      stack[sp - 1] = op == SYNAPTIC_MATH_ADD ? a + b : op == SYNAPTIC_MATH_SUB ? a - b : op == SYNAPTIC_MATH_MUL ? a * b : a / b;
     }
   }
   return stack[0];
 }
 
-double item(const conforma_math_kernel& k, std::size_t r, std::size_t c, std::size_t i) {
+double item(const synaptic_math_kernel& k, std::size_t r, std::size_t c, std::size_t i) {
   double stack[kMaxStack];
   return item(k, r, c, i, k.code_size, stack);
 }
 
 /// Item i of an accurate sum (math.h): the product x * y of the two values under a final MUL,
 /// or the value times 1.0.
-Two accurate_item(const conforma_math_kernel& k, std::size_t r, std::size_t c, std::size_t i) {
+Two accurate_item(const synaptic_math_kernel& k, std::size_t r, std::size_t c, std::size_t i) {
   double stack[kMaxStack];
-  if (k.code[k.code_size - 1] == CONFORMA_MATH_MUL) {
+  if (k.code[k.code_size - 1] == SYNAPTIC_MATH_MUL) {
     (void)item(k, r, c, i, k.code_size - 1, stack);
     return Two{stack[0], stack[1]};
   }
@@ -115,13 +115,13 @@ void invocations(std::size_t count, bool threaded, const Body& body) {
 
 }  // namespace
 
-std::size_t gpu_work(const conforma_math_kernel& k) {
-  if (k.shape == CONFORMA_MATH_MAP) return k.n;
+std::size_t gpu_work(const synaptic_math_kernel& k) {
+  if (k.shape == SYNAPTIC_MATH_MAP) return k.n;
   return k.rows * k.cols * std::max<std::size_t>(blocks_of(k.n), 1) * kLanes;
 }
 
-void gpu_invocation(const conforma_math_kernel& k, std::size_t w, double* result) {
-  if (k.shape == CONFORMA_MATH_MAP) {
+void gpu_invocation(const synaptic_math_kernel& k, std::size_t w, double* result) {
+  if (k.shape == SYNAPTIC_MATH_MAP) {
     result[w] = item(k, 0, 0, w);
     return;
   }
@@ -153,7 +153,7 @@ namespace {
 
 /// One invocation of an accurate sum: the pair (s, c) of one lane of one block of one
 /// result, into pairs[2w] and pairs[2w + 1].
-void accurate_invocation(const conforma_math_kernel& k, std::size_t w, double* pairs) {
+void accurate_invocation(const synaptic_math_kernel& k, std::size_t w, double* pairs) {
   const std::size_t blocks = std::max<std::size_t>(blocks_of(k.n), 1);
   const std::size_t lane = w % kLanes;
   const std::size_t rest = w / kLanes;
@@ -187,9 +187,9 @@ void join_accurate_lanes(const double* pairs, std::size_t results, std::size_t b
 
 }  // namespace
 
-bool gpu_layout(const conforma_math_kernel& k, GpuLayout& layout) {
+bool gpu_layout(const synaptic_math_kernel& k, GpuLayout& layout) {
   if (accurate(k.shape)) return false;
-  layout.map = k.shape == CONFORMA_MATH_MAP;
+  layout.map = k.shape == SYNAPTIC_MATH_MAP;
   layout.results = layout.map ? k.n : std::uint64_t{k.rows} * k.cols;
   if (layout.results == 0) return true;
   layout.blocks = std::max<std::uint64_t>(blocks_of(k.n), 1);
@@ -198,9 +198,9 @@ bool gpu_layout(const conforma_math_kernel& k, GpuLayout& layout) {
   if (k.n >= (std::uint64_t{1} << 31) || layout.work >= (std::uint64_t{1} << 32)) return false;
   for (std::size_t p = 0; p < k.code_size; ++p) {
     const std::uint8_t op = k.code[p];
-    if (op == CONFORMA_MATH_INPUT || op == CONFORMA_MATH_SCALAR) {
+    if (op == SYNAPTIC_MATH_INPUT || op == SYNAPTIC_MATH_SCALAR) {
       ++p;
-    } else if (op >= CONFORMA_MATH_SQRT && op <= CONFORMA_MATH_ASIN) {
+    } else if (op >= SYNAPTIC_MATH_SQRT && op <= SYNAPTIC_MATH_ASIN) {
       return false;
     }
   }
@@ -210,13 +210,13 @@ bool gpu_layout(const conforma_math_kernel& k, GpuLayout& layout) {
   std::vector<std::uint32_t> tables;
   std::uint64_t at = 0;
   for (std::size_t j = 0; j < k.n_inputs; ++j) {
-    const conforma_math_input& in = k.inputs[j];
+    const synaptic_math_input& in = k.inputs[j];
     layout.meta[2 * j] = in.axis;
-    if (in.axis == CONFORMA_MATH_VECTOR) {
+    if (in.axis == SYNAPTIC_MATH_VECTOR) {
       layout.meta[2 * j + 1] = static_cast<std::uint32_t>(at);
       at += k.n;
     } else {
-      const std::size_t rows = in.axis == CONFORMA_MATH_BY_ROW ? k.rows : k.cols;
+      const std::size_t rows = in.axis == SYNAPTIC_MATH_BY_ROW ? k.rows : k.cols;
       layout.meta[2 * j + 1] = static_cast<std::uint32_t>(2 * k.n_inputs + tables.size());
       for (std::size_t r = 0; r < rows; ++r) {
         tables.push_back(static_cast<std::uint32_t>(at));
@@ -229,33 +229,33 @@ bool gpu_layout(const conforma_math_kernel& k, GpuLayout& layout) {
   return at < (std::uint64_t{1} << 32);
 }
 
-void gpu_fill(const conforma_math_kernel& k, const GpuLayout& layout, double* data) {
+void gpu_fill(const synaptic_math_kernel& k, const GpuLayout& layout, double* data) {
   if (k.n == 0) return;
   for (std::size_t j = 0; j < k.n_inputs; ++j) {
-    const conforma_math_input& in = k.inputs[j];
-    if (in.axis == CONFORMA_MATH_VECTOR) {
+    const synaptic_math_input& in = k.inputs[j];
+    if (in.axis == SYNAPTIC_MATH_VECTOR) {
       std::memcpy(data + layout.meta[2 * j + 1], in.data, k.n * sizeof(double));
     } else {
-      const std::size_t rows = in.axis == CONFORMA_MATH_BY_ROW ? k.rows : k.cols;
+      const std::size_t rows = in.axis == SYNAPTIC_MATH_BY_ROW ? k.rows : k.cols;
       for (std::size_t r = 0; r < rows; ++r) std::memcpy(data + layout.meta[layout.meta[2 * j + 1] + r], in.rows[r], k.n * sizeof(double));
     }
   }
 }
 
-void gpu_finish(const conforma_math_kernel& k, const GpuLayout& layout, const double* got, double* out) {
+void gpu_finish(const synaptic_math_kernel& k, const GpuLayout& layout, const double* got, double* out) {
   if (layout.map) {
     std::memcpy(out, got, k.n * sizeof(double));
   } else {
-    join_lanes(got, static_cast<std::size_t>(layout.results), static_cast<std::size_t>(layout.blocks), k.shape == CONFORMA_MATH_SUM_SQRT, out);
+    join_lanes(got, static_cast<std::size_t>(layout.results), static_cast<std::size_t>(layout.blocks), k.shape == SYNAPTIC_MATH_SUM_SQRT, out);
   }
 }
 
-bool simulated_gpu_run(const conforma_math_kernel& k, double* out) {
+bool simulated_gpu_run(const synaptic_math_kernel& k, double* out) {
   const std::size_t work = gpu_work(k);
-  const std::size_t results = k.shape == CONFORMA_MATH_MAP ? k.n : k.rows * k.cols;
+  const std::size_t results = k.shape == SYNAPTIC_MATH_MAP ? k.n : k.rows * k.cols;
   if (results == 0) return true;
-  const bool threaded = std::max<std::size_t>(k.n, 1) * (k.shape == CONFORMA_MATH_MAP ? 1 : results) >= kThreadedItems;
-  if (k.shape == CONFORMA_MATH_MAP) {
+  const bool threaded = std::max<std::size_t>(k.n, 1) * (k.shape == SYNAPTIC_MATH_MAP ? 1 : results) >= kThreadedItems;
+  if (k.shape == SYNAPTIC_MATH_MAP) {
     invocations(work, threaded, [&](std::size_t w) { gpu_invocation(k, w, out); });
     return true;
   }
@@ -267,8 +267,8 @@ bool simulated_gpu_run(const conforma_math_kernel& k, double* out) {
   }
   std::vector<double> lanes(work, 0.0);
   invocations(work, threaded, [&](std::size_t w) { gpu_invocation(k, w, lanes.data()); });
-  join_lanes(lanes.data(), results, std::max<std::size_t>(blocks_of(k.n), 1), k.shape == CONFORMA_MATH_SUM_SQRT, out);
+  join_lanes(lanes.data(), results, std::max<std::size_t>(blocks_of(k.n), 1), k.shape == SYNAPTIC_MATH_SUM_SQRT, out);
   return true;
 }
 
-}  // namespace conforma::math
+}  // namespace synaptic::math

@@ -1,4 +1,4 @@
-// Conforma - recursive-descent parser and the formatter (`fmt`).
+// Synaptic - recursive-descent parser and the formatter (`fmt`).
 //
 // Grammar (informal; the formatter prints exactly this shape):
 //
@@ -63,10 +63,10 @@
 #include <filesystem>
 #include <system_error>
 
-#include "conforma/ast.hpp"
-#include "conforma/common.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/common.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 namespace ast {
 
@@ -3084,14 +3084,14 @@ void join_library(ast::Program& program, std::vector<Diagnostic>& diagnostics, c
 namespace {
 
 // --- packages ------------------------------------------------------------------
-// A package is a directory with a file `conforma.package`: its name, its version, and
+// A package is a directory with a file `synaptic.package`: its name, its version, and
 // the packages it needs, each with the versions it takes. The package of a program is
 // the nearest such directory from the file it starts in upwards; the packages it needs
 // are the directories `packages/<name>` beside its manifest. `import "geometry:shapes";`
-// names the file shapes.conforma of the package `geometry`. Nothing is read until an
+// names the file shapes.synaptic of the package `geometry`. Nothing is read until an
 // import names a package, so a manifest above a program that uses none changes nothing.
 
-constexpr const char* kManifest = "conforma.package";
+constexpr const char* kManifest = "synaptic.package";
 
 /// `dir` and a path in it, as one path ("" is the current directory).
 std::string within(const std::string& dir, const std::string& path) {
@@ -3176,7 +3176,7 @@ struct Package {
   std::string name;
   std::string version;
   std::string dir;       ///< its directory, as the program's files are named
-  std::string manifest;  ///< the path of its conforma.package
+  std::string manifest;  ///< the path of its synaptic.package
   struct Need {
     std::string name;
     std::string wanted;
@@ -3259,7 +3259,7 @@ class Packages {
     if (list_.empty()) {
       error(at, "`" + package_name + ":` names a package, and there is no " + kManifest + " in the directory of `" + start_ +
                     "` or above it",
-            "a package is a directory with a file conforma.package: the lines `name app`, `version 0.1.0`, and `needs " +
+            "a package is a directory with a file synaptic.package: the lines `name app`, `version 0.1.0`, and `needs " +
                 package_name + " 1.0` for each package it uses, which is found in packages/" + package_name);
       return false;
     }
@@ -3284,10 +3284,10 @@ class Packages {
     const std::string tidy = tidy_path(path);
     if (path.empty() || path[0] == '/' || tidy == ".." || tidy.rfind("../", 0) == 0) {
       error(at, "`" + wanted + "` names no file inside the package",
-            "after `" + package_name + ":` comes a path inside the package's directory: `" + package_name + ":shapes` is its shapes.conforma");
+            "after `" + package_name + ":` comes a path inside the package's directory: `" + package_name + ":shapes` is its shapes.synaptic");
       return false;
     }
-    if (path.size() < 9 || path.compare(path.size() - 9, 9, ".conforma") != 0) path += ".conforma";
+    if (path.size() < 9 || path.compare(path.size() - 9, 9, ".synaptic") != 0) path += ".synaptic";
     target = within(list_[static_cast<std::size_t>(found)].dir, path);
     package = found;
     return true;
@@ -3358,7 +3358,7 @@ class Packages {
         std::string dep_text;
         if (!read_(dep.manifest, dep_text)) {
           error(at, "`" + list_[me].name + "` needs the package `" + need.name + "`, and there is no " + dep.manifest,
-                "the packages a program needs are the directories packages/<name> beside its own conforma.package (" +
+                "the packages a program needs are the directories packages/<name> beside its own synaptic.package (" +
                     list_[0].manifest + ")");
           dep.name = need.name;  // reported once
           list_.push_back(std::move(dep));
@@ -3606,4 +3606,4 @@ std::unique_ptr<ast::FuncDecl> copy(const ast::FuncDecl& from) {
   return to;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

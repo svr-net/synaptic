@@ -10,7 +10,7 @@ next: 9223372036854775808
 deposit: 5 12
 note: from the host
 third: 0
-exported.conforma:75:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
+exported.synaptic:75:10: error[E0900]: index 2 is outside 0 .. 2 (exclusive)
  75 |   return xs[2];
     |          ^^
 ok

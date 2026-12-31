@@ -1,4 +1,4 @@
-// Conforma - the links of many points at once (a layer of an EC-HNSW index), on all the threads or in steps. See link_all.cpp.
+// Synaptic - the links of many points at once (a layer of an EC-HNSW index), on all the threads or in steps. See link_all.cpp.
 #pragma once
 
 #include <cstddef>
@@ -6,10 +6,10 @@
 #include <functional>
 #include <vector>
 
-#include "conforma/math.hpp"
+#include "synaptic/math.hpp"
 #include "steps.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 struct LinkAll {
   std::size_t count = 0;                  ///< the points, by their numbers 0 .. count - 1
@@ -32,4 +32,4 @@ struct LinkAll {
 /// nor on how many steps are done at a time. What is given stays as it is until then.
 Steps link_all(const LinkAll& how, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts);
 
-}  // namespace conforma
+}  // namespace synaptic

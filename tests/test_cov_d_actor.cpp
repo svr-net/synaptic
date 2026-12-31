@@ -15,11 +15,11 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/actor.hpp"
+#include "synaptic/actor.hpp"
 #include "id_trie.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 using namespace std::chrono_literals;
 
 namespace {
@@ -35,7 +35,7 @@ SystemConfig deterministic() {
 }
 
 std::string temp_path(const std::string& name) {
-  return (std::filesystem::temp_directory_path() / ("conforma_cov_d_actor_" + std::to_string(::getpid()) + "_" + name)).string();
+  return (std::filesystem::temp_directory_path() / ("synaptic_cov_d_actor_" + std::to_string(::getpid()) + "_" + name)).string();
 }
 
 /// Spins (with a pause) until `done` holds or `limit` has passed; true when it held.
@@ -447,7 +447,7 @@ namespace {
 
 std::filesystem::path log_dir(const std::string& name) {
   const std::filesystem::path dir =
-      std::filesystem::temp_directory_path() / ("conforma-cov-d-actor-" + name + "-" + std::to_string(::getpid()));
+      std::filesystem::temp_directory_path() / ("synaptic-cov-d-actor-" + name + "-" + std::to_string(::getpid()));
   std::filesystem::remove_all(dir);
   return dir;
 }
@@ -480,7 +480,7 @@ class Logged final : public Actor {
   }
   bool state_entries(std::vector<std::string>& out) const override {
     const RuntimeValue c(count_);
-    out = conforma::state_entries(count_field(), {&c});
+    out = synaptic::state_entries(count_field(), {&c});
     return true;
   }
 

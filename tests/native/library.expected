@@ -15,7 +15,7 @@ Some(3) Some(10) None true Some(0)
 [a, , b] [abc] 1 [a, b, ] [abc] [, , ] 2
 [alpha,  beta, , gamma] 20 20 []
 a, b, c [] ababab []
-a+b+c ba abc CONFORMA 1.0 é mixed
+a+b+c ba abc SYNAPTIC 1.0 é mixed
 007 ab... long [**]
 Some(42) Some(-17) Some(5) None None None None
 Some(9223372036854775807) Some(-9223372036854775808) None None Some(0)

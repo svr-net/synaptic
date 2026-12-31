@@ -1,4 +1,4 @@
-// The functions extern_geo.hpp declares: compiled with tests/native/compiled/extern.conforma.
+// The functions extern_geo.hpp declares: compiled with tests/native/compiled/extern.synaptic.
 #include "extern_geo.hpp"
 
 #include <cctype>

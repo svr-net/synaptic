@@ -1,4 +1,4 @@
-// C++ that tests/native/compiled/extern.conforma calls (`extern "extern_geo.hpp", "extern_geo.cpp"`).
+// C++ that tests/native/compiled/extern.synaptic calls (`extern "extern_geo.hpp", "extern_geo.cpp"`).
 #pragma once
 
 #include <array>

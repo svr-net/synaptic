@@ -4,11 +4,11 @@
 #include <memory>
 #include <string>
 
-#include "conforma/ast.hpp"
+#include "synaptic/ast.hpp"
 #include "fuse.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 using ast::Expr;
 using ast::ExprPtr;
 
@@ -72,31 +72,31 @@ TEST(cov_d_fuse, an_elementwise_call_of_a_deep_operation_takes_it_as_one_leaf) {
   CHECK(fuse::plan(*e, every_vec, every_builtin, plan));
   CHECK_EQ(plan.kernel.leaves.size(), std::size_t{1});
   CHECK(plan.kernel.leaves[0] == fuse::Leaf::Vector);
-  CHECK_EQ(plan.kernel.shape, std::uint32_t{CONFORMA_MATH_MAP});
+  CHECK_EQ(plan.kernel.shape, std::uint32_t{SYNAPTIC_MATH_MAP});
   CHECK(plan.kernel.gives == fuse::Gives::Vec);
   CHECK_EQ(plan.kernel.code.size(), std::size_t{3});  // INPUT 0, SQRT
-  CHECK_EQ(plan.kernel.code[2], std::uint8_t{CONFORMA_MATH_SQRT});
+  CHECK_EQ(plan.kernel.code[2], std::uint8_t{SYNAPTIC_MATH_SQRT});
 }
 
 TEST(cov_d_fuse, the_kernels_of_builtins_called_on_values) {
   fuse::Kernel k;
   const Span span{};
   CHECK(fuse::leaf_call("dot", 2, span, k));
-  CHECK_EQ(k.shape, std::uint32_t{CONFORMA_MATH_SUM});
+  CHECK_EQ(k.shape, std::uint32_t{SYNAPTIC_MATH_SUM});
   CHECK(k.gives == fuse::Gives::Float);
   CHECK_EQ(k.joins.size(), std::size_t{1});
   CHECK(fuse::leaf_call("dot_accurate", 2, span, k));
-  CHECK_EQ(k.shape, std::uint32_t{CONFORMA_MATH_SUM_ACCURATE});
+  CHECK_EQ(k.shape, std::uint32_t{SYNAPTIC_MATH_SUM_ACCURATE});
   CHECK(fuse::leaf_call("norm", 1, span, k));
-  CHECK_EQ(k.shape, std::uint32_t{CONFORMA_MATH_SUM_SQRT});
+  CHECK_EQ(k.shape, std::uint32_t{SYNAPTIC_MATH_SUM_SQRT});
   CHECK(fuse::leaf_call("norm_accurate", 1, span, k));
-  CHECK_EQ(k.shape, std::uint32_t{CONFORMA_MATH_SUM_ACCURATE_SQRT});
+  CHECK_EQ(k.shape, std::uint32_t{SYNAPTIC_MATH_SUM_ACCURATE_SQRT});
   CHECK(fuse::leaf_call("matvec", 2, span, k));
-  CHECK_EQ(k.shape, std::uint32_t{CONFORMA_MATH_SUM});
+  CHECK_EQ(k.shape, std::uint32_t{SYNAPTIC_MATH_SUM});
   CHECK(k.gives == fuse::Gives::Vec);
   CHECK_EQ(k.first, std::size_t{1});
   CHECK(fuse::leaf_call("distances", 2, span, k));
-  CHECK_EQ(k.shape, std::uint32_t{CONFORMA_MATH_SUM_SQRT});
+  CHECK_EQ(k.shape, std::uint32_t{SYNAPTIC_MATH_SUM_SQRT});
   CHECK_EQ(k.code.size(), std::size_t{11});
   CHECK(fuse::leaf_call("dots", 2, span, k));
   CHECK(k.gives == fuse::Gives::Matrix);

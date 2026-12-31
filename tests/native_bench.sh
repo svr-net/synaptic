@@ -1,6 +1,6 @@
 #!/bin/sh
-# Times each program of bench/ three ways: the interpreter (`conforma run`), the
-# ahead-of-time compiled executable (`conforma build`), and the same program written
+# Times each program of bench/ three ways: the interpreter (`synaptic run`), the
+# ahead-of-time compiled executable (`synaptic build`), and the same program written
 # by hand in C++ (bench/<name>.cpp, g++ -O2). The three must print the same line.
 # Best of three runs each: wall-clock time of the whole process, and its peak resident
 # memory as the operating system accounts it (bench/tools/peak.cpp).
@@ -9,7 +9,7 @@
 # 32 MiB that this script writes. After the table, the compiled `scan` reads files of
 # 32 MiB, 256 MiB and 1 GiB: its memory is the same for all three.
 #
-#   tests/native_bench.sh <absolute path of conforma> <bench/>
+#   tests/native_bench.sh <absolute path of synaptic> <bench/>
 set -u
 bin=$1
 dir=$2
@@ -40,8 +40,8 @@ best() {
 
 printf '%-10s %8s %8s %8s %9s %8s   %8s %8s %8s\n' program interp native hand speedup vs_hand interp native hand
 printf '%-10s %8s %8s %8s %9s %8s   %8s %8s %8s\n' '' ms ms ms '' '' MiB MiB MiB
-for f in "$dir"/*.conforma; do
-  name=$(basename "$f" .conforma)
+for f in "$dir"/*.synaptic; do
+  name=$(basename "$f" .synaptic)
   args=
   if [ -f "$dir/$name.args" ]; then args=$(sed "s|@DATA@|$tmp/data.txt|g" "$dir/$name.args"); fi
   "$bin" build "$f" -o "$tmp/$name" > "$tmp/build.txt" 2>&1 || { echo "FAIL  build $name"; cat "$tmp/build.txt"; failures=$((failures + 1)); continue; }

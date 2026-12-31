@@ -1,11 +1,11 @@
-// Conforma - which arithmetic on vectors and matrices becomes one fused kernel.
+// Synaptic - which arithmetic on vectors and matrices becomes one fused kernel.
 //
 // The interpreter (src/ir.cpp, OpCode::Fused) and the C++ back end (src/codegen.cpp) plan a
 // kernel the same way, here: a tree of `+ - * /`, unary `-` and the built-ins abs, sqrt, exp,
 // acos and asin of a Vec, whose value is a Vec, and the built-ins dot, norm, dot_accurate,
 // norm_accurate (an accurate sum, math.h), matvec, dots and distances (over such trees),
 // become one description
-// (conforma/math.h). What is not arithmetic on vectors - a variable, a call, a scalar worked
+// (synaptic/math.h). What is not arithmetic on vectors - a variable, a call, a scalar worked
 // out of numbers - is a leaf: it is worked out first, in the order the program has it, and
 // the kernel reads it.
 #pragma once
@@ -16,10 +16,10 @@
 #include <string>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/math.h"
+#include "synaptic/ast.hpp"
+#include "synaptic/math.h"
 
-namespace conforma::fuse {
+namespace synaptic::fuse {
 
 /// What a leaf is: a vector (one item per i), a number, or a list of vectors that the
 /// result's rows (or columns) follow.
@@ -39,7 +39,7 @@ struct Join {
 /// A planned kernel: everything but the expressions of its leaves.
 struct Kernel {
   std::string name;  ///< the operator, or the built-in: dot, norm, matvec, dots, distances
-  std::uint32_t shape = CONFORMA_MATH_MAP;
+  std::uint32_t shape = SYNAPTIC_MATH_MAP;
   Gives gives = Gives::Vec;
   std::vector<std::uint8_t> code;
   std::vector<Leaf> leaves;  ///< in the order they are worked out; inputs and scalars are numbered apart
@@ -61,11 +61,11 @@ using Builtin = std::function<bool(const ast::Expr&)>;
 /// The operation of the built-in `fn` on each item of a Vec (abs, sqrt, exp, acos, asin;
 /// math part three), or 0.
 inline std::uint8_t elementwise(const std::string& fn) {
-  if (fn == "abs") return CONFORMA_MATH_ABS;
-  if (fn == "sqrt") return CONFORMA_MATH_SQRT;
-  if (fn == "exp") return CONFORMA_MATH_EXP;
-  if (fn == "acos") return CONFORMA_MATH_ACOS;
-  if (fn == "asin") return CONFORMA_MATH_ASIN;
+  if (fn == "abs") return SYNAPTIC_MATH_ABS;
+  if (fn == "sqrt") return SYNAPTIC_MATH_SQRT;
+  if (fn == "exp") return SYNAPTIC_MATH_EXP;
+  if (fn == "acos") return SYNAPTIC_MATH_ACOS;
+  if (fn == "asin") return SYNAPTIC_MATH_ASIN;
   return 0;
 }
 
@@ -138,14 +138,14 @@ class Builder {
   /// The tree of a Vec expression: its operations, down to its leaves.
   int tree(const ast::Expr& e) {
     if (!vector_op(e, type_of_, builtin_)) return leaf(e, Leaf::Vector);
-    if (e.kind == ast::Expr::Kind::Unary) return op(CONFORMA_MATH_NEG, tree(*e.args[0]), -1, e.span);
+    if (e.kind == ast::Expr::Kind::Unary) return op(SYNAPTIC_MATH_NEG, tree(*e.args[0]), -1, e.span);
     if (e.kind == ast::Expr::Kind::Call) return op(elementwise(e.text), tree(*e.args[0]), -1, e.span);
     const int a = side(*e.args[0]);
     const int b = side(*e.args[1]);
-    const std::uint8_t code = e.text == "+"   ? CONFORMA_MATH_ADD
-                              : e.text == "-" ? CONFORMA_MATH_SUB
-                              : e.text == "*" ? CONFORMA_MATH_MUL
-                                              : CONFORMA_MATH_DIV;
+    const std::uint8_t code = e.text == "+"   ? SYNAPTIC_MATH_ADD
+                              : e.text == "-" ? SYNAPTIC_MATH_SUB
+                              : e.text == "*" ? SYNAPTIC_MATH_MUL
+                                              : SYNAPTIC_MATH_DIV;
     return op(code, a, b, e.span);
   }
 
@@ -157,11 +157,11 @@ class Builder {
     std::vector<std::uint8_t>& code = plan_.kernel.code;
     switch (n.kind) {
       case Node::Kind::Input:
-        code.push_back(CONFORMA_MATH_INPUT);
+        code.push_back(SYNAPTIC_MATH_INPUT);
         code.push_back(static_cast<std::uint8_t>(n.index));
         break;
       case Node::Kind::Scalar:
-        code.push_back(CONFORMA_MATH_SCALAR);
+        code.push_back(SYNAPTIC_MATH_SCALAR);
         code.push_back(static_cast<std::uint8_t>(n.index));
         break;
       case Node::Kind::Op:
@@ -188,10 +188,10 @@ class Builder {
 inline bool shallow(const std::vector<std::uint8_t>& code) {
   std::size_t depth = 0;
   for (std::size_t pc = 0; pc < code.size(); ++pc) {
-    if (code[pc] == CONFORMA_MATH_INPUT || code[pc] == CONFORMA_MATH_SCALAR) {
+    if (code[pc] == SYNAPTIC_MATH_INPUT || code[pc] == SYNAPTIC_MATH_SCALAR) {
       ++pc;
       if (++depth > 64) return false;
-    } else if (code[pc] != CONFORMA_MATH_NEG && (code[pc] < CONFORMA_MATH_ABS || code[pc] > CONFORMA_MATH_ASIN)) {
+    } else if (code[pc] != SYNAPTIC_MATH_NEG && (code[pc] < SYNAPTIC_MATH_ABS || code[pc] > SYNAPTIC_MATH_ASIN)) {
       --depth;  // an operation on two values
     }
   }
@@ -217,53 +217,53 @@ inline bool call(const ast::Expr& e, const TypeOf& type_of, const Builtin& built
   if ((fn == "dot" || fn == "dot_accurate") && e.args.size() == 2) {
     const int x = vector(0);
     const int y = vector(1);
-    const int root = b.op(CONFORMA_MATH_MUL, x, y, e.span);
-    k.shape = fn == "dot" ? CONFORMA_MATH_SUM : CONFORMA_MATH_SUM_ACCURATE;
+    const int root = b.op(SYNAPTIC_MATH_MUL, x, y, e.span);
+    k.shape = fn == "dot" ? SYNAPTIC_MATH_SUM : SYNAPTIC_MATH_SUM_ACCURATE;
     k.gives = Gives::Float;
     k.first = b.first(root);
     b.emit(root);
   } else if ((fn == "norm" || fn == "norm_accurate") && e.args.size() == 1) {
     const int x = vector(0);
-    k.shape = fn == "norm" ? CONFORMA_MATH_SUM_SQRT : CONFORMA_MATH_SUM_ACCURATE_SQRT;
+    k.shape = fn == "norm" ? SYNAPTIC_MATH_SUM_SQRT : SYNAPTIC_MATH_SUM_ACCURATE_SQRT;
     k.gives = Gives::Float;
     k.first = b.first(x);
     b.emit(x);  // x * x: the tree twice, its leaves worked out once
     b.emit(x);
-    k.code.push_back(CONFORMA_MATH_MUL);
+    k.code.push_back(SYNAPTIC_MATH_MUL);
   } else if ((fn == "matvec" || fn == "distances") && e.args.size() == 2) {
     const int m = b.leaf(*e.args[0], Leaf::Rows);
     const int x = vector(1);
     k.gives = Gives::Vec;
     k.first = b.first(x);
     if (fn == "matvec") {
-      k.shape = CONFORMA_MATH_SUM;
+      k.shape = SYNAPTIC_MATH_SUM;
       b.emit(m);
       b.emit(x);
-      k.code.push_back(CONFORMA_MATH_MUL);
+      k.code.push_back(SYNAPTIC_MATH_MUL);
     } else {  // (m_r - q) * (m_r - q), the square root of its sum
-      k.shape = CONFORMA_MATH_SUM_SQRT;
+      k.shape = SYNAPTIC_MATH_SUM_SQRT;
       for (int twice = 0; twice < 2; ++twice) {
         b.emit(m);
         b.emit(x);
-        k.code.push_back(CONFORMA_MATH_SUB);
+        k.code.push_back(SYNAPTIC_MATH_SUB);
       }
-      k.code.push_back(CONFORMA_MATH_MUL);
+      k.code.push_back(SYNAPTIC_MATH_MUL);
     }
   } else if (elementwise_call(e, type_of, builtin)) {  // the argument a leaf: always fits
     const int x = vector(0);
     const int root = b.op(elementwise(fn), x, -1, e.span);
-    k.shape = CONFORMA_MATH_MAP;
+    k.shape = SYNAPTIC_MATH_MAP;
     k.gives = Gives::Vec;
     k.first = b.first(root);
     b.emit(root);
   } else if (fn == "dots" && e.args.size() == 2) {
     const int x = b.leaf(*e.args[0], Leaf::Rows);
     const int y = b.leaf(*e.args[1], Leaf::Cols);
-    k.shape = CONFORMA_MATH_SUM;
+    k.shape = SYNAPTIC_MATH_SUM;
     k.gives = Gives::Matrix;
     b.emit(x);
     b.emit(y);
-    k.code.push_back(CONFORMA_MATH_MUL);
+    k.code.push_back(SYNAPTIC_MATH_MUL);
   } else {
     return false;
   }
@@ -286,7 +286,7 @@ inline bool plan(const ast::Expr& e, const TypeOf& type_of, const Builtin& built
     k.name = e.text;
     detail::Builder b(out, type_of, builtin);
     const int root = b.tree(e);
-    k.shape = CONFORMA_MATH_MAP;
+    k.shape = SYNAPTIC_MATH_MAP;
     k.gives = Gives::Vec;
     k.first = b.first(root);
     b.emit(root);
@@ -310,31 +310,31 @@ inline bool leaf_call(const std::string& fn, std::size_t arity, Span span, Kerne
   if ((fn == "dot" || fn == "dot_accurate") && arity == 2) {
     k.leaves = {L::Vector, L::Vector};
     k.joins = {Join{0, 1, span}};
-    k.shape = fn == "dot" ? CONFORMA_MATH_SUM : CONFORMA_MATH_SUM_ACCURATE;
+    k.shape = fn == "dot" ? SYNAPTIC_MATH_SUM : SYNAPTIC_MATH_SUM_ACCURATE;
     k.gives = Gives::Float;
-    code({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL});
+    code({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL});
   } else if ((fn == "norm" || fn == "norm_accurate") && arity == 1) {
     k.leaves = {L::Vector};
-    k.shape = fn == "norm" ? CONFORMA_MATH_SUM_SQRT : CONFORMA_MATH_SUM_ACCURATE_SQRT;
+    k.shape = fn == "norm" ? SYNAPTIC_MATH_SUM_SQRT : SYNAPTIC_MATH_SUM_ACCURATE_SQRT;
     k.gives = Gives::Float;
-    code({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_MUL});
+    code({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_MUL});
   } else if ((fn == "matvec" || fn == "distances") && arity == 2) {
     k.leaves = {L::Rows, L::Vector};
     k.first = 1;
     k.gives = Gives::Vec;
     if (fn == "matvec") {
-      k.shape = CONFORMA_MATH_SUM;
-      code({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL});
+      k.shape = SYNAPTIC_MATH_SUM;
+      code({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL});
     } else {
-      k.shape = CONFORMA_MATH_SUM_SQRT;
-      code({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_SUB, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1,
-            CONFORMA_MATH_SUB, CONFORMA_MATH_MUL});
+      k.shape = SYNAPTIC_MATH_SUM_SQRT;
+      code({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1,
+            SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_MUL});
     }
   } else if (fn == "dots" && arity == 2) {
     k.leaves = {L::Rows, L::Cols};
-    k.shape = CONFORMA_MATH_SUM;
+    k.shape = SYNAPTIC_MATH_SUM;
     k.gives = Gives::Matrix;
-    code({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL});
+    code({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL});
   } else {
     return false;
   }
@@ -348,4 +348,4 @@ inline std::size_t inputs_of(const Kernel& k) {
   return n;
 }
 
-}  // namespace conforma::fuse
+}  // namespace synaptic::fuse

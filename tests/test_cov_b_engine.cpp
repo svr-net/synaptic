@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "conforma/engine.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 

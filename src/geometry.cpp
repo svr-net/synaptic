@@ -1,4 +1,4 @@
-#include "conforma/geometry.hpp"
+#include "synaptic/geometry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,13 +20,13 @@
 #include <malloc.h>
 #endif
 
-#include "conforma/interop.hpp"
-#include "conforma/kernel.hpp"
-#include "conforma/math.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/interop.hpp"
+#include "synaptic/kernel.hpp"
+#include "synaptic/math.hpp"
+#include "synaptic/space_file.hpp"
 #include "link_all.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -39,13 +39,13 @@ const char* model_name(Model model) noexcept { return model == Model::Elliptic ?
 // ---------------------------------------------------------------------------
 namespace kernels {
 
-// The sum in the order of conforma/math.h: eight lanes, then blocks. The eight lanes do not
+// The sum in the order of synaptic/math.h: eight lanes, then blocks. The eight lanes do not
 // depend on each other, so the compiler keeps them in vector registers; the digits are those
 // of a `dot` in a program and of every math backend that keeps that order.
 double dot(const double* a, const double* b, std::size_t n) noexcept {
   return math::sum(n, [a, b](std::size_t i) { return a[i] * b[i]; }, math::OneThread{});
 }
-#if defined(CONFORMA_SIMD_AVX2) && defined(__AVX2__)
+#if defined(SYNAPTIC_SIMD_AVX2) && defined(__AVX2__)
 const char* backend_name() noexcept { return "lanes-avx2"; }
 #else
 const char* backend_name() noexcept { return "lanes"; }
@@ -154,31 +154,31 @@ class Scratch {
 // Each kernel below is offered to the manifold's backend first (math::offer_map, offer_column,
 // offer_sum); else the CPU runs the same item in the compiled loops of math.hpp.
 template <class F>
-void run_map(const math::Backend* backend, const conforma_math_kernel& k, double* out, F&& f) {
+void run_map(const math::Backend* backend, const synaptic_math_kernel& k, double* out, F&& f) {
   math::offer_map(backend, k, out, f);
 }
 
 template <class F>
-void run_column(const math::Backend* backend, const conforma_math_kernel& k, double* out, F&& f) {
+void run_column(const math::Backend* backend, const synaptic_math_kernel& k, double* out, F&& f) {
   math::offer_column(backend, k, out, f);
 }
 
 template <class F>
-double run_sum(const math::Backend* backend, const conforma_math_kernel& k, F&& f) {
+double run_sum(const math::Backend* backend, const synaptic_math_kernel& k, F&& f) {
   return math::offer_sum(backend, k, f);
 }
 
-constexpr std::uint8_t kIn = CONFORMA_MATH_INPUT;
-constexpr std::uint8_t kSc = CONFORMA_MATH_SCALAR;
+constexpr std::uint8_t kIn = SYNAPTIC_MATH_INPUT;
+constexpr std::uint8_t kSc = SYNAPTIC_MATH_SCALAR;
 
 /// The chords |u - s rows[r]| for r < count (s = +1 or -1), into out: one SUM_SQRT kernel.
 void chords(const math::Backend* backend, const double* u, std::size_t n, const double* const* rows, std::size_t count,
             double s, double* out) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kSc, 0, kIn, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_SUB,
-                                          kIn, 0, kSc, 0, kIn, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_SUB, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, u, nullptr}, {CONFORMA_MATH_BY_ROW, nullptr, rows}};
+  static constexpr std::uint8_t code[] = {kIn, 0, kSc, 0, kIn, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SUB,
+                                          kIn, 0, kSc, 0, kIn, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, u, nullptr}, {SYNAPTIC_MATH_BY_ROW, nullptr, rows}};
   const double sc[] = {s};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM_SQRT, code, sizeof code, in, 2, sc, 1, n, count, 1};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM_SQRT, code, sizeof code, in, 2, sc, 1, n, count, 1};
   run_column(backend, k, out, [u, rows, s](std::size_t r, std::size_t, std::size_t i) {
     const double t = u[i] - s * rows[r][i];
     return t * t;
@@ -189,13 +189,13 @@ void chords(const math::Backend* backend, const double* u, std::size_t n, const 
 /// pair next to the antipode), for j < count: one MAP kernel.
 void chord_angles(const math::Backend* backend, const double* c, std::size_t count, double scale, bool opposite,
                   double* out) {
-  static constexpr std::uint8_t near_code[] = {kSc, 0, kSc, 1, kSc, 2, kIn, 0, CONFORMA_MATH_MUL,
-                                               CONFORMA_MATH_ASIN, CONFORMA_MATH_MUL, CONFORMA_MATH_MUL};
-  static constexpr std::uint8_t far_code[] = {kSc, 0, kSc, 3, kSc, 1, kSc, 2, kIn, 0, CONFORMA_MATH_MUL,
-                                              CONFORMA_MATH_ASIN, CONFORMA_MATH_MUL, CONFORMA_MATH_SUB, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, c, nullptr}};
+  static constexpr std::uint8_t near_code[] = {kSc, 0, kSc, 1, kSc, 2, kIn, 0, SYNAPTIC_MATH_MUL,
+                                               SYNAPTIC_MATH_ASIN, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_MUL};
+  static constexpr std::uint8_t far_code[] = {kSc, 0, kSc, 3, kSc, 1, kSc, 2, kIn, 0, SYNAPTIC_MATH_MUL,
+                                              SYNAPTIC_MATH_ASIN, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, c, nullptr}};
   const double sc[] = {scale, 2.0, 0.5, kPi};
-  const conforma_math_kernel k{CONFORMA_MATH_MAP, opposite ? far_code : near_code,
+  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, opposite ? far_code : near_code,
                                opposite ? sizeof far_code : sizeof near_code, in, 1, sc, 4, count, 1, 1};
   if (opposite) {
     run_map(backend, k, out, [c, scale](std::size_t j) { return scale * (kPi - 2.0 * math::asin_clip(0.5 * c[j])); });
@@ -249,30 +249,30 @@ constexpr BoundCode bound_code(bool conformal, bool elliptic) {
   BoundCode b;
   const auto put = [&b](std::uint8_t x) { b.code[b.size++] = x; };
   const auto put_t = [&]() {  // t
-    if (conformal) put(kSc), put(0), put(kSc), put(1), put(kIn), put(0), put(CONFORMA_MATH_ADD), put(CONFORMA_MATH_MUL);
+    if (conformal) put(kSc), put(0), put(kSc), put(1), put(kIn), put(0), put(SYNAPTIC_MATH_ADD), put(SYNAPTIC_MATH_MUL);
     put(kSc), put(2);
-    if (conformal) put(CONFORMA_MATH_MUL);
+    if (conformal) put(SYNAPTIC_MATH_MUL);
   };
   const auto put_u = [&]() {  // U = |1 - c| * 0.5, c = |d| (elliptic) or d
     put(kSc), put(4), put(kIn), put(1);
-    if (elliptic) put(CONFORMA_MATH_ABS);
-    put(CONFORMA_MATH_SUB), put(CONFORMA_MATH_ABS), put(kSc), put(0), put(CONFORMA_MATH_MUL);
+    if (elliptic) put(SYNAPTIC_MATH_ABS);
+    put(SYNAPTIC_MATH_SUB), put(SYNAPTIC_MATH_ABS), put(kSc), put(0), put(SYNAPTIC_MATH_MUL);
   };
   const auto put_p = [&]() {  // P = 1 + U (1/6 + U 3/40)
     put(kSc), put(4);
     put_u();
     put(kSc), put(5);
     put_u();
-    put(kSc), put(6), put(CONFORMA_MATH_MUL), put(CONFORMA_MATH_ADD), put(CONFORMA_MATH_MUL), put(CONFORMA_MATH_ADD);
+    put(kSc), put(6), put(SYNAPTIC_MATH_MUL), put(SYNAPTIC_MATH_ADD), put(SYNAPTIC_MATH_MUL), put(SYNAPTIC_MATH_ADD);
   };
   put_t();
   put_t();
-  put(CONFORMA_MATH_MUL);
+  put(SYNAPTIC_MATH_MUL);
   put_u();
   put(kSc), put(3);
   put_p();
   put_p();
-  put(CONFORMA_MATH_MUL), put(CONFORMA_MATH_MUL), put(CONFORMA_MATH_MUL), put(CONFORMA_MATH_MUL);
+  put(SYNAPTIC_MATH_MUL), put(SYNAPTIC_MATH_MUL), put(SYNAPTIC_MATH_MUL), put(SYNAPTIC_MATH_MUL);
   return b;
 }
 /// By [conformal][elliptic].
@@ -327,9 +327,9 @@ void measure(const Manifold& m, const double* u, std::size_t n, const double* co
   BatchScratch& s = batch_scratch();
   double* d = BatchScratch::room(s.d, count);
   {
-    static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, CONFORMA_MATH_MUL};
-    const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, rows}, {CONFORMA_MATH_VECTOR, u, nullptr}};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, count, 1};
+    static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, rows}, {SYNAPTIC_MATH_VECTOR, u, nullptr}};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, count, 1};
     if (!math::offer(backend, k, d)) math::dot_rows(u, n, rows, count, d);
   }
   const auto near_pair = [d](std::size_t r) { return d[r] > kNearCos || d[r] < -kNearCos; };
@@ -339,11 +339,11 @@ void measure(const Manifold& m, const double* u, std::size_t n, const double* co
   std::size_t near = 0;  // the near pairs
   if (limit < std::numeric_limits<double>::infinity() || limits != nullptr) {
     double* bound = BatchScratch::room(s.bound, count);
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, omegas != nullptr ? omegas : d, nullptr},
-                                      {CONFORMA_MATH_VECTOR, d, nullptr}};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, omegas != nullptr ? omegas : d, nullptr},
+                                      {SYNAPTIC_MATH_VECTOR, d, nullptr}};
     const double sc[] = {0.5, omega_u, scale, 4.0, 1.0, kSixth, kThreeFortieths};
     const BoundCode& code = kBound[omegas != nullptr ? 1 : 0][elliptic ? 1 : 0];
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code.code, code.size, in, 2, sc, 7, count, 1, 1};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code.code, code.size, in, 2, sc, 7, count, 1, 1};
     if (!math::offer(backend, k, bound)) {
       if (omegas != nullptr) {
         (elliptic ? squared_bounds<true, true> : squared_bounds<true, false>)(d, omegas, omega_u, scale, count, bound);
@@ -387,11 +387,11 @@ void measure(const Manifold& m, const double* u, std::size_t n, const double* co
       to = BatchScratch::room(s.gout, kept);
     }
     if (omegas == nullptr) {
-      static constexpr std::uint8_t elliptic_code[] = {kSc, 0, kIn, 0, CONFORMA_MATH_ABS, CONFORMA_MATH_ACOS, CONFORMA_MATH_MUL};
-      static constexpr std::uint8_t spherical_code[] = {kSc, 0, kIn, 0, CONFORMA_MATH_ACOS, CONFORMA_MATH_MUL};
-      const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, dk, nullptr}};
+      static constexpr std::uint8_t elliptic_code[] = {kSc, 0, kIn, 0, SYNAPTIC_MATH_ABS, SYNAPTIC_MATH_ACOS, SYNAPTIC_MATH_MUL};
+      static constexpr std::uint8_t spherical_code[] = {kSc, 0, kIn, 0, SYNAPTIC_MATH_ACOS, SYNAPTIC_MATH_MUL};
+      const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, dk, nullptr}};
       const double sc[] = {scale};
-      const conforma_math_kernel k{CONFORMA_MATH_MAP, elliptic ? elliptic_code : spherical_code,
+      const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, elliptic ? elliptic_code : spherical_code,
                                    elliptic ? sizeof elliptic_code : sizeof spherical_code, in, 1, sc, 1, kept, 1, 1};
       if (!math::offer(backend, k, to)) {
         if (elliptic) {
@@ -401,14 +401,14 @@ void measure(const Manifold& m, const double* u, std::size_t n, const double* co
         }
       }
     } else {
-      static constexpr std::uint8_t elliptic_code[] = {kSc, 0, kSc, 1, kIn, 0, CONFORMA_MATH_ADD, CONFORMA_MATH_MUL,
-                                                       kSc, 2, kIn, 1, CONFORMA_MATH_ABS, CONFORMA_MATH_ACOS,
-                                                       CONFORMA_MATH_MUL, CONFORMA_MATH_MUL};
-      static constexpr std::uint8_t spherical_code[] = {kSc, 0, kSc, 1, kIn, 0, CONFORMA_MATH_ADD, CONFORMA_MATH_MUL,
-                                                        kSc, 2, kIn, 1, CONFORMA_MATH_ACOS, CONFORMA_MATH_MUL, CONFORMA_MATH_MUL};
-      const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, ok, nullptr}, {CONFORMA_MATH_VECTOR, dk, nullptr}};
+      static constexpr std::uint8_t elliptic_code[] = {kSc, 0, kSc, 1, kIn, 0, SYNAPTIC_MATH_ADD, SYNAPTIC_MATH_MUL,
+                                                       kSc, 2, kIn, 1, SYNAPTIC_MATH_ABS, SYNAPTIC_MATH_ACOS,
+                                                       SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_MUL};
+      static constexpr std::uint8_t spherical_code[] = {kSc, 0, kSc, 1, kIn, 0, SYNAPTIC_MATH_ADD, SYNAPTIC_MATH_MUL,
+                                                        kSc, 2, kIn, 1, SYNAPTIC_MATH_ACOS, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_MUL};
+      const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, ok, nullptr}, {SYNAPTIC_MATH_VECTOR, dk, nullptr}};
       const double sc[] = {0.5, omega_u, scale};
-      const conforma_math_kernel k{CONFORMA_MATH_MAP, elliptic ? elliptic_code : spherical_code,
+      const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, elliptic ? elliptic_code : spherical_code,
                                    elliptic ? sizeof elliptic_code : sizeof spherical_code, in, 2, sc, 3, kept, 1, 1};
       if (!math::offer(backend, k, to)) {
         if (elliptic) {
@@ -447,10 +447,10 @@ void measure(const Manifold& m, const double* u, std::size_t n, const double* co
     }
     // (Omega(u) + Omega(v)) / 2 times the chord's angle: one MAP kernel.
     for (std::size_t j = 0; j < k; ++j) near_omegas[j] = omegas[which[j]];
-    static constexpr std::uint8_t code[] = {kSc, 0, kSc, 1, kIn, 0, CONFORMA_MATH_ADD, CONFORMA_MATH_MUL, kIn, 1, CONFORMA_MATH_MUL};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, near_omegas, nullptr}, {CONFORMA_MATH_VECTOR, angle, nullptr}};
+    static constexpr std::uint8_t code[] = {kSc, 0, kSc, 1, kIn, 0, SYNAPTIC_MATH_ADD, SYNAPTIC_MATH_MUL, kIn, 1, SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, near_omegas, nullptr}, {SYNAPTIC_MATH_VECTOR, angle, nullptr}};
     const double sc[] = {0.5, omega_u};
-    const conforma_math_kernel kc{CONFORMA_MATH_MAP, code, sizeof code, in, 2, sc, 2, k, 1, 1};
+    const synaptic_math_kernel kc{SYNAPTIC_MATH_MAP, code, sizeof code, in, 2, sc, 2, k, 1, 1};
     if (!math::offer(backend, kc, near_out)) {
       for (std::size_t j = 0; j < k; ++j) near_out[j] = (0.5 * (omega_u + near_omegas[j])) * angle[j];
     }
@@ -470,9 +470,9 @@ std::size_t rows_of(const Vec& u, const Vec* const* vs, std::size_t count, const
 }
 
 /// exp(-(d^2) / (2 sigma^2)), the item of the field's anchors (postfix, without the weight).
-#define CONFORMA_GAUSSIAN(d, s)                                                                      \
-  kIn, d, kIn, d, CONFORMA_MATH_MUL, CONFORMA_MATH_NEG, kSc, 0, kIn, s, CONFORMA_MATH_MUL, kIn, s, \
-      CONFORMA_MATH_MUL, CONFORMA_MATH_DIV, CONFORMA_MATH_EXP
+#define SYNAPTIC_GAUSSIAN(d, s)                                                                      \
+  kIn, d, kIn, d, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_NEG, kSc, 0, kIn, s, SYNAPTIC_MATH_MUL, kIn, s, \
+      SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_DIV, SYNAPTIC_MATH_EXP
 
 }  // namespace
 
@@ -602,12 +602,12 @@ double ConformalField::omega(const Manifold& m, const Vec& u) const noexcept {
       sigma[k] = anchors_[k].sigma;
     }
     m.geodesics(u, at.data(), count, d.data());
-    static constexpr std::uint8_t code[] = {kIn, 1, CONFORMA_GAUSSIAN(0, 2), CONFORMA_MATH_MUL};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, d.data(), nullptr},
-                                      {CONFORMA_MATH_VECTOR, w.data(), nullptr},
-                                      {CONFORMA_MATH_VECTOR, sigma.data(), nullptr}};
+    static constexpr std::uint8_t code[] = {kIn, 1, SYNAPTIC_GAUSSIAN(0, 2), SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, d.data(), nullptr},
+                                      {SYNAPTIC_MATH_VECTOR, w.data(), nullptr},
+                                      {SYNAPTIC_MATH_VECTOR, sigma.data(), nullptr}};
     const double sc[] = {2.0};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 3, sc, 1, count, 1, 1};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 3, sc, 1, count, 1, 1};
     const double* dd = d.data();
     const double* ww = w.data();
     const double* ss = sigma.data();
@@ -619,7 +619,7 @@ double ConformalField::omega(const Manifold& m, const Vec& u) const noexcept {
   return sum > kOmegaFloor ? sum : kOmegaFloor;  // also maps NaN to the floor
 }
 
-#undef CONFORMA_GAUSSIAN
+#undef SYNAPTIC_GAUSSIAN
 
 // ---------------------------------------------------------------------------
 // batches of distances
@@ -1138,7 +1138,7 @@ void EcHnsw::write_out(Slot& slot, const Span& span) {
     // A file of the index's own: made, opened and unlinked at once, so that it goes with the
     // index (or the process) and nothing else can open it.
     const char* dir = std::getenv("TMPDIR");
-    std::string path = std::string(dir != nullptr && *dir != '\0' ? dir : "/tmp") + "/conforma-space-XXXXXX";
+    std::string path = std::string(dir != nullptr && *dir != '\0' ? dir : "/tmp") + "/synaptic-space-XXXXXX";
     spill_ = ::mkstemp(path.data());
     if (spill_ < 0) throw std::runtime_error("the space could not make a file to write its spans out to");
     ::unlink(path.c_str());
@@ -1320,7 +1320,7 @@ EcHnsw::EcHnsw(Space space, HnswParams params)
   if (params_.memory == 0) {
     // A limit for every index that sets none, in bytes: to see a program run with its spaces
     // mostly out of memory.
-    const char* limit = std::getenv("CONFORMA_SPACE_MEMORY");
+    const char* limit = std::getenv("SYNAPTIC_SPACE_MEMORY");
     if (limit != nullptr && *limit != '\0') params_.memory = static_cast<std::size_t>(std::strtoull(limit, nullptr, 10));
   }
   metric_ = std::make_shared<MidpointConformalMetric>(&space_);
@@ -6063,4 +6063,4 @@ std::uint64_t EcHnsw::memory_bytes() const {
   return bytes;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

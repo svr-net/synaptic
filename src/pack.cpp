@@ -40,9 +40,9 @@
 #include <set>
 #include <stdexcept>
 
-#include "conforma/native.hpp"
+#include "synaptic/native.hpp"
 
-namespace conforma {
+namespace synaptic {
 namespace {
 
 struct Layout final : MessagePayload {
@@ -894,4 +894,4 @@ RuntimeValue layout(std::string_view text) { return parse_pack_layout(text); }
 
 }  // namespace native
 
-}  // namespace conforma
+}  // namespace synaptic

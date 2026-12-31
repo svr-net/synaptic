@@ -1,5 +1,5 @@
 #!/bin/sh
-# WebAssembly libraries (`conforma build --target wasm --lib`) in a browser: each program of
+# WebAssembly libraries (`synaptic build --target wasm --lib`) in a browser: each program of
 # tests/native/exported/ is built as a library, a page loads it with the program's
 # JavaScript host (<name>.js, the one tests/native.sh runs in Node.js), and Chromium's
 # headless shell shows the page, with WebGPU (on the shell's SwiftShader, a GPU on the CPU).
@@ -7,7 +7,7 @@
 # <name>.browser.expected holds, if there is one (a library whose math runs on WebGPU in the
 # browser names another level than natively and in Node.js), else <name>.expected.
 #
-#   tests/browser.sh build <absolute path of conforma> <tests/native/exported/> <site>
+#   tests/browser.sh build <absolute path of synaptic> <tests/native/exported/> <site>
 #       (where em++ is) builds each library into <site>/<name>/ with its page
 #   tests/browser.sh run <site>
 #       (where chromium-headless-shell is) serves <site> and shows each page
@@ -24,10 +24,10 @@ if [ "${1:-}" = build ]; then
   mkdir -p "$site/cgi-bin"
   printf '#!/bin/sh\nsleep 0.2\nprintf "Content-Type: text/plain\\r\\n\\r\\nheld\\n"\n' > "$site/cgi-bin/hold"
   chmod +x "$site/cgi-bin/hold"
-  for f in "$exported"/*.conforma; do
-    name=$(basename "$f" .conforma)
+  for f in "$exported"/*.synaptic; do
+    name=$(basename "$f" .synaptic)
     mkdir -p "$site/$name/lib"
-    if ! (cd "$exported" && "$bin" build --target wasm --lib "$name.conforma" -o "$site/$name/lib/$name" > "$site/$name/build.txt" 2>&1) ||
+    if ! (cd "$exported" && "$bin" build --target wasm --lib "$name.synaptic" -o "$site/$name/lib/$name" > "$site/$name/build.txt" 2>&1) ||
       grep -q "warning:" "$site/$name/build.txt"; then
       echo "FAIL  build $name"
       head -n 30 "$site/$name/build.txt"
@@ -53,9 +53,9 @@ function say(text) { put(text + '\\n'); }
 var holding = true;
 function hold() { if (holding) fetch('/cgi-bin/hold', { cache: 'no-store' }).then(hold, hold); }
 hold();
-conformaLoad({ print: say, printErr: say })
+synapticLoad({ print: say, printErr: say })
   .then(function (lib) {
-    return calls(lib, put, function (more) { return conformaLoad(Object.assign({ print: say, printErr: say }, more)); });
+    return calls(lib, put, function (more) { return synapticLoad(Object.assign({ print: say, printErr: say }, more)); });
   })
   .catch(function (error) { say('the page failed: ' + error); })
   .then(function () { holding = false; document.title = 'done'; });
@@ -98,7 +98,7 @@ for page in "$site"/*/index.html; do
     head -n 20 "$tmp/$name.txt" "$tmp/$name.log"
     failures=$((failures + 1))
   elif cmp -s "$tmp/$name.txt" "$site/$name/$name.expected"; then
-    echo "ok    browser tests/native/exported/$name.conforma"
+    echo "ok    browser tests/native/exported/$name.synaptic"
   else
     echo "FAIL  browser $name: not the expected output"
     diff "$tmp/$name.txt" "$site/$name/$name.expected" | head -n 20

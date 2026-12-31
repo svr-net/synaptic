@@ -1,6 +1,6 @@
 # Direct compiler build without CMake. Zero external dependencies.
 #
-#   make                 # build/make/conforma and build/make/test_conforma with g++
+#   make                 # build/make/synaptic and build/make/test_synaptic with g++
 #   make CXX=clang++     # same with clang
 #   make test            # build and run the test binary
 #
@@ -8,7 +8,7 @@
 #   g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -pthread -Iinclude -Isrc \
 #       src/common.cpp src/geometry.cpp src/quantum.cpp src/actor.cpp src/lexer.cpp \
 #       src/parser.cpp src/typecheck.cpp src/ir.cpp src/engine.cpp src/interop.cpp \
-#       src/bench.cpp src/main.cpp -o conforma
+#       src/bench.cpp src/main.cpp -o synaptic
 CXX      ?= g++
 CXXSTD   ?= -std=c++20
 CXXFLAGS ?= -O2
@@ -21,33 +21,33 @@ TEST_SRCS := $(wildcard tests/*.cpp)
 LIB_OBJS  := $(LIB_SRCS:%.cpp=$(BUILD)/%.o)
 TEST_OBJS := $(TEST_SRCS:%.cpp=$(BUILD)/%.o)
 FLAGS     := $(CXXSTD) $(CXXFLAGS) $(WARN) -pthread -Iinclude -Isrc -Itests \
-             -DCONFORMA_EXAMPLES_DIR='"$(EXAMPLES)"'
+             -DSYNAPTIC_EXAMPLES_DIR='"$(EXAMPLES)"'
 
 .PHONY: all test clean fineweb-cache
-all: $(BUILD)/conforma $(BUILD)/test_conforma
+all: $(BUILD)/synaptic $(BUILD)/test_synaptic
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c $< -o $@
 
-# The reader of texts, a program in Conforma: a first `conforma` makes C++ of it, which goes into the others.
-$(BUILD)/conforma_first: $(LIB_OBJS) src/main.cpp
-	$(CXX) $(FLAGS) -DCONFORMA_FIRST=1 $^ -o $@
+# The reader of texts, a program in Synaptic: a first `synaptic` makes C++ of it, which goes into the others.
+$(BUILD)/synaptic_first: $(LIB_OBJS) src/main.cpp
+	$(CXX) $(FLAGS) -DSYNAPTIC_FIRST=1 $^ -o $@
 
-$(BUILD)/reading.cpp: $(BUILD)/conforma_first src/reading.conforma
-	$(BUILD)/conforma_first emit-cpp src/reading.conforma --part reading_program -o $@
+$(BUILD)/reading.cpp: $(BUILD)/synaptic_first src/reading.synaptic
+	$(BUILD)/synaptic_first emit-cpp src/reading.synaptic --part reading_program -o $@
 
 $(BUILD)/reading.o: $(BUILD)/reading.cpp
 	$(CXX) $(CXXSTD) -O2 -w -ffp-contract=off -pthread -Iinclude -c $< -o $@
 
-$(BUILD)/conforma: $(LIB_OBJS) $(BUILD)/reading.o $(BUILD)/src/main.o
+$(BUILD)/synaptic: $(LIB_OBJS) $(BUILD)/reading.o $(BUILD)/src/main.o
 	$(CXX) $(FLAGS) $^ -o $@
 
-$(BUILD)/test_conforma: $(LIB_OBJS) $(BUILD)/reading.o $(TEST_OBJS)
+$(BUILD)/test_synaptic: $(LIB_OBJS) $(BUILD)/reading.o $(TEST_OBJS)
 	$(CXX) $(FLAGS) $^ -o $@
 
-test: $(BUILD)/test_conforma
-	$(BUILD)/test_conforma
+test: $(BUILD)/test_synaptic
+	$(BUILD)/test_synaptic
 
 clean:
 	rm -rf $(BUILD)

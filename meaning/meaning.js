@@ -1,13 +1,13 @@
 // What the page calls: the engine's functions by the names the page uses, and a text cut into the pieces they take. All else is
-// Conforma's: the engine (meaning-core.js and meaning-core.wasm, built by `conforma build --target wasm --lib
-// src/engine/lib.conforma`) comes with its workers, its calls as Promises and its store kept in the browser, and every question is
+// Synaptic's: the engine (meaning-core.js and meaning-core.wasm, built by `synaptic build --target wasm --lib
+// src/engine/lib.synaptic`) comes with its workers, its calls as Promises and its store kept in the browser, and every question is
 // answered by it. Used by index.html and tests/wasm_test.mjs.
 //
 // Nothing waits for the engine: it runs in a worker of its own, and the parts of a text are read by engines in more workers (as many as
 // the machine has processors to spare, at most READERS), several parts at once, while the first adds what they read and answers
 // questions. Where no worker starts, one engine does it all.
 //
-// loadMeaning({ base, persist, language, math }) -> the engine. It reads text by Conforma's grammar of English and the words that fill it
+// loadMeaning({ base, persist, language, math }) -> the engine. It reads text by Synaptic's grammar of English and the words that fill it
 // (en.grammar.gz and en.words.gz beside meaning-core.js, grammar/README.md), or given as bytes (language: [grammar, words]). In a browser
 // its store is kept from one visit to the next (persist: null keeps it in memory only), each file once: the branches, their sections, and
 // the words under their SHA-256 (en.words.sha256 names those the site has), so that they are downloaded once.
@@ -25,7 +25,7 @@
 //   space(branch, name, most): the space a question about name runs in (every name, when name is ''), as lines.
 //   ready(branch): the branch is about to be asked, and is made ready for it.
 //   branches(), merge(branch, other), deleteBranch(branch), exportProgram(branch) -> bytes, importProgram(branch, bytes).
-//   math names the backend the engine's kernels run on ('cpu', 'shared', 'gpu' or 'qpu'; Conforma's chains fall back to the
+//   math names the backend the engine's kernels run on ('cpu', 'shared', 'gpu' or 'qpu'; Synaptic's chains fall back to the
 //   levels that are there); version() ends with the level that took them.
 const PIECE = 1 << 16;
 const READERS = 4;
@@ -47,17 +47,17 @@ async function* pieces(source) {
   for await (const piece of source) yield* pieces(piece);
 }
 
-// The engine's library: conformaLoad, which starts it.
+// The engine's library: synapticLoad, which starts it.
 async function library(base, suffix) {
   if (inNode) return (await import('node:module')).createRequire(import.meta.url)(base + 'meaning-core.js');
-  if (!globalThis.conformaLoad) await new Promise((ok, no) => {
+  if (!globalThis.synapticLoad) await new Promise((ok, no) => {
     const s = document.createElement('script');
     s.src = base + 'meaning-core.js' + suffix;
     s.onload = ok;
     s.onerror = () => no(new Error('cannot load ' + s.src));
     document.head.append(s);
   });
-  return globalThis.conformaLoad;
+  return globalThis.synapticLoad;
 }
 
 // A file beside the library, unpacked where it is packed.
@@ -97,7 +97,7 @@ const plainly = m => new Proxy(m, { get: (t, k) => typeof t[k] !== 'function' ? 
   throw said ? new Error(said[1]) : e;
 }) });
 
-export async function loadMeaning({ base = './', suffix = '', persist = 'idb', language = null, math } = {}) {
+export async function loadMeaning({ base = inNode ? './' : new URL('./', import.meta.url).href, suffix = '', persist = 'idb', language = null, math } = {}) {
   const load = await library(base, suffix);
   const m = plainly(await load({ workers: 1, keep: persist && STORE, math }));
   if (m.kept) await carryOver(m.files);

@@ -7,10 +7,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "conforma/value.hpp"
+#include "synaptic/value.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 

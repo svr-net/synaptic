@@ -1,4 +1,4 @@
-// Conforma - patterns looked for in a text byte by byte (used by src/links.cpp).
+// Synaptic - patterns looked for in a text byte by byte (used by src/links.cpp).
 //
 // Regular expressions compiled together into one table of states: a text is read once, one step per byte, and the state
 // it ends in says which of the patterns are found in it, however many there are.
@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace conforma {
+namespace synaptic {
 
 /// What is read of a pattern: literals, `.` (any byte but a line's end), `[...]` with ranges and classes ([:upper:]),
 /// `\w \W \d \D \s \S`, `\X` (one character, whatever its bytes in UTF-8), `\xHH`, `\t \n \r \f \v \0`, any other sign
@@ -475,4 +475,4 @@ class ByteScan {
   std::uint64_t turn_ = 0;
 };
 
-}  // namespace conforma
+}  // namespace synaptic

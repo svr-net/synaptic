@@ -1,4 +1,4 @@
-// The runtime of compiled programs (include/conforma/native.hpp), called directly: the
+// The runtime of compiled programs (include/synaptic/native.hpp), called directly: the
 // conversions at the boundary of boxed values, the checks that fail with the place in the
 // source, and a value made on first use by several threads at once. Threads are made as the
 // runtime makes them: detached, counted out with fetch-add, waited for by spinning; no join.
@@ -10,11 +10,11 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/native.hpp"
+#include "synaptic/native.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-namespace cf = conforma::native;
+using namespace synaptic;
+namespace cf = synaptic::native;
 
 namespace {
 
@@ -68,7 +68,7 @@ void on_threads(unsigned n, F body) {
 }  // namespace
 
 template <>
-struct conforma::native::Boxer<Unreadable> {
+struct synaptic::native::Boxer<Unreadable> {
   static RuntimeValue box(const Unreadable& u) { return static_cast<std::int64_t>(u.x); }
   static Unreadable unbox(const RuntimeValue&) { throw cf::Failure("not readable here", Span{2, 9, 1, 0}); }
 };

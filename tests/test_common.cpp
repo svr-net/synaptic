@@ -7,11 +7,11 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/kernel.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/kernel.hpp"
 #include "test_framework.hpp"
 
-using conforma::Rng;
+using synaptic::Rng;
 
 TEST(common, rng_same_seed_same_stream) {
   Rng a(1234);
@@ -58,9 +58,9 @@ TEST(common, rng_state_roundtrip) {
 }
 
 TEST(common, json_escape_and_format) {
-  CHECK_EQ(conforma::json_escape("a\"b\\c\n"), std::string("a\\\"b\\\\c\\n"));
-  CHECK_EQ(conforma::format_double(0.5), std::string("0.5"));
-  CHECK_EQ(conforma::format_double(1.0 / 3.0, 4), std::string("0.3333"));
+  CHECK_EQ(synaptic::json_escape("a\"b\\c\n"), std::string("a\\\"b\\\\c\\n"));
+  CHECK_EQ(synaptic::format_double(0.5), std::string("0.5"));
+  CHECK_EQ(synaptic::format_double(1.0 / 3.0, 4), std::string("0.3333"));
 }
 
 // --- waiting without locks ---------------------------------------------------------
@@ -70,18 +70,18 @@ TEST(common, a_spinning_thread_waits_until_the_word_changes) {
   // The word no longer holds what was seen: spin_while returns at once, with true.
   std::atomic<std::uint32_t> word{1};
   const auto t0 = std::chrono::steady_clock::now();
-  CHECK(conforma::spin_while(word, 0, 10s));
+  CHECK(synaptic::spin_while(word, 0, 10s));
   CHECK(std::chrono::steady_clock::now() - t0 < 5s);
   // Nobody changes the word: spin_while ends when its time is over, with false.
   const auto t1 = std::chrono::steady_clock::now();
-  CHECK(!conforma::spin_while(word, 1, 30ms));
+  CHECK(!synaptic::spin_while(word, 1, 30ms));
   CHECK(std::chrono::steady_clock::now() - t1 >= 30ms);
   // Another thread changes the word: the spinner sees it, with nothing to wake it.
   std::atomic<bool> saw{false};
   std::atomic<bool> spinning{false};
   std::thread spinner([&] {
     spinning.store(true);
-    if (conforma::spin_while(word, 1)) saw.store(true);
+    if (synaptic::spin_while(word, 1)) saw.store(true);
   });
   while (!spinning.load()) std::this_thread::yield();
   CHECK(!saw.load());
@@ -99,7 +99,7 @@ TEST(common, a_thread_that_waits_for_long_leaves_its_processor) {
   };
   const std::atomic<std::uint32_t> word{1};
   const auto before = worked();
-  CHECK(!conforma::spin_while(word, 1, 400ms));
+  CHECK(!synaptic::spin_while(word, 1, 400ms));
   CHECK(worked() - before < 100ms);
 }
 
@@ -108,7 +108,7 @@ TEST(common, a_signal_never_loses_a_wake_up) {
   // consumers spin on the signal when they find none. Every unit must be
   // taken, and every consumer must come back: a lost wake-up would leave one
   // spinning for ever, and the join below would not return.
-  conforma::Signal signal;
+  synaptic::Signal signal;
   std::atomic<int> work{0};
   std::atomic<int> taken{0};
   std::atomic<bool> closed{false};
@@ -151,13 +151,13 @@ TEST(common, a_signal_never_loses_a_wake_up) {
 }
 
 TEST(common, a_spin_word_admits_one_thread_at_a_time) {
-  conforma::SpinWord word;
+  synaptic::SpinWord word;
   long long plain = 0;  // not atomic: only the word keeps the threads apart
   std::vector<std::thread> threads;
   for (int t = 0; t < 4; ++t) {
     threads.emplace_back([&] {
       for (int i = 0; i < 50000; ++i) {
-        const conforma::SpinHold hold(word);
+        const synaptic::SpinHold hold(word);
         ++plain;
       }
     });
@@ -167,8 +167,8 @@ TEST(common, a_spin_word_admits_one_thread_at_a_time) {
 }
 
 TEST(common, the_processors_are_counted_from_one_to_256) {
-  CHECK(conforma::processors() >= 1u);
-  CHECK(conforma::processors() <= 256u);
+  CHECK(synaptic::processors() >= 1u);
+  CHECK(synaptic::processors() <= 256u);
 }
 
 // --- the threads a loop is shared out among (KernelPool) ---------------------------------
@@ -177,8 +177,8 @@ namespace {
 
 /// Threads that do nothing but help with loops, as the idle threads of an actor system do.
 struct Helpers {
-  conforma::Signal wake;
-  conforma::KernelPool pool;
+  synaptic::Signal wake;
+  synaptic::KernelPool pool;
   std::atomic<bool> quit{false};
   std::vector<std::thread> threads;
 
@@ -215,7 +215,7 @@ bool comes_to(const std::atomic<int>& count, int wanted) {
 
 TEST(kernel, a_loop_is_shared_out_and_each_item_runs_once) {
   Helpers three(3);
-  conforma::KernelPool& pool = three.pool;
+  synaptic::KernelPool& pool = three.pool;
   CHECK_EQ(pool.helpers(), 3u);
   for (int round = 0; round < 200; ++round) {
     const std::size_t n = 1000 + static_cast<std::size_t>(round) * 37;
@@ -234,7 +234,7 @@ TEST(kernel, a_loop_is_shared_out_and_each_item_runs_once) {
 
 TEST(kernel, the_error_told_is_that_of_the_first_part_that_throws) {
   Helpers three(3);
-  conforma::KernelPool& pool = three.pool;
+  synaptic::KernelPool& pool = three.pool;
   for (int round = 0; round < 50; ++round) {
     std::vector<std::atomic<int>> done(4000);
     std::string told;
@@ -263,7 +263,7 @@ TEST(kernel, the_error_told_is_that_of_the_first_part_that_throws) {
 
 TEST(kernel, a_loop_inside_a_part_is_shared_out_too) {
   Helpers three(3);
-  conforma::KernelPool& pool = three.pool;
+  synaptic::KernelPool& pool = three.pool;
   // One part, and in it a loop of four parts that wait for each other: it ends only when four
   // threads are in it at once, the one the outer part runs on and the three helpers.
   std::atomic<int> met{0};
@@ -300,8 +300,8 @@ TEST(kernel, a_loop_inside_a_part_is_shared_out_too) {
 }
 
 TEST(kernel, a_thread_that_waits_takes_parts_of_the_loops_it_waits_for_alone) {
-  conforma::Signal wake;
-  conforma::KernelPool pool(1, wake);  // nobody helps but this test
+  synaptic::Signal wake;
+  synaptic::KernelPool pool(1, wake);  // nobody helps but this test
   const int mine = 0;
   const int other = 0;
   std::atomic<int> met{0};
@@ -309,7 +309,7 @@ TEST(kernel, a_thread_that_waits_takes_parts_of_the_loops_it_waits_for_alone) {
   // Two parts that wait for each other: the loop ends only when a second thread is in it. The one
   // inside a part is for whom the outer one is for.
   std::thread starts([&] {
-    const conforma::KernelPool::For its(&mine);
+    const synaptic::KernelPool::For its(&mine);
     CHECK(pool.run(1, 1, [&](unsigned, std::size_t, std::size_t) {
       CHECK(pool.run(2, 1, [&](unsigned who, std::size_t, std::size_t) {
         if (who == pool.waiter()) by_waiter.fetch_add(1, std::memory_order_relaxed);
@@ -330,7 +330,7 @@ TEST(kernel, a_thread_that_waits_takes_parts_of_the_loops_it_waits_for_alone) {
 
 TEST(kernel, loops_of_several_threads_are_open_at_once) {
   Helpers two(2);
-  conforma::KernelPool& pool = two.pool;
+  synaptic::KernelPool& pool = two.pool;
   std::atomic<long> sum{0};
   std::vector<std::thread> callers;
   for (int t = 0; t < 4; ++t) {
@@ -359,15 +359,15 @@ TEST(kernel, a_loop_without_a_place_or_a_helper_is_left_to_its_caller) {
         })) {
       return;
     }
-    CHECK_EQ(open, static_cast<int>(conforma::KernelPool::kPlaces));
+    CHECK_EQ(open, static_cast<int>(synaptic::KernelPool::kPlaces));
   };
   deeper();
-  CHECK_EQ(open, static_cast<int>(conforma::KernelPool::kPlaces));
+  CHECK_EQ(open, static_cast<int>(synaptic::KernelPool::kPlaces));
   // The places are free again.
   CHECK(one.pool.run(10, 0, [](unsigned, std::size_t, std::size_t) {}));
   // Without helpers every loop is left to its caller, and there is nothing to help with.
-  conforma::Signal wake;
-  conforma::KernelPool none(0, wake);
+  synaptic::Signal wake;
+  synaptic::KernelPool none(0, wake);
   CHECK(!none.run(10, 0, [](unsigned, std::size_t, std::size_t) {}));
   CHECK(!none.help(0));
 }

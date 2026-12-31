@@ -1,6 +1,6 @@
-// Conforma - the declarations of a checked program that a compiled one applies when it starts, as bytes.
+// Synaptic - the declarations of a checked program that a compiled one applies when it starts, as bytes.
 //
-// `conforma build` checks a program once and writes its functions and actors as C++. What the runtime itself sets up -
+// `synaptic build` checks a program once and writes its functions and actors as C++. What the runtime itself sets up -
 // the settings, the spaces, the gates, the calibrations and the options of actors - it writes as these bytes, which
 // the program reads back when it starts: no source is parsed again, so no compiled program carries the parser.
 //
@@ -10,9 +10,9 @@
 #include <cstring>
 #include <stdexcept>
 
-#include "conforma/ast.hpp"
+#include "synaptic/ast.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 
@@ -251,4 +251,4 @@ std::unique_ptr<ast::Program> unpack_declarations(std::string_view bytes) {
   return program;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

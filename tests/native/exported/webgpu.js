@@ -1,4 +1,4 @@
-// Calls the functions webgpu.conforma exports, from JavaScript: in Node.js, where
+// Calls the functions webgpu.synaptic exports, from JavaScript: in Node.js, where
 // tests/native.sh runs `node webgpu.js <the library's loader>` and the GPU is simulated on the
 // CPU, it prints what webgpu.c prints (webgpu.expected); in a browser with WebGPU, where the page
 // tests/browser.sh makes calls `calls`, each function gives a Promise and the page shows the
@@ -13,6 +13,6 @@ async function calls(lib, put, load) {
 }
 
 if (typeof window === 'undefined') {
-  const conformaLoad = require(process.argv[2]);
-  conformaLoad().then((lib) => calls(lib, (text) => process.stdout.write(text), conformaLoad));
+  const synapticLoad = require(process.argv[2]);
+  synapticLoad().then((lib) => calls(lib, (text) => process.stdout.write(text), synapticLoad));
 }

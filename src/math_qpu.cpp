@@ -1,4 +1,4 @@
-// Conforma - the QPU's circuit simulated on a level of the chain `gpu` (conforma/math.h).
+// Synaptic - the QPU's circuit simulated on a level of the chain `gpu` (synaptic/math.h).
 //
 // A kernel the simulation takes is a sum whose item is a product `X * Y`: `dot`, `norm`,
 // `matvec`, `dots` and `distances` (`(P - Q) * (P - Q)`) all are. For each result (r, c):
@@ -29,7 +29,7 @@
 
 #include "math_levels.hpp"
 
-namespace conforma::math {
+namespace synaptic::math {
 
 namespace {
 
@@ -45,7 +45,7 @@ std::size_t split_of(const std::uint8_t* code, std::size_t size, std::uint8_t op
   std::size_t split = 0;
   for (std::size_t pc = 0; pc + 1 < size; ++pc) {
     const std::uint8_t at = code[pc];
-    if (at == CONFORMA_MATH_INPUT || at == CONFORMA_MATH_SCALAR) {
+    if (at == SYNAPTIC_MATH_INPUT || at == SYNAPTIC_MATH_SCALAR) {
       ++pc;
       ++depth;
     } else if (!one_value(at)) {  // an operation on two values; NEG, ABS ... ASIN take one
@@ -64,18 +64,18 @@ class Device {
   /// out[i] = the description `code` at item i, its inputs vectors of n items.
   bool map(const std::vector<std::uint8_t>& code, const std::vector<const double*>& inputs, const std::vector<double>& scalars,
            std::size_t n, double* out) const {
-    std::vector<conforma_math_input> in;
-    for (const double* p : inputs) in.push_back(conforma_math_input{CONFORMA_MATH_VECTOR, p, nullptr});
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code.data(), code.size(), in.data(), in.size(), scalars.data(), scalars.size(),
+    std::vector<synaptic_math_input> in;
+    for (const double* p : inputs) in.push_back(synaptic_math_input{SYNAPTIC_MATH_VECTOR, p, nullptr});
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code.data(), code.size(), in.data(), in.size(), scalars.data(), scalars.size(),
                                  n,                 1,           1};
     return run_(k, out);
   }
 
   /// The sum of x[i] * x[i], i < n, in the order of math.h.
   bool squares(const double* x, std::size_t n, double* out) const {
-    static const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_MUL};
-    const conforma_math_input in{CONFORMA_MATH_VECTOR, x, nullptr};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, &in, 1, nullptr, 0, n, 1, 1};
+    static const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in{SYNAPTIC_MATH_VECTOR, x, nullptr};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, &in, 1, nullptr, 0, n, 1, 1};
     return run_(k, out);
   }
 
@@ -83,9 +83,9 @@ class Device {
   /// one per pair: x0' = a x0 + b x1, x1' = c x0 + d x1, as two maps.
   bool gate(const std::vector<double>& a, const std::vector<double>& b, const std::vector<double>& c, const std::vector<double>& d,
             std::vector<double>& x0, std::vector<double>& x1) const {
-    static const std::vector<std::uint8_t> code = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 2, CONFORMA_MATH_MUL,
-                                                   CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_INPUT, 3, CONFORMA_MATH_MUL,
-                                                   CONFORMA_MATH_ADD};
+    static const std::vector<std::uint8_t> code = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 2, SYNAPTIC_MATH_MUL,
+                                                   SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_INPUT, 3, SYNAPTIC_MATH_MUL,
+                                                   SYNAPTIC_MATH_ADD};
     const std::size_t n = x0.size();
     std::vector<double> y0(n);
     std::vector<double> y1(n);
@@ -197,11 +197,11 @@ bool hadamard(const Device& gpu, const std::vector<double>& u, double uu, const 
 
 }  // namespace
 
-bool qpu_simulated_run(const conforma_math_kernel& k, double* out, GpuRun on_gpu) {
+bool qpu_simulated_run(const synaptic_math_kernel& k, double* out, GpuRun on_gpu) {
   // A map, an accurate sum (the circuit cannot promise its digits), an empty or too large sum
   // is handed back.
-  if (k.shape == CONFORMA_MATH_MAP || accurate(k.shape) || k.n == 0 || k.n > kItems || k.rows * k.cols > kResults) return false;
-  const std::size_t split = split_of(k.code, k.code_size, CONFORMA_MATH_MUL);
+  if (k.shape == SYNAPTIC_MATH_MAP || accurate(k.shape) || k.n == 0 || k.n > kItems || k.rows * k.cols > kResults) return false;
+  const std::size_t split = split_of(k.code, k.code_size, SYNAPTIC_MATH_MUL);
   if (split == 0) return false;
   const std::size_t y_end = k.code_size - 1;
   const bool same = y_end - split == split && std::equal(k.code, k.code + split, k.code + split);  // X * X
@@ -209,13 +209,13 @@ bool qpu_simulated_run(const conforma_math_kernel& k, double* out, GpuRun on_gpu
   try {
     std::vector<double> u(k.n);
     std::vector<double> v(k.n);
-    std::vector<conforma_math_input> inputs(k.inputs, k.inputs + k.n_inputs);
+    std::vector<synaptic_math_input> inputs(k.inputs, k.inputs + k.n_inputs);
     const std::vector<double> scalars(k.scalars, k.scalars + k.n_scalars);
     // The items of code[begin, end) at (r, c), on the level of `gpu`.
     const auto items = [&](std::size_t begin, std::size_t end, std::size_t r, std::size_t c, std::vector<double>& to) {
       std::vector<const double*> in;
-      for (const conforma_math_input& i : inputs) {
-        in.push_back(i.axis == CONFORMA_MATH_VECTOR ? i.data : i.axis == CONFORMA_MATH_BY_ROW ? i.rows[r] : i.rows[c]);
+      for (const synaptic_math_input& i : inputs) {
+        in.push_back(i.axis == SYNAPTIC_MATH_VECTOR ? i.data : i.axis == SYNAPTIC_MATH_BY_ROW ? i.rows[r] : i.rows[c]);
       }
       const std::vector<std::uint8_t> code(k.code + begin, k.code + end);
       return gpu.map(code, in, scalars, k.n, to.data());
@@ -234,7 +234,7 @@ bool qpu_simulated_run(const conforma_math_kernel& k, double* out, GpuRun on_gpu
         double cosine = 0.0;  // a vector of zeros has no state: its inner product is 0
         if (uu > 0.0 && vv > 0.0 && !hadamard(gpu, u, uu, w, vv, &cosine)) return false;
         const double total = same ? uu * cosine : std::sqrt(uu) * std::sqrt(vv) * cosine;
-        out[r * k.cols + c] = k.shape == CONFORMA_MATH_SUM_SQRT ? std::sqrt(total) : total;
+        out[r * k.cols + c] = k.shape == SYNAPTIC_MATH_SUM_SQRT ? std::sqrt(total) : total;
       }
     }
   } catch (const std::exception&) {  // GCOVR_EXCL_LINE: reached only when the machine has no memory for the state
@@ -243,4 +243,4 @@ bool qpu_simulated_run(const conforma_math_kernel& k, double* out, GpuRun on_gpu
   return true;
 }
 
-}  // namespace conforma::math
+}  // namespace synaptic::math

@@ -1,5 +1,5 @@
-// The library side of compiled programs (conforma/native.hpp), driven by programs written
-// here by hand as `conforma build` would generate them: a program's declarations, its actors
+// The library side of compiled programs (synaptic/native.hpp), driven by programs written
+// here by hand as `synaptic build` would generate them: a program's declarations, its actors
 // and its first statements. What a compiled program reaches only when something fails.
 #include <pthread.h>
 
@@ -15,18 +15,18 @@
 #include <utility>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
-#include "conforma/native.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/native.hpp"
 #include "test_framework.hpp"
 
 extern "C" {
-const char* conforma_error(void);
-const void* conforma_result(void);
-void conforma_close(void);
+const char* synaptic_error(void);
+const void* synaptic_result(void);
+void synaptic_close(void);
 }
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -46,7 +46,7 @@ std::string errors(const std::vector<Diagnostic>& diagnostics) {
   return out;
 }
 
-/// The declarations of `text`, as `conforma build` writes them into the program.
+/// The declarations of `text`, as `synaptic build` writes them into the program.
 void declare(native::Program& program, const std::string& text) {
   static std::deque<std::string> kept;  // the program holds views of the bytes, as compiled code holds its literals
   std::vector<Diagnostic> diagnostics;
@@ -434,7 +434,7 @@ TEST(cov_b_native, an_exported_call_from_a_thread_with_a_small_stack) {
   pthread_attr_destroy(&attr);
   while (g_small_stack.load() < 10) spin_pause();
   CHECK_EQ(g_small_stack.load(), 11);
-  conforma_close();
+  synaptic_close();
 }
 
 namespace {
@@ -449,25 +449,25 @@ void build_broken(native::Program& program) {
 }  // namespace
 
 TEST(cov_b_native, exported_calls_in_the_wrong_order) {
-  conforma_close();  // nothing is open: nothing happens
-  CHECK(conforma_error() == nullptr);
+  synaptic_close();  // nothing is open: nothing happens
+  CHECK(synaptic_error() == nullptr);
   {
     native::ExportCall call(&build_actors);
     CHECK(call.ctx() != nullptr);
-    // A call, or conforma_close, from inside a call on the same thread is refused.
+    // A call, or synaptic_close, from inside a call on the same thread is refused.
     {
       native::ExportCall inner(&build_actors);
       CHECK(inner.ctx() == nullptr);
-      CHECK(std::string(conforma_error()).find("while another ran on the same thread") != std::string::npos);
+      CHECK(std::string(synaptic_error()).find("while another ran on the same thread") != std::string::npos);
     }
-    conforma_close();
-    CHECK(std::string(conforma_error()).find("conforma_close() was called while an exported function ran") != std::string::npos);
+    synaptic_close();
+    CHECK(std::string(synaptic_error()).find("synaptic_close() was called while an exported function ran") != std::string::npos);
     call.failed(std::logic_error("plain"));
-    CHECK_EQ(std::string(conforma_error()), std::string("error: plain\n"));
+    CHECK_EQ(std::string(synaptic_error()), std::string("error: plain\n"));
     call.failed(native::Failure("placed", Span{2, 1, 0}));
-    CHECK(std::string(conforma_error()).find("placed") != std::string::npos);
+    CHECK(std::string(synaptic_error()).find("placed") != std::string::npos);
   }
-  // Another thread's call waits, spinning, while a call runs; so does its conforma_close.
+  // Another thread's call waits, spinning, while a call runs; so does its synaptic_close.
   {
     std::atomic<int> stage{0};
     std::thread other([&] {
@@ -475,7 +475,7 @@ TEST(cov_b_native, exported_calls_in_the_wrong_order) {
       { native::ExportCall waiting(&build_actors); }
       stage.store(2);
       while (stage.load() != 3) spin_pause();
-      conforma_close();
+      synaptic_close();
       stage.store(4);
     });
     const auto hold = [&stage](int now) {
@@ -494,10 +494,10 @@ TEST(cov_b_native, exported_calls_in_the_wrong_order) {
   {
     native::ExportCall call(&build_broken);
     CHECK(call.ctx() == nullptr);
-    CHECK(std::string(conforma_error()).find("did not start") != std::string::npos);
+    CHECK(std::string(synaptic_error()).find("did not start") != std::string::npos);
   }
-  conforma_close();
-  CHECK(conforma_result() != nullptr || native::export_result().empty());
+  synaptic_close();
+  CHECK(synaptic_result() != nullptr || native::export_result().empty());
 }
 
 TEST(cov_b_native, the_declarations_a_program_carries_are_those_it_was_built_from) {
@@ -538,7 +538,7 @@ TEST(cov_b_native, the_declarations_a_program_carries_are_those_it_was_built_fro
 }
 
 TEST(cov_b_native, a_program_built_without_a_part_of_the_runtime_says_which_built_in_it_misses) {
-  // `conforma build` names the parts a program uses, so no program it makes comes here.
+  // `synaptic build` names the parts a program uses, so no program it makes comes here.
   static std::string seen;
   const auto run = [](std::vector<native::Part> parts) {
     seen.clear();

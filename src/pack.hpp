@@ -8,10 +8,10 @@
 #include <string_view>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/value.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/value.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 /// How deep a packed value may be nested (a list in a struct in a list ...).
 inline constexpr int kPackDepth = 512;
@@ -45,4 +45,4 @@ std::vector<std::uint8_t> pack_value(const RuntimeValue& value, const RuntimeVal
 /// nothing is trusted, every count and every number is checked against what is there.
 bool unpack_value(const std::uint8_t* data, std::size_t size, const RuntimeValue& layout, RuntimeValue& out, std::string& why);
 
-}  // namespace conforma
+}  // namespace synaptic

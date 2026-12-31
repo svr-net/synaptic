@@ -1,4 +1,4 @@
-// The tables of conforma/map.hpp: a map in the order of insertion, names with their labels, a list in one pointer.
+// The tables of synaptic/map.hpp: a map in the order of insertion, names with their labels, a list in one pointer.
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -7,10 +7,10 @@
 #include <variant>
 #include <vector>
 
-#include "conforma/map.hpp"
+#include "synaptic/map.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 

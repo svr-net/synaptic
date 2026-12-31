@@ -1,0 +1,122 @@
+<title>The Code</title>
+<meta name="description" content="Every source file of Synaptic with its size and what it is for: the compiler, the runtime, the library, and the program that keeps the store.">
+<main>
+<div class="page-hero">
+<h1>The Code</h1>
+<p class="lead story-lead">What is where, and how much of it. The lines are counted each time these pages are built.</p>
+</div>
+
+<section class="section">
+<h2 id="compiler">The Compiler</h2>
+<p class="story">From the text of a program to one that runs.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>src/lexer.cpp</code></td><td class="num">{lines:src/lexer.cpp}</td><td>A program cut into words, and how an error is shown.</td></tr>
+<tr><td><code>src/parser.cpp</code></td><td class="num">{lines:src/parser.cpp}</td><td>The words read as a program, and <code>synaptic fmt</code>.</td></tr>
+<tr><td><code>src/typecheck.cpp</code></td><td class="num">{lines:src/typecheck.cpp}</td><td>Types, effects, missing cases, and the calls of a space, checked before anything runs.</td></tr>
+<tr><td><code>src/ir.cpp</code></td><td class="num">{lines:src/ir.cpp}</td><td>The checked program as steps for a machine with registers.</td></tr>
+<tr><td><code>src/engine.cpp</code></td><td class="num">{lines:src/engine.cpp}</td><td><code>synaptic run</code>: carries the steps out, and is the actors behind each space.</td></tr>
+<tr><td><code>src/codegen.cpp</code></td><td class="num">{lines:src/codegen.cpp}</td><td><code>synaptic build</code>: the steps written as C++ and compiled.</td></tr>
+<tr><td><code>src/declared.cpp</code></td><td class="num">{lines:src/declared.cpp}</td><td>What a program declares, as bytes, so that a compiled one just loads it.</td></tr>
+<tr><td><code>src/wasm.cpp</code></td><td class="num">{lines:src/wasm.cpp}</td><td>The WebAssembly target.</td></tr>
+<tr><td><code>src/main.cpp</code></td><td class="num">{lines:src/main.cpp}</td><td>The command line.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="runtime">The Runtime</h2>
+<p class="story">What a running program stands on: actors, spaces, arithmetic.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>src/actor.cpp</code></td><td class="num">{lines:src/actor.cpp}</td><td>Actors: mailboxes, threads, waiting without a lock.</td></tr>
+<tr><td><code>src/geometry.cpp</code></td><td class="num">{lines:src/geometry.cpp}</td><td>The index of a space, EC-HNSW: spheres, links, near neighbours.</td></tr>
+<tr><td><code>src/link_all.cpp</code></td><td class="num">{lines:src/link_all.cpp}</td><td>The near neighbours of many things worked out at once.</td></tr>
+<tr><td><code>src/space_file.cpp</code></td><td class="num">{lines:src/space_file.cpp}</td><td>A space, or a part of one, in a file.</td></tr>
+<tr><td><code>src/ecga.cpp</code></td><td class="num">{lines:src/ecga.cpp}</td><td>Points and spheres of elliptic conformal geometric algebra.</td></tr>
+<tr><td><code>src/ecga_ops.cpp</code></td><td class="num">{lines:src/ecga_ops.cpp}</td><td>The rest of that algebra: pairs, circles, planes and what moves them.</td></tr>
+<tr><td><code>src/math.cpp</code></td><td class="num">{lines:src/math.cpp}</td><td>The fused kernels on the CPU, and which backend runs them.</td></tr>
+<tr><td><code>src/math_vulkan.cpp</code></td><td class="num">{lines:src/math_vulkan.cpp}</td><td>The kernels on a GPU, through Vulkan.</td></tr>
+<tr><td><code>src/math_webgpu.cpp</code></td><td class="num">{lines:src/math_webgpu.cpp}</td><td>The kernels on a browser’s GPU.</td></tr>
+<tr><td><code>src/math_gpu.cpp</code></td><td class="num">{lines:src/math_gpu.cpp}</td><td>A GPU simulated on the CPU.</td></tr>
+<tr><td><code>src/math_qpu.cpp</code></td><td class="num">{lines:src/math_qpu.cpp}</td><td>The circuits of the kernels, simulated.</td></tr>
+<tr><td><code>src/quantum.cpp</code></td><td class="num">{lines:src/quantum.cpp}</td><td>Gates, measurement and noise for <code>quantum</code> programs.</td></tr>
+<tr><td><code>src/kernel.cpp</code></td><td class="num">{lines:src/kernel.cpp}</td><td>Loops shared out among threads.</td></tr>
+<tr><td><code>src/value.cpp</code></td><td class="num">{lines:src/value.cpp}</td><td>The values of a program.</td></tr>
+<tr><td><code>src/pack.cpp</code></td><td class="num">{lines:src/pack.cpp}</td><td>Records of packed values.</td></tr>
+<tr><td><code>src/links.cpp</code></td><td class="num">{lines:src/links.cpp}</td><td>A sentence’s words linked by a grammar.</td></tr>
+<tr><td><code>src/grammar.cpp</code></td><td class="num">{lines:src/grammar.cpp}</td><td>Grammars learned from treebanks, for programs that want one. Reading a text does not use it.</td></tr>
+<tr><td><code>src/interop.cpp</code></td><td class="num">{lines:src/interop.cpp}</td><td>Calls to C++, and from C and JavaScript.</td></tr>
+<tr><td><code>src/common.cpp</code></td><td class="num">{lines:src/common.cpp}</td><td>What all of them share.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="library">The Library and the Reader</h2>
+<p class="story">Written in Synaptic, and part of the language.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>src/stdlib.cpp</code></td><td class="num">{lines:src/stdlib.cpp}</td><td>The library, in Synaptic: lists, texts, maps, files, JSON, hashes and more.</td></tr>
+<tr><td><code>src/stdlib_links.cpp</code></td><td class="num">{lines:src/stdlib_links.cpp}</td><td><code>std:links</code>: a grammar as a part of a space.</td></tr>
+<tr><td><code>src/stdlib_reading.cpp</code></td><td class="num">{lines:src/stdlib_reading.cpp}</td><td><code>std:reading</code>: which links make a fact, pronouns, lists, phrases, and <code>read_into</code>.</td></tr>
+<tr><td><code>src/reading.synaptic</code></td><td class="num">{lines:src/reading.synaptic}</td><td>The reader as a program, compiled when the language is built.</td></tr>
+</tbody></table></div>
+<p>Beside them, two binary files: <code>grammar/en.grammar</code>, 18,854 entries that are the same for every text, and <code>grammar/en.words</code>, 92,416 words that fill its patterns.</p>
+</section>
+
+<section class="section">
+<h2 id="store">The Program That Keeps the Store</h2>
+<p class="story"><code>meaning</code>, written in Synaptic: compiled into a command, and into the engine of the page <a href="ask.html">Ask a text</a>.</p>
+<figure class="code">
+<figcaption>how a text goes through it</figcaption>
+<pre data-lang="text"><code>text → ingest (parts, SHA-1) → std:links (words linked) → std:reading (facts) → program
+program → file: records, CRC-32, DEFLATE, SHA-256 → &lt;branch&gt;.meaning, sections/
+&lt;branch&gt;.meaning → program → expand, world: spheres, points, edges in one space → query: answers
+</code></pre>
+</figure>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>meaning/src/engine/program.synaptic</code></td><td class="num">{lines:meaning/src/engine/program.synaptic}</td><td>A program in memory: names, facts keyed by the fact itself, where each text that says one says it first, sources by SHA-1 and where their texts start; merge, the release constant.</td></tr>
+<tr><td><code>meaning/src/engine/ingest.synaptic</code></td><td class="num">{lines:meaning/src/engine/ingest.synaptic}</td><td>Streaming: 64 KiB at a time, parts read on every thread, facts added as they come; datasets-server answers and JSON lines as rows.</td></tr>
+<tr><td><code>meaning/src/engine/feeding.synaptic</code></td><td class="num">{lines:meaning/src/engine/feeding.synaptic}</td><td>Reading as three steps that do not wait for each other, each an actor's: the text cut, its parts read on every thread, their facts added and versions written.</td></tr>
+<tr><td><code>meaning/src/engine/file.synaptic</code></td><td class="num">{lines:meaning/src/engine/file.synaptic}</td><td>The file: CFMEANING, records H S N R F P E K, a CRC-32 each, columns under DEFLATE, the SHA-256 of the whole; the texts of a file that name what a question asks about. Format 8 with sections, else 6; formats 4 and 5 still read. A section: H, S and F alone, its facts by number.</td></tr>
+<tr><td><code>meaning/src/engine/store.synaptic</code></td><td class="num">{lines:meaning/src/engine/store.synaptic}</td><td>The store: one <code>&lt;branch&gt;.meaning</code> per branch, written beside and renamed over, and the words that read its sources, each once, as <code>&lt;SHA-256&gt;.words</code>.</td></tr>
+<tr><td><code>meaning/src/engine/facts.synaptic</code></td><td class="num">{lines:meaning/src/engine/facts.synaptic}</td><td>The file of a section: facts alone, in the order of the text, each name and wording told by how many places back it stood last.</td></tr>
+<tr><td><code>meaning/src/engine/sections.synaptic</code></td><td class="num">{lines:meaning/src/engine/sections.synaptic}</td><td>What a branch read before what its own file holds: sections kept once under their SHA-256, the indexes that hold their names and wordings and say which has which, a branch that grows by them (<code>Growing</code>), merged, tidied, and handed on as one file.</td></tr>
+<tr><td><code>meaning/src/engine/texts.synaptic</code></td><td class="num">{lines:meaning/src/engine/texts.synaptic}</td><td>Texts kept in a file, each once and in order, with which of many things have it: what an index of sections is. Found by how a text starts or by its number, a page of 1,024 at a time; several files made one.</td></tr>
+<tr><td><code>meaning/src/engine/asking.synaptic</code></td><td class="num">{lines:meaning/src/engine/asking.synaptic}</td><td>Questions to a branch, in sections or not: the facts that name what is asked about are gathered into one program (<code>gather</code>), which is asked. Each section is an actor (<code>SectionFile</code>) that unpacks its file when it is first asked; <code>OpenFiles</code> lets go of those that answered longest ago.</td></tr>
+<tr><td><code>meaning/src/engine/held.synaptic</code></td><td class="num">{lines:meaning/src/engine/held.synaptic}</td><td><code>Held</code>, a pinned actor: a program read, compiled and put in the space once, kept for the questions after it while the file is the same.</td></tr>
+<tr><td><code>meaning/src/engine/language.synaptic</code></td><td class="num">{lines:meaning/src/engine/language.synaptic}</td><td>The space of meaning (<code>Meaning</code>), which the reader's language lies in beside the names and the facts.</td></tr>
+<tr><td><code>meaning/src/engine/spheres.synaptic</code></td><td class="num">{lines:meaning/src/engine/spheres.synaptic}</td><td>Where the spheres that lie in one sphere go, for the names and for the types of the grammar.</td></tr>
+<tr><td><code>meaning/src/engine/expand.synaptic</code></td><td class="num">{lines:meaning/src/engine/expand.synaptic}</td><td>The names, and names as one text uses them (<code>Nodes</code>), in the space: the kinds as nested spheres, a name with two holders where they cross, and the walk up or down what the texts say to lie in what (<code>Nodes.ways</code>).</td></tr>
+<tr><td><code>meaning/src/engine/world.synaptic</code></td><td class="num">{lines:meaning/src/engine/world.synaptic}</td><td>What is said, in the same space: stems, doings and wordings, figures and dates; every fact an edge labelled with its wording's entry, and what lies in what told by such edges, which a walk goes along (<code>Run.next</code>).</td></tr>
+<tr><td><code>meaning/src/engine/compiled.synaptic</code></td><td class="num">{lines:meaning/src/engine/compiled.synaptic}</td><td>What is to go in the space, worked out from the facts once and let go when it is in: which names each text uses in its own way, what each kind says is done, what lies in what, what each word is made of.</td></tr>
+<tr><td><code>meaning/src/engine/query.synaptic</code></td><td class="num">{lines:meaning/src/engine/query.synaptic}</td><td>The answers as text: info, sources, facts, entities, ask, find, path, impact, findings, and the space for the page to draw.</td></tr>
+<tr><td><code>meaning/src/engine/index.synaptic</code></td><td class="num">{lines:meaning/src/engine/index.synaptic}</td><td>What the index holds under a word, a link, a suffix, a name or a year, and where that is kept; every part of it counted, each entry looked up by its name.</td></tr>
+<tr><td><code>meaning/src/engine/main.synaptic</code></td><td class="num">{lines:meaning/src/engine/main.synaptic}</td><td>The <code>meaning</code> executable: options, commands, branches, keys, and <code>serve</code>.</td></tr>
+<tr><td><code>meaning/src/engine/lib.synaptic</code></td><td class="num">{lines:meaning/src/engine/lib.synaptic}</td><td>The WebAssembly library for the page: the same answers, a source fed in pieces.</td></tr>
+<tr><td><code>meaning/meaning.js</code></td><td class="num">{lines:meaning/meaning.js}</td><td>The page's wrapper: names the engine's functions and streams sources in; its workers and the store the browser keeps are Synaptic's.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="tests">Its Tests</h2>
+<p class="story">Those of the language are in <code>tests/</code>; these are of the program that keeps the store.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>meaning/tests/engine/engine_test.synaptic</code></td><td class="num">{lines:meaning/tests/engine/engine_test.synaptic}</td><td>The modules checked one by one, against engine_test.expected.</td></tr>
+<tr><td><code>meaning/tests/cli.sh</code></td><td class="num">{lines:meaning/tests/cli.sh}</td><td>The executable as a user runs it, on the FineWeb-Edu samples too.</td></tr>
+<tr><td><code>meaning/tests/index_test.mjs</code></td><td class="num">{lines:meaning/tests/index_test.mjs}</td><td>Everything the engine goes by is found through the one index: what the two files and a branch hold, read by code of its own (<code>tests/part.mjs</code>), against what the index gives.</td></tr>
+<tr><td><code>meaning/tests/wasm_test.mjs</code></td><td class="num">{lines:meaning/tests/wasm_test.mjs}</td><td>The WebAssembly library under Node.js, through meaning.js.</td></tr>
+<tr><td><code>meaning/tests/page_test.mjs</code></td><td class="num">{lines:meaning/tests/page_test.mjs}</td><td>The page in a real browser, used as a reader would.</td></tr>
+<tr><td><code>meaning/tests/quality/score.mjs</code></td><td class="num">{lines:meaning/tests/quality/score.mjs}</td><td>The quality gate of every release: three gold sets of sentences (<code>fineweb.txt</code>, <code>heldout.txt</code> and, read in whole documents, <code>documents.txt</code>) and constructed checks (<code>checks.txt</code>), held to <code>baseline.txt</code>.</td></tr>
+<tr><td><code>meaning/tests/quality/backtest.mjs</code></td><td class="num">{lines:meaning/tests/quality/backtest.mjs}</td><td>The gate's other way round: writes sentences from known facts with every common noun and verb of WordNet, reads them and compares.</td></tr>
+<tr><td><code>meaning/tests/coverage.mjs</code></td><td class="num">{lines:meaning/tests/coverage.mjs}</td><td>Which lines of the engine all of these run: a release needs 95 of 100.</td></tr>
+</tbody></table></div>
+<p>Everything is built and tested through one <code>Dockerfile</code>. <a href="https://github.com/svr-net/synaptic">The source is on GitHub.</a></p>
+</section>
+</main>

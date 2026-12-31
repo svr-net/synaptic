@@ -1,4 +1,4 @@
-// Has workers.conforma, a WebAssembly library, do what its loader adds: run in workers, answer
+// Has workers.synaptic, a WebAssembly library, do what its loader adds: run in workers, answer
 // with Promises, and keep files from one visit to the next. tests/native.sh runs it in Node.js
 // (workers.wasm.expected), which keeps no files; the page tests/browser.sh makes runs it in a
 // browser (workers.browser.expected), which does. `load` loads the library again with options.
@@ -46,8 +46,8 @@ async function calls(lib, put, load) {
   // files of the first, the state of its actor among them.
   const long = 'line of text\n'.repeat(80000);
   for (const workers of [1, 0]) {
-    const visit = () => load({ workers, keep: '/tmp/conforma-workers' });
-    const at = '/tmp/conforma-workers/of ' + workers + '/';
+    const visit = () => load({ workers, keep: '/tmp/synaptic-workers' });
+    const at = '/tmp/synaptic-workers/of ' + workers + '/';
     let its = await visit();
     line('kept: ' + about(its));
     await its.files.put(at + 'long', long);
@@ -66,7 +66,7 @@ async function calls(lib, put, load) {
     await its.close();
     its = await visit();
     line('found: ' + (await its.files.list('/tmp')).join(' ') + '; ' + text(await its.files.get(at + 'moved')));
-    await its.files.remove('/tmp/conforma-workers');
+    await its.files.remove('/tmp/synaptic-workers');
     await its.close();
     its = await visit();
     line('removed: ' + (await its.files.list('/tmp')).length);
@@ -76,22 +76,22 @@ async function calls(lib, put, load) {
     line('turn after the end: ' + await its.turn());
     await ended;
     await its.close();
-    await its.files.remove('/tmp/conforma-workers');
+    await its.files.remove('/tmp/synaptic-workers');
     await its.close();
   }
 
   // A browser that has no room: the call that wrote fails, the others go on, and the next that writes keeps both files.
   if (!inNode) {
-    const its = await load({ keep: '/tmp/conforma-workers' });
+    const its = await load({ keep: '/tmp/synaptic-workers' });
     const kept = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function () { this.transaction.abort(); };
-    line('no room: ' + await wrong(() => its.write_down('/tmp/conforma-workers/one', '1')));
-    line('read: ' + await its.part_of('/tmp/conforma-workers/one', 0, 1));
+    line('no room: ' + await wrong(() => its.write_down('/tmp/synaptic-workers/one', '1')));
+    line('read: ' + await its.part_of('/tmp/synaptic-workers/one', 0, 1));
     IDBObjectStore.prototype.put = kept;
-    await its.write_down('/tmp/conforma-workers/two', '2');
+    await its.write_down('/tmp/synaptic-workers/two', '2');
     await its.close();
     line('found: ' + (await its.files.list('/tmp')).join(' '));
-    await its.files.remove('/tmp/conforma-workers');
+    await its.files.remove('/tmp/synaptic-workers');
     await its.close();
   }
 
@@ -104,6 +104,6 @@ async function calls(lib, put, load) {
 }
 
 if (inNode) {
-  const conformaLoad = require(process.argv[2]);
-  conformaLoad().then((lib) => calls(lib, (text) => process.stdout.write(text), conformaLoad));
+  const synapticLoad = require(process.argv[2]);
+  synapticLoad().then((lib) => calls(lib, (text) => process.stdout.write(text), synapticLoad));
 }

@@ -7,12 +7,12 @@
 #include <memory>
 #include <string>
 
-#include "conforma/geometry.hpp"
-#include "conforma/quantum.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/quantum.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-using namespace conforma::quantum;
+using namespace synaptic;
+using namespace synaptic::quantum;
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;

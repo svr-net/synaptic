@@ -1,5 +1,5 @@
-// The Conforma website's one script: colours for the code, and the section being read marked in the
-// menu. Without it every page reads the same, the code as plain text.
+// The Synaptic website's one script: colours for the code, and the section being read marked in the
+// list of sections. Without it every page reads the same, the code as plain text.
 (function () {
   'use strict';
 
@@ -12,7 +12,7 @@
     return set;
   };
   var languages = {
-    conforma: {
+    synaptic: {
       line: '//',
       quotes: '"',
       keywords: words('def let var if else while for in return match struct enum trait actor on state ' +
@@ -113,7 +113,7 @@
           if (lang === languages.js && text[j] === 'n') j++;
         }
         if (lang === languages.sh && /[A-Za-z0-9_.\/-]/.test(text[j] || ' ')) {
-          plain += text.slice(i, j);  // part of a file name or a version, as conforma-0.8.0-linux
+          plain += text.slice(i, j);  // part of a file name or a version, as synaptic-0.8.0-linux
         } else {
           emit('number', text.slice(i, j));
         }
@@ -145,14 +145,13 @@
   var blocks = document.querySelectorAll('pre[data-example] > code, pre[data-fragment] > code, pre[data-lang] > code');
   for (var k = 0; k < blocks.length; k++) {
     var pre = blocks[k].parentNode;
-    var name = pre.hasAttribute('data-lang') ? pre.getAttribute('data-lang') : 'conforma';
+    var name = pre.hasAttribute('data-lang') ? pre.getAttribute('data-lang') : 'synaptic';
     if (languages[name]) colour(blocks[k], languages[name]);
   }
 
-  // --- the menu -----------------------------------------------------------------------------
-  // The section being read is marked among the open page's sections, and kept in sight.
-  var menu = document.getElementById('menu');
-  var links = menu ? menu.querySelectorAll('.sections a') : [];
+  // --- the sections of the page -------------------------------------------------------------
+  // The one being read is marked in the list of them under the page's heading.
+  var links = document.querySelectorAll('.sections a');
   var marked = null;
   function mark() {
     var now = links[0];
@@ -165,15 +164,12 @@
     if (marked) marked.removeAttribute('aria-current');
     marked = now;
     now.setAttribute('aria-current', 'true');
-    var box = menu.getBoundingClientRect(), line = now.getBoundingClientRect();
-    if (line.top < box.top + 40 || line.bottom > box.bottom - 40) menu.scrollTop += line.top - box.top - box.height / 2;
   }
   if (links.length) {
     mark();
     window.addEventListener('scroll', mark, { passive: true });
   }
-  // On a narrow screen the menu lies over the page: a link in it closes it.
-  if (menu && menu.hidePopover) menu.addEventListener('click', function (e) {
-    if (e.target.closest('a') && menu.matches(':popover-open')) menu.hidePopover();
-  });
+  // On a phone the pages of a part stand in one line that moves: the open one is brought into sight.
+  var open = document.querySelector('.pages [aria-current="page"]');
+  if (open && open.parentNode.scrollWidth > open.parentNode.clientWidth) open.parentNode.scrollLeft = open.offsetLeft - 40;
 })();

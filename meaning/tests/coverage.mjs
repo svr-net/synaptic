@@ -1,17 +1,17 @@
-// Which lines of the engine, and of the reader it takes from the language (`std:reading.…`), its tests run: the counts of programs built by `conforma build --lines` with a compiler that counts
+// Which lines of the engine, and of the reader it takes from the language (`std:reading.…`), its tests run: the counts of programs built by `synaptic build --lines` with a compiler that counts
 // (the Dockerfile's `coverage` target), read by gcov and put together, as a line runs when any of the programs ran it. From the
 // repository's root:
-//   node tests/coverage.mjs LEAST OUT CONFORMA DIR...
+//   node tests/coverage.mjs LEAST OUT SYNAPTIC DIR...
 //
 // LEAST is the least percent of the lines, in all, that must run (exit 1 below it); OUT receives coverage.md, the percent of each
-// file and the lines nothing ran; CONFORMA prints the language's modules; each DIR holds the notes and counts (.gcno, .gcda) of one program.
+// file and the lines nothing ran; SYNAPTIC prints the language's modules; each DIR holds the notes and counts (.gcno, .gcda) of one program.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-const [least, out, conforma, ...dirs] = process.argv.slice(2);
+const [least, out, synaptic, ...dirs] = process.argv.slice(2);
 if (dirs.length === 0) {
-  console.error('usage: node tests/coverage.mjs LEAST OUT CONFORMA DIR...');
+  console.error('usage: node tests/coverage.mjs LEAST OUT SYNAPTIC DIR...');
   process.exit(2);
 }
 const files = new Map();   // of each file of the engine: how often each of its lines ran
@@ -20,7 +20,7 @@ for (const dir of dirs) {
     const told = execFileSync('gcov', ['--json-format', '--stdout', counts], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 });
     for (const part of told.split('\n').filter((l) => l !== '')) {
       for (const f of JSON.parse(part).files) {
-        if (!/src\/engine\/[a-z_]+\.conforma$|std:reading\.[a-z]+$/.test(f.file)) continue;
+        if (!/src\/engine\/[a-z_]+\.synaptic$|std:reading\.[a-z]+$/.test(f.file)) continue;
         const name = basename(f.file);
         if (!files.has(name)) files.set(name, new Map());
         const lines = files.get(name);
@@ -37,7 +37,7 @@ for (const [name, f] of [...files].sort()) {
   all += lines.length;
   ran += lines.length - not.length;
   md += `| ${name} | ${lines.length} | ${lines.length - not.length} | ${pct(lines.length - not.length, lines.length)} |\n`;
-  const text = (name.startsWith('std:') ? execFileSync(conforma, ['lib', name], { encoding: 'utf8' }) : readFileSync(join('src/engine', name), 'utf8')).split('\n');
+  const text = (name.startsWith('std:') ? execFileSync(synaptic, ['lib', name], { encoding: 'utf8' }) : readFileSync(join('src/engine', name), 'utf8')).split('\n');
   for (const n of not) missing += `${name}:${n}: ${text[n - 1].trim()}\n`;
 }
 const enough = all > 0 && 100 * ran >= Number(least) * all;

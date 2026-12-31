@@ -1,5 +1,5 @@
 #!/bin/sh
-# Releases the current version (kVersion in include/conforma/common.hpp) if it has no GitHub release yet: the tag
+# Releases the current version (kVersion in include/synaptic/common.hpp) if it has no GitHub release yet: the tag
 # v<version> on this commit and a release titled "Synaptic <version>" whose notes are that version's section of
 # CHANGELOG.md. The release job in .github/workflows/ci.yml runs it after a push to the default branch passes every
 # docker target; with --plan it only prints what it would do (the release-plan job, on pull requests). Needs gh with
@@ -9,7 +9,7 @@
 #   sh .github/release.sh [--plan] [file ...]
 #
 # The files are what the release carries besides the source: what `docker build --target dist` built
-# (conforma-<version>-linux-x86_64.tar.gz and its .sha256), and the quality gate's report (quality-<version>.md, which must say the
+# (synaptic-<version>-linux-x86_64.tar.gz and its .sha256), and the quality gate's report (quality-<version>.md, which must say the
 # gate passed). They go only to a release whose tag is on this commit, because this commit is what they were built from.
 #
 # A new release that is to carry files is made as a draft, the files are attached to the draft, and then it is
@@ -24,17 +24,17 @@
 # script: nothing is replaced or deleted here.
 # tests/release.sh runs this script against a stand-in for gh.
 #
-# To release: change the version in include/conforma/common.hpp, CMakeLists.txt and meaning/src/engine/program.conforma, and write a
+# To release: change the version in include/synaptic/common.hpp, CMakeLists.txt and meaning/src/engine/program.synaptic, and write a
 # section "## <version>" at the top of CHANGELOG.md, in a pull request. Once it is merged and green, it is released.
 set -eu
 plan=false
 if [ "${1:-}" = "--plan" ]; then plan=true; shift; fi
-version=$(sed -n 's/^inline constexpr const char\* kVersion = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)";.*/\1/p' include/conforma/common.hpp)
-[ -n "$version" ] || { echo "release: no kVersion = \"x.y.z\" in include/conforma/common.hpp"; exit 1; }
-built=$(sed -n 's/^project(conforma VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt)
-[ "$built" = "$version" ] || { echo "release: CMakeLists.txt says ${built:-nothing}, include/conforma/common.hpp says $version"; exit 1; }
-engine=$(sed -n 's/^const RELEASE: String = "\([0-9][0-9.]*\)";.*/\1/p' meaning/src/engine/program.conforma)
-[ "$engine" = "$version" ] || { echo "release: meaning/src/engine/program.conforma says ${engine:-nothing}, include/conforma/common.hpp says $version"; exit 1; }
+version=$(sed -n 's/^inline constexpr const char\* kVersion = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)";.*/\1/p' include/synaptic/common.hpp)
+[ -n "$version" ] || { echo "release: no kVersion = \"x.y.z\" in include/synaptic/common.hpp"; exit 1; }
+built=$(sed -n 's/^project(synaptic VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt)
+[ "$built" = "$version" ] || { echo "release: CMakeLists.txt says ${built:-nothing}, include/synaptic/common.hpp says $version"; exit 1; }
+engine=$(sed -n 's/^const RELEASE: String = "\([0-9][0-9.]*\)";.*/\1/p' meaning/src/engine/program.synaptic)
+[ "$engine" = "$version" ] || { echo "release: meaning/src/engine/program.synaptic says ${engine:-nothing}, include/synaptic/common.hpp says $version"; exit 1; }
 notes=$(mktemp)
 errors=$(mktemp)
 trap 'rm -f "$notes" "$errors"' EXIT
@@ -47,7 +47,7 @@ for file in "$@"; do
   [ -f "$file" ] && [ -s "$file" ] || { echo "release: there is no file $file to attach"; exit 1; }
   name=$(basename "$file")
   case "$name" in
-    "conforma-$version-"*) ;;
+    "synaptic-$version-"*) ;;
     "quality-$version.md") grep -q '^\*\*Gate: passed\.\*\*' "$file" || { echo "release: $file does not say the gate passed"; exit 1; } ;;
     *) echo "release: $file is not a file of version $version"; exit 1 ;;
   esac

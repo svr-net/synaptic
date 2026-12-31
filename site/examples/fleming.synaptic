@@ -1,0 +1,16 @@
+space World;
+
+print(unwrap(read_into(World, "fleming.txt")), "facts");
+
+// Who discovered penicillin?
+for way in match ("penicillin") <-["discover"]- () in World {
+  print("discovered by", way[0][2]);
+}
+// What is penicillin?
+for h in over(World, "penicillin") {
+  print("penicillin is a kind of", h.name);
+}
+// What kills the bacteria that cause infections?
+for way in match ("infection") <-["cause"]- () <-["kill"]- () in World {
+  print(way[1][2], "kills", way[0][2], "which causes infection");
+}

@@ -1,4 +1,4 @@
-// Conforma - virtual actor runtime (see include/conforma/actor.hpp for the model).
+// Synaptic - virtual actor runtime (see include/synaptic/actor.hpp for the model).
 //
 // Ownership rules that make the mailboxes single-threaded
 // -------------------------------------------------------
@@ -12,9 +12,9 @@
 //  * After a batch the consumer clears `scheduled` and then looks at the
 //    lanes once more; a producer that pushed in between either sees the flag
 //    still set (the consumer will find the message) or wins the flag itself.
-#include "conforma/actor.hpp"
-#include "conforma/kernel.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/actor.hpp"
+#include "synaptic/kernel.hpp"
+#include "synaptic/space_file.hpp"
 #include "id_trie.hpp"
 
 #include <fcntl.h>
@@ -35,7 +35,7 @@
 #include <iterator>
 #include <thread>
 
-namespace conforma {
+namespace synaptic {
 
 const char* to_string(ActorState state) noexcept {
   switch (state) {
@@ -262,7 +262,7 @@ void FileSnapshotStore::erase(const ActorId& id) {
 // ---------------------------------------------------------------------------
 // The log of actor state
 // ---------------------------------------------------------------------------
-// The files, all records with a CRC-32 (the frame of include/conforma/space_file.hpp):
+// The files, all records with a CRC-32 (the frame of include/synaptic/space_file.hpp):
 //
 //   log-<n>.wal    header "CFSTLOG" 0x00, version 1 (u32), 0 (u32); then records:
 //                    FIELDS  (1)  type, key, number (u64), count (u32), entries: the fields
@@ -2340,4 +2340,4 @@ void ActorContext::checkpoint() {
   system_->impl_->snapshots->save(cell->id, cell->actor->snapshot());
 }
 
-}  // namespace conforma
+}  // namespace synaptic

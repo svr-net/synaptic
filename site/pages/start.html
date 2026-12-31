@@ -1,0 +1,143 @@
+<title>Getting started</title>
+<meta name="description" content="Install Synaptic from a release, run and compile programs, build it from source with docker, and the commands of the synaptic tool.">
+<main>
+<div class="page-hero">
+<h1>Getting started</h1>
+<p class="lead story-lead">Install a release, run a program in the interpreter, compile it to a native executable or to WebAssembly, or build Synaptic from source with docker.</p>
+</div>
+
+<section class="section">
+<h2 id="install">Install a release</h2>
+<p>A release has a build for Linux x86_64, <code>synaptic-&lt;version&gt;-linux-x86_64.tar.gz</code>, and its checksum. Download both from <a href="https://github.com/svr-net/synaptic/releases/tag/v14.0.0">release 14.0.0</a>, then, where they are:</p>
+<pre data-lang="sh"><code>sha256sum -c synaptic-{version}-linux-x86_64.tar.gz.sha256
+tar -xzf synaptic-{version}-linux-x86_64.tar.gz
+export PATH="$PWD/synaptic-{version}/bin:$PATH"
+synaptic --version
+</code></pre>
+<p>The tree works from wherever it is unpacked: <code>synaptic build</code> finds its headers and library beside the binary. The README, the changelog, the license and <code>docs/language.md</code> are in it.</p>
+<ul>
+<li><code>bin/synaptic</code> is linked statically: it asks for no library of the system it runs on, the C++ library included.</li>
+<li><code>synaptic build</code> needs a C++20 compiler on the machine (<code>c++</code>, <code>$CXX</code> or <code>--cxx COMPILER</code>) with C and C++ libraries no older than those the library was built against: g++ 13.3.0 and glibc 2.39.</li>
+</ul>
+<p><code>docker build --target dist</code> makes the tarball, then uses it in an image that did not build it. What that showed:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>System</th><th>As the image comes, with no compiler</th><th>With the g++ of that system added</th></tr></thead>
+<tbody>
+<tr><td>Debian 13, glibc 2.41</td><td>the checksum holds; <code>--version</code>, and <code>run</code>, <code>check</code> and <code>fmt --check</code> on every example, are as expected</td><td>g++ 14.2.0: <code>synaptic build</code> compiles every example, and each program prints what is expected</td></tr>
+<tr><td>Debian 12, glibc 2.36 (tried once by hand)</td><td>the same</td><td>g++ 12.2.0: <code>synaptic build</code> fails at the link; the library asks for <code>__isoc23_strtoull</code> and <code>std::string::_M_replace_cold</code>, which that system's libraries do not have</td></tr>
+</tbody></table></div>
+<p class="note">Not verified: other distributions, clang++ for <code>synaptic build</code>, a C library other than glibc. There is no build for other processors or systems.</p>
+</section>
+
+<section class="section">
+<h2 id="first-program">A first program</h2>
+<p>Statements at the top level run in order; a program that declares <code>main</code> starts there. <code>main</code> takes nothing or the arguments, and its result is the exit status:</p>
+<figure class="code">
+<figcaption><a href="examples/first.synaptic">first.synaptic</a><span>synaptic run first.synaptic Ada Grace</span></figcaption>
+<pre data-example="first"><code>// A first program: its arguments come in as a list, and what main returns is the exit status.
+def greeting(name: String) -&gt; String {
+  return "hello, " + name + "!";
+}
+
+def main(args: List&lt;String&gt;) -&gt; Int {
+  if (len(args) == 0) {
+    print(greeting("world"));
+    return 0;
+  }
+  for name in args {
+    print(greeting(name));
+  }
+  return 0;
+}
+</code></pre>
+<div class="prints"><div class="code-label">with the arguments <code>Ada Grace</code>, prints</div>
+<pre data-output="first.out"><code>hello, Ada!
+hello, Grace!
+</code></pre></div>
+</figure>
+<p><code>synaptic run</code> checks the program and interprets it; what follows the file name are its arguments. <code>synaptic check</code> only checks, <code>synaptic fmt</code> prints the canonical form.</p>
+</section>
+
+<section class="section">
+<h2 id="build">Compile ahead of time</h2>
+<pre data-lang="sh"><code>synaptic build first.synaptic -o first
+./first Ada Grace
+</code></pre>
+<p><code>build</code> translates the checked program to one C++20 translation unit, compiled at <code>-O2</code>. The executable carries what the program uses: its code, the parts of the runtime it reaches, and the source lines a run-time error can point at. <code>synaptic emit-cpp</code> prints the translation unit; <code>--keep-cpp</code> keeps it, and the names a debugger reads.</p>
+<ul>
+<li>The runtime is found by <code>--runtime DIR</code>, <code>$SYNAPTIC_HOME</code>, or beside the <code>synaptic</code> binary. The machine that runs the executable needs none of it.</li>
+<li><code>--link ARG</code> (as often as needed) hands the linker a library or an object file, for programs that call C++ (see <a href="interop.html">interop</a>).</li>
+<li><code>--lib</code> builds the functions the program exports (<code>export def</code>) as a library for C or JavaScript.</li>
+</ul>
+<p>Every example, every program of the reference and of <code>tests/native/</code> runs both interpreted and compiled, and output, errors and exit status must agree.</p>
+
+<h3 id="wasm">WebAssembly</h3>
+<pre data-lang="sh"><code>synaptic build --target wasm first.synaptic -o first
+node first.js Ada Grace
+</code></pre>
+<p>The same translation unit, compiled by Emscripten's <code>em++</code> (<code>--cxx</code> or <code>$EMXX</code>) with the runtime's <code>lib/wasm/libsynaptic.a</code> (<code>sh lib/wasm/make.sh</code> in the unpacked release makes it, once). <code>node first.js</code> takes the arguments and <code>--seed N</code>, and uses the machine's files and clocks.</p>
+<p>It runs on one thread: a pool is refused (E0801). To call a program from a page, see <a href="interop.html#browser">the library in a browser</a>.</p>
+</section>
+
+<section class="section">
+<h2 id="commands">The commands</h2>
+<pre data-lang="text"><code>synaptic run &lt;file&gt; [--seed N] [--threads N|all] [--store DIR] [--verbose] [--] [arguments]
+synaptic build &lt;file&gt; [-o program] [--runtime DIR] [--cxx COMPILER] [--keep-cpp] [--lines] [--link ARG]...
+synaptic build --target wasm &lt;file&gt; [-o program]
+synaptic build --lib &lt;file&gt; [-o name] [--target wasm]
+synaptic emit-cpp &lt;file&gt; [-o out.cpp] [--lib]
+synaptic check &lt;file&gt; [--json]
+synaptic fmt &lt;file&gt; [--write | --check]
+synaptic explain &lt;file&gt; [--ir] [--json]
+synaptic export-qasm &lt;file&gt; [-o out.qasm]
+synaptic repl [--seed N]
+synaptic lib [module]
+synaptic bench [--n N] [--dim D] [--queries Q] [--k K] [--seed N]
+synaptic version
+</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>run</code></td><td>Runs a program in the interpreter. <code>--seed N</code> replays a run, <code>--threads N|all</code> runs the actors on a pool, <code>--store DIR</code> keeps their state, <code>--verbose</code> says which level the math ran at. One that calls C++ is built first. <code>-</code> reads standard input.</td></tr>
+<tr><td><code>build</code></td><td>Compiles ahead of time: a native executable, WebAssembly with <code>--target wasm</code>, or a library with <code>--lib</code>.</td></tr>
+<tr><td><code>emit-cpp</code></td><td>Prints the C++ translation unit <code>build</code> compiles.</td></tr>
+<tr><td><code>check</code></td><td>Reports problems (syntax, types, spaces, effects, qubit use); nothing runs. <code>--json</code> prints one JSON object per diagnostic.</td></tr>
+<tr><td><code>fmt</code></td><td>Prints the canonical form, rewrites the file with <code>--write</code>, or compares with <code>--check</code>.</td></tr>
+<tr><td><code>explain</code></td><td>Runs the program and prints the trace: routes, quantum blocks, actors, messages and printed lines. <code>--ir</code> prints the lowered program first.</td></tr>
+<tr><td><code>export-qasm</code></td><td>Runs the program and writes the executed circuit as OpenQASM 3.</td></tr>
+<tr><td><code>repl</code></td><td>One statement or declaration at a time; each is checked and run on its own and sees everything before it.</td></tr>
+<tr><td><code>lib</code></td><td>Lists the modules of the library, or prints the source of one (<code>synaptic lib std:list</code>).</td></tr>
+<tr><td><code>bench</code></td><td>EC-HNSW recall@k, hops and latency against the exact scan.</td></tr>
+<tr><td><code>version</code></td><td>Prints the version (also <code>--version</code>).</td></tr>
+</tbody></table></div>
+<p>The exit status is 0 on success, 1 when the program has errors, 2 for a wrong command line; otherwise what <code>main</code> returns.</p>
+</section>
+
+<section class="section">
+<h2 id="from-source">Build from source</h2>
+<p>Synaptic is built and tested through its Dockerfile only. To build the <code>synaptic</code> binary:</p>
+<pre data-lang="sh"><code>git clone https://github.com/svr-net/synaptic
+cd synaptic
+docker build --target cli -o out .    # out/synaptic
+</code></pre>
+<p>Without docker or CMake, the compiler alone is enough:</p>
+<pre data-lang="sh"><code>g++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o synaptic -pthread
+</code></pre>
+<p>The other targets of the Dockerfile, each writing what it ran into <code>out/</code>:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Target</th><th>What it runs</th></tr></thead>
+<tbody>
+<tr><td><code>test</code></td><td>g++, warnings are errors: the test suite (one process for each processor), then the binary on every example and command, then the checks of this website</td></tr>
+<tr><td><code>clang</code></td><td>the same suite with clang++</td></tr>
+<tr><td><code>sanitize</code>, <code>tsan</code></td><td>AddressSanitizer with UndefinedBehaviorSanitizer; ThreadSanitizer</td></tr>
+<tr><td><code>gpu</code></td><td>built with the Vulkan level of the backend <code>gpu</code> and run on Mesa's lavapipe (Vulkan in software)</td></tr>
+<tr><td><code>native</code></td><td>every example, every program of the reference and of <code>tests/native/</code>, compiled ahead of time and compared with the interpreter</td></tr>
+<tr><td><code>wasm</code></td><td>the same programs compiled to WebAssembly and run by Node.js</td></tr>
+<tr><td><code>browser</code></td><td>the WebAssembly libraries of <code>tests/native/exported/</code> called from a page in Chromium's headless shell</td></tr>
+<tr><td><code>dist</code></td><td>the release tarball and its checksum, made, then unpacked and used on another system</td></tr>
+<tr><td><code>bench</code>, <code>native-bench</code></td><td>recall, hops, latency and simulator speed; interpreter, compiled and hand-written C++ timed</td></tr>
+<tr><td><code>direct</code></td><td>the plain g++ command above, then one example</td></tr>
+</tbody></table></div>
+<p>CMake build types are <code>Debug</code>, <code>Release</code>, <code>ASan</code>, <code>UBSan</code>, <code>ASanUBSan</code> and <code>TSan</code>; <code>-DSYNAPTIC_CXX_STANDARD=23</code> selects C++23.</p>
+</section>
+</main>

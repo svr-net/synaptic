@@ -1,5 +1,5 @@
 // Reading a text into a space (docs/language.md, "Reading a text"), and what it is made of: functions that take a space, and files
-// imported for one file alone. tests/native/read_into.conforma reads the same way compiled and in the interpreter.
+// imported for one file alone. tests/native/read_into.synaptic reads the same way compiled and in the interpreter.
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -39,7 +39,7 @@ Ran run(const Files& disk) {
     const SpinHold hold(word);
     out.printed += std::string(line) + "\n";
   };
-  auto program = load_program("main.conforma", read, sources, diagnostics);
+  auto program = load_program("main.synaptic", read, sources, diagnostics);
   if (diagnostics.empty()) {
     Engine engine(std::move(options));
     out.ok = engine.run(std::move(program), diagnostics);
@@ -48,7 +48,7 @@ Ran run(const Files& disk) {
   return out;
 }
 
-Ran run(const std::string& program) { return run(Files{{"main.conforma", program}}); }
+Ran run(const std::string& program) { return run(Files{{"main.synaptic", program}}); }
 
 void prints(const Files& disk, const std::string& want) {
   const Ran ran = run(disk);
@@ -56,7 +56,7 @@ void prints(const Files& disk, const std::string& want) {
   CHECK_EQ(ran.printed, want);
 }
 
-void prints(const std::string& program, const std::string& want) { prints(Files{{"main.conforma", program}}, want); }
+void prints(const std::string& program, const std::string& want) { prints(Files{{"main.synaptic", program}}, want); }
 
 void refused(const Files& disk, const std::string& code, const std::string& says) {
   const Ran ran = run(disk);
@@ -66,13 +66,13 @@ void refused(const Files& disk, const std::string& code, const std::string& says
 }
 
 void refused(const std::string& program, const std::string& code, const std::string& says) {
-  refused(Files{{"main.conforma", program}}, code, says);
+  refused(Files{{"main.synaptic", program}}, code, says);
 }
 
 /// A file of `text`, gone with the test.
 struct Text {
   std::filesystem::path path;
-  Text(const std::string& name, const std::string& text) : path(std::filesystem::temp_directory_path() / ("conforma_" + name)) {
+  Text(const std::string& name, const std::string& text) : path(std::filesystem::temp_directory_path() / ("synaptic_" + name)) {
     std::ofstream(path, std::ios::binary) << text;
   }
   ~Text() {
@@ -129,42 +129,42 @@ TEST(space_functions, what_is_no_space_is_refused) {
 
 TEST(private_imports, a_file_uses_what_the_file_that_imports_it_does_not_see) {
   const Files disk = {
-      {"main.conforma", "import \"area.conforma\";\ndef half(x: Float) -> Float {\n  return x / 4.0;\n}\nprint(area(3.0), half(8.0));\n"},
-      {"area.conforma", "private import \"help.conforma\";\ndef area(r: Float) -> Float {\n  let b = Box(half(r), half(r));\n  return b.size() * SCALE;\n}\n"},
-      {"help.conforma", "const SCALE = 100.0;\nstruct Box {\n  w: Float,\n  h: Float,\n}\ndef half(x: Float) -> Float {\n  return x / 2.0;\n}\n"
+      {"main.synaptic", "import \"area.synaptic\";\ndef half(x: Float) -> Float {\n  return x / 4.0;\n}\nprint(area(3.0), half(8.0));\n"},
+      {"area.synaptic", "private import \"help.synaptic\";\ndef area(r: Float) -> Float {\n  let b = Box(half(r), half(r));\n  return b.size() * SCALE;\n}\n"},
+      {"help.synaptic", "const SCALE = 100.0;\nstruct Box {\n  w: Float,\n  h: Float,\n}\ndef half(x: Float) -> Float {\n  return x / 2.0;\n}\n"
                         "def Box.size(b: Box) -> Float {\n  return b.w * b.h;\n}\n"},
   };
   prints(disk, "225 2\n");
   Files uses = disk;
-  uses["main.conforma"] = "import \"area.conforma\";\nprint(SCALE);\n";
+  uses["main.synaptic"] = "import \"area.synaptic\";\nprint(SCALE);\n";
   refused(uses, "E0300", "SCALE");
-  uses["main.conforma"] = "import \"area.conforma\";\nprint(Box(1.0, 2.0));\n";
+  uses["main.synaptic"] = "import \"area.synaptic\";\nprint(Box(1.0, 2.0));\n";
   refused(uses, "E0300", "Box");
 }
 
 TEST(private_imports, a_file_may_give_functions_to_the_types_of_one_it_imports_for_itself) {
-  prints(Files{{"main.conforma", "import \"b.conforma\";\nprint(grown(2));\n"},
-               {"b.conforma", "private import \"a.conforma\";\ndef Box.twice(b: Box) -> Int {\n  return b.n * 2;\n}\n"
+  prints(Files{{"main.synaptic", "import \"b.synaptic\";\nprint(grown(2));\n"},
+               {"b.synaptic", "private import \"a.synaptic\";\ndef Box.twice(b: Box) -> Int {\n  return b.n * 2;\n}\n"
                               "def grown(n: Int) -> Int {\n  return Box(n).twice() + ONE;\n}\n"},
-               {"a.conforma", "const ONE = 1;\nstruct Box {\n  n: Int,\n}\n"}},
+               {"a.synaptic", "const ONE = 1;\nstruct Box {\n  n: Int,\n}\n"}},
          "5\n");
 }
 
 TEST(private_imports, its_own_declaration_stands_and_two_files_that_offer_one_name_clash) {
   const std::string a = "def f() -> Int {\n  return 1;\n}\n", b = "def f() -> Int {\n  return 2;\n}\n";
-  prints(Files{{"main.conforma", "private import \"a.conforma\";\ndef f() -> Int {\n  return 3;\n}\nprint(f());\n"}, {"a.conforma", a}}, "3\n");
-  refused(Files{{"main.conforma", "private import \"a.conforma\";\nprivate import \"b.conforma\";\nprint(f());\n"}, {"a.conforma", a}, {"b.conforma", b}},
+  prints(Files{{"main.synaptic", "private import \"a.synaptic\";\ndef f() -> Int {\n  return 3;\n}\nprint(f());\n"}, {"a.synaptic", a}}, "3\n");
+  refused(Files{{"main.synaptic", "private import \"a.synaptic\";\nprivate import \"b.synaptic\";\nprint(f());\n"}, {"a.synaptic", a}, {"b.synaptic", b}},
           "E0305", "`f` comes from two of the files imported here");
   // The same file twice, or by a name as well, is no clash.
-  prints(Files{{"main.conforma", "private import \"a.conforma\";\nprivate import \"a.conforma\";\nimport \"a.conforma\" as a;\nprint(f(), a.f());\n"}, {"a.conforma", a}},
+  prints(Files{{"main.synaptic", "private import \"a.synaptic\";\nprivate import \"a.synaptic\";\nimport \"a.synaptic\" as a;\nprint(f(), a.f());\n"}, {"a.synaptic", a}},
          "1 1\n");
 }
 
 TEST(private_imports, a_module_given_a_space_by_a_module_that_was_given_one_keeps_things_there) {
-  prints(Files{{"main.conforma", "import \"outer.conforma\" in Mine;\nspace Mine {\n  seed: 2,\n}\nkeep(\"cup\");\nput(Mine, \"box\");\nprint(size(Mine), held());\n"},
-               {"outer.conforma", "import \"inner.conforma\" in Outer;\nspace Outer;\ndef keep(x: String) with actor_io {\n  store(x);\n}\n"
+  prints(Files{{"main.synaptic", "import \"outer.synaptic\" in Mine;\nspace Mine {\n  seed: 2,\n}\nkeep(\"cup\");\nput(Mine, \"box\");\nprint(size(Mine), held());\n"},
+               {"outer.synaptic", "import \"inner.synaptic\" in Outer;\nspace Outer;\ndef keep(x: String) with actor_io {\n  store(x);\n}\n"
                                   "def held() -> Int with actor_io {\n  return size(Outer) + counted();\n}\n"},
-               {"inner.conforma", "space Inner;\ndef store(x: String) with actor_io {\n  put(Inner, x);\n}\n"
+               {"inner.synaptic", "space Inner;\ndef store(x: String) with actor_io {\n  put(Inner, x);\n}\n"
                                   "def counted() -> Int with actor_io {\n  return size(Inner);\n}\n"}},
          "2 4\n");
 }
@@ -185,11 +185,11 @@ TEST(reading, texts_are_read_into_one_space_from_anywhere_in_a_program) {
   const Text one("reading_one.txt", "Aspirin is a drug. It relieves pain. A drug is a substance.\n");
   const Text two("reading_two.txt", "Ibuprofen is a drug. Ibuprofen relieves fever.\n");
   const Text none("reading_none.txt", "");
-  prints(Files{{"main.conforma", "import \"library.conforma\";\nspace World;\n" + kNames +
+  prints(Files{{"main.synaptic", "import \"library.synaptic\";\nspace World;\n" + kNames +
                                      "actor Librarian {\n  on Read(path: String) -> Result<Int, String> with actor_io, io {\n    return taken(World, path);\n  }\n}\n"
                                      "print(await Librarian(\"a\") ? Read(" + one.quoted() + "), await Librarian(\"b\") ? Read(" + two.quoted() + "), read_into(World, " + none.quoted() + "));\n"
                                      "print(names(World, over(World, \"ibuprofen\")), match all () -[\"relieve\"]-> () in World);\n"},
-               {"library.conforma", "def taken(S: Space, path: String) -> Result<Int, String> with actor_io, io {\n  return read_into(S, path);\n}\n"}},
+               {"library.synaptic", "def taken(S: Space, path: String) -> Result<Int, String> with actor_io, io {\n  return read_into(S, path);\n}\n"}},
          "Ok(3) Ok(2) Ok(0)\n[drug, substance] [[aspirin, relieve, pain, ->], [ibuprofen, relieve, fever, ->]]\n");
 }
 
@@ -216,7 +216,7 @@ TEST(reading, what_cannot_be_read_is_said_and_nothing_is_put_in) {
 
 TEST(reading, a_function_of_that_name_that_a_program_declares_is_the_one_it_calls) {
   prints("def read_into(n: Int) -> Int {\n  return n + 1;\n}\nprint(read_into(3));\n", "4\n");
-  prints(Files{{"main.conforma", "import \"mine.conforma\";\nprint(read_into(3));\n"}, {"mine.conforma", "def read_into(n: Int) -> Int {\n  return n * 2;\n}\n"}}, "6\n");
+  prints(Files{{"main.synaptic", "import \"mine.synaptic\";\nprint(read_into(3));\n"}, {"mine.synaptic", "def read_into(n: Int) -> Int {\n  return n * 2;\n}\n"}}, "6\n");
 }
 
 TEST(reading, a_program_may_have_types_and_functions_named_as_the_readers_are) {

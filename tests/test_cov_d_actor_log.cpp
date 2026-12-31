@@ -19,17 +19,17 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/actor.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/actor.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 namespace fs = std::filesystem;
 
 namespace {
 
 fs::path store_dir(const std::string& name) {
-  const fs::path dir = fs::temp_directory_path() / ("conforma-cov-d-log-" + name + "-" + std::to_string(::getpid()));
+  const fs::path dir = fs::temp_directory_path() / ("synaptic-cov-d-log-" + name + "-" + std::to_string(::getpid()));
   fs::remove_all(dir);
   return dir;
 }

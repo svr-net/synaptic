@@ -1,4 +1,4 @@
-// Conforma - engine: the HIR interpreter and the engine's actors.
+// Synaptic - engine: the HIR interpreter and the engine's actors.
 //
 // Concurrency rules followed here (see also docs/concurrency.md)
 // --------------------------------------------------------------
@@ -20,7 +20,7 @@
 //  * Errors a program can cause (a duplicate name, a qubit used after
 //    measurement, a box that is too short) are replies, not actor failures:
 //    the engine's actors keep their state, the caller gets the message.
-#include "conforma/engine.hpp"
+#include "synaptic/engine.hpp"
 
 #include <algorithm>
 #include <array>
@@ -47,18 +47,18 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "conforma/common.hpp"
-#include "conforma/ecga.hpp"
-#include "conforma/ecga_ops.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/grammar.hpp"
-#include "conforma/links.hpp"
-#include "conforma/interop.hpp"
-#include "conforma/kept.hpp"
-#include "conforma/kernel.hpp"
-#include "conforma/math.hpp"
-#include "conforma/native.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/ecga.hpp"
+#include "synaptic/ecga_ops.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/grammar.hpp"
+#include "synaptic/links.hpp"
+#include "synaptic/interop.hpp"
+#include "synaptic/kept.hpp"
+#include "synaptic/kernel.hpp"
+#include "synaptic/math.hpp"
+#include "synaptic/native.hpp"
+#include "synaptic/space_file.hpp"
 
 #if defined(__GLIBC__)
 #include <pthread.h>
@@ -67,11 +67,11 @@
 #include <emscripten/emscripten.h>
 #include <emscripten/stack.h>
 #endif
-#include "conforma/quantum.hpp"
+#include "synaptic/quantum.hpp"
 #include "ir.hpp"
 #include "pack.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 class Args;
@@ -122,7 +122,7 @@ const char* const kEntity = "Entity";
 const char* const kQuantum = "QuantumExecutor";
 const char* const kConsole = "Console";
 const char* const kTrace = "Trace";
-// The actors of src/reading.conforma: one has the grammar and its words, one for each text reads it.
+// The actors of src/reading.synaptic: one has the grammar and its words, one for each text reads it.
 const char* const kEnglish = "ReadingEnglish";
 const char* const kReader = "ReadingText";
 
@@ -490,7 +490,7 @@ RuntimeValue run_kernel(const fuse::Kernel& k, const std::vector<const RuntimeVa
     std::vector<std::size_t> sizes;
   };
   const std::size_t n_inputs = fuse::inputs_of(k);
-  std::vector<conforma_math_input> inputs;
+  std::vector<synaptic_math_input> inputs;
   std::vector<std::size_t> sizes;  // of each input that is a vector
   std::vector<Matrix> matrices;    // of each input that is a list of vectors
   std::vector<double> scalars;
@@ -505,13 +505,13 @@ RuntimeValue run_kernel(const fuse::Kernel& k, const std::vector<const RuntimeVa
     }
     Matrix m;
     std::size_t size = 0;
-    conforma_math_input in{CONFORMA_MATH_VECTOR, nullptr, nullptr};
+    synaptic_math_input in{SYNAPTIC_MATH_VECTOR, nullptr, nullptr};
     if (k.leaves[j] == fuse::Leaf::Vector) {
       const Vec& x = numbers(v);
       in.data = x.data();
       size = x.size();
     } else {
-      in.axis = k.leaves[j] == fuse::Leaf::Rows ? CONFORMA_MATH_BY_ROW : CONFORMA_MATH_BY_COL;
+      in.axis = k.leaves[j] == fuse::Leaf::Rows ? SYNAPTIC_MATH_BY_ROW : SYNAPTIC_MATH_BY_COL;
       if (!v.is<ValueList>()) throw std::runtime_error(std::string("a list of vectors is needed here, found ") + v.type_name());
       for (const RuntimeValue& row : v.as<ValueList>()) {
         const Vec& x = numbers(row);
@@ -524,7 +524,7 @@ RuntimeValue run_kernel(const fuse::Kernel& k, const std::vector<const RuntimeVa
     matrices.push_back(std::move(m));
   }
   for (std::size_t i = 0; i < inputs.size(); ++i) {
-    if (inputs[i].axis != CONFORMA_MATH_VECTOR) inputs[i].rows = matrices[i].rows.data();
+    if (inputs[i].axis != SYNAPTIC_MATH_VECTOR) inputs[i].rows = matrices[i].rows.data();
   }
   for (const fuse::Join& join : k.joins) {
     if (sizes[join.left] != sizes[join.right]) throw RuntimeError("the two vectors have different sizes", join.span);
@@ -562,9 +562,9 @@ RuntimeValue run_kernel(const fuse::Kernel& k, const std::vector<const RuntimeVa
   } else {
     n = sizes[k.first];
   }
-  const conforma_math_kernel kernel{k.shape,         k.code.data(), k.code.size(), inputs.data(), inputs.size(), scalars.data(),
+  const synaptic_math_kernel kernel{k.shape,         k.code.data(), k.code.size(), inputs.data(), inputs.size(), scalars.data(),
                                     scalars.size(), n,             rows,          cols};
-  Vec out(k.shape == CONFORMA_MATH_MAP ? n : rows * cols);
+  Vec out(k.shape == SYNAPTIC_MATH_MAP ? n : rows * cols);
   if (!math::offer(backend, kernel, out.data())) math::run_described(kernel, out.data());
   switch (k.gives) {
     case fuse::Gives::Float: return out[0];
@@ -879,7 +879,7 @@ class TraceActor final : public Actor {
   ValueList events_;
 };
 
-// --- the records of a saved space that the actors share (conforma/space_file.hpp) -----------
+// --- the records of a saved space that the actors share (synaptic/space_file.hpp) -----------
 void encode_field(spacefile::Out& p, const ConformalField& field) {
   p.f64(field.omega0());
   p.f64(field.zoom());
@@ -3426,7 +3426,7 @@ class Vm {
     return out;
   }
 
-  /// How a search went, for `conforma explain`: the layers it came down by, and what it found.
+  /// How a search went, for `synaptic explain`: the layers it came down by, and what it found.
   void note_search(const std::string& space, const std::string& what, bool exact, bool like, const SearchStats& stats, const ValueList& found) {
     const std::string router = router_of(space).str();
     std::string head = "nearest" + what + " in " + space + ": ";
@@ -3617,7 +3617,7 @@ class Vm {
     }
   }
 
-  // The built-ins of std:grammar (include/conforma/grammar.hpp). A grammar's groups of words are split by fused
+  // The built-ins of std:grammar (include/synaptic/grammar.hpp). A grammar's groups of words are split by fused
   // kernels on the program's math backend.
   RuntimeValue grammar_builtin(const std::string& fn, const Args& a, Span) {
     const math::Backend* const backend = shared_.math;
@@ -3654,7 +3654,7 @@ class Vm {
     return result_ok(RuntimeValue(std::move(names)));
   }
 
-  // The built-ins of std:links (include/conforma/links.hpp): the text of a grammar and of its words read into tables.
+  // The built-ins of std:links (include/synaptic/links.hpp): the text of a grammar and of its words read into tables.
   RuntimeValue links_builtin(const std::string& fn, const Args& a, Span) {
     std::string read;
     try {
@@ -3674,7 +3674,7 @@ class Vm {
     return result_ok(RuntimeValue(BytesV{std::vector<std::uint8_t>(read.begin(), read.end())}));
   }
 
-  // The reader of texts, an actor of its own program (src/reading.conforma): one for each text, by its number.
+  // The reader of texts, an actor of its own program (src/reading.synaptic): one for each text, by its number.
   RuntimeValue reading_builtin(const std::string& fn, const Args& a, Span) {
     if (fn == kReadingNext) return request(sys_, {kReader, std::to_string(to_int(a.at(0)))}, "Next");
     RuntimeValue loaded = request(sys_, {kEnglish, "en"}, "Load", {RuntimeValue(shared_.grammar)});
@@ -3717,10 +3717,10 @@ class Vm {
         fuse::Kernel k;
         k.name = called;
         k.span = span;
-        k.shape = CONFORMA_MATH_MAP;
+        k.shape = SYNAPTIC_MATH_MAP;
         k.gives = fuse::Gives::Vec;
         k.leaves = {fuse::Leaf::Vector};
-        k.code = {CONFORMA_MATH_INPUT, 0, op};
+        k.code = {SYNAPTIC_MATH_INPUT, 0, op};
         return run_kernel(k, {&a[0]}, shared_.math);
       }
     }
@@ -4727,7 +4727,7 @@ class ScriptActor final : public Actor {
       const auto it = state_.find(field.name);
       values.push_back(it == state_.end() ? nullptr : &it->second);
     }
-    out = conforma::state_entries(code_->fields, values);
+    out = synaptic::state_entries(code_->fields, values);
     return true;
   }
 
@@ -4978,7 +4978,7 @@ class NativeActorHost final : public Actor {
     std::vector<const RuntimeValue*> values;
     values.reserve(fields_->size());
     for (std::size_t i = 0; i < fields_->size(); ++i) values.push_back(2 * i + 1 < list.size() ? &list[2 * i + 1] : nullptr);
-    out = conforma::state_entries(*fields_, values);
+    out = synaptic::state_entries(*fields_, values);
     return true;
   }
 
@@ -5151,11 +5151,11 @@ class NoQubitsActor final : public Actor {
 
 }  // namespace
 
-/// Where the grammar and its words are: the folder CONFORMA_GRAMMAR names; else the folder `grammar` beside the program, or beside
+/// Where the grammar and its words are: the folder SYNAPTIC_GRAMMAR names; else the folder `grammar` beside the program, or beside
 /// the directory it is in, as an installation has them (bin/, grammar/); else the one `built_with` names, the compiler's.
 std::string grammar_folder(std::string_view built_with) {
   namespace fs = std::filesystem;
-  if (const char* named = std::getenv("CONFORMA_GRAMMAR"); named != nullptr && *named != '\0') return named;
+  if (const char* named = std::getenv("SYNAPTIC_GRAMMAR"); named != nullptr && *named != '\0') return named;
   std::error_code ec;
   const fs::path beside = fs::read_symlink("/proc/self/exe", ec).parent_path();
   for (const fs::path& folder : {beside / "grammar", beside.parent_path() / "grammar", fs::path(built_with)}) {
@@ -5273,14 +5273,14 @@ struct Engine::Impl {
     }
   }
 
-  /// The backend the host chose (math.h: conforma_math_choose, else CONFORMA_MATH) comes
+  /// The backend the host chose (math.h: synaptic_math_choose, else SYNAPTIC_MATH) comes
   /// before the program's own.
   void read_host_math() {
     const std::string chosen = math::chosen_backend();
     if (chosen.empty()) return;
     bool known = false;
     const math::Backend* backend = math::find_backend(chosen, &known);
-    if (!known) throw RuntimeError("no math backend named `" + chosen + "` is registered (the host's choice, CONFORMA_MATH)", Span{});
+    if (!known) throw RuntimeError("no math backend named `" + chosen + "` is registered (the host's choice, SYNAPTIC_MATH)", Span{});
     shared.math = backend;
   }
 
@@ -5330,7 +5330,7 @@ struct Engine::Impl {
     if (options.seed) seed = *options.seed;
     if (options.threads) threads = *options.threads;
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    // `conforma build --target wasm` refuses such a program (E0801); this is for a
+    // `synaptic build --target wasm` refuses such a program (E0801); this is for a
     // translation unit that was compiled for WebAssembly by hand.
     if (threads > 0) {
       throw RuntimeError("`threads: " + std::to_string(threads) + "`: a WebAssembly program has no pool of threads", threads_span);
@@ -5483,7 +5483,7 @@ struct Engine::Impl {
     shared.grammar = grammar_folder(built_with);
     native::Program reader;
     shared.parts.reader(reader);
-    if (reader.actors.empty()) throw RuntimeError("this `conforma` was built without its reader of texts: `make` and CMake build one with it", {});
+    if (reader.actors.empty()) throw RuntimeError("this `synaptic` was built without its reader of texts: `make` and CMake build one with it", {});
     run_native(reader, reader.main);  // its top level sets its constants
   }
 
@@ -5654,7 +5654,7 @@ bool Engine::run(std::unique_ptr<ast::Program> program, std::vector<Diagnostic>&
     Diagnostic d;
     d.code = "E0802";
     d.message = "`" + item.func->name + "` is written in C++: a program that calls C++ runs compiled";
-    d.hint = "`conforma build`, or `conforma run`, which builds the program and runs it";
+    d.hint = "`synaptic build`, or `synaptic run`, which builds the program and runs it";
     d.span = item.func->span;
     found.push_back(std::move(d));
   }
@@ -5770,7 +5770,7 @@ bool Engine::run_native(const native::Program& program, std::vector<Diagnostic>&
   return settle_native(diagnostics) && ran;
 }
 
-// --- the library side of conforma/native.hpp ---------------------------------------------
+// --- the library side of synaptic/native.hpp ---------------------------------------------
 namespace native {
 
 void fail(const std::string& message, Span where) { throw Failure(message, where); }
@@ -5814,9 +5814,9 @@ void fail_int(double value, Span where) {
 
 double dot(const std::vector<double>& a, const std::vector<double>& b, Span where) {
   if (a.size() != b.size()) throw Failure("the two vectors have different sizes", where);
-  return conforma::dot(a, b);
+  return synaptic::dot(a, b);
 }
-double norm(const std::vector<double>& a) { return conforma::norm(a); }
+double norm(const std::vector<double>& a) { return synaptic::norm(a); }
 
 namespace {
 /// The errors as text, each with its line of the program: the generated code carries the lines an error can point at.
@@ -5943,35 +5943,35 @@ void ExportCall::failed(const std::exception& error) {
 }
 
 }  // namespace native
-}  // namespace conforma
+}  // namespace synaptic
 
 // What C and JavaScript read after calling an exported function, and how they end the program.
 extern "C" {
 #if defined(__EMSCRIPTEN__)
-#define CONFORMA_EXPORT EMSCRIPTEN_KEEPALIVE
+#define SYNAPTIC_EXPORT EMSCRIPTEN_KEEPALIVE
 #else
-#define CONFORMA_EXPORT __attribute__((visibility("default")))
+#define SYNAPTIC_EXPORT __attribute__((visibility("default")))
 #endif
 /// What went wrong in the last call on this thread, as the command line reports it; null
 /// when nothing did.
-CONFORMA_EXPORT const char* conforma_error(void) {
-  return conforma::native::export_error.empty() ? nullptr : conforma::native::export_error.c_str();
+SYNAPTIC_EXPORT const char* synaptic_error(void) {
+  return synaptic::native::export_error.empty() ? nullptr : synaptic::native::export_error.c_str();
 }
 /// The String, Bytes or list the last call on this thread gave: its bytes, as many as that
 /// call's result says (a list: items of the list's type, one after another).
-CONFORMA_EXPORT const void* conforma_result(void) { return conforma::native::export_bytes.data(); }
+SYNAPTIC_EXPORT const void* synaptic_result(void) { return synaptic::native::export_bytes.data(); }
 /// Ends the program the exported functions belong to: its actors are passivated and their
 /// state written, as when a program ends. A call after this starts it again.
-CONFORMA_EXPORT void conforma_close(void) {
-  using namespace conforma::native;
+SYNAPTIC_EXPORT void synaptic_close(void) {
+  using namespace synaptic::native;
   if (export_inside) {
-    export_error = "error: conforma_close() was called while an exported function ran on the same thread\n";
+    export_error = "error: synaptic_close() was called while an exported function ran on the same thread\n";
     return;
   }
   export_word.take();
   export_error.clear();
   if (exported != nullptr) {
-    std::vector<conforma::Diagnostic> diagnostics;
+    std::vector<synaptic::Diagnostic> diagnostics;
     if (exported->ctx != nullptr && !exported->engine->close(diagnostics)) export_error = rendered(diagnostics, exported->program);
     delete exported;
     exported = nullptr;
@@ -5980,7 +5980,7 @@ CONFORMA_EXPORT void conforma_close(void) {
 }
 }
 
-namespace conforma {
+namespace synaptic {
 
 #if defined(__EMSCRIPTEN__)
 // Emscripten 3.1.6 starts a program at the symbol `main`, and the compiler it is packaged
@@ -5989,16 +5989,16 @@ namespace conforma {
 // weak: where the compiler keeps the name, the program's own `main` takes the place of this one.
 extern "C" {
 __attribute__((weak)) int __main_argc_argv(int argc, char** argv);
-__attribute__((weak)) int conforma_wasm_main(int argc, char** argv) __asm__("main");
-int conforma_wasm_main(int argc, char** argv) { return __main_argc_argv(argc, argv); }
+__attribute__((weak)) int synaptic_wasm_main(int argc, char** argv) __asm__("main");
+int synaptic_wasm_main(int argc, char** argv) { return __main_argc_argv(argc, argv); }
 
 // The loader calls this when the stack of the JavaScript engine ended before the check in
 // native::enter saw the module's own stack end, so that such a program ends as every
 // other that nests its calls too deep: what it wrote is written, then the error (without
 // the line, which only the check knows).
-EMSCRIPTEN_KEEPALIVE void conforma_stack_used_up() {
+EMSCRIPTEN_KEEPALIVE void synaptic_stack_used_up() {
   std::fflush(nullptr);
-  std::fprintf(stderr, "error[E0900]: %s\n", conforma::native::kStackUsedUp);
+  std::fprintf(stderr, "error[E0900]: %s\n", synaptic::native::kStackUsedUp);
   std::fflush(stderr);
 }
 }
@@ -6049,4 +6049,4 @@ std::vector<RootFailure> Engine::root_failures() const {
 
 ActorSystem* Engine::system() noexcept { return impl_->system.get(); }
 
-}  // namespace conforma
+}  // namespace synaptic

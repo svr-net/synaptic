@@ -1,4 +1,4 @@
-// Conforma - a directory of actors that only grows (src/actor.cpp): a hash trie from ActorId
+// Synaptic - a directory of actors that only grows (src/actor.cpp): a hash trie from ActorId
 // to an item, read without waiting and added to by compare-exchange.
 #pragma once
 
@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <memory>
 
-#include "conforma/value.hpp"
+#include "synaptic/value.hpp"
 
-namespace conforma::detail {
+namespace synaptic::detail {
 
 /// Hash of an actor id, computed without building a string.
 inline std::uint64_t hash_of(const ActorId& id) noexcept {
@@ -198,4 +198,4 @@ class IdTrie {
   std::atomic<std::size_t> size_{0};
 };
 
-}  // namespace conforma::detail
+}  // namespace synaptic::detail

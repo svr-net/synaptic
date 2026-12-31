@@ -17,15 +17,15 @@
 #include <thread>
 #include <unordered_set>
 
-#include "conforma/actor.hpp"
-#include "conforma/bench.hpp"
-#include "conforma/engine.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/math.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/actor.hpp"
+#include "synaptic/bench.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/math.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -86,7 +86,7 @@ std::vector<std::vector<Label>> graph_of(const EcHnsw& index, std::size_t n) {
 }
 
 std::string temp_path(const std::string& name) {
-  return (std::filesystem::temp_directory_path() / ("conforma_space_" + std::to_string(::getpid()) + "_" + name)).string();
+  return (std::filesystem::temp_directory_path() / ("synaptic_space_" + std::to_string(::getpid()) + "_" + name)).string();
 }
 
 /// Writes the index's records and a COMMIT; returns the bytes written.
@@ -577,8 +577,8 @@ namespace {
 /// distance it bounds; it hands every other kernel back.
 std::atomic<std::size_t> bounds_checked{0};
 std::atomic<std::size_t> bounds_over{0};
-int run_bound(void*, const conforma_math_kernel* k, double* out) {
-  if (k->shape != CONFORMA_MATH_MAP || k->n_scalars != 7 || k->n_inputs != 2) return 0;
+int run_bound(void*, const synaptic_math_kernel* k, double* out) {
+  if (k->shape != SYNAPTIC_MATH_MAP || k->n_scalars != 7 || k->n_inputs != 2) return 0;
   math::run_described(*k, out);
   const double* omegas = k->inputs[0].data;
   const double* d = k->inputs[1].data;
@@ -596,7 +596,7 @@ int run_bound(void*, const conforma_math_kernel* k, double* out) {
 }  // namespace
 
 TEST(space, the_bound_that_skips_distances_is_under_each_distance) {
-  const conforma_math_vtable vtable{&run_bound};
+  const synaptic_math_vtable vtable{&run_bound};
   CHECK(math::register_backend("bound_check", vtable, nullptr));
   bool known = false;
   const math::Backend* backend = math::find_backend("bound_check", &known);
@@ -1044,10 +1044,10 @@ std::uint64_t hits_digest(const std::vector<std::vector<Hit>>& all) {
 
 }  // namespace
 
-// The shape of space_basis_at_1e5_entries at a size set by CONFORMA_PROFILE_N (20000 by
+// The shape of space_basis_at_1e5_entries at a size set by SYNAPTIC_PROFILE_N (20000 by
 // default), with digests of the graph and of the hits, so that two builds can be compared.
 BENCH(space_basis_profile) {
-  const char* env = std::getenv("CONFORMA_PROFILE_N");
+  const char* env = std::getenv("SYNAPTIC_PROFILE_N");
   const std::size_t n = env != nullptr ? static_cast<std::size_t>(std::strtoull(env, nullptr, 10)) : 20000;
   const std::size_t dim = 32;
   std::vector<Vec> centres;

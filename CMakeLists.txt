@@ -1,19 +1,19 @@
 cmake_minimum_required(VERSION 3.16)
-project(conforma VERSION 14.0.0 LANGUAGES CXX)
+project(synaptic VERSION 14.0.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
-# Language level: C++20 by default; -DCONFORMA_CXX_STANDARD=23 is accepted.
+# Language level: C++20 by default; -DSYNAPTIC_CXX_STANDARD=23 is accepted.
 # ---------------------------------------------------------------------------
-set(CONFORMA_CXX_STANDARD 20 CACHE STRING "C++ standard to build with (20 or 23)")
-set(CMAKE_CXX_STANDARD ${CONFORMA_CXX_STANDARD})
+set(SYNAPTIC_CXX_STANDARD 20 CACHE STRING "C++ standard to build with (20 or 23)")
+set(CMAKE_CXX_STANDARD ${SYNAPTIC_CXX_STANDARD})
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(CONFORMA_SIMD "Let the compiler use AVX2 for the lanes of the math kernels (x86-64 only; the same digits)" OFF)
-option(CONFORMA_WASM "Apply Emscripten/WebAssembly flags (extension seam, not verified)" OFF)
-option(CONFORMA_WERROR "Treat warnings as errors" OFF)
-option(CONFORMA_TESTS "Build the unit tests (test_conforma); OFF builds only the library and the command" ON)
-option(CONFORMA_GPU "Build the Vulkan level of the math backend `gpu` (needs the Vulkan headers and glslangValidator; Vulkan itself is opened at run time)" OFF)
+option(SYNAPTIC_SIMD "Let the compiler use AVX2 for the lanes of the math kernels (x86-64 only; the same digits)" OFF)
+option(SYNAPTIC_WASM "Apply Emscripten/WebAssembly flags (extension seam, not verified)" OFF)
+option(SYNAPTIC_WERROR "Treat warnings as errors" OFF)
+option(SYNAPTIC_TESTS "Build the unit tests (test_synaptic); OFF builds only the library and the command" ON)
+option(SYNAPTIC_GPU "Build the Vulkan level of the math backend `gpu` (needs the Vulkan headers and glslangValidator; Vulkan itself is opened at run time)" OFF)
 
 # ---------------------------------------------------------------------------
 # Build types: Debug, Release (default), ASan, UBSan, ASanUBSan, TSan, Coverage.
@@ -23,15 +23,15 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release ASan UBSan ASanUBSan TSan Coverage)
 
-set(_conforma_san_common "-O1 -g -fno-omit-frame-pointer")
-set(CMAKE_CXX_FLAGS_ASAN "${_conforma_san_common} -fsanitize=address"
+set(_synaptic_san_common "-O1 -g -fno-omit-frame-pointer")
+set(CMAKE_CXX_FLAGS_ASAN "${_synaptic_san_common} -fsanitize=address"
     CACHE STRING "Flags for AddressSanitizer builds" FORCE)
-set(CMAKE_CXX_FLAGS_UBSAN "${_conforma_san_common} -fsanitize=undefined -fno-sanitize-recover=undefined"
+set(CMAKE_CXX_FLAGS_UBSAN "${_synaptic_san_common} -fsanitize=undefined -fno-sanitize-recover=undefined"
     CACHE STRING "Flags for UndefinedBehaviorSanitizer builds" FORCE)
 set(CMAKE_CXX_FLAGS_ASANUBSAN
-    "${_conforma_san_common} -fsanitize=address,undefined -fno-sanitize-recover=undefined"
+    "${_synaptic_san_common} -fsanitize=address,undefined -fno-sanitize-recover=undefined"
     CACHE STRING "Flags for combined ASan+UBSan builds" FORCE)
-set(CMAKE_CXX_FLAGS_TSAN "${_conforma_san_common} -fsanitize=thread"
+set(CMAKE_CXX_FLAGS_TSAN "${_synaptic_san_common} -fsanitize=thread"
     CACHE STRING "Flags for ThreadSanitizer builds" FORCE)
 # Coverage (the docker target `coverage`): no optimisation, so that each line is counted where
 # it is written; the counters are updated atomically, because the actor runtime and the
@@ -52,7 +52,7 @@ mark_as_advanced(CMAKE_CXX_FLAGS_ASAN CMAKE_CXX_FLAGS_UBSAN CMAKE_CXX_FLAGS_ASAN
 
 find_package(Threads REQUIRED)
 
-set(CONFORMA_SOURCES
+set(SYNAPTIC_SOURCES
   src/common.cpp
   src/geometry.cpp
   src/link_all.cpp
@@ -86,8 +86,8 @@ set(CONFORMA_SOURCES
   src/ecga_ops.cpp
 )
 
-set(CONFORMA_TEST_SOURCES
-  tests/test_conforma.cpp
+set(SYNAPTIC_TEST_SOURCES
+  tests/test_synaptic.cpp
   tests/test_common.cpp
   tests/test_tables.cpp
   tests/test_geometry.cpp
@@ -131,7 +131,7 @@ set(CONFORMA_TEST_SOURCES
   tests/test_cov_b_native.cpp
 )
 
-function(conforma_configure target)
+function(synaptic_configure target)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
   # Each `*`, `+` and `-` of a Float rounds on its own, as in a compiled program (see `build`
   # in src/main.cpp): no multiply-add fused by the compiler.
@@ -144,105 +144,105 @@ function(conforma_configure target)
   else()
     target_link_options(${target} PRIVATE -Wl,--gc-sections)
   endif()
-  if(CONFORMA_WERROR)
+  if(SYNAPTIC_WERROR)
     target_compile_options(${target} PRIVATE -Werror)
   endif()
-  if(CONFORMA_SIMD)
+  if(SYNAPTIC_SIMD)
     target_compile_options(${target} PRIVATE -mavx2)
-    target_compile_definitions(${target} PRIVATE CONFORMA_SIMD_AVX2=1)
+    target_compile_definitions(${target} PRIVATE SYNAPTIC_SIMD_AVX2=1)
   endif()
-  if(CONFORMA_WASM)
+  if(SYNAPTIC_WASM)
     if(EMSCRIPTEN)
       target_compile_options(${target} PRIVATE -pthread)
       target_link_options(${target} PRIVATE -pthread -sPROXY_TO_PTHREAD=1 -sALLOW_MEMORY_GROWTH=1)
     else()
-      message(WARNING "CONFORMA_WASM=ON without the Emscripten toolchain has no effect "
+      message(WARNING "SYNAPTIC_WASM=ON without the Emscripten toolchain has no effect "
                       "(configure with emcmake). This path is an unverified seam.")
     endif()
   endif()
 endfunction()
 
-add_library(conforma_objects OBJECT ${CONFORMA_SOURCES})
-target_include_directories(conforma_objects PUBLIC include PRIVATE src)
-target_link_libraries(conforma_objects PUBLIC Threads::Threads)
-conforma_configure(conforma_objects)
+add_library(synaptic_objects OBJECT ${SYNAPTIC_SOURCES})
+target_include_directories(synaptic_objects PUBLIC include PRIVATE src)
+target_link_libraries(synaptic_objects PUBLIC Threads::Threads)
+synaptic_configure(synaptic_objects)
 # -O2 where CMake's Release says -O3: programs, which carry parts of this library, are an eighth smaller. The loops of the
 # kernels are unrolled by hand and compiled for each width of register, so they are as fast.
-target_compile_options(conforma_objects PRIVATE $<$<CONFIG:Release>:-O2>)
+target_compile_options(synaptic_objects PRIVATE $<$<CONFIG:Release>:-O2>)
 
-# The reader of texts (`read_into`) is a program in Conforma, src/reading.conforma. A first `conforma`, which reads no text,
+# The reader of texts (`read_into`) is a program in Synaptic, src/reading.synaptic. A first `synaptic`, which reads no text,
 # makes C++ of it, and that is compiled into the library: a program that reads a text has it as it is. It is compiled as
-# `conforma build` compiles a program, whatever the build type (the sanitizers' flags stay, coverage counts src/ alone).
-add_executable(conforma_first src/main.cpp)
-target_include_directories(conforma_first PRIVATE src)
-target_link_libraries(conforma_first PRIVATE conforma_objects)
-target_compile_definitions(conforma_first PRIVATE CONFORMA_FIRST=1)
-conforma_configure(conforma_first)
-set(_conforma_reading ${CMAKE_CURRENT_BINARY_DIR}/generated/reading.cpp)
+# `synaptic build` compiles a program, whatever the build type (the sanitizers' flags stay, coverage counts src/ alone).
+add_executable(synaptic_first src/main.cpp)
+target_include_directories(synaptic_first PRIVATE src)
+target_link_libraries(synaptic_first PRIVATE synaptic_objects)
+target_compile_definitions(synaptic_first PRIVATE SYNAPTIC_FIRST=1)
+synaptic_configure(synaptic_first)
+set(_synaptic_reading ${CMAKE_CURRENT_BINARY_DIR}/generated/reading.cpp)
 add_custom_command(
-  OUTPUT ${_conforma_reading}
+  OUTPUT ${_synaptic_reading}
   COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
-  COMMAND conforma_first emit-cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.conforma --part reading_program -o ${_conforma_reading}
-  DEPENDS conforma_first ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.conforma
+  COMMAND synaptic_first emit-cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.synaptic --part reading_program -o ${_synaptic_reading}
+  DEPENDS synaptic_first ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.synaptic
   COMMENT "Making C++ of the reader of texts")
-set_source_files_properties(${_conforma_reading} PROPERTIES COMPILE_OPTIONS
+set_source_files_properties(${_synaptic_reading} PROPERTIES COMPILE_OPTIONS
   "-O2;-w;$<$<CONFIG:Coverage>:-fno-profile-arcs>;$<$<CONFIG:Coverage>:-fno-test-coverage>")
 
-add_library(conforma_lib STATIC $<TARGET_OBJECTS:conforma_objects> ${_conforma_reading})
-set_target_properties(conforma_lib PROPERTIES OUTPUT_NAME conforma)
-target_include_directories(conforma_lib PUBLIC include PRIVATE src)
-target_link_libraries(conforma_lib PUBLIC Threads::Threads)
-conforma_configure(conforma_lib)
-if(CONFORMA_GPU)
+add_library(synaptic_lib STATIC $<TARGET_OBJECTS:synaptic_objects> ${_synaptic_reading})
+set_target_properties(synaptic_lib PROPERTIES OUTPUT_NAME synaptic)
+target_include_directories(synaptic_lib PUBLIC include PRIVATE src)
+target_link_libraries(synaptic_lib PUBLIC Threads::Threads)
+synaptic_configure(synaptic_lib)
+if(SYNAPTIC_GPU)
   # The compute shader of the `gpu` level, compiled to SPIR-V here and kept in the engine as an
   # array (math_gpu_spirv.h): at run time it is only loaded. Vulkan is opened with dlopen.
   find_package(Vulkan REQUIRED COMPONENTS glslangValidator)
-  set(_conforma_spirv ${CMAKE_CURRENT_BINARY_DIR}/generated/math_gpu_spirv.h)
+  set(_synaptic_spirv ${CMAKE_CURRENT_BINARY_DIR}/generated/math_gpu_spirv.h)
   add_custom_command(
-    OUTPUT ${_conforma_spirv}
+    OUTPUT ${_synaptic_spirv}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
-    COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.0 --vn conforma_gpu_spirv
-            -o ${_conforma_spirv} ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
+    COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.0 --vn synaptic_gpu_spirv
+            -o ${_synaptic_spirv} ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
     COMMENT "Compiling the compute shader of the gpu level to SPIR-V")
-  target_sources(conforma_objects PRIVATE ${_conforma_spirv})
-  target_include_directories(conforma_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated ${Vulkan_INCLUDE_DIRS})
-  target_compile_definitions(conforma_objects PRIVATE CONFORMA_GPU=1)
-  target_link_libraries(conforma_objects PUBLIC ${CMAKE_DL_LIBS})
-  target_link_libraries(conforma_lib PUBLIC ${CMAKE_DL_LIBS})
+  target_sources(synaptic_objects PRIVATE ${_synaptic_spirv})
+  target_include_directories(synaptic_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated ${Vulkan_INCLUDE_DIRS})
+  target_compile_definitions(synaptic_objects PRIVATE SYNAPTIC_GPU=1)
+  target_link_libraries(synaptic_objects PUBLIC ${CMAKE_DL_LIBS})
+  target_link_libraries(synaptic_lib PUBLIC ${CMAKE_DL_LIBS})
 endif()
 
-add_executable(conforma_cli src/main.cpp)
-set_target_properties(conforma_cli PROPERTIES OUTPUT_NAME conforma)
-target_include_directories(conforma_cli PRIVATE src)
-target_link_libraries(conforma_cli PRIVATE conforma_lib)
-conforma_configure(conforma_cli)
+add_executable(synaptic_cli src/main.cpp)
+set_target_properties(synaptic_cli PROPERTIES OUTPUT_NAME synaptic)
+target_include_directories(synaptic_cli PRIVATE src)
+target_link_libraries(synaptic_cli PRIVATE synaptic_lib)
+synaptic_configure(synaptic_cli)
 
-if(CONFORMA_TESTS)
-  add_executable(test_conforma ${CONFORMA_TEST_SOURCES})
-  target_include_directories(test_conforma PRIVATE src tests)
-  target_link_libraries(test_conforma PRIVATE conforma_lib)
-  target_compile_definitions(test_conforma PRIVATE
-    CONFORMA_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/examples"
-    CONFORMA_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs")
-  conforma_configure(test_conforma)
+if(SYNAPTIC_TESTS)
+  add_executable(test_synaptic ${SYNAPTIC_TEST_SOURCES})
+  target_include_directories(test_synaptic PRIVATE src tests)
+  target_link_libraries(test_synaptic PRIVATE synaptic_lib)
+  target_compile_definitions(test_synaptic PRIVATE
+    SYNAPTIC_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/examples"
+    SYNAPTIC_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs")
+  synaptic_configure(test_synaptic)
   if(CMAKE_BUILD_TYPE STREQUAL "Coverage")
     # Every inline function of the headers, emitted whether or not anything calls it, so that
     # one nothing calls counts as not covered rather than not being seen at all.
-    target_sources(test_conforma PRIVATE tests/coverage_headers.cpp)
+    target_sources(test_synaptic PRIVATE tests/coverage_headers.cpp)
     set_source_files_properties(tests/coverage_headers.cpp PROPERTIES COMPILE_OPTIONS -fkeep-inline-functions)
   endif()
 endif()
 
-# `conforma build` looks for the headers and the library beside the binary:
-#   <prefix>/bin/conforma   <prefix>/include/conforma/*.hpp   <prefix>/lib/libconforma.a
-install(TARGETS conforma_cli RUNTIME DESTINATION bin)
-install(TARGETS conforma_lib ARCHIVE DESTINATION lib)
-install(DIRECTORY include/conforma DESTINATION include)
+# `synaptic build` looks for the headers and the library beside the binary:
+#   <prefix>/bin/synaptic   <prefix>/include/synaptic/*.hpp   <prefix>/lib/libsynaptic.a
+install(TARGETS synaptic_cli RUNTIME DESTINATION bin)
+install(TARGETS synaptic_lib ARCHIVE DESTINATION lib)
+install(DIRECTORY include/synaptic DESTINATION include)
 # What `read_into` reads English by: <prefix>/grammar
 install(FILES grammar/en.grammar grammar/en.words DESTINATION grammar)
 
-if(CONFORMA_TESTS)
+if(SYNAPTIC_TESTS)
   enable_testing()
-  add_test(NAME test_conforma COMMAND test_conforma)
+  add_test(NAME test_synaptic COMMAND test_synaptic)
 endif()

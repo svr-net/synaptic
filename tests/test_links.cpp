@@ -1,15 +1,15 @@
-// Link grammars (include/conforma/links.hpp): the text of a small dictionary of a small English written here (so that no
+// Link grammars (include/synaptic/links.hpp): the text of a small dictionary of a small English written here (so that no
 // dictionary of anyone else's is needed) and of the words that fill its patterns, read into tables, and what is wrong
-// with a text. What is made of the tables, and reading by them, is std:links, a program in Conforma: it is tested in
-// tests/native/links.conforma, compiled and in the interpreter.
+// with a text. What is made of the tables, and reading by them, is std:links, a program in Synaptic: it is tested in
+// tests/native/links.synaptic, compiled and in the interpreter.
 #include <map>
 #include <stdexcept>
 #include <string>
 
-#include "conforma/links.hpp"
+#include "synaptic/links.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma::links;
+using namespace synaptic::links;
 
 namespace {
 

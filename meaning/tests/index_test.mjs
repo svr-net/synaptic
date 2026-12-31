@@ -17,7 +17,7 @@ const check = (what, ok, why = '') => { console.log((ok ? 'ok ' : 'FAIL ') + wha
 
 const grammar = readPart(readFileSync(join(language, 'en.grammar'))), words = readPart(readFileSync(join(language, 'en.words')));
 const own = new Set(['grammar', 'words', 'suffixes']);  // the spheres that hold them
-const files = [...grammar.map(e => [e.name, 'Conforma']), ...words.map(e => [e.name, 'the store'])].filter(([name]) => !own.has(name));
+const files = [...grammar.map(e => [e.name, 'Synaptic']), ...words.map(e => [e.name, 'the store'])].filter(([name]) => !own.has(name));
 const parts = { 'links of the grammar': 'u:', 'right ends of links': 'r:', 'left ends of links': 'l:', 'templates': 'd:', 'lanes of templates': 't:',
                 'tables of templates': 'o:', 'patterns that words fill': 'p:', 'endings': 'e:', 'suffixes': '-', 'rules of sentences': 'q:',
                 'rules of spelling': 'x:', 'cuts of words': 'c:', 'lists and rules of phrases': '=', 'types of things': 'y:',

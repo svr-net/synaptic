@@ -1,4 +1,4 @@
-// Conforma - the levels of the chains `gpu` and `qpu` (conforma/math.h): what math.cpp
+// Synaptic - the levels of the chains `gpu` and `qpu` (synaptic/math.h): what math.cpp
 // resolves a program's backend to, and what each level runs a kernel with.
 #pragma once
 
@@ -8,21 +8,21 @@
 #include <string_view>
 #include <vector>
 
-#include "conforma/math.hpp"
+#include "synaptic/math.hpp"
 
-namespace conforma::math {
+namespace synaptic::math {
 
 /// Runs a kernel at one level of `gpu`; false when it hands the kernel back.
-using GpuRun = bool (*)(const conforma_math_kernel& kernel, double* out);
+using GpuRun = bool (*)(const synaptic_math_kernel& kernel, double* out);
 
-// --- the engine's Vulkan GPU (src/math_vulkan.cpp, a build with CONFORMA_GPU) --------------
+// --- the engine's Vulkan GPU (src/math_vulkan.cpp, a build with SYNAPTIC_GPU) --------------
 /// Opens Vulkan and the device, once (math.cpp makes sure only one thread calls it). False,
-/// with the reason, when there is none (or a build without CONFORMA_GPU).
+/// with the reason, when there is none (or a build without SYNAPTIC_GPU).
 bool vulkan_start(std::string* why);
 /// The device, once vulkan_start has succeeded.
 std::string vulkan_device();
 /// The kernel as the compute shader runs it; false when it does not fit the device.
-bool vulkan_run(const conforma_math_kernel& kernel, double* out);
+bool vulkan_run(const synaptic_math_kernel& kernel, double* out);
 
 // --- the WebGPU of a browser (src/math_webgpu.cpp, a program in WebAssembly) ---------------
 /// The compute shader, in WGSL, that the WebAssembly loader gives the browser's WebGPU
@@ -35,7 +35,7 @@ bool webgpu_ready();
 std::string webgpu_device();
 /// The kernel as the WGSL shader runs it; false when it is handed back (as the Vulkan level
 /// hands one back) or the browser's device refuses it.
-bool webgpu_run(const conforma_math_kernel& kernel, double* out);
+bool webgpu_run(const synaptic_math_kernel& kernel, double* out);
 
 // --- what a GPU level's shader is given (src/math_gpu.cpp) -----------------------------------
 /// A kernel laid out for a GPU's shader (src/math_gpu.comp, webgpu_shader()): the code as
@@ -55,22 +55,22 @@ struct GpuLayout {
 /// promises a correctly rounded double fma), SQRT, EXP, ACOS or ASIN (no GPU's doubles promise
 /// the CPU's digits for them), or indices past 32 bits. A kernel of no results is laid out
 /// with results 0, and nothing to run.
-bool gpu_layout(const conforma_math_kernel& kernel, GpuLayout& layout);
+bool gpu_layout(const synaptic_math_kernel& kernel, GpuLayout& layout);
 /// The kernel's items where the layout puts them: data holds layout.items doubles.
-void gpu_fill(const conforma_math_kernel& kernel, const GpuLayout& layout, double* data);
+void gpu_fill(const synaptic_math_kernel& kernel, const GpuLayout& layout, double* data);
 /// What the shader wrote (layout.work doubles) made the kernel's results: a map's items, or
 /// a sum's lanes joined (join_lanes) and their square roots if it asks for them.
-void gpu_finish(const conforma_math_kernel& kernel, const GpuLayout& layout, const double* got, double* out);
+void gpu_finish(const synaptic_math_kernel& kernel, const GpuLayout& layout, const double* got, double* out);
 
 // --- the GPU simulated on the CPU (src/math_gpu.cpp) ----------------------------------------
 /// What the compute shader does, invocation by invocation, on threads of the CPU; then the
 /// lanes joined as the Vulkan level joins them. The same digits as the GPU level.
-bool simulated_gpu_run(const conforma_math_kernel& kernel, double* out);
+bool simulated_gpu_run(const synaptic_math_kernel& kernel, double* out);
 /// The work items of a kernel for the shader: n for a map; for a sum, eight lanes of each
 /// block of each result.
-std::size_t gpu_work(const conforma_math_kernel& kernel);
+std::size_t gpu_work(const synaptic_math_kernel& kernel);
 /// One invocation of the shader, w < gpu_work(kernel): writes result[w].
-void gpu_invocation(const conforma_math_kernel& kernel, std::size_t w, double* result);
+void gpu_invocation(const synaptic_math_kernel& kernel, std::size_t w, double* result);
 /// The lanes the invocations of a sum wrote (lanes[(rc * blocks + b) * 8 + lane]) joined in
 /// the order of math.h, then the square root if `root`.
 void join_lanes(const double* lanes, std::size_t results, std::size_t blocks, bool root, double* out);
@@ -80,6 +80,6 @@ void join_lanes(const double* lanes, std::size_t results, std::size_t blocks, bo
 /// Hadamard test of amplitude-encoded vectors gives; every gate and the probability of the
 /// ancilla are kernels run by `on_gpu`. False when it hands the kernel back (a map, another
 /// sum, too many items or results).
-bool qpu_simulated_run(const conforma_math_kernel& kernel, double* out, GpuRun on_gpu);
+bool qpu_simulated_run(const synaptic_math_kernel& kernel, double* out, GpuRun on_gpu);
 
-}  // namespace conforma::math
+}  // namespace synaptic::math

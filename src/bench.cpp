@@ -1,11 +1,11 @@
-#include "conforma/bench.hpp"
+#include "synaptic/bench.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <sstream>
 #include <unordered_set>
 
-namespace conforma::bench {
+namespace synaptic::bench {
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -138,4 +138,4 @@ std::string describe(const HnswResult& r, std::size_t k) {
   return os.str();
 }
 
-}  // namespace conforma::bench
+}  // namespace synaptic::bench

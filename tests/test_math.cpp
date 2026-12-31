@@ -1,4 +1,4 @@
-// Fused math kernels (conforma/math.h, conforma/math.hpp): the order of a sum, the CPU's two
+// Fused math kernels (synaptic/math.h, synaptic/math.hpp): the order of a sum, the CPU's two
 // ways of running a kernel, the checks of a description, the registry of backends, the
 // language's vector arithmetic, dot, norm, matvec, dots and distances on top of them, and the
 // chains `gpu` and `qpu`: each level, the fallback from one to the next, and their digits.
@@ -14,15 +14,15 @@
 #include <utility>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/engine.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/math.hpp"
-#include "conforma/quantum.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/math.hpp"
+#include "synaptic/quantum.hpp"
 #include "math_levels.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -39,10 +39,10 @@ bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; 
 /// The sum of math.h written out as the header says it, one item at a time.
 double sum_as_written(const std::vector<double>& x) {
   double total = 0.0;
-  for (std::size_t block = 0; block * CONFORMA_MATH_BLOCK < x.size(); ++block) {
+  for (std::size_t block = 0; block * SYNAPTIC_MATH_BLOCK < x.size(); ++block) {
     double lane[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-    const std::size_t begin = block * CONFORMA_MATH_BLOCK;
-    const std::size_t end = std::min(x.size(), begin + CONFORMA_MATH_BLOCK);
+    const std::size_t begin = block * SYNAPTIC_MATH_BLOCK;
+    const std::size_t end = std::min(x.size(), begin + SYNAPTIC_MATH_BLOCK);
     for (std::size_t i = begin; i < end; ++i) lane[i % 8] += x[i];
     total += ((lane[0] + lane[1]) + (lane[2] + lane[3])) + ((lane[4] + lane[5]) + (lane[6] + lane[7]));
   }
@@ -114,11 +114,11 @@ struct Counted {
 };
 Counted counted;
 
-int counted_run(void* user, const conforma_math_kernel* k, double* out) {
+int counted_run(void* user, const synaptic_math_kernel* k, double* out) {
   auto* c = static_cast<Counted*>(user);
   c->offered.fetch_add(1);
-  if (k->shape != CONFORMA_MATH_MAP) return 0;
-  if (conforma_math_cpu(k, out) != 1) return 0;
+  if (k->shape != SYNAPTIC_MATH_MAP) return 0;
+  if (synaptic_math_cpu(k, out) != 1) return 0;
   for (std::size_t i = 0; i < k->n; ++i) out[i] = -out[i];
   c->ran.fetch_add(1);
   return 1;
@@ -126,8 +126,8 @@ int counted_run(void* user, const conforma_math_kernel* k, double* out) {
 
 void register_counted() {
   static const bool done = [] {
-    const conforma_math_vtable vtable{&counted_run};
-    return conforma_register_math("counted_for_tests", &vtable, &counted) == 1;
+    const synaptic_math_vtable vtable{&counted_run};
+    return synaptic_register_math("counted_for_tests", &vtable, &counted) == 1;
   }();
   CHECK(done);
 }
@@ -163,11 +163,11 @@ TEST(math, a_described_map_gives_the_digits_of_the_compiled_loop) {
     const std::vector<double> b = numbers(n, 12);
     const double s[] = {2.5, -0.75};
     // (a + s0 * b) / s1 - -a
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT,  0, CONFORMA_MATH_SCALAR, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL,
-                                 CONFORMA_MATH_ADD,    CONFORMA_MATH_SCALAR, 1, CONFORMA_MATH_DIV,   CONFORMA_MATH_INPUT, 0,
-                                 CONFORMA_MATH_NEG,    CONFORMA_MATH_SUB};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}, {CONFORMA_MATH_VECTOR, b.data(), nullptr}};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 2, s, 2, n, 1, 1};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT,  0, SYNAPTIC_MATH_SCALAR, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL,
+                                 SYNAPTIC_MATH_ADD,    SYNAPTIC_MATH_SCALAR, 1, SYNAPTIC_MATH_DIV,   SYNAPTIC_MATH_INPUT, 0,
+                                 SYNAPTIC_MATH_NEG,    SYNAPTIC_MATH_SUB};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, b.data(), nullptr}};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 2, s, 2, n, 1, 1};
     CHECK_EQ(math::check(k), std::string());
     std::vector<double> described(n, 0.0);
     math::run_described(k, described.data());
@@ -192,9 +192,9 @@ TEST(math, dot_rows_gives_the_digits_of_the_described_dot_products) {
     for (std::size_t r = 0; r < rows; ++r) m.push_back(numbers(n, 300 + r));
     for (const auto& row : m) pm.push_back(row.data());
     const std::vector<double> u = numbers(n, 299);
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
-    const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, pm.data()}, {CONFORMA_MATH_VECTOR, u.data(), nullptr}};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, rows, 1};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, pm.data()}, {SYNAPTIC_MATH_VECTOR, u.data(), nullptr}};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, rows, 1};
     std::vector<double> described(rows, 0.0);
     math::run_described(k, described.data());
     std::vector<double> fast(rows, 0.0);
@@ -225,10 +225,10 @@ TEST(math, a_described_grid_gives_the_digits_of_the_tiled_loop) {
   for (std::size_t r = 0; r < rows; ++r) m.push_back(numbers(n, 100 + r));
   for (const auto& row : m) pm.push_back(row.data());
   const std::vector<double> q = numbers(n, 99);
-  const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_SUB, CONFORMA_MATH_INPUT, 0,
-                               CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_SUB,   CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, pm.data()}, {CONFORMA_MATH_VECTOR, q.data(), nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM_SQRT, code, sizeof code, in, 2, nullptr, 0, n, rows, 1};
+  const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_INPUT, 0,
+                               SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_SUB,   SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, pm.data()}, {SYNAPTIC_MATH_VECTOR, q.data(), nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM_SQRT, code, sizeof code, in, 2, nullptr, 0, n, rows, 1};
   CHECK_EQ(math::check(k), std::string());
   std::vector<double> described(rows, 0.0);
   math::run_described(k, described.data());
@@ -254,44 +254,44 @@ TEST(math, a_described_grid_gives_the_digits_of_the_tiled_loop) {
 
 TEST(math, the_cpu_refuses_a_description_that_is_not_well_formed) {
   const double x[] = {1.0, 2.0};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, x, nullptr}};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, x, nullptr}};
   const auto refused = [&](std::vector<std::uint8_t> code, std::uint32_t shape, std::size_t rows, const std::string& part) {
-    const conforma_math_kernel k{shape, code.data(), code.size(), in, 1, nullptr, 0, 2, rows, 1};
+    const synaptic_math_kernel k{shape, code.data(), code.size(), in, 1, nullptr, 0, 2, rows, 1};
     const std::string why = math::check(k);
     CHECK_MSG(why.find(part) != std::string::npos, "expected \"" << part << "\", found \"" << why << "\"");
     double out[4] = {};
-    CHECK_EQ(conforma_math_cpu(&k, out), 0);
+    CHECK_EQ(synaptic_math_cpu(&k, out), 0);
   };
-  refused({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_ADD}, CONFORMA_MATH_MAP, 1, "fewer");
-  refused({CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0}, CONFORMA_MATH_MAP, 1, "leaves 2 values");
-  refused({CONFORMA_MATH_INPUT, 1}, CONFORMA_MATH_MAP, 1, "input 1 is not there");
-  refused({CONFORMA_MATH_SCALAR, 0}, CONFORMA_MATH_MAP, 1, "scalar 0 is not there");
-  refused({CONFORMA_MATH_INPUT, 0, 42}, CONFORMA_MATH_MAP, 1, "operation 42");
-  refused({CONFORMA_MATH_INPUT}, CONFORMA_MATH_MAP, 1, "lacks its index");
-  refused({CONFORMA_MATH_INPUT, 0}, 9, 1, "shape");
-  refused({CONFORMA_MATH_INPUT, 0}, CONFORMA_MATH_MAP, 2, "one row");
+  refused({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_ADD}, SYNAPTIC_MATH_MAP, 1, "fewer");
+  refused({SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0}, SYNAPTIC_MATH_MAP, 1, "leaves 2 values");
+  refused({SYNAPTIC_MATH_INPUT, 1}, SYNAPTIC_MATH_MAP, 1, "input 1 is not there");
+  refused({SYNAPTIC_MATH_SCALAR, 0}, SYNAPTIC_MATH_MAP, 1, "scalar 0 is not there");
+  refused({SYNAPTIC_MATH_INPUT, 0, 42}, SYNAPTIC_MATH_MAP, 1, "operation 42");
+  refused({SYNAPTIC_MATH_INPUT}, SYNAPTIC_MATH_MAP, 1, "lacks its index");
+  refused({SYNAPTIC_MATH_INPUT, 0}, 9, 1, "shape");
+  refused({SYNAPTIC_MATH_INPUT, 0}, SYNAPTIC_MATH_MAP, 2, "one row");
   std::vector<std::uint8_t> deep;
-  for (int i = 0; i < 65; ++i) deep.insert(deep.end(), {CONFORMA_MATH_INPUT, 0});
-  for (int i = 0; i < 64; ++i) deep.push_back(CONFORMA_MATH_ADD);
-  refused(deep, CONFORMA_MATH_MAP, 1, "64 places");
+  for (int i = 0; i < 65; ++i) deep.insert(deep.end(), {SYNAPTIC_MATH_INPUT, 0});
+  for (int i = 0; i < 64; ++i) deep.push_back(SYNAPTIC_MATH_ADD);
+  refused(deep, SYNAPTIC_MATH_MAP, 1, "64 places");
 }
 
 // --- backends --------------------------------------------------------------------------------
 
 TEST(math, a_backend_needs_a_free_name) {
-  const conforma_math_vtable vtable{&counted_run};
-  const conforma_math_vtable none{nullptr};
-  CHECK_EQ(conforma_register_math("cpu", &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("shared", &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("gpu", &vtable, nullptr), 0);  // the chains are the engine's
-  CHECK_EQ(conforma_register_math("qpu", &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("", &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("2fast", &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("has space", &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("no_run", &none, nullptr), 0);
-  CHECK_EQ(conforma_register_math(nullptr, &vtable, nullptr), 0);
-  CHECK_EQ(conforma_register_math("twice_for_tests", &vtable, nullptr), 1);
-  CHECK_EQ(conforma_register_math("twice_for_tests", &vtable, nullptr), 0);
+  const synaptic_math_vtable vtable{&counted_run};
+  const synaptic_math_vtable none{nullptr};
+  CHECK_EQ(synaptic_register_math("cpu", &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("shared", &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("gpu", &vtable, nullptr), 0);  // the chains are the engine's
+  CHECK_EQ(synaptic_register_math("qpu", &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("", &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("2fast", &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("has space", &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("no_run", &none, nullptr), 0);
+  CHECK_EQ(synaptic_register_math(nullptr, &vtable, nullptr), 0);
+  CHECK_EQ(synaptic_register_math("twice_for_tests", &vtable, nullptr), 1);
+  CHECK_EQ(synaptic_register_math("twice_for_tests", &vtable, nullptr), 0);
   bool known = true;
   CHECK(math::find_backend("not_registered", &known) == nullptr);
   CHECK(!known);
@@ -433,17 +433,17 @@ TestDevice test_qpu;
 
 int test_device_available(void* user) { return static_cast<TestDevice*>(user)->up.load(); }
 
-int test_device_run(void* user, const conforma_math_kernel* k, double* out) {
-  if (conforma_math_cpu(k, out) != 1) return 0;
+int test_device_run(void* user, const synaptic_math_kernel* k, double* out) {
+  if (synaptic_math_cpu(k, out) != 1) return 0;
   static_cast<TestDevice*>(user)->ran.fetch_add(1);
   return 1;
 }
 
 void register_test_devices() {
   static const bool done = [] {
-    const conforma_math_device device{&test_device_available, &test_device_run};
-    return conforma_register_math_device("gpu", &device, &test_gpu) == 1 &&
-           conforma_register_math_device("qpu", &device, &test_qpu) == 1;
+    const synaptic_math_device device{&test_device_available, &test_device_run};
+    return synaptic_register_math_device("gpu", &device, &test_gpu) == 1 &&
+           synaptic_register_math_device("qpu", &device, &test_qpu) == 1;
   }();
   CHECK(done);
 }
@@ -453,7 +453,7 @@ struct ChainsAsBefore {
   ~ChainsAsBefore() {
     test_gpu.up.store(0);
     test_qpu.up.store(0);
-    (void)conforma_math_use_vulkan(1);
+    (void)synaptic_math_use_vulkan(1);
   }
 };
 
@@ -464,7 +464,7 @@ std::string level(const char* name) {
 
 bool starts_with(const std::string& text, const std::string& head) { return text.rfind(head, 0) == 0; }
 
-/// Runs a program and gives its lines and the engine's report (`conforma run --verbose`).
+/// Runs a program and gives its lines and the engine's report (`synaptic run --verbose`).
 std::pair<std::vector<std::string>, std::string> run_reported(const std::string& source) {
   Sink sink;
   std::string report;
@@ -488,20 +488,20 @@ std::pair<std::vector<std::string>, std::string> run_reported(const std::string&
 struct Kernels {
   std::vector<std::vector<double>> vectors;
   std::vector<std::vector<const double*>> rows;
-  std::vector<std::vector<conforma_math_input>> inputs;
+  std::vector<std::vector<synaptic_math_input>> inputs;
   std::vector<std::vector<std::uint8_t>> codes;
-  std::vector<conforma_math_kernel> all;
+  std::vector<synaptic_math_kernel> all;
   std::vector<std::string> names;
   std::vector<double> scalars{2.5, -0.75, 0.0};
   const double* vec(std::vector<double> v) {
     vectors.push_back(std::move(v));
     return vectors.back().data();
   }
-  void add(const std::string& name, std::uint32_t shape, std::vector<std::uint8_t> code, std::vector<conforma_math_input> in,
+  void add(const std::string& name, std::uint32_t shape, std::vector<std::uint8_t> code, std::vector<synaptic_math_input> in,
            std::size_t n, std::size_t r, std::size_t c) {
     codes.push_back(std::move(code));
     inputs.push_back(std::move(in));
-    all.push_back(conforma_math_kernel{shape, codes.back().data(), codes.back().size(), inputs.back().data(), inputs.back().size(),
+    all.push_back(synaptic_math_kernel{shape, codes.back().data(), codes.back().size(), inputs.back().data(), inputs.back().size(),
                                        scalars.data(), scalars.size(), n, r, c});
     names.push_back(name);
   }
@@ -511,22 +511,22 @@ struct Kernels {
     inputs.reserve(64);
     codes.reserve(64);
     using V = std::vector<std::uint8_t>;
-    const std::uint8_t I = CONFORMA_MATH_INPUT;
-    const std::uint8_t S = CONFORMA_MATH_SCALAR;
-    const V map_code = {I, 0, S, 0, I, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_ADD, S, 1, CONFORMA_MATH_DIV, I, 0, CONFORMA_MATH_NEG,
-                        CONFORMA_MATH_SUB};
-    const V product = {I, 0, I, 1, CONFORMA_MATH_MUL};
-    const V square = {I, 0, I, 0, CONFORMA_MATH_MUL};
-    const V distance = {I, 0, I, 1, CONFORMA_MATH_SUB, I, 0, I, 1, CONFORMA_MATH_SUB, CONFORMA_MATH_MUL};
+    const std::uint8_t I = SYNAPTIC_MATH_INPUT;
+    const std::uint8_t S = SYNAPTIC_MATH_SCALAR;
+    const V map_code = {I, 0, S, 0, I, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_ADD, S, 1, SYNAPTIC_MATH_DIV, I, 0, SYNAPTIC_MATH_NEG,
+                        SYNAPTIC_MATH_SUB};
+    const V product = {I, 0, I, 1, SYNAPTIC_MATH_MUL};
+    const V square = {I, 0, I, 0, SYNAPTIC_MATH_MUL};
+    const V distance = {I, 0, I, 1, SYNAPTIC_MATH_SUB, I, 0, I, 1, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_MUL};
     for (const std::size_t n : {std::size_t{0}, std::size_t{1}, std::size_t{5}, std::size_t{4096}, std::size_t{4097},
                                 std::size_t{70000}}) {
       const double* a = vec(numbers(n, 21 + n));
       const double* b = vec(numbers(n, 22 + n));
-      const conforma_math_input va{CONFORMA_MATH_VECTOR, a, nullptr};
-      const conforma_math_input vb{CONFORMA_MATH_VECTOR, b, nullptr};
-      add("map n=" + std::to_string(n), CONFORMA_MATH_MAP, map_code, {va, vb}, n, 1, 1);
-      add("dot n=" + std::to_string(n), CONFORMA_MATH_SUM, product, {va, vb}, n, 1, 1);
-      add("norm n=" + std::to_string(n), CONFORMA_MATH_SUM_SQRT, square, {va}, n, 1, 1);
+      const synaptic_math_input va{SYNAPTIC_MATH_VECTOR, a, nullptr};
+      const synaptic_math_input vb{SYNAPTIC_MATH_VECTOR, b, nullptr};
+      add("map n=" + std::to_string(n), SYNAPTIC_MATH_MAP, map_code, {va, vb}, n, 1, 1);
+      add("dot n=" + std::to_string(n), SYNAPTIC_MATH_SUM, product, {va, vb}, n, 1, 1);
+      add("norm n=" + std::to_string(n), SYNAPTIC_MATH_SUM_SQRT, square, {va}, n, 1, 1);
     }
     // Rows of a matrix (matvec, distances) and rows by columns (dots), not a multiple of a
     // tile, items across blocks.
@@ -538,27 +538,27 @@ struct Kernels {
     rows.push_back(m);
     rows.push_back(t);
     const double* q = vec(numbers(n, 399));
-    const conforma_math_input by_row{CONFORMA_MATH_BY_ROW, nullptr, rows[0].data()};
-    const conforma_math_input by_col{CONFORMA_MATH_BY_COL, nullptr, rows[1].data()};
-    const conforma_math_input vq{CONFORMA_MATH_VECTOR, q, nullptr};
-    add("matvec 7x5000", CONFORMA_MATH_SUM, product, {by_row, vq}, n, 7, 1);
-    add("distances 7x5000", CONFORMA_MATH_SUM_SQRT, distance, {by_row, vq}, n, 7, 1);
-    add("dots 7x3x5000", CONFORMA_MATH_SUM, product, {by_row, by_col}, n, 7, 3);
+    const synaptic_math_input by_row{SYNAPTIC_MATH_BY_ROW, nullptr, rows[0].data()};
+    const synaptic_math_input by_col{SYNAPTIC_MATH_BY_COL, nullptr, rows[1].data()};
+    const synaptic_math_input vq{SYNAPTIC_MATH_VECTOR, q, nullptr};
+    add("matvec 7x5000", SYNAPTIC_MATH_SUM, product, {by_row, vq}, n, 7, 1);
+    add("distances 7x5000", SYNAPTIC_MATH_SUM_SQRT, distance, {by_row, vq}, n, 7, 1);
+    add("dots 7x3x5000", SYNAPTIC_MATH_SUM, product, {by_row, by_col}, n, 7, 3);
     // Below the normal range, a division by zero and infinities (no NaN: its bits are not
     // the same from one machine to the next).
     const double tiny = 4.9406564584124654e-324;
     const double* d = vec({tiny, 3 * tiny, -tiny, 2.2250738585072009e-308, 1e-310, 7.0, -0.0, 1e300});
     const double* e = vec({0.5, 0.25, 3.0, 0.5, 1e-10, 0.0, 2.0, 1e10});
-    const conforma_math_input vd{CONFORMA_MATH_VECTOR, d, nullptr};
-    const conforma_math_input ve{CONFORMA_MATH_VECTOR, e, nullptr};
-    add("map subnormal", CONFORMA_MATH_MAP, {I, 0, I, 1, CONFORMA_MATH_MUL}, {vd, ve}, 8, 1, 1);
-    add("map division by zero", CONFORMA_MATH_MAP, {I, 0, I, 1, CONFORMA_MATH_DIV}, {vd, ve}, 8, 1, 1);
-    add("dot subnormal", CONFORMA_MATH_SUM, {I, 0, I, 1, CONFORMA_MATH_MUL}, {vd, vd}, 5, 1, 1);
-    add("sum to infinity", CONFORMA_MATH_SUM, {I, 0, I, 1, CONFORMA_MATH_MUL}, {vd, ve}, 8, 1, 1);
+    const synaptic_math_input vd{SYNAPTIC_MATH_VECTOR, d, nullptr};
+    const synaptic_math_input ve{SYNAPTIC_MATH_VECTOR, e, nullptr};
+    add("map subnormal", SYNAPTIC_MATH_MAP, {I, 0, I, 1, SYNAPTIC_MATH_MUL}, {vd, ve}, 8, 1, 1);
+    add("map division by zero", SYNAPTIC_MATH_MAP, {I, 0, I, 1, SYNAPTIC_MATH_DIV}, {vd, ve}, 8, 1, 1);
+    add("dot subnormal", SYNAPTIC_MATH_SUM, {I, 0, I, 1, SYNAPTIC_MATH_MUL}, {vd, vd}, 5, 1, 1);
+    add("sum to infinity", SYNAPTIC_MATH_SUM, {I, 0, I, 1, SYNAPTIC_MATH_MUL}, {vd, ve}, 8, 1, 1);
   }
   std::size_t results(std::size_t at) const {
-    const conforma_math_kernel& k = all[at];
-    return k.shape == CONFORMA_MATH_MAP ? k.n : k.rows * k.cols;
+    const synaptic_math_kernel& k = all[at];
+    return k.shape == SYNAPTIC_MATH_MAP ? k.n : k.rows * k.cols;
   }
 };
 
@@ -570,7 +570,7 @@ std::size_t differing_bits(const math::Backend* backend, const Kernels& kernels,
     const std::size_t count = kernels.results(at);
     std::vector<double> cpu(count + 1, 0.0);
     std::vector<double> got(count + 1, 0.0);
-    CHECK_EQ(conforma_math_cpu(&kernels.all[at], cpu.data()), 1);
+    CHECK_EQ(synaptic_math_cpu(&kernels.all[at], cpu.data()), 1);
     const bool ran = math::offer(backend, kernels.all[at], got.data());
     CHECK_MSG(ran, level_name << " handed back " << kernels.names[at]);
     for (std::size_t i = 0; ran && i < count; ++i) {
@@ -597,16 +597,16 @@ double ulps(double a, double b) {
 
 TEST(math, the_chains_take_devices_of_the_host_one_of_each_kind) {
   register_test_devices();
-  const conforma_math_device device{&test_device_available, &test_device_run};
-  const conforma_math_device no_run{&test_device_available, nullptr};
-  const conforma_math_device no_available{nullptr, &test_device_run};
-  CHECK_EQ(conforma_register_math_device("gpu", &device, &test_gpu), 0);  // taken
-  CHECK_EQ(conforma_register_math_device("qpu", &device, &test_qpu), 0);
-  CHECK_EQ(conforma_register_math_device("tpu", &device, nullptr), 0);
-  CHECK_EQ(conforma_register_math_device(nullptr, &device, nullptr), 0);
-  CHECK_EQ(conforma_register_math_device("gpu", nullptr, nullptr), 0);
-  CHECK_EQ(conforma_register_math_device("gpu", &no_run, nullptr), 0);
-  CHECK_EQ(conforma_register_math_device("qpu", &no_available, nullptr), 0);
+  const synaptic_math_device device{&test_device_available, &test_device_run};
+  const synaptic_math_device no_run{&test_device_available, nullptr};
+  const synaptic_math_device no_available{nullptr, &test_device_run};
+  CHECK_EQ(synaptic_register_math_device("gpu", &device, &test_gpu), 0);  // taken
+  CHECK_EQ(synaptic_register_math_device("qpu", &device, &test_qpu), 0);
+  CHECK_EQ(synaptic_register_math_device("tpu", &device, nullptr), 0);
+  CHECK_EQ(synaptic_register_math_device(nullptr, &device, nullptr), 0);
+  CHECK_EQ(synaptic_register_math_device("gpu", nullptr, nullptr), 0);
+  CHECK_EQ(synaptic_register_math_device("gpu", &no_run, nullptr), 0);
+  CHECK_EQ(synaptic_register_math_device("qpu", &no_available, nullptr), 0);
 }
 
 TEST(math, qpu_falls_back_to_the_gpu_and_the_gpu_to_the_cpu) {
@@ -644,7 +644,7 @@ TEST(math, qpu_falls_back_to_the_gpu_and_the_gpu_to_the_cpu) {
   // 3. No GPU of the host either: the engine's Vulkan GPU, when this build and this machine
   //    have one.
   test_gpu.up.store(0);
-  const bool vulkan = conforma_math_use_vulkan(1) == 1;
+  const bool vulkan = synaptic_math_use_vulkan(1) == 1;
   std::printf("  measured: this build and this machine %s a Vulkan GPU for the chains: gpu is \"%s\"\n",
               vulkan ? "have" : "do not have", level("gpu").c_str());
   if (vulkan) {
@@ -654,7 +654,7 @@ TEST(math, qpu_falls_back_to_the_gpu_and_the_gpu_to_the_cpu) {
     CHECK_EQ(level("gpu"), std::string("gpu simulated on the CPU"));
   }
   // 4. No GPU at all (Vulkan kept out): the GPU's shader work is simulated on the CPU.
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   CHECK_EQ(level("gpu"), std::string("gpu simulated on the CPU"));
   CHECK_EQ(level("qpu"), std::string("qpu simulated on the gpu simulated on the CPU"));
   ran = test_gpu.ran.load();
@@ -685,9 +685,9 @@ TEST(math, the_hosts_gpu_runs_a_kernel_offered_to_the_chain_gpu) {
   CHECK_EQ(math::level_of(gpu), std::string("gpu (the host's device)"));
   const std::vector<double> a = {1.0, 2.0, 3.0};
   const std::vector<double> b = {4.0, 5.0, 6.0};
-  static constexpr std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}, {CONFORMA_MATH_VECTOR, b.data(), nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, a.size(), 1, 1};
+  static constexpr std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, b.data(), nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, a.size(), 1, 1};
   const int ran = test_gpu.ran.load();
   double out = 0.0;
   CHECK(math::offer(gpu, k, &out));
@@ -698,7 +698,7 @@ TEST(math, the_hosts_gpu_runs_a_kernel_offered_to_the_chain_gpu) {
 TEST(math, a_program_and_the_report_say_which_level_ran) {
   register_counted();
   const ChainsAsBefore restore;
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   CHECK_EQ(run_ok("print(math_backend());\n").last(), std::string("cpu"));
   CHECK_EQ(run_ok("math { backend: cpu }\nprint(math_backend());\n").last(), std::string("cpu"));
   CHECK_EQ(run_ok("math { backend: shared }\nprint(math_backend());\n").last(), std::string("shared"));
@@ -715,36 +715,36 @@ TEST(math, a_program_and_the_report_say_which_level_ran) {
   CHECK_EQ(report, std::string("math backend: cpu"));
 }
 
-// The host's choice (math.h: conforma_math_choose, else the environment's CONFORMA_MATH)
+// The host's choice (math.h: synaptic_math_choose, else the environment's SYNAPTIC_MATH)
 // comes before the backend a program names, and every program it starts takes it.
 TEST(math, the_host_chooses_the_backend_of_the_programs_it_starts) {
   register_counted();
   const ChainsAsBefore restore;
-  (void)conforma_math_use_vulkan(0);
-  ::unsetenv("CONFORMA_MATH");
-  CHECK_EQ(conforma_math_choose("shared"), 1);
+  (void)synaptic_math_use_vulkan(0);
+  ::unsetenv("SYNAPTIC_MATH");
+  CHECK_EQ(synaptic_math_choose("shared"), 1);
   CHECK_EQ(run_ok("print(math_backend());\n").last(), std::string("shared"));
   CHECK_EQ(run_ok("math { backend: cpu }\nprint(math_backend(), dot([1.0, 2.0], [3.0, 4.0]));\n").last(), std::string("shared 11"));
-  CHECK_EQ(conforma_math_choose("qpu"), 1);
+  CHECK_EQ(synaptic_math_choose("qpu"), 1);
   CHECK_EQ(run_ok("print(math_backend(), norm([3.0, 4.0]));\n").last(), std::string("qpu simulated on the gpu simulated on the CPU 5"));
-  CHECK_EQ(conforma_math_choose("counted_for_tests"), 1);
+  CHECK_EQ(synaptic_math_choose("counted_for_tests"), 1);
   CHECK_EQ(run_ok("math { backend: shared }\nprint(math_backend());\n").last(), std::string("counted_for_tests"));
   // A name that is none of the backends changes nothing.
-  CHECK_EQ(conforma_math_choose("nowhere"), 0);
-  CHECK_EQ(conforma_math_choose("not a name"), 0);
+  CHECK_EQ(synaptic_math_choose("nowhere"), 0);
+  CHECK_EQ(synaptic_math_choose("not a name"), 0);
   CHECK_EQ(run_ok("print(math_backend());\n").last(), std::string("counted_for_tests"));
   // Withdrawn, the choice is the environment's; without that, the program's.
-  CHECK_EQ(conforma_math_choose(nullptr), 1);
-  ::setenv("CONFORMA_MATH", "gpu", 1);
+  CHECK_EQ(synaptic_math_choose(nullptr), 1);
+  ::setenv("SYNAPTIC_MATH", "gpu", 1);
   CHECK_EQ(run_ok("math { backend: shared }\nprint(math_backend());\n").last(), std::string("gpu simulated on the CPU"));
-  CHECK_EQ(conforma_math_choose("cpu"), 1);  // the host's own choice comes before the environment
+  CHECK_EQ(synaptic_math_choose("cpu"), 1);  // the host's own choice comes before the environment
   CHECK_EQ(run_ok("math { backend: shared }\nprint(math_backend());\n").last(), std::string("cpu"));
-  CHECK_EQ(conforma_math_choose(""), 1);
-  ::setenv("CONFORMA_MATH", "nowhere", 1);
-  expect_error("print(1);\n", "E0900", 0, "no math backend named `nowhere` is registered (the host's choice, CONFORMA_MATH)");
-  ::setenv("CONFORMA_MATH", "", 1);
+  CHECK_EQ(synaptic_math_choose(""), 1);
+  ::setenv("SYNAPTIC_MATH", "nowhere", 1);
+  expect_error("print(1);\n", "E0900", 0, "no math backend named `nowhere` is registered (the host's choice, SYNAPTIC_MATH)");
+  ::setenv("SYNAPTIC_MATH", "", 1);
   CHECK_EQ(run_ok("math { backend: shared }\nprint(math_backend());\n").last(), std::string("shared"));
-  ::unsetenv("CONFORMA_MATH");
+  ::unsetenv("SYNAPTIC_MATH");
   CHECK_EQ(run_ok("print(math_backend());\n").last(), std::string("cpu"));
 }
 
@@ -754,12 +754,12 @@ TEST(math, every_level_of_gpu_gives_the_digits_of_the_cpu) {
   const Kernels kernels;
   bool known = false;
   // The GPU simulated on the CPU.
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   const math::Backend* simulated = math::find_backend("gpu", &known);
   CHECK_EQ(math::level_of(simulated), std::string("gpu simulated on the CPU"));
   CHECK_EQ(differing_bits(simulated, kernels, "gpu simulated on the CPU"), 0u);
   // The engine's Vulkan GPU, when there is one.
-  if (conforma_math_use_vulkan(1) == 1) {
+  if (synaptic_math_use_vulkan(1) == 1) {
     const math::Backend* vulkan = math::find_backend("gpu", &known);
     const std::string name = math::level_of(vulkan);
     CHECK(starts_with(name, "gpu (Vulkan: "));
@@ -782,23 +782,23 @@ std::vector<double> shaders_of(const math::GpuLayout& l, const std::vector<doubl
     std::size_t sp = 0;
     for (std::size_t p = 0; p < l.code.size(); ++p) {
       const std::uint32_t op = l.code[p];
-      if (op == CONFORMA_MATH_INPUT) {
+      if (op == SYNAPTIC_MATH_INPUT) {
         const std::uint32_t k = l.code[++p];
         const std::uint32_t axis = l.meta[2 * k];
         const std::uint32_t at = l.meta[2 * k + 1];
-        const std::uint32_t base = axis == CONFORMA_MATH_VECTOR ? at : l.meta[at + (axis == CONFORMA_MATH_BY_ROW ? r : c)];
+        const std::uint32_t base = axis == SYNAPTIC_MATH_VECTOR ? at : l.meta[at + (axis == SYNAPTIC_MATH_BY_ROW ? r : c)];
         stack[sp++] = data[base + i];
-      } else if (op == CONFORMA_MATH_SCALAR) {
+      } else if (op == SYNAPTIC_MATH_SCALAR) {
         stack[sp++] = scalars[l.code[++p]];
-      } else if (op == CONFORMA_MATH_NEG) {
+      } else if (op == SYNAPTIC_MATH_NEG) {
         stack[sp - 1] = -stack[sp - 1];
-      } else if (op == CONFORMA_MATH_ABS) {
+      } else if (op == SYNAPTIC_MATH_ABS) {
         stack[sp - 1] = std::fabs(stack[sp - 1]);
       } else {
         --sp;
         const double a = stack[sp - 1];
         const double b = stack[sp];
-        stack[sp - 1] = op == CONFORMA_MATH_ADD ? a + b : op == CONFORMA_MATH_SUB ? a - b : op == CONFORMA_MATH_MUL ? a * b : a / b;
+        stack[sp - 1] = op == SYNAPTIC_MATH_ADD ? a + b : op == SYNAPTIC_MATH_SUB ? a - b : op == SYNAPTIC_MATH_MUL ? a * b : a / b;
       }
     }
     return stack[0];
@@ -840,14 +840,14 @@ TEST(math, a_kernel_laid_out_for_a_gpu_shader_gives_the_digits_of_its_descriptio
     const std::vector<double> u = numbers(n, 700);
     const double scalars[] = {0.75, -3.5};
     // |row - col| * u / s0, negated
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT,  0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_SUB,    CONFORMA_MATH_ABS,
-                                 CONFORMA_MATH_INPUT,  2, CONFORMA_MATH_MUL,   CONFORMA_MATH_SCALAR, 0, CONFORMA_MATH_DIV,
-                                 CONFORMA_MATH_NEG};
-    const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, prow.data()},
-                                      {CONFORMA_MATH_BY_COL, nullptr, pcol.data()},
-                                      {CONFORMA_MATH_VECTOR, u.data(), nullptr}};
-    for (const std::uint32_t shape : {std::uint32_t{CONFORMA_MATH_SUM}, std::uint32_t{CONFORMA_MATH_SUM_SQRT}}) {
-      const conforma_math_kernel k{shape, code, sizeof code, in, 3, scalars, 2, n, rows, cols};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT,  0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_SUB,    SYNAPTIC_MATH_ABS,
+                                 SYNAPTIC_MATH_INPUT,  2, SYNAPTIC_MATH_MUL,   SYNAPTIC_MATH_SCALAR, 0, SYNAPTIC_MATH_DIV,
+                                 SYNAPTIC_MATH_NEG};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, prow.data()},
+                                      {SYNAPTIC_MATH_BY_COL, nullptr, pcol.data()},
+                                      {SYNAPTIC_MATH_VECTOR, u.data(), nullptr}};
+    for (const std::uint32_t shape : {std::uint32_t{SYNAPTIC_MATH_SUM}, std::uint32_t{SYNAPTIC_MATH_SUM_SQRT}}) {
+      const synaptic_math_kernel k{shape, code, sizeof code, in, 3, scalars, 2, n, rows, cols};
       math::GpuLayout l;
       CHECK(math::gpu_layout(k, l));
       CHECK(!l.map);
@@ -865,9 +865,9 @@ TEST(math, a_kernel_laid_out_for_a_gpu_shader_gives_the_digits_of_its_descriptio
       CHECK_MSG(same, "n = " << n << ", shape " << shape);
     }
     // A map: u * s1 - u, its items the results.
-    const std::uint8_t map_code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_SCALAR, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_SUB};
-    const conforma_math_input map_in[] = {{CONFORMA_MATH_VECTOR, u.data(), nullptr}};
-    const conforma_math_kernel map{CONFORMA_MATH_MAP, map_code, sizeof map_code, map_in, 1, scalars, 2, n, 1, 1};
+    const std::uint8_t map_code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_SCALAR, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_SUB};
+    const synaptic_math_input map_in[] = {{SYNAPTIC_MATH_VECTOR, u.data(), nullptr}};
+    const synaptic_math_kernel map{SYNAPTIC_MATH_MAP, map_code, sizeof map_code, map_in, 1, scalars, 2, n, 1, 1};
     math::GpuLayout l;
     CHECK(math::gpu_layout(map, l));
     CHECK(l.map);
@@ -886,21 +886,21 @@ TEST(math, a_kernel_laid_out_for_a_gpu_shader_gives_the_digits_of_its_descriptio
 
 TEST(math, a_gpu_level_hands_back_what_its_shader_does_not_promise) {
   const double x[] = {1.0, 4.0};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, x, nullptr}};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, x, nullptr}};
   math::GpuLayout l;
   // An accurate sum: no GPU promises a correctly rounded fma of doubles.
-  const std::uint8_t product[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_MUL};
-  const conforma_math_kernel accurate{CONFORMA_MATH_SUM_ACCURATE, product, sizeof product, in, 1, nullptr, 0, 2, 1, 1};
+  const std::uint8_t product[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_MUL};
+  const synaptic_math_kernel accurate{SYNAPTIC_MATH_SUM_ACCURATE, product, sizeof product, in, 1, nullptr, 0, 2, 1, 1};
   CHECK(!math::gpu_layout(accurate, l));
   // SQRT, EXP, ACOS, ASIN: a GPU's doubles do not promise the CPU's digits for them.
-  for (const std::uint8_t op : {std::uint8_t{CONFORMA_MATH_SQRT}, std::uint8_t{CONFORMA_MATH_EXP}, std::uint8_t{CONFORMA_MATH_ACOS},
-                                std::uint8_t{CONFORMA_MATH_ASIN}}) {
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, op};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 1, nullptr, 0, 2, 1, 1};
+  for (const std::uint8_t op : {std::uint8_t{SYNAPTIC_MATH_SQRT}, std::uint8_t{SYNAPTIC_MATH_EXP}, std::uint8_t{SYNAPTIC_MATH_ACOS},
+                                std::uint8_t{SYNAPTIC_MATH_ASIN}}) {
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, op};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 1, nullptr, 0, 2, 1, 1};
     CHECK_MSG(!math::gpu_layout(k, l), "operation " << int{op});
   }
   // No results: laid out, with nothing to run.
-  const conforma_math_kernel none{CONFORMA_MATH_SUM, product, sizeof product, in, 1, nullptr, 0, 2, 0, 1};
+  const synaptic_math_kernel none{SYNAPTIC_MATH_SUM, product, sizeof product, in, 1, nullptr, 0, 2, 0, 1};
   math::GpuLayout empty;
   CHECK(math::gpu_layout(none, empty));
   CHECK_EQ(empty.results, std::uint64_t{0});
@@ -910,8 +910,8 @@ TEST(math, a_gpu_level_hands_back_what_its_shader_does_not_promise) {
   CHECK(!math::webgpu_ready());
   CHECK_EQ(math::webgpu_device(), std::string());
   double out[2] = {};
-  const std::uint8_t twice[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_ADD};
-  const conforma_math_kernel map{CONFORMA_MATH_MAP, twice, sizeof twice, in, 1, nullptr, 0, 2, 1, 1};
+  const std::uint8_t twice[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_ADD};
+  const synaptic_math_kernel map{SYNAPTIC_MATH_MAP, twice, sizeof twice, in, 1, nullptr, 0, 2, 1, 1};
   CHECK(!math::webgpu_run(map, out));
   const std::string_view shader = math::webgpu_shader();
   CHECK(shader.find("@compute @workgroup_size(64)") != std::string_view::npos);
@@ -925,22 +925,22 @@ TEST(math, every_simulated_level_of_qpu_gives_the_same_digits) {
   bool known = false;
   // The levels the simulated QPU can run on.
   std::vector<std::pair<std::string, const math::Backend*>> levels;
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   levels.emplace_back(level("qpu"), math::find_backend("qpu", &known));
   test_gpu.up.store(1);
   levels.emplace_back(level("qpu"), math::find_backend("qpu", &known));
   test_gpu.up.store(0);
-  if (conforma_math_use_vulkan(1) == 1) levels.emplace_back(level("qpu"), math::find_backend("qpu", &known));
+  if (synaptic_math_use_vulkan(1) == 1) levels.emplace_back(level("qpu"), math::find_backend("qpu", &known));
   CHECK_EQ(levels[0].first, std::string("qpu simulated on the gpu simulated on the CPU"));
   CHECK_EQ(levels[1].first, std::string("qpu simulated on the gpu (the host's device)"));
   double worst = 0.0;  // units of 2^-52 of |u| |v|: the error of an inner product read off a state
   double worst_ulps = 0.0;  // units in the last place of the result itself
   std::string worst_at;
   for (std::size_t at = 0; at < kernels.all.size(); ++at) {
-    const conforma_math_kernel& k = kernels.all[at];
+    const synaptic_math_kernel& k = kernels.all[at];
     const std::size_t count = kernels.results(at);
     std::vector<double> cpu(count + 1, 0.0);
-    CHECK_EQ(conforma_math_cpu(&k, cpu.data()), 1);
+    CHECK_EQ(synaptic_math_cpu(&k, cpu.data()), 1);
     std::vector<std::vector<double>> got;
     std::vector<bool> ran;
     for (const auto& [name, backend] : levels) {
@@ -949,7 +949,7 @@ TEST(math, every_simulated_level_of_qpu_gives_the_same_digits) {
     }
     // The circuit takes sums of products of up to 2^16 items with finite squares.
     const bool takes =
-        k.shape != CONFORMA_MATH_MAP && k.n > 0 && k.n <= 65536 && kernels.names[at].find("infinity") == std::string::npos;
+        k.shape != SYNAPTIC_MATH_MAP && k.n > 0 && k.n <= 65536 && kernels.names[at].find("infinity") == std::string::npos;
     for (std::size_t l = 0; l < levels.size(); ++l) {
       CHECK_MSG(ran[l] == takes, levels[l].first << (takes ? " handed back " : " ran ") << kernels.names[at]);
     }
@@ -964,15 +964,15 @@ TEST(math, every_simulated_level_of_qpu_gives_the_same_digits) {
     std::vector<double> uu(count + 1, 0.0);
     std::vector<double> vv(count + 1, 0.0);
     if (!one_description) {
-      const std::uint8_t square[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_MUL};
-      conforma_math_kernel side = k;
+      const std::uint8_t square[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_MUL};
+      synaptic_math_kernel side = k;
       side.code = square;
       side.code_size = sizeof square;
       side.n_inputs = 1;
       side.inputs = &k.inputs[0];
-      CHECK_EQ(conforma_math_cpu(&side, uu.data()), 1);
+      CHECK_EQ(synaptic_math_cpu(&side, uu.data()), 1);
       side.inputs = &k.inputs[1];
-      CHECK_EQ(conforma_math_cpu(&side, vv.data()), 1);
+      CHECK_EQ(synaptic_math_cpu(&side, vv.data()), 1);
     }
     for (std::size_t i = 0; i < count; ++i) {
       if (one_description) {
@@ -1008,39 +1008,39 @@ TEST(math, the_levels_run_the_operations_on_one_value) {
   b[1] = 1.0;
   b[2] = -0.0;
   b[3] = 1.0000000000000002;
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}, {CONFORMA_MATH_VECTOR, b.data(), nullptr}};
-  const std::uint8_t I = CONFORMA_MATH_INPUT;
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, b.data(), nullptr}};
+  const std::uint8_t I = SYNAPTIC_MATH_INPUT;
   struct One {
     const char* name;
     std::uint32_t shape;
     std::vector<std::uint8_t> code;
   };
   const std::vector<One> ones = {
-      {"abs", CONFORMA_MATH_MAP, {I, 0, CONFORMA_MATH_ABS, I, 1, CONFORMA_MATH_MUL}},
-      {"sqrt", CONFORMA_MATH_MAP, {I, 0, CONFORMA_MATH_ABS, CONFORMA_MATH_SQRT}},
-      {"exp", CONFORMA_MATH_MAP, {I, 1, CONFORMA_MATH_EXP}},
-      {"acos", CONFORMA_MATH_MAP, {I, 1, CONFORMA_MATH_ACOS}},
-      {"asin", CONFORMA_MATH_MAP, {I, 1, CONFORMA_MATH_ASIN}},
-      {"sum of sqrt |a| exp b", CONFORMA_MATH_SUM, {I, 0, CONFORMA_MATH_ABS, CONFORMA_MATH_SQRT, I, 1, CONFORMA_MATH_EXP, CONFORMA_MATH_MUL}},
-      {"norm of acos b", CONFORMA_MATH_SUM_SQRT, {I, 1, CONFORMA_MATH_ACOS, I, 1, CONFORMA_MATH_ACOS, CONFORMA_MATH_MUL}},
+      {"abs", SYNAPTIC_MATH_MAP, {I, 0, SYNAPTIC_MATH_ABS, I, 1, SYNAPTIC_MATH_MUL}},
+      {"sqrt", SYNAPTIC_MATH_MAP, {I, 0, SYNAPTIC_MATH_ABS, SYNAPTIC_MATH_SQRT}},
+      {"exp", SYNAPTIC_MATH_MAP, {I, 1, SYNAPTIC_MATH_EXP}},
+      {"acos", SYNAPTIC_MATH_MAP, {I, 1, SYNAPTIC_MATH_ACOS}},
+      {"asin", SYNAPTIC_MATH_MAP, {I, 1, SYNAPTIC_MATH_ASIN}},
+      {"sum of sqrt |a| exp b", SYNAPTIC_MATH_SUM, {I, 0, SYNAPTIC_MATH_ABS, SYNAPTIC_MATH_SQRT, I, 1, SYNAPTIC_MATH_EXP, SYNAPTIC_MATH_MUL}},
+      {"norm of acos b", SYNAPTIC_MATH_SUM_SQRT, {I, 1, SYNAPTIC_MATH_ACOS, I, 1, SYNAPTIC_MATH_ACOS, SYNAPTIC_MATH_MUL}},
   };
   const auto kernel = [&](const One& one) {
-    return conforma_math_kernel{one.shape, one.code.data(), one.code.size(), in, 2, nullptr, 0, n, 1, 1};
+    return synaptic_math_kernel{one.shape, one.code.data(), one.code.size(), in, 2, nullptr, 0, n, 1, 1};
   };
-  const auto results = [&](const One& one) { return one.shape == CONFORMA_MATH_MAP ? n : std::size_t{1}; };
+  const auto results = [&](const One& one) { return one.shape == SYNAPTIC_MATH_MAP ? n : std::size_t{1}; };
   // Runs `one` on `backend`: whether the level ran it, and whether it gave the CPU's bits.
   const auto offered = [&](const math::Backend* backend, const One& one, bool* same) {
-    const conforma_math_kernel k = kernel(one);
+    const synaptic_math_kernel k = kernel(one);
     std::vector<double> cpu(results(one), 0.0);
     std::vector<double> got(results(one), 0.0);
-    CHECK_EQ(conforma_math_cpu(&k, cpu.data()), 1);
+    CHECK_EQ(synaptic_math_cpu(&k, cpu.data()), 1);
     const bool ran = math::offer(backend, k, got.data());
     *same = true;
     for (std::size_t i = 0; ran && i < cpu.size(); ++i) *same = *same && same_bits(cpu[i], got[i]);
     return ran;
   };
   // The GPU simulated on the CPU runs each of them, with the CPU's digits.
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   const math::Backend* simulated = math::find_backend("gpu", &known);
   for (const One& one : ones) {
     bool same = false;
@@ -1053,12 +1053,12 @@ TEST(math, the_levels_run_the_operations_on_one_value) {
   for (const One& one : ones) {
     bool same = false;
     const bool ran = offered(qpu, one, &same);
-    CHECK_MSG(ran == (one.shape != CONFORMA_MATH_MAP), "the simulated QPU " << (ran ? "ran " : "handed back ") << one.name);
-    if (one.shape == CONFORMA_MATH_SUM_SQRT) CHECK_MSG(same, "the simulated QPU gave other digits for " << one.name);
+    CHECK_MSG(ran == (one.shape != SYNAPTIC_MATH_MAP), "the simulated QPU " << (ran ? "ran " : "handed back ") << one.name);
+    if (one.shape == SYNAPTIC_MATH_SUM_SQRT) CHECK_MSG(same, "the simulated QPU gave other digits for " << one.name);
   }
   // The engine's Vulkan GPU runs ABS and hands back SQRT, EXP, ACOS and ASIN, which the CPU
   // runs with its digits; the QPU on Vulkan runs its acos items on the simulated GPU.
-  if (conforma_math_use_vulkan(1) == 1) {
+  if (synaptic_math_use_vulkan(1) == 1) {
     const math::Backend* vulkan = math::find_backend("gpu", &known);
     for (const One& one : ones) {
       bool same = false;
@@ -1076,16 +1076,16 @@ TEST(math, the_levels_run_the_operations_on_one_value) {
 
 TEST(math, the_simulated_qpu_is_the_hadamard_test_of_the_quantum_machine) {
   const ChainsAsBefore restore;
-  (void)conforma_math_use_vulkan(0);
+  (void)synaptic_math_use_vulkan(0);
   bool known = false;
   const math::Backend* qpu = math::find_backend("qpu", &known);
   quantum::QuantumMachine machine;
   for (const std::size_t n : {std::size_t{1}, std::size_t{3}, std::size_t{8}, std::size_t{37}, std::size_t{200}}) {
     const std::vector<double> u = numbers(n, 700 + n);
     const std::vector<double> v = numbers(n, 800 + n);
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
-    const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, u.data(), nullptr}, {CONFORMA_MATH_VECTOR, v.data(), nullptr}};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, 1, 1};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
+    const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, u.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, v.data(), nullptr}};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, 1, 1};
     double dot = 0.0;
     CHECK(math::offer(qpu, k, &dot));
     double uu = 0.0;
@@ -1102,22 +1102,22 @@ TEST(math, the_simulated_qpu_is_the_hadamard_test_of_the_quantum_machine) {
   }
 }
 
-// --- how long each level takes (test_conforma --bench --filter=math_levels) -------------------
+// --- how long each level takes (test_synaptic --bench --filter=math_levels) -------------------
 
 BENCH(math_levels) {
   register_test_devices();
   const ChainsAsBefore restore;
-  const auto timed = [](const char* level_name, const math::Backend* backend, const conforma_math_kernel& k, std::size_t results,
+  const auto timed = [](const char* level_name, const math::Backend* backend, const synaptic_math_kernel& k, std::size_t results,
                         const char* what) {
     std::vector<double> out(results + 1, 0.0);
     std::vector<double> cpu(results + 1, 0.0);
-    (void)conforma_math_cpu(&k, cpu.data());
+    (void)synaptic_math_cpu(&k, cpu.data());
     const auto t0 = std::chrono::steady_clock::now();
     bool ran = true;
     int times = 0;
     double seconds = 0.0;
     do {
-      ran = backend == nullptr ? conforma_math_cpu(&k, out.data()) == 1 : math::offer(backend, k, out.data());
+      ran = backend == nullptr ? synaptic_math_cpu(&k, out.data()) == 1 : math::offer(backend, k, out.data());
       ++times;
       seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     } while (ran && seconds < 0.5 && times < 50);
@@ -1128,30 +1128,30 @@ BENCH(math_levels) {
   };
   // A dot of 2^20 items, a matvec of 256 rows of 4096 and, for the QPU (at most 2^16 items
   // and 256 results), a dot of 2^16 items and a matvec of 16 rows of 4096.
-  const std::uint8_t product[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
+  const std::uint8_t product[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
   const std::vector<double> a = numbers(std::size_t{1} << 20, 1);
   const std::vector<double> b = numbers(std::size_t{1} << 20, 2);
   std::vector<std::vector<double>> m;
   std::vector<const double*> pm;
   for (std::size_t r = 0; r < 256; ++r) m.push_back(numbers(4096, 10 + r));
   for (const auto& row : m) pm.push_back(row.data());
-  const conforma_math_input vab[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}, {CONFORMA_MATH_VECTOR, b.data(), nullptr}};
-  const conforma_math_input mv[] = {{CONFORMA_MATH_BY_ROW, nullptr, pm.data()}, {CONFORMA_MATH_VECTOR, a.data(), nullptr}};
-  const conforma_math_kernel dot_big{CONFORMA_MATH_SUM, product, sizeof product, vab, 2, nullptr, 0, std::size_t{1} << 20, 1, 1};
-  const conforma_math_kernel matvec_big{CONFORMA_MATH_SUM, product, sizeof product, mv, 2, nullptr, 0, 4096, 256, 1};
-  const conforma_math_kernel dot_small{CONFORMA_MATH_SUM, product, sizeof product, vab, 2, nullptr, 0, std::size_t{1} << 16, 1, 1};
-  const conforma_math_kernel matvec_small{CONFORMA_MATH_SUM, product, sizeof product, mv, 2, nullptr, 0, 4096, 16, 1};
+  const synaptic_math_input vab[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, b.data(), nullptr}};
+  const synaptic_math_input mv[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, pm.data()}, {SYNAPTIC_MATH_VECTOR, a.data(), nullptr}};
+  const synaptic_math_kernel dot_big{SYNAPTIC_MATH_SUM, product, sizeof product, vab, 2, nullptr, 0, std::size_t{1} << 20, 1, 1};
+  const synaptic_math_kernel matvec_big{SYNAPTIC_MATH_SUM, product, sizeof product, mv, 2, nullptr, 0, 4096, 256, 1};
+  const synaptic_math_kernel dot_small{SYNAPTIC_MATH_SUM, product, sizeof product, vab, 2, nullptr, 0, std::size_t{1} << 16, 1, 1};
+  const synaptic_math_kernel matvec_small{SYNAPTIC_MATH_SUM, product, sizeof product, mv, 2, nullptr, 0, 4096, 16, 1};
   bool known = false;
-  timed("cpu (conforma_math_cpu)", nullptr, dot_big, 1, "dot 2^20");
-  timed("cpu (conforma_math_cpu)", nullptr, matvec_big, 256, "matvec 256x4096");
-  (void)conforma_math_use_vulkan(0);
+  timed("cpu (synaptic_math_cpu)", nullptr, dot_big, 1, "dot 2^20");
+  timed("cpu (synaptic_math_cpu)", nullptr, matvec_big, 256, "matvec 256x4096");
+  (void)synaptic_math_use_vulkan(0);
   const math::Backend* gpu_simulated = math::find_backend("gpu", &known);
   const math::Backend* qpu_simulated = math::find_backend("qpu", &known);
   timed(math::level_of(gpu_simulated).c_str(), gpu_simulated, dot_big, 1, "dot 2^20");
   timed(math::level_of(gpu_simulated).c_str(), gpu_simulated, matvec_big, 256, "matvec 256x4096");
   timed(math::level_of(qpu_simulated).c_str(), qpu_simulated, dot_small, 1, "dot 2^16");
   timed(math::level_of(qpu_simulated).c_str(), qpu_simulated, matvec_small, 16, "matvec 16x4096");
-  if (conforma_math_use_vulkan(1) == 1) {
+  if (synaptic_math_use_vulkan(1) == 1) {
     const math::Backend* gpu_vulkan = math::find_backend("gpu", &known);
     const math::Backend* qpu_vulkan = math::find_backend("qpu", &known);
     timed(math::level_of(gpu_vulkan).c_str(), gpu_vulkan, dot_big, 1, "dot 2^20");

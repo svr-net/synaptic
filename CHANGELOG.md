@@ -3,25 +3,34 @@
 A version is released when its number changes on `main` and every check has passed; the
 notes of a release are its section here (see `.github/release.sh`).
 
-From 14.0.0 on a version is of the language, Conforma, and of Meaning (`meaning/`) alike. The sections up to 6.1.1 are the
-language's alone, released in svr-net/conforma; Meaning's releases up to 13.0.1 are those of svr-net/meaning, and what was
+From 14.0.0 on a version is of the language and of Meaning (`meaning/`) alike, and the language is called Synaptic. The sections up to
+6.1.1 are the language's alone, when it was called Conforma, released in svr-net/conforma; Meaning's releases up to 13.0.1 are those of svr-net/meaning, and what was
 measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
 ## 14.0.0
 
-Breaking for a program with a type of its own named `Space`, and for one that says the same link twice and counts both. The number is above
-that of Conforma's last release and of Meaning's, as the two are one repository and have one version from here on.
+Breaking: the language has another name, and with it its command and its files; a type of a program's own cannot be named `Space`; and a
+link said twice counts once. The number is above that of Conforma's last release and of Meaning's, as the two are one repository and have
+one version from here on.
+
+- **The language is called Synaptic**, until 6.1.1 it was Conforma. The command is `synaptic`, a program a `.synaptic` file, a package's file
+  `synaptic.package`, the headers `include/synaptic`, the library `libsynaptic.a`, the variables of the environment `SYNAPTIC_...`, and a
+  page loads a library with `synapticLoad`. A program is brought over by renaming its files, and its imports of them; nothing in the
+  language's own words changed. A space that an earlier release saved loads as before, and so
+  does what an actor or a page kept.
+- **One website for all of it**, in the style of Synaptic's own pages: The Model, The Engine, The Language, and a page where a text is read
+  and asked in the browser. The pages are made by a program in Synaptic (`site/build.synaptic`).
 
 - **`read_into(S, path)`: reading a text is a call of the language.** What an English text says becomes things and links of a space, and
   `over`, `under`, `match`, `nearest` and `save` answer as they do for what a program said itself. It needs no import. The reader is that of
   Meaning, now part of the library (`std:reading`) and used by both. It comes compiled with the language: a program of three lines that
-  reads a text runs in a tenth of a second, and `conforma build` compiles no reader. An installation has a new folder, `grammar/`, with
-  the grammar of English and its words; `CONFORMA_GRAMMAR` names another.
+  reads a text runs in a tenth of a second, and `synaptic build` compiles no reader. An installation has a new folder, `grammar/`, with
+  the grammar of English and its words; `SYNAPTIC_GRAMMAR` names another.
 - **A function that takes a space**: `def names(S: Space, hits: List<Hit<S>>)` is written once and called with any space of the program.
   `Space` is now a name of the language: a program's own type cannot have it (E0305).
-- `private import "x.conforma";` without a name makes what the file declares known in the importing file alone. It was an error (E0214).
+- `private import "x.synaptic";` without a name makes what the file declares known in the importing file alone. It was an error (E0214).
 - A call of a space (`put`, `load`, `save`, `prepare` and the rest) takes as long as it takes. In a program with `threads` it failed after
   `ask_timeout`, five seconds when nothing else is said, with "no reply within the ask timeout"; that is now for `await` alone, as the
   reference says.

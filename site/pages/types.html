@@ -1,0 +1,311 @@
+<title>Structs, enums and match</title>
+<meta name="description" content="Records and variants in Synaptic, Option and Result with try, and match with every form of pattern.">
+<main>
+<div class="page-hero">
+<h1>Structs, enums and match</h1>
+<p class="lead story-lead">Records, values that are one of several variants, and a <code>match</code> that must cover every value. Nothing is thrown and nothing is null.</p>
+</div>
+
+<section class="section">
+<h2 id="structs-and-enums">Structs and enums</h2>
+<p>A <code>struct</code> has named fields, is built by position or by name, compared with <code>==</code> and copied when assigned. An <code>enum</code> is one of its variants, which may hold values. A variant added later is an error at every <code>match</code> that forgot it (E0311).</p>
+<figure class="code">
+<figcaption><a href="examples/structs_enums.synaptic">structs_enums.synaptic</a><span>synaptic run structs_enums.synaptic</span></figcaption>
+<pre data-example="structs_enums"><code>struct Fact {
+  subject: String,
+  relation: U16,
+  weight: Int
+}
+
+enum Shape {
+  Circle(Float),
+  Rect(Float, Float),
+  Empty
+}
+
+def area(s: Shape) -&gt; Float {
+  match (s) {
+    Circle(r) =&gt; {
+      return pi * r * r;
+    }
+    Rect(w, h) =&gt; {
+      return w * h;
+    }
+    Empty =&gt; {
+      return 0;
+    }
+  }
+}
+
+var f = Fact("water", 3, 5);
+f.weight += 10;
+let g = Fact(subject: "ice", relation: 3, weight: 9);
+print(f, g.subject, f == g);
+print(area(Rect(3, 4.5)), round(area(Circle(1)), 3), Empty);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="structs_enums.out"><code>Fact(subject: water, relation: 3, weight: 15) ice false
+13.5 3.142 Empty
+</code></pre></div>
+</figure>
+<p>A field holds any data, but not a qubit, a file or a future (E0314). A struct may hold its own type in a <code>List</code>, a <code>Map</code> or an <code>Option</code>, an enum directly. Both travel in messages, live in actor state, are map keys without a Float, and are <a href="binary.html">packed</a>. They take <a href="functions.html#generic-types">type parameters</a>, and a field may be <a href="programs.html#private"><code>private</code></a>.</p>
+</section>
+
+<section class="section">
+<h2 id="errors">Missing values and errors</h2>
+<p>A value that may be missing is an <code>Option&lt;T&gt;</code>, <code>Some(v)</code> or <code>None</code>; what may fail gives a <code>Result&lt;T, E&gt;</code>, <code>Ok(v)</code> or <code>Err(e)</code>. <code>try</code> gives the value inside, or leaves the function at once with the <code>None</code> or the <code>Err</code>, which the function must be able to return (E0313).</p>
+<figure class="code">
+<figcaption><a href="examples/options_results.synaptic">options_results.synaptic</a><span>synaptic run options_results.synaptic</span></figcaption>
+<pre data-example="options_results"><code>def digit(c: String) -&gt; Result&lt;Int, String&gt; {
+  let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+  for i in 0 .. 10 {
+    if (digits[i] == c) {
+      return Ok(i);
+    }
+  }
+  return Err("not a digit: " + c);
+}
+
+def number(cs: List&lt;String&gt;) -&gt; Result&lt;Int, String&gt; {
+  var n = 0;
+  for c in cs {
+    let d = try digit(c);
+    n = n * 10 + d;
+  }
+  return Ok(n);
+}
+
+def first_even(ns: List&lt;Int&gt;) -&gt; Option&lt;Int&gt; {
+  for n in ns {
+    if (n % 2 == 0) {
+      return Some(n);
+    }
+  }
+  return None;
+}
+
+print(number(["4", "0", "7"]), number(["4", "x"]));
+print(first_even([3, 8, 5]), unwrap_or(first_even([3, 5]), -1));
+match (number(["1", "2"])) {
+  Ok(n) =&gt; {
+    print("twice:", n * 2);
+  }
+  Err(why) =&gt; {
+    print(why);
+  }
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="options_results.out"><code>Ok(407) Err(not a digit: x)
+Some(8) -1
+twice: 24
+</code></pre></div>
+</figure>
+<p>A <code>Result</code> cannot be dropped without a look (E0316): <code>try f();</code> passes a failure on, <code>let _ = f();</code> says it does not matter. <code>unwrap_or(value, otherwise)</code> gives the inside or the second argument; <code>unwrap</code> stops the program on the other case. <code>Ok()</code> is the success of a <code>Result&lt;Unit, E&gt;</code>.</p>
+<p>What stops a running program is a fault of its own: an index outside a list, a missing key, a division by zero, <code>unwrap</code>, <code>assert</code>, <code>fail</code>. It is E0900 with the line, and the exit status is 1.</p>
+</section>
+
+<section class="section">
+<h2 id="match">match</h2>
+<p><code>match</code> takes enums, <code>Option</code>, <code>Result</code>, whole numbers, strings and Bools, as a statement or an expression. The first case that takes the value runs.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Pattern</th><th>Takes</th></tr></thead>
+<tbody>
+<tr><td><code>Circle(r)</code>, <code>Empty</code></td><td>a variant, naming the values it holds</td></tr>
+<tr><td><code>0</code>, <code>"jan"</code>, <code>true</code></td><td>a value written out</td></tr>
+<tr><td><code>48 .. 58</code></td><td>a range of whole numbers; the end is not part of it</td></tr>
+<tr><td><code>9 | 10 | 32</code>, <code>Space | Newline</code></td><td>one of several values or variants</td></tr>
+<tr><td><code>_</code></td><td>every other value</td></tr>
+<tr><td><code>Level(x) if x &lt; floor</code></td><td>a case with a condition</td></tr>
+<tr><td><code>Some(Circle(r))</code>, <code>Add(Num(0), x)</code>, <code>Ok(1 .. 10)</code></td><td>a pattern inside a variant, at any depth</td></tr>
+<tr><td><code>Some(1 | 2)</code>, <code>Circle(r) | Ring(_, r)</code></td><td>several patterns at one place, and names bound in each way</td></tr>
+</tbody></table></div>
+
+<h3 id="match-values">Values, ranges and match as an expression</h3>
+<p>As an expression, each case is a value with a <code>,</code> after it, all of one type. On a number or a string, <code>match</code> ends with <code>_</code>.</p>
+<figure class="code">
+<figcaption><a href="examples/match_values.synaptic">match_values.synaptic</a><span>synaptic run match_values.synaptic</span></figcaption>
+<pre data-example="match_values"><code>enum Token {
+  Number(Int),
+  Word(String),
+  Space,
+  Newline,
+  Other
+}
+
+def kind(b: U8) -&gt; String {
+  return match (b) {
+    48 .. 58 =&gt; "digit",
+    65 .. 91 | 97 .. 123 =&gt; "letter",
+    9 | 10 | 32 =&gt; "space",
+    _ =&gt; "other",
+  };
+}
+
+def width(t: Token) -&gt; Int {
+  return match (t) {
+    Number(n) =&gt; len(str(n)),
+    Word(w) =&gt; len(w),
+    Space | Newline =&gt; 1,
+    Other =&gt; 0,
+  };
+}
+
+def month(name: String) -&gt; Option&lt;Int&gt; {
+  match (name) {
+    "january" | "jan" =&gt; {
+      return Some(1);
+    }
+    "february" | "feb" =&gt; {
+      return Some(2);
+    }
+    _ =&gt; {
+      return None;
+    }
+  }
+}
+
+let n = 7;
+let parity = match (n % 2 == 0) {
+  true =&gt; "even",
+  false =&gt; "odd",
+};
+print(kind(55), kind(104), kind(10), kind(200));
+print(width(Number(1024)), width(Word("ice")), width(Newline), month("feb"), month("mai"));
+print(str(n) + " is " + parity);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="match_values.out"><code>digit letter space other
+4 3 1 Some(2) None
+7 is odd
+</code></pre></div>
+</figure>
+
+<h3 id="match-guards">Conditions</h3>
+<p>A case may have a condition after <code>if</code>; when it does not hold, the next case is tried. It does not count as covering its variant, so it stands before the case without one (E0311).</p>
+<figure class="code">
+<figcaption><a href="examples/match_guards.synaptic">match_guards.synaptic</a><span>synaptic run match_guards.synaptic</span></figcaption>
+<pre data-example="match_guards"><code>enum Reading {
+  Level(Float),
+  Missing,
+}
+
+def label(r: Reading, floor: Float) -&gt; String {
+  return match (r) {
+    Level(x) if x &lt; floor =&gt; "low",
+    Level(x) if x &gt; 2.0 * floor =&gt; "high",
+    Level(x) =&gt; "normal " + str(x),
+    Missing =&gt; "missing",
+  };
+}
+
+def size(n: Int) -&gt; String {
+  return match (n) {
+    0 =&gt; "none",
+    _ if n &lt; 0 =&gt; "less than none",
+    _ if n &lt; 10 =&gt; "a few",
+    _ =&gt; "many",
+  };
+}
+
+print(label(Level(0.5), 1.0), label(Level(3.0), 1.0), label(Level(1.5), 1.0), label(Missing, 1.0));
+print(size(0), size(-2), size(3), size(40));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="match_guards.out"><code>low high normal 1.5 missing
+none less than none a few many
+</code></pre></div>
+</figure>
+
+<h3 id="match-nested">Patterns inside variants</h3>
+<p>Each place in the parentheses has a pattern of its own, at any depth: a name, <code>_</code>, a value, a range, or a variant. A value left out is E0311, and the message names it (<code>no case for: Some(Dot)</code>); so is a case never reached.</p>
+<figure class="code">
+<figcaption><a href="examples/match_nested.synaptic">match_nested.synaptic</a><span>synaptic run match_nested.synaptic</span></figcaption>
+<pre data-example="match_nested"><code>enum Expr {
+  Num(Int),
+  Neg(Expr),
+  Add(Expr, Expr),
+}
+
+def simplify(e: Expr) -&gt; Expr {
+  return match (e) {
+    Add(Num(0), x) =&gt; x,
+    Add(x, Num(0)) =&gt; x,
+    Neg(Neg(x)) =&gt; x,
+    _ =&gt; e,
+  };
+}
+
+def show(e: Expr) -&gt; String {
+  return match (e) {
+    Num(n) =&gt; str(n),
+    Neg(x) =&gt; "-" + show(x),
+    Add(a, b) =&gt; "(" + show(a) + " + " + show(b) + ")",
+  };
+}
+
+def amount(r: Result&lt;Int, String&gt;) -&gt; String {
+  return match (r) {
+    Ok(0) =&gt; "none",
+    Ok(1 .. 10) =&gt; "a few",
+    Ok(_) =&gt; "many",
+    Err(message) =&gt; message,
+  };
+}
+
+print(show(simplify(Add(Num(0), Neg(Neg(Num(7)))))), show(simplify(Add(Num(2), Num(3)))));
+print(amount(Ok(0)), amount(Ok(4)), amount(Ok(40)), amount(Err("no file")));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="match_nested.out"><code>--7 (2 + 3)
+none a few many no file
+</code></pre></div>
+</figure>
+
+<h3 id="match-ways">Several patterns at one place</h3>
+<p><code>|</code> puts several patterns at one place, at any depth: <code>Some(1 | 2)</code>. Its ways must name the same values, each of one type: <code>Circle(r) | Ring(_, r) =&gt; r</code>. A case takes a value in at most 256 ways.</p>
+<figure class="code">
+<figcaption><a href="examples/match_ways.synaptic">match_ways.synaptic</a><span>synaptic run match_ways.synaptic</span></figcaption>
+<pre data-example="match_ways"><code>enum Shape {
+  Circle(Float),
+  Ring(Float, Float),
+  Dot,
+}
+
+def outer(s: Shape) -&gt; Float {
+  return match (s) {
+    Circle(r) | Ring(_, r) =&gt; r,
+    Dot =&gt; 0.0,
+  };
+}
+
+def kind(o: Option&lt;Shape&gt;) -&gt; String {
+  return match (o) {
+    Some(Circle(r) | Ring(_, r)) if r &gt; 2.0 =&gt; "big",
+    Some(Circle(_) | Ring(_, _)) =&gt; "round",
+    Some(Dot) | None =&gt; "none",
+  };
+}
+
+def size(r: Result&lt;Int, String&gt;) -&gt; String {
+  return match (r) {
+    Ok(0 | 1 | 2) =&gt; "few",
+    Ok(3 .. 10 | 100) =&gt; "some",
+    Ok(_) =&gt; "many",
+    Err("" | "none") =&gt; "no message",
+    Err(message) =&gt; message,
+  };
+}
+
+print(outer(Circle(1.5)), outer(Ring(1.0, 3.0)), outer(Dot));
+print(kind(Some(Ring(1.0, 3.0))), kind(Some(Circle(1.0))), kind(None));
+print(size(Ok(2)), size(Ok(100)), size(Ok(40)), size(Err("none")), size(Err("no file")));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="match_ways.out"><code>1.5 3 0
+big round none
+few some many no message no file
+</code></pre></div>
+</figure>
+</section>
+</main>

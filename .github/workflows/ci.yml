@@ -27,7 +27,7 @@ jobs:
     # grammar: every entry of the English grammar of grammar/ found through the index, and sentences read by it as expected.
     # browser: the WebAssembly libraries of tests/native/exported called from a page in Chromium's headless shell.
     # gpu: built with the Vulkan level of the math backend `gpu` and run on Mesa's lavapipe (Vulkan in software).
-    # native and wasm are each run as two jobs, part 1 and part 2 of the programs (CONFORMA_SHARD, tests/native.sh);
+    # native and wasm are each run as two jobs, part 1 and part 2 of the programs (SYNAPTIC_SHARD, tests/native.sh);
     # the unit tests run as one process for each processor (tests/run_tests.sh).
     # And of meaning/, the program that reads text into facts: meaning: its modules, the executable and its index. meaning-wasm: the
     # page's library under Node.js. quality: the gate of meaning/tests/quality, without which nothing is published or released.
@@ -106,7 +106,7 @@ jobs:
           context: .
           target: ${{ matrix.target }}
           build-args: |
-            CONFORMA_SHARD=${{ matrix.part || 1 }}/${{ matrix.part && 2 || 1 }}
+            SYNAPTIC_SHARD=${{ matrix.part || 1 }}/${{ matrix.part && 2 || 1 }}
             WASM_TOOLCHAIN=${{ matrix.toolchain || 'wasm-toolchain' }}
           build-contexts: ${{ matrix.fineweb && 'fineweb=.cache/fineweb' || '' }}
           outputs: type=local,dest=_out/${{ env.JOB_KEY }}
@@ -172,7 +172,7 @@ jobs:
           path: _out
           if-no-files-found: ignore
   website:
-    # The website: site/ and, in meaning/, the page that reads a text (docker target website). The programs the pages show are run by
+    # The website: the pages and, in meaning/, the engine of the page that reads a text (docker target website). The programs the pages show are run by
     # tests/site.sh in the target test. A pull request runs the page test on its own build here; a push tests the published site.
     runs-on: ubuntu-latest
     permissions:
@@ -216,7 +216,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           EXPECT_BUILD: ${{ github.sha }}  # the footer must name the commit the site was built from
-        run: node meaning/tests/page_test.mjs _site/meaning
+        run: node meaning/tests/page_test.mjs _site
   deploy:
     # Publishes once every docker target and the website's build pass.
     needs: [docker, website]
@@ -244,7 +244,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |  # the test, and the release it expects the page to show
             meaning/tests/page_test.mjs
-            meaning/src/engine/program.conforma
+            meaning/src/engine/program.synaptic
       - name: Install the browser driver (playwright-core; the browser is the runner's Chrome)
         run: npm install --no-save --no-package-lock playwright-core@1.63.0
       - name: Run the page test against the published site
@@ -252,10 +252,10 @@ jobs:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}  # passed as data, never spliced into the script
           EXPECT_BUILD: ${{ github.sha }}  # the live footer must name the commit just published
         # The query (the commit) makes the CDN and the browser fetch this deployment, not a copy cached for up to 10 minutes.
-        run: node meaning/tests/page_test.mjs "${PAGE_URL}meaning/index.html?build=${GITHUB_SHA}"
+        run: node meaning/tests/page_test.mjs "${PAGE_URL}ask.html?build=${GITHUB_SHA}"
   release:
     # A release per version, made by the repository's own token: after a push to the default branch passes every
-    # docker target, and the published website its test, the current version (kVersion in include/conforma/common.hpp), if it has no GitHub release yet,
+    # docker target, and the published website its test, the current version (kVersion in include/synaptic/common.hpp), if it has no GitHub release yet,
     # gets the tag v<version> on this green commit and a release whose notes are that version's section of
     # CHANGELOG.md (.github/release.sh). The release carries the build the dist target made in this same run, from
     # this same commit: the tarball for Linux x86_64, its checksum and the quality report, attached while the release is a draft (a
@@ -285,8 +285,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         # A pattern that matches no file stays as it is written, and the script stops at a file that is not there.
         run: |
-          mv _out/quality/quality.md "_out/quality/quality-$(sed -n 's/^project(conforma VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt).md"
-          sh .github/release.sh _out/dist/conforma-*-linux-x86_64.tar.gz _out/dist/conforma-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md
+          mv _out/quality/quality.md "_out/quality/quality-$(sed -n 's/^project(synaptic VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt).md"
+          sh .github/release.sh _out/dist/synaptic-*-linux-x86_64.tar.gz _out/dist/synaptic-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md
   release-plan:
     # On a pull request, what the release job will do once it is merged (read-only; it creates nothing), with the
     # files the dist target built in this run. It fails when the version has no section in CHANGELOG.md, when the two
@@ -311,5 +311,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          mv _out/quality/quality.md "_out/quality/quality-$(sed -n 's/^project(conforma VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt).md"
-          sh .github/release.sh --plan _out/dist/conforma-*-linux-x86_64.tar.gz _out/dist/conforma-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md
+          mv _out/quality/quality.md "_out/quality/quality-$(sed -n 's/^project(synaptic VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt).md"
+          sh .github/release.sh --plan _out/dist/synaptic-*-linux-x86_64.tar.gz _out/dist/synaptic-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md

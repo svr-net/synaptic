@@ -6,9 +6,9 @@
 #include <utility>
 #include <vector>
 
-#include "conforma/geometry.hpp"
+#include "synaptic/geometry.hpp"
 
-namespace conforma::testing {
+namespace synaptic::testing {
 
 /// One sphere, or a point for a radius of 0, fitted into the spheres `within`: what `fit_spheres` and `fit_points` say of it.
 inline std::vector<Label> fit_one(EcHnsw& index, Label label, const Vec& centre, double radius, const std::vector<Label>& within,
@@ -42,4 +42,4 @@ inline Vec point_of(const EcHnsw& index, Label label) {
   return at;
 }
 
-}  // namespace conforma::testing
+}  // namespace synaptic::testing

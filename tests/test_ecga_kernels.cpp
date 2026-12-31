@@ -1,5 +1,5 @@
 // The kernels of geometric algebra (src/ecga.cpp) and the accurate sums of math.h: the
-// accurate sum shape (CONFORMA_MATH_SUM_ACCURATE) on every level, sparse products, bases up to
+// accurate sum shape (SYNAPTIC_MATH_SUM_ACCURATE) on every level, sparse products, bases up to
 // ecga::kMaxDim, and batches (one versor applied to many multivectors in one kernel).
 #include <algorithm>
 #include <atomic>
@@ -11,14 +11,14 @@
 #include <string>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/ecga.hpp"
-#include "conforma/engine.hpp"
-#include "conforma/math.h"
-#include "conforma/math.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/ecga.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/math.h"
+#include "synaptic/math.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -105,14 +105,14 @@ bool has_error(const Run& out, const std::string& code, const std::string& part)
 
 /// A backend that counts the kernels it is offered and hands every one back to the CPU.
 std::atomic<int> offered{0};
-int count_and_decline(void*, const conforma_math_kernel*, double*) {
+int count_and_decline(void*, const synaptic_math_kernel*, double*) {
   offered.fetch_add(1);
   return 0;
 }
 const math::Backend* counting() {
   static const bool done = [] {
-    const conforma_math_vtable vtable{&count_and_decline};
-    return conforma_register_math("counts_ecga_kernels", &vtable, nullptr) == 1;
+    const synaptic_math_vtable vtable{&count_and_decline};
+    return synaptic_register_math("counts_ecga_kernels", &vtable, nullptr) == 1;
   }();
   CHECK(done);
   bool known = false;
@@ -121,8 +121,8 @@ const math::Backend* counting() {
 
 /// The chain `gpu` and `qpu` with Vulkan off: the GPU simulated on the CPU, and the QPU on it.
 struct NoVulkan {
-  NoVulkan() { (void)conforma_math_use_vulkan(0); }
-  ~NoVulkan() { (void)conforma_math_use_vulkan(1); }
+  NoVulkan() { (void)synaptic_math_use_vulkan(0); }
+  ~NoVulkan() { (void)synaptic_math_use_vulkan(1); }
 };
 
 /// A multivector of a base of n with `count` coordinates other than 0, at random blades.
@@ -165,20 +165,20 @@ std::vector<double> magnitudes(ecga::Product kind, const ecga::Vec& a, const ecg
 struct AccurateKernels {
   std::vector<std::vector<double>> vectors;
   std::vector<std::vector<const double*>> rows;
-  std::vector<std::vector<conforma_math_input>> inputs;
+  std::vector<std::vector<synaptic_math_input>> inputs;
   std::vector<std::vector<std::uint8_t>> codes;
-  std::vector<conforma_math_kernel> all;
+  std::vector<synaptic_math_kernel> all;
   std::vector<std::string> names;
   std::vector<double> scalars{2.5, -0.75};
   const double* vec(std::vector<double> v) {
     vectors.push_back(std::move(v));
     return vectors.back().data();
   }
-  void add(const std::string& name, std::uint32_t shape, std::vector<std::uint8_t> code, std::vector<conforma_math_input> in,
+  void add(const std::string& name, std::uint32_t shape, std::vector<std::uint8_t> code, std::vector<synaptic_math_input> in,
            std::size_t n, std::size_t r, std::size_t c) {
     codes.push_back(std::move(code));
     inputs.push_back(std::move(in));
-    all.push_back(conforma_math_kernel{shape, codes.back().data(), codes.back().size(), inputs.back().data(), inputs.back().size(),
+    all.push_back(synaptic_math_kernel{shape, codes.back().data(), codes.back().size(), inputs.back().data(), inputs.back().size(),
                                        scalars.data(), scalars.size(), n, r, c});
     names.push_back(name);
   }
@@ -188,23 +188,23 @@ struct AccurateKernels {
     inputs.reserve(64);
     codes.reserve(64);
     using V = std::vector<std::uint8_t>;
-    const std::uint8_t I = CONFORMA_MATH_INPUT;
-    const std::uint8_t S = CONFORMA_MATH_SCALAR;
-    const V product = {I, 0, I, 1, CONFORMA_MATH_MUL};
-    const V square = {I, 0, I, 0, CONFORMA_MATH_MUL};
-    const V value = {I, 0, S, 0, I, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_ADD};  // no product last: the item is the value
-    const V distance = {I, 0, I, 1, CONFORMA_MATH_SUB, I, 0, I, 1, CONFORMA_MATH_SUB, CONFORMA_MATH_MUL};
-    const V clipped = {I, 1, CONFORMA_MATH_ABS, CONFORMA_MATH_SQRT, I, 0, CONFORMA_MATH_MUL};
+    const std::uint8_t I = SYNAPTIC_MATH_INPUT;
+    const std::uint8_t S = SYNAPTIC_MATH_SCALAR;
+    const V product = {I, 0, I, 1, SYNAPTIC_MATH_MUL};
+    const V square = {I, 0, I, 0, SYNAPTIC_MATH_MUL};
+    const V value = {I, 0, S, 0, I, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_ADD};  // no product last: the item is the value
+    const V distance = {I, 0, I, 1, SYNAPTIC_MATH_SUB, I, 0, I, 1, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_MUL};
+    const V clipped = {I, 1, SYNAPTIC_MATH_ABS, SYNAPTIC_MATH_SQRT, I, 0, SYNAPTIC_MATH_MUL};
     for (const std::size_t n : {std::size_t{0}, std::size_t{1}, std::size_t{5}, std::size_t{4096}, std::size_t{4097},
                                 std::size_t{70000}}) {
       const double* a = vec(numbers(n, 21 + n));
       const double* b = vec(numbers(n, 22 + n));
-      const conforma_math_input va{CONFORMA_MATH_VECTOR, a, nullptr};
-      const conforma_math_input vb{CONFORMA_MATH_VECTOR, b, nullptr};
-      add("accurate dot n=" + std::to_string(n), CONFORMA_MATH_SUM_ACCURATE, product, {va, vb}, n, 1, 1);
-      add("accurate norm n=" + std::to_string(n), CONFORMA_MATH_SUM_ACCURATE_SQRT, square, {va}, n, 1, 1);
-      add("accurate sum of values n=" + std::to_string(n), CONFORMA_MATH_SUM_ACCURATE, value, {va, vb}, n, 1, 1);
-      add("accurate sum of a one-value item n=" + std::to_string(n), CONFORMA_MATH_SUM_ACCURATE, clipped, {va, vb}, n, 1, 1);
+      const synaptic_math_input va{SYNAPTIC_MATH_VECTOR, a, nullptr};
+      const synaptic_math_input vb{SYNAPTIC_MATH_VECTOR, b, nullptr};
+      add("accurate dot n=" + std::to_string(n), SYNAPTIC_MATH_SUM_ACCURATE, product, {va, vb}, n, 1, 1);
+      add("accurate norm n=" + std::to_string(n), SYNAPTIC_MATH_SUM_ACCURATE_SQRT, square, {va}, n, 1, 1);
+      add("accurate sum of values n=" + std::to_string(n), SYNAPTIC_MATH_SUM_ACCURATE, value, {va, vb}, n, 1, 1);
+      add("accurate sum of a one-value item n=" + std::to_string(n), SYNAPTIC_MATH_SUM_ACCURATE, clipped, {va, vb}, n, 1, 1);
     }
     const std::size_t n = 5000;
     std::vector<const double*> m;
@@ -214,23 +214,23 @@ struct AccurateKernels {
     rows.push_back(m);
     rows.push_back(t);
     const double* q = vec(numbers(n, 399));
-    const conforma_math_input by_row{CONFORMA_MATH_BY_ROW, nullptr, rows[0].data()};
-    const conforma_math_input by_col{CONFORMA_MATH_BY_COL, nullptr, rows[1].data()};
-    const conforma_math_input vq{CONFORMA_MATH_VECTOR, q, nullptr};
-    add("accurate matvec 7x5000", CONFORMA_MATH_SUM_ACCURATE, product, {by_row, vq}, n, 7, 1);
-    add("accurate distances 7x5000", CONFORMA_MATH_SUM_ACCURATE_SQRT, distance, {by_row, vq}, n, 7, 1);
-    add("accurate dots 7x3x5000", CONFORMA_MATH_SUM_ACCURATE, product, {by_row, by_col}, n, 7, 3);
+    const synaptic_math_input by_row{SYNAPTIC_MATH_BY_ROW, nullptr, rows[0].data()};
+    const synaptic_math_input by_col{SYNAPTIC_MATH_BY_COL, nullptr, rows[1].data()};
+    const synaptic_math_input vq{SYNAPTIC_MATH_VECTOR, q, nullptr};
+    add("accurate matvec 7x5000", SYNAPTIC_MATH_SUM_ACCURATE, product, {by_row, vq}, n, 7, 1);
+    add("accurate distances 7x5000", SYNAPTIC_MATH_SUM_ACCURATE_SQRT, distance, {by_row, vq}, n, 7, 1);
+    add("accurate dots 7x3x5000", SYNAPTIC_MATH_SUM_ACCURATE, product, {by_row, by_col}, n, 7, 3);
     // Cancellation, numbers below the normal range and infinities (no NaN: its bits are not
     // the same from one machine to the next).
     const double tiny = 4.9406564584124654e-324;
     const double* d = vec({1e17, 1.0, -1e17, 3 * tiny, 2.2250738585072009e-308, -1e-310, 7.0, -7.0});
     const double* e = vec({1.0, 1.0, 1.0, 0.5, 0.5, 1e-10, 1.0, 1.0});
-    const conforma_math_input vd{CONFORMA_MATH_VECTOR, d, nullptr};
-    const conforma_math_input ve{CONFORMA_MATH_VECTOR, e, nullptr};
-    add("accurate dot that cancels", CONFORMA_MATH_SUM_ACCURATE, product, {vd, ve}, 8, 1, 1);
+    const synaptic_math_input vd{SYNAPTIC_MATH_VECTOR, d, nullptr};
+    const synaptic_math_input ve{SYNAPTIC_MATH_VECTOR, e, nullptr};
+    add("accurate dot that cancels", SYNAPTIC_MATH_SUM_ACCURATE, product, {vd, ve}, 8, 1, 1);
     const double* big = vec({1e300, 1e300, 1.0});
-    const conforma_math_input vbig{CONFORMA_MATH_VECTOR, big, nullptr};
-    add("accurate sum to infinity", CONFORMA_MATH_SUM_ACCURATE, product, {vbig, vbig}, 3, 1, 1);
+    const synaptic_math_input vbig{SYNAPTIC_MATH_VECTOR, big, nullptr};
+    add("accurate sum to infinity", SYNAPTIC_MATH_SUM_ACCURATE, product, {vbig, vbig}, 3, 1, 1);
   }
   std::size_t results(std::size_t at) const { return all[at].rows * all[at].cols; }
 };
@@ -243,24 +243,24 @@ TEST(ecga_kernels, an_accurate_dot_is_the_exact_dot_rounded_once) {
   // 1e17 + 1 - 1e17 in the lanes of a sum is 0; taken in about twice the precision, it is 1.
   const std::vector<double> x = {1e17, 1.0, -1e17};
   const std::vector<double> ones = {1.0, 1.0, 1.0};
-  const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, x.data(), nullptr}, {CONFORMA_MATH_VECTOR, ones.data(), nullptr}};
-  conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, 3, 1, 1};
+  const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, x.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, ones.data(), nullptr}};
+  synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, 3, 1, 1};
   double plain = -1.0;
   double accurate = -1.0;
-  CHECK_EQ(conforma_math_cpu(&k, &plain), 1);
-  k.shape = CONFORMA_MATH_SUM_ACCURATE;
-  CHECK_EQ(conforma_math_cpu(&k, &accurate), 1);
+  CHECK_EQ(synaptic_math_cpu(&k, &plain), 1);
+  k.shape = SYNAPTIC_MATH_SUM_ACCURATE;
+  CHECK_EQ(synaptic_math_cpu(&k, &accurate), 1);
   CHECK_EQ(plain, 0.0);
   CHECK_EQ(accurate, 1.0);
   // The product of an item is taken exactly: (1 + 2^-30)^2 - 1 - 2^-29 = 2^-60.
   const double h = 1.0 + std::ldexp(1.0, -30);
   const std::vector<double> p = {h, -1.0, -std::ldexp(1.0, -29)};
   const std::vector<double> q = {h, 1.0, 1.0};
-  const conforma_math_input in2[] = {{CONFORMA_MATH_VECTOR, p.data(), nullptr}, {CONFORMA_MATH_VECTOR, q.data(), nullptr}};
-  const conforma_math_kernel exact{CONFORMA_MATH_SUM_ACCURATE, code, sizeof code, in2, 2, nullptr, 0, 3, 1, 1};
+  const synaptic_math_input in2[] = {{SYNAPTIC_MATH_VECTOR, p.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, q.data(), nullptr}};
+  const synaptic_math_kernel exact{SYNAPTIC_MATH_SUM_ACCURATE, code, sizeof code, in2, 2, nullptr, 0, 3, 1, 1};
   double got = 0.0;
-  CHECK_EQ(conforma_math_cpu(&exact, &got), 1);
+  CHECK_EQ(synaptic_math_cpu(&exact, &got), 1);
   CHECK_EQ(got, std::ldexp(1.0, -60));
   // Ill-conditioned dots of every length: within 2 u of the exact value plus (n u)^2 of the
   // sum of |x_i y_i| (Dot2's bound), against a sum in 113 bits.
@@ -294,13 +294,13 @@ TEST(ecga_kernels, every_cpu_path_gives_the_digits_of_the_accurate_sum) {
   // header's definition written out item by item.
   const AccurateKernels kernels;
   for (std::size_t at = 0; at < kernels.all.size(); ++at) {
-    const conforma_math_kernel& k = kernels.all[at];
+    const synaptic_math_kernel& k = kernels.all[at];
     std::vector<double> described(kernels.results(at), 0.0);
-    CHECK_EQ(conforma_math_cpu(&k, described.data()), 1);
+    CHECK_EQ(synaptic_math_cpu(&k, described.data()), 1);
     if (kernels.names[at].find("accurate dot n=") == 0 || kernels.names[at].find("accurate norm n=") == 0) {
       const double* a = k.inputs[0].data;
       const double* b = k.inputs[k.n_inputs > 1 ? 1 : 0].data;
-      const bool norm = k.shape == CONFORMA_MATH_SUM_ACCURATE_SQRT;
+      const bool norm = k.shape == SYNAPTIC_MATH_SUM_ACCURATE_SQRT;
       const auto item = [a, b, norm](std::size_t i) { return norm ? math::Two{a[i], a[i]} : math::Two{a[i], b[i]}; };
       double compiled = math::value_of(math::accurate_sum(k.n, item, Backwards{}));
       if (norm) compiled = std::sqrt(compiled);
@@ -308,10 +308,10 @@ TEST(ecga_kernels, every_cpu_path_gives_the_digits_of_the_accurate_sum) {
       // The definition of math.h, one item at a time: lanes i mod 8, pairs joined in a tree,
       // blocks joined in order from (0, 0), then s + c.
       math::Pair total;
-      for (std::size_t block = 0; block * CONFORMA_MATH_BLOCK < k.n; ++block) {
+      for (std::size_t block = 0; block * SYNAPTIC_MATH_BLOCK < k.n; ++block) {
         math::Pair lane[8];
-        const std::size_t begin = block * CONFORMA_MATH_BLOCK;
-        const std::size_t end = std::min(k.n, begin + CONFORMA_MATH_BLOCK);
+        const std::size_t begin = block * SYNAPTIC_MATH_BLOCK;
+        const std::size_t end = std::min(k.n, begin + SYNAPTIC_MATH_BLOCK);
         for (std::size_t i = begin; i < end; ++i) {
           const math::Two v = item(i);
           math::add_product(lane[i % 8], v.x, v.y);
@@ -351,7 +351,7 @@ TEST(ecga_kernels, the_levels_run_the_accurate_sums) {
   for (std::size_t at = 0; at < kernels.all.size(); ++at) {
     const std::size_t count = kernels.results(at);
     std::vector<double> cpu(count, 0.0);
-    CHECK_EQ(conforma_math_cpu(&kernels.all[at], cpu.data()), 1);
+    CHECK_EQ(synaptic_math_cpu(&kernels.all[at], cpu.data()), 1);
     // `shared` and the GPU simulated on the CPU run it, with the CPU's digits.
     for (const math::Backend* level : {shared, gpu}) {
       std::vector<double> got(count, 0.0);
@@ -368,7 +368,7 @@ TEST(ecga_kernels, the_levels_run_the_accurate_sums) {
   }
   // The engine's Vulkan GPU hands an accurate sum back: its doubles do not promise a
   // correctly rounded fma.
-  if (conforma_math_use_vulkan(1) == 1) {
+  if (synaptic_math_use_vulkan(1) == 1) {
     const math::Backend* vulkan = math::find_backend("gpu", &known);
     std::vector<double> got(kernels.results(0) + 1, 0.0);
     CHECK_MSG(!math::offer(vulkan, kernels.all[0], got.data()), math::level_of(vulkan) << " ran an accurate sum");

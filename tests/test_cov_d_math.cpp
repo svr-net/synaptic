@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "conforma/math.h"
-#include "conforma/math.hpp"
+#include "synaptic/math.h"
+#include "synaptic/math.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -109,11 +109,11 @@ TEST(cov_d_math, a_small_kernel_does_not_split) {
 TEST(cov_d_math, descriptions_whose_items_are_scalars) {
   const std::vector<double> v = {1.0, 2.0, 4.0, 8.0, 16.0};
   const double sc[] = {3.0, 0.5};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, v.data(), nullptr}};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, v.data(), nullptr}};
   // A map whose item is a scalar: every item is that number.
   {
-    const std::uint8_t code[] = {CONFORMA_MATH_SCALAR, 0, CONFORMA_MATH_SCALAR, 1, CONFORMA_MATH_MUL};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 1, sc, 2, v.size(), 1, 1};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_SCALAR, 0, SYNAPTIC_MATH_SCALAR, 1, SYNAPTIC_MATH_MUL};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 1, sc, 2, v.size(), 1, 1};
     CHECK_EQ(math::check(k), std::string());
     std::vector<double> out(v.size());
     math::run_described(k, out.data());
@@ -121,19 +121,19 @@ TEST(cov_d_math, descriptions_whose_items_are_scalars) {
   }
   // A sum whose item is a scalar: n times that number.
   {
-    const std::uint8_t code[] = {CONFORMA_MATH_SCALAR, 0};
-    const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 1, sc, 2, v.size(), 1, 1};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_SCALAR, 0};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 1, sc, 2, v.size(), 1, 1};
     double out = 0.0;
     math::run_described(k, &out);
     CHECK_EQ(out, 15.0);
   }
   // Each operation with a scalar on either side of a vector, in a map.
-  const std::uint8_t ops[] = {CONFORMA_MATH_ADD, CONFORMA_MATH_SUB, CONFORMA_MATH_MUL, CONFORMA_MATH_DIV};
+  const std::uint8_t ops[] = {SYNAPTIC_MATH_ADD, SYNAPTIC_MATH_SUB, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_DIV};
   for (const std::uint8_t op : ops) {
-    const std::uint8_t left[] = {CONFORMA_MATH_SCALAR, 0, CONFORMA_MATH_INPUT, 0, op};
-    const std::uint8_t right[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_SCALAR, 0, op};
-    const conforma_math_kernel kl{CONFORMA_MATH_MAP, left, sizeof left, in, 1, sc, 2, v.size(), 1, 1};
-    const conforma_math_kernel kr{CONFORMA_MATH_MAP, right, sizeof right, in, 1, sc, 2, v.size(), 1, 1};
+    const std::uint8_t left[] = {SYNAPTIC_MATH_SCALAR, 0, SYNAPTIC_MATH_INPUT, 0, op};
+    const std::uint8_t right[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_SCALAR, 0, op};
+    const synaptic_math_kernel kl{SYNAPTIC_MATH_MAP, left, sizeof left, in, 1, sc, 2, v.size(), 1, 1};
+    const synaptic_math_kernel kr{SYNAPTIC_MATH_MAP, right, sizeof right, in, 1, sc, 2, v.size(), 1, 1};
     std::vector<double> ol(v.size());
     std::vector<double> orr(v.size());
     math::run_described(kl, ol.data());
@@ -141,18 +141,18 @@ TEST(cov_d_math, descriptions_whose_items_are_scalars) {
     for (std::size_t i = 0; i < v.size(); ++i) {
       const double s = 3.0;
       const double x = v[i];
-      const double want_l = op == CONFORMA_MATH_ADD ? s + x : op == CONFORMA_MATH_SUB ? s - x : op == CONFORMA_MATH_MUL ? s * x : s / x;
-      const double want_r = op == CONFORMA_MATH_ADD ? x + s : op == CONFORMA_MATH_SUB ? x - s : op == CONFORMA_MATH_MUL ? x * s : x / s;
+      const double want_l = op == SYNAPTIC_MATH_ADD ? s + x : op == SYNAPTIC_MATH_SUB ? s - x : op == SYNAPTIC_MATH_MUL ? s * x : s / x;
+      const double want_r = op == SYNAPTIC_MATH_ADD ? x + s : op == SYNAPTIC_MATH_SUB ? x - s : op == SYNAPTIC_MATH_MUL ? x * s : x / s;
       CHECK_EQ(ol[i], want_l);
       CHECK_EQ(orr[i], want_r);
     }
   }
   // The operations on one value, asin among them, on a vector.
   {
-    const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_SCALAR, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_SCALAR, 1,
-                                 CONFORMA_MATH_MUL, CONFORMA_MATH_SCALAR, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_SCALAR, 1,
-                                 CONFORMA_MATH_MUL, CONFORMA_MATH_SCALAR, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_ASIN};
-    const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 1, sc, 2, v.size(), 1, 1};
+    const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_SCALAR, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SCALAR, 1,
+                                 SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SCALAR, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SCALAR, 1,
+                                 SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SCALAR, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_ASIN};
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 1, sc, 2, v.size(), 1, 1};
     std::vector<double> out(v.size());
     math::run_described(k, out.data());
     CHECK_EQ(out[4], std::asin(0.5));
@@ -161,8 +161,8 @@ TEST(cov_d_math, descriptions_whose_items_are_scalars) {
 
 TEST(cov_d_math, an_input_that_follows_no_index_is_refused) {
   const std::vector<double> v = {1.0, 2.0};
-  const conforma_math_input in[] = {{7, v.data(), nullptr}};
-  const std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 1, nullptr, 0, v.size(), 1, 1};
+  const synaptic_math_input in[] = {{7, v.data(), nullptr}};
+  const std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 1, nullptr, 0, v.size(), 1, 1};
   CHECK_EQ(math::check(k), std::string("input 0 follows no index"));
 }

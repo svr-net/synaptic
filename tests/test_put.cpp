@@ -7,17 +7,17 @@
 #include <string>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/interop.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/interop.hpp"
+#include "synaptic/space_file.hpp"
 #include "index_tools.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-using conforma::testing::edges_in;
-using conforma::testing::edges_out;
-using conforma::testing::point_of;
+using namespace synaptic;
+using synaptic::testing::edges_in;
+using synaptic::testing::edges_out;
+using synaptic::testing::point_of;
 
 namespace {
 

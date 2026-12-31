@@ -1,4 +1,4 @@
-// Calls the functions exported.conforma exports, from JavaScript, and prints what
+// Calls the functions exported.synaptic exports, from JavaScript, and prints what
 // exported.c prints, the lines of exported.expected: in Node.js, where tests/native.sh
 // runs `node exported.js <the library's loader>`, and in a browser, where the page
 // tests/browser.sh makes loads the library's loader and then this file, and calls `calls`
@@ -41,6 +41,6 @@ function calls(lib, put) {
 }
 
 if (typeof window === 'undefined') {
-  const conformaLoad = require(process.argv[2]);
-  conformaLoad().then((lib) => calls(lib, (text) => process.stdout.write(text)));
+  const synapticLoad = require(process.argv[2]);
+  synapticLoad().then((lib) => calls(lib, (text) => process.stdout.write(text)));
 }

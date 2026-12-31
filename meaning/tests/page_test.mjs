@@ -3,7 +3,7 @@
 // in #selfcheck when what follows is in the answer. Then this test uses the page as a reader would: puts its text, asks,
 // finds, and puts a FineWeb-Edu sample when the site has one. With EXPECT_BUILD, the footer must name that commit. Then the
 // page again with ?math=gpu, where the browser's WebGPU runs the engine's kernels if it has one (EXPECT_WEBGPU=1: it must):
-// the page checks itself the same, and an answer is the CPU's. Before that, tandem.html, which replays recorded output: its
+// the page checks itself the same, and an answer is the CPU's. Before that, steps.html, which replays recorded output: its
 // sentences and questions are put to the site's engine, and what it shows must be what the engine says.
 //   node tests/page_test.mjs SITE_DIR|URL      (playwright-core; CHROME: the browser's path, else the installed Chrome)
 import { createServer } from 'node:http';
@@ -16,10 +16,10 @@ let pw;
 try { pw = require('playwright-core'); } catch { pw = require('playwright'); }
 const target = process.argv[2];
 if (!target) { console.error('usage: node tests/page_test.mjs SITE_DIR|URL'); process.exit(2); }
-const release = /RELEASE: String = "([^"]+)"/.exec(await readFile(new URL('../src/engine/program.conforma', import.meta.url), 'utf8'))[1];
+const release = /RELEASE: String = "([^"]+)"/.exec(await readFile(new URL('../src/engine/program.synaptic', import.meta.url), 'utf8'))[1];
 let url = target, server;
 if (!/^https?:/.test(target)) {
-  const root = resolve(target), types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
+  const root = resolve(target), types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
   server = createServer(async (req, res) => {
     try {
       const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
@@ -30,7 +30,7 @@ if (!/^https?:/.test(target)) {
     } catch { res.writeHead(404); res.end(); }
   });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
-  url = `http://127.0.0.1:${server.address().port}/index.html`;
+  url = `http://127.0.0.1:${server.address().port}/ask.html`;
 }
 let failed = 0;
 const check = (what, ok, why = '') => { console.log((ok ? 'ok ' : 'FAIL ') + what + (ok ? '' : ': ' + why)); if (!ok) failed = 1; };
@@ -116,8 +116,8 @@ try {
     await page.waitForFunction(() => document.getElementById('entry-out').textContent !== '' && document.getElementById('status').textContent === '', null, { timeout: 60000 }).catch(() => {});
     return page.textContent('#entry-out');
   };
-  for (const [name, is, kept] of [['MV', 'u:MV\n  is         a link of the grammar', 'Conforma'], ['-ness', '-ness\n  is         a suffix', 'Conforma'],
-                                  ['modal', '=modal\n  is         a list or a rule of phrases', 'Conforma'], ['whales', 's:whale\n  is         a stem, a form of one or a name', 'the store'],
+  for (const [name, is, kept] of [['MV', 'u:MV\n  is         a link of the grammar', 'Synaptic'], ['-ness', '-ness\n  is         a suffix', 'Synaptic'],
+                                  ['modal', '=modal\n  is         a list or a rule of phrases', 'Synaptic'], ['whales', 's:whale\n  is         a stem, a form of one or a name', 'the store'],
                                   ['Marie Curie', 'Marie Curie\n  is         a name of the texts', 'the store'], ['1867', '1867\n  is         a figure of the texts', 'the store']]) {
     const told = await entry(async () => { await page.fill('#entry', name); await page.press('#entry', 'Enter'); });
     check(`the index: "${name}" and where it is kept`, told.includes(is + '\n  kept in    ' + kept + '\n'), told.slice(0, 300));
@@ -186,10 +186,10 @@ try {
 
   // A branch cut into sections, put through the same meaning.js: its files are in IndexedDB, each once, and go with it.
   const cut = await page.evaluate(async () => {
-    const { loadMeaning } = await import(new URL('meaning.js', location.href)), m = await loadMeaning();
+    const { loadMeaning } = await import(new URL('meaning/meaning.js', location.href)), m = await loadMeaning();
     const text = Array.from({ length: 400 }, (_, i) => `Town${i} is a town. Town${i} is located in Region${i % 20}. Region${i % 20} is a region.`).join('\n');
     const kept = () => new Promise((ok, no) => {
-      const r = indexedDB.open('conforma meaning-core');
+      const r = indexedDB.open('synaptic meaning-core');
       r.onerror = no;
       r.onsuccess = () => {
         const q = r.result.transaction('files').objectStore('files').getAllKeys();
@@ -208,7 +208,7 @@ try {
 
   // A branch as a release up to 10.0.0 kept it, in a database of its own: the page's next visit has it in the store.
   await page.evaluate(async () => {
-    const { loadMeaning } = await import(new URL('meaning.js', location.href)), m = await loadMeaning({ persist: null });
+    const { loadMeaning } = await import(new URL('meaning/meaning.js', location.href)), m = await loadMeaning({ persist: null });
     await m.put('page-old', 'A heron is a bird. A bird is an animal.');
     const file = await m.exportProgram('page-old');
     await new Promise((ok, no) => {
@@ -276,68 +276,66 @@ try {
         JSON.stringify([small, large]) + ' ' + await phone.textContent('#space-pick'));
   await phone.tap('#space-pick button:last-child');
   check('phone: and the whole picture is one tap away', Math.abs((await dog()).w - small.w) < 1, JSON.stringify(await dog()));
-  // the menu is the same on the three pages, each marked on its own, and leads to parts that are there
-  const menus = [];
-  for (const at of ['index', 'tandem', 'codemap']) {
-    const text = await (await fetch(url.replace(/index\.html.*$/, at + '.html'))).text(), nav = /<nav class="toc".*?<\/nav>/s.exec(text)[0];
-    menus.push([nav.replace(/ aria-current="page"/, '').replace(/index\.html#/g, '#'), (nav.match(/href="[^"]*" aria-current="page"/) || ['none'])[0]].join(' marks '));
-  }
-  check('one menu on every page', new Set(menus.map(m => m.split(' marks ')[0])).size === 1 && menus[0].endsWith('href="#try" aria-current="page"') === false && menus[1].endsWith('href="tandem.html" aria-current="page"') && menus[2].endsWith('href="codemap.html" aria-current="page"'), menus.join('\n'));
-  check('and its parts are on the page', await phone.evaluate(() => [...document.querySelectorAll('nav.toc a[href^="#"]')].length === 3 && [...document.querySelectorAll('nav.toc a[href^="#"]')].every(a => document.getElementById(a.hash.slice(1)))), '');
+  // the parts of the site are one tap away (tests/site.sh checks the menu of every page)
+  const menu = await phone.evaluate(() => [...document.querySelectorAll('.site-header nav a')].map(a => { const r = a.getBoundingClientRect(); return [a.getAttribute('href'), r.width > 0 && r.right <= innerWidth].join(' '); }));
+  check('phone: the menu is all on the screen', menu.join(', ') === 'index.html true, engine.html true, language.html true, ask.html true', menu.join(', '));
   check('phone: the page is no wider than the screen', await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '');
   check('phone: no error on the page', phoneErrors.length === 0, phoneErrors.join('; '));
   await phone.close();
 
   // The drawing of the whole index: its facts, its entries and the sizes of its files are what the engine gives now.
-  const whole = await page.evaluate(async () => {
-    const svg = document.querySelector('.whole svg'), m = await (await import('./meaning.js')).loadMeaning({ persist: '' });
+  const store = await browser.newPage();
+  await store.goto(url.replace(/ask\.html.*$/, 'storage.html'));
+  const whole = await store.evaluate(async () => {
+    const svg = document.querySelector('.whole svg'), m = await (await import('./meaning/meaning.js')).loadMeaning({ persist: '' });
     await m.put('whole', svg.dataset.text);
-    const mb = async name => ((await new Response((await fetch(name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).byteLength / 1e6).toFixed(2) + ' MB';
+    const mb = async name => ((await new Response((await fetch('./meaning/' + name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).byteLength / 1e6).toFixed(2) + ' MB';
     return { facts: [...svg.querySelectorAll('[data-fact]')].map(f => f.dataset.fact).sort().join('; '), read: (await m.facts('whole')).trim().split('\n').map(l => l.split('\t')[0]).sort().join('; '),
              entries: [svg.dataset.entries, /^entries\t(\d+)/m.exec(await m.space('whole'))[1]], bytes: [+svg.dataset.bytes, (await m.exportProgram('whole')).length],
-             drawn: svg.textContent, sizes: [await mb('en.grammar.gz'), await mb('en.words.gz')], words: (await (await fetch('en.words.sha256')).text()).slice(0, 8) };
+             drawn: svg.textContent, sizes: [await mb('en.grammar.gz'), await mb('en.words.gz')], words: (await (await fetch('./meaning/en.words.sha256')).text()).slice(0, 8) };
   });
   check('the whole index: the facts drawn are those the engine reads', whole.facts === whole.read, 'drawn ' + whole.facts + ', read ' + whole.read);
   check('the whole index: its entries', whole.entries[0] === whole.entries[1] && whole.drawn.includes('524 entries') && whole.drawn.includes('110,763 entries'), whole.entries.join(', '));
   check('the whole index: the sizes of the files', whole.bytes[0] === whole.bytes[1] && whole.drawn.includes(whole.bytes[1] + ' bytes') && whole.sizes.every(s => whole.drawn.includes(s)) && whole.drawn.includes(whole.words), JSON.stringify([whole.bytes, whole.sizes]));
+  await store.close();
 
-  // Meaning and Conforma in tandem: the facts, the answers and the file's size it shows are what the engine gives now.
-  const tandem = await browser.newPage({ viewport: { width: 380, height: 800 } });
-  const tandemErrors = [];
-  tandem.on('pageerror', e => tandemErrors.push(e.message));
-  await tandem.goto(url.replace(/index\.html/, 'tandem.html'));
-  const shown = await tandem.evaluate(() => {
+  // The page step by step: the facts, the answers and the file's size it shows are what the engine gives now.
+  const steps = await browser.newPage({ viewport: { width: 380, height: 800 } });
+  const stepErrors = [];
+  steps.on('pageerror', e => stepErrors.push(e.message));
+  await steps.goto(url.replace(/ask\.html.*$/, 'walkthrough.html'));
+  const shown = await steps.evaluate(() => {
     const each = (id, read) => [...document.querySelectorAll('#' + id + ' button')].map(b => { b.click(); return { asked: b.textContent, ...read() }; });
     const said = p => [...p.childNodes].filter(n => n.nodeName !== 'SMALL').map(n => n.textContent).join('') + ' @' + /at byte (\d+)/.exec(p.textContent)[1];
     return { sentences: each('sentences', () => ({ facts: [...document.querySelectorAll('#facts .fact')].map(said), links: document.querySelectorAll('#links path').length })),
              questions: each('questions', () => ({ answer: document.getElementById('answer').textContent, drawn: document.querySelectorAll('#drawn circle').length })),
              bytes: +/The file is (\d+) bytes/.exec(document.body.textContent)[1], wide: document.documentElement.scrollWidth > innerWidth };
   });
-  const given = await tandem.evaluate(async ({ text, questions }) => {
-    const m = await (await import('./meaning.js')).loadMeaning({ persist: null });
-    await m.put('tandem', text);
+  const given = await steps.evaluate(async ({ text, questions }) => {
+    const m = await (await import('./meaning/meaning.js')).loadMeaning({ persist: null });
+    await m.put('steps', text);
     const answers = [];
     for (const q of questions) {
       const [verb, a, ...rest] = q.split(' ');
-      answers.push(verb === 'find' ? await m.find('tandem', a, rest.join(' '), '') : verb === 'ask' ? await m.ask('tandem', a) : await m.path('tandem', a, rest[0]));
+      answers.push(verb === 'find' ? await m.find('steps', a, rest.join(' '), '') : verb === 'ask' ? await m.ask('steps', a) : await m.path('steps', a, rest[0]));
     }
-    return { facts: await m.facts('tandem'), answers, bytes: (await m.exportProgram('tandem')).length };
+    return { facts: await m.facts('steps'), answers, bytes: (await m.exportProgram('steps')).length };
   }, { text: shown.sentences.map(s => s.asked).join(' '), questions: shown.questions.map(q => q.asked) });
   const facts = given.facts.trim().split('\n').map(l => l.replace(/\t[0-9a-f]+:(\d+)$/, ' @$1')).sort().join('; ');
   const told = shown.sentences.flatMap(s => s.facts).sort().join('; ');
-  check('tandem: the facts shown are those the engine reads', told === facts, 'shown ' + told + ', read ' + facts);
+  check('steps: the facts shown are those the engine reads', told === facts, 'shown ' + told + ', read ' + facts);
   const plain = s => s.replace(/\t[0-9a-f]+:\d+/g, '').replace(/\s+/g, ' ').trim();
-  shown.questions.forEach((q, i) => check('tandem: ' + q.asked + ' is answered as shown', plain(q.answer) === plain(given.answers[i]), 'shown ' + plain(q.answer) + ', answered ' + plain(given.answers[i])));
-  check("tandem: the file's size is the one shown", shown.bytes === given.bytes, shown.bytes + ', ' + given.bytes);
-  check('tandem: every sentence and question is drawn', shown.sentences.length === 4 && shown.questions.length === 3 && shown.sentences.every(s => s.links > 3) && shown.questions.every(q => q.drawn > 4), JSON.stringify(shown));
-  check('tandem: no wider than a phone, no error on the page', !shown.wide && tandemErrors.length === 0, tandemErrors.join('; '));
-  await tandem.close();
+  shown.questions.forEach((q, i) => check('steps: ' + q.asked + ' is answered as shown', plain(q.answer) === plain(given.answers[i]), 'shown ' + plain(q.answer) + ', answered ' + plain(given.answers[i])));
+  check("steps: the file's size is the one shown", shown.bytes === given.bytes, shown.bytes + ', ' + given.bytes);
+  check('steps: every sentence and question is drawn', shown.sentences.length === 4 && shown.questions.length === 3 && shown.sentences.every(s => s.links > 3) && shown.questions.every(q => q.drawn > 4), JSON.stringify(shown));
+  check('steps: no wider than a phone, no error on the page', !shown.wide && stepErrors.length === 0, stepErrors.join('; '));
+  await steps.close();
 
   // The same page with the engine's kernels on the gpu chain.
   const gpu = await browser.newPage();
   const gpuErrors = [];
   gpu.on('pageerror', e => gpuErrors.push(e.message));
-  await gpu.goto(url.replace(/index\.html.*$/, 'index.html?math=gpu'));
+  await gpu.goto(url.replace(/ask\.html.*$/, 'ask.html?math=gpu'));
   await gpu.waitForFunction(() => document.getElementById('selfcheck').textContent !== '', null, { timeout: 120000 }).catch(() => {});
   check('math gpu: the page checked itself', await gpu.textContent('#selfcheck') === 'ok', (await gpu.textContent('#selfcheck')) + ' ' + gpuErrors.join('; '));
   const level = (await gpu.textContent('#version-foot')).replace(/^.*math /, '');

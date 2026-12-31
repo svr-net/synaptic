@@ -2,11 +2,11 @@
 // rest together, and a string literal may not be as long as it is.
 #include "stdlib_links.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 namespace {
 
-const char kLinks0[] = R"conforma(// std:links - text read by a grammar written as rules: a link grammar.
+const char kLinks0[] = R"synaptic(// std:links - text read by a grammar written as rules: a link grammar.
 //
 // A link grammar is a dictionary: each word with a formula of the links it can make to the
 // words on its left and on its right. A sentence is read when every word is linked and no two
@@ -1870,8 +1870,8 @@ private def numbers_from(b: Bytes, n: Int, inout at: Int) -> List<Int> {
   }
   return out;
 }
-)conforma";
-const char kLinks1[] = R"conforma(
+)synaptic";
+const char kLinks1[] = R"synaptic(
 private def zeros(n: Int) -> List<U64> {
   var xs: List<U64> = [];
   for i in 0 .. n {
@@ -3978,8 +3978,8 @@ private def seats_of(t: Tables, s: Sent) -> Seats {
   }
   return o;
 }
-)conforma";
-const char kLinks2[] = R"conforma(
+)synaptic";
+const char kLinks2[] = R"synaptic(
 private def no_spans(n: Int) -> Spans {
   let nw = n / 64 + 1;
   var c = Spans(n, [], [], [], [], [], [], [], [], [], [], [], [], nw, [], []);
@@ -5670,7 +5670,7 @@ private def join_sorted(a: List<Int>, b: List<Int>) -> List<Int> {
   }
   return out;
 }
-)conforma";
+)synaptic";
 
 }  // namespace
 
@@ -5679,4 +5679,4 @@ const std::string& links_source() {
   return text;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

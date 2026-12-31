@@ -1,4 +1,4 @@
-// Conforma - work that is done a few pieces at a time.
+// Synaptic - work that is done a few pieces at a time.
 //
 // A function that returns Steps is written as if it did its work at once: where it has pieces that can be shared out on threads it
 // says `co_await Pieces{n, body}`, and goes on when body(k) has run for every k < n; `co_await other()` does another such function's
@@ -18,7 +18,7 @@
 #pragma clang diagnostic ignored "-Wdeprecated-experimental-coroutine"
 #endif
 
-namespace conforma {
+namespace synaptic {
 
 #if __has_include(<coroutine>)
 namespace coroutines = std;
@@ -127,4 +127,4 @@ class Steps {
   Handle handle_;
 };
 
-}  // namespace conforma
+}  // namespace synaptic

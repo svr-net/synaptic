@@ -1,8 +1,8 @@
-// Conforma - grammars learned from treebanks (include/conforma/grammar.hpp says what they do).
-#include "conforma/grammar.hpp"
+// Synaptic - grammars learned from treebanks (include/synaptic/grammar.hpp says what they do).
+#include "synaptic/grammar.hpp"
 
-#include "conforma/math.h"
-#include "conforma/math.hpp"
+#include "synaptic/math.h"
+#include "synaptic/math.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace conforma::grammar {
+namespace synaptic::grammar {
 
 // --- hashing -------------------------------------------------------------------------------------------------------
 namespace {
@@ -1451,17 +1451,17 @@ class KeyCounts {
 /// out[r] = the sum of rows[r][i] * u[i], i < n, for each r < count: one SUM kernel of one column, offered to
 /// `backend` (math.hpp), in the order of a sum math.h gives.
 void dots(const math::Backend* backend, const double* const* rows, std::size_t count, const double* u, std::size_t n, double* out) {
-  static constexpr std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 1, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, rows}, {CONFORMA_MATH_VECTOR, u, nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, count, 1};
+  static constexpr std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 1, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, rows}, {SYNAPTIC_MATH_VECTOR, u, nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, n, count, 1};
   math::offer_column(backend, k, out, [rows, u](std::size_t r, std::size_t, std::size_t i) { return rows[r][i] * u[i]; });
 }
 
 /// out[r] = the length of rows[r] (n numbers), for each r < count: one SUM_SQRT kernel of one column.
 void lengths(const math::Backend* backend, const double* const* rows, std::size_t count, std::size_t n, double* out) {
-  static constexpr std::uint8_t code[] = {CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_INPUT, 0, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_BY_ROW, nullptr, rows}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM_SQRT, code, sizeof code, in, 1, nullptr, 0, n, count, 1};
+  static constexpr std::uint8_t code[] = {SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_INPUT, 0, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_BY_ROW, nullptr, rows}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM_SQRT, code, sizeof code, in, 1, nullptr, 0, n, count, 1};
   math::offer_column(backend, k, out, [rows](std::size_t r, std::size_t, std::size_t i) { return rows[r][i] * rows[r][i]; });
 }
 
@@ -2528,4 +2528,4 @@ std::string pack_scores(const Scores& sc) {
   return w.out;
 }
 
-}  // namespace conforma::grammar
+}  // namespace synaptic::grammar

@@ -1,0 +1,89 @@
+<title>Points and Spheres</title>
+<meta name="description" content="In Synaptic’s space a kind is a sphere, what is of that kind lies in it, and what is alike lies near.">
+<main>
+<div class="page-hero">
+<h1>Points and Spheres</h1>
+<p class="lead story-lead">A thing has a place. A kind is a place with a reach: a sphere, and what is of that kind lies in it. So “is a poodle an animal?” is not a chain of reasoning to follow but a look at where poodles lie.</p>
+</div>
+
+<section class="section">
+<h2 id="place">A Place for Each Thing</h2>
+<p class="story">Spheres lie in spheres, and they may cross: dogs are mammals and dogs are pets, so dogs lie where the two spheres overlap.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<figure class="code">
+<figcaption>animals.txt</figcaption>
+<pre data-output="animals.txt"><code>A poodle is a dog. A dog is a mammal. A whale is a mammal. A mammal is an animal.
+Dogs are pets. Goldfish are pets. Whales eat krill. Dogs bark.
+</code></pre>
+</figure>
+<figure class="code">
+<figcaption><a href="examples/animals.synaptic">animals.synaptic</a><span>synaptic run animals.synaptic</span></figcaption>
+<pre data-example="animals"><code>space World;
+
+print(unwrap(read_into(World, "animals.txt")), "facts");
+for h in over(World, "poodle") {
+  print("a poodle lies in", h.name);
+}
+for h in under(World, "mammal") {
+  print("in mammal lies", h.name);
+}
+for h in nearest(World, "poodle", 2) {
+  print("near a poodle:", h.name);
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="animals.out"><code>7 facts
+a poodle lies in dog
+a poodle lies in mammal
+a poodle lies in animal
+a poodle lies in pet
+in mammal lies whale
+in mammal lies poodle
+in mammal lies dog
+near a poodle: goldfish
+near a poodle: whale
+</code></pre></div>
+</figure>
+<ul class="def-list">
+<li><span class="term">a point</span><span>a thing that nothing lies in</span></li>
+<li><span class="term">a sphere</span><span>a thing that holds others: large enough for them, and inside what holds it</span></li>
+<li><span class="term"><code>over</code>, <code>under</code></span><span>what a thing lies in, step by step, and what lies in it</span></li>
+<li><span class="term"><code>nearest</code></span><span>what lies near it: what is held by the same spheres, and then what is spelled alike</span></li>
+<li><span class="term">a link</span><span>a line between two things, with its label. It moves neither of them</span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="geometry">The Geometry</h2>
+<p class="story">All of this lies on a sphere of many dimensions, where straight lines are circles and nothing is at an edge.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<ul class="def-list">
+<li><span class="term">the space</span><span>the unit sphere of 16 dimensions, or of as many as you set, in its conformal model. <code>model: elliptic</code> takes a point and its opposite as one</span></li>
+<li><span class="term">a sphere</span><span>one vector of the algebra, as a point is. Whether a point lies in it is one inner product</span></li>
+<li><span class="term">where things go</span><span>worked out from what holds what. A thing in two spheres is put where they cross; where they cannot be made to cross, the holder it could not be put in is kept as a link, and is not lost</span></li>
+<li><span class="term"><a href="positions.html">positions of your own</a></span><span>a program can give a thing its place, and put pairs, circles and spheres in the space, and move them</span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="index">One Index: EC-HNSW</h2>
+<p class="story">A map is of no use if you must look at all of it. The index leads to the right part.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>Every space has one, made as things come in: a <strong>router</strong> with a channel for points and one for each kind of sphere, links from each sphere to the smallest that hold it and to those it crosses, the facts as links by their label, and <strong>HNSW</strong>, links between near neighbours in several layers. It cannot be switched off.</p>
+<ul class="def-list">
+<li><span class="term">exact</span><span>what lies in what, and what is linked to what</span></li>
+<li><span class="term">not exact</span><span><code>nearest</code>, on a large space: it goes along the links between neighbours and looks at a few hundred things, not at all, so it can miss one. How often is <a href="performance.html">measured</a></span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="never">What Is Never Counted</h2>
+<p class="story">Nothing is trained. A thing lies where it does because of what is said of it, not of how often.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>No word frequency, no statistics, no model from elsewhere. What <em>like</em> means here is therefore modest: held by the same kinds, and spelled alike. For likeness by meaning a program can give each thing a place from a model of its own (<code>put(S, name, at: position)</code>); Synaptic itself brings none.</p>
+</details>
+</section>
+</main>

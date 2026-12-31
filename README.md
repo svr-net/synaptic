@@ -2,14 +2,14 @@
 
 One repository, one version, two things that belong together:
 
-- **Conforma**, a programming language with a space built in (this folder).
+- **Synaptic**, a programming language with a space built in (this folder).
 - **[Meaning](https://github.com/svr-net/synaptic/blob/main/meaning/README.md)**, a program written in it that reads text into facts and answers questions about them (`meaning/`).
-  [Try it in the browser](https://svr-net.github.io/synaptic/meaning/index.html).
+  [Try it in the browser](https://svr-net.github.io/synaptic/ask.html).
 
-Conforma is a programming language. You write a program once; Conforma checks it before it starts, and turns it into a
+Synaptic is a programming language. You write a program once; Synaptic checks it before it starts, and turns it into a
 fast native program or into one that runs in a web page.
 
-What other languages leave to a separate database, Conforma has built in: a **space**, which holds things by what they
+What other languages leave to a separate database, Synaptic has built in: a **space**, which holds things by what they
 are, what they do and what they are like. One call reads a text into it.
 
 Website, with every example run by the tests: https://svr-net.github.io/synaptic/
@@ -24,9 +24,9 @@ Aspirin was invented by Felix Hoffmann in 1897. It relieves pain.
 Ibuprofen does not cure infections.
 ```
 
-`drugs.conforma`:
+`drugs.synaptic`:
 
-```conforma check
+```synaptic check
 space World;
 
 print(unwrap(read_into(World, "drugs.txt")), "facts");
@@ -44,7 +44,7 @@ for h in nearest(World, "aspirin", 1) {
 }
 ```
 
-`conforma run drugs.conforma` prints
+`synaptic run drugs.synaptic` prints
 
 ```
 7 facts
@@ -62,7 +62,7 @@ ordinary web sentences, is measured at every release ([quality](https://github.c
 
 A program can say the same things itself:
 
-```conforma
+```synaptic
 space Zoo;
 
 put(Zoo, "animal");
@@ -118,8 +118,8 @@ two questions are answered exactly. The third is answered by looking at a few th
 ## Using a space rightly
 
 - **Ask all three questions, or know why not.** A program that never asks "what is like it?" uses a space as a plain
-  list of names. `conforma check` warns of it: `nothing searches the space "Zoo" by nearness`.
-- **Make the warning count.** `conforma check --strict` fails on it. Put that line into the checks a program must pass
+  list of names. `synaptic check` warns of it: `nothing searches the space "Zoo" by nearness`.
+- **Make the warning count.** `synaptic check --strict` fails on it. Put that line into the checks a program must pass
   before it is released.
 - **Know what "like it" means.** A thing goes where its name puts it, by its spelling, inside what holds it. For likeness
   by meaning give each its place from a model of your own: `put(Docs, title, at: position)`.
@@ -131,7 +131,7 @@ There are seven more, for programs with positions of their own: `point`, `dist`,
 
 ## What else the language gives
 
-| You want | Conforma |
+| You want | Synaptic |
 |---|---|
 | mistakes found before the program runs | types, missing cases and unhandled errors are checked first; there is no null and there are no exceptions |
 | speed | compiled programs run at about the speed of C++: on nine test programs, from a little faster to about twice as slow ([measured](docs/measured.md)) |
@@ -142,54 +142,54 @@ There are seven more, for programs with positions of their own: `point`, `dist`,
 | the web page | `--target wasm --lib` gives one JavaScript module, whose calls can run in workers beside the page |
 | quantum programs | gates, measurement, timing and noise, on simulators |
 
-What it does not do yet is listed in [docs/limits.md](docs/limits.md). The largest gaps: `conforma build` needs a C++ compiler on
+What it does not do yet is listed in [docs/limits.md](docs/limits.md). The largest gaps: `synaptic build` needs a C++ compiler on
 the machine that builds, there is no network library, and no real GPU or quantum computer has been tried.
 
 ## Install
 
-For Linux on x86_64. Download `conforma-<version>-linux-x86_64.tar.gz` and its `.sha256` from the
+For Linux on x86_64. Download `synaptic-<version>-linux-x86_64.tar.gz` and its `.sha256` from the
 [latest release](https://github.com/svr-net/synaptic/releases/latest), then:
 
 ```
-sha256sum -c conforma-<version>-linux-x86_64.tar.gz.sha256
-tar -xzf conforma-<version>-linux-x86_64.tar.gz
-export PATH="$PWD/conforma-<version>/bin:$PATH"
-conforma --version
+sha256sum -c synaptic-<version>-linux-x86_64.tar.gz.sha256
+tar -xzf synaptic-<version>-linux-x86_64.tar.gz
+export PATH="$PWD/synaptic-<version>/bin:$PATH"
+synaptic --version
 ```
 
 `run`, `check` and `fmt` need nothing else. `build` hands its work to the C++20 compiler of the machine (`c++`, or `--cxx`),
 and needs glibc 2.39 and g++ 13 or newer: Ubuntu 24.04 and Debian 13 work, Debian 12 does not.
 
-For web pages you need [Emscripten](https://emscripten.org) (3.1.6 and 7.0.5 are tested). Make Conforma's own part for it once,
-which takes a few minutes; then `conforma build --target wasm` works:
+For web pages you need [Emscripten](https://emscripten.org) (3.1.6 and 7.0.5 are tested). Make Synaptic's own part for it once,
+which takes a few minutes; then `synaptic build --target wasm` works:
 
 ```
-sh conforma-<version>/lib/wasm/make.sh
+sh synaptic-<version>/lib/wasm/make.sh
 ```
 
 The folder `grammar/` has what English is read by: a compiled program that calls `read_into` finds it where it was built, or beside
-itself, or where the environment variable `CONFORMA_GRAMMAR` says. How the grammar links the words of a sentence is shown by
+itself, or where the environment variable `SYNAPTIC_GRAMMAR` says. How the grammar links the words of a sentence is shown by
 
 ```
 echo "The dog chases a cat." > text.txt
-cd conforma-<version>/grammar
-conforma run read.conforma en.grammar en.words ../../text.txt
+cd synaptic-<version>/grammar
+synaptic run read.synaptic en.grammar en.words ../../text.txt
 ```
 
 ## The command line
 
 ```
-conforma run <file> [arguments]        run a program at once, without compiling
-conforma check <file> [--strict]       look for mistakes; nothing runs. --strict: a warning fails it too
-conforma build <file> [-o program]     compile to a native program
-conforma build --target wasm <file>    compile to WebAssembly (--lib: a library for a page)
-conforma fmt <file> --write            put the text into the usual form
-conforma explain <file>                run, and show each step: which way a search went, which actor answered
-conforma repl                          type one line at a time
-conforma lib [module]                  the library that comes with it
+synaptic run <file> [arguments]        run a program at once, without compiling
+synaptic check <file> [--strict]       look for mistakes; nothing runs. --strict: a warning fails it too
+synaptic build <file> [-o program]     compile to a native program
+synaptic build --target wasm <file>    compile to WebAssembly (--lib: a library for a page)
+synaptic fmt <file> --write            put the text into the usual form
+synaptic explain <file>                run, and show each step: which way a search went, which actor answered
+synaptic repl                          type one line at a time
+synaptic lib [module]                  the library that comes with it
 ```
 
-`conforma --help` lists the rest.
+`synaptic --help` lists the rest.
 
 ## Read more
 

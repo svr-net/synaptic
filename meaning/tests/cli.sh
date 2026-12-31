@@ -17,12 +17,12 @@ size() { wc -c < "$1" | tr -d ' '; }
 
 out=$("$M" version); has "version" "$out" "meaning 14.0.0, program format 9, reading by the English link grammar"
 has "math: the CPU when the host chose none" "$out" "math cpu"
-# The engine's kernels on the math backend the host chose in CONFORMA_MATH (Conforma's chains, each taking the first of its
+# The engine's kernels on the math backend the host chose in SYNAPTIC_MATH (Synaptic's chains, each taking the first of its
 # levels that is there): the level is named, and the program file and the answers are the CPU's.
 "$M" --repo "$T/cpu" put tests/texts/world.txt > /dev/null
 for math in shared gpu qpu; do
-  out=$(CONFORMA_MATH=$math "$M" version); has "math $math: the level that ran" "$out" "math $math"
-  CONFORMA_MATH=$math "$M" --repo "$T/$math" put tests/texts/world.txt > /dev/null
+  out=$(SYNAPTIC_MATH=$math "$M" version); has "math $math: the level that ran" "$out" "math $math"
+  SYNAPTIC_MATH=$math "$M" --repo "$T/$math" put tests/texts/world.txt > /dev/null
   if [ "$math" = qpu ]; then
     # The QPU's circuit gives a dot product digits of its own (a few units of 2^-52 of the lengths' product), so the space
     # stored with the program differs in its last digits: the facts are the CPU's, and the file, read on the CPU, answers
@@ -34,11 +34,11 @@ for math in shared gpu qpu; do
   elif cmp -s "$T/cpu/main.meaning" "$T/$math/main.meaning"; then ok "math $math: the same program file"; else bad "math $math: the program file differs from the CPU's"; fi
   for q in "ask poodle" "ask dog" "ask mammal" "path poodle animal" "findings"; do
     # shellcheck disable=SC2086
-    CONFORMA_MATH=$math "$M" --repo "$T/$math" $q > "$T/on.txt" 2>&1; "$M" --repo "$T/cpu" $q > "$T/cpu.txt" 2>&1
+    SYNAPTIC_MATH=$math "$M" --repo "$T/$math" $q > "$T/on.txt" 2>&1; "$M" --repo "$T/cpu" $q > "$T/cpu.txt" 2>&1
     if cmp -s "$T/cpu.txt" "$T/on.txt"; then ok "math $math: $q as on the CPU"; else bad "math $math: $q differs from the CPU's"; diff "$T/cpu.txt" "$T/on.txt" | head -5; fi
   done
 done
-out=$(CONFORMA_MATH=nowhere "$M" version 2>&1); has "math: a backend that is not there is refused" "$out" "no math backend named \`nowhere\`"
+out=$(SYNAPTIC_MATH=nowhere "$M" version 2>&1); has "math: a backend that is not there is refused" "$out" "no math backend named \`nowhere\`"
 out=$("$M" --repo "$R" put tests/texts/world.txt); has "put" "$out" "wrote $R/main.meaning"
 sha=$(sha1sum tests/texts/world.txt | cut -c1-40)
 out=$("$M" --repo "$R" sources); has "provenance: the source is its SHA-1" "$out" "$sha"
@@ -65,7 +65,7 @@ if "$M" --repo "$R" ask Atlantis > /dev/null 2>&1; then bad "an unknown name is 
 
 # The words that read the sources, kept in the store once under their SHA-256 and named by each source; a source can be read by words the
 # store keeps, chosen by their SHA-256, and without words beside the grammar, by those that read the branch's last source. The grammar
-# is Conforma's and in no store.
+# is Synaptic's and in no store.
 G=${MEANING_GRAMMAR:-/app/build/en.grammar}
 W=${G%.grammar}.words
 w=$(sha256sum "$W" | cut -c1-64)
@@ -196,7 +196,7 @@ out=$("$M" --repo "$R" --branch every sources); has "no limit: provenance" "$out
 if "$M" --repo "$R" --ratio 1000 info > "$T/r.txt" 2>&1; then bad "no option limits a file's size (--ratio)"
 else has "no option limits a file's size (--ratio)" "$(cat "$T/r.txt")" "no command --ratio"; fi
 
-# a branch that holds more than a section keeps sections (sections.conforma): files under their SHA-256, never rewritten, shared by the
+# a branch that holds more than a section keeps sections (sections.synaptic): files under their SHA-256, never rewritten, shared by the
 # branches that hold them, and the same facts and answers as in one file
 D="$T/sections"
 # one text, whose steps from kind to kind lie far apart

@@ -2,20 +2,21 @@
 # The website (site/) against the language: every program the pages show is a file of
 # site/examples/, run here by the interpreter, and every block of code or output on a page
 # is compared with its file byte for byte, so the site cannot say what the language does
-# not do. The Dockerfile's test target runs it; its output is written to site.txt.
+# not do. The pages are those that site/build.synaptic makes of site/pages/, as the website has them. The Dockerfile's
+# test target runs it; its output is written to site.txt.
 #
-#   tests/site.sh <absolute path of conforma> <absolute path of site/> [<absolute path of src/>]
+#   tests/site.sh <absolute path of synaptic> <absolute path of site/, in the repository> [<absolute path of src/>]
 #
-# Beside docs/, the numbers in the tables of site/performance.html must be those of docs/measured.md.
+# Beside docs/, the numbers in the tables of performance.html must be those of docs/measured.md.
 #
-# Given src/, it also checks site/reference.html, the page of every function: it has an
+# Given src/, it also checks reference.html, the page of every function: it has an
 # entry (<dt id="...">) for each name the checker takes as a built-in function (src/typecheck.cpp),
 # each method of ParMap, ParSet and ParIndex, each gate (src/quantum.cpp) and each function of
-# the library (`conforma lib`), and no entry for anything else.
+# the library (`synaptic lib`), and no entry for anything else.
 #
 # What a file of site/examples/ asks for, by the files beside it:
-#   NAME.conforma               the program
-#   NAME.out                    `conforma run NAME.conforma` prints this (in a directory of its
+#   NAME.synaptic               the program
+#   NAME.out                    `synaptic run NAME.synaptic` prints this (in a directory of its
 #                               own, so what a program writes goes nowhere else)
 #   NAME.out2                   a second run in the same directory prints this (state kept)
 #   NAME.args                   the program's arguments, on one line
@@ -23,29 +24,29 @@
 #   NAME.status                 the exit status of the run (0 when there is no such file)
 #   NAME.err                    what the run writes on standard error (the program named
 #                               without its directory)
-#   NAME.diag                   `conforma check NAME.conforma` rejects the program and says this
-#   NAME.qasm                   `conforma export-qasm` writes this circuit
-#   NAME.explain                `conforma explain` prints this trace
-#   (no .out and no .diag)      `conforma check` accepts it: a program the pages show without
+#   NAME.diag                   `synaptic check NAME.synaptic` rejects the program and says this
+#   NAME.qasm                   `synaptic export-qasm` writes this circuit
+#   NAME.explain                `synaptic explain` prints this trace
+#   (no .out and no .diag)      `synaptic check` accepts it: a program the pages show without
 #                               running it (it calls C++, or needs a file it is given)
 #
 # What a page must hold:
-#   <pre data-example="NAME"><code>...</code></pre>     the text of NAME.conforma
+#   <pre data-example="NAME"><code>...</code></pre>     the text of NAME.synaptic
 #   <pre data-output="FILE"><code>...</code></pre>      the text of FILE (NAME.out, NAME.diag, ...)
-#   <pre data-lang="sh|c|cpp|js|html|text"><code>...    anything that is not Conforma
-#   <pre data-fragment><code>...                        a piece of Conforma that is not a whole
+#   <pre data-lang="sh|c|cpp|js|html|text"><code>...    anything that is not Synaptic
+#   <pre data-fragment><code>...                        a piece of Synaptic that is not a whole
 #                                                       program (listed at the end of the run)
 # The text between <code> and </code></pre>, with its entities read (&lt; &gt; &quot; &#39;
 # &amp;), is compared. Every program and every output file is shown on some page, every
-# internal link and anchor resolves (a link into meaning/, to the page of the folder meaning/ beside
-# the site's: the website holds both), the menu is the same on every page and lists the open
-# page's sections, and nothing is loaded from another site.
+# internal link and anchor resolves, every page is linked from every page and lists its sections,
+# and nothing is loaded from another site.
 set -u
 bin=$1
 site=$2
 src=${3:-}
 examples=$site/examples
 tmp=$(mktemp -d)
+pages=$tmp/web
 failures=0
 programs=0
 blocks=0
@@ -67,8 +68,8 @@ same() {
 }
 
 # --- the programs -----------------------------------------------------------------------
-for f in "$examples"/*.conforma; do
-  name=$(basename "$f" .conforma)
+for f in "$examples"/*.synaptic; do
+  name=$(basename "$f" .synaptic)
   base=$examples/$name
   programs=$((programs + 1))
   if [ -f "$base.out" ]; then
@@ -108,7 +109,7 @@ for f in "$examples"/*.conforma; do
     fi
   fi
   if [ -f "$base.diag" ]; then
-    if (cd "$examples" && "$bin" check "$name.conforma" > "$tmp/out.txt" 2>&1); then
+    if (cd "$examples" && "$bin" check "$name.synaptic" > "$tmp/out.txt" 2>&1); then
       fail "check $name accepted a program it must reject"
     else
       same "$base.diag" "$tmp/out.txt" "check $name rejects it"
@@ -176,9 +177,13 @@ unescape() {
   sed -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&quot;/"/g' -e "s/&#39;/'/g" -e 's/&amp;/\&/g' "$1"
 }
 
+"$bin" run "$site/build.synaptic" "$(dirname "$site")" "$pages" > "$tmp/build.txt" 2>&1 || {
+  fail "site/build.synaptic: $(cat "$tmp/build.txt")"
+  exit 1
+}
 : > "$tmp/shown.txt"
 : > "$tmp/fragments.txt"
-for page in "$site"/*.html; do
+for page in "$pages"/*.html; do
   pname=$(basename "$page")
   dir=$(mktemp -d "$tmp/page-$pname.XXXXXX")
   blocks "$page" "$dir" > "$tmp/blocks.txt"
@@ -195,11 +200,11 @@ for page in "$site"/*.html; do
     unescape "$file" > "$file.text"
     case $kind in
       example)
-        echo "$name.conforma" >> "$tmp/shown.txt"
-        if [ -f "$examples/$name.conforma" ]; then
-          same "$examples/$name.conforma" "$file.text" "$pname:$line shows $name.conforma"
+        echo "$name.synaptic" >> "$tmp/shown.txt"
+        if [ -f "$examples/$name.synaptic" ]; then
+          same "$examples/$name.synaptic" "$file.text" "$pname:$line shows $name.synaptic"
         else
-          fail "$pname:$line shows $name.conforma, which site/examples/ does not have"
+          fail "$pname:$line shows $name.synaptic, which site/examples/ does not have"
         fi
         ;;
       output)
@@ -218,7 +223,7 @@ for page in "$site"/*.html; do
 done
 
 # Every program and every output is on a page.
-for f in "$examples"/*.conforma "$examples"/*.out "$examples"/*.out2 "$examples"/*.err "$examples"/*.diag "$examples"/*.qasm "$examples"/*.explain "$examples"/*.txt; do
+for f in "$examples"/*.synaptic "$examples"/*.out "$examples"/*.out2 "$examples"/*.err "$examples"/*.diag "$examples"/*.qasm "$examples"/*.explain "$examples"/*.txt; do
   [ -f "$f" ] || continue
   name=$(basename "$f")
   grep -qxF "$name" "$tmp/shown.txt" || fail "no page shows site/examples/$name"
@@ -227,7 +232,7 @@ done
 # --- links ------------------------------------------------------------------------------
 # Every href and src that stays on the site names a file of it, and an anchor an id of that
 # file; nothing (a script, a style, a font, an image) is loaded from anywhere else.
-for page in "$site"/*.html; do
+for page in "$pages"/*.html; do
   pname=$(basename "$page")
   # Only the tags of the page count, not text that shows a tag (that is escaped: &lt;).
   grep -oE '<[a-zA-Z][^>]*>' "$page" > "$tmp/tags.txt"
@@ -249,10 +254,7 @@ for page in "$site"/*.html; do
     if [ -z "$target" ]; then
       target_file=$page
     else
-      case $target in
-        meaning/*) target_file=$site/../$target ;;
-        *) target_file=$site/$target ;;
-      esac
+      target_file=$pages/$target
     fi
     if [ ! -f "$target_file" ]; then
       fail "$pname links to $link: no such file"
@@ -261,7 +263,7 @@ for page in "$site"/*.html; do
     fi
   done < "$tmp/links.txt"
 done
-for css in "$site"/assets/*.css "$site"/assets/*.js; do
+for css in "$pages"/assets/*.css "$pages"/assets/*.js; do
   [ -f "$css" ] || continue
   if grep -Eq 'url\((https?:)?//|@import|https?://' "$css"; then
     fail "$(basename "$css") refers to another site"
@@ -269,25 +271,20 @@ for css in "$site"/assets/*.css "$site"/assets/*.js; do
 done
 
 # --- the menu ---------------------------------------------------------------------------
-# The menu at the side is the same on every page but for the mark on the open page and the list
-# of its sections: every page is in it, the open one is marked, and each of its sections (each
-# <h2 id="...">, where it has more than one) is in the list. An id is on a page once.
-menu_of=""
-for page in "$site"/*.html; do
+# The open page is marked among those of its part; every page is in the foot of every page, so that none is out of reach. The
+# sections of a page (each <h2 id="...">), where it has more than three, are listed under its first words. An id is on a page once.
+for page in "$pages"/*.html; do
   pname=$(basename "$page")
-  sed -n '/<nav class="menu"/,/<\/nav>/p' "$page" > "$tmp/menu.txt"
-  grep -q "<a href=\"$pname\" aria-current=\"page\">" "$tmp/menu.txt" || fail "$pname is not marked as the open page in its menu"
-  sed -e '/<ul class="sections">/d' -e 's/ aria-current="page"//' -e 's/<\/li>$//' "$tmp/menu.txt" > "$tmp/menu-plain.txt"
-  if [ -z "$menu_of" ]; then
-    menu_of=$pname
-    cp "$tmp/menu-plain.txt" "$tmp/menu-first.txt"
-  elif ! cmp -s "$tmp/menu-first.txt" "$tmp/menu-plain.txt"; then
-    fail "the menu of $pname is not the menu of $menu_of"
-    diff "$tmp/menu-first.txt" "$tmp/menu-plain.txt" | head -n 5
-  fi
-  grep -q "<a href=\"$pname\"" "$tmp/menu-first.txt" || fail "the menu has no link to $pname"
+  sed -n '/<footer class="site-footer">/,/<\/footer>/p' "$page" > "$tmp/foot.txt"
+  for other in "$pages"/*.html; do
+    name=$(basename "$other")
+    [ "$name" = ask.html ] || grep -q "<a href=\"$name\"" "$tmp/foot.txt" || fail "the foot of $pname has no link to $name"
+  done
+  [ "$pname" = ask.html ] || [ "$(sed -n '/<nav class="pages"/,/<\/nav>/p' "$page" | grep -c "<a href=\"$pname\" aria-current=\"page\">")" = 1 ] ||
+    fail "$pname is not marked as the open page in its menu"
+  sed -n '/<nav class="sections"/,/<\/nav>/p' "$page" > "$tmp/menu.txt"
   sed 's/^<h2 id="\([^"]*\)".*/\1/;t;d' "$page" > "$tmp/sections.txt"
-  if [ "$(wc -l < "$tmp/sections.txt")" -gt 1 ]; then
+  if [ "$(wc -l < "$tmp/sections.txt")" -gt 3 ]; then
     while read -r id; do
       grep -q "<a href=\"#$id\">" "$tmp/menu.txt" || fail "the menu of $pname has no link to its section #$id"
     done < "$tmp/sections.txt"
@@ -296,23 +293,23 @@ for page in "$site"/*.html; do
     fail "$pname has the id \"$id\" twice"
   done
 done
-echo "ok    one menu on every page, with the sections of the open one"
+echo "ok    every page is linked from every page, marked in its menu, with a list of its sections"
 
-# --- site/performance.html: no number that docs/measured.md does not have ----------------
+# --- performance.html: no number that docs/measured.md does not have ----------------
 # The page of measurements is docs/measured.md; the website shows a part of it. A number in a table there that is not in
 # docs/measured.md was changed in one place and not in the other.
 measured=$(dirname "$site")/docs/measured.md
 if [ -f "$measured" ]; then
   numbers() { grep -oE '[0-9]([0-9,.]*[0-9])?' | sort -u; }
   numbers < "$measured" > "$tmp/measured.txt"
-  tr '\n' ' ' < "$site/performance.html" | sed 's/<td>/\n<td>/g' | sed -n 's/^<td>\(.*\)/\1/p' | sed -e 's/<\/td>.*//' -e 's/<[^>]*>//g' |
+  tr '\n' ' ' < "$pages/performance.html" | sed 's/<td>/\n<td>/g' | sed -n 's/^<td>\(.*\)/\1/p' | sed -e 's/<\/td>.*//' -e 's/<[^>]*>//g' |
     numbers > "$tmp/shown.txt"
   [ "$(wc -l < "$tmp/shown.txt")" -gt 100 ] || fail "only $(wc -l < "$tmp/shown.txt") numbers found on performance.html: the check reads it wrong"
   for n in $(comm -23 "$tmp/shown.txt" "$tmp/measured.txt"); do fail "performance.html says $n, which docs/measured.md does not"; done
   echo "ok    performance.html says no number that docs/measured.md does not ($(wc -l < "$tmp/shown.txt") numbers)"
 fi
 
-# --- site/reference.html: every function, and nothing else ------------------------------
+# --- reference.html: every function, and nothing else ------------------------------
 reference=0
 if [ -n "$src" ]; then
   # The names the checker takes as built-in functions: those it compares the called name with,
@@ -333,7 +330,7 @@ if [ -n "$src" ]; then
       sed "s/^/std-$module-/" >> "$tmp/want.txt"
   done
   sort -u "$tmp/want.txt" -o "$tmp/want.txt"
-  grep -o '<dt id="[^"]*"' "$site/reference.html" | sed -e 's/^<dt id="//' -e 's/"$//' | sort > "$tmp/have.txt"
+  grep -o '<dt id="[^"]*"' "$pages/reference.html" | sed -e 's/^<dt id="//' -e 's/"$//' | sort > "$tmp/have.txt"
   reference=$(wc -l < "$tmp/want.txt")
   [ "$reference" -gt 400 ] || fail "only $reference functions found in src/ and the library: the check reads them wrong"
   for id in $(comm -23 "$tmp/want.txt" "$tmp/have.txt"); do fail "reference.html has no entry $id"; done
@@ -343,9 +340,9 @@ if [ -n "$src" ]; then
 fi
 
 echo
-echo "$programs programs, $blocks blocks on $(ls "$site"/*.html | wc -l) pages, $links internal links${src:+, $reference functions on reference.html}"
+echo "$programs programs, $blocks blocks on $(ls "$pages"/*.html | wc -l) pages, $links internal links${src:+, $reference functions on reference.html}"
 if [ -s "$tmp/fragments.txt" ]; then
-  echo "pieces of Conforma shown without being run or checked (data-fragment):"
+  echo "pieces of Synaptic shown without being run or checked (data-fragment):"
   sed 's/^/  /' "$tmp/fragments.txt"
 fi
 if [ "$failures" -ne 0 ]; then

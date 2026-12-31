@@ -28,7 +28,7 @@ takes. Nothing was learned from text and nothing in a text is counted: each cost
 this folder by itself. The links the grammar gives a sentence are shown by
 
 ```bash
-conforma build read.conforma -o read
+synaptic build read.synaptic -o read
 ./read en.grammar en.words text.txt
 ```
 
@@ -78,7 +78,7 @@ The grammar lets a phrase hang from the noun before it and from the verb, and do
 with a fork" gives both "eat with fork" and "cake with fork". The definitions that tell them apart were each written by hand and are lists
 and links of the grammar (`=word:…`, `=phrase:…`, `y:food`): the words that take a preposition ("access to", "add … to"), and what the
 types of the words say where no word is listed ("cake with cherries" is food with food; "cut with a saw" is a doing with a tool).
-`conforma lib std:reading.phrases` shows the order in which they are asked. Where none answers, both facts stay.
+`synaptic lib std:reading.phrases` shows the order in which they are asked. Where none answers, both facts stay.
 
 What sort of thing a noun is was taken from WordNet: a fork is cutlery, which is tableware, and so on up; a noun is of a type by its first
 two senses, and beside a word whose type fits by any of them (a cherry is a wood, a tree and a fruit: beside a cake, the fruit). WordNet

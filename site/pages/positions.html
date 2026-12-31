@@ -1,0 +1,356 @@
+<title>Positions and shapes</title>
+<meta name="description" content="Spaces with positions of your own: where a thing lies, searching with options, pairs, circles and spheres, settings, entities, a limit on memory.">
+<main>
+<div class="page-hero">
+<h1>Positions and shapes</h1>
+<p class="lead story-lead">For programs with positions of their own, from a model of language or of pictures. They use the <a href="spaces.html">same few calls</a>, and say where a thing lies with <code>at:</code>. To put things in by name, none of this is needed.</p>
+</div>
+
+<section class="section">
+<h2 id="places">Where a thing lies</h2>
+<p>A space says how many numbers a position has. A position is a direction: its length does not matter. A thing with a <code>radius:</code> is a sphere, and holds all that lies within it.</p>
+<figure class="code">
+<figcaption><a href="examples/places.synaptic">places.synaptic</a><span>synaptic run places.synaptic</span></figcaption>
+<pre data-example="places"><code>space Shop { dim: 3 }
+
+put(Shop, "fruit", at: [1.0, 0.0, 0.0], radius: 0.5);    // a sphere: it holds all within 0.5
+put(Shop, ["apple", "pear"], at: [[1.0, 0.1, 0.0], [1.0, 0.0, 0.2]]);
+put(Shop, "nail", at: [0.0, 0.0, 1.0]);
+
+print("the pear lies in:", over(Shop, "pear")[0].name);
+print("the nail lies in:", len(over(Shop, "nail")), "things");
+print("nearest to this place:", nearest(Shop, [1.0, 0.3, 0.0], 1)[0].name);
+
+let apple = point(Shop, "apple");
+let pear = point(Shop, "pear");
+print("apart:", str(apple ~ pear, 3));
+zoom(Shop, 2.0);                                         // the whole space stretched
+print("apart now:", str(apple ~ pear, 3));
+
+put(Shop, "nail", at: [1.0, 0.0, 0.1]);                  // moved
+print("the nail lies in:", over(Shop, "nail")[0].name);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="places.out"><code>the pear lies in: fruit
+the nail lies in: 0 things
+nearest to this place: apple
+apart: 0.221
+apart now: 0.442
+the nail lies in: fruit
+</code></pre></div>
+</figure>
+<ul>
+<li><code>point(S, name)</code> is where a thing lies, <code>point(S, [...])</code> a place made of numbers. Points of two spaces never mix (E0301), and a literal of the wrong length is an error (E0308).</li>
+<li><code>dist(a, b)</code> is the angle between two places. <code>a ~ b</code> is the distance <code>nearest</code> goes by: <code>dist</code> times how far the space is stretched there. It is no metric (<a href="https://github.com/svr-net/synaptic/blob/main/docs/tradeoffs.md">what that costs</a>).</li>
+<li><code>zoom(S, 2.0)</code> stretches everything, <code>zoom(S, 3.0, at: place, width: 0.5)</code> what lies about a place.</li>
+<li>With <code>in:</code> beside <code>at:</code> a thing goes as near to its position as it can and lies in what is named, and in nothing else.</li>
+</ul>
+</section>
+
+<section class="section">
+<h2 id="search">Searching</h2>
+<p><code>nearest(S, what, k)</code> takes a name, a text, a position, or a list of positions, which gives a list of hits for each. What else can be asked is said by name:</p>
+<div class="table-wrap calls"><table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td><code>tag: "live"</code></td><td>Only things with that tag.</td></tr>
+<tr><td><code>grade: 4</code></td><td>Only spheres. 1 is only points, 2 pairs, 3 circles.</td></tr>
+<tr><td><code>within: 0.5</code></td><td>No further off than that; <code>k</code> may be left out.</td></tr>
+<tr><td><code>exact: true</code></td><td>Every thing compared: none is missed, and it takes longer.</td></tr>
+</tbody></table></div>
+<figure class="code">
+<figcaption><a href="examples/search.synaptic">search.synaptic</a><span>synaptic run search.synaptic</span></figcaption>
+<pre data-example="search"><code>space Songs { dim: 4, seed: 5 }
+
+for i in 0 .. 400 {
+  let t = float(i);
+  put(Songs, "song " + str(i), at: [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+put(Songs, ["song 3", "song 77", "song 210"], tags: "live");
+
+let q: Vec = [1.0, 0.0, 0.0, 0.0];
+print("nearest:", nearest(Songs, q, 1)[0].name);
+print("compared with every song:", nearest(Songs, q, 1, exact: true)[0].name);
+for h in nearest(Songs, q, 2, tag: "live") {
+  print("nearest of the live ones:", h.name, str(h.dist, 3));
+}
+print("no further than 1:", len(nearest(Songs, q, within: 1.0)), "songs");
+
+let many = nearest(Songs, [q, [0.0, 1.0, 0.0, 0.0]], 5);
+print("two questions at once:", len(many), "answers of", len(many[1]));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="search.out"><code>nearest: song 134
+compared with every song: song 134
+nearest of the live ones: song 77 0.8
+nearest of the live ones: song 210 1.2
+no further than 1: 87 songs
+two questions at once: 2 answers of 5
+</code></pre></div>
+</figure>
+<p><code>synaptic explain</code> prints how each search went: the layers of the index it came down by, how many things it looked at, and what it found.</p>
+<figure class="code">
+<figcaption><a href="examples/space_words.synaptic">space_words.synaptic</a><span>synaptic run space_words.synaptic</span></figcaption>
+<pre data-example="space_words"><code>space Words { dim: 3 }
+
+put(Words, "north", at: [0.0, 1.0, 0.0]);
+put(Words, "east", at: [1.0, 0.0, 0.0]);
+for hit in nearest(Words, [0.2, 0.9, 0.1], 2) {
+  print(hit.name, round(hit.dist, 3));
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="space_words.out"><code>north 0.244
+east 1.353
+</code></pre></div>
+</figure>
+<figure class="code">
+<figcaption><span><code>synaptic explain space_words.synaptic</code> prints</span></figcaption>
+<pre data-output="space_words.explain"><code>    2  actor    QuantumExecutor/main         activated
+    5  actor    SpaceCoordinator/Words       activated
+    7  actor    LayerRouter/Words            activated
+    8  route    LayerRouter/Words            nearest in Words: along the links between near neighbours   [approximate: the index may miss true neighbours]
+    9  route    LayerRouter/Words              layer 1: entry #2, exit #2, hops 1, distances 0, best 1.35342
+   10  route    LayerRouter/Words              layer 0: entry #2, exit #1, hops 2, distances 1, best 0.243521
+   11  route    LayerRouter/Words              found: north 0.243521; east 1.35342;
+   12  print    main                         north 0.244
+   13  print    main                         east 1.353
+</code></pre>
+</figure>
+</section>
+
+<section class="section">
+<h2 id="prepare">Ready for questions</h2>
+<p>New things wait for their links to near neighbours, and the first question that needs them makes them all: some 190,000 names <a href="performance.html#linking">in 0.6 seconds</a>. A program that has to answer meanwhile, a web page above all, has them made a little at a time with <code>prepare(S, 20ms)</code>. Until all are there, <code>nearest</code> compares its place with every thing.</p>
+<figure class="code">
+<figcaption><a href="examples/stars.synaptic">stars.synaptic</a><span>synaptic run stars.synaptic</span></figcaption>
+<pre data-example="stars"><code>space Stars { dim: 4, seed: 5 }
+
+var names: List&lt;String&gt; = [];
+var places: List&lt;Vec&gt; = [];
+for i in 0 .. 3000 {
+  let t = float(i);
+  names = push(names, "star " + str(i));
+  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+put(Stars, names, at: places);
+
+let _ = prepare(Stars, 0ms);                        // none yet: but no question waits for them from now on
+print("already answers:", nearest(Stars, places[7], 1)[0].name);
+while (!prepare(Stars, 2ms)) {
+  // here a program sees to whatever has come
+}
+print("all links made:", prepare(Stars, 2ms), nearest(Stars, places[7], 1)[0].name);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="stars.out"><code>already answers: star 7
+all links made: true star 7
+</code></pre></div>
+</figure>
+</section>
+
+<section class="section">
+<h2 id="shapes">Points, pairs, circles and spheres</h2>
+<p><code>between:</code> joins things that are there: two make a pair, three a circle through them. With points and spheres these are the four grades of a space. How two things meet is worked out exactly when they are put in, and <code>meets</code> gives it:</p>
+<div class="table-wrap calls"><table>
+<thead><tr><th>How <code>a</code> meets <code>b</code></th><th>When</th></tr></thead>
+<tbody>
+<tr><td><code>"inside"</code> / <code>"holds"</code></td><td><code>a</code> lies in the sphere <code>b</code>, and in no smaller one that lies in <code>b</code></td></tr>
+<tr><td><code>"overlaps"</code></td><td>the spheres <code>a</code> and <code>b</code> cross, and neither holds the other</td></tr>
+<tr><td><code>"on"</code> / <code>"through"</code></td><td><code>a</code> is on the boundary of the sphere <code>b</code>, or on the circle <code>b</code></td></tr>
+<tr><td><code>"end"</code> / <code>"joins"</code></td><td><code>a</code> is one of the points the pair or circle <code>b</code> was made from</td></tr>
+</tbody></table></div>
+<figure class="code">
+<figcaption><a href="examples/round.synaptic">round.synaptic</a><span>synaptic run round.synaptic</span></figcaption>
+<pre data-example="round"><code>space Shapes { dim: 3 }
+
+put(Shapes, "near", at: [0.0, 0.0, 1.0], radius: 0.9);
+put(Shapes, ["e", "n", "w", "s"], at: [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]]);
+put(Shapes, "e-n", between: ["e", "n"], tags: "street");
+put(Shapes, "ring", between: ["e", "n", "w"]);
+
+print("grades:", grade(Shapes, "e"), grade(Shapes, "e-n"), grade(Shapes, "ring"), grade(Shapes, "near"));
+print("the pair joins:", meets(Shapes, "e-n", "joins"));
+print("on the ring lie:", meets(Shapes, "ring", "through"));     // s too, and so does the pair
+print("the ring lies in:", meets(Shapes, "ring", "inside"));
+print("the circle nearest to a place:", nearest(Shapes, [0.0, 0.1, 1.0], 1, grade: 3)[0].name);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="round.out"><code>grades: 1 2 3 4
+the pair joins: [e, n]
+on the ring lie: [e, n, w, s, e-n]
+the ring lies in: [near]
+the circle nearest to a place: ring
+</code></pre></div>
+</figure>
+</section>
+
+<section class="section">
+<h2 id="declare">Settings</h2>
+<p><code>space Zoo;</code> has every setting as it is when left out. These are the ones a program most often says:</p>
+<figure class="code">
+<figcaption><a href="examples/space_settings.synaptic">space_settings.synaptic</a><span>synaptic run space_settings.synaptic</span></figcaption>
+<pre data-example="space_settings"><code>space Docs {
+  dim: 384,             // how many numbers a position has: 16 when left out
+  model: spherical,     // elliptic: a position and its opposite are one
+  embedding: hash,      // where a text lies: by its spelling, or by a model registered as a plugin
+  M: 16,                // links to near neighbours of each thing
+}
+
+put(Docs, ["curved space", "actor mailbox", "qubit register"]);
+print(nearest(Docs, "Qubit Registers", 1)[0].name, size(Docs));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="space_settings.out"><code>qubit register 3
+</code></pre></div>
+</figure>
+<p>The <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md#settings">reference</a> has them all. The links between near neighbours, the HNSW of the index, are always there: <code>M: 0</code> is an error. A small <code>M</code> makes them cheap. <code>synaptic check</code> warns of a space that nothing searches by nearness, and <code>--strict</code> fails on it.</p>
+</section>
+
+<section class="section">
+<h2 id="entities">Entities</h2>
+<p>Every thing in a space is also a virtual actor, reached through a hit's <code>.entity</code>: made by its first message, passivated when idle, and restored with its data by the next.</p>
+<figure class="code">
+<figcaption><a href="examples/entities.synaptic">entities.synaptic</a><span>synaptic run entities.synaptic</span></figcaption>
+<pre data-example="entities"><code>space Zoo;
+
+put(Zoo, ["dog", "cat"]);
+let e = nearest(Zoo, "dog", 1)[0].entity;
+print("made yet:", is_active(e));
+e ! Set("colour", "red");
+print(await e ? Name(), "is", await e ? Get("colour"));
+print("made yet:", is_active(e));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="entities.out"><code>made yet: false
+cat is red
+made yet: true
+</code></pre></div>
+</figure>
+</section>
+
+<section class="section">
+<h2 id="memory">A space larger than memory</h2>
+<p>With <code>memory: N</code> a space keeps at most about N MiB of its things in memory, in spans of 256. Those used least lately go to a file of the space's own and come back when they are needed, with no lock. Every exact answer is the same to the bit. Its links are made one after another, so <code>nearest</code> can now and then name another thing.</p>
+<figure class="code">
+<figcaption><a href="examples/memory.synaptic">memory.synaptic</a><span>synaptic run memory.synaptic</span></figcaption>
+<pre data-example="memory"><code>space Big { dim: 8, seed: 1, memory: 1 }   // at most about 1 MiB in memory
+space Free { dim: 8, seed: 1 }
+
+def place(i: Int) -&gt; List&lt;Float&gt; {
+  var v: List&lt;Float&gt; = [];
+  for k in 0..8 {
+    v = push(v, sin(float(i * 31 + k * 7) * 0.37));
+  }
+  return v;
+}
+
+var names: List&lt;String&gt; = [];
+var places: List&lt;List&lt;Float&gt;&gt; = [];
+for i in 0..5000 {
+  names = push(names, "p" + str(i));
+  places = push(places, place(i));
+}
+put(Big, names, at: places);
+put(Free, names, at: places);
+print("takes less memory:", size(Big, "bytes") &lt; size(Free, "bytes"));
+let a = nearest(Big, places[7], 5, exact: true);
+let b = nearest(Free, places[7], 5, exact: true);
+var same = 0;
+for i in 0..5 {
+  if (a[i].name == b[i].name &amp;&amp; a[i].dist == b[i].dist) {
+    same += 1;
+  }
+}
+print("of 5 nearest the same:", same);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="memory.out"><code>takes less memory: true
+of 5 nearest the same: 5
+</code></pre></div>
+</figure>
+<p>Names and tags stay in memory whatever the limit. What a limit costs in time is on <a href="performance.html#spaces">performance</a>.</p>
+</section>
+
+<section class="section">
+<h2 id="together">Together</h2>
+<p><code>examples/semantic_search.synaptic</code> puts these together:</p>
+<figure class="code">
+<figcaption><a href="examples/semantic_search.synaptic">semantic_search.synaptic</a><span>synaptic run semantic_search.synaptic</span></figcaption>
+<pre data-example="semantic_search"><code>// Search by text in an elliptic space.
+//
+// In an elliptic space a position and its opposite are one point, and no two points are
+// further apart than a quarter turn. `nearest` goes along the links between near neighbours
+// and can miss one, so it is compared here with a look at everything (`exact: true`).
+space Docs {
+  dim: 32,
+  model: elliptic,
+  embedding: hash,
+}
+
+def show(label: String, hits: List&lt;Hit&lt;Docs&gt;&gt;) {
+  print(label);
+  for h in hits {
+    print("  " + h.name + "  " + str(round(h.dist, 4)));
+  }
+}
+
+put(Docs, ["conformal maps preserve angles", "conformal scaling of a metric"], tags: "geometry");
+put(Docs, ["elliptic geometry identifies antipodes", "geodesics on the sphere are great circles"], tags: "geometry");
+put(Docs, ["hierarchical navigable small world graphs", "greedy routing in layered graphs"], tags: "graphs");
+put(Docs, ["virtual actors are activated on demand", "actors passivate when they are idle"], tags: "actors");
+put(Docs, "supervisors restart failed actors", tags: "actors");
+put(Docs, ["quantum gates are unitary matrices", "measurement collapses a quantum state"], tags: "quantum");
+put(Docs, "controlled gates entangle qubits", tags: "quantum");
+print("documents:", size(Docs));
+// 1. A text the space does not hold is placed by its spelling, and the documents nearest to it are found.
+let query = "angle preserving conformal maps";
+show("nearest:", nearest(Docs, query, 3));
+print("as many as a look at everything finds:", nearest(Docs, query, 3) == nearest(Docs, query, 3, exact: true));
+show("nearest of those about actors:", nearest(Docs, query, 2, tag: "actors"));
+show("no further than 1.1 from the idle actors:", nearest(Docs, "idle actors", within: 1.1));
+// 2. u and -u are the same point of an elliptic space.
+let u = point(Docs, "conformal maps");
+let minus_u = point(Docs, u.vec * -1.0);
+print("u == -u:", u == minus_u, "- dist(u, -u):", round(dist(u, minus_u), 9));
+print("same neighbours from u and from -u:", nearest(Docs, u, 3) == nearest(Docs, minus_u, 3));
+// 3. A zoom stretches the distances near a place; the positions stay.
+let g = point(Docs, "quantum gates");
+let m = point(Docs, "measurement collapses a quantum state");
+print("before the zoom: position", round(dist(g, m), 4), "stretched", round(g ~ m, 4));
+zoom(Docs, 3.0, at: g, width: 0.6);
+print("after the zoom:  position", round(dist(g, m), 4), "stretched", round(g ~ m, 4));
+zoom(Docs, 1.0 / 3.0, at: g, width: 0.6);
+print("and back:        position", round(dist(g, m), 4), "stretched", round(g ~ m, 4));
+// 4. A hit is an actor too: it exists only once a message reaches it.
+let best = nearest(Docs, query, 1)[0];
+print("active before:", is_active(best.entity));
+print("its name:", await best.entity ? Name(), "- touched:", await best.entity ? Touch());
+print("active after:", is_active(best.entity));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="semantic_search.out"><code>documents: 12
+nearest:
+  conformal maps preserve angles  0.6969
+  measurement collapses a quantum state  1.2108
+  conformal scaling of a metric  1.2152
+as many as a look at everything finds: true
+nearest of those about actors:
+  virtual actors are activated on demand  1.4153
+  supervisors restart failed actors  1.433
+no further than 1.1 from the idle actors:
+  virtual actors are activated on demand  0.7726
+  actors passivate when they are idle  0.9918
+  supervisors restart failed actors  1.0082
+u == -u: true - dist(u, -u): 0
+same neighbours from u and from -u: true
+before the zoom: position 1.0604 stretched 1.0604
+after the zoom:  position 1.0604 stretched 2.3432
+and back:        position 1.0604 stretched 1.0604
+active before: false
+its name: conformal maps preserve angles - touched: 1
+active after: true
+</code></pre></div>
+</figure>
+</section>
+</main>

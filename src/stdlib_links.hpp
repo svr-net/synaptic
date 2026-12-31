@@ -3,8 +3,8 @@
 
 #include <string>
 
-namespace conforma {
+namespace synaptic {
 
 const std::string& links_source();
 
-}  // namespace conforma
+}  // namespace synaptic

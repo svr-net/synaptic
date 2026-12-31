@@ -1,4 +1,4 @@
-// The parallel ordered map and set (include/conforma/par.hpp) on its own: each operation,
+// The parallel ordered map and set (include/synaptic/par.hpp) on its own: each operation,
 // and four threads putting, removing, reading, walking and popping at once, with the
 // invariants checked when they are done. Threads are made as the runtime makes them:
 // detached, counted out with fetch-add, waited for by spinning; no join.
@@ -14,10 +14,10 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/par.hpp"
+#include "synaptic/par.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 

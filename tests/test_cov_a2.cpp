@@ -4,11 +4,11 @@
 #include <string>
 #include <utility>
 
-#include "conforma/ast.hpp"
-#include "conforma/common.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/common.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 using ast::Pattern;
 
 namespace {
@@ -29,13 +29,13 @@ Diagnostic made(Diagnostic::Severity severity, int line, std::string hint) {
 }  // namespace
 
 TEST(cov_a_diagnostics, a_note_is_shown_as_a_note) {
-  const std::string text = render(made(Diagnostic::Severity::Note, 1, ""), "let x = 1;", "a.conforma");
-  CHECK_MSG(has(text, "a.conforma:1:1: note[E0000]: a message"), text);
-  CHECK(has(render(made(Diagnostic::Severity::Warning, 1, ""), "let x = 1;", "a.conforma"), "warning[E0000]"));
+  const std::string text = render(made(Diagnostic::Severity::Note, 1, ""), "let x = 1;", "a.synaptic");
+  CHECK_MSG(has(text, "a.synaptic:1:1: note[E0000]: a message"), text);
+  CHECK(has(render(made(Diagnostic::Severity::Warning, 1, ""), "let x = 1;", "a.synaptic"), "warning[E0000]"));
 }
 
 TEST(cov_a_diagnostics, a_hint_without_a_line_stands_alone) {
-  const std::string text = render(made(Diagnostic::Severity::Error, 0, "do this"), "let x = 1;", "a.conforma");
+  const std::string text = render(made(Diagnostic::Severity::Error, 0, "do this"), "let x = 1;", "a.synaptic");
   CHECK_MSG(has(text, "\n   = hint: do this\n"), text);
   CHECK(!has(text, "|"));
 }
@@ -43,7 +43,7 @@ TEST(cov_a_diagnostics, a_hint_without_a_line_stands_alone) {
 TEST(cov_a_diagnostics, json_escapes_every_control_character) {
   Diagnostic d = made(Diagnostic::Severity::Error, 1, "");
   d.message = std::string("a\rb\tc") + '\x01' + "d\"e\\f\ng";
-  const std::string text = to_json(d, "a.conforma");
+  const std::string text = to_json(d, "a.synaptic");
   CHECK_MSG(has(text, "a\\rb\\tc\\u0001d\\\"e\\\\f\\ng"), text);
   CHECK_EQ(json_escape(std::string(1, '\x1f')), std::string("\\u001f"));
 }

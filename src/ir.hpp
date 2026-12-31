@@ -1,4 +1,4 @@
-// Conforma - intermediate representations.
+// Synaptic - intermediate representations.
 //
 //   AST (checked)  --lower-->  HIR: a register machine per function / handler,
 //                              typed by the checker, with explicit moves and
@@ -10,7 +10,7 @@
 //                              inside a box
 //
 // The engine executes exactly these structures (src/engine.cpp is the HIR
-// interpreter); `conforma explain --ir` prints them with `print`.
+// interpreter); `synaptic explain --ir` prints them with `print`.
 //
 // ILoweringBackend is the seam for other targets (an LLVM or MLIR emitter
 // would implement it and receive the same Module); none is built here.
@@ -21,12 +21,12 @@
 #include <string>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/quantum.hpp"
-#include "conforma/value.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/quantum.hpp"
+#include "synaptic/value.hpp"
 #include "fuse.hpp"
 
-namespace conforma::ir {
+namespace synaptic::ir {
 
 using Reg = int;
 inline constexpr Reg kNoReg = -1;
@@ -150,7 +150,7 @@ struct Module {
   std::vector<RuntimeValue> consts;
   std::vector<QTemplate> qops;
   std::vector<Place> places;
-  /// The fused kernels of Fused ops (conforma/math.h): vector arithmetic, dot, norm, matvec, dots, distances.
+  /// The fused kernels of Fused ops (synaptic/math.h): vector arithmetic, dot, norm, matvec, dots, distances.
   std::vector<fuse::Kernel> kernels;
   /// What `print` shows for the values of each struct and enum. 0 is Option, 1 is Result.
   std::vector<std::shared_ptr<const RecordType>> records;
@@ -220,4 +220,4 @@ struct Schedule {
 /// Throws std::runtime_error when the fixed content alone is longer than the box.
 Schedule schedule(const QisaBlock& block, const quantum::GateTable* gates, const quantum::TimingModel& timing);
 
-}  // namespace conforma::ir
+}  // namespace synaptic::ir

@@ -1,10 +1,10 @@
-// Conforma - the WebGPU level of the chain `gpu` (conforma/math.h): a program compiled to
+// Synaptic - the WebGPU level of the chain `gpu` (synaptic/math.h): a program compiled to
 // WebAssembly, in a browser that has WebGPU and JavaScript Promise Integration (JSPI).
 //
 // The loader of a WebAssembly library (codegen.cpp, exports_js) asks the browser for a WebGPU
 // adapter and device when the program's backend is `gpu` or `qpu`, compiles the shader below
 // (webgpu_shader()) and gives the module two imports in place of the ones defined here:
-// conforma_webgpu_device, which names the adapter, and conforma_webgpu_run, which runs a kernel
+// synaptic_webgpu_device, which names the adapter, and synaptic_webgpu_run, which runs a kernel
 // on the device and returns once its results are read back. That one is async in JavaScript:
 // JSPI suspends the module while it waits (WebAssembly.Suspending) and the exported functions
 // give Promises (WebAssembly.promising). Without WebGPU or JSPI, or outside a browser, the
@@ -22,7 +22,7 @@
 #include <string_view>
 #include <vector>
 
-#include "conforma/common.hpp"
+#include "synaptic/common.hpp"
 #include "math_levels.hpp"
 
 #ifdef __EMSCRIPTEN__
@@ -30,16 +30,16 @@
 
 // The adapter's name into `name` (at most `capacity` bytes): its length, or -1 when the
 // loader gave the module no device.
-EM_JS(int, conforma_webgpu_device, (char* name, int capacity), { return -1; });
+EM_JS(int, synaptic_webgpu_device, (char* name, int capacity), { return -1; });
 // The kernel laid out as math_levels.hpp's GpuLayout says, run by webgpu_shader(): 1 when the
 // `work` doubles the shader wrote are in `out`, 0 when the device refuses it.
-EM_JS(int, conforma_webgpu_run,
+EM_JS(int, synaptic_webgpu_run,
       (const void* code, int code_words, const void* data, int data_count, const void* meta, int meta_words,
        const void* scalars, int scalar_count, int shape, int n, int cols, int blocks, int work, void* out),
       { return 0; });
 #endif
 
-namespace conforma::math {
+namespace synaptic::math {
 
 std::string_view webgpu_shader() {
   return R"wgsl(
@@ -334,7 +334,7 @@ fn f64_div(a: vec2<u32>, b: vec2<u32>) -> vec2<u32> {
 fn f64_neg(a: vec2<u32>) -> vec2<u32> { return vec2<u32>(a.x, a.y ^ 0x80000000u); }
 fn f64_abs(a: vec2<u32>) -> vec2<u32> { return vec2<u32>(a.x, a.y & 0x7FFFFFFFu); }
 
-// One shader runs every kernel: it reads the kernel's description (conforma/math.h) and runs
+// One shader runs every kernel: it reads the kernel's description (synaptic/math.h) and runs
 // it item by item, as the Vulkan level's shader does (src/math_gpu.comp). WGSL has no 64-bit
 // floats, so each double is its two 32-bit halves (x low, y high) and each operation is the
 // binary64 operation of the f64_* functions above, rounded to nearest even: the CPU's digits.
@@ -449,7 +449,7 @@ bool webgpu_ready() {
   std::uint32_t expected = 0;
   if (state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel)) {
     char name[256];
-    const int size = conforma_webgpu_device(name, static_cast<int>(sizeof name));
+    const int size = synaptic_webgpu_device(name, static_cast<int>(sizeof name));
     if (size >= 0) adapter.assign(name, static_cast<std::size_t>(size));
     state.store(size >= 0 ? 2 : 3, std::memory_order_release);
   }
@@ -459,7 +459,7 @@ bool webgpu_ready() {
 
 std::string webgpu_device() { return webgpu_ready() ? adapter : std::string(); }
 
-bool webgpu_run(const conforma_math_kernel& k, double* out) {
+bool webgpu_run(const synaptic_math_kernel& k, double* out) {
   if (!webgpu_ready()) return false;
   GpuLayout layout;
   if (!gpu_layout(k, layout)) return false;
@@ -469,7 +469,7 @@ bool webgpu_run(const conforma_math_kernel& k, double* out) {
   // A map's items are its results: the shader's are read back into `out` itself.
   std::vector<double> lanes(layout.map ? 0 : static_cast<std::size_t>(layout.work));
   double* got = layout.map ? out : lanes.data();
-  const int ran = conforma_webgpu_run(layout.code.data(), static_cast<int>(layout.code.size()), data.data(),
+  const int ran = synaptic_webgpu_run(layout.code.data(), static_cast<int>(layout.code.size()), data.data(),
                                       static_cast<int>(layout.items), layout.meta.data(), static_cast<int>(layout.meta.size()),
                                       k.scalars, static_cast<int>(k.n_scalars), layout.map ? 0 : 1, static_cast<int>(k.n),
                                       static_cast<int>(layout.map ? 1 : k.cols), static_cast<int>(layout.blocks),
@@ -484,8 +484,8 @@ bool webgpu_run(const conforma_math_kernel& k, double* out) {
 // Outside WebAssembly there is no browser: the loader that gives a device is JavaScript.
 bool webgpu_ready() { return false; }
 std::string webgpu_device() { return std::string(); }
-bool webgpu_run(const conforma_math_kernel&, double*) { return false; }
+bool webgpu_run(const synaptic_math_kernel&, double*) { return false; }
 
 #endif
 
-}  // namespace conforma::math
+}  // namespace synaptic::math

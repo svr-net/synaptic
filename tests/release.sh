@@ -11,7 +11,7 @@
 # a published release ("Cannot upload assets to an immutable release", HTTP 422). What GitHub itself answers is not
 # tested here.
 #
-#   tests/release.sh <the repository> <conforma-<version>-linux-x86_64.tar.gz> <its .sha256>
+#   tests/release.sh <the repository> <synaptic-<version>-linux-x86_64.tar.gz> <its .sha256>
 set -u
 root=$1
 tarball=$2
@@ -406,8 +406,8 @@ done_check
 check "a file of another version is refused, before GitHub is asked"
 github
 mkdir "$tmp/old"
-cp "$tarball" "$tmp/old/conforma-0.0.0-linux-x86_64.tar.gz"
-release 1 "$tmp/old/conforma-0.0.0-linux-x86_64.tar.gz"
+cp "$tarball" "$tmp/old/synaptic-0.0.0-linux-x86_64.tar.gz"
+release 1 "$tmp/old/synaptic-0.0.0-linux-x86_64.tar.gz"
 says "is not a file of version"
 asked_nothing
 done_check

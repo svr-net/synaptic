@@ -11,7 +11,7 @@ none one 2 2
 35 true
 Ok({Node(Leaf(1), Leaf(2)): 3, Node(Leaf(2), Leaf(1)): 4, Node(Node(Leaf(1), Leaf(1)), Leaf(2)): 5})
 5 11 1 {Cell(row: 1, col: 2): 11, Cell(row: 0, col: 0): 1}
-map_keys.conforma:102:7: error[E0900]: the map has no entry for the key Cell(row: 7, col: 7)
+map_keys.synaptic:102:7: error[E0900]: the map has no entry for the key Cell(row: 7, col: 7)
  102 | print(seen[cell(7, 7)]);
      |       ^^^^
 exit 1

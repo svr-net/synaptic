@@ -1,6 +1,6 @@
-// Conforma - the rest of elliptic conformal geometric algebra on the fused kernels: objects
-// and relations, conformal maps, grades, inverses, exp and log. See conforma/ecga_ops.hpp.
-#include "conforma/ecga_ops.hpp"
+// Synaptic - the rest of elliptic conformal geometric algebra on the fused kernels: objects
+// and relations, conformal maps, grades, inverses, exp and log. See synaptic/ecga_ops.hpp.
+#include "synaptic/ecga_ops.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,14 +13,14 @@
 #include <type_traits>
 #include <utility>
 
-#include "conforma/math.hpp"
+#include "synaptic/math.hpp"
 
-namespace conforma::ecga {
+namespace synaptic::ecga {
 
 namespace {
 
-constexpr std::uint8_t kIn = CONFORMA_MATH_INPUT;
-constexpr std::uint8_t kSc = CONFORMA_MATH_SCALAR;
+constexpr std::uint8_t kIn = SYNAPTIC_MATH_INPUT;
+constexpr std::uint8_t kSc = SYNAPTIC_MATH_SCALAR;
 constexpr double kEps = std::numeric_limits<double>::epsilon();
 constexpr double kPi = 3.14159265358979323846;
 /// A part this many times smaller than the whole is read as 0 when an object is classified
@@ -91,10 +91,10 @@ double max_abs(const Vec& a) {
 
 /// out[i] = f[i] a[i] + 0.0: one map kernel (the + 0.0 turns a -0 into 0).
 Vec scaled(const Vec& a, const std::vector<double>& f, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, CONFORMA_MATH_MUL, kSc, 0, CONFORMA_MATH_ADD};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}, {CONFORMA_MATH_VECTOR, f.data(), nullptr}};
+  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, SYNAPTIC_MATH_MUL, kSc, 0, SYNAPTIC_MATH_ADD};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, f.data(), nullptr}};
   const double sc[] = {0.0};
-  const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 2, sc, 1, a.size(), 1, 1};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 2, sc, 1, a.size(), 1, 1};
   Vec out(a.size());
   const double* x = a.data();
   const double* y = f.data();
@@ -104,11 +104,11 @@ Vec scaled(const Vec& a, const std::vector<double>& f, const math::Backend* back
 
 /// out[i] = x a[i] + y b[i] + 0.0: one map kernel.
 Vec combine(double x, const Vec& a, double y, const Vec& b, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kSc, 0, kIn, 0, CONFORMA_MATH_MUL, kSc, 1, kIn, 1, CONFORMA_MATH_MUL,
-                                          CONFORMA_MATH_ADD, kSc, 2, CONFORMA_MATH_ADD};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}, {CONFORMA_MATH_VECTOR, b.data(), nullptr}};
+  static constexpr std::uint8_t code[] = {kSc, 0, kIn, 0, SYNAPTIC_MATH_MUL, kSc, 1, kIn, 1, SYNAPTIC_MATH_MUL,
+                                          SYNAPTIC_MATH_ADD, kSc, 2, SYNAPTIC_MATH_ADD};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}, {SYNAPTIC_MATH_VECTOR, b.data(), nullptr}};
   const double sc[] = {x, y, 0.0};
-  const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 2, sc, 3, a.size(), 1, 1};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 2, sc, 3, a.size(), 1, 1};
   Vec out(a.size());
   const double* p = a.data();
   const double* q = b.data();
@@ -118,10 +118,10 @@ Vec combine(double x, const Vec& a, double y, const Vec& b, const math::Backend*
 
 /// out[i] = x a[i] + 0.0: one map kernel.
 Vec times(double x, const Vec& a, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kSc, 0, kIn, 0, CONFORMA_MATH_MUL, kSc, 1, CONFORMA_MATH_ADD};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}};
+  static constexpr std::uint8_t code[] = {kSc, 0, kIn, 0, SYNAPTIC_MATH_MUL, kSc, 1, SYNAPTIC_MATH_ADD};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}};
   const double sc[] = {x, 0.0};
-  const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 1, sc, 2, a.size(), 1, 1};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 1, sc, 2, a.size(), 1, 1};
   Vec out(a.size());
   const double* p = a.data();
   math::offer_map(backend, k, out.data(), [x, p](std::size_t i) { return x * p[i] + 0.0; });
@@ -130,11 +130,11 @@ Vec times(double x, const Vec& a, const math::Backend* backend) {
 
 /// The sum of a[i] b[i] w[i]: one sum kernel.
 double weighted(const Vec& a, const Vec& b, const std::vector<double>& w, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, CONFORMA_MATH_MUL, kIn, 2, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr},
-                                    {CONFORMA_MATH_VECTOR, b.data(), nullptr},
-                                    {CONFORMA_MATH_VECTOR, w.data(), nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 3, nullptr, 0, a.size(), 1, 1};
+  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, SYNAPTIC_MATH_MUL, kIn, 2, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr},
+                                    {SYNAPTIC_MATH_VECTOR, b.data(), nullptr},
+                                    {SYNAPTIC_MATH_VECTOR, w.data(), nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 3, nullptr, 0, a.size(), 1, 1};
   const double* x = a.data();
   const double* y = b.data();
   const double* z = w.data();
@@ -143,9 +143,9 @@ double weighted(const Vec& a, const Vec& b, const std::vector<double>& w, const 
 
 /// The sum of a[i]^2: one sum kernel.
 double sum_squares(const Vec& a, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 0, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 1, nullptr, 0, a.size(), 1, 1};
+  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 0, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 1, nullptr, 0, a.size(), 1, 1};
   const double* x = a.data();
   return math::offer_sum(backend, k, [x](std::size_t i) { return x[i] * x[i]; });
 }
@@ -154,11 +154,11 @@ double length(const Vec& a, const math::Backend* backend) { return std::sqrt(sum
 
 /// The sum of |a[i] b[i] w[i]|: the scale of the rounding of weighted(a, b, w).
 double weighted_abs(const Vec& a, const Vec& b, const std::vector<double>& w, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, CONFORMA_MATH_MUL, kIn, 2, CONFORMA_MATH_MUL, CONFORMA_MATH_ABS};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a.data(), nullptr},
-                                    {CONFORMA_MATH_VECTOR, b.data(), nullptr},
-                                    {CONFORMA_MATH_VECTOR, w.data(), nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 3, nullptr, 0, a.size(), 1, 1};
+  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, SYNAPTIC_MATH_MUL, kIn, 2, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_ABS};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a.data(), nullptr},
+                                    {SYNAPTIC_MATH_VECTOR, b.data(), nullptr},
+                                    {SYNAPTIC_MATH_VECTOR, w.data(), nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 3, nullptr, 0, a.size(), 1, 1};
   const double* x = a.data();
   const double* y = b.data();
   const double* z = w.data();
@@ -830,10 +830,10 @@ namespace {
 
 /// out[j] = row[j] - l * pivot[j]: one map kernel.
 void eliminate(double* row, const double* pivot, double l, std::size_t count, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kSc, 0, kIn, 1, CONFORMA_MATH_MUL, CONFORMA_MATH_SUB};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, row, nullptr}, {CONFORMA_MATH_VECTOR, pivot, nullptr}};
+  static constexpr std::uint8_t code[] = {kIn, 0, kSc, 0, kIn, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SUB};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, row, nullptr}, {SYNAPTIC_MATH_VECTOR, pivot, nullptr}};
   const double sc[] = {l};
-  const conforma_math_kernel k{CONFORMA_MATH_MAP, code, sizeof code, in, 2, sc, 1, count, 1, 1};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 2, sc, 1, count, 1, 1};
   std::vector<double> out(count);
   math::offer_map(backend, k, out.data(), [row, pivot, l](std::size_t j) { return row[j] - l * pivot[j]; });
   std::copy(out.begin(), out.end(), row);
@@ -842,9 +842,9 @@ void eliminate(double* row, const double* pivot, double l, std::size_t count, co
 /// The sum of a[j] b[j], j < count: one sum kernel.
 double dot_of(const double* a, const double* b, std::size_t count, const math::Backend* backend) {
   if (count == 0) return 0.0;
-  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, CONFORMA_MATH_MUL};
-  const conforma_math_input in[] = {{CONFORMA_MATH_VECTOR, a, nullptr}, {CONFORMA_MATH_VECTOR, b, nullptr}};
-  const conforma_math_kernel k{CONFORMA_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, count, 1, 1};
+  static constexpr std::uint8_t code[] = {kIn, 0, kIn, 1, SYNAPTIC_MATH_MUL};
+  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, a, nullptr}, {SYNAPTIC_MATH_VECTOR, b, nullptr}};
+  const synaptic_math_kernel k{SYNAPTIC_MATH_SUM, code, sizeof code, in, 2, nullptr, 0, count, 1, 1};
   return math::offer_sum(backend, k, [a, b](std::size_t j) { return a[j] * b[j]; });
 }
 
@@ -1162,4 +1162,4 @@ Vec interpolate(const Vec& v1, const Vec& v2, double t, const math::Backend* bac
   return product(Product::Geometric, exp_bivector(times(t, step, backend), backend), v1, backend);
 }
 
-}  // namespace conforma::ecga
+}  // namespace synaptic::ecga

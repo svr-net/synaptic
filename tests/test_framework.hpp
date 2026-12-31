@@ -19,7 +19,7 @@ std::vector<Case>& registry();
 /// Benchmarks are not tests: they run only with --bench, after the tests.
 std::vector<Case>& bench_registry();
 void fail(const char* file, int line, const std::string& message);
-/// Directory holding the example .conforma programs (overridable with --examples=).
+/// Directory holding the example .synaptic programs (overridable with --examples=).
 const std::string& examples_dir();
 
 struct Registrar {

@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/ecga.hpp"
-#include "conforma/ecga_ops.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/ecga.hpp"
+#include "synaptic/ecga_ops.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
-using namespace conforma::ecga;
+using namespace synaptic;
+using namespace synaptic::ecga;
 
 namespace {
 

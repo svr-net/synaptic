@@ -14,12 +14,12 @@
 
 #include <unistd.h>
 
-#include "conforma/actor.hpp"
-#include "conforma/kernel.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/actor.hpp"
+#include "synaptic/kernel.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 using namespace std::chrono_literals;
 
 namespace {
@@ -705,7 +705,7 @@ TEST(actor, write_ahead_log_and_replay) {
 }
 
 TEST(actor, file_snapshot_store_and_file_wal) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("conforma-test-actor-" + std::to_string(::getpid()));
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("synaptic-test-actor-" + std::to_string(::getpid()));
   std::filesystem::remove_all(dir);
   const ActorId odd{"counter", "a/b c%d"};  // characters that cannot be file names as they are
   {
@@ -1169,7 +1169,7 @@ TEST(actor, the_snapshot_store_serves_many_threads) {
 TEST(actor, the_logs_keep_every_record_of_many_threads) {
   const int threads = 6;
   const int each = 2000;
-  const auto path = (std::filesystem::temp_directory_path() / ("conforma_wal_threads-" + std::to_string(::getpid()) + ".log")).string();
+  const auto path = (std::filesystem::temp_directory_path() / ("synaptic_wal_threads-" + std::to_string(::getpid()) + ".log")).string();
   std::filesystem::remove(path);
   InMemoryWal memory;
   {
@@ -1235,7 +1235,7 @@ namespace {
 
 std::filesystem::path wal_dir(const std::string& name) {
   const std::filesystem::path dir =
-      std::filesystem::temp_directory_path() / ("conforma-wal-" + name + "-" + std::to_string(::getpid()));
+      std::filesystem::temp_directory_path() / ("synaptic-wal-" + name + "-" + std::to_string(::getpid()));
   std::filesystem::remove_all(dir);
   return dir;
 }
@@ -1320,7 +1320,7 @@ class Fields final : public Actor {
     if (values[1]) name_ = values[1]->as<std::string>();
   }
   bool state_entries(std::vector<std::string>& out) const override {
-    out = conforma::state_entries(two_fields(), values());
+    out = synaptic::state_entries(two_fields(), values());
     return true;
   }
 

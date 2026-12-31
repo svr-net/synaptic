@@ -10,13 +10,13 @@
 #include <thread>
 #include <vector>
 
-#include "conforma/common.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/math.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/math.hpp"
 #include "steps.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 

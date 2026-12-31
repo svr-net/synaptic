@@ -7,11 +7,11 @@
 #include <utility>
 #include <vector>
 
-#include "conforma/ast.hpp"
-#include "conforma/engine.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -190,8 +190,8 @@ TEST(cov_a_declarations, names_that_are_taken) {
 
 TEST(cov_a_declarations, two_files_cannot_export_one_name) {
   const std::map<std::string, std::string> disk = {
-      {"a.conforma", "import \"b.conforma\" as b;\nexport def add(a: Int, c: Int) -> Int { return a + c; }\n"},
-      {"b.conforma", "export def add(a: Int, c: Int) -> Int { return a - c; }\n"},
+      {"a.synaptic", "import \"b.synaptic\" as b;\nexport def add(a: Int, c: Int) -> Int { return a + c; }\n"},
+      {"b.synaptic", "export def add(a: Int, c: Int) -> Int { return a - c; }\n"},
   };
   const FileReader read = [&disk](const std::string& path, std::string& text) {
     const auto found = disk.find(path);
@@ -201,7 +201,7 @@ TEST(cov_a_declarations, two_files_cannot_export_one_name) {
   };
   SourceSet sources;
   std::vector<Diagnostic> diagnostics;
-  const auto program = load_program("a.conforma", read, sources, diagnostics);
+  const auto program = load_program("a.synaptic", read, sources, diagnostics);
   Checker checker;
   CHECK(!checker.check(*program, diagnostics));
   bool said = false;

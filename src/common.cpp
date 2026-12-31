@@ -1,4 +1,4 @@
-#include "conforma/common.hpp"
+#include "synaptic/common.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +15,7 @@
 #include <immintrin.h>
 #endif
 
-namespace conforma {
+namespace synaptic {
 
 // ---------------------------------------------------------------------------
 // Waiting without locks
@@ -310,4 +310,4 @@ std::string json_escape(std::string_view text) {
   return out;
 }
 
-}  // namespace conforma
+}  // namespace synaptic

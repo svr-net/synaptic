@@ -1,9 +1,9 @@
-// Conforma - link grammars (include/conforma/links.hpp): the text of a grammar, and of the words that fill its patterns,
+// Synaptic - link grammars (include/synaptic/links.hpp): the text of a grammar, and of the words that fill its patterns,
 // read into tables.
 //
 // What is here is read once, when a grammar is made: std:links puts the tables into a space (src/stdlib_links.cpp), and a
 // text is read from that space alone.
-#include "conforma/links.hpp"
+#include "synaptic/links.hpp"
 
 #include "byte_scan.hpp"
 
@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace conforma::links {
+namespace synaptic::links {
 namespace {
 
 // --- bytes ----------------------------------------------------------------------------------------------------------
@@ -1373,4 +1373,4 @@ std::string read_words(const std::string& text) {
   return w.out + stems.out;
 }
 
-}  // namespace conforma::links
+}  // namespace synaptic::links

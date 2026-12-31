@@ -1,5 +1,5 @@
-/* Calls the functions exported.conforma exports, from C: tests/native.sh builds the
- * program with `conforma build --lib` (exported.a, exported.h), compiles this file and
+/* Calls the functions exported.synaptic exports, from C: tests/native.sh builds the
+ * program with `synaptic build --lib` (exported.a, exported.h), compiles this file and
  * links the two. It prints what exported.js prints, the lines of exported.expected. */
 #include <inttypes.h>
 #include <stdio.h>
@@ -9,7 +9,7 @@
 
 /* What went wrong in the last call, or "ok". */
 static void report(void) {
-  const char* error = conforma_error();
+  const char* error = synaptic_error();
   fputs(error != NULL ? error : "ok\n", stdout);
 }
 
@@ -18,14 +18,14 @@ int main(void) {
 
   const char* name = "world";
   size_t n = greet(name, strlen(name));
-  printf("greet: %.*s\n", (int)n, (const char*)conforma_result());
+  printf("greet: %.*s\n", (int)n, (const char*)synaptic_result());
 
   const double xs[] = {1.0, 2.0, 3.0, 4.0};
   printf("mean: %g\n", mean(xs, 4));
 
   const float fs[] = {0.5f, 1.5f, 2.25f};
   n = scaled(fs, 3, 2.0f);
-  const float* out = (const float*)conforma_result();
+  const float* out = (const float*)synaptic_result();
   printf("scaled:");
   for (size_t i = 0; i < n; ++i) printf(" %g", out[i]);
   printf("\n");
@@ -34,7 +34,7 @@ int main(void) {
   printf("sum: %" PRIu32 "\n", sum(data, 4));
 
   n = utf8("hé", strlen("hé"));
-  const uint8_t* bytes = (const uint8_t*)conforma_result();
+  const uint8_t* bytes = (const uint8_t*)synaptic_result();
   printf("utf8:");
   for (size_t i = 0; i < n; ++i) printf(" %u", bytes[i]);
   printf("\n");
@@ -52,9 +52,9 @@ int main(void) {
   report();
   printf("add again: %" PRId64 "\n", again);
 
-  conforma_close();
+  synaptic_close();
   report();
   printf("after close: %" PRId64 "\n", deposit(1));
-  conforma_close();
+  synaptic_close();
   return 0;
 }

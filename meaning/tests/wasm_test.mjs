@@ -26,7 +26,7 @@ check('the words are what their name says', wordsSha === createHash('sha256').up
 has('sources: the SHA-256 of the words that read it', (await meaning.sources('main')), sha + '\t' + world.length + '\t' + wordsSha);
 has('info: the words that read the sources', (await meaning.info('main')), 'read by    ' + wordsSha + ' (1 source)');
 has('index: every part of it is found', (await meaning.index('main')), 'every one is found through the index');
-has('index: a link is kept in Conforma', (await meaning.index('main', 'MV')), 'u:MV\n  is         a link of the grammar\n  kept in    Conforma\n');
+has('index: a link is kept in Synaptic', (await meaning.index('main', 'MV')), 'u:MV\n  is         a link of the grammar\n  kept in    Synaptic\n');
 has('index: a stem is kept in the store', (await meaning.index('main', 'poodle')), 's:poodle\n  is         a stem, a form of one or a name\n  kept in    the store\n');
 let fed = 0;
 await meaning.put('progress', world, { progress: n => { fed = n; } });
@@ -74,7 +74,7 @@ threw = '';
 try { await meaning.ask('nothing', 'poodle'); } catch (e) { threw = e.message; }
 check('a branch nothing was put into says so, in plain words', threw === 'no program at /store/nothing.meaning yet: put a text or a file into its branch first', JSON.stringify(threw));
 
-// The engine's kernels on the math backend the host chose (Conforma's chains, each taking the first of its levels that is
+// The engine's kernels on the math backend the host chose (Synaptic's chains, each taking the first of its levels that is
 // there): the level is named, and the program file and the answers are the CPU's. The QPU's circuit gives a dot product
 // digits of its own, so the space it stores differs in its last digits: its facts and its answers are the CPU's.
 const levels = { shared: 'shared', gpu: 'gpu simulated on the CPU', qpu: 'qpu simulated on the gpu simulated on the CPU' };

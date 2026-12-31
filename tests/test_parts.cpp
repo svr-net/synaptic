@@ -1,6 +1,6 @@
 // Parts of a space, saved alone and loaded into another (docs/language.md, "Saving and loading"): what is refused, by the checker, by
 // `load` and by `clear`, and bytes that say something else than a save wrote. What parts do when all is well is in
-// tests/native/space_parts.conforma and space_part_search.conforma, compiled and in the interpreter.
+// tests/native/space_parts.synaptic and space_part_search.synaptic, compiled and in the interpreter.
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -12,13 +12,13 @@
 #include <string>
 #include <vector>
 
-#include "conforma/engine.hpp"
-#include "conforma/geometry.hpp"
-#include "conforma/math.hpp"
-#include "conforma/space_file.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/math.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -273,7 +273,7 @@ TEST(parts, a_part_that_was_changed_is_refused_or_does_no_harm) {
 }
 
 TEST(parts, a_file_that_cannot_be_written_or_holds_no_part_is_said) {
-  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "conforma_parts_folder";
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "synaptic_parts_folder";
   std::filesystem::create_directories(folder / "taken");
   CHECK_EQ(spacefile::write_file((folder / "x").string(), {1, 2, 3}), std::string());
   CHECK(spacefile::part_in((folder / "x").string()).empty());
@@ -486,12 +486,12 @@ TEST(parts, what_is_placed_by_its_name_is_placed_a_block_at_a_time) {
   }
   const std::shared_ptr<const spacefile::Part> part = spacefile::read_part(many.bytes());
   static std::atomic<std::size_t> asked{0};
-  conforma_math_vtable declines{};
-  declines.run = [](void*, const conforma_math_kernel*, double*) {
+  synaptic_math_vtable declines{};
+  declines.run = [](void*, const synaptic_math_kernel*, double*) {
     ++asked;
     return 0;
   };
-  CHECK_EQ(conforma_register_math("counts_for_parts", &declines, nullptr), 1);
+  CHECK_EQ(synaptic_register_math("counts_for_parts", &declines, nullptr), 1);
   Space s;
   s.manifold.dim = 3;
   s.manifold.model = Model::Spherical;

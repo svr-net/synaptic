@@ -12,11 +12,11 @@
 
 #include <unistd.h>
 
-#include "conforma/engine.hpp"
-#include "conforma/interop.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/interop.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
@@ -956,7 +956,7 @@ TEST(engine, a_failing_function_or_handler_gives_its_qubits_back) {
 TEST(examples, every_program_prints_its_expected_output) {
   std::set<std::string> seen;
   for (const auto& entry : std::filesystem::directory_iterator(t::examples_dir())) {
-    if (entry.path().extension() != ".conforma") continue;
+    if (entry.path().extension() != ".synaptic") continue;
     const std::string name = entry.path().stem().string();
     seen.insert(name);
     std::filesystem::path expected_path = entry.path();
@@ -974,7 +974,7 @@ TEST(examples, every_program_prints_its_expected_output) {
 TEST(examples, rejected_programs_get_their_expected_diagnostics) {
   std::size_t seen = 0;
   for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(t::examples_dir()) / "errors")) {
-    if (entry.path().extension() != ".conforma") continue;
+    if (entry.path().extension() != ".synaptic") continue;
     ++seen;
     const std::string source = read_file(entry.path());
     std::vector<Diagnostic> diagnostics;
@@ -990,14 +990,14 @@ TEST(examples, rejected_programs_get_their_expected_diagnostics) {
 
 // --- the reference -----------------------------------------------------------------------------
 
-// README.md and docs/language.md show programs in ```conforma blocks; a block followed by "prints"
+// README.md and docs/language.md show programs in ```synaptic blocks; a block followed by "prints"
 // and a plain block states its output. Each one is run here, so the pages cannot drift
-// away from the implementation; one that needs files of the reader's own, in a ```conforma check
+// away from the implementation; one that needs files of the reader's own, in a ```synaptic check
 // block, is checked.
 void run_the_programs_of(const std::string& page, std::size_t programs_at_least, std::size_t compared_at_least) {
-  const std::string text = read_file(std::filesystem::path(CONFORMA_DOCS_DIR).parent_path() / page);
-  CHECK_MSG(!text.empty(), page << " was not found beside " << CONFORMA_DOCS_DIR);
-  const std::string open = "```conforma\n";
+  const std::string text = read_file(std::filesystem::path(SYNAPTIC_DOCS_DIR).parent_path() / page);
+  CHECK_MSG(!text.empty(), page << " was not found beside " << SYNAPTIC_DOCS_DIR);
+  const std::string open = "```synaptic\n";
   const std::string close = "```";
   const std::string prints = "\n\nprints\n\n```\n";
   std::size_t at = 0;
@@ -1022,7 +1022,7 @@ void run_the_programs_of(const std::string& page, std::size_t programs_at_least,
       at = expected_end + close.size();
     }
   }
-  const std::string checked = "```conforma check\n";
+  const std::string checked = "```synaptic check\n";
   for (std::size_t from = text.find(checked); from != std::string::npos; from = text.find(checked, from + 1)) {
     const std::size_t begin = from + checked.size();
     std::vector<Diagnostic> diagnostics;
@@ -1062,8 +1062,8 @@ int byte_embedding(const char* text, size_t length, double* out, size_t dim, voi
 
 quantum::StatevectorBackend* sv(void* state) { return static_cast<quantum::StatevectorBackend*>(state); }
 
-conforma_backend_vtable statevector_vtable() {
-  conforma_backend_vtable vt{};
+synaptic_backend_vtable statevector_vtable() {
+  synaptic_backend_vtable vt{};
   vt.create = [](void*) -> void* {
     g_backends_alive.fetch_add(1);
     return new quantum::StatevectorBackend();
@@ -1097,18 +1097,18 @@ conforma_backend_vtable statevector_vtable() {
 
 TEST(interop, plugin_metric_embedding_and_backend) {
   static double scale = 2.0;
-  static const conforma_backend_vtable vt = statevector_vtable();
-  CHECK_EQ(conforma_register_metric("test_chord", &chord_metric, &scale, 0), 1);
-  CHECK_EQ(conforma_register_metric("test_chord", &chord_metric, &scale, 0), 0);  // taken
-  CHECK_EQ(conforma_register_metric("midpoint", &chord_metric, &scale, 0), 0);    // built in
-  CHECK_EQ(conforma_register_metric("bad name", &chord_metric, &scale, 0), 0);
-  CHECK_EQ(conforma_register_embedding("test_bytes", &byte_embedding, nullptr), 1);
-  CHECK_EQ(conforma_register_embedding("hash", &byte_embedding, nullptr), 0);
-  CHECK_EQ(conforma_register_backend("test_sv", &vt, nullptr), 1);
-  CHECK_EQ(conforma_register_backend("density", &vt, nullptr), 0);
-  conforma_backend_vtable broken = vt;
+  static const synaptic_backend_vtable vt = statevector_vtable();
+  CHECK_EQ(synaptic_register_metric("test_chord", &chord_metric, &scale, 0), 1);
+  CHECK_EQ(synaptic_register_metric("test_chord", &chord_metric, &scale, 0), 0);  // taken
+  CHECK_EQ(synaptic_register_metric("midpoint", &chord_metric, &scale, 0), 0);    // built in
+  CHECK_EQ(synaptic_register_metric("bad name", &chord_metric, &scale, 0), 0);
+  CHECK_EQ(synaptic_register_embedding("test_bytes", &byte_embedding, nullptr), 1);
+  CHECK_EQ(synaptic_register_embedding("hash", &byte_embedding, nullptr), 0);
+  CHECK_EQ(synaptic_register_backend("test_sv", &vt, nullptr), 1);
+  CHECK_EQ(synaptic_register_backend("density", &vt, nullptr), 0);
+  synaptic_backend_vtable broken = vt;
   broken.apply = nullptr;
-  CHECK_EQ(conforma_register_backend("test_broken", &broken, nullptr), 0);
+  CHECK_EQ(synaptic_register_backend("test_broken", &broken, nullptr), 0);
 
   const int calls_before = g_metric_calls.load();
   const Outcome space = run_ok("space P { dim: 8, model: elliptic, metric: test_chord, embedding: test_bytes }\n"
@@ -1152,22 +1152,22 @@ TEST(interop, hash_embedding) {
 }
 
 TEST(interop, the_c_engine_handle) {
-  CHECK(std::string(conforma_version()) == kVersion);
-  conforma_engine* engine = conforma_engine_new(3, 0);
+  CHECK(std::string(synaptic_version()) == kVersion);
+  synaptic_engine* engine = synaptic_engine_new(3, 0);
   CHECK(engine != nullptr);
   if (engine == nullptr) return;
-  CHECK_EQ(conforma_engine_run(engine, "let x = 6;\nprint(x * 7);\n"), 0);
-  CHECK_EQ(std::string(conforma_engine_output(engine)), std::string("42\n"));
-  CHECK_EQ(std::string(conforma_engine_diagnostics(engine)), std::string());
-  CHECK_EQ(conforma_engine_run(engine, "print(x + );\n"), 1);
-  const std::string diagnostics = conforma_engine_diagnostics(engine);
+  CHECK_EQ(synaptic_engine_run(engine, "let x = 6;\nprint(x * 7);\n"), 0);
+  CHECK_EQ(std::string(synaptic_engine_output(engine)), std::string("42\n"));
+  CHECK_EQ(std::string(synaptic_engine_diagnostics(engine)), std::string());
+  CHECK_EQ(synaptic_engine_run(engine, "print(x + );\n"), 1);
+  const std::string diagnostics = synaptic_engine_diagnostics(engine);
   CHECK(diagnostics.find("\"code\":\"E0210\"") != std::string::npos);
-  CHECK_EQ(conforma_engine_run(engine, "print(x + 1);\n"), 0);
-  CHECK_EQ(std::string(conforma_engine_output(engine)), std::string("42\n7\n"));
-  CHECK_EQ(conforma_engine_run(nullptr, "print(1);"), 1);
-  CHECK_EQ(conforma_engine_run(engine, nullptr), 1);
-  conforma_engine_free(engine);
-  conforma_engine_free(nullptr);
+  CHECK_EQ(synaptic_engine_run(engine, "print(x + 1);\n"), 0);
+  CHECK_EQ(std::string(synaptic_engine_output(engine)), std::string("42\n7\n"));
+  CHECK_EQ(synaptic_engine_run(nullptr, "print(1);"), 1);
+  CHECK_EQ(synaptic_engine_run(engine, nullptr), 1);
+  synaptic_engine_free(engine);
+  synaptic_engine_free(nullptr);
 }
 
 // --- benchmark: the same search through the language and the actors ---------------------------
@@ -1463,7 +1463,7 @@ namespace {
 /// A directory of its own for a test, empty at the start.
 std::filesystem::path fresh_directory(const std::string& name) {
   const std::filesystem::path dir =
-      std::filesystem::temp_directory_path() / ("conforma-" + name + "-" + std::to_string(::getpid()));
+      std::filesystem::temp_directory_path() / ("synaptic-" + name + "-" + std::to_string(::getpid()));
   std::filesystem::remove_all(dir);
   return dir;
 }
@@ -1765,7 +1765,7 @@ TEST(engine, main_is_the_start_and_gives_the_exit_status) {
 
 TEST(engine, files_are_streams_read_and_written_in_pieces) {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / ("conforma-files-" + std::to_string(::getpid()));
+  const fs::path dir = fs::temp_directory_path() / ("synaptic-files-" + std::to_string(::getpid()));
   fs::remove_all(dir);
   fs::create_directories(dir);
   EngineOptions options;
@@ -1834,11 +1834,11 @@ TEST(engine, files_are_streams_read_and_written_in_pieces) {
 
 TEST(engine, directories_the_environment_and_random_bytes) {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / ("conforma-dirs-" + std::to_string(::getpid()));
+  const fs::path dir = fs::temp_directory_path() / ("synaptic-dirs-" + std::to_string(::getpid()));
   fs::remove_all(dir);
   fs::create_directories(dir);
-  ::setenv("CONFORMA_TEST_VALUE", "a=b c", 1);
-  ::unsetenv("CONFORMA_TEST_ABSENT");
+  ::setenv("SYNAPTIC_TEST_VALUE", "a=b c", 1);
+  ::unsetenv("SYNAPTIC_TEST_ABSENT");
   EngineOptions options;
   options.args = {dir.string()};
   const Outcome out = run_ok(
@@ -1865,7 +1865,7 @@ TEST(engine, directories_the_environment_and_random_bytes) {
       "  try remove_dir(root + \"/a/b/c\");\n"
       "  try remove_dir(root + \"/a/b\");\n"
       "  print(try list_dir(root + \"/a\"), is_err(remove_dir(root + \"/a/b\")));\n"
-      "  print(env(\"CONFORMA_TEST_VALUE\"), env(\"CONFORMA_TEST_ABSENT\"), env(\"CONFORMA_TEST_VALUE=a\"));\n"
+      "  print(env(\"SYNAPTIC_TEST_VALUE\"), env(\"SYNAPTIC_TEST_ABSENT\"), env(\"SYNAPTIC_TEST_VALUE=a\"));\n"
       "  let k = random_bytes(32);\n"
       "  print(len(k), len(random_bytes(0)), k != random_bytes(32), len(random_bytes(1000)));\n"
       "  return Ok();\n"
@@ -1886,14 +1886,14 @@ TEST(engine, directories_the_environment_and_random_bytes) {
   CHECK(fs::is_directory(dir / "a"));
   CHECK(!fs::exists(dir / "a" / "b"));
   fs::remove_all(dir);
-  ::unsetenv("CONFORMA_TEST_VALUE");
+  ::unsetenv("SYNAPTIC_TEST_VALUE");
   expect_runtime_error("def main() with io {\n  let r = random_bytes(-1);\n}\n", 2, "between 0 and 1073741824 bytes");
 }
 
 TEST(engine, a_program_of_several_files_runs_as_one) {
   const std::map<std::string, std::string> disk = {
-      {"main.conforma", "import \"lib/math.conforma\";\ndef main() -> Int {\n  print(scaled(4), LIMIT);\n  print(checked(0));\n  return 0;\n}\n"},
-      {"lib/math.conforma", "const LIMIT = 10;\ndef scaled(n: Int) -> Int { return n * LIMIT; }\ndef checked(n: Int) -> Int {\n  return LIMIT / n;\n}\n"},
+      {"main.synaptic", "import \"lib/math.synaptic\";\ndef main() -> Int {\n  print(scaled(4), LIMIT);\n  print(checked(0));\n  return 0;\n}\n"},
+      {"lib/math.synaptic", "const LIMIT = 10;\ndef scaled(n: Int) -> Int { return n * LIMIT; }\ndef checked(n: Int) -> Int {\n  return LIMIT / n;\n}\n"},
   };
   const FileReader read = [&disk](const std::string& path, std::string& text) {
     const auto found = disk.find(path);
@@ -1903,7 +1903,7 @@ TEST(engine, a_program_of_several_files_runs_as_one) {
   };
   SourceSet sources;
   std::vector<Diagnostic> diagnostics;
-  auto program = load_program("main.conforma", read, sources, diagnostics);
+  auto program = load_program("main.synaptic", read, sources, diagnostics);
   CHECK(diagnostics.empty());
   Sink sink;
   EngineOptions options;
@@ -1923,12 +1923,12 @@ TEST(engine, a_program_of_several_files_runs_as_one) {
     CHECK_EQ(diagnostics[0].span.file, 1);
     CHECK_EQ(diagnostics[0].span.line, 4);
     const std::string shown = render(diagnostics[0], sources);
-    CHECK_MSG(shown.find("lib/math.conforma:4:") == 0, "rendered as: " << shown);
+    CHECK_MSG(shown.find("lib/math.synaptic:4:") == 0, "rendered as: " << shown);
   }
 }
 
 // --- the library --------------------------------------------------------------------------
-// Modules written in Conforma and held in the compiler: `import "std:list";`.
+// Modules written in Synaptic and held in the compiler: `import "std:list";`.
 
 TEST(library, every_module_is_in_canonical_form_and_holds_declarations_only) {
   CHECK(library_modules().size() >= 2);
@@ -2020,11 +2020,11 @@ TEST(library, a_session_brings_a_module_once) {
 
 TEST(library, a_program_of_files_holds_a_module_once_and_a_mistake_in_it_names_it) {
   const std::map<std::string, std::string> disk = {
-      {"main.conforma", "import \"std:list\";\nimport \"lib/rows.conforma\";\ndef main() -> Int {\n  print(top([4, 9, 2]), shout(\"a b\"));\n  return 0;\n}\n"},
-      {"lib/rows.conforma", "import \"std:list\";\nimport \"std:text\";\ndef top(xs: List<Int>) -> Option<Int> { return xs.largest(); }\n"
+      {"main.synaptic", "import \"std:list\";\nimport \"lib/rows.synaptic\";\ndef main() -> Int {\n  print(top([4, 9, 2]), shout(\"a b\"));\n  return 0;\n}\n"},
+      {"lib/rows.synaptic", "import \"std:list\";\nimport \"std:text\";\ndef top(xs: List<Int>) -> Option<Int> { return xs.largest(); }\n"
                             "def shout(s: String) -> String { return join(split(upper(s), \" \"), \"!\"); }\n"},
-      {"bad.conforma", "import \"std:list\";\ndef double(n: Int) -> Int { return n * 2; }\ndef main() {\n  let fs: List<Fn(Int) -> Int> = [double];\n  print(fs.contains(double));\n}\n"},
-      {"unordered.conforma", "import \"std:list\";\nstruct P { n: Int }\ndef main() {\n  var ps = [P(2), P(1)];\n  ps.sort();\n}\n"},
+      {"bad.synaptic", "import \"std:list\";\ndef double(n: Int) -> Int { return n * 2; }\ndef main() {\n  let fs: List<Fn(Int) -> Int> = [double];\n  print(fs.contains(double));\n}\n"},
+      {"unordered.synaptic", "import \"std:list\";\nstruct P { n: Int }\ndef main() {\n  var ps = [P(2), P(1)];\n  ps.sort();\n}\n"},
   };
   const FileReader read = [&disk](const std::string& path, std::string& text) {
     const auto found = disk.find(path);
@@ -2035,7 +2035,7 @@ TEST(library, a_program_of_files_holds_a_module_once_and_a_mistake_in_it_names_i
   {
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    auto program = load_program("main.conforma", read, sources, diagnostics);
+    auto program = load_program("main.synaptic", read, sources, diagnostics);
     CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
     CHECK_EQ(sources.files.size(), 2u);  // the program's own files: a module is not one of them
     Sink sink;
@@ -2053,7 +2053,7 @@ TEST(library, a_program_of_files_holds_a_module_once_and_a_mistake_in_it_names_i
     // of the module that compares, shown with the module's own text and the name of what was made.
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("bad.conforma", read, sources, diagnostics);
+    const auto program = load_program("bad.synaptic", read, sources, diagnostics);
     CHECK(diagnostics.empty());
     CHECK(!Engine::check(*program, diagnostics));
     CHECK(!diagnostics.empty());
@@ -2077,7 +2077,7 @@ TEST(library, a_program_of_files_holds_a_module_once_and_a_mistake_in_it_names_i
     // program's own file; the module's body was checked once, against what its `T` asks for.
     SourceSet sources;
     std::vector<Diagnostic> diagnostics;
-    const auto program = load_program("unordered.conforma", read, sources, diagnostics);
+    const auto program = load_program("unordered.synaptic", read, sources, diagnostics);
     CHECK(diagnostics.empty());
     CHECK(!Engine::check(*program, diagnostics));
     CHECK_EQ(diagnostics.size(), 1u);
@@ -2102,24 +2102,24 @@ FileReader reader_of(const std::map<std::string, std::string>& disk) {
   };
 }
 
-/// A program and the packages it needs: `/w/app` holds its conforma.package, the packages
+/// A program and the packages it needs: `/w/app` holds its synaptic.package, the packages
 /// are in `/w/app/packages`. `geometry` offers its module `shapes` and keeps `text` to itself.
 std::map<std::string, std::string> package_disk() {
   return {
-      {"/w/app/conforma.package", "# the application\nname app\nversion 0.1.0\nneeds geometry 1.2\n"},
-      {"/w/app/main.conforma",
+      {"/w/app/synaptic.package", "# the application\nname app\nversion 0.1.0\nneeds geometry 1.2\n"},
+      {"/w/app/main.synaptic",
        "import \"geometry:lib\" as geo;\nimport \"app:util/fmt\" as fmt;\n\ndef main() -> Int {\n"
        "  let c: geo.shapes.Circle = geo.shapes.Circle(r: 2.0);\n"
        "  print(geo.shapes.area(c), geo.label(), fmt.twice(geo.shapes.SIDES), c.grown().r);\n  return 0;\n}\n"},
-      {"/w/app/util/fmt.conforma", "def twice(n: Int) -> Int {\n  return n * 2;\n}\n"},
-      {"/w/app/packages/geometry/conforma.package", "name geometry\nversion 1.4.0\nneeds text 0.3\n"},
-      {"/w/app/packages/geometry/lib.conforma",
-       "import \"shapes.conforma\" as shapes;\nprivate import \"text:words\" as words;\n\ndef label() -> String {\n  return words.shout(\"circle\");\n}\n"},
-      {"/w/app/packages/geometry/shapes.conforma",
+      {"/w/app/util/fmt.synaptic", "def twice(n: Int) -> Int {\n  return n * 2;\n}\n"},
+      {"/w/app/packages/geometry/synaptic.package", "name geometry\nversion 1.4.0\nneeds text 0.3\n"},
+      {"/w/app/packages/geometry/lib.synaptic",
+       "import \"shapes.synaptic\" as shapes;\nprivate import \"text:words\" as words;\n\ndef label() -> String {\n  return words.shout(\"circle\");\n}\n"},
+      {"/w/app/packages/geometry/shapes.synaptic",
        "const SIDES = 4;\n\nstruct Circle {\n  r: Float,\n}\n\ndef area(c: Circle) -> Float {\n  return 3.0 * c.r * c.r;\n}\n\n"
        "def Circle.grown(c: Circle) -> Circle {\n  return Circle(r: c.r + 1.0);\n}\n"},
-      {"/w/app/packages/text/conforma.package", "name text\nversion 0.3.2\n"},
-      {"/w/app/packages/text/words.conforma", "def shout(s: String) -> String {\n  return s + \"!\";\n}\n"},
+      {"/w/app/packages/text/synaptic.package", "name text\nversion 0.3.2\n"},
+      {"/w/app/packages/text/words.synaptic", "def shout(s: String) -> String {\n  return s + \"!\";\n}\n"},
   };
 }
 
@@ -2146,12 +2146,12 @@ TEST(engine, a_program_reaches_the_files_of_the_packages_it_needs) {
   const FileReader read = reader_of(disk);
   SourceSet sources;
   std::vector<Diagnostic> diagnostics;
-  auto program = load_program("/w/app/main.conforma", read, sources, diagnostics);
+  auto program = load_program("/w/app/main.synaptic", read, sources, diagnostics);
   CHECK_MSG(diagnostics.empty(), "unexpected: " << (diagnostics.empty() ? std::string() : diagnostics[0].message));
   // The program's own file, its own package's file, and the files of the two packages.
   CHECK_EQ(sources.files.size(), 5u);
   bool found = false;
-  for (const SourceFile& file : sources.files) found = found || file.name == "/w/app/packages/geometry/shapes.conforma";
+  for (const SourceFile& file : sources.files) found = found || file.name == "/w/app/packages/geometry/shapes.synaptic";
   CHECK(found);
   Sink sink;
   EngineOptions options;
@@ -2165,55 +2165,55 @@ TEST(engine, a_program_reaches_the_files_of_the_packages_it_needs) {
 
   // A program in a directory below the package's: the package is found above it.
   std::map<std::string, std::string> below = disk;
-  below["/w/app/tools/check.conforma"] = "import \"geometry:shapes\" as shapes;\n\nprint(shapes.area(shapes.Circle(r: 1.0)));\n";
-  CHECK(load_problems(below, "/w/app/tools/check.conforma").empty());
+  below["/w/app/tools/check.synaptic"] = "import \"geometry:shapes\" as shapes;\n\nprint(shapes.area(shapes.Circle(r: 1.0)));\n";
+  CHECK(load_problems(below, "/w/app/tools/check.synaptic").empty());
 }
 
 TEST(engine, the_packages_of_a_program_are_checked_against_what_it_needs) {
   const std::map<std::string, std::string> disk = package_disk();
-  CHECK(load_problems(disk, "/w/app/main.conforma").empty());
+  CHECK(load_problems(disk, "/w/app/main.synaptic").empty());
   const auto with = [&disk](const std::string& path, const std::string& text) {
     std::map<std::string, std::string> changed = disk;
     changed[path] = text;
-    return load_problems(changed, "/w/app/main.conforma");
+    return load_problems(changed, "/w/app/main.synaptic");
   };
-  const std::string app = "/w/app/conforma.package";
+  const std::string app = "/w/app/synaptic.package";
   // The versions a requirement takes: the one given and the later ones before the next that may
   // change what the package offers; `=` takes that one only.
   CHECK(with(app, "name app\nversion 0.1.0\nneeds geometry 1\n").empty());
   CHECK(with(app, "name app\nversion 0.1.0\nneeds geometry 1.4.0\n").empty());
   CHECK(with(app, "name app\nversion 0.1.0\nneeds geometry =1.4.0\n").empty());
   CHECK(has_problem(with(app, "name app\nversion 0.1.0\nneeds geometry 1.5\n"),
-                    "E0215 `app` needs `geometry` 1.5 (/w/app/conforma.package:3), and /w/app/packages/geometry holds geometry 1.4.0"));
+                    "E0215 `app` needs `geometry` 1.5 (/w/app/synaptic.package:3), and /w/app/packages/geometry holds geometry 1.4.0"));
   CHECK(has_problem(with(app, "name app\nversion 0.1.0\nneeds geometry 2.0\n"), "needs `geometry` 2.0"));
   CHECK(has_problem(with(app, "name app\nversion 0.1.0\nneeds geometry =1.4.1\n"), "needs `geometry` =1.4.1"));
-  const std::string geometry = "/w/app/packages/geometry/conforma.package";
+  const std::string geometry = "/w/app/packages/geometry/synaptic.package";
   CHECK(with(geometry, "name geometry\nversion 1.4.0\nneeds text 0.3.2\n").empty());
   CHECK(has_problem(with(geometry, "name geometry\nversion 1.4.0\nneeds text 0.4\n"), "`geometry` needs `text` 0.4"));
   CHECK(has_problem(with(geometry, "name geometry\nversion 1.4.0\nneeds text 0.2\n"), "`geometry` needs `text` 0.2"));
   // What a manifest must say, and what it may not.
-  CHECK(has_problem(with(geometry, "name geometry\nversion 1.4\n"), "/w/app/packages/geometry/conforma.package:2: `version` takes three whole numbers"));
+  CHECK(has_problem(with(geometry, "name geometry\nversion 1.4\n"), "/w/app/packages/geometry/synaptic.package:2: `version` takes three whole numbers"));
   CHECK(has_problem(with(geometry, "version 1.4.0\n"), "the package has no name"));
   CHECK(has_problem(with(geometry, "name geometry\nversion 1.4.0\nlicense mit\n"), "`license` is not a line of a package"));
   CHECK(has_problem(with(geometry, "name shapes\nversion 1.4.0\n"), "names the package `shapes`, and it stands where `geometry` is looked for"));
   CHECK(has_problem(with(app, "name std\nversion 0.1.0\n"), "`name` takes one name"));
   // A package that is not needed, not there, or a path that leaves the package.
-  CHECK(has_problem(with("/w/app/main.conforma", "import \"text:words\";\n"), "E0215 `text` is not among the packages `app` needs"));
-  CHECK(has_problem(with("/w/app/main.conforma", "import \"geometry:../text/words\";\n"), "E0215 `geometry:../text/words` names no file inside the package"));
-  CHECK(has_problem(with("/w/app/main.conforma", "import \"geometry:circles\";\n"), "E0213 the file `/w/app/packages/geometry/circles.conforma` cannot be read"));
+  CHECK(has_problem(with("/w/app/main.synaptic", "import \"text:words\";\n"), "E0215 `text` is not among the packages `app` needs"));
+  CHECK(has_problem(with("/w/app/main.synaptic", "import \"geometry:../text/words\";\n"), "E0215 `geometry:../text/words` names no file inside the package"));
+  CHECK(has_problem(with("/w/app/main.synaptic", "import \"geometry:circles\";\n"), "E0213 the file `/w/app/packages/geometry/circles.synaptic` cannot be read"));
   std::map<std::string, std::string> no_text = disk;
-  no_text.erase("/w/app/packages/text/conforma.package");
-  CHECK(has_problem(load_problems(no_text, "/w/app/main.conforma"),
-                    "E0215 `geometry` needs the package `text`, and there is no /w/app/packages/text/conforma.package"));
+  no_text.erase("/w/app/packages/text/synaptic.package");
+  CHECK(has_problem(load_problems(no_text, "/w/app/main.synaptic"),
+                    "E0215 `geometry` needs the package `text`, and there is no /w/app/packages/text/synaptic.package"));
   std::map<std::string, std::string> no_manifest = disk;
   no_manifest.erase(app);
-  CHECK(has_problem(load_problems(no_manifest, "/w/app/main.conforma"),
-                    "E0215 `geometry:` names a package, and there is no conforma.package in the directory of `/w/app/main.conforma` or above it"));
+  CHECK(has_problem(load_problems(no_manifest, "/w/app/main.synaptic"),
+                    "E0215 `geometry:` names a package, and there is no synaptic.package in the directory of `/w/app/main.synaptic` or above it"));
   // A manifest above a program that names no package changes nothing, broken or not.
-  std::map<std::string, std::string> plain = {{"/w/conforma.package", "nothing here\n"}, {"/w/main.conforma", "print(1);\n"}};
-  CHECK(load_problems(plain, "/w/main.conforma").empty());
+  std::map<std::string, std::string> plain = {{"/w/synaptic.package", "nothing here\n"}, {"/w/main.synaptic", "print(1);\n"}};
+  CHECK(load_problems(plain, "/w/main.synaptic").empty());
   // `geometry` keeps `text` to itself: `geo.words` is not reached through it.
-  CHECK(has_problem(with("/w/app/main.conforma", "import \"geometry:lib\" as geo;\n\nprint(geo.words.shout(\"x\"));\n"),
+  CHECK(has_problem(with("/w/app/main.synaptic", "import \"geometry:lib\" as geo;\n\nprint(geo.words.shout(\"x\"));\n"),
                     "E0300 `geo.words` is not declared"));
 }
 

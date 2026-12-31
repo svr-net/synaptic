@@ -1,6 +1,6 @@
 # What was measured
 
-Every number Conforma states about its speed, its memory and its tests is on this page, and only here. The website
+Every number Synaptic states about its speed, its memory and its tests is on this page, and only here. The website
 shows a part of it.
 
 On the machine this was developed on, through the Docker targets above (one run; times

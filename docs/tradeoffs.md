@@ -1,6 +1,6 @@
 # Trade-offs: what is exact, what is approximate, what is random
 
-Conforma puts three kinds of answer side by side. The language marks which kind a
+Synaptic puts three kinds of answer side by side. The language marks which kind a
 function can return (its effects); this page says what each kind does and does not
 promise. The numbers were measured by `docker build --target bench` and
 `--target test` on this repository; they are not guarantees.
@@ -102,7 +102,7 @@ replay mode.
   `shots: N` they estimate it from `N` simulated runs of the swap test. The ancilla
   probability `p` then has the standard error `sqrt(p (1 - p) / N)`, and the kernel,
   being `2p - 1`, twice that: about 0.016 at 4,000 shots near `p = 0.5`. In
-  `examples/hybrid_kernel.conforma` the four sampled kernels differ from the exact
+  `examples/hybrid_kernel.synaptic` the four sampled kernels differ from the exact
   values by 0.01 or less as printed (two decimals).
 - A measured qubit must be reset before it is used again; the checker enforces it where
   it can see it and the machine where it cannot.
@@ -125,7 +125,7 @@ swap-test kernel took 31.0 us for vectors of dimension 8, 622.9 us for 32 and
 `depolarizing` after each gate, relaxation (`t1`) and dephasing (`t2`) while a qubit
 idles, and readout confusion (`readout_p01`, `readout_p10`), plus explicit `channel`
 statements and per-gate calibrations. It shows how noise lowers correlations (in
-`examples/noise.conforma` a Bell pair's ZZ correlation drops from 1 to 0.9474 with 2%
+`examples/noise.synaptic` a Bell pair's ZZ correlation drops from 1 to 0.9474 with 2%
 depolarizing per gate, and to 0.5033 after 20 us of idling) but it is not a model of
 any device: there is no crosstalk, no leakage and no time-correlated noise.
 
@@ -140,7 +140,7 @@ three qubits, 1 us for measure and reset) or from `defcal`. They determine the s
 `embedding: hash` places a text by hashing its letter trigrams into the coordinates. It
 is deterministic and needs no data. Texts that share spelling land near each other
 ("qubit register" and "Qubit Registers"); texts that share only meaning do not. For
-anything else, register an embedding plugin (`include/conforma/interop.hpp`).
+anything else, register an embedding plugin (`include/synaptic/interop.hpp`).
 
 ## Determinism
 

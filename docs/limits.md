@@ -1,4 +1,4 @@
-# What Conforma does not do yet
+# What Synaptic does not do yet
 
 - A space finds what a new entry meets by testing the
   round objects' own coordinates (inner products on the kernels), not through the meet and
@@ -17,7 +17,7 @@
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no
   length, so no way is shorter by miles. What repeats is one arrow, not a row of them, and
   a pattern makes no edges: there are no rules a space applies by itself.
-- The compiler goes through C++: `conforma build` needs a C++20 compiler on the machine
+- The compiler goes through C++: `synaptic build` needs a C++20 compiler on the machine
   that builds (Emscripten's for `--target wasm`). It does not emit machine code or
   WebAssembly itself. A WebAssembly program runs on one thread and under Node.js: a pool
   of threads (`threads: N`) is refused. A WebAssembly library (`--lib`) loads in Node.js
@@ -27,7 +27,7 @@
 - A program calls C++ (`extern`), and C and JavaScript call the functions it exports
   (`export def`), one call at a time; only numbers, Bool, String, Bytes, Vec, and lists
   (and, to C++, arrays) of them cross. The interpreter has no
-  C++ to call: such a program runs compiled (`conforma run` builds it first).
+  C++ to call: such a program runs compiled (`synaptic run` builds it first).
 - Loops are shared out among threads by `par_collect`, `par_fold` and `par_for`
   (`import "std:list";`), over a list or over a range (`range(a, b)` there makes no list),
   and only in a compiled program with `threads` above 1; the interpreter runs them in
@@ -51,10 +51,10 @@
   message, is not actor state, is not packed and is not compared; a `fn` that changes a
   `var` around it is lent that variable for one call and is not kept.
 - A module is a file. Its declarations join the program's names, or - imported by name,
-  `import "shapes.conforma" as shapes;` - are reached as `shapes.area(c)`; a `private`
+  `import "shapes.synaptic" as shapes;` - are reached as `shapes.area(c)`; a `private`
   declaration is known in its own file only, and so is a `private` field of a struct.
   A file offers the files it imports by name (`geo.shapes.area(c)`), unless it imports
-  them with `private import`. A package is a directory with a `conforma.package` (its
+  them with `private import`. A package is a directory with a `synaptic.package` (its
   name, its version, the versions of the packages it needs). The packages a program needs
   are directories `packages/NAME` beside its manifest: nothing fetches them from a
   network, and a program holds one version of each. The library is fifteen modules:
@@ -89,8 +89,8 @@
 - The simulators are the only quantum backends. `export-qasm` writes the instructions
   that ran, with the branches that were taken - not the program with its `if`s.
 - A `defcal` sets a gate's duration and noise; pulses are not simulated.
-- `-DCONFORMA_SIMD=ON` (the library built with `-mavx2`) and the CMake option
-  `-DCONFORMA_WASM=ON` of the library exist as build options and have not been verified.
+- `-DSYNAPTIC_SIMD=ON` (the library built with `-mavx2`) and the CMake option
+  `-DSYNAPTIC_WASM=ON` of the library exist as build options and have not been verified.
   (`--target wasm` does not use that option: its runtime is built by the two commands of
   the `wasm` docker target.)
 - Math backends `gpu` and `qpu`: the Vulkan level has run only on Mesa's lavapipe, a Vulkan

@@ -9,15 +9,15 @@
 #include <string>
 #include <vector>
 
-#include "conforma/space_file.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
-using namespace conforma;
+using namespace synaptic;
 
 namespace {
 
 std::string temp_file(const std::string& name) {
-  return (std::filesystem::temp_directory_path() / ("conforma_cov_d_" + std::to_string(::getpid()) + "_" + name)).string();
+  return (std::filesystem::temp_directory_path() / ("synaptic_cov_d_" + std::to_string(::getpid()) + "_" + name)).string();
 }
 
 }  // namespace

@@ -1,7 +1,7 @@
 # syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-# Conforma is built and tested through this file only.
+# Synaptic is built and tested through this file only.
 #
-#   docker build --target test     -o out .   g++ Release, warnings are errors; runs test_conforma as one process for
+#   docker build --target test     -o out .   g++ Release, warnings are errors; runs test_synaptic as one process for
 #                                             each processor (tests/run_tests.sh), then the binary on every example
 #                                             and command (tests/cli.sh), and every program of the website
 #                                             against the page that shows it (tests/site.sh)
@@ -11,24 +11,24 @@
 #   docker build --target bench    -o out .   EC-HNSW recall / hops / latency and circuit benchmarks (measured in the build)
 #   docker build --target native-bench -o out .  bench/: interpreter, native executable and hand-written C++, timed
 #   docker build --target gpu      -o out .   built with the Vulkan level of the math backend `gpu`
-#                                             (-DCONFORMA_GPU=ON) and run on Mesa's lavapipe, a Vulkan
+#                                             (-DSYNAPTIC_GPU=ON) and run on Mesa's lavapipe, a Vulkan
 #                                             device in software: every test, the levels timed, programs
 #                                             on `gpu` and `qpu` against the CPU (tests/gpu.sh)
-#   docker build --target cli      -o out .   the conforma binary alone
+#   docker build --target cli      -o out .   the synaptic binary alone
 #   docker build --target coverage -o out .   lines, functions and branches of src/ and include/ that the unit tests,
 #                                             tests/cli.sh, tests/native.sh and tests/site.sh run (gcovr): summary.txt, files.txt,
 #                                             missing.txt, exclusions.txt; CI holds it to tests/coverage-floor.txt
 #   docker build --target direct   -o out .   the plain g++ command of the README, then one example
-#   docker build --target native   -o out .   `conforma build`: every example, every program of docs/language.md and
+#   docker build --target native   -o out .   `synaptic build`: every example, every program of docs/language.md and
 #                                             tests/native/ compiled ahead of time, compared with the interpreter;
-#                                             --build-arg CONFORMA_SHARD=i/n takes part i of n (so does wasm)
-#   docker build --target dist     -o out .   the release build: conforma-<version>-linux-x86_64.tar.gz and its
+#                                             --build-arg SYNAPTIC_SHARD=i/n takes part i of n (so does wasm)
+#   docker build --target dist     -o out .   the release build: synaptic-<version>-linux-x86_64.tar.gz and its
 #                                             .sha256, made here, then unpacked and used on another system
-#   docker build --target wasm     -o out .   `conforma build --target wasm`: the same programs compiled to WebAssembly
+#   docker build --target wasm     -o out .   `synaptic build --target wasm`: the same programs compiled to WebAssembly
 #                                             by Emscripten and run by Node.js, compared with the interpreter
 #   docker build --target grammar  -o out .   the English grammar of grammar/: every entry asked of the index, and the sentences of
 #                                             tests/grammar/ read by it (tests/grammar.sh)
-#   docker build --target browser  -o out .   `conforma build --target wasm --lib`: the libraries of
+#   docker build --target browser  -o out .   `synaptic build --target wasm --lib`: the libraries of
 #                                             tests/native/exported/ called from a page in headless Chromium
 #
 # And of meaning/, the program that reads text into facts (its sources in meaning/src/engine, compiled by the compiler built here):
@@ -39,7 +39,8 @@
 #   docker build --target meaning-wasm -o out .  the page's WebAssembly library under Node.js (tests/wasm_test.mjs)
 #   docker build --target quality  -o out .   the quality gate: tests/quality scored, the report in out/quality.md
 #   docker build --target meaning-coverage -o out .  which lines of the engine its tests run, 95 of 100 at least
-#   docker build --target website  -o _site . the website: site/ and, in meaning/, the page that reads a text
+#   docker build --target website  -o _site . the website: the pages site/build.synaptic makes, and in meaning/ the engine
+#                                             of the page ask.html
 #
 # Each target writes what it measured into the output directory (test.txt, cli.txt, bench.txt, ...).
 # The base image is pinned by digest and taken from Google's mirror of Docker Hub. So is the image the release
@@ -74,16 +75,16 @@ COPY tests/*.cpp tests/*.hpp tests/
 COPY grammar/en.grammar grammar/en.words grammar/
 
 # --- g++ Release -------------------------------------------------------------
-# The command and the library alone (CONFORMA_TESTS=OFF): what native, wasm and browser use.
+# The command and the library alone (SYNAPTIC_TESTS=OFF): what native, wasm and browser use.
 FROM cli-sources AS cli-build
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCONFORMA_WERROR=ON -DCONFORMA_TESTS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSYNAPTIC_WERROR=ON -DSYNAPTIC_TESTS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
  && { cmake --build build -j"$(nproc)" > /build.txt 2>&1; s=$?; cat /build.txt; [ $s -eq 0 ]; } \
  && ! grep -q 'warning:' /build.txt
 
 # The same build with the unit tests added: the objects of the library are kept.
 FROM cli-build AS gcc-build
 COPY tests/*.cpp tests/*.hpp tests/
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . -B build -DCONFORMA_TESTS=ON > /dev/null \
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache cmake -S . -B build -DSYNAPTIC_TESTS=ON > /dev/null \
  && { cmake --build build -j"$(nproc)" > /tests-build.txt 2>&1; s=$?; cat /tests-build.txt; cat /tests-build.txt >> /build.txt; [ $s -eq 0 ]; } \
  && ! grep -q 'warning:' /build.txt
 
@@ -98,21 +99,21 @@ COPY README.md ./
 # The unit tests as one process for each processor (tests/run_tests.sh), each test once.
 FROM gcc-tree AS gcc-run
 RUN mkdir -p /out && cp /build.txt /out/build.txt \
- && { sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
+ && { sh tests/run_tests.sh build/test_synaptic > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 # The binary itself: every example, every rejected program, one pass over each command.
-RUN { sh tests/cli.sh /app/build/conforma /app/examples > /out/cli.txt 2>&1; s=$?; cat /out/cli.txt; exit $s; }
+RUN { sh tests/cli.sh /app/build/synaptic /app/examples > /out/cli.txt 2>&1; s=$?; cat /out/cli.txt; exit $s; }
 # The website: every program its pages show runs and prints what the page says, and the page of
 # every function has an entry for each built-in, gate and library function (tests/site.sh).
-# site/ comes in last, so that a change to the site builds nothing again; no other image holds it.
+# site/ comes in last, so that a change to the site builds nothing again. The page of the code counts the lines of meaning/.
+COPY meaning/ meaning/
 COPY site/ site/
-COPY meaning/index.html meaning/tandem.html meaning/codemap.html meaning/
-RUN { sh tests/site.sh /app/build/conforma /app/site /app/src > /out/site.txt 2>&1; s=$?; cat /out/site.txt; exit $s; }
+RUN { sh tests/site.sh /app/build/synaptic /app/site /app/src > /out/site.txt 2>&1; s=$?; cat /out/site.txt; exit $s; }
 
 FROM scratch AS test
 COPY --from=gcc-run /out/ /
 
 FROM scratch AS cli
-COPY --from=cli-build /app/build/conforma /conforma
+COPY --from=cli-build /app/build/synaptic /synaptic
 
 # --- clang++ Release ---------------------------------------------------------
 # clang (377 MB) in a stage of its own, under the sources rather than over them, so that a
@@ -124,7 +125,7 @@ RUN apt-get update \
 
 FROM clang-toolchain AS clang-build
 COPY --from=sources /app /app
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DCONFORMA_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DSYNAPTIC_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
  && { cmake --build build -j"$(nproc)" > /build.txt 2>&1; s=$?; cat /build.txt; [ $s -eq 0 ]; } \
  && ! grep -q 'warning:' /build.txt
 COPY tests/ tests/
@@ -132,32 +133,32 @@ COPY examples/ examples/
 COPY docs/ docs/
 COPY README.md ./
 RUN mkdir -p /out && cp /build.txt /out/build.txt \
- && { sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
+ && { sh tests/run_tests.sh build/test_synaptic > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
 FROM scratch AS clang
 COPY --from=clang-build /out/ /
 
 # --- sanitizers ----------------------------------------------------------------
 FROM sources AS sanitize-build
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=ASanUBSan -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null && cmake --build build -j"$(nproc)" --target test_conforma
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=ASanUBSan -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null && cmake --build build -j"$(nproc)" --target test_synaptic
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
 COPY README.md ./
 RUN mkdir -p /out \
- && { ASAN_OPTIONS=detect_leaks=1 sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
+ && { ASAN_OPTIONS=detect_leaks=1 sh tests/run_tests.sh build/test_synaptic > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
 FROM scratch AS sanitize
 COPY --from=sanitize-build /out/ /
 
 FROM sources AS tsan-build
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=TSan -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null && cmake --build build -j"$(nproc)" --target test_conforma
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=TSan -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null && cmake --build build -j"$(nproc)" --target test_synaptic
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
 COPY README.md ./
 RUN mkdir -p /out \
- && { TSAN_OPTIONS=halt_on_error=1 sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
+ && { TSAN_OPTIONS=halt_on_error=1 sh tests/run_tests.sh build/test_synaptic > /out/test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 60 /out/test.txt; else cat /out/test.txt; fi; exit $s; }
 
 FROM scratch AS tsan
 COPY --from=tsan-build /out/ /
@@ -174,7 +175,7 @@ RUN apt-get update \
 
 FROM gpu-toolchain AS gpu-build
 COPY --from=sources /app /app
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCONFORMA_WERROR=ON -DCONFORMA_GPU=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSYNAPTIC_WERROR=ON -DSYNAPTIC_GPU=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
  && { cmake --build build -j"$(nproc)" > /build.txt 2>&1; s=$?; cat /build.txt; [ $s -eq 0 ]; } \
  && ! grep -q 'warning:' /build.txt
 COPY tests/ tests/
@@ -187,21 +188,21 @@ FROM scratch AS gpu
 COPY --from=gpu-build /out/ /
 
 # --- the plain g++ command of the README, without CMake -----------------------------
-# A `conforma` without the reader of texts, which is made with it (CMakeLists.txt, Makefile).
+# A `synaptic` without the reader of texts, which is made with it (CMakeLists.txt, Makefile).
 FROM cli-sources AS direct-build
 COPY examples/ examples/
-RUN g++ -std=c++20 -O2 -DCONFORMA_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc src/*.cpp -o conforma -pthread \
- && mkdir -p /out && ./conforma run examples/tour.conforma > /out/direct.txt \
+RUN g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc src/*.cpp -o synaptic -pthread \
+ && mkdir -p /out && ./synaptic run examples/tour.synaptic > /out/direct.txt \
  && cmp /out/direct.txt examples/tour.expected && cat /out/direct.txt
 
 FROM scratch AS direct
 COPY --from=direct-build /out/ /
 
 # --- ahead-of-time compiled programs against the interpreter ---------------------------
-# The command and the library installed, as `conforma build` finds them: no unit tests compiled.
+# The command and the library installed, as `synaptic build` finds them: no unit tests compiled.
 FROM cli-build AS installed
 COPY grammar/en.grammar grammar/en.words grammar/
-RUN cmake --install build --prefix /opt/conforma > /dev/null
+RUN cmake --install build --prefix /opt/synaptic > /dev/null
 
 # --- the English grammar -----------------------------------------------------------------
 FROM installed AS grammar-run
@@ -209,27 +210,27 @@ COPY grammar/ grammar/
 COPY tests/grammar.sh tests/
 COPY tests/grammar/ tests/grammar/
 RUN mkdir -p /out \
- && { sh tests/grammar.sh /opt/conforma/bin/conforma /app /out > /out/grammar.txt 2>&1; s=$?; cat /out/grammar.txt; exit $s; }
+ && { sh tests/grammar.sh /opt/synaptic/bin/synaptic /app /out > /out/grammar.txt 2>&1; s=$?; cat /out/grammar.txt; exit $s; }
 
 FROM scratch AS grammar
 COPY --from=grammar-run /out/ /
 
-# CONFORMA_SHARD=i/n takes part i of n of the programs (tests/native.sh), so that CI runs the
+# SYNAPTIC_SHARD=i/n takes part i of n of the programs (tests/native.sh), so that CI runs the
 # parts as jobs side by side; 1/1, the default, is all of them.
 FROM installed AS native-run
-ARG CONFORMA_SHARD=1/1
+ARG SYNAPTIC_SHARD=1/1
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
 RUN mkdir -p /out \
- && { CONFORMA_SHARD=$CONFORMA_SHARD sh tests/native.sh /opt/conforma/bin/conforma /app/examples /app/docs/language.md /app/tests/native > /out/native.txt 2>&1; s=$?; cat /out/native.txt; exit $s; }
+ && { SYNAPTIC_SHARD=$SYNAPTIC_SHARD sh tests/native.sh /opt/synaptic/bin/synaptic /app/examples /app/docs/language.md /app/tests/native > /out/native.txt 2>&1; s=$?; cat /out/native.txt; exit $s; }
 
 FROM scratch AS native
 COPY --from=native-run /out/ /
 
 FROM native-run AS native-bench-run
 COPY bench/ bench/
-RUN { sh tests/native_bench.sh /opt/conforma/bin/conforma /app/bench > /out/native_bench.txt 2>&1; s=$?; cat /out/native_bench.txt; exit $s; }
+RUN { sh tests/native_bench.sh /opt/synaptic/bin/synaptic /app/bench > /out/native_bench.txt 2>&1; s=$?; cat /out/native_bench.txt; exit $s; }
 
 FROM scratch AS native-bench
 COPY --from=native-bench-run /out/ /
@@ -249,7 +250,7 @@ COPY --from=native-bench-run /out/ /
 # the reason in the same comment; exclusions.txt lists each. A run that fails is shown and
 # noted in summary.txt, and the reports are still made: the other targets hold the runs to
 # passing, and CI holds the coverage to tests/coverage-floor.txt (tests/coverage_floor.sh).
-# CONFORMA_TIMEOUT: the seconds a program may run, here, where nothing is optimised.
+# SYNAPTIC_TIMEOUT: the seconds a program may run, here, where nothing is optimised.
 FROM toolchain AS coverage-tools
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcovr \
@@ -257,29 +258,29 @@ RUN apt-get update \
 
 FROM coverage-tools AS coverage-build
 COPY --from=sources /app /app
-RUN --mount=type=cache,id=conforma-ccache,target=/root/.cache/ccache date +%s > /start \
- && cmake -S . -B build -DCMAKE_BUILD_TYPE=Coverage -DCONFORMA_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
+RUN --mount=type=cache,id=synaptic-ccache,target=/root/.cache/ccache date +%s > /start \
+ && cmake -S . -B build -DCMAKE_BUILD_TYPE=Coverage -DSYNAPTIC_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null \
  && { cmake --build build -j"$(nproc)" > /build.txt 2>&1; s=$?; cat /build.txt; [ $s -eq 0 ]; } \
  && ! grep -q 'warning:' /build.txt \
  && mkdir -p /out && echo "$(($(date +%s) - $(cat /start)))" > /steps && echo "build: $(cat /steps) s" > /out/runs.txt
 
 # Only what the runs read, so that a change to the reports does not run them again.
 FROM coverage-build AS coverage-run
-ARG CONFORMA_TIMEOUT=3600
+ARG SYNAPTIC_TIMEOUT=3600
 COPY tests/run_tests.sh tests/cli.sh tests/native.sh tests/coverage_cxx.sh tests/
 COPY tests/native/ tests/native/
 COPY examples/ examples/
 COPY docs/ docs/
 COPY README.md ./
-ENV CXX=/app/tests/coverage_cxx.sh CONFORMA_COVERAGE_DIR=/cov/programs
+ENV CXX=/app/tests/coverage_cxx.sh SYNAPTIC_COVERAGE_DIR=/cov/programs
 # The unit tests run beside tests/cli.sh and tests/native.sh, so that the processors their
 # last, longest tests leave idle do the rest; each run's time is from its own start.
 RUN mkdir -p /cov/programs; t0=$(date +%s); \
-    ( sh tests/run_tests.sh build/test_conforma > /out/test.txt 2>&1; \
+    ( sh tests/run_tests.sh build/test_synaptic > /out/test.txt 2>&1; \
       echo "unit tests (tests/run_tests.sh, $(nproc) processes): exit $?, $(($(date +%s) - t0)) s" > /cov/unit.txt ) & \
-    sh tests/cli.sh /app/build/conforma /app/examples > /out/cli.txt 2>&1; \
+    sh tests/cli.sh /app/build/synaptic /app/examples > /out/cli.txt 2>&1; \
     echo "tests/cli.sh: exit $?, $(($(date +%s) - t0)) s" > /cov/cli.txt; t1=$(date +%s); \
-    CONFORMA_TIMEOUT=$CONFORMA_TIMEOUT sh tests/native.sh /app/build/conforma /app/examples /app/docs/language.md /app/tests/native > /out/native.txt 2>&1; \
+    SYNAPTIC_TIMEOUT=$SYNAPTIC_TIMEOUT sh tests/native.sh /app/build/synaptic /app/examples /app/docs/language.md /app/tests/native > /out/native.txt 2>&1; \
     echo "tests/native.sh: exit $?, $(($(date +%s) - t1)) s" > /cov/native.txt; \
     wait; \
     cat /cov/unit.txt /cov/cli.txt /cov/native.txt >> /out/runs.txt; \
@@ -290,9 +291,9 @@ RUN mkdir -p /cov/programs; t0=$(date +%s); \
 # The programs of the website (tests/site.sh), last, as in the test target: a change to site/
 # runs only this again.
 COPY tests/site.sh tests/
+COPY meaning/ meaning/
 COPY site/ site/
-COPY meaning/index.html meaning/tandem.html meaning/codemap.html meaning/
-RUN t=$(date +%s); { sh tests/site.sh /app/build/conforma /app/site /app/src > /out/site.txt 2>&1; s=$?; }; \
+RUN t=$(date +%s); { sh tests/site.sh /app/build/synaptic /app/site /app/src > /out/site.txt 2>&1; s=$?; }; \
     echo "$(($(date +%s) - t))" >> /steps; echo "tests/site.sh: exit $s, $(tail -n 1 /steps) s" >> /out/runs.txt; \
     grep -v '^ok ' /out/site.txt | tail -n 40
 
@@ -340,31 +341,31 @@ RUN cmake -S . -B build -DCMAKE_EXE_LINKER_FLAGS=-static > /dev/null \
  && { cmake --build build -j"$(nproc)" > /link.txt 2>&1; s=$?; cat /link.txt; [ $s -eq 0 ]; } \
  && ! grep -q 'warning:' /link.txt
 RUN mkdir -p /out \
- && { build/test_conforma > /out/static_test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 3 /out/static_test.txt; else cat /out/static_test.txt; fi; exit $s; }
-# The tarball: what `cmake --install` lays out (bin/conforma, and the headers and the library `conforma build`
-# compiles against), and the documents, under one directory conforma-<version>/. The name takes the version from
+ && { build/test_synaptic > /out/static_test.txt 2>&1; s=$?; if [ $s -eq 0 ]; then tail -n 3 /out/static_test.txt; else cat /out/static_test.txt; fi; exit $s; }
+# The tarball: what `cmake --install` lays out (bin/synaptic, and the headers and the library `synaptic build`
+# compiles against), and the documents, under one directory synaptic-<version>/. The name takes the version from
 # the binary itself.
 COPY README.md CHANGELOG.md LICENSE ./
 COPY grammar/ /release/grammar/
 COPY tests/grammar/english.txt /release/grammar/sample.txt
-RUN version=$(build/conforma version | sed 's/^conforma //') && top=conforma-$version && tarball=$top-linux-x86_64.tar.gz \
+RUN version=$(build/synaptic version | sed 's/^synaptic //') && top=synaptic-$version && tarball=$top-linux-x86_64.tar.gz \
  && cmake --install build --prefix /dist/$top --strip > /dev/null \
  && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /dist/$top/ \
  && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp build/generated/reading.cpp /dist/$top/lib/wasm/src/ \
  && rm /dist/$top/lib/wasm/src/main.cpp \
- && readelf -l /dist/$top/bin/conforma > /elf.txt && readelf -d /dist/$top/bin/conforma >> /elf.txt \
+ && readelf -l /dist/$top/bin/synaptic > /elf.txt && readelf -d /dist/$top/bin/synaptic >> /elf.txt \
  && ! grep -E 'INTERP|NEEDED' /elf.txt \
  && tar -C /dist --sort=name --owner=0 --group=0 --numeric-owner -I 'gzip -9n' -cf /out/$tarball $top \
  && (cd /out && sha256sum $tarball > $tarball.sha256) \
  && { echo "built on $(. /etc/os-release && echo "$PRETTY_NAME") with $(g++ --version | head -n 1), $(ldd --version | head -n 1)"; \
-      echo "bin/conforma: $(wc -c < /dist/$top/bin/conforma) bytes, linked statically (no program interpreter, no shared library needed)"; \
+      echo "bin/synaptic: $(wc -c < /dist/$top/bin/synaptic) bytes, linked statically (no program interpreter, no shared library needed)"; \
       echo "$tarball: $(wc -c < /out/$tarball) bytes, sha256 $(cut -d' ' -f1 /out/$tarball.sha256)"; \
       tar -tzf /out/$tarball | sed 's/^/  /'; } > /out/dist.txt \
  && cat /out/dist.txt
 
 # Another system, with nothing of the build on it: the tarball is unpacked and used there (tests/dist.sh), first
 # as the image comes, with no compiler at all, then with that system's own g++ added and nothing else, for
-# `conforma build`. Last, .github/release.sh is run against a stand-in for gh with the two files
+# `synaptic build`. Last, .github/release.sh is run against a stand-in for gh with the two files
 # (tests/release.sh). What is exported has passed all three.
 FROM ${DIST_CHECK_IMAGE} AS dist-system
 
@@ -398,19 +399,19 @@ RUN { sh /check/dist.sh build /out /check/examples > /check/build.txt 2>&1; s=$?
 COPY --from=dist-wasm /check/wasm.txt /check/wasm.txt
 RUN cat /check/wasm.txt >> /out/dist.txt
 COPY CMakeLists.txt CHANGELOG.md /check/repository/
-COPY include/conforma/common.hpp /check/repository/include/conforma/common.hpp
-COPY meaning/src/engine/program.conforma /check/repository/meaning/src/engine/program.conforma
+COPY include/synaptic/common.hpp /check/repository/include/synaptic/common.hpp
+COPY meaning/src/engine/program.synaptic /check/repository/meaning/src/engine/program.synaptic
 COPY .github/release.sh /check/repository/.github/release.sh
 COPY tests/release.sh /check/release.sh
-RUN { sh /check/release.sh /check/repository /out/conforma-*-linux-x86_64.tar.gz /out/conforma-*-linux-x86_64.tar.gz.sha256 > /out/release.txt 2>&1; s=$?; \
+RUN { sh /check/release.sh /check/repository /out/synaptic-*-linux-x86_64.tar.gz /out/synaptic-*-linux-x86_64.tar.gz.sha256 > /out/release.txt 2>&1; s=$?; \
       cat /out/release.txt; exit $s; }
 
 FROM scratch AS dist
 COPY --from=dist-check /out/ /
 
 # --- programs compiled to WebAssembly against the interpreter ---------------------------
-# The runtime library compiled for WebAssembly (warnings are errors): what `conforma build --target wasm`
-# links a program with, lib/wasm/libconforma.a beside the native library.
+# The runtime library compiled for WebAssembly (warnings are errors): what `synaptic build --target wasm`
+# links a program with, lib/wasm/libsynaptic.a beside the native library.
 FROM ${WASM_TOOLCHAIN} AS wasm-build
 COPY include/ include/
 COPY src/ src/
@@ -419,18 +420,18 @@ RUN mkdir -p /wasm \
  && ls src/*.cpp | grep -v '^src/main.cpp$' | xargs -P "$(nproc)" -I{} sh -c \
       'em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
  && em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -w -Iinclude -c generated/reading.cpp -o /wasm/reading.o \
- && emar rcs /wasm/libconforma.a /wasm/*.o
+ && emar rcs /wasm/libsynaptic.a /wasm/*.o
 
 FROM ${WASM_TOOLCHAIN} AS wasm-run
-ARG CONFORMA_SHARD=1/1
-COPY --from=installed /opt/conforma /opt/conforma
-COPY --from=wasm-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
+ARG SYNAPTIC_SHARD=1/1
+COPY --from=installed /opt/synaptic /opt/synaptic
+COPY --from=wasm-build /wasm/libsynaptic.a /opt/synaptic/lib/wasm/libsynaptic.a
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
 RUN mkdir -p /out \
  && { { em++ --version | head -n 1; echo "node $(node --version)"; \
-        CONFORMA_TARGET=wasm CONFORMA_SHARD=$CONFORMA_SHARD sh tests/native.sh /opt/conforma/bin/conforma /app/examples /app/docs/language.md /app/tests/native; } \
+        SYNAPTIC_TARGET=wasm SYNAPTIC_SHARD=$SYNAPTIC_SHARD sh tests/native.sh /opt/synaptic/bin/synaptic /app/examples /app/docs/language.md /app/tests/native; } \
         > /out/wasm.txt 2>&1; s=$?; cat /out/wasm.txt; exit $s; }
 
 FROM scratch AS wasm
@@ -442,10 +443,10 @@ COPY --from=wasm-run /out/ /
 # shell as Debian 13 packages it (539 MB with its libraries, against 736 MB for the whole
 # browser): it must show what the program's .expected holds.
 FROM ${WASM_TOOLCHAIN} AS browser-build
-COPY --from=installed /opt/conforma /opt/conforma
-COPY --from=wasm-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
+COPY --from=installed /opt/synaptic /opt/synaptic
+COPY --from=wasm-build /wasm/libsynaptic.a /opt/synaptic/lib/wasm/libsynaptic.a
 COPY tests/ tests/
-RUN sh tests/browser.sh build /opt/conforma/bin/conforma /app/tests/native/exported /site
+RUN sh tests/browser.sh build /opt/synaptic/bin/synaptic /app/tests/native/exported /site
 
 FROM ${DIST_CHECK_IMAGE} AS browser-tools
 RUN apt-get update \
@@ -462,7 +463,7 @@ COPY --from=browser-run /out/ /
 
 # --- benchmarks ------------------------------------------------------------------
 FROM gcc-tree AS bench-run
-RUN mkdir -p /out && { build/test_conforma --bench --filter=bench > /out/bench.txt 2>&1; s=$?; tail -n 80 /out/bench.txt; exit $s; }
+RUN mkdir -p /out && { build/test_synaptic --bench --filter=bench > /out/bench.txt 2>&1; s=$?; tail -n 80 /out/bench.txt; exit $s; }
 
 FROM scratch AS bench
 COPY --from=bench-run /out/ /
@@ -486,7 +487,7 @@ EOF
 
 # The compiler and its native runtime (the stage `installed`), where there are Node.js and Emscripten too.
 FROM wasm-toolchain-new AS meaning-toolchain
-COPY --from=installed /opt/conforma /opt/conforma
+COPY --from=installed /opt/synaptic /opt/synaptic
 
 # The runtime compiled for WebAssembly as the stage `wasm-build` compiles it, but with vector instructions (-msimd128), which make the
 # links between near names in half the time: what the page's library is linked with.
@@ -497,10 +498,10 @@ COPY --from=cli-build /app/build/generated/ src/
 RUN mkdir -p /wasm \
  && ls src/*.cpp | grep -v '^src/main.cpp$' | xargs -P "$(nproc)" -I{} sh -c \
       'em++ -std=c++20 -O2 -msimd128 -ffp-contract=off -fwasm-exceptions -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
- && emar rcs /wasm/libconforma.a /wasm/*.o
+ && emar rcs /wasm/libsynaptic.a /wasm/*.o
 
 # --- what English is read by
-# What the reader reads English by, two files of the space's own bytes, loaded as they are (grammar/README.md): Conforma's grammar, the
+# What the reader reads English by, two files of the space's own bytes, loaded as they are (grammar/README.md): Synaptic's grammar, the
 # same whatever is read, and the words that fill its patterns, which a store keeps. The page takes them packed, and by the words' SHA-256
 # whether it has them.
 FROM wasm-toolchain-new AS language
@@ -513,19 +514,19 @@ RUN mkdir /packed && for f in en.grammar en.words; do gzip -9 -n -c /$f > /packe
 FROM meaning-toolchain AS engine-build
 COPY meaning/src/engine/ src/engine/
 # A warning fails the build too: the space's links between near neighbours made and used by no question (W0601) is one.
-RUN mkdir -p build && /opt/conforma/bin/conforma check --strict src/engine/main.conforma \
- && /opt/conforma/bin/conforma build src/engine/main.conforma -o build/meaning
+RUN mkdir -p build && /opt/synaptic/bin/synaptic check --strict src/engine/main.synaptic \
+ && /opt/synaptic/bin/synaptic build src/engine/main.synaptic -o build/meaning
 COPY --from=language /en.grammar /en.words build/
 
 FROM scratch AS tools
 COPY --from=engine-build /app/build/meaning /app/build/en.grammar /app/build/en.words /
 
-# The engine's tests: the modules checked one by one (tests/engine/engine_test.conforma against its .expected), the executable as a user
+# The engine's tests: the modules checked one by one (tests/engine/engine_test.synaptic against its .expected), the executable as a user
 # runs it (tests/cli.sh), on the built-in texts and the FineWeb-Edu samples, and everything it goes by found through its one index
 # (tests/index_test.mjs, the report in out/index.txt).
 FROM engine-build AS engine-test-build
 COPY meaning/tests/engine/ tests/engine/
-RUN /opt/conforma/bin/conforma build tests/engine/engine_test.conforma -o build/engine_test
+RUN /opt/synaptic/bin/synaptic build tests/engine/engine_test.synaptic -o build/engine_test
 FROM engine-test-build AS engine-test-run
 COPY meaning/tests/cli.sh meaning/tests/index_test.mjs meaning/tests/part.mjs tests/
 COPY meaning/tests/texts/ tests/texts/
@@ -539,7 +540,7 @@ FROM scratch AS meaning
 COPY --from=engine-test-run /out/ /
 
 # Which lines of the engine its tests run: the executable, the engine's tests and the library built once more to count them
-# (`conforma build --lines` with a compiler that counts, read by gcov: tests/coverage.mjs), then run on tests/engine, tests/cli.sh and
+# (`synaptic build --lines` with a compiler that counts, read by gcov: tests/coverage.mjs), then run on tests/engine, tests/cli.sh and
 # the development sentences and the checks of tests/quality. It fails when fewer than 95 of 100 lines of src/engine and of the reader,
 # std:reading.…, run; the report is out/coverage.md.
 FROM meaning-toolchain AS counted-build
@@ -547,8 +548,8 @@ COPY meaning/src/engine/ src/engine/
 COPY meaning/tests/engine/ tests/engine/
 RUN mkdir -p build /counts/meaning /counts/engine_test /counts/lib \
  && printf '#!/bin/sh\nexec g++ "$@" -O1 --coverage -fprofile-update=atomic -fprofile-abs-path -dumpdir "$COUNTS/"\n' > /counting && chmod +x /counting \
- && printf '%s\n' 'meaning src/engine/main.conforma' 'engine_test tests/engine/engine_test.conforma' 'lib --lib src/engine/lib.conforma' \
-    | xargs -P 3 -I{} sh -c 'set -- {}; name=$1; shift; COUNTS=/counts/$name CXX=/counting /opt/conforma/bin/conforma build --lines "$@" -o build/$name' \
+ && printf '%s\n' 'meaning src/engine/main.synaptic' 'engine_test tests/engine/engine_test.synaptic' 'lib --lib src/engine/lib.synaptic' \
+    | xargs -P 3 -I{} sh -c 'set -- {}; name=$1; shift; COUNTS=/counts/$name CXX=/counting /opt/synaptic/bin/synaptic build --lines "$@" -o build/$name' \
  && g++ -O1 --coverage -Ibuild tests/engine/lib_test.cpp build/lib.a -o build/lib_test -pthread
 FROM counted-build AS counted-run
 COPY --from=language /en.grammar /en.words build/
@@ -566,7 +567,7 @@ RUN mkdir -p /out && printf '#!/bin/sh\n[ "$1" = --threads ] || set -- --threads
       'env MEANING_GRAMMAR=/en.grammar node tests/quality/score.mjs build/meaning tests/quality --checks' \
       'env MEANING_GRAMMAR=/en.grammar build/counted --repo /sentences put /sentences.txt' \
     | xargs -P 4 -I{} sh -c 'o=$(mktemp); {} > "$o" 2>&1 || { cat "$o"; echo "FAIL {}"; exit 1; }' \
- && node tests/coverage.mjs 95 /out /opt/conforma/bin/conforma /counts/meaning /counts/engine_test /counts/lib
+ && node tests/coverage.mjs 95 /out /opt/synaptic/bin/synaptic /counts/meaning /counts/engine_test /counts/lib
 FROM scratch AS meaning-coverage
 COPY --from=counted-run /out/ /
 
@@ -590,11 +591,11 @@ FROM scratch AS quality
 COPY --from=quality-run /out/ /
 
 # --- the page
-# The engine as a WebAssembly library (`export def` in src/engine/lib.conforma): meaning-core.js and meaning-core.wasm.
+# The engine as a WebAssembly library (`export def` in src/engine/lib.synaptic): meaning-core.js and meaning-core.wasm.
 FROM meaning-toolchain AS page-build
-COPY --from=simd-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
+COPY --from=simd-build /wasm/libsynaptic.a /opt/synaptic/lib/wasm/libsynaptic.a
 COPY meaning/src/engine/ src/engine/
-RUN mkdir -p build/wasm && /opt/conforma/bin/conforma build --target wasm --lib src/engine/lib.conforma -o build/wasm/meaning-core
+RUN mkdir -p build/wasm && /opt/synaptic/bin/synaptic build --target wasm --lib src/engine/lib.synaptic -o build/wasm/meaning-core
 
 # The library under Node.js through meaning.js, as the page calls it.
 FROM page-build AS page-run
@@ -606,22 +607,16 @@ RUN mkdir -p /out && { node tests/wasm_test.mjs build/wasm > /out/wasm.txt 2>&1;
 FROM scratch AS meaning-wasm
 COPY --from=page-run /out/ /
 
-FROM wasm-toolchain-new AS pages
-COPY Dockerfile meaning/index.html meaning/tandem.html meaning/meaning.js /count/
-COPY meaning/src/ /count/src/
-COPY meaning/tests/ /count/tests/
-COPY meaning/index.html meaning/codemap.html meaning/tandem.html meaning/meaning.js /pages/
-# The code map's line counts are counted here, so that none can be out of date.
-RUN cd /count && grep -o 'data-lines="[^"]*"' /pages/codemap.html | sed 's/^data-lines="//; s/"$//' | while read -r files; do \
-      n=$(cat $files | wc -l) && [ "$n" -gt 0 ] && sed -i "s#data-lines=\"$files\">-<#>$n<#" /pages/codemap.html || exit 1; \
-    done && ! grep -q 'data-lines' /pages/codemap.html
+# The website: the pages, and in meaning/ what the page ask.html runs: the engine, its grammar and words, and the samples.
+FROM cli-build AS pages
+COPY meaning/ meaning/
+COPY site/ site/
 ARG BUILD_ID=dev
-RUN sed -i "s#'./meaning.js'#'./meaning.js?v=${BUILD_ID}'#; s#BUILD_ID = 'dev'#BUILD_ID = '${BUILD_ID}'#" /pages/index.html
+RUN build/synaptic run site/build.synaptic . /pages && mkdir -p /pages/meaning \
+ && sed "s#BUILD_ID = 'dev'#BUILD_ID = '${BUILD_ID}'#; s#meaning.js'#meaning.js?v=${BUILD_ID}'#" -i /pages/ask.html && cp meaning/meaning.js /pages/meaning/
 
-# The website: the pages of site/ as they are, and in meaning/ the page that reads a text, its library and the samples.
 FROM scratch AS website
-COPY site/ /
+COPY --from=pages /pages/ /
 COPY --from=page-build /app/build/wasm/ /meaning/
 COPY --from=language /packed/ /meaning/
 COPY --from=fineweb /rows.json /large.jso[n] /meaning/fineweb/
-COPY --from=pages /pages/ /meaning/

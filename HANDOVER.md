@@ -17,10 +17,13 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   took its place were joined here with their histories: svr-net/conforma, the language, to release 6.1.1 and its pull request 131, and
   svr-net/meaning, the program that reads text, to release 13.0.1. Numbers of pull requests in older commits and documents are those of
   the repository they were made in.
-- Both have one version from 14.0.0 on, above either's last.
+- Both have one version from 14.0.0 on, above either's last, and the language is called Synaptic, which was Conforma until then.
+- The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
+  Engine, The Language and `ask.html`, Meaning's page. `tests/site.sh` checks the pages it makes, `meaning/tests/page_test.mjs` the running
+  engine.
 - Reading a text is a call of the language, `read_into(S, path)`. The reader is the library's `std:reading` and its parts
-  (`src/stdlib_reading.cpp`), which Meaning uses too. `src/reading.conforma` is the program around it that is compiled when the language
-  is built (`conforma_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
+  (`src/stdlib_reading.cpp`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
+  is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
 
 ## What comes next
 
@@ -41,9 +44,9 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 - **Checks.** `.github/workflows/ci.yml` runs every target on every pull request, builds the website and tests its page. On `main` it
   also publishes the website (GitHub Pages, from GitHub Actions), tests the published page, measures the coverage of the tests, and then
   makes the release if the version is new.
-- **Releases.** `.github/release.sh` releases the version of `include/conforma/common.hpp`; `CMakeLists.txt` and
-  `meaning/src/engine/program.conforma` have to say the same, and `CHANGELOG.md` has to have its section, which is the release's notes.
-  The version is also on the pages of `site/`, in `meaning/README.md` and in Meaning's tests. A release carries the tarball for Linux,
+- **Releases.** `.github/release.sh` releases the version of `include/synaptic/common.hpp`; `CMakeLists.txt` and
+  `meaning/src/engine/program.synaptic` have to say the same, and `CHANGELOG.md` has to have its section, which is the release's notes.
+  The version is also in `site/pages/releases.html`, in `meaning/README.md` and in Meaning's tests; the pages take it from `common.hpp`. A release carries the tarball for Linux,
   its checksum and the quality report. It is made as a draft and published when it holds them, because a published release here takes no
   more files.
 - **Docker.** One build at a time unless the machine has processors to spare. When the disk runs short, `docker builder prune -f --filter
@@ -140,7 +143,7 @@ Those that `CLAUDE.md` does not have, in the order they were given.
   (`name$<file index>`; `plain_name()` for display), `copy_*` helpers for the syntax tree.
 - `src/typecheck.cpp`: the checker; makes the copies of patterns; fills types in.
 - `src/ir.cpp`, `src/engine.cpp`: the IR and the interpreter. `src/codegen.cpp`,
-  `include/conforma/native.hpp`: generated C++ and what it calls. A new construct is
+  `include/synaptic/native.hpp`: generated C++ and what it calls. A new construct is
   added to both back ends and compared by the `native` target.
 - What a compiled program carries (`native::Program`): the parts of the runtime it uses, its
   declarations and the source lines an error can be at.
@@ -155,17 +158,17 @@ Those that `CLAUDE.md` does not have, in the order they were given.
     as bytes and reads them back when the program starts. A new field of those declarations
     that the runtime reads is written there too.
   - `Generator::span` notes each line that it writes into the code; the others are left empty.
-- `include/conforma/map.hpp`: `OrderedMap` (the language's maps), `NameTable` (names and their
+- `include/synaptic/map.hpp`: `OrderedMap` (the language's maps), `NameTable` (names and their
   labels: a space's directory, the tags), both on `SlotTable`, and `ShortList`, the lists an
   index keeps for each entry.
-- `src/stdlib.cpp`, `src/stdlib_links.cpp`, `src/stdlib_reading.cpp`: the library, as Conforma text. A module with a dot in its name is
+- `src/stdlib.cpp`, `src/stdlib_links.cpp`, `src/stdlib_reading.cpp`: the library, as Synaptic text. A module with a dot in its name is
   a part of another (`is_part`): it is not listed and needs no entry in the reference.
   `src/actor.cpp`: the actor runtime.
 - Tests: `tests/test_*.cpp` (`TEST(group, name)`, `CHECK`, `CHECK_EQ`, `CHECK_MSG`,
   `CHECK_REJECTS(source, "E0311")`, `CHECK_ACCEPTS(source)`, `formatted(source)`; engine
   tests print through a `Sink`), `tests/cli.sh`, `tests/native.sh` with `tests/native/`
-  (`name.conforma` and `name.expected`: standard output, standard error, a line `exit N`).
-  Every ```conforma block in `docs/language.md` is run by the tests, and compared with
+  (`name.synaptic` and `name.expected`: standard output, standard error, a line `exit N`).
+  Every ```synaptic block in `docs/language.md` is run by the tests, and compared with
   the block after the word `prints` when there is one.
 - The counts table in `docs/measured.md` is filled from the final logs of `test`
   and `native`.

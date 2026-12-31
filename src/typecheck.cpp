@@ -1,4 +1,4 @@
-// Conforma - static checker.
+// Synaptic - static checker.
 //
 // What is checked before anything runs
 // ------------------------------------
@@ -39,13 +39,13 @@
 #include <string_view>
 #include <utility>
 
-#include "conforma/ast.hpp"
-#include "conforma/quantum.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/quantum.hpp"
 
 #include "fuse.hpp"
 #include "pack.hpp"
 
-namespace conforma {
+namespace synaptic {
 
 using namespace ast;
 
@@ -1386,10 +1386,10 @@ struct Checker::Impl {
         }
       } else if (decl.section == "math") {
         if (kv.key == "backend") {
-          // cpu, shared, or the name of a backend registered through conforma/math.h.
+          // cpu, shared, or the name of a backend registered through synaptic/math.h.
           if (kv.value->kind != Expr::Kind::Ident) {
             error(kv.value->span, "E0306", "the setting `backend` needs a name",
-                  "cpu (the default), shared, or the name of a backend registered with conforma_register_math");
+                  "cpu (the default), shared, or the name of a backend registered with synaptic_register_math");
           }
         } else {
           error(kv.span, "E0306", "`" + kv.key + "` is not a setting of `math`", "the one setting is backend");
@@ -1454,7 +1454,7 @@ struct Checker::Impl {
   void check_external(const FuncDecl& fn, const FuncSig& sig) {
     static const char* const kHint = "a function written in C++ takes and gives numbers, Bool, String, Bytes, Vec, and lists and arrays of them";
     if (fn.name == "main") {
-      error(fn.span, "E0329", "`main` is written in Conforma: the program starts there", "call the C++ function from `main`");
+      error(fn.span, "E0329", "`main` is written in Synaptic: the program starts there", "call the C++ function from `main`");
     }
     for (std::size_t i = 0; i < fn.params.size() && i < sig.params.size(); ++i) {
       const Type& t = sig.params[i].second;
@@ -1529,8 +1529,8 @@ struct Checker::Impl {
       error(fn.span, "E0330", "`" + fn.export_name + "` is a word of C and C++ or a function of the C library: C cannot call a function of that name",
             "export a function of another name that calls it");
     }
-    if (fn.export_name.rfind("conforma_", 0) == 0) {
-      error(fn.span, "E0330", "`" + fn.export_name + "`: the names that start with `conforma_` are the runtime's", "export it by another name");
+    if (fn.export_name.rfind("synaptic_", 0) == 0) {
+      error(fn.span, "E0330", "`" + fn.export_name + "`: the names that start with `synaptic_` are the runtime's", "export it by another name");
     }
     if (const auto [at, fresh] = exported_.emplace(fn.export_name, fn.span); !fresh) {
       error(fn.span, "E0330", "two functions are exported as `" + fn.export_name + "`", "C and JavaScript call each by its name");
@@ -1567,7 +1567,7 @@ struct Checker::Impl {
     return sig;
   }
 
-  /// The reader of texts, which joins a program that calls `read_into`, has a space and actors of its own (src/reading.conforma).
+  /// The reader of texts, which joins a program that calls `read_into`, has a space and actors of its own (src/reading.synaptic).
   void of_the_reader(const Program& program, const std::string& name, Span span) {
     static const std::set<std::string> names = {"ReadingLanguage", "ReadingEnglish", "ReadingText"};
     if (names.count(name) == 0) return;
@@ -8028,4 +8028,4 @@ void Checker::forget_last_program() {
 
 const ProgramInfo& Checker::info() const noexcept { return impl_->info; }
 
-}  // namespace conforma
+}  // namespace synaptic

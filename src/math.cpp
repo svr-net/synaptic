@@ -1,8 +1,8 @@
-// Conforma - fused math kernels: the description run on the CPU, the registry of backends,
-// and the C ABI of math.h. See conforma/math.hpp.
-#include "conforma/math.hpp"
+// Synaptic - fused math kernels: the description run on the CPU, the registry of backends,
+// and the C ABI of math.h. See synaptic/math.hpp.
+#include "synaptic/math.hpp"
 
-#include "conforma/common.hpp"
+#include "synaptic/common.hpp"
 #include "math_levels.hpp"
 
 #include <array>
@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <limits>
 
-namespace conforma::math {
+namespace synaptic::math {
 
 namespace {
 
@@ -35,20 +35,20 @@ struct Entry {
 std::atomic<Entry*> newest{nullptr};
 
 const Backend& described_backend() {
-  static const Backend shared{"shared", conforma_math_vtable{nullptr}, nullptr, true, {}, nullptr};
+  static const Backend shared{"shared", synaptic_math_vtable{nullptr}, nullptr, true, {}, nullptr};
   return shared;
 }
 
 // dot_rows, its lanes one vector of the compiler's, which it keeps in the registers of the
 // function it is part of: the same source is compiled for each width.
 #if defined(__GNUC__) || defined(__clang__)
-#define CONFORMA_ALWAYS_INLINE __attribute__((always_inline)) inline
+#define SYNAPTIC_ALWAYS_INLINE __attribute__((always_inline)) inline
 // Aligned as a double is: rows start anywhere, and a lane vector kept on the stack (a build that
 // is not optimised) must not need more, since GCC does not align one to 64 bytes under its
 // address sanitizer.
 typedef double RowItems __attribute__((vector_size(kLanes * sizeof(double)), aligned(sizeof(double)), may_alias));
 
-CONFORMA_ALWAYS_INLINE void rows_of_lanes(const double* u, std::size_t n, const double* const* rows, std::size_t count, double* out) noexcept {
+SYNAPTIC_ALWAYS_INLINE void rows_of_lanes(const double* u, std::size_t n, const double* const* rows, std::size_t count, double* out) noexcept {
   constexpr std::size_t kAhead = 4;
   const std::size_t ahead_bytes = (n < 64 ? n : std::size_t{64}) * sizeof(double);
   for (std::size_t r = 0; r < count && r < kAhead; ++r) prefetch(rows[r], ahead_bytes);
@@ -74,7 +74,7 @@ CONFORMA_ALWAYS_INLINE void rows_of_lanes(const double* u, std::size_t n, const 
 
 // Points side by side: a vector holds one coordinate of eight points, so that what is a lane of dot_rows is a vector here, and
 // the lanes are added in its order. They have a name each: an array of them would be kept in memory, not in registers.
-CONFORMA_ALWAYS_INLINE void columns_of_lanes(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
+SYNAPTIC_ALWAYS_INLINE void columns_of_lanes(const double* u, const double* columns, std::size_t n, std::size_t count, double* out) noexcept {
   for (std::size_t j = 0; j < count; j += kLanes) {
     const RowItems* v = reinterpret_cast<const RowItems*>(columns + j * n);
     RowItems total = {};
@@ -109,7 +109,7 @@ CONFORMA_ALWAYS_INLINE void columns_of_lanes(const double* u, const double* colu
 typedef long long RowPlaces __attribute__((vector_size(kLanes * sizeof(double)), aligned(sizeof(double)), may_alias));
 
 // The smallest is known with its place at the end of the pass that takes the others out: no second look for it.
-CONFORMA_ALWAYS_INLINE std::size_t next_of_lanes(double* left, const double* row, const double* limits, std::size_t count) noexcept {
+SYNAPTIC_ALWAYS_INLINE std::size_t next_of_lanes(double* left, const double* row, const double* limits, std::size_t count) noexcept {
   const RowItems out = RowItems{} + std::numeric_limits<double>::infinity();
   RowItems low = out;
   RowPlaces here = {0, 1, 2, 3, 4, 5, 6, 7};
@@ -255,7 +255,7 @@ class Machine {
  public:
   /// Room for the deepest stack of the description, each place a tile of `tile` items: on
   /// the stack of the thread when it is small (a few short vectors), else on the heap.
-  Machine(const conforma_math_kernel& k, std::size_t depth, std::size_t tile) : k_(k), tile_(tile) {
+  Machine(const synaptic_math_kernel& k, std::size_t depth, std::size_t tile) : k_(k), tile_(tile) {
     if (depth * tile > small_.size()) {
       big_.resize(depth * tile);
       scratch_ = big_.data();
@@ -270,35 +270,35 @@ class Machine {
     const std::size_t end = std::min(size, k_.code_size);
     for (std::size_t pc = 0; pc < end; ++pc) {
       switch (k_.code[pc]) {
-        case CONFORMA_MATH_INPUT: {
-          const conforma_math_input& in = k_.inputs[k_.code[++pc]];
-          const double* base = in.axis == CONFORMA_MATH_VECTOR ? in.data : in.axis == CONFORMA_MATH_BY_ROW ? in.rows[r] : in.rows[c];
+        case SYNAPTIC_MATH_INPUT: {
+          const synaptic_math_input& in = k_.inputs[k_.code[++pc]];
+          const double* base = in.axis == SYNAPTIC_MATH_VECTOR ? in.data : in.axis == SYNAPTIC_MATH_BY_ROW ? in.rows[r] : in.rows[c];
           stack_[sp++] = Slot{base + i0, 0.0, false};
           break;
         }
-        case CONFORMA_MATH_SCALAR: stack_[sp++] = Slot{nullptr, k_.scalars[k_.code[++pc]], true}; break;
-        case CONFORMA_MATH_ADD:
+        case SYNAPTIC_MATH_SCALAR: stack_[sp++] = Slot{nullptr, k_.scalars[k_.code[++pc]], true}; break;
+        case SYNAPTIC_MATH_ADD:
           --sp;
           binary(stack_[sp - 1], stack_[sp], place(sp - 1), m, [](double x, double y) { return x + y; });
           break;
-        case CONFORMA_MATH_SUB:
+        case SYNAPTIC_MATH_SUB:
           --sp;
           binary(stack_[sp - 1], stack_[sp], place(sp - 1), m, [](double x, double y) { return x - y; });
           break;
-        case CONFORMA_MATH_MUL:
+        case SYNAPTIC_MATH_MUL:
           --sp;
           binary(stack_[sp - 1], stack_[sp], place(sp - 1), m, [](double x, double y) { return x * y; });
           break;
-        case CONFORMA_MATH_DIV:
+        case SYNAPTIC_MATH_DIV:
           --sp;
           binary(stack_[sp - 1], stack_[sp], place(sp - 1), m, [](double x, double y) { return x / y; });
           break;
-        case CONFORMA_MATH_NEG: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return -x; }); break;
-        case CONFORMA_MATH_ABS: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return std::fabs(x); }); break;
-        case CONFORMA_MATH_SQRT: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return std::sqrt(x); }); break;
-        case CONFORMA_MATH_EXP: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return std::exp(x); }); break;
-        case CONFORMA_MATH_ACOS: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return acos_clip(x); }); break;
-        // CONFORMA_MATH_ASIN: check() has refused anything else.
+        case SYNAPTIC_MATH_NEG: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return -x; }); break;
+        case SYNAPTIC_MATH_ABS: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return std::fabs(x); }); break;
+        case SYNAPTIC_MATH_SQRT: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return std::sqrt(x); }); break;
+        case SYNAPTIC_MATH_EXP: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return std::exp(x); }); break;
+        case SYNAPTIC_MATH_ACOS: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return acos_clip(x); }); break;
+        // SYNAPTIC_MATH_ASIN: check() has refused anything else.
         default: one(stack_[sp - 1], place(sp - 1), m, [](double x) { return asin_clip(x); }); break;
       }
     }
@@ -310,7 +310,7 @@ class Machine {
  private:
   double* place(std::size_t at) noexcept { return scratch_ + at * tile_; }
 
-  const conforma_math_kernel& k_;
+  const synaptic_math_kernel& k_;
   std::size_t tile_;
   std::array<Slot, kMaxDepth> stack_{};
   std::array<double, 512> small_;  // written before it is read
@@ -319,12 +319,12 @@ class Machine {
 };
 
 /// The deepest the stack of a well-formed description goes.
-std::size_t depth_of(const conforma_math_kernel& k) {
+std::size_t depth_of(const synaptic_math_kernel& k) {
   std::size_t depth = 0;
   std::size_t deepest = 1;
   for (std::size_t pc = 0; pc < k.code_size; ++pc) {
     const std::uint8_t op = k.code[pc];
-    if (op == CONFORMA_MATH_INPUT || op == CONFORMA_MATH_SCALAR) {
+    if (op == SYNAPTIC_MATH_INPUT || op == SYNAPTIC_MATH_SCALAR) {
       ++pc;
       deepest = std::max(deepest, ++depth);
     } else if (!one_value(op)) {
@@ -342,7 +342,7 @@ namespace {
 
 /// A device a host put at the head of a chain; one per kind, set once by compare-exchange.
 struct HostDevice {
-  conforma_math_device device{};
+  synaptic_math_device device{};
   void* user = nullptr;
 };
 std::atomic<HostDevice*> host_gpu{nullptr};
@@ -369,29 +369,29 @@ bool vulkan_ready() {
   return vulkan_state.load(std::memory_order_acquire) == 2;
 }
 
-bool host_gpu_run(const conforma_math_kernel& k, double* out) {
+bool host_gpu_run(const synaptic_math_kernel& k, double* out) {
   const HostDevice* d = host_gpu.load(std::memory_order_acquire);
   return d != nullptr && d->device.run(d->user, &k, out) == 1;
 }
 
 /// The levels the QPU's simulation runs its kernels on: a kernel a level hands back (one too
 /// big for the device) is run by the next one down, with the same digits.
-bool gpu_on_host(const conforma_math_kernel& k, double* out) { return host_gpu_run(k, out) || simulated_gpu_run(k, out); }
-bool gpu_on_vulkan(const conforma_math_kernel& k, double* out) { return vulkan_run(k, out) || simulated_gpu_run(k, out); }  // GCOVR_EXCL_LINE: Vulkan only (CONFORMA_GPU; the gpu target runs it)
-bool gpu_on_webgpu(const conforma_math_kernel& k, double* out) { return webgpu_run(k, out) || simulated_gpu_run(k, out); }  // GCOVR_EXCL_LINE: WebGPU only (a browser; the browser target runs it)
+bool gpu_on_host(const synaptic_math_kernel& k, double* out) { return host_gpu_run(k, out) || simulated_gpu_run(k, out); }
+bool gpu_on_vulkan(const synaptic_math_kernel& k, double* out) { return vulkan_run(k, out) || simulated_gpu_run(k, out); }  // GCOVR_EXCL_LINE: Vulkan only (SYNAPTIC_GPU; the gpu target runs it)
+bool gpu_on_webgpu(const synaptic_math_kernel& k, double* out) { return webgpu_run(k, out) || simulated_gpu_run(k, out); }  // GCOVR_EXCL_LINE: WebGPU only (a browser; the browser target runs it)
 
-int run_gpu_host(void*, const conforma_math_kernel* k, double* out) { return host_gpu_run(*k, out) ? 1 : 0; }
-int run_gpu_vulkan(void*, const conforma_math_kernel* k, double* out) { return vulkan_run(*k, out) ? 1 : 0; }  // GCOVR_EXCL_LINE: Vulkan only (CONFORMA_GPU; the gpu target runs it)
-int run_gpu_webgpu(void*, const conforma_math_kernel* k, double* out) { return webgpu_run(*k, out) ? 1 : 0; }  // GCOVR_EXCL_LINE: WebGPU only (a browser; the browser target runs it)
-int run_gpu_simulated(void*, const conforma_math_kernel* k, double* out) { return simulated_gpu_run(*k, out) ? 1 : 0; }
-int run_qpu_host(void*, const conforma_math_kernel* k, double* out) {
+int run_gpu_host(void*, const synaptic_math_kernel* k, double* out) { return host_gpu_run(*k, out) ? 1 : 0; }
+int run_gpu_vulkan(void*, const synaptic_math_kernel* k, double* out) { return vulkan_run(*k, out) ? 1 : 0; }  // GCOVR_EXCL_LINE: Vulkan only (SYNAPTIC_GPU; the gpu target runs it)
+int run_gpu_webgpu(void*, const synaptic_math_kernel* k, double* out) { return webgpu_run(*k, out) ? 1 : 0; }  // GCOVR_EXCL_LINE: WebGPU only (a browser; the browser target runs it)
+int run_gpu_simulated(void*, const synaptic_math_kernel* k, double* out) { return simulated_gpu_run(*k, out) ? 1 : 0; }
+int run_qpu_host(void*, const synaptic_math_kernel* k, double* out) {
   const HostDevice* d = host_qpu.load(std::memory_order_acquire);
   return d != nullptr && d->device.run(d->user, k, out) == 1 ? 1 : 0;
 }
-int run_qpu_on_host_gpu(void*, const conforma_math_kernel* k, double* out) { return qpu_simulated_run(*k, out, &gpu_on_host) ? 1 : 0; }
-int run_qpu_on_vulkan(void*, const conforma_math_kernel* k, double* out) { return qpu_simulated_run(*k, out, &gpu_on_vulkan) ? 1 : 0; }  // GCOVR_EXCL_LINE: Vulkan only (CONFORMA_GPU; the gpu target runs it)
-int run_qpu_on_webgpu(void*, const conforma_math_kernel* k, double* out) { return qpu_simulated_run(*k, out, &gpu_on_webgpu) ? 1 : 0; }  // GCOVR_EXCL_LINE: WebGPU only (a browser; the browser target runs it)
-int run_qpu_on_simulated(void*, const conforma_math_kernel* k, double* out) {
+int run_qpu_on_host_gpu(void*, const synaptic_math_kernel* k, double* out) { return qpu_simulated_run(*k, out, &gpu_on_host) ? 1 : 0; }
+int run_qpu_on_vulkan(void*, const synaptic_math_kernel* k, double* out) { return qpu_simulated_run(*k, out, &gpu_on_vulkan) ? 1 : 0; }  // GCOVR_EXCL_LINE: Vulkan only (SYNAPTIC_GPU; the gpu target runs it)
+int run_qpu_on_webgpu(void*, const synaptic_math_kernel* k, double* out) { return qpu_simulated_run(*k, out, &gpu_on_webgpu) ? 1 : 0; }  // GCOVR_EXCL_LINE: WebGPU only (a browser; the browser target runs it)
+int run_qpu_on_simulated(void*, const synaptic_math_kernel* k, double* out) {
   return qpu_simulated_run(*k, out, &simulated_gpu_run) ? 1 : 0;
 }
 
@@ -399,8 +399,8 @@ int run_qpu_on_simulated(void*, const conforma_math_kernel* k, double* out) {
 struct Level {
   Counts counts;
   Backend backend;
-  Level(const char* name, const char* level, int (*run)(void*, const conforma_math_kernel*, double*))
-      : backend{name, conforma_math_vtable{run}, nullptr, false, level, nullptr} {
+  Level(const char* name, const char* level, int (*run)(void*, const synaptic_math_kernel*, double*))
+      : backend{name, synaptic_math_vtable{run}, nullptr, false, level, nullptr} {
     backend.counts = &counts;
   }
 };
@@ -452,7 +452,7 @@ std::string level_of(const Backend* backend) {
   if (backend == nullptr) return "cpu";
   if (backend->level.empty()) return backend->name;
   if (backend == &gpu_vulkan_level.backend || backend == &qpu_on_vulkan_level.backend) {
-    // GCOVR_EXCL_START: a Vulkan level, started only in a build with CONFORMA_GPU (the gpu target runs it)
+    // GCOVR_EXCL_START: a Vulkan level, started only in a build with SYNAPTIC_GPU (the gpu target runs it)
     const std::string text = backend->level;
     return text.substr(0, text.size() - 1) + ": " + vulkan_device() + ")";
     // GCOVR_EXCL_STOP
@@ -466,7 +466,7 @@ std::string level_of(const Backend* backend) {
   return backend->level;
 }
 
-bool register_backend(const std::string& name, const conforma_math_vtable& vtable, void* user) {
+bool register_backend(const std::string& name, const synaptic_math_vtable& vtable, void* user) {
   if (!valid_name(name) || built_in(name) || vtable.run == nullptr) return false;
   auto* entry = new Entry{Backend{name, vtable, user, false, {}, nullptr}, nullptr};
   entry->older = newest.load(std::memory_order_acquire);
@@ -479,20 +479,20 @@ bool register_backend(const std::string& name, const conforma_math_vtable& vtabl
   return true;
 }
 
-std::string check(const conforma_math_kernel& k) {
-  if (k.shape > CONFORMA_MATH_SUM_ACCURATE_SQRT) return "the shape is not map, sum, accurate sum, or one of those then a square root";
+std::string check(const synaptic_math_kernel& k) {
+  if (k.shape > SYNAPTIC_MATH_SUM_ACCURATE_SQRT) return "the shape is not map, sum, accurate sum, or one of those then a square root";
   if (k.code == nullptr || k.code_size == 0) return "the description has no operation";
   if (k.n_inputs > 256 || k.n_scalars > 256) return "more than 256 inputs or scalars";
   if (k.n_inputs != 0 && k.inputs == nullptr) return "the inputs are missing";
   if (k.n_scalars != 0 && k.scalars == nullptr) return "the scalars are missing";
-  if (k.shape == CONFORMA_MATH_MAP && (k.rows != 1 || k.cols != 1)) return "a map has one row and one column";
+  if (k.shape == SYNAPTIC_MATH_MAP && (k.rows != 1 || k.cols != 1)) return "a map has one row and one column";
   for (std::size_t i = 0; i < k.n_inputs; ++i) {
-    const conforma_math_input& in = k.inputs[i];
-    if (in.axis == CONFORMA_MATH_VECTOR) {
+    const synaptic_math_input& in = k.inputs[i];
+    if (in.axis == SYNAPTIC_MATH_VECTOR) {
       if (in.data == nullptr && k.n != 0) return "input " + std::to_string(i) + " has no items";
-    } else if (in.axis == CONFORMA_MATH_BY_ROW || in.axis == CONFORMA_MATH_BY_COL) {
-      if (k.shape == CONFORMA_MATH_MAP) return "a map takes no matrix";
-      const std::size_t count = in.axis == CONFORMA_MATH_BY_ROW ? k.rows : k.cols;
+    } else if (in.axis == SYNAPTIC_MATH_BY_ROW || in.axis == SYNAPTIC_MATH_BY_COL) {
+      if (k.shape == SYNAPTIC_MATH_MAP) return "a map takes no matrix";
+      const std::size_t count = in.axis == SYNAPTIC_MATH_BY_ROW ? k.rows : k.cols;
       if (in.rows == nullptr && count != 0) return "input " + std::to_string(i) + " has no rows";
       for (std::size_t r = 0; r < count; ++r) {
         if (in.rows[r] == nullptr && k.n != 0) return "row " + std::to_string(r) + " of input " + std::to_string(i) + " has no items";
@@ -504,17 +504,17 @@ std::string check(const conforma_math_kernel& k) {
   std::size_t depth = 0;
   for (std::size_t pc = 0; pc < k.code_size; ++pc) {
     const std::uint8_t op = k.code[pc];
-    if (op == CONFORMA_MATH_INPUT || op == CONFORMA_MATH_SCALAR) {
+    if (op == SYNAPTIC_MATH_INPUT || op == SYNAPTIC_MATH_SCALAR) {
       if (pc + 1 >= k.code_size) return "an operation lacks its index";
       const std::size_t at = k.code[++pc];
-      if (at >= (op == CONFORMA_MATH_INPUT ? k.n_inputs : k.n_scalars)) {
-        return std::string(op == CONFORMA_MATH_INPUT ? "input " : "scalar ") + std::to_string(at) + " is not there";
+      if (at >= (op == SYNAPTIC_MATH_INPUT ? k.n_inputs : k.n_scalars)) {
+        return std::string(op == SYNAPTIC_MATH_INPUT ? "input " : "scalar ") + std::to_string(at) + " is not there";
       }
       if (++depth > kMaxDepth) return "the description needs more than 64 places";
-    } else if (op >= CONFORMA_MATH_ADD && op <= CONFORMA_MATH_DIV) {
+    } else if (op >= SYNAPTIC_MATH_ADD && op <= SYNAPTIC_MATH_DIV) {
       if (depth < 2) return "an operation takes two values where there are fewer";
       --depth;
-    } else if (op == CONFORMA_MATH_NEG) {
+    } else if (op == SYNAPTIC_MATH_NEG) {
       if (depth < 1) return "a negation takes a value where there is none";
     } else if (one_value(op)) {
       if (depth < 1) return "operation " + std::to_string(op) + " takes a value where there is none";
@@ -531,8 +531,8 @@ namespace {
 /// An accurate sum over the grid (math.h), tiled as math::accurate_grid is. When the
 /// description ends with MUL, it is run without it, and the two values it leaves are the
 /// product taken exactly; otherwise the item is its value times 1.0.
-void run_accurate(const conforma_math_kernel& k, Machine& machine, double* out) {
-  const bool product = k.code[k.code_size - 1] == CONFORMA_MATH_MUL;
+void run_accurate(const synaptic_math_kernel& k, Machine& machine, double* out) {
+  const bool product = k.code[k.code_size - 1] == SYNAPTIC_MATH_MUL;
   const std::size_t size = product ? k.code_size - 1 : k.code_size;
   const bool root = rooted(k.shape);
   const std::size_t blocks = blocks_of(k.n);
@@ -571,11 +571,11 @@ void run_accurate(const conforma_math_kernel& k, Machine& machine, double* out) 
 
 }  // namespace
 
-void run_described(const conforma_math_kernel& k, double* out) {
+void run_described(const synaptic_math_kernel& k, double* out) {
   // One machine per call, sized for this description: its stack and tiles are this call's own.
   const std::size_t tile = std::max<std::size_t>(1, std::min(kTile, k.n));
   Machine machine(k, depth_of(k), tile);
-  if (k.shape == CONFORMA_MATH_MAP) {
+  if (k.shape == SYNAPTIC_MATH_MAP) {
     for (std::size_t i0 = 0; i0 < k.n; i0 += kTile) {
       const std::size_t m = std::min(kTile, k.n - i0);
       const Slot result = machine.run(0, 0, i0, m);
@@ -593,7 +593,7 @@ void run_described(const conforma_math_kernel& k, double* out) {
   }
   // A sum over the grid, tiled as math::grid is: the description is run over one tile of
   // items for each result of a tile of results, and each result keeps its own lanes.
-  const bool root = k.shape == CONFORMA_MATH_SUM_SQRT;
+  const bool root = k.shape == SYNAPTIC_MATH_SUM_SQRT;
   const std::size_t blocks = blocks_of(k.n);
   for (std::size_t r0 = 0; r0 < k.rows; r0 += kGridTile) {
     for (std::size_t c0 = 0; c0 < k.cols; c0 += kGridTile) {
@@ -634,7 +634,7 @@ void run_described(const conforma_math_kernel& k, double* out) {
 
 RowForms row_forms() noexcept {
   RowForms forms{{rows_as_built, nullptr, nullptr}, 1};
-#if defined(CONFORMA_ALWAYS_INLINE) && defined(__x86_64__)
+#if defined(SYNAPTIC_ALWAYS_INLINE) && defined(__x86_64__)
   __builtin_cpu_init();
   if (__builtin_cpu_supports("avx2")) forms.form[forms.count++] = rows_avx2;
   if (__builtin_cpu_supports("avx512f")) forms.form[forms.count++] = rows_avx512;
@@ -656,7 +656,7 @@ void dot_rows(const double* u, std::size_t n, const double* const* rows, std::si
 
 ColumnForms column_forms() noexcept {
   ColumnForms forms{{columns_as_built, nullptr, nullptr}, {next_as_built, nullptr, nullptr}, 1};
-#if defined(CONFORMA_ALWAYS_INLINE) && defined(__x86_64__)
+#if defined(SYNAPTIC_ALWAYS_INLINE) && defined(__x86_64__)
   __builtin_cpu_init();
   if (__builtin_cpu_supports("avx2")) {
     forms.dots[forms.count] = columns_avx2;
@@ -692,7 +692,7 @@ std::size_t next_left(double* left, const double* row, const double* limits, std
   return run(left, row, limits, count);
 }
 
-bool offer(const Backend* backend, const conforma_math_kernel& k, double* out) {
+bool offer(const Backend* backend, const synaptic_math_kernel& k, double* out) {
   if (backend == nullptr) return false;
   if (backend->described) {
     run_described(k, out);
@@ -733,11 +733,11 @@ std::string chosen_backend() {
   if (const Choice* choice = newest_choice.load(std::memory_order_acquire); choice != nullptr && !choice->name.empty()) {
     return choice->name;
   }
-  const char* from_environment = std::getenv("CONFORMA_MATH");
+  const char* from_environment = std::getenv("SYNAPTIC_MATH");
   return from_environment == nullptr ? std::string() : std::string(from_environment);
 }
 
-bool register_device(const std::string& kind, const conforma_math_device& device, void* user) {
+bool register_device(const std::string& kind, const synaptic_math_device& device, void* user) {
   if ((kind != "gpu" && kind != "qpu") || device.available == nullptr || device.run == nullptr) return false;
   auto* d = new HostDevice{device, user};
   HostDevice* expected = nullptr;
@@ -752,27 +752,27 @@ bool use_vulkan(bool use) {
 }
 
 
-}  // namespace conforma::math
+}  // namespace synaptic::math
 
-extern "C" int conforma_register_math(const char* name, const conforma_math_vtable* vtable, void* user) {
+extern "C" int synaptic_register_math(const char* name, const synaptic_math_vtable* vtable, void* user) {
   if (name == nullptr || vtable == nullptr) return 0;
-  return conforma::math::register_backend(name, *vtable, user) ? 1 : 0;
+  return synaptic::math::register_backend(name, *vtable, user) ? 1 : 0;
 }
 
-extern "C" int conforma_register_math_device(const char* kind, const conforma_math_device* device, void* user) {
+extern "C" int synaptic_register_math_device(const char* kind, const synaptic_math_device* device, void* user) {
   if (kind == nullptr || device == nullptr) return 0;
-  return conforma::math::register_device(kind, *device, user) ? 1 : 0;
+  return synaptic::math::register_device(kind, *device, user) ? 1 : 0;
 }
 
-extern "C" int conforma_math_choose(const char* name) {
-  return conforma::math::choose_backend(name == nullptr ? std::string() : std::string(name)) ? 1 : 0;
+extern "C" int synaptic_math_choose(const char* name) {
+  return synaptic::math::choose_backend(name == nullptr ? std::string() : std::string(name)) ? 1 : 0;
 }
 
-extern "C" int conforma_math_use_vulkan(int use) { return conforma::math::use_vulkan(use != 0) ? 1 : 0; }
+extern "C" int synaptic_math_use_vulkan(int use) { return synaptic::math::use_vulkan(use != 0) ? 1 : 0; }
 
-extern "C" int conforma_math_cpu(const conforma_math_kernel* kernel, double* out) {
-  if (kernel == nullptr || !conforma::math::check(*kernel).empty()) return 0;
-  if (out == nullptr && (kernel->shape == CONFORMA_MATH_MAP ? kernel->n : kernel->rows * kernel->cols) != 0) return 0;
-  conforma::math::run_described(*kernel, out);
+extern "C" int synaptic_math_cpu(const synaptic_math_kernel* kernel, double* out) {
+  if (kernel == nullptr || !synaptic::math::check(*kernel).empty()) return 0;
+  if (out == nullptr && (kernel->shape == SYNAPTIC_MATH_MAP ? kernel->n : kernel->rows * kernel->cols) != 0) return 0;
+  synaptic::math::run_described(*kernel, out);
   return 1;
 }

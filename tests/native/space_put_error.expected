@@ -1,4 +1,4 @@
-space_put_error.conforma:6:1: error[E0900]: the space `Zoo` holds no entity named "hound"
+space_put_error.synaptic:6:1: error[E0900]: the space `Zoo` holds no entity named "hound"
  6 | put(Zoo, "poodle", in: "hound");
    | ^^^
 exit 1

@@ -5,28 +5,28 @@
 # reference, and the programs in tests/native/ (run-time errors, programs of several
 # files, files and standard streams, arguments and exit statuses among them).
 # tests/native/compiled/ holds what only a compiled program does; tests/native/exported/
-# libraries (`conforma build --lib`) and the programs that call them, in C and JavaScript.
+# libraries (`synaptic build --lib`) and the programs that call them, in C and JavaScript.
 #
-#   tests/native.sh <absolute path of conforma> <examples/> <docs/language.md> <tests/native/>
+#   tests/native.sh <absolute path of synaptic> <examples/> <docs/language.md> <tests/native/>
 #
-# With CONFORMA_TARGET=wasm the programs are compiled to WebAssembly (`conforma build
+# With SYNAPTIC_TARGET=wasm the programs are compiled to WebAssembly (`synaptic build
 # --target wasm`, which needs em++) and run by Node.js: the same comparison, of the
 # same programs. Those it leaves out are listed below, with the reason for each.
 #
 # The programs are compiled and compared side by side, one job for each processor
-# (CONFORMA_JOBS sets another number). Each job has a directory of its own, and what the
+# (SYNAPTIC_JOBS sets another number). Each job has a directory of its own, and what the
 # jobs report is printed in the order of the programs.
 #
-# CONFORMA_SHARD=i/n takes part i of n: every n-th program from the i-th, so that n runs
+# SYNAPTIC_SHARD=i/n takes part i of n: every n-th program from the i-th, so that n runs
 # (on n machines) cover each program once. The checks after the programs run in part 1.
 #
-# CONFORMA_TIMEOUT: the seconds each run of a program may take (120 by default; the
+# SYNAPTIC_TIMEOUT: the seconds each run of a program may take (120 by default; the
 # coverage target, where nothing is optimised, gives more).
 set -u
-target=${CONFORMA_TARGET:-native}
-limit=${CONFORMA_TIMEOUT:-120}
+target=${SYNAPTIC_TARGET:-native}
+limit=${SYNAPTIC_TIMEOUT:-120}
 
-# --- one program: tests/native.sh --one <conforma> <job directory> ---------------------
+# --- one program: tests/native.sh --one <synaptic> <job directory> ---------------------
 # A job of the run below. <job directory>/spec holds, a line each: what the program is
 # (example, doc, case, compiled or exported), its name in the report, and its file. What it reports
 # goes to report.txt; a line in `failed` for each failure; `compared` once the native
@@ -47,7 +47,7 @@ if [ "${1:-}" = "--one" ]; then
   }
   dir=$(dirname "$file")
   base=$(basename "$file")
-  expected="${file%.conforma}.expected"
+  expected="${file%.synaptic}.expected"
   # How a program is built and started on the target: the executable itself, or Node.js
   # with the module's loader. A WebAssembly build that makes the compiler warn has failed.
   if [ "$target" = wasm ]; then
@@ -88,7 +88,7 @@ if [ "${1:-}" = "--one" ]; then
   # warning; in WebAssembly it is <out>.wasm and <out>.js, the loader the program requires.
   # The build leaves nothing else.
   if [ "$kind" = exported ]; then
-    stem=$(basename "$file" .conforma)
+    stem=$(basename "$file" .synaptic)
     mkdir -p "$job/lib"
     if [ "$target" = wasm ]; then
       made="$stem.js $stem.wasm"
@@ -124,10 +124,10 @@ if [ "${1:-}" = "--one" ]; then
   # <name>.args holds its arguments (one line; @WORK@ is a directory that is empty at the
   # start of each run) and <name>.stdin its standard input.
   input=/dev/null
-  if [ -f "${file%.conforma}.stdin" ]; then input="${file%.conforma}.stdin"; fi
+  if [ -f "${file%.synaptic}.stdin" ]; then input="${file%.synaptic}.stdin"; fi
   set --
-  if [ -f "${file%.conforma}.args" ]; then
-    eval "set -- $(sed "s|@WORK@|$job/work|g" "${file%.conforma}.args")"
+  if [ -f "${file%.synaptic}.args" ]; then
+    eval "set -- $(sed "s|@WORK@|$job/work|g" "${file%.synaptic}.args")"
   fi
   rm -rf "$job/work" && mkdir -p "$job/work"
   (cd "$dir" && timeout "$limit" "$bin" run "$base" -- "$@" < "$input" > "$job/i.out" 2> "$job/i.err")
@@ -180,27 +180,27 @@ left=0
 seen=0
 flags=""
 if [ "$target" = wasm ]; then flags="--target wasm"; fi
-shard=${CONFORMA_SHARD:-1/1}
+shard=${SYNAPTIC_SHARD:-1/1}
 part=${shard%/*}
 parts=${shard#*/}
 case "$part/$parts" in
-  *[!0-9/]* | /* | */) echo "CONFORMA_SHARD=$shard: give i/n"; exit 2 ;;
+  *[!0-9/]* | /* | */) echo "SYNAPTIC_SHARD=$shard: give i/n"; exit 2 ;;
 esac
 if [ "$parts" -lt 1 ] || [ "$part" -lt 1 ] || [ "$part" -gt "$parts" ]; then
-  echo "CONFORMA_SHARD=$shard: give i/n with 1 <= i <= n"
+  echo "SYNAPTIC_SHARD=$shard: give i/n with 1 <= i <= n"
   exit 2
 fi
 
 # What the WebAssembly comparison leaves out: a line for each program, its name as the
 # report shows it, a colon and the reason.
-left_out="tests/native/kept.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/links.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads (links_one_thread.conforma is the same on one)
-tests/native/par_collect.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/par_fold.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/par_map.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/par_nested.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/space_threads.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/vectors_threads.conforma: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads"
+left_out="tests/native/kept.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/links.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads (links_one_thread.synaptic is the same on one)
+tests/native/par_collect.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/par_fold.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/par_map.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/par_nested.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/space_threads.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/vectors_threads.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads"
 
 fail() {
   echo "FAIL  $*"
@@ -225,7 +225,7 @@ add() {
   printf '%s\n%s\n%s\n' "$1" "$2" "$3" > "$job/spec"
 }
 
-for f in "$examples"/*.conforma; do
+for f in "$examples"/*.synaptic; do
   add example "examples/$(basename "$f")" "$f"
 done
 
@@ -233,30 +233,30 @@ done
 # not meet another's.
 mkdir -p "$tmp/doc"
 awk -v dir="$tmp/doc" '
-  /^```conforma$/ { n += 1; file = sprintf("%s/reference_%03d.conforma", dir, n); inside = 1; printf "" > file; next }
+  /^```synaptic$/ { n += 1; file = sprintf("%s/reference_%03d.synaptic", dir, n); inside = 1; printf "" > file; next }
   /^```/ && inside { inside = 0; close(file); next }
   inside { print > file }
 ' "$reference"
-for f in "$tmp"/doc/*.conforma; do
-  one=$(basename "$f" .conforma)
+for f in "$tmp"/doc/*.synaptic; do
+  one=$(basename "$f" .synaptic)
   mkdir -p "$tmp/doc/$one"
-  mv "$f" "$tmp/doc/$one/$one.conforma"
-  add doc "docs/language.md $one" "$tmp/doc/$one/$one.conforma"
+  mv "$f" "$tmp/doc/$one/$one.synaptic"
+  add doc "docs/language.md $one" "$tmp/doc/$one/$one.synaptic"
 done
 
-for f in "$cases"/*.conforma; do
+for f in "$cases"/*.synaptic; do
   add case "tests/native/$(basename "$f")" "$f"
 done
 
-for f in "$cases"/compiled/*.conforma; do
+for f in "$cases"/compiled/*.synaptic; do
   add compiled "tests/native/compiled/$(basename "$f")" "$f"
 done
 
-for f in "$cases"/exported/*.conforma; do
+for f in "$cases"/exported/*.synaptic; do
   add exported "tests/native/exported/$(basename "$f")" "$f"
 done
 
-workers=${CONFORMA_JOBS:-$(nproc 2> /dev/null || echo 2)}
+workers=${SYNAPTIC_JOBS:-$(nproc 2> /dev/null || echo 2)}
 if [ "$jobs" -gt 0 ]; then
   ls -d "$tmp"/job/* | xargs -P "$workers" -n 1 sh "$0" --one "$bin"
   for job in "$tmp"/job/*; do
@@ -269,7 +269,7 @@ fi
 if [ "$part" -eq 1 ]; then
 
 # A program the checker rejects is not compiled.
-if (cd "$examples/errors" && "$bin" build $flags space_mix.conforma -o "$tmp/rejected" > "$tmp/build.txt" 2>&1); then
+if (cd "$examples/errors" && "$bin" build $flags space_mix.synaptic -o "$tmp/rejected" > "$tmp/build.txt" 2>&1); then
   fail "build accepted a program the checker rejects"
 elif [ -e "$tmp/rejected" ] || [ -e "$tmp/rejected.wasm" ] || [ -e "$tmp/rejected.js" ]; then
   fail "build left an executable for a rejected program"
@@ -280,26 +280,26 @@ else
 fi
 
 # The generated C++ is available on its own.
-"$bin" emit-cpp "$examples/tour.conforma" > "$tmp/tour.cpp" 2> "$tmp/err.txt" || fail "emit-cpp"
+"$bin" emit-cpp "$examples/tour.synaptic" > "$tmp/tour.cpp" 2> "$tmp/err.txt" || fail "emit-cpp"
 if grep -q "int main(int argc, char\*\* argv)" "$tmp/tour.cpp"; then echo "ok    emit-cpp"; else fail "emit-cpp: no main"; fi
 
 if [ "$target" = wasm ]; then
   # What a WebAssembly program does not have is refused when it is built, with the line:
   # a pool of threads.
-  printf 'system {\n  threads: 2,\n}\n\nprint("never built");\n' > "$tmp/pool.conforma"
-  if "$bin" build --target wasm "$tmp/pool.conforma" -o "$tmp/pool" > "$tmp/build.txt" 2>&1; then
+  printf 'system {\n  threads: 2,\n}\n\nprint("never built");\n' > "$tmp/pool.synaptic"
+  if "$bin" build --target wasm "$tmp/pool.synaptic" -o "$tmp/pool" > "$tmp/build.txt" 2>&1; then
     fail "build --target wasm accepted a pool of threads"
   elif [ -e "$tmp/pool.wasm" ] || [ -e "$tmp/pool.js" ]; then
     fail "build --target wasm left a module for a refused program"
-  elif grep -q "pool.conforma:2:3: error\[E0801\]" "$tmp/build.txt"; then
+  elif grep -q "pool.synaptic:2:3: error\[E0801\]" "$tmp/build.txt"; then
     echo "ok    build --target wasm refuses a pool of threads, with the line"
   else
-    fail "build --target wasm did not report E0801 at pool.conforma:2:3"
+    fail "build --target wasm did not report E0801 at pool.synaptic:2:3"
     head -n 8 "$tmp/build.txt"
   fi
   # Asked for when the program is started, the pool is an error of the command line; the
   # same program runs on one thread, and its files are the two that were named.
-  if "$bin" build --target wasm "$examples/tour.conforma" -o "$tmp/tour.js" > "$tmp/build.txt" 2>&1; then
+  if "$bin" build --target wasm "$examples/tour.synaptic" -o "$tmp/tour.js" > "$tmp/build.txt" 2>&1; then
     node "$tmp/tour.js" --threads 2 > "$tmp/out.txt" 2> "$tmp/err.txt"
     status=$?
     if [ "$status" -eq 2 ] && [ ! -s "$tmp/out.txt" ] && grep -q "error: --threads 2: a WebAssembly program has no pool of threads" "$tmp/err.txt"; then
@@ -313,7 +313,7 @@ if [ "$target" = wasm ]; then
     echo "      tour.wasm: $(wc -c < "$tmp/tour.wasm" | tr -d ' ') bytes, tour.js: $(wc -c < "$tmp/tour.js" | tr -d ' ') bytes"
     if [ "$(ls "$tmp" | grep -c '^tour\.')" -ne 2 ]; then fail "build --target wasm left more than tour.wasm and tour.js"; ls "$tmp"; fi
   else
-    fail "build --target wasm examples/tour.conforma"
+    fail "build --target wasm examples/tour.synaptic"
     head -n 30 "$tmp/build.txt"
   fi
 fi

@@ -8,7 +8,7 @@
 #include "../src/byte_scan.hpp"
 #include "test_framework.hpp"
 
-using conforma::ByteScan;
+using synaptic::ByteScan;
 
 namespace {
 
