@@ -1,0 +1,12 @@
+space World;
+
+print(unwrap(read_into(World, "animals.txt")), "facts");
+for h in over(World, "poodle") {
+  print("a poodle lies in", h.name);
+}
+for h in under(World, "mammal") {
+  print("in mammal lies", h.name);
+}
+for h in nearest(World, "poodle", 2) {
+  print("near a poodle:", h.name);
+}

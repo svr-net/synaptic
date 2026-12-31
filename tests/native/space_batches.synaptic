@@ -1,0 +1,41 @@
+// Points and spheres put in and taken out in one call: in the order given, each meets those before it, as it would put in by a
+// call of its own.
+space Nested { dim: 3, seed: 1 }
+space Single { dim: 3, seed: 1 }
+
+def names(hits: List<Hit<Nested>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out = push(out, h.name);
+  }
+  return out;
+}
+
+def main() with actor_io {
+  var ns: List<String> = [];
+  var cs: List<Vec> = [];
+  var rs: List<Float> = [];
+  ns = push(ns, "world");
+  cs = push(cs, [0.0, 0.0, 1.0]);
+  rs = push(rs, 1.2);
+  for i in 0 .. 4 {
+    let a = float(i) * pi / 2.0;
+    ns = push(ns, "part" + str(i));
+    cs = push(cs, [0.5 * cos(a), 0.5 * sin(a), 1.0]);
+    rs = push(rs, 0.2);
+    ns = push(ns, "dot" + str(i));
+    cs = push(cs, [0.5 * cos(a), 0.5 * sin(a), 1.0]);
+    rs = push(rs, 0.0);
+  }
+  put(Nested, ns, at: cs, radius: rs);
+  for i in 0 .. len(ns) {
+    put(Single, ns[i], at: cs[i], radius: rs[i]);
+  }
+  print(size(Nested), save(Nested) == save(Single));
+  print(names(over(Nested, "dot2")), meets(Nested, "part2", "holds"), len(under(Nested, "world")));
+  print(remove(Nested, ["part0", "part1", "nobody"]), meets(Nested, "dot0", "inside"), size(Nested));
+  // more goes than stays: what is left is packed, and answers as before
+  print(remove(Nested, ["world", "part3", "dot0"]), size(Nested), meets(Nested, "dot2", "inside"), names(over(Nested, "dot2")));
+  put(Nested, "part0", at: [0.5, 0.0, 1.0], radius: 0.2);
+  print(names(under(Nested, "part0")), names(under(Nested, "part2")), size(Nested));
+}

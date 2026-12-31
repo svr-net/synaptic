@@ -1,0 +1,182 @@
+# What was measured
+
+This page holds what was measured of the language: its speed, its memory and its tests. The website shows a part of it, and
+[language.md](language.md) says beside some functions what was measured of them alone. What was measured of Meaning is in
+[meaning/README.md](https://github.com/svr-net/synaptic/blob/main/meaning/README.md).
+
+On the machine this was developed on, through the targets of the Dockerfile ([building.md](building.md)), one run each where a row
+does not say otherwise; times move by some per cent from run to run:
+
+| What | Result |
+|---|---|
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 826 of 826 tests pass with g++ (14.0.0); the other three builds run them for every pull request |
+| command-line checks (`tests/cli.sh`) | 152 of 152 pass (14.0.0) |
+| compiled programs against the interpreter (`tests/native.sh`) | 213 programs (14.0.0): the same standard output, standard error and exit status |
+| the same programs compiled to WebAssembly (`docker build --target wasm`) | 198 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
+| a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.4.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
+| math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |
+| `par_fold` compiled, the sum of the squares of 0 .. 10^8 over `range(0, n)` (4 cores, shared) | 44.0 ms on one thread, 18.6 ms on four, the plain loop `for i in 0 .. n` 36.1 ms, best of three, the same value; peak resident memory 6.8 MiB, against 1,031 MiB when the list `range(0, n)` is made and folded |
+| `par_collect` compiled, one thread against four (4 cores) | the Collatz steps of 1 to 3,000,000: 876 ms with `threads: 1`, 254 ms with `threads: 4` (3.4x), best of three, the same output |
+| `read_links` of `std:links` compiled: 100 KB of web text (18,000 to 19,100 words and marks; two pieces of FineWeb-Edu, three runs each) by the grammar of English in `grammar/`, with the 92,000 stems of WordNet and first names as its words (4 cores, shared) | 1.4 to 1.7 s on one thread, 0.46 to 0.58 s on four, the same linkages; before that the grammar loads in 22 to 24 ms, the words in 33 to 36 ms, and the reader is made in 4 ms |
+| the same call on one thread, version 6.0.0 against 6.1.0 (three runs each, the middle one; the machine shared) | 100 KB of ordinary web text: 1,390 ms and 1,358 ms for two pieces, then 1,216 ms and 1,201 ms, the same links; 100 KB of sentences of 40 to 120 words: 8,946 ms, then 2,228 ms; a list of 751 words without punctuation (one run): 64.3 s and 1,454 MiB, then 3.4 s and 227 MiB |
+| `crc32` compiled, 10,844,165 bytes, one thread, the function of 6.1.0 against the one that looks a byte up in a table (36 runs each, in turn, the middle one) | 124.6 ms and 28.9 ms |
+| a compiled program with `threads: 4` that waits for its input, on 4 processors: threads that only spin (6.1.0) against threads that pause (two runs each, in turn) | takes 3.98 to 3.99 processors, then 0.02 to 0.03; a request that several actors answer, 0.05 s after the last one, 1.5 ms and 2.2 ms (240 requests a run, the middle one), and one right after another 0.9 to 1.05 ms and 1.0 to 1.2 ms (360) |
+| the same two, busy, on 4 threads | one actor answering 10^6 asks of a thread outside the pool: 2.8 s and 2.6 s (the middle of nine, 1.7 to 3.1 and 2.1 to 3.5); a program of 80 to 90 s that waits in between: no slower, with 330 s and then 196 to 213 s of processor time |
+| ways through links: `match` in a space of 20,000 things and 60,000 links (3.9.0) | the 4,766 things that 12 steps reach from one: 4 ms with `match last`, 32 ms for the whole ways, most of it to write them out; one way of 12 links between two of them: 0.09 ms |
+| geometric algebra on one core: a point by a point, a rotor applied to a point, the meet of two spheres (0.6.0) | 0.6, 1.0 and 0.8 microseconds at n = 3; 10, 24 and 33 at n = 10; 28, 147 and 199 at n = 12 |
+| `std:deflate` compiled, 1 MiB of generated text of common English words (0.3.0) | 302,608 bytes, where zlib gives 302,107 at its default level; 195 ms to compress and 10 ms to read back |
+| a `JsonStream` of `std:json` compiled, 1.06 GB of JSON lines, the text of each of 600,000 records taken (4.4.0, three runs) | 8.7 to 11.5 s, in less than 5 MB of memory |
+| an index of `std:index` compiled, eight million entries with keys of 36 bits (4.2.0) | 21.9 MB; a lookup takes 0.19 ms |
+| coverage of `src/` and `include/` by the tests (`docker build --target coverage`, 3.3.0) | 99.6% of the lines, 99.7% of the functions, 84.5% of the branches |
+| release build (`docker build --target dist`) | the tarball unpacked on Debian 13: 53 of 53 checks with no compiler there; 7 of 7 examples built with its g++ 14.2.0 print what is expected, and a sentence is read by the grammar that comes with it; with Emscripten 3.1.6 on Ubuntu 24.04 its WebAssembly runtime is made, and a program and a library are built with it (4.4.0); 29 of 29 checks of the release script |
+
+`docker build --target native-bench`: each program of `bench/` run by the interpreter, as
+a compiled executable, and as the same program written by hand in C++ (`g++ -O2`). Best
+of three runs, wall-clock time of the whole process; peak resident memory.
+
+| Program | Interpreter | Compiled | Hand-written C++ | Compiled against interpreter | Compiled against hand-written | Peak memory: interpreter / compiled / hand-written |
+|---|---|---|---|---|---|---|
+| `fib` - recursion, fib(35) | 9,882 ms | 35 ms | 17 ms | 282x | 2.06x | 6.3 / 4.3 / 1.6 MiB |
+| `loops` - arithmetic in nested loops | 7,572 ms | 160 ms | 156 ms | 47x | 1.03x | 6.7 / 4.4 / 2.0 MiB |
+| `lists` - 300,000 items appended, changed, summed | 1,154 ms | 10 ms | 8 ms | 115x | 1.25x | 116.1 / 8.0 / 7.1 MiB |
+| `maps` - 400,000 inserts, 800,000 lookups, erases, a word count | 1,474 ms | 101 ms | 116 ms | 15x | 0.87x | 278.0 / 14.6 / 24.5 MiB |
+| `records` - 400,000 enum values matched ten times, struct fields changed in place | 6,999 ms | 32 ms | 29 ms | 219x | 1.10x | 639.6 / 20.0 / 19.1 MiB |
+| `inout` - a list of 100,000 changed through `inout`, 5,000 calls | 58 ms | 2 ms | 2 ms | 29x | 1.00x | 43.0 / 5.1 / 4.2 MiB |
+| `byvalue` - the same work without `inout`: a new list each call | 14,831 ms | 121 ms | 109 ms | 123x | 1.11x | 55.3 / 5.9 / 5.2 MiB |
+| `scan` - a 32 MiB file read 64 KiB at a time: bytes, lines, FNV-1a | 8,468 ms | 60 ms | 55 ms | 141x | 1.09x | 6.9 / 4.5 / 3.7 MiB |
+| `vectors` - a map of four operations and a dot over a million items, 100 times (fused kernels) | 1,284 ms | 384 ms | 254 ms | 3.3x | 1.51x | 52.2 / 34.6 / 26.2 MiB |
+| `hello` - start and stop | 2 ms | 1 ms | 1 ms | - | - | 6.1 / 4.3 / 1.5 MiB |
+
+`vectors` before the fused kernels (the tree of `88779fc`, the same machine, the same
+program): 2,538 ms interpreted and 4,778 ms compiled, 82.0 / 88.7 MiB. The compiled program
+made a list for each operation, through the boxed operators of the runtime.
+
+The compiled `scan` on files of growing size - the memory does not grow with the file:
+
+| File | Time | Peak memory |
+|---|---|---|
+| 32 MiB | 56 ms | 4.4 MiB |
+| 256 MiB | 431 ms | 4.4 MiB |
+| 1 GiB | 1,645 ms | 4.4 MiB |
+
+`docker build --target bench`:
+
+| What | Result |
+|---|---|
+| EC-HNSW, 20,000 points, 32 dimensions, k = 10, elliptic (5.0.0) | recall@10 0.9146; 119.7 us per query against 571.6 us for the exact scan; 72 node expansions per query |
+| the same, spherical | recall@10 0.9522; 172.3 us per query against 916.3 us; 71.8 node expansions per query |
+| search through the language and the actors, 3,000 points, 200 queries | recall@10 of 1 |
+| statevector simulator, 8 / 12 / 16 / 20 qubits | 587,015 / 46,750 / 3,518 / 193 gates per second |
+| density-matrix simulator, 4 / 6 / 8 / 10 qubits | 390,027 / 26,616 / 2,009 / 102 gates per second |
+| swap-test kernel, vectors of dimension 8 / 32 / 128 | 29.9 / 483.8 / 14,375.1 us each; value equal to cos^2 to six digits |
+
+Not measured: the throughput of the actor runtime before and after it lost its locks.
+
+## A text read into a space
+
+`read_into`, 14.0.0, the build of the `dist` target unpacked; whole programs with their start, on 4 processors, the machine shared. The least
+and the most of three runs. The text is 463,123 bytes of web pages (FineWeb-Edu): 13,548 facts, 7,761 things and 12,488 links.
+
+| What | One thread | `threads: 4` |
+|---|---|---|
+| the text read into a space, `synaptic run` | 8.7 to 8.9 s, 112 MiB | 2.7 to 2.9 s, 232 MiB |
+| the same program built with `synaptic build` | 9.1 to 11.0 s, 110 MiB | 2.8 to 3.9 s, 231 MiB |
+| a program of three lines that reads two sentences | 0.09 s, 39 MiB | |
+| the same built | 0.10 to 0.16 s, 37 MiB | |
+
+Building it takes 4.9 to 5.3 s and gives a program of 2.9 MB. Built or not, the reader is the same compiled code, so a program that mostly reads is
+not faster for being built.
+
+## Linking entries, and what a search finds
+
+With 4.4.0, on 4 threads, `M: 16`, `ef_construction: 200`: the points in groups the middle of five runs, the spheres and the 20,000 points of 16 numbers
+the middle of three, the others one run. Found is the share of the 10 truly nearest, checked
+against a look at every entry, over 200 to 1,000 places asked for.
+
+| Entries | Put in and linked | Found, `ef_search: 64` | Found, `ef_search: 200` |
+|---|---|---|---|
+| 192,376 points of 16 numbers that lie in groups, as names of things do; places near one of them | 636 ms | 98.8% | 99.7% |
+| the same; places between two of them | 636 ms | 89.4% | 95.8% |
+| 34,243 spheres of the same space; places near one of them | 120 ms | 99.3% | 100% |
+| the same; places between two of them | 120 ms | 80.8% | 92.3% |
+| 20,000 points spread evenly, of 3 numbers | 51 ms | 100% | 100% |
+| 20,000 points spread evenly, of 16 numbers | 488 ms | 99.9% | 100% |
+| 20,000 points spread evenly, of 64 numbers | 2,390 ms | 75.1% | 97.1% |
+| 200,000 points spread evenly, of 16 numbers | 9,437 ms | 99.6% | 100% |
+
+Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
+other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
+
+In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with
+[`prepare`](language.md#what-is-nearest) before it the first `nearest` takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every
+thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a `nearest` along them takes 0.25 to
+0.28 ms. Without `prepare` the first makes all links before it answers: 5.2 s, measured with 4.5.0.
+
+## Putting things in by name
+
+`put`, `link` and the questions, compiled, on 4 threads, in spaces with no settings (`space Zoo;`: 16 numbers for each place,
+`M: 16`, `ef_construction: 200`), the least and the most of three runs of 5.0.0. The 100,000 names are of the kind "red house 12".
+
+| What | Time |
+|---|---|
+| 100,000 names, one call of `put` | 118 to 179 ms |
+| the first `nearest` after it, which makes the links between near neighbours | 995 to 1,328 ms |
+| each `nearest` after that, the 5 most like a name | 0.07 to 0.1 ms |
+| 10,000 names in 100 groups, a call for each group | 34 to 54 ms |
+| 10,000 times `over` | 21 to 33 ms |
+| 100 times `under`, 100 names each | 2.2 to 3.2 ms |
+| 10,000 times `link` | 17 to 27 ms |
+| 100 names, each in the one before | 4.9 to 8.1 ms |
+| 5,000 groups with one name in each, 10,000 calls | 2,004 to 2,285 ms |
+
+The last row is the slow case: a new group looks for room among all the groups that stand beside it. How many of the truly nearest are found is measured under
+"Linking entries, and what a search finds"; for those 100,000 names, asked for the 10 nearest to 200 of them, it was 99.8%.
+
+## Things with positions, links, and a limit on memory
+
+5.0.0, compiled, on 4 threads, in spaces of 16 numbers, the least and the most of three runs.
+
+| What | Time |
+|---|---|
+| 100,000 points in one call of `put`, each with `at:` and `in:` one of 400 spheres | 2.4 to 3.8 s |
+| 300,000 links between them, one call of `link` | 0.14 to 0.2 s |
+| 10,000 times `match all` for the three links that go out of one | 58 to 78 ms |
+
+`memory: N`: 50,000 points of 16 numbers in batches of 2,000 (`M: 8`, `ef_construction: 40`), all linked with near neighbours, and 250,000 links in batches of
+10,000; one run each.
+
+| Limit | Peak resident memory | Points | Links | 10,000 `match all` | 1,000 `nearest` |
+|---|---|---|---|---|---|
+| none | 53 MB | 0.45 s | 0.09 s | 58 ms | 54 ms |
+| 32 MiB | 32 MB | 12.5 s | 0.1 s | 57 ms | 38 ms |
+| 16 MiB | 36 MB | 12.6 s | 0.32 s | 89 ms | 3,486 ms |
+
+With a limit points are linked one after another, on one thread. A search pays for each span it reads back, so a limit suits filling a space more than
+searching it. What a limit does not bound, names and tags, stays in memory.
+
+## The actor store's write-ahead log
+
+Three runs each: one actor answering 10^6 asks one after another, and 64 actors told 10^6 messages on 4 threads.
+
+| Store | One actor, 10^6 asks | 64 actors, 10^6 messages |
+|---|---|---|
+| no store | 327-344 ms | 818-1876 ms |
+| `durability: "none"` | 311-504 ms | 627-1064 ms |
+| `durability: "flush"` (the default) | 1135-1271 ms (0.79-0.88 million messages a second) | 2199-3212 ms |
+| `durability: "sync"` | 20000 asks in 2738-2951 ms (6800-7300 a second, an fdatasync each) | 10^5 messages in 7632-10536 ms (9500-13100 a second, records sharing fdatasyncs) |
+
+Opening the store of a process killed after 10^6 messages takes 68-86 ms with the default `log_bytes` of 64 MiB and 11-16 ms with 1 MiB. Not measured: `"sync"` on a real disk.
+
+## ParMap
+
+Three runs each, the range of the three, nanoseconds per operation, the machine busy with other builds.
+
+| 10^6 Int keys | One thread | `par_for` on four threads (wall time over all) |
+|---|---|---|
+| put, scattered order | 683 to 724 | 1,253 to 1,549 |
+| get, in that order | 684 to 768 | 610 to 751 |
+| get, ascending order | 165 to 187 | 154 to 189 |
+| put, ascending order | 157 to 189 | 608 to 661 (each put copies a chunk) |
+| a `Map` in the same runs | put 75 to 101, get 38 to 66 |  |
+
+A box of 100 x 100 in a grid of 10^6 points takes 2.8 ms by `within` in Z order, 11.7 ms in the order of the keys, 67 to 82 ms by a walk over every point. An entry of a `ParMap<Int, Int>` takes 88 bytes, 170 with one index.

@@ -1,0 +1,9 @@
+    2  actor    QuantumExecutor/main         activated
+    5  actor    SpaceCoordinator/Words       activated
+    7  actor    LayerRouter/Words            activated
+    8  route    LayerRouter/Words            nearest in Words: along the links between near neighbours   [approximate: the index may miss true neighbours]
+    9  route    LayerRouter/Words              layer 1: entry #2, exit #2, hops 1, distances 0, best 1.35342
+   10  route    LayerRouter/Words              layer 0: entry #2, exit #1, hops 2, distances 1, best 0.243521
+   11  route    LayerRouter/Words              found: north 0.243521; east 1.35342;
+   12  print    main                         north 0.244
+   13  print    main                         east 1.353

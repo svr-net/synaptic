@@ -1,0 +1,88 @@
+// A space with a memory limit of 1 MiB, compiled (and in WebAssembly, where its file is in
+// the module's memory): its spans go out to its file and come back while points, edges and
+// searches run. What it holds is the same as without a limit, to the bit (`exact`, the edges);
+// `nearest` goes along links made in another way, and finds as many of the nearest in both.
+// A build for coverage, on a busy machine, takes longer than the 5 s an ask waits by default.
+system {
+  ask_timeout: 120s,
+}
+
+space Big {
+  dim: 8, model: elliptic,
+  M: 8,
+  ef_construction: 48,
+  ef_search: 32,
+  seed: 3,
+  memory: 1,
+}
+
+space Free {
+  dim: 8, model: elliptic,
+  M: 8,
+  ef_construction: 48,
+  ef_search: 32,
+  seed: 3,
+}
+
+def point(i: Int) -> Vec {
+  let t = float(i);
+  return [sin(t), cos(t * 1.7), sin(t * 0.3), cos(t * 2.9), sin(t * 5.1), cos(t * 0.11), sin(t * 3.3), cos(t * 0.7)];
+}
+
+var names: List<String> = [];
+var places: List<Vec> = [];
+for i in 0 .. 6000 {
+  names = push(names, "e" + str(i));
+  places = push(places, point(i));
+}
+put(Big, names, at: places);
+put(Free, names, at: places);
+var froms: List<String> = [];
+var tos: List<String> = [];
+var tags: List<String> = [];
+for i in 0 .. 30000 {
+  froms = push(froms, "e" + str(i % 6000));
+  tos = push(tos, "e" + str((i * 7919 + 13 + i / 6000) % 6000));
+  tags = push(tags, "t" + str(i % 3));
+}
+link(Big, froms, tags, tos);
+link(Free, froms, tags, tos);
+print(size(Big, "links"), size(Free, "links"), size(Big, "bytes") < size(Free, "bytes"));
+var queries: List<Vec> = [];
+for i in 0 .. 200 {
+  queries = push(queries, point(100000 + i * 7));
+}
+let a = nearest(Big, queries, 8);
+let b = nearest(Free, queries, 8);
+var same = true;
+var found_big = 0;
+var found_free = 0;
+for q in 0 .. 200 {
+  let truth = nearest(Free, queries[q], 8, exact: true);
+  let own = nearest(Big, queries[q], 8, exact: true);
+  for k in 0 .. 8 {
+    if (own[k].name != truth[k].name || own[k].dist != truth[k].dist) {
+      same = false;
+    }
+    if (a[q][k].dist <= truth[7].dist) {
+      found_big += 1;
+    }
+    if (b[q][k].dist <= truth[7].dist) {
+      found_free += 1;
+    }
+  }
+}
+print(found_big >= 1584, found_free >= 1584);
+// 99 of 100
+var edges_same = true;
+for i in 0 .. 6000 {
+  if (i % 97 == 0) {
+    let n = "e" + str(i);
+    let out_big = match all (n) -["t1"]-> () in Big;
+    let out_free = match all (n) -["t1"]-> () in Free;
+    let in_big = match all (n) <-["t2"]- () in Big;
+    let in_free = match all (n) <-["t2"]- () in Free;
+    edges_same = edges_same && out_big == out_free && in_big == in_free;
+  }
+}
+print(same, edges_same, size(Big, "bytes") < size(Free, "bytes"));

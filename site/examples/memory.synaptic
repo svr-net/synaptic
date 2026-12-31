@@ -1,0 +1,29 @@
+space Big { dim: 8, seed: 1, memory: 1 }   // at most about 1 MiB in memory
+space Free { dim: 8, seed: 1 }
+
+def place(i: Int) -> List<Float> {
+  var v: List<Float> = [];
+  for k in 0..8 {
+    v = push(v, sin(float(i * 31 + k * 7) * 0.37));
+  }
+  return v;
+}
+
+var names: List<String> = [];
+var places: List<List<Float>> = [];
+for i in 0..5000 {
+  names = push(names, "p" + str(i));
+  places = push(places, place(i));
+}
+put(Big, names, at: places);
+put(Free, names, at: places);
+print("takes less memory:", size(Big, "bytes") < size(Free, "bytes"));
+let a = nearest(Big, places[7], 5, exact: true);
+let b = nearest(Free, places[7], 5, exact: true);
+var same = 0;
+for i in 0..5 {
+  if (a[i].name == b[i].name && a[i].dist == b[i].dist) {
+    same += 1;
+  }
+}
+print("of 5 nearest the same:", same);

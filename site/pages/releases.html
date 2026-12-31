@@ -1,0 +1,21 @@
+<title>Releases</title>
+<meta name="description" content="What is new in this release of Synaptic, and where the notes of the earlier ones are.">
+<main>
+<div class="page-hero">
+<h1>Releases</h1>
+<p class="lead story-lead">The release this site describes. It is a GitHub release with the tag <code>v</code> and its number, and carries a build for Linux x86_64 beside the source.</p>
+<p>The notes of every release of the language are in the repository's <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">CHANGELOG</a>. Releases from 14.0.0 on are on the <a href="https://github.com/svr-net/synaptic/releases">releases page</a>; the language's up to 6.1.1 are in <a href="https://github.com/svr-net/conforma/releases">svr-net/conforma</a>, and those of <code>meaning</code> up to 13.0.1 in <a href="https://github.com/svr-net/meaning/releases">svr-net/meaning</a>. How to install one is on <a href="start.html#install">getting started</a>.</p>
+</div>
+
+<section class="section">
+<h2 id="v14-0-0">14.0.0</h2>
+<p><strong>The language is called Synaptic.</strong> It was Conforma until release 6.1.1. The command is <code>synaptic</code> and a program is a <code>.synaptic</code> file. To bring a program over, rename its files and the file names in its <code>import</code> lines, and a package's <code>conforma.package</code> to <code>synaptic.package</code>. C and C++ call <code>synaptic_…</code> where they called <code>conforma_…</code>, a page that loads a library calls <code>synapticLoad</code>, and the environment's variables begin with <code>SYNAPTIC_</code>. What a space, an actor or a page kept is still read.</p>
+<p><strong>A text is read into a space by one call</strong>, <code>read_into(World, "text.txt")</code>: what it names, what that is and what it does. The space answers questions about it as about anything else (<a href="spaces.html#read">Read a text</a>). The reader comes compiled with the language: a program of three lines that reads two sentences takes 0.09 s (<a href="performance.html#read">measured</a>).</p>
+<p><strong>A function can take a space</strong>: <code>def names(S: Space, …)</code> is written once for all spaces of a program (<a href="spaces.html#functions">Functions that take a space</a>).</p>
+<p><strong>A file can import another for itself alone</strong>, without a name for it: <code>private import "x.synaptic";</code></p>
+<p><strong>One repository, one release, one website.</strong> The program that keeps what texts say, <code>meaning</code>, is released together with the language it is written in, and uses the same reader. The number is above that of either's last release, 6.1.1 and 13.0.1. These pages are made by a program in Synaptic.</p>
+<p><strong>A link said twice is there once</strong>, as a thing put twice is.</p>
+<p>Beyond those names nothing changes in a program written for 6.0 or 6.1, but for one with a type of its own named <code>Space</code>, which is now a name of the language, and one that counts a link as often as it said it.</p>
+<p class="actions"><a class="button" href="https://github.com/svr-net/synaptic/releases/tag/v14.0.0">Release 14.0.0 on GitHub</a></p>
+</section>
+</main>

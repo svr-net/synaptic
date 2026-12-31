@@ -1,0 +1,30 @@
+768 runs
+[] [{"features":[{"name":"text"}],"rows":[{"row":{"text":"one é","id":1,"in":{"text":"deep"}}},{"row":{"id":2,"text":["a",{"text":"b"}]}}],"text":null,"n":[1,2,[3]]},{"text":"next"},5,"x",[],6] 
+[*] [[{"name":"text"}],[{"row":{"text":"one é","id":1,"in":{"text":"deep"}}},{"row":{"id":2,"text":["a",{"text":"b"}]}}],null,[1,2,[3]],"next"] 
+[**] [{"features":[{"name":"text"}],"rows":[{"row":{"text":"one é","id":1,"in":{"text":"deep"}}},{"row":{"id":2,"text":["a",{"text":"b"}]}}],"text":null,"n":[1,2,[3]]},{"text":"next"},5,"x",[],6] 
+[rows, *, row, text] ["one é",["a",{"text":"b"}]] 
+[**, text] ["one é","deep",["a",{"text":"b"}],null,"next"] 
+[rows, *, row] [{"text":"one é","id":1,"in":{"text":"deep"}},{"id":2,"text":["a",{"text":"b"}]}] 
+[n, *] [1,2,[3]] 
+[n, **] [[1,2,[3]]] 
+[**, row, **, text] ["one é","deep",["a",{"text":"b"}]] 
+[**, **, id] [1,2] 
+[*, *] [{"name":"text"},{"row":{"text":"one é","id":1,"in":{"text":"deep"}}},{"row":{"id":2,"text":["a",{"text":"b"}]}},1,2,[3]] 
+[rows, **, id] [1,2] 
+[text] [null,"next"] 
+[row] [] 
+[n, 0] [] 
+[] [{"a":1},{"a":2}] `,` or `]` expected, found `}` at line 3, column 12
+[*] [1,2] `,` or `]` expected, found `}` at line 3, column 12
+[*, *] [3,4] `,` or `]` expected, found `}` at line 3, column 12
+[]  [] 
+[{"a":null,"b":[null,null,-1],"c":"x�y�"},null,null,"�"] 
+[{"a":null,"b":[null,null,-1],"c":"x�y�"},null,null,"�"] 
+[{"a":null,"b":[null,null,-1],"c":"x�y�"},null,null,"�"] 
+[{"a":null,"b":[null,null,-1],"c":"x�y�"},null,null,"�"] 
+[{"a":null,"b":[null,null,-1],"c":"x�y�"},null,null,"�"] 
+[{"a":null,"b":[null,null,-1],"c":"x�y�"},null,null,"�"] 
+[null,null,-1] 
+[] a value expected, found `N` at line 1, column 7
+[] a value expected, found `N` at line 1, column 2 [] a digit expected after `-`, found `I` at line 1, column 2 [] a value expected, found `i` at line 1, column 1
+exit 0

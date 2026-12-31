@@ -1,0 +1,8 @@
+// A name is not empty, and a call that is refused puts nothing in.
+space Zoo;
+
+def main() with actor_io {
+  put(Zoo, "dog");
+  print(size(Zoo));
+  put(Zoo, ["cat", ""], in: "dog");
+}

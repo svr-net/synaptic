@@ -1,0 +1,1266 @@
+# The constructed checks of the quality gate (tests/quality/README.md): short texts, each put into a store of its own, and
+# commands run on it. Each must pass on every release.
+#   &                in the text: another text begins, both the rows of one file
+#   $ COMMAND ARGS   a command of the meaning executable on the text's store (an "_" in a word is a space: ask Marie_Curie)
+#   + TEXT           TEXT is in the command's output (^TEXT: a line of it starts with TEXT)
+#   - TEXT           TEXT is not
+# A fact is its subject, the words of its kind (the grammar's words that join the two names, by their base forms) and its
+# object. The checks marked "derived" are on what a program works out (ask, path); "findings" on what it reports against
+# itself.
+
+# ---- what the grammar joins
+== copula
+Poodles are dogs. Paris is the capital of France.
+$ facts
++ poodle be dog
++ Paris be capital of France
+
+== denied-and-possible
+Sharks are not mammals. Coffee may cause insomnia.
+$ facts
++ shark not be mammal
++ coffee may cause insomnia
+
+== list-then-of
+Farmers grow the wheat and the grapes of the valley. The museum shows the type and quantity of grain.
+$ facts
++ grape of valley
+- wheat of valley
++ type of grain
++ quantity of grain
+
+== list-then-such-as
+The country has roads, and features such as hills and lakes.
+$ facts
++ feature such as hill
++ feature such as lake
+- road such as
+
+== list-then-other-name
+Farmers feared the storms, floods and drought, a danger to crops.
+$ facts
++ drought be danger
+- storm be danger
+- flood be danger
+
+== clause-without-that
+In the north, Arab culture dominates. Paul bought the house Anna owned.
+$ facts
++ Arab culture dominate in north
++ Anna own house
+- culture dominate Arab
+
+== contractions
+Whales aren't fish. Cats don’t eat grass. Tom’s a doctor. The dog’s owner lives in Rome.
+$ facts
++ whale not be fish
++ cat not eat grass
++ Tom be doctor
++ owner 's dog
+
+== passive-oblique
+Marie Curie was born in Warsaw. Warsaw is located in Poland.
+$ facts
++ Marie Curie be born in Warsaw
++ Warsaw be located in Poland
+
+== verb-object
+Thomas Edison invented the phonograph. Students like pizza and pasta.
+$ facts
++ Thomas Edison invent phonograph
++ student like pizza
++ student like pasta
+
+== apposition
+Einstein, a physicist, died in Princeton.
+$ facts
++ Einstein be physicist
++ Einstein die in Princeton
+
+== such-as
+Sports such as tennis and golf are played outdoors.
+$ facts
++ sport such as tennis
++ sport such as golf
+
+== including
+They study the major religions of the world, including Islam, Hinduism and Buddhism.
+$ facts
++ major religion include Islam
++ major religion include Hinduism
++ major religion include Buddhism
+
+== role-before-names
+The issue was remedied by two spacewalks carried out by astronauts Rick Mastracchio and Mike Hopkins.
+$ facts
++ Rick Mastracchio be astronaut
++ Mike Hopkins be astronaut
+
+== figure
+The population of Paris is 2,100,000.
+$ facts
++ Paris population of be 2100000
+
+== list-new-clause
+Speculation is also part of the game, and prices constantly rise and fall.
+$ facts
++ speculation be part of game
+- be rise
+
+== embedded-clause
+Scientists are hopeful green energy jobs will be included.
+$ facts
+- scientist be
+
+== list-of-actions
+The oceans absorb heat, store carbon and drive the weather. Birds build nests, lay eggs, feed their chicks and migrate.
+$ facts
++ ocean absorb heat
++ ocean store carbon
++ ocean drive weather
++ bird build nest
++ bird lay egg
++ bird feed chick
+
+== list-of-actions-shared-object
+The company designs and makes engines. The city plans, builds and repairs roads. Smoke blocks light.
+$ facts
++ company design engine
++ company make engine
++ city plan road
++ city build road
++ city repair road
++ smoke block light
+
+== list-of-ing-forms
+Glass is made by melting sand and adding soda. Peter earned money by teaching music and writing songs.
+$ facts
++ glass be made by melt sand
++ glass be made by add soda
++ Peter earn by teach music
++ Peter earn by write song
+
+== list-of-participles
+The tower was built by the Romans and destroyed in 1204. The wool is washed, dried in ovens, and shipped to Europe.
+$ facts
++ tower be built by Romans
++ tower be destroyed in 1204
++ wool be dried in oven
++ wool be shipped to Europe
+
+== pronoun-of-the-sentence-before
+Aspirin is a drug. It relieves pain. Marie Curie was born in Warsaw. She moved to Paris in 1891. Whales are mammals. They eat krill.
+$ facts
++ aspirin relieve pain
++ Marie Curie move to Paris
++ whale eat krill
+- it relieve
+- she move
+
+== pronoun-of-its-own-sentence
+When metals are heated, they expand in water. Parents love their children. Smith sold his house. France is a country. Its capital is Paris.
+$ facts
++ metal expand in water
++ child 's parent
++ house 's Smith
++ capital 's France
+
+== pronoun-of-a-list
+Copper and zinc are metals. They conduct heat.
+$ facts
++ copper conduct heat
++ zinc conduct heat
+
+== pronoun-by-man-woman-or-thing
+Anna met Peter in Rome. He sold the house. The museum hired a guard. It bought a painting. Tennyson wrote a poem. It praised the queen.
+$ facts
++ Peter sell house
+- Anna sell house
++ museum buy painting
+- guard buy painting
+- Tennyson praise queen
+
+== pronoun-not-of-its-own-clause
+Aspirin relieves pain. Doctors prescribe it. The Romans built a wall. The Saxons destroyed it.
+$ facts
+- doctor prescribe pain
+- doctor prescribe doctor
+- Saxons destroy Romans
+- Saxons destroy Saxons
+
+== pronoun-of-no-one
+Aspirin is a drug. It is raining in Paris. Copper is a metal. It takes three years to build a ship. No dog eats fish. It eats meat.
+$ facts
+- aspirin be raining
+- aspirin rain
+- copper take
+- dog eat meat
+
+== pronoun-in-another-paragraph
+Aspirin is a drug.
+
+It relieves pain.
+$ facts
+- aspirin relieve pain
+
+== pronoun-that-would-be-either
+Copper and zinc are metals. It conducts heat. Tom Smith and John Brown met. He sold the house.
+$ facts
+- conduct heat
+- sell house
+
+# ---- names: one case, whole names
+== one-case
+Berlin has two commercial airports. Flights leave Berlin's airports daily.
+$ facts
++ Berlin have commercial airport
+- berlin
+
+== whole-name
+Illinois is located in the United States. Cirque du Monde is a social circus program created by Cirque du Soleil.
+$ facts
++ Illinois be located in United States
++ social circus program be created by Cirque du Soleil
+- ^Soleil
+
+== title-before-names
+Judges Brett Kavanaugh and Janice Rogers Brown wrote separate dissents.
+$ facts
++ Brett Kavanaugh write separate dissent
+- ^Judges Brett
+
+== capitals-first
+EADIS will use a virtual work environment.
+$ facts
++ EADIS will use virtual work environment
+
+== list-with-etc
+Dairy products such as butter, cheese, etc. are sold in shops.
+$ facts
++ dairy product such as butter
++ dairy product such as cheese
+
+== sorts-of-the-nearest-plural
+Farmers combine wheat with other cereals such as barley and rye.
+$ facts
++ cereal such as barley
++ cereal such as rye
+- wheat such as
+
+== list-of-another-name
+Metals, including copper, zinc and even gold, conduct heat.
+$ facts
++ metal include copper
++ metal include zinc
++ metal include gold
++ metal conduct heat
+
+== name-with-of
+The Journal of Medical Ethics publishes articles. The Bay of Bengal borders India.
+$ facts
++ Journal of Medical Ethics publish article
++ Bay of Bengal border India
+- Bay border
+
+== lifetime-in-brackets
+Francisco Goya (1746-1828) painted portraits.
+$ facts
++ Francisco Goya be born 1746
++ Francisco Goya die 1828
+
+== numbered-list
+The nurse checks for (1) fever, (2) pain, and (3) swelling.
+$ facts
++ nurse check for fever
++ nurse check for pain
++ nurse check for swelling
+
+== sciences
+Statistics uses mathematics.
+$ facts
++ statistics use mathematics
+
+== what-is-done-to-what-the-clause-is-about
+Built in 1889, the Eiffel Tower attracts tourists.
+$ facts
++ Eiffel Tower be built in 1889
++ Eiffel Tower attract tourist
+
+== verb-after-a-preposition
+Goat milk is used for making cheese. Adams joined Google after leaving Yale. Shackleton died before reaching Rome.
+$ facts
++ goat milk be used for make cheese
++ Adams leave Yale
++ Shackleton die before reach Rome
+- Shackleton reach
+
+== helps
+Exercise helps prevent heart disease.
+$ facts
++ exercise help prevent heart disease
+
+== noun-after-to
+Torah is compared to water.
+$ facts
++ Torah be compared to water
+
+== how-many
+The angle is 25 degrees.
+$ facts
++ angle be degree 25
+
+== participle-between
+A program created by engineers solves puzzles.
+$ facts
++ program be created by engineer
++ program solve puzzle
+
+== which-after-comma
+Arteries are vessels, which supply blood.
+$ facts
++ vessel supply blood
+
+== preposition-of-a-participle
+It is the energy released when an electron is added to an atom.
+$ facts
++ electron be added to atom
+- energy be released to atom
+
+== adjective-after-its-noun
+Nutrients essential for bone health include calcium.
+$ facts
++ nutrient be essential for bone health
++ nutrient include calcium
+
+== opener-says-when
+In 1955, Louis Armstrong recorded the song.
+$ facts
++ Louis Armstrong record song
++ Louis Armstrong record in 1955
+
+== opener-says-nothing
+In contrast, Louis Armstrong recorded the song.
+$ facts
++ Louis Armstrong record song
+- contrast
+
+== plural-in-ves
+Wolves hunt calves.
+$ facts
++ wolf hunt calf
+
+== short-name-in-brackets
+The Climate Action Fund (CAF) supports farmers.
+$ facts
++ Climate Action Fund be CAF
++ Climate Action Fund support farmer
+
+== name-written-out-in-brackets
+TEALS (Technology Education and Literacy in Schools) trains teachers.
+$ facts
++ Technology Education and Literacy in Schools be TEALS
++ TEALS train teacher
+
+== only-about
+The country has only about 5,000 doctors.
+$ facts
++ country have doctor
+
+== his-or-her
+Each student read his or her book.
+$ facts
++ student read book
+
+== activity-is-a-thing
+The new plants need watering.
+$ facts
++ new plant need watering
+
+== the-poor
+The charity helps the poor.
+$ facts
++ charity help poor
+
+== part-of-a-place-name
+Madurai is a city in Tamil Nadu.
+$ facts
++ Madurai be city in Tamil Nadu
+- Nadu be Tamil
+
+== president-is-no-name
+President Lincoln signed the law.
+$ facts
++ Lincoln be president
++ Lincoln sign law
+
+== named-twice
+The disease is a form of sepsis, a systemic response to infection.
+$ facts
++ sepsis be systemic response
+- systemic response of sepsis
+
+== done-in-order-to
+Settlers traveled to Oregon to establish farms.
+$ facts
++ settler travel to Oregon
++ settler travel to establish farm
+
+== year-before-christ
+In 37 B.C., Antony returned to Rome.
+$ facts
++ Antony return in 37 BC
+- B.C.
+
+== life-before-christ
+Aristotle (384-322 BC) was a philosopher.
+$ facts
++ Aristotle be born 384 BC
++ Aristotle die 322 BC
++ Aristotle be philosopher
+
+== clause-with-that
+The house that Jack lived in was old.
+$ facts
++ Jack live in house
+
+== clause-where
+Rome, where Caesar died, is old.
+$ facts
++ Caesar die where Rome
+
+== activity-as-subject
+Eating fruit reduces the risk of cancer.
+$ facts
++ eating fruit reduce risk
+
+== colon-list
+The recipe needs three things: flour, sugar and butter.
+$ facts
++ thing include flour
++ thing include sugar
++ thing include butter
+
+== colon-no-list
+A key point: job analysis is important for the company.
+$ facts
++ job analysis be important for company
+- point include
+
+== bidden
+The law does not permit companies to publish reports.
+$ facts
++ company not be permitted to publish report
+- permit to publish
+
+== nearest-noun
+The accumulation of plaques in the brains of patients is slow.
+$ facts
++ plaque in brain
+- accumulation in brain
+
+== noun-before-preposition
+Doctors found a layer of ash in Inner Mongolia.
+$ facts
++ ash in Inner Mongolia
+- layer in Inner Mongolia
+
+== clause-of-nearest-noun
+The guide describes a week of exercise that causes rapid breathing.
+$ facts
++ exercise cause rapid breathing
+- week cause rapid breathing
+
+== was-ing
+California was constructing only about 100,000 new homes per year.
+$ facts
++ California construct new home
+
+== compound-not-clause
+Citizen initiatives have been kicked off the ballot.
+$ facts
++ citizen initiative be kicked off ballot
+
+== species-in-brackets
+The wolf (Canis lupus) lives in packs.
+$ facts
++ wolf be Canis lupus
+
+== nearest-word
+The house is near the bridge over the river of the town.
+$ facts
++ bridge over river
++ river of town
+- bridge of town
+
+== quoted-name
+The "Treaty of Paris" ended the war.
+$ facts
++ Treaty of Paris end war
+
+== bracket-is-its-own-sentence
+The museum (the building was once a bank) displays coins.
+$ facts
++ museum display coin
++ building be bank
+- museum be bank
+
+== bracket-names-the-same
+Iodine prevents goitre (thyroid enlargement).
+$ facts
++ goitre be thyroid enlargement
++ iodine prevent goitre
+
+== neither-nor
+Neither Anna nor Peter likes fish.
+$ facts
++ Anna not like fish
++ Peter not like fish
+
+== elected-president
+The committee elected Anna president.
+$ facts
++ Anna be elected president
+- committee elect president
+
+== compared
+Mount Everest is taller than K2.
+$ facts
++ Mount Everest be taller than K2
+
+== it-was
+It was Fleming who discovered penicillin.
+$ facts
++ Fleming discover penicillin
+
+== effort-to-reform
+The company made an effort to reform customs.
+$ facts
++ effort to reform custom
+
+== comma-goes-back-up
+Music can change the nature of routine tasks, facilitating new connections.
+$ facts
++ music facilitate new connection
+- routine task facilitate
+
+== using-says-how
+The wall was built using bricks.
+$ facts
++ wall be built using brick
+
+== between-dashes
+The company owes one of its successes - a tax on drinking water - to Kromko.
+$ facts
++ company owe to Kromko
+- drinking water to Kromko
+
+== clause-without-subject
+The village fights drought by creating artificial glaciers. After forcing the army from the north, the separatists seized Timbuktu.
+$ facts
++ village create artificial glacier
++ separatist force army
+
+== without-denies
+The vaccine prevents disease without causing inflammation.
+$ facts
++ vaccine not cause inflammation
+- vaccine cause inflammation
+
+== no-longer
+The company no longer sells cars. Dogs are no longer wolves.
+$ facts
++ company not sell car
++ dog not be wolf
+
+== none-and-no
+None of the farmers sell cars. No village sells ships.
+$ facts
++ farmer not sell car
++ village not sell ship
+
+== not-but
+A whale is not a fish but a mammal.
+$ facts
++ whale not be fish
++ whale be mammal
+- whale be fish
+
+# ---- derived: what follows through the spheres of kinds
+== kind-derived
+Poodles are dogs. Dogs are mammals. Mammals are animals.
+$ ask poodle
++ poodle be mammal
++ poodle be animal
+
+== said-apart-from-follows
+Poodles are dogs. Dogs are mammals. Mammals are animals.
+$ ask poodle
++ poodle be animal, by way of dog, mammal
++ is         dog
+- is         dog, mammal
+
+== name-says-its-kind
+The house has a smoke detector. A detector is a device.
+$ ask detector
++ holds      smoke detector
+$ ask smoke_detector
++ is         detector
++ smoke detector be device, by way of detector
+
+== one-of-a-kind-places-no-kind
+The event was a success. A whale at the zoo is a star. Whales are mammals.
+$ ask event
+- is         success
+$ ask whale
++ is         mammal
+- is         star
+
+== some-of-a-kind-places-no-kind
+They share values such as life in towns. They grow crops such as barley.
+$ ask life
+- is         value
+$ ask barley
++ is         crop
+
+== supposed-or-asked-is-only-possible
+A visitor asked whether whales are fish. If a poodle were a cat, the vet would treat the poodle. Fish are animals.
+$ facts
++ whale may be fish
++ poodle may be cat
+- whale be fish
+- poodle be cat
+$ ask whale
+- is         fish
+- whale be animal
+$ findings
+- whale
+
+== role-in-a-list-places-no-kind
+Marbles, coins and other pieces of the game are sold in the shop. A piece is a part. The lab stores oxygen and other gases in the tank.
+$ ask coin
+- is         piece
+- coin be part
+$ ask oxygen
++ is         gas
+
+== this-one-places-no-kind
+This simple lever is a tool. A tool is a product.
+$ ask simple_lever
+- is         tool
+- simple lever be product
+
+== no-tree-of-places
+Marie Curie was born in Warsaw. Warsaw is located in Poland. Poland is located in Europe.
+$ ask Marie_Curie
++ Marie Curie be born in Warsaw
+- be born in Poland
+$ path Marie_Curie Europe
++ Poland be located in Europe
+
+== part-is-no-kind
+Plants are an important part of the Holidays. The Holidays are part of Winter. A rose is a plant.
+$ ask rose
+- Winter
+- Holidays
+
+# ---- derived: what a text says of a word holds of that text's use of it
+== a-word-of-two-texts
+A neuron is a cell. A cell sends signals.
+&
+A cell is a phone. A phone is a device.
+$ ask neuron
++ is         cell
+- follows
++ across texts, if the name in brackets means the same in both
++ neuron be phone, by way of [cell]
++ neuron be device, by way of [cell], phone
+
+== one-text-says-every-step
+A sheepdog is a dog. A dog is a pet. A pet is an animal.
+&
+A dog is a machine. Machines need oil.
+$ ask sheepdog
++ follows
++ sheepdog be pet, by way of dog
++ sheepdog be animal, by way of dog, pet
++ sheepdog be machine, by way of [dog]
+- sheepdog be machine, by way of dog
+
+== more-than-one-word-to-mean-the-same
+A poodle is a dog.
+&
+A dog is a mammal.
+&
+A mammal is an animal.
+$ ask poodle
++ poodle be mammal, by way of [dog]
++ ... 1 more, if several names do
+- animal
+
+== what-a-name-says-holds-in-any-text
+The house has a smoke detector.
+&
+A smoke detector is a product. A detector is a device.
+$ ask smoke_detector
++ is         product, detector
++ smoke detector be device, by way of detector
+
+== find-across-texts
+Bacteria cause cholera.
+&
+Cholera is a disease. Viruses cause measles. Measles are a disease.
+$ find ? causes disease
++ virus cause measle
++ measles be disease
++ across texts, if the name in brackets means the same in both
++ [cholera] be disease
+
+== impact-goes-up-by-one-text
+A poodle is a dog. Poodles eat meat.
+&
+A dog is a mammal. A whale is a mammal.
+$ impact mammal
++ 0	dog	lies in mammal
++ 0	whale	lies in mammal
+- 0	poodle
+
+# ---- findings
+== denied-in-one-text-and-follows-in-another
+Whales are mammals. Mammals are animals.
+&
+Whales are not animals.
+$ findings
++ denied, yet follows	whale not be animal
+
+== what-takes-two-texts-is-no-finding
+Whales are mammals. Whales are not animals.
+&
+Mammals are animals.
+$ findings
+- whale
+
+== a-cycle-of-two-texts-is-none
+A cat is a feline.
+&
+A feline is a cat.
+$ findings
+- cycle
+
+== figures-differ
+Isaac Newton was born in 1642. Isaac Newton was born in 1643.
+$ findings
++ figures differ	Isaac Newton be born in 1642
+
+== same-figure
+Ada Lovelace was born in 1815. Ada Lovelace was born in 1815.
+$ findings
+- Ada Lovelace
+
+== denied-follows
+Whales are mammals. Mammals are animals. Whales are not animals.
+$ findings
++ denied, yet follows	whale not be animal
+
+== cycle
+A cat is a feline. A feline is a cat.
+$ findings
++ cycle	be among
+
+== some-is-not-all
+Some cats eat fish. Cats do not eat fish.
+$ findings
+- contradiction
+$ facts
++ some cat eat fish
+
+== who-says-which-ones
+People who have diabetes need insulin. People do not have diabetes.
+$ findings
+- contradiction
+
+== a-denial-of-some
+Dogs eat meat. Dogs do not eat meat that is spoiled.
+$ findings
+- contradiction
+$ facts
++ dog not eat some meat
+
+== not-all-is-some-not
+Not all birds eat fish.
+$ facts
++ some bird not eat fish
+
+== short-name-after-it-is-given
+The Climate Action Fund (CAF) supports farmers. The CAF was founded in 1990. CAF opposes tariffs.
+$ facts
++ Climate Action Fund be founded in 1990
++ Climate Action Fund oppose tariff
+$ ask CAF
++ Climate Action Fund support farmer
+$ find CAF opposes ?
++ Climate Action Fund oppose tariff
+
+== stated-and-denied-in-two-voices
+Bacteria cause cholera. Cholera is not caused by bacteria.
+$ findings
++ contradiction	bacterium cause cholera
+
+== one-doing-one-line
+Mosquitoes spread malaria. Malaria is spread by mosquitoes.
+$ ask malaria
++ mosquito spread malaria
++ 	malaria be spread by mosquito
+
+== impact-of-what-it-does
+The earthquake destroyed the bridge. The tunnel was damaged by the earthquake.
+$ impact earthquake
++ 1	bridge
++ 1	tunnel
+
+== hoped-is-hope
+Farmers hoped for rain. Critics rated the film.
+$ facts
++ farmer hope for rain
++ critic rate film
+- hop for
+- rat film
+
+== a-denied-passive-keeps-its-verb
+Malaria is not caused by bacteria. The town is not located in France.
+$ facts
++ malaria not be caused by bacterium
++ town not be located in France
+- be by bacterium
+- be in France
+
+== find-who-does-it-in-any-words
+Bacteria cause cholera. Malaria is caused by parasites. Cholera can be caused by dirty water. Rain causes floods.
+$ find ? causes cholera
++ bacterium cause cholera
++ cholera can be caused by dirty water
+- malaria
+- flood
+
+== find-what-it-does-asked-in-the-passive
+Bacteria cause cholera. Bacteria cause tetanus. Viruses cause measles.
+$ find ? is_caused_by bacteria
++ bacterium cause cholera
++ bacterium cause tetanus
+- measles
+
+== find-what-follows-from-what-lies-in-it
+A poodle is a dog. Poodles eat meat. Cats eat fish.
+$ find dog eat ?
++ follows
++ poodle eat meat
++ poodle be dog
+- fish
+
+== find-by-a-noun-made-of-the-verb
+Brazil produces coffee. The production of crude oil is falling. Crude oil is an oil. Crop production by farmers is rising. The hospital treats patients. Hospitality is a virtue.
+$ find ? produces oil
++ by a noun made of it
++ production of crude oil
++ production = produce + -ion
++ crude oil be oil
+- stated
+- coffee
+$ find farmer produces ?
++ crop production by farmer
+$ find hospital treated ?
++ stated
++ hospital treat patient
+$ ask production
++ made of    produce + -ion
+$ ask hospitality
+- made of
+
+== find-what-is-so-by-its-noun
+The toxicity of mercury is known. Mercury is a metal. The length of the river is known. The awareness of patients is low.
+$ find ? is toxic
++ by a noun made of it
++ toxicity of mercury
++ toxicity = toxic + -ity
+$ find metal is toxic
++ mercury be metal
+$ find ? is long
++ nothing says so
+$ find patient is aware
++ nothing says so
+
+== find-by-the-stem-however-it-is-worded
+Brazil produces oil. Bolivia is a producer of oil. Oil is produced by Norway. The production by farmers is low. Cobalt is toxic to children. Zinc is more toxic than tin.
+$ find ? produces oil
++ Brazil produce oil
++ oil be produced by Norway
++ Bolivia be producer of oil
+$ find farmer produces ?
++ production by farmer
+$ ask production
++ family     producer
+$ find ? is toxic
++ cobalt be toxic to child
+- tin
+
+== a-word-and-the-word-it-is-made-of
+The leadership of the party resigned. Leaders lead people. Hospitality is a virtue. Hospitals treat patients. The battleship is a vessel. A battle is a fight.
+$ ask leadership
++ made of    leader + -ship, leader = lead + -er
+- is         leader
+$ ask leader
++ makes      leadership
+$ ask hospitality
+- made of
+$ ask battleship
+- made of
+
+== find-a-stretch-of-years
+Marie Curie was born in 1867. Isaac Newton was born in 1643. Alan Turing was born in 1912.
+$ find ? born_in 1800..1900
++ Marie Curie be born in 1867
+- Newton
+- Turing
+
+== find-what-is-denied-apart
+Bacteria cause cholera. Cholera is not caused by viruses.
+$ find ? causes cholera
++ stated
++ denied
++ cholera not be caused by virus
+$ find virus causes cholera
+- stated
+
+# ---- which word a phrase belongs to
+== with-a-tool-is-of-the-doing
+The boy ate the cake with a fork.
+$ facts
++ some boy eat with fork
+- cake with fork
+
+== with-food-is-of-the-food
+The boy ate the cake with cherries.
+$ facts
++ cake with cherry
+- eat with cherry
+
+== a-noun-that-takes-the-preposition
+The team developed a vaccine against malaria. The law caused a reaction to taxes.
+$ facts
++ vaccine against malaria
++ reaction to tax
+- develop against malaria
+- cause to tax
+
+== a-verb-that-takes-the-preposition-beside-its-object
+The king added the province to the empire.
+$ facts
++ some king add to empire
+- province to empire
+
+== a-time-says-when-it-is-done
+Germany invaded Poland in 1939. The army attacked the town at night.
+$ facts
++ Germany invade in 1939
++ some army attack at night
+- Poland in 1939
+- town at night
+
+== where-nothing-tells-both-say-it
+The nurse found a bottle in the hospital.
+$ facts
++ bottle in hospital
++ some nurse find in hospital
+
+== examples-in-every-form
+Farmers need foods (e.g., bread and cheese). Athletes, especially golfers, need rest. Shops sell tools, for example hammers and saws. Doctors use drugs (for example, aspirin and insulin).
+$ facts
++ food such as bread
++ food such as cheese
++ athlete such as golfer
++ tool such as hammer
++ tool such as saw
++ drug such as aspirin
++ drug such as insulin
+
+== a-phrase-takes-the-list-after-it
+Foods like bread, cheese, and milk are cheap.
+$ facts
++ food like bread
++ food like cheese
++ food like milk
+
+== an-item-with-something-of-its-own
+Shops sell bread, tiles made in Rome, and milk. Farmers need carts, horses from Spain, and ropes.
+$ facts
++ shop sell bread
++ shop sell tile
++ shop sell milk
++ tile be made in Rome
++ farmer need cart
++ farmer need horse
++ farmer need rope
++ horse from Spain
+- tile be made in milk
+- horse from rope
+
+== not-before-an-item-denies-it-alone
+Farmers need bread, not cheese. Bakers sell cakes but not pies.
+$ facts
++ farmer need bread
++ farmer not need cheese
++ baker sell cake
++ baker not sell pie
+
+== a-sort-after-the-verb
+Other changes can occur such as bone loss.
+$ facts
++ change such as bone loss
+
+== a-verb-that-needs-no-object
+Walls guard against attacks. The rule applies to farmers.
+$ facts
++ wall guard against attack
+
+== a-noun-before-a-noun-is-no-gift
+Factories make glass bottles. Agencies offer health services. Farmers gave Mary flowers.
+$ facts
++ factory make glass bottle
++ agency offer health service
++ farmer give flower
+- factory make glass |
+- factory make bottle
+
+== a-number-of-things-are-the-things
+The number of edges and faces changes the shape.
+$ facts
+- edge of
+- face of
+
+== especially-is-not-of-all
+The law helps farmers, especially women. Mammals, for example dogs, need food.
+$ facts
++ some farmer such as woman
++ mammal such as dog
+$ ask woman
+- is         farmer
+$ ask dog
++ is         mammal
+
+# ---- ordinary web sentences
+== one-noun-for-two-that-share-it
+Doctors sell cough and cold medicine. The road crosses mountain and forest regions.
+$ facts
++ doctor sell cough medicine
++ doctor sell cold medicine
++ some road cross mountain region
++ some road cross forest region
+
+== regarding-says-what-something-is-about
+The minister published a report regarding schools. The king wrote a law concerning taxes.
+$ facts
++ report regarding school
++ law concerning tax
+
+== joined-verbs-share-an-object
+The tool measures and records the heat. The guard opened and closed the gate.
+$ facts
++ some guard open gate
++ some guard close gate
++ tool measure heat
++ tool record heat
+
+== prepositions-of-several-words
+The king built the bridge in honor of his son. The school acts in accordance with the law. The town stored wheat in the event of a war.
+$ facts
++ king build in honor of son
++ school act in accordance with law
++ town store in the event of war
+- ^honor
+- ^event
+
+== in-order-to-says-what-for
+The farmer dug a well in order to water the field.
+$ facts
++ farmer dig well
+- farmer dig order
+
+== a-direction-is-a-place
+The village lies in the north of Spain.
+$ facts
++ village lie in north
++ north of Spain
+
+== but-not-is-denied
+The machine can be used in a house but not in a garden. The rule applies to farmers but not to bakers. The team eats bread but not meat.
+$ facts
++ machine can be used in house
++ machine not can be used in garden
++ rule apply to farmer
++ rule not apply to baker
++ team not eat meat
+
+== not-to-but-to-is-said-of-the-second
+The links do not point to books but to maps.
+$ facts
++ link not point to book
++ link point to map
+- link not point to map
+
+== a-verb-helps-with-another
+The fund helps build schools. The law helps farmers grow wheat.
+$ facts
++ fund help build school
++ farmer be helped to grow wheat
+
+== a-list-before-what-is-said-of-each
+Farmers sell apples and pears grown in Spain. The museum shows coins and statues that belong to the king.
+$ facts
++ apple be grown in Spain
++ pear be grown in Spain
++ coin belong to king
++ statue belong to king
+
+== what-a-person-is-before-the-name
+The report was written by media representative Gaye Hill.
+$ facts
++ Gaye Hill be media representative
++ report be written by Gaye Hill
+- media representative Gaye
+
+== a-role-without-an-article
+John Webber was director of the fund. Anna Brown served as editor. The film shows Peter Hill, author of the book.
+$ facts
++ John Webber be director
++ director of fund
++ Anna Brown serve as editor
++ Peter Hill be author
++ author of book
+
+== a-title-that-is-part-of-the-name
+The General Assembly met in the President Hotel. The study appears in the Journal of General Physiology.
+$ facts
++ General Assembly
++ Journal of General Physiology
+- be General
+
+== said-is-no-name
+The road is long, said John Brown.
+$ facts
+- said John
+
+== not-allowed-to-is-denied
+Slaves, not allowed to join the army, worked in the fields.
+$ facts
++ slave not be allowed to join some army
++ slave work in field
+
+== shows-no-is-denied-with-its-phrases
+The metal showed no decay over the years.
+$ facts
++ metal not show decay
+- metal show
+
+== according-to-says-who-says-it
+The river is clean, according to the ministry.
+$ facts
+- according
+
+== a-place-in-a-place
+The museum stands in Lyon, France.
+$ facts
++ museum stand in Lyon
++ museum stand in France
+
+== between-two-years
+The king ruled between 1802 and 1805.
+$ facts
++ king rule between 1802
++ king rule between 1805
+
+== about-before-a-number
+The village has about 300 houses.
+$ facts
++ village have house
+- about
+
+== a-heading-says-what-of-what
+A look at old gardens
+$ facts
++ look at old garden
+
+== an-ing-word-that-says-what-something-is-like
+The museum gets increasing attention. The doctor treats the underlying cause of the pain.
+$ facts
++ increasing attention
++ doctor treat underlying cause
++ underlying cause of pain
+
+== it-is-the-one-that
+It is the mayor that opens the school. The mayor lives in Rome.
+$ facts
++ mayor open school
+- be mayor
+
+== but-is-no-preposition
+The law brought nothing but trouble to the farmers.
+$ facts
+- but
+
+== a-long-dash-parts-two-words
+The village lies near a lake—within a forest.
+$ facts
+- lake—within
+
+== it-and-a-plural-after-it
+The movement was old, but it had an effect on art, paving the way for later movements.
+$ facts
++ movement have effect
++ movement pave way
+
+== a-noun-the-dictionary-knows-as-a-verb
+Wireless phones pose risks. These oils help plants.
+$ facts
++ wireless phone pose risk
++ oil help plant
+
+== a-subject-of-one-of-two-verbs
+The villagers spent the day selling their goods and offering food.
+$ facts
++ villager spend offer food
++ goods 's villager
+
+== an-adverb-and-a-participle-before-a-noun
+Farmers need highly trained workers. Clinics offer highly specialized treatments including therapy. The company has recently published papers.
+$ facts
++ farmer need highly trained worker
++ highly specialized treatment include therapy
+- Farmers need train
+- farmer train
++ company publish paper
+
+== turned-round-by-what-opens-it
+Never have the farmers sold such a harvest. Not only did the firm lose money, but it also lost customers. Only then did the pilot see the mountain. Did the captain see the island?
+$ facts
++ some farmer not sell some harvest
++ firm lose money
++ firm lose customer
+- money lose
++ pilot see mountain
+- captain
+
+== none-of-them-with-one-verb
+None of the farmers grows wheat.
+$ facts
++ farmer not grow wheat
+
+== not-on-that-after-a-comma
+The vans run on gas, not on oil.
+$ facts
++ van run on gas
++ van not run on oil
+
+== not-this-or-that
+The guests do not drink wine or eat meat.
+$ facts
++ guest not drink wine
++ guest not eat meat

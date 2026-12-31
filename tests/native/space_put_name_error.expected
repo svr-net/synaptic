@@ -1,0 +1,5 @@
+1
+space_put_name_error.synaptic:7:3: error[E0900]: a name in a space is not empty
+ 7 |   put(Zoo, ["cat", ""], in: "dog");
+   |   ^^^
+exit 1

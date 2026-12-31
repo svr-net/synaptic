@@ -1,0 +1,356 @@
+// A link grammar made from a small dictionary, loaded into the space LinkDictionary, and text
+// read from that space: every linkage of the least cost whose clauses keep the rules, the links all of them have and
+// those some have, and where no linkage links every word the largest phrases and the words set aside. Stretches of a
+// text read on their own and joined read as the whole. The compiled program prints what the interpreter prints.
+import "std:links";
+import "std:list";
+import "std:text";
+
+system {
+  threads: 4,
+}
+
+def files() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["xx/4.0.dict"] = "% A small grammar of a small English.\n#define max-disjunct-cost 5;\n#define empty-connector ZZZ;\n\nLEFT-WALL: (Wd+ & {RW+ or Xp+}) or (Wi+ & {RW+ or Xp+}) or [[ZZZ+ & Wd+ & {RW+ or Xp+}]];\nRIGHT-WALL: RW-;\n\n<noun>: {@A-} & {D-} & ((Wd- & Ss+) or O- or J-);\n<name>: (Wd- & Ss+) or O- or J-;\n\nthe a: D+;\n/xx/words/words.n: <noun>;\ncat.n: <noun> or [A+]colloquial;\nice_cream: <noun>;\nbig small: A+;\nvery: EA+;\n<adj-very>: {EA-} & A+;\ntall: <adj-very>;\nsees chases.v: Ss- & {O+} & {@MV+};\nsays: Ss- & QU+;\nruns: (Ss- & {@MV+}) or [Wi-]0.5;\nsee: Wi- & O+;\nin on: MV- & J+;\n.: Xp- & RW+;\n\"\"\": [[ZZZ-]] or QU-;\n<NUMBERS>: A+;\n<CAPITALIZED-WORDS>: <name>;\n<UNKNOWN-WORD>: <noun>;\nParis.p: <name> or XXXENTITY+;\ndogs: <noun> or XXXGIVEN+;\nRexes: <name> or XXXENTITY+;\npets: hA- or dA+;\n\nUNLIMITED-CONNECTORS: MV+;\nLENGTH-LIMIT-1: ZZZ+ & EA+;\n";
+  f["xx/words/words.n"] = "dog park\nfish\n";
+  f["xx/4.0.affix"] = "% Punctuation split from words.\n\"(\" \"\"\": LPUNC+;\n\")\" \".\" \":\" \"\"\": RPUNC+;\n's: SUF+;\nun: PRE+;\n\"/[a-z](--)[a-z]/.\\1\": MPUNC+;\n\"\"«»\": QUOTES+;\n\"•\": BULLETS+;\n";
+  f["xx/4.0.regex"] = "% The classes of words the dictionary does not list.\n<NUMBERS>: /^[0-9]+$/\n<CAPITALIZED-WORDS>: /^[A-Z][a-z]+$/\n<CAPITALIZED-WORDS>: !/^Zz/\n";
+  f["xx/4.0.dialect"] = "% Costs of the named brackets.\n[default]\ncasual\n[casual]\ncolloquial: 1.5\n";
+  f["xx/4.0.knowledge"] = "; The checks of a whole linkage.\nDOMAIN_STARTER_LINKS: Ss MV;\nURFL_DOMAIN_STARTER_LINKS: Wi;\nURFL_ONLY_DOMAIN_STARTER_LINKS: Wd;\nLEFT_DOMAIN_STARTER_LINKS: QU;\nDOMAIN_CONTAINS_LINKS: Ss MV;\nIGNORE_THESE_LINKS: Xp;\nRESTRICTED_LINKS: J;\nMUST_FORM_A_CYCLE_LINKS: EA;\nSTARTING_LINK_TYPE_TABLE: Ss s MV m Wi i Wd d QU q;\nCONTAINS_ONE_RULES:\nO, Ss Wi, \"an object needs a subject or a command\",\nCONTAINS_NONE_RULES:\nWi, Ss, \"a command has no subject\",\nFORM_A_CYCLE_RULES:\n@MUST_FORM_A_CYCLE_LINKS, \"a link that must close a cycle\"\nBOUNDED_RULES:\nm, \"a link of a modifier's domain reaches past it\",\n";
+  return f;
+}
+
+// A sentence as one line: where it is, whether one linkage links its words and it is whole, its phrases (first and last
+// word, heads and cost), the words set aside, and its links ("*" after one some kept linkage lacks).
+def shown(s: Linkage) -> String {
+  var out = str(s.start) + "-" + str(s.end) + " linked " + str(s.linked) + " whole " + str(s.whole) + " |";
+  for p in s.phrases {
+    out = out + " " + str(p.first) + ".." + str(p.last) + str(p.heads) + str(p.cost);
+  }
+  if (len(s.aside) > 0) {
+    out = out + " aside " + str(s.aside);
+  }
+  out = out + " |";
+  for l in s.links {
+    out = out + " " + str(l.left) + "-" + str(l.right) + ":" + l.label;
+    if (l.head != 0) {
+      out = out + "^" + str(l.head);
+    }
+    if (!l.sure) {
+      out = out + "*";
+    }
+  }
+  return out;
+}
+
+def words(s: Linkage) -> String {
+  var out = "";
+  for w in s.words {
+    out = out + " " + w.form + "@" + str(w.start) + "-" + str(w.end) + str(w.entries);
+    if (w.guessed) {
+      out = out + "?";
+    }
+  }
+  return out;
+}
+
+def show(r: LinkReader, text: String) -> Result<Unit, String> {
+  for s in read_links(r, text) {
+    print(shown(s));
+    print(" ", words(s));
+  }
+  return Ok();
+}
+
+// How many readings of a text differ from the whole when it is read in two stretches cut at each blank, and grown word by
+// word from its last one.
+def joins_that_differ(r: LinkReader, t: String) -> Result<Int, String> {
+  let want = shown(read_span(r, try link_span(r, t, true)));
+  let b = bytes(t);
+  var n = 0;
+  var cuts: List<Int> = [];
+  for i in 0 .. len(b) {
+    if (b[i] == 32) {
+      cuts.append(i);
+      let left = try link_span(r, text(slice(b, 0, i)), true);
+      let right = try link_span(r, text(slice(b, i, len(b))), false);
+      if (shown(read_span(r, try join_spans(r, left, right))) != want) {
+        n += 1;
+      }
+    }
+  }
+  var at = len(b);
+  var grown: List<LinkSpan> = [];
+  cuts = reversed(cuts);
+  cuts.append(0);
+  for i in cuts {
+    let word = try link_span(r, text(slice(b, i, at)), i == 0);
+    if (len(grown) == 0) {
+      grown.append(word);
+    } else {
+      grown[0] = try join_spans(r, word, grown[0]);
+    }
+    at = i;
+  }
+  if (shown(read_span(r, grown[0])) != want) {
+    n += 1;
+  }
+  return Ok(n);
+}
+
+// A small grammar in which one thing may hang from two words: "in" from the verb or from the noun before it, and "old" from
+// the noun by a link of either of two types.
+def ties() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["yy/4.0.dict"] = "LEFT-WALL: Wd+;\n<noun>: {@A- or @AN-} & {D-} & ((Wd- & {M+} & Ss+) or ((O- or J-) & {Mp+ or Mv+}));\nthe a: D+;\ndog cat park hill: <noun>;\nbig: A+;\nold: A+ or AN+;\nsees: Ss- & {O+} & {@MV+};\nin on: (M- or MV-) & J+;\n";
+  return f;
+}
+
+// Two words of one spelling, one that links to the noun before it and one that links to the verb.
+def spelled() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["ss/4.0.dict"] = "LEFT-WALL: Wd+;\nthe a: D+;\ndog cat park: {D-} & ((Wd- & Ss+) or (O- & {M+}) or J-);\nsees: Ss- & O+ & {MV+};\nin.near: M- & J+;\nin.far: MV- & J+;\n";
+  return f;
+}
+
+// An idiom of four words, whose words mean what they say too: "in the event of a war".
+def idiom() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["ii/4.0.dict"] = "LEFT-WALL: Wd+;\nthe a: D+;\ndogs: Wd- & S+;\nevent war park: {D-} & J- & {M+};\nsleep: S- & {@MV+};\nin: MV- & J+;\nof: M- & J+;\nin_the_event_of: MV- & J+;\n";
+  return f;
+}
+
+// A grammar whose words are stems with endings: "leaves" is a form of two stems, "sheep" of one in two ways, "put" its own past.
+def stems() -> Map<String, String> {
+  var f: Map<String, String> = map();
+  f["st/4.0.dict"] = "LEFT-WALL: Wd+;\nRIGHT-WALL: ();\n<one>: {D-} & ((Wd- & Ss+) or O-);\n<many>: {D-} & ((Wd- & Sp+) or O-);\nthe: D+;\n<CAPITALIZED-WORDS>: (Wd- & Ss+) or O-;\n<UNKNOWN-WORD>: <one>;\n";
+  f["st/4.0.patterns"] = "vowels: a e i o u;\nending many: ^sheep>sheep ?af>aves ?Cy>ies >s;\nending with-one: ?Cy>ies >s;\nending past: ^put>put e>ed >ed;\npattern noun - .n: <one>;\npattern noun many .p: <many>;\npattern verb - .v: Sp- & O+;\npattern verb with-one .v: Ss- & O+ & {MV+};\npattern verb past .d: (Ss- or Sp-) & O+;\npattern adverb - .e: MV-;\nphrases adverb 4;\n";
+  f["st/4.0.regex"] = "<CAPITALIZED-WORDS>: /^[A-Z][a-z]+$/\n";
+  return f;
+}
+
+// The words given to it: at least one of each pattern, and phrases that begin alike.
+def stem_words() -> String {
+  return "noun: leaf sheep dog;\nverb: leave put carry see(past: saw);\nadverb: again at_home at_long_last in_the_long_run in_the_end;\n";
+}
+
+def forms_shown(fs: List<LinkForm>) -> List<String> {
+  return collect(fs, fn(f: LinkForm) => f.entry + " " + f.stem + "+" + f.ending);
+}
+
+// The readings of each phrase of a text: its links by their words and names.
+def readings(r: LinkReader, text: String) -> Result<Unit, String> {
+  for s in read_links(r, text) {
+    for p in s.phrases {
+      print(str(p.first) + ".." + str(p.last), len(p.readings));
+      for one in slice(p.readings, 0, min(len(p.readings), 3)) {
+        var line = " ";
+        for l in one {
+          line = line + " " + s.words[l.left].form + "-" + l.label + "-" + s.words[l.right].form;
+        }
+        print(line);
+      }
+    }
+  }
+  return Ok();
+}
+
+def many(word: String, n: Int) -> String {
+  var out = "";
+  for i in 0 .. n {
+    out = out + word;
+  }
+  return out;
+}
+
+def link_count(r: LinkReader, text: String) -> Int {
+  return fold(read_links(r, text), 0, fn(n: Int, s: Linkage) => n + len(s.links));
+}
+
+// The space with this grammar in it, and the words given with it.
+def with_grammar(files: Map<String, String>, language: String) -> Result<LinkReader, String> with actor_io {
+  clear(LinkDictionary);
+  let grammar = try links_compile(files, language);
+  try load(LinkDictionary, grammar);
+  return links_reader();
+}
+
+def run() -> Result<Unit, String> with actor_io, io {
+  let grammar = try links_compile(files(), "xx");
+  print("the same files, the same bytes:", try links_compile(files(), "xx") == grammar);
+  print(links_reader());
+  print("entries in the grammar's section:", try load(LinkDictionary, grammar));
+  print(links_compile(files(), "xx"), links_words(grammar, "noun: dog;"));
+  let r = try links_reader();
+  // Every word linked, at the least cost.
+  try show(r, "the dog sees a cat.");
+  try show(r, "the big dog runs in the park.");
+  try show(r, "see the cat");
+  // Sentences of a text, and the tokens of the affix file: punctuation, a suffix, a prefix, a mark between words, an
+  // idiom.
+  try show(r, "The dog runs. The cat runs. the dog runs\nsee the dog\n\n   ");
+  print(read_links(r, ""));
+  try show(r, "(the dog) runs.");
+  try show(r, "the dog's cat runs");
+  try show(r, "the undog runs");
+  try show(r, "the dog--cat runs");
+  try show(r, "the ice cream runs.");
+  // Words the dictionary does not list: by their class, or as unknown.
+  try show(r, "the dog sees 12 cats.");
+  try show(r, "the dog sees Rex");
+  try show(r, "the dog sees Zzz");
+  try show(r, "the dog sees Paris");
+  // A capital where capitals are a convention is read as its lower-case word too.
+  try show(r, "Cat runs.");
+  try show(r, "Dogs runs.");
+  try show(r, "the dog sees: Cat");
+  try show(r, "the dog sees \"Cat\"");
+  try show(r, "• Cat runs");
+  try show(r, "the dog sees Cat");
+  // Quotation marks anywhere, at a cost; a named cost from the dialect.
+  try show(r, "the dog sees \"the cat\".");
+  try show(r, "the cat dog runs.");
+  // The checks of a whole linkage: "very" links only by a link that must close a cycle, and nothing closes it.
+  try show(r, "the very tall dog runs.");
+  try show(r, "the dog says \"");
+  try show(r, "the very tall dog runs: the cat runs.");
+  // No linkage of every word: the largest phrases, and the words that hang together with nothing set aside.
+  try show(r, "the dog sees in the park a cat runs.");
+  try show(r, "in in in");
+  try show(r, "the the");
+  // The same as a stretch of a text, whose places are its own, and as stretches joined.
+  print(shown(read_span(r, try link_span(r, "the dog sees a cat.", true))));
+  for t in ["the dog sees a cat.", "the big dog runs in the park.", "the dog sees in the park a cat runs.", "the very tall dog runs.", "Cat runs in the park.", "the dog sees \"the cat\"."] {
+    print(joins_that_differ(r, t));
+  }
+  print(words(read_span(r, try join_spans(r, try link_span(r, "the dog", true), try link_span(r, " sees a cat.", false)))));
+  match (link_span(r, "  ", true)) {
+    Ok(_) => {
+      print("read");
+    }
+    Err(e) => {
+      print(e);
+    }
+  }
+  match (link_span(r, many("dog ", 253), true)) {
+    Ok(_) => {
+      print("read");
+    }
+    Err(e) => {
+      print(e);
+    }
+  }
+  let half = try link_span(r, many("in ", 127), true);
+  match (join_spans(r, half, half)) {
+    Ok(_) => {
+      print("joined");
+    }
+    Err(e) => {
+      print(e);
+    }
+  }
+  // A sentence of more words than one is read whole with is cut at the punctuation nearest its middle, else in the
+  // middle.
+  for t in [many("in ", 90) + "the dog runs, " + many("in ", 170), many("in ", 260)] {
+    var line = "";
+    for s in read_links(r, t) {
+      line = line + " " + str(s.start) + "-" + str(s.end) + ":" + str(len(s.words)) + " whole " + str(s.whole) + " phrases " + str(len(s.phrases)) + " aside " + str(len(s.aside));
+    }
+    print(line);
+  }
+  print("126 words in one piece, 127 in two:", len(read_links(r, many("in ", 126))), len(read_links(r, many("in ", 127))));
+  // The section saved, the space emptied, and the section loaded: the same bytes, the same readings.
+  let saved = save(LinkDictionary, in: "grammar");
+  print(saved == grammar);
+  clear(LinkDictionary);
+  print(links_reader());
+  print(try load(LinkDictionary, saved));
+  let again = try links_reader();
+  try show(again, "the dog sees a cat.");
+  // Read in parallel.
+  let texts = ["the dog runs.", "the cat sees a dog.", "", "the big dog runs in the park."];
+  print(par_collect(texts, fn(t: String) => link_count(again, t)));
+  // The readings of a phrase: its kept linkages whose links are the shortest in all, one for those that differ in the end
+  // of a link's name alone.
+  let tied = try with_grammar(ties(), "yy");
+  for t in ["the dog sees a cat in the park on a hill", "the dog in the park sees a cat", "an old cat sees the old dog", "in in the park", "an old cat sees the old dog in the old park on the old hill in the old park on the old hill in the old park"] {
+    try readings(tied, t);
+  }
+  // Entries are those of the readings: "in" is read as the one that links to the nearer word, though the other costs as little.
+  let near = try with_grammar(spelled(), "ss");
+  for s in read_links(near, "the dog sees a cat in the park") {
+    print(s.words[6].form, s.words[6].entries, len(s.phrases[0].readings), len(s.links));
+  }
+  // The links inside an idiom have no length: it is read as the idiom, not word by word.
+  let whole = try with_grammar(idiom(), "ii");
+  for t in ["dogs sleep in the event of a war", "dogs sleep in the park"] {
+    try readings(whole, t);
+  }
+  // Words as stems with endings: what a word is a form of, by itself and as the links of a sentence tell.
+  clear(LinkDictionary);
+  let patterns = try links_compile(stems(), "st");
+  let given = try links_words(patterns, stem_words());
+  print(links_words(patterns, stem_words()) == Ok(given), links_words(patterns, "nouns: dog;"), links_words([], "noun: dog;"));
+  print(load(LinkDictionary, given));   // the words name the grammar's patterns, which must be there
+  try load(LinkDictionary, patterns);
+  print(forms_shown(links_forms("leaves")));   // a grammar holds no stem: they are given beside it
+  print(try load(LinkDictionary, given));
+  for w in ["leaves", "sheep", "put", "saw", "carries", "the", "seed", "sheeps"] {
+    print(w, forms_shown(links_forms(w)));
+  }
+  print(links_forms_by("leaf", "many"), links_forms_by("see", "past"), links_forms_by("leaves", "many"), links_forms_by("leaf", ""));
+  var reader = try links_reader();
+  let stemmed = ["the sheep carries the leaves", "The sheep leaves the leaves", "Dogs put leaves. Rex saw the wug", "leaves leaves"];
+  for t in stemmed {
+    for s in read_links(reader, t) {
+      for w in s.words {
+        print(" ", w.form, forms_shown(w.forms), w.guessed);
+      }
+    }
+  }
+  // What a reader has met it does not look up again: it reads the same, and so does one packed before or after.
+  let fresh = collect(stemmed, fn(t: String) => read_links(reader, t));
+  let kept = pack(reader);
+  reader.meet(stemmed);
+  print(collect(stemmed, fn(t: String) => read_links(reader, t)) == fresh);
+  let unpacked: LinkReader = try unpack(kept);
+  let had_met: LinkReader = try unpack(pack(reader));
+  for r2 in [unpacked, had_met] {
+    print(collect(stemmed, fn(t: String) => read_links(r2, t)) == fresh);
+  }
+  reader.meet([]);
+  reader.meet(["the seen dog", "the seen dog put Rex"]);
+  print(link_count(reader, "the seen dog put Rex"), joins_that_differ(reader, "the dog put the sheep"), joins_that_differ(unpacked, "the dog put the sheep"));
+  // Stems of several words, where they stand: as a phrase of one kind, their words by their own links otherwise.
+  for t in ["The dog carries the leaf again", "The dog carries the leaf at home", "The dog carries the leaf in the long run", "In the end the dog carries the leaf at long last",
+            "The dog carries the leaf at the home"] {
+    try readings(reader, t);
+    for s in read_links(reader, t) {
+      for w in s.words {
+        var its: List<LinkForm> = [];
+        for f in w.forms {
+          if (f.entry != replace(f.entry, "_", "") || ends_with(f.entry, ".I")) {
+            its.append(f);
+          }
+        }
+        if (len(its) > 0) {
+          print(" ", w.form, forms_shown(its));
+        }
+      }
+    }
+  }
+  return Ok();
+}
+
+def main() -> Int with actor_io, io {
+  match (run()) {
+    Ok() => {
+      return 0;
+    }
+    Err(e) => {
+      print(e);
+      return 1;
+    }
+  }
+}

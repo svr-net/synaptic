@@ -1,0 +1,226 @@
+<title>Performance, as measured</title>
+<meta name="description" content="The measured numbers of Synaptic, each with how it was measured: compiled against interpreted and hand-written C++, memory, the index, the simulators, ParMap and the write-ahead log.">
+<main>
+<div class="page-hero">
+<h1>Performance, as measured</h1>
+<p class="lead story-lead">Measured on the shared 4-core machine Synaptic is developed on, through the Dockerfile's targets; <a href="https://github.com/svr-net/synaptic/blob/main/docs/measured.md">docs/measured.md</a> has the conditions. Times move by some per cent from run to run.</p>
+</div>
+
+<section class="section">
+<h2 id="compiled">Compiled against the interpreter and against hand-written C++</h2>
+<p><code>docker build --target native-bench</code> runs each program of <code>bench/</code> interpreted, compiled, and written by hand in C++ (<code>g++ -O2</code>): the best of three runs, whole process, and peak resident memory.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Program</th><th>Interpreter</th><th>Compiled</th><th>Hand-written C++</th><th>Compiled vs interpreter</th><th>Compiled vs hand-written</th><th>Peak memory: interpreter / compiled / hand-written</th></tr></thead>
+<tbody>
+<tr><td><code>fib</code> - recursion, fib(35)</td><td>9,882 ms</td><td>35 ms</td><td>17 ms</td><td>282x</td><td>2.06x</td><td>6.3 / 4.3 / 1.6 MiB</td></tr>
+<tr><td><code>loops</code> - arithmetic in nested loops</td><td>7,572 ms</td><td>160 ms</td><td>156 ms</td><td>47x</td><td>1.03x</td><td>6.7 / 4.4 / 2.0 MiB</td></tr>
+<tr><td><code>lists</code> - 300,000 items appended, changed, summed</td><td>1,154 ms</td><td>10 ms</td><td>8 ms</td><td>115x</td><td>1.25x</td><td>116.1 / 8.0 / 7.1 MiB</td></tr>
+<tr><td><code>maps</code> - 400,000 inserts, 800,000 lookups, erases, a word count</td><td>1,474 ms</td><td>101 ms</td><td>116 ms</td><td>15x</td><td>0.87x</td><td>278.0 / 14.6 / 24.5 MiB</td></tr>
+<tr><td><code>records</code> - 400,000 enum values matched ten times, struct fields changed in place</td><td>6,999 ms</td><td>32 ms</td><td>29 ms</td><td>219x</td><td>1.10x</td><td>639.6 / 20.0 / 19.1 MiB</td></tr>
+<tr><td><code>inout</code> - a list of 100,000 changed through <code>inout</code>, 5,000 calls</td><td>58 ms</td><td>2 ms</td><td>2 ms</td><td>29x</td><td>1.00x</td><td>43.0 / 5.1 / 4.2 MiB</td></tr>
+<tr><td><code>byvalue</code> - the same work without <code>inout</code>: a new list each call</td><td>14,831 ms</td><td>121 ms</td><td>109 ms</td><td>123x</td><td>1.11x</td><td>55.3 / 5.9 / 5.2 MiB</td></tr>
+<tr><td><code>scan</code> - a 32 MiB file read 64 KiB at a time: bytes, lines, FNV-1a</td><td>8,468 ms</td><td>60 ms</td><td>55 ms</td><td>141x</td><td>1.09x</td><td>6.9 / 4.5 / 3.7 MiB</td></tr>
+<tr><td><code>vectors</code> - a map of four operations and a dot over a million items, 100 times (fused kernels)</td><td>1,284 ms</td><td>384 ms</td><td>254 ms</td><td>3.3x</td><td>1.51x</td><td>52.2 / 34.6 / 26.2 MiB</td></tr>
+<tr><td><code>hello</code> - start and stop</td><td>2 ms</td><td>1 ms</td><td>1 ms</td><td>-</td><td>-</td><td>6.1 / 4.3 / 1.5 MiB</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="streams">Streams in bounded memory</h2>
+<p>The <code>scan</code> program of <code>bench/</code> reads the file named on the command line 64 KiB at a time:</p>
+<figure class="code">
+<figcaption><a href="examples/scan.synaptic">scan.synaptic</a><span>bench/scan.synaptic; checked by the site's tests, not run here (it needs a file)</span></figcaption>
+<pre data-example="scan"><code>// A stream: the file named on the command line is read 64 KiB at a time. One pass
+// gives its size, its lines and the FNV-1a hash of its bytes; the memory in use is
+// one piece, whatever the size of the file.
+const CHUNK = 65536;
+
+struct Scan {
+  bytes: Int,
+  lines: Int,
+  hash: U64,
+}
+
+def scan(path: String) -&gt; Result&lt;Scan, String&gt; with io {
+  let f = try open(path);
+  var s = Scan(0, 0, 0xcbf29ce484222325);
+  while (true) {
+    let chunk = try read(f, CHUNK);
+    if (len(chunk) == 0) {
+      break;
+    }
+    s.bytes += len(chunk);
+    for b in chunk {
+      if (b == 10) {
+        s.lines += 1;
+      }
+      s.hash = (s.hash ^ u64(b)) * 0x100000001b3;
+    }
+  }
+  try close(f);
+  return Ok(s);
+}
+
+def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
+  if (len(args) != 1) {
+    return Err("usage: scan &lt;file&gt;");
+  }
+  let s = try scan(args[0]);
+  print(s.bytes, s.lines, s.hash);
+  return Ok();
+}
+</code></pre>
+</figure>
+<p>Compiled, on files of growing size - the memory does not grow with the file:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th>Time</th><th>Peak memory</th></tr></thead>
+<tbody>
+<tr><td>32 MiB</td><td>56 ms</td><td>4.4 MiB</td></tr>
+<tr><td>256 MiB</td><td>431 ms</td><td>4.4 MiB</td></tr>
+<tr><td>1 GiB</td><td>1,645 ms</td><td>4.4 MiB</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="parallel">Parallel loops, and waiting</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>par_fold</code>, the sum of the squares of 0 .. 10^8 over <code>range(0, n)</code></td><td>44.0 ms on one thread, 18.6 ms on four, 36.1 ms for the plain loop; 6.8 MiB</td></tr>
+<tr><td><code>par_collect</code>, the Collatz steps of 1 to 3,000,000</td><td>876 ms on one thread, 254 ms on four (3.4x)</td></tr>
+<tr><td>a program with <code>threads: 4</code> that waits for its input: threads that only spin (6.1.0) against threads that pause</td><td>3.98 processors, then 0.03; a request answered by several actors after a rest of 0.05 s takes 1.5 ms, then 2.2 ms, and one right after another about 1 ms both ways</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="links">Text read by a link grammar</h2>
+<p><a href="library.html#links"><code>read_links</code></a>, compiled: 100 KB of web text, 18,000 to 19,100 words and marks, by the grammar of English that comes with Synaptic and the 92,000 stems of WordNet and first names, three runs each of two pieces; the same linkages on any number of threads.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>One thread</th><th>Four threads</th></tr></thead>
+<tbody>
+<tr><td>the text read</td><td>1.4 to 1.7 s</td><td>0.46 to 0.58 s</td></tr>
+<tr><td>the grammar loaded, once, before it</td><td colspan="2">22 to 24 ms</td></tr>
+<tr><td>the words loaded</td><td colspan="2">33 to 36 ms</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="read">A text read into a space</h2>
+<p><a href="spaces.html#read"><code>read_into</code></a>, whole programs with their start, <code>synaptic run</code>. The text is 463 KB of web pages: 13,548 facts.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>One thread</th><th>Four threads</th></tr></thead>
+<tbody>
+<tr><td>the text read into a space</td><td>8.7 to 8.9 s, 112 MiB</td><td>2.7 to 2.9 s, 232 MiB</td></tr>
+<tr><td>a program of three lines that reads two sentences</td><td>0.09 s, 39 MiB</td><td></td></tr>
+</tbody></table></div>
+<p>The reader comes compiled, so a program that mostly reads is not faster for being built.</p>
+</section>
+
+<section class="section">
+<h2 id="search">Search and the quantum simulators</h2>
+<p><code>docker build --target bench</code>:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>EC-HNSW, 20,000 points, 32 dimensions, k = 10, elliptic (5.0.0)</td><td>recall@10 0.9146; 119.7 us per query against 571.6 us for the exact scan; 72 node expansions per query</td></tr>
+<tr><td>the same, spherical</td><td>recall@10 0.9522; 172.3 us per query against 916.3 us; 71.8 node expansions per query</td></tr>
+<tr><td>search through the language and the actors, 3,000 points, 200 queries</td><td>recall@10 of 1</td></tr>
+<tr><td>statevector simulator, 8 / 12 / 16 / 20 qubits</td><td>587,015 / 46,750 / 3,518 / 193 gates per second</td></tr>
+<tr><td>density-matrix simulator, 4 / 6 / 8 / 10 qubits</td><td>390,027 / 26,616 / 2,009 / 102 gates per second</td></tr>
+<tr><td>swap-test kernel, vectors of dimension 8 / 32 / 128</td><td>29.9 / 483.8 / 14,375.1 us each; value equal to cos^2 to six digits</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="linking">Linking entries, and what a search finds</h2>
+<p>With 4.4.0, on 4 threads, <code>M: 16</code>, <code>ef_construction: 200</code>: the points in groups the middle of five runs, the spheres and the 20,000 points of 16 numbers the middle of three, the others one run. Found is the share of the 10 truly nearest, checked against a look at every entry.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Entries</th><th>Put in and linked</th><th>Found, <code>ef_search: 64</code></th><th>Found, <code>ef_search: 200</code></th></tr></thead>
+<tbody>
+<tr><td>192,376 points of 16 numbers that lie in groups, as names of things do; places near one of them</td><td>636 ms</td><td>98.8%</td><td>99.7%</td></tr>
+<tr><td>the same; places between two of them</td><td>636 ms</td><td>89.4%</td><td>95.8%</td></tr>
+<tr><td>34,243 spheres of the same space; places near one of them</td><td>120 ms</td><td>99.3%</td><td>100%</td></tr>
+<tr><td>the same; places between two of them</td><td>120 ms</td><td>80.8%</td><td>92.3%</td></tr>
+<tr><td>20,000 points spread evenly, of 3 numbers</td><td>51 ms</td><td>100%</td><td>100%</td></tr>
+<tr><td>20,000 points spread evenly, of 16 numbers</td><td>488 ms</td><td>99.9%</td><td>100%</td></tr>
+<tr><td>20,000 points spread evenly, of 64 numbers</td><td>2,390 ms</td><td>75.1%</td><td>97.1%</td></tr>
+<tr><td>200,000 points spread evenly, of 16 numbers</td><td>9,437 ms</td><td>99.6%</td><td>100%</td></tr>
+</tbody></table></div>
+<p>In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with <a href="reference.html#fn-prepare"><code>prepare</code></a> before it the first <code>nearest</code> takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a <code>nearest</code> along them takes 0.25 to 0.28 ms. Without <code>prepare</code> the first makes all links before it answers: 5.2 s, measured with 4.5.0.</p>
+<h2 id="put">Putting things in by name</h2>
+<p><code>put</code>, <code>link</code> and the questions, compiled, on 4 threads, in spaces with no settings (<code>space Zoo;</code>: 16 numbers for each place, <code>M: 16</code>, <code>ef_construction: 200</code>), the least and the most of three runs of 5.0.0. The 100,000 names are of the kind “red house 12”.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Time</th></tr></thead>
+<tbody>
+<tr><td>100,000 names, one call of <code>put</code></td><td>118 to 179 ms</td></tr>
+<tr><td>the first <code>nearest</code> after it, which makes the links between near neighbours</td><td>995 to 1,328 ms</td></tr>
+<tr><td>each <code>nearest</code> after that, the 5 most like a name</td><td>0.07 to 0.1 ms</td></tr>
+<tr><td>10,000 names in 100 groups, a call for each group</td><td>34 to 54 ms</td></tr>
+<tr><td>10,000 times <code>over</code></td><td>21 to 33 ms</td></tr>
+<tr><td>100 times <code>under</code>, 100 names each</td><td>2.2 to 3.2 ms</td></tr>
+<tr><td>10,000 times <code>link</code></td><td>17 to 27 ms</td></tr>
+<tr><td>100 names, each in the one before</td><td>4.9 to 8.1 ms</td></tr>
+<tr><td>5,000 groups with one name in each, 10,000 calls</td><td>2,004 to 2,285 ms</td></tr>
+</tbody></table></div>
+<p>The last row is the slow case: a new group looks for room among all the groups that stand beside it. How many of the truly nearest are found is measured under <a href="#linking">linking entries</a>; for those 100,000 names, asked for the 10 nearest to 200 of them, it was 99.8%.</p>
+<h2 id="spaces">Things with positions, links, and a limit on memory</h2>
+<p>5.0.0, compiled, on 4 threads, in spaces of 16 numbers, the least and the most of three runs.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Time</th></tr></thead>
+<tbody>
+<tr><td>100,000 points in one call of <code>put</code>, each with <code>at:</code> and <code>in:</code> one of 400 spheres</td><td>2.4 to 3.8 s</td></tr>
+<tr><td>300,000 links between them, one call of <code>link</code></td><td>0.14 to 0.2 s</td></tr>
+<tr><td>10,000 times <code>match all</code> for the three links that go out of one</td><td>58 to 78 ms</td></tr>
+</tbody></table></div>
+<p><a href="positions.html#memory"><code>memory: N</code></a>: 50,000 points of 16 numbers in batches of 2,000 (<code>M: 8</code>, <code>ef_construction: 40</code>), all linked with near neighbours, and 250,000 links in batches of 10,000; one run each.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Limit</th><th>Peak resident memory</th><th>Points</th><th>Links</th><th>10,000 <code>match all</code></th><th>1,000 <code>nearest</code></th></tr></thead>
+<tbody>
+<tr><td>none</td><td>53 MB</td><td>0.45 s</td><td>0.09 s</td><td>58 ms</td><td>54 ms</td></tr>
+<tr><td>32 MiB</td><td>32 MB</td><td>12.5 s</td><td>0.1 s</td><td>57 ms</td><td>38 ms</td></tr>
+<tr><td>16 MiB</td><td>36 MB</td><td>12.6 s</td><td>0.32 s</td><td>89 ms</td><td>3,486 ms</td></tr>
+</tbody></table></div>
+<p>With a limit points are linked one after another, on one thread. A search pays for each span it reads back, so a limit suits filling a space more than searching it. What a limit does not bound, names and tags, stays in memory.</p>
+</section>
+
+<section class="section">
+<h2 id="math">Math backends</h2>
+<p>On Mesa's lavapipe the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels. A dot of 2^20 items takes 0.83 ms on <code>cpu</code>, 5.2 ms on the simulated GPU and 21.9 ms on lavapipe.</p>
+<p>Geometric algebra on one core: a point by a point, a rotor applied to a point and the meet of two spheres take 0.6, 1.0 and 0.8 microseconds at n = 3, and 10, 24 and 33 at n = 10.</p>
+</section>
+
+<section class="section">
+<h2 id="log">The actor store's write-ahead log</h2>
+<p>Three runs each: one actor answering 10^6 asks one after another, and 64 actors told 10^6 messages on 4 threads.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Store</th><th>One actor, 10^6 asks</th><th>64 actors, 10^6 messages</th></tr></thead>
+<tbody>
+<tr><td>no store</td><td>327-344 ms</td><td>818-1876 ms</td></tr>
+<tr><td><code>durability: "none"</code></td><td>311-504 ms</td><td>627-1064 ms</td></tr>
+<tr><td><code>durability: "flush"</code> (the default)</td><td>1135-1271 ms (0.79-0.88 million messages a second)</td><td>2199-3212 ms</td></tr>
+<tr><td><code>durability: "sync"</code></td><td>20000 asks in 2738-2951 ms (6800-7300 a second, an fdatasync each)</td><td>10^5 messages in 7632-10536 ms (9500-13100 a second, records sharing fdatasyncs)</td></tr>
+</tbody></table></div>
+<p>Opening the store of a process killed after 10^6 messages takes 68-86 ms with the default <code>log_bytes</code> of 64 MiB and 11-16 ms with 1 MiB. Not measured: <code>"sync"</code> on a real disk.</p>
+</section>
+
+<section class="section">
+<h2 id="parmap">ParMap</h2>
+<p>Three runs each, the range of the three, nanoseconds per operation, the machine busy with other builds.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>10^6 Int keys</th><th>One thread</th><th><code>par_for</code> on four threads (wall time over all)</th></tr></thead>
+<tbody>
+<tr><td>put, scattered order</td><td>683 to 724</td><td>1,253 to 1,549</td></tr>
+<tr><td>get, in that order</td><td>684 to 768</td><td>610 to 751</td></tr>
+<tr><td>get, ascending order</td><td>165 to 187</td><td>154 to 189</td></tr>
+<tr><td>put, ascending order</td><td>157 to 189</td><td>608 to 661 (each put copies a chunk)</td></tr>
+<tr><td>a <code>Map</code> in the same runs</td><td>put 75 to 101, get 38 to 66</td><td></td></tr>
+</tbody></table></div>
+<p>A box of 100 x 100 in a grid of 10^6 points takes 2.8 ms by <code>within</code> in Z order, 11.7 ms in the order of the keys, 67 to 82 ms by a walk over every point. An entry of a <code>ParMap&lt;Int, Int&gt;</code> takes 88 bytes, 170 with one index.</p>
+</section>
+
+<section class="section">
+<h2 id="tests">How it is tested</h2>
+<p>Every pull request runs the unit tests, the command-line checks, and every test program both compiled and interpreted, with g++, clang++, ASan+UBSan, TSan, WebAssembly by an old and a new Emscripten, a browser and a GPU in software; how many there are is in <a href="https://github.com/svr-net/synaptic/blob/main/docs/measured.md">docs/measured.md</a>. Every program and every function on this site is checked too (<code>tests/site.sh</code>). Coverage of <code>src/</code> and <code>include/</code> (release 3.3.0): 99.6% of the lines, 99.7% of the functions, 84.5% of the branches.</p>
+<p class="note">Not measured: actor throughput against a runtime with locks, recall after large changes to the field, fairness of the pool under load.</p>
+</section>
+</main>

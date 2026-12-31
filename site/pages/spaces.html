@@ -1,0 +1,283 @@
+<title>Spaces</title>
+<meta name="description" content="Spaces in Synaptic: put things in by name, link them, ask what a thing is, what it does and what is like it, save and load.">
+<main>
+<div class="page-hero">
+<h1>Spaces</h1>
+<p class="lead story-lead">A space holds things by name. A program says what a thing is and what it does; the space says what else it is, what it does and what is like it.</p>
+</div>
+
+<section class="section">
+<h2 id="say">Say and ask</h2>
+<figure class="code">
+<figcaption><a href="examples/zoo.synaptic">zoo.synaptic</a><span>synaptic run zoo.synaptic</span></figcaption>
+<pre data-example="zoo"><code>space Zoo;
+
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
+
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+for way in match ("dog") -["chases"]-&gt; () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="zoo.out"><code>a poodle is a kind of dog
+a poodle is a kind of animal
+dog chases cat
+like a poodle: beagle
+like a poodle: cat
+</code></pre></div>
+</figure>
+<p>These are the calls. What stands with a colon may be left out, and where one name goes a list of names goes too.</p>
+<div class="table-wrap calls"><table>
+<thead><tr><th>To say</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>put(S, name, in: holder, tags: words)</code></td><td><code>name</code> lies in <code>holder</code>: a poodle is a dog. <code>tags:</code> are words to mark it with.</td></tr>
+<tr><td><code>link(S, from, label, to)</code></td><td><code>from</code> does <code>label</code> to <code>to</code>: a dog chases a cat. Lists go in step, the first with the first; a single name goes with each. Said twice, it is there once.</td></tr>
+<tr><td><code>read_into(S, path)</code></td><td>What <a href="#read">a text</a> says: its things, what they are and what they do.</td></tr>
+<tr><td><code>remove(S, name)</code></td><td>Takes it out, with its links. What lay in it lies in what held it. <code>remove(S, from, label, to)</code> takes out a link, <code>remove(S, name, tags: words)</code> tags.</td></tr>
+</tbody>
+<thead><tr><th>To ask</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>over(S, name)</code></td><td>All it lies in: what it is.</td></tr>
+<tr><td><code>under(S, name)</code></td><td>All that lies in it.</td></tr>
+<tr><td><code>match (a) -["label"]-&gt; (b) in S</code></td><td>What it does: the links, one after another as far as <a href="#ways">the pattern</a> goes.</td></tr>
+<tr><td><code>nearest(S, name, k)</code></td><td>The <code>k</code> things most like it; <code>tag: "live"</code>: of those with that tag.</td></tr>
+</tbody>
+<thead><tr><th>To keep</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>save(S, path)</code>, <code>load(S, path)</code></td><td>To <a href="#save-load">a file</a> and back.</td></tr>
+<tr><td><code>save(S, path, in: thing)</code></td><td>One thing and all that lies in it, alone: <a href="#parts">a part</a>.</td></tr>
+<tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
+</tbody></table></div>
+<p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
+<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all of them, so it can miss one.</p>
+</section>
+
+<section class="section">
+<h2 id="read">Read a text</h2>
+<p><code>read_into</code> puts what a text says into a space, beside what is there. A noun is a thing, by its base form; a name is one as it is written. “Aspirin is a drug” says what aspirin lies in, and “Aspirin was invented by Felix Hoffmann” is a link from Felix Hoffmann to aspirin. The program at the top of <a href="language.html#a-text">the first page</a> does it.</p>
+<ul>
+<li><strong>It gives how many facts it read</strong>, or says what file it could not open. The first text waits until the grammar and its words are loaded, about a tenth of a second (<a href="performance.html#read">measured</a>).</li>
+<li><strong>The end of a line ends a sentence.</strong> Where the lines of a text are broken at a fixed width, join those of each paragraph first; else what goes over the end of a line is missed or read wrongly.</li>
+<li><strong>What is denied, only possible or said of some is marked</strong> in the link's label: <code>not be</code>, <code>can cause</code>, <code>some chase</code>.</li>
+<li><strong>A name is one thing in a space</strong>, whichever text said it. Texts that mean different things by one word go into two spaces. The space needs three dimensions or more, as it has when <code>dim</code> is left out.</li>
+<li><strong>What may not lie where a text says gets a link</strong>, <code>be</code>, instead: when A is a B and B is an A, the second; and when a thing is said to be a pair or a circle of the space.</li>
+<li><strong>The text is a file of plain English of any length</strong>, taken a stretch at a time. What it says is in memory with the space; <code>save</code> keeps it. Where in the text a fact stands is not kept.</li>
+<li><strong>It makes mistakes.</strong> Reading goes by a grammar and rules, not by understanding: on ordinary web sentences some facts are wrong and some are missed.</li>
+</ul>
+</section>
+
+<section class="section">
+<h2 id="later">In any order</h2>
+<p>Things may be said in any order and at any time. What a thing lies in holds for all that lies in it, and a thing may lie in several others:</p>
+<figure class="code">
+<figcaption><a href="examples/home.synaptic">home.synaptic</a><span>synaptic run home.synaptic</span></figcaption>
+<pre data-example="home"><code>space Home;
+
+def names(hits: List&lt;Hit&lt;Home&gt;&gt;) -&gt; List&lt;String&gt; {
+  var out: List&lt;String&gt; = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+put(Home, ["animal", "pet"]);
+put(Home, ["dog", "cat"], in: "animal");
+put(Home, "rex", in: "dog", tags: ["mine"]);
+put(Home, "tom", in: ["cat", "pet"]);
+print(names(over(Home, "rex")));
+put(Home, "dog", in: "pet");               // said later: a dog is a pet too, and so is rex
+print(names(over(Home, "rex")));
+print(names(under(Home, "pet")));
+print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex"));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="home.out"><code>[dog, animal]
+[dog, pet, animal]
+[tom, rex, dog]
+1 [pet, animal] 5 [mine]
+</code></pre></div>
+</figure>
+<p><code>in:</code> names something the space holds already. A name it does not hold is an error, and so is putting a thing in what lies in it.</p>
+</section>
+
+<section class="section">
+<h2 id="nearest">What is like it</h2>
+<p>A name the space holds: the things most like it, leaving out what it is and what is one. Any other name is taken as a text:</p>
+<figure class="code">
+<figcaption><a href="examples/notes.synaptic">notes.synaptic</a><span>synaptic run notes.synaptic</span></figcaption>
+<pre data-example="notes"><code>space Notes;
+
+put(Notes, ["a map of curved space", "a conformal map", "the actor mailbox", "a register of qubits"]);
+print(nearest(Notes, "Conformal maps", 1)[0].name);    // a text: the name most like it
+print(nearest(Notes, "a conformal map", 1)[0].name);   // a thing of the space: another like it
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="notes.out"><code>a conformal map
+a map of curved space
+</code></pre></div>
+</figure>
+<p>How like two things are is how near they lie. A thing goes where its name puts it, by its spelling, as near to that as what holds it leaves room. For likeness by meaning, give each its place from a model of your own (<code>put(Docs, title, at: position)</code>), or register the model as the space's <a href="interop.html"><code>embedding</code></a>.</p>
+</section>
+
+<section class="section">
+<h2 id="functions">Functions that take a space</h2>
+<p>A parameter of the type <code>Space</code> takes a space by its name, so what is done to one space is written once for all of them:</p>
+<figure class="code">
+<figcaption><a href="examples/any_space.synaptic">any_space.synaptic</a><span>synaptic run any_space.synaptic</span></figcaption>
+<pre data-example="any_space"><code>space Zoo;
+space Garden;
+
+def names(S: Space, hits: List&lt;Hit&lt;S&gt;&gt;) -&gt; List&lt;String&gt; {
+  var out: List&lt;String&gt; = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+def sorted_into(S: Space, holder: String, things: List&lt;String&gt;) -&gt; Int with actor_io {
+  put(S, holder);
+  put(S, things, in: holder);
+  return size(S);
+}
+
+print(sorted_into(Zoo, "bird", ["owl", "wren"]), sorted_into(Garden, "herb", ["mint", "sage", "dill"]));
+print(names(Zoo, over(Zoo, "owl")), names(Garden, over(Garden, "mint")));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="any_space.out"><code>3 4
+[bird] [herb]
+</code></pre></div>
+</figure>
+<p>A space is named where the function is called; it is not a value that a variable or a list keeps.</p>
+</section>
+
+<section class="section">
+<h2 id="ways">Ways through the links</h2>
+<p>A question about links that follow one another is asked with a pattern, as they would be drawn. The space gets it in one message and gives, for each thing the pattern can end at, the way with the fewest links.</p>
+<ul>
+<li><code>-["road"]-&gt;</code> goes out of a thing, <code>&lt;-["road"]-</code> into it, <code>-["road"]-</code> either way; <code>{1, 3}</code> is one to three such links, <code>{1,}</code> any number. <code>(-["road"]-&gt; (!"Barr")){1,}</code>: each to a thing that is not Barr.</li>
+<li>In either brackets <code>"a", "b"</code> stands for any of these, <code>in "a"</code> for what lies in it, <code>!</code> for any but those, and nothing, or <code>in ""</code>, for any at all.</li>
+<li>A link of a way is <code>[from, tag, to, "-&gt;"]</code>, or <code>[to, tag, from, "&lt;-"]</code> gone along backwards. <code>match last</code> gives the last link of each way alone, <code>limit n</code> the first <code>n</code>.</li>
+<li><code>match all (a) -["road"]-&gt; (b)</code>, a pattern of one link, gives every link that fits it.</li>
+</ul>
+<figure class="code">
+<figcaption><a href="examples/ways.synaptic">ways.synaptic</a><span>synaptic run ways.synaptic</span></figcaption>
+<pre data-example="ways"><code>space Parts;
+
+// What needs what, and who makes what.
+put(Parts, ["bike", "wheel", "spoke", "brake", "cable"]);
+put(Parts, "maker");
+put(Parts, ["Acme", "Bolt"], in: "maker");
+link(Parts, "bike", "needs", ["wheel", "brake"]);
+link(Parts, "wheel", "needs", "spoke");
+link(Parts, "brake", "needs", "cable");
+link(Parts, "Acme", "makes", ["spoke", "cable"]);
+link(Parts, "Bolt", "makes", "wheel");
+
+// What a broken cable reaches: whatever needs it, in one step or more.
+for way in match ("cable") &lt;-["needs"]-{1,} () in Parts {
+  print(len(way), way[len(way) - 1][2]);
+}
+// What else the maker of the spoke makes; of each way its last link.
+print(match last ("spoke") &lt;-["makes"]- () -["makes"]-&gt; () in Parts);
+// What any maker makes.
+print(match last (in "maker") -["makes"]-&gt; () in Parts);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="ways.out"><code>1 brake
+2 bike
+[[Acme, makes, cable, -&gt;]]
+[[Acme, makes, spoke, -&gt;], [Acme, makes, cable, -&gt;], [Bolt, makes, wheel, -&gt;]]
+</code></pre></div>
+</figure>
+<p>In a space of 20,000 towns and 60,000 roads, what a town reaches in 12 steps - 4,766 towns - is found in 4 ms by <code>match last</code>. The whole ways to all of them take 32 ms, most of it to write them out. One way between two named towns 12 edges apart takes 0.09 ms: it is looked for from both ends.</p>
+</section>
+
+<section class="section">
+<h2 id="save-load">Saving and loading</h2>
+<p><code>save</code> writes the space to a <a href="binary.html#space-files">binary file</a>, later only what is new. <code>load</code> reads it into an empty space, which then gives the same answers.</p>
+<figure class="code">
+<figcaption><a href="examples/keep.synaptic">keep.synaptic</a><span>synaptic run keep.synaptic</span></figcaption>
+<pre data-example="keep"><code>space Zoo;
+space Again;
+
+def main() -&gt; Result&lt;Unit, String&gt; with io, actor_io, approx_route {
+  put(Zoo, "animal");
+  put(Zoo, ["dog", "cat"], in: "animal");
+  link(Zoo, "dog", "chases", "cat");
+  let whole = try save(Zoo, "zoo.space");      // the first time all of it
+  put(Zoo, "poodle", in: "dog");
+  let added = try save(Zoo, "zoo.space");      // then what is new
+  print(added &lt; whole, try load(Again, "zoo.space"));
+  for h in over(Again, "poodle") {
+    print("a poodle is a kind of", h.name);
+  }
+  return remove_file("zoo.space");
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="keep.out"><code>true 4
+a poodle is a kind of dog
+a poodle is a kind of animal
+</code></pre></div>
+</figure>
+</section>
+
+<section class="section">
+<h2 id="parts">Parts</h2>
+<p>A thing and all that lies in it can be saved alone and loaded into a space that holds other things. So what is the same for every program is made once and is one file, and what is a program's own lies beside it in the same space: both are found, linked and asked in the same way.</p>
+<figure class="code">
+<figcaption><a href="examples/shop.synaptic">shop.synaptic</a><span>synaptic run shop.synaptic</span></figcaption>
+<pre data-example="shop"><code>space Zoo;
+space Shop;
+
+def main() -&gt; Result&lt;Unit, String&gt; with io, actor_io, approx_route {
+  put(Zoo, "animals");
+  put(Zoo, "birds", in: "animals");
+  put(Zoo, ["owl", "wren"], in: "birds");
+  link(Zoo, "owl", "hunts", "wren");
+  let written = try save(Zoo, "animals.part", in: "animals");
+
+  let came = try load(Shop, "animals.part");
+  put(Shop, "for sale");                               // the shop's own
+  put(Shop, "cage", in: "for sale");
+  print(came, "loaded;", size(Shop), "in all");
+  link(Shop, "cage", "holds", "wren");                 // a link from the one into the other
+  for x in over(Shop, "wren") {
+    print("a wren is one of", x.name);
+  }
+  print(match all () -[]-&gt; ("wren") in Shop);
+
+  clear(Shop, keep: "animals");                        // the shop's own goes, the part stays
+  print(size(Shop), size(Shop, "links"));
+  return remove_file("animals.part");
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="shop.out"><code>4 loaded; 6 in all
+a wren is one of birds
+a wren is one of animals
+[[owl, hunts, wren, -&gt;], [cage, holds, wren, -&gt;]]
+4 1
+</code></pre></div>
+</figure>
+<p>The same part is the same bytes, wherever it was loaded, so its hash can name it. Load parts first: what a program puts in after them goes where there is room. What a loaded part says does not change, so a pure function may ask it on any thread: <code>tags(fixed Zoo, "owl")</code>.</p>
+</section>
+
+<section class="section">
+<h2 id="inside">What happens inside</h2>
+<p>A thing that holds others is a sphere, the rest are points, and a thing lies inside the spheres of what holds it. Every link is kept with the two things it joins, and near neighbours are linked with each other. That is the index, EC-HNSW, and <code>put</code> works all of it out: where a thing goes, how large its sphere is and what it is linked to. Two spheres that do not meet hold no point together, so a thing said to lie in both lies in one and is linked to the other; <code>over</code> and <code>under</code> give both.</p>
+<p>How long it takes is on the page about <a href="performance.html#put">performance</a>.</p>
+</section>
+</main>

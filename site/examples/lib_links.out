@@ -1,0 +1,21 @@
+57 entries in LinkDictionary
+true 0 []
+  LEFT-WALL Wd dog
+  the D dog
+  big A dog
+  dog Ss sees
+  sees O cat
+  a D cat
+true 1 []
+  LEFT-WALL Wd cat
+  the D cat
+  cat Ss saw
+  saw O dog
+  a D dog
+true 0 [3]
+  LEFT-WALL Wd dog
+  the D dog
+  dog Ss sees
+  sees O cat
+  a D cat
+true 6 17

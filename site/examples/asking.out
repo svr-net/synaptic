@@ -1,0 +1,4 @@
+[[[plant, need, sunlight, ->]], [[plant, need, water, ->]]]
+[[[cancer, cause, smoking, <-]]]
+[[[infection, cause, bacterium, <-], [bacterium, kill, antibiotic, <-]]]
+[[[Marie Curie, be born in, Warsaw, ->], [Warsaw, be located in, Poland, ->]]]

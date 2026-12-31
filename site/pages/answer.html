@@ -1,0 +1,69 @@
+<title>The Answer</title>
+<meta name="description" content="What Synaptic answers: what a text states, what follows from it, what is denied, and nothing where nothing is known.">
+<main>
+<div class="page-hero">
+<h1>The Answer</h1>
+<p class="lead story-lead">What a text stated, what follows from it, what it denies and what it does not say are four different answers. Synaptic tells you which one you are looking at.</p>
+</div>
+
+<section class="section">
+<h2 id="said">What Is Said</h2>
+<p class="story">Ask about a thing, and get what is stated of it, with the place of each statement; then what follows, with the way.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<figure class="code">
+<figcaption><span>the command <code>meaning</code>, which keeps a store</span><span>meaning ask poodle</span></figcaption>
+<pre data-lang="text"><code>poodle (kind)
+  stated
+    poodle be dog	0289e1ca65ff:235
+  follows
+    poodle be mammal, by way of dog
+    poodle be pet, by way of dog
+    poodle be animal, by way of dog, mammal
+  is         dog
+</code></pre>
+</figure>
+<ul class="def-list">
+<li><span class="term">stated</span><span>the fact, by the names in it, the source (the first digits of its SHA-1) and the byte its sentence begins at</span></li>
+<li><span class="term">follows</span><span>what the facts say together, with the names it goes by way of</span></li>
+<li><span class="term">not</span><span>a denial is an answer of its own: “antibiotics do not kill viruses” answers what they do not kill, never what they do</span></li>
+<li><span class="term">nothing</span><span>no fact answers, and it says so: “nothing says so”, or “no name zebra in the program”. Nothing is guessed</span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="follows">What Follows</h2>
+<p class="story">Two things follow: what a thing is, step by step, and, for a question about a kind, what is said of the things in it.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>Poodles are dogs and dogs are mammals, so poodles are mammals. That <em>some</em> dogs are guards, or that dogs <em>may</em> be wolves, makes a poodle neither.</p>
+<p>Dogs eat meat, so “what do mammals eat?” is answered with that fact, and with “dog be mammal” beside it. Not the other way round: what is said of dogs is not given as said of poodles.</p>
+<p>In a store it follows only where one text says every step. If one text says a neuron is a cell and another that a cell is a phone, the answer sets that apart and names the word it rests on:</p>
+<figure class="code">
+<figcaption>two texts, one word<span>meaning ask neuron</span></figcaption>
+<pre data-lang="text"><code>neuron (kind)
+  stated
+    neuron be cell	401a02a01a10:0
+  across texts, if the name in brackets means the same in both
+    neuron be phone, by way of [cell]
+    neuron be device, by way of [cell], phone
+    ... 1 more, if several names do
+  is         cell
+</code></pre>
+</figure>
+<p>On web text half of what follows is right, measured on 50 cases drawn at random with release 8.1.0 and not since: most of the wrong ones are something said of one thing and read as said of its whole kind.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="against">What Speaks Against It</h2>
+<p class="story">If one sentence says it and another denies it, you should know.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p><code>meaning findings</code> lists what cannot all be so: a fact stated and denied, a denial of what follows, two figures or two dates for one thing, and things that are each a kind of the other. It does not say which is right.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="try">Ask One Yourself</h2>
+<p class="story">The page <a href="ask.html">Ask a text</a> runs all of this in your browser: put in a text, ask, and see where each answer stands in it. Nothing leaves the page.</p>
+</section>
+</main>

@@ -1,65 +1,248 @@
 cmake_minimum_required(VERSION 3.16)
-project(synaptic VERSION 0.1.0 DESCRIPTION "synaptic: meaning encoded and decoded by elliptic CGA micro programs" LANGUAGES CXX)
-set(CMAKE_CXX_STANDARD 20)
+project(synaptic VERSION 14.0.0 LANGUAGES CXX)
+
+# ---------------------------------------------------------------------------
+# Language level: C++20 by default; -DSYNAPTIC_CXX_STANDARD=23 is accepted.
+# ---------------------------------------------------------------------------
+set(SYNAPTIC_CXX_STANDARD 20 CACHE STRING "C++ standard to build with (20 or 23)")
+set(CMAKE_CXX_STANDARD ${SYNAPTIC_CXX_STANDARD})
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(SYNAPTIC_SIMD "Let the compiler use AVX2 for the lanes of the math kernels (x86-64 only; the same digits)" OFF)
+option(SYNAPTIC_WASM "Apply Emscripten/WebAssembly flags (extension seam, not verified)" OFF)
+option(SYNAPTIC_WERROR "Treat warnings as errors" OFF)
+option(SYNAPTIC_TESTS "Build the unit tests (test_synaptic); OFF builds only the library and the command" ON)
+option(SYNAPTIC_GPU "Build the Vulkan level of the math backend `gpu` (needs the Vulkan headers and glslangValidator; Vulkan itself is opened at run time)" OFF)
+
+# ---------------------------------------------------------------------------
+# Build types: Debug, Release (default), ASan, UBSan, ASanUBSan, TSan, Coverage.
+# ---------------------------------------------------------------------------
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
+set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release ASan UBSan ASanUBSan TSan Coverage)
+
+set(_synaptic_san_common "-O1 -g -fno-omit-frame-pointer")
+set(CMAKE_CXX_FLAGS_ASAN "${_synaptic_san_common} -fsanitize=address"
+    CACHE STRING "Flags for AddressSanitizer builds" FORCE)
+set(CMAKE_CXX_FLAGS_UBSAN "${_synaptic_san_common} -fsanitize=undefined -fno-sanitize-recover=undefined"
+    CACHE STRING "Flags for UndefinedBehaviorSanitizer builds" FORCE)
+set(CMAKE_CXX_FLAGS_ASANUBSAN
+    "${_synaptic_san_common} -fsanitize=address,undefined -fno-sanitize-recover=undefined"
+    CACHE STRING "Flags for combined ASan+UBSan builds" FORCE)
+set(CMAKE_CXX_FLAGS_TSAN "${_synaptic_san_common} -fsanitize=thread"
+    CACHE STRING "Flags for ThreadSanitizer builds" FORCE)
+# Coverage (the docker target `coverage`): no optimisation, so that each line is counted where
+# it is written; the counters are updated atomically, because the actor runtime and the
+# kernels run on several threads; the paths in the notes are absolute, for gcovr. No debug
+# information: gcov does not read it, and the programs compiled against the library would be
+# tens of megabytes each.
+set(CMAKE_CXX_FLAGS_COVERAGE "-O0 --coverage -fprofile-update=atomic -fprofile-abs-path"
+    CACHE STRING "Flags for coverage builds" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS_COVERAGE "--coverage" CACHE STRING "" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS_ASAN "-fsanitize=address" CACHE STRING "" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS_UBSAN "-fsanitize=undefined" CACHE STRING "" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS_ASANUBSAN "-fsanitize=address,undefined" CACHE STRING "" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS_TSAN "-fsanitize=thread" CACHE STRING "" FORCE)
+mark_as_advanced(CMAKE_CXX_FLAGS_ASAN CMAKE_CXX_FLAGS_UBSAN CMAKE_CXX_FLAGS_ASANUBSAN
+                 CMAKE_CXX_FLAGS_TSAN CMAKE_CXX_FLAGS_COVERAGE CMAKE_EXE_LINKER_FLAGS_ASAN
+                 CMAKE_EXE_LINKER_FLAGS_UBSAN CMAKE_EXE_LINKER_FLAGS_ASANUBSAN CMAKE_EXE_LINKER_FLAGS_TSAN
+                 CMAKE_EXE_LINKER_FLAGS_COVERAGE)
+
 find_package(Threads REQUIRED)
 
-# svr-net/compute's lanes and token identity, all maths and every kernel; svr-net/store's capsules and git store
-# (sibling checkouts by default).
-set(COMPUTE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../compute" CACHE PATH "the compute component's checkout")
-set(STORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../store" CACHE PATH "the store component's checkout")
+set(SYNAPTIC_SOURCES
+  src/common.cpp
+  src/geometry.cpp
+  src/link_all.cpp
+  src/grammar.cpp
+  src/links.cpp
+  src/space_file.cpp
+  src/math.cpp
+  src/math_gpu.cpp
+  src/math_qpu.cpp
+  src/math_vulkan.cpp
+  src/math_webgpu.cpp
+  src/quantum.cpp
+  src/value.cpp
+  src/actor.cpp
+  src/kernel.cpp
+  src/lexer.cpp
+  src/parser.cpp
+  src/typecheck.cpp
+  src/ir.cpp
+  src/codegen.cpp
+  src/declared.cpp
+  src/wasm.cpp
+  src/pack.cpp
+  src/stdlib.cpp
+  src/stdlib_links.cpp
+  src/stdlib_reading.cpp
+  src/engine.cpp
+  src/interop.cpp
+  src/bench.cpp
+  src/ecga.cpp
+  src/ecga_ops.cpp
+)
 
-add_library(synaptic_lang INTERFACE)
-target_include_directories(synaptic_lang INTERFACE include ${COMPUTE_DIR} ${STORE_DIR}/include)
-target_link_libraries(synaptic_lang INTERFACE Threads::Threads)
+set(SYNAPTIC_TEST_SOURCES
+  tests/test_synaptic.cpp
+  tests/test_common.cpp
+  tests/test_tables.cpp
+  tests/test_geometry.cpp
+  tests/test_link_all.cpp
+  tests/test_put.cpp
+  tests/test_parts.cpp
+  tests/test_reading.cpp
+  tests/test_space.cpp
+  tests/test_quantum.cpp
+  tests/test_actor.cpp
+  tests/test_language.cpp
+  tests/test_engine.cpp
+  tests/test_library.cpp
+  tests/test_math.cpp
+  tests/test_ecga_kernels.cpp
+  tests/test_wasm.cpp
+  tests/test_ecga.cpp
+  tests/test_par.cpp
+  tests/test_channels.cpp
+  tests/test_spans.cpp
+  tests/test_grammar.cpp
+  tests/test_links.cpp
+  tests/test_byte_scan.cpp
+  tests/test_cov_a1.cpp
+  tests/test_cov_a2.cpp
+  tests/test_cov_c_front.cpp
+  tests/test_cov_c_codegen.cpp
+  tests/test_cov_c_native.cpp
+  tests/test_cov_d_quantum.cpp
+  tests/test_cov_d_geometry.cpp
+  tests/test_cov_d_pack.cpp
+  tests/test_cov_d_fuse.cpp
+  tests/test_cov_d_math.cpp
+  tests/test_cov_d_ecga.cpp
+  tests/test_cov_d_space.cpp
+  tests/test_cov_d_actor.cpp
+  tests/test_cov_d_actor_log.cpp
+  tests/test_cov_b_value.cpp
+  tests/test_cov_b_interop.cpp
+  tests/test_cov_b_engine.cpp
+  tests/test_cov_b_native.cpp
+)
 
-enable_testing()
-set(tests say qecga nsphere)
-foreach(t ${tests})
-  add_executable(test_${t} tests/test_${t}.cpp)
-  target_link_libraries(test_${t} synaptic_lang)
-  add_test(NAME ${t} COMMAND test_${t})
-endforeach()
+function(synaptic_configure target)
+  target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+  # Each `*`, `+` and `-` of a Float rounds on its own, as in a compiled program (see `build`
+  # in src/main.cpp): no multiply-add fused by the compiler.
+  target_compile_options(${target} PRIVATE -ffp-contract=off)
+  # A section for each function and each table: a compiled program is linked with the runtime library, and the linker
+  # leaves out of it, and out of the command, what nothing reaches.
+  target_compile_options(${target} PRIVATE -ffunction-sections -fdata-sections)
+  if(APPLE)
+    target_link_options(${target} PRIVATE -Wl,-dead_strip)
+  else()
+    target_link_options(${target} PRIVATE -Wl,--gc-sections)
+  endif()
+  if(SYNAPTIC_WERROR)
+    target_compile_options(${target} PRIVATE -Werror)
+  endif()
+  if(SYNAPTIC_SIMD)
+    target_compile_options(${target} PRIVATE -mavx2)
+    target_compile_definitions(${target} PRIVATE SYNAPTIC_SIMD_AVX2=1)
+  endif()
+  if(SYNAPTIC_WASM)
+    if(EMSCRIPTEN)
+      target_compile_options(${target} PRIVATE -pthread)
+      target_link_options(${target} PRIVATE -pthread -sPROXY_TO_PTHREAD=1 -sALLOW_MEMORY_GROWTH=1)
+    else()
+      message(WARNING "SYNAPTIC_WASM=ON without the Emscripten toolchain has no effect "
+                      "(configure with emcmake). This path is an unverified seam.")
+    endif()
+  endif()
+endfunction()
 
-# The multivector elliptic CGA meaning-capsule engine (include/qecga) from the command line, its scripts end to end, and
-# a golden set answered by it (words read at its edge by the English program)
-add_executable(qecga_cli tools/qecga_cli.cpp)
-target_link_libraries(qecga_cli synaptic_lang)
-add_test(NAME qecga-cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_qecga_cli.sh $<TARGET_FILE:qecga_cli>)
-add_executable(qecga-golden tools/qecga_golden.cpp)
-target_link_libraries(qecga-golden synaptic_lang)
+add_library(synaptic_objects OBJECT ${SYNAPTIC_SOURCES})
+target_include_directories(synaptic_objects PUBLIC include PRIVATE src)
+target_link_libraries(synaptic_objects PUBLIC Threads::Threads)
+synaptic_configure(synaptic_objects)
+# -O2 where CMake's Release says -O3: programs, which carry parts of this library, are an eighth smaller. The loops of the
+# kernels are unrolled by hand and compiled for each width of register, so they are as fast.
+target_compile_options(synaptic_objects PRIVATE $<$<CONFIG:Release>:-O2>)
 
-# The owner's rule on method, checked mechanically: no ML method, model, tokenizer, weights or randomness in the code,
-# and the programs built linked against no ML runtime.
-add_executable(test_policy tests/test_policy.cpp)
-add_test(NAME policy COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:qecga_cli>)
+# The reader of texts (`read_into`) is a program in Synaptic, src/reading.synaptic. A first `synaptic`, which reads no text,
+# makes C++ of it, and that is compiled into the library: a program that reads a text has it as it is. It is compiled as
+# `synaptic build` compiles a program, whatever the build type (the sanitizers' flags stay, coverage counts src/ alone).
+add_executable(synaptic_first src/main.cpp)
+target_include_directories(synaptic_first PRIVATE src)
+target_link_libraries(synaptic_first PRIVATE synaptic_objects)
+target_compile_definitions(synaptic_first PRIVATE SYNAPTIC_FIRST=1)
+synaptic_configure(synaptic_first)
+set(_synaptic_reading ${CMAKE_CURRENT_BINARY_DIR}/generated/reading.cpp)
+add_custom_command(
+  OUTPUT ${_synaptic_reading}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+  COMMAND synaptic_first emit-cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.synaptic --part reading_program -o ${_synaptic_reading}
+  DEPENDS synaptic_first ${CMAKE_CURRENT_SOURCE_DIR}/src/reading.synaptic
+  COMMENT "Making C++ of the reader of texts")
+set_source_files_properties(${_synaptic_reading} PROPERTIES COMPILE_OPTIONS
+  "-O2;-w;$<$<CONFIG:Coverage>:-fno-profile-arcs>;$<$<CONFIG:Coverage>:-fno-test-coverage>")
 
-# The knowledge engine: English read into the memory by the English grammar agent's program (english_oxford.hpp), kept as capsules in the
-# store (svr-net/store: its git store, libgit2), asked in English -- the engine as a command (tools/engine.cpp). Built where the store's checkout and libgit2 are.
-find_package(PkgConfig)
-if(PkgConfig_FOUND)
-  pkg_check_modules(LIBGIT2 IMPORTED_TARGET libgit2)
+add_library(synaptic_lib STATIC $<TARGET_OBJECTS:synaptic_objects> ${_synaptic_reading})
+set_target_properties(synaptic_lib PROPERTIES OUTPUT_NAME synaptic)
+target_include_directories(synaptic_lib PUBLIC include PRIVATE src)
+target_link_libraries(synaptic_lib PUBLIC Threads::Threads)
+synaptic_configure(synaptic_lib)
+if(SYNAPTIC_GPU)
+  # The compute shader of the `gpu` level, compiled to SPIR-V here and kept in the engine as an
+  # array (math_gpu_spirv.h): at run time it is only loaded. Vulkan is opened with dlopen.
+  find_package(Vulkan REQUIRED COMPONENTS glslangValidator)
+  set(_synaptic_spirv ${CMAKE_CURRENT_BINARY_DIR}/generated/math_gpu_spirv.h)
+  add_custom_command(
+    OUTPUT ${_synaptic_spirv}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+    COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.0 --vn synaptic_gpu_spirv
+            -o ${_synaptic_spirv} ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/math_gpu.comp
+    COMMENT "Compiling the compute shader of the gpu level to SPIR-V")
+  target_sources(synaptic_objects PRIVATE ${_synaptic_spirv})
+  target_include_directories(synaptic_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated ${Vulkan_INCLUDE_DIRS})
+  target_compile_definitions(synaptic_objects PRIVATE SYNAPTIC_GPU=1)
+  target_link_libraries(synaptic_objects PUBLIC ${CMAKE_DL_LIBS})
+  target_link_libraries(synaptic_lib PUBLIC ${CMAKE_DL_LIBS})
 endif()
-if(LIBGIT2_FOUND AND EXISTS ${STORE_DIR}/src/git_store.cpp)
-  add_library(synaptic_knowledge src/knowledge.cpp ${STORE_DIR}/src/git_store.cpp)
-  target_include_directories(synaptic_knowledge PUBLIC ${STORE_DIR}/include)
-  target_link_libraries(synaptic_knowledge PUBLIC synaptic_lang PkgConfig::LIBGIT2)
-  add_executable(synaptic-engine tools/engine.cpp)
-  target_compile_definitions(synaptic-engine PRIVATE SYNAPTIC_ENGINE_MAIN)
-  target_link_libraries(synaptic-engine synaptic_knowledge)
-  add_executable(test_knowledge tests/test_knowledge.cpp)
-  target_link_libraries(test_knowledge synaptic_knowledge)
-  add_test(NAME knowledge COMMAND test_knowledge)
-  # the engine as a command, end to end over a store of its own
-  add_test(NAME cli COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.sh $<TARGET_FILE:synaptic-engine>)
-  # and the engine linked against no ML runtime
-  add_test(NAME policy-engine COMMAND test_policy ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:synaptic-engine>)
+
+add_executable(synaptic_cli src/main.cpp)
+set_target_properties(synaptic_cli PROPERTIES OUTPUT_NAME synaptic)
+target_include_directories(synaptic_cli PRIVATE src)
+target_link_libraries(synaptic_cli PRIVATE synaptic_lib)
+synaptic_configure(synaptic_cli)
+
+if(SYNAPTIC_TESTS)
+  add_executable(test_synaptic ${SYNAPTIC_TEST_SOURCES})
+  target_include_directories(test_synaptic PRIVATE src tests)
+  target_link_libraries(test_synaptic PRIVATE synaptic_lib)
+  target_compile_definitions(test_synaptic PRIVATE
+    SYNAPTIC_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/examples"
+    SYNAPTIC_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs")
+  synaptic_configure(test_synaptic)
+  if(CMAKE_BUILD_TYPE STREQUAL "Coverage")
+    # Every inline function of the headers, emitted whether or not anything calls it, so that
+    # one nothing calls counts as not covered rather than not being seen at all.
+    target_sources(test_synaptic PRIVATE tests/coverage_headers.cpp)
+    set_source_files_properties(tests/coverage_headers.cpp PROPERTIES COMPILE_OPTIONS -fkeep-inline-functions)
+  endif()
 endif()
 
-# What the English program reads lines as, one line a fact or read (a reader's output compared byte for byte)
-add_executable(reader-dump tools/reader_dump.cpp)
-target_link_libraries(reader-dump synaptic_lang)
+# `synaptic build` looks for the headers and the library beside the binary:
+#   <prefix>/bin/synaptic   <prefix>/include/synaptic/*.hpp   <prefix>/lib/libsynaptic.a
+install(TARGETS synaptic_cli RUNTIME DESTINATION bin)
+install(TARGETS synaptic_lib ARCHIVE DESTINATION lib)
+install(DIRECTORY include/synaptic DESTINATION include)
+# What `read_into` reads English by: <prefix>/grammar
+install(FILES grammar/en.grammar grammar/en.words DESTINATION grammar)
+
+if(SYNAPTIC_TESTS)
+  enable_testing()
+  add_test(NAME test_synaptic COMMAND test_synaptic)
+endif()

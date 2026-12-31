@@ -1,0 +1,12 @@
+space World;
+
+let facts = unwrap(read_into(World, "asking.txt"));
+
+// What do plants need?
+print(match ("plant") -["need"]-> () in World);
+// What causes cancer?
+print(match ("cancer") <-["cause"]- () in World);
+// What kills the bacteria that cause infections?
+print(match ("infection") <-["cause"]- () <-["kill"]- () in World);
+// How is Marie Curie related to Poland?
+print(match ("Marie Curie") -[]->{1,4} ("Poland") in World);

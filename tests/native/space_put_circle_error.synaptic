@@ -1,0 +1,7 @@
+// A thing does not lie in what lies in it, and nothing of the call is done.
+space Zoo;
+
+put(Zoo, "animal");
+put(Zoo, "dog", in: "animal");
+print(size(Zoo));
+put(Zoo, ["cat", "animal"], in: "dog");

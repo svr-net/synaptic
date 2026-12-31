@@ -1,0 +1,18 @@
+space Songs { dim: 4, seed: 5 }
+
+for i in 0 .. 400 {
+  let t = float(i);
+  put(Songs, "song " + str(i), at: [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+}
+put(Songs, ["song 3", "song 77", "song 210"], tags: "live");
+
+let q: Vec = [1.0, 0.0, 0.0, 0.0];
+print("nearest:", nearest(Songs, q, 1)[0].name);
+print("compared with every song:", nearest(Songs, q, 1, exact: true)[0].name);
+for h in nearest(Songs, q, 2, tag: "live") {
+  print("nearest of the live ones:", h.name, str(h.dist, 3));
+}
+print("no further than 1:", len(nearest(Songs, q, within: 1.0)), "songs");
+
+let many = nearest(Songs, [q, [0.0, 1.0, 0.0, 0.0]], 5);
+print("two questions at once:", len(many), "answers of", len(many[1]));

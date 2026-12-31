@@ -1,0 +1,320 @@
+name: Test, publish and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+# Least privilege: every job only reads the repository, except deploy, which publishes the website, and release, which (after a
+# push to the default branch passes every docker target and the published website is tested) makes the tag and the release of a new
+# version and attaches the build and the quality report of that run.
+# Actions are pinned to commit SHAs (a tag can be moved; a commit cannot), with the release in a comment.
+permissions:
+  contents: read
+concurrency:
+  # A PR run only cancels older runs of the same PR. Runs on the default branch share one queue and are never cancelled.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  docker:
+    # Everything is built and tested through the Dockerfile, the same way as on a developer's machine: one docker
+    # target per job, all at once. test: gcc with warnings as errors, the unit tests, the command-line checks, the
+    # website's programs and pages, and that no lock stands in the source.
+    # native: every example, every program of the reference and every program of tests/native compiled ahead of time
+    # and compared with the interpreter. clang: the same tests built with clang. sanitize: address and
+    # undefined-behaviour sanitizers. tsan: the thread sanitizer. direct: one compiler command, no CMake. dist: the
+    # release build for Linux x86_64 - a tarball and its checksum, unpacked and used on another system before they
+    # are let out; a release carries the two files this job uploads as the artifact "dist".
+    # wasm: the programs of native compiled to WebAssembly by Emscripten, run by Node.js and compared the same way.
+    # grammar: every entry of the English grammar of grammar/ found through the index, and sentences read by it as expected.
+    # browser: the WebAssembly libraries of tests/native/exported called from a page in Chromium's headless shell.
+    # gpu: built with the Vulkan level of the math backend `gpu` and run on Mesa's lavapipe (Vulkan in software).
+    # native and wasm are each run as two jobs, part 1 and part 2 of the programs (SYNAPTIC_SHARD, tests/native.sh);
+    # the unit tests run as one process for each processor (tests/run_tests.sh).
+    # And of meaning/, the program that reads text into facts: meaning: its modules, the executable and its index. meaning-wasm: the
+    # page's library under Node.js. quality: the gate of meaning/tests/quality, without which nothing is published or released.
+    # meaning-coverage: which lines of the engine its tests run, 95 of 100 at least. They read the FineWeb-Edu samples (fineweb).
+    name: ${{ matrix.target }}${{ matrix.toolchain && '-new' || '' }}${{ matrix.part && format(' (part {0} of 2)', matrix.part) || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write  # the layer cache, ghcr.io/svr-net/synaptic-cache
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: test
+          - target: native
+            part: 1
+          - target: native
+            part: 2
+          - target: clang
+          - target: sanitize
+          - target: tsan
+          - target: direct
+          - target: dist
+          - target: wasm
+            part: 1
+          - target: wasm
+            part: 2
+          # The same programs with a recent Emscripten: each of the two finds what the other lets pass.
+          - target: wasm
+            part: 1
+            toolchain: wasm-toolchain-new
+          - target: wasm
+            part: 2
+            toolchain: wasm-toolchain-new
+          - target: grammar
+          - target: browser
+          - target: gpu
+          - target: meaning
+            fineweb: true
+          - target: meaning-wasm
+          - target: quality
+            fineweb: true
+            report: quality.md
+          - target: meaning-coverage
+            fineweb: true
+            report: coverage.md
+    env:
+      # The name of this job's artifact, output directory and cache: the target, and its part when it has parts.
+      JOB_KEY: ${{ matrix.target }}${{ matrix.toolchain && '-new' || '' }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # the build runs repository code; it needs no token left in .git/config
+      - if: ${{ matrix.fineweb }}
+        uses: ./.github/actions/fineweb
+        with:
+          hf-token: ${{ secrets.HF_TOKEN }}
+      - if: ${{ matrix.fineweb }}
+        name: The samples are there
+        run: test -s .cache/fineweb/rows.json && test -s .cache/fineweb/larger.json
+      - name: Keep the address space layout within what the sanitizers of this toolchain map
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          # The builder runs every build step, so its image is pinned too (buildx-stable-1 as of this pin).
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - name: Log in to the layer cache
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: docker build --target ${{ matrix.target }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          build-args: |
+            SYNAPTIC_SHARD=${{ matrix.part || 1 }}/${{ matrix.part && 2 || 1 }}
+            WASM_TOOLCHAIN=${{ matrix.toolchain || 'wasm-toolchain' }}
+          build-contexts: ${{ matrix.fineweb && 'fineweb=.cache/fineweb' || '' }}
+          outputs: type=local,dest=_out/${{ env.JOB_KEY }}
+          provenance: false
+          sbom: false
+          # Each job keeps its layers, every stage (mode=max), in a registry cache of its own
+          # (ghcr.io/svr-net/synaptic-cache:<job>), which pull requests and main share: a layer whose inputs have not
+          # changed is not made again - not the packages a stage installs, not a compile, not a run of tests over the
+          # same files. A cache that cannot be read or written makes the build slower, never different or failed.
+          cache-from: type=registry,ref=ghcr.io/svr-net/synaptic-cache:${{ env.JOB_KEY }}
+          cache-to: type=registry,ref=ghcr.io/svr-net/synaptic-cache:${{ env.JOB_KEY }},mode=max,ignore-error=true
+      - if: ${{ matrix.report }}
+        name: The report in the run's summary
+        run: cat "_out/$JOB_KEY/$REPORT" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          REPORT: ${{ matrix.report }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ env.JOB_KEY }}
+          path: _out
+          if-no-files-found: ignore
+  coverage:
+    # The unit tests, tests/cli.sh, tests/native.sh and tests/site.sh on a build for coverage (docker target
+    # coverage); the lines, functions and branches of src/ and include/ they ran (gcovr), held to the floor of
+    # tests/coverage-floor.txt. It runs everything unoptimised (30 to 55 minutes, and over 90 on one slow machine),
+    # so it runs after a push to the default branch and on request, not on pull requests, and a release does not wait
+    # for it: the job test runs every test on every pull request.
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write  # the layer cache, ghcr.io/svr-net/synaptic-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # the build runs repository code; it needs no token left in .git/config
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - name: Log in to the layer cache
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: docker build --target coverage
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          target: coverage
+          outputs: type=local,dest=_out/coverage
+          provenance: false
+          sbom: false
+          cache-from: type=registry,ref=ghcr.io/svr-net/synaptic-cache:coverage
+          cache-to: type=registry,ref=ghcr.io/svr-net/synaptic-cache:coverage,mode=max,ignore-error=true
+      - name: Coverage is not below the floor of tests/coverage-floor.txt
+        run: sh tests/coverage_floor.sh _out/coverage tests/coverage-floor.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage
+          path: _out
+          if-no-files-found: ignore
+  website:
+    # The website: the pages and, in meaning/, the engine of the page that reads a text (docker target website). The programs the pages show are run by
+    # tests/site.sh in the target test. A pull request runs the page test on its own build here; a push tests the published site.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write  # the layer cache, ghcr.io/svr-net/synaptic-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # the build runs repository code; it needs no token left in .git/config
+      - uses: ./.github/actions/fineweb
+        with:
+          hf-token: ${{ secrets.HF_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - name: Log in to the layer cache
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: docker build --target website
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          target: website
+          build-args: BUILD_ID=${{ github.sha }}
+          build-contexts: ${{ hashFiles('.cache/fineweb/rows.json') != '' && 'fineweb=.cache/fineweb' || '' }}
+          outputs: type=local,dest=_site
+          provenance: false
+          sbom: false
+          cache-from: type=registry,ref=ghcr.io/svr-net/synaptic-cache:website
+          cache-to: type=registry,ref=ghcr.io/svr-net/synaptic-cache:website,mode=max,ignore-error=true
+      # (No configure-pages step: it reads Pages settings for static site generators, and nothing here uses it.)
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: _site
+      - if: github.event_name == 'pull_request'
+        name: Install the browser driver (playwright-core; the browser is the runner's Chrome)
+        run: npm install --no-save --no-package-lock playwright-core@1.63.0
+      - name: Run the page test against this pull request's build
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECT_BUILD: ${{ github.sha }}  # the footer must name the commit the site was built from
+        run: node meaning/tests/page_test.mjs _site
+  deploy:
+    # Publishes once every docker target and the website's build pass. GitHub Pages must have "GitHub Actions" as its source
+    # (the repository's Settings, Pages), which only its owner can set.
+    needs: [docker, website]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    outputs:
+      page_url: ${{ steps.d.outputs.page_url }}
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+  page:
+    # A push tests the published site (a pull request tests its own build in the job website).
+    needs: [deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |  # the test, and the release it expects the page to show
+            meaning/tests/page_test.mjs
+            meaning/src/engine/program.synaptic
+      - name: Install the browser driver (playwright-core; the browser is the runner's Chrome)
+        run: npm install --no-save --no-package-lock playwright-core@1.63.0
+      - name: Run the page test against the published site
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}  # passed as data, never spliced into the script
+          EXPECT_BUILD: ${{ github.sha }}  # the live footer must name the commit just published
+        # The query (the commit) makes the CDN and the browser fetch this deployment, not a copy cached for up to 10 minutes.
+        run: node meaning/tests/page_test.mjs "${PAGE_URL}ask.html?build=${GITHUB_SHA}"
+  release:
+    # A release per version, made by the repository's own token: after a push to the default branch passes every
+    # docker target, and the published website its test, the current version (kVersion in include/synaptic/common.hpp), if it has no GitHub release yet,
+    # gets the tag v<version> on this green commit and a release whose notes are that version's section of
+    # CHANGELOG.md (.github/release.sh). The release carries the build the dist target made in this same run, from
+    # this same commit: the tarball for Linux x86_64, its checksum and the quality report, attached while the release is a draft (a
+    # published release of this repository is immutable and takes no files). To release: change the version and write its
+    # section in a pull request; once it is merged and green, it is released. The only job that can write to the
+    # repository; it builds nothing itself.
+    needs: [docker, page]
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.page.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # the tag, the release and its files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing is pushed: the release (and its tag) is made through the REST API
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: dist
+          path: _out  # as the docker job left it: _out/dist/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: quality
+          path: _out
+      - name: Release the version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A pattern that matches no file stays as it is written, and the script stops at a file that is not there.
+        run: |
+          mv _out/quality/quality.md "_out/quality/quality-$(sed -n 's/^project(synaptic VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt).md"
+          sh .github/release.sh _out/dist/synaptic-*-linux-x86_64.tar.gz _out/dist/synaptic-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md
+  release-plan:
+    # On a pull request, what the release job will do once it is merged (read-only; it creates nothing), with the
+    # files the dist target built in this run. It fails when the version has no section in CHANGELOG.md, when the three
+    # places that hold the version (include/synaptic/common.hpp, CMakeLists.txt, meaning/src/engine/program.synaptic)
+    # disagree, or when the files a release carries are not there.
+    needs: docker
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: dist
+          path: _out
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: quality
+          path: _out
+      - name: Plan the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mv _out/quality/quality.md "_out/quality/quality-$(sed -n 's/^project(synaptic VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt).md"
+          sh .github/release.sh --plan _out/dist/synaptic-*-linux-x86_64.tar.gz _out/dist/synaptic-*-linux-x86_64.tar.gz.sha256 _out/quality/quality-*.md

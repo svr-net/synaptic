@@ -1,0 +1,491 @@
+// The engine as a library for the page: the functions JavaScript calls (`export def`), built by `synaptic build --target wasm
+// --lib` into meaning-core.js and meaning-core.wasm. The store is a directory of the library's own files (in memory, as a
+// WebAssembly library's files are): /store/<branch>.meaning and /store/sections, and beside them the words that read them. The browser
+// keeps the store from one visit to the next (synapticLoad's `keep`, meaning.js). A source comes in pieces: reading_start; reading_cut for
+// each piece, and reading_last, which give the parts of its text to be read; read_parts, which any engine that has the language answers
+// (reader), so that several read at once, each in a worker of its own; reading_add for the facts of each batch of parts, in the order they
+// were cut; reading_end.
+//
+// Between calls a reading waits in files of its own, so that a call's work is the size of its piece, however much was read
+// before it: the reading's state (packed; never more than a part of text), the facts of the parts read since the program was
+// last brought up to date (a log, appended to), and the program read into (as a program file), brought up to date from the
+// log once the log holds FOLD bytes. Its parts are added as the executable adds them (Adding.add_piece) and what fills up is kept as
+// sections, so both keep the same facts in the same files.
+
+import "std:files";
+import "std:hash";
+import "std:reading.facts";
+import "program.synaptic";
+import "language.synaptic";
+import "file.synaptic";
+import "ingest.synaptic";
+import "feeding.synaptic";
+import "expand.synaptic";
+import "query.synaptic";
+import "store.synaptic";
+import "sections.synaptic";
+import "asking.synaptic";
+import "held.synaptic";
+
+// A message to the space puts in up to 4,096 spheres, which can take more than the default 5 s in WebAssembly:
+// an answer may take 300 s.
+system { ask_timeout: 300s }
+
+const REPO: String = "/store";
+const STATE: String = "/work/reading";    // the reading between calls (Pending), packed
+const LOG: String = "/work/pieces";       // the parts read since the program was brought up to date: pack(Piece), each after its length
+const PROG: String = "/work/program";     // the program read into (a program file), when last brought up to date
+const FOLD = 16 << 20;                    // the log's bytes past which the program is brought up to date (by default)
+const WORDS_DIGEST: String = "/work/words";     // the SHA-256 of the words given (`language`): what the sources read name
+const SAID: String = "/work/said";        // what is told or handed on, before it is given to the page
+
+// A reading between calls: its branch, its options, where it stands, the digest of the branch's version it began from, the
+// facts the program had read then, and the log's bytes past which the program is brought up to date.
+struct Pending {
+  branch: String,
+  options: Options,
+  reading: Reading,
+  adding: Adding,
+  cut: List<Places>,     // the batches cut whose facts are not added yet
+  source: Option<Source>,
+  growing: Growing,      // the branch's sections
+  previous: Bytes,
+  read_before: Int,
+  fold: Int,
+}
+
+def store_of(branch: String) -> Store {
+  assert(valid_branch(branch), "not a branch name: " + branch);
+  return Store(REPO, branch, []);
+}
+
+def ok_or_fail(r: Result<String, String>) -> String {
+  match (r) {
+    Ok(s) => {
+      return s;
+    }
+    Err(e) => {
+      assert(false, e);
+      return "";
+    }
+  }
+}
+
+def bytes_or_fail(r: Result<Bytes, String>) -> Bytes {
+  match (r) {
+    Ok(b) => {
+      return b;
+    }
+    Err(e) => {
+      assert(false, e);
+      return [];
+    }
+  }
+}
+
+def facts_in(parts: Bytes) -> Result<Bytes, String> with actor_io {
+  let texts: List<String> = try unpack(parts);
+  let facts = try await Reader("main") ? Facts(texts);
+  return Ok(pack(facts));
+}
+
+def done(r: Result<Unit, String>) {
+  match (r) {
+    Ok() => {}
+    Err(e) => {
+      assert(false, e);
+    }
+  }
+}
+
+def load_pending() -> Result<Pending, String> with io {
+  if (!file_exists(STATE)) {
+    return Err("no reading was started (reading_start)");
+  }
+  return unpack(try read_file(STATE));
+}
+
+// The facts of a source's next batch of parts added to the log.
+def Pending.log(inout p: Pending, facts: List<Bytes>) -> Result<Unit, String> with io {
+  if (len(p.cut) == 0) {
+    return Err("no part of the text waits for these facts");
+  }
+  let places = p.cut[0];
+  let pieces = try p.adding.pieces(places, facts);
+  p.cut = slice(p.cut, 1, len(p.cut));
+  var out: Bytes = [];
+  for piece in pieces {
+    let b = pack(piece);
+    put_varint(inout out, len(b));
+    for x in b {
+      out.append(x);
+    }
+  }
+  let f = try open_append(LOG);
+  try write(f, out);
+  return close(f);
+}
+
+// The parts cut so far, packed, for whoever reads them (read_parts); none, no bytes.
+def Pending.handed(inout p: Pending) -> Bytes {
+  if (len(p.reading.text.parts) == 0) {
+    return [];
+  }
+  let b = p.reading.batch();
+  p.cut.append(b.places);
+  return pack(b.parts);
+}
+
+// The program read into, as a file of its own. The source being read is not among its sources until its end, yet its facts
+// are placed in it, so the file holds a stand-in for it (stand_in), taken away again when the file is read back.
+// (The caller lets the program go after: the stand-in stays in it.)
+def keep_program(inout prog: Program) -> Result<Unit, String> with io {
+  prog.sources.append(stand_in(0));
+  try write_file(PROG, encode(prog));
+  return write_file(LOG, []);
+}
+
+// The program read into, brought up to date: the parts of the log added, in order, as the executable adds them, and what fills up
+// kept as sections.
+def program_now(inout p: Pending) -> Result<Program, String> with io {
+  var prog = Program.empty();
+  let file = try decode_into(try read_file(PROG), inout prog);
+  prog.sources = slice(prog.sources, 0, len(prog.sources) - 1);
+  var c = Cursor(try read_file(LOG), 0);
+  let o = p.options;
+  while (c.at < len(c.data)) {
+    let n = try c.varint();
+    if (n > len(c.data) - c.at) {
+      return Err("the reading's log ends inside a part");
+    }
+    let piece: Piece = try unpack(slice(c.data, c.at, c.at + n));
+    c.at += n;
+    let full = p.adding.add_piece(inout prog, piece, o);
+    try p.growing.add(full);
+  }
+  return Ok(prog);
+}
+
+def start_reading(branch: String, rows: Bool, section: Int, fold: Int) -> Result<Unit, String> with io {
+  let s = store_of(branch);
+  var o = Options.standard();
+  o.rows = rows;
+  if (section > 0) {
+    o.section = section;
+  }
+  if (file_exists(WORDS_DIGEST)) {
+    o.words = try read_file(WORDS_DIGEST);
+  }
+  var prog = Program.empty();
+  let had = try s.load_into(inout prog);
+  let growing = Growing.of(s, had.sections);
+  let adding = Adding.start(len(prog.sources));
+  let read_before = held_in(growing, prog).read;
+  try make_dir("/work");
+  try keep_program(inout prog);
+  let every = match (fold > 0) { true => fold, false => FOLD, };
+  return write_file(STATE, pack(Pending(s.branch, o, Reading.start(), adding, [], None, growing, had.previous, read_before, every)));
+}
+
+def cut_reading(data: Bytes) -> Result<Bytes, String> with io {
+  var p = try load_pending();
+  let o = p.options;
+  try p.reading.feed(data, o);
+  let parts = p.handed();
+  try write_file(STATE, pack(p));
+  return Ok(parts);
+}
+
+def last_of_reading() -> Result<Bytes, String> with io {
+  var p = try load_pending();
+  let o = p.options;
+  let src = try p.reading.end(o);
+  p.source = Some(src);
+  let parts = p.handed();
+  try write_file(STATE, pack(p));
+  return Ok(parts);
+}
+
+def add_to_reading(facts: Bytes) -> Result<Unit, String> with io {
+  var p = try load_pending();
+  try p.log(try unpack(facts));
+  if (try file_size(LOG) >= p.fold) {
+    var prog = try program_now(inout p);
+    try keep_program(inout prog);
+  }
+  return write_file(STATE, pack(p));
+}
+
+def end_reading() -> Result<String, String> with io, actor_io {
+  var p = try load_pending();
+  try remove_file(STATE);
+  if (len(p.cut) > 0) {
+    return Err("facts of the text were not added (reading_add)");
+  }
+  match (p.source) {
+    Some(src) => {
+      var prog = try program_now(inout p);
+      try remove_file(LOG);
+      try remove_file(PROG);
+      let at = p.adding.source;
+      let from = p.adding.from;
+      try p.growing.end(inout prog, at, src, from);
+      forget_held();
+      let read = held_in(p.growing, prog).read - p.read_before;
+      let store = store_of(p.branch);
+      let previous = p.previous;
+      let file = try committed(store, inout prog, inout p.growing, previous);
+      return Ok("read " + str(src.bytes) + " bytes, " + str(read) + " facts read, sha1 " + hex(src.sha1) + "; wrote " +
+                holds_text(prog, p.growing.kept, len(file)));
+    }
+    None => {
+      return Err("the text is not cut to its end (reading_last)");
+    }
+  }
+}
+
+// The last part is the level of math backend the engine's kernels run on: the one the page's host chose
+// (synapticLoad({ math })), else the CPU's compiled loops.
+export def version() -> String {
+  return "meaning " + RELEASE + ", program format " + str(FORMAT) + ", reading by the English link grammar, math " +
+         math_backend();
+}
+
+// What this engine reads by, Synaptic's grammar and the words of the store (en.grammar and en.words beside the page), given once before any
+// reading or question: the SHA-256 of the words in hexadecimal, under which the store keeps them and which each source it reads names
+// (Source.words).
+export def language(grammar: Bytes, words: Bytes) -> String with io, actor_io {
+  done(know(grammar, words));
+  done(goes_with(grammar));
+  match (words_of(REPO).put(words)) {
+    Ok(digest) => {
+      done(make_dir("/work"));
+      done(write_file(WORDS_DIGEST, digest));
+      return hex(digest);
+    }
+    Err(e) => {
+      assert(false, e);
+    }
+  }
+  return "";
+}
+
+// The same, to an engine that reads the parts of a text (read_parts).
+export def reader(grammar: Bytes, words: Bytes) -> String with io, actor_io {
+  let digest = language(grammar, words);
+  done(await Reader("main") ? Load());
+  return digest;
+}
+
+// A source begins: its text (or, with rows, a datasets-server answer) follows in pieces. `fold`: the log's bytes past which
+// the program is brought up to date (0: FOLD); `section`: the facts a section holds (0: SECTION).
+export def reading_start(branch: String, rows: Bool, section: Int, fold: Int) -> Bool with io {
+  done(start_reading(branch, rows, section, fold));
+  return true;
+}
+
+// A piece of the source: the parts it completes, to be read (read_parts), packed; none, no bytes. The time it takes does not
+// grow with what came before.
+export def reading_cut(data: Bytes) -> Bytes with io {
+  return bytes_or_fail(cut_reading(data));
+}
+
+// The end of the source: the parts that are left.
+export def reading_last() -> Bytes with io {
+  return bytes_or_fail(last_of_reading());
+}
+
+// The facts read in parts of a text, packed.
+export def read_parts(parts: Bytes) -> Bytes with actor_io {
+  return bytes_or_fail(facts_in(parts));
+}
+
+// The facts of the first batch of parts cut whose facts are not added yet.
+export def reading_add(facts: Bytes) -> Bool with io {
+  done(add_to_reading(facts));
+  return true;
+}
+
+// The source added to the branch: a new version. What was read and written, one line.
+export def reading_end() -> String with io, actor_io {
+  return ok_or_fail(end_reading());
+}
+
+// What was written to SAID; the file goes.
+def said() -> Result<Bytes, String> with io {
+  let out = try read_file(SAID);
+  try remove_file(SAID);
+  return Ok(out);
+}
+
+def files_of(branch: String) -> Result<Files, String> with io {
+  return files_at(store_of(branch).path());
+}
+
+def info_of(branch: String) -> Result<String, String> with io, actor_io {
+  let held = await Held("main") ? Told(branch_path(REPO, branch));
+  if (held != "") {
+    return Ok(held);
+  }
+  let f = try files_of(branch);
+  return Ok(info_text(try decode(f.own), len(f.own), []));
+}
+
+def verified(branch: String) -> Result<String, String> with io {
+  let to = try create(SAID);
+  let read_by = try (try files_of(branch)).verify(to);
+  try close(to);
+  return Ok(trim(text(try said())));
+}
+
+def told_sources(branch: String) -> Result<String, String> with io {
+  let to = try create(SAID);
+  try (try files_of(branch)).tell_sources(to);
+  try close(to);
+  return Ok(text(try said()));
+}
+
+def told_facts(branch: String, most: Int) -> Result<String, String> with io, actor_io {
+  let to = try create(SAID);
+  try (try files_of(branch)).tell_facts(to, false, most);
+  try close(to);
+  return Ok(text(try said()));
+}
+
+export def info(branch: String) -> String with io, actor_io {
+  return ok_or_fail(info_of(branch));
+}
+
+export def verify(branch: String) -> String with io {
+  return ok_or_fail(verified(branch));
+}
+
+export def sources(branch: String) -> String with io {
+  return ok_or_fail(told_sources(branch));
+}
+
+export def facts(branch: String, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(told_facts(branch, limit));
+}
+
+def told_names(branch: String, most: Int) -> Result<String, String> with io, actor_io {
+  return (try files_of(branch)).entities(most);
+}
+
+export def entities(branch: String, most: Int) -> String with io, actor_io {
+  return ok_or_fail(told_names(branch, most));
+}
+
+// The questions: answered by Held, which keeps a branch's program decoded from one question to the next for as long as the
+// branch's file stays as it is (held.synaptic).
+export def findings(branch: String, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Against(limit)));
+}
+
+export def ask(branch: String, name: String, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), About(name, limit)));
+}
+
+export def find_facts(branch: String, subject: String, kind: String, object: String, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Saying(subject, kind, object, limit)));
+}
+
+// The branch held before a question asks for it, and more of its links between near neighbours made, for about `ms` milliseconds:
+// whether there is nothing left to do. meaning.js asks for it while no question waits.
+export def get_ready(branch: String, ms: Int) -> Bool with io, actor_io {
+  return match (await Held("main") ? Hold(branch_path(REPO, branch), 1ms * ms)) { Ok(all) => all, Err(_) => true, };
+}
+
+// The space a question about `name` runs in (every name, when `name` is empty), as lines the page draws (space_text).
+export def space_lines(branch: String, name: String, most: Int) -> String with io, actor_io, approx_route {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Drawing(name, most)));
+}
+
+export def path(branch: String, a: String, b: String) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Between(a, b)));
+}
+
+// What the index holds under a word, an ending, a link or a name, and where that is kept; of no name, every part of it counted.
+export def index_text(branch: String, name: String) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), match (name == "") { true => Parts, false => Entry(name), }));
+}
+
+// The names nearest a name of which the texts say something alike, and what.
+export def like(branch: String, name: String, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Like(name, limit)));
+}
+
+export def impact(branch: String, name: String, hops: Int, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), From(name, hops, limit)));
+}
+
+// The branches, one a line.
+export def list_branches() -> String with io {
+  var out = "";
+  match (branches(REPO)) {
+    Ok(bs) => {
+      for b in bs {
+        out += b + "\n";
+      }
+    }
+    Err(e) => {
+      assert(false, e);
+    }
+  }
+  return out;
+}
+
+export def delete_branch(branch: String) -> Bool with io {
+  let s = store_of(branch);
+  let gone = is_ok(remove_file(s.path()));
+  return is_ok(tidy(REPO)) && gone;
+}
+
+// The program of `other` added to `branch`'s: a new version of `branch`.
+export def merge_branch(branch: String, other: String) -> String with io, actor_io {
+  return ok_or_fail(merged(branch, other));
+}
+
+def merged(branch: String, other: String) -> Result<String, String> with io, actor_io {
+  forget_held();
+  return merged_into(store_of(branch), try load_file(store_of(other).path()));
+}
+
+// A branch as one file, its sections with it (bundle_to).
+export def export_program(branch: String) -> Bytes with io {
+  return bytes_or_fail(exported(branch));
+}
+
+def exported(branch: String) -> Result<Bytes, String> with io {
+  let f = try files_of(branch);
+  try make_dir("/work");
+  let to = try create(SAID);
+  try bundle_to(to, REPO, f.own, f.sections);
+  try close(to);
+  return said();
+}
+
+// Such a file put back as a branch's, as it was (a file imported). Checked whole first.
+export def restore(branch: String, data: Bytes) -> Bool with io, actor_io {
+  done(imported(store_of(branch), data));
+  return true;
+}
+
+def imported(s: Store, data: Bytes) -> Result<Unit, String> with io, actor_io {
+  try make_dir("/work");
+  try make_dir(REPO);
+  try write_file(SAID, data);
+  let from = try open(SAID);
+  let own = try unbundled(from, REPO);
+  try close(from);
+  try remove_file(SAID);
+  try await Held("main") ? Take(s.path(), own);
+  let its = try files_in(REPO, own, s.branch);
+  if (len(its.sections) > 0) {
+    let to = try create(SAID);
+    let read_by = try its.verify(to);
+    try close(to);
+    try remove_file(SAID);
+  }
+  return write_file(s.path(), own);
+}

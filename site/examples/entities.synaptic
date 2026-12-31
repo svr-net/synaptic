@@ -1,0 +1,8 @@
+space Zoo;
+
+put(Zoo, ["dog", "cat"]);
+let e = nearest(Zoo, "dog", 1)[0].entity;
+print("made yet:", is_active(e));
+e ! Set("colour", "red");
+print(await e ? Name(), "is", await e ? Get("colour"));
+print("made yet:", is_active(e));

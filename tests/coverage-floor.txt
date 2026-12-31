@@ -1,0 +1,12 @@
+# The least coverage of src/ and include/ the CI job `coverage` accepts: the percent of the
+# lines and of the functions that run, as the docker target `coverage` measures them
+# (tests/coverage_floor.sh compares). Each is what was last measured, rounded down to a tenth;
+# raise it as tests are added, up to 100.0. A function is counted once, where the sources define
+# it, and has run when any copy the compiler made of it ran (tests/coverage_report.py). Last
+# measured by the docker target `coverage` on main 9fadf83 (release 1.5.0): lines 34315 of
+# 34468 (99.56%), functions 3190 of 3200 (99.69%), branches 53679 of 61069 (87.90%); the copies
+# of the functions, each type a template is made for on its own, 6229 of 6793 (91.70%), as the
+# CI job `coverage` measured them on the same commit. Three functions of src/math.cpp run only on a
+# processor with AVX-512, which not every machine of the CI has: a floor is what is reached without.
+lines 99.5
+functions 99.6

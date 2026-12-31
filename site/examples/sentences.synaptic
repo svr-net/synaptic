@@ -1,0 +1,6 @@
+space World;
+
+print(unwrap(read_into(World, "sentences.txt")), "facts");
+for way in match all () -[]-> () in World {
+  print(way[0], "|", way[1], "|", way[2]);
+}

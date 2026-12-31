@@ -1,0 +1,14 @@
+[animal, cat, dog] [beagle, poodle, tom] 6
+[animal, dog, pet] [beagle, cat, dog, poodle, tom]
+[kept, small] [] 7
+[[[dog, chases, cat, ->]], [[dog, chases, tom, ->]]]
+1 4
+[cat] [beagle, cat, tom]
+poodle beagle
+1 0 [animal, pet] [animal, cat, pet]
+true true
+[animal, cat, pet] [beagle, cat, poodle, tom]
+[animal, pet, poodle]
+0 north
+0 north north
+exit 0

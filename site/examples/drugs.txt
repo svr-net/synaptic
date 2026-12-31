@@ -1,0 +1,3 @@
+Aspirin is a drug. Ibuprofen is a drug. A drug is a substance.
+Aspirin was invented by Felix Hoffmann in 1897. It relieves pain.
+Ibuprofen does not cure infections.

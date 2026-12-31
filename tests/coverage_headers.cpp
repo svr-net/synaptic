@@ -1,0 +1,30 @@
+// Built into test_synaptic only by the coverage build (CMake build type Coverage), with
+// -fkeep-inline-functions: every inline function of every header of include/ and src/ is
+// emitted here whether or not anything calls it, so that a function nothing calls is counted
+// as not covered (gcovr adds up each line over every file that compiled it), where it would
+// otherwise not be seen at all. It defines nothing of its own.
+#include "synaptic/math.h"
+#include "synaptic/actor.hpp"
+#include "synaptic/ast.hpp"
+#include "synaptic/bench.hpp"
+#include "synaptic/common.hpp"
+#include "synaptic/ecga.hpp"
+#include "synaptic/ecga_ops.hpp"
+#include "synaptic/engine.hpp"
+#include "synaptic/geometry.hpp"
+#include "synaptic/interop.hpp"
+#include "synaptic/kernel.hpp"
+#include "synaptic/map.hpp"
+#include "synaptic/math.hpp"
+#include "synaptic/native.hpp"
+#include "synaptic/par.hpp"
+#include "synaptic/quantum.hpp"
+#include "synaptic/space_file.hpp"
+#include "synaptic/value.hpp"
+#include "byte_scan.hpp"
+#include "codegen.hpp"
+#include "fuse.hpp"
+#include "ir.hpp"
+#include "math_levels.hpp"
+#include "pack.hpp"
+#include "wasm.hpp"

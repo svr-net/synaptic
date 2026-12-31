@@ -1,0 +1,4 @@
+1 brake
+2 bike
+[[Acme, makes, cable, ->]]
+[[Acme, makes, spoke, ->], [Acme, makes, cable, ->], [Bolt, makes, wheel, ->]]

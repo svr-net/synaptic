@@ -1,0 +1,21 @@
+documents: 12
+nearest:
+  conformal maps preserve angles  0.6969
+  measurement collapses a quantum state  1.2108
+  conformal scaling of a metric  1.2152
+as many as a look at everything finds: true
+nearest of those about actors:
+  virtual actors are activated on demand  1.4153
+  supervisors restart failed actors  1.433
+no further than 1.1 from the idle actors:
+  virtual actors are activated on demand  0.7726
+  actors passivate when they are idle  0.9918
+  supervisors restart failed actors  1.0082
+u == -u: true - dist(u, -u): 0
+same neighbours from u and from -u: true
+before the zoom: position 1.0604 stretched 1.0604
+after the zoom:  position 1.0604 stretched 2.3432
+and back:        position 1.0604 stretched 1.0604
+active before: false
+its name: conformal maps preserve angles - touched: 1
+active after: true

@@ -1,0 +1,61 @@
+// std:files: a file written whole, read whole and in parts, added to and hashed; a shelf of files
+// under their SHA-256, with and without directories of their own, a file moved onto it, one changed
+// behind its back, and what is on it.
+import "std:files";
+import "std:hash" as hash;
+import "std:list" as list;
+import "std:text";
+
+def said<T>(r: Result<T, String>, dir: String) -> String {
+  return match (r) {
+    Ok(x) => "no error",
+    Err(e) => replace(e, dir, ""),
+  };
+}
+
+def shelf_of(dir: String, spread: Bool) -> Result<Unit, String> with io {
+  let s = Shelf(dir, ".bin", spread);
+  print("empty:", len(try s.all()), said(s.get(hash.sha256(bytes("one"))), dir));
+  let one = try s.put(bytes("one"));
+  let again = try s.put(bytes("one"));
+  let two = try s.put(bytes("two"));
+  print(hash.hex(one) == hash.hex(hash.sha256(bytes("one"))), one == again, s.holds(two), s.holds(hash.sha256(bytes("three"))));
+  print(slice(s.path(one), len(dir), len(s.path(one))));
+  print(text(try s.get(two)));
+  // a file written elsewhere, moved here; the second time it is here already, and is let go
+  for i in 0 .. 2 {
+    try write_file(dir + "/written", bytes("three"));
+    let three = try s.put_file(dir + "/written");
+    print(three == hash.sha256(bytes("three")), file_exists(dir + "/written"), text(try s.get(three)));
+  }
+  try write_file(dir + "/other.txt", bytes("not on the shelf"));
+  let all = try s.all();
+  print(len(all), list.contains(all, one), list.contains(all, two), list.contains(all, hash.sha256(bytes("three"))));
+  try add_to_file(s.path(two), bytes("!"));
+  print(said(s.get(two), dir));
+  return Ok();
+}
+
+def main() -> Result<Unit, String> with io {
+  let dir = args()[0];
+  let path = dir + "/a.txt";
+  try write_file(path, bytes("a whole file"));
+  try write_file(path, bytes("another whole file"));
+  print(text(try read_file(path)), file_exists(path + ".part"));
+  try add_to_file(path, bytes(", and more"));
+  try add_to_file(dir + "/new.txt", bytes("made by adding"));
+  print(text(try read_file(path)), "|", text(try read_file(dir + "/new.txt")));
+  print(text(try read_part(path, 8, 5)), len(try read_part(path, 3, 0)));
+  print(said(read_part(path, 20, 100), dir));
+  print(said(read_file(dir + "/none.txt"), dir) != "no error");
+  print(try file_sha256(path) == hash.sha256(bytes("another whole file, and more")));
+  var big: Bytes = [];
+  for i in 0 .. 1500000 {
+    big.append(u8(i * i + i / 7 & 0xff));
+  }
+  try write_file(path, big);
+  print(try read_file(path) == big, try read_part(path, 1048000, 2000) == slice(big, 1048000, 1050000), try file_sha256(path) == hash.sha256(big));
+  try shelf_of(dir + "/shelf", false);
+  try shelf_of(dir + "/spread", true);
+  return Ok();
+}

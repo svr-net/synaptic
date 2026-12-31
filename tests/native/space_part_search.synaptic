@@ -1,0 +1,93 @@
+// What is nearest in a space some of which was loaded as parts: a part's things are linked among themselves, and a search looks into a
+// part only where something in there may be nearer than what it has found. Whichever way it looks, along the links or by comparing, it
+// finds what comparing everything finds; and links from before are none the less right after things went, moved or were saved whole.
+import "std:list";
+
+space Town {
+  seed: 3,
+}
+
+space Other {
+  seed: 3,
+}
+
+def many(what: String, n: Int) -> List<String> {
+  var out: List<String> = [];
+  for i in 0 .. n {
+    out.append(what + " " + str(i));
+  }
+  return out;
+}
+
+// How many of the 5 nearest to each of these things the search finds that comparing all things finds, of 100.
+def found(of: List<String>) -> Int with actor_io, approx_route {
+  let ps = collect(of, fn(x: String) => point(Town, x));
+  let all = nearest(Town, ps, 5, exact: true);
+  let along = nearest(Town, ps, 5);
+  var right = 0;
+  for i in 0 .. len(ps) {
+    let want = collect(all[i], fn(h: Hit<Town>) => h.name);
+    for h in along[i] {
+      if (contains(want, h.name)) {
+        right += 1;
+      }
+    }
+  }
+  return right * 100 / (5 * len(ps));
+}
+
+def main() -> Result<Unit, String> with actor_io, approx_route {
+  put(Other, "east", radius: 0.6);
+  put(Other, many("east", 3000), in: "east");
+  put(Other, "west", radius: 0.6);
+  put(Other, many("west", 1500), in: "west", tags: "windy");
+  let east = save(Other, in: "east");
+  let west = save(Other, in: "west");
+
+  put(Town, many("mid", 200));
+  try load(Town, east);
+  put(Town, many("late", 200));
+  try load(Town, west);
+  put(Town, many("in east", 50), in: "east");
+  print(size(Town));
+
+  let own = slice(many("mid", 200), 0, 40);
+  let inside = slice(many("east", 3000), 100, 140);
+  let there = slice(many("west", 1500), 100, 140);
+  // The first looks into a part compare its point with all that is in it, later ones go along the links made meanwhile.
+  for round in 0 .. 9 {
+    if (found(own) < 95 || found(inside) < 95 || found(there) < 95) {
+      print("round", round, found(own), found(inside), found(there));
+    }
+  }
+  print(nearest(Town, "west 7", 1, tag: "windy")[0].name != "west 7", len(nearest(Town, point(Town, "west 7"), 2000, tag: "windy")));
+  print(nearest(Town, point(Town, "west 7"), 1, within: 0.0001)[0].name, len(nearest(Town, point(Town, "mid 3"), 3, grade: 4)));
+
+  // Links made a little at a time, those of the parts behind those of the other things.
+  clear(Town, keep: ["east", "west"]);
+  put(Town, many("mid", 200));
+  var steps = 0;
+  while (!prepare(Town, 1ms)) {
+    steps += 1;
+  }
+  print("steps:", steps > 0, prepare(Town, 0ms), found(own) >= 95, found(inside) >= 95);
+
+  // Things of a part removed, moved and made larger; so many removed that the space is packed anew.
+  let _ = remove(Town, slice(many("east", 3000), 1000, 3000));
+  put(Town, "east 100", at: point(Town, "west 100"));
+  print(nearest(Town, point(Town, "west 100"), 2)[1].name, found(inside) >= 95, found(there) >= 95);
+  let _ = remove(Town, slice(many("west", 1500), 200, 1500));
+  let _ = remove(Town, slice(many("east", 3000), 200, 1000));
+  print(size(Town), found(own) >= 95, found(inside) >= 95, found(there) >= 95);
+  put(Town, "east 150", radius: 0.001);
+  print(radius(Town, "east 150") > 0.0, contains(collect(over(Town, "east 150"), fn(h: Hit<Town>) => h.name), "east"));
+
+  // The whole space, the parts with it, saved and loaded: the same things and answers.
+  let hits = nearest(Town, "west 120", 3);
+  let bytes = save(Town);
+  clear(Other);
+  print(try load(Other, bytes) == size(Town), size(Other) == size(Town));
+  print(collect(hits, fn(h: Hit<Town>) => h.name) == collect(nearest(Other, "west 120", 3), fn(h: Hit<Other>) => h.name));
+  print(save(Town) == bytes, is_err(load(Town, west)));
+  return Ok();
+}

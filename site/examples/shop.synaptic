@@ -1,0 +1,24 @@
+space Zoo;
+space Shop;
+
+def main() -> Result<Unit, String> with io, actor_io, approx_route {
+  put(Zoo, "animals");
+  put(Zoo, "birds", in: "animals");
+  put(Zoo, ["owl", "wren"], in: "birds");
+  link(Zoo, "owl", "hunts", "wren");
+  let written = try save(Zoo, "animals.part", in: "animals");
+
+  let came = try load(Shop, "animals.part");
+  put(Shop, "for sale");                               // the shop's own
+  put(Shop, "cage", in: "for sale");
+  print(came, "loaded;", size(Shop), "in all");
+  link(Shop, "cage", "holds", "wren");                 // a link from the one into the other
+  for x in over(Shop, "wren") {
+    print("a wren is one of", x.name);
+  }
+  print(match all () -[]-> ("wren") in Shop);
+
+  clear(Shop, keep: "animals");                        // the shop's own goes, the part stays
+  print(size(Shop), size(Shop, "links"));
+  return remove_file("animals.part");
+}

@@ -1,0 +1,26 @@
+import "std:json";
+
+def main() -> Result<Unit, String> {
+  // An answer that arrives in pieces, cut anywhere.
+  let pieces: List<String> = ["{\"total\": 2, \"rows\": [{\"id\": 1, \"te", "xt\": \"caf\\u00", "e9\"}, {\"id\": 2, \"te", "xt\": \"tea\"}]}"];
+  var texts = JsonStream.start(["rows", "*", "text"]);
+  for piece in pieces {
+    let found = try texts.add(bytes(piece));
+    print(len(piece), "bytes:", found);
+  }
+  let last = try texts.finish();
+  print(last);
+  // JSON lines are values one after another; a mistake is given after the values before it.
+  var lines = JsonStream.start([]);
+  let records = try lines.add(bytes("{\"id\": 1}\n{\"id\": 2}\n{\"id\": }\n"));
+  print(records);
+  match (lines.finish()) {
+    Ok(more) => {
+      print(more);
+    }
+    Err(e) => {
+      print(e);
+    }
+  }
+  return Ok();
+}

@@ -1,0 +1,19 @@
+space Zoo;
+space Garden;
+
+def names(S: Space, hits: List<Hit<S>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+def sorted_into(S: Space, holder: String, things: List<String>) -> Int with actor_io {
+  put(S, holder);
+  put(S, things, in: holder);
+  return size(S);
+}
+
+print(sorted_into(Zoo, "bird", ["owl", "wren"]), sorted_into(Garden, "herb", ["mint", "sage", "dill"]));
+print(names(Zoo, over(Zoo, "owl")), names(Garden, over(Garden, "mint")));

@@ -1,0 +1,127 @@
+// Functions kept as values: which variables they are lent, which move into them and which are copied. Whatever the compiled
+// program does, a function sees each variable as it was when the function was made.
+import "std:list";
+
+struct Big {
+  names: List<String>,
+  at: Map<String, Int>,
+}
+
+struct Button {
+  label: String,
+  press: Fn(Int) -> Int,
+}
+
+def make(n: Int) -> Big {
+  var b = Big([], map());
+  for i in 0 .. n {
+    b.names.append("name " + str(i));
+    b.at["name " + str(i)] = i;
+  }
+  return b;
+}
+
+// stays: called, handed on, read by another that stays
+def stays(b: Big, xs: List<Int>) -> Int {
+  let size = fn(i: Int) => len(b.names[i]);
+  let twice = fn(i: Int) => size(i) + size(i + 1);
+  var sum = 0;
+  for x in xs {
+    sum += twice(x);
+  }
+  return sum + len(collect(xs, size)) + len(keep(xs, fn(x: Int) => twice(x) > 12));
+}
+
+// what it reads changes after it was made: it sees what was there then
+def changed(xs: List<Int>) -> List<Int> {
+  var held = xs;
+  var n = 1;
+  let first = fn(i: Int) => held[i] + n;
+  let before = first(0);
+  held[0] = 100;
+  held.append(9);
+  n = 50;
+  return [before, first(0), first(1), held[0], len(held)];
+}
+
+// a loop: made again each time round, of what is there then
+def again(xs: List<Int>) -> List<Int> {
+  var held: List<Int> = [];
+  var out: List<Int> = [];
+  for x in xs {
+    held.append(x);
+    let sum = fn(k: Int) => fold(held, k, fn(a: Int, y: Int) => a + y);
+    out.append(sum(0));
+    out.append(sum(1000));
+  }
+  return out;
+}
+
+// given back, with what it reads moved into it
+def table(n: Int) -> Fn(Int) -> String {
+  let b = make(n);
+  let base = "at ";
+  return fn(i: Int) => base + b.names[i];
+}
+
+// given back by way of a variable, and read by one given back
+def chain(n: Int) -> Fn(Int) -> Int {
+  let b = make(n);
+  let size = fn(i: Int) => len(b.names[i]);
+  return fn(i: Int) => size(i) * 10;
+}
+
+def put(inout into: List<Fn(Int) -> Int>, f: Fn(Int) -> Int) {
+  into.append(f);
+}
+
+// handed to a function that keeps it: that one has its own
+def handed(b: Big) -> List<Fn(Int) -> Int> {
+  var all: List<Fn(Int) -> Int> = [];
+  let size = fn(i: Int) => len(b.names[i]);
+  put(inout all, size);
+  put(inout all, fn(i: Int) => size(i) + 1);
+  all.append(size);
+  return all;
+}
+
+def by_case(b: Big, k: Int) -> Int {
+  let one = fn(i: Int) => b.at[b.names[i]];
+  let two = fn(i: Int) => len(b.names[i]);
+  let f = match (k) {
+    0 => one,
+    _ => two,
+  };
+  return f(3) + one(1);
+}
+
+def words(o: Option<List<String>>) -> Int {
+  match (o) {
+    Some(ws) => {
+      let has = fn(w: String) => contains(ws, w);
+      return match (has("a")) {
+        true => 1,
+        false => 0,
+      } + match (has("z")) {
+        true => 10,
+        false => 0,
+      };
+    }
+    None => {
+      return 0 - 1;
+    }
+  }
+}
+
+def main() with io {
+  let b = make(20);
+  let xs: List<Int> = [1, 2, 3];
+  print(stays(b, xs), changed(xs), again(xs));
+  let t = table(12);
+  print(t(3), t(11), chain(12)(10));
+  let all = handed(b);
+  print(collect(all, fn(f: Fn(Int) -> Int) => f(10)), by_case(b, 0), by_case(b, 1));
+  let c = Button("ok", fn(i: Int) => len(b.names) + i);
+  let d = c;
+  print(d.press(1), c.press(2), d.label, words(Some(["a", "b"])), words(None));
+}

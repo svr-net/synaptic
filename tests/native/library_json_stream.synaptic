@@ -1,0 +1,113 @@
+// std:json, JsonStream: texts cut into pieces of many sizes give what parse_json gives for the
+// whole, value or error, both when the path takes the value and when all of it is passed
+// over; what each kind of path leads to; several values one after another; and what a
+// lenient stream takes more.
+import "std:json";
+import "std:list";
+
+def take(got: Result<List<Json>, String>, inout all: List<Json>) -> String {
+  match (got) {
+    Ok(vs) => {
+      for v in vs {
+        all.append(v);
+      }
+      return "";
+    }
+    Err(e) => {
+      return e;
+    }
+  }
+}
+
+// What a stream gives of `b` cut into pieces of `size` bytes, and its error.
+def streamed(b: Bytes, size: Int, stream: JsonStream) -> String {
+  var s = stream;
+  var all: List<Json> = [];
+  var at = 0;
+  while (at < len(b)) {
+    let to = min(len(b), at + size);
+    let got = s.add(slice(b, at, to));
+    let e = take(got, inout all);
+    if (e != "") {
+      let after = s.add(bytes("1"));
+      assert(after == Err(e), "a stream that stopped goes on");
+      return json_text(Array(all)) + " " + e;
+    }
+    at = to;
+  }
+  let got = s.finish();
+  let e = take(got, inout all);
+  return json_text(Array(all)) + " " + e;
+}
+
+def nested(n: Int) -> String {
+  var b: Bytes = [];
+  for i in 0 .. n {
+    b.append(91);
+  }
+  for i in 0 .. n {
+    b.append(93);
+  }
+  return text(b);
+}
+
+def main() -> Int {
+  let right: List<String> = ["{\"a\": [1, 2.5, -0.0, 1e2, true, null], \"b\": {\"c\": \"d\"}, \"a\": 7}", "\"\\u00e9\\ud83d\\ude00\\/\\b\\f\\n\\r\\t\\u0001\\\"\\\\\"", "[9223372036854775807, -9223372036854775808, 9223372036854775808, 1E400, -0]", "[[[]], {}, [{}], \"\"]", "\"é€😀\"", "\"\\ud83d\\ude00\\u20AC\"", "﻿[1]", "  12.5e3 ", "true", nested(128)];
+  let wrong: List<String> = ["[1,]", "[1 2]", "{\"a\" 1}", "{1:2}", "{\"a\":1,}", "01", "-012", "1.", "1.e3", "1e", "1e+", "-", "-x", ".5", "+1", "\"abc", "\"a\tb\"", "\"\\x\"", "\"\\u12\"", "\"\\u12g4\"", "\"\\ud800\"", "\"\\ud800x\"", "\"\\udc00\\ud800\"", "\"\\ud800\\u0041\"", "\"\xc3(\"", "\"\xed\xa0\x80\"", "\"\xc0\xaf\"", "\"\xf4\x90\x80\x80\"", "\"\xe2\x82\"", "tru", "nul", "[\n1,\n]", "NaN", "// c\n1", "\x01", "[\"a\",\n  {\"b\": nul}]", "﻿ [1", "{\"a\":\n \"b\n", "{\"a\":\n \"a string that has no end", "[{\"x\":[1,2,{\"y\":null}]},\n\n3}", "{", "[", "{\"a\"", "{\"a\":", "[1", "[1,", "\"\\", "\"\\u", "\"\\ud83d", "\"\\ud83d\\", "\"\\ud83d\\u", "\"\\ud83d\\ude0", "\"\xf0\x9f", nested(129)];
+  let sizes: List<Int> = [1, 2, 3, 5, 8, 300];
+  var runs = 0;
+  for s in concat(right, wrong) {
+    var taken = "";
+    var passed = "[] ";
+    match (parse_json(s)) {
+      Ok(v) => {
+        taken = json_text(Array([v])) + " ";
+      }
+      Err(e) => {
+        taken = "[] " + e;
+        passed = taken;
+      }
+    }
+    for size in sizes {
+      let got = streamed(bytes(s), size, JsonStream.start([]));
+      if (got != taken) {
+        print("in pieces of", size, json_quote(s), "gives", got, "and whole", taken);
+      }
+      let none = streamed(bytes(s), size, JsonStream.start(["no", "such"]));
+      if (none != passed) {
+        print("in pieces of", size, json_quote(s), "passed over gives", none, "and whole", passed);
+      }
+      runs += 2;
+    }
+  }
+  print(runs, "runs");
+  let doc = bytes("{\"features\":[{\"name\":\"text\"}],\"rows\":[{\"row\":{\"text\":\"one \\u00e9\",\"id\":1,\"in\":{\"text\":\"deep\"}}},{\"row\":{\"id\":2,\"text\":[\"a\",{\"text\":\"b\"}]}}],\"text\":null,\"n\":[1,2,[3]]}\n{\"text\":\"next\"} 5 \"x\"[]6");
+  let paths: List<List<String>> = [[], ["*"], ["**"], ["rows", "*", "row", "text"], ["**", "text"], ["rows", "*", "row"], ["n", "*"], ["n", "**"], ["**", "row", "**", "text"], ["**", "**", "id"], ["*", "*"], ["rows", "**", "id"], ["text"], ["row"], ["n", "0"]];
+  for p in paths {
+    let whole = streamed(doc, len(doc), JsonStream.start(p));
+    print(p, whole);
+    for size in slice(sizes, 0, 5) {
+      assert(streamed(doc, size, JsonStream.start(p)) == whole, "the pieces give something else");
+    }
+  }
+  // The values before a mistake come first, however the text is cut.
+  let broken = bytes("{\"a\": 1}\n{\"a\": 2}\n{\"a\": [3, 4}\n{\"a\": 5}\n");
+  for p in paths {
+    let whole = streamed(broken, len(broken), JsonStream.start(p));
+    if (p == paths[0] || p == paths[1] || p == paths[10]) {
+      print(p, whole);
+    }
+    for size in sizes {
+      assert(streamed(broken, size, JsonStream.start(p)) == whole, "the pieces give something else");
+    }
+  }
+  print(streamed([], 1, JsonStream.start([])), streamed(bytes(" \n "), 1, JsonStream.start([])));
+  let odd = bytes("{\"a\": NaN, \"b\": [-Infinity, Infinity, -1], \"c\": \"x\\ud83dy\\udc00\"} NaN -Infinity \"\\ud83d\"");
+  for size in sizes {
+    print(streamed(odd, size, JsonStream.lenient([])));
+  }
+  print(streamed(odd, 200, JsonStream.lenient(["b", "*"])));
+  print(streamed(odd, 200, JsonStream.start([])));
+  print(streamed(bytes("[Nan]"), 1, JsonStream.lenient([])), streamed(bytes("-Inf"), 1, JsonStream.lenient([])), streamed(bytes("inf"), 1, JsonStream.lenient([])));
+  return 0;
+}

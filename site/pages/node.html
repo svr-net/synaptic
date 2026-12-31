@@ -1,0 +1,91 @@
+<title>Facts</title>
+<meta name="description" content="What Synaptic takes from a sentence: things, by their base form or name, and links from the one who does something to whom it is done to.">
+<main>
+<div class="page-hero">
+<h1>Facts</h1>
+<p class="lead story-lead">Read “the dog chased the cat” and you keep that a dog chased a cat. Read “the cat chased the mouse” and you keep another fact about cats. Each becomes a link between two things, and nothing else of the sentence stays.</p>
+</div>
+
+<section class="section">
+<h2 id="clause">A Sentence, Read as Facts</h2>
+<p class="story">A sentence is a small play: an action and its cast. Synaptic writes down who did what to whom, and where or when if the sentence says.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<figure class="code">
+<figcaption>sentences.txt</figcaption>
+<pre data-output="sentences.txt"><code>The dog chased the cat. The cat chased the mouse.
+Green plants use sunlight. Plants need water, light and air.
+Penicillin was discovered by Alexander Fleming in 1928.
+Antibiotics do not kill viruses. Some mushrooms may be poisonous to dogs.
+Paris is the capital of France. It lies on the Seine.
+</code></pre>
+</figure>
+<figure class="code">
+<figcaption><a href="examples/sentences.synaptic">sentences.synaptic</a><span>synaptic run sentences.synaptic</span></figcaption>
+<pre data-example="sentences"><code>space World;
+
+print(unwrap(read_into(World, "sentences.txt")), "facts");
+for way in match all () -[]-&gt; () in World {
+  print(way[0], "|", way[1], "|", way[2]);
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="sentences.out"><code>14 facts
+dog | some chase | cat
+cat | some chase | mouse
+green plant | use | sunlight
+plant | need | water
+plant | need | light
+plant | need | air
+penicillin | be discovered in | 1928
+Alexander Fleming | discover | penicillin
+antibiotic | not kill | virus
+mushroom | some may be poisonous to | dog
+capital | of | France
+Paris | be capital of | France
+Paris | lie on | Seine
+</code></pre></div>
+</figure>
+<p>The fourteenth is no link: Paris is a capital, so it lies in <code>capital</code> (<a href="#kinds">below</a>). A sentence that names one thing only, “Dogs bark”, gives no fact.</p>
+<ul class="def-list">
+<li><span class="term">a thing</span><span>a noun by its base form (“antibiotics” is <code>antibiotic</code>), with the words that make one name of it (<code>green plant</code>), or a name as it is written (<code>Alexander Fleming</code>). A number or a year can be one too</span></li>
+<li><span class="term">a link</span><span>from the one who does it to whom or what it is done to, whichever way the sentence says it: “penicillin was discovered by Fleming” goes from Fleming</span></li>
+<li><span class="term">its label</span><span>the verb by its base form, with the preposition that goes with it: <code>be discovered in</code>, <code>be capital of</code></span></li>
+<li><span class="term"><code>not</code>, <code>may</code>, <code>can</code></span><span>the sentence denies it, or says it is only possible. What is denied never answers what is said</span></li>
+<li><span class="term"><code>some</code></span><span>it is said of one thing or a few, not of the whole kind: this dog chased this cat, but plants use sunlight</span></li>
+<li><span class="term">“it”, “they”, “she”</span><span>the name they stand for, by fixed rules: first what fits before it in its own sentence, then who does what the sentence before says. Where two still fit alike, what is said of the pronoun gives no fact</span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="kinds">What a Thing Is</h2>
+<p class="story">“A poodle is a dog” is not a line between two things. It says that one lies in the other.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>So it becomes a place: the sphere of dogs holds the poodle, and a question about dogs can take in all that lies there. The next page is about <a href="learning.html">points and spheres</a>. “Fruits such as apples”, “apples and other fruits” and “Rex, a poodle” say the same kind of thing.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="once">Once, However Often</h2>
+<p class="story">A fact stated by a thousand texts is still one fact.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>Nothing counts how often it is said. A <a href="storage.html">store</a> keeps for each text that says it where the first such sentence begins, as a number of bytes into the source, so that you can look it up if you still have the text.</p>
+<p>What a word means can differ from text to text: a cell is a phone in one and a unit of life in the next. In a store each text’s use of a word is kept apart, and what would only follow by mixing two texts is <a href="answer.html#follows">told apart</a>.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="misread">What It Misreads</h2>
+<p class="story">Reading by rules is not understanding. Some sentences are read wrongly, and always in the same way.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<div class="callout warn"><div class="callout-title">{icon:triangle-alert}Known today</div><ul>
+<li>A sentence broken over two lines: the end of a line ends a sentence, so it is read as two pieces. Put each paragraph on one line first.</li>
+<li>A noun and a verb that could be one name: “The firm helps people buy cars” gives “firm helps person buy car”.</li>
+<li>A clause after a preposition: “The firm made cars after the war had ended” gives “firm made car after war”.</li>
+<li>An unusual order: “On the hill stood a castle” gives nothing.</li>
+<li>Phrases with “of”, “for”, “in” or “to” that could belong to several words.</li>
+</ul></div>
+<p>How much of ordinary text is read rightly is on the page of <a href="quality.html">how well it reads</a>.</p>
+</details>
+</section>
+</main>

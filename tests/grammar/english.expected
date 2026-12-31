@@ -1,0 +1,300 @@
+Dogs bark.
+   Dogs-Spn-bark
+The small dog chased two cats in the park.
+   The-Dsd-dog small-A-dog dog-Ssn-chased chased-Od-cats chased-MVp-in two-Dpn-cats cats-Mpn-in in-Jn-park the-Dsd-park
+She gave the girl a red book.
+   She-Ssn-gave gave-Oi-girl gave-On-book the-Dsd-girl a-Dsd-book red-A-book
+He put the letter on the table.
+   He-Ssn-put put-Od-letter put-MVp-on the-Dsd-letter letter-Mpn-on on-Jn-table the-Dsd-table
+It rains.
+   It-Ssn-rains
+There are three books on the shelf.
+   There-SFt-are are-Od-books are-MVp-on three-Dpn-books books-Mpn-on on-Jn-shelf the-Dsd-shelf
+In the box are two old maps.
+   In-Jn-box In-PF-are the-Dsd-box are-SIn-maps two-Dpn-maps old-A-maps
+The house he bought in May was sold.
+   The-Dsd-house house-Rn-he house-Bs-bought house-Ssn-was he-Ssn-bought bought-MVp-in in-Jn-May was-Pv-sold
+The man who wrote the book lives in Rome.
+   The-Dsd-man man-R-who man-Bs-wrote man-Ssn-lives who-RS-wrote wrote-Od-book the-Dsd-book lives-MVp-in in-Jn-Rome
+The city in which she was born lies on a river.
+   The-Dsd-city city-Mjn-in city-Ssn-lies in-Jw-which in-CV-was she-Ssn-was was-Pv-born lies-MVp-on on-Jn-river a-Dsd-river
+The bottles, most of which are plastic, end up here.
+   The-Dpd-bottles bottles-MXmr-which bottles-Spn-end most-_-of of-_-which which-Spw-are are-Od-plastic end-Kup-up end-MVp-here
+The storm, which began on Monday, damaged the bridge.
+   The-Dsd-storm storm-MXsr-which storm-Ssn-damaged which-Ssw-began began-MVp-on on-Jn-Monday damaged-Od-bridge the-Dsd-bridge
+The farmer whose cows escaped called us.
+   The-Dsd-farmer farmer-Mrn-whose farmer-Ssn-called whose-Dpd-cows whose-CV-escaped cows-Spn-escaped called-Od-us
+Paris, the capital of France, lies on the Seine.
+   Paris-MX-capital Paris-Ssn-lies the-Dsd-capital capital-Mpn-of of-Jn-France lies-MVp-on on-Jn-Seine the-D*d-Seine
+The tests were done by two teams.
+   The-Dpd-tests tests-Spn-were were-Pv-done done-MVp-by by-Jn-teams two-Dpn-teams
+The bridge was built in 1932 by hand.
+   The-Dsd-bridge bridge-Ssn-was was-Pv-built built-MVp-in built-MVa-hand in-Jn-1932 by-_-hand
+A bridge built in 1932 was repaired.
+   A-Dsd-bridge bridge-Mvn-built bridge-Ssn-was built-MVp-in in-Jn-1932 was-Pv-repaired
+The old man was seen leaving the house.
+   The-Dsd-man old-A-man man-Ssn-was was-Pv-seen seen-MVg-leaving leaving-Od-house the-Dsd-house
+He wants to leave.
+   He-Ssn-wants wants-TOv-to to-I-leave
+They asked him to stay.
+   They-Spn-asked asked-Od-him asked-TOv-to to-I-stay
+She made him laugh.
+   She-Ssn-made made-Od-him made-I-laugh
+He is easy to please.
+   He-Ssn-is is-Pa-easy easy-TOv-to to-I-please
+They had to wait.
+   They-Spn-had had-TOv-to to-I-wait
+She has been working hard.
+   She-Ssn-has has-PP-been been-Pg-working working-MVa-hard
+You should have told me.
+   You-Spn-should should-I-have have-PP-told told-Od-me
+He did not see the sign.
+   He-Ssn-did did-N-not did-Ir-see see-Od-sign the-Dsd-sign
+No one knows why he left.
+   No-_-one one-Ssn-knows knows-QI-why why-CV-left he-Ssn-left
+He asked where the station was.
+   He-Ssn-asked asked-QI-where where-CV-was the-Dsd-station station-Ssn-was
+What did you see?
+   What-Qw-did did-SIn-you did-I-see
+Who wrote this letter?
+   Who-S*w-wrote wrote-Od-letter this-Dsd-letter
+Is the shop open?
+   Is-SIn-shop Is-Pa-open the-Dsd-shop
+How many people came?
+   How-_-many many-DQ-people people-Spww-came
+Do not touch the glass.
+   Do-N-not Do-I-touch touch-Od-glass the-Dsd-glass
+Please close the door quietly.
+   Please-E-close close-Od-door close-MVa-quietly the-Dsd-door
+He says that the shop is closed.
+   He-Ssn-says says-TH-that that-CV-is the-Dsd-shop shop-Ssn-is is-Pv-closed
+He says the shop is closed.
+   He-Ssn-says says-CVe-is the-Dsd-shop shop-Ssn-is is-Pv-closed
+The shop is closed, he said.
+   The-Dsd-shop shop-Ssn-is is-Pv-closed closed-MVq-said he-Ssn-said
+"The shop is closed," said the man.
+   The-Dsd-shop shop-Ssn-is is-Pv-closed closed-MVq-said ,-ZZZ-" said-SIn-man the-Dsd-man
+The claim that dogs can fly is false.
+   The-Dsd-claim claim-Mtc-that claim-Ssn-is that-CV-can dogs-Spn-can can-I-fly is-Pa-false
+If it rains, we stay at home.
+   If-CV-rains If-COs-we it-Ssn-rains we-Spn-stay stay-MVa-home at-_-home
+We stay at home when it rains.
+   We-Spn-stay stay-MVa-home stay-MVs-when at-_-home when-CV-rains it-Ssn-rains
+Because of the rain, the match was cancelled.
+   Because-_-of of-Jn-rain of-COp-match the-Dsd-rain the-Dsd-match match-Ssn-was was-Pv-cancelled
+While waiting for the train, she read a book.
+   While-Mgp-waiting While-COs-she waiting-MVp-for for-Jn-train the-Dsd-train she-Ssn-read read-Od-book a-Dsd-book
+Tired of waiting, he went home.
+   Tired-MVp-of Tired-COp-he of-Mgp-waiting he-Ssn-went went-MVa-home
+He went home, tired of waiting.
+   He-Ssn-went went-Od-home home-MXsp-tired tired-MVp-of of-Mgp-waiting
+Swimming is good for children.
+   Swimming-Ss*g-is is-Pa-good good-MVp-for for-Jn-children
+The building of the bridge took a year.
+   The-Dsd-building building-Mpn-of building-Ssn-took of-Jn-bridge the-Dsd-bridge took-Od-year a-Dsd-year
+They are thinking about buying a house.
+   They-Spn-are are-Pg-thinking thinking-MVp-about about-Mgp-buying buying-Od-house a-Dsd-house
+Cats and dogs sleep a lot.
+   Cats-SJln-and and-SJrn-dogs and-Spn-sleep sleep-Od-lot a-Dsd-lot
+He sells apples, pears and plums.
+   He-Ssn-sells sells-Od-and apples-SJln-, ,-SJrn-pears ,-SJln-and and-SJrn-plums
+She plays both the piano and the violin.
+   She-Ssn-plays plays-Od-and both-XJ-and the-Dsd-piano piano-SJln-and and-SJrn-violin the-Dsd-violin
+He either walks or takes the bus.
+   He-Ssn-or either-XJ-or walks-VJlsn-or or-VJrsn-takes takes-Od-bus the-Dsd-bus
+She opened the door and went in.
+   She-Ssn-and opened-Od-door opened-VJldn-and the-Dsd-door and-VJrdn-went went-Kin-in
+Farmers buy and sell wheat.
+   Farmers-Spn-and buy-VJlpo-and and-VJrpo-sell and-Od-wheat
+The soup was hot and salty.
+   The-Dsd-soup soup-Ssn-was was-Pa-and hot-AJla-and and-AJra-salty
+A tall, thin man with a black hat came in.
+   A-Dsd-man tall-A-man thin-A-man man-Mpn-with man-Ssn-came with-Jn-hat a-Dsd-hat black-A-hat came-Kin-in
+Animals such as cats and dogs live with people.
+   Animals-Mpn-as Animals-Spn-live such-_-as as-Jn-and cats-SJln-and and-SJrn-dogs live-MVp-with with-Jn-people
+He has many pets, including three dogs.
+   He-Ssn-has has-Od-pets many-Dpd-pets pets-MXmx-including including-Jn-dogs three-Dpn-dogs
+They looked after the children.
+   They-Spn-looked looked-MVp-after after-Jn-children the-Dpd-children
+He looked the word up.
+   He-Ssn-looked looked-Od-word looked-Kup-up the-Dsd-word
+She gave up smoking.
+   She-Ssn-gave gave-Kup-up gave-Od-smoking
+The fire was put out by the rain.
+   The-Dsd-fire fire-Ssn-was was-Pv-put put-Kout-out put-MVp-by by-Jn-rain the-Dsd-rain
+This box is heavier than that one.
+   This-Dsd-box box-Ssn-is is-Pa-heavier heavier-MVt-than than-Jn-one that-Dsd-one
+She is as tall as her brother.
+   She-Ssn-is is-Pa-tall as-EA-tall tall-MVp-as tall-MVt-as as-Jn-brother her-Dsd-brother
+He is the best player in the team.
+   He-Ssn-is is-Od-player is-MVp-in the-Dsd-player best-A-player player-Mpn-in in-Jn-team the-Dsd-team
+My brother's car is new.
+   My-Dsd-brother brother-YS-'s 's-Dsd-car car-Ssn-is is-Pa-new
+The children's toys were lost.
+   The-Dpd-children children-YS-'s 's-Dpd-toys toys-Spn-were were-Pa-lost
+The University of Oxford is in England.
+   The-D*d-University University-MG-of University-Ssn-is of-JG-Oxford is-Pp-in in-Jn-England
+President Lincoln was born in Kentucky.
+   President-GN-Lincoln Lincoln-Ssn-was was-Pv-born born-MVp-in in-Jn-Kentucky
+On 5 May 1945 the war ended.
+   On-Jn-May On-COp-war 5-TM-May May-TY-1945 the-Dsd-war war-Ssn-ended
+He paid 20 dollars for it.
+   He-Ssn-paid paid-Od-dollars paid-MVp-for 20-Dpn-dollars dollars-Mpn-for for-Jn-it
+It is clear that he lied.
+   It-SFi-is is-Pa-clear is-TH-that that-CV-lied he-Ssn-lied
+He seems to be ill.
+   He-Ssn-seems seems-TOv-to to-I-be be-Pa-ill
+He became a doctor.
+   He-Ssn-became became-Od-doctor a-Dsd-doctor
+The report shows how the disease spreads.
+   The-Dsd-report report-Ssn-shows shows-QI-how how-CV-spreads the-Dsd-disease disease-Ssn-spreads
+What he said was true.
+   What-B-said What-Ssn-was he-Ssn-said was-Pa-true
+I know what you mean.
+   I-Spn-know know-Od-what what-B-mean you-Spn-mean
+The first to arrive was Anna.
+   The-D*d-first first-TOn-to first-Ssn-was to-I-arrive was-Od-Anna
+He left before the end.
+   He-Ssn-left left-MVp-before before-Jn-end the-Dsd-end
+He left before she came.
+   He-Ssn-left left-MVs-before before-CV-came she-Ssn-came
+Not only dogs but also cats like fish.
+   Not-_-only only-XJ-but dogs-SJln-but but-EL-also but-SJrn-cats but-Spn-like like-Od-fish
+The film was long, but it was good.
+   The-Dsd-film film-Ssn-was was-Pa-long but-Wd-it but-WV-was it-Ssn-was was-Pa-good
+Even the best players make mistakes.
+   Even-Dpa-players the-Dpd-players best-A-players players-Spn-make make-Od-mistakes
+She lives north of the river.
+   She-Ssn-lives lives-MVp-of north-_-of of-Jn-river the-Dsd-river
+The village lies far from the sea.
+   The-Dsd-village village-Ssn-lies lies-MVp-from far-_-from from-Jn-sea the-Dsd-sea
+The meeting at the office in Berlin was short.
+   The-Dsd-meeting meeting-Mpn-at meeting-Ssn-was at-Jn-office the-Dsd-office office-Mpn-in in-Jn-Berlin was-Pa-short
+There may be a storm.
+   There-SFt-may may-I-be be-Od-storm a-Dsd-storm
+He is taller than I am.
+   He-Ssn-is is-Pa-taller taller-MVt-than than-CV-am I-Sin-am
+She said she would.
+   She-Ssn-said said-CVe-would she-Ssn-would
+Both of them came.
+   Both-Mpn-of Both-Spn-came Both-Ssn-came of-Jn-them
+They elected Anna president.
+   They-Spn-elected elected-Od-Anna elected-TIn-president
+She was elected president in May.
+   She-Ssn-was was-Pv-elected elected-TIn-president elected-MVp-in president-Mpn-in in-Jn-May
+The villagers spent the day selling goods.
+   The-Dpd-villagers villagers-Spn-spent spent-Od-day spent-Pg-selling the-Dsd-day selling-Od-goods
+The road was built between 1802 and 1805.
+   The-Dsd-road road-Ssn-was was-Pv-built built-MVp-between between-Jb-and 1802-NIf-and and-NIt-1805
+None of the farmers came.
+   None-_-of of-Dpa-farmers the-Dpd-farmers farmers-Spn-came
+Bacteria cause cholera.
+   Bacteria-Spn-cause cause-Od-cholera
+They came not by boat but by train.
+   They-Spn-came came-MVp-but not-EBy-but by-Jn-boat by-MJl-but but-MJr-by by-Jn-train
+They leave in the event of a war.
+   They-Spn-leave leave-MVp-of in-_-the the-_-event event-_-of of-Jn-war a-Dsd-war
+The house Anna owned was sold.
+   The-Dsd-house house-Rn-Anna house-Bs-owned house-Ssn-was Anna-Ssn-owned was-Pv-sold
+President Lincoln spoke in the General Assembly.
+   President-GN-Lincoln Lincoln-Ssn-spoke spoke-MVp-in in-Jn-Assembly the-D*d-Assembly General-G-Assembly
+The Romans built roads across Italy.
+   The-D*d-Romans Romans-Spn-built built-Od-roads built-MVp-across roads-Mpn-across across-Jn-Italy
+Anna met Peter in Lyon.
+   Anna-Ssn-met met-Od-Peter met-MVp-in in-Jn-Lyon
+Two aircraft were built by women.
+   Two-Dpn-aircraft aircraft-Spn-were were-Pv-built built-MVp-by by-Jn-women
+The fishermen like humans.
+   The-Dpd-fishermen fishermen-Spn-like like-Od-humans
+A longer day helps the plants.
+   A-Dsd-day longer-A-day day-Ssn-helps helps-Od-plants the-Dpd-plants
+The company in no way supports the plan.
+   The-Dsd-company company-Ssn-supports in-_-no no-_-way way-E-supports supports-Od-plan the-Dsd-plan
+The wall was built using bricks.
+   The-Dsd-wall wall-Ssn-was was-Pv-built built-MVp-using using-Jn-bricks
+They changed the rules, thus expanding the choices.
+   They-Spn-changed changed-Od-rules changed-MVg-expanding the-Dpd-rules thus-E-expanding expanding-Od-choices the-Dpd-choices
+The pump fails if dust blocks the valve or water reaches the motor.
+   The-Dsd-pump pump-Ssn-fails fails-MVs-if if-CV-blocks if-CJ-or dust-Ssn-blocks blocks-Od-valve the-Dsd-valve or-CV-reaches water-Ssn-reaches reaches-Od-motor the-Dsd-motor
+Doctors support policies that help people.
+   Doctors-Spn-support support-Od-policies policies-R-that policies-Bp-help that-RS-help help-Od-people
+The clues that he gave us are useful.
+   The-Dpd-clues clues-Mtc-that clues-Spn-are that-CV-gave he-Ssn-gave gave-Od-us are-Pa-useful
+What the company sells is furniture.
+   What-B-sells What-Ssn-is the-Dsd-company company-Ssn-sells is-Od-furniture
+Cats are by no means dogs.
+   Cats-Spn-are are-N-means are-Od-dogs by-_-no no-_-means
+Doctors support policies that help people exercise their rights.
+   Doctors-Spn-support support-Od-policies policies-R-that policies-Bp-help that-RS-help help-Od-people help-I-exercise exercise-Od-rights their-Dpd-rights
+No cats eat grass.
+   No-Dpd-cats cats-Spn-eat eat-Od-grass
+A longer arm has a longer reach.
+   A-Dsd-arm longer-A-arm arm-Ssn-has has-Od-reach a-Dsd-reach longer-A-reach
+Never have the farmers seen such a harvest.
+   Never-Qwnd-have have-SIn-farmers have-PP-seen the-Dpd-farmers seen-Od-harvest such-Dpa-harvest a-Dsd-harvest
+Not only did the crew lose money, but it also lost customers.
+   Not-_-only only-Qwns-did did-SIn-crew did-I-lose the-Dsd-crew lose-Od-money but-Wd-it but-WV-lost it-Ssn-lost also-E-lost lost-Od-customers
+Only then did the pilot see the mountain.
+   Only-_-then then-Qwns-did did-SIn-pilot did-I-see the-Dsd-pilot see-Od-mountain the-Dsd-mountain
+Should the pump fail, the alarm rings.
+   Should-SIn-pump Should-I-fail the-Dsd-pump ,-Wd-alarm ,-WV-rings the-Dsd-alarm alarm-Ssn-rings
+They consider him a genius.
+   They-Spn-consider consider-Od-him consider-TId-genius a-Dsd-genius
+Copper conducts heat better than iron.
+   Copper-Ssn-conducts conducts-Od-heat conducts-MVa-better conducts-MVt-than than-Jn-iron
+The man whose dog barked is a doctor.
+   The-Dsd-man man-Mrn-whose man-Ssn-is whose-Dsd-dog whose-CV-barked dog-Ssn-barked is-Od-doctor a-Dsd-doctor
+The town where he lives lies on the river.
+   The-Dsd-town town-Mrn-where town-Ssn-lies where-CV-lives he-Ssn-lives lies-MVp-on on-Jn-river the-Dsd-river
+Having seen the police, the thief ran.
+   Having-PP-seen Having-COp-thief seen-Od-police the-Dpd-police the-Dsd-thief thief-Ssn-ran
+With the work done, they left the building.
+   With-Jn-work With-COp-they the-Dsd-work work-Mvn-done they-Spn-left left-Od-building the-Dsd-building
+He is strong enough to lift the stone.
+   He-Ssn-is is-Pa-strong strong-MVa-enough enough-TOv-to to-I-lift lift-Od-stone the-Dsd-stone
+He is so tired that he cannot walk.
+   He-Ssn-is is-Pa-tired so-EA-tired tired-TH-that that-CV-cannot he-Ssn-cannot cannot-I-walk
+He washed the shirts and dried them.
+   He-Ssn-and washed-Od-shirts washed-VJldn-and the-Dpd-shirts and-VJrdn-dried dried-Od-them
+He washed, dried and folded the shirts.
+   He-Ssn-and washed-VJldo-, ,-VJrdo-dried ,-VJldo-and and-VJrdo-folded and-Od-shirts the-Dpd-shirts
+She was born in Rome and lived in Paris.
+   She-Ssn-was was-Pv-and born-MVp-in born-VJlwn-and in-Jn-Rome and-VJrwn-lived lived-MVp-in in-Jn-Paris
+Neither the cat nor the dog ate the meat.
+   Neither-XJ-nor the-Dsd-cat cat-SJln-nor nor-SJrn-dog nor-Spn-ate the-Dsd-dog ate-Od-meat the-Dsd-meat
+The cat as well as the dog eats meat.
+   The-Dsd-cat cat-SJln-as as-_-well well-_-as as-SJrn-dog as-Ssn-eats the-Dsd-dog eats-Od-meat
+The cat, not the dog, ate the meat.
+   The-Dsd-cat cat-MXsx-not cat-Ssn-ate not-Jn-dog the-Dsd-dog ate-Od-meat the-Dsd-meat
+Peter, my brother, owns the farm.
+   Peter-MX-brother Peter-Ssn-owns my-Dsd-brother owns-Od-farm the-Dsd-farm
+He has cleaned the shed and painted the door.
+   He-Ssn-has has-PP-and cleaned-Od-shed cleaned-VJlvn-and the-Dsd-shed and-VJrvn-painted painted-Od-door the-Dsd-door
+You need Level 2 tools.
+   You-Spn-need need-Od-tools Level-NM-2 Level-AN-tools
+They asked what type of bread you ate.
+   They-Spn-asked asked-QI-what what-DQ-type type-Mpn-of type-Bq-ate of-Jn-bread you-Spn-ate
+The shop lies 500 yards from the harbour.
+   The-Dsd-shop shop-Ssn-lies lies-MVp-from 500-Dpn-yards yards-NE-from from-Jn-harbour the-Dsd-harbour
+The effect is small (Moore, 1997; Jones, 2003).
+   The-Dsd-effect effect-Ssn-is is-Pa-small small-MVc-Moore Moore-CY-1997 1997-CS-; ;-CN-Jones Jones-CY-2003
+The vet was known as a poet and stood for the council.
+   The-Dsd-vet vet-Ssn-was was-Pv-and known-MVp-as known-MVt-as known-VJlwn-and as-Jn-poet a-Dsd-poet and-VJrwn-stood stood-MVp-for for-Jn-council the-Dsd-council
+The vans run on gas, not on oil.
+   The-Dpd-vans vans-Spn-run run-MVp-on run-MVp-on on-Jn-gas not-E-on on-Jn-oil
+The plant makes vehicles: vans, trucks and buses.
+   The-Dsd-plant plant-Ssn-makes makes-Od-vehicles vehicles-Mzn-: :-Jn-and vans-SJln-, ,-SJrn-trucks ,-SJln-and and-SJrn-buses
+Some vans, however, are red.
+   Some-Dpd-vans vans-Spn-are however-E-are are-Od-red
+The plant plans to make vans.
+   The-Dsd-plant plant-Ssn-plans plans-TOv-to to-I-make make-Od-vans
+It was in Paris that they met.
+   It-Ssn-was was-Pp-in in-Jn-Paris Paris-R-that Paris-Bs-met that-CV-met they-Spn-met
+There seems to be a mistake.
+   There-SFt-seems seems-TOv-to to-I-be be-Od-mistake a-Dsd-mistake
+Rowing across the lake, she saw a heron.
+   Rowing-MVp-across Rowing-COp-she across-Jn-lake the-Dsd-lake she-Ssn-saw saw-Od-heron a-Dsd-heron
+The guests do not drink wine or eat meat.
+   The-Dpd-guests guests-Spn-do do-N-not do-Ir-or drink-Od-wine drink-VJlin-or or-VJrin-eat eat-Od-meat
+The train did not stop and went on to Lyon.
+   The-Dsd-train train-Ssn-and did-N-not did-Ir-stop did-VJldn-and and-VJrdn-went went-MVp-to on-_-to to-Jn-Lyon

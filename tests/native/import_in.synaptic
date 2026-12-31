@@ -1,0 +1,27 @@
+// `import "file" in S;`: what a module keeps in the space it declares it keeps in S, a space of the program, beside what the program has
+// there; and the module's own space is not made.
+import "std:links" in Words;
+
+space Words {
+  seed: 5,
+}
+
+def main() -> Result<Unit, String> with actor_io, io {
+  var files: Map<String, String> = map();
+  files["xx/4.0.dict"] = "LEFT-WALL: Wd+;\nthe: D+;\ndog cat: {D-} & ((Wd- & Ss+) or O-);\nsees: Ss- & O+;\n";
+  let grammar = try links_compile(files, "xx");
+  clear(Words);
+  put(Words, "house");
+  put(Words, "kitchen", in: "house");
+  try load(Words, grammar);
+  let reader = try links_reader();
+  for s in read_links(reader, "the dog sees the cat") {
+    for l in s.links {
+      print(s.words[l.left].form, l.label, s.words[l.right].form);
+    }
+  }
+  print(under(Words, "house")[0].name, len(match all ("w:dog") -[]-> () in Words), len(links_forms("dog")), len(links_forms("kitchen")));
+  clear(Words);
+  print(size(Words), len(links_forms("dog")), is_err(links_reader()));
+  return Ok();
+}
