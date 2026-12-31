@@ -18,7 +18,7 @@
 #   docker build --target cli      -o out .   the synaptic binary alone
 #   docker build --target coverage -o out .   lines, functions and branches of src/ and include/ that the unit tests,
 #                                             tests/cli.sh, tests/native.sh and tests/site.sh run (gcovr): summary.txt, files.txt,
-#                                             missing.txt, exclusions.txt; CI holds it to tests/coverage-floor.txt
+#                                             missing.txt, exclusions.txt; CI holds it to tests/coverage-floor.txt and the runs to passing
 #   docker build --target direct   -o out .   the plain g++ command of the README, then one example
 #   docker build --target native   -o out .   `synaptic build`: every example, every program of docs/language.md and
 #                                             tests/native/ compiled ahead of time, compared with the interpreter;
@@ -253,8 +253,8 @@ COPY --from=native-bench-run /out/ /
 # (--exclude-throw-branches); tests/coverage_report.py writes the reports. A line that cannot
 # run in this build is marked GCOVR_EXCL_LINE (or GCOVR_EXCL_START ... GCOVR_EXCL_STOP) with
 # the reason in the same comment; exclusions.txt lists each. A run that fails is shown and
-# noted in summary.txt, and the reports are still made: the other targets hold the runs to
-# passing, and CI holds the coverage to tests/coverage-floor.txt (tests/coverage_floor.sh).
+# noted in summary.txt, and the reports are still made; CI then fails for it (tests/coverage_runs.sh),
+# and holds the coverage to tests/coverage-floor.txt (tests/coverage_floor.sh).
 # SYNAPTIC_TIMEOUT: the seconds a program may run, here, where nothing is optimised.
 FROM toolchain AS coverage-tools
 RUN apt-get update \

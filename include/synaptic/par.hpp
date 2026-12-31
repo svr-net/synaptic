@@ -553,7 +553,6 @@ inline Chunk* chunk_of(void* w) noexcept { return reinterpret_cast<Chunk*>(reint
 inline std::uint32_t count_of(void* w) noexcept { return static_cast<std::uint32_t>((reinterpret_cast<std::uintptr_t>(w) & kCountBits) >> kCountShift); }
 inline bool is_frozen(void* w) noexcept { return (reinterpret_cast<std::uintptr_t>(w) & 1) != 0; }
 inline void* frozen(void* w) noexcept { return reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(w) | 1); }
-inline void* thawed(void* w) noexcept { return reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(w) & ~std::uintptr_t{1}); }
 /// The word of a header that holds no chunk yet (a redirect): no chunk, and a count no chunk has.
 inline void* redirect() noexcept { return reinterpret_cast<void*>(kCountBits); }
 static_assert(kChunkMax < 0x7f, "a header's word counts the cells of its chunk in 7 bits");
