@@ -25,7 +25,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
-Release 14.0.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.1.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -353,6 +353,9 @@ does not do. It replays recorded output; `tests/page_test.mjs`
 puts the same sentences and questions to the site's engine and fails when a fact, an answer or the file's size differs.
 
 ## Measured
+
+**Release 14.1.0** reads as 14.0.0 does: what it brings is for lines that are no sentences, and is not used here. The quality gate's report is
+the same to the byte. Its speed was not measured again.
 
 **Release 14.0.0** reads as 13.0.1 does: the reader is now a part of the language's library, which any program reads a text with
 (`read_into`), and Meaning takes it from there. Three texts, one of 463 KB, give the same files to the byte but for the release's name.
