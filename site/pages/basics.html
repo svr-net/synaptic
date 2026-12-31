@@ -27,7 +27,7 @@
 <tr><td><code>Fn(A, B) -&gt; R</code></td><td>a function (see <a href="functions.html#values">functions kept as values</a>)</td></tr>
 <tr><td><code>File</code></td><td>an open file or a standard stream</td></tr>
 <tr><td><code>Atomic&lt;Int&gt;</code>, <code>ParMap&lt;K, V&gt;</code>, <code>ParSet&lt;T&gt;</code></td><td>shared by threads (see <a href="concurrency.html">concurrency</a>)</td></tr>
-<tr><td><code>Point&lt;S&gt;</code>, <code>Hit&lt;S&gt;</code>, <code>Route&lt;S&gt;</code></td><td>a point of the space <code>S</code>, one search result, a search between stages (see <a href="spaces.html">spaces</a>)</td></tr>
+<tr><td><code>Point&lt;S&gt;</code>, <code>Hit&lt;S&gt;</code></td><td>a point of the space <code>S</code>, one search result (see <a href="spaces.html">spaces</a>)</td></tr>
 <tr><td><code>Qubit</code>, <code>QReg&lt;N&gt;</code>, <code>CBit</code>, <code>CReg&lt;N&gt;</code></td><td>qubits and measured bits (see <a href="quantum.html">quantum</a>)</td></tr>
 <tr><td><code>Actor&lt;A&gt;</code>, <code>Future&lt;T&gt;</code></td><td>a reference to an actor of type <code>A</code>; the pending reply of an ask</td></tr>
 </tbody></table></div>
@@ -264,7 +264,7 @@ a
 b
 </code></pre></div>
 </figure>
-<p><code>for i in a .. b</code> leaves out <code>b</code> and makes no list; a <code>for</code> over a list walks it as it was when the loop started. <code>break</code> leaves the nearest loop, <code>continue</code> goes to its next round. Every operator has its <code>op=</code> form, on a variable, a field, an item or an entry. <code>let _ = value;</code> drops a value. Comments start with <code>//</code>. The conditional expression is <a href="types.html#match"><code>match</code></a>.</p>
+<p><code>for i in a .. b</code> leaves out <code>b</code> and makes no list; a <code>for</code> over a list walks it as it was when the loop started. <code>break</code> leaves the nearest loop, <code>continue</code> goes to its next round. The operators <code>+</code> <code>-</code> <code>*</code> <code>/</code> <code>%</code> <code>&amp;</code> <code>|</code> <code>^</code> <code>&lt;&lt;</code> <code>&gt;&gt;</code> have an <code>op=</code> form (<code>x += 1;</code>), on a variable, a field, an item or an entry. <code>let _ = value;</code> drops a value. Comments start with <code>//</code>. The conditional expression is <a href="types.html#match"><code>match</code></a>.</p>
 <p class="note">Two things that trip people up: an untyped list of numbers is a <code>Vec</code> of Floats, and functions do not see the variables of the top level.</p>
 </section>
 </main>

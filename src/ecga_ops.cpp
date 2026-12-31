@@ -828,15 +828,29 @@ Vec reject(const Vec& a, const Vec& b, const math::Backend* backend) {
 
 namespace {
 
-/// out[j] = row[j] - l * pivot[j]: one map kernel.
-void eliminate(double* row, const double* pivot, double l, std::size_t count, const math::Backend* backend) {
-  static constexpr std::uint8_t code[] = {kIn, 0, kSc, 0, kIn, 1, SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SUB};
-  const synaptic_math_input in[] = {{SYNAPTIC_MATH_VECTOR, row, nullptr}, {SYNAPTIC_MATH_VECTOR, pivot, nullptr}};
-  const double sc[] = {l};
-  const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, sizeof code, in, 2, sc, 1, count, 1, 1};
-  std::vector<double> out(count);
-  math::offer_map(backend, k, out.data(), [row, pivot, l](std::size_t j) { return row[j] - l * pivot[j]; });
-  std::copy(out.begin(), out.end(), row);
+/// So many rows of the matrix are taken off another at once.
+constexpr std::size_t kPivots = 32;
+
+/// row[j] - l[0] * pivots[0][j] - l[1] * pivots[1][j] - ..., `many` of them (kPivots at most): one fused map kernel.
+void eliminate(double* row, const double* const* pivots, const double* l, std::size_t many, std::size_t count, const math::Backend* backend) {
+  if (many == 0 || count == 0) return;
+  if (backend != nullptr) {
+    std::uint8_t code[2 + 6 * kPivots] = {kIn, 0};
+    synaptic_math_input in[1 + kPivots] = {{SYNAPTIC_MATH_VECTOR, row, nullptr}};
+    for (std::size_t p = 0; p < many; ++p) {
+      const auto at = static_cast<std::uint8_t>(p);
+      const std::uint8_t less[] = {kSc, at, kIn, static_cast<std::uint8_t>(at + 1), SYNAPTIC_MATH_MUL, SYNAPTIC_MATH_SUB};
+      std::copy(std::begin(less), std::end(less), code + 2 + 6 * p);
+      in[1 + p] = {SYNAPTIC_MATH_VECTOR, pivots[p], nullptr};
+    }
+    const synaptic_math_kernel k{SYNAPTIC_MATH_MAP, code, 2 + 6 * many, in, 1 + many, l, many, count, 1, 1};
+    std::vector<double> out(count);
+    if (math::offer(backend, k, out.data())) {
+      std::copy(out.begin(), out.end(), row);
+      return;
+    }
+  }
+  math::take_off(row, pivots, l, many, count);
 }
 
 /// The sum of a[j] b[j], j < count: one sum kernel.
@@ -878,24 +892,47 @@ Vec inverse(const Vec& a, const math::Backend* backend) {
   std::vector<std::size_t> perm(size);
   for (std::size_t i = 0; i < size; ++i) perm[i] = i;
   const double big = max_abs(lu);
-  for (std::size_t p = 0; p < size; ++p) {
-    std::size_t at = p;
-    for (std::size_t i = p + 1; i < size; ++i) {
-      if (std::fabs(lu[i * size + p]) > std::fabs(lu[at * size + p])) at = i;
+  // kPivots columns at a time: first the pivots and the factors of these columns, then what is right of them, each row once.
+  // An item has the same taken off it in the same order as with one pivot after the other, so the digits are the same.
+  std::vector<double> top;  // the rows of the pivots right of their columns, side by side
+  for (std::size_t first = 0; first < size; first += kPivots) {
+    const std::size_t end = std::min(first + kPivots, size);
+    for (std::size_t p = first; p < end; ++p) {
+      std::size_t at = p;
+      for (std::size_t i = p + 1; i < size; ++i) {
+        if (std::fabs(lu[i * size + p]) > std::fabs(lu[at * size + p])) at = i;
+      }
+      if (!(std::fabs(lu[at * size + p]) > static_cast<double>(size) * kEps * big)) {
+        throw invalid_argument("this multivector has no inverse (the matrix of its product is singular)");
+      }
+      if (at != p) {
+        std::swap_ranges(lu.begin() + static_cast<std::ptrdiff_t>(p * size), lu.begin() + static_cast<std::ptrdiff_t>((p + 1) * size),
+                         lu.begin() + static_cast<std::ptrdiff_t>(at * size));
+        std::swap(perm[p], perm[at]);
+      }
+      const double* row = &lu[p * size];
+      for (std::size_t i = p + 1; i < size; ++i) {
+        const double l = lu[i * size + p] / row[p];
+        lu[i * size + p] = l;
+        if (l == 0.0) continue;
+        for (std::size_t j = p + 1; j < end; ++j) lu[i * size + j] -= l * row[j];
+      }
     }
-    if (!(std::fabs(lu[at * size + p]) > static_cast<double>(size) * kEps * big)) {
-      throw invalid_argument("this multivector has no inverse (the matrix of its product is singular)");
-    }
-    if (at != p) {
-      std::swap_ranges(lu.begin() + static_cast<std::ptrdiff_t>(p * size), lu.begin() + static_cast<std::ptrdiff_t>((p + 1) * size),
-                       lu.begin() + static_cast<std::ptrdiff_t>(at * size));
-      std::swap(perm[p], perm[at]);
-    }
-    const double pivot = lu[p * size + p];
-    for (std::size_t i = p + 1; i < size; ++i) {
-      const double l = lu[i * size + p] / pivot;
-      lu[i * size + p] = l;
-      if (l != 0.0) eliminate(&lu[i * size + p + 1], &lu[p * size + p + 1], l, size - p - 1, backend);
+    const std::size_t rest = size - end;
+    if (rest == 0) break;
+    top.resize((end - first) * rest);
+    for (std::size_t i = first; i < size; ++i) {
+      const double* pivots[kPivots];
+      double l[kPivots];
+      std::size_t many = 0;
+      for (std::size_t p = first; p < std::min(i, end); ++p) {
+        if (lu[i * size + p] == 0.0) continue;
+        pivots[many] = &top[(p - first) * rest];
+        l[many++] = lu[i * size + p];
+      }
+      double* row = &lu[i * size + end];
+      eliminate(row, pivots, l, many, rest, backend);
+      if (i < end) std::copy(row, row + rest, &top[(i - first) * rest]);
     }
   }
   Vec rhs(size, 0.0);

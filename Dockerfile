@@ -64,11 +64,12 @@ ENV CCACHE_DIR=/root/.cache/ccache CCACHE_MAXSIZE=1500M CCACHE_BASEDIR=/app
 
 # Each stage copies only what it reads, so that a layer is used again (here and from the cache of
 # CI) until what it was made from changes: the command and the library are compiled from
-# CMakeLists.txt, include/ and src/ alone; the unit tests add the sources of tests/; the
+# CMakeLists.txt, include/, src/ and library/ alone; the unit tests add the sources of tests/; the
 # examples, the documents and the scripts come in after the compiling, where they are run.
 FROM toolchain AS cli-sources
 COPY CMakeLists.txt ./
 COPY include/ include/
+COPY library/ library/
 COPY src/ src/
 
 FROM cli-sources AS sources
@@ -190,11 +191,12 @@ RUN mkdir -p /out && { sh tests/gpu.sh /app/build > /out/gpu.txt 2>&1; s=$?; cat
 FROM scratch AS gpu
 COPY --from=gpu-build /out/ /
 
-# --- the plain g++ command of the README, without CMake -----------------------------
+# --- the plain commands of docs/building.md, without CMake --------------------------
 # A `synaptic` without the reader of texts, which is made with it (CMakeLists.txt, Makefile).
 FROM cli-sources AS direct-build
 COPY examples/ examples/
-RUN g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc src/*.cpp -o synaptic -pthread \
+RUN sh library/embed.sh > library.cpp \
+ && g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc src/*.cpp library.cpp -o synaptic -pthread \
  && mkdir -p /out && ./synaptic run examples/tour.synaptic > /out/direct.txt \
  && cmp /out/direct.txt examples/tour.expected && cat /out/direct.txt
 
@@ -354,7 +356,7 @@ COPY tests/grammar/english.txt /release/grammar/sample.txt
 RUN version=$(build/synaptic version | sed 's/^synaptic //') && top=synaptic-$version && tarball=$top-linux-x86_64.tar.gz \
  && cmake --install build --prefix /dist/$top --strip > /dev/null \
  && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /dist/$top/ \
- && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp build/generated/reading.cpp /dist/$top/lib/wasm/src/ \
+ && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp build/generated/*.cpp /dist/$top/lib/wasm/src/ \
  && rm /dist/$top/lib/wasm/src/main.cpp \
  && readelf -l /dist/$top/bin/synaptic > /elf.txt && readelf -d /dist/$top/bin/synaptic >> /elf.txt \
  && ! grep -E 'INTERP|NEEDED' /elf.txt \
@@ -423,6 +425,7 @@ RUN mkdir -p /wasm \
  && ls src/*.cpp | grep -v '^src/main.cpp$' | xargs -P "$(nproc)" -I{} sh -c \
       'em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -Wall -Wextra -Wpedantic -Werror -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
  && em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -w -Iinclude -c generated/reading.cpp -o /wasm/reading.o \
+ && em++ -std=c++20 -O2 -ffp-contract=off -fwasm-exceptions -Wall -Wextra -Wpedantic -Werror -Iinclude -c generated/library.cpp -o /wasm/library.o \
  && emar rcs /wasm/libsynaptic.a /wasm/*.o
 
 FROM ${WASM_TOOLCHAIN} AS wasm-run

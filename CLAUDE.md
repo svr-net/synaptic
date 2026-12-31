@@ -24,6 +24,18 @@ program written in it that keeps what texts say and answers questions about them
   the old repository, and in two stored names (`src/value.cpp`, `src/wasm.cpp`), so that what was kept before still loads. The command
   `meaning` and the files it keeps, `.meaning`, keep their names. The pages this repository had, The Model, The Engine and those
   under them, say what is true now, and the pages of the language and the one that asks a text are extensions of them in their style)
+- "Why is it that slow? Can we improve performance?" of the checks of a pull request (settled as: what made them slow is made faster, and
+  no test is left out; the longest wait was for the check for data races, whose slowest test spent its time in `ga_inverse`)
+- "Can we have reader written in conforma as well rather then to be c++ library" (settled as: the reader was written in the language
+  already, but its text, as that of all the library, stood quoted inside C++ files; every module is a file in the language now, in
+  `library/`)
+- "do we need to keep those repos? can we move everything into synaptic repo?", then "Merge & archive both", and "can we
+  archive old svr-net/store, svr-net/compute and svr-net/knowledge repos as well" (settled as: the code of svr-net/conforma and
+  svr-net/meaning is here with all its history. Archiving makes a repository read-only, so that releases, old pages and discussions stay
+  where links find them; only the owner can do it, in each one's settings. Store, compute and knowledge were parts of the engine that was
+  here before 14.0.0, and nothing uses them any more)
+- "remove dependabot builds" (settled as: no bot opens pull requests here; what is pinned in the `Dockerfile` and in
+  `.github/workflows` is brought up to date by hand)
 
 ### On the language
 
@@ -415,6 +427,6 @@ The specification these add up to, as confirmed with the owner:
 - Functions do not see top-level variables.
 - A function with type parameters is made, and checked, once for each set of types it is
   used with.
-- Library modules are Synaptic text in `src/stdlib.cpp` (`std:reading` in `src/stdlib_reading.cpp`, `std:links` in `src/stdlib_links.cpp`: no
-  source is to reach 10,000 lines, which gcovr cannot read), in the form `synaptic fmt`
-  prints; `synaptic lib std:list` prints one.
+- A module of the library is a file in `library/` (`std:list` is `library/list.synaptic`), in the form `synaptic fmt` prints; the build puts them
+  into the compiler (`library/embed.sh`), and `synaptic lib std:list` prints one. No source in `src/` is to reach 10,000 lines, which gcovr
+  cannot read.

@@ -121,7 +121,8 @@ cd synaptic
 docker build --target cli -o out .    # out/synaptic
 </code></pre>
 <p>Without docker or CMake, the compiler alone is enough for a <code>synaptic</code> that has everything but <code>read_into</code>:</p>
-<pre data-lang="sh"><code>g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o synaptic -pthread
+<pre data-lang="sh"><code>sh library/embed.sh &gt; library.cpp
+g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp library.cpp -o synaptic -pthread
 </code></pre>
 <p>Other targets of the Dockerfile, each writing what it ran into <code>out/</code>; <a href="https://github.com/svr-net/synaptic/blob/main/docs/building.md">docs/building.md</a> has them all, Meaning's too:</p>
 <div class="table-wrap"><table>

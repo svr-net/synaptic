@@ -157,7 +157,7 @@ quality gate of `tests/quality` (below), and carries its report.
    a text is read, the numbers Synaptic's reader gives the kinds of link and the rules it finds in the space, to link words by. A doing is one doing whichever way the text says it: "bacteria
    cause cholera", "bacteria can cause cholera" and "cholera is caused by bacteria" are one, for the links tell how a sentence
    was built, a modal how sure it is, and a passive with "by" is its verb with the two sides exchanged (`Kind.doing` in
-   `src/engine/program.synaptic`; the file keeps each fact as it was read). `ask` gives it on one line, with each wording and
+   `std:reading.kinds`; the file keeps each fact as it was read). `ask` gives it on one line, with each wording and
    where that is said; `findings` sets "cholera is not caused by bacteria" against it; `impact bacteria` reaches the cholera from
    either; `find ? causes cholera` gives what the facts say causes it, and what follows from what is said of what lies in it,
    with the way, and apart from both, by the same lookup, what the text says by a noun made of the verb ("? produces oil":
@@ -344,7 +344,7 @@ between near names are made after that, 20 ms at a time while no question waits.
 since 16.4. The page draws the space a question runs in
 (`space`): the spheres inside one another by the links Synaptic's space keeps;
 clicking a sphere shows what holds it (`over`) and what it holds (`under`), and goes on into its own space. Of a branch with
-more spheres than can be told apart it draws 60: those that lie inside the most others, each with all that holds it. It draws
+more spheres than can be told apart it draws 60, or 24 on a narrow screen such as a phone's: those that lie inside the most others, each with all that holds it. It draws
 the first lines of the example text when it loads. The questions beside that text are asked in a branch of its own, "example". `?math=gpu` (or `shared`, `qpu`) runs the engine's kernels on that math
 backend; the version at the foot of the page names the level that took them.
 

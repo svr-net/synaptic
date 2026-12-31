@@ -1,5 +1,5 @@
 <title>The Code</title>
-<meta name="description" content="Every source file of Synaptic with its size and what it is for: the compiler, the runtime, the library, and the program that keeps the store.">
+<meta name="description" content="The main source files of Synaptic, each with its size and what it is for: the compiler, the runtime, the library, and the program that keeps the store.">
 <main>
 <div class="page-hero">
 <h1>The Code</h1>
@@ -17,7 +17,7 @@
 <tr><td><code>src/typecheck.cpp</code></td><td class="num">{lines:src/typecheck.cpp}</td><td>Types, effects, missing cases, and the calls of a space, checked before anything runs.</td></tr>
 <tr><td><code>src/ir.cpp</code></td><td class="num">{lines:src/ir.cpp}</td><td>The checked program as steps for a machine with registers.</td></tr>
 <tr><td><code>src/engine.cpp</code></td><td class="num">{lines:src/engine.cpp}</td><td><code>synaptic run</code>: carries the steps out, and is the actors behind each space.</td></tr>
-<tr><td><code>src/codegen.cpp</code></td><td class="num">{lines:src/codegen.cpp}</td><td><code>synaptic build</code>: the steps written as C++ and compiled.</td></tr>
+<tr><td><code>src/codegen.cpp</code></td><td class="num">{lines:src/codegen.cpp}</td><td><code>synaptic build</code>: the checked program written as C++ and compiled.</td></tr>
 <tr><td><code>src/declared.cpp</code></td><td class="num">{lines:src/declared.cpp}</td><td>What a program declares, as bytes, so that a compiled one just loads it.</td></tr>
 <tr><td><code>src/wasm.cpp</code></td><td class="num">{lines:src/wasm.cpp}</td><td>The WebAssembly target.</td></tr>
 <tr><td><code>src/main.cpp</code></td><td class="num">{lines:src/main.cpp}</td><td>The command line.</td></tr>
@@ -45,22 +45,41 @@
 <tr><td><code>src/kernel.cpp</code></td><td class="num">{lines:src/kernel.cpp}</td><td>Loops shared out among threads.</td></tr>
 <tr><td><code>src/value.cpp</code></td><td class="num">{lines:src/value.cpp}</td><td>The values of a program.</td></tr>
 <tr><td><code>src/pack.cpp</code></td><td class="num">{lines:src/pack.cpp}</td><td>Records of packed values.</td></tr>
-<tr><td><code>src/links.cpp</code></td><td class="num">{lines:src/links.cpp}</td><td>A sentence’s words linked by a grammar.</td></tr>
+<tr><td><code>src/links.cpp</code></td><td class="num">{lines:src/links.cpp}</td><td>The text of a grammar, and of the words that fill it, read into tables once, when a grammar is made for <code>std:links</code>.</td></tr>
 <tr><td><code>src/grammar.cpp</code></td><td class="num">{lines:src/grammar.cpp}</td><td>Grammars learned from treebanks, for programs that want one. Reading a text does not use it.</td></tr>
-<tr><td><code>src/interop.cpp</code></td><td class="num">{lines:src/interop.cpp}</td><td>Calls to C++, and from C and JavaScript.</td></tr>
+<tr><td><code>src/interop.cpp</code></td><td class="num">{lines:src/interop.cpp}</td><td>Plugins from C or C++ (distances, embeddings, quantum backends), and the engine called from C.</td></tr>
 <tr><td><code>src/common.cpp</code></td><td class="num">{lines:src/common.cpp}</td><td>What all of them share.</td></tr>
 </tbody></table></div>
 </section>
 
 <section class="section">
 <h2 id="library">The Library and the Reader</h2>
-<p class="story">Written in Synaptic, and part of the language.</p>
+<p class="story">Written in Synaptic, and part of the language: a program that imports <code>std:list</code> takes <code>library/list.synaptic</code>.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
 <tbody>
-<tr><td><code>src/stdlib.cpp</code></td><td class="num">{lines:src/stdlib.cpp}</td><td>The library, in Synaptic: lists, texts, maps, files, JSON, hashes and more.</td></tr>
-<tr><td><code>src/stdlib_links.cpp</code></td><td class="num">{lines:src/stdlib_links.cpp}</td><td><code>std:links</code>: a grammar as a part of a space.</td></tr>
-<tr><td><code>src/stdlib_reading.cpp</code></td><td class="num">{lines:src/stdlib_reading.cpp}</td><td><code>std:reading</code>: which links make a fact, pronouns, lists, phrases, and <code>read_into</code>.</td></tr>
+<tr><td><code>library/list.synaptic</code></td><td class="num">{lines:library/list.synaptic}</td><td>Working on lists.</td></tr>
+<tr><td><code>library/text.synaptic</code></td><td class="num">{lines:library/text.synaptic}</td><td>Working on strings.</td></tr>
+<tr><td><code>library/map.synaptic</code></td><td class="num">{lines:library/map.synaptic}</td><td>Working on maps.</td></tr>
+<tr><td><code>library/set.synaptic</code></td><td class="num">{lines:library/set.synaptic}</td><td>A set of values, each held once.</td></tr>
+<tr><td><code>library/num.synaptic</code></td><td class="num">{lines:library/num.synaptic}</td><td>Working on numbers.</td></tr>
+<tr><td><code>library/time.synaptic</code></td><td class="num">{lines:library/time.synaptic}</td><td>Clocks and the calendar.</td></tr>
+<tr><td><code>library/hash.synaptic</code></td><td class="num">{lines:library/hash.synaptic}</td><td>Hashes of bytes: CRC-32, SHA-1, SHA-256, SHA-512 and others.</td></tr>
+<tr><td><code>library/sign.synaptic</code></td><td class="num">{lines:library/sign.synaptic}</td><td>Signatures with Ed25519.</td></tr>
+<tr><td><code>library/deflate.synaptic</code></td><td class="num">{lines:library/deflate.synaptic}</td><td>The compression of zip, gzip and PNG.</td></tr>
+<tr><td><code>library/json.synaptic</code></td><td class="num">{lines:library/json.synaptic}</td><td>JSON read into a value, whole or a piece at a time, and written.</td></tr>
+<tr><td><code>library/files.synaptic</code></td><td class="num">{lines:library/files.synaptic}</td><td>Whole files, parts of files, and files kept once, each under its SHA-256.</td></tr>
+<tr><td><code>library/index.synaptic</code></td><td class="num">{lines:library/index.synaptic}</td><td>An index kept in files: which of many things have a key.</td></tr>
+<tr><td><code>library/grammar.synaptic</code></td><td class="num">{lines:library/grammar.synaptic}</td><td>Text read by a grammar learned from a treebank. Reading a text does not use it.</td></tr>
+<tr><td><code>library/links.synaptic</code></td><td class="num">{lines:library/links.synaptic}</td><td>A sentence’s words linked by a grammar that lies in a space.</td></tr>
+<tr><td><code>library/reading.synaptic</code></td><td class="num">{lines:library/reading.synaptic}</td><td><code>read_into</code>: what a text says, put into a space.</td></tr>
+<tr><td><code>library/reading.text.synaptic</code></td><td class="num">{lines:library/reading.text.synaptic}</td><td>A text read as it comes, however long it is: cut into parts, the parts read together on every thread, and what its short forms stand for written out.</td></tr>
+<tr><td><code>library/reading.facts.synaptic</code></td><td class="num">{lines:library/reading.facts.synaptic}</td><td>Which links make a fact, and what lists, clauses and denials say.</td></tr>
+<tr><td><code>library/reading.pronouns.synaptic</code></td><td class="num">{lines:library/reading.pronouns.synaptic}</td><td>What “it”, “they” or “its” stands for.</td></tr>
+<tr><td><code>library/reading.phrases.synaptic</code></td><td class="num">{lines:library/reading.phrases.synaptic}</td><td>Which word a phrase belongs to, where the grammar allows two.</td></tr>
+<tr><td><code>library/reading.kinds.synaptic</code></td><td class="num">{lines:library/reading.kinds.synaptic}</td><td>What a kind of relation says: that one thing is another, or what is done.</td></tr>
+<tr><td><code>library/reading.english.synaptic</code></td><td class="num">{lines:library/reading.english.synaptic}</td><td>The words the reader and the questions go by, asked of the space.</td></tr>
+<tr><td><code>library/reading.language.synaptic</code></td><td class="num">{lines:library/reading.language.synaptic}</td><td>The grammar and its words as things of the space.</td></tr>
 <tr><td><code>src/reading.synaptic</code></td><td class="num">{lines:src/reading.synaptic}</td><td>The reader as a program, compiled when the language is built.</td></tr>
 </tbody></table></div>
 <p>Beside them, two binary files: <code>grammar/en.grammar</code>, 18,854 entries that are the same for every text, and <code>grammar/en.words</code>, 92,416 words that fill its patterns.</p>
@@ -110,12 +129,12 @@ program → file: records, CRC-32, DEFLATE, SHA-256 → &lt;branch&gt;.meaning, 
 <tbody>
 <tr><td><code>meaning/tests/engine/engine_test.synaptic</code></td><td class="num">{lines:meaning/tests/engine/engine_test.synaptic}</td><td>The modules checked one by one, against engine_test.expected.</td></tr>
 <tr><td><code>meaning/tests/cli.sh</code></td><td class="num">{lines:meaning/tests/cli.sh}</td><td>The executable as a user runs it, on the FineWeb-Edu samples too.</td></tr>
-<tr><td><code>meaning/tests/index_test.mjs</code></td><td class="num">{lines:meaning/tests/index_test.mjs}</td><td>Everything the engine goes by is found through the one index: what the two files and a branch hold, read by code of its own (<code>tests/part.mjs</code>), against what the index gives.</td></tr>
+<tr><td><code>meaning/tests/index_test.mjs</code></td><td class="num">{lines:meaning/tests/index_test.mjs}</td><td>Everything the engine goes by is found through the one index: what the two files and a branch hold, read by code of its own (<code>meaning/tests/part.mjs</code>), against what the index gives.</td></tr>
 <tr><td><code>meaning/tests/wasm_test.mjs</code></td><td class="num">{lines:meaning/tests/wasm_test.mjs}</td><td>The WebAssembly library under Node.js, through meaning.js.</td></tr>
 <tr><td><code>meaning/tests/page_test.mjs</code></td><td class="num">{lines:meaning/tests/page_test.mjs}</td><td>The page in a real browser, used as a reader would.</td></tr>
 <tr><td><code>meaning/tests/quality/score.mjs</code></td><td class="num">{lines:meaning/tests/quality/score.mjs}</td><td>The quality gate of every release: three gold sets of sentences (<code>fineweb.txt</code>, <code>heldout.txt</code> and, read in whole documents, <code>documents.txt</code>) and constructed checks (<code>checks.txt</code>), held to <code>baseline.txt</code>.</td></tr>
 <tr><td><code>meaning/tests/quality/backtest.mjs</code></td><td class="num">{lines:meaning/tests/quality/backtest.mjs}</td><td>The gate's other way round: writes sentences from known facts with every common noun and verb of WordNet, reads them and compares.</td></tr>
-<tr><td><code>meaning/tests/coverage.mjs</code></td><td class="num">{lines:meaning/tests/coverage.mjs}</td><td>Which lines of the engine all of these run: a release needs 95 of 100.</td></tr>
+<tr><td><code>meaning/tests/coverage.mjs</code></td><td class="num">{lines:meaning/tests/coverage.mjs}</td><td>Which lines of the engine, and of the reader it takes from the library, its tests run: a release needs 95 of 100.</td></tr>
 </tbody></table></div>
 <p>Everything is built and tested through one <code>Dockerfile</code>. <a href="https://github.com/svr-net/synaptic">The source is on GitHub.</a></p>
 </section>

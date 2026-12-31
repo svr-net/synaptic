@@ -11,7 +11,7 @@
 <p class="story">The point of Synaptic is to show that meaning can be kept and reasoned over by definitions and geometry alone. Borrow a network, train one, or quietly count words, and that point is lost.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
 <div class="callout"><div class="callout-title">{icon:scale}The hard rules</div><ul>
-<li><strong>Nothing is learned from text and nothing is counted.</strong> No word statistics, no weights, no training, no model from elsewhere.</li>
+<li><strong>Nothing is learned from text and nothing is counted</strong> where a text is read or a question answered. No word statistics, no weights, no training, no model from elsewhere. A program of yours can learn a grammar from a treebank with <a href="library.html#grammar"><code>std:grammar</code></a>; reading a text does not use it.</li>
 <li><strong>Everything asked lies in the space.</strong> The grammar, the words and the facts a question is about are entries of one index, EC-HNSW, asked by its edges and by what lies in what. Of a large store its index files say only which files to open for that.</li>
 <li><strong>No word of a language in the code.</strong> Words, endings, lists and rules are entries of the grammar; the code asks for them by name.</li>
 <li><strong>No text is kept.</strong> Not in the files, not in a log: only names, facts and where each was read.</li>

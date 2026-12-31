@@ -3,8 +3,8 @@
 //   test_synaptic                 run every test
 //   test_synaptic --list          list the tests
 //   test_synaptic --filter=text   run tests whose "group.name" contains text
-//   test_synaptic --shard=i/n     run every n-th test, from the i-th (1 <= i <= n): n processes
-//                                 with i = 1 .. n run each test once (tests/run_tests.sh)
+//   test_synaptic --share=DIR     run the tests that no other process with the same DIR has taken: each
+//                                 test is a file there, made by the one that runs it (tests/run_tests.sh)
 //   test_synaptic --bench         additionally run the benchmark section
 //   test_synaptic --examples=DIR  directory of the example programs
 #include "test_framework.hpp"
@@ -62,8 +62,7 @@ int main(int argc, char** argv) {
   std::string filter;
   bool list = false;
   bool bench = false;
-  long shard = 1;
-  long shards = 1;
+  std::string share;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--list") {
@@ -72,15 +71,8 @@ int main(int argc, char** argv) {
       bench = true;
     } else if (arg.rfind("--filter=", 0) == 0) {
       filter = arg.substr(9);
-    } else if (arg.rfind("--shard=", 0) == 0) {
-      char* end = nullptr;
-      const std::string text = arg.substr(8);
-      shard = std::strtol(text.c_str(), &end, 10);
-      shards = *end == '/' ? std::strtol(end + 1, &end, 10) : 0;
-      if (*end != '\0' || shards < 1 || shard < 1 || shard > shards) {
-        std::fprintf(stderr, "--shard=%s: give i/n with 1 <= i <= n\n", text.c_str());
-        return 2;
-      }
+    } else if (arg.rfind("--share=", 0) == 0) {
+      share = arg.substr(8);
     } else if (arg.rfind("--examples=", 0) == 0) {
       t::set_examples_dir(arg.substr(11));
     } else {
@@ -101,10 +93,15 @@ int main(int argc, char** argv) {
   for (const auto& c : cases) {
     const std::string full = std::string(c.group) + "." + c.name;
     if (!filter.empty() && full.find(filter) == std::string::npos) continue;
-    if (index++ % shards != shard - 1) continue;
+    ++index;
     if (list) {
       std::printf("%s\n", full.c_str());
       continue;
+    }
+    if (!share.empty()) {
+      std::FILE* taken = std::fopen((share + "/" + std::to_string(index)).c_str(), "wx");  // made by one process alone
+      if (taken == nullptr) continue;
+      std::fclose(taken);
     }
     std::printf("[ RUN  ] %s\n", full.c_str());
     std::fflush(stdout);

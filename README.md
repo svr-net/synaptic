@@ -96,7 +96,7 @@ These are the calls. A list of names goes where one name goes:
 
 | To say | |
 |---|---|
-| `put(S, name, in: holder)` | a poodle is a dog; what is said of dogs holds for poodles |
+| `put(S, name, in: holder)` | a poodle is a dog; what a dog is, a poodle is too |
 | `link(S, from, label, to)` | a dog chases a cat |
 | `read_into(S, path)` | all that a text says |
 | `remove(S, name)`, `remove(S, from, label, to)` | takes a thing, or a link, out |

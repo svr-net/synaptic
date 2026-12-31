@@ -215,6 +215,37 @@ TEST(math, dot_rows_gives_the_digits_of_the_described_dot_products) {
   }
 }
 
+TEST(math, many_rows_taken_off_at_once_give_the_digits_of_one_after_the_other) {
+  for (const std::size_t count : {0, 1, 7, 8, 31, 32, 33, 64, 201}) {
+    for (const std::size_t many : {0, 1, 5, 32}) {
+      std::vector<std::vector<double>> rows;
+      std::vector<const double*> at;
+      for (std::size_t p = 0; p < many; ++p) rows.push_back(numbers(count, 500 + p));
+      for (const auto& row : rows) at.push_back(row.data());
+      const std::vector<double> l = numbers(many, 499);
+      const std::vector<double> row = numbers(count, 498);
+      std::vector<double> want = row;
+      for (std::size_t p = 0; p < many; ++p) {
+        for (std::size_t j = 0; j < count; ++j) want[j] -= l[p] * rows[p][j];
+      }
+      const auto same = [&](const std::vector<double>& got) {
+        bool all = true;
+        for (std::size_t j = 0; j < count; ++j) all = all && same_bits(want[j], got[j]);
+        return all;
+      };
+      const math::ColumnForms forms = math::column_forms();
+      for (std::size_t f = 0; f < forms.count; ++f) {
+        std::vector<double> got = row;
+        forms.off[f](got.data(), at.data(), l.data(), many, count);
+        CHECK_MSG(same(got), many << " rows of " << count << ", form " << f);
+      }
+      std::vector<double> got = row;
+      math::take_off(got.data(), at.data(), l.data(), many, count);
+      CHECK_MSG(same(got), many << " rows of " << count);
+    }
+  }
+}
+
 TEST(math, a_described_grid_gives_the_digits_of_the_tiled_loop) {
   // distances from each row of m to q: rows and columns not a multiple of a tile, items
   // across blocks.

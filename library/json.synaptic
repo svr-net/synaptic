@@ -1,0 +1,1099 @@
+// std:json - JSON (RFC 8259): a text read into a value, whole or a piece at a time, and a value
+// written as a text.
+//
+// A `Json` is one of seven variants. A number without a point or an exponent that an Int
+// holds is read as an `Integer`, any other number as a `Number` (a Float). An `Object`
+// keeps its names in the order of the text; a name given twice keeps its first place and
+// its last value. A program that has a variant of these names of its own imports the module
+// by a name (`import "std:json" as json;`), and its variants are `json.Text(...)` there.
+//
+// `parse_json` is strict: one value with nothing after it but spaces, no comments, no comma
+// after the last item, strings in UTF-8 without control characters, and arrays and objects
+// nested at most 128 deep. An error says what was wrong and where: the line, and the column
+// counted in bytes. A byte order mark in front of the text is passed over.
+//
+// `json_text` writes a value on one line, `json_pretty` with each item on a line of its own,
+// both as Python's `json.dumps` writes them (with `separators=(",", ":")`, and with
+// `indent`): a `Number` with the fewest digits that give the same Float back, and with a
+// point or an exponent, so that it is read back as a `Number`. A Float that is not finite,
+// which JSON cannot write, is written `null`.
+//
+// A `JsonStream` reads a text that is too large to hold. It takes the text in pieces, cut
+// anywhere, and gives only the values at the places the program names, each once the text
+// has it whole; of the rest nothing is kept.
+enum Json {
+  Null,
+  Boolean(Bool),
+  Integer(Int),
+  Number(Float),
+  Text(String),
+  Array(List<Json>),
+  Object(Map<String, Json>),
+}
+
+private const DEPTH: Int = 128;
+private const HEX: String = "0123456789abcdef";
+// The words JSON has, and those many programs write for a Float that is not finite.
+private const WORDS: List<String> = ["true", "false", "null"];
+private const NOT_FINITE: List<String> = ["NaN", "Infinity", "-Infinity"];
+
+// A place in a text, both counted from 1, the column in bytes.
+private struct Place {
+  line: Int,
+  column: Int,
+}
+
+// The place `to` bytes further on, past the first `to` bytes of `b`.
+private def pass(inout p: Place, b: Bytes, to: Int) {
+  for i in 0 .. min(to, len(b)) {
+    if (b[i] == 10) {
+      p.line += 1;
+      p.column = 1;
+    } else {
+      p.column += 1;
+    }
+  }
+}
+
+// What is wrong with a text, and at which of its bytes.
+private struct Wrong {
+  what: String,
+  at: Int,
+}
+
+private def said(what: String, p: Place) -> String {
+  return what + " at line " + str(p.line) + ", column " + str(p.column);
+}
+
+private def problem(b: Bytes, w: Wrong) -> String {
+  var p = Place(1, 1);
+  pass(inout p, b, w.at);
+  return said(w.what, p);
+}
+
+private def hex2(c: U8) -> String {
+  let n = int(c);
+  return slice(HEX, n >> 4, (n >> 4) + 1) + slice(HEX, n & 15, (n & 15) + 1);
+}
+
+// What stands at `at`, for an error.
+private def shown(b: Bytes, at: Int) -> String {
+  if (at >= len(b)) {
+    return "the end of the text";
+  }
+  let c = b[at];
+  if (c > 32 && c < 127) {
+    let one: Bytes = [c];
+    return "`" + text(one) + "`";
+  }
+  return "the byte 0x" + hex2(c);
+}
+
+private def skip(b: Bytes, inout at: Int) {
+  while (at < len(b)) {
+    let c = b[at];
+    if (c == 32 || c == 10 || c == 13 || c == 9) {
+      at += 1;
+    } else {
+      return;
+    }
+  }
+}
+
+private def digit(c: U8) -> Bool {
+  return c >= 48 && c <= 57;
+}
+
+// How many bytes the one of `words` that stands at `at` takes, 0 when none does. Unless `b`
+// is the `last` of the text, -1 when it ends inside what may be one.
+private def word(b: Bytes, at: Int, words: List<String>, last: Bool) -> Int {
+  for w in words {
+    let ws = bytes(w);
+    var k = 0;
+    while (k < len(ws) && at + k < len(b) && b[at + k] == ws[k]) {
+      k += 1;
+    }
+    if (k == len(ws)) {
+      return k;
+    }
+    if (!last && k > 0 && at + k == len(b)) {
+      return -1;
+    }
+  }
+  return 0;
+}
+
+// The number four hexadecimal digits at `at` write, or -1.
+private def hex4(b: Bytes, at: Int) -> Int {
+  if (at + 4 > len(b)) {
+    return -1;
+  }
+  var v = 0;
+  for k in 0 .. 4 {
+    let c = int(b[at + k]);
+    var d = -1;
+    if (c >= 48 && c <= 57) {
+      d = c - 48;
+    } else if (c >= 97 && c <= 102) {
+      d = c - 87;
+    } else if (c >= 65 && c <= 70) {
+      d = c - 55;
+    }
+    if (d < 0) {
+      return -1;
+    }
+    v = v * 16 + d;
+  }
+  return v;
+}
+
+// How many bytes the UTF-8 character at `at` takes (RFC 3629: no longer form than it
+// needs, no surrogate, nothing above U+10FFFF), or 0 when they are not one.
+private def utf8_size(b: Bytes, at: Int) -> Int {
+  let c = b[at];
+  var size = 0;
+  var low: U8 = 0x80;
+  var high: U8 = 0xbf;
+  if (c >= 0xc2 && c <= 0xdf) {
+    size = 2;
+  } else if (c == 0xe0) {
+    size = 3;
+    low = 0xa0;
+  } else if (c == 0xed) {
+    size = 3;
+    high = 0x9f;
+  } else if (c >= 0xe1 && c <= 0xef) {
+    size = 3;
+  } else if (c == 0xf0) {
+    size = 4;
+    low = 0x90;
+  } else if (c == 0xf4) {
+    size = 4;
+    high = 0x8f;
+  } else if (c >= 0xf1 && c <= 0xf3) {
+    size = 4;
+  } else {
+    return 0;
+  }
+  if (at + size > len(b) || b[at + 1] < low || b[at + 1] > high) {
+    return 0;
+  }
+  for k in 2 .. size {
+    if (b[at + k] < 0x80 || b[at + k] > 0xbf) {
+      return 0;
+    }
+  }
+  return size;
+}
+
+private def put_utf8(inout out: Bytes, code: Int) {
+  if (code < 0x80) {
+    out.append(u8(code));
+  } else if (code < 0x800) {
+    out.append(u8(0xc0 | code >> 6));
+    out.append(u8(0x80 | code & 0x3f));
+  } else if (code < 0x10000) {
+    out.append(u8(0xe0 | code >> 12));
+    out.append(u8(0x80 | code >> 6 & 0x3f));
+    out.append(u8(0x80 | code & 0x3f));
+  } else {
+    out.append(u8(0xf0 | code >> 18));
+    out.append(u8(0x80 | code >> 12 & 0x3f));
+    out.append(u8(0x80 | code >> 6 & 0x3f));
+    out.append(u8(0x80 | code & 0x3f));
+  }
+}
+
+// How many bytes the UTF-8 character that starts with `c` takes.
+private def utf8_length(c: U8) -> Int {
+  if (c < 0xe0) {
+    return 2;
+  }
+  if (c < 0xf0) {
+    return 3;
+  }
+  return 4;
+}
+
+// Whether `b` may end inside the escape at `at`: it is not all there, or is the first half of
+// a UTF-16 pair whose other half may follow.
+private def cut(b: Bytes, at: Int) -> Bool {
+  let left = len(b) - at;
+  if (left < 2) {
+    return true;
+  }
+  if (b[at + 1] != 117) {
+    return false;
+  }
+  if (left < 6) {
+    return true;
+  }
+  let u = hex4(b, at + 2);
+  if (u < 0xd800 || u > 0xdbff || left >= 12) {
+    return false;
+  }
+  return left == 6 || b[at + 6] == 92 && (left == 7 || b[at + 7] == 117);
+}
+
+// Goes on from `at` over the bytes of a string that stand for themselves, one a character.
+private def plain(b: Bytes, inout at: Int) {
+  while (at < len(b) && b[at] >= 32 && b[at] < 128 && b[at] != 34 && b[at] != 92) {
+    at += 1;
+  }
+}
+
+// Goes on with a string from `at`, a place between its quotes, and adds what it says to `out`
+// if `keep`. Gives true when it ended: `at` is past its closing quote. Gives false when `b`
+// ends first: `at` is then past the last character it holds whole. Unless `b` is the `last`
+// of the text, a character or an escape that is not whole is no error.
+private def string_on(b: Bytes, inout at: Int, inout out: Bytes, keep: Bool, last: Bool, lenient: Bool) -> Result<Bool, Wrong> {
+  while (at < len(b)) {
+    let c = b[at];
+    if (c == 34) {
+      at += 1;
+      return Ok(true);
+    }
+    if (c == 92) {
+      if (at + 1 >= len(b) || !last && cut(b, at)) {
+        return Ok(false);
+      }
+      let e = b[at + 1];
+      var code = 0;
+      if (e == 34 || e == 92 || e == 47) {
+        code = int(e);
+      } else if (e == 98) {
+        code = 8;
+      } else if (e == 102) {
+        code = 12;
+      } else if (e == 110) {
+        code = 10;
+      } else if (e == 114) {
+        code = 13;
+      } else if (e == 116) {
+        code = 9;
+      } else if (e == 117) {
+        code = hex4(b, at + 2);
+        if (code < 0) {
+          return Err(Wrong("a \\u escape without four hexadecimal digits", at));
+        }
+        if (code >= 0xd800 && code <= 0xdfff) {
+          var low = -1;
+          if (code <= 0xdbff && at + 7 < len(b) && b[at + 6] == 92 && b[at + 7] == 117) {
+            low = hex4(b, at + 8);
+          }
+          if (low >= 0xdc00 && low <= 0xdfff) {
+            code = 0x10000 + (code - 0xd800 << 10) + low - 0xdc00;
+            at += 6;
+          } else if (lenient) {
+            code = 0xfffd;
+          } else {
+            return Err(Wrong("a \\u escape of half a UTF-16 pair without its other half", at));
+          }
+        }
+        at += 4;
+      } else {
+        return Err(Wrong("a backslash before " + shown(b, at + 1) + ", which is no escape of JSON", at));
+      }
+      if (keep) {
+        put_utf8(inout out, code);
+      }
+      at += 2;
+    } else if (c < 32) {
+      return Err(Wrong("a control character (0x" + hex2(c) + ") inside a string, which JSON writes as \\u00" + hex2(c), at));
+    } else if (c < 128) {
+      if (keep) {
+        out.append(c);
+      }
+      at += 1;
+    } else {
+      let size = utf8_size(b, at);
+      if (size == 0) {
+        if (!last && at + utf8_length(c) > len(b)) {
+          return Ok(false);
+        }
+        return Err(Wrong("bytes that are not UTF-8 inside a string", at));
+      }
+      if (keep) {
+        for k in 0 .. size {
+          out.append(b[at + k]);
+        }
+      }
+      at += size;
+    }
+  }
+  return Ok(false);
+}
+
+// The string whose opening quote is at `at`; `at` goes past its closing quote.
+private def string(b: Bytes, inout at: Int, lenient: Bool) -> Result<String, Wrong> {
+  let start = at;
+  at += 1;
+  plain(b, inout at);
+  var out = slice(b, start + 1, at);
+  let closed = try string_on(b, inout at, inout out, true, true, lenient);
+  if (!closed) {
+    return Err(Wrong("a string without its closing quote", start));
+  }
+  return Ok(text(out));
+}
+
+// Whether the 19 digits at `first` are at most the largest Int (or, after a minus, the
+// smallest).
+private def fits(b: Bytes, first: Int, negative: Bool) -> Bool {
+  var most = bytes("9223372036854775807");
+  if (negative) {
+    most = bytes("9223372036854775808");
+  }
+  for k in 0 .. 19 {
+    if (b[first + k] != most[k]) {
+      return b[first + k] < most[k];
+    }
+  }
+  return true;
+}
+
+// Passes the number at `at`; gives whether it is written as an Int is, without a point or an
+// exponent.
+private def number_on(b: Bytes, inout at: Int) -> Result<Bool, Wrong> {
+  let start = at;
+  let n = len(b);
+  if (b[at] == 45) {
+    at += 1;
+  }
+  if (at >= n || !digit(b[at])) {
+    return Err(Wrong("a digit expected after `-`, found " + shown(b, at), at));
+  }
+  if (b[at] == 48) {
+    at += 1;
+    if (at < n && digit(b[at])) {
+      return Err(Wrong("a number with a 0 in front of its digits", start));
+    }
+  } else {
+    while (at < n && digit(b[at])) {
+      at += 1;
+    }
+  }
+  var whole = true;
+  if (at < n && b[at] == 46) {
+    whole = false;
+    at += 1;
+    if (at >= n || !digit(b[at])) {
+      return Err(Wrong("a digit expected after the point, found " + shown(b, at), at));
+    }
+    while (at < n && digit(b[at])) {
+      at += 1;
+    }
+  }
+  if (at < n && (b[at] == 101 || b[at] == 69)) {
+    whole = false;
+    at += 1;
+    if (at < n && (b[at] == 43 || b[at] == 45)) {
+      at += 1;
+    }
+    if (at >= n || !digit(b[at])) {
+      return Err(Wrong("a digit expected in the exponent, found " + shown(b, at), at));
+    }
+    while (at < n && digit(b[at])) {
+      at += 1;
+    }
+  }
+  return Ok(whole);
+}
+
+private def number(b: Bytes, inout at: Int) -> Result<Json, Wrong> {
+  let start = at;
+  let whole = try number_on(b, inout at);
+  let negative = b[start] == 45;
+  var first = start;
+  if (negative) {
+    first += 1;
+  }
+  let digits = at - first;
+  if (whole && (digits < 19 || digits == 19 && fits(b, first, negative))) {
+    var v = 0;
+    for i in first .. at {
+      v = v * 10 - (int(b[i]) - 48);
+    }
+    if (!negative) {
+      v = -v;
+    }
+    return Ok(Integer(v));
+  }
+  return match (parse_float(text(slice(b, start, at)))) {
+    Some(x) => Ok(Number(x)),
+    None => Err(Wrong("a number that is not one", start)),
+  };
+}
+
+private def value(b: Bytes, inout at: Int, depth: Int, lenient: Bool) -> Result<Json, Wrong> {
+  skip(b, inout at);
+  if (at >= len(b)) {
+    return Err(Wrong("a value expected, found the end of the text", at));
+  }
+  let c = b[at];
+  if (c == 34) {
+    let s = try string(b, inout at, lenient);
+    return Ok(Text(s));
+  }
+  if (lenient && (c == 45 || c == 73 || c == 78)) {
+    let odd = word(b, at, NOT_FINITE, true);
+    if (odd > 0) {
+      at += odd;
+      return Ok(Null);
+    }
+  }
+  if (c == 45 || digit(c)) {
+    return number(b, inout at);
+  }
+  if (c == 91 || c == 123) {
+    if (depth >= DEPTH) {
+      return Err(Wrong("arrays and objects nested more than " + str(DEPTH) + " deep", at));
+    }
+    at += 1;
+    skip(b, inout at);
+    if (c == 91) {
+      var items: List<Json> = [];
+      if (at < len(b) && b[at] == 93) {
+        at += 1;
+        return Ok(Array(items));
+      }
+      while (true) {
+        let item = try value(b, inout at, depth + 1, lenient);
+        items.append(item);
+        skip(b, inout at);
+        if (at < len(b) && b[at] == 44) {
+          at += 1;
+        } else if (at < len(b) && b[at] == 93) {
+          at += 1;
+          return Ok(Array(items));
+        } else {
+          return Err(Wrong("`,` or `]` expected, found " + shown(b, at), at));
+        }
+      }
+    }
+    var fields: Map<String, Json> = map();
+    if (at < len(b) && b[at] == 125) {
+      at += 1;
+      return Ok(Object(fields));
+    }
+    while (true) {
+      skip(b, inout at);
+      if (at >= len(b) || b[at] != 34) {
+        return Err(Wrong("a name in quotes expected, found " + shown(b, at), at));
+      }
+      let name = try string(b, inout at, lenient);
+      skip(b, inout at);
+      if (at >= len(b) || b[at] != 58) {
+        return Err(Wrong("`:` expected after the name, found " + shown(b, at), at));
+      }
+      at += 1;
+      let item = try value(b, inout at, depth + 1, lenient);
+      fields[name] = item;
+      skip(b, inout at);
+      if (at < len(b) && b[at] == 44) {
+        at += 1;
+      } else if (at < len(b) && b[at] == 125) {
+        at += 1;
+        return Ok(Object(fields));
+      } else {
+        return Err(Wrong("`,` or `}` expected, found " + shown(b, at), at));
+      }
+    }
+  }
+  let size = word(b, at, WORDS, true);
+  if (size == 0) {
+    return Err(Wrong("a value expected, found " + shown(b, at), at));
+  }
+  at += size;
+  if (c == 110) {
+    return Ok(Null);
+  }
+  return Ok(Boolean(c == 116));
+}
+
+private def whole_text(b: Bytes) -> Result<Json, Wrong> {
+  var at = 0;
+  if (len(b) >= 3 && b[0] == 0xef && b[1] == 0xbb && b[2] == 0xbf) {
+    at = 3;
+  }
+  let v = try value(b, inout at, 0, false);
+  skip(b, inout at);
+  if (at < len(b)) {
+    return Err(Wrong("the text goes on after its value with " + shown(b, at), at));
+  }
+  return Ok(v);
+}
+
+// The value the JSON text `s` writes. A byte order mark at its start is passed over.
+def parse_json(s: String) -> Result<Json, String> {
+  let b = bytes(s);
+  match (whole_text(b)) {
+    Ok(v) => {
+      return Ok(v);
+    }
+    Err(w) => {
+      return Err(problem(b, w));
+    }
+  }
+}
+
+// What a `JsonStream` is to find next: a value; after `[` a value or `]`, after `{` a name or
+// `}`; a name; `:`; after a value of an array or an object `,` or its end; the rest of a
+// string, and of a name.
+private const VALUE: Int = 0;
+private const ITEM: Int = 1;
+private const FIRST: Int = 2;
+private const NAME: Int = 3;
+private const COLON: Int = 4;
+private const COMMA: Int = 5;
+private const STRING: Int = 6;
+private const NAMING: Int = 7;
+
+// A JSON text being read in pieces, for the values at the end of a path. Each step of the
+// path goes one level into the text: a name goes to the value of that name in an object,
+// `*` to every item of an array and every value of an object, and `**` any number of levels
+// down, none too. So `["rows", "*", "text"]` gives the `text` of each of the `rows`,
+// `["**", "text"]` every `text` wherever it is, and `[]` the value the text writes.
+//
+// The text may write any number of values, one after another: JSON lines are one a line. All of
+// it is read as strictly as `parse_json` reads, with the same words for what is wrong, and
+// the line and column in the whole text. Held are the part of the last piece that is not
+// whole yet, the brackets that are open, and the value that is being taken: a value the
+// path leads to is given whole, and not looked into for more. The values before a mistake in
+// the text are given first; then every call gives the error.
+//
+// Of its fields: `held` is what came and is not done with, read up to `at`, a number that goes on
+// up to `far`; it begins at `begins` in the text. `open` are the brackets around `at`, `steps`
+// how much of the path leads to each of them (an object) or to its items, bit `k` for `k`
+// steps, and `here` the same for the value that comes next. `quote` is where the string being
+// read starts, less than 0 when that is let go of, and then `began` is its place. `from` is
+// where the value being taken starts, or -1, with `depth` brackets around it.
+struct JsonStream {
+  private path: List<String>,
+  private lenient: Bool,
+  private held: Bytes,
+  private at: Int,
+  private far: Int,
+  private begins: Place,
+  private open: Bytes,
+  private steps: List<Int>,
+  private here: Int,
+  private next: Int,
+  private name: Bytes,
+  private quote: Int,
+  private began: Place,
+  private from: Int,
+  private depth: Int,
+  private fresh: Bool,
+  private wrong: String,
+}
+
+// The steps of `path` that need no level more: a `**` stands for none too.
+private def closed(path: List<String>, steps: Int) -> Int {
+  var out = steps;
+  for k in 0 .. len(path) {
+    if (out >> k & 1 == 1 && path[k] == "**") {
+      out |= 1 << k + 1;
+    }
+  }
+  return out;
+}
+
+// How much of the path leads one level on from where `steps` of it do: to the value called
+// `name`, or to an item when it has none.
+private def onward(path: List<String>, steps: Int, name: Option<String>) -> Int {
+  if (steps == 0) {
+    return 0;
+  }
+  var out = 0;
+  for k in 0 .. len(path) {
+    if (steps >> k & 1 == 1) {
+      if (path[k] == "**") {
+        out |= 1 << k;
+      } else if (path[k] == "*" || name == Some(path[k])) {
+        out |= 1 << k + 1;
+      }
+    }
+  }
+  return closed(path, out);
+}
+
+// A stream that gives the values at the end of `path`, of 62 steps at most.
+def JsonStream.start(path: List<String>) -> JsonStream {
+  assert(len(path) <= 62, "a path of more than 62 steps");
+  return JsonStream(path, false, [], 0, 0, Place(1, 1), [], [], closed(path, 1), VALUE, [], 0, Place(1, 1), -1, 0, true, "");
+}
+
+// A stream that also takes what other programs write and JSON does not have: `NaN`,
+// `Infinity` and `-Infinity` are read as `Null`, and half a UTF-16 pair in a string as
+// U+FFFD.
+def JsonStream.lenient(path: List<String>) -> JsonStream {
+  var s = JsonStream.start(path);
+  s.lenient = true;
+  return s;
+}
+
+// Reads what is held, up to what is not whole yet; gives the values it completes.
+private def read_on(inout s: JsonStream, inout out: List<Json>, last: Bool) -> Result<Unit, Wrong> {
+  var at = s.at;
+  if (s.fresh) {
+    let mark: Bytes = [0xef, 0xbb, 0xbf];
+    var k = 0;
+    while (k < 3 && k < len(s.held) && s.held[k] == mark[k]) {
+      k += 1;
+    }
+    if (k < 3 && k == len(s.held) && !last) {
+      return Ok();
+    }
+    if (k == 3) {
+      at = 3;
+    }
+    s.fresh = false;
+  }
+  while (true) {
+    // Whether a value ends at `at`.
+    var ended = false;
+    if (s.next < STRING) {
+      skip(s.held, inout at);
+    }
+    let more = at < len(s.held);
+    if (!more && (!last || s.next == VALUE && len(s.open) == 0)) {
+      break;
+    }
+    var c: U8 = 0;
+    if (more) {
+      c = s.held[at];
+    }
+    if (s.next == STRING || s.next == NAMING) {
+      let naming = s.next == NAMING;
+      var name = s.name;
+      s.name = [];
+      let keep = naming && s.from < 0 && s.steps[len(s.steps) - 1] != 0;
+      let whole = try string_on(s.held, inout at, inout name, keep, last, s.lenient);
+      if (!whole) {
+        if (last) {
+          return Err(Wrong("a string without its closing quote", s.quote));
+        }
+        s.name = name;
+        break;
+      }
+      if (naming) {
+        s.here = 0;
+        if (keep) {
+          s.here = onward(s.path, s.steps[len(s.steps) - 1], Some(text(name)));
+        }
+        s.next = COLON;
+      } else {
+        ended = true;
+      }
+    } else if (s.next == COLON) {
+      if (c != 58) {
+        return Err(Wrong("`:` expected after the name, found " + shown(s.held, at), at));
+      }
+      at += 1;
+      s.next = VALUE;
+    } else if (s.next == ITEM && c == 93 || s.next == FIRST && c == 125 || s.next == COMMA && c == s.open[len(s.open) - 1] + 2) {
+      at += 1;
+      pop(s.open);
+      pop(s.steps);
+      ended = true;
+    } else if (s.next == COMMA) {
+      let array = s.open[len(s.open) - 1] == 91;
+      if (c == 44) {
+        at += 1;
+        if (array) {
+          s.here = s.steps[len(s.steps) - 1];
+          s.next = VALUE;
+        } else {
+          s.next = NAME;
+        }
+      } else if (array) {
+        return Err(Wrong("`,` or `]` expected, found " + shown(s.held, at), at));
+      } else {
+        return Err(Wrong("`,` or `}` expected, found " + shown(s.held, at), at));
+      }
+    } else if (s.next == FIRST || s.next == NAME) {
+      if (c != 34) {
+        return Err(Wrong("a name in quotes expected, found " + shown(s.held, at), at));
+      }
+      s.quote = at;
+      at += 1;
+      s.next = NAMING;
+    } else {
+      if (s.from < 0 && s.here >> len(s.path) & 1 == 1) {
+        s.from = at;
+        s.depth = len(s.open);
+      }
+      if (c == 34) {
+        s.quote = at;
+        at += 1;
+        s.next = STRING;
+      } else if (c == 91 || c == 123) {
+        if (len(s.open) >= DEPTH) {
+          return Err(Wrong("arrays and objects nested more than " + str(DEPTH) + " deep", at));
+        }
+        at += 1;
+        s.open.append(c);
+        if (c == 91) {
+          s.here = onward(s.path, s.here, None);
+          s.next = ITEM;
+        } else {
+          s.next = FIRST;
+        }
+        s.steps.append(s.here);
+      } else {
+        var size = 0;
+        if (s.lenient && (c == 45 || c == 73 || c == 78)) {
+          size = word(s.held, at, NOT_FINITE, last);
+        }
+        if (size == 0 && (c == 45 || digit(c))) {
+          var to = max(at, s.far);
+          while (to < len(s.held) && (digit(s.held[to]) || s.held[to] == 45 || s.held[to] == 46 || s.held[to] == 43 || s.held[to] | 32 == 101)) {
+            to += 1;
+          }
+          s.far = to;
+          if (to == len(s.held) && !last) {
+            break;
+          }
+          let _ = try number_on(s.held, inout at);
+        } else {
+          if (size == 0) {
+            size = word(s.held, at, WORDS, last);
+          }
+          if (size < 0) {
+            break;
+          }
+          if (size == 0) {
+            return Err(Wrong("a value expected, found " + shown(s.held, at), at));
+          }
+          at += size;
+        }
+        ended = true;
+      }
+    }
+    if (ended) {
+      if (s.from >= 0 && len(s.open) == s.depth) {
+        var start = s.from;
+        let v = try value(s.held, inout start, 0, s.lenient);
+        out.append(v);
+        s.from = -1;
+      }
+      if (len(s.open) == 0) {
+        s.here = closed(s.path, 1);
+        s.next = VALUE;
+      } else {
+        s.next = COMMA;
+      }
+    }
+  }
+  s.at = at;
+  return Ok();
+}
+
+// Reads on, and lets go of what is done with. What is wrong is given once the values before it
+// have been.
+private def go_on(inout s: JsonStream, last: Bool) -> Result<List<Json>, String> {
+  if (s.wrong != "") {
+    s.held = [];
+    return Err(s.wrong);
+  }
+  var out: List<Json> = [];
+  let got = read_on(inout s, inout out, last);
+  var p = s.begins;
+  match (got) {
+    Err(w) => {
+      if (w.at < 0) {
+        p = s.began;
+      } else {
+        pass(inout p, s.held, w.at);
+      }
+      s.wrong = said(w.what, p);
+      if (last || len(out) == 0) {
+        return Err(s.wrong);
+      }
+    }
+    Ok => {
+      var done = s.at;
+      if (s.from >= 0) {
+        done = s.from;
+      }
+      if (s.next >= STRING && s.quote >= 0 && s.quote < done) {
+        var q = p;
+        pass(inout q, s.held, s.quote);
+        s.began = q;
+      }
+      if (done > 0) {
+        pass(inout p, s.held, done);
+        s.begins = p;
+        s.held = slice(s.held, done, len(s.held));
+        s.at -= done;
+        s.far -= done;
+        s.quote -= done;
+        if (s.from >= 0) {
+          s.from = 0;
+        }
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// Takes the next piece of the text, which may end anywhere; gives the values it completes,
+// which may be none.
+def JsonStream.add(inout s: JsonStream, piece: Bytes) -> Result<List<Json>, String> {
+  for x in piece {
+    s.held.append(x);
+  }
+  return go_on(inout s, false);
+}
+
+// The end of the text: gives the value that ends only there (a number), if any; an error when
+// the text ends inside a value.
+def JsonStream.finish(inout s: JsonStream) -> Result<List<Json>, String> {
+  return go_on(inout s, true);
+}
+
+private def put(inout out: Bytes, s: String) {
+  for c in bytes(s) {
+    out.append(c);
+  }
+}
+
+private def put_quoted(inout out: Bytes, s: String) {
+  out.append(34);
+  for c in bytes(s) {
+    if (c == 34 || c == 92) {
+      out.append(92);
+      out.append(c);
+    } else if (c >= 32) {
+      out.append(c);
+    } else if (c == 10) {
+      put(inout out, "\\n");
+    } else if (c == 13) {
+      put(inout out, "\\r");
+    } else if (c == 9) {
+      put(inout out, "\\t");
+    } else if (c == 8) {
+      put(inout out, "\\b");
+    } else if (c == 12) {
+      put(inout out, "\\f");
+    } else {
+      put(inout out, "\\u00" + hex2(c));
+    }
+  }
+  out.append(34);
+}
+
+// A Float as JSON writes it: the fewest digits that give it back, as Python's `repr`.
+private def float_text(x: Float) -> String {
+  if (!is_finite(x)) {
+    return "null";
+  }
+  var s = shortest(x);
+  let bs = bytes(s);
+  var mark = -1;
+  for i in 0 .. len(bs) {
+    if (bs[i] == 101) {
+      mark = i;
+    }
+  }
+  if (mark >= 0 && bs[mark + 1] == 43) {
+    var e = 0;
+    for i in mark + 2 .. len(bs) {
+      e = e * 10 + int(bs[i]) - 48;
+    }
+    if (e < 16) {
+      s = str(x, e + 1);
+      mark = -1;
+    }
+  }
+  if (mark < 0) {
+    for c in bytes(s) {
+      if (c == 46) {
+        return s;
+      }
+    }
+    return s + ".0";
+  }
+  return s;
+}
+
+private def line(inout out: Bytes, indent: Int, depth: Int) {
+  if (indent > 0) {
+    out.append(10);
+    for i in 0 .. indent * depth {
+      out.append(32);
+    }
+  }
+}
+
+private def put_value(inout out: Bytes, v: Json, indent: Int, depth: Int) {
+  match (v) {
+    Null => {
+      put(inout out, "null");
+    }
+    Boolean(t) => {
+      if (t) {
+        put(inout out, "true");
+      } else {
+        put(inout out, "false");
+      }
+    }
+    Integer(i) => {
+      put(inout out, str(i));
+    }
+    Number(x) => {
+      put(inout out, float_text(x));
+    }
+    Text(s) => {
+      put_quoted(inout out, s);
+    }
+    Array(xs) => {
+      out.append(91);
+      for i in 0 .. len(xs) {
+        if (i > 0) {
+          out.append(44);
+        }
+        line(inout out, indent, depth + 1);
+        put_value(inout out, xs[i], indent, depth + 1);
+      }
+      if (len(xs) > 0) {
+        line(inout out, indent, depth);
+      }
+      out.append(93);
+    }
+    Object(m) => {
+      out.append(123);
+      var first = true;
+      for name in keys(m) {
+        if (!first) {
+          out.append(44);
+        }
+        first = false;
+        line(inout out, indent, depth + 1);
+        put_quoted(inout out, name);
+        out.append(58);
+        if (indent > 0) {
+          out.append(32);
+        }
+        put_value(inout out, m[name], indent, depth + 1);
+      }
+      if (len(m) > 0) {
+        line(inout out, indent, depth);
+      }
+      out.append(125);
+    }
+  }
+}
+
+// `v` as a JSON text on one line, without spaces.
+def json_text(v: Json) -> String {
+  var out: Bytes = [];
+  put_value(inout out, v, 0, 0);
+  return text(out);
+}
+
+// `v` as a JSON text with each item of an array or an object on a line of its own, `indent`
+// spaces further in than the line of the array or object that holds it.
+def json_pretty(v: Json, indent: Int) -> String {
+  var out: Bytes = [];
+  put_value(inout out, v, max(indent, 1), 0);
+  return text(out);
+}
+
+// `s` as a JSON string, in quotes.
+def json_quote(s: String) -> String {
+  var out: Bytes = [];
+  put_quoted(inout out, s);
+  return text(out);
+}
+
+// The value of the name `name` of an object; `Null` when there is none.
+def Json.field(v: Json, name: String) -> Json {
+  return match (v) {
+    Object(m) if has(m, name) => m[name],
+    _ => Null,
+  };
+}
+
+// The item `i` of an array, counted from 0; `Null` when there is none.
+def Json.item(v: Json, i: Int) -> Json {
+  return match (v) {
+    Array(xs) if i >= 0 && i < len(xs) => xs[i],
+    _ => Null,
+  };
+}
+
+// Whether `v` is an object with the name `name`.
+def Json.has(v: Json, name: String) -> Bool {
+  return match (v) {
+    Object(m) => has(m, name),
+    _ => false,
+  };
+}
+
+// How many items an array has, how many names an object; 0 for any other value.
+def Json.size(v: Json) -> Int {
+  return match (v) {
+    Array(xs) => len(xs),
+    Object(m) => len(m),
+    _ => 0,
+  };
+}
+
+// The items of an array; none for any other value.
+def Json.items(v: Json) -> List<Json> {
+  var none: List<Json> = [];
+  return match (v) {
+    Array(xs) => xs,
+    _ => none,
+  };
+}
+
+// The names of an object, in their order; none for any other value.
+def Json.names(v: Json) -> List<String> {
+  var none: List<String> = [];
+  return match (v) {
+    Object(m) => keys(m),
+    _ => none,
+  };
+}
+
+def Json.is_null(v: Json) -> Bool {
+  return match (v) {
+    Null => true,
+    _ => false,
+  };
+}
+
+def Json.as_bool(v: Json) -> Option<Bool> {
+  return match (v) {
+    Boolean(t) => Some(t),
+    _ => None,
+  };
+}
+
+// An `Int`, or a `Float` that is a whole number an Int holds.
+def Json.as_int(v: Json) -> Option<Int> {
+  return match (v) {
+    Integer(i) => Some(i),
+    Number(x) if x >= -9223372036854775808.0 && x < 9223372036854775808.0 && float(int(x)) == x => Some(int(x)),
+    _ => None,
+  };
+}
+
+// A `Float`, or an `Int` as a Float.
+def Json.as_float(v: Json) -> Option<Float> {
+  return match (v) {
+    Number(x) => Some(x),
+    Integer(i) => Some(float(i)),
+    _ => None,
+  };
+}
+
+def Json.as_text(v: Json) -> Option<String> {
+  return match (v) {
+    Text(s) => Some(s),
+    _ => None,
+  };
+}

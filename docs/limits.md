@@ -27,7 +27,8 @@
   those kept in the browser are in IndexedDB (no OPFS yet).
 - A program calls C++ (`extern`), and C and JavaScript call the functions it exports
   (`export def`), one call at a time; only numbers, Bool, String, Bytes, Vec, and lists
-  (and, to C++, arrays) of them cross. The interpreter has no
+  and arrays of them cross to C++, and only numbers of up to 64 bits, Bool, String, Bytes,
+  Vec and lists of numbers to C and JavaScript. The interpreter has no
   C++ to call: such a program runs compiled (`synaptic run` builds it first).
 - Loops are shared out among threads by `par_collect`, `par_fold` and `par_for`
   (`import "std:list";`), over a list or over a range (`range(a, b)` there makes no list),
@@ -92,8 +93,8 @@
 - A `defcal` sets a gate's duration and noise; pulses are not simulated.
 - `-DSYNAPTIC_SIMD=ON` (the library built with `-mavx2`) and the CMake option
   `-DSYNAPTIC_WASM=ON` of the library exist as build options and have not been verified.
-  (`--target wasm` does not use that option: its runtime is built by the two commands of
-  the `wasm` docker target.)
+  (`--target wasm` does not use that option: its runtime is built by the commands of
+  the `wasm` docker target, in a release by `lib/wasm/make.sh`.)
 - Math backends `gpu` and `qpu`: the Vulkan level has run only on Mesa's lavapipe, a Vulkan
   device in software on the CPU (`docker build --target gpu`); no hardware GPU, and no real
   QPU, is in the docker stages, so the digits of a hardware device are not verified. The QPU

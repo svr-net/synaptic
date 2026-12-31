@@ -1,0 +1,189 @@
+// std:files - whole files, parts of files, and files kept once, each under its SHA-256.
+//
+// A file written here is whole or not there: it is written beside its place, forced to the
+// device and moved there. A `Shelf` keeps files that never change: each is called by the
+// SHA-256 of its bytes, so the same bytes are kept once, however many programs put them there
+// at the same time, and what is read back is checked against its name.
+private import "std:hash" as hash;
+private import "std:list" as list;
+private import "std:text" as txt;
+
+// The bytes of a file, read a mebibyte at a time.
+def read_file(path: String) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  var out: Bytes = [];
+  while (true) {
+    let some = try read(f, 1 << 20);
+    if (len(some) == 0) {
+      break;
+    }
+    out = match (len(out) == 0) {
+      true => some,
+      false => list.concat(out, some),
+    };
+  }
+  try close(f);
+  return Ok(out);
+}
+
+// `count` bytes of a file from byte `at` on; an error when it ends before them.
+def read_part(path: String, at: Int, count: Int) -> Result<Bytes, String> with io {
+  let f = try open(path);
+  try seek(f, at);
+  var out: Bytes = [];
+  while (len(out) < count) {
+    let some = try read(f, count - len(out));
+    if (len(some) == 0) {
+      return Err(path + ": ends " + str(count - len(out)) + " bytes early");
+    }
+    out = match (len(out) == 0) {
+      true => some,
+      false => list.concat(out, some),
+    };
+  }
+  try close(f);
+  return Ok(out);
+}
+
+// A file of these bytes at `path`, in place of what was there: written beside it, forced to
+// the device and moved over it, so that who reads it finds the one or the other whole.
+def write_file(path: String, data: Bytes) -> Result<Unit, String> with io {
+  let part = path + ".part";
+  let f = try create(part);
+  try write(f, data);
+  try sync(f);
+  try close(f);
+  return rename_file(part, path);
+}
+
+// Bytes added at the end of a file, which is made when it is not there.
+def add_to_file(path: String, data: Bytes) -> Result<Unit, String> with io {
+  let f = try open_append(path);
+  try write(f, data);
+  return close(f);
+}
+
+// The SHA-256 of a file, read a mebibyte at a time.
+def file_sha256(path: String) -> Result<Bytes, String> with io {
+  var sha = hash.Sha256.start();
+  let f = try open(path);
+  while (true) {
+    let some = try read(f, 1 << 20);
+    if (len(some) == 0) {
+      break;
+    }
+    sha.add(some);
+  }
+  try close(f);
+  return Ok(sha.finish());
+}
+
+// Files kept in a directory, each called by the SHA-256 of its bytes in hexadecimal and
+// `ending`. With `spread`, those whose names start with the same two digits are in a directory
+// of their own, called so, for shelves of many files.
+struct Shelf {
+  dir: String,
+  ending: String,
+  spread: Bool,
+}
+
+// The directory a file of this SHA-256 is in.
+private def Shelf.place(s: Shelf, digest: Bytes) -> String {
+  return match (s.spread) {
+    true => s.dir + "/" + slice(hash.hex(digest), 0, 2),
+    false => s.dir,
+  };
+}
+
+def Shelf.path(s: Shelf, digest: Bytes) -> String {
+  return s.place(digest) + "/" + hash.hex(digest) + s.ending;
+}
+
+def Shelf.holds(s: Shelf, digest: Bytes) -> Bool with io {
+  return file_exists(s.path(digest));
+}
+
+// These bytes on the shelf, written when they are not there yet; what is given back is their
+// SHA-256.
+def Shelf.put(s: Shelf, data: Bytes) -> Result<Bytes, String> with io {
+  let digest = hash.sha256(data);
+  if (!s.holds(digest)) {
+    try make_dir(s.place(digest));
+    try write_file(s.path(digest), data);
+  }
+  return Ok(digest);
+}
+
+// The file at `path`, written to its end, moved onto the shelf; what is given back is its
+// SHA-256.
+def Shelf.put_file(s: Shelf, path: String) -> Result<Bytes, String> with io {
+  let digest = try file_sha256(path);
+  if (s.holds(digest)) {
+    try remove_file(path);
+  } else {
+    try make_dir(s.place(digest));
+    try rename_file(path, s.path(digest));
+  }
+  return Ok(digest);
+}
+
+// The bytes whose SHA-256 this is; an error when they are not there, or not those any more.
+def Shelf.get(s: Shelf, digest: Bytes) -> Result<Bytes, String> with io {
+  let path = s.path(digest);
+  if (!file_exists(path)) {
+    return Err("no file " + path);
+  }
+  let data = try read_file(path);
+  let its = hash.sha256(data);
+  if (its != digest) {
+    return Err(path + ": its bytes are not those its name says: their SHA-256 is " + hash.hex(its));
+  }
+  return Ok(data);
+}
+
+// The SHA-256 of every file on the shelf, in their order.
+def Shelf.all(s: Shelf) -> Result<List<Bytes>, String> with io {
+  var out: List<Bytes> = [];
+  if (!is_dir(s.dir)) {
+    return Ok(out);
+  }
+  var dirs = [s.dir];
+  if (s.spread) {
+    dirs = list.collect(list.keep(try list_dir(s.dir), fn(n: String) => len(n) == 2), fn(n: String) => s.dir + "/" + n);
+  }
+  for dir in dirs {
+    for name in try list_dir(dir) {
+      if (len(name) == 64 + len(s.ending) && txt.ends_with(name, s.ending)) {
+        match (named_digest(name)) {
+          Some(digest) => {
+            out.append(digest);
+          }
+          None => {
+          }
+        }
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// The 32 bytes a name starts with in hexadecimal.
+private def named_digest(name: String) -> Option<Bytes> {
+  let digits = bytes(name);
+  var out: Bytes = [];
+  for i in 0 .. 32 {
+    var value = 0;
+    for k in 0 .. 2 {
+      let c = int(digits[2 * i + k]);
+      if (c >= 48 && c <= 57) {
+        value = value * 16 + c - 48;
+      } else if (c >= 97 && c <= 102) {
+        value = value * 16 + c - 87;
+      } else {
+        return None;
+      }
+    }
+    out.append(u8(value));
+  }
+  return Some(out);
+}

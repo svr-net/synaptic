@@ -1,0 +1,179 @@
+// std:map - working on maps.
+//
+// A map keeps its entries in the order their keys were first set, and every function here
+// walks them in that order. A function that gives a map back makes a new one. The names
+// follow std:list, with what they work on at the end where a list has the plain name
+// (`keep_entries`, `collect_values`), so both modules can be imported side by side.
+//
+// The value at `key`, or `otherwise` when the map has no such key.
+def get_or<K, V>(m: Map<K, V>, key: K, otherwise: V) -> V {
+  if (has(m, key)) {
+    return m[key];
+  }
+  return otherwise;
+}
+
+// Calls `f` with each key and its value.
+def each_entry<K, V>(m: Map<K, V>, f: Fn(K, V)) {
+  for k in keys(m) {
+    f(k, m[k]);
+  }
+}
+
+// The entries `test` holds for.
+def keep_entries<K, V>(m: Map<K, V>, test: Fn(K, V) -> Bool) -> Map<K, V> {
+  var out: Map<K, V> = map();
+  for k in keys(m) {
+    if (test(k, m[k])) {
+      out[k] = m[k];
+    }
+  }
+  return out;
+}
+
+// The same keys, each with what `f` gives for its value.
+def collect_values<K, V, U>(m: Map<K, V>, f: Fn(V) -> U) -> Map<K, U> {
+  var out: Map<K, U> = map();
+  for k in keys(m) {
+    out[k] = f(m[k]);
+  }
+  return out;
+}
+
+// One value worked out of all entries: `step(step(start, k0, v0), k1, v1) ...`.
+def fold_entries<K, V, A>(m: Map<K, V>, start: A, step: Fn(A, K, V) -> A) -> A {
+  var acc = start;
+  for k in keys(m) {
+    acc = step(acc, k, m[k]);
+  }
+  return acc;
+}
+
+// Whether `test` holds for at least one entry, for every entry; for how many.
+def any_entry<K, V>(m: Map<K, V>, test: Fn(K, V) -> Bool) -> Bool {
+  for k in keys(m) {
+    if (test(k, m[k])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+def all_entries<K, V>(m: Map<K, V>, test: Fn(K, V) -> Bool) -> Bool {
+  for k in keys(m) {
+    if (!test(k, m[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+def count_entries<K, V>(m: Map<K, V>, test: Fn(K, V) -> Bool) -> Int {
+  var n = 0;
+  for k in keys(m) {
+    if (test(k, m[k])) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The key of the first entry `test` holds for.
+def find_key<K, V>(m: Map<K, V>, test: Fn(K, V) -> Bool) -> Option<K> {
+  for k in keys(m) {
+    if (test(k, m[k])) {
+      return Some(k);
+    }
+  }
+  return None;
+}
+
+// The key of the first entry whose value equals `value`.
+def key_of<K, V>(m: Map<K, V>, value: V) -> Option<K> {
+  for k in keys(m) {
+    if (m[k] == value) {
+      return Some(k);
+    }
+  }
+  return None;
+}
+
+// The entries of `a` and of `b` in one map: those of `a` first, then the keys only `b`
+// has. Where both have a key, the value is that of `b`.
+def merge<K, V>(a: Map<K, V>, b: Map<K, V>) -> Map<K, V> {
+  var out = a;
+  for k in keys(b) {
+    out[k] = b[k];
+  }
+  return out;
+}
+
+// The same, but where both have a key the value is `both(value in a, value in b)`.
+def merge_with<K, V>(a: Map<K, V>, b: Map<K, V>, both: Fn(V, V) -> V) -> Map<K, V> {
+  var out = a;
+  for k in keys(b) {
+    if (has(a, k)) {
+      out[k] = both(a[k], b[k]);
+    } else {
+      out[k] = b[k];
+    }
+  }
+  return out;
+}
+
+// A map from two lists: `ks[i]` to `vs[i]`, as far as the shorter list goes. A key that
+// comes twice keeps its first place and its last value.
+def from_lists<K, V>(ks: List<K>, vs: List<V>) -> Map<K, V> {
+  var out: Map<K, V> = map();
+  for i in 0 .. min(len(ks), len(vs)) {
+    out[ks[i]] = vs[i];
+  }
+  return out;
+}
+
+// The values as keys and the keys as values. A value that comes twice keeps its last key.
+def invert<K, V>(m: Map<K, V>) -> Map<V, K> {
+  var out: Map<V, K> = map();
+  for k in keys(m) {
+    out[m[k]] = k;
+  }
+  return out;
+}
+
+// The items of a list under what `key` gives for each: every key with the list of its
+// items, in the order they came.
+def group_by<T, K>(xs: List<T>, key: Fn(T) -> K) -> Map<K, List<T>> {
+  var out: Map<K, List<T>> = map();
+  for x in xs {
+    let k = key(x);
+    if (!has(out, k)) {
+      out[k] = [];
+    }
+    out[k].append(x);
+  }
+  return out;
+}
+
+// How many items of a list give each key.
+def count_by<T, K>(xs: List<T>, key: Fn(T) -> K) -> Map<K, Int> {
+  var out: Map<K, Int> = map();
+  for x in xs {
+    let k = key(x);
+    if (has(out, k)) {
+      out[k] += 1;
+    } else {
+      out[k] = 1;
+    }
+  }
+  return out;
+}
+
+// The items of a list by what `key` gives for each. Of two items with one key the later
+// one stays.
+def index_by<T, K>(xs: List<T>, key: Fn(T) -> K) -> Map<K, T> {
+  var out: Map<K, T> = map();
+  for x in xs {
+    out[key(x)] = x;
+  }
+  return out;
+}

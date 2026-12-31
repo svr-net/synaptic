@@ -1,0 +1,400 @@
+// std:list - working on lists.
+//
+// Each function is made for the types and the functions it is used with, so a call costs
+// what the loop written by hand costs. A function that gives a list back makes a new
+// one; one that takes its list `inout` changes the caller's own.
+//
+// Calls `f` with each item, first to last.
+def each<T>(xs: List<T>, f: Fn(T)) {
+  for x in xs {
+    f(x);
+  }
+}
+
+// What `f` gives for each item, in order.
+def collect<T, U>(xs: List<T>, f: Fn(T) -> U) -> List<U> {
+  var out: List<U> = [];
+  for x in xs {
+    out.append(f(x));
+  }
+  return out;
+}
+
+// What `f` gives for each item, in order, as `collect` gives it. A compiled program with a
+// pool of threads (`system { threads: 4 }`) shares the calls out among them, so `f` gives a
+// value and does nothing else: it has no effect, does not print, uses no qubit, changes no
+// variable around it and calls no function kept as a value (E0327).
+def par_collect<T, U>(xs: List<T>, f: Fn(T) -> U) -> List<U> {
+  var out: List<U> = [];
+  for x in xs {
+    out.append(f(x));
+  }
+  return out;
+}
+
+// What `f` gives for each integer from `from` up to, not including, `to`, in order: what
+// `par_collect(range(from, to), f)` gives, and that call is this one, so the list of the
+// integers is never made. Its calls are shared out as those of `par_collect` are.
+def par_collect_range<U>(from: Int, to: Int, f: Fn(Int) -> U) -> List<U> {
+  var out: List<U> = [];
+  for i in from .. to {
+    out.append(f(i));
+  }
+  return out;
+}
+
+// One value worked out of all items, in parts. The parts are decided by the number of items
+// alone: up to 1024 items make one part; more make at most 1024 parts of equal size, the
+// last one shorter. Each part is folded with `step` from `init`, and the values of the parts
+// are joined first to last with `combine`. A compiled program with a pool of threads folds
+// the parts on its threads, and the value is the same on any number of threads, Floats
+// included. `step` and `combine` give a value and do nothing else (E0327).
+def par_fold<T, A>(xs: List<T>, init: A, step: Fn(A, T) -> A, combine: Fn(A, A) -> A) -> A {
+  let n = len(xs);
+  let size = max(1024, (n + 1023) / 1024);
+  var parts: List<A> = [];
+  var start = 0;
+  while (start < n) {
+    var acc = init;
+    for i in start .. min(n, start + size) {
+      acc = step(acc, xs[i]);
+    }
+    parts.append(acc);
+    start += size;
+  }
+  var total = init;
+  var first = true;
+  for part in parts {
+    if (first) {
+      total = part;
+      first = false;
+    } else {
+      total = combine(total, part);
+    }
+  }
+  return total;
+}
+
+// `par_fold` over the integers from `from` up to, not including, `to`: what
+// `par_fold(range(from, to), init, step, combine)` gives, and that call is this one, so the
+// list of the integers is never made.
+def par_fold_range<A>(from: Int, to: Int, init: A, step: Fn(A, Int) -> A, combine: Fn(A, A) -> A) -> A {
+  let n = max(0, to - from);
+  let size = max(1024, (n + 1023) / 1024);
+  var parts: List<A> = [];
+  var start = 0;
+  while (start < n) {
+    var acc = init;
+    for i in from + start .. from + min(n, start + size) {
+      acc = step(acc, i);
+    }
+    parts.append(acc);
+    start += size;
+  }
+  var total = init;
+  var first = true;
+  for part in parts {
+    if (first) {
+      total = part;
+      first = false;
+    } else {
+      total = combine(total, part);
+    }
+  }
+  return total;
+}
+
+// Calls `f` with each item. A compiled program with a pool of threads shares the calls out
+// among them, in no fixed order, so `f` does nothing but give a value it drops, or change an
+// `Atomic` (E0327).
+def par_for<T>(xs: List<T>, f: Fn(T)) {
+  for x in xs {
+    f(x);
+  }
+}
+
+// `par_for` over the integers from `from` up to, not including, `to`: what
+// `par_for(range(from, to), f)` does, and that call is this one, so the list of the integers
+// is never made.
+def par_for_range(from: Int, to: Int, f: Fn(Int)) {
+  for i in from .. to {
+    f(i);
+  }
+}
+
+// The items `test` holds for, in order.
+def keep<T>(xs: List<T>, test: Fn(T) -> Bool) -> List<T> {
+  var out: List<T> = [];
+  for x in xs {
+    if (test(x)) {
+      out.append(x);
+    }
+  }
+  return out;
+}
+
+// One value worked out of all items: `step(step(start, xs[0]), xs[1]) ...`.
+def fold<T, A>(xs: List<T>, start: A, step: Fn(A, T) -> A) -> A {
+  var acc = start;
+  for x in xs {
+    acc = step(acc, x);
+  }
+  return acc;
+}
+
+// Whether `test` holds for at least one item; stops at the first.
+def any<T>(xs: List<T>, test: Fn(T) -> Bool) -> Bool {
+  for x in xs {
+    if (test(x)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether `test` holds for every item; stops at the first it does not hold for.
+def all<T>(xs: List<T>, test: Fn(T) -> Bool) -> Bool {
+  for x in xs {
+    if (!test(x)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// How many items `test` holds for.
+def count<T>(xs: List<T>, test: Fn(T) -> Bool) -> Int {
+  var n = 0;
+  for x in xs {
+    if (test(x)) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The first item `test` holds for.
+def find<T>(xs: List<T>, test: Fn(T) -> Bool) -> Option<T> {
+  for x in xs {
+    if (test(x)) {
+      return Some(x);
+    }
+  }
+  return None;
+}
+
+// Where the first item `test` holds for stands.
+def find_index<T>(xs: List<T>, test: Fn(T) -> Bool) -> Option<Int> {
+  for i in 0 .. len(xs) {
+    if (test(xs[i])) {
+      return Some(i);
+    }
+  }
+  return None;
+}
+
+// Where the first item equal to `item` stands.
+def index_of<T>(xs: List<T>, item: T) -> Option<Int> {
+  for i in 0 .. len(xs) {
+    if (xs[i] == item) {
+      return Some(i);
+    }
+  }
+  return None;
+}
+
+// Whether an item equal to `item` is in the list.
+def contains<T>(xs: List<T>, item: T) -> Bool {
+  for x in xs {
+    if (x == item) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The first item, the last item; `None` of an empty list.
+def first<T>(xs: List<T>) -> Option<T> {
+  if (len(xs) == 0) {
+    return None;
+  }
+  return Some(xs[0]);
+}
+
+def last<T>(xs: List<T>) -> Option<T> {
+  if (len(xs) == 0) {
+    return None;
+  }
+  return Some(xs[len(xs) - 1]);
+}
+
+// The items of `a`, then those of `b`.
+def concat<T>(a: List<T>, b: List<T>) -> List<T> {
+  var out = a;
+  for x in b {
+    out.append(x);
+  }
+  return out;
+}
+
+// Turns the caller's list around where it is.
+def reverse<T>(inout xs: List<T>) {
+  var i = 0;
+  var j = len(xs) - 1;
+  while (i < j) {
+    let kept = xs[i];
+    xs[i] = xs[j];
+    xs[j] = kept;
+    i += 1;
+    j -= 1;
+  }
+}
+
+// The items last to first, as a new list.
+def reversed<T>(xs: List<T>) -> List<T> {
+  var out = xs;
+  reverse(inout out);
+  return out;
+}
+
+// The integers from `from` up to, not including, `to`.
+def range(from: Int, to: Int) -> List<Int> {
+  var out: List<Int> = [];
+  for i in from .. to {
+    out.append(i);
+  }
+  return out;
+}
+
+// Sorts the caller's list where it is, by `less(a, b)`: whether `a` comes before `b`.
+// Items neither of which comes before the other keep the order they had (a merge sort:
+// n log n calls of `less`, one copy of the list per pass).
+def sort_by<T>(inout xs: List<T>, less: Fn(T, T) -> Bool) {
+  let n = len(xs);
+  var width = 1;
+  while (width < n) {
+    let from = xs;
+    var lo = 0;
+    while (lo < n) {
+      let mid = min(lo + width, n);
+      let hi = min(lo + 2 * width, n);
+      var i = lo;
+      var j = mid;
+      var k = lo;
+      while (i < mid && j < hi) {
+        if (less(from[j], from[i])) {
+          xs[k] = from[j];
+          j += 1;
+        } else {
+          xs[k] = from[i];
+          i += 1;
+        }
+        k += 1;
+      }
+      while (i < mid) {
+        xs[k] = from[i];
+        i += 1;
+        k += 1;
+      }
+      while (j < hi) {
+        xs[k] = from[j];
+        j += 1;
+        k += 1;
+      }
+      lo += 2 * width;
+    }
+    width *= 2;
+  }
+}
+
+// Sorts the caller's list where it is, smallest first, by `<`.
+def sort<T: Ordered>(inout xs: List<T>) {
+  sort_by(inout xs, fn(a, b) => a < b);
+}
+
+// The same as new lists.
+def sorted<T: Ordered>(xs: List<T>) -> List<T> {
+  var out = xs;
+  sort(inout out);
+  return out;
+}
+
+def sorted_by<T>(xs: List<T>, less: Fn(T, T) -> Bool) -> List<T> {
+  var out = xs;
+  sort_by(inout out, less);
+  return out;
+}
+
+// Whether no item is smaller than the one before it.
+def is_sorted<T: Ordered>(xs: List<T>) -> Bool {
+  for i in 1 .. len(xs) {
+    if (xs[i] < xs[i - 1]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// In a sorted list: where the first item not smaller than `item` stands (`len(xs)` if
+// every item is smaller). Halves the list each step.
+def lower_bound<T: Ordered>(xs: List<T>, item: T) -> Int {
+  var lo = 0;
+  var hi = len(xs);
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (xs[mid] < item) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+// In a sorted list: where an item equal to `item` stands.
+def binary_search<T: Ordered>(xs: List<T>, item: T) -> Option<Int> {
+  let at = lower_bound(xs, item);
+  if (at < len(xs) && xs[at] == item) {
+    return Some(at);
+  }
+  return None;
+}
+
+// The list without the items that repeat the one before them: of a sorted list, each
+// value once.
+def dedup<T>(xs: List<T>) -> List<T> {
+  var out: List<T> = [];
+  for i in 0 .. len(xs) {
+    if (i == 0 || !(xs[i] == xs[i - 1])) {
+      out.append(xs[i]);
+    }
+  }
+  return out;
+}
+
+// The largest and the smallest item by `<`; `None` of an empty list.
+def largest<T: Ordered>(xs: List<T>) -> Option<T> {
+  if (len(xs) == 0) {
+    return None;
+  }
+  var best = xs[0];
+  for x in xs {
+    if (best < x) {
+      best = x;
+    }
+  }
+  return Some(best);
+}
+
+def smallest<T: Ordered>(xs: List<T>) -> Option<T> {
+  if (len(xs) == 0) {
+    return None;
+  }
+  var best = xs[0];
+  for x in xs {
+    if (x < best) {
+      best = x;
+    }
+  }
+  return Some(best);
+}

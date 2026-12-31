@@ -57,8 +57,11 @@ registry cache, `ghcr.io/svr-net/synaptic-cache`, which pull requests and `main`
 a `synaptic` that has everything but the reader of texts:
 
 ```
-g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o synaptic -pthread
+sh library/embed.sh > library.cpp
+g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp library.cpp -o synaptic -pthread
 ```
+
+The first line puts the modules of the library, which are written in Synaptic (`library/`), together as text the compiler holds.
 
 The reader (`read_into`) is a program in Synaptic, `src/reading.synaptic`. CMake and `make` first build such a `synaptic`, have it make
 C++ of the reader (`synaptic emit-cpp src/reading.synaptic --part reading_program`), and compile that into the library and the `synaptic`
@@ -121,7 +124,7 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | the answers a `kept def` keeps | `include/synaptic/kept.hpp` |
 | the files of a link grammar read into tables, for `std:links` | `include/synaptic/links.hpp`, `src/links.cpp` |
 | typed binary records (`pack`, `unpack`) | `src/pack.hpp`, `src/pack.cpp` |
-| the library, written in Synaptic: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links`, `std:reading` | `src/stdlib.cpp`, `src/stdlib_links.cpp`, `src/stdlib_reading.cpp` |
+| the library, written in Synaptic: `std:list`, `std:text`, `std:map`, `std:set`, `std:num`, `std:time`, `std:hash`, `std:sign`, `std:deflate`, `std:json`, `std:files`, `std:index`, `std:grammar`, `std:links`, `std:reading` | `library/`, a file each; `library/embed.sh` puts them into the compiler |
 | the reader of texts, compiled with the language, and what it reads English by | `src/reading.synaptic`; `grammar/en.grammar`, `grammar/en.words` |
 | fused math kernels: the description every backend reads (C), the CPU loops, the registry of backends and the chains `gpu` and `qpu` | `include/synaptic/math.h`, `include/synaptic/math.hpp`, `src/math.cpp` |
 | the levels of the chains: the GPU simulated on the CPU, the engine's Vulkan GPU and its compute shader (`-DSYNAPTIC_GPU=ON`), the QPU's circuit simulated on a level of `gpu` | `src/math_levels.hpp`, `src/math_gpu.cpp`, `src/math_vulkan.cpp`, `src/math_gpu.comp`, `src/math_qpu.cpp` |
@@ -133,6 +136,6 @@ the parts of the runtime the program uses and the source lines a run-time error 
 | command line | `src/main.cpp` |
 
 At run time a space is two actors - `SpaceCoordinator` (the field and the names) and
-`LayerRouter` (the index) - each entity is an `Entity` actor, searches are run by a
-`Query` actor, and all quantum instructions go to one `QuantumExecutor`. No state is
+`LayerRouter` (the index) - each entity is an `Entity` actor, searches are run by the
+`LayerRouter`, and all quantum instructions go to one `QuantumExecutor`. No state is
 shared between actors; see [docs/concurrency.md](concurrency.md).

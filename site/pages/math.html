@@ -89,7 +89,7 @@ print(dot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]), [1.0, 2.0] * 3.0);
 <li><strong>The GPU simulated on the CPU</strong> runs what the compute shader runs, invocation by invocation, on the CPU's threads; it is always there.</li>
 <li><strong>The QPU simulated on the gpu</strong> takes sums of products of at most 65,536 items and 256 results: it encodes both sides in amplitudes, runs a Hadamard test and reads the overlap. The rest goes back to the CPU.</li>
 </ul>
-<p>Every level of <code>gpu</code> gives the digits of <code>cpu</code>. The simulated <code>qpu</code> gives them for <code>norm</code> and <code>distances</code>, and is a few units of 2^-52 of the product of the lengths away for <code>dot</code>, <code>matvec</code> and <code>dots</code>. <code>math_backend()</code> says which level ran, and <code>synaptic run --verbose</code> how many kernels ran there.</p>
+<p>A device of the host gives its own digits; every other level of <code>gpu</code> gives those of <code>cpu</code>. The simulated <code>qpu</code> gives them for <code>norm</code> and <code>distances</code>, and is a few units of 2^-52 of the product of the lengths away for <code>dot</code>, <code>matvec</code> and <code>dots</code>. <code>math_backend()</code> says which level ran, and <code>synaptic run --verbose</code> how many kernels ran there.</p>
 <figure class="code">
 <figcaption><a href="examples/backend_qpu.synaptic">backend_qpu.synaptic</a><span>synaptic run backend_qpu.synaptic</span></figcaption>
 <pre data-example="backend_qpu"><code>import "std:text";

@@ -76,9 +76,6 @@ set(SYNAPTIC_SOURCES
   src/declared.cpp
   src/wasm.cpp
   src/pack.cpp
-  src/stdlib.cpp
-  src/stdlib_links.cpp
-  src/stdlib_reading.cpp
   src/engine.cpp
   src/interop.cpp
   src/bench.cpp
@@ -162,7 +159,20 @@ function(synaptic_configure target)
   endif()
 endfunction()
 
-add_library(synaptic_objects OBJECT ${SYNAPTIC_SOURCES})
+# The library's modules, written in Synaptic (library/), go into the compiler as text.
+set(_synaptic_library ${CMAKE_CURRENT_BINARY_DIR}/generated/library.cpp)
+file(GLOB _synaptic_modules CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/library/*.synaptic)
+add_custom_command(
+  OUTPUT ${_synaptic_library}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+  COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/library/embed.sh > ${_synaptic_library}
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/library/embed.sh ${_synaptic_modules}
+  COMMENT "Putting the library's modules together")
+# No line of it is code, and gcovr reads no file of 10,000 lines.
+set_source_files_properties(${_synaptic_library} PROPERTIES COMPILE_OPTIONS
+  "$<$<CONFIG:Coverage>:-fno-profile-arcs>;$<$<CONFIG:Coverage>:-fno-test-coverage>")
+
+add_library(synaptic_objects OBJECT ${SYNAPTIC_SOURCES} ${_synaptic_library})
 target_include_directories(synaptic_objects PUBLIC include PRIVATE src)
 target_link_libraries(synaptic_objects PUBLIC Threads::Threads)
 synaptic_configure(synaptic_objects)
@@ -219,17 +229,23 @@ target_link_libraries(synaptic_cli PRIVATE synaptic_lib)
 synaptic_configure(synaptic_cli)
 
 if(SYNAPTIC_TESTS)
-  add_executable(test_synaptic ${SYNAPTIC_TEST_SOURCES})
-  target_include_directories(test_synaptic PRIVATE src tests)
-  target_link_libraries(test_synaptic PRIVATE synaptic_lib)
-  target_compile_definitions(test_synaptic PRIVATE
+  # Objects of their own that wait for `synaptic_first` and not for the library: they are compiled while the reader, one long
+  # file, is.
+  add_library(synaptic_test_objects OBJECT ${SYNAPTIC_TEST_SOURCES})
+  target_include_directories(synaptic_test_objects PRIVATE include src tests)
+  target_link_libraries(synaptic_test_objects PUBLIC Threads::Threads)
+  target_compile_definitions(synaptic_test_objects PRIVATE
     SYNAPTIC_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/examples"
     SYNAPTIC_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs")
+  synaptic_configure(synaptic_test_objects)
+  add_dependencies(synaptic_test_objects synaptic_first)
+  add_executable(test_synaptic $<TARGET_OBJECTS:synaptic_test_objects>)
+  target_link_libraries(test_synaptic PRIVATE synaptic_lib)
   synaptic_configure(test_synaptic)
   if(CMAKE_BUILD_TYPE STREQUAL "Coverage")
     # Every inline function of the headers, emitted whether or not anything calls it, so that
     # one nothing calls counts as not covered rather than not being seen at all.
-    target_sources(test_synaptic PRIVATE tests/coverage_headers.cpp)
+    target_sources(synaptic_test_objects PRIVATE tests/coverage_headers.cpp)
     set_source_files_properties(tests/coverage_headers.cpp PROPERTIES COMPILE_OPTIONS -fkeep-inline-functions)
   endif()
 endif()

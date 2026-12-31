@@ -9,6 +9,18 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **The library is a folder of Synaptic files**, `library/`, one for each module: the reader of texts (`reading.synaptic` and its parts),
+  the linking of words (`links.synaptic`), lists, texts, maps and the rest. They stood quoted inside three C++ files. Not a byte of a
+  module changed; `synaptic lib` lists them by the alphabet. Without CMake a `synaptic` takes two commands, of which the first puts the
+  library together (`sh library/embed.sh > library.cpp`).
+- **`ga_inverse` is faster, with the same digits**: 4.6 s where it took 33 s for a multivector of ten dimensions, 0.8 s for 2.4 s in nine
+  (on one thread). It takes 32 rows off each row at once, one fused kernel, and a backend is given that kernel where it was given 32.
+- **A pull request waits less for its checks**, and no test is left out. The unit tests' processes take the next test that no other has
+  taken, where each had a fixed quarter; the tests are compiled while the reader is; and no bot opens pull requests here any more. For the
+  check for data races, on one machine of 4 processors: its build takes 166 s where it took 222 s, its tests 264 s.
+- The pages and documents were read against the code once more: 37 statements that were wrong or no longer true are put right, among them
+  how a gate is declared, what crosses to C and JavaScript, and what holds for a poodle because it is a dog.
+
 ## 14.0.0
 
 Breaking: the language has another name, and with it its command, its files and every name that C, C++ and JavaScript see; a type of a
