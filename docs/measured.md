@@ -27,6 +27,7 @@ does not say otherwise; times move by some per cent from run to run:
 | `std:deflate` compiled, 1 MiB of generated text of common English words (0.3.0) | 302,608 bytes, where zlib gives 302,107 at its default level; 195 ms to compress and 10 ms to read back |
 | a `JsonStream` of `std:json` compiled, 1.06 GB of JSON lines, the text of each of 600,000 records taken (4.4.0, three runs) | 8.7 to 11.5 s, in less than 5 MB of memory |
 | an index of `std:index` compiled, eight million entries with keys of 36 bits (4.2.0) | 21.9 MB; a lookup takes 0.19 ms |
+| a grammar in IGL (`std:igl`), six rules and 1,852 bytes in its file, compiled, one thread, the machine shared: the 3,655 lines of a log of the package system of Ubuntu, 20 times over, 5.1 MB (after 14.0.0, three runs each, in turn) | every line fits; read by the grammar from the space 111 to 120 ms, by the module `igl_synaptic` makes of it 68 to 69 ms, the same facts; loaded and made ready to read in 0.3 ms |
 | coverage of `src/` and `include/` by the tests (`docker build --target coverage`, 3.3.0) | 99.6% of the lines, 99.7% of the functions, 84.5% of the branches |
 | release build (`docker build --target dist`) | the tarball unpacked on Debian 13: 53 of 53 checks with no compiler there; 7 of 7 examples built with its g++ 14.2.0 print what is expected, and a sentence is read by the grammar that comes with it; with Emscripten 3.1.6 on Ubuntu 24.04 its WebAssembly runtime is made, and a program and a library are built with it (4.4.0); 29 of 29 checks of the release script |
 

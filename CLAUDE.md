@@ -113,6 +113,12 @@ program written in it that keeps what texts say and answers questions about them
 - "Try the short pause" (settled as: a thread that has waited for most of a millisecond pauses between
   looks, a millisecond at most, so that threads with nothing to do leave the processors to others; it is
   still compare-exchange and a spin-wait, with no lock and no thread that wakes another)
+- "in case when stream ingested is based on unknown grammar how we can imply it and try to extract meaning", then "let's think how we can
+  create grammar builder from stream of bytes", then "we can try somehow to develop intermediate grammar programming language", then "i would
+  prefer to create new IGL (intermediate grammar language) which is based on EC-HNSW so it is fully compatible and compallable into synaptic
+  programming language (similar to IL for c#, f#, ...)" (settled as: `std:igl`, grammars of lines as rules of a few plain steps, whoever or
+  whatever writes them; each rule, step, text and place is an entry of a space, and a grammar there reads lines or is made into a Synaptic
+  module. Not settled: whether a builder may learn a grammar from text, which "nothing is learned from text" speaks against)
 
 ### On Meaning
 
