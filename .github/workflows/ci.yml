@@ -106,12 +106,12 @@ jobs:
   coverage:
     # The unit tests, tests/cli.sh, tests/native.sh and tests/site.sh on a build for coverage (docker target
     # coverage); the lines, functions and branches of src/ and include/ they ran (gcovr), held to the floor of
-    # tests/coverage-floor.txt. It runs everything unoptimised (38 minutes on 4 busy processors where it was
-    # measured), so it runs after a push to the default branch and on request, not on pull requests, and a release
-    # does not wait for it: the job test runs every test on every pull request.
+    # tests/coverage-floor.txt. It runs everything unoptimised (30 to 55 minutes, and over 90 on one slow machine),
+    # so it runs after a push to the default branch and on request, not on pull requests, and a release does not wait
+    # for it: the job test runs every test on every pull request.
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     permissions:
       contents: read
       packages: write  # the layer cache, ghcr.io/svr-net/conforma-cache
