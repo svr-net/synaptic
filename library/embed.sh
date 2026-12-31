@@ -9,6 +9,9 @@ cd "$(dirname "$0")"
 echo '// Made by library/embed.sh of the modules in library/.'
 echo '#include "synaptic/ast.hpp"'
 echo
+echo '// The standard asks a compiler for texts of 65,536 bytes at least, of which clang warns; GCC and clang take any length.'
+echo '#pragma GCC diagnostic ignored "-Woverlength-strings"'
+echo
 echo 'namespace synaptic {'
 echo
 echo 'const std::vector<LibraryModule>& library_modules() {'

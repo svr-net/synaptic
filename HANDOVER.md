@@ -15,8 +15,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 
 - This repository held an engine in C++ until December 2026 (tag v0.55; its files are in the history). Then the two repositories that
   took its place were joined here with their histories: svr-net/conforma, the language, to release 6.1.1 and its pull request 131, and
-  svr-net/meaning, the program that reads text, to release 13.0.1. Both are archived: nothing is changed there any more, and their
-  releases can still be downloaded. Numbers of pull requests in older commits and documents are those of
+  svr-net/meaning, the program that reads text, to release 13.0.1. Nothing is changed there any more (the owner archives both, and
+  svr-net/store, svr-net/compute and svr-net/knowledge, parts of the engine that was here before); their releases can still be downloaded. Numbers of pull requests in older commits and documents are those of
   the repository they were made in.
 - Both have one version from 14.0.0 on, above either's last, and the language is called Synaptic, which was Conforma until then. 14.0.0
   was released on 31 December 2026, from pull request 111.
