@@ -42,7 +42,7 @@ var tos: List<String> = [];
 var tags: List<String> = [];
 for i in 0 .. 30000 {
   froms = push(froms, "e" + str(i % 6000));
-  tos = push(tos, "e" + str((i * 7919 + 13) % 6000));
+  tos = push(tos, "e" + str((i * 7919 + 13 + i / 6000) % 6000));
   tags = push(tags, "t" + str(i % 3));
 }
 link(Big, froms, tags, tos);

@@ -1,7 +1,10 @@
 // A text read into a space by the reader that comes compiled with the language: from a function of any space, from an actor and twice,
 // and a text that is not there. The compiled program reads as the interpreter does.
 space World;
-space Other { dim: 4 }
+
+space Other {
+  dim: 4,
+}
 
 def told(S: Space, path: String) -> Result<Int, String> with actor_io, io {
   let facts = try read_into(S, path);
@@ -26,3 +29,4 @@ def main() -> Result<Unit, String> with actor_io, io {
   print(read_into(World, "no such file.txt"));
   return Ok();
 }
+

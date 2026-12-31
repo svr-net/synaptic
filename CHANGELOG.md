@@ -11,8 +11,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## 14.0.0
 
-Breaking for a program with a type of its own named `Space`, and for nothing else. The number is above that of Conforma's last release and
-of Meaning's, as the two are one repository and have one version from here on.
+Breaking for a program with a type of its own named `Space`, and for one that says the same link twice and counts both. The number is above
+that of Conforma's last release and of Meaning's, as the two are one repository and have one version from here on.
 
 - **`read_into(S, path)`: reading a text is a call of the language.** What an English text says becomes things and links of a space, and
   `over`, `under`, `match`, `nearest` and `save` answer as they do for what a program said itself. It needs no import. The reader is that of
