@@ -118,7 +118,9 @@ program written in it that keeps what texts say and answers questions about them
   prefer to create new IGL (intermediate grammar language) which is based on EC-HNSW so it is fully compatible and compallable into synaptic
   programming language (similar to IL for c#, f#, ...)" (settled as: `std:igl`, grammars of lines as rules of a few plain steps, whoever or
   whatever writes them; each rule, step, text and place is an entry of a space, and a grammar there reads lines or is made into a Synaptic
-  module. Not settled: whether a builder may learn a grammar from text, which "nothing is learned from text" speaks against)
+  module)
+- "go ahead with the grammar builder from bytes" (settled as: `igl_build` finds a grammar in IGL in a sample of lines nobody has written one
+  for, by counting bits. It is for such lines alone: English is read by its written grammar as before, of which nothing is learned from text)
 
 ### On Meaning
 

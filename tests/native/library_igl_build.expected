@@ -1,0 +1,19 @@
+grammar found
+rule line
+  take p1 to " "
+  is " install "
+  take p3 to " "
+  is " "
+  take p4 rest
+  link p3 "install 1" p1
+  link p3 "install 4" p4
+rule line
+  take p1 to " "
+  is " remove "
+  take p3 rest
+  link p3 "remove 1" p1
+
+Some([[perl, install 1, 12:30], [perl, install 4, 5.40]])
+Some([[perl, remove 1, 12:31]])
+Err(these lines have no form that enough of them share)
+exit 0

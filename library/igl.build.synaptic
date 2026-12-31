@@ -1,0 +1,638 @@
+// std:igl.build - the grammar builder of std:igl: a grammar in IGL for lines whose grammar nobody has written (igl_build).
+//
+// Lines of a machine repeat their form. Of all the ways to cut the lines at a mark, and to tell groups of them apart by a word they
+// share, the builder takes the one in which the lines are said in the fewest bits: each group its rule, each place what stands in it.
+// Where no form says the lines in fewer bits than they take as they stand, as in prose, there is none.
+private import "std:list" as list;
+private import "std:map" as map_of;
+private import "std:text" as txt;
+
+// The bits of a rule, of a place, and of a letter and a digit of a value.
+private const RULE = 40.0;
+private const PLACE = 12.0;
+private const LETTER = 6.0;
+private const DIGIT = 3.4;
+private const VALUE = 3.0;
+// How many lines have to share a form, how many are looked at, and how many ways to cut them are followed to the end.
+private const LEAST = 3;
+private const MOST = 4000;
+private const FOLLOWED = 4;
+// A group in which no word is fixed has to be said in so much less, and of forms that differ by no more than that the evener is taken.
+private const LOOSE = 0.75;
+private const NEAR = 1.2;
+
+// A mark that fields end at; `run`: as many of them as stand there.
+private struct Mark {
+  byte: U8,
+  run: Bool,
+}
+
+// The lines cut at a mark into as many fields as the shortest of them has, the last of which is the rest.
+private struct Table {
+  columns: List<List<String>>,
+  even: Bool,
+}
+
+private struct Form {
+  mark: Mark,
+  groups: List<List<String>>,
+}
+
+// A form as it is first weighed.
+private struct Weighed {
+  bits: Float,
+  form: Form,
+}
+
+// What all values of a place begin and end with.
+private struct Ends {
+  before: String,
+  after: String,
+}
+
+private struct Tried {
+  bits: Float,
+  share: Float,
+  even: Float,
+  form: Form,
+}
+
+// A place of a rule: its name, what it is called by, and what the lines have there.
+private struct Place {
+  name: String,
+  label: String,
+  told: Bool,
+  values: List<String>,
+}
+
+private def any_digit(s: String) -> Bool {
+  return list.any(bytes(s), fn(b: U8) => txt.is_digit(b));
+}
+
+private def all_digits(s: String) -> Bool {
+  return s != "" && list.all(bytes(s), fn(b: U8) => txt.is_digit(b));
+}
+
+private def in_word(b: U8) -> Bool {
+  return b >= 128 || b == 95 || txt.is_letter(b) || txt.is_digit(b);
+}
+
+private def is_blank(b: U8) -> Bool {
+  return b == 32 || b == 9;
+}
+
+private def written_mark(m: Mark) -> String {
+  return text([m.byte]);
+}
+
+// ---------------------------------------------------------------- bits
+private def value_bits(s: String) -> Float {
+  var bits = VALUE;
+  for b in bytes(s) {
+    bits += match (txt.is_digit(b)) {
+      true => DIGIT,
+      false => LETTER,
+    };
+  }
+  return bits;
+}
+
+// The bits that tell, for each of a list, which of its values it is.
+private def telling<K>(counts: Map<K, Int>) -> Float {
+  let n = float(map_of.fold_entries(counts, 0, fn(a: Int, k: K, c: Int) => a + c));
+  return map_of.fold_entries(counts, 0.0, fn(a: Float, k: K, c: Int) => a - float(c) * log2(float(c) / n));
+}
+
+private def counted(column: List<String>) -> Map<String, Int> {
+  return map_of.count_by(column, fn(v: String) => v);
+}
+
+// Each value written out where it comes first, and told from the others where it comes again.
+private def column_bits(column: List<String>) -> Float {
+  let n = float(len(column));
+  return map_of.fold_entries(counted(column), 0.0, fn(a: Float, v: String, c: Int) => a + value_bits(v) - float(c - 1) * log2(float(c) / n));
+}
+
+private def table_bits(t: Table) -> Float {
+  return list.fold(t.columns, 0.0, fn(a: Float, c: List<String>) => a + column_bits(c) + PLACE);
+}
+
+// The bits that tell which `n` of `all` are a rule's, and the rule.
+private def rule_bits(n: Int, all: Int) -> Float {
+  return RULE - log2(float(n) / float(all)) * float(n);
+}
+
+// ---------------------------------------------------------------- cutting
+// The fields of a line, `most` at most, the last of which is the rest; 0: all.
+private def cut(line: String, m: Mark, most: Int) -> List<String> {
+  let b = bytes(line);
+  var out: List<String> = [];
+  var from = 0;
+  var at = 0;
+  while (at < len(b) && (most == 0 || len(out) < most - 1)) {
+    if (b[at] != m.byte) {
+      at += 1;
+      continue;
+    }
+    out.append(slice(line, from, at));
+    at += 1;
+    while (m.run && at < len(b) && b[at] == m.byte) {
+      at += 1;
+    }
+    from = at;
+  }
+  out.append(slice(line, from, len(line)));
+  return out;
+}
+
+private def widths(lines: List<String>, m: Mark) -> List<Int> {
+  return list.collect(lines, fn(l: String) => len(cut(l, m, 0)));
+}
+
+private def table(lines: List<String>, m: Mark) -> Table {
+  let wide = widths(lines, m);
+  let least = unwrap(list.smallest(wide));
+  var columns: List<List<String>> = [];
+  for i in 0 .. least {
+    columns.append([]);
+  }
+  for l in lines {
+    let fields = cut(l, m, least);
+    for i in 0 .. least {
+      columns[i].append(fields[i]);
+    }
+  }
+  return Table(columns, unwrap(list.largest(wide)) == least);
+}
+
+// The marks that at least half of the lines have, and those of blanks once more as runs.
+private def marks(lines: List<String>) -> List<Mark> {
+  let kinds = list.dedup(lines);
+  var have: Map<Int, Int> = map();
+  var runs: Map<Int, Bool> = map();
+  for l in kinds {
+    let b = bytes(l);
+    var seen: Map<Int, Bool> = map();
+    for i in 0 .. len(b) {
+      if (!in_word(b[i])) {
+        seen[int(b[i])] = true;
+        if (i > 0 && b[i - 1] == b[i] && is_blank(b[i])) {
+          runs[int(b[i])] = true;
+        }
+      }
+    }
+    for x in keys(seen) {
+      have[x] = map_of.get_or(have, x, 0) + 1;
+    }
+  }
+  var out: List<Mark> = [];
+  for x in list.sorted(keys(have)) {
+    if (have[x] * 2 >= len(kinds)) {
+      out.append(Mark(u8(x), false));
+      if (has(runs, x)) {
+        out.append(Mark(u8(x), true));
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- groups
+// The lines apart by what they have in one column, or by how many fields they have, where that takes the fewest bits.
+private def apart(lines: List<String>, m: Mark) -> List<List<String>> {
+  let t = table(lines, m);
+  let n = float(len(lines));
+  let whole = table_bits(t) - PLACE * float(len(t.columns));
+  var best = 0.0;
+  var out = [lines];
+  for j in 0 .. len(t.columns) + 1 {
+    let by = match (j == 0) {
+      true => list.collect(widths(lines, m), fn(w: Int) => str(w)),
+      false => t.columns[j - 1],
+    };
+    var those: Map<String, List<String>> = map();
+    for i in 0 .. len(lines) {
+      if (!has(those, by[i])) {
+        those[by[i]] = [];
+      }
+      those[by[i]].append(lines[i]);
+    }
+    if (len(those) < 2) {
+      continue;
+    }
+    var won = 0.0;
+    var groups: List<List<String>> = [];
+    var rest: List<String> = [];
+    for v in keys(those) {
+      let own = those[v];
+      if (len(own) >= LEAST && (j == 0 || v != "" && !any_digit(v))) {
+        let less = float(len(own)) / n * whole - table_bits(table(own, m)) - rule_bits(len(own), len(lines));
+        if (less > 0) {
+          won += less;
+          groups.append(own);
+          continue;
+        }
+      }
+      rest = list.concat(rest, own);
+    }
+    if (won > best) {
+      best = won;
+      if (len(rest) > 0) {
+        groups.append(rest);
+      }
+      out = groups;
+    }
+  }
+  return out;
+}
+
+private def groups_of(lines: List<String>, m: Mark) -> List<List<String>> {
+  var out: List<List<String>> = [];
+  var open = [lines];
+  while (len(open) > 0) {
+    let next = open[len(open) - 1];
+    open = slice(open, 0, len(open) - 1);
+    if (len(next) < LEAST) {
+      continue;
+    }
+    let parts = apart(next, m);
+    if (len(parts) == 1) {
+      out.append(next);
+    } else {
+      open = list.concat(open, list.reversed(parts));
+    }
+  }
+  return list.sorted_by(out, fn(a: List<String>, b: List<String>) => len(a) > len(b));
+}
+
+private def is_fixed(column: List<String>) -> Bool {
+  return !any_digit(column[0]) && list.all(column, fn(v: String) => v == column[0]);
+}
+
+// The groups that are worth a rule, and the bits of all the lines by them.
+private def tried(lines: List<String>, m: Mark, groups: List<List<String>>, plain: Float) -> Tried {
+  let n = len(lines);
+  var bits = 0.0;
+  var held = 0;
+  var ruled = 0;
+  var kept: List<List<String>> = [];
+  for g in groups {
+    held += len(g);
+    var own = rule_bits(len(g), n);
+    var worded = false;
+    for c in table(g, m).columns {
+      if (!is_fixed(c)) {
+        own += PLACE + column_bits(c);
+      } else if (c[0] != "") {
+        own += value_bits(c[0]);
+        worded = worded || list.any(bytes(c[0]), fn(b: U8) => in_word(b));
+      }
+    }
+    let raw = column_bits(g);
+    if (own <= raw * match (worded) {
+      true => 1.0,
+      false => LOOSE,
+    }) {
+      bits += own;
+      ruled += len(g);
+      kept.append(g);
+    } else {
+      bits += raw;
+    }
+  }
+  let usual = unwrap(list.largest(values(map_of.count_by(widths(lines, m), fn(w: Int) => w))));
+  return Tried(bits + plain * float(n - held) / float(n), float(ruled) / float(n), float(usual) / float(n), Form(m, kept));
+}
+
+private def form_of(lines: List<String>) -> Option<Form> {
+  let n = len(lines);
+  let plain = column_bits(lines);
+  var first: List<Weighed> = [];
+  for m in marks(lines) {
+    let groups = groups_of(lines, m);
+    var bits = plain;
+    for g in groups {
+      bits += table_bits(table(g, m)) + rule_bits(len(g), n) - plain * float(len(g)) / float(n);
+    }
+    first.append(Weighed(bits, Form(m, groups)));
+  }
+  list.sort_by(inout first, fn(a: Weighed, b: Weighed) => a.bits < b.bits);
+  var good: List<Tried> = [];
+  for f in slice(first, 0, min(FOLLOWED, len(first))) {
+    let t = tried(lines, f.form.mark, f.form.groups, plain);
+    if (len(t.form.groups) > 0 && t.bits < plain) {
+      good.append(t);
+    }
+  }
+  if (len(good) == 0) {
+    return None;
+  }
+  let low = unwrap(list.smallest(list.collect(good, fn(t: Tried) => t.bits)));
+  good = list.keep(good, fn(t: Tried) => t.bits <= low * NEAR);
+  list.sort_by(inout good, fn(a: Tried, b: Tried) => better(a, b));
+  return match (good[0].share >= 0.5) {
+    true => Some(good[0].form),
+    false => None,
+  };
+}
+
+// More of the lines ruled, to a tenth of them; then more of them with as many fields; then a blank before another mark.
+private def better(a: Tried, b: Tried) -> Bool {
+  let x = round(a.share * 10);
+  let y = round(b.share * 10);
+  if (x != y) {
+    return x > y;
+  }
+  if (a.even != b.even) {
+    return a.even > b.even;
+  }
+  return is_blank(a.form.mark.byte) && !is_blank(b.form.mark.byte);
+}
+
+// ---------------------------------------------------------------- what stands around a value
+private const OPENS = "\"'([{<";
+private const SHUTS = "\"')]}>";
+
+private def shut_of(open: String) -> String {
+  return match (txt.find_text(OPENS, open)) {
+    Some(i) => slice(SHUTS, i, i + 1),
+    None => "",
+  };
+}
+
+// Where the value begins in what every one of a column has at its start up to a "=", as in "door=open"; 0 where they have none.
+private def named_until(all: List<String>) -> Int {
+  return match (txt.find_text(all[0], "=")) {
+    Some(i) => match (list.all(all, fn(v: String) => txt.starts_with(v, slice(all[0], 0, i + 1)))) {
+      true => i + 1,
+      false => 0,
+    },
+    None => 0,
+  };
+}
+
+// What every value begins with and ends with that is not a part of it: a name and "=", quotation marks and brackets around it, and
+// from the first blank or quotation mark, or from the colons and commas at its end, what all of them have there.
+private def around(column: List<String>) -> Ends {
+  let all = list.dedup(column);
+  var same = all[0];
+  for v in all {
+    var k = 0;
+    let b = bytes(v);
+    let s = bytes(same);
+    while (k < len(b) && k < len(s) && b[len(b) - 1 - k] == s[len(s) - 1 - k]) {
+      k += 1;
+    }
+    same = slice(v, len(v) - k, len(v));
+  }
+  let s = bytes(same);
+  var points = len(s);
+  while (points > 0 && (s[points - 1] == 58 || s[points - 1] == 44 || s[points - 1] == 59)) {
+    points -= 1;
+  }
+  var k = 0;
+  while (k < points && !is_blank(s[k]) && s[k] != 34 && s[k] != 39) {
+    k += 1;
+  }
+  var after = slice(same, k, len(same));
+  let from = named_until(all);
+  let cores = list.collect(all, fn(v: String) => slice(v, min(from, len(v) - len(after)), len(v) - len(after)));
+  var before = slice(cores[0], 0, min(1, len(cores[0])));
+  let shut = shut_of(before);
+  if (before == "" || shut == "" || !list.all(cores, fn(v: String) => txt.starts_with(v, before))) {
+    before = "";
+  } else if (!txt.starts_with(after, shut)) {
+    if (list.all(cores, fn(v: String) => len(v) > 1 && txt.ends_with(v, shut))) {
+      after = shut + after;
+    } else {
+      before = "";
+    }
+  }
+  before = slice(all[0], 0, from) + before;
+  return match (list.all(all, fn(v: String) => len(v) > len(before) + len(after))) {
+    true => Ends(before, after),
+    false => Ends("", ""),
+  };
+}
+
+// ---------------------------------------------------------------- what is said of what
+private def mostly_words(all: List<String>) -> Bool {
+  return 2 * list.count(all, fn(v: String) => txt.is_digit(bytes(v)[0])) < len(all);
+}
+
+// The place the others are said of: the one whose values tell the most of theirs, and rather one that does not begin with a digit,
+// as names do and dates and numbers do not. Where none tells anything, the first whose values are all different, else the first.
+private def thing(places: List<Place>) -> Option<Int> {
+  let named = list.keep(list.range(0, len(places)), fn(i: Int) => !list.contains(places[i].values, "") && !list.all(places[i].values, fn(v: String) => all_digits(v)));
+  let words = list.keep(named, fn(i: Int) => mostly_words(keys(counted(places[i].values))));
+  let among = match (len(words) > 0) {
+    true => words,
+    false => named,
+  };
+  var best = 0.000001;
+  var out: Option<Int> = None;
+  for i in among {
+    let own = telling(counted(places[i].values));
+    var told = 0.0;
+    for j in 0 .. len(places) {
+      if (i != j) {
+        let other = counted(places[j].values);
+        let pairs = map_of.count_by(list.range(0, len(places[i].values)), fn(r: Int) => str(len(places[i].values[r])) + " " + places[i].values[r] + places[j].values[r]);
+        told += telling(other) + own - telling(pairs) - float(len(pairs)) * log2(float(len(other)));
+      }
+    }
+    if (told > best) {
+      best = told;
+      out = Some(i);
+    }
+  }
+  if (is_some(out) || len(among) == 0) {
+    return out;
+  }
+  return match (list.find(among, fn(i: Int) => len(counted(places[i].values)) == len(places[i].values))) {
+    Some(i) => Some(i),
+    None => Some(among[0]),
+  };
+}
+
+// ---------------------------------------------------------------- the grammar
+private def quoted(s: String) -> String {
+  return "\"" + txt.replace(txt.replace(txt.replace(s, "\\", "\\\\"), "\"", "\\\""), "\t", "\\t") + "\"";
+}
+
+// The word before a "=", or before a ":" where the lines are not cut at it, that the text before a place ends with.
+private def word_before(s: String, m: Mark) -> String {
+  let b = bytes(s);
+  var end = len(b);
+  while (end > 0 && !in_word(b[end - 1])) {
+    end -= 1;
+  }
+  if (end == len(b) || b[end] != 61 && (b[end] != 58 || m.byte == 58)) {
+    return "";
+  }
+  var from = end;
+  while (from > 0 && (in_word(b[from - 1]) || b[from - 1] == 45)) {
+    from -= 1;
+  }
+  return slice(s, from, end);
+}
+
+private def is_step(fixed: String) -> String {
+  return match (fixed == "") {
+    true => "",
+    false => "  is " + quoted(fixed) + "\n",
+  };
+}
+
+// The word a group has in a field where another group has something else: what the lines of a rule say that those of
+// the others do not, and a space.
+private def own_word(group: List<String>, f: Form) -> String {
+  let c = table(group, f.mark).columns;
+  for j in 0 .. len(c) {
+    let word = c[j][0];
+    if (is_fixed(c[j]) && word != "" && list.all(bytes(word), fn(b: U8) => in_word(b)) && list.any(f.groups, fn(g: List<String>) => list.any(g, fn(l: String) => !has_field(cut(l, f.mark, 0), j, word)))) {
+      return word + " ";
+    }
+  }
+  return "";
+}
+
+private def has_field(fields: List<String>, j: Int, word: String) -> Bool {
+  return j < len(fields) && fields[j] == word;
+}
+
+private def rule_of(group: List<String>, f: Form, head: List<String>) -> String {
+  let m = f.mark;
+  let t = table(group, m);
+  let n = len(t.columns);
+  let mark = written_mark(m);
+  let own = own_word(group, f);
+  var out = "rule line\n";
+  var fixed = "";
+  var before = "";
+  var places: List<Place> = [];
+  for j in 0 .. n {
+    let c = t.columns[j];
+    if (j > 0) {
+      fixed += mark;
+      before += mark;
+      if (m.run) {
+        out += is_step(fixed) + "  many blank\n";
+        fixed = "";
+      }
+    }
+    if (is_fixed(c)) {
+      fixed += c[0];
+      before += c[0];
+      continue;
+    }
+    let full = !list.contains(c, "");
+    let ends = match (full) {
+      true => around(c),
+      false => Ends("", ""),
+    };
+    let last = j == n - 1;
+    let values = list.collect(c, fn(v: String) => slice(v, len(ends.before), len(v) - len(ends.after)));
+    let p = "p" + str(j + 1);
+    out += is_step(fixed + ends.before);
+    if (list.all(values, fn(v: String) => all_digits(v))) {
+      out += "  take " + p + " digits\n";
+    } else if (last && ends.after == "") {
+      out += "  take " + p + " rest\n";
+    } else if (full) {
+      out += "  take " + p + " to " + quoted(ends.after + match (last) {
+        true => "",
+        false => mark,
+      }) + "\n";
+    } else {
+      out += "  call maybe " + p + "\n";
+    }
+    let word = match (len(head) == n) {
+      true => head[j],
+      false => word_before(before + ends.before, m),
+    };
+    places.append(Place(p, match (word == "") {
+      true => own + str(j + 1),
+      false => word,
+    }, word != "", values));
+    fixed = ends.after;
+    before = ends.after;
+  }
+  out += is_step(fixed);
+  if (len(places) == 1 && places[0].told) {
+    return out + "  lies " + places[0].name + " " + quoted(places[0].label) + "\n";
+  }
+  match (thing(places)) {
+    Some(of) => {
+      for i in 0 .. len(places) {
+        if (i != of) {
+          out += "  link " + places[of].name + " " + quoted(places[i].label) + " " + places[i].name + "\n";
+        }
+      }
+    }
+    None => {
+    }
+  }
+  return out;
+}
+
+// Whether a line names the columns of the lines after it: it has no digit, and a column has one in each of its values; it has as many
+// fields, all different, and none of them is a value of its column.
+private def names_columns(line: String, form: Form) -> Bool {
+  let head = cut(line, form.mark, 0);
+  return list.any(form.groups, fn(g: List<String>) => names_these(head, table(g, form.mark).columns));
+}
+
+private def names_these(head: List<String>, columns: List<List<String>>) -> Bool {
+  let n = len(columns);
+  return len(head) == n && !list.contains(head, "") && len(list.dedup(head)) == n && !list.any(list.range(0, n), fn(i: Int) => list.contains(columns[i], head[i])) && list.any(columns, fn(c: List<String>) => list.all(c, fn(v: String) => any_digit(v)));
+}
+
+def built(name: String, sample: String) -> Result<String, String> {
+  let all = list.keep(txt.lines(sample), fn(l: String) => l != "");
+  let every = max(1, (len(all) + MOST - 1) / MOST);
+  var lines: List<String> = [];
+  // one of each `every` lines, not always the same one, as lines may take turns
+  for i in 0 .. (len(all) + every - 1) / every {
+    lines.append(all[min(i * every + (i * 40503 >> 4) % every, len(all) - 1)]);
+  }
+  var head: List<String> = [];
+  var form: Option<Form> = None;
+  if (len(lines) > LEAST && !any_digit(lines[0])) {
+    form = form_of(slice(lines, 1, len(lines)));
+    match (form) {
+      Some(f) => {
+        if (names_columns(lines[0], f)) {
+          head = cut(lines[0], f.mark, 0);
+        }
+      }
+      None => {
+      }
+    }
+  }
+  if (len(head) == 0) {
+    form = form_of(lines);
+  }
+  return match (form) {
+    Some(f) => Ok(grammar_of(name, f, head, lines[0])),
+    None => Err("these lines have no form that enough of them share"),
+  };
+}
+
+private def grammar_of(name: String, f: Form, head: List<String>, first: String) -> String {
+  var out = "grammar " + name + "\n";
+  if (len(head) > 0) {
+    out += "rule line\n" + is_step(first);
+  }
+  for g in f.groups {
+    out += rule_of(g, f, head);
+  }
+  let mark = quoted(written_mark(f.mark));
+  if (txt.contains_text(out, "\n  many blank\n")) {
+    out += "rule blank\n  is " + mark + "\n";
+  }
+  if (txt.contains_text(out, "\n  call maybe ")) {
+    out += "rule maybe\n  take x to " + mark + "\nrule maybe\n";
+  }
+  return out;
+}

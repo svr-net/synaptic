@@ -1123,6 +1123,8 @@
 <h3 id="lib-igl">std:igl - IGL, the intermediate grammar language.</h3>
 <p>A grammar of lines as rules of plain steps, kept in the space <code>Grammars</code>, which the module declares, or in one of the program (<code>import "std:igl" in Zoo;</code>). The steps are on <a href="library.html#igl">the library's page</a>. A grammar is a <a href="spaces.html#parts">part of the space</a>: <code>save(Grammars, path, in: name)</code> keeps it.</p>
 <dl class="terms">
+<dt id="std-igl-igl_build"><code>igl_build(name: String, sample: Bytes) -&gt; Result&lt;String, String&gt;</code></dt>
+<dd>A grammar in IGL for lines whose grammar is not known, found in a sample of them; an error where fewer than half of them have a form worth a rule. It is what <code>igl_put</code> takes.</dd>
 <dt id="std-igl-igl_put"><code>igl_put(source: String) -&gt; Result&lt;String, String&gt; with actor_io</code></dt>
 <dd>Checks a grammar written in IGL and puts it into the space under its name, which it gives; an error says what is wrong, with the line or the rule.</dd>
 <dt id="std-igl-igl_text"><code>igl_text(name: String) -&gt; Result&lt;String, String&gt; with actor_io</code></dt>

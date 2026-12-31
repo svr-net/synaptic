@@ -22,6 +22,7 @@
 //   give PLACE                what this rule stands for; without it, all that it took
 //   lies A B                  says that A lies in B
 //   link A LABEL B            says a link; A, LABEL and B are places or "texts"
+private import "std:igl.build" as build;
 private import "std:igl.run" as run;
 private import "std:list" as list;
 private import "std:map" as map_of;
@@ -341,6 +342,16 @@ private def first_calls(ways: List<Way>, rule: String, empty: List<String>) -> L
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- a grammar nobody has written
+// A grammar in IGL for lines of a form that is not known, found in a sample of them, or why there is none. What it calls by a number is
+// the field of the line that has that number. It is what `igl_put` takes.
+def igl_build(name: String, sample: Bytes) -> Result<String, String> {
+  if (!is_name(name)) {
+    return Err("a grammar's name is letters, digits and _");
+  }
+  return build.built(name, text(sample));
 }
 
 // ---------------------------------------------------------------- in the space

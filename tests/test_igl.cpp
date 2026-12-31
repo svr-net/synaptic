@@ -156,3 +156,39 @@ TEST(igl, what_is_wrong_is_said_with_its_line_or_its_rule) {
   refused({"grammar g", "rule a", "  take x rest", "  call b", "rule b", "  call c", "rule c", "  call a", "rule c", "  is \"x\""},
           "rule a: it calls itself before it has taken anything");
 }
+
+namespace {
+
+/// What `igl_build` makes of lines, and what the grammar says of one more line, or of the last of them.
+void builds(const std::string& make, const std::string& line, const std::string& want) {
+  prints("import \"std:igl\";\nvar s = \"\";\n" + make + "let g = unwrap(igl_build(\"g\", bytes(s)));\nprint(g);\nprint(igl_read(unwrap(igl_reader(unwrap(igl_put(g)))), \"" + line + "\"));\n",
+         want);
+}
+
+}  // namespace
+
+TEST(igl, a_grammar_is_found_for_a_table_that_names_its_columns) {
+  builds("s = \"name  age town\\n\";\nfor i in 0 .. 12 {\n  s += \"n\" + [\"a\", \"b\", \"c\", \"d\"][i % 4] + [\"x\", \"y\", \"z\"][i % 3] + \"   \" + str(20 + i) + [\" oslo\", \" rome\"][i % 2] + \"\\n\";\n}\n",
+         "kim 7 lima",
+         "grammar g\nrule line\n  is \"name  age town\"\nrule line\n  take p1 to \" \"\n  is \" \"\n  many blank\n  take p2 digits\n  is \" \"\n  many blank\n"
+         "  take p3 rest\n  link p1 \"age\" p2\n  link p1 \"town\" p3\nrule blank\n  is \" \"\n\nSome([[kim, age, 7], [kim, town, lima]])\n");
+}
+
+TEST(igl, a_grammar_is_found_with_names_marks_around_values_and_empty_fields) {
+  // more lines than are looked at, which take turns
+  builds("for i in 0 .. 4100 {\n  s += \"id=\" + str(i) + \" who=[\" + [\"ann\", \"bob\", \"eve\"][i % 3] + \"] at=\\\"\" + [\"oslo\", \"rome\"][i % 2] + \"\\\"\\n\";\n}\n",
+         "id=9999 who=[kim] at=\\\"lima\\\"",
+         "grammar g\nrule line\n  is \"id=\"\n  take p1 digits\n  is \" who=[\"\n  take p2 to \"] \"\n  is \"] at=\\\"\"\n  take p3 to \"\\\"\"\n  is \"\\\"\"\n"
+         "  link p2 \"id\" p1\n  link p2 \"at\" p3\n\nSome([[kim, id, 9999], [kim, at, lima]])\n");
+  builds("for i in 0 .. 40 {\n  s += [\"ann\", \"bob\", \"eve\", \"dan\"][i % 4] + \";\" + [\"\", \"oslo\", \"rome\"][i % 3] + \";\" + [\"up:\", \"down:\"][i / 4 % 2] + \"\\n\";\n}\n",
+         "kim;;up:",
+         "grammar g\nrule line\n  take p1 to \";\"\n  is \";\"\n  call maybe p2\n  is \";\"\n  take p3 to \":\"\n  is \":\"\n  link p1 \"2\" p2\n  link p1 \"3\" p3\n"
+         "rule maybe\n  take x to \";\"\nrule maybe\n\nSome([[kim, 2, ], [kim, 3, up]])\n");
+}
+
+TEST(igl, no_grammar_is_found_where_lines_share_no_form) {
+  prints("import \"std:igl\";\nfor s in [\"\", \"one\\n\", \"The cat sat on the mat.\\nNobody saw it there, not even the dog.\\nLater it rained.\\nWe went home.\\n\"] {\n"
+         "  print(igl_build(\"g\", bytes(s)));\n}\nprint(igl_build(\"1g\", bytes(\"a b\")));\n",
+         "Err(these lines have no form that enough of them share)\nErr(these lines have no form that enough of them share)\n"
+         "Err(these lines have no form that enough of them share)\nErr(a grammar's name is letters, digits and _)\n");
+}

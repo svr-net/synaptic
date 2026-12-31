@@ -2818,6 +2818,7 @@ does not fit: no such line
 
 | Function | Does |
 |---|---|
+| `igl_build(name, sample)` | a grammar in IGL, as text, for lines whose grammar is not known, found in `Bytes` of them, or why there is none |
 | `igl_put(source)` | checks a grammar written in IGL, puts it into the space and gives its name, or says what is wrong and in which line or rule (`actor_io`, as the next three) |
 | `igl_text(name)` | the grammar the space holds under that name, written in IGL |
 | `igl_reader(name)` | an `IglReader` of it |
@@ -2838,7 +2839,70 @@ does not fit: no such line
 - Rules may call one another 64 deep; a line that needs more does not fit. `call` and `many` take the
   first way that fits and do not come back for another when a later step fails.
 - `igl_say` links a thing by "is" to what lies in it already, and leaves out a fact with an empty name.
-- No grammar is learned here: IGL says what a grammar is, not where it comes from.
+
+Where nobody has written a grammar, `igl_build(name, sample)` finds one in a sample of the lines, given as
+bytes. Of all the ways to cut the lines at a mark, and to tell groups of them apart by a word they share, it
+takes the one that says the sample in the fewest bits: each group its rule, each place what stands in it.
+
+```synaptic
+import "std:igl";
+
+const LINES: List<String> = [
+  "09:12 install bash 5.2", "09:14 install vim 9.1", "09:20 remove nano", "09:31 install bash 5.3",
+  "10:02 remove vim", "10:05 install nano 7.2", "10:09 remove bash", "10:44 install vim 9.0",
+  "11:10 remove nano", "11:15 install bash 5.1", "11:48 remove vim", "11:52 install nano 7.1"
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for line in LINES {
+    sample += line + "\n";
+  }
+  // nobody has written this grammar
+  let source = try igl_build("found", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  // lines that were not in the sample
+  print(igl_read(reader, "12:30 install perl 5.40"));
+  print(igl_read(reader, "12:31 remove perl"));
+  print(igl_build("prose", bytes("The cat sat on the mat.\nNobody saw it there.\nIt rained.\n")));
+  return Ok();
+}
+```
+
+prints
+
+```
+grammar found
+rule line
+  take p1 to " "
+  is " install "
+  take p3 to " "
+  is " "
+  take p4 rest
+  link p3 "install 1" p1
+  link p3 "install 4" p4
+rule line
+  take p1 to " "
+  is " remove "
+  take p3 rest
+  link p3 "remove 1" p1
+
+Some([[perl, install 1, 12:30], [perl, install 4, 5.40]])
+Some([[perl, remove 1, 12:31]])
+Err(these lines have no form that enough of them share)
+```
+
+- What comes out is IGL as a person would write it, to put into the space, to read and to change. It knows
+  no language and no format, so a place is called by the word before its "=" or ":", by its column where the
+  first line names the columns, and else by the number of its field, with the word before it that tells
+  this rule's lines from those of the others ("install 1").
+- Each line speaks of one thing, the others are linked from it: the place whose values tell the most of what
+  stands in the other places. This is a guess from counting, and the step to look at first.
+- It finds one level of fields in lines, each line by itself: no fields within fields, no records of several
+  lines, nothing that nests. Where fewer than half of the lines have a form worth a rule, as in prose, it
+  gives an error and no grammar. A dozen lines may do; it looks at 4,000 at most, taken from all of the sample.
+- Lines of a form that the sample did not have do not fit. A program can keep them and build a grammar of them.
 
 `std:grammar` reads text by a grammar learned from a treebank: sentences that people have
 read, each word with its lemma, its part of speech and the relation that joins it to the
