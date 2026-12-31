@@ -2397,7 +2397,17 @@ private def begins(b: Bytes, head: Bytes) -> Bool {
 }
 
 private def ends(b: Bytes, tail: Bytes) -> Bool {
-  return len(b) >= len(tail) && slice(b, len(b) - len(tail), len(b)) == tail;
+  return len(b) >= len(tail) && stands_at(b, len(b) - len(tail), tail);
+}
+
+// Whether some bytes, no more than there are from a place on, stand there.
+private def stands_at(b: Bytes, at: Int, what: Bytes) -> Bool {
+  for i in 0 .. len(what) {
+    if (b[at + i] != what[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // What an ending makes of a stem, by the first of its rules that fits it; nothing where none does.
@@ -2575,7 +2585,7 @@ private def known(t: Tables, b: Bytes) -> Bool {
 // The first of these marks that stands at a place of a word, with a letter after it; its length, 0 where none does.
 private def mark_at(marks: List<Bytes>, b: Bytes, at: Int) -> Int {
   for m in marks {
-    if (at + len(m) < len(b) && slice(b, at, at + len(m)) == m) {
+    if (at + len(m) < len(b) && stands_at(b, at, m)) {
       return len(m);
     }
   }
@@ -3014,31 +3024,35 @@ private def add_words(r: LinkReader, run: Run, inout x: Words) {
   }
   for i in 0 .. len(run.words) {
     let w = run.words[i];
-    let there = match (w.first) {
-      true => r.met.first[w.form],
-      false => r.met.words[w.form],
-    };
-    for p in there.phrases {
-      let n = len(p.words);
-      if (i + n > len(run.words)) {
-        continue;
-      }
-      var stands = true;
-      for k in 1 .. n {
-        stands = stands && run.words[i + k].form == p.words[k];
-      }
-      if (stands) {
-        for k in 0 .. n {
-          if (!list.contains(here[i + k], p.looks[k])) {
-            here[i + k].append(p.looks[k]);
-          }
+    if (w.first) {
+      add_word(r, run, i, r.met.first[w.form], inout here, inout x);
+    } else {
+      add_word(r, run, i, r.met.words[w.form], inout here, inout x);
+    }
+  }
+}
+
+private def add_word(r: LinkReader, run: Run, i: Int, there: MetWord, inout here: List<List<Int>>, inout x: Words) {
+  for p in there.phrases {
+    let n = len(p.words);
+    if (i + n > len(run.words)) {
+      continue;
+    }
+    var stands = true;
+    for k in 1 .. n {
+      stands = stands && run.words[i + k].form == p.words[k];
+    }
+    if (stands) {
+      for k in 0 .. n {
+        if (!list.contains(here[i + k], p.looks[k])) {
+          here[i + k].append(p.looks[k]);
         }
       }
     }
-    x.words.append(PWord(w.form, run.toks[i].start, run.toks[i].end, there.guessed));
-    let got = numbered_in(r.met, list.concat(there.looks, here[i]), inout x);
-    x.went.append(got);
   }
+  x.words.append(PWord(run.words[i].form, run.toks[i].start, run.toks[i].end, there.guessed));
+  let got = numbered_in(r.met, list.concat(there.looks, here[i]), inout x);
+  x.went.append(got);
 }
 
 // The sentence's numbers of a word's entries, in order: each reading is numbered where the sentence first has it.
@@ -3824,7 +3838,8 @@ private def grouped_edges(ns: Int, a: List<Edge>, inout count: List<Int>, inout 
 // the seam alone. The word after the last (and, with an empty first word, the one before the first) is a word of no
 // links.
 // Per pair of words (left * (n + 1) + right) a `Cell` says where these are; `some` and `somep` are the rows that have a bit
-// in `r` or `p`, and in `p`. `after`, `nw` words for each left word, has as bits the right words that may go on
+// in `r` or `p`, and in `p`. `used` and `marked`: how much of `r` and `p`, and of `some` and `somep`, tables have; the rest is
+// zeros, room for more. `after`, `nw` words for each left word, has as bits the right words that may go on
 // after it, and `before`, `nw` for each right word, the left words with a row in `some`: only a word in both can stand
 // between two others.
 private struct Spans {
@@ -3835,6 +3850,8 @@ private struct Spans {
   m: List<U64>,
   some: List<U64>,
   somep: List<U64>,
+  used: Int,
+  marked: Int,
   nw: Int,
   after: List<U64>,
   before: List<U64>,
@@ -3967,7 +3984,7 @@ private def seats_of(t: Tables, s: Sent) -> Seats {
 
 private def no_spans(n: Int) -> Spans {
   let nw = n / 64 + 1;
-  var c = Spans(n, [], [], [], [], [], [], nw, [], []);
+  var c = Spans(n, [], [], [], [], [], [], 0, 0, nw, [], []);
   for i in 0 .. nw * (n + 1) {
     c.after.append(u64(0));
     c.before.append(u64(0));
@@ -3998,8 +4015,8 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
   let n1 = s.n + 1;
   let gap = r - l;
   let cell = l * n1 + r;
-  let base = len(c.r);
-  let sb = len(c.some);
+  let base = c.used;
+  let sb = c.marked;
   let nrows = s.r.s0[l + 1] - s.r.s0[l];
   let sw = nrows + 63 >> 6;
   var wr = 1;
@@ -4125,15 +4142,24 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
 
 // Room for the table of two words: `n` words of its rows, and `sw` of what says which have a bit.
 private def add_rows(inout c: Spans, n: Int, sw: Int) {
-  for k in 0 .. n {
-    c.r.append(u64(0));
-    c.p.append(u64(0));
+  c.used += n;
+  if (c.used > len(c.r)) {
+    for k in 0 .. imax(n, ROOM) {
+      c.r.append(u64(0));
+      c.p.append(u64(0));
+    }
   }
-  for k in 0 .. sw {
-    c.some.append(u64(0));
-    c.somep.append(u64(0));
+  c.marked += sw;
+  if (c.marked > len(c.some)) {
+    for k in 0 .. imax(sw, ROOM) {
+      c.some.append(u64(0));
+      c.somep.append(u64(0));
+    }
   }
 }
+
+// How much room is made for tables at a time, in 64-bit words.
+private const ROOM: Int = 1024;
 
 // What word `r` may go on with, given what lies between it and word `l`.
 private def go_on(s: Sent, o: Seats, inout c: Spans, l: Int, r: Int) {
@@ -4310,6 +4336,8 @@ private def take_tables(from: Spans, first: Int, last: Int, shift: Int, inout c:
   for x in from.somep {
     c.somep.append(x);
   }
+  c.used = len(c.r);
+  c.marked = len(c.some);
   for l in first .. last {
     for r in l + 1 .. last {
       let i = l * (from.n + 1) + r;
@@ -4606,11 +4634,11 @@ private def ends_on(tp: Templates, k: Int, from: Int) -> List<Int> {
 // `heads_of` gives them.
 private def phrase_part(t: Tables, tp: Templates, s: Sent, c: Spans, inout q: Items, a: Int, b: Int, heads: Heads) -> Int {
   var ways: List<Making> = [];
-  for w in a .. b + 1 {
-    let z = w / 64;
-    if (heads.left[a * heads.wide + z] & heads.right[b * heads.wide + z] & u64(1) << u64(w % 64) == u64(0)) {
-      continue;
-    }
+  for at in a / 64 .. b / 64 + 1 {
+  var both = heads.left[a * heads.wide + at] & heads.right[b * heads.wide + at];
+  while (both != u64(0)) {
+    let w = at * 64 + trailing_zeros(both);
+    both = both & both - u64(1);
     let ps = open_pairs(tp, s, c, a - 1, w, b);
     var i = 0;
     while (i < len(ps)) {
@@ -4633,6 +4661,7 @@ private def phrase_part(t: Tables, tp: Templates, s: Sent, c: Spans, inout q: It
       ways.append(Making(g, h, least, s.ee[ps[i + 2]]));
       i += 3;
     }
+  }
   }
   if (len(ways) == 0) {
     return -1;
@@ -5238,8 +5267,9 @@ private def kept_top(t: Tables, q: Items, top: Int, n: Nodes) -> Kept {
     list.sort(inout heads);
   }
   var res = Kept(true, n.cost[last], [], [], [], heads, []);
-  shared_links(n, last, inout res);
-  readings_of(t, n, last, inout res);
+  let u = under(n, last);
+  shared_links(n, u, inout res);
+  readings_of(t, n, u, inout res);
   return res;
 }
 
@@ -5394,55 +5424,87 @@ private def middle_stop(stops: List<Bool>, from: Int, to: Int) -> Int {
   return cut;
 }
 
-// The links of every linkage under a node, and those of some.
-private def shared_links(n: Nodes, end: Int, inout res: Kept) {
-  var need: List<Bool> = [];
-  let nn = len(n.open);
-  for i in 0 .. nn {
-    need.append(false);
+// The nodes under a node, itself the last of them, in their order (`ids`); `at` is where each of all the nodes stands there.
+private struct Under {
+  ids: List<Int>,
+  at: List<Int>,
+}
+
+private def under(n: Nodes, end: Int) -> Under {
+  var at: List<Int> = [];
+  for i in 0 .. end + 1 {
+    at.append(-1);
   }
-  need[end] = true;
-  var some: Map<Int, Bool> = [:];
-  var i = nn - 1;
+  at[end] = 0;
+  var ids: List<Int> = [];
+  var i = end;
   while (i >= 0) {
-    if (need[i]) {
+    if (at[i] >= 0) {
+      ids.append(i);
       for d in n.m0[i] .. n.m0[i + 1] {
-        need[n.ma[d]] = true;
+        at[n.ma[d]] = 0;
         if (n.mb[d] >= 0) {
-          need[n.mb[d]] = true;
-        }
-        if (n.mt[d] >= 0) {
-          some[n.mt[d]] = true;
+          at[n.mb[d]] = 0;
         }
       }
     }
     i -= 1;
   }
+  ids = list.reversed(ids);
+  for k in 0 .. len(ids) {
+    at[ids[k]] = k;
+  }
+  return Under(ids, at);
+}
+
+// The links of every linkage under a node, and those of some.
+private def shared_links(n: Nodes, u: Under, inout res: Kept) {
+  var some: List<Int> = [];
   var sures: List<List<Int>> = [];
-  for i in 0 .. nn {
+  for i in u.ids {
     var got: List<Int> = [];
-    if (need[i]) {
-      for d in n.m0[i] .. n.m0[i + 1] {
-        var mine = sures[n.ma[d]];
-        if (n.mb[d] >= 0) {
-          mine = join_sorted(mine, sures[n.mb[d]]);
-        }
-        if (n.mt[d] >= 0) {
-          mine = join_sorted(mine, [n.mt[d]]);
-        }
-        if (d == n.m0[i]) {
-          got = mine;
-        } else {
-          got = meet(got, mine);
-        }
+    for d in n.m0[i] .. n.m0[i + 1] {
+      var mine = sures[u.at[n.ma[d]]];
+      if (n.mb[d] >= 0) {
+        mine = join_sorted(mine, sures[u.at[n.mb[d]]]);
+      }
+      if (n.mt[d] >= 0) {
+        some.append(n.mt[d]);
+        add_sorted(n.mt[d], inout mine);
+      }
+      if (d == n.m0[i]) {
+        got = mine;
+      } else {
+        got = meet(got, mine);
       }
     }
     sures.append(got);
   }
-  res.sure = sures[end];
-  var all = keys(some);
-  list.sort(inout all);
-  res.some = all;
+  res.sure = sures[len(sures) - 1];
+  list.sort(inout some);
+  for x in some {
+    if (len(res.some) == 0 || res.some[len(res.some) - 1] != x) {
+      res.some.append(x);
+    }
+  }
+}
+
+// Puts a number into a sorted list that may have it already.
+private def add_sorted(x: Int, inout to: List<Int>) {
+  var k = len(to);
+  while (k > 0 && to[k - 1] > x) {
+    k -= 1;
+  }
+  if (k > 0 && to[k - 1] == x) {
+    return;
+  }
+  to.append(x);
+  var i = len(to) - 1;
+  while (i > k) {
+    to[i] = to[i - 1];
+    i -= 1;
+  }
+  to[k] = x;
 }
 
 // Per link of `some` the first of them that joins the same words by the same type: the capital letters its name begins with.
@@ -5471,40 +5533,23 @@ private const MOST_READINGS: Int = 64;
 // The readings under a node whose linkages have the links `res.some`: the sets of links that are the shortest in all, each with
 // every link of such a linkage that is one of its own but for the rest of the name; and the entries their words are read as. A
 // longer linkage of the same cost has no say in either.
-private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
+private def readings_of(t: Tables, n: Nodes, u: Under, inout res: Kept) {
   let some = res.some;
   let nn = len(t.kname);
-  var need: List<Bool> = [];
-  for i in 0 .. end + 1 {
-    need.append(false);
-  }
-  need[end] = true;
-  var i = end;
-  while (i >= 0) {
-    if (need[i]) {
-      for d in n.m0[i] .. n.m0[i + 1] {
-        need[n.ma[d]] = true;
-        if (n.mb[d] >= 0) {
-          need[n.mb[d]] = true;
-        }
-      }
-    }
-    i -= 1;
-  }
   let one_of = by_type(t, some);
   // per node the least length of the links under it, and the sets that have it
   var least: List<Int> = [];
   var sets: List<List<List<Int>>> = [];
-  for i in 0 .. end + 1 {
+  for i in u.ids {
     var mine: List<List<Int>> = [];
     var short = FAR;
-    if (need[i] && n.m0[i] == n.m0[i + 1]) {
+    if (n.m0[i] == n.m0[i + 1]) {
       mine.append([]);
       short = 0;
-    } else if (need[i]) {
+    } else {
       var long: List<Int> = [];
       for d in n.m0[i] .. n.m0[i + 1] {
-        let k = length_of(t, n, d, least);
+        let k = length_of(t, n, u, d, least);
         long.append(k);
         short = imin(short, k);
       }
@@ -5512,19 +5557,18 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
         if (long[d - n.m0[i]] > short) {
           continue;
         }
-        var link: List<Int> = [];
-        if (n.mt[d] >= 0) {
-          link = [unwrap_or(get(one_of, n.mt[d]), 0)];
-        }
-        for a in sets[n.ma[d]] {
+        for a in sets[u.at[n.ma[d]]] {
           if (len(mine) >= MOST_READINGS) {
             break;
           }
-          let left = join_sorted(a, link);
+          var left = a;
+          if (n.mt[d] >= 0) {
+            add_sorted(unwrap_or(get(one_of, n.mt[d]), 0), inout left);
+          }
           if (n.mb[d] < 0) {
             add_reading(left, inout mine);
           } else {
-            for b in sets[n.mb[d]] {
+            for b in sets[u.at[n.mb[d]]] {
               add_reading(join_sorted(left, b), inout mine);
             }
           }
@@ -5536,21 +5580,24 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
   }
   // the links and the entries of the shortest linkages
   var used: List<Bool> = [];
-  for i in 0 .. end + 1 {
-    used.append(i == end);
+  for i in u.ids {
+    used.append(false);
   }
+  let end = len(u.ids) - 1;
+  used[end] = true;
   var links: Map<Int, Bool> = [:];
   var uses: Map<Int, Bool> = [:];
-  i = end;
-  while (i >= 0) {
-    if (used[i]) {
+  var k = end;
+  while (k >= 0) {
+    if (used[k]) {
+      let i = u.ids[k];
       for d in n.m0[i] .. n.m0[i + 1] {
-        if (length_of(t, n, d, least) > least[i]) {
+        if (length_of(t, n, u, d, least) > least[k]) {
           continue;
         }
-        used[n.ma[d]] = true;
+        used[u.at[n.ma[d]]] = true;
         if (n.mb[d] >= 0) {
-          used[n.mb[d]] = true;
+          used[u.at[n.mb[d]]] = true;
         }
         if (n.mt[d] >= 0) {
           links[n.mt[d]] = true;
@@ -5559,7 +5606,7 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
         }
       }
     }
-    i -= 1;
+    k -= 1;
   }
   var out: List<List<Int>> = [];
   for one in sets[end] {
@@ -5577,11 +5624,11 @@ private def readings_of(t: Tables, n: Nodes, end: Int, inout res: Kept) {
 
 // How long the links of the shortest linkage are that is made as `d` says, `least` having that of its parts. The links that hold the
 // words of an idiom together are no longer than those inside a word: they count nothing.
-private def length_of(t: Tables, n: Nodes, d: Int, least: List<Int>) -> Int {
+private def length_of(t: Tables, n: Nodes, u: Under, d: Int, least: List<Int>) -> Int {
   let nn = len(t.kname);
-  var k = least[n.ma[d]];
+  var k = least[u.at[n.ma[d]]];
   if (n.mb[d] >= 0) {
-    k += least[n.mb[d]];
+    k += least[u.at[n.mb[d]]];
   }
   if (n.mt[d] >= 0 && slice(t.kname[n.mt[d] % nn], 0, 1) != "_") {
     k += n.mt[d] / nn % 256 - n.mt[d] / nn / 256;
