@@ -130,6 +130,31 @@ SYNAPTIC_ALWAYS_INLINE std::size_t next_of_lanes(double* left, const double* row
   return static_cast<std::size_t>(place[best]);
 }
 
+// Four vectors of the row stay in registers while all the other rows are taken off them.
+SYNAPTIC_ALWAYS_INLINE void off_of_lanes(double* row, const double* const* rows, const double* l, std::size_t many, std::size_t count) noexcept {
+  std::size_t j = 0;
+  for (; j + 4 * kLanes <= count; j += 4 * kLanes) {
+    RowItems* at = reinterpret_cast<RowItems*>(row + j);
+    RowItems a = at[0], b = at[1], c = at[2], d = at[3];
+    for (std::size_t p = 0; p < many; ++p) {
+      const RowItems* v = reinterpret_cast<const RowItems*>(rows[p] + j);
+      a -= v[0] * l[p];
+      b -= v[1] * l[p];
+      c -= v[2] * l[p];
+      d -= v[3] * l[p];
+    }
+    at[0] = a;
+    at[1] = b;
+    at[2] = c;
+    at[3] = d;
+  }
+  for (; j < count; ++j) {
+    double x = row[j];
+    for (std::size_t p = 0; p < many; ++p) x -= rows[p][j] * l[p];
+    row[j] = x;
+  }
+}
+
 void rows_as_built(const double* u, std::size_t n, const double* const* rows, std::size_t count, double* out) noexcept {
   rows_of_lanes(u, n, rows, count, out);
 }
@@ -140,6 +165,10 @@ void columns_as_built(const double* u, const double* columns, std::size_t n, std
 
 std::size_t next_as_built(double* left, const double* row, const double* limits, std::size_t count) noexcept {
   return next_of_lanes(left, row, limits, count);
+}
+
+void off_as_built(double* row, const double* const* rows, const double* l, std::size_t many, std::size_t count) noexcept {
+  off_of_lanes(row, rows, l, many, count);
 }
 
 #if defined(__x86_64__)
@@ -168,6 +197,14 @@ __attribute__((target("avx2"))) std::size_t next_avx2(double* left, const double
 __attribute__((target("avx512f"))) std::size_t next_avx512(double* left, const double* row, const double* limits, std::size_t count) noexcept {
   return next_of_lanes(left, row, limits, count);
 }
+
+__attribute__((target("avx2"))) void off_avx2(double* row, const double* const* rows, const double* l, std::size_t many, std::size_t count) noexcept {
+  off_of_lanes(row, rows, l, many, count);
+}
+
+__attribute__((target("avx512f"))) void off_avx512(double* row, const double* const* rows, const double* l, std::size_t many, std::size_t count) noexcept {
+  off_of_lanes(row, rows, l, many, count);
+}
 #endif
 #else
 void rows_as_built(const double* u, std::size_t n, const double* const* rows, std::size_t count, double* out) noexcept {
@@ -192,6 +229,14 @@ std::size_t next_as_built(double* left, const double* row, const double* limits,
     if (left[j] < left[best]) best = j;
   }
   return best;
+}
+
+void off_as_built(double* row, const double* const* rows, const double* l, std::size_t many, std::size_t count) noexcept {
+  for (std::size_t j = 0; j < count; ++j) {
+    double x = row[j];
+    for (std::size_t p = 0; p < many; ++p) x -= rows[p][j] * l[p];
+    row[j] = x;
+  }
 }
 #endif
 
@@ -655,15 +700,17 @@ void dot_rows(const double* u, std::size_t n, const double* const* rows, std::si
 }
 
 ColumnForms column_forms() noexcept {
-  ColumnForms forms{{columns_as_built, nullptr, nullptr}, {next_as_built, nullptr, nullptr}, 1};
+  ColumnForms forms{{columns_as_built, nullptr, nullptr}, {next_as_built, nullptr, nullptr}, {off_as_built, nullptr, nullptr}, 1};
 #if defined(SYNAPTIC_ALWAYS_INLINE) && defined(__x86_64__)
   __builtin_cpu_init();
   if (__builtin_cpu_supports("avx2")) {
     forms.dots[forms.count] = columns_avx2;
+    forms.off[forms.count] = off_avx2;
     forms.next[forms.count++] = next_avx2;
   }
   if (__builtin_cpu_supports("avx512f")) {
     forms.dots[forms.count] = columns_avx512;
+    forms.off[forms.count] = off_avx512;
     forms.next[forms.count++] = next_avx512;
   }
 #endif
@@ -690,6 +737,17 @@ std::size_t next_left(double* left, const double* row, const double* limits, std
     chosen.store(run, std::memory_order_relaxed);
   }
   return run(left, row, limits, count);
+}
+
+void take_off(double* row, const double* const* rows, const double* l, std::size_t many, std::size_t count) noexcept {
+  static std::atomic<void (*)(double*, const double* const*, const double*, std::size_t, std::size_t) noexcept> chosen{nullptr};
+  auto run = chosen.load(std::memory_order_relaxed);
+  if (run == nullptr) {
+    const ColumnForms forms = column_forms();
+    run = forms.off[forms.count - 1];
+    chosen.store(run, std::memory_order_relaxed);
+  }
+  run(row, rows, l, many, count);
 }
 
 bool offer(const Backend* backend, const synaptic_math_kernel& k, double* out) {

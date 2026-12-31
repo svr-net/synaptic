@@ -1,0 +1,37 @@
+// std:reading - a text read into a space: `read_into(World, "neurons.txt")`.
+//
+// Each name the text says something of becomes a thing of the space, a noun by its base form ("neuron" for "Neurons"), a name as it is
+// written. What it says a thing is, the thing lies in, as `put` says it: "A poodle is a dog", "dogs such as poodles". All else it says
+// is a link between the two, labelled with what is done: `neuron -[fire]-> electrical signal`. The space is then asked as any other is.
+//
+// The language is Synaptic's grammar of English with its words (the folder grammar: en.grammar, en.words). Nothing is learned from a
+// text and no word is counted. The reader comes compiled with the language (src/reading.synaptic), and a program that calls `read_into`
+// needs no import for it.
+//
+/// What the text in a file says, put into a space; the number of facts it says. The file is read a stretch at a time and nothing of it
+/// is kept but what it says, so that it may be larger than memory; the space it is read into holds what it says.
+def read_into(S: Space, path: String) -> Result<Int, String> with actor_io, io {
+  let number = try reading_open(path);
+  var facts = 0;
+  var stretch = try reading_next(number);
+  while (len(stretch) > 0) {
+    facts += put_stretch(S, stretch);
+    stretch = try reading_next(number);
+  }
+  return Ok(facts);
+}
+
+// What a stretch says, as the reader gives it (ReadingText, Next). Where a thing may not lie in what it is said to be, that is a link: two
+// sentences may say each of two things to be the other, of which what is said first holds, and nothing lies in a pair or a circle.
+private def put_stretch(S: Space, stretch: List<List<String>>) -> Int with actor_io {
+  put(S, stretch[0]);
+  var holders: List<List<String>> = [];
+  for other in stretch[2] {
+    holders.append([other]);
+  }
+  for i in reading_put(S, stretch[1], in: holders) {
+    link(S, stretch[1][i], stretch[6][0], stretch[2][i]);
+  }
+  link(S, stretch[3], stretch[4], stretch[5]);
+  return len(stretch[1]) + len(stretch[3]);
+}

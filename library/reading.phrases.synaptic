@@ -1,0 +1,109 @@
+// std:reading.phrases - which word a phrase belongs to, where the grammar lets it hang from the noun before it and from the verb: "ate the cake with a
+// fork", "ate the cake with cherries". What tells them apart are lists and links of the grammar's section, in this order, and what each
+// word says by them and by WordNet's types is said by the tags of its stem in the words' section (std:reading.language):
+//
+//   "noun:with"   as a noun, or an -ing form, it takes a phrase with it      "near:on"   as a noun, it lies in a type that does
+//   "verb:with"   as a verb, it does beside an object                        "how:with"  after it, it says how the verb is done
+//   "is:food"     the types it is of                                         "may:food"  and those it is of by any of its senses
+private import "std:list" as list;
+private import "std:text";
+private import "std:reading.language";
+
+enum Side {
+  Either,
+  OfNoun,
+  OfVerb,
+}
+
+// A word beside a phrase: the base form of what it names, and of the verb it is a form of ("" for none), and whether it is a year,
+// or a time.
+struct Beside {
+  name: String,
+  verb: String,
+  year: Bool,
+  time: Bool,
+}
+
+// Whether a word says this of itself: says("fork", "is:tool").
+def says(word: String, what: String) -> Bool {
+  return list.contains(says_of(word), what);
+}
+
+// Whether a noun takes a phrase with a preposition: by itself, or as an -ing form of a verb that takes it.
+def takes(n: Beside, preposition: String) -> Bool {
+  return says(n.name, "noun:" + preposition) || n.verb != "" && (says(n.verb, "noun:" + preposition) || says(n.verb, "verb:" + preposition));
+}
+
+// Which side the phrase of `preposition` belongs to, between what hangs before it: the verbs it may be said of, the nouns (each a
+// list's items, or one), and what the preposition holds.
+def side(preposition: String, verbs: List<Beside>, nouns: List<Beside>, objects: List<Beside>) -> Side {
+  if (len(objects) == 0) {
+    return Either;
+  }
+  if (list.all(nouns, fn(n: Beside) => n.year || is_in(n.name, "phrase:empty"))) {
+    return OfVerb;
+  }
+  if (says(objects[0].name, "how:" + preposition)) {
+    return OfVerb;
+  }
+  let listed = list.any(nouns, fn(n: Beside) => takes(n, preposition));
+  if (!listed && is_in(preposition, "phrase:when") && list.all(objects, fn(o: Beside) => o.year || o.time || says(o.name, "is:time"))) {
+    return OfVerb;
+  }
+  if (listed) {
+    return OfNoun;
+  }
+  if (list.any(verbs, fn(v: Beside) => says(v.verb, "verb:" + preposition))) {
+    return OfVerb;
+  }
+  for x in pairs() {
+    if (x.preposition == preposition && list.any(objects, fn(o: Beside) => says(o.name, "may:" + x.object))) {
+      if (x.noun && list.any(nouns, fn(n: Beside) => says(n.name, "is:" + x.of))) {
+        return OfNoun;
+      }
+      if (!x.noun && list.any(verbs, fn(v: Beside) => says(v.verb, "is:" + x.of))) {
+        return OfVerb;
+      }
+    }
+  }
+  if (list.any(nouns, fn(n: Beside) => says(n.name, "near:" + preposition))) {
+    return OfNoun;
+  }
+  if (is_in(preposition, "phrase:of-verb")) {
+    return OfVerb;
+  }
+  if (is_in(preposition, "phrase:of-noun")) {
+    return OfNoun;
+  }
+  return Either;
+}
+
+// How many of the kinds of things ("kind-food") both of two nouns are of.
+def alike(a: String, b: String) -> Int {
+  return len(list.keep(says_of(a), fn(t: String) => starts_with(t, "is:kind-") && says(b, t)));
+}
+
+// How a noun stands in a list before a compound noun: "cough" in "cough and cold medicine".
+struct Listed {
+  bare: Bool,
+  own: Bool,
+  several: Bool,
+}
+
+// Whether what stands first in a list says of what kind the last word is, as the word right before that does: "cough and cold
+// medicine" names two medicines, "durability and water resistance" does not.
+def shares_with(first: String, middle: String, head: String, as: Listed) -> Bool {
+  if (first == middle) {
+    return false;
+  }
+  let near = alike(first, middle);
+  let far = alike(first, head);
+  let general = says(head, "is:general");
+  if (as.own) {
+    return near > far + 1;
+  }
+  if (as.several) {
+    return as.bare && far <= near || general && near > far;
+  }
+  return general && far <= near + 1 || as.bare && far <= near || near > far;
+}

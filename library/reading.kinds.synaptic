@@ -1,0 +1,180 @@
+// std:reading.kinds - what a kind of relation says (std:reading.facts, Kind): whether it is that one thing is another, and else what is
+// done, whichever way the text put it: "X causes Y", "X can cause Y" and "Y is caused by X" say one.
+private import "std:list" as list;
+private import "std:text";
+private import "std:reading.english";
+private import "std:reading.facts";
+private import "std:reading.language";
+
+// Whether a kind places its subject in a space when running the program: what says that one thing is another and no more, by
+// whatever links ("X is a Y"; "X, a Y"; "the astronaut X"; expand.synaptic, Schema), but not what says it of some of a kind
+// ("the event was a success").
+def Kind.places(k: Kind) -> Bool {
+  return k.words == the("be") && !k.of_few() && !k.to_few();
+}
+
+// Whether a kind places its object in its subject: what says which sorts a thing has ("crops such as almonds"), but not some of
+// one ("values such as life in a town").
+def Kind.sorts(k: Kind) -> Bool {
+  return k.words == the("such as") && !k.of_few();
+}
+
+// The ways a walk goes from a name along what lies in what: up, to what it lies in, or down, to what lies in it.
+const UP = 1;
+const DOWN = 2;
+
+// What a kind says of its subject, UP and DOWN together: that it lies in the object, or the object in it; 0: neither.
+def Kind.lies(k: Kind) -> Int {
+  return match (k.places()) {
+    true => UP,
+    false => match (k.sorts()) {
+      true => DOWN,
+      false => 0,
+    },
+  };
+}
+
+// What a kind of relation says is done, whichever way the text put it.
+struct Doing {
+  words: String,
+  stem: String,
+  turned: Bool,
+  acts: Bool,
+  by_few: Bool,
+  to_few: Bool,
+}
+
+// Whether a denial of it denies what `d` states, when both say it of the same two names: what some do, others need not, and what is
+// not done to some may be done to others.
+def Doing.denies(no: Doing, d: Doing) -> Bool {
+  return !no.by_few && !no.to_few && !d.by_few;
+}
+
+// The doing a kind says. "X causes Y", "X that causes Y", "X can cause Y" and "Y is caused by X" say one: the links tell how the
+// sentence was built and a modal how sure it is, not what is done, and a passive with "by" is its verb with the two sides
+// exchanged. Whether it is said of a kind or of some of it is no part of what is done, but goes with it, as a denial does.
+def Kind.doing(k: Kind) -> Doing {
+  return k.doing_by(map());
+}
+
+// The same, kept: a question comes to a kind again and again.
+def Kind.says(k: Kind) -> Doing {
+  return doing_said(k.path, k.words);
+}
+
+private kept def doing_said(path: String, words: String) -> Doing {
+  return Kind(path, words).doing();
+}
+
+// The same, by the marks of verbs known already.
+def Kind.doing_by(k: Kind, marks: Map<String, Marks>) -> Doing {
+  var w = split(k.words, " ");
+  if (len(w) > 1 && is_modal(w[0])) {
+    w = slice(w, 1, len(w));
+  }
+  let n = len(w);
+  if (n > 2 && w[0] == the("be") && w[n - 1] == the("by") && !list.contains(w, the("to"))) {
+    let verb = marked(marks, w[1], true);
+    if (verb != "") {
+      return Doing(join(list.concat([verb], slice(w, 2, n - 1)), " "), "v " + verb, true, true, k.to_few(), k.of_few());
+    }
+  }
+  // what the subject's own verb has for its object, with no more than helping verbs between ("has eaten the fish"): not what
+  // another verb of the sentence does ("spreads without needing a host")
+  let steps = k.links();
+  let last = len(steps) - 1;
+  var acts = last > 0 && steps[last] == "O" && !has_no_passive(w[0]);
+  for i in 1 .. last {
+    acts = acts && list.contains(["I", "PP", "P"], steps[i]);
+  }
+  w[0] = marked(marks, w[0], false);
+  return Doing(join(w, " "), doing_stem(w, marks), false, acts, k.of_few(), k.to_few());
+}
+
+// The word that tells what a doing is, as the key of what is made of it (std:reading.english, Made.key): "v" and the verb's mark, that
+// of the participle in "be located in"; "a" and the word after "be" that says what a thing is or how, "a toxic" of "be toxic to".
+def doing_stem(w: List<String>, marks: Map<String, Marks>) -> String {
+  if (len(w) > 1 && w[0] == marked(marks, the("be"), false)) {
+    let done = marked(marks, w[1], true);
+    if (done != "") {
+      return "v " + done;
+    }
+    if (says_what(w[1])) {
+      return "a " + w[1];
+    }
+  }
+  return "v " + w[0];
+}
+
+// What a noun made of a word says is done (`turned`: it stands for whom or what it is done to), as the word itself would say it:
+// "production of" what "produce" does, "toxicity of" what "be toxic" does. That is said by the noun, so nothing is acted on.
+def Made.doing(m: Made, turned: Bool) -> Doing {
+  return Doing(words_by(m.key()), m.key(), turned, false, false, false);
+}
+
+// The words of the doing such a word's key (Made.key) says.
+def words_by(key: String) -> String {
+  let word = slice(key, 2, len(key));
+  return match (starts_with(key, "a ")) {
+    true => verb_mark(the("be"), false) + " " + word,
+    false => word,
+  };
+}
+
+// The two sides of a fact as they are written: a name, a number, a date with as much of it as is said ("1910-03"); "" for none.
+def End.written(e: End) -> String {
+  return match (e) {
+    Name(n, _) => n,
+    Value(v, _, _) => figure_str(v),
+    Day(y, m, d) => date_str(y, m, d),
+    Nothing => "",
+  };
+}
+
+def End.is_name(e: End) -> Bool {
+  return match (e) {
+    Name(_, _) => true,
+    _ => false,
+  };
+}
+
+def figure_str(v: Float) -> String {
+  return match (abs(v) < 1e15 && v == floor(v)) {
+    true => str(int(v)),
+    false => shortest(v),
+  };
+}
+
+def date_str(y: I32, m: U8, d: U8) -> String {
+  var out = match (y < 0) {
+    true => str(-y) + " BC",
+    false => str(y),
+  };
+  if (m != 0) {
+    out += "-" + pad2(int(m));
+    if (d != 0) {
+      out += "-" + pad2(int(d));
+    }
+  }
+  return out;
+}
+
+private def pad2(n: Int) -> String {
+  return match (n < 10) {
+    true => "0" + str(n),
+    false => str(n),
+  };
+}
+
+// A kind's words as a fact says them: "not" before what is denied, and "may" before what is only possible where the words do not
+// say so themselves, as "whales are fish" in "he asked whether whales are fish".
+def said_str(words: String, neg: Bool, hedged: Bool) -> String {
+  let possible = match (hedged && !is_modal(split(words, " ")[0])) {
+    true => the("may") + " ",
+    false => "",
+  };
+  return match (neg) {
+    true => the("not") + " ",
+    false => "",
+  } + possible + words;
+}

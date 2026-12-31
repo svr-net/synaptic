@@ -991,6 +991,68 @@ TEST(ecga, grades_involutions_products_and_inverses_in_every_dimension) {
   }
 }
 
+namespace {
+
+/// The inverse by the schoolbook: one pivot after the other, each row less its multiple of the pivot's row.
+ecga::Vec inverse_by_one_pivot_at_a_time(const ecga::Vec& a) {
+  using namespace ecga;
+  const std::size_t size = a.size();
+  std::size_t n = 1;
+  while ((std::size_t{4} << n) < size) ++n;
+  std::vector<Vec> lu(size, Vec(size));
+  std::vector<std::size_t> perm(size);
+  for (std::size_t k = 0; k < size; ++k) {
+    perm[k] = k;
+    for (std::size_t j = 0; j < size; ++j) lu[k][j] = a[j ^ k] * blade_factor(n, j ^ k, j);
+  }
+  for (std::size_t p = 0; p < size; ++p) {
+    std::size_t at = p;
+    for (std::size_t i = p + 1; i < size; ++i) {
+      if (std::fabs(lu[i][p]) > std::fabs(lu[at][p])) at = i;
+    }
+    std::swap(lu[p], lu[at]);
+    std::swap(perm[p], perm[at]);
+    for (std::size_t i = p + 1; i < size; ++i) {
+      lu[i][p] /= lu[p][p];
+      if (lu[i][p] == 0.0) continue;
+      for (std::size_t j = p + 1; j < size; ++j) lu[i][j] -= lu[i][p] * lu[p][j];
+    }
+  }
+  const auto dot = [](const double* x, const double* y, std::size_t count) {
+    return math::sum(count, [x, y](std::size_t j) { return x[j] * y[j]; }, math::OneThread{});
+  };
+  const auto solve = [&](const Vec& rhs) {
+    Vec y(size);
+    for (std::size_t i = 0; i < size; ++i) y[i] = rhs[perm[i]] - dot(lu[i].data(), y.data(), i);
+    Vec x(size + 1);
+    for (std::size_t i = size; i-- > 0;) x[i] = (y[i] - dot(lu[i].data() + i + 1, x.data() + i + 1, size - i - 1)) / lu[i][i];
+    x.resize(size);
+    return x;
+  };
+  const Vec one = blade(n, 0);
+  const Vec x = solve(one);
+  return plus(x, solve(plus(one, product(Product::Geometric, a, x, nullptr), -1.0)));
+}
+
+}  // namespace
+
+TEST(ecga, the_inverse_has_the_digits_of_one_pivot_at_a_time) {
+  using namespace ecga;
+  Rng rng(60);
+  bool known = false;
+  const math::Backend* described = math::find_backend("shared", &known);
+  CHECK(known);
+  for (std::size_t n = 1; n <= 6; ++n) {
+    const Vec full = gaussian(std::size_t{1} << (n + 2), rng, 1.0);
+    const Vec few = plus(blade(n, 0), blade(n, 3), 0.25);  // most of its matrix is 0
+    for (const Vec& a : {full, few}) {
+      const Vec want = inverse_by_one_pivot_at_a_time(a);
+      CHECK_MSG(inverse(a, nullptr) == want, "n = " << n);
+      CHECK_MSG(inverse(a, described) == want, "n = " << n << ", the kernels as they are described");
+    }
+  }
+}
+
 TEST(ecga, exponential_and_logarithm_of_versors_in_every_dimension) {
   using namespace ecga;
   Rng rng(61);

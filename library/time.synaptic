@@ -1,0 +1,179 @@
+// std:time - clocks and the calendar.
+//
+// Two clocks are built into the language, both read with the `io` effect. `clock_ns()`
+// counts nanoseconds from a start of its own and never goes back: it says how long
+// something took. `unix_ms()` is the time of day, in milliseconds since
+// 1970-01-01T00:00:00Z; whoever sets the machine's clock can set it back.
+//
+// The calendar needs no clock. It is arithmetic on a Unix time - seconds since
+// 1970-01-01T00:00:00Z, negative before - in UTC, in the Gregorian calendar carried back
+// before its start, every day 86400 seconds long (a Unix time has no leap seconds).
+//
+// How long ago the reading `since` of `clock_ns()` was taken: in nanoseconds, and as a
+// Duration (`elapsed(start) > 2s`, `elapsed(start) / 1ms`).
+def elapsed_ns(since: Int) -> Int with io {
+  return clock_ns() - since;
+}
+
+def elapsed(since: Int) -> Duration with io {
+  return (clock_ns() - since) * 1ns;
+}
+
+// A moment in UTC by the calendar: `month` 1 .. 12, `day` 1 .. 31, `hour` 0 .. 23,
+// `minute` and `second` 0 .. 59. Year 0 is the year before year 1, -1 the one before it.
+struct DateTime {
+  year: Int,
+  month: Int,
+  day: Int,
+  hour: Int,
+  minute: Int,
+  second: Int,
+}
+
+// `a / b` and `a % b` rounded down, for a `b` above zero: what a count of days or of
+// seconds before 1970 needs.
+private def floor_div(a: Int, b: Int) -> Int {
+  if (a % b < 0) {
+    return a / b - 1;
+  }
+  return a / b;
+}
+
+private def floor_mod(a: Int, b: Int) -> Int {
+  if (a % b < 0) {
+    return a % b + b;
+  }
+  return a % b;
+}
+
+// Whether a year has 366 days: every fourth year, but of the years that end a century
+// only every fourth.
+def is_leap_year(year: Int) -> Bool {
+  return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+}
+
+// How many days a month has; 0 for a month that is not 1 .. 12.
+def days_in_month(year: Int, month: Int) -> Int {
+  if (month < 1 || month > 12) {
+    return 0;
+  }
+  if (month == 2) {
+    if (is_leap_year(year)) {
+      return 29;
+    }
+    return 28;
+  }
+  if (month == 4 || month == 6 || month == 9 || month == 11) {
+    return 30;
+  }
+  return 31;
+}
+
+// The days from 1970-01-01 to a date: 0 for that day, negative before it. A `day` past
+// the end of its month counts on into the next month.
+def days_from_date(year: Int, month: Int, day: Int) -> Int {
+  // Years are counted from March, so that a leap day is the last day of its year, and in
+  // spans of 400 years, each of which has 146097 days.
+  var y = year;
+  if (month <= 2) {
+    y -= 1;
+  }
+  let era = floor_div(y, 400);
+  let year_of_era = y - era * 400;
+  let day_of_year = (153 * floor_mod(month + 9, 12) + 2) / 5 + day - 1;
+  let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+  return era * 146097 + day_of_era - 719468;
+}
+
+// The date and the time of day of a Unix time.
+def DateTime.from_unix(seconds: Int) -> DateTime {
+  let days = floor_div(seconds, 86400);
+  let rest = floor_mod(seconds, 86400);
+  let z = days + 719468;
+  let era = floor_div(z, 146097);
+  let day_of_era = z - era * 146097;
+  let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+  let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+  let shifted = (5 * day_of_year + 2) / 153;
+  let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+  var month = shifted + 3;
+  var year = year_of_era + era * 400;
+  if (month > 12) {
+    month -= 12;
+    year += 1;
+  }
+  return DateTime(year, month, day, rest / 3600, rest % 3600 / 60, rest % 60);
+}
+
+// The Unix time of a moment: the reverse of `DateTime.from_unix`.
+def DateTime.unix(t: DateTime) -> Int {
+  return days_from_date(t.year, t.month, t.day) * 86400 + t.hour * 3600 + t.minute * 60 + t.second;
+}
+
+// Whether every part is in its range, and the day one that its month has.
+def DateTime.is_valid(t: DateTime) -> Bool {
+  return t.month >= 1 && t.month <= 12 && t.day >= 1 && t.day <= days_in_month(t.year, t.month) && t.hour >= 0 && t.hour <= 23 && t.minute >= 0 && t.minute <= 59 && t.second >= 0 && t.second <= 59;
+}
+
+// The day of the week: 1 for Monday up to 7 for Sunday.
+def DateTime.weekday(t: DateTime) -> Int {
+  // 1970-01-01 was a Thursday.
+  return floor_mod(days_from_date(t.year, t.month, t.day) + 3, 7) + 1;
+}
+
+// `n` in decimal digits, with zeros in front up to `width` digits.
+private def digits(n: Int, width: Int) -> String {
+  var out = str(n);
+  while (len(out) < width) {
+    out = "0" + out;
+  }
+  return out;
+}
+
+// The ISO 8601 text of a moment: `2000-02-29T12:00:00Z`. The year has four digits, more
+// if it needs them, and `-` in front if it is before year 0.
+def DateTime.iso(t: DateTime) -> String {
+  var year = digits(abs(t.year), 4);
+  if (t.year < 0) {
+    year = "-" + year;
+  }
+  return year + "-" + digits(t.month, 2) + "-" + digits(t.day, 2) + "T" + digits(t.hour, 2) + ":" + digits(t.minute, 2) + ":" + digits(t.second, 2) + "Z";
+}
+
+// The same of a Unix time.
+def iso_of_unix(seconds: Int) -> String {
+  return DateTime.from_unix(seconds).iso();
+}
+
+// The number the bytes `from` up to `to` of `data` write in decimal digits; `None` if
+// one of them is not a digit.
+private def number_at(data: Bytes, from: Int, to: Int) -> Option<Int> {
+  var n = 0;
+  for i in from .. to {
+    if (data[i] < 48 || data[i] > 57) {
+      return None;
+    }
+    n = n * 10 + int(data[i]) - 48;
+  }
+  return Some(n);
+}
+
+// The moment a text of exactly the form `2000-02-29T12:00:00Z` names: a year of four
+// digits, whole seconds, UTC. `None` for any other text, and for a date or a time that
+// does not exist (a 30th of February, an hour 24).
+def DateTime.parse_iso(s: String) -> Option<DateTime> {
+  let data = bytes(s);
+  if (len(data) != 20 || data[4] != 45 || data[7] != 45 || data[10] != 84 || data[13] != 58 || data[16] != 58 || data[19] != 90) {
+    return None;
+  }
+  let t = DateTime(try number_at(data, 0, 4), try number_at(data, 5, 7), try number_at(data, 8, 10), try number_at(data, 11, 13), try number_at(data, 14, 16), try number_at(data, 17, 19));
+  if (!t.is_valid()) {
+    return None;
+  }
+  return Some(t);
+}
+
+// The moment the machine's clock shows, in UTC.
+def DateTime.now() -> DateTime with io {
+  return DateTime.from_unix(unix_ms() / 1000);
+}

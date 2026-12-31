@@ -4,8 +4,9 @@
 #   make CXX=clang++     # same with clang
 #   make test            # build and run the test binary
 #
-# One command makes a `synaptic` without `read_into`, whose reader is a Synaptic program (docs/building.md):
-#   g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Iinclude -Isrc src/*.cpp -o synaptic -pthread
+# Two commands make a `synaptic` without `read_into`, whose reader is a Synaptic program (docs/building.md):
+#   sh library/embed.sh > library.cpp
+#   g++ -std=c++20 -O2 -DSYNAPTIC_FIRST -ffp-contract=off -Iinclude -Isrc src/*.cpp library.cpp -o synaptic -pthread
 CXX      ?= g++
 CXXSTD   ?= -std=c++20
 CXXFLAGS ?= -O2
@@ -15,7 +16,7 @@ EXAMPLES := $(abspath examples)
 
 LIB_SRCS  := $(filter-out src/main.cpp,$(wildcard src/*.cpp))
 TEST_SRCS := $(wildcard tests/*.cpp)
-LIB_OBJS  := $(LIB_SRCS:%.cpp=$(BUILD)/%.o)
+LIB_OBJS  := $(LIB_SRCS:%.cpp=$(BUILD)/%.o) $(BUILD)/library.o
 TEST_OBJS := $(TEST_SRCS:%.cpp=$(BUILD)/%.o)
 FLAGS     := $(CXXSTD) $(CXXFLAGS) $(WARN) -pthread -Iinclude -Isrc -Itests \
              -DSYNAPTIC_EXAMPLES_DIR='"$(EXAMPLES)"'
@@ -26,6 +27,14 @@ all: $(BUILD)/synaptic $(BUILD)/test_synaptic
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c $< -o $@
+
+# The library's modules, written in Synaptic, go into the compiler as text.
+$(BUILD)/library.cpp: library/embed.sh $(wildcard library/*.synaptic)
+	@mkdir -p $(dir $@)
+	sh library/embed.sh > $@
+
+$(BUILD)/library.o: $(BUILD)/library.cpp
+	$(CXX) $(FLAGS) -c $< -o $@
 
 # The reader of texts, a program in Synaptic: a first `synaptic` makes C++ of it, which goes into the others.
 $(BUILD)/synaptic_first: $(LIB_OBJS) src/main.cpp

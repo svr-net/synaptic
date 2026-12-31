@@ -47,17 +47,24 @@ struct SourceSet {
   std::vector<SourceFile> files;
 };
 
-/// The library that comes with the language: modules written in Synaptic and held in the
-/// compiler. `import "std:list";` joins one to a program.
+/// The library that comes with the language: modules written in Synaptic (the folder library/, a file each) and held in the
+/// compiler. `import "std:list";` joins one to a program like a file of the program's own: its functions are checked, run and
+/// compiled like any others, and nothing of it is in a program that does not import it.
 struct LibraryModule {
   std::string_view name;  ///< "std:list"
   std::string_view text;  ///< its source, in canonical form
 };
 const std::vector<LibraryModule>& library_modules();
 /// The module of a name; -1 for none.
-int library_index(std::string_view name);
+inline int library_index(std::string_view name) {
+  const std::vector<LibraryModule>& modules = library_modules();
+  for (std::size_t k = 0; k < modules.size(); ++k) {
+    if (modules[k].name == name) return static_cast<int>(k);
+  }
+  return -1;
+}
 /// Whether a module is a part of another (`std:reading.facts`): what that one is made of, and not listed beside it.
-bool is_part(std::string_view name);
+inline bool is_part(std::string_view name) { return name.find('.') != std::string_view::npos; }
 /// The two calls std:reading is made of, of the reader that comes compiled with the language (src/reading.synaptic). No other
 /// file can call them.
 inline constexpr std::string_view kReadingOpen = "reading_open";  ///< (path) -> Result<Int, String>: its number

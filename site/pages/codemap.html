@@ -54,13 +54,32 @@
 
 <section class="section">
 <h2 id="library">The Library and the Reader</h2>
-<p class="story">Written in Synaptic, and part of the language.</p>
+<p class="story">Written in Synaptic, and part of the language: a program that imports <code>std:list</code> takes <code>library/list.synaptic</code>.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>File</th><th class="num">Lines</th><th>What it is for</th></tr></thead>
 <tbody>
-<tr><td><code>src/stdlib.cpp</code></td><td class="num">{lines:src/stdlib.cpp}</td><td>The library, in Synaptic: lists, texts, maps, files, JSON, hashes and more.</td></tr>
-<tr><td><code>src/stdlib_links.cpp</code></td><td class="num">{lines:src/stdlib_links.cpp}</td><td><code>std:links</code>: a grammar as a part of a space.</td></tr>
-<tr><td><code>src/stdlib_reading.cpp</code></td><td class="num">{lines:src/stdlib_reading.cpp}</td><td><code>std:reading</code>: which links make a fact, pronouns, lists, phrases, and <code>read_into</code>.</td></tr>
+<tr><td><code>library/list.synaptic</code></td><td class="num">{lines:library/list.synaptic}</td><td>Working on lists.</td></tr>
+<tr><td><code>library/text.synaptic</code></td><td class="num">{lines:library/text.synaptic}</td><td>Working on strings.</td></tr>
+<tr><td><code>library/map.synaptic</code></td><td class="num">{lines:library/map.synaptic}</td><td>Working on maps.</td></tr>
+<tr><td><code>library/set.synaptic</code></td><td class="num">{lines:library/set.synaptic}</td><td>A set of values, each held once.</td></tr>
+<tr><td><code>library/num.synaptic</code></td><td class="num">{lines:library/num.synaptic}</td><td>Working on numbers.</td></tr>
+<tr><td><code>library/time.synaptic</code></td><td class="num">{lines:library/time.synaptic}</td><td>Clocks and the calendar.</td></tr>
+<tr><td><code>library/hash.synaptic</code></td><td class="num">{lines:library/hash.synaptic}</td><td>Hashes of bytes: CRC-32, SHA-1, SHA-256, SHA-512 and others.</td></tr>
+<tr><td><code>library/sign.synaptic</code></td><td class="num">{lines:library/sign.synaptic}</td><td>Signatures with Ed25519.</td></tr>
+<tr><td><code>library/deflate.synaptic</code></td><td class="num">{lines:library/deflate.synaptic}</td><td>The compression of zip, gzip and PNG.</td></tr>
+<tr><td><code>library/json.synaptic</code></td><td class="num">{lines:library/json.synaptic}</td><td>JSON read into a value, whole or a piece at a time, and written.</td></tr>
+<tr><td><code>library/files.synaptic</code></td><td class="num">{lines:library/files.synaptic}</td><td>Whole files, parts of files, and files kept once, each under its SHA-256.</td></tr>
+<tr><td><code>library/index.synaptic</code></td><td class="num">{lines:library/index.synaptic}</td><td>An index kept in files: which of many things have a key.</td></tr>
+<tr><td><code>library/grammar.synaptic</code></td><td class="num">{lines:library/grammar.synaptic}</td><td>Text read by a grammar learned from a treebank. Reading a text does not use it.</td></tr>
+<tr><td><code>library/links.synaptic</code></td><td class="num">{lines:library/links.synaptic}</td><td>A sentence’s words linked by a grammar that lies in a space.</td></tr>
+<tr><td><code>library/reading.synaptic</code></td><td class="num">{lines:library/reading.synaptic}</td><td><code>read_into</code>: what a text says, put into a space.</td></tr>
+<tr><td><code>library/reading.text.synaptic</code></td><td class="num">{lines:library/reading.text.synaptic}</td><td>A text read as it comes, however long it is: its sentences, one after the other.</td></tr>
+<tr><td><code>library/reading.facts.synaptic</code></td><td class="num">{lines:library/reading.facts.synaptic}</td><td>Which links make a fact, and what lists, clauses and denials say.</td></tr>
+<tr><td><code>library/reading.pronouns.synaptic</code></td><td class="num">{lines:library/reading.pronouns.synaptic}</td><td>What “it”, “they” or “its” stands for.</td></tr>
+<tr><td><code>library/reading.phrases.synaptic</code></td><td class="num">{lines:library/reading.phrases.synaptic}</td><td>Which word a phrase belongs to, where the grammar allows two.</td></tr>
+<tr><td><code>library/reading.kinds.synaptic</code></td><td class="num">{lines:library/reading.kinds.synaptic}</td><td>What a kind of relation says: that one thing is another, or what is done.</td></tr>
+<tr><td><code>library/reading.english.synaptic</code></td><td class="num">{lines:library/reading.english.synaptic}</td><td>The words the reader and the questions go by, asked of the space.</td></tr>
+<tr><td><code>library/reading.language.synaptic</code></td><td class="num">{lines:library/reading.language.synaptic}</td><td>The grammar and its words as things of the space.</td></tr>
 <tr><td><code>src/reading.synaptic</code></td><td class="num">{lines:src/reading.synaptic}</td><td>The reader as a program, compiled when the language is built.</td></tr>
 </tbody></table></div>
 <p>Beside them, two binary files: <code>grammar/en.grammar</code>, 18,854 entries that are the same for every text, and <code>grammar/en.words</code>, 92,416 words that fill its patterns.</p>

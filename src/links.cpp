@@ -1,7 +1,7 @@
 // Synaptic - link grammars (include/synaptic/links.hpp): the text of a grammar, and of the words that fill its patterns,
 // read into tables.
 //
-// What is here is read once, when a grammar is made: std:links puts the tables into a space (src/stdlib_links.cpp), and a
+// What is here is read once, when a grammar is made: std:links puts the tables into a space (library/links.synaptic), and a
 // text is read from that space alone.
 #include "synaptic/links.hpp"
 

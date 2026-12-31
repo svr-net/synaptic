@@ -17,12 +17,13 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   took its place were joined here with their histories: svr-net/conforma, the language, to release 6.1.1 and its pull request 131, and
   svr-net/meaning, the program that reads text, to release 13.0.1. Numbers of pull requests in older commits and documents are those of
   the repository they were made in.
-- Both have one version from 14.0.0 on, above either's last, and the language is called Synaptic, which was Conforma until then.
+- Both have one version from 14.0.0 on, above either's last, and the language is called Synaptic, which was Conforma until then. 14.0.0
+  was released on 31 December 2026, from pull request 111.
 - The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
   Engine, The Language and `ask.html`, Meaning's page. `tests/site.sh` checks the pages it makes, `meaning/tests/page_test.mjs` the running
   engine.
 - Reading a text is a call of the language, `read_into(S, path)`. The reader is the library's `std:reading` and its parts
-  (`src/stdlib_reading.cpp`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
+  (`library/reading*.synaptic`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
   is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
 
 ## What comes next
@@ -158,7 +159,7 @@ Those that `CLAUDE.md` does not have, in the order they were given.
 - `include/synaptic/map.hpp`: `OrderedMap` (the language's maps), `NameTable` (names and their
   labels: a space's directory, the tags), both on `SlotTable`, and `ShortList`, the lists an
   index keeps for each entry.
-- `src/stdlib.cpp`, `src/stdlib_links.cpp`, `src/stdlib_reading.cpp`: the library, as Synaptic text. A module with a dot in its name is
+- `library/`: the library, a Synaptic file for each module, which `library/embed.sh` puts into the compiler. A module with a dot in its name is
   a part of another (`is_part`): it is not listed and needs no entry in the reference.
   `src/actor.cpp`: the actor runtime.
 - Tests: `tests/test_*.cpp` (`TEST(group, name)`, `CHECK`, `CHECK_EQ`, `CHECK_MSG`,
