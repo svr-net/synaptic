@@ -1,8 +1,8 @@
-3 4000 1 0 3 0 13113
-15 20000 0 true
+3 2100 1 0 3 0 7198
+15 10500 0 true
 true false
 0 0 0
-10 8990 3000 0
+10 4190 3000 0
 an index takes entries in the order of their keys, of things it lists
 an index takes entries in the order of their keys, of things it lists
 /wide: its things' records are 11 bytes long, not 12

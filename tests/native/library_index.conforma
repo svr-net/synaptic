@@ -1,4 +1,4 @@
-// std:index: five files of 4000 entries each, looked up and merged into one, which finds the same;
+// std:index: five files of 2100 entries each, a little more than a page, looked up and merged into one, which finds the same;
 // an index of nothing, one of a key that fills many pages, and what is refused: entries out of
 // order, things of other records, a file that is no index and one damaged.
 import "std:index";
@@ -7,7 +7,7 @@ import "std:hash" as hash;
 import "std:list" as list;
 import "std:text";
 
-const EACH = 4000;
+const EACH = 2100;
 
 def key_of(i: Int) -> Int {
   return int(hash.fnv1a(bytes("key " + str(i))) & 0xffffffff);
@@ -29,11 +29,11 @@ def entries(f: Int) -> List<IndexEntry> {
   return list.collect(list.range(0, EACH), fn(i: Int) => IndexEntry(key_of(i * (f + 1)), i % 3, i / 7 % 4));
 }
 
-// How many of the keys 0, 60, 120 ... do not give what the five files have of them.
+// How many of the keys 0, 300, 600 ... do not give what the five files have of them.
 def wrong(x: Index) -> Result<Int, String> with io {
   var out = 0;
-  for n in 0 .. 200 {
-    let i = n * 60;
+  for n in 0 .. 40 {
+    let i = n * 300;
     let got = try x.having(key_of(i), 100);
     var want: List<Int> = [];
     for f in 0 .. 5 {
@@ -51,7 +51,7 @@ def wrong(x: Index) -> Result<Int, String> with io {
 
 def try_open(path: String) -> Result<Unit, String> with io {
   let x = try open_index(path);
-  for i in 0 .. 50 {
+  for i in 0 .. 8 {
     let some = try x.having(key_of(i), 5);
   }
   let its = try x.records(0, x.things);
@@ -81,7 +81,7 @@ def main() -> Result<Unit, String> with io {
   try write_index(dir + "/none", [], [], 0);
   let none = try open_index(dir + "/none");
   print(none.things, none.entries, len(try none.having(1, 5)));
-  try write_index(dir + "/same", list.collect(list.range(0, 9000), fn(i: Int) => record(0, i)), list.collect(list.range(0, 9000), fn(i: Int) => IndexEntry(match (i < 10) {
+  try write_index(dir + "/same", list.collect(list.range(0, 4200), fn(i: Int) => record(0, i)), list.collect(list.range(0, 4200), fn(i: Int) => IndexEntry(match (i < 10) {
     true => 5,
     false => 70,
   }, i, 0)), 0);

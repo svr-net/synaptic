@@ -2,8 +2,8 @@
 // plugin registry and the C ABI, and every example with its expected output.
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -2611,37 +2611,42 @@ def main() {
   }
 }
 
+/// The processor time a program takes, in seconds, whose first line is `let n = <n>;` and which prints `expected`.
+double seconds_with(int n, const std::string& program, const std::string& expected) {
+  const std::clock_t start = std::clock();
+  CHECK_EQ(run_ok("let n = " + std::to_string(n) + ";\n" + program).text(), expected);
+  return static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC;
+}
+
 TEST(engine, reading_a_large_map_does_not_copy_it) {
-  // 60,000 look-ups in a map of 60,000 entries, at the top level and inside a function. Were
-  // the map copied for each one (as an earlier interpreter did) this would be billions of
-  // entry copies, minutes of work; read in place it is 120,000 look-ups.
-  const auto start = std::chrono::steady_clock::now();
-  const Outcome out = run_ok(
-      "def hits(m: Map<Int, Int>, n: Int) -> Int { var h = 0; for i in 0 .. n { if (has(m, i * 2)) { h += 1; } } return h; }\n"
+  // 24,000 look-ups in a map, at the top level and inside a function. Read in place they take about as long whether the map has 60
+  // entries or 24,000; were it copied for each one (as an earlier interpreter did), hundreds of times as long. The two are compared,
+  // and not held to a number of seconds, which a slow machine would not keep.
+  const std::string program =
+      "def hits(m: Map<Int, Int>, n: Int) -> Int { var h = 0; for i in 0 .. 24000 { if (has(m, i % n * 2)) { h += 1; } } return h; }\n"
       "def size(m: Map<Int, Int>) -> Int { return len(m); }\n"
       "var m: Map<Int, Int> = map();\n"
-      "for i in 0 .. 60000 { m[i] = i; }\n"
+      "for i in 0 .. n { m[i] = i; }\n"
       "var top = 0;\n"
       "var sizes = 0;\n"
-      "for i in 0 .. 60000 { if (has(m, i * 3)) { top += 1; } top += m[i] % 2; sizes += len(m) - size(m); }\n"
-      "print(top, hits(m, 60000), sizes, len(m));\n");
-  CHECK_EQ(out.text(), std::string("50000 30000 0 60000\n"));
-  const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  CHECK_MSG(seconds < 60.0, "took " << seconds << " s");
+      "for i in 0 .. 24000 { if (has(m, i % n * 3)) { top += 1; } top += m[i % n] % 2; sizes += len(m) - size(m); }\n"
+      "print(top, hits(m, n), sizes, len(m));\n";
+  const double small = seconds_with(60, program, "20000 12000 0 60\n");
+  const double large = seconds_with(24000, program, "20000 12000 0 24000\n");
+  CHECK_MSG(large < 10 * small, "took " << large << " s, and with a small map " << small << " s");
 }
 
 TEST(engine, a_call_of_a_kept_function_does_not_copy_what_it_reads) {
-  // 100,000 calls of a function that reads a list of 200,000 items. Were the list copied for each call (as an earlier
-  // interpreter did) this would be 20 billion copies of an item. A call made while another one runs copies it once.
-  const auto start = std::chrono::steady_clock::now();
-  const Outcome out = run_ok(
-      "def total(xs: List<Int>, n: Int) -> Int { let at = fn(i: Int) => xs[i]; var sum = 0; for i in 0 .. n { sum += at(i); } return sum; }\n"
+  // 50,000 calls of a function that reads a list, of 100 items and of 100,000, compared as above. Were the list copied for each call
+  // (as an earlier interpreter did) the second would be 5 billion copies of an item. A call made while another one runs copies it once.
+  const std::string program =
+      "def total(xs: List<Int>, n: Int) -> Int { let at = fn(i: Int) => xs[i]; var sum = 0; for i in 0 .. 50000 { sum += at(i % n); } return sum; }\n"
       "struct Down { run: Fn(Down, Int) -> Int }\n"
       "var xs: List<Int> = [];\n"
-      "for i in 0 .. 200000 { xs.append(i % 10); }\n"
+      "for i in 0 .. n { xs.append(i % 10); }\n"
       "let d = Down(fn(me: Down, k: Int) -> Int { if (k == 0) { return xs[7]; } return me.run(me, k - 1) + xs[k]; });\n"
-      "print(total(xs, 100000), d.run(d, 3), d.run(d, 0), len(xs));\n");
-  CHECK_EQ(out.text(), std::string("450000 13 7 200000\n"));
-  const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  CHECK_MSG(seconds < 30.0, "took " << seconds << " s");
+      "print(total(xs, n), d.run(d, 3), d.run(d, 0), len(xs));\n";
+  const double small = seconds_with(100, program, "225000 13 7 100\n");
+  const double large = seconds_with(100000, program, "225000 13 7 100000\n");
+  CHECK_MSG(large < 10 * small, "took " << large << " s, and with a small list " << small << " s");
 }
