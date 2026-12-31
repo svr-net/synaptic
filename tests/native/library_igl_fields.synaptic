@@ -1,0 +1,23 @@
+// std:igl: a grammar found with rules for what stands within a field (igl_build, the steps `read` and `whole`).
+import "std:igl";
+
+const LINES: List<String> = [
+  "ann opened list.cpp", "bob opened map.hpp", "ann closed list.cpp", "eve opened parse.cpp",
+  "bob closed map.hpp", "ann opened list.hpp", "eve closed parse.cpp", "dan opened map.cpp",
+  "ann closed list.hpp", "bob opened parse.hpp", "dan closed map.cpp", "eve opened space.cpp",
+  "bob closed parse.hpp", "dan opened space.hpp", "eve closed space.cpp", "ann opened kernel.cpp",
+  "dan closed space.hpp", "bob opened kernel.hpp", "ann closed kernel.cpp", "bob closed kernel.hpp"
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for line in LINES {
+    sample += line + "\n";
+  }
+  let source = try igl_build("files", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  print(igl_read(reader, "kim opened actor.hpp"));
+  print(igl_read(reader, "kim opened README"));
+  return Ok();
+}

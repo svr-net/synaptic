@@ -19,6 +19,8 @@
 //   take PLACE to "text"      what stands before the text
 //   call RULE [PLACE]         what the rule takes, and the place gets what it stands for
 //   many RULE                 what the rule takes, as often as it fits, or not at all
+//   read PLACE RULE           what the place holds is read by the rule, which has to fit all of it
+//   whole PLACE               all that is left, of which nothing is taken: in a rule that reads a place, all that the place holds
 //   give PLACE                what this rule stands for; without it, all that it took
 //   lies A B                  says that A lies in B
 //   link A LABEL B            says a link; A, LABEL and B are places or "texts"
@@ -48,9 +50,17 @@ private const GIVE = 6;
 private const LIES = 7;
 private const LINK = 8;
 private const MANY = 9;
+private const READ = 10;
+private const WHOLE = 11;
 
-private def calls(s: Step) -> Bool {
-  return s.op == CALL || s.op == MANY;
+// Which of the names of a step is that of a rule, -1 where none is.
+private def rule_at(s: Step) -> Int {
+  return match (s.op) {
+    5 => 0,
+    9 => 0,
+    10 => 1,
+    _ => -1,
+  };
 }
 
 // The labels of the links from a step to what it names, the first of which tells its operation.
@@ -65,7 +75,9 @@ private def labels(op: Int) -> List<String> {
     6 => ["give"],
     7 => ["lies", "in"],
     8 => ["link", "label", "to"],
-    _ => ["many"],
+    9 => ["many"],
+    10 => ["read", "by"],
+    _ => ["whole"],
   };
 }
 
@@ -192,6 +204,12 @@ private def step_of(w: List<String>) -> Result<Step, String> {
     if (w[0] == "many" && n == 2 && is_name(w[1])) {
       return Ok(Step(MANY, named));
     }
+    if (w[0] == "read" && n == 3 && is_name(w[1]) && is_name(w[2])) {
+      return Ok(Step(READ, named));
+    }
+    if (w[0] == "whole" && n == 2 && is_name(w[1])) {
+      return Ok(Step(WHOLE, named));
+    }
     if (w[0] == "give" && n == 2 && is_name(w[1])) {
       return Ok(Step(GIVE, named));
     }
@@ -259,13 +277,15 @@ private def check(ways: List<Way>) -> Result<Unit, String> {
     let here = "rule " + w.rule + ": ";
     for s in w.steps {
       let fills = places_filled(s);
-      for x in s.names {
-        if (!is_text(x) && !list.contains(fills, x) && !(calls(s) && x == s.names[0]) && !list.contains(filled, x)) {
+      let rule = rule_at(s);
+      for i in 0 .. len(s.names) {
+        let x = s.names[i];
+        if (!is_text(x) && i != rule && !list.contains(fills, x) && !list.contains(filled, x)) {
           return Err(here + "nothing has filled the place " + x);
         }
       }
-      if (calls(s) && !list.contains(rules, s.names[0])) {
-        return Err(here + "there is no rule " + s.names[0]);
+      if (rule >= 0 && !list.contains(rules, s.names[rule])) {
+        return Err(here + "there is no rule " + s.names[rule]);
       }
       for x in fills {
         if (list.contains(filled, x)) {
@@ -315,7 +335,7 @@ private def places_filled(s: Step) -> List<String> {
   if (s.op == CALL) {
     return slice(s.names, 1, len(s.names));
   }
-  return match (s.op >= WORD && s.op <= TO) {
+  return match (s.op >= WORD && s.op <= TO || s.op == WHOLE) {
     true => [s.names[0]],
     false => [],
   };
@@ -325,20 +345,27 @@ private def may_be_empty(s: Step, empty: List<String>) -> Bool {
   return s.op == REST || s.op >= GIVE || s.op == CALL && list.contains(empty, s.names[0]);
 }
 
-// The rules a rule may call where it starts.
+// The rules a rule may call where it starts, and those that read a place it filled there: they have no less before them than it had.
 private def first_calls(ways: List<Way>, rule: String, empty: List<String>) -> List<String> {
   var out: List<String> = [];
   for w in ways {
     if (w.rule != rule) {
       continue;
     }
+    var taken = false;
+    var same: List<String> = [];
     for s in w.steps {
-      if (calls(s) && !list.contains(out, s.names[0])) {
-        out.append(s.names[0]);
+      let rule = rule_at(s);
+      if (rule >= 0 && !list.contains(out, s.names[rule]) && match (s.op == READ) {
+        true => list.contains(same, s.names[0]),
+        false => !taken,
+      }) {
+        out.append(s.names[rule]);
       }
-      if (!may_be_empty(s, empty)) {
-        break;
+      if (!taken) {
+        same = list.concat(same, places_filled(s));
       }
+      taken = taken || !may_be_empty(s, empty);
     }
   }
   return out;
@@ -361,7 +388,7 @@ private def entry(g: String, s: Step, i: Int) -> String {
   if (is_text(x)) {
     return g + x;
   }
-  return match (calls(s) && i == 0) {
+  return match (i == rule_at(s)) {
     true => g + ":" + x,
     false => g + "." + x,
   };
@@ -424,7 +451,7 @@ private def from_space(g: String) -> Result<Source, String> with actor_io {
       for of in match all (has[2]) -["has"]-> () in Grammars {
         let said = match all (of[2]) -[]-> () in Grammars;
         var op = 0;
-        while (op < MANY && labels(op)[0] != said[0][1]) {
+        while (op < WHOLE && labels(op)[0] != said[0][1]) {
           op += 1;
         }
         // a name follows the grammar's own and a mark, a text the grammar's own
@@ -464,7 +491,9 @@ def igl_text(name: String) -> Result<String, String> with actor_io {
         6 => "give " + x.names[0],
         7 => "lies " + txt.join(x.names, " "),
         8 => "link " + txt.join(x.names, " "),
-        _ => "many " + x.names[0],
+        9 => "many " + x.names[0],
+        10 => "read " + txt.join(x.names, " "),
+        _ => "whole " + x.names[0],
       } + "\n";
     }
   }
@@ -502,9 +531,16 @@ def igl_reader(name: String) -> Result<IglReader, String> with actor_io {
 // What a line says: for each fact two names, a thing and what it lies in, or three, the ends of a link and its label between them.
 // None where the grammar does not fit the line.
 def igl_read(reader: IglReader, line: String) -> Option<List<List<String>>> {
-  let b = bytes(line);
-  for i in reader.of[reader.first] {
-    match (run_way(reader, i, b, 0, 0)) {
+  return run_all(reader, reader.first, bytes(line), 0);
+}
+
+// What the first way of a rule says that fits all of `b`.
+private def run_all(reader: IglReader, rule: String, b: Bytes, deep: Int) -> Option<List<List<String>>> {
+  if (deep >= run.DEEPEST) {
+    return None;
+  }
+  for i in reader.of[rule] {
+    match (run_way(reader, i, b, 0, deep)) {
       Some(r) => {
         if (r.at == len(b)) {
           return Some(r.facts);
@@ -572,6 +608,18 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
         places[s.names[0]] = run.piece(b, at, end);
       }
       at = end;
+    } else if (s.op == READ) {
+      let held = bytes(places[s.names[0]]);
+      match (run_all(reader, s.names[1], held, deep + 1)) {
+        Some(said) => {
+          facts = list.concat(facts, said);
+        }
+        None => {
+          return None;
+        }
+      }
+    } else if (s.op == WHOLE) {
+      places[s.names[0]] = run.piece(b, at, len(b));
     } else if (s.op == GIVE) {
       value = Some(places[s.names[0]]);
     } else {
@@ -623,15 +671,12 @@ def igl_synaptic(name: String) -> Result<String, String> with actor_io {
     }
   }
   var out = "// The grammar " + name + ", made of its IGL by igl_synaptic (std:igl).\nprivate import \"std:igl.run\" as run;\nprivate import \"std:list\" as list;\n\n";
-  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n";
-  for i in 0 .. len(s.ways) {
-    if (s.ways[i].rule == rules[0]) {
-      out += "  match (way_" + str(i) + "(b, 0, 0)) {\n    Some(r) => {\n      if (r.at == len(b)) {\n        return Some(r.facts);\n      }\n    }\n    None => {\n    }\n  }\n";
-    }
-  }
-  out += "  return None;\n}\n";
+  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n" + whole_code(s.ways, rules[0], "0");
   for r in rules {
-    if (!list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => calls(x) && x.names[0] == r))) {
+    if (is_used(s.ways, r, true)) {
+      out += "\nprivate def all_" + r + "(b: Bytes, deep: Int) -> Option<List<List<String>>> {\n  if (deep >= run.DEEPEST) {\n    return None;\n  }\n" + whole_code(s.ways, r, "deep");
+    }
+    if (!is_used(s.ways, r, false)) {
       continue;
     }
     out += "\nprivate def rule_" + r + "(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {\n  if (deep >= run.DEEPEST) {\n    return None;\n  }\n";
@@ -647,6 +692,22 @@ def igl_synaptic(name: String) -> Result<String, String> with actor_io {
     out += way_code(i, s.ways[i]);
   }
   return Ok(out);
+}
+
+// Whether a step reads a place by a rule, or calls it.
+private def is_used(ways: List<Way>, rule: String, reads: Bool) -> Bool {
+  return list.any(ways, fn(w: Way) => list.any(w.steps, fn(s: Step) => rule_at(s) >= 0 && (s.op == READ) == reads && s.names[rule_at(s)] == rule));
+}
+
+// The rest of a function that gives what the first way of a rule says that fits all of `b`.
+private def whole_code(ways: List<Way>, rule: String, deep: String) -> String {
+  var out = "";
+  for i in 0 .. len(ways) {
+    if (ways[i].rule == rule) {
+      out += "  match (way_" + str(i) + "(b, 0, " + deep + ")) {\n    Some(r) => {\n      if (r.at == len(b)) {\n        return Some(r.facts);\n      }\n    }\n    None => {\n    }\n  }\n";
+    }
+  }
+  return out + "  return None;\n}\n";
 }
 
 private def way_code(i: Int, w: Way) -> String {
@@ -680,6 +741,10 @@ private def way_code(i: Int, w: Way) -> String {
         out += "  let p_" + s.names[0] + " = run.piece(b, at, end" + n + ");\n";
       }
       out += "  at = end" + n + ";\n";
+    } else if (s.op == READ) {
+      out += "  let said" + n + " = all_" + s.names[1] + "(bytes(p_" + s.names[0] + "), deep + 1);\n  if (is_none(said" + n + ")) {\n    return None;\n  }\n  facts = list.concat(facts, unwrap(said" + n + "));\n";
+    } else if (s.op == WHOLE) {
+      out += "  let p_" + s.names[0] + " = run.piece(b, at, len(b));\n";
     } else if (s.op == GIVE) {
       value = "p_" + s.names[0];
     } else {
