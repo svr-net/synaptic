@@ -1,0 +1,27 @@
+// A space, an actor and a qubit in one page.
+space Notes;
+
+quantum {
+  seed: 7,
+}
+
+actor Reader {
+  state seen: Int = 0;
+
+  on Look(title: String) -> Int {
+    seen = seen + 1;
+    return seen;
+  }
+}
+
+put(Notes, ["a map of curved space", "a conformal map", "the actor mailbox", "a register of qubits"]);
+let hits = nearest(Notes, "conformal maps of space", 2);
+for hit in hits {
+  print("like it:", hit.name);
+}
+// A fair coin made of one qubit picks one of the two to read.
+let coin = qubit();
+h coin;
+let pick = hits[int(measure coin)].name;
+print("reading", pick);
+print("read", await Reader("me") ? Look(pick), "time(s)");

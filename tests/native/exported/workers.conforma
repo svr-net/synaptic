@@ -1,0 +1,96 @@
+// What the loader of a WebAssembly library adds to calling it: the program in workers, its
+// calls as Promises, and its files kept in the browser from one visit to the next. workers.js
+// has the program do each; workers.c calls the same functions natively.
+import "std:files";
+
+system {
+  seed: 1,
+  threads: 0,
+  store: "/tmp/conforma-workers/actors",
+}
+
+// Its state is in the store's files, so that it goes on where the program ended.
+actor Turns {
+  state made: Int = 0;
+
+  on Next() -> Int {
+    made = made + 1;
+    return made;
+  }
+}
+
+export def turn() -> Int with actor_io {
+  return await Turns("all") ? Next();
+}
+
+export def total(xs: Bytes) -> Int {
+  var sum = 0;
+  for x in xs {
+    sum += int(x);
+  }
+  return sum;
+}
+
+export def say(line: String) {
+  print("said:", line);
+}
+
+export def third(xs: List<Int>) -> Int {
+  return xs[2];
+}
+
+def done(r: Result<Unit, String>) {
+  match (r) {
+    Ok() => {
+    }
+    Err(e) => {
+      print("error:", e);
+    }
+  }
+}
+
+export def write_down(path: String, text: String) with io {
+  done(write_file(path, bytes(text)));
+}
+
+export def add_to(path: String, text: String) with io {
+  done(add_to_file(path, bytes(text)));
+}
+
+export def move_to(path: String, to: String) with io {
+  done(rename_file(path, to));
+}
+
+export def drop_file(path: String) with io {
+  done(remove_file(path));
+}
+
+// `n` bytes of the file, from `from` on, and how many it has, read a thousand at a time to its end.
+def part(path: String, from: Int, n: Int) -> Result<String, String> with io {
+  let f = try open(path);
+  var at = 0;
+  var out: Bytes = [];
+  var piece = try read(f, 1000);
+  while (len(piece) > 0) {
+    for b in piece {
+      if (at >= from && at < from + n) {
+        out.append(b);
+      }
+      at += 1;
+    }
+    piece = try read(f, 1000);
+  }
+  try close(f);
+  return Ok(text(out) + " of " + str(at));
+}
+
+export def part_of(path: String, from: Int, n: Int) -> String with io {
+  match (part(path, from, n)) {
+    Ok(s) => {
+      return s;
+    }
+    Err(e) => {
+      return e;
+    }
+  }
+}

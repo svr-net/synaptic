@@ -1,0 +1,68 @@
+// The links of a space made a little at a time (`prepare`): the searches meanwhile compare every entry, entries come and go between
+// two steps, and what comes out is the graph that one call would have made.
+import "std:list";
+
+space Steps {
+  dim: 6,
+  model: spherical,
+  seed: 5,
+}
+
+space Whole {
+  dim: 6,
+  model: spherical,
+  seed: 5,
+}
+
+def in_steps(hits: List<Hit<Steps>>) -> List<String> {
+  return collect(hits, fn(h: Hit<Steps>) => h.name);
+}
+
+def in_whole(hits: List<Hit<Whole>>) -> List<String> {
+  return collect(hits, fn(h: Hit<Whole>) => h.name);
+}
+
+def place(i: Int) -> Vec {
+  let t = float(i);
+  return [sin(t), cos(t * 0.7), sin(t * 0.3) + 0.1, cos(t * 1.9), sin(t * 2.3), cos(t * 0.11)];
+}
+
+def main() with actor_io, approx_route, io {
+  print(prepare(Steps, 1ms));   // an empty space has all its links
+  let names = collect(range(0, 4000), fn(i: Int) => "p" + str(i));
+  let places = collect(range(0, 4000), place);
+  put(Steps, "ball", at: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0], radius: 1.0);
+  put(Whole, "ball", at: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0], radius: 1.0);
+  put(Steps, slice(names, 0, 3990), at: slice(places, 0, 3990));
+  put(Whole, names, at: places);
+
+  // begun, and nothing made yet: every search is exact
+  print(prepare(Steps, 0ms));
+  put(Steps, "p9", tags: "odd");
+  put(Whole, "p9", tags: "odd");
+  var exactly = true;
+  for i in 0 .. 20 {
+    let q = place(i * 7 + 1);
+    exactly = exactly && in_steps(nearest(Steps, q, 5)) == in_steps(nearest(Steps, q, 5, exact: true));
+    exactly = exactly && in_steps(nearest(Steps, q, 1, grade: 4)) == ["ball"];
+    exactly = exactly && in_steps(nearest(Steps, q, 1, tag: "odd")) == ["p9"];
+  }
+  print(exactly, len(nearest(Steps, slice(places, 0, 3), 2)));
+
+  // a step, then entries that come after it
+  let _ = prepare(Steps, 1us);
+  put(Steps, slice(names, 3990, 4000), at: slice(places, 3990, 4000));
+  print(in_steps(nearest(Steps, places[3995], 1)));
+  var steps = 0;
+  while (!prepare(Steps, 1us)) {
+    steps += 1;
+  }
+  print(steps > 5, prepare(Steps, 0ms));
+  print(save(Steps) == save(Whole), in_steps(nearest(Steps, places[11], 3)) == in_whole(nearest(Whole, places[11], 3)));
+
+  // what needs the links has the rest made: a save, and an entry taken out
+  put(Steps, collect(names, fn(n: String) => "q" + n), at: collect(places, fn(v: Vec) => v * -1.0));
+  print(prepare(Steps, 0ms), len(save(Steps)) > 0, prepare(Steps, 0ms));
+  put(Steps, "last", at: place(5000));
+  print(prepare(Steps, 0ms), remove(Steps, "p11"), prepare(Steps, 0ms), in_steps(nearest(Steps, place(5000), 1)));
+}

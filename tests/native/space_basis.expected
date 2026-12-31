@@ -1,0 +1,18 @@
+300
+[kind, rare] [kind] 0 0 0
+[q, p3] [q, p3]
+[p23, p86, p134, p243, p291, dog, pet] [animal] [pet] []
+0.2
+0.25 [animal] [dog, q, pet, p243, p134, p291, p86, p23]
+[dog, animal]
+1 0
+4 true [p10]
+1 0 []
+2 true
+true true true true
+306 306 [kind, rare] [animal]
+true [q, p3]
+refused: `load` needs an empty space: `T` holds 306 entries
+refused: cannot open <dir>/none.space: No such file or directory
+refused: <dir>/s.space holds a space of dim 4, model elliptic, kappa 1, metric midpoint; `W` is declared with dim 3, model elliptic, kappa 1, metric midpoint
+exit 0

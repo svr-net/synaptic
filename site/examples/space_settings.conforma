@@ -1,0 +1,9 @@
+space Docs {
+  dim: 384,             // how many numbers a position has: 16 when left out
+  model: spherical,     // elliptic: a position and its opposite are one
+  embedding: hash,      // where a text lies: by its spelling, or by a model registered as a plugin
+  M: 16,                // links to near neighbours of each thing
+}
+
+put(Docs, ["curved space", "actor mailbox", "qubit register"]);
+print(nearest(Docs, "Qubit Registers", 1)[0].name, size(Docs));

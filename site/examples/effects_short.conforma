@@ -1,0 +1,23 @@
+space Zoo;
+
+def half(x: Float) -> Float {
+  return x / 2;
+}
+
+def like(name: String) -> String with approx_route {
+  return nearest(Zoo, name, 1)[0].name;
+}
+
+def coin() -> Int with quantum_stochastic {
+  let q = qubit();
+  h q;
+  return int(measure q);
+}
+
+def add(name: String) with actor_io {
+  put(Zoo, name);
+}
+
+add("poodle");
+add("beagle");
+print(half(3.0), like("poodles"), coin() < 2);

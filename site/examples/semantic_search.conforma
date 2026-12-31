@@ -1,0 +1,50 @@
+// Search by text in an elliptic space.
+//
+// In an elliptic space a position and its opposite are one point, and no two points are
+// further apart than a quarter turn. `nearest` goes along the links between near neighbours
+// and can miss one, so it is compared here with a look at everything (`exact: true`).
+space Docs {
+  dim: 32,
+  model: elliptic,
+  embedding: hash,
+}
+
+def show(label: String, hits: List<Hit<Docs>>) {
+  print(label);
+  for h in hits {
+    print("  " + h.name + "  " + str(round(h.dist, 4)));
+  }
+}
+
+put(Docs, ["conformal maps preserve angles", "conformal scaling of a metric"], tags: "geometry");
+put(Docs, ["elliptic geometry identifies antipodes", "geodesics on the sphere are great circles"], tags: "geometry");
+put(Docs, ["hierarchical navigable small world graphs", "greedy routing in layered graphs"], tags: "graphs");
+put(Docs, ["virtual actors are activated on demand", "actors passivate when they are idle"], tags: "actors");
+put(Docs, "supervisors restart failed actors", tags: "actors");
+put(Docs, ["quantum gates are unitary matrices", "measurement collapses a quantum state"], tags: "quantum");
+put(Docs, "controlled gates entangle qubits", tags: "quantum");
+print("documents:", size(Docs));
+// 1. A text the space does not hold is placed by its spelling, and the documents nearest to it are found.
+let query = "angle preserving conformal maps";
+show("nearest:", nearest(Docs, query, 3));
+print("as many as a look at everything finds:", nearest(Docs, query, 3) == nearest(Docs, query, 3, exact: true));
+show("nearest of those about actors:", nearest(Docs, query, 2, tag: "actors"));
+show("no further than 1.1 from the idle actors:", nearest(Docs, "idle actors", within: 1.1));
+// 2. u and -u are the same point of an elliptic space.
+let u = point(Docs, "conformal maps");
+let minus_u = point(Docs, u.vec * -1.0);
+print("u == -u:", u == minus_u, "- dist(u, -u):", round(dist(u, minus_u), 9));
+print("same neighbours from u and from -u:", nearest(Docs, u, 3) == nearest(Docs, minus_u, 3));
+// 3. A zoom stretches the distances near a place; the positions stay.
+let g = point(Docs, "quantum gates");
+let m = point(Docs, "measurement collapses a quantum state");
+print("before the zoom: position", round(dist(g, m), 4), "stretched", round(g ~ m, 4));
+zoom(Docs, 3.0, at: g, width: 0.6);
+print("after the zoom:  position", round(dist(g, m), 4), "stretched", round(g ~ m, 4));
+zoom(Docs, 1.0 / 3.0, at: g, width: 0.6);
+print("and back:        position", round(dist(g, m), 4), "stretched", round(g ~ m, 4));
+// 4. A hit is an actor too: it exists only once a message reaches it.
+let best = nearest(Docs, query, 1)[0];
+print("active before:", is_active(best.entity));
+print("its name:", await best.entity ? Name(), "- touched:", await best.entity ? Touch());
+print("active after:", is_active(best.entity));

@@ -1,0 +1,5 @@
+space Notes;
+
+put(Notes, ["a map of curved space", "a conformal map", "the actor mailbox", "a register of qubits"]);
+print(nearest(Notes, "Conformal maps", 1)[0].name);    // a text: the name most like it
+print(nearest(Notes, "a conformal map", 1)[0].name);   // a thing of the space: another like it

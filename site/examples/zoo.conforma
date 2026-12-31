@@ -1,0 +1,16 @@
+space Zoo;
+
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
+
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+for way in match ("dog") -["chases"]-> () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
+}

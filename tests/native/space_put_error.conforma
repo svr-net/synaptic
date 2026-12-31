@@ -1,0 +1,6 @@
+// What a thing is to lie in is there already, and does not lie in it.
+space Zoo;
+
+put(Zoo, "animal");
+put(Zoo, "dog", in: "animal");
+put(Zoo, "poodle", in: "hound");

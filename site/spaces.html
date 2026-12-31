@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Spaces — Conforma</title>
+<meta name="description" content="Spaces in Conforma: put things in by name, link them, ask what a thing is, what it does and what is like it, save and load.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<script>document.documentElement.className += ' js';</script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the content</a>
+<header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><ellipse cx="16" cy="16" rx="5" ry="13" fill="none" stroke="#5b6cf0" stroke-width="1.8"/><circle cx="22.5" cy="10" r="2.6" fill="#e0782f"/></svg><span>Conforma</span></a><a class="ver" href="releases.html" title="The release this site describes">6.1.1</a>
+<button class="menu-button" type="button" popovertarget="menu">Menu</button></header>
+<nav class="menu" id="menu" aria-label="Pages" popover>
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="start.html">Getting started</a></li>
+</ul>
+<p>The language</p>
+<ul>
+<li><a href="basics.html">Values and statements</a></li>
+<li><a href="types.html">Structs, enums, match</a></li>
+<li><a href="functions.html">Functions</a></li>
+<li><a href="programs.html">Programs and files</a></li>
+<li><a href="concurrency.html">Concurrency</a></li>
+</ul>
+<p>Math and spaces</p>
+<ul>
+<li><a href="math.html">Math</a></li>
+<li><a href="spaces.html" aria-current="page">Spaces</a>
+<ul class="sections"><li><a href="#say">Say and ask</a></li><li><a href="#later">In any order</a></li><li><a href="#nearest">What is like it</a></li><li><a href="#ways">Ways through the links</a></li><li><a href="#save-load">Saving and loading</a></li><li><a href="#parts">Parts</a></li><li><a href="#inside">What happens inside</a></li></ul></li>
+<li><a href="positions.html">Positions and shapes</a></li>
+<li><a href="quantum.html">Quantum</a></li>
+</ul>
+<p>Libraries</p>
+<ul>
+<li><a href="library.html">Standard library</a></li>
+<li><a href="reference.html">Every function</a></li>
+<li><a href="interop.html">C, C++ and JavaScript</a></li>
+<li><a href="binary.html">Binary data</a></li>
+</ul>
+<p>This release</p>
+<ul>
+<li><a href="performance.html">Performance</a></li>
+<li><a href="limits.html">Limits</a></li>
+<li><a href="releases.html">What is new</a></li>
+</ul>
+</nav>
+<main id="main">
+<section class="band"><div class="in">
+<h1>Spaces</h1>
+<p class="lede">A space holds things by name. A program says what a thing is and what it does; the space says what else it is, what it does and what is like it.</p>
+</div></section>
+
+<section class="band b2"><div class="in">
+<h2 id="say">Say and ask</h2>
+<figure class="code">
+<figcaption><a href="examples/zoo.conforma">zoo.conforma</a><span>conforma run zoo.conforma</span></figcaption>
+<pre data-example="zoo"><code>space Zoo;
+
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
+
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+for way in match ("dog") -["chases"]-&gt; () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="zoo.out"><code>a poodle is a kind of dog
+a poodle is a kind of animal
+dog chases cat
+like a poodle: beagle
+like a poodle: cat
+</code></pre></div>
+</figure>
+<p>These are the calls. What stands with a colon may be left out, and where one name goes a list of names goes too.</p>
+<div class="table-wrap calls"><table>
+<thead><tr><th>To say</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>put(S, name, in: holder, tags: words)</code></td><td><code>name</code> lies in <code>holder</code>: a poodle is a dog. <code>tags:</code> are words to mark it with.</td></tr>
+<tr><td><code>link(S, from, label, to)</code></td><td><code>from</code> does <code>label</code> to <code>to</code>: a dog chases a cat. Lists go in step, the first with the first; a single name goes with each.</td></tr>
+<tr><td><code>remove(S, name)</code></td><td>Takes it out, with its links. What lay in it lies in what held it. <code>remove(S, from, label, to)</code> takes out a link, <code>remove(S, name, tags: words)</code> tags.</td></tr>
+</tbody>
+<thead><tr><th>To ask</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>over(S, name)</code></td><td>All it lies in: what it is.</td></tr>
+<tr><td><code>under(S, name)</code></td><td>All that lies in it.</td></tr>
+<tr><td><code>match (a) -["label"]-&gt; (b) in S</code></td><td>What it does: the links, one after another as far as <a href="#ways">the pattern</a> goes.</td></tr>
+<tr><td><code>nearest(S, name, k)</code></td><td>The <code>k</code> things most like it; <code>tag: "live"</code>: of those with that tag.</td></tr>
+</tbody>
+<thead><tr><th>To keep</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>save(S, path)</code>, <code>load(S, path)</code></td><td>To <a href="#save-load">a file</a> and back.</td></tr>
+<tr><td><code>save(S, path, in: thing)</code></td><td>One thing and all that lies in it, alone: <a href="#parts">a part</a>.</td></tr>
+<tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
+</tbody></table></div>
+<p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
+<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all, so it can miss one.</p>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="later">In any order</h2>
+<p>Things may be said in any order and at any time. What is said of a thing holds for all that lies in it, and a thing may lie in several others:</p>
+<figure class="code">
+<figcaption><a href="examples/home.conforma">home.conforma</a><span>conforma run home.conforma</span></figcaption>
+<pre data-example="home"><code>space Home;
+
+def names(hits: List&lt;Hit&lt;Home&gt;&gt;) -&gt; List&lt;String&gt; {
+  var out: List&lt;String&gt; = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return out;
+}
+
+put(Home, ["animal", "pet"]);
+put(Home, ["dog", "cat"], in: "animal");
+put(Home, "rex", in: "dog", tags: ["mine"]);
+put(Home, "tom", in: ["cat", "pet"]);
+print(names(over(Home, "rex")));
+put(Home, "dog", in: "pet");               // said later: a dog is a pet too, and so is rex
+print(names(over(Home, "rex")));
+print(names(under(Home, "pet")));
+print(remove(Home, "dog"), names(over(Home, "rex")), size(Home), tags(Home, "rex"));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="home.out"><code>[dog, animal]
+[dog, pet, animal]
+[tom, rex, dog]
+1 [pet, animal] 5 [mine]
+</code></pre></div>
+</figure>
+<p><code>in:</code> names something the space holds already. A name it does not hold is an error, and so is putting a thing in what lies in it.</p>
+</div></section>
+<section class="band b2"><div class="in">
+<h2 id="nearest">What is like it</h2>
+<p>A name the space holds: the things most like it, leaving out what it is and what is one. Any other name is taken as a text:</p>
+<figure class="code">
+<figcaption><a href="examples/notes.conforma">notes.conforma</a><span>conforma run notes.conforma</span></figcaption>
+<pre data-example="notes"><code>space Notes;
+
+put(Notes, ["a map of curved space", "a conformal map", "the actor mailbox", "a register of qubits"]);
+print(nearest(Notes, "Conformal maps", 1)[0].name);    // a text: the name most like it
+print(nearest(Notes, "a conformal map", 1)[0].name);   // a thing of the space: another like it
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="notes.out"><code>a conformal map
+a map of curved space
+</code></pre></div>
+</figure>
+<p>How like two things are is how near they lie. A thing goes where its name puts it, by its spelling, as near to that as what holds it leaves room. For likeness by meaning, give each its place from a model of your own (<code>put(Docs, title, at: position)</code>), or register the model as the space's <a href="interop.html"><code>embedding</code></a>.</p>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="ways">Ways through the links</h2>
+<p>A question about links that follow one another is asked with a pattern, as they would be drawn. The space gets it in one message and gives, for each thing the pattern can end at, the way with the fewest links.</p>
+<ul>
+<li><code>-["road"]-&gt;</code> goes out of a thing, <code>&lt;-["road"]-</code> into it, <code>-["road"]-</code> either way; <code>{1, 3}</code> is one to three such links, <code>{1,}</code> any number. <code>(-["road"]-&gt; (!"Barr")){1,}</code>: each to a thing that is not Barr.</li>
+<li>In either brackets <code>"a", "b"</code> stands for any of these, <code>in "a"</code> for what lies in it, <code>!</code> for any but those, and nothing, or <code>in ""</code>, for any at all.</li>
+<li>A link of a way is <code>[from, tag, to, "-&gt;"]</code>, or <code>[to, tag, from, "&lt;-"]</code> gone along backwards. <code>match last</code> gives the last link of each way alone, <code>limit n</code> the first <code>n</code>.</li>
+<li><code>match all (a) -["road"]-&gt; (b)</code>, a pattern of one link, gives every link that fits it.</li>
+</ul>
+<figure class="code">
+<figcaption><a href="examples/ways.conforma">ways.conforma</a><span>conforma run ways.conforma</span></figcaption>
+<pre data-example="ways"><code>space Parts;
+
+// What needs what, and who makes what.
+put(Parts, ["bike", "wheel", "spoke", "brake", "cable"]);
+put(Parts, "maker");
+put(Parts, ["Acme", "Bolt"], in: "maker");
+link(Parts, "bike", "needs", ["wheel", "brake"]);
+link(Parts, "wheel", "needs", "spoke");
+link(Parts, "brake", "needs", "cable");
+link(Parts, "Acme", "makes", ["spoke", "cable"]);
+link(Parts, "Bolt", "makes", "wheel");
+
+// What a broken cable reaches: whatever needs it, in one step or more.
+for way in match ("cable") &lt;-["needs"]-{1,} () in Parts {
+  print(len(way), way[len(way) - 1][2]);
+}
+// What else the maker of the spoke makes; of each way its last link.
+print(match last ("spoke") &lt;-["makes"]- () -["makes"]-&gt; () in Parts);
+// What any maker makes.
+print(match last (in "maker") -["makes"]-&gt; () in Parts);
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="ways.out"><code>1 brake
+2 bike
+[[Acme, makes, cable, -&gt;]]
+[[Acme, makes, spoke, -&gt;], [Acme, makes, cable, -&gt;], [Bolt, makes, wheel, -&gt;]]
+</code></pre></div>
+</figure>
+<p>In a space of 20,000 towns and 60,000 roads, what a town reaches in 12 steps - 4,766 towns - is found in 4 ms by <code>match last</code>. The whole ways to all of them take 32 ms, most of it to write them out. One way between two named towns 12 edges apart takes 0.09 ms: it is looked for from both ends.</p>
+</div></section>
+<section class="band b2"><div class="in">
+<h2 id="save-load">Saving and loading</h2>
+<p><code>save</code> writes the space to a <a href="binary.html#space-files">binary file</a>, later only what is new. <code>load</code> reads it into an empty space, which then gives the same answers.</p>
+<figure class="code">
+<figcaption><a href="examples/keep.conforma">keep.conforma</a><span>conforma run keep.conforma</span></figcaption>
+<pre data-example="keep"><code>space Zoo;
+space Again;
+
+def main() -&gt; Result&lt;Unit, String&gt; with io, actor_io, approx_route {
+  put(Zoo, "animal");
+  put(Zoo, ["dog", "cat"], in: "animal");
+  link(Zoo, "dog", "chases", "cat");
+  let whole = try save(Zoo, "zoo.space");      // the first time all of it
+  put(Zoo, "poodle", in: "dog");
+  let added = try save(Zoo, "zoo.space");      // then what is new
+  print(added &lt; whole, try load(Again, "zoo.space"));
+  for h in over(Again, "poodle") {
+    print("a poodle is a kind of", h.name);
+  }
+  return remove_file("zoo.space");
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="keep.out"><code>true 4
+a poodle is a kind of dog
+a poodle is a kind of animal
+</code></pre></div>
+</figure>
+</div></section>
+<section class="band"><div class="in">
+<h2 id="parts">Parts</h2>
+<p>A thing and all that lies in it can be saved alone and loaded into a space that holds other things. So what is the same for every program is made once and is one file, and what is a program's own lies beside it in the same space: both are found, linked and asked in the same way.</p>
+<figure class="code">
+<figcaption><a href="examples/shop.conforma">shop.conforma</a><span>conforma run shop.conforma</span></figcaption>
+<pre data-example="shop"><code>space Zoo;
+space Shop;
+
+def main() -&gt; Result&lt;Unit, String&gt; with io, actor_io, approx_route {
+  put(Zoo, "animals");
+  put(Zoo, "birds", in: "animals");
+  put(Zoo, ["owl", "wren"], in: "birds");
+  link(Zoo, "owl", "hunts", "wren");
+  let written = try save(Zoo, "animals.part", in: "animals");
+
+  let came = try load(Shop, "animals.part");
+  put(Shop, "for sale");                               // the shop's own
+  put(Shop, "cage", in: "for sale");
+  print(came, "loaded;", size(Shop), "in all");
+  link(Shop, "cage", "holds", "wren");                 // a link from the one into the other
+  for x in over(Shop, "wren") {
+    print("a wren is one of", x.name);
+  }
+  print(match all () -[]-&gt; ("wren") in Shop);
+
+  clear(Shop, keep: "animals");                        // the shop's own goes, the part stays
+  print(size(Shop), size(Shop, "links"));
+  return remove_file("animals.part");
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="shop.out"><code>4 loaded; 6 in all
+a wren is one of birds
+a wren is one of animals
+[[owl, hunts, wren, -&gt;], [cage, holds, wren, -&gt;]]
+4 1
+</code></pre></div>
+</figure>
+<p>The same part is the same bytes, wherever it was loaded, so its hash can name it. Load parts first: what a program puts in after them goes where there is room. What a loaded part says does not change, so a pure function may ask it on any thread: <code>tags(fixed Zoo, "owl")</code>.</p>
+</div></section>
+<section class="band b2"><div class="in">
+<h2 id="inside">What happens inside</h2>
+<p>A thing that holds others is a sphere, the rest are points, and a thing lies inside the spheres of what holds it. Every link is kept with the two things it joins, and near neighbours are linked with each other. That is the index, EC-HNSW, and <code>put</code> works all of it out: where a thing goes, how large its sphere is and what it is linked to. Two spheres that do not meet hold no point together, so a thing said to lie in both lies in one and is linked to the other; <code>over</code> and <code>under</code> give both.</p>
+<p>How long it takes is on the page about <a href="performance.html#put">performance</a>.</p>
+</div></section>
+
+<section class="band pager-band"><div class="in">
+<nav class="pager" aria-label="Previous and next page">
+<a class="prev" href="math.html"><span class="pager-label">Previous</span><span class="pager-title">Math and geometric algebra</span></a>
+<a class="next" href="positions.html"><span class="pager-label">Next</span><span class="pager-title">Positions and shapes</span></a>
+</nav>
+</div></section>
+</main>
+<footer class="band foot"><div class="in">
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+</div></footer>
+</body>
+</html>

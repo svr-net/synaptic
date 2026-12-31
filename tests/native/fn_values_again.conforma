@@ -1,0 +1,39 @@
+// Functions kept as values that hand on what they read, whole, each called three times: a call leaves it as it was.
+struct Bag {
+  items: List<Int>,
+  n: Int,
+}
+
+def main() {
+  let xs: List<Int> = [1, 2];
+  let word = "ab";
+  let a = fn() => xs;
+  let b = fn() -> List<Int> {
+    let ys = xs;
+    return ys;
+  };
+  let c = fn(i: Int) => Bag(xs, i);
+  let d = fn() -> List<Int> {
+    var ys = xs;
+    ys.append(3);
+    return ys;
+  };
+  let e = fn(o: Bool) -> List<Int> {
+    if (o) {
+      return xs;
+    }
+    return [len(xs)];
+  };
+  let f = fn() => [xs, xs];
+  let g = fn(s: String) => word + s + word;
+  let h = fn() -> Option<List<Int>> {
+    return Some(xs);
+  };
+  let k = fn(i: Int) => match (i) {
+    0 => xs,
+    _ => [i],
+  };
+  for i in 0 .. 3 {
+    print(a(), b(), c(i), d(), e(i == 1), f(), g("-"), h(), k(i));
+  }
+}

@@ -1,0 +1,16 @@
+space Zoo;
+space Again;
+
+def main() -> Result<Unit, String> with io, actor_io, approx_route {
+  put(Zoo, "animal");
+  put(Zoo, ["dog", "cat"], in: "animal");
+  link(Zoo, "dog", "chases", "cat");
+  let whole = try save(Zoo, "zoo.space");      // the first time all of it
+  put(Zoo, "poodle", in: "dog");
+  let added = try save(Zoo, "zoo.space");      // then what is new
+  print(added < whole, try load(Again, "zoo.space"));
+  for h in over(Again, "poodle") {
+    print("a poodle is a kind of", h.name);
+  }
+  return remove_file("zoo.space");
+}

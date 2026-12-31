@@ -1,0 +1,95 @@
+// A space by position: points and spheres put where they lie, tags that a search keeps to while it goes past every entry, many
+// searches in one call, and a saved space that another run loads and grows.
+// The first argument is a directory to write in.
+import "std:text";
+
+space S { dim: 4, model: elliptic, M: 6, ef_search: 24, seed: 5 }
+space T { dim: 4, model: elliptic, M: 6, ef_search: 24, seed: 5 }
+space U { dim: 4, model: elliptic, M: 6, ef_search: 24, seed: 5 }
+space W { dim: 3, model: elliptic, M: 6, seed: 5 }
+
+def names_of(hits: List<Hit<S>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out = push(out, h.name);
+  }
+  return out;
+}
+
+def main() -> Result<Unit, String> with io, actor_io, approx_route {
+  let dir = args()[0];
+  var names: List<String> = [];
+  var places: List<Vec> = [];
+  for i in 0 .. 300 {
+    let t = float(i);
+    names = push(names, "p" + str(i));
+    places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7), cos(t * 2.1)]);
+  }
+  put(S, names, at: places);
+  print(size(S));
+
+  // Tags given at once or later.
+  put(S, "q", at: [1.0, 0.2, 0.0, 0.0], tags: ["kind", "rare"]);
+  put(S, "p3", tags: "kind");
+  put(S, "p3", tags: "kind");
+  print(tags(S, "q"), tags(S, "p3"), remove(S, "p4", tags: "kind"), remove(S, "nobody", tags: "kind"), grade(S, "nobody"));
+  let near = nearest(S, [1.0, 0.0, 0.0, 0.0], 5, tag: "kind");
+  let truth = nearest(S, [1.0, 0.0, 0.0, 0.0], 5, tag: "kind", exact: true);
+  print(names_of(near), names_of(truth));
+
+  // Spheres: one in another, two that cross.
+  put(S, "animal", at: [1.0, 0.0, 0.0, 0.0], radius: 0.6);
+  put(S, "dog", at: [1.0, 0.1, 0.0, 0.0], radius: 0.2, tags: ["concept"]);
+  put(S, "pet", at: [1.0, -0.3, 0.0, 0.0], radius: 0.25);
+  put(S, "plant", at: [0.0, 0.0, 1.0, 0.0], radius: 0.3);
+  print(meets(S, "animal", "holds"), meets(S, "dog", "inside"), meets(S, "dog", "overlaps"), meets(S, "plant", "overlaps"));
+  print(radius(S, "dog"));
+  put(S, "dog", radius: 0.25);
+  print(radius(S, "dog"), names_of(over(S, "dog")), names_of(under(S, "animal")));
+  print(names_of(over(S, [1.0, 0.05, 0.0, 0.0])));
+
+  // A point that becomes a sphere holds what lies within it, and lets go of it when it is a point again.
+  print(grade(S, "p10"), len(under(S, "p10")));
+  put(S, "p10", radius: 0.4);
+  let held = names_of(under(S, "p10"));
+  print(grade(S, "p10"), len(held) > 0, names_of(over(S, held[0])));
+  put(S, "p10", radius: 0.0);
+  print(grade(S, "p10"), len(under(S, "p10")), names_of(over(S, held[0])));
+
+  // Many queries in one call: the same hits as one query at a time.
+  let many = nearest(S, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], 3);
+  print(len(many), names_of(many[1]) == names_of(nearest(S, [0.0, 1.0, 0.0, 0.0], 3)));
+
+  // Saved whole, then appended to; loaded back, the same hits and digits.
+  let file = dir + "/s.space";
+  let whole = try save(S, file);
+  put(S, "late", at: [0.3, 0.5, -0.2, 0.7]);
+  let more = try save(S, file);
+  print(whole > 0, more > 0, more < whole / 4, try file_size(file) == whole + more);
+  print(try load(T, file), size(T), tags(T, "q"), meets(T, "dog", "inside"));
+  let q: Vec = [0.2, 0.4, 0.1, 0.6];
+  let a = nearest(S, q, 8);
+  let b = nearest(T, q, 8);
+  var same = len(a) == len(b);
+  for i in 0 .. len(a) {
+    same = same && a[i].name == b[i].name && str(a[i].dist, 17) == str(b[i].dist, 17);
+  }
+  var tagged: List<String> = [];
+  for h in nearest(T, [1.0, 0.0, 0.0, 0.0], 5, tag: "kind") {
+    tagged = push(tagged, h.name);
+  }
+  print(same, tagged);
+  match (load(T, file)) {
+    Ok(n) => { print("loaded again", n); }
+    Err(e) => { print("refused:", e); }
+  }
+  match (load(U, dir + "/none.space")) {
+    Ok(n) => { print("loaded", n); }
+    Err(e) => { print("refused:", replace(e, dir, "<dir>")); }
+  }
+  match (load(W, file)) {
+    Ok(n) => { print("loaded", n); }
+    Err(e) => { print("refused:", replace(e, dir, "<dir>")); }
+  }
+  return Ok();
+}

@@ -1,0 +1,63 @@
+// `put`, `link` and `nearest` by name: nobody gives a position, and what lies in what is what was said.
+import "std:list";
+
+space Zoo;
+space Again;
+space Towns { dim: 8, model: spherical, seed: 3 }
+
+def names(hits: List<Hit<Zoo>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return sorted(out);
+}
+
+def names_again(hits: List<Hit<Again>>) -> List<String> {
+  var out: List<String> = [];
+  for h in hits {
+    out.append(h.name);
+  }
+  return sorted(out);
+}
+
+def main() -> Result<Unit, String> with io, actor_io, approx_route {
+  put(Zoo, "animal");
+  put(Zoo, ["dog", "cat"], in: "animal", tags: "kept");
+  put(Zoo, ["poodle", "beagle"], in: "dog", tags: ["small", "kept"]);
+  put(Zoo, "tom", in: ["cat", "dog"]);                   // in both, which do not meet
+  print(names(over(Zoo, "tom")), names(under(Zoo, "dog")), size(Zoo));
+  put(Zoo, "pet");
+  put(Zoo, ["dog", "cat"], in: "pet");                   // said later, with all that lies in them
+  put(Zoo, "poodle", in: "dog");                         // said before: nothing new
+  print(names(over(Zoo, "poodle")), names(under(Zoo, "pet")));
+  print(tags(Zoo, "poodle"), tags(Zoo, "tom"), size(Zoo));
+  link(Zoo, "dog", "chases", ["cat", "tom"]);
+  link(Zoo, ["cat", "tom"], ["sees", "hears"], "beagle");
+  print(match ("dog") -["chases"]-> () in Zoo);
+  print(len(match last (in "cat") -[]-> () in Zoo), size(Zoo, "links"));
+
+  // The nearest to a thing are others, and not what it is or what is one.
+  print(names(nearest(Zoo, "dog", 9)), names(nearest(Zoo, "poodle", 9)));
+  // A name it does not hold is taken as a text.
+  print(nearest(Zoo, "poodles", 1)[0].name, nearest(Zoo, "Beagle!", 1)[0].name);
+
+  // A sphere that goes leaves what lay in it in what held it; a space is kept and read back.
+  let whole = try save(Zoo, "space_put.space");
+  print(remove(Zoo, "dog"), remove(Zoo, "dog"), names(over(Zoo, "poodle")), names(over(Zoo, "tom")));
+  print(try save(Zoo, "space_put.space") < whole, try load(Again, "space_put.space") == size(Zoo));
+  print(names_again(over(Again, "tom")), names_again(under(Again, "pet")));
+  put(Again, "rex", in: "poodle");
+  print(names_again(over(Again, "rex")));
+  try remove_file("space_put.space");
+
+  // Positions of its own, for a program that has them; one given later moves the thing with what lies in it.
+  let north: Vec = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+  let east: Vec = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+  put(Towns, "north", at: north);
+  put(Towns, "Ayr", in: "north");
+  print(round(dist(point(Towns, "north"), point(Towns, north)), 6), over(Towns, "Ayr")[0].name);
+  put(Towns, "north", at: east);
+  print(round(dist(point(Towns, "north"), point(Towns, east)), 6), over(Towns, "Ayr")[0].name, nearest(Towns, east, 1)[0].name);
+  return Ok();
+}

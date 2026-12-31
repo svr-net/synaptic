@@ -1,0 +1,78 @@
+// A space with the fewest links between near neighbours (`M: 2`): what lies in what, the tags and the edges are as in one with the
+// usual sixteen, it takes less memory, and `nearest` still goes along the links it has.
+import "std:list";
+
+space Few {
+  dim: 3,
+  model: spherical,
+  seed: 5,
+  M: 2,
+  M_max: 4,
+}
+
+space Linked {
+  dim: 3,
+  model: spherical,
+  seed: 5,
+}
+
+space Points {
+  dim: 3, model: elliptic,
+  seed: 5,
+}
+
+def in_few(hits: List<Hit<Few>>) -> List<String> {
+  return collect(hits, fn(h: Hit<Few>) => h.name);
+}
+
+def in_linked(hits: List<Hit<Linked>>) -> List<String> {
+  return collect(hits, fn(h: Hit<Linked>) => h.name);
+}
+
+def in_points(hits: List<Hit<Points>>) -> List<String> {
+  return collect(hits, fn(h: Hit<Points>) => h.name);
+}
+
+def main() with actor_io, approx_route, io {
+  var names: List<String> = [];
+  var places: List<Vec> = [];
+  for i in 0 .. 300 {
+    let t = float(i);
+    names.append("p" + str(i));
+    places.append([sin(t), cos(t * 0.7), sin(t * 0.3) + 0.1]);
+  }
+  put(Few, ["ball", "small"], at: [[1.0, 0.0, 0.0], [1.0, 0.05, 0.0]], radius: [0.9, 0.3]);
+  put(Linked, ["ball", "small"], at: [[1.0, 0.0, 0.0], [1.0, 0.05, 0.0]], radius: [0.9, 0.3]);
+  put(Few, names, at: places);
+  put(Linked, names, at: places);
+  put(Points, names, at: places);
+  for i in 0 .. 40 {
+    put(Few, "p" + str(i * 7), tags: "red");
+    put(Linked, "p" + str(i * 7), tags: "red");
+    link(Few, ["p" + str(i)], ["next"], ["p" + str(i + 1)]);
+    link(Linked, ["p" + str(i)], ["next"], ["p" + str(i + 1)]);
+  }
+  var agree = true;
+  var found = 0;
+  for v in places {
+    found += len(nearest(Few, v, 1));
+    agree = agree && in_few(nearest(Few, v, 5, exact: true)) == in_linked(nearest(Linked, v, 5, exact: true));
+    agree = agree && in_few(nearest(Few, v, 5, tag: "red", exact: true)) == in_linked(nearest(Linked, v, 5, tag: "red", exact: true));
+    agree = agree && in_few(over(Few, v)) == in_linked(over(Linked, v));
+  }
+  print(found);
+  print(agree, in_few(under(Few, "ball")) == in_linked(under(Linked, "ball")), len(under(Few, "small")), in_few(over(Few, "p0")) == in_linked(over(Linked, "p0")));
+  let from_few = match all (in "small") -["next"]-> () in Few;
+  let from_linked = match all (in "small") -["next"]-> () in Linked;
+  print(from_few == from_linked, len(from_few) > 0);
+  print(size(Few, "bytes") < size(Linked, "bytes"));
+  remove(Few, "p3");
+  // taken out, put in again
+  put(Few, "p3", at: places[3]);
+  put(Few, "p4", at: places[3]);
+  print(in_few(nearest(Few, places[3], 2)), size(Few));
+  print(in_points(nearest(Points, places[9], 1)));
+  let data = save(Few);
+  clear(Few);
+  print(size(Few), load(Few, data), size(Few), in_few(nearest(Few, places[7], 1)), len(under(Few, "small")));
+}

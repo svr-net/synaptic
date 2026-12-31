@@ -1,0 +1,111 @@
+// std:index: five files of 2100 entries each, a little more than a page, looked up and merged into one, which finds the same;
+// an index of nothing, one of a key that fills many pages, and what is refused: entries out of
+// order, things of other records, a file that is no index and one damaged.
+import "std:index";
+import "std:files";
+import "std:hash" as hash;
+import "std:list" as list;
+import "std:text";
+
+const EACH = 2100;
+
+def key_of(i: Int) -> Int {
+  return int(hash.fnv1a(bytes("key " + str(i))) & 0xffffffff);
+}
+
+def record(file: Int, thing: Int) -> Bytes {
+  return slice(hash.sha256(bytes("thing " + str(file) + "/" + str(thing))), 0, 12);
+}
+
+def end_of(r: Result<Unit, String>, dir: String) -> String {
+  return match (r) {
+    Ok => "no error",
+    Err(e) => replace(e, dir, ""),
+  };
+}
+
+// Entry i of file f has the key of number i * (f + 1), so that files share keys.
+def entries(f: Int) -> List<IndexEntry> {
+  return list.collect(list.range(0, EACH), fn(i: Int) => IndexEntry(key_of(i * (f + 1)), i % 3, i / 7 % 4));
+}
+
+// How many of the keys 0, 300, 600 ... do not give what the five files have of them.
+def wrong(x: Index) -> Result<Int, String> with io {
+  var out = 0;
+  for n in 0 .. 40 {
+    let i = n * 300;
+    let got = try x.having(key_of(i), 100);
+    var want: List<Int> = [];
+    for f in 0 .. 5 {
+      let j = i / (f + 1);
+      if (j < EACH) {
+        want.append((f * 3 + j % 3) * 4 + j / 7 % 4);
+      }
+    }
+    if (list.collect(got, fn(e: IndexEntry) => e.thing * 4 + e.mark) != want) {
+      out += 1;
+    }
+  }
+  return Ok(out);
+}
+
+def try_open(path: String) -> Result<Unit, String> with io {
+  let x = try open_index(path);
+  for i in 0 .. 8 {
+    let some = try x.having(key_of(i), 5);
+  }
+  let its = try x.records(0, x.things);
+  return Ok();
+}
+
+def main() -> Result<Unit, String> with io {
+  let dir = args()[0];
+  var paths: List<String> = [];
+  for f in 0 .. 5 {
+    let path = dir + "/" + str(f);
+    try write_index(path, [record(f, 0), record(f, 1), record(f, 2)], entries(f), 2);
+    paths.append(path);
+  }
+  let first = try open_index(paths[0]);
+  let one = try first.having(key_of(21), 9);
+  print(first.things, first.entries, len(one), one[0].thing, one[0].mark, len(try first.having(12345, 9)), try file_size(paths[0]));
+  // merged two and three at a time and then the two of them, or all at once: the same file
+  try merge_indexes(slice(paths, 0, 2), dir + "/a");
+  try merge_indexes(slice(paths, 2, 5), dir + "/b");
+  try merge_indexes([dir + "/a", dir + "/b"], dir + "/ab");
+  try merge_indexes(paths, dir + "/all");
+  let all = try open_index(dir + "/all");
+  print(all.things, all.entries, try wrong(all), try read_file(dir + "/ab") == try read_file(dir + "/all"));
+  print(try all.records(7, 2) == list.concat(record(2, 1), record(2, 2)), file_exists(dir + "/all.table"));
+  // nothing in it; and one key that fills more than a page, among others
+  try write_index(dir + "/none", [], [], 0);
+  let none = try open_index(dir + "/none");
+  print(none.things, none.entries, len(try none.having(1, 5)));
+  try write_index(dir + "/same", list.collect(list.range(0, 4200), fn(i: Int) => record(0, i)), list.collect(list.range(0, 4200), fn(i: Int) => IndexEntry(match (i < 10) {
+    true => 5,
+    false => 70,
+  }, i, 0)), 0);
+  let same = try open_index(dir + "/same");
+  print(len(try same.having(5, 100)), len(try same.having(70, 100000)), len(try same.having(70, 3000)), len(try same.having(60, 5)));
+  // what is refused
+  var w = try start_index(dir + "/w", 2, 1, 1);
+  try w.things([u8(1), u8(2)]);
+  try w.add(IndexEntry(9, 0, 1));
+  try w.add(IndexEntry(8, 1, 1));
+  let ended = w.finish();
+  print(end_of(ended, dir));
+  print(end_of(write_index(dir + "/one", [record(0, 0)], [IndexEntry(1, 1, 0)], 0), dir));
+  try write_index(dir + "/wide", [bytes("wide record")], [IndexEntry(1, 0, 0)], 0);
+  print(end_of(merge_indexes([paths[0], dir + "/wide"], dir + "/m"), dir));
+  try write_file(dir + "/text", bytes("this is no index, however long it may be; it is a line of text, and more"));
+  print(end_of(try_open(dir + "/text"), dir));
+  let data = try read_file(paths[0]);
+  let places: List<Int> = [len(data) - 30, len(data) - 65, 1000, 20];
+  for at in places {
+    var bad = data;
+    bad[at] = bad[at] ^ 0x10;
+    try write_file(dir + "/bad", bad);
+    print(end_of(try_open(dir + "/bad"), dir));
+  }
+  return Ok();
+}

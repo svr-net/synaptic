@@ -1,0 +1,44 @@
+// `kept def`: a function that gives what its arguments say, whose answers a compiled program keeps, each thread its own. What it gives is
+// what it would give without the word, whether asked once or often, on one thread or on four, and of more questions than are kept.
+import "std:list";
+import "std:text";
+
+system {
+  threads: 4,
+}
+
+kept def paths(across: Int, down: Int) -> Int {
+  return match (across == 0 || down == 0) { true => 1, false => paths(across - 1, down) + paths(across, down - 1), };
+}
+
+private kept def turned(word: String, loud: Bool) -> List<String> {
+  var out: List<String> = [];
+  for i in 0 .. len(word) {
+    out.append(slice(word, len(word) - 1 - i, len(word) - i));
+  }
+  return match (loud) { true => collect(out, fn(x: String) => upper(x)), false => out, };
+}
+
+kept def nothing() -> String {
+  return "asked by nothing";
+}
+
+def main() -> Int with io {
+  print(paths(9, 9));   // 99 different questions, asked in 97,239 calls where no answer is kept
+  print(turned("stressed", false), turned("stressed", true), turned("stressed", false));
+  print(nothing(), nothing());
+  // what is given is the asker's own
+  var mine = turned("abc", false);
+  mine.append("d");
+  print(mine, turned("abc", false));
+  // more questions than answers are kept
+  var sum = 0;
+  for round in 0 .. 2 {
+    for i in 0 .. 20000 {
+      sum += len(turned(str(i), false));
+    }
+  }
+  print(sum);
+  print(par_collect(range(0, 6), fn(i: Int) => paths(i, 9) + len(turned("word " + str(i % 2), true))));
+  return 0;
+}

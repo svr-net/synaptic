@@ -1,0 +1,8 @@
+kept def ways(across: Int, down: Int) -> Int {
+  if (across == 0 || down == 0) {
+    return 1;
+  }
+  return ways(across - 1, down) + ways(across, down - 1);
+}
+
+print(ways(9, 9));  // 99 different questions, asked in 97,239 calls where no answer is kept

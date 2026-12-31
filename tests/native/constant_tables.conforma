@@ -1,0 +1,27 @@
+// Constants that are written out in full are data in the compiled program; those with something to work out are built when it starts.
+const NUMBERS: List<Int> = [1, -2, 3, 9223372036854775807, -9223372036854775808, 0, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const SMALL: List<I8> = [-128, 127, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const BYTES: List<U8> = [0, 255, 34, 92, 63, 63, 10, 13, 9, 7, 6, 5, 4, 3, 2, 1, 200];
+const WIDE: Map<String, U128> = [
+  "a": 340282366920938463463374607431768211455, "b": 1, "c": 18446744073709551616, "d": 0, "e": 5, "f": 6, "g": 7, "h": 8
+];
+const SIGNED: List<I128> = [-170141183460469231731687303715884105728, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const FLOATS: List<Float> = [0.1, -2.5, 1e300, 5e-324, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, -0.0];
+const YES: List<Bool> = [true, false, true, true, false, false, true, true, false, true, false, true, false, false, false, true];
+const TEXTS: Map<String, List<String>> = [
+  "vowels": ["a", "e", "i", "o", "u", "é", "日本"],
+  "marks": ["\"", "\\", "?", "\n", "", "% s", "a b", "??/"],
+  "none": []
+];
+const GRID: List<Array<Int, 3>> = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15], [16, 17, 18]];
+const MIXED: List<Int> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 4 * FOUR];
+const FOUR = 4;
+
+def main() {
+  print(NUMBERS);
+  print(SMALL, BYTES);
+  print(WIDE, SIGNED);
+  print(FLOATS, YES);
+  print(TEXTS, len(TEXTS["marks"]), TEXTS["vowels"][6]);
+  print(GRID, GRID[5][2], MIXED);
+}

@@ -1,0 +1,7 @@
+35 bytes: []
+13 bytes: []
+19 bytes: [Text(café)]
+13 bytes: [Text(tea)]
+[]
+[Object({id: Integer(1)}), Object({id: Integer(2)})]
+a value expected, found `}` at line 3, column 8

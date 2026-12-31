@@ -1,0 +1,65 @@
+// Effects: what a function may do is part of its signature.
+//
+//   (nothing)            pure: exact values only; the same arguments give the same result
+//   approx_route         reads the conformal field or routes through the index: the answer
+//                        is approximate and the distance is not a metric
+//   quantum_stochastic   measures, samples or applies noise: the answer is a random draw
+//   actor_io             sends messages or changes what an actor owns
+//
+// A function can only call what its own effects allow, so a caller always sees what it
+// is paying for. The files in examples/errors/ show what the checker rejects.
+space Zoo;
+
+quantum {
+  seed: 7,
+}
+
+// Pure: arithmetic. No space, no chance and no message is involved.
+def share(part: Int, whole: Int) -> Float {
+  return float(part) / float(whole);
+}
+
+// approx_route: the answer is found along the links between near neighbours, and may miss one.
+def closest(name: String) -> String with approx_route {
+  let hits = nearest(Zoo, name, 1);
+  if (len(hits) == 0) {
+    return "nothing";
+  }
+  return hits[0].name;
+}
+
+// quantum_stochastic: a random bit.
+def coin() -> Int with quantum_stochastic {
+  let q = qubit();
+  h q;
+  return int(measure q);
+}
+
+// actor_io: changes the space, which is owned by actors.
+def add(name: String, kind: String) with actor_io {
+  put(Zoo, name, in: kind);
+}
+
+// Effects add up: this function routes and draws.
+def one_of_two(name: String) -> String with approx_route, quantum_stochastic {
+  let hits = nearest(Zoo, name, 2);
+  return hits[coin()].name;
+}
+
+put(Zoo, "dog");
+add("poodle", "dog");
+add("spaniel", "dog");
+add("beagle", "dog");
+print("pure:               a third is", round(share(1, 3), 3));
+print("approx_route:       closest to a poodle is a", closest("poodle"));
+print("quantum_stochastic: coins", coin(), coin(), coin(), coin(), coin(), coin(), coin(), coin());
+print("both:               one of the two closest is a", one_of_two("poodle"));
+
+// An actor's handler has actor_io by default; `with` narrows it.
+actor Scout {
+  on Closest(name: String) -> String with approx_route {
+    return closest(name);
+  }
+}
+
+print("through an actor:   closest to a beagle is a", await Scout("s") ? Closest("beagle"));

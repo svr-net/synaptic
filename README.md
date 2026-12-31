@@ -1,149 +1,152 @@
-# synaptic
+# Conforma
 
-The knowledge engine behind the site at svr-net.github.io/synaptic/. Meaning is encoded and decoded by
-elliptic CGA micro programs, and reasoning is driven by conformal mappings (svr-net/knowledge `CLAUDE.md`, the owner's
-rules). Nothing is trained, sampled or learned by a loss. No outside model is used. Every step is a virtual agent's
-program.
+Conforma is a programming language. You write a program once; Conforma checks it before it starts, and turns it into a
+fast native program or into one that runs in a web page.
 
-The whole design, in detail: [`ARCHITECTURE.md`](ARCHITECTURE.md). Where things stand: [`HANDOVER.md`](HANDOVER.md).
+What other languages leave to a separate database, Conforma has built in: a **space**, which holds things by what they
+are, what they do and what they are like.
 
-## Knowledge: conformal mappings of adaptive S^n (`include/qecga/nsphere.hpp`)
+Website, with every example run by the tests: https://svr-net.github.io/conforma/
 
-Every number below is made by svr-net/compute's fused kernels (`qecga/kernels_n.hpp`, `qecga/kernels.hpp`): all maths
-lives there (the owner's rule). This repository holds the programs, the agents and the store, and decides on what the
-kernels return; `tests/test_policy.cpp` fails on a maths function called anywhere in it, code or tests.
+## What a space does
 
-- **A concept** is a point of S^15, a null vector of R^{16,1} (svr-net/compute `qecga/sphere.hpp`), with its cap: a point
-  is inside when X . S >= 0. A point by itself means nothing; it is a frame to compute in. Its key gives it a frame point
-  to start from, in any dimension.
-- **A fact** "s v o" (v a verb in a role, or denied: an operator of its own) is carried by v's **sense** for o: the rotor
-  from the conformal blend of the sense's subjects to o, then the dilation about o just strong enough to carry every
-  subject into o's cap. One conformal map carries many points into one cap; how strongly it contracts is geometry,
-  never a count.
-- **The fused cap test**: a rotor then a dilation change a point's angle to o in a fixed way, so a sense's whole cap test
-  is one inner product with its basin's centre -- the same verdict and depth as applying the map (compute's
-  `fusedDepth`; `tests/test_nsphere.cpp`). Testing every concept against a sense is one pass over the points, in chunks across every
-  core, each claimed by compare-exchange with no lock (`agents.hpp`, `Lanes`).
-- **The settle** places the points by the owner's gradient seek: each subject turned along the geodesic toward the blend
-  of its frame point and its fellow subjects, by a step it learns (halved where it turns back), until no point moves
-  farther than the narrowest cap. The concept agents doing it are the kind tree's families (`live::familiesOf`), never
-  a hash of a key. A session places what was read since the settle the same way, the settled points held
-  (`placeUnsettled`).
-- **Adaptive S^n**: a sense whose basin holds a concept no fact of it says (a stranger) is tested in S^31, S^63, ... for
-  as long as each doubling takes strangers away (`OP_LIFT`), and parted where one still does (`OP_SPLIT`). Adapting only
-  ever takes away what a sense carries.
+```conforma
+space Zoo;
 
-## Answering (`include/qecga/live.hpp`, `Session`; agents in `include/qecga/agents.hpp`)
+put(Zoo, "animal");
+put(Zoo, ["dog", "cat"], in: "animal");
+put(Zoo, ["poodle", "beagle"], in: "dog");
+link(Zoo, "dog", "chases", "cat");
 
-A question is run by one system of agents that talk only by notes, in deterministic epochs. The **orchestrator** runs
-the answer's program -- `OP_ASK`, `OP_NAMES`, `OP_CLOSE`, `OP_MEET`, `OP_SAY` -- each op handed to the agent whose
-purpose it is, the question going on when it is done:
-
-- the **question agent** (`OP_ASK`): its reads, by synaptic's English program (`english.hpp`: `asksOf`, `relationOf`,
-  `testAsked`);
-- the **store agent** (`OP_NAMES`): the concepts it names, by the word index -- each read's known side (a clause fed on,
-  innermost first), what a test tests, the question's phrases;
-- the **concept agents** (`OP_REACH`), one a family of the kind tree: what a concept's stated facts reach, by compute's
-  fused kernel (`walk_n.hpp`, `reach`) -- each fact its own operator as the capsules keep it (its predicate's: the
-  phase turn of its polarity, the reflections in its verb's and its role's spheres; then its own rotor onto its object),
-  a fact taken where the question's operator, then the fact's rotor, carries its subject onto its object (incidence),
-  never by a verb's name or a tag;
-- the **answer agent** (`OP_CLOSE`, `OP_MEET`, `OP_JUDGE`), in rounds of requests to the concept agents:
-  - "s v ?": the facts of v forward from s close the gap at their objects; "? v o": back from o, at their subjects;
-    "where"/"when" ask v in the role the gap may stand in, then in any. A clause fed on is closed first.
-  - "s v o?": the facts of v joining s and o, yes or no by their polarity; where none is stated, through a kind fact
-    ("x is a y") of either -- both ends named by the question.
-  - "How is a related to b": the facts joining them, else the concept agents' walk between the two (`walk_n.hpp`,
-    `run`, `kIncidence`).
-  - Several closing a gap: the one every phrase of the question reaches by one stated fact is kept (`OP_MEET`); none
-    or several kept, nothing is said. A gap is closed only by what is stated: a composed way ends where its facts lead,
-    which nothing the question names decides.
-- the **grammar agent** (`OP_SAY`, `english.hpp`): the answer said as a sentence in the question's own form, from the
-  capsules' facts and the concepts' names, its verb agreeing with its subject in number.
-
-Answers are judged against the golden sets by meaning (`OP_JUDGE`: the store's "be"/"kind" facts), never by spelling.
-
-## The store (svr-net/store `include/synstore/capsules.hpp`, codec `qecga-1`)
-
-The capsules live in svr-net/store; the agents that read and write them here (`live.hpp`). On a branch of the git
-store, four files:
-
-- `q/b` -- the base, format qb8: the whole store in one file, grouped by meaning. Every concept in the order of its kind
-  tree (the phrase that names it, its head, how it is said, its classes, its facts as predicate, object and polarity),
-  and every verb (how it is said, its role, and its operator: the poles of its verb's and its role's spheres). An ingest, a verdict and a settle write it whole; nothing is filed by a hash
-  beside it, and no capsule keeps an agent.
-- `q/n` -- every point the settle placed (qn2: the dimension, then each key and direction).
-- `q/a` -- each sense's adaptation (qa1: the sphere it is tested in, its parts' subjects where it is parted).
-- `c/codec`; `p/<key>`, how far an ingest has read a source.
-
-The engine reads each file memory-mapped (`synstore::GitStore::map`: an uncompressed image beside the repository,
-mapped in place; in a browser, the bytes the page holds). No text, title, document, order of reading or count is kept;
-`tests/test_knowledge.cpp` checks that no sentence or title of what was read lies in any blob. Earlier formats (one
-file per capsule, hash-filed shards, word files, a predicate table, S^2 frames, `operators-3/-4/-5`) are read and folded
-into the base at the next write.
-
-## English, read and asked (`include/synaptic`)
-
-`english.hpp` reads English with the English grammar agent's program (`english_oxford.hpp`: English as the Oxford
-grammars describe it -- word classes, phrases, the clause elements and the seven clause patterns, sentence types),
-written in the synaptic language
-(`syntax.hpp`, `code.hpp`; [`LANGUAGE.md`](LANGUAGE.md)), run on the qecga core (`qecga/grammar.hpp`):
-
-- **A text:** the grammar agents read it -- `OP_SENTENCES`, `OP_READ` (each sentence walked through the "sentence"
-  rule's automaton), `OP_REFER` (a pronoun stands for what the text was last about) -- and the store agent keeps each
-  fact once (`OP_KEEP`, `OP_WRITE`). Facts: what a verb's subject does to its object, what its prepositions open, what a
-  copula equates, a quality a copula says (`be@quality`), a denial; a noun phrase is a concept turned by its modifiers.
-- **A question:** the question agent (`OP_ASK`) turns it into the reads it asks -- a query, a test, a clause fed through
-  another; "what type/kind/part of X" asks no "be of X".
-- **No C++ rule reads English:** sentence shapes are the program's rules; a word's class and form are what the program
-  teaches -- each word's own facts, else its ending's ("ed mark verb", "ies stem y"), decided by cap test in the
-  grammar's memory.
-
-## The qecga core (`include/qecga`, with svr-net/compute)
-
-The conformal algebra Cl(4,1) (compute `qecga/mv.hpp`, `qecga/conformal.hpp`, fused kernels in `qecga/kernels.hpp`) and
-its micro-program engine: the capsules and the facts between them in svr-net/store (`synstore/qecga/capsule.hpp`: a
-concept as one multivector; `synstore/qecga/capsules.hpp`: facts as rotors, the state saved and read), `store.hpp` (the
-reasoning over them: deduction, abduction, induction, fusion), `agents.hpp` (the agent runtime and every op; an (epoch, receiver, sequence) scheduler, the same
-answers serially or in parallel), `grammar.hpp` (the English program's memory: words as capsules, classes as caps, each
-rule's automaton a store of states and steps).
-The knowledge itself lives on S^n (above).
-
-## The agents (`qecga/agents.hpp`)
-
-grammar agents (`OP_SENTENCES`, `OP_READ`, `OP_REFER`), the question agent (`OP_ASK`), the store agent (`OP_LOAD`,
-`OP_KEEP`, `OP_WRITE`, `OP_VERDICT`, `OP_UPGRADE`), the settle agent (`OP_PART`, `OP_SPHERE`), family agents (`OP_PLACE`:
-one family of the kind tree each), sense agents (`OP_BLEND`, `OP_LIFT`, `OP_SPLIT`, `OP_BASIN`) and the answer agent
-(`OP_NAMES`, `OP_SPHERE`, `OP_ANSWER_STEP`, `OP_JUDGE`). The engine's agents exchange 24-byte notes (`Agents`); the Cl(4,1) core's run on `Runtime`. Each agent's messages are its
-run of the receiver-sorted queue; an epoch's agents run on lanes with no lock. The settle's sense agents adapt in rounds,
-their cap tests answered together by compute's GEMM-tiled SIMD kernel (`qecga/kernels_n.hpp`, `strangersOf`).
-
-## The engine and tools
-
-- `synaptic-engine` (`tools/engine.cpp`): `ingest [--local-branch] [--mark KEY] [FILE] | session | serve | stat | size | facts |
-  compact | upgrade | settle | capsule | witness +|- HEXID QUESTION | judge | words`, each `--local <repo>`. An accepted
-  answer keeps its fact; a rejected one keeps its denial.
-- `qecga_cli`: the qecga core from a script. `qecga-golden`: one golden set on the qecga core. `reader-dump`: what the
-  English program reads each line as.
-- `experiments/load.cpp`: skills written by hand into a store, beside the engine and never part of it. (The measurements
-  that computed for themselves -- gate-program addresses, relations as forests, S^n feasibility -- are removed: maths
-  lives in compute; their results are in the history.)
-
-## Building and testing
-
-Header-only, on svr-net/compute (lanes, token identity, the algebra and every kernel) and svr-net/store (the git
-store, libgit2, and the capsules), sibling checkouts by default:
-
-```
-cmake -S . -B build && cmake --build build -j && ctest --test-dir build -j
+for h in over(Zoo, "poodle") {
+  print("a poodle is a kind of", h.name);
+}
+for way in match ("dog") -["chases"]-> () in Zoo {
+  print(way[0][0], way[0][1], way[0][2]);
+}
+for h in nearest(Zoo, "poodle", 2) {
+  print("like a poodle:", h.name);
+}
 ```
 
-Suites: say, qecga, nsphere, qecga-cli, policy, knowledge, cli (`tests/test_cli.sh`), policy-engine. They are
-run by hand before a pull request merges. There are no GitHub Actions in any repository (the owner, 2026-11-17).
+prints
 
-## The site (GitHub Pages)
+```
+a poodle is a kind of dog
+a poodle is a kind of animal
+dog chases cat
+like a poodle: beagle
+like a poodle: cat
+```
 
-`docs/` is the site at svr-net.github.io/synaptic/: the doc pages at its root and the QA chat at `chat/`, with this
-engine built as WebAssembly running in the visitor's browser on a copy of the golden store (svr-net/knowledge
-`stores/golden`). Sources, build and test are in `site/` (`site/README.md`); `docs/` is built by `site/build.sh` and
-never edited by hand.
+These are the calls. A list of names goes where one name goes:
+
+| To say | |
+|---|---|
+| `put(S, name, in: holder)` | a poodle is a dog; what is said of dogs holds for poodles |
+| `link(S, from, label, to)` | a dog chases a cat |
+| `remove(S, name)`, `remove(S, from, label, to)` | takes a thing, or a link, out |
+
+| To ask | | What answers it |
+|---|---|---|
+| `over(S, name)`, `under(S, name)` | What is it? What is one? | spheres in spheres |
+| `match (a) -["label"]-> (b) in S` | What does it do? | the links, followed as far as the pattern goes |
+| `nearest(S, name, k)` | What is like it? | HNSW: links between near neighbours |
+
+| To keep | |
+|---|---|
+| `save(S, path)`, `load(S, path)` | to a file and back |
+| `save(S, path, in: thing)` | one thing and all that lies in it, alone; `load` puts it into any space, beside what is there |
+| `size(S)`, `tags(S, name)`, `clear(S)` | how many things, the tags of one, all taken out |
+
+Where a thing lies, how large its sphere is and what it is linked to is worked out inside, in one index, EC-HNSW. The first
+two questions are answered exactly. The third is answered by looking at a few things, not at all, so it can miss one.
+
+## Using a space rightly
+
+- **Ask all three questions, or know why not.** A program that never asks "what is like it?" uses a space as a plain
+  list of names. `conforma check` warns of it: `nothing searches the space "Zoo" by nearness`.
+- **Make the warning count.** `conforma check --strict` fails on it. Put that line into the checks a program must pass
+  before it is released.
+- **Know what "like it" means.** A thing goes where its name puts it, by its spelling, inside what holds it. For likeness
+  by meaning give each its place from a model of your own: `put(Docs, title, at: position)`.
+- **The links between neighbours cannot be switched off.** They take time to make: fewer of them (`M: 4`) and a smaller
+  `ef_construction` make a space faster to fill and its answers less complete.
+
+There are seven more, for programs with positions of their own: `point`, `dist`, `radius`, `grade`, `meets`, `zoom` and
+`prepare`. The reference says what each does, and what `put` and `nearest` take besides: [Spaces](docs/language.md#spaces).
+
+## What else the language gives
+
+| You want | Conforma |
+|---|---|
+| mistakes found before the program runs | types, missing cases and unhandled errors are checked first; there is no null and there are no exceptions |
+| speed | compiled programs run at about the speed of C++: on nine test programs, from a little faster to about twice as slow ([measured](docs/measured.md)) |
+| work spread over many processors | small independent workers (actors) and parallel loops, with no locks anywhere |
+| files larger than memory | read a piece at a time: a 1 GiB file is read through in 4.4 MiB of memory |
+| fast maths on vectors | one set of kernels for the CPU, the GPU and a simulated quantum computer; what is not there falls back to the CPU |
+| text read by grammar | `std:links` finds how the words of a sentence are linked, by rules people wrote ([grammar of English](grammar/README.md)) |
+| the web page | `--target wasm --lib` gives one JavaScript module, whose calls can run in workers beside the page |
+| quantum programs | gates, measurement, timing and noise, on simulators |
+
+What it does not do yet is listed in [docs/limits.md](docs/limits.md). The largest gaps: `conforma build` needs a C++ compiler on
+the machine that builds, there is no network library, and no real GPU or quantum computer has been tried.
+
+## Install
+
+For Linux on x86_64. Download `conforma-<version>-linux-x86_64.tar.gz` and its `.sha256` from the
+[latest release](https://github.com/svr-net/conforma/releases/latest), then:
+
+```
+sha256sum -c conforma-<version>-linux-x86_64.tar.gz.sha256
+tar -xzf conforma-<version>-linux-x86_64.tar.gz
+export PATH="$PWD/conforma-<version>/bin:$PATH"
+conforma --version
+```
+
+`run`, `check` and `fmt` need nothing else. `build` hands its work to the C++20 compiler of the machine (`c++`, or `--cxx`),
+and needs glibc 2.39 and g++ 13 or newer: Ubuntu 24.04 and Debian 13 work, Debian 12 does not.
+
+For web pages you need [Emscripten](https://emscripten.org) (3.1.6 and 7.0.5 are tested). Make Conforma's own part for it once,
+which takes a few minutes; then `conforma build --target wasm` works:
+
+```
+sh conforma-<version>/lib/wasm/make.sh
+```
+
+To read English, use the grammar that comes with it, one file that a space loads, and a few hundred words to try it with. This
+prints how the words of each sentence are linked:
+
+```
+echo "The dog chases a cat." > text.txt
+cd conforma-<version>/grammar
+conforma run read.conforma en.grammar sample.words ../../text.txt
+```
+
+## The command line
+
+```
+conforma run <file> [arguments]        run a program at once, without compiling
+conforma check <file> [--strict]       look for mistakes; nothing runs. --strict: a warning fails it too
+conforma build <file> [-o program]     compile to a native program
+conforma build --target wasm <file>    compile to WebAssembly (--lib: a library for a page)
+conforma fmt <file> --write            put the text into the usual form
+conforma explain <file>                run, and show each step: which way a search went, which actor answered
+conforma repl                          type one line at a time
+conforma lib [module]                  the library that comes with it
+```
+
+`conforma --help` lists the rest.
+
+## Read more
+
+- [The website](https://svr-net.github.io/conforma/): the language page by page.
+- [docs/language.md](docs/language.md): the full reference. Every program in it is run by the tests.
+- [docs/measured.md](docs/measured.md): every number, and how it was measured.
+- [docs/limits.md](docs/limits.md): what it does not do yet.
+- [docs/concurrency.md](docs/concurrency.md) and [docs/tradeoffs.md](docs/tradeoffs.md): how it works without locks, and what was
+  given up for what.
+- [docs/building.md](docs/building.md): building and testing Conforma itself.
+- [CHANGELOG.md](CHANGELOG.md): what each release changed.
+
+MIT License.

@@ -1,0 +1,20 @@
+space Parts;
+
+// What needs what, and who makes what.
+put(Parts, ["bike", "wheel", "spoke", "brake", "cable"]);
+put(Parts, "maker");
+put(Parts, ["Acme", "Bolt"], in: "maker");
+link(Parts, "bike", "needs", ["wheel", "brake"]);
+link(Parts, "wheel", "needs", "spoke");
+link(Parts, "brake", "needs", "cable");
+link(Parts, "Acme", "makes", ["spoke", "cable"]);
+link(Parts, "Bolt", "makes", "wheel");
+
+// What a broken cable reaches: whatever needs it, in one step or more.
+for way in match ("cable") <-["needs"]-{1,} () in Parts {
+  print(len(way), way[len(way) - 1][2]);
+}
+// What else the maker of the spoke makes; of each way its last link.
+print(match last ("spoke") <-["makes"]- () -["makes"]-> () in Parts);
+// What any maker makes.
+print(match last (in "maker") -["makes"]-> () in Parts);
