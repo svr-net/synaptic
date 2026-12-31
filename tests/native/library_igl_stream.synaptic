@@ -1,0 +1,33 @@
+// std:igl: a grammar that is found while the lines come and grows when lines of another kind do (IglStream).
+import "std:igl";
+
+const NAMES: List<String> = ["ash", "elm", "oak", "fir", "yew", "box", "bay", "fig"];
+
+def main() -> Result<Unit, String> with actor_io {
+  var log = "";
+  for i in 0 .. 4000 {
+    let name = NAMES[i * 5 % 8] + str(i % 97);
+    log += match (i > 1500 && i % 2 == 0) {
+      true => "disk " + name + " is " + str(i % 89) + " percent full\n",
+      false => "user " + name + " came from port " + str(4000 + i) + "\n",
+    };
+  }
+  let text = bytes(log);
+  var s = try IglStream.start("log");
+  var facts = 0;
+  var at = 0;
+  while (at < len(text)) {
+    let grown = s.grown;
+    // a piece ends anywhere, as what a socket or a file gives
+    let said = try s.add(slice(text, at, min(at + 4096, len(text))));
+    facts += len(said);
+    if (s.grown > grown) {
+      print("grammar", s.grown, "at byte", at, "says", said[0]);
+    }
+    at += 4096;
+  }
+  let rest = try s.finish();
+  print(try igl_text("log"));
+  print(facts + len(rest), "facts,", s.unread, "lines not understood");
+  return Ok();
+}

@@ -18,7 +18,11 @@
   `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep, and records of several lines where
   an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record. Records
   within records are found by lines that stand further and further in, as deep as in the sample, and by sections as `[Unit]`; not by other marks, as
-  brackets, and not where the lines of one level begin with different blanks. No rules that nest, and nothing in prose. `std:links` and the grammar of English are not written in IGL. The first way of a rule that fits
+  brackets, and not where the lines of one level begin with different blanks. No rules that nest, and nothing in prose. A line of which
+  the sample has only two or three different ones, as `rack r0` and `rack r1`, may get no rule, and then what stands under it is not said.
+  A grammar that grows with a stream (`IglStream`) gets more ways for the lines of its rules, but the first 1,000 lines settle whether lines make records,
+  how those are divided and how deep they nest; a rule made too narrow or too wide by the first lines stays; and a kind of line that is less than half
+  of those not understood is not found. `std:links` and the grammar of English are not written in IGL. The first way of a rule that fits
   is taken for good, a rule that begins with a call of itself is refused, and rules nest at most 64 deep.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no

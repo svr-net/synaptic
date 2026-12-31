@@ -381,3 +381,60 @@ TEST(igl, sections_are_found_where_the_first_comes_again) {
          "let g = igl_build(\"g\", bytes(s));\nprint(is_err(g) || !starts_with(unwrap(g), \"grammar g\\nrecords from\"));\nimport \"std:text\";\n",
          "true\n");
 }
+
+// A text given to a stream in pieces of `size` bytes, and what it says of them.
+std::string streamed(const std::string& make, int size) {
+  return "import \"std:igl\";\nvar text = \"\";\n" + make + "let b = bytes(text);\nvar s = unwrap(IglStream.start(\"g\"));\nvar facts: List<List<String>> = [];\nvar at = 0;\n"
+         "while (at < len(b)) {\n  let read = s.add(slice(b, at, min(len(b), at + " + std::to_string(size) + ")));\n  let said = unwrap(read);\n  for f in said {\n    facts.append(f);\n  }\n  at += " +
+         std::to_string(size) + ";\n}\nlet rest_read = s.finish();\nlet rest = unwrap(rest_read);\nfor f in rest {\n  facts.append(f);\n}\n";
+}
+
+TEST(igl, a_grammar_grows_with_the_stream) {
+  // a second kind of line comes after the grammar is found: what it says is all said, once, and the first rule stays as it was
+  const std::string make = "for i in 0 .. 3400 {\n  text += \"user u\" + str(i % 91) + \" at \" + str(i) + \"\\n\";\n  if (i >= 1200 && i % 2 == 0) {\n    text += \"disk d\" + str(i % 89) + \" has \" + str(i) + \" free\\n\";\n  }\n}\n";
+  const std::string check = "import \"std:text\";\nprint(s.grown, s.unread, len(facts));\nvar right = 0;\nvar seen: Map<List<String>, Bool> = map();\nfor f in facts {\n  let i = unwrap(parse_int(f[2]));\n"
+                            "  if (f == [\"u\" + str(i % 91), \"4\", str(i)] || f == [\"d\" + str(i % 89), \"4\", str(i)]) {\n    right += 1;\n  }\n  seen[f] = true;\n}\nprint(right, len(seen));\n"
+                            "print(igl_text(\"g\"));\n";
+  const Ran whole = run(streamed(make, 1000000) + check);
+  CHECK_EQ(whole.errors, std::string());
+  CHECK_EQ(whole.printed.substr(0, whole.printed.find("Ok(")), std::string("2 0 4500\n4500 4500\n"));
+  CHECK(whole.printed.find("rule line\n  is \"user \"") < whole.printed.find("rule line\n  is \"disk \""));
+  // a piece may end anywhere, and changes nothing
+  CHECK_EQ(run(streamed(make, 777) + check).printed, whole.printed);
+}
+
+TEST(igl, a_short_stream_is_read_at_its_end) {
+  prints(streamed("for i in 0 .. 9 {\n  text += \"job j\" + str(i) + \" took \" + str(i * 3) + \" ms\\n\";\n}\ntext += \"job last took 7 ms\";\n", 10) +
+             "print(s.grown, s.unread, len(facts), facts[9]);\n",
+         "1 0 10 [last, 4, 7]\n");
+  // where no form is, all lines are let go; and nothing at all is no error
+  prints(streamed("text = \"The cat sat on the mat.\\nNobody saw it there.\\nIt rained.\\n\";\n", 7) + "print(s.grown, s.unread, facts, is_err(igl_text(\"g\")));\n", "0 3 [] true\n");
+  prints(streamed("", 7) + "print(s.grown, s.unread, facts);\n", "0 0 []\n");
+  prints("import \"std:igl\";\nprint(is_err(IglStream.start(\"a b\")));\n", "true\n");
+}
+
+TEST(igl, a_stream_goes_on_with_the_grammar_there_is) {
+  prints("import \"std:igl\";\nlet g = unwrap(igl_put(" + grammar({"grammar g", "rule line", "  is \"a \"", "  take x rest", "  lies x \"a\""}) +
+             "));\nvar s = unwrap(IglStream.start(\"g\"));\nlet one_read = s.add(bytes(\"a 1\\na 2\\na\"));\nlet one = unwrap(one_read);\nprint(one);\nlet two_read = s.add(bytes(\" 3\\n\"));\nlet two = unwrap(two_read);\nprint(two);\n"
+             "var more = \"\";\nfor i in 0 .. 8 {\n  more += \"box b\" + str(i) + \" by m\" + str(i % 3) + \"\\n\";\n}\nlet three_read = s.add(bytes(more + \"what\\n\\na 4\\n\"));\nlet three = unwrap(three_read);\nprint(three);\n"
+             "let four_read = s.finish();\nlet four = unwrap(four_read);\nprint(len(four), four[7], s.grown, s.unread);\n",
+         "[[1, a], [2, a]]\n[[3, a]]\n[[4, a]]\n8 [b7, 4, m1] 1 1\n");
+}
+
+TEST(igl, records_of_a_stream_grow_too) {
+  // racks in sites, and later a new kind of line in them; a record is read when the next begins
+  const std::string make = "for i in 0 .. 500 {\n  text += \"site s\" + str(i) + \"\\n\";\n  for k in 0 .. 1 + i % 2 {\n    text += \"  rack r\" + str(i * 7 % 23 + k) + \"\\n\";\n    for h in 0 .. 2 + i % 3 {\n"
+                           "      text += \"    host h\" + str(i * 9 + 4 * k + h) + \" \" + str(i % 50) + \"\\n\";\n      if (i >= 250) {\n        text += \"    fan f\" + str(i * 9 + 4 * k + h) + \" runs \" + str(i % 70) + \"\\n\";\n      }\n    }\n  }\n}\n";
+  const std::string check = "import \"std:text\";\nprint(s.grown, s.unread, len(facts));\nvar fans = 0;\nvar seen: Map<List<String>, Bool> = map();\nfor f in facts {\n  seen[f] = true;\n  if (starts_with(f[0], \"f\") && len(f) == 2) {\n    fans += 1;\n  }\n}\n"
+                            "print(fans, len(seen), has(seen, [\"f2250\", \"s250 r2\"]), has(seen, [\"h4497\", \"s499 r21\"]));\n";
+  const Ran whole = run(streamed(make, 1000000) + check);
+  CHECK_EQ(whole.errors, std::string());
+  CHECK_EQ(whole.printed, std::string("2 0 7500\n1126 7500 true true\n"));
+  CHECK_EQ(run(streamed(make, 4096) + check).printed, whole.printed);
+}
+
+TEST(igl, a_line_between_two_records_ends_the_first) {
+  prints("import \"std:igl\";\nlet g = unwrap(igl_put(" + grammar({"grammar g", "records between gap", "rule record", "  take k to \"\\n\"", "  is \"\\n\"", "  take v rest", "  link k \"has\" v", "rule gap"}) +
+             "));\nvar s = unwrap(IglStream.start(\"g\"));\nfor piece in [\"a\\n1\\n\", \"2\\n\\n\", \"b\\n\", \"3\\n\"] {\n  let said_read = s.add(bytes(piece));\nlet said = unwrap(said_read);\n  print(said);\n}\nlet end_read = s.finish();\nlet end = unwrap(end_read);\nprint(end);\n",
+         "[]\n[[a, has, 1\n2\n]]\n[]\n[]\n[[b, has, 3\n]]\n");
+}

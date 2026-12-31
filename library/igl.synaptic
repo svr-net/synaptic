@@ -173,12 +173,14 @@ private struct Source {
   ways: List<Way>,
 }
 
-// A grammar ready to read by: its ways, and for each rule which are its own.
+// A grammar ready to read by: its ways, and for each rule which are its own. `rests`: the ways that take a line no other of their
+// rule fits, and say nothing.
 struct IglReader {
   records: Records,
   first: String,
   ways: List<Way>,
   of: Map<String, List<Int>>,
+  rests: Map<Int, Bool>,
 }
 
 // ---------------------------------------------------------------- the text of a grammar
@@ -652,7 +654,13 @@ def igl_reader(name: String) -> Result<IglReader, String> with actor_io {
     }
     ways.append(Way(w.rule, steps));
   }
-  return Ok(IglReader(s.records, s.ways[0].rule, ways, of));
+  var rests: Map<Int, Bool> = map();
+  for i in 0 .. len(ways) {
+    if (len(ways[i].steps) == 1 && ways[i].steps[0].op == REST && len(of[ways[i].rule]) > 1) {
+      rests[i] = true;
+    }
+  }
+  return Ok(IglReader(s.records, s.ways[0].rule, ways, of, rests));
 }
 
 // What a line says: for each fact two names, a thing and what it lies in, or three, the ends of a link and its label between them.
@@ -716,6 +724,10 @@ private def run_rule(reader: IglReader, rule: String, b: Bytes, start: Int, deep
 }
 
 private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  if (has(reader.rests, way)) {
+    let left = run.piece(b, start, len(b));
+    return Some(run.Ran(len(b), left, [[run.LEFT, "", "", reader.ways[way].rule, left]]));
+  }
   var at = start;
   var value: Option<String> = None;
   var places: Map<String, String> = map();
@@ -807,6 +819,308 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
     Some(v) => v,
     None => run.piece(b, start, at),
   }, facts));
+}
+
+// ---------------------------------------------------------------- a stream
+// How many lines a form is looked for in first, and how many are kept at most; how many records the lines have to make, so that what they
+// are about is seen to be another thing in each; and how many bytes a record may have.
+private const ENOUGH = 1000;
+private const MOST = 4000;
+private const RECORDS = 32;
+private const LONGEST = 1 << 20;
+
+// When a form is looked for: once `due` more lines have come, and after that did not find one, once as many more as had come by then.
+private struct Look {
+  due: Int,
+  gap: Int,
+}
+
+// A line or record that is not understood in full: what was said of it, and which of its lines were left, by the rule that took them.
+private struct Half {
+  record: String,
+  said: List<List<String>>,
+  left: List<List<String>>,
+}
+
+// A stream of lines whose grammar is found as they come and grows with them. The grammar is in the space, under the stream's name: a rule
+// once there stays as it is, and ways are added to it for lines that none of its ways fits, as soon as enough of those share a form.
+//
+//   var s = try IglStream.start("log");
+//   let said = try s.add(piece);      // for each piece of the text
+//   let more = try s.finish();
+//
+// Of its fields: `grown` is how often a grammar was found or grew, `unread` how many lines and records were let go that are not understood
+// in full. What came and is not read is a line that has no end yet, `cut`, the last record, `rest`, and all `lines` while there is no
+// grammar. `looks` has for each rule that leaves lines, and under "" for the grammar, when a form is looked for.
+struct IglStream {
+  name: String,
+  grown: Int,
+  unread: Int,
+  private cut: Bytes,
+  private rest: String,
+  private lines: List<String>,
+  private reader: Option<IglReader>,
+  private halves: List<Half>,
+  private looks: Map<String, Look>,
+}
+
+// A stream that finds its grammar, or goes on with the one the space holds under that name.
+def IglStream.start(name: String) -> Result<IglStream, String> with actor_io {
+  if (!is_name(name)) {
+    return Err("a grammar's name is letters, digits and _");
+  }
+  let reader = match (grade(Grammars, name) > 0) {
+    true => Some(try igl_reader(name)),
+    false => None,
+  };
+  return Ok(IglStream(name, 0, 0, [], "", [], reader, [], map()));
+}
+
+// What the lines say that this piece of the text completes, and of earlier ones what is understood only now. A piece may end anywhere.
+def IglStream.add(inout s: IglStream, piece: Bytes) -> Result<List<List<String>>, String> with actor_io {
+  var end = len(piece);
+  while (end > 0 && int(piece[end - 1]) != 10) {
+    end -= 1;
+  }
+  if (end == 0) {
+    s.cut = list.concat(s.cut, piece);
+    return Ok([]);
+  }
+  let block = text(list.concat(s.cut, slice(piece, 0, end)));
+  s.cut = slice(piece, end, len(piece));
+  return go_on(inout s, block, false);
+}
+
+// What is left at the end of the text, whose last line may have no end.
+def IglStream.finish(inout s: IglStream) -> Result<List<List<String>>, String> with actor_io {
+  let block = match (len(s.cut) > 0) {
+    true => text(s.cut) + "\n",
+    false => "",
+  };
+  s.cut = [];
+  return go_on(inout s, block, true);
+}
+
+private def look_of(s: IglStream, rule: String) -> Look {
+  return map_of.get_or(s.looks, rule, Look(ENOUGH, ENOUGH));
+}
+
+// Whether `n` more lines are enough to look for a form.
+private def is_time(inout s: IglStream, rule: String, n: Int) -> Bool {
+  let look = look_of(s, rule);
+  let now = look.due <= n;
+  s.looks[rule] = match (now) {
+    true => Look(look.gap, 2 * look.gap),
+    false => Look(look.due - n, look.gap),
+  };
+  return now;
+}
+
+// A form is looked for after as many lines whatever the pieces are, so that how a text is cut changes nothing of what is said.
+private def go_on(inout s: IglStream, more: String, last: Bool) -> Result<List<List<String>>, String> with actor_io {
+  var block = s.rest + more;
+  if (is_none(s.reader)) {
+    let lines = txt.lines(more);
+    var at = 0;
+    while (at < len(lines) && is_none(s.reader)) {
+      let n = min(look_of(s, "").due, len(lines) - at);
+      for i in at .. at + n {
+        s.lines.append(lines[i]);
+      }
+      at += n;
+      let now = is_time(inout s, "", n);
+      if (now) {
+        try begin(inout s, false);
+      }
+      if (len(s.lines) > MOST) {
+        s.unread += len(s.lines) - MOST;
+        s.lines = slice(s.lines, len(s.lines) - MOST, len(s.lines));
+      }
+    }
+    if (last && is_none(s.reader)) {
+      try begin(inout s, true);
+    }
+    if (is_none(s.reader)) {
+      if (last) {
+        s.unread += len(s.lines);
+        s.lines = [];
+      }
+      return Ok([]);
+    }
+    block = txt.join(list.concat(s.lines, slice(lines, at, len(lines))), "\n") + "\n";
+    s.lines = [];
+  } else {
+    let reader = unwrap(s.reader);
+    let how = reader.records.how;
+    // while no line divides them, the last record goes on
+    if (how != "" && !last && len(block) < LONGEST && !list.any(txt.lines(more), fn(l: String) => divides(reader, l))) {
+      s.rest = block;
+      return Ok([]);
+    }
+  }
+  s.rest = "";
+  let reader = unwrap(s.reader);
+  var records = igl_records(reader, block);
+  // the last record may go on, but where a line that stands between two ends it
+  if (reader.records.how != "" && !last && len(records) > 0 && len(records[len(records) - 1]) < LONGEST) {
+    let lines = txt.lines(block);
+    if (reader.records.how != "between" || !divides(reader, lines[len(lines) - 1])) {
+      s.rest = records[len(records) - 1];
+      records = slice(records, 0, len(records) - 1);
+    }
+  }
+  var out: List<List<String>> = [];
+  let before = s.grown;
+  let read = list.par_collect(records, fn(r: String) => half_read(reader, r));
+  for i in 0 .. len(read) {
+    var h = read[i];
+    if (s.grown > before && len(h.left) > 0) {
+      h = half_read(unwrap(s.reader), records[i]);
+    }
+    for f in h.said {
+      out.append(f);
+    }
+    if (len(h.left) > 0) {
+      s.halves.append(h);
+      let count = map_of.count_by(h.left, fn(l: List<String>) => l[0]);
+      for rule in keys(count) {
+        let now = is_time(inout s, rule, count[rule]);
+        if (now) {
+          try grow(inout s, inout out, rule);
+        }
+      }
+    }
+    if (len(s.halves) > MOST) {
+      s.unread += MOST / 4;
+      s.halves = slice(s.halves, MOST / 4, len(s.halves));
+    }
+  }
+  if (last) {
+    // what is left of each rule is looked at once more
+    for rule in keys(s.looks) {
+      if (rule != "") {
+        try grow(inout s, inout out, rule);
+      }
+    }
+    s.unread += len(s.halves);
+    s.halves = [];
+  }
+  return Ok(out);
+}
+
+// Whether a line divides the records: with "on" it is one that does not go on with the record before it.
+private def divides(reader: IglReader, line: String) -> Bool {
+  return is_some(run_all(reader, reader.records.rule, bytes(line), 0)) != (reader.records.how == "on");
+}
+
+// Looks for a grammar in the lines that came.
+private def begin(inout s: IglStream, last: Bool) -> Result<Unit, String> with actor_io {
+  let block = txt.join(s.lines, "\n") + "\n";
+  match (build.built(s.name, block)) {
+    Ok(g) => {
+      let reader = try igl_reader(try igl_put(g));
+      if (!last && len(s.lines) < MOST && reader.records.how != "" && len(igl_records(reader, block)) <= RECORDS) {
+        take_out(s.name);
+        return Ok();
+      }
+      s.reader = Some(reader);
+      s.grown += 1;
+    }
+    Err(e) => {
+    }
+  }
+  return Ok();
+}
+
+private def take_out(g: String) with actor_io {
+  remove(Grammars, list.concat(list.collect(under(Grammars, g), fn(h: Hit<Grammars>) => h.name), [g]));
+}
+
+private def half_read(reader: IglReader, record: String) -> Half {
+  return match (run_all(reader, reader.first, bytes(record), 0)) {
+    Some(facts) => Half(record, run.finished(facts), list.keep(run.left(facts), fn(l: List<String>) => l[1] != "" && role_of(reader, l[0]) >= 0)),
+    None => Half(record, [], match (record == "") {
+      true => [],
+      false => [[reader.first, record]],
+    }),
+  };
+}
+
+// Looks for more ways of a rule in the lines it left; where there are, the records with such lines are read again, and what they say now
+// that they did not say before goes to `out`.
+private def grow(inout s: IglStream, inout out: List<List<String>>, rule: String) -> Result<Unit, String> with actor_io {
+  let reader = unwrap(s.reader);
+  let role = role_of(reader, rule);
+  if (role < 0) {
+    return Ok();
+  }
+  let left = list.collect(s.halves, fn(h: Half) => list.collect(list.keep(h.left, fn(l: List<String>) => l[0] == rule), fn(l: List<String>) => l[1]));
+  let source = try igl_text(s.name);
+  var n = 1;
+  while (txt.contains_text(source, "rule " + rule + "_new" + str(n))) {
+    n += 1;
+  }
+  let ways = build.more_ways(list.keep(left, fn(l: List<String>) => len(l) > 0), rule, rule + "_new" + str(n), role);
+  if (ways == "") {
+    return Ok();
+  }
+  // before the way that takes whatever is left
+  let rest = reader.of[rule][len(reader.of[rule]) - 1];
+  let at = match (has(reader.rests, rest)) {
+    true => unwrap(txt.find_text(source + "rule ", "rule " + rule + "\n  take " + reader.ways[rest].steps[0].names[0] + " rest\nrule ")),
+    false => len(source),
+  };
+  take_out(s.name);
+  let grown = try igl_reader(try igl_put(slice(source, 0, at) + ways + slice(source, at, len(source))));
+  s.reader = Some(grown);
+  s.grown += 1;
+  s.looks[rule] = Look(ENOUGH, ENOUGH);
+  var halves: List<Half> = [];
+  for h in s.halves {
+    let again = half_read(grown, h.record);
+    for f in again.said {
+      if (!list.contains(h.said, f)) {
+        out.append(f);
+      }
+    }
+    if (len(again.left) > 0) {
+      halves.append(again);
+    }
+  }
+  s.halves = halves;
+  return Ok();
+}
+
+// What the lines of a rule have to do with their record, as the builder has it, read off the ways it has (`JOINED` for lines that others
+// may stand under); -1 where it cannot have more: its
+// lines are names and values, or it says what stands in a field.
+private def role_of(reader: IglReader, rule: String) -> Int {
+  if (reader.records.how == "") {
+    return match (rule == reader.first) {
+      true => build.ALONE,
+      false => -1,
+    };
+  }
+  var role = -1;
+  for i in reader.of[rule] {
+    for x in reader.ways[i].steps {
+      if (x.op == LINK && !is_text(x.names[len(x.names) - 2])) {
+        return -1;
+      }
+      if (x.op == LIES && x.names[1] == UP) {
+        role = build.JOINED;
+      } else if (x.op == LIES && x.names[1] == IT) {
+        role = max(role, build.ITEM);
+      } else if (x.op == ABOUT) {
+        role = max(role, build.HEAD);
+      } else if (x.op == LINK && x.names[0] == UP) {
+        role = build.JOINED;
+      } else if (x.op == LINK && x.names[0] == IT) {
+        role = max(role, build.HEAD);
+      }
+    }
+  }
+  return role;
 }
 
 // Puts what a line says into a space of the program. What would lie in a thing that lies in it is linked to it by "is"; a fact

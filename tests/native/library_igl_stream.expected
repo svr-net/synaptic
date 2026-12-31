@@ -1,0 +1,19 @@
+grammar 1 at byte 28672 says [ash0, 6, 4000]
+grammar 2 at byte 106496 says [fig88, 6, 7483]
+grammar log
+rule line
+  is "user "
+  take p2 to " "
+  is " came from port "
+  take p6 digits
+  link p2 "6" p6
+rule line
+  is "disk "
+  take p2 to " "
+  is " is "
+  take p4 digits
+  is " percent full"
+  link p2 "4" p4
+
+4000 facts, 0 lines not understood
+exit 0

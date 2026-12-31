@@ -96,6 +96,8 @@ const SAID = "said";
 const IS_IT = "it";
 const IS_UP = "up";
 const FIRST = ",";
+// What only the last way of a rule fits, which says nothing: the rule and the line, for a grammar that grows.
+const LEFT = "left";
 
 // The names of a fact whose parts all are known.
 private def closed(fact: List<String>) -> List<String> {
@@ -122,7 +124,7 @@ def settled(facts: List<List<String>>) -> List<List<String>> {
   }
   var out: List<List<String>> = [];
   for f in facts {
-    if (len(f) <= 3) {
+    if (len(f) <= 3 || f[0] == LEFT) {
       out.append(f);
       continue;
     }
@@ -178,4 +180,9 @@ def settled(facts: List<List<String>>) -> List<List<String>> {
 // All that a line or record says that nothing is around.
 def finished(facts: List<List<String>>) -> List<List<String>> {
   return list.keep(settled(facts), fn(f: List<String>) => len(f) <= 3);
+}
+
+// What a line or record leaves unsaid: for each such line of it the rule that took it, and the line.
+def left(facts: List<List<String>>) -> List<List<String>> {
+  return list.collect(list.keep(facts, fn(f: List<String>) => f[0] == LEFT && len(f) > 3), fn(f: List<String>) => slice(f, 3, 5));
 }
