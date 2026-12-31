@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.1.0
+
+A grammar for lines nobody has explained, as those of logs and lists: written in IGL, found in the lines themselves, and growing with a
+stream. Nothing changes in a program written for 14.0.0, and `meaning` reads and answers as it did: the quality gate's report is the same.
+
 - **IGL, an intermediate grammar language** (`std:igl`): a grammar of lines as rules of fourteen plain steps. It is checked and kept in a
   space, each rule, step, text and place an entry of it (`igl_put`), and from there it reads lines (`igl_reader`, `igl_read`) or becomes a
   Synaptic module that is compiled with a program (`igl_synaptic`); both say the same. `igl_say` puts what a line says into a space.
