@@ -2302,13 +2302,23 @@ std::uint32_t EcHnsw::intern_tag(const std::string& tag) {
   return t != kNone ? t : static_cast<std::uint32_t>(tag_names_.add(tag, tag_names_.size()));
 }
 
+bool EcHnsw::has_edge(const EdgeOp& op) const {
+  // In the shorter of the two lists it would be in: an entry that many lead to, or that leads to many, has a long one.
+  const auto& out = out_list(op.from);
+  const auto& in = in_list(op.to);
+  if (out.size() <= in.size()) return std::any_of(out.begin(), out.end(), [&](const EdgeRef& e) { return e.other == op.to && e.tag == op.tag; });
+  return std::any_of(in.begin(), in.end(), [&](const EdgeRef& e) { return e.other == op.from && e.tag == op.tag; });
+}
+
 void EcHnsw::insert_edge(Label from, Label to, const std::string& tag) {
   const std::uint32_t a = id_of(from);
   const std::uint32_t b = id_of(to);
   if (a == kNone || b == kNone) throw std::invalid_argument("label not present in the index");
   const EdgeOp op{a, b, intern_tag(tag), false};
-  apply_edge(op);
-  journal_edge(op);
+  if (!has_edge(op)) {
+    apply_edge(op);
+    journal_edge(op);
+  }
   trim_now();
 }
 
@@ -2327,15 +2337,22 @@ std::size_t EcHnsw::insert_edges(const std::vector<Label>& froms, const std::vec
     ops[i].to = b;
   }
   for (std::size_t i = 0; i < n; ++i) ops[i].tag = intern_tag(tags[i]);
-  // The lists out of each entry, in the order of the spans of the entries they come from; then
-  // the lists into each, by the spans of the entries they go to. Sorted stably, so that each
-  // list gets its edges in the order given.
+  // The lists out of each entry, in the order of the entries they come from; then the lists into
+  // each, by the spans of the entries they go to. Sorted stably, so that each list gets its edges
+  // in the order given. An edge that is there, or was given before, is passed over: found in the
+  // list out of its entry, by a table of that list when many edges leave the entry.
+  constexpr std::size_t kFew = 8;
+  std::vector<bool> is_new(n, true);
+  std::size_t added = n;
+  std::unordered_set<std::uint64_t> there;
+  const auto key = [](std::uint32_t other, std::uint32_t tag) { return (std::uint64_t{other} << 32) | tag; };
   constexpr std::size_t kAhead = 64;  // spans a step reads ahead and fills
   std::vector<std::uint32_t> order(n);
   for (int side = 0; side < 2; ++side) {
     const auto end_of = [&](std::uint32_t i) { return side == 0 ? ops[i].from : ops[i].to; };
     for (std::uint32_t i = 0; i < n; ++i) order[i] = i;
-    std::stable_sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) { return (end_of(a) >> kSpanBits) < (end_of(b) >> kSpanBits); });
+    const unsigned shift = side == 0 ? 0U : kSpanBits;
+    std::stable_sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) { return (end_of(a) >> shift) < (end_of(b) >> shift); });
     std::size_t i = 0;
     std::vector<std::uint32_t> spans;
     while (i < n) {
@@ -2355,24 +2372,46 @@ std::size_t EcHnsw::insert_edges(const std::vector<Label>& froms, const std::vec
         }
         parallel_for(out_of_memory.size(), threads, [&](std::size_t k) { bring_in(*slots_[out_of_memory[k]]); });
       }
-      for (std::size_t k = i; k < j; ++k) {
-        const EdgeOp& op = ops[order[k]];
-        if (side == 0) {
-          out_list_w(op.from).push_back(EdgeRef{op.to, op.tag});
-        } else {
-          in_list_w(op.to).push_back(EdgeRef{op.from, op.tag});
+      if (side == 0) {
+        for (std::size_t k = i, end = i; k < j; k = end) {
+          const std::uint32_t from = ops[order[k]].from;
+          while (end < j && ops[order[end]].from == from) ++end;
+          auto& out = out_list_w(from);
+          const bool many = end - k > kFew;
+          there.clear();
+          if (many) {
+            there.reserve(out.size() + (end - k));
+            for (const EdgeRef& e : out) there.insert(key(e.other, e.tag));
+          }
+          for (std::size_t at = k; at < end; ++at) {
+            const EdgeOp& op = ops[order[at]];
+            const bool found = many ? !there.insert(key(op.to, op.tag)).second
+                                    : std::any_of(out.begin(), out.end(), [&](const EdgeRef& e) { return e.other == op.to && e.tag == op.tag; });
+            if (found) {
+              is_new[order[at]] = false;
+              --added;
+            } else {
+              out.push_back(EdgeRef{op.to, op.tag});
+            }
+          }
+        }
+      } else {
+        for (std::size_t k = i; k < j; ++k) {
+          const EdgeOp& op = ops[order[k]];
+          if (is_new[order[k]]) in_list_w(op.to).push_back(EdgeRef{op.from, op.tag});
         }
       }
       trim();
       i = j;
     }
   }
-  edge_count_ += n;
-  for (const EdgeOp& op : ops) {
-    note_tag_edge(op.from, op.to, op.tag, false);
-    journal_edge(op);
+  edge_count_ += added;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!is_new[i]) continue;
+    note_tag_edge(ops[i].from, ops[i].to, ops[i].tag, false);
+    journal_edge(ops[i]);
   }
-  return n;
+  return added;
 }
 
 void EcHnsw::journal_edge(const EdgeOp& op) {

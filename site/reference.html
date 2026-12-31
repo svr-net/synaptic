@@ -470,7 +470,7 @@
 <dt id="fn-put"><code>put(S, name, in: holder, tags: words, at: position, radius: r, between: names) with actor_io</code></dt>
 <dd>Puts <code>name</code> in <code>holder</code>: it lies in that, and in all that lies in. A name or a list of names; <code>in:</code> and <code>tags:</code> a word or a list of words for all, or a list of lists with one for each name. A thing the space holds already lies in the new ones too, with all that lies in it. With <code>at:</code> it lies at that position, with <code>radius:</code> as a sphere; <code>between:</code> two things makes a pair, three a circle.</dd>
 <dt id="fn-link"><code>link(S, from, label, to) with actor_io</code></dt>
-<dd>Links <code>from</code> to <code>to</code>, with a label: what the one does to the other. Each is a word or a list of words; lists go in step, and a single word goes with each. An error for a name the space does not hold.</dd>
+<dd>Links <code>from</code> to <code>to</code>, with a label: what the one does to the other. Each is a word or a list of words; lists go in step, and a single word goes with each. A link said twice is there once. An error for a name the space does not hold.</dd>
 <dt id="fn-remove"><code>remove(S, name); remove(S, name, tags: words); remove(S, from, label, to) -&gt; Int with actor_io</code></dt>
 <dd>Takes out things with their links, or tags of things, or links; how many. What lay in a thing taken out lies in what held it. What is not there is passed over.</dd>
 <dt id="fn-over"><code>over(S, name or position) -&gt; List&lt;Hit&lt;S&gt;&gt; with actor_io</code></dt>

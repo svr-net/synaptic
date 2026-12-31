@@ -1304,22 +1304,22 @@ TEST(edges, made_walked_and_removed) {
   const std::uint64_t before = index.memory_bytes();
   index.insert_edge(1, 2, "road");
   index.insert_edge(1, 3, "ferry");
-  index.insert_edge(1, 2, "road");  // made twice, there twice
+  index.insert_edge(1, 2, "road");  // made twice, there once
   index.insert_edge(3, 2, "road");
   CHECK(index.memory_bytes() > before);
   using Edges = std::vector<std::pair<Label, std::uint32_t>>;
   const std::uint32_t road = 0;
   const std::uint32_t ferry = 1;
   CHECK(index.tag_name(road) == "road");
-  CHECK(edges_out(index, 1) == (Edges{{2, road}, {3, ferry}, {2, road}}));
-  CHECK(edges_in(index, 2) == (Edges{{1, road}, {1, road}, {3, road}}));
+  CHECK(edges_out(index, 1) == (Edges{{2, road}, {3, ferry}}));
+  CHECK(edges_in(index, 2) == (Edges{{1, road}, {3, road}}));
   CHECK(edges_out(index, 2).empty());
   CHECK_THROWS(edges_out(index, 999));  // no such entry
-  CHECK_EQ(index.edge_count(), std::size_t{4});
+  CHECK_EQ(index.edge_count(), std::size_t{3});
   CHECK(sound(index));
   CHECK_THROWS(index.insert_edge(1, 999, "road"));
   CHECK_THROWS(index.insert_edge(999, 1, "road"));
-  CHECK_EQ(index.remove_edge(1, 2, "road"), std::size_t{2});
+  CHECK_EQ(index.remove_edge(1, 2, "road"), std::size_t{1});
   CHECK_EQ(index.remove_edge(1, 2, "road"), std::size_t{0});
   CHECK_EQ(index.remove_edge(1, 3, "bridge"), std::size_t{0});  // no such tag
   CHECK_EQ(index.remove_edge(1, 999, "road"), std::size_t{0});
@@ -1496,6 +1496,36 @@ TEST(edges, ways_that_fit_a_pattern) {
   }
 }
 
+TEST(edges, one_made_again_alone_or_among_many_is_passed_over) {
+  // Many out of one entry are told by a table of its list, a few by looking through it; both as made one after another.
+  Rng rng(11);
+  for (const std::size_t n : {std::size_t{3}, std::size_t{40}, std::size_t{400}}) {
+    EcHnsw many(space_of(Model::Spherical), channel_params()), one(space_of(Model::Spherical), channel_params());
+    for (Label l = 1; l <= 9; ++l) {
+      many.insert_point(l, polar(0.1 * static_cast<double>(l), static_cast<double>(l)), l);
+      one.insert_point(l, polar(0.1 * static_cast<double>(l), static_cast<double>(l)), l);
+    }
+    for (int round = 0; round < 3; ++round) {
+      Labels froms, tos;
+      Texts tags;
+      std::size_t fresh = 0;
+      for (std::size_t i = 0; i < n; ++i) {
+        froms.push_back(1 + rng.below(3));
+        tos.push_back(1 + rng.below(9));
+        tags.push_back(rng.below(2) == 0 ? "a" : "b");
+        const std::size_t before = one.edge_count();
+        one.insert_edge(froms.back(), tos.back(), tags.back());
+        fresh += one.edge_count() - before;
+      }
+      CHECK_EQ(many.insert_edges(froms, tos, tags), fresh);
+      CHECK_EQ(many.edge_count(), one.edge_count());
+      for (Label l = 1; l <= 9; ++l) CHECK(edges_out(many, l) == edges_out(one, l) && edges_in(many, l) == edges_in(one, l));
+      CHECK(sound(many));
+    }
+    CHECK(one.edge_count() <= std::size_t{3 * 9 * 2});
+  }
+}
+
 TEST(edges, ways_are_those_a_walk_that_tries_everything_finds) {
   // Small graphs and patterns at random. The walk to compare with keeps every way of so many edges before it makes one longer,
   // told apart only when they are at one entry, by one edge, as far along the pattern: then the first of them is enough.
@@ -1656,7 +1686,7 @@ TEST(edges, saved_whole_and_in_parts_and_loaded) {
 
 TEST(edges, saved_whole_and_loaded_in_the_order_they_were_made) {
   // Edges into 1 made from entries in another order than the entries were made, two of them
-  // between the same two entries with other tags, and one made twice: a load gives each entry's
+  // between the same two entries with other tags, and one made twice, which is there once: a load gives each entry's
   // edges in and out back in the order they were made, not in the order of the entries.
   const Space space = space_of(Model::Spherical);
   EcHnsw index(space, channel_params());
@@ -1671,7 +1701,7 @@ TEST(edges, saved_whole_and_loaded_in_the_order_they_were_made) {
   index.insert_edge(5, 1, "a");
   index.insert_edge(2, 6, "x");
   using Edges = std::vector<std::pair<Label, std::uint32_t>>;
-  const Edges in = {{5, 0}, {2, 2}, {4, 0}, {6, 4}, {2, 0}, {5, 0}};
+  const Edges in = {{5, 0}, {2, 2}, {4, 0}, {6, 4}, {2, 0}};
   CHECK(edges_in(index, 1) == in);
   const std::string path = temp_path("edge-order");
   save_to(index, path, true);
@@ -1681,9 +1711,9 @@ TEST(edges, saved_whole_and_loaded_in_the_order_they_were_made) {
     CHECK(edges_in(*loaded, 1) == in);
     CHECK(edges_out(*loaded, 1) == (Edges{{3, 1}, {2, 3}}));
     CHECK(edges_out(*loaded, 2) == (Edges{{1, 2}, {1, 0}, {6, 1}}));
-    CHECK(edges_out(*loaded, 5) == (Edges{{1, 0}, {1, 0}}));
+    CHECK(edges_out(*loaded, 5) == (Edges{{1, 0}}));
     CHECK(edges_in(*loaded, 6) == (Edges{{2, 1}}));
-    CHECK_EQ(loaded->edge_count(), std::size_t{9});
+    CHECK_EQ(loaded->edge_count(), std::size_t{8});
     // Saved whole again from what was loaded, and loaded: the same order again.
     const std::string again = temp_path("edge-order-again");
     save_to(*loaded, again, true);

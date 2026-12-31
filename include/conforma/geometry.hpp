@@ -557,16 +557,18 @@ class EcHnsw {
   std::vector<Hit> over(const Vec& q) const;
   // --- edges: tagged links from one entry to another, found from either end ----------
   /// An edge from `from` to `to` with the tag `tag`: entries of the index, of any grade; an
-  /// edge has no name and no place in the search graph. An edge made twice is there twice.
+  /// edge has no name and no place in the search graph. An edge made twice is there once.
   /// An entry may have an edge to itself. Throws for a label the index does not hold.
   void insert_edge(Label from, Label to, const std::string& tag);
   /// Many edges, as insert_edge one after another in the order given; each is checked before
   /// any is made. The lists are filled span by span: with a memory limit, the spans out of
   /// memory that the next ones need are read back ahead on `threads` threads (0: the cores, at
   /// most 16), so that each span is read once a batch, not once an edge.
+  /// Gives how many were not there before.
   std::size_t insert_edges(const std::vector<Label>& froms, const std::vector<Label>& tos, const std::vector<std::string>& tags,
                            unsigned threads = 0);
-  /// Removes every edge from `from` to `to` with the tag: how many there were.
+  /// Removes the edge from `from` to `to` with the tag: how many there were, 1 at most but in an index loaded from a file that an
+  /// earlier release saved with an edge made twice.
   std::size_t remove_edge(Label from, Label to, const std::string& tag);
   /// An edge: its two ends' labels and its tag's id.
   struct Edge {
@@ -1014,6 +1016,8 @@ class EcHnsw {
   // then writes every edge, after a mark that clears those the file holds.
   bool edges_whole_ = false;
   void journal_edge(const EdgeOp& op);
+  /// Whether the edge `op` would add is there.
+  bool has_edge(const EdgeOp& op) const;
   /// Adds or removes one edge between node ids (removing: every such edge; how many).
   std::size_t apply_edge(const EdgeOp& op);
   /// The edges of a node that goes, removed (and written down for the next save).

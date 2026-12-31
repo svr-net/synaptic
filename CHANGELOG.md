@@ -25,6 +25,9 @@ of Meaning's, as the two are one repository and have one version from here on.
 - A call of a space (`put`, `load`, `save`, `prepare` and the rest) takes as long as it takes. In a program with `threads` it failed after
   `ask_timeout`, five seconds when nothing else is said, with "no reply within the ask timeout"; that is now for `await` alone, as the
   reference says.
+- **A link said twice is there once**, as a thing put twice is. `link(S, "dog", "chases", "cat")` said again added another link with the
+  same ends and label, and `match`, `size(S, "links")` and `remove` counted each; a text that says a thing in two places filled the space
+  with doubles. A file saved with doubles still loads with them.
 - A module that was given a space (`import "m" in S;`) can hand it on to a module it imports the same way.
 
 ## 6.1.1

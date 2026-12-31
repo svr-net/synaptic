@@ -4229,7 +4229,7 @@ These are all the calls of a space:
 | To say | |
 |---|---|
 | `put(S, name, in: holder)` | `name` lies in `holder`: a poodle is a dog. Said of a name that is there already, it adds to what is known of it |
-| `link(S, from, label, to)` | `from` does `label` to `to` |
+| `link(S, from, label, to)` | `from` does `label` to `to`. Said twice, it is there once |
 | `read_into(S, path)` | what a text says: its things, what they are and what they do: [Reading a text](#reading-a-text) |
 | `remove(S, name)` | takes it out, with its links; what lay in it lies in what held it |
 | `remove(S, name, tags: "old")`, `remove(S, from, label, to)` | takes only tags, or a link, away |
