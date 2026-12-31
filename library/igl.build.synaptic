@@ -17,6 +17,8 @@ private const VALUE = 3.0;
 private const LEAST = 3;
 private const MOST = 4000;
 private const FOLLOWED = 4;
+// How deep fields are looked for within fields.
+private const DEEPEST = 3;
 // A group in which no word is fixed has to be said in so much less, and of forms that differ by no more than that the evener is taken.
 private const LOOSE = 0.75;
 private const NEAR = 1.2;
@@ -262,11 +264,29 @@ private def groups_of(lines: List<String>, m: Mark) -> List<List<String>> {
       open = list.concat(open, list.reversed(parts));
     }
   }
-  return list.sorted_by(out, fn(a: List<String>, b: List<String>) => len(a) > len(b));
+  return out;
 }
 
 private def is_fixed(column: List<String>) -> Bool {
   return !any_digit(column[0]) && list.all(column, fn(v: String) => v == column[0]);
+}
+
+// The groups in the order their rules are tried in: what fixes more words before what fixes fewer, then what has more fields, as the
+// others would take its lines from it; then the larger.
+private struct Ranked {
+  fixed: Int,
+  wide: Int,
+  group: List<String>,
+}
+
+private def in_order(groups: List<List<String>>, m: Mark) -> List<List<String>> {
+  var out: List<Ranked> = [];
+  for g in groups {
+    let c = table(g, m).columns;
+    out.append(Ranked(list.count(c, fn(x: List<String>) => is_fixed(x) && x[0] != ""), len(c), g));
+  }
+  list.sort_by(inout out, fn(a: Ranked, b: Ranked) => a.fixed > b.fixed || a.fixed == b.fixed && (a.wide > b.wide || a.wide == b.wide && len(a.group) > len(b.group)));
+  return list.collect(out, fn(x: Ranked) => x.group);
 }
 
 // The groups that are worth a rule, and the bits of all the lines by them.
@@ -301,7 +321,7 @@ private def tried(lines: List<String>, m: Mark, groups: List<List<String>>, plai
     }
   }
   let usual = unwrap(list.largest(values(map_of.count_by(widths(lines, m), fn(w: Int) => w))));
-  return Tried(bits + plain * float(n - held) / float(n), float(ruled) / float(n), float(usual) / float(n), Form(m, kept));
+  return Tried(bits + plain * float(n - held) / float(n), float(ruled) / float(n), float(usual) / float(n), Form(m, in_order(kept, m)));
 }
 
 private def form_of(lines: List<String>) -> Option<Form> {
@@ -501,13 +521,20 @@ private def has_field(fields: List<String>, j: Int, word: String) -> Bool {
   return j < len(fields) && fields[j] == word;
 }
 
-private def rule_of(group: List<String>, f: Form, head: List<String>) -> String {
+// The rule of a group, under the name `rule`, and what it calls. The rule of a line says what the line speaks of and links the other
+// places from it; the rule of a field, `within`, links the parts of the field from all of it.
+private def rule_of(group: List<String>, f: Form, head: List<String>, rule: String, way: Int, deep: Int) -> String {
+  let within = deep > 0;
   let m = f.mark;
   let t = table(group, m);
   let n = len(t.columns);
   let mark = written_mark(m);
   let own = own_word(group, f);
-  var out = "rule line\n";
+  var out = "rule " + rule + "\n" + match (within) {
+    true => "  whole all\n",
+    false => "",
+  };
+  var calls = "";
   var fixed = "";
   var before = "";
   var places: List<Place> = [];
@@ -517,7 +544,7 @@ private def rule_of(group: List<String>, f: Form, head: List<String>) -> String 
       fixed += mark;
       before += mark;
       if (m.run) {
-        out += is_step(fixed) + "  many blank\n";
+        out += is_step(fixed) + "  many " + own_rule(rule, "blank") + "\n";
         fixed = "";
       }
     }
@@ -545,7 +572,12 @@ private def rule_of(group: List<String>, f: Form, head: List<String>) -> String 
         false => mark,
       }) + "\n";
     } else {
-      out += "  call maybe " + p + "\n";
+      out += "  call " + own_rule(rule, "maybe") + " " + p + "\n";
+    }
+    let inner = fields_of(values, rule + "_" + str(way) + "_" + str(j + 1), deep + 1);
+    if (inner != "") {
+      out += "  read " + p + " " + rule + "_" + str(way) + "_" + str(j + 1) + "\n";
+      calls += inner;
     }
     let word = match (len(head) == n) {
       true => head[j],
@@ -559,8 +591,14 @@ private def rule_of(group: List<String>, f: Form, head: List<String>) -> String 
     before = ends.after;
   }
   out += is_step(fixed);
+  if (within) {
+    for p in places {
+      out += "  link all " + quoted(p.label) + " " + p.name + "\n";
+    }
+    return out + calls;
+  }
   if (len(places) == 1 && places[0].told) {
-    return out + "  lies " + places[0].name + " " + quoted(places[0].label) + "\n";
+    return out + "  lies " + places[0].name + " " + quoted(places[0].label) + "\n" + calls;
   }
   match (thing(places)) {
     Some(of) => {
@@ -572,6 +610,47 @@ private def rule_of(group: List<String>, f: Form, head: List<String>) -> String 
     }
     None => {
     }
+  }
+  return out + calls;
+}
+
+// The name of a rule that a rule has for itself: that of lines the plain name.
+private def own_rule(rule: String, name: String) -> String {
+  return match (rule == "line") {
+    true => name,
+    false => rule + "_" + name,
+  };
+}
+
+// The rules under a name that read what stands in one field, the last of which takes whatever it is; "" where the values have no form,
+// or no part of it is one that names stand in, as in a date.
+private def fields_of(values: List<String>, rule: String, deep: Int) -> String {
+  let all = list.keep(list.dedup(values), fn(v: String) => v != "");
+  if (deep > DEEPEST || len(all) < LEAST || list.all(all, fn(v: String) => all_digits(v))) {
+    return "";
+  }
+  return match (form_of(all)) {
+    Some(f) => match (list.any(f.groups, fn(g: List<String>) => list.any(table(g, f.mark).columns, fn(c: List<String>) => !is_fixed(c) && !list.contains(c, "") && mostly_words(keys(counted(c)))))) {
+      true => rules_of(f, [], rule, deep) + "rule " + rule + "\n  take all rest\n",
+      false => "",
+    },
+    None => "",
+  };
+}
+
+private def rules_of(f: Form, head: List<String>, rule: String, deep: Int) -> String {
+  var out = "";
+  for i in 0 .. len(f.groups) {
+    out += rule_of(f.groups[i], f, head, rule, i + 1, deep);
+  }
+  let mark = quoted(written_mark(f.mark));
+  let blank = own_rule(rule, "blank");
+  let maybe = own_rule(rule, "maybe");
+  if (txt.contains_text(out, "\n  many " + blank + "\n")) {
+    out += "rule " + blank + "\n  is " + mark + "\n";
+  }
+  if (txt.contains_text(out, "\n  call " + maybe + " ")) {
+    out += "rule " + maybe + "\n  take x to " + mark + "\nrule " + maybe + "\n";
   }
   return out;
 }
@@ -624,15 +703,5 @@ private def grammar_of(name: String, f: Form, head: List<String>, first: String)
   if (len(head) > 0) {
     out += "rule line\n" + is_step(first);
   }
-  for g in f.groups {
-    out += rule_of(g, f, head);
-  }
-  let mark = quoted(written_mark(f.mark));
-  if (txt.contains_text(out, "\n  many blank\n")) {
-    out += "rule blank\n  is " + mark + "\n";
-  }
-  if (txt.contains_text(out, "\n  call maybe ")) {
-    out += "rule maybe\n  take x to " + mark + "\nrule maybe\n";
-  }
-  return out;
+  return out + rules_of(f, head, "line", 0);
 }

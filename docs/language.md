@@ -2759,6 +2759,8 @@ that fits is taken; the one a line is read by has to fit all of the line. These 
 | `take PLACE to "text"` | what stands before the text, at least one byte; the text is not taken |
 | `call RULE [PLACE]` | the rule takes what it takes, and the place gets what it stands for |
 | `many RULE` | the same as often as the rule fits, or not at all |
+| `read PLACE RULE` | what the place holds is read by the rule, which has to fit all of it; the line goes on where it was |
+| `whole PLACE` | the place gets all that is left, and nothing is taken: first in a rule that reads a place, all that the place holds |
 | `give PLACE` | what this rule stands for where it is called; without it, all that it took |
 | `lies A B` | says that A lies in B |
 | `link A LABEL B` | says a link from A to B |
@@ -2833,8 +2835,8 @@ does not fit: no such line
   linked from what it is in by "has"; a step is linked to what it names, `log:gone` a rule, `log.day` a
   place, `log" install "` a text, by the words of the step ("is", "take word", "link", "label", "to").
 - A grammar is refused when a step names a place that nothing has filled, a rule that is not there, or
-  when a rule would go on for ever: when it calls itself before it has taken anything, or `many` of what
-  may take nothing.
+  when a rule would go on for ever: when it calls itself, or reads a place by itself, before it has taken
+  anything, or `many` of what may take nothing.
 - `igl_read` is a pure function and may run in `par_collect`; so is what `igl_synaptic` makes.
 - Rules may call one another 64 deep; a line that needs more does not fit. `call` and `many` take the
   first way that fits and do not come back for another when a later step fails.
@@ -2899,10 +2901,67 @@ Err(these lines have no form that enough of them share)
   this rule's lines from those of the others ("install 1").
 - Each line speaks of one thing, the others are linked from it: the place whose values tell the most of what
   stands in the other places. This is a guess from counting, and the step to look at first.
-- It finds one level of fields in lines, each line by itself: no fields within fields, no records of several
-  lines, nothing that nests. Where fewer than half of the lines have a form worth a rule, as in prose, it
+- It reads each line by itself: no records of several lines, nothing that nests. Where fewer than half of the lines have a form worth a rule, as in prose, it
   gives an error and no grammar. A dozen lines may do; it looks at 4,000 at most, taken from all of the sample.
+- Fields are looked for within fields in the same way, three deep, where that takes fewer bits and some part
+  is one that names stand in: a date is left whole. Such a field has rules of its own, the last of which takes
+  whatever stands there, so that no line is lost for it; the parts are linked from the whole field, so that
+  one walks from `kim` to `actor.hpp` and on to `hpp` ([below](#fields-within-fields)).
 - Lines of a form that the sample did not have do not fit. A program can keep them and build a grammar of them.
+
+#### Fields within fields
+
+```synaptic
+import "std:igl";
+
+const LINES: List<String> = [
+  "ann opened list.cpp", "bob opened map.hpp", "ann closed list.cpp", "eve opened parse.cpp",
+  "bob closed map.hpp", "ann opened list.hpp", "eve closed parse.cpp", "dan opened map.cpp",
+  "ann closed list.hpp", "bob opened parse.hpp", "dan closed map.cpp", "eve opened space.cpp",
+  "bob closed parse.hpp", "dan opened space.hpp", "eve closed space.cpp", "ann opened kernel.cpp",
+  "dan closed space.hpp", "bob opened kernel.hpp", "ann closed kernel.cpp", "bob closed kernel.hpp"
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for line in LINES {
+    sample += line + "\n";
+  }
+  let source = try igl_build("files", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  print(igl_read(reader, "kim opened actor.hpp"));
+  print(igl_read(reader, "kim opened README"));
+  return Ok();
+}
+```
+
+prints
+
+```
+grammar files
+rule line
+  take p1 to " "
+  is " "
+  take p2 to " "
+  is " "
+  take p3 rest
+  read p3 line_1_3
+  link p1 "2" p2
+  link p1 "3" p3
+rule line_1_3
+  whole all
+  take p1 to "."
+  is "."
+  take p2 rest
+  link all "1" p1
+  link all "2" p2
+rule line_1_3
+  take all rest
+
+Some([[actor.hpp, 1, actor], [actor.hpp, 2, hpp], [kim, 2, opened], [kim, 3, actor.hpp]])
+Some([[kim, 2, opened], [kim, 3, README]])
+```
 
 `std:grammar` reads text by a grammar learned from a treebank: sentences that people have
 read, each word with its lemma, its part of speech and the relation that joins it to the

@@ -192,3 +192,41 @@ TEST(igl, no_grammar_is_found_where_lines_share_no_form) {
          "Err(these lines have no form that enough of them share)\nErr(these lines have no form that enough of them share)\n"
          "Err(these lines have no form that enough of them share)\nErr(a grammar's name is letters, digits and _)\n");
 }
+
+TEST(igl, what_a_place_holds_is_read_by_a_rule) {
+  const std::vector<std::string> pairs = {"grammar pairs", "rule line", "  take a to \" \"", "  is \" \"", "  take b rest", "  read a name", "  link a \"to\" b",
+                                          "rule name", "  whole all", "  take x to \":\"", "  is \":\"", "  take y rest", "  link all \"of\" y"};
+  const std::string lines = "for l in [\"m:n b:c\", \"mn b:c\", \":n b\"] {\n  print(READ);\n}\n";
+  const std::string want = "Some([[m:n, of, n], [m:n, to, b:c]])\nNone\nNone\n";
+  const auto with = [&](const std::string& call) { return std::string(lines).replace(lines.find("READ"), 4, call); };
+  prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" + grammar(pairs) + "))));\n" + with("igl_read(r, l)") +
+             "print(igl_text(\"pairs\") == Ok(" + grammar(pairs) + "));\n",
+         want + "true\n");
+  const Ran made = run("import \"std:igl\";\nprint(unwrap(igl_synaptic(unwrap(igl_put(" + grammar(pairs) + ")))));\n");
+  CHECK_EQ(made.errors, std::string());
+  prints(Files{{"main.synaptic", "import \"pairs.synaptic\";\n" + with("pairs_read(l)")}, {"pairs.synaptic", made.printed}}, want);
+}
+
+TEST(igl, a_rule_reads_by_itself_only_what_is_shorter) {
+  refused({"grammar g", "rule a", "  take x rest", "  read x a"}, "rule a: it calls itself before it has taken anything");
+  refused({"grammar g", "rule a", "  whole x", "  read x a"}, "rule a: it calls itself before it has taken anything");
+  refused({"grammar g", "rule a", "  read x a"}, "rule a: nothing has filled the place x");
+  refused({"grammar g", "rule a", "  take x rest", "  read x b"}, "rule a: there is no rule b");
+  for (const std::string step : {"read x", "read x \"b\"", "whole", "whole \"x\""}) {
+    refused({"grammar g", "rule a", "  " + step}, "line 3: no step is written so: " + step);
+  }
+  const std::string deep = "import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" +
+                           grammar({"grammar g", "rule a", "  is \"(\"", "  take x rest", "  read x a", "rule a", "  is \".\""}) +
+                           "))));\nlet depths: List<Int> = [2, 63, 64];\nfor n in depths {\n  var s = \".\";\n  for i in 0 .. n {\n    s = \"(\" + s;\n  }\n  print(is_some(igl_read(r, s)));\n}\n";
+  prints(deep, "true\ntrue\nfalse\n");
+}
+
+TEST(igl, what_fixes_more_words_is_tried_first) {
+  // the lines with "status of" are the fewer, and the rule of the others would take them too
+  builds("for i in 0 .. 200 {\n  s += [\"ann\", \"bob\", \"eve\", \"dan\", \"kim\", \"lea\", \"tom\"][i % 7] + \" \" + [\"status of\", \"status of\", \"cut ax\", \"saw by\","
+         " \"hid cy\", \"met du\", \"ate ev\"][i * 3 % 7] + \" \" + [\"ink\", \"oak\", \"tin\", \"zip\", \"ash\"][i % 5] + \"\\n\";\n}\n",
+         "una status of elm",
+         "grammar g\nrule line\n  take p1 to \" \"\n  is \" status of \"\n  take p4 rest\n  link p1 \"status 4\" p4\nrule line\n  take p1 to \" \"\n  is \" \"\n"
+         "  take p2 to \" \"\n  is \" \"\n  take p3 to \" \"\n  is \" \"\n  take p4 rest\n  link p1 \"2\" p2\n  link p1 \"3\" p3\n  link p1 \"4\" p4\n\n"
+         "Some([[una, status 4, elm]])\n");
+}
