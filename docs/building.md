@@ -52,7 +52,8 @@ Each target writes what it ran into `out/` (`test.txt`, `cli.txt`, `bench.txt`,
 docker makes a layer again only when they change: `native`, `wasm` and `browser` compile
 the command and the library alone, without the unit tests. CI runs fifteen of the targets as
 nineteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), builds the website
-and tests its page, and runs `coverage` after a push to `main`. It keeps every job's layers in a
+and tests its page, and runs `coverage` after a push to `main`, as a workflow of its own (`.github/workflows/coverage.yml`), so that
+neither the website nor a release waits for it. It keeps every job's layers in a
 registry cache, `ghcr.io/svr-net/synaptic-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough for
 a `synaptic` that has everything but the reader of texts:
 

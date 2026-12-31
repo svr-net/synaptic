@@ -45,7 +45,7 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 
 - **Checks.** On every pull request `.github/workflows/ci.yml` runs every target that checks something but `coverage`, builds the
   website and tests its page. On `main` it also publishes the website, tests the published page, and then makes the release if the version
-  is new; `coverage` runs there too, and the release does not wait for it.
+  is new. `coverage` takes an hour or more, so it is a workflow of its own (`coverage.yml`), for which neither website nor release waits.
 - **Pages.** The source of the repository's Pages has to be "GitHub Actions" (Settings, Pages); before 14.0.0 it was the folder `docs/` of
   `main`. Only the owner can set it, and switched Pages on on 31 December 2026. With another source the job `deploy` fails and no
   release is made.
