@@ -781,14 +781,14 @@ private def item_field(group: List<String>, f: Form, records: List<List<String>>
 
 // What a line has to do with the record it is in: it is one by itself, it heads the record, there are several such lines in a record,
 // or one at most.
-private const ALONE = 0;
-private const HEAD = 1;
-private const ITEM = 2;
+const ALONE = 0;
+const HEAD = 1;
+const ITEM = 2;
 private const PROPERTY = 3;
 // Such a line, and others may stand under it, which speak of what it speaks of; `JOINED` where such a name comes again under another line:
 // it is called by both names then.
 private const NODE = 4;
-private const JOINED = 5;
+const JOINED = 5;
 // A line that is said of what is around it, while others may stand under it.
 private const UNDER = 6;
 
@@ -824,10 +824,18 @@ private def rules_of(f: Form, head: List<String>, rule: String, deep: Int, role:
       true => match (role) {
         2 => PROPERTY,
         4 => UNDER,
+        5 => UNDER,
         _ => role,
       },
-      false => match (role == NODE && comes_again(f.groups[i], f, item, records)) {
-        true => JOINED,
+      false => match (role == NODE || role == JOINED) {
+        true => match (comes_again(f.groups[i], f, item, match (role == NODE) {
+          true => records,
+          // under which lines these stand is not known, so that a name has to be another one in each
+          false => list.collect(f.groups[i], fn(l: String) => [l]),
+        })) {
+          true => JOINED,
+          false => NODE,
+        },
         false => role,
       },
     }, item);
@@ -892,6 +900,15 @@ def built(name: String, sample: String) -> Result<String, String> {
   return match (form) {
     Some(f) => Ok(grammar_of(name, f, head, lines[0])),
     None => Err("these lines have no form that enough of them share"),
+  };
+}
+
+// More ways for the rule `rule` of a grammar, for lines none of its ways fits, given by the records they stand in; `fresh` begins the names
+// of the rules they call. "" where the lines have no form that enough of them share.
+def more_ways(left: List<List<String>>, rule: String, fresh: String, role: Int) -> String {
+  return match (form_of(list.fold(left, [], fn(a: List<String>, b: List<String>) => list.concat(a, b)))) {
+    Some(f) => txt.replace(rules_of(f, [], fresh, 0, role, left), "rule " + fresh + "\n", "rule " + rule + "\n"),
+    None => "",
   };
 }
 

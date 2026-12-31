@@ -21,6 +21,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - **Records within records**: `read PLACE RULE on RULE` divides what a place holds, `up` is the `it` of the record around, and `above` says what
   that is; `about up A` calls a thing by both names, and a link may have several labels, made one. `igl_build` finds lines that stand further
   and further in, and records with sections, as the files of services have.
+- **A grammar grows with the stream**: an `IglStream` takes a text in pieces, finds its grammar in the first lines and adds ways to its rules when lines
+  come that none of them fits; earlier lines are read again then, and what was said stays. Its memory does not grow with the text.
 - **The library is a folder of Synaptic files**, `library/`, one for each module: the reader of texts (`reading.synaptic` and its parts),
   the linking of words (`links.synaptic`), lists, texts, maps and the rest. They stood quoted inside three C++ files. Not a byte of a
   module changed; `synaptic lib` lists them by the alphabet. Without CMake a `synaptic` takes two commands, of which the first puts the

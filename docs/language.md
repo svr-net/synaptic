@@ -2831,6 +2831,7 @@ does not fit: no such line
 | `igl_synaptic(name)` | a Synaptic module made of it, as text: `NAME_read(line)` gives what `igl_read` gives, and `NAME_records(block)` what `igl_records` gives, where the grammar divides records |
 | `igl_read(reader, line)` | what the line says, `None` when the grammar does not fit all of it |
 | `igl_records(reader, block)` | the [records](#records-of-several-lines) of a text, each to be read by `igl_read`: its lines, or as many lines as belong together |
+| `IglStream` | [a text that comes in pieces](#a-grammar-that-grows-with-the-stream), whose grammar is found and grows as it comes |
 | `igl_say(S, facts)` | puts what a line says into the space `S` (`actor_io`) |
 
 - The space is the module's own, `Grammars`; `import "std:igl" in Zoo;` names one of the program. A
@@ -3047,7 +3048,7 @@ Some([[nano, Section, editors]])
   come again within a record; a line that is the only one of its kind is linked from it.
 - What stands further in under a line with a name, as the rest of a long value, is read and not said. Neither are lines under a first line
   that have no form themselves.
-- A text that is read in blocks may end within a record: keep the last record of a block and put it before the next block.
+- A text that is read in blocks may end within a record; [`IglStream`](#a-grammar-that-grows-with-the-stream) takes care of that.
 
 #### Records within records
 
@@ -3596,6 +3597,85 @@ keeps its names to itself and the program calls `list.sort(inout xs)`. A mistake
 structs with `sort`, which compares with `<` - is reported at the module's line, under
 the module's name, and a note points to the call in the program that asked for the
 function (`sort<Row>` is made for this call).
+
+#### A grammar that grows with the stream
+
+`igl_build` asks for a sample. An `IglStream` takes a text as it comes, finds its grammar in the first lines, and adds ways to its rules
+when lines come that none of them fits:
+
+```synaptic
+import "std:igl";
+
+const NAMES: List<String> = ["ash", "elm", "oak", "fir", "yew", "box", "bay", "fig"];
+
+def main() -> Result<Unit, String> with actor_io {
+  var log = "";
+  for i in 0 .. 4000 {
+    let name = NAMES[i * 5 % 8] + str(i % 97);
+    log += match (i > 1500 && i % 2 == 0) {
+      true => "disk " + name + " is " + str(i % 89) + " percent full\n",
+      false => "user " + name + " came from port " + str(4000 + i) + "\n",
+    };
+  }
+  let text = bytes(log);
+  var s = try IglStream.start("log");
+  var facts = 0;
+  var at = 0;
+  while (at < len(text)) {
+    let grown = s.grown;
+    // a piece ends anywhere, as what a socket or a file gives
+    let said = try s.add(slice(text, at, min(at + 4096, len(text))));
+    facts += len(said);
+    if (s.grown > grown) {
+      print("grammar", s.grown, "at byte", at, "says", said[0]);
+    }
+    at += 4096;
+  }
+  let rest = try s.finish();
+  print(try igl_text("log"));
+  print(facts + len(rest), "facts,", s.unread, "lines not understood");
+  return Ok();
+}
+```
+
+prints
+
+```
+grammar 1 at byte 28672 says [ash0, 6, 4000]
+grammar 2 at byte 106496 says [fig88, 6, 7483]
+grammar log
+rule line
+  is "user "
+  take p2 to " "
+  is " came from port "
+  take p6 digits
+  link p2 "6" p6
+rule line
+  is "disk "
+  take p2 to " "
+  is " is "
+  take p4 digits
+  is " percent full"
+  link p2 "4" p4
+
+4000 facts, 0 lines not understood
+```
+
+| | |
+| --- | --- |
+| `IglStream.start(name)` | a stream; its grammar is in the space under that name. Where the space has one already, the stream goes on with it |
+| `s.add(piece)` | what the lines say that these `Bytes` complete, as facts for `igl_say`, and of earlier lines what is understood only now. A piece may end anywhere, within a line too |
+| `s.finish()` | what is left at the end of the text |
+| `s.grown`, `s.unread` | how often a grammar was found or grew; how many lines or records were let go that are not understood in full |
+
+- A grammar is looked for once 1,000 lines have come, and where none is found again after as many more as there were, and so on. Records of several lines
+  have to be 32 at least. A shorter text is read at its end.
+- A rule stays as it is once it is there, so what was said is not taken back. A rule that left 1,000 lines gets more ways where half of them share a
+  form. The records with such lines are read again then, and what they say that was not said comes out.
+- What is said is the same however the text is cut into pieces.
+- Memory does not grow with the text: at most 4,000 lines and records wait to be understood, and after that the oldest are let go and counted in
+  `unread`. What has no form, as prose, is let go so.
+- Whether lines are one by one or make records is settled by the first lines, and so are how records are divided and how deep they nest.
 
 ## Ordered maps and sets shared by threads
 
