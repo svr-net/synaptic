@@ -9,7 +9,7 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
-- **IGL, an intermediate grammar language** (`std:igl`): a grammar of lines as rules of thirteen plain steps. It is checked and kept in a
+- **IGL, an intermediate grammar language** (`std:igl`): a grammar of lines as rules of fourteen plain steps. It is checked and kept in a
   space, each rule, step, text and place an entry of it (`igl_put`), and from there it reads lines (`igl_reader`, `igl_read`) or becomes a
   Synaptic module that is compiled with a program (`igl_synaptic`); both say the same. `igl_say` puts what a line says into a space.
 - **A grammar nobody has written is found in the bytes** (`igl_build`): from a sample of lines it makes a grammar in IGL, the one that says
@@ -18,6 +18,9 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - **Several lines that speak of one thing are read as one record**: a grammar says how a text is divided (`records from`, `on` or `between`
   lines that fit a rule), `igl_records` divides it, and `about` says what `it` is in all of the record. `igl_build` finds such grammars too:
   records with empty lines between them, records that begin with the same name, and a line with others that stand further in under it.
+- **Records within records**: `read PLACE RULE on RULE` divides what a place holds, `up` is the `it` of the record around, and `above` says what
+  that is; `about up A` calls a thing by both names, and a link may have several labels, made one. `igl_build` finds lines that stand further
+  and further in, and records with sections, as the files of services have.
 - **The library is a folder of Synaptic files**, `library/`, one for each module: the reader of texts (`reading.synaptic` and its parts),
   the linking of words (`links.synaptic`), lists, texts, maps and the rest. They stood quoted inside three C++ files. Not a byte of a
   module changed; `synaptic lib` lists them by the alphabet. Without CMake a `synaptic` takes two commands, of which the first puts the

@@ -315,3 +315,69 @@ TEST(igl, what_a_line_in_a_record_speaks_of_does_not_come_again_in_it) {
           "\"on m9 by u7\\n  step boil took 7\\n\"",
           "records on more\nSome([[on m9 by u7, 2, m9], [on m9 by u7, 4, u7], [boil, on m9 by u7], [boil, 5, 7]])\n");
 }
+
+TEST(igl, a_place_is_divided_into_records) {
+  const std::string text = "\"a\\n b\\n  c=1\\n  d=2\\n e\\nf\\n b\\n  c=3\\n\"";
+  const auto rules = [](const std::string& how, const std::string& mark) {
+    return std::vector<std::string>{"grammar sites", "records on in", "rule record", "  take l to \"\\n\"", "  is \"\\n\"", "  about l", "  take x rest", "  read x part " + how + " " + mark,
+                                    "rule in", "  is \" \"", "  take x rest", "rule part", "  is \" \"", "  take r to \"\\n\"", "  is \"\\n\"", "  about up r", "  lies it up",
+                                    "  many leaf", "rule leaf", "  is \"  \"", "  take k to \"=\"", "  is \"=\"", "  take v to \"\\n\"", "  is \"\\n\"", "  lies k it",
+                                    "  link up it \"has\" k v", "rule deep", "  is \"  \"", "  take x rest", "rule flat", "  is \" \"", "  take x to \"\\n\"", "rule flat", "  is \" b\"", "rule flat", "  is \" e\""};
+  };
+  const std::string want = "Some([[a b, a], [c, a b], [a, a b has c, 1], [d, a b], [a, a b has d, 2], [a e, a]])\nSome([[f b, f], [c, f b], [f, f b has c, 3]])\n";
+  for (const auto& g : {rules("on", "deep"), rules("from", "flat")}) {
+    prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" + grammar(g) + "))));\nfor x in igl_records(r, " + text +
+               ") {\n  print(igl_read(r, x));\n}\nprint(igl_text(\"sites\") == Ok(" + grammar(g) + "));\n",
+           want + "true\n");
+    const Ran made = run("import \"std:igl\";\nprint(unwrap(igl_synaptic(unwrap(igl_put(" + grammar(g) + ")))));\n");
+    CHECK_EQ(made.errors, std::string());
+    prints(Files{{"main.synaptic", "import \"sites.synaptic\";\nfor x in sites_records(" + text + ") {\n  print(sites_read(x));\n}\n"}, {"sites.synaptic", made.printed}}, want);
+  }
+}
+
+TEST(igl, a_record_says_what_the_one_around_it_is_about) {
+  // `between`, `above`, and what is left out where nothing says what `it` or `up` is
+  const std::vector<std::string> g = {"grammar g", "rule a", "  take x rest", "  read x b between gap", "  link it \"n\" \"m\"", "rule gap", "rule b", "  take k to \"\\n\"", "  is \"\\n\"", "  above k",
+                                      "  take v rest", "  link up \"first\" v", "  link it \"no\" v", "rule b", "  take v rest", "  link up \"one\" v"};
+  const std::string text = "\"x\\ny\\n\\nz\\nw\\n\"";
+  const std::string want = "Some([[x, first, y\n], [x, first, w\n], [x, n, m]])\n";
+  prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" + grammar(g) + "))));\nprint(igl_read(r, " + text + "));\n", want);
+  const Ran made = run("import \"std:igl\";\nprint(unwrap(igl_synaptic(unwrap(igl_put(" + grammar(g) + ")))));\n");
+  prints(Files{{"main.synaptic", "import \"g.synaptic\";\nprint(g_read(" + text + "));\n"}, {"g.synaptic", made.printed}}, want);
+  // no record around: nothing for `up`; a record that does not fit: nothing at all
+  prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" +
+             grammar({"grammar g", "rule a", "  take x rest", "  about up x", "  link up \"l\" x", "  link it \"l\" x", "  lies x \"in\""}) + "))));\nprint(igl_read(r, \"m\"));\n" +
+             "let s = unwrap(igl_reader(unwrap(igl_put(" + grammar({"grammar h", "rule a", "  take x rest", "  read x b from m", "rule m", "  is \"k\"", "rule b", "  is \"k\\nl\\n\""}) +
+             "))));\nfor x in [\"k\\nl\\nk\\nl\", \"k\\nm\", \"\"] {\n  print(igl_read(s, x));\n}\n",
+         "Some([[m, in]])\nSome([])\nNone\nSome([])\n");
+}
+
+TEST(igl, what_divides_a_place_is_checked_too) {
+  for (const std::string step : {"read x a on", "read x a upon a", "read x a on \"a\"", "read x a on a a", "about it up", "about up", "about up up", "about up x x", "above", "above x x", "link x"}) {
+    refused({"grammar g", "rule a", "  " + step}, "line 3: no step is written so: " + step);
+  }
+  refused({"grammar g", "rule a", "  take x rest", "  read x a on b"}, "rule a: there is no rule b");
+  refused({"grammar g", "rule a", "  take x rest", "  read x a on b", "rule b"}, "rule a: it calls itself before it has taken anything");
+  refused({"grammar g", "rule a", "  take up rest"}, "rule a: no step fills `up`, which is what `about` names");
+  refused({"grammar g", "rule a", "  above it"}, "rule a: nothing has filled the place it");
+}
+
+TEST(igl, lines_that_stand_further_in_are_found_as_they_nest) {
+  // plain names: one that comes again elsewhere and has others under it takes the name of what it is in
+  divides("for i in 0 .. 12 {\n  s += \"t\" + str(i) + \"\\n\";\n  for k in 0 .. 1 + i % 3 {\n    s += \"\\ta\" + str(k) + \"\\n\\t\\tb\" + str(i * 5 + k) + \"\\n\\n\";\n  }\n}\n", "\"home\\n\\tbook\\n\\t\\tpage\\n\\tcup\\n\"",
+          "records on more\nSome([[home book, home], [home book page, home book], [home cup, home]])\n");
+  // names and values: what stands under a name without a value lies in it, else in the value
+  divides("for i in 0 .. 12 {\n  s += \"p\" + str(i) + \"\\n  Needs: q\" + str(i % 4) + \"\\n  Needs: r\" + str(i) + \"\\n    s\" + str(i % 3) + \"\\n  Files:\\n    f\" + str(i) + \"\\n\";\n}\n",
+          "\"vim\\n  Needs: libc\\n    musl\\n  Files:\\n    rc\\n\"",
+          "records on more\nSome([[vim, Needs, libc], [musl, libc], [rc, vim Files]])\n");
+}
+
+TEST(igl, sections_are_found_where_the_first_comes_again) {
+  divides("s = \"\\n\";\nfor i in 0 .. 12 {\n  s += \"<Top>\\nkind: \" + str(i % 2) + \"\\nname: n\" + str(i) + \"\\n\\n<Low>\\nkind: \" + str(i % 3) + \"\\nkind: 7\\n\";\n}\n",
+          "\"<Top>\\nname: ash\\nkind: 1\\n<Other>\\n\\nkind: 5\\nsize: 4\\n\"",
+          "records from start\nSome([[ash, Top kind, 1], [ash, Other kind, 5], [ash, Other size, 4]])\n");
+  // nothing tells the records apart, so there is no such grammar
+  prints("import \"std:igl\";\nvar s = \"\";\nfor i in 0 .. 12 {\n  s += \"[A]\\nkind=1\\n[B]\\nsort=\" + str(i % 2) + \"\\n\";\n}\n"
+         "let g = igl_build(\"g\", bytes(s));\nprint(is_err(g) || !starts_with(unwrap(g), \"grammar g\\nrecords from\"));\nimport \"std:text\";\n",
+         "true\n");
+}

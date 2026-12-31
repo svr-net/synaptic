@@ -27,11 +27,16 @@
 //   call RULE [PLACE]         what the rule takes, and the place gets what it stands for
 //   many RULE                 what the rule takes, as often as it fits, or not at all
 //   read PLACE RULE           what the place holds is read by the rule, which has to fit all of it
+//   read PLACE RULE on RULE   the place is divided into records as a text is (`from`, `on` or `between` lines that fit the second rule), and
+//                             each is read by the first, with an `it` of its own; there `up` stands for the `it` of what is around it
 //   whole PLACE               all that is left, of which nothing is taken: in a rule that reads a place, all that the place holds
 //   give PLACE                what this rule stands for; without it, all that it took
-//   about A                   A is what `it` stands for in all that this line or record says, before and after this step
+//   about A                   A is what `it` stands for in all that this line or record says, before and after this step; `about up A`:
+//                             the name of what is around it, a space, and A
+//   above A                   A is what `up` stands for: the record around this one is about A
 //   lies A B                  says that A lies in B
-//   link A LABEL B            says a link; A, LABEL and B are places, `it` or "texts"
+//   link A LABEL B            says a link; of several labels one is made, with a space between them
+//   A, LABEL and B are places, `it`, `up` or "texts".
 private import "std:igl.build" as build;
 private import "std:igl.run" as run;
 private import "std:list" as list;
@@ -61,21 +66,64 @@ private const MANY = 9;
 private const READ = 10;
 private const WHOLE = 11;
 private const ABOUT = 12;
-// The place that no rule fills: what the line or record is about.
+private const ABOVE = 13;
+private const READ_FROM = 14;
+private const READ_ON = 15;
+private const READ_BETWEEN = 16;
+// The places that no rule fills: what the line or record is about, and what the one around it is about.
 private const IT = "it";
+private const UP = "up";
+private const HOWS: List<String> = ["from", "on", "between"];
 
-// Which of the names of a step is that of a rule, -1 where none is.
-private def rule_at(s: Step) -> Int {
+private def is_open(x: String) -> Bool {
+  return x == IT || x == UP;
+}
+
+private def reads(s: Step) -> Bool {
+  return s.op == READ || s.op >= READ_FROM;
+}
+
+// Which of the names of a step are those of rules.
+private def rules_at(s: Step) -> List<Int> {
   return match (s.op) {
-    5 => 0,
-    9 => 0,
-    10 => 1,
-    _ => -1,
+    5 => [0],
+    9 => [0],
+    10 => [1],
+    _ => match (s.op >= READ_FROM) {
+      true => [1, 2],
+      false => [],
+    },
   };
 }
 
-// The labels of the links from a step to what it names, the first of which tells its operation.
-private def labels(op: Int) -> List<String> {
+private def rules_in(s: Step) -> List<String> {
+  return list.collect(rules_at(s), fn(i: Int) => s.names[i]);
+}
+
+// The names of a step that says something, those that are made one together: the ends of a link and its labels, or what it is about.
+private def parts_of(s: Step) -> List<List<String>> {
+  let n = len(s.names);
+  return match (s.op) {
+    7 => [[s.names[0]], [s.names[1]]],
+    8 => [[s.names[0]], slice(s.names, 1, n - 1), [s.names[n - 1]]],
+    _ => [s.names],
+  };
+}
+
+// The mark of what a step says that waits for what `it` and `up` stand for, "" where it waits for nothing.
+private def kind_of(s: Step) -> String {
+  return match (s.op) {
+    12 => run.IS_IT,
+    13 => run.IS_UP,
+    _ => match (list.any(s.names, fn(x: String) => is_open(x))) {
+      true => run.SAID,
+      false => "",
+    },
+  };
+}
+
+// The labels of the links from a step to its `n` names, the first of which tells its operation.
+private def labels(op: Int, n: Int) -> List<String> {
   return match (op) {
     0 => ["is"],
     1 => ["take word"],
@@ -85,11 +133,19 @@ private def labels(op: Int) -> List<String> {
     5 => ["call", "as"],
     6 => ["give"],
     7 => ["lies", "in"],
-    8 => ["link", "label", "to"],
+    8 => list.concat(["link"], list.collect(list.range(2, max(2, n) + 1), fn(i: Int) => match (i == n) {
+      true => "to",
+      false => "label",
+    })),
     9 => ["many"],
     10 => ["read", "by"],
     11 => ["whole"],
-    _ => ["about"],
+    12 => list.collect(list.range(0, max(1, n)), fn(i: Int) => match (i == 0) {
+      true => "about",
+      false => "and",
+    }),
+    13 => ["above"],
+    _ => ["read " + HOWS[op - READ_FROM], "by", "at"],
   };
 }
 
@@ -227,11 +283,17 @@ private def step_of(w: List<String>) -> Result<Step, String> {
     if (w[0] == "read" && n == 3 && is_name(w[1]) && is_name(w[2])) {
       return Ok(Step(READ, named));
     }
+    if (w[0] == "read" && n == 5 && list.contains(HOWS, w[3]) && !list.any(named, fn(x: String) => is_text(x))) {
+      return Ok(Step(READ_FROM + unwrap(list.find_index(HOWS, fn(h: String) => h == w[3])), [w[1], w[2], w[4]]));
+    }
     if (w[0] == "whole" && n == 2 && is_name(w[1])) {
       return Ok(Step(WHOLE, named));
     }
-    if (w[0] == "about" && n == 2 && (is_name(w[1]) || is_text(w[1]))) {
+    if (w[0] == "about" && (n == 2 && w[1] != UP || n == 3 && w[1] == UP && w[2] != UP)) {
       return Ok(Step(ABOUT, named));
+    }
+    if (w[0] == "above" && n == 2) {
+      return Ok(Step(ABOVE, named));
     }
     if (w[0] == "give" && n == 2 && is_name(w[1])) {
       return Ok(Step(GIVE, named));
@@ -239,7 +301,7 @@ private def step_of(w: List<String>) -> Result<Step, String> {
     if (w[0] == "lies" && n == 3) {
       return Ok(Step(LIES, named));
     }
-    if (w[0] == "link" && n == 4) {
+    if (w[0] == "link" && n >= 4) {
       return Ok(Step(LINK, named));
     }
   }
@@ -280,7 +342,7 @@ private def read_source(source: String) -> Result<Source, String> {
       continue;
     }
     if (w[0] == "records") {
-      if (len(w) != 3 || !list.contains(["from", "on", "between"], w[1]) || !is_name(w[2])) {
+      if (len(w) != 3 || !list.contains(HOWS, w[1]) || !is_name(w[2])) {
         return Err(here + "records are divided `from`, `on` or `between` lines that fit a rule");
       }
       if (name == "" || records.how != "" || len(ways) > 0) {
@@ -314,22 +376,24 @@ private def check(records: Records, ways: List<Way>) -> Result<Unit, String> {
     let here = "rule " + w.rule + ": ";
     for s in w.steps {
       let fills = places_filled(s);
-      let rule = rule_at(s);
+      let rules_there = rules_at(s);
       for i in 0 .. len(s.names) {
         let x = s.names[i];
-        if (x == IT && i != rule && (s.op == LIES || s.op == LINK)) {
+        if (is_open(x) && (s.op == LIES || s.op == LINK || s.op == ABOUT && x == UP)) {
           continue;
         }
-        if (!is_text(x) && i != rule && !list.contains(fills, x) && !list.contains(filled, x)) {
+        if (!is_text(x) && !list.contains(rules_there, i) && !list.contains(fills, x) && !list.contains(filled, x)) {
           return Err(here + "nothing has filled the place " + x);
         }
       }
-      if (rule >= 0 && !list.contains(rules, s.names[rule])) {
-        return Err(here + "there is no rule " + s.names[rule]);
+      for x in rules_in(s) {
+        if (!list.contains(rules, x)) {
+          return Err(here + "there is no rule " + x);
+        }
       }
       for x in fills {
-        if (x == IT) {
-          return Err(here + "no step fills `it`, which is what `about` names");
+        if (is_open(x)) {
+          return Err(here + "no step fills `" + x + "`, which is what `about` names");
         }
         if (list.contains(filled, x)) {
           return Err(here + "the place " + x + " is filled twice");
@@ -398,12 +462,15 @@ private def first_calls(ways: List<Way>, rule: String, empty: List<String>) -> L
     var taken = false;
     var same: List<String> = [];
     for s in w.steps {
-      let rule = rule_at(s);
-      if (rule >= 0 && !list.contains(out, s.names[rule]) && match (s.op == READ) {
+      if (match (reads(s)) {
         true => list.contains(same, s.names[0]),
         false => !taken,
       }) {
-        out.append(s.names[rule]);
+        for x in rules_in(s) {
+          if (!list.contains(out, x)) {
+            out.append(x);
+          }
+        }
       }
       if (!taken) {
         same = list.concat(same, places_filled(s));
@@ -431,7 +498,7 @@ private def entry(g: String, s: Step, i: Int) -> String {
   if (is_text(x)) {
     return g + x;
   }
-  return match (i == rule_at(s)) {
+  return match (list.contains(rules_at(s), i)) {
     true => g + ":" + x,
     false => g + "." + x,
   };
@@ -474,7 +541,7 @@ def igl_put(source: String) -> Result<String, String> with actor_io {
       froms.append(way);
       says.append("has");
       tos.append(step);
-      let label = labels(w.steps[k].op);
+      let label = labels(w.steps[k].op, len(w.steps[k].names));
       for j in 0 .. len(w.steps[k].names) {
         let x = entry(g, w.steps[k], j);
         known[x] = true;
@@ -505,7 +572,7 @@ private def from_space(g: String) -> Result<Source, String> with actor_io {
       for of in match all (has[2]) -["has"]-> () in Grammars {
         let said = match all (of[2]) -[]-> () in Grammars;
         var op = 0;
-        while (op < ABOUT && labels(op)[0] != said[0][1]) {
+        while (op < READ_BETWEEN && labels(op, 1)[0] != said[0][1]) {
           op += 1;
         }
         // a name follows the grammar's own and a mark, a text the grammar's own
@@ -551,7 +618,9 @@ def igl_text(name: String) -> Result<String, String> with actor_io {
         9 => "many " + x.names[0],
         10 => "read " + txt.join(x.names, " "),
         11 => "whole " + x.names[0],
-        _ => "about " + x.names[0],
+        12 => "about " + txt.join(x.names, " "),
+        13 => "above " + x.names[0],
+        _ => "read " + x.names[0] + " " + x.names[1] + " " + HOWS[x.op - READ_FROM] + " " + x.names[2],
       } + "\n";
     }
   }
@@ -590,7 +659,7 @@ def igl_reader(name: String) -> Result<IglReader, String> with actor_io {
 // None where the grammar does not fit the line.
 def igl_read(reader: IglReader, line: String) -> Option<List<List<String>>> {
   return match (run_all(reader, reader.first, bytes(line), 0)) {
-    Some(facts) => Some(run.settled(facts)),
+    Some(facts) => Some(run.finished(facts)),
     None => None,
   };
 }
@@ -621,15 +690,16 @@ private def run_all(reader: IglReader, rule: String, b: Bytes, deep: Int) -> Opt
   return None;
 }
 
-// Which names of a step that says something are `it`, by their numbers; "" where none is.
-private def its(s: Step) -> String {
-  var out = "";
-  for i in 0 .. len(s.names) {
-    if (s.op != ABOUT && s.names[i] == IT) {
-      out += str(i);
-    }
-  }
-  return out;
+// How a part of a name is marked that waits: what it is, and whether it is the first of its name.
+private def part_mark(part: List<String>, k: Int) -> String {
+  let what = match (is_open(part[k])) {
+    true => part[k],
+    false => "",
+  };
+  return match (k == 0) {
+    true => run.FIRST + what,
+    false => what,
+  };
 }
 
 private def run_rule(reader: IglReader, rule: String, b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
@@ -697,23 +767,40 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
           return None;
         }
       }
+    } else if (s.op >= READ_FROM) {
+      for record in run.records(places[s.names[0]], HOWS[s.op - READ_FROM], fn(line: Bytes) => is_some(run_all(reader, s.names[2], line, deep + 1))) {
+        match (run_all(reader, s.names[1], bytes(record), deep + 1)) {
+          Some(said) => {
+            facts = list.concat(facts, run.settled(said));
+          }
+          None => {
+            return None;
+          }
+        }
+      }
     } else if (s.op == WHOLE) {
       places[s.names[0]] = run.piece(b, at, len(b));
     } else if (s.op == GIVE) {
       value = Some(places[s.names[0]]);
     } else {
-      var fact: List<String> = [];
-      for x in s.names {
-        fact.append(match (is_text(x)) {
-          true => unwrap(written(x)),
-          false => map_of.get_or(places, x, ""),
-        });
+      let kind = kind_of(s);
+      let named = list.collect(parts_of(s), fn(part: List<String>) => list.collect(part, fn(x: String) => match (is_text(x)) {
+        true => unwrap(written(x)),
+        false => map_of.get_or(places, x, ""),
+      }));
+      if (kind == "") {
+        facts.append(list.collect(named, fn(part: List<String>) => txt.join(part, " ")));
+      } else {
+        var fact = [kind, "", ""];
+        let said = parts_of(s);
+        for i in 0 .. len(said) {
+          for k in 0 .. len(said[i]) {
+            fact.append(part_mark(said[i], k));
+            fact.append(named[i][k]);
+          }
+        }
+        facts.append(fact);
       }
-      let open = its(s);
-      facts.append(match (open == "") {
-        true => fact,
-        false => list.concat([open, ""], fact),
-      });
     }
   }
   return Some(run.Ran(at, match (value) {
@@ -754,8 +841,8 @@ def igl_synaptic(name: String) -> Result<String, String> with actor_io {
     }
   }
   var out = "// The grammar " + name + ", made of its IGL by igl_synaptic (std:igl).\nprivate import \"std:igl.run\" as run;\nprivate import \"std:list\" as list;\n\n";
-  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n" + match (list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => x.op == ABOUT || its(x) != ""))) {
-    true => txt.replace(whole_code(s.ways, rules[0], "0"), "Some(r.facts)", "Some(run.settled(r.facts))"),
+  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n" + match (list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => kind_of(x) != "" || x.op >= READ_FROM))) {
+    true => txt.replace(whole_code(s.ways, rules[0], "0"), "Some(r.facts)", "Some(run.finished(r.facts))"),
     false => whole_code(s.ways, rules[0], "0"),
   };
   if (s.records.how != "") {
@@ -784,8 +871,8 @@ def igl_synaptic(name: String) -> Result<String, String> with actor_io {
 }
 
 // Whether a step reads a place by a rule, or calls it.
-private def is_used(ways: List<Way>, rule: String, reads: Bool) -> Bool {
-  return list.any(ways, fn(w: Way) => list.any(w.steps, fn(s: Step) => rule_at(s) >= 0 && (s.op == READ) == reads && s.names[rule_at(s)] == rule));
+private def is_used(ways: List<Way>, rule: String, whole: Bool) -> Bool {
+  return list.any(ways, fn(w: Way) => list.any(w.steps, fn(s: Step) => reads(s) == whole && list.contains(rules_in(s), rule)));
 }
 
 // The rest of a function that gives what the first way of a rule says that fits all of `b`.
@@ -797,6 +884,16 @@ private def whole_code(ways: List<Way>, rule: String, deep: String) -> String {
     }
   }
   return out + "  return None;\n}\n";
+}
+
+private def code_of(x: String) -> String {
+  return match (is_text(x)) {
+    true => x,
+    false => match (is_open(x)) {
+      true => "\"\"",
+      false => "p_" + x,
+    },
+  };
 }
 
 private def way_code(i: Int, w: Way) -> String {
@@ -832,22 +929,19 @@ private def way_code(i: Int, w: Way) -> String {
       out += "  at = end" + n + ";\n";
     } else if (s.op == READ) {
       out += "  let said" + n + " = all_" + s.names[1] + "(bytes(p_" + s.names[0] + "), deep + 1);\n  if (is_none(said" + n + ")) {\n    return None;\n  }\n  facts = list.concat(facts, unwrap(said" + n + "));\n";
+    } else if (s.op >= READ_FROM) {
+      out += "  for record in run.records(p_" + s.names[0] + ", \"" + HOWS[s.op - READ_FROM] + "\", fn(line: Bytes) => is_some(all_" + s.names[2] + "(line, deep + 1))) {\n    let said" + n + " = all_" + s.names[1] + "(bytes(record), deep + 1);\n    if (is_none(said" + n + ")) {\n      return None;\n    }\n    facts = list.concat(facts, run.settled(unwrap(said" + n + ")));\n  }\n";
     } else if (s.op == WHOLE) {
       out += "  let p_" + s.names[0] + " = run.piece(b, at, len(b));\n";
     } else if (s.op == GIVE) {
       value = "p_" + s.names[0];
     } else {
-      let open = its(s);
-      out += "  facts.append([" + match (open == "") {
-        true => "",
-        false => "\"" + open + "\", \"\", ",
-      } + txt.join(list.collect(s.names, fn(x: String) => match (is_text(x)) {
-        true => x,
-        false => match (x == IT) {
-          true => "\"\"",
-          false => "p_" + x,
-        },
-      }), ", ") + "]);\n";
+      let kind = kind_of(s);
+      let named = parts_of(s);
+      out += "  facts.append([" + match (kind == "") {
+        true => txt.join(list.collect(named, fn(part: List<String>) => txt.join(list.collect(part, fn(x: String) => code_of(x)), " + \" \" + ")), ", "),
+        false => "\"" + kind + "\", \"\", \"\", " + txt.join(list.collect(named, fn(part: List<String>) => txt.join(list.collect(list.range(0, len(part)), fn(k: Int) => "\"" + part_mark(part, k) + "\", " + code_of(part[k])), ", ")), ", "),
+      } + "]);\n";
     }
   }
   return out + "  return Some(run.Ran(at, " + value + ", facts));\n}\n";
