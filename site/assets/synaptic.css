@@ -388,6 +388,7 @@ html { scroll-padding-top: 72px; }
 
 /* ── Code, and what it prints ── */
 code { font: .9em var(--mono); color: var(--gold); overflow-wrap: anywhere; }
+td:first-child code { overflow-wrap: break-word; }  /* the name a row is about stays whole; the table moves sideways instead */
 kbd { font: .85em var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 pre { overflow-x: auto; margin: 14px 0; padding: 12px 16px; font: 12.5px/1.6 var(--mono); color: var(--text); background: var(--code); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 pre code { font: inherit; color: inherit; overflow-wrap: normal; }
