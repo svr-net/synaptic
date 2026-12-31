@@ -1133,10 +1133,12 @@
 <dd>A reader of that grammar. What it holds is the module's.</dd>
 <dt id="std-igl-igl_read"><code>igl_read(reader: IglReader, line: String) -&gt; Option&lt;List&lt;List&lt;String&gt;&gt;&gt;</code></dt>
 <dd>What a line says, for each fact two names (a thing and what it lies in) or three (a link, its label in the middle); <code>None</code> when the grammar does not fit all of it. Pure: it may run in <code>par_collect</code>.</dd>
+<dt id="std-igl-igl_records"><code>igl_records(reader: IglReader, block: String) -&gt; List&lt;String&gt;</code></dt>
+<dd>The records of a text, each to be read by <code>igl_read</code>: its lines, or as many lines as belong together where the grammar divides records. The last may go on in the text that follows.</dd>
 <dt id="std-igl-igl_say"><code>igl_say(S: Space, facts: List&lt;List&lt;String&gt;&gt;) with actor_io</code></dt>
 <dd>Puts what a line says into the space <code>S</code>. A thing is linked by "is" to what lies in it already; a fact with an empty name is left out.</dd>
 <dt id="std-igl-igl_synaptic"><code>igl_synaptic(name: String) -&gt; Result&lt;String, String&gt; with actor_io</code></dt>
-<dd>A Synaptic module made of that grammar, as text: its function <code>NAME_read(line)</code> gives what <code>igl_read</code> gives.</dd>
+<dd>A Synaptic module made of that grammar, as text: its function <code>NAME_read(line)</code> gives what <code>igl_read</code> gives, and <code>NAME_records(block)</code> what <code>igl_records</code> gives where the grammar divides records.</dd>
 </dl>
 <h3 id="lib-grammar">std:grammar - text read by a grammar learned from a treebank.</h3>
 <p>A <code>Word</code> is its <code>form</code> as written, its <code>lemma</code>, its part of speech <code>upos</code> and the treebank's own tag <code>xpos</code>, its <code>feats</code>, its <code>head</code> (the number of the word it depends on in its sentence, 1 the first, 0 for the root), the relation <code>rel</code> it has to that word, and where it is in the text: <code>start</code> and <code>end</code> in bytes. A <code>Sentence</code> is its <code>start</code>, <code>end</code> and <code>words</code>. <code>Scores</code> holds the number of <code>words</code> scored and the share given the right <code>upos</code>, <code>xpos</code>, <code>lemma</code>, head (<code>uas</code>) and head and relation (<code>las</code>), and the F1 of the <code>tokens</code> and <code>sentences</code> found in the treebank's text.</p>

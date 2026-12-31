@@ -121,6 +121,8 @@ program written in it that keeps what texts say and answers questions about them
   module)
 - "go ahead with the grammar builder from bytes" (settled as: `igl_build` finds a grammar in IGL in a sample of lines nobody has written one
   for, by counting bits. It is for such lines alone: English is read by its written grammar as before, of which nothing is learned from text)
+- "go ahead with fields inside fields", then "go ahead with records over several lines" (settled as: it finds fields within fields, and lines that
+  speak of one thing are one record, which the grammar divides a text into)
 
 ### On Meaning
 

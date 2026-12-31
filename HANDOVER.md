@@ -28,7 +28,7 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
 - IGL, the intermediate grammar language, is `std:igl` (`library/igl.synaptic`, and `library/igl.run.synaptic`, which the modules it makes run
   on). It reads lines by grammars that are given to it, or that `igl_build` (`library/igl.build.synaptic`) finds in a sample
-  of lines. It finds fields, and fields within them. Records of several lines, nesting, classes of words in
+  of lines. It finds fields, fields within them, and records of several lines. Nesting, classes of words in
   prose, and a grammar that grows with the stream were spoken of with the owner and are not built.
 
 ## What comes next

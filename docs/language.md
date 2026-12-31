@@ -2762,10 +2762,11 @@ that fits is taken; the one a line is read by has to fit all of the line. These 
 | `read PLACE RULE` | what the place holds is read by the rule, which has to fit all of it; the line goes on where it was |
 | `whole PLACE` | the place gets all that is left, and nothing is taken: first in a rule that reads a place, all that the place holds |
 | `give PLACE` | what this rule stands for where it is called; without it, all that it took |
+| `about A` | A is what `it` stands for in all that this line or [record](#records-of-several-lines) says, before and after this step |
 | `lies A B` | says that A lies in B |
 | `link A LABEL B` | says a link from A to B |
 
-A, B and LABEL are places filled before, or texts. A text stands in quotation marks, with `\n`, `\t`,
+A, B and LABEL are places filled before, texts, or `it`; a fact with `it` is left out where nothing says what it is. A text stands in quotation marks, with `\n`, `\t`,
 `\"` and `\\`; the name of a grammar, a rule or a place is letters, digits and `_`, a letter first. What
 a line says comes as a list of facts: two names for a thing and what it lies in, three for a link, its
 label in the middle.
@@ -2824,8 +2825,9 @@ does not fit: no such line
 | `igl_put(source)` | checks a grammar written in IGL, puts it into the space and gives its name, or says what is wrong and in which line or rule (`actor_io`, as the next three) |
 | `igl_text(name)` | the grammar the space holds under that name, written in IGL |
 | `igl_reader(name)` | an `IglReader` of it |
-| `igl_synaptic(name)` | a Synaptic module made of it, as text: `NAME_read(line)` gives what `igl_read` gives |
+| `igl_synaptic(name)` | a Synaptic module made of it, as text: `NAME_read(line)` gives what `igl_read` gives, and `NAME_records(block)` what `igl_records` gives, where the grammar divides records |
 | `igl_read(reader, line)` | what the line says, `None` when the grammar does not fit all of it |
+| `igl_records(reader, block)` | the [records](#records-of-several-lines) of a text, each to be read by `igl_read`: its lines, or as many lines as belong together |
 | `igl_say(S, facts)` | puts what a line says into the space `S` (`actor_io`) |
 
 - The space is the module's own, `Grammars`; `import "std:igl" in Zoo;` names one of the program. A
@@ -2901,7 +2903,7 @@ Err(these lines have no form that enough of them share)
   this rule's lines from those of the others ("install 1").
 - Each line speaks of one thing, the others are linked from it: the place whose values tell the most of what
   stands in the other places. This is a guess from counting, and the step to look at first.
-- It reads each line by itself: no records of several lines, nothing that nests. Where fewer than half of the lines have a form worth a rule, as in prose, it
+- It finds records of several lines ([below](#records-of-several-lines)), and nothing that nests deeper. Where fewer than half of the lines have a form worth a rule, as in prose, it
   gives an error and no grammar. A dozen lines may do; it looks at 4,000 at most, taken from all of the sample.
 - Fields are looked for within fields in the same way, three deep, where that takes fewer bits and some part
   is one that names stand in: a date is left whole. Such a field has rules of its own, the last of which takes
@@ -2962,6 +2964,87 @@ rule line_1_3
 Some([[actor.hpp, 1, actor], [actor.hpp, 2, hpp], [kim, 2, opened], [kim, 3, actor.hpp]])
 Some([[kim, 2, opened], [kim, 3, README]])
 ```
+
+#### Records of several lines
+
+Several lines may speak of one thing. A grammar says after its name how the lines of a text are divided into records, by a rule
+that a line may fit, and a record is read as a line is, its lines each with its `\n`:
+
+| | |
+|---|---|
+| `records from RULE` | a line that fits begins a record |
+| `records on RULE` | a line that fits goes on with the record before it, every other line begins one |
+| `records between RULE` | a line that fits stands between two records and is a part of none |
+
+What the record is about is said by one of its lines, `about`, and the others say `it`, those before that line too.
+`igl_build` finds such a grammar as well:
+
+```synaptic
+import "std:igl";
+
+const PARTS: List<String> = [
+  "Package: bash", "Version: 5.2", "Section: shells", "", "Version: 5.40", "Package: perl", "Section: languages", "",
+  "Package: grep", "Version: 3.11", "Section: utils", "", "Package: dash", "Version: 0.5", "Section: shells", "",
+  "Package: sed", "Version: 4.9", "Section: utils", ""
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for line in PARTS {
+    sample += line + "\n";
+  }
+  let source = try igl_build("packages", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  for record in igl_records(reader, "Version: 9.1\nPackage: vim\n\nPackage: nano\nSection: editors\n") {
+    print(igl_read(reader, record));
+  }
+  return Ok();
+}
+```
+
+prints
+
+```
+grammar packages
+records between gap
+rule record
+  many each
+rule each
+  take l to "\n"
+  is "\n"
+  read l line
+rule gap
+rule line
+  is "Package:"
+  many blank
+  take v rest
+  about v
+rule line
+  take k to ":"
+  is ":"
+  many blank
+  take v rest
+  link it k v
+rule blank
+  is " "
+rule blank
+  is "\t"
+rule line
+  take all rest
+
+Some([[vim, Version, 9.1]])
+Some([[nano, Section, editors]])
+```
+
+- `igl_build` knows three signs of a record: an empty line between two, a name before ":" or "=" that begins each, and lines that
+  stand further in than the one they belong to. What a record is about is a value that is another one in each record, rather a name
+  than a number; where there is none, its whole first line. It looks at the first 4,000 lines.
+- Under a first line, lines of which a record has several lie in it, as files in a folder, each called by the field whose values do not
+  come again within a record; a line that is the only one of its kind is linked from it.
+- What stands further in under a line with a name, as the rest of a long value, is read and not said. Neither are lines under a first line
+  that have no form themselves.
+- A text that is read in blocks may end within a record: keep the last record of a block and put it before the next block.
 
 `std:grammar` reads text by a grammar learned from a treebank: sentences that people have
 read, each word with its lemma, its part of speech and the relation that joins it to the

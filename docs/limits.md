@@ -14,9 +14,10 @@
   a text whose lines are broken at a fixed width has to be joined first. Where in the text a fact stands is
   not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
   larger than memory. In a page a text is a file only where the program was given one.
-- IGL (`std:igl`) reads lines, one at a time, by rules of twelve steps that a person or a program writes.
-  `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep: no records of several lines,
-  no rules that nest, and nothing in prose. `std:links` and the grammar of English are not written in IGL. The first way of a rule that fits
+- IGL (`std:igl`) reads lines, or records of several lines, by rules of thirteen steps that a person or a program writes.
+  `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep, and records of several lines where
+  an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record, no records within records
+  (a file whose parts have empty lines within them), no rules that nest, and nothing in prose. `std:links` and the grammar of English are not written in IGL. The first way of a rule that fits
   is taken for good, a rule that begins with a call of itself is refused, and rules nest at most 64 deep.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no

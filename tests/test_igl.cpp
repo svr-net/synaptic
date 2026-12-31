@@ -230,3 +230,88 @@ TEST(igl, what_fixes_more_words_is_tried_first) {
          "  take p2 to \" \"\n  is \" \"\n  take p3 to \" \"\n  is \" \"\n  take p4 rest\n  link p1 \"2\" p2\n  link p1 \"3\" p3\n  link p1 \"4\" p4\n\n"
          "Some([[una, status 4, elm]])\n");
 }
+
+TEST(igl, a_text_is_divided_into_records) {
+  const std::vector<std::string> rules = {"rule record", "  many each", "rule each", "  take l to \"\\n\"", "  is \"\\n\"", "  read l field",
+                                          "rule each", "  is \"\\n\"", "rule field", "  is \"P:\"", "  take p rest", "  about p", "rule field", "  take k to \":\"", "  is \":\"",
+                                          "  take v rest", "  link it k v", "  lies v it", "rule field", "  take x rest", "rule mark", "  is \"P:\"", "  take x rest",
+                                          "rule mark"};
+  const std::string text = "\"V:1\\nP:a\\n\\nV:2\\nP:b\\nV:3\"";
+  const std::map<std::string, std::string> want = {
+      {"from", "[V:1\n, P:a\n\nV:2\n, P:b\nV:3\n]\nSome([])\nSome([[a, V, 2], [2, a]])\nSome([[b, V, 3], [3, b]])\n"},
+      {"on", "[V:1\nP:a\n\n, V:2\nP:b\n, V:3\n]\nSome([[a, V, 1], [1, a]])\nSome([[b, V, 2], [2, b]])\nSome([])\n"},
+      {"between", "[V:1\n, V:2\n, V:3\n]\nSome([])\nSome([])\nSome([])\n"}};
+  for (const auto& [how, out] : want) {
+    std::vector<std::string> g = {"grammar parts", "records " + how + " mark"};
+    // an empty line begins no record
+    g.insert(g.end(), rules.begin(), rules.end() - (how == "from" ? 1 : 0));
+    prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" + grammar(g) + "))));\nlet all = igl_records(r, " + text +
+               ");\nprint(all);\nfor x in all {\n  print(igl_read(r, x));\n}\nprint(igl_text(\"parts\") == Ok(" + grammar(g) + "));\n",
+           out + "true\n");
+    const Ran made = run("import \"std:igl\";\nprint(unwrap(igl_synaptic(unwrap(igl_put(" + grammar(g) + ")))));\n");
+    CHECK_EQ(made.errors, std::string());
+    prints(Files{{"main.synaptic", "import \"parts.synaptic\";\nlet all = parts_records(" + text + ");\nprint(all);\nfor x in all {\n  print(parts_read(x));\n}\n"},
+                 {"parts.synaptic", made.printed}},
+           out);
+  }
+}
+
+TEST(igl, what_divides_records_is_a_rule_of_the_grammar) {
+  refused({"grammar g", "records from b", "rule a", "  take x rest"}, "records from: there is no rule b");
+  for (const std::string line : {"records", "records upon a", "records from", "records from \"a\"", "records from a b"}) {
+    refused({"grammar g", line, "rule a", "  take x rest"}, "line 2: records are divided `from`, `on` or `between` lines that fit a rule");
+  }
+  refused({"grammar g", "records on a", "records on a", "rule a"}, "line 3: how records are divided is said once, after the grammar's name");
+  refused({"grammar g", "rule a", "records on a"}, "line 3: how records are divided is said once, after the grammar's name");
+  refused({"grammar g", "rule a", "  take it rest"}, "rule a: no step fills `it`, which is what `about` names");
+  refused({"grammar g", "rule a", "  about x"}, "rule a: nothing has filled the place x");
+  refused({"grammar g", "rule a", "  about"}, "line 3: no step is written so: about");
+}
+
+TEST(igl, a_line_without_records_may_say_it_too) {
+  prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" +
+             grammar({"grammar g", "rule a", "  take x word", "  link it \"by\" x", "  is \" \"", "  about \"all\"", "  take y rest", "  lies y it"}) +
+             "))));\nprint(igl_records(r, \"m n\\no p\"));\nprint(igl_read(r, \"m n\"));\n",
+         "[m n, o p]\nSome([[all, by, m], [n, all]])\n");
+}
+
+/// Builds a grammar of the first records, prints how it divides them, and what it says of the last text.
+void divides(const std::string& make, const std::string& text, const std::string& want) {
+  prints("import \"std:igl\";\nimport \"std:text\";\nvar s = \"\";\n" + make + "let g = unwrap(igl_build(\"g\", bytes(s)));\nprint(lines(g)[1]);\nlet r = unwrap(igl_reader(unwrap(igl_put(g))));\n" +
+             "for x in igl_records(r, " + text + ") {\n  print(igl_read(r, x));\n}\n",
+         want);
+}
+
+TEST(igl, records_are_found_by_what_divides_them) {
+  // a name that begins each; the lines that stand further in are not said, and the name with digits alone is not what it is about
+  divides("for i in 0 .. 12 {\n  s += \"id: \" + str(i) + \"\\nname: n\" + str(i) + \"\\n  more: of it\\nkind = \" + str(i % 2) + \"\\nsort: \" + str(i % 3) + \"\\nsize: \" + str(i % 4) + \"\\n\";\n}\n",
+          "\"id: 40\\nname: kim\\n  more: x\\nsort: 2\\nid: 41\\nsort: 1\\nname: lea\\n\"",
+          "records from start\nSome([[kim, id, 40], [kim, sort, 2]])\nSome([[lea, id, 41], [lea, sort, 1]])\n");
+  // a first line, and lines further in, of which there are several
+  divides("for i in 0 .. 12 {\n  s += \"job \" + str(100 + i) + \" on m\" + str(i % 5) + \"\\n\";\n  for k in 0 .. i % 4 {\n    s += \"  step s\" + str(i * 7 + k) + \" took \" + str(k * 5 + i) + \"\\n\";\n  }\n}\n",
+          "\"job 300 on m9\\n  step boil took 7\\n  step cool took 9\\n\"",
+          "records on more\nSome([[300, 4, m9], [boil, 300], [boil, 5, 7], [cool, 300], [cool, 5, 9]])\n");
+  // a first line under an empty one: files lie in their folder, what is there once is linked from it, and a word that is the same in
+  // every folder is still the thing its line speaks of
+  divides("for i in 0 .. 14 {\n  s += \"/f\" + str(i) + \":\\ntotal \" + str(i * 3) + \"\\n\";\n  for k in 0 .. 2 + i % 3 {\n    s += \"rw file \" + str(i * 9 + k) + \" a\" + str(i) + \"x\" + str(k) + \"\\n\";\n  }\n"
+          "  s += \"rw tree \" + str(i + 50) + \" cache\\n\\n\";\n}\n",
+          "\"/home:\\ntotal 5\\nrw file 8 letter\\nrw file 9 poem\\nrw tree 70 cache\\n\"",
+          "records between gap\nSome([[/home, total 2, 5], [letter, /home], [letter, rw 3, 8], [letter, rw 2, file], [poem, /home], [poem, rw 3, 9], [poem, rw 2, file], [cache, /home], [cache, rw 3, 70], [cache, rw 2, tree]])\n");
+}
+
+TEST(igl, prose_in_paragraphs_is_no_record) {
+  prints("import \"std:igl\";\nprint(igl_build(\"g\", bytes(\"The cat sat on the mat.\\nNobody saw it: not even the dog.\\n\\nLater it rained.\\nWe went home.\\n\\n"
+         "It was late: too late.\\n  So we slept.\\n\\nIn the morning the sun\\nshone on us all.\\n\")));\n",
+         "Err(these lines have no form that enough of them share)\n");
+}
+
+TEST(igl, what_a_line_in_a_record_speaks_of_does_not_come_again_in_it) {
+  // each folder has one file of each name, so no name alone shows that there are several; the month tells more, and comes again
+  divides("for i in 0 .. 20 {\n  s += \"/f\" + str(i) + \":\\n\";\n  for n in [\"notes\", \"terms\"] {\n    s += \"rw me \" + str(i * 17 % 90 + len(s) % 7) + \" \" + [\"May\", \"Jun\"][i % 2] + \" \" + n + \"\\n\";\n  }\n  s += \"\\n\";\n}\n",
+          "\"/home:\\nrw me 8 May notes\\nrw me 9 May terms\\n\"",
+          "records between gap\nSome([[notes, /home], [notes, 3, 8], [notes, 4, May], [terms, /home], [terms, 3, 9], [terms, 4, May]])\n");
+  // no value of the first lines is another one in each: they stand for the records as a whole
+  divides("for i in 0 .. 24 {\n  s += \"on m\" + str(i % 5) + \" by u\" + str(i / 5) + \"\\n\";\n  for k in 0 .. 1 + i % 4 {\n    s += \"  step s\" + str(i * 7 + k) + \" took \" + str(k * 5 + i) + \"\\n\";\n  }\n}\n",
+          "\"on m9 by u7\\n  step boil took 7\\n\"",
+          "records on more\nSome([[on m9 by u7, 2, m9], [on m9 by u7, 4, u7], [boil, on m9 by u7], [boil, 5, 7]])\n");
+}

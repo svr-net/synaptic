@@ -1,0 +1,30 @@
+grammar packages
+records between gap
+rule record
+  many each
+rule each
+  take l to "\n"
+  is "\n"
+  read l line
+rule gap
+rule line
+  is "Package:"
+  many blank
+  take v rest
+  about v
+rule line
+  take k to ":"
+  is ":"
+  many blank
+  take v rest
+  link it k v
+rule blank
+  is " "
+rule blank
+  is "\t"
+rule line
+  take all rest
+
+Some([[vim, Version, 9.1]])
+Some([[nano, Section, editors]])
+exit 0

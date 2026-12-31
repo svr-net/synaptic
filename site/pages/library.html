@@ -550,10 +550,11 @@ storm
 <tr><td><code>read PLACE RULE</code></td><td>what the place holds is read by the rule, which has to fit all of it</td></tr>
 <tr><td><code>whole PLACE</code></td><td>the place gets all that is left, and nothing is taken</td></tr>
 <tr><td><code>give PLACE</code></td><td>what this rule stands for where it is called; without it, all that it took</td></tr>
+<tr><td><code>about A</code></td><td>A is what <code>it</code> stands for in all that this line or record says</td></tr>
 <tr><td><code>lies A B</code></td><td>says that A lies in B</td></tr>
 <tr><td><code>link A LABEL B</code></td><td>says a link from A to B</td></tr>
 </tbody></table></div>
-<p>A line is read by the rule that comes first. Rules of one name are tried in their order, and the first that fits is taken.</p>
+<p>A line is read by the rule that comes first. Rules of one name are tried in their order, and the first that fits is taken. Several lines may be one record: <code>records from RULE</code>, <code>on RULE</code> or <code>between RULE</code> after the grammar's name says how a text is divided, and <code>igl_records</code> does it.</p>
 <figure class="code">
 <figcaption><a href="examples/lib_igl.synaptic">lib_igl.synaptic</a><span>synaptic run lib_igl.synaptic</span></figcaption>
 <pre data-example="lib_igl"><code>import "std:igl";
@@ -600,7 +601,7 @@ does not fit: no such line
 [[log" install ", is, log:0:1, &lt;-]]
 </code></pre></div>
 </figure>
-<p>Where nobody has written a grammar, <code>igl_build</code> finds one in a sample of the lines: of all the ways to cut them at a mark and to tell groups of them apart by a word they share, the one that says the sample in the fewest bits. A place without a name is called by the number of its field. A field that has a form of its own, as <code>list.cpp</code>, gets rules of its own, and its parts are linked from it. Of the lines of nine files of a machine that it had not seen, 96.8% fit the grammar it found; for prose it gives none.</p>
+<p>Where nobody has written a grammar, <code>igl_build</code> finds one in a sample of the lines: of all the ways to cut them at a mark and to tell groups of them apart by a word they share, the one that says the sample in the fewest bits. A place without a name is called by the number of its field. A field that has a form of its own, as <code>list.cpp</code>, gets rules of its own, and its parts are linked from it. Lines that belong together, as those of a package between two empty lines, or the files under the name of their folder, are read as one record. Of the lines of nine files of a machine that it had not seen, 96.8% fit the grammar it found; for prose it gives none.</p>
 <figure class="code">
 <figcaption><a href="examples/lib_igl_build.synaptic">lib_igl_build.synaptic</a><span>synaptic run lib_igl_build.synaptic</span></figcaption>
 <pre data-example="lib_igl_build"><code>import "std:igl";

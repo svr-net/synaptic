@@ -11,6 +11,13 @@
 //     take thing word
 //     link thing "installed on" day
 //
+// A record of several lines is read as a line is, its lines each with its end, where the grammar says after its name how records are
+// divided, by a rule that a line may fit:
+//
+//   records from RULE         such a line begins a record
+//   records on RULE           such a line goes on with the record before it, every other line begins one
+//   records between RULE      such a line stands between two records and is a part of none
+//
 // A line is read by the first rule's name. Rules of one name are tried in their order, and the first that fits is taken; the one a
 // line starts with has to fit all of the line. The steps:
 //
@@ -22,8 +29,9 @@
 //   read PLACE RULE           what the place holds is read by the rule, which has to fit all of it
 //   whole PLACE               all that is left, of which nothing is taken: in a rule that reads a place, all that the place holds
 //   give PLACE                what this rule stands for; without it, all that it took
+//   about A                   A is what `it` stands for in all that this line or record says, before and after this step
 //   lies A B                  says that A lies in B
-//   link A LABEL B            says a link; A, LABEL and B are places or "texts"
+//   link A LABEL B            says a link; A, LABEL and B are places, `it` or "texts"
 private import "std:igl.build" as build;
 private import "std:igl.run" as run;
 private import "std:list" as list;
@@ -52,6 +60,9 @@ private const LINK = 8;
 private const MANY = 9;
 private const READ = 10;
 private const WHOLE = 11;
+private const ABOUT = 12;
+// The place that no rule fills: what the line or record is about.
+private const IT = "it";
 
 // Which of the names of a step is that of a rule, -1 where none is.
 private def rule_at(s: Step) -> Int {
@@ -77,7 +88,8 @@ private def labels(op: Int) -> List<String> {
     8 => ["link", "label", "to"],
     9 => ["many"],
     10 => ["read", "by"],
-    _ => ["whole"],
+    11 => ["whole"],
+    _ => ["about"],
   };
 }
 
@@ -85,6 +97,12 @@ private def labels(op: Int) -> List<String> {
 private struct Step {
   op: Int,
   names: List<String>,
+}
+
+// How records are divided, "from", "on" or "between", and by which rule; "" where each line is one.
+private struct Records {
+  how: String,
+  rule: String,
 }
 
 // One of the ways a rule fits.
@@ -95,11 +113,13 @@ private struct Way {
 
 private struct Source {
   name: String,
+  records: Records,
   ways: List<Way>,
 }
 
 // A grammar ready to read by: its ways, and for each rule which are its own.
 struct IglReader {
+  records: Records,
   first: String,
   ways: List<Way>,
   of: Map<String, List<Int>>,
@@ -210,6 +230,9 @@ private def step_of(w: List<String>) -> Result<Step, String> {
     if (w[0] == "whole" && n == 2 && is_name(w[1])) {
       return Ok(Step(WHOLE, named));
     }
+    if (w[0] == "about" && n == 2 && (is_name(w[1]) || is_text(w[1]))) {
+      return Ok(Step(ABOUT, named));
+    }
     if (w[0] == "give" && n == 2 && is_name(w[1])) {
       return Ok(Step(GIVE, named));
     }
@@ -232,6 +255,7 @@ private def said_at<T>(here: String, r: Result<T, String>) -> Result<T, String> 
 
 private def read_source(source: String) -> Result<Source, String> {
   var name = "";
+  var records = Records("", "");
   var ways: List<Way> = [];
   var at = 0;
   for line in txt.lines(source) {
@@ -255,6 +279,16 @@ private def read_source(source: String) -> Result<Source, String> {
       }
       continue;
     }
+    if (w[0] == "records") {
+      if (len(w) != 3 || !list.contains(["from", "on", "between"], w[1]) || !is_name(w[2])) {
+        return Err(here + "records are divided `from`, `on` or `between` lines that fit a rule");
+      }
+      if (name == "" || records.how != "" || len(ways) > 0) {
+        return Err(here + "how records are divided is said once, after the grammar's name");
+      }
+      records = Records(w[1], w[2]);
+      continue;
+    }
     if (len(ways) == 0) {
       return Err(here + "a step stands in a rule");
     }
@@ -264,14 +298,17 @@ private def read_source(source: String) -> Result<Source, String> {
   if (len(ways) == 0) {
     return Err("a grammar has a name and a rule");
   }
-  return Ok(Source(name, ways));
+  return Ok(Source(name, records, ways));
 }
 
 // ---------------------------------------------------------------- what is checked
 // Every place is filled before it is named and once, every rule called is there, and no rule comes back to itself without having
 // taken a byte, as it would never end.
-private def check(ways: List<Way>) -> Result<Unit, String> {
+private def check(records: Records, ways: List<Way>) -> Result<Unit, String> {
   let rules = list.collect(ways, fn(w: Way) => w.rule);
+  if (records.how != "" && !list.contains(rules, records.rule)) {
+    return Err("records " + records.how + ": there is no rule " + records.rule);
+  }
   for w in ways {
     var filled: List<String> = [];
     let here = "rule " + w.rule + ": ";
@@ -280,6 +317,9 @@ private def check(ways: List<Way>) -> Result<Unit, String> {
       let rule = rule_at(s);
       for i in 0 .. len(s.names) {
         let x = s.names[i];
+        if (x == IT && i != rule && (s.op == LIES || s.op == LINK)) {
+          continue;
+        }
         if (!is_text(x) && i != rule && !list.contains(fills, x) && !list.contains(filled, x)) {
           return Err(here + "nothing has filled the place " + x);
         }
@@ -288,6 +328,9 @@ private def check(ways: List<Way>) -> Result<Unit, String> {
         return Err(here + "there is no rule " + s.names[rule]);
       }
       for x in fills {
+        if (x == IT) {
+          return Err(here + "no step fills `it`, which is what `about` names");
+        }
         if (list.contains(filled, x)) {
           return Err(here + "the place " + x + " is filled twice");
         }
@@ -398,7 +441,7 @@ private def entry(g: String, s: Step, i: Int) -> String {
 // it, and `load(Grammars, path)` brings it back.
 def igl_put(source: String) -> Result<String, String> with actor_io {
   let s = try read_source(source);
-  try check(s.ways);
+  try check(s.records, s.ways);
   let g = s.name;
   if (grade(Grammars, g) > 0) {
     return Err("the space has a grammar " + g + " already");
@@ -413,6 +456,11 @@ def igl_put(source: String) -> Result<String, String> with actor_io {
     let way = g + ":" + str(i);
     let rule = g + ":" + w.rule;
     known[rule] = true;
+    if (i == 0 && s.records.how != "") {
+      froms.append(g);
+      says.append("records " + s.records.how);
+      tos.append(g + ":" + s.records.rule);
+    }
     known[way] = true;
     froms.append(g);
     says.append("has");
@@ -444,14 +492,20 @@ def igl_put(source: String) -> Result<String, String> with actor_io {
 
 private def from_space(g: String) -> Result<Source, String> with actor_io {
   var ways: List<Way> = [];
+  var records = Records("", "");
   if (grade(Grammars, g) > 0) {
+    for said in match all (g) -[]-> () in Grammars {
+      if (txt.starts_with(said[1], "records ")) {
+        records = Records(slice(said[1], 8, len(said[1])), without(said[2], g));
+      }
+    }
     for has in match all (g) -["has"]-> () in Grammars {
       let rule = match all (has[2]) -["fits"]-> () in Grammars;
       var steps: List<Step> = [];
       for of in match all (has[2]) -["has"]-> () in Grammars {
         let said = match all (of[2]) -[]-> () in Grammars;
         var op = 0;
-        while (op < WHOLE && labels(op)[0] != said[0][1]) {
+        while (op < ABOUT && labels(op)[0] != said[0][1]) {
           op += 1;
         }
         // a name follows the grammar's own and a mark, a text the grammar's own
@@ -463,7 +517,7 @@ private def from_space(g: String) -> Result<Source, String> with actor_io {
   if (len(ways) == 0) {
     return Err("the space has no grammar " + g);
   }
-  return Ok(Source(g, ways));
+  return Ok(Source(g, records, ways));
 }
 
 private def without(name: String, g: String) -> String {
@@ -478,6 +532,9 @@ private def without(name: String, g: String) -> String {
 def igl_text(name: String) -> Result<String, String> with actor_io {
   let s = try from_space(name);
   var out = "grammar " + name + "\n";
+  if (s.records.how != "") {
+    out += "records " + s.records.how + " " + s.records.rule + "\n";
+  }
   for w in s.ways {
     out += "rule " + w.rule + "\n";
     for x in w.steps {
@@ -493,7 +550,8 @@ def igl_text(name: String) -> Result<String, String> with actor_io {
         8 => "link " + txt.join(x.names, " "),
         9 => "many " + x.names[0],
         10 => "read " + txt.join(x.names, " "),
-        _ => "whole " + x.names[0],
+        11 => "whole " + x.names[0],
+        _ => "about " + x.names[0],
       } + "\n";
     }
   }
@@ -525,13 +583,23 @@ def igl_reader(name: String) -> Result<IglReader, String> with actor_io {
     }
     ways.append(Way(w.rule, steps));
   }
-  return Ok(IglReader(s.ways[0].rule, ways, of));
+  return Ok(IglReader(s.records, s.ways[0].rule, ways, of));
 }
 
 // What a line says: for each fact two names, a thing and what it lies in, or three, the ends of a link and its label between them.
 // None where the grammar does not fit the line.
 def igl_read(reader: IglReader, line: String) -> Option<List<List<String>>> {
-  return run_all(reader, reader.first, bytes(line), 0);
+  return match (run_all(reader, reader.first, bytes(line), 0)) {
+    Some(facts) => Some(run.settled(facts)),
+    None => None,
+  };
+}
+
+// The records of a text, each to be read by `igl_read`: its lines, or as many lines as belong together, each with its end. Where the
+// text is a block of a longer one, the last of them may go on in the next block.
+def igl_records(reader: IglReader, block: String) -> List<String> {
+  let rule = reader.records.rule;
+  return run.records(block, reader.records.how, fn(line: Bytes) => is_some(run_all(reader, rule, line, 0)));
 }
 
 // What the first way of a rule says that fits all of `b`.
@@ -551,6 +619,17 @@ private def run_all(reader: IglReader, rule: String, b: Bytes, deep: Int) -> Opt
     }
   }
   return None;
+}
+
+// Which names of a step that says something are `it`, by their numbers; "" where none is.
+private def its(s: Step) -> String {
+  var out = "";
+  for i in 0 .. len(s.names) {
+    if (s.op != ABOUT && s.names[i] == IT) {
+      out += str(i);
+    }
+  }
+  return out;
 }
 
 private def run_rule(reader: IglReader, rule: String, b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
@@ -627,10 +706,14 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
       for x in s.names {
         fact.append(match (is_text(x)) {
           true => unwrap(written(x)),
-          false => places[x],
+          false => map_of.get_or(places, x, ""),
         });
       }
-      facts.append(fact);
+      let open = its(s);
+      facts.append(match (open == "") {
+        true => fact,
+        false => list.concat([open, ""], fact),
+      });
     }
   }
   return Some(run.Ran(at, match (value) {
@@ -671,9 +754,15 @@ def igl_synaptic(name: String) -> Result<String, String> with actor_io {
     }
   }
   var out = "// The grammar " + name + ", made of its IGL by igl_synaptic (std:igl).\nprivate import \"std:igl.run\" as run;\nprivate import \"std:list\" as list;\n\n";
-  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n" + whole_code(s.ways, rules[0], "0");
+  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n" + match (list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => x.op == ABOUT || its(x) != ""))) {
+    true => txt.replace(whole_code(s.ways, rules[0], "0"), "Some(r.facts)", "Some(run.settled(r.facts))"),
+    false => whole_code(s.ways, rules[0], "0"),
+  };
+  if (s.records.how != "") {
+    out += "\ndef " + name + "_records(block: String) -> List<String> {\n  return run.records(block, \"" + s.records.how + "\", fn(line: Bytes) => is_some(all_" + s.records.rule + "(line, 0)));\n}\n";
+  }
   for r in rules {
-    if (is_used(s.ways, r, true)) {
+    if (is_used(s.ways, r, true) || s.records.how != "" && s.records.rule == r) {
       out += "\nprivate def all_" + r + "(b: Bytes, deep: Int) -> Option<List<List<String>>> {\n  if (deep >= run.DEEPEST) {\n    return None;\n  }\n" + whole_code(s.ways, r, "deep");
     }
     if (!is_used(s.ways, r, false)) {
@@ -748,9 +837,16 @@ private def way_code(i: Int, w: Way) -> String {
     } else if (s.op == GIVE) {
       value = "p_" + s.names[0];
     } else {
-      out += "  facts.append([" + txt.join(list.collect(s.names, fn(x: String) => match (is_text(x)) {
+      let open = its(s);
+      out += "  facts.append([" + match (open == "") {
+        true => "",
+        false => "\"" + open + "\", \"\", ",
+      } + txt.join(list.collect(s.names, fn(x: String) => match (is_text(x)) {
         true => x,
-        false => "p_" + x,
+        false => match (x == IT) {
+          true => "\"\"",
+          false => "p_" + x,
+        },
       }), ", ") + "]);\n";
     }
   }
