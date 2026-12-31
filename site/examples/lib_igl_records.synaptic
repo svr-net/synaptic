@@ -1,0 +1,21 @@
+import "std:igl";
+
+const SITES: List<String> = [
+  "site oslo", "  rack r1", "    host ash 14", "    host elm 9", "  rack r2", "    host oak 21",
+  "site bonn", "  rack r1", "    host fir 30", "  rack r3", "    host yew 7", "    host box 12",
+  "site cork", "  rack r2", "    host bay 5", "    host fig 18", "  rack r4", "site kyiv",
+  "  rack r1", "    host nut 11"
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sites = "";
+  for line in SITES {
+    sites += line + "\n";
+  }
+  let reader = try igl_reader(try igl_put(try igl_build("sites", bytes(sites))));
+  // text that was not in the sample
+  for record in igl_records(reader, "site rome\n  rack r1\n    host ivy 3\nsite lima\n  rack r1\n    host gum 8\n") {
+    print(igl_read(reader, record));
+  }
+  return Ok();
+}

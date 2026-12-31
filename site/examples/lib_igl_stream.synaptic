@@ -1,0 +1,22 @@
+import "std:igl";
+
+def main() -> Result<Unit, String> with actor_io {
+  var s = try IglStream.start("log");
+  var facts = 0;
+  for i in 0 .. 4000 {
+    let grown = s.grown;
+    // from line 1,500 on there are lines of a second kind
+    let line = match (i >= 1500 && i % 2 == 0) {
+      true => "disk d" + str(i % 97) + " is " + str(i % 89) + " percent full\n",
+      false => "user u" + str(i % 97) + " came from port " + str(4000 + i) + "\n",
+    };
+    let said = try s.add(bytes(line));
+    facts += len(said);
+    if (s.grown > grown) {
+      print("line", i + 1, "- grammar", s.grown, "says", said[0]);
+    }
+  }
+  let rest = try s.finish();
+  print(facts + len(rest), "facts,", s.unread, "lines not understood");
+  return Ok();
+}
