@@ -451,8 +451,11 @@ question.
   50 TB more than nine years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
   sections as they are. Not run beyond 1 GB: not verified.
 - **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,447,970, and the words, 2,241,283, are kept once for all texts.
-- **Where the time of reading goes** was measured with 9.0.0 and not again: of 400 KB of web text, on one thread, linking the words of 4,134
-  sentences takes 6.0 s, taking 10,638 facts from the links 1.4 s, and making the text ready 0.01 s.
+- **Where the time of reading goes**, measured after 14.1.0: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one
+  thread, linking the words of 3,329 sentences takes 4.7 s, looking the words up 0.3 s, taking 11,318 facts from the links 1.0 s, and cutting the
+  text 1 ms at most; with four threads linking takes 1.3 to 1.5 s. Half of the time of linking goes into the 439 sentences of more than 40 words, and two fifths into the
+  733 that no linkage links whole. A third of its instructions find which links a word may take, a quarter what may stand between two
+  words, and a third choose the best linkages.
 - **The page** was measured with 11.0.0 ([earlier releases](docs/earlier-releases.md)) and not again. Of the 10.7 MB, 283,622 facts, it gives
   the first answer after 0.5 s, has all 337,903 entries and 635,377 links in the space after 6.2 s, and takes 4.6 ms for a usual `ask` from then on.
 - **Long headings:** a table of contents of 231 words, nearly all capitalized, is one sentence no linkage links whole:
