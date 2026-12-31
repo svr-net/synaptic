@@ -1,0 +1,23 @@
+import "std:igl";
+
+const LINES: List<String> = [
+  "09:12 install bash 5.2", "09:14 install vim 9.1", "09:20 remove nano", "09:31 install bash 5.3",
+  "10:02 remove vim", "10:05 install nano 7.2", "10:09 remove bash", "10:44 install vim 9.0",
+  "11:10 remove nano", "11:15 install bash 5.1", "11:48 remove vim", "11:52 install nano 7.1"
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sample = "";
+  for line in LINES {
+    sample += line + "\n";
+  }
+  // nobody has written this grammar
+  let source = try igl_build("found", bytes(sample));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  // lines that were not in the sample
+  print(igl_read(reader, "12:30 install perl 5.40"));
+  print(igl_read(reader, "12:31 remove perl"));
+  print(igl_build("prose", bytes("The cat sat on the mat.\nNobody saw it there.\nIt rained.\n")));
+  return Ok();
+}

@@ -27,7 +27,9 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   (`library/reading*.synaptic`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
   is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
 - IGL, the intermediate grammar language, is `std:igl` (`library/igl.synaptic`, and `library/igl.run.synaptic`, which the modules it makes run
-  on). It reads lines by grammars that are given to it. What finds a grammar in bytes was tried in a throwaway script only and is not here.
+  on). It reads lines by grammars that are given to it, or that `igl_build` (`library/igl.build.synaptic`) finds in a sample
+  of lines. That is the first form only: one level of fields. Fields within fields, records of several lines, nesting, classes of words in
+  prose, and a grammar that grows with the stream were spoken of with the owner and are not built.
 
 ## What comes next
 
