@@ -19,7 +19,9 @@ measured of them is in `meaning/docs/earlier-releases.md`.
   taken, where each had a fixed quarter; the tests are compiled while the reader is; and no bot opens pull requests here any more. For the
   check for data races, on one machine of 4 processors: its build takes 166 s where it took 222 s, its tests 264 s.
 - The website and a release no longer wait for the coverage measurement of the merge before, which takes an hour or more: it is a
-  workflow of its own.
+  workflow of its own. It fails when a test fails in it, where it only noted that; the one that did, two texts read at once, waits 60 s
+  for its answer there and not 5, as nothing is optimised in that build. A function that nothing called is gone, so that the floor holds
+  on a machine without AVX-512 too.
 - The pages and documents were read against the code once more: 37 statements that were wrong or no longer true are put right, among them
   how a gate is declared, what crosses to C and JavaScript, and what holds for a poodle because it is a dog.
 
