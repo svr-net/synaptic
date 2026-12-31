@@ -1,0 +1,510 @@
+ok language: the space holds the grammar and the words
+ok language: the words name the grammar whose patterns they fill
+ok language: words made for another grammar are refused
+ok language: a file cut short or changed is refused
+ok language: it carries WordNet's license
+ok language: "poodle" is a stem of the words, and no word of the grammar
+ok language: "Mary" is a stem of the words, and no word of the grammar
+ok language: "photosynthesis" is a stem of the words, and no word of the grammar
+ok language: a list is found by its name, a word by the lists it is in, and a rule by what it rules
+ok language: it stays when a program's names go
+ok forms: one of "women"
+ok forms: one of "vertices"
+ok forms: one of "feet"
+ok forms: one of "bases"
+ok forms: one of "cats"
+ok forms: one of "googlers"
+ok forms: the verb of "grew"
+ok forms: the verb of "found"
+ok forms: the verb of "hoped"
+ok forms: the verb of "stopping"
+ok forms: the verb of "carries"
+ok forms: the verb of "googled"
+ok forms: the participle of "grow"
+ok forms: the participle of "find"
+ok forms: the participle of "cause"
+ok forms: the participle of "google"
+ok forms: the participle of "cost"
+ok forms: the participle of "see"
+ok forms: a question's verb is each verb it may be a form of
+ok forms: a verb is known by itself, however it is written
+read Paris* | S O | be | capital
+read Paris* | S O M J | be capital of | France*
+read capital | M J | of | France*
+read Marie Curie* | S P MV J | be born in | Warsaw*
+read poodle | S O | be | dog
+read dog | S O | be | mammal
+read whale | S O | not be | fish
+read sport | M J | such as | tennis
+read sport | M J | such as | golf
+read Thomas Edison* | S O | invent | phonograph
+read Einstein* | MX | be | physicist
+read Einstein* | S MV J | die in | Princeton*
+ok reader: a copula joins two kinds of thing
+ok reader: a denied copula
+ok reader: a noun's preposition, and each item of its list
+ok reader: a participle as written, and its preposition
+ok reader: a verb and its object
+ok reader: an apposition names one thing twice
+ok reader: a sentence without two names gives nothing
+ok reader: a year is the verb's, not the name's before it
+ok reader: "that" stands for the noun before it
+ok reader: a pronoun names nothing
+ok reader: a verb with "not" written into it, or cut short, by either apostrophe
+ok reader: a year before Christ, and a life before Christ
+ok reader: a short name in brackets names the same thing
+ok reader: what follows a list is said of the last item alone where that has a determiner, else of each
+ok reader: "such as" says the sorts of the noun before it alone
+ok reader: "for example" and "e.g." say the sorts as "such as" does, "especially" some of them
+ok reader: brackets that open a text with "for example"
+ok reader: an item of a list may have something of its own, and a phrase before a list takes all of it
+ok reader: what is always written with a capital keeps it in a name
+ok reader: one thing after a list is the last item's other name, and after "not" it is none
+ok reader: a clause takes a name out of it only where it follows a common noun
+ok reader: what a clause after "that" or "which" takes from it is the noun before
+ok reader: where and in which something happens
+ok reader: an activity that is the subject is named with what it is done to
+ok reader: a list after a colon says the sorts of the noun before it, one noun does not
+ok reader: what someone is bidden to do is said of them
+ok reader: what may hang from several nouns hangs from the nearest, and a bracket from the noun before it
+ok reader: a preposition right after a noun is the noun's, and a clause after "that" is of the nearest noun
+ok reader: a preposition that one linkage joins to the verb and to the noun before it is said of the one that takes it
+ok reader: "was" before an "-ing" is its verb's
+ok reader: a noun before a noun is no clause without "that"; a species' name
+ok reader: a word the dictionary does not list is a noun where it is linked as one; a list of sorts is of the many, not of the one
+ok reader: of readings that cost the same the one whose links are the shortest: each preposition with the nearest word
+ok reader: quotation marks join nothing and an apostrophe stays
+ok reader: what brackets hold is read by itself, a name in them is what the name before it is, and a place to look up none
+ok reader: what brackets hold is placed where it is written
+ok reader: what a noun is to do; "first" is a part of the name
+ok reader: "nor" denies each, what one is elected, and what is compared
+ok reader: "it was", "what" and "there are" stand for what they are said to be
+ok reader: "as well as" and "and" between proper names make a list
+ok reader: what an "-ing" after a comma says goes back up to the clause, out of one that hangs from a noun
+ok reader: a clause a preposition opens without a subject is said of who does what it hangs from, denied after "without"
+ok reader: of nobody when the verb is said of what it is done to, or when the preposition is the verb's
+ok reader: "no longer", "by no means", "in no way", "none of" and "no" before the subject deny
+ok reader: what a clause after "before" or "than" says need not have come about
+ok reader: a dash closes what one of its own kind opens
+ok reader: "not a fish but a mammal" denies the first alone
+ok reader: up to "it", which names nothing; what was done to a noun stays with it
+ok reader: "using" says how something is done
+ok reader: what stands between two dashes is a level of its own
+ok reader: an item of a list is a sentence of its own
+ok reader: what is said of a kind says it of all of that kind
+ok reader: what is said of one thing or a few does not say it of their kind
+ok reader: a sort is of its kind where all of it is meant
+ok reader: what a sentence supposes or asks is only possible
+ok reader: a role is one in a list too, and "this" before an adjective is of one thing
+ok reader: a verb by its base, whatever its ending
+ok reader: a name has a letter or a digit
+ok reader: "other" before the first of a list says nothing of the rest
+ok reader: a fact is placed at its sentence
+ok reader: what a verb says of some is marked so, each of a list too
+ok reader: what it says of all is not, and a denial is of what it denies
+ok reader: where readings differ, what all of them say is of some
+ok findings: what some do or is not done to some opposes nothing
+ok ask: some is told as some, on a line of its own
+ok find: some that do are found by what they do
+ok links: what is said of some is tagged so, in the sphere of what is done
+ok reader: each of a list of verbs has the subject and its own object
+ok reader: -ing forms and participles joined by and each have what they have of their own
+ok reader: a pronoun is the subject of the sentence before, each of a list, and some where that is some
+ok reader: a list of thirty verbs is walked once
+ok reader: verbs joined in a round are walked once
+ok reader: whose, by who does what the verb says
+ok reader: he is a man, and she is neither of two
+ok reader: the word after a list is of each of it, also after a quality that says a kind, "human"
+ok reader: a pronoun of nothing, of what does not fit and of another paragraph is none
+ok reader: with a tool is of the doing, food with food of the food
+ok reader: a phrase of a list, and one that holds a list
+ok reader: the noun or the verb that takes the preposition, and a noun made of such a verb
+ok reader: a time says when it is done, and a way how
+ok reader: what a thing is said to be keeps its phrase, as the thing does
+ok reader: where nothing tells, both say it
+ok facts read
+ok the kinds are the grammar's
+ok source is the SHA-1 of the text
+ok a fact read again is one fact
+ok incremental reading gives the same SHA-1
+ok incremental reading gives the same facts
+ok parts are cut at most max_segment
+ok a long line is cut where a sentence ends, not after "Ms.", in parts of 76
+ok a long line is cut where a sentence ends, not after "Ms.", in parts of 80
+ok a long line is cut where a sentence ends, not after "Ms.", in parts of 90
+ok rows: the source is the rows' texts
+ok rows: an answer without a text is an error
+ok rows: an answer that ends inside a text is an error
+ok rows: an answer cut short after its last text is an error that says where
+ok rows: a text that is no JSON is an error
+ok rows: JSON lines as other programs write them
+ok short forms: after a text says what one stands for, its facts name that
+ok short forms: from one part of a text to the next
+ok short forms: each text says for itself, from there on, in parts of 65536
+ok short forms: each text says for itself, from there on, in parts of 60
+ok short forms: of one thing
+ok figures: one larger than any whole number the engine counts with is written as it was read
+ok short forms: the sentence that gives one keeps the name it uses
+ok ask: a name asks for its short form too
+ok short forms: one given twice stands for the last, and is asked for by neither name
+ok short forms: the questions of a program held leave all of it in the space
+ok short forms: those of a part leave nothing of it in the space
+ok short forms: 34 questions answered the same of the whole as of a part
+ok short forms: the same asked before all of it is in, and again after
+ok short forms: then all of it is in, each once
+ok a short form of one thing: the questions of a program held leave all of it in the space
+ok a short form of one thing: those of a part leave nothing of it in the space
+ok a short form of one thing: 14 questions answered the same of the whole as of a part
+ok a short form of one thing: the same asked before all of it is in, and again after
+ok a short form of one thing: then all of it is in, each once
+ok ask: a short form asks for what it stands for
+ok find: by a short form
+ok short forms: by the letters of the words
+ok rows: facts
+ok facts given
+ok provenance is the offset of the sentence
+ok names: one name in any case
+ok names: the spelling does not depend on the order read
+ok kinds: one kind for each path and words
+ok file round trip
+ok file is deterministic
+ok file has no signer
+ok file holds its kinds in an R record
+ok file: the same facts read in another order give the same file
+ok no text: a word joined to no name is not in the file
+ok only names and kinds: a name is in the file
+ok a damaged file is refused
+ok a truncated file is refused
+ok not a program is refused
+ok a file of an older format is refused: its sources are read again
+ok a later format is refused
+ok words: a source names those that read it
+ok words: some not named by 32 bytes are refused
+ok words: a file of format 4 is read, its sources naming none
+ok texts: a file of format 5 is read, each source one text
+ok texts: a fact is kept once for each text that says it, where that says it first
+ok texts: the file holds each place, and where the texts that say a fact start
+ok texts: a file read and written again is the same
+ok texts: a merge keeps each text's place, once
+ok texts: a source read again adds no place
+ok uses: a name is told apart in the texts that say what it is
+ok uses: the space says which there are, and no list beside it
+ok uses: each lies in what its text says it is
+ok uses: what follows is what one text says
+ok uses: the spheres hold what the edges say
+ok uses: each is an entry of the index
+ok uses: a fact is an edge between the names as its text uses them
+ok uses: and one between the names themselves
+ok texts: the questions of a program held leave all of it in the space
+ok texts: those of a part leave nothing of it in the space
+ok texts: 228 questions answered the same of the whole as of a part
+ok texts: the same asked before all of it is in, and again after
+ok texts: then all of it is in, each once
+ok uses: one text's names are the names themselves
+ok a signed file names its signer
+ok a forged signature is refused
+ok the names' columns are written as pack writes them
+ok the columns are read as they are written, in both formats
+ok a column of byte planes: the count, the width, the low bytes, then the high
+ok no limit: the file holds every fact read
+ok no limit: offsets to the byte
+ok an offset of a coarse file is its window's first byte
+ok a program read from a coarse file is written as coarse
+ok where a fact was read, in a coarse file: its window
+ok a program merged with a coarser one takes its grain
+ok bytes per fact
+ok a source read again into its program is one source
+ok sections: a program holds as many facts as the space holds whole
+ok sections: a long text is cut once it says twice as many facts as a section holds
+ok sections: together they say what the text says
+ok sections: texts are cut where one starts, once they say as many facts as a section holds
+ok sections: a text of its own is in one of them alone
+ok sections: where they are cut does not depend on how parts are read together
+ok texts: files made one hold each text once, and which of them had it
+ok texts: all that start alike are found together, in any case
+ok texts: a text is found by its number among those of a thing
+ok texts: of several things at once each text is given once
+ok texts: of several ranges each has its own
+ok texts: what is not there is not found
+ok texts: a thing taken out again is the file it was
+ok texts: they are given in order, once and a line each
+ok texts: a file of none is one
+ok texts: a damaged file is an error
+ok a section's file: it says the same facts at the same places
+ok a section's file: the same program gives the same file
+ok a section's file: what lies in what stands first, and both parts are in the order of the text
+ok a section's file: its values and dates
+ok a section's file: no block holds more than 4096 facts
+ok a section's file: a name's facts are found by the blocks it stands in
+ok a section's file: a block that is kept is not read again
+ok a section's file: whatever is in its columns, it is read or refused
+ok a section's file: a block cut short is refused
+ok a section's file: a damaged one is refused
+read engine_test_sections/barges: 27 bytes, 1 parts, 1 facts read, 1 new, sha1 4a02d7fc022c575795b624fa3c07a8003e5fd485
+read engine_test_sections/towns: 45235 bytes, 1 parts, 1980 facts read, 920 new, sha1 b794e2095c1eea279fa73591e68edbac3e2a5152
+read engine_test_sections/world: 342 bytes, 1 parts, 14 facts read, 14 new, sha1 7374d5c03b496d570c28d3531907e861502c6baa
+read engine_test_sections/barges: 27 bytes, 1 parts, 1 facts read, 1 new, sha1 4a02d7fc022c575795b624fa3c07a8003e5fd485
+read engine_test_sections/towns: 45235 bytes, 1 parts, 1980 facts read, 1510 new, sha1 b794e2095c1eea279fa73591e68edbac3e2a5152
+read engine_test_sections/world: 342 bytes, 1 parts, 14 facts read, 14 new, sha1 7374d5c03b496d570c28d3531907e861502c6baa
+ok sections: a branch names its sections, sixteen of them by an index
+ok sections: what it holds is counted in all of them
+ok sections: an index says of each section what it holds
+ok sections: their names and wordings are kept once
+ok sections: answered as one file answers: About(Town5, 50)
+ok sections: answered as one file answers: About(Region3, 50)
+ok sections: answered as one file answers: About(kind3, 50)
+ok sections: answered as one file answers: About(Farmer4, 50)
+ok sections: answered as one file answers: About(Marie Curie, 50)
+ok sections: answered as one file answers: About(mammal, 50)
+ok sections: answered as one file answers: About(Mercury, 500)
+ok sections: answered as one file answers: Saying(?, located in, Region3, 100)
+ok sections: answered as one file answers: Saying(Farmer4, founded, ?, 100)
+ok sections: answered as one file answers: Saying(kind7, is, ?, 50)
+ok sections: answered as one file answers: Saying(?, is, mammal, 50)
+ok sections: answered as one file answers: Saying(Marie Curie, ?, ?, 50)
+ok sections: answered as one file answers: Between(Town1, Farmer1)
+ok sections: answered as one file answers: Between(Marie Curie, Warsaw)
+ok sections: answered as one file answers: Between(poodle, mammal)
+ok sections: answered as one file answers: From(Region3, 2, 400)
+ok sections: answered as one file answers: From(France, 2, 50)
+ok sections: answered as one file answers: From(mammal, 3, 50)
+ok sections: answered as one file answers: Drawing(poodle, 50)
+ok sections: answered as one file answers: Saying(mammal, likes, ?, 50)
+ok sections: answered as one file answers: From(mammal, 1, 50)
+ok sections: answered as one file answers: About(ferry, 50)
+ok sections: a file that was asked is held, and counted
+ok sections: once they are let go none is
+ok sections: and the answer is the same
+ok sections: no more of them are held than there is room for
+ok sections: and one let go answers when it is asked again
+ok sections: what one text says of what another says lies in a name is found
+ok sections: and that a name is the name of a kind in another
+ok sections: a name no file holds is an error
+ok sections: a question that names nothing is asked file by file
+ok sections: like answers from the facts of all files
+ok sections: like of a name no file holds is an error
+ok sections: a branch of them is held for questions
+ok sections: names are counted in all files
+ok sections: the words of the last source are found where it is
+read engine_test_sections/barges: 27 bytes, 1 parts, 1 facts read, 0 new, sha1 4a02d7fc022c575795b624fa3c07a8003e5fd485
+read engine_test_sections/towns: 45235 bytes, 1 parts, 1980 facts read, 0 new, sha1 b794e2095c1eea279fa73591e68edbac3e2a5152
+read engine_test_sections/world: 342 bytes, 1 parts, 14 facts read, 0 new, sha1 7374d5c03b496d570c28d3531907e861502c6baa
+ok sections: a source read again adds nothing
+read engine_test_sections/world: 342 bytes, 1 parts, 14 facts read, 14 new, sha1 7374d5c03b496d570c28d3531907e861502c6baa
+ok sections: a branch takes another's sections as they are
+ok sections: and of its own file what it has not
+ok sections: and answers as it does
+ok sections: a merge of what is there adds nothing
+ok sections: a branch handed on as one file is whole where it comes
+ok sections: such a file cut off is refused
+ok sections: tidy keeps what a branch names
+ok sections: tidy removes what none names
+ok sections: a damaged section is found
+ok sections: a missing section is an error that names it
+ok sections: a damaged index is an error
+read engine_test_wide/towns: 45235 bytes, 1 parts, 1980 facts read, 920 new, sha1 b794e2095c1eea279fa73591e68edbac3e2a5152
+read engine_test_wide/towns: 45235 bytes, 1 parts, 1980 facts read, 1980 new, sha1 b794e2095c1eea279fa73591e68edbac3e2a5152
+ok wide: the branch has several full indexes, and no more than it needs
+ok wide: an index of indexes counts what they hold
+ok wide: a section is found by its number
+read engine_test_wide/cases: 50 bytes, 1 parts, 1 facts read, 1 new, sha1 1140eed72888b983735b538ec03069a9f05c7593
+read engine_test_wide/others: 82 bytes, 1 parts, 3 facts read, 3 new, sha1 88d6d0e1fc5f89d269824756c655522db83dda7d
+read engine_test_wide/cases: 50 bytes, 1 parts, 1 facts read, 1 new, sha1 1140eed72888b983735b538ec03069a9f05c7593
+read engine_test_wide/others: 82 bytes, 1 parts, 3 facts read, 3 new, sha1 88d6d0e1fc5f89d269824756c655522db83dda7d
+ok sections: in any case as one file answers: About(Automation Tools, 50)
+ok sections: in any case as one file answers: About(tool, 50)
+ok sections: in any case as one file answers: Like(automation tools, 5)
+ok sections: in any case as one file answers: From(region3, 2, 50)
+ok wide: answered as one file answers: About(Town5, 50)
+ok wide: answered as one file answers: About(Region3, 50)
+ok wide: answered as one file answers: About(Farmer4, 50)
+ok wide: answered as one file answers: About(town, 20)
+ok wide: answered as one file answers: Saying(?, located in, Region3, 100)
+ok wide: answered as one file answers: From(Region3, 2, 400)
+ok wide: answered as one file answers: Between(Town1, Farmer1)
+ok wide: a name no file holds is an error
+ok wide: a source is found in it, and one it has not is not
+ok wide: a branch that has some of them takes the others
+read engine_test_long/text: 9165 bytes, 1 parts, 400 facts read, 400 new, sha1 f2cb55d4cf9c2969cd592b99f2b386f47e8b15e5
+read engine_test_long/text: 9165 bytes, 1 parts, 400 facts read, 400 new, sha1 f2cb55d4cf9c2969cd592b99f2b386f47e8b15e5
+ok a cut text: it lies in several files
+ok a cut text: of the questions it is asked of, a part alone says less
+ok a cut text: answered as one file answers: About(kind200, 50)
+ok a cut text: answered as one file answers: About(kind77, 50)
+ok a cut text: answered as one file answers: About(kind1, 50)
+ok a cut text: answered as one file answers: Drawing(kind200, 50)
+ok a cut text: answered as one file answers: Drawing(kind3, 50)
+ok a cut text: answered as one file answers: Saying(?, causes, damage3, 100)
+ok a cut text: answered as one file answers: Saying(kind3, causes, ?, 100)
+ok a cut text: answered as one file answers: From(kind3, 2, 100)
+ok a cut text: answered as one file answers: From(kind50, 1, 50)
+ok a cut text: answered as one file answers: Between(kind200, kind1)
+ok a cut text: answered as one file answers: Between(kind198, kind130)
+ok merge joins the facts and their kinds
+ok a source merged twice is one source
+ok trees: one, of kinds, stated by what says one thing is another
+ok caps: what a poodle is follows
+ok caps: what lies in mammal
+ok caps: a fact of no tree places nothing
+ok caps: the facts on a cycle place nothing
+ok caps: the spheres hold what the edges say
+ok caps: one sphere for each name that holds something
+ok caps: a name with two holders lies in their lens
+ok caps: holders that share a name cross
+ok caps: concepts that cross
+ok caps: below a cycle, what is on it does not follow
+ok caps: the names on a cycle are marked in the space
+ok names: the kinds a name says it is
+ok caps: a kind lies in the kind its name says it is
+ok caps: but where the text denies it
+ok caps: on a cycle a name outweighs what is stated
+ok caps: what is said of one of a kind places no kind
+ok caps: a sort lies in what has it
+ok caps: nothing lies in one individual
+ok ask: what a poodle is follows
+ok ask: what follows says by way of what, apart from what is said
+ok ask: what is named as one lies in it
+ok findings: figures differ
+ok findings: denied, yet follows
+ok findings: cycle
+ok doing: a passive with by is its verb, turned round
+ok doing: so is one with a preposition of its own
+ok doing: a verb and its participle are one verb
+ok doing: a modal says how sure it is, not what is done
+ok doing: a place by a thing is no doing of the thing
+ok doing: only what a verb has for its object is acted on
+ok ask: one doing is one line, with each wording and where it is
+ok findings: stated one way and denied the other
+ok links: the wordings of one doing lie in its sphere, in the sphere of its verb
+ok links: a wording is tagged with the links of the grammar it was read by
+ok links: a doing finds the facts that say it, in whatever words, from whom it is done to
+ok links: an edge goes from who does it, whichever way the text says it
+ok find: who does it, in whatever words the text says it, and what it denies
+ok find: asked from either side
+ok find: what one thing does to another
+ok find: nothing says so
+ok find: what is said of what lies in both ends follows, with the way
+ok find: a stretch of years
+ok find: one year
+ok index: a year gives its dates
+ok find: a stretch of figures
+ok values: a larger figure, and a later date, lies further along its arc
+ok impact: what a thing does something to, said either way
+ok findings: one date written to two precisions agrees
+ok findings: dates a lifetime apart are two of one name
+ok findings: dates that differ
+ok path: the fewest facts between two names
+ok impact: what depends on a name
+ok like: the names nearest one, with what is said of both, once
+ok like: nothing said alike
+ok like: a name the program does not hold
+ok like: the most said of both comes first
+ok like: no more than asked for
+ok itself: found through the index
+ok itself: ask tells it once
+ok itself: find finds it
+ok itself: what it lies in is found past it
+ok itself: ask tells it once
+ok itself: find finds it
+ok itself: what it lies in is found past it
+ok index: every part of the language and of the program is found
+ok index: what it holds under "modal", and where that is kept
+ok index: what it holds under "-ness", and where that is kept
+ok index: what it holds under "MV", and where that is kept
+ok index: what it holds under "poodle", and where that is kept
+ok index: what it holds under "poodles", and where that is kept
+ok index: what it holds under "Poodle", and where that is kept
+ok index: what it holds under "located", and where that is kept
+ok index: what it holds under "2100000", and where that is kept
+ok index: what it holds under "xyzzy", and where that is kept
+ok space: each sphere is drawn once
+ok space: a sphere lies inside what holds it, by the space's links
+ok space: a name that holds nothing lies in the sphere of what holds it
+ok space: every sphere given, and how many entries and edges there are
+ok space: at most as many spheres as asked
+ok space: a name not in the program
+ok space: a group of many is no name's sphere
+ok space: with less room than names, those that lie inside the most others and what holds them
+ok space: the kinds of link are a world of their own, each verb a sphere with its wordings
+ok made of a verb: by its suffix, where the text has the verb
+ok made of a verb: an edge to its verb's sphere, by the suffix's entry
+ok made of a verb: what a word is made of places nothing
+ok find: what is said by a noun made of the verb, apart from what is stated
+ok find: "by" gives who does it, and "'s" of who does it what it is done to
+ok find: a verb asked for in the past
+ok made of an adjective or a noun: by its suffix
+ok made of an adjective or a noun: an edge to the adjective's sphere, or to the noun's own entry
+ok made of an adjective or a noun: that places nothing
+ok ask: what a word is made of, step by step, and what is made of it
+ok find: what is so, by the noun made of the adjective
+ok find: a measure does not say a thing is so, nor "of" that what one is aware of is aware
+ok adjectives and nouns: the questions of a program held leave all of it in the space
+ok adjectives and nouns: those of a part leave nothing of it in the space
+ok adjectives and nouns: 84 questions answered the same of the whole as of a part
+ok adjectives and nouns: the same asked before all of it is in, and again after
+ok adjectives and nouns: then all of it is in, each once
+ok one stem: one lookup finds what the verb, its participle and its nouns say
+ok one stem: a noun stands for the end it leaves out
+ok wordings: each entry says all that was put in with it, by its name and its tags
+ok one stem: a wording by a noun is tagged with the noun's suffix
+ok one stem: "be toxic to" and "toxicity of" lie in the sphere of "toxic", "be more toxic than" does not
+ok find: what is so, in the adjective's words and by its noun
+ok find: "is a producer of" says who produces
+ok ask: the other words made of the same stem
+ok find: what a noun says is found by its own words too
+ok findings: what a noun says opposes nothing the verb denies
+ok path: the fewest facts, across texts that use a name apart
+ok path: a figure or a date that two names share does not join them
+ok path: nor does the word another is made of
+ok path: a name and itself
+ok path: the same of the whole program as of the part put in for it
+ok expanded: every fact is an edge of the space
+ok expanded: every name is an entry of the space
+ok expanded: a name that holds nothing is a point in the sphere of what holds it
+ok expanded: a name in no tree is a point in no sphere
+ok expanded: a fact is found from the name it is of, by the space's edges
+ok expanded: and says the fact it is an edge for
+ok expanded: the same program expands to the same space
+ok space: a verb said only as a participle is called by it
+ok space: how many entries and edges it holds
+ok space: a question leaves nothing in it for the next
+ok file: names, kinds and facts, and no space
+ok file: a space stored by an earlier release is passed over
+ok file: its questions are answered from its facts
+ok file: a stored space that was changed is refused with its file
+ok info: a file's size against its text, to a tenth, either way
+ok store: a branch with a stored space is written again without it
+ok kinds, places and dates: the questions of a program held leave all of it in the space
+ok kinds, places and dates: those of a part leave nothing of it in the space
+ok kinds, places and dates: 149 questions answered the same of the whole as of a part
+ok kinds, places and dates: the same asked before all of it is in, and again after
+ok kinds, places and dates: then all of it is in, each once
+ok held: ask Marie Curie answers as the file read alone, round 1
+ok held: ask mammal answers as the file read alone, round 1
+ok held: ask poodle answers as the file read alone, round 1
+ok held: ask Marie Curie answers as the file read alone, round 2
+ok held: ask mammal answers as the file read alone, round 2
+ok held: ask poodle answers as the file read alone, round 2
+ok held: impact answers as the file read alone
+ok held: like answers as the file read alone
+ok held: findings answer as the file read alone
+ok held: a path answers as the file read alone
+ok held: the whole space is drawn as the file read alone
+ok held: all of the program is in the space between its questions
+ok held: a name's spheres are drawn as the file read alone, in the space of the whole program
+ok held: what is held is let go, and the space with it
+ok held: nothing of it is left in the space once it is
+ok held: a file changed at the same path is read again
+ok held: a file that is not there is an error
+ok held: after an error the next question reads its file
+ok held: the first file read again after another
+ok held: what is held is let go before a program is written
+ok held: once let go, the next question reads its file
+ok pieces: the import holds what it checked
+ok pieces: like asked before the facts are in
+ok pieces: the next question puts in what it needs alone, before its turn
+ok pieces: then all of it goes in, each fact once
+ok pieces: and like again
+ok pieces: a question asked before anything is in is answered of its own part, and leaves the space empty
+ok held: what info says of the program held, and of no other
+done

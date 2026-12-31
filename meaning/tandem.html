@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meaning and Conforma in tandem</title>
+<meta name="description" content="How the Meaning engine and the Conforma language work together: what each does with a sentence and with a question, what passes between them, and how long each takes.">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--band:#0d2e4f;--deep:#071b30;--line:#2a557f;--ink:#fff;--soft:#b9cde0;--sky:#8fd3ff;--pink:#ff7ba1;--gold:#ffd27a;--mbar:#e0457a;--cbar:#3f9ad6;
+--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.5 var(--sans);overflow-x:clip}
+/* the menu: the same on every page */
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--deep) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}
+header.top .bar{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:0 14px;flex-wrap:wrap}
+.brand{font-weight:600;font-size:18px;color:var(--ink);text-decoration:none;display:flex;gap:8px;align-items:center;padding:8px 0}
+nav.toc{display:flex;gap:4px 22px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;font-size:14.5px;flex:1 1 440px;justify-content:flex-end}
+nav.toc::-webkit-scrollbar{display:none}nav.toc a{flex:none;text-decoration:none;color:var(--soft);padding:10px 0 8px;border-bottom:2px solid transparent}nav.toc a:hover{color:var(--sky)}
+nav.toc a[aria-current]{color:var(--ink);border-bottom-color:#ff5c8a}
+@media(max-width:760px){nav.toc{flex-basis:100%;justify-content:flex-start}nav.toc a{padding-top:4px}}
+section,footer{padding:clamp(18px,2.2vw,30px) max(5vw,16px)}section:nth-of-type(even){background:var(--band)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(30px,4vw,42px);line-height:1.05;margin:0 0 10px}
+h2{font-weight:300;font-size:clamp(22px,2.6vw,28px);line-height:1.12;margin:0 0 8px}
+h3{font-size:16px;font-weight:600;margin:0 0 6px}
+p{max-width:92ch;margin:0 0 8px}.lede{font-size:17px}.sub{color:var(--soft);font-size:15px}
+a{color:var(--sky)}code,pre{font-family:var(--mono);font-size:13px}code{overflow-wrap:anywhere;color:var(--gold)}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);line-height:1.6}
+.m{color:var(--pink)}.c{color:var(--sky)}b.m,b.c{font-weight:600}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+button{font:inherit;font-size:15px;min-height:40px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+button:hover{border-color:var(--sky)}button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#071b30;font-weight:600}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+/* the two lanes, and what crosses between them */
+.flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(118px,.42fr) minmax(0,1.25fr);grid-template-areas:"hm . hc" "a x c" "b y c"}
+.flow>.hm{grid-area:hm}.flow>.hc{grid-area:hc}.flow>.a{grid-area:a}.flow>.b{grid-area:b}.flow>.x{grid-area:x}.flow>.y{grid-area:y}.flow>.big{grid-area:c}
+.head{font-size:20px;font-weight:600;padding-bottom:8px}
+.card{background:var(--deep);padding:10px 14px;border-top:3px solid var(--pink)}
+.a{margin-bottom:14px}.big{border-color:var(--sky);display:flex;flex-direction:column}.big .draw{flex:1;display:flex;align-items:center;overflow-x:auto}
+.cross{align-self:center;text-align:center;font-size:13px;line-height:1.35;color:var(--soft);padding:0 6px}
+.cross i{display:block;height:2px;background:currentColor;margin:7px 2px;position:relative}
+.cross i::after{content:"";position:absolute;top:-5px;border:6px solid transparent}
+.x{color:var(--pink)}.x i::after{right:-6px;border-left-color:var(--pink)}.y{color:var(--sky)}.y i::after{left:-6px;border-right-color:var(--sky)}
+.cross span{color:var(--ink)}
+.fact{margin:0 0 10px;font-size:17px}.fact small{display:block;color:var(--soft);font-size:13.5px}.fact .no{color:var(--gold)}
+.hint{color:var(--soft);font-size:14px;margin:8px 0 0}
+svg{display:block;flex:none;margin:auto;font-family:var(--sans)}#space svg{width:100%;max-width:560px;height:auto;flex:0 1 auto}
+@media(max-width:900px){.flow{grid-template-columns:minmax(0,1fr);grid-template-areas:"a" "x" "c" "y" "b"}.head{display:none}.card::before{content:"Meaning";display:block;color:var(--pink);font-weight:600;font-size:14px}.big::before{content:"Conforma";color:var(--sky)}
+.a{margin:0}.cross{padding:8px 0;justify-self:center}.cross i{width:2px;height:20px;margin:6px auto}.cross i::after{left:-5px!important;right:auto;top:14px;border:6px solid transparent;border-top-color:currentColor!important}}
+@media(min-width:560px) and (max-width:900px){.a,.b{margin-right:14%}.big{margin-left:14%}}
+@media(max-width:640px){#space svg{flex:none;width:470px;max-width:none}}
+/* times */
+.time{margin:10px 0 0}.bar{display:flex;gap:2px;height:28px;margin:8px 0}.bar span{border-radius:4px;color:#071b30;font-size:14px;font-weight:600;line-height:28px;padding-left:8px;overflow:hidden;white-space:nowrap}
+.bar .bm{background:var(--mbar);color:#fff}.bar .bc{background:var(--cbar)}.bar .bb{background:repeating-linear-gradient(135deg,var(--mbar) 0 6px,var(--cbar) 6px 12px)}.bar .thin{padding:0}h2.first{margin-top:20px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 16px;margin:0;font-size:15px}dt{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}dd{margin:0;color:var(--soft)}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px 48px}
+/* whose is what */
+.own{border-top:1px solid var(--line)}.own>div{display:grid;grid-template-columns:9.5em minmax(0,1fr) minmax(0,1fr);gap:4px 28px;padding:7px 0;border-bottom:1px solid var(--line)}
+.own h3{margin:0}.own p{margin:0;font-size:15px}
+@media(max-width:640px){.own>div{grid-template-columns:minmax(0,1fr)}.own p::before{content:"Meaning: ";color:var(--pink);font-weight:600}.own p+p::before{content:"Conforma: ";color:var(--sky)}.own .top{display:none}}
+.not{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px 48px;margin-top:10px}.not p{font-size:15px;margin:0}.not h3{font-size:16px;margin:0 0 2px;color:var(--gold)}
+footer{color:var(--soft);font-size:14px;background:var(--deep)}
+</style></head><body>
+<header class="top"><div class="bar"><a class="brand" href="index.html">Meaning </a>
+<nav class="toc" aria-label="Pages"><a href="index.html#try">Try it</a><a href="index.html#how">How it works</a><a href="index.html#measured">Measured</a><a href="tandem.html" aria-current="page">With Conforma</a><a href="codemap.html">Code map</a></nav></div></header>
+
+<section><div class="in">
+<h1>Meaning and Conforma in tandem</h1>
+<p class="lede"><b class="m">Meaning</b> is a program in the <b class="c">Conforma</b> language. Conforma links the words of a sentence, holds the space and runs the math; Meaning decides what a text states and what goes in that space. Conforma knows nothing about Meaning.</p>
+<h2 class="first">Reading a sentence</h2>
+<div class="pick" id="sentences" role="group" aria-label="Sentence"></div>
+<div class="flow">
+<div class="head m hm">Meaning</div><div class="head c hc">Conforma</div>
+<div class="card a"><h3>Makes the text ready</h3><p class="sub" style="margin:0">Cuts the source into parts, notes short forms, and sets what brackets hold apart.</p></div>
+<div class="cross x"><span>the text</span><i></i><code>read_links</code></div>
+<div class="card big"><h3>Links the words</h3><div class="draw" id="links"></div><p class="hint" id="linknote"></p></div>
+<div class="cross y"><span>words and links</span><i></i></div>
+<div class="card b"><h3>Takes the facts</h3><div id="facts"></div></div>
+</div>
+<p class="sub" style="margin-top:10px">Meaning writes the four facts of these sentences as records, never the text; Conforma's library packs, compresses and hashes them. The file is 306 bytes for 103 bytes of text, and 3.08 MB for a text of 10.7 MB.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Answering a question</h2>
+<p>The whole program is put in one space, where it stays, beside the language it is read in: 16 entries (7 names, 3 wordings, the 2 stems they lie in, and 4 spheres for all names, all that is said, figures and dates) and 5 edges (the 4 facts, and “toxicity” to the word it is made of). The language is 111,271 entries in the same space: Conforma's grammar of English, and the words that fill its templates, which the store keeps.</p>
+<div class="pick" id="questions" role="group" aria-label="Question"></div>
+<div class="flow">
+<div class="head m hm">Meaning</div><div class="head c hc">Conforma</div>
+<div class="card a"><h3>Says what to ask for</h3><p class="sub" style="margin:0" id="picks"></p></div>
+<div class="cross x"><span id="puts"></span><i></i><code id="ask"></code></div>
+<div class="card big" id="space"><h3 id="holds"></h3><div class="draw" id="drawn"></div><p class="hint" id="spacenote"></p></div>
+<div class="cross y"><span id="gives"></span><i></i></div>
+<div class="card b"><h3>Says it in words</h3><pre id="answer"></pre></div>
+</div>
+<p class="sub" style="margin-top:10px">Only what an answer comes from is drawn, at sizes and places that are legible: the real space has 16 dimensions.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Four fifths of reading is Conforma's link grammar</h2>
+<div class="times">
+<div class="time"><h3>Reading 400 KB of web text, one thread</h3>
+<div class="bar" role="img" aria-label="Conforma links the words 81 percent, Meaning takes the facts 19 percent, Meaning makes the text ready 0.2 percent"><span class="bc" style="flex:81">81%</span><span class="bm" style="flex:19">19%</span></div>
+<dl><dt>6.0 s</dt><dd><b class="c">Conforma</b> links the words of 4,134 sentences</dd><dt>1.4 s</dt><dd><b class="m">Meaning</b> takes 10,638 facts from the links</dd><dt>0.01 s</dt><dd><b class="m">Meaning</b> makes the text ready</dd></dl></div>
+<div class="time"><h3>Answering from 283,622 facts, one thread</h3>
+<div class="bar" role="img" aria-label="The first answer after 0.5 seconds, everything in the space after 6.2 seconds"><span class="bm thin" style="flex:0.5"></span><span class="bc" style="flex:5.7">6.2 s</span></div>
+<dl><dt>0.5 s</dt><dd>the first answer, asked at once after loading: <b class="m">Meaning</b> picks what the question needs, <b class="c">Conforma</b> places it</dd><dt>6.2 s</dt><dd>all 337,903 entries in one space, 111,271 of them the language, joined by 635,377 links: <b class="m">Meaning</b> gives them, <b class="c">Conforma</b> places them, a piece at a time while no question waits</dd><dt>4.6 ms</dt><dd>a usual <code>ask</code> from then on, by both</dd></dl></div>
+</div>
+<p class="sub" style="margin-top:10px">Reading was measured with Meaning 9.0.0 on 28 December 2026, answering with 11.0.0 in this page's engine two days later, both on a machine with 4 processors. The first answer and the rest happen once while the file stays the same.</p>
+</div></section>
+
+<section><div class="in">
+<h2>Whose work it is</h2>
+<div class="own" id="own"><div class="top"><span></span><b class="m">Meaning</b><b class="c">Conforma</b></div></div>
+<p class="sub" style="margin-top:10px"><a href="codemap.html">Every file and its size.</a> Meaning is pinned to a released version of Conforma, so each side is tested and released on its own.</p>
+</div></section>
+
+<section><div class="in">
+<h2>What the picture must not hide</h2>
+<div class="not">
+<div><h3>Near is not the same as true</h3><p>Only <b>Like</b> searches by nearness, along the links between near neighbours that HNSW is known for. Such a search may miss a near name, so <b>Like</b> says what the text says of both. What is asked, found and followed goes by the edges and their labels, which miss nothing.</p></div>
+<div><h3>A command that asks one question does it another way</h3><p>It picks the facts it needs by Meaning's own lists and puts in only those. The answers are the same.</p></div>
+<div><h3>The fused kernels do not read</h3><p>They place and fit things in the space. Linking words, the bulk of reading, is work on tables, so a GPU would not make reading faster. This is from the source, not from a profile.</p></div>
+<div><h3>GPU and QPU are choices, not the default</h3><p>Unless the host asks otherwise the math runs on the CPU. A QPU that is not there is simulated, and Conforma says so.</p></div>
+<div><h3>A linked sentence can still give a wrong fact</h3><p>“The firm helps people buy cars” gives “firm helps person buy car”, as “firm helps people” is taken for a name. On sentences kept aside for testing, 78.3% of the facts read are right, and 80.1% of those that should be read are found.</p></div>
+</div>
+</div></section>
+
+<footer><div class="in">Facts, answers and sizes are those of Meaning 13.0.1 on Conforma 6.1.1; the times say with which release they were measured. Each build of the site puts the same sentences and questions to the engine and compares the facts, the answers and the file's size with what is shown; the times and the drawings are not compared. The engine itself runs on <a href="index.html#try">the Meaning page</a>.</div></footer>
+
+<script>{
+const $=i=>document.getElementById(i);
+// words, links [from, to, type], facts [subject, words, object, link path, byte, wrong?], and which links each path takes
+const S=[
+{t:'A poodle is a dog.',w:['A','poodle','is','a','dog'],l:[[0,1,'Dsd'],[1,2,'Ssn',1],[2,4,'Od',1],[3,4,'Dsd']],f:[['poodle','be','dog','S O',0]]},
+{t:'A dog is a mammal.',w:['A','dog','is','a','mammal'],l:[[0,1,'Dsd'],[1,2,'Ssn',1],[2,4,'Od',1],[3,4,'Dsd']],f:[['dog','be','mammal','S O',19]]},
+{t:'Lead is toxic to children.',w:['Lead','is','toxic','to','children'],l:[[0,1,'Ssn',1],[1,2,'Pa',1],[2,3,'MVp',1],[3,4,'Jn',1]],f:[['lead','be toxic to','child','S P MV J',38]]},
+{t:'The toxicity of mercury is well known.',w:['The','toxicity','of','mercury','is','well','known'],l:[[0,1,'Dsd'],[1,2,'Mpn',1],[2,3,'Jn',1],[1,4,'Ssn'],[4,6,'Pv'],[5,6,'E']],f:[['toxicity','of','mercury','M J',65]]}];
+const arcs=s=>{let x=6;const at=s.w.map(w=>{const n=Math.max(w.length*8.4+4,32),c=x+n/2;x+=n+26;return c}),W=x-20,H=156,y=126;
+ return `<svg width="${W}" style="max-width:100%;min-width:${W*.8}px;height:auto" viewBox="0 0 ${W} ${H}" role="img" aria-label="Links: ${s.l.map(l=>s.w[l[0]]+' '+l[2]+' '+s.w[l[1]]).join(', ')}">`+
+ s.l.map(([a,b,n,on])=>{const near=b-a>1?1:7,p=at[a]+near,q=at[b]-near,h=b-a>2?90:b-a>1?64:32,m=(p+q)/2,c=on?'var(--gold)':'var(--soft)',k=Math.min(12,(q-p)/2);
+  return `<path d="M${p} ${y-14}V${y-14-h+k}Q${p} ${y-14-h} ${p+k} ${y-14-h}H${q-k}Q${q} ${y-14-h} ${q} ${y-14-h+k}V${y-14}" fill="none" stroke="${c}" stroke-width="${on?2:1.3}"/><text x="${m}" y="${y-21-h}" font-size="13" text-anchor="middle" fill="${c}" stroke="#071b30" stroke-width="5" paint-order="stroke">${n.replace(/\*/g,'∗')}</text>`}).join('')+
+ s.w.map((w,i)=>`<text x="${at[i]}" y="${y+4}" font-size="16" text-anchor="middle" fill="#fff">${w}</text>`).join('')+'</svg>'};
+const dot=(x,y,t,dy=-12,c='#fff',a='middle')=>`<circle cx="${x}" cy="${y}" r="5" fill="${c}"/><text x="${x}" y="${y+dy}" font-size="15" text-anchor="${a}" fill="#fff">${t}</text>`;
+const ball=(x,y,r,t,on)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${on?'rgba(255,210,122,.13)':'rgba(143,211,255,.06)'}" stroke="${on?'var(--gold)':'var(--sky)'}" stroke-width="${on?2.2:1.4}"/><text x="${x}" y="${y-r+19}" font-size="14" text-anchor="middle" fill="var(--soft)">${t}</text>`;
+const edge=(a,b,c,d)=>`<path d="M${a} ${b}L${c} ${d}" stroke="var(--gold)" stroke-width="2.4" marker-end="url(#h)"/>`;
+const tie=(a,b,c,d)=>`<path d="M${a} ${b}L${c} ${d}" stroke="var(--soft)" stroke-dasharray="3 4" fill="none"/>`;
+const draw=(b,l)=>`<svg viewBox="0 0 560 290" role="img" aria-label="${l}"><defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#ffd27a"/></marker></defs>${b}</svg>`;
+const Q=[
+{t:'find ? is toxic',p:'“Toxic” is a stem, so its sphere is the one to ask by. When the facts were put in, “toxicity of” went there beside “be toxic to”.',
+ u:'the stem “toxic”',a:'match all',h:'Finds the edges labelled in “toxic”',g:'2 edges',
+ d:draw(ball(420,145,132,'kinds of link')+ball(420,160,88,'toxic',1)+dot(430,128,'be toxic to',-11)+dot(430,200,'toxicity of',23)+tie(165,95,424,128)+tie(165,205,424,200)+edge(57,95,268,95)+edge(57,205,254,205)+dot(50,95,'lead')+dot(275,95,'child',-14)+dot(50,205,'mercury',26)+dot(262,205,'toxicity',26),'Edges lead to child and mercury to toxicity, each tied to a wording that lies in the sphere toxic'),
+ n:'Each edge is labelled with an entry (dotted). Both labels lie in the sphere “toxic”, so one request finds both.',
+ o:'stated\n  lead be toxic to child\nby a noun made of it\n  toxicity of mercury\n  toxicity = toxic + -ity'},
+{t:'ask poodle',p:'Asks for the edges of “poodle”, then goes up those that say what a thing is, a step at a time.',
+ u:'the name “poodle”',a:'match',h:'Gives the edges up from “poodle”, then from “dog”',g:'1 edge, then “dog” and “mammal”',
+ d:draw(ball(150,145,138,'kinds of thing')+ball(150,160,100,'mammal',1)+ball(150,175,62,'dog')+ball(440,145,105,'kinds of link')+ball(440,160,62,'be')+tie(178,175,434,170)+tie(203,106,434,167)+edge(150,205,205,147)+edge(190,128,216,85)+dot(150,205,'poodle',19)+dot(440,170,'be',24),'Poodle lies in dog, dog in mammal, mammal in kinds of thing; the edges from poodle to dog and from dog to mammal are labelled be'),
+ n:'“Dog” has such an edge to “mammal”, so what a poodle is follows without being stored.',
+ o:'poodle (kind)\n  stated\n    poodle be dog\n  follows\n    poodle be mammal, by way of dog\n  is         dog'},
+{t:'path poodle mammal',p:'Asks for the whole way in one piece, a pattern: any number of edges, either way, that each say a fact.',
+ u:'the two names and what may lie between',a:'match',h:'Looks from both ends at once for the shortest way',g:'2 edges, in one answer',
+ d:draw(ball(150,145,138,'kinds of thing')+ball(150,160,100,'mammal',1)+ball(150,175,62,'dog',1)+ball(440,145,105,'kinds of link')+ball(440,160,62,'be')+tie(180,198,434,173)+tie(203,106,434,167)+edge(150,205,210,190)+edge(190,128,216,85)+dot(150,205,'poodle',19)+dot(440,170,'be',24),'Edges from poodle to the sphere dog and from dog to the sphere mammal, both labelled be'),
+ n:'The way goes along the edges, the facts, and not from sphere to sphere.',
+ o:'poodle be dog\ndog be mammal'}];
+const own=[
+['Text','Streams the source in bounded memory; short forms and brackets.','Splits sentences into words and links them by its grammar of English: templates, endings, suffixes and lists, one binary file, all of it entries of the space. The stems that fill the templates are those the store keeps.'],
+['Facts','Which links make a fact, its names, figures and dates, who does it, whether it is denied or only possible.','Nothing: links are all it gives.'],
+['Space','Declares it, says where each thing should lie and which edges to make.','Fits each sphere, holds the edges and walks them, links near neighbours.'],
+['Math','Writes the few formulas that turn a word into a place.','Turns them into fused kernels and runs them on the CPU, a GPU or a QPU, real or simulated.'],
+['Files','What each record holds, where a section ends, branches, merges, where each fact was read.','Packing, DEFLATE, CRC-32 and signatures; files kept once under their SHA-256, and the indexes that say which of them name a thing.'],
+['Running','Which work can be shared out, and what is kept between questions.','Threads and actors without locks; one source built into a native executable and a WebAssembly library.']];
+$('own').insertAdjacentHTML('beforeend',own.map(o=>`<div><h3>${o[0]}</h3><p>${o[1]}</p><p>${o[2]}</p></div>`).join(''));
+const sentence=i=>{const s=S[i];$('links').innerHTML=arcs(s);$('linknote').textContent='Gold: the links a fact was taken from. Links to the sentence\'s ends are left out.';
+ $('facts').innerHTML=s.f.map(f=>`<p class="fact">${f[0]} <span class="m">${f[1]}</span> ${f[2]}<small>by the links ${f[3]}, at byte ${f[4]}</small>${f[5]?`<small class="no">${f[5]}</small>`:''}</p>`).join('')};
+const question=i=>{const q=Q[i];$('picks').textContent=q.p;$('puts').textContent=q.u;$('ask').textContent=q.a;$('holds').textContent=q.h;$('gives').textContent=q.g;$('drawn').innerHTML=q.d;$('spacenote').textContent=q.n;$('answer').textContent=q.o};
+const pick=(box,all,show,first)=>{const b=$(box);b.innerHTML=all.map((a,i)=>`<button id="${box}-${i}" type="button">${a.t}</button>`).join('');
+ const go=i=>{[...b.children].forEach((x,k)=>x.setAttribute('aria-pressed',k===i));show(i)};[...b.children].forEach((x,i)=>x.addEventListener('click',()=>go(i)));go(first)};
+pick('sentences',S,sentence,2);pick('questions',Q,question,0);
+}</script></body></html>
