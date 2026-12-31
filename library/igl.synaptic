@@ -1,0 +1,682 @@
+// std:igl - IGL, the intermediate grammar language: grammars of lines as steps, kept in a space and compiled into Synaptic.
+//
+// A grammar is rules, a rule is steps. What makes grammars writes IGL: a person, or a program. It is checked, and then every rule,
+// step, text and place of it is an entry of the space `Grammars`, inside the sphere of its grammar. From there it is read with at
+// once (`igl_reader`) or made into a Synaptic module (`igl_synaptic`) that is compiled with a program, and both give the same.
+//
+//   grammar log
+//   rule entry
+//     take day to " "
+//     is " install "
+//     take thing word
+//     link thing "installed on" day
+//
+// A line is read by the first rule's name. Rules of one name are tried in their order, and the first that fits is taken; the one a
+// line starts with has to fit all of the line. The steps:
+//
+//   is "text"                 the text stands here
+//   take PLACE word           what stands before the next space, tab or end; `digits`; `rest`, all that is left, may be nothing;
+//   take PLACE to "text"      what stands before the text
+//   call RULE [PLACE]         what the rule takes, and the place gets what it stands for
+//   many RULE                 what the rule takes, as often as it fits, or not at all
+//   give PLACE                what this rule stands for; without it, all that it took
+//   lies A B                  says that A lies in B
+//   link A LABEL B            says a link; A, LABEL and B are places or "texts"
+private import "std:igl.run" as run;
+private import "std:list" as list;
+private import "std:map" as map_of;
+private import "std:text" as txt;
+
+// The space of the grammars, where a program names none (`import "std:igl" in Zoo;`). What is asked of it goes by names and links.
+space Grammars {
+  dim: 16,
+  seed: 1,
+  M: 2,
+  M_max: 2,
+  ef_construction: 2,
+}
+
+// The operations of a step.
+private const IS = 0;
+private const WORD = 1;
+private const DIGITS = 2;
+private const REST = 3;
+private const TO = 4;
+private const CALL = 5;
+private const GIVE = 6;
+private const LIES = 7;
+private const LINK = 8;
+private const MANY = 9;
+
+private def calls(s: Step) -> Bool {
+  return s.op == CALL || s.op == MANY;
+}
+
+// The labels of the links from a step to what it names, the first of which tells its operation.
+private def labels(op: Int) -> List<String> {
+  return match (op) {
+    0 => ["is"],
+    1 => ["take word"],
+    2 => ["take digits"],
+    3 => ["take rest"],
+    4 => ["take", "to"],
+    5 => ["call", "as"],
+    6 => ["give"],
+    7 => ["lies", "in"],
+    8 => ["link", "label", "to"],
+    _ => ["many"],
+  };
+}
+
+// A step: its operation, and what it names as it is written, a text in its quotation marks.
+private struct Step {
+  op: Int,
+  names: List<String>,
+}
+
+// One of the ways a rule fits.
+private struct Way {
+  rule: String,
+  steps: List<Step>,
+}
+
+private struct Source {
+  name: String,
+  ways: List<Way>,
+}
+
+// A grammar ready to read by: its ways, and for each rule which are its own.
+struct IglReader {
+  first: String,
+  ways: List<Way>,
+  of: Map<String, List<Int>>,
+}
+
+// ---------------------------------------------------------------- the text of a grammar
+// The words of a line of IGL; a text keeps its quotation marks.
+private def words_of(line: String) -> Result<List<String>, String> {
+  let b = bytes(line);
+  var out: List<String> = [];
+  var at = 0;
+  while (at < len(b)) {
+    if (b[at] == 32 || b[at] == 9 || b[at] == 13) {
+      at += 1;
+      continue;
+    }
+    let from = at;
+    if (b[at] == 34) {
+      at += 1;
+      while (at < len(b) && b[at] != 34) {
+        at += match (b[at] == 92) {
+          true => 2,
+          false => 1,
+        };
+      }
+      if (at >= len(b)) {
+        return Err("a text has no end");
+      }
+      at += 1;
+      try written(slice(line, from, at));
+    } else {
+      while (at < len(b) && b[at] != 32 && b[at] != 9 && b[at] != 13) {
+        at += 1;
+      }
+    }
+    out.append(slice(line, from, at));
+  }
+  return Ok(out);
+}
+
+private def is_text(word: String) -> Bool {
+  return txt.starts_with(word, "\"");
+}
+
+private def is_name(word: String) -> Bool {
+  let b = bytes(word);
+  return len(b) > 0 && txt.is_letter(b[0]) && list.all(list.range(0, len(b)), fn(i: Int) => txt.is_letter(b[i]) || txt.is_digit(b[i]) || b[i] == 95);
+}
+
+// What a text in quotation marks says.
+private def written(word: String) -> Result<String, String> {
+  let b = bytes(word);
+  var out = "";
+  var from = 1;
+  var at = 1;
+  while (at < len(b) - 1) {
+    if (b[at] == 92) {
+      out += slice(word, from, at);
+      let c = slice(word, at + 1, at + 2);
+      if (c == "n") {
+        out += "\n";
+      } else if (c == "t") {
+        out += "\t";
+      } else if (c == "\"" || c == "\\") {
+        out += c;
+      } else {
+        return Err("a text may have \\n, \\t, \\\" and \\\\, and no other letter after a \\");
+      }
+      at += 2;
+      from = at;
+    } else {
+      at += 1;
+    }
+  }
+  return Ok(out + slice(word, from, len(word) - 1));
+}
+
+private def step_of(w: List<String>) -> Result<Step, String> {
+  let n = len(w);
+  let named = list.keep(slice(w, 1, n), fn(x: String) => is_text(x) || is_name(x));
+  if (len(named) == n - 1) {
+    if (w[0] == "is" && n == 2 && is_text(w[1]) && w[1] != "\"\"") {
+      return Ok(Step(IS, named));
+    }
+    if (w[0] == "take" && n > 2 && is_name(w[1])) {
+      if (n == 4 && w[2] == "to" && is_text(w[3]) && w[3] != "\"\"") {
+        return Ok(Step(TO, [w[1], w[3]]));
+      }
+      let op = match (w[2]) {
+        "word" => WORD,
+        "digits" => DIGITS,
+        "rest" => REST,
+        _ => -1,
+      };
+      if (n == 3 && op >= 0) {
+        return Ok(Step(op, [w[1]]));
+      }
+    }
+    if (w[0] == "call" && (n == 2 || n == 3) && !list.any(named, fn(x: String) => is_text(x))) {
+      return Ok(Step(CALL, named));
+    }
+    if (w[0] == "many" && n == 2 && is_name(w[1])) {
+      return Ok(Step(MANY, named));
+    }
+    if (w[0] == "give" && n == 2 && is_name(w[1])) {
+      return Ok(Step(GIVE, named));
+    }
+    if (w[0] == "lies" && n == 3) {
+      return Ok(Step(LIES, named));
+    }
+    if (w[0] == "link" && n == 4) {
+      return Ok(Step(LINK, named));
+    }
+  }
+  return Err("no step is written so: " + txt.join(w, " "));
+}
+
+private def said_at<T>(here: String, r: Result<T, String>) -> Result<T, String> {
+  return match (r) {
+    Ok(x) => Ok(x),
+    Err(why) => Err(here + why),
+  };
+}
+
+private def read_source(source: String) -> Result<Source, String> {
+  var name = "";
+  var ways: List<Way> = [];
+  var at = 0;
+  for line in txt.lines(source) {
+    at += 1;
+    let here = "line " + str(at) + ": ";
+    let w = try said_at(here, words_of(line));
+    if (len(w) == 0) {
+      continue;
+    }
+    if (w[0] == "grammar" || w[0] == "rule") {
+      if (len(w) != 2 || !is_name(w[1])) {
+        return Err(here + "`" + w[0] + "` takes a name: letters, digits and _");
+      }
+      if ((w[0] == "grammar") != (name == "")) {
+        return Err(here + "a grammar begins with one line `grammar NAME`");
+      }
+      if (w[0] == "grammar") {
+        name = w[1];
+      } else {
+        ways.append(Way(w[1], []));
+      }
+      continue;
+    }
+    if (len(ways) == 0) {
+      return Err(here + "a step stands in a rule");
+    }
+    let step = try said_at(here, step_of(w));
+    ways[len(ways) - 1].steps.append(step);
+  }
+  if (len(ways) == 0) {
+    return Err("a grammar has a name and a rule");
+  }
+  return Ok(Source(name, ways));
+}
+
+// ---------------------------------------------------------------- what is checked
+// Every place is filled before it is named and once, every rule called is there, and no rule comes back to itself without having
+// taken a byte, as it would never end.
+private def check(ways: List<Way>) -> Result<Unit, String> {
+  let rules = list.collect(ways, fn(w: Way) => w.rule);
+  for w in ways {
+    var filled: List<String> = [];
+    let here = "rule " + w.rule + ": ";
+    for s in w.steps {
+      let fills = places_filled(s);
+      for x in s.names {
+        if (!is_text(x) && !list.contains(fills, x) && !(calls(s) && x == s.names[0]) && !list.contains(filled, x)) {
+          return Err(here + "nothing has filled the place " + x);
+        }
+      }
+      if (calls(s) && !list.contains(rules, s.names[0])) {
+        return Err(here + "there is no rule " + s.names[0]);
+      }
+      for x in fills {
+        if (list.contains(filled, x)) {
+          return Err(here + "the place " + x + " is filled twice");
+        }
+        filled.append(x);
+      }
+    }
+  }
+  // the rules that may take nothing, until no more are found
+  var empty: List<String> = [];
+  var before = -1;
+  while (before < len(empty)) {
+    before = len(empty);
+    for w in ways {
+      if (!list.contains(empty, w.rule) && list.all(w.steps, fn(s: Step) => may_be_empty(s, empty))) {
+        empty.append(w.rule);
+      }
+    }
+  }
+  for w in ways {
+    for s in w.steps {
+      if (s.op == MANY && list.contains(empty, s.names[0])) {
+        return Err("rule " + w.rule + ": " + s.names[0] + " may take nothing, so there is no end to how many there are");
+      }
+    }
+  }
+  for r in list.dedup(rules) {
+    var reached = first_calls(ways, r, empty);
+    var at = 0;
+    while (at < len(reached)) {
+      if (reached[at] == r) {
+        return Err("rule " + r + ": it calls itself before it has taken anything");
+      }
+      for x in first_calls(ways, reached[at], empty) {
+        if (!list.contains(reached, x)) {
+          reached.append(x);
+        }
+      }
+      at += 1;
+    }
+  }
+  return Ok();
+}
+
+private def places_filled(s: Step) -> List<String> {
+  if (s.op == CALL) {
+    return slice(s.names, 1, len(s.names));
+  }
+  return match (s.op >= WORD && s.op <= TO) {
+    true => [s.names[0]],
+    false => [],
+  };
+}
+
+private def may_be_empty(s: Step, empty: List<String>) -> Bool {
+  return s.op == REST || s.op >= GIVE || s.op == CALL && list.contains(empty, s.names[0]);
+}
+
+// The rules a rule may call where it starts.
+private def first_calls(ways: List<Way>, rule: String, empty: List<String>) -> List<String> {
+  var out: List<String> = [];
+  for w in ways {
+    if (w.rule != rule) {
+      continue;
+    }
+    for s in w.steps {
+      if (calls(s) && !list.contains(out, s.names[0])) {
+        out.append(s.names[0]);
+      }
+      if (!may_be_empty(s, empty)) {
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- in the space
+// The entry of what a step of the grammar `g` names: `g"text"`, `g:rule`, `g.place`.
+private def entry(g: String, s: Step, i: Int) -> String {
+  let x = s.names[i];
+  if (is_text(x)) {
+    return g + x;
+  }
+  return match (calls(s) && i == 0) {
+    true => g + ":" + x,
+    false => g + "." + x,
+  };
+}
+
+// Checks a grammar written in IGL and puts it into the space, under its name, which it gives. `save(Grammars, path, in: name)` keeps
+// it, and `load(Grammars, path)` brings it back.
+def igl_put(source: String) -> Result<String, String> with actor_io {
+  let s = try read_source(source);
+  try check(s.ways);
+  let g = s.name;
+  if (grade(Grammars, g) > 0) {
+    return Err("the space has a grammar " + g + " already");
+  }
+  var names: List<String> = [];
+  var known: Map<String, Bool> = map();
+  var froms: List<String> = [];
+  var says: List<String> = [];
+  var tos: List<String> = [];
+  for i in 0 .. len(s.ways) {
+    let w = s.ways[i];
+    let way = g + ":" + str(i);
+    let rule = g + ":" + w.rule;
+    known[rule] = true;
+    known[way] = true;
+    froms.append(g);
+    says.append("has");
+    tos.append(way);
+    froms.append(way);
+    says.append("fits");
+    tos.append(rule);
+    for k in 0 .. len(w.steps) {
+      let step = way + ":" + str(k);
+      known[step] = true;
+      froms.append(way);
+      says.append("has");
+      tos.append(step);
+      let label = labels(w.steps[k].op);
+      for j in 0 .. len(w.steps[k].names) {
+        let x = entry(g, w.steps[k], j);
+        known[x] = true;
+        froms.append(step);
+        says.append(label[j]);
+        tos.append(x);
+      }
+    }
+  }
+  put(Grammars, g);
+  put(Grammars, keys(known), in: g);
+  link(Grammars, froms, says, tos);
+  return Ok(g);
+}
+
+private def from_space(g: String) -> Result<Source, String> with actor_io {
+  var ways: List<Way> = [];
+  if (grade(Grammars, g) > 0) {
+    for has in match all (g) -["has"]-> () in Grammars {
+      let rule = match all (has[2]) -["fits"]-> () in Grammars;
+      var steps: List<Step> = [];
+      for of in match all (has[2]) -["has"]-> () in Grammars {
+        let said = match all (of[2]) -[]-> () in Grammars;
+        var op = 0;
+        while (op < MANY && labels(op)[0] != said[0][1]) {
+          op += 1;
+        }
+        // a name follows the grammar's own and a mark, a text the grammar's own
+        steps.append(Step(op, list.collect(said, fn(l: List<String>) => without(l[2], g))));
+      }
+      ways.append(Way(without(rule[0][2], g), steps));
+    }
+  }
+  if (len(ways) == 0) {
+    return Err("the space has no grammar " + g);
+  }
+  return Ok(Source(g, ways));
+}
+
+private def without(name: String, g: String) -> String {
+  let rest = slice(name, len(g), len(name));
+  return match (is_text(rest)) {
+    true => rest,
+    false => slice(rest, 1, len(rest)),
+  };
+}
+
+// The grammar the space holds under a name, written in IGL: a view of it, to read or to change.
+def igl_text(name: String) -> Result<String, String> with actor_io {
+  let s = try from_space(name);
+  var out = "grammar " + name + "\n";
+  for w in s.ways {
+    out += "rule " + w.rule + "\n";
+    for x in w.steps {
+      out += "  " + match (x.op) {
+        0 => "is " + x.names[0],
+        1 => "take " + x.names[0] + " word",
+        2 => "take " + x.names[0] + " digits",
+        3 => "take " + x.names[0] + " rest",
+        4 => "take " + x.names[0] + " to " + x.names[1],
+        5 => "call " + txt.join(x.names, " "),
+        6 => "give " + x.names[0],
+        7 => "lies " + txt.join(x.names, " "),
+        8 => "link " + txt.join(x.names, " "),
+        _ => "many " + x.names[0],
+      } + "\n";
+    }
+  }
+  return Ok(out);
+}
+
+// ---------------------------------------------------------------- reading
+// A reader of the grammar the space holds under a name.
+def igl_reader(name: String) -> Result<IglReader, String> with actor_io {
+  let s = try from_space(name);
+  var of: Map<String, List<Int>> = map();
+  for i in 0 .. len(s.ways) {
+    var own = map_of.get_or(of, s.ways[i].rule, []);
+    own.append(i);
+    of[s.ways[i].rule] = own;
+  }
+  // the texts as they stand in a line
+  var ways: List<Way> = [];
+  for w in s.ways {
+    var steps: List<Step> = [];
+    for x in w.steps {
+      if (x.op == IS || x.op == TO) {
+        var names = x.names;
+        names[len(names) - 1] = try written(names[len(names) - 1]);
+        steps.append(Step(x.op, names));
+      } else {
+        steps.append(x);
+      }
+    }
+    ways.append(Way(w.rule, steps));
+  }
+  return Ok(IglReader(s.ways[0].rule, ways, of));
+}
+
+// What a line says: for each fact two names, a thing and what it lies in, or three, the ends of a link and its label between them.
+// None where the grammar does not fit the line.
+def igl_read(reader: IglReader, line: String) -> Option<List<List<String>>> {
+  let b = bytes(line);
+  for i in reader.of[reader.first] {
+    match (run_way(reader, i, b, 0, 0)) {
+      Some(r) => {
+        if (r.at == len(b)) {
+          return Some(r.facts);
+        }
+      }
+      None => {
+      }
+    }
+  }
+  return None;
+}
+
+private def run_rule(reader: IglReader, rule: String, b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  if (deep >= run.DEEPEST) {
+    return None;
+  }
+  for i in reader.of[rule] {
+    let r = run_way(reader, i, b, start, deep);
+    if (is_some(r)) {
+      return r;
+    }
+  }
+  return None;
+}
+
+private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  var at = start;
+  var value: Option<String> = None;
+  var places: Map<String, String> = map();
+  var facts: List<List<String>> = [];
+  for s in reader.ways[way].steps {
+    if (s.op == CALL) {
+      match (run_rule(reader, s.names[0], b, at, deep + 1)) {
+        Some(r) => {
+          if (len(s.names) > 1) {
+            places[s.names[1]] = r.value;
+          }
+          facts = list.concat(facts, r.facts);
+          at = r.at;
+        }
+        None => {
+          return None;
+        }
+      }
+    } else if (s.op == MANY) {
+      var next = run_rule(reader, s.names[0], b, at, deep + 1);
+      while (is_some(next)) {
+        let r = unwrap(next);
+        facts = list.concat(facts, r.facts);
+        at = r.at;
+        next = run_rule(reader, s.names[0], b, at, deep + 1);
+      }
+    } else if (s.op <= TO) {
+      let end = match (s.op) {
+        0 => run.after_text(b, at, bytes(s.names[0])),
+        1 => run.after_word(b, at),
+        2 => run.after_digits(b, at),
+        3 => len(b),
+        _ => run.before_text(b, at, bytes(s.names[1])),
+      };
+      if (end < 0) {
+        return None;
+      }
+      if (s.op != IS) {
+        places[s.names[0]] = run.piece(b, at, end);
+      }
+      at = end;
+    } else if (s.op == GIVE) {
+      value = Some(places[s.names[0]]);
+    } else {
+      var fact: List<String> = [];
+      for x in s.names {
+        fact.append(match (is_text(x)) {
+          true => unwrap(written(x)),
+          false => places[x],
+        });
+      }
+      facts.append(fact);
+    }
+  }
+  return Some(run.Ran(at, match (value) {
+    Some(v) => v,
+    None => run.piece(b, start, at),
+  }, facts));
+}
+
+// Puts what a line says into a space of the program. What would lie in a thing that lies in it is linked to it by "is"; a fact
+// with a name that is empty says nothing.
+def igl_say(S: Space, facts: List<List<String>>) with actor_io {
+  for f in facts {
+    if (list.contains(f, "") || len(f) == 2 && f[0] == f[1]) {
+      continue;
+    }
+    if (len(f) == 3) {
+      put(S, [f[0], f[2]]);
+      link(S, f[0], f[1], f[2]);
+      continue;
+    }
+    put(S, f);
+    if (list.any(over(S, f[1]), fn(h: Hit<S>) => h.name == f[0])) {
+      link(S, f[0], "is", f[1]);
+    } else {
+      put(S, f[0], in: f[1]);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- compiled into Synaptic
+// A Synaptic module made of the grammar the space holds under a name: `NAME_read(line)` gives what `igl_read` gives of it.
+def igl_synaptic(name: String) -> Result<String, String> with actor_io {
+  let s = try from_space(name);
+  var rules: List<String> = [];
+  for w in s.ways {
+    if (!list.contains(rules, w.rule)) {
+      rules.append(w.rule);
+    }
+  }
+  var out = "// The grammar " + name + ", made of its IGL by igl_synaptic (std:igl).\nprivate import \"std:igl.run\" as run;\nprivate import \"std:list\" as list;\n\n";
+  out += "def " + name + "_read(line: String) -> Option<List<List<String>>> {\n  let b = bytes(line);\n";
+  for i in 0 .. len(s.ways) {
+    if (s.ways[i].rule == rules[0]) {
+      out += "  match (way_" + str(i) + "(b, 0, 0)) {\n    Some(r) => {\n      if (r.at == len(b)) {\n        return Some(r.facts);\n      }\n    }\n    None => {\n    }\n  }\n";
+    }
+  }
+  out += "  return None;\n}\n";
+  for r in rules {
+    if (!list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => calls(x) && x.names[0] == r))) {
+      continue;
+    }
+    out += "\nprivate def rule_" + r + "(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {\n  if (deep >= run.DEEPEST) {\n    return None;\n  }\n";
+    for i in 0 .. len(s.ways) {
+      if (s.ways[i].rule == r) {
+        let v = "way" + str(i);
+        out += "  let " + v + " = way_" + str(i) + "(b, start, deep);\n  if (is_some(" + v + ")) {\n    return " + v + ";\n  }\n";
+      }
+    }
+    out += "  return None;\n}\n";
+  }
+  for i in 0 .. len(s.ways) {
+    out += way_code(i, s.ways[i]);
+  }
+  return Ok(out);
+}
+
+private def way_code(i: Int, w: Way) -> String {
+  var out = "\n// " + w.rule + "\nprivate def way_" + str(i) + "(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {\n  var at = start;\n  var facts: List<List<String>> = [];\n";
+  var value = "run.piece(b, start, at)";
+  for k in 0 .. len(w.steps) {
+    let s = w.steps[k];
+    let n = str(k);
+    if (s.op == CALL) {
+      out += "  let ran" + n + " = rule_" + s.names[0] + "(b, at, deep + 1);\n  if (is_none(ran" + n + ")) {\n    return None;\n  }\n  let got" + n + " = unwrap(ran" + n + ");\n";
+      if (len(s.names) > 1) {
+        out += "  let p_" + s.names[1] + " = got" + n + ".value;\n";
+      }
+      out += "  facts = list.concat(facts, got" + n + ".facts);\n  at = got" + n + ".at;\n";
+    } else if (s.op == MANY) {
+      let v = "ran" + n;
+      let again = "rule_" + s.names[0] + "(b, at, deep + 1);\n";
+      out += "  var " + v + " = " + again + "  while (is_some(" + v + ")) {\n    let one = unwrap(" + v + ");\n    facts = list.concat(facts, one.facts);\n    at = one.at;\n    " + v + " = " + again + "  }\n";
+    } else if (s.op <= TO) {
+      out += "  let end" + n + " = " + match (s.op) {
+        0 => "run.after_text(b, at, bytes(" + s.names[0] + "))",
+        1 => "run.after_word(b, at)",
+        2 => "run.after_digits(b, at)",
+        3 => "len(b)",
+        _ => "run.before_text(b, at, bytes(" + s.names[1] + "))",
+      } + ";\n";
+      if (s.op != REST) {
+        out += "  if (end" + n + " < 0) {\n    return None;\n  }\n";
+      }
+      if (s.op != IS) {
+        out += "  let p_" + s.names[0] + " = run.piece(b, at, end" + n + ");\n";
+      }
+      out += "  at = end" + n + ";\n";
+    } else if (s.op == GIVE) {
+      value = "p_" + s.names[0];
+    } else {
+      out += "  facts.append([" + txt.join(list.collect(s.names, fn(x: String) => match (is_text(x)) {
+        true => x,
+        false => "p_" + x,
+      }), ", ") + "]);\n";
+    }
+  }
+  return out + "  return Some(run.Ran(at, " + value + ", facts));\n}\n";
+}

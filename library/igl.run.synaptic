@@ -1,0 +1,63 @@
+// std:igl.run - what a grammar in IGL runs on, read from the space (std:igl) or compiled into Synaptic (igl_synaptic).
+//
+// A place in the bytes is a number; a step gives the place after what it took, or -1 where it does not fit.
+// How deep rules may call one another; a line that needs more does not fit.
+const DEEPEST = 64;
+
+// What a rule took: where it ended, what it stands for, and what it says, each a thing and what it lies in, or a link.
+struct Ran {
+  at: Int,
+  value: String,
+  facts: List<List<String>>,
+}
+
+def after_text(b: Bytes, at: Int, what: Bytes) -> Int {
+  let n = len(what);
+  if (at + n > len(b)) {
+    return -1;
+  }
+  for i in 0 .. n {
+    if (b[at + i] != what[i]) {
+      return -1;
+    }
+  }
+  return at + n;
+}
+
+// A word is what stands before the next space, tab or end.
+def after_word(b: Bytes, at: Int) -> Int {
+  var end = at;
+  while (end < len(b) && b[end] != 32 && b[end] != 9) {
+    end += 1;
+  }
+  return some_of(at, end);
+}
+
+def after_digits(b: Bytes, at: Int) -> Int {
+  var end = at;
+  while (end < len(b) && b[end] >= 48 && b[end] <= 57) {
+    end += 1;
+  }
+  return some_of(at, end);
+}
+
+// Up to where `what` stands next, which is not taken.
+def before_text(b: Bytes, at: Int, what: Bytes) -> Int {
+  for end in at .. len(b) {
+    if (after_text(b, end, what) >= 0) {
+      return some_of(at, end);
+    }
+  }
+  return -1;
+}
+
+private def some_of(at: Int, end: Int) -> Int {
+  return match (end > at) {
+    true => end,
+    false => -1,
+  };
+}
+
+def piece(b: Bytes, at: Int, end: Int) -> String {
+  return text(slice(b, at, end));
+}

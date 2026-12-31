@@ -9,6 +9,9 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **IGL, an intermediate grammar language** (`std:igl`): a grammar of lines as rules of ten plain steps. It is checked and kept in a
+  space, each rule, step, text and place an entry of it (`igl_put`), and from there it reads lines (`igl_reader`, `igl_read`) or becomes a
+  Synaptic module that is compiled with a program (`igl_synaptic`); both say the same. `igl_say` puts what a line says into a space.
 - **The library is a folder of Synaptic files**, `library/`, one for each module: the reader of texts (`reading.synaptic` and its parts),
   the linking of words (`links.synaptic`), lists, texts, maps and the rest. They stood quoted inside three C++ files. Not a byte of a
   module changed; `synaptic lib` lists them by the alphabet. Without CMake a `synaptic` takes two commands, of which the first puts the

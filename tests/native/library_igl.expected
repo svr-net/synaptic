@@ -1,0 +1,8 @@
+Some([[bash, package], [bash, installed on, 2026-11-20], [bash, has version, 5.2]]) true
+Some([[vim, removed, system], [nano, removed, system]]) true
+Some([]) true
+None true
+None true
+7 4 [[bash, installed on, 2026-11-20, ->], [bash, has version, 5.2, ->]]
+ec80854f5ae6d82a5010c13477ade3a5d54e1ad68455ed5918270b22fad12103
+exit 0

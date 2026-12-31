@@ -26,6 +26,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 - Reading a text is a call of the language, `read_into(S, path)`. The reader is the library's `std:reading` and its parts
   (`library/reading*.synaptic`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
   is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).
+- IGL, the intermediate grammar language, is `std:igl` (`library/igl.synaptic`, and `library/igl.run.synaptic`, which the modules it makes run
+  on). It reads lines by grammars that are given to it. What finds a grammar in bytes was tried in a throwaway script only and is not here.
 
 ## What comes next
 
