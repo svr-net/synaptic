@@ -133,7 +133,7 @@ TEST(igl, order_does_not_say_who_does_it_where_a_word_does) {
 TEST(igl, rules_nest_so_deep_and_no_deeper) {
   const std::string program = "import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" +
                               grammar({"grammar g", "rule l", "  is \"(\"", "  call l", "  is \")\"", "rule l", "  is \"x\""}) +
-                              "))));\nfor n in [1, 63, 64] {\n  var s = \"x\";\n  for i in 0 .. n {\n    s = \"(\" + s + \")\";\n  }\n  print(is_some(igl_read(r, s)));\n}\n";
+                              "))));\nlet depths: List<Int> = [1, 63, 64];\nfor n in depths {\n  var s = \"x\";\n  for i in 0 .. n {\n    s = \"(\" + s + \")\";\n  }\n  print(is_some(igl_read(r, s)));\n}\n";
   prints(program, "true\ntrue\nfalse\n");
 }
 
