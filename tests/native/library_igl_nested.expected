@@ -1,0 +1,69 @@
+grammar sites
+records on more
+rule record
+  take l to "\n"
+  is "\n"
+  read l head
+  take x rest
+  read x body1
+rule more
+  is " "
+  take x rest
+rule head
+  is "site "
+  take p2 rest
+  about p2
+rule head
+  take all rest
+rule body1
+  take x rest
+  read x part1 on more1
+rule more1
+  is "   "
+  take x rest
+rule more1
+  is "  \t"
+  take x rest
+rule more1
+rule part1
+  is "  "
+  take l to "\n"
+  is "\n"
+  read l line
+  take x rest
+  read x body2
+rule body2
+  take x rest
+  read x part2 on more2
+rule more2
+  is "     "
+  take x rest
+rule more2
+  is "    \t"
+  take x rest
+rule more2
+rule part2
+  is "    "
+  take l to "\n"
+  is "\n"
+  read l line
+  take x rest
+rule line
+  is "host "
+  take p2 to " "
+  is " "
+  take p3 digits
+  about p2
+  lies it up
+  link it "host 3" p3
+rule line
+  is "rack "
+  take p2 rest
+  about up p2
+  lies it up
+rule line
+  take all rest
+
+Some([[rome r1, rome], [ivy, rome r1], [ivy, host 3, 3]])
+Some([[backup, Unit After, net], [backup, Service User, root]])
+exit 0

@@ -2760,13 +2760,16 @@ that fits is taken; the one a line is read by has to fit all of the line. These 
 | `call RULE [PLACE]` | the rule takes what it takes, and the place gets what it stands for |
 | `many RULE` | the same as often as the rule fits, or not at all |
 | `read PLACE RULE` | what the place holds is read by the rule, which has to fit all of it; the line goes on where it was |
+| `read PLACE RULE on RULE` | the place is divided into [records](#records-within-records) as a text is, `from`, `on` or `between` lines that fit the second rule, and each is read by the first, with an `it` of its own |
 | `whole PLACE` | the place gets all that is left, and nothing is taken: first in a rule that reads a place, all that the place holds |
 | `give PLACE` | what this rule stands for where it is called; without it, all that it took |
 | `about A` | A is what `it` stands for in all that this line or [record](#records-of-several-lines) says, before and after this step |
+| `about up A` | the same with the name of what is around it, a space, and A |
+| `above A` | A is what `up` stands for: the record around this one is about A |
 | `lies A B` | says that A lies in B |
-| `link A LABEL B` | says a link from A to B |
+| `link A LABEL B` | says a link from A to B; of several labels one is made, with a space between them |
 
-A, B and LABEL are places filled before, texts, or `it`; a fact with `it` is left out where nothing says what it is. A text stands in quotation marks, with `\n`, `\t`,
+A, B and LABEL are places filled before, texts, `it`, or `up`, the `it` of the record around; a fact with `it` or `up` is left out where nothing says what that is. A text stands in quotation marks, with `\n`, `\t`,
 `\"` and `\\`; the name of a grammar, a rule or a place is letters, digits and `_`, a letter first. What
 a line says comes as a list of facts: two names for a thing and what it lies in, three for a link, its
 label in the middle.
@@ -2903,7 +2906,7 @@ Err(these lines have no form that enough of them share)
   this rule's lines from those of the others ("install 1").
 - Each line speaks of one thing, the others are linked from it: the place whose values tell the most of what
   stands in the other places. This is a guess from counting, and the step to look at first.
-- It finds records of several lines ([below](#records-of-several-lines)), and nothing that nests deeper. Where fewer than half of the lines have a form worth a rule, as in prose, it
+- It finds records of several lines ([below](#records-of-several-lines)), and records within them. Where fewer than half of the lines have a form worth a rule, as in prose, it
   gives an error and no grammar. A dozen lines may do; it looks at 4,000 at most, taken from all of the sample.
 - Fields are looked for within fields in the same way, three deep, where that takes fewer bits and some part
   is one that names stand in: a date is left whole. Such a field has rules of its own, the last of which takes
@@ -3045,6 +3048,128 @@ Some([[nano, Section, editors]])
 - What stands further in under a line with a name, as the rest of a long value, is read and not said. Neither are lines under a first line
   that have no form themselves.
 - A text that is read in blocks may end within a record: keep the last record of a block and put it before the next block.
+
+#### Records within records
+
+A record may hold records. `read PLACE RULE on RULE` divides what a place holds as a text is divided, and reads each part with an
+`it` of its own; `up` is there the `it` of the record around it. `igl_build` finds two kinds: lines that stand further and further
+in, each under the one it belongs to, and records with sections, as `[Unit]` and `[Service]`:
+
+```synaptic
+import "std:igl";
+
+const SITES: List<String> = [
+  "site oslo", "  rack r1", "    host ash 14", "    host elm 9", "  rack r2", "    host oak 21",
+  "site bonn", "  rack r1", "    host fir 30", "  rack r3", "    host yew 7", "    host box 12",
+  "site cork", "  rack r2", "    host bay 5", "    host fig 18", "  rack r4", "site kyiv",
+  "  rack r1", "    host nut 11"
+];
+
+def main() -> Result<Unit, String> with actor_io {
+  var sites = "";
+  for line in SITES {
+    sites += line + "\n";
+  }
+  let source = try igl_build("sites", bytes(sites));
+  print(source);
+  let reader = try igl_reader(try igl_put(source));
+  for record in igl_records(reader, "site rome\n  rack r1\n    host ivy 3\n") {
+    print(igl_read(reader, record));
+  }
+  var units = "";
+  for what in ["mail", "web", "clock", "print", "sound"] {
+    units += "[Unit]\nDescription=" + what + "\n\n[Service]\nUser=u" + what + "\nType=simple\n\n";
+  }
+  let services = try igl_reader(try igl_put(try igl_build("services", bytes(units))));
+  for record in igl_records(services, "[Unit]\nAfter=net\nDescription=backup\n\n[Service]\nUser=root\n") {
+    print(igl_read(services, record));
+  }
+  return Ok();
+}
+```
+
+prints
+
+```
+grammar sites
+records on more
+rule record
+  take l to "\n"
+  is "\n"
+  read l head
+  take x rest
+  read x body1
+rule more
+  is " "
+  take x rest
+rule head
+  is "site "
+  take p2 rest
+  about p2
+rule head
+  take all rest
+rule body1
+  take x rest
+  read x part1 on more1
+rule more1
+  is "   "
+  take x rest
+rule more1
+  is "  \t"
+  take x rest
+rule more1
+rule part1
+  is "  "
+  take l to "\n"
+  is "\n"
+  read l line
+  take x rest
+  read x body2
+rule body2
+  take x rest
+  read x part2 on more2
+rule more2
+  is "     "
+  take x rest
+rule more2
+  is "    \t"
+  take x rest
+rule more2
+rule part2
+  is "    "
+  take l to "\n"
+  is "\n"
+  read l line
+  take x rest
+rule line
+  is "host "
+  take p2 to " "
+  is " "
+  take p3 digits
+  about p2
+  lies it up
+  link it "host 3" p3
+rule line
+  is "rack "
+  take p2 rest
+  about up p2
+  lies it up
+rule line
+  take all rest
+
+Some([[rome r1, rome], [ivy, rome r1], [ivy, host 3, 3]])
+Some([[backup, Unit After, net], [backup, Service User, root]])
+```
+
+- A line with others under it is called with the name of what it is in where its own name comes again elsewhere: the rack `r1` in
+  Rome is `rome r1`, so that no host of one `r1` lies in another. A thing with nothing under it is called so only where its lines say
+  more of it, as a size.
+- A name in a section is said with that of the section, `Service User`. What the record is about is the value of a name that nine in ten
+  records at least have another value of; two with the same value are read as one thing.
+- Lines on all levels have one set of rules where they have a form, and each level its own where they are names and values. A line that
+  fits none is read and not said, and neither is what stands under it.
+- As many levels are read as the sample had. A text whose lines on one level begin with different blanks is not divided so, nor one whose
+  lines differ by a mark alone, as "+ name" and "- name".
 
 `std:grammar` reads text by a grammar learned from a treebank: sentences that people have
 read, each word with its lemma, its part of speech and the relation that joins it to the
