@@ -27,10 +27,10 @@ nav.toc a[aria-current]{color:var(--ink);border-bottom-color:#ff5c8a}
 </head>
 <body>
 <header class="top"><div class="bar"><a class="brand" href="index.html">Meaning </a>
-<nav class="toc" aria-label="Pages"><a href="index.html#try">Try it</a><a href="index.html#how">How it works</a><a href="index.html#measured">Measured</a><a href="tandem.html">With Conforma</a><a href="codemap.html" aria-current="page">Code map</a></nav></div></header>
+<nav class="toc" aria-label="Pages"><a href="index.html#try">Try it</a><a href="index.html#how">How it works</a><a href="index.html#measured">Measured</a><a href="tandem.html">With Conforma</a><a href="codemap.html" aria-current="page">Code map</a><a href="../index.html">The language</a></nav></div></header>
 <main>
 <h1>Meaning code map</h1>
-<p>A program in Conforma (<code>src/engine/</code>), compiled ahead of time by the compiler of the <code>conforma/</code> submodule into one executable and a WebAssembly library.</p>
+<p>A program in Conforma (<code>src/engine/</code>), compiled ahead of time by the compiler of this same repository into one executable and a WebAssembly library.</p>
 <pre>text --64 KiB pieces--&gt; ingest (parts, SHA-1) --par_collect--&gt; std:links (the grammar of English) --linkages--&gt; reader --facts--&gt; program
 program --encode: every fact read (no limit on its size)--&gt; &lt;branch&gt;.meaning (H S N R F E [K], CRC-32, DEFLATE, SHA-256)
 &lt;branch&gt;.meaning --decode--&gt; program --expand: what a question needs, or all of it--&gt; spheres, points and edges in the space Meaning --over, under, match, nearest--&gt; answers
@@ -59,9 +59,9 @@ the page, meaning serve --Held (a pinned actor)--&gt; the program kept decoded, 
 <tr><td><code>src/engine/index.conforma</code></td><td class="n" data-lines="src/engine/index.conforma">-</td><td>What the index holds under a word, a link, a suffix, a name or a year, and where that is kept; every part of it counted, each entry looked up by its name.</td></tr>
 <tr><td><code>src/engine/main.conforma</code></td><td class="n" data-lines="src/engine/main.conforma">-</td><td>The <code>meaning</code> executable: options, commands, branches, keys, and <code>serve</code>.</td></tr>
 <tr><td><code>src/engine/lib.conforma</code></td><td class="n" data-lines="src/engine/lib.conforma">-</td><td>The WebAssembly library for the page: the same answers, a source fed in pieces.</td></tr>
-<tr><td><code>conforma/grammar/en.grammar</code></td><td class="n">-</td><td>What is the same for every text: links, templates, endings, suffixes, lists and rules, 18,854 entries of the index in the space's own bytes. Part of Conforma.</td></tr>
+<tr><td><code>../grammar/en.grammar</code></td><td class="n">-</td><td>What is the same for every text: links, templates, endings, suffixes, lists and rules, 18,854 entries of the index in the space's own bytes. Part of Conforma.</td></tr>
 <tr><td><code>grammar/en.words</code></td><td class="n">-</td><td>The words that fill the templates: 92,416 stems, forms of stems and first names, in the same form. A store keeps it once, under its SHA-256.</td></tr>
-<tr><td><code>conforma/ (submodule)</code></td><td class="n">-</td><td>The language: compiler, runtime and library, pinned to a release.</td></tr>
+<tr><td><code>../</code></td><td class="n">-</td><td>The language: compiler, runtime and library, built with the engine from the same commit.</td></tr>
 <tr><td><code>meaning.js</code></td><td class="n" data-lines="meaning.js">-</td><td>The page's wrapper: names the engine's functions and streams sources in; its workers and the store the browser keeps are Conforma's.</td></tr>
 <tr><td><code>index.html</code></td><td class="n" data-lines="index.html">-</td><td>The page, and its drawing of the space.</td></tr>
 <tr><td><code>tandem.html</code></td><td class="n" data-lines="tandem.html">-</td><td>Four sentences and three questions followed through Meaning and Conforma. It replays recorded output, which the page test compares with the engine's.</td></tr>
@@ -74,7 +74,7 @@ the page, meaning serve --Held (a pinned actor)--&gt; the program kept decoded, 
 <tr><td><code>tests/quality/backtest.mjs</code></td><td class="n" data-lines="tests/quality/backtest.mjs">-</td><td>The gate's other way round: writes sentences from known facts with every common noun and verb of WordNet, reads them and compares.</td></tr>
 <tr><td><code>tests/engine/lib_test.cpp</code></td><td class="n" data-lines="tests/engine/lib_test.cpp">-</td><td>The library's functions, called natively as C calls them.</td></tr>
 <tr><td><code>tests/coverage.mjs</code></td><td class="n" data-lines="tests/coverage.mjs">-</td><td>Which lines of the engine all of these run: a release needs 95 of 100.</td></tr>
-<tr><td><code>Dockerfile</code></td><td class="n" data-lines="Dockerfile">-</td><td>Every build and test: Conforma from the submodule, the engine, its tests and the lines they run, the library, the site, the quality gate.</td></tr>
+<tr><td><code>../Dockerfile</code></td><td class="n">-</td><td>Every build and test of the language and of Meaning, the lines they run, the library, the website and the quality gate.</td></tr>
 </tbody></table>
-<p><a href="https://github.com/svr-net/meaning">Source</a></p>
+<p><a href="https://github.com/svr-net/synaptic/tree/main/meaning">Source</a></p>
 </main></body></html>

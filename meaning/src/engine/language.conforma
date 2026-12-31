@@ -2,7 +2,7 @@
 //
 //   the sphere "grammar"   what is the same whatever is read: the templates of the links, the endings and the patterns that words fill,
 //                          the suffixes that make a word of another, the closed classes, every list of words the reader and the
-//                          questions go by, and which word a phrase belongs to. It is Conforma's (conforma/grammar/en.grammar).
+//                          questions go by, and which word a phrase belongs to. It is Conforma's (grammar/en.grammar).
 //   the sphere "words"     the stems that fill the patterns, WordNet's words and first names, each with the pattern it fills and what
 //                          it says of the phrases beside it. It is the store's (<SHA-256>.words).
 //

@@ -43,6 +43,10 @@
 <li><a href="interop.html">C, C++ and JavaScript</a></li>
 <li><a href="binary.html">Binary data</a></li>
 </ul>
+<p>Written in it</p>
+<ul>
+<li><a href="meaning/index.html">Meaning: ask a text</a></li>
+</ul>
 <p>This release</p>
 <ul>
 <li><a href="performance.html">Performance</a></li>
@@ -588,7 +592,7 @@ p43 3 4
 </tbody></table></div>
 <p>A thread that waits looks again and again: at once for the first part of a millisecond, then after a short pause that grows with the wait, to a millisecond at most. So a short wait takes no longer for it, and an idle thread leaves its processor to others.</p>
 <p>While a handler awaits a reply its thread runs the actor it waits for, so a valid schedule cannot deadlock; a real cycle ends in a timeout after <code>ask_timeout</code>. A sender to a full <code>mailbox</code> waits for room, then gets <code>MailboxFull</code>.</p>
-<p>The whole suite runs under ThreadSanitizer (<code>docker build --target tsan</code>). The full account: <a href="https://github.com/svr-net/conforma/blob/main/docs/concurrency.md">docs/concurrency.md</a>.</p>
+<p>The whole suite runs under ThreadSanitizer (<code>docker build --target tsan</code>). The full account: <a href="https://github.com/svr-net/synaptic/blob/main/docs/concurrency.md">docs/concurrency.md</a>.</p>
 </div></section>
 <section class="band b2 pager-band"><div class="in">
 <nav class="pager" aria-label="Previous and next page">
@@ -598,7 +602,7 @@ p43 3 4
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

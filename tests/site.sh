@@ -36,7 +36,8 @@
 #                                                       program (listed at the end of the run)
 # The text between <code> and </code></pre>, with its entities read (&lt; &gt; &quot; &#39;
 # &amp;), is compared. Every program and every output file is shown on some page, every
-# internal link and anchor resolves, the menu is the same on every page and lists the open
+# internal link and anchor resolves (a link into meaning/, to the page of the folder meaning/ beside
+# the site's: the website holds both), the menu is the same on every page and lists the open
 # page's sections, and nothing is loaded from another site.
 set -u
 bin=$1
@@ -246,7 +247,10 @@ for page in "$site"/*.html; do
     if [ -z "$target" ]; then
       target_file=$page
     else
-      target_file=$site/$target
+      case $target in
+        meaning/*) target_file=$site/../$target ;;
+        *) target_file=$site/$target ;;
+      esac
     fi
     if [ ! -f "$target_file" ]; then
       fail "$pname links to $link: no such file"

@@ -1,12 +1,12 @@
 # The words of English
 
 `en.words` is the words a text is read by: 92,416 stems, forms of stems and first names, 2,241,283 bytes. It is a part of a Conforma space
-in the bytes the space keeps ("Parts" in `conforma/docs/language.md`), loaded as it is into the space where the names and the facts lie, and a
+in the bytes the space keeps ("Parts" in `docs/language.md`), loaded as it is into the space where the names and the facts lie, and a
 store keeps it once, as `<SHA-256>.words`. There is no text it is made from any more.
 
-The grammar whose templates these words fill is Conforma's, `conforma/grammar/en.grammar`: links, templates, patterns, endings, suffixes,
+The grammar whose templates these words fill is Conforma's, `grammar/en.grammar` at the root: links, templates, patterns, endings, suffixes,
 and the lists and rules the reader and the questions go by. What is in it, what its links say and what it does not read yet is told in
-`conforma/grammar/README.md`. It holds no noun, verb, adjective, adverb or name; a stem names the pattern it fills, and no pattern
+`grammar/README.md` at the root. It holds no noun, verb, adjective, adverb or name; a stem names the pattern it fills, and no pattern
 names a stem. `en.words` is tagged with the SHA-256 of the grammar it goes with, and another grammar is refused.
 
 ## What an entry holds
@@ -55,7 +55,7 @@ read by the old one keeps both.
 ## The links
 
 The kinds of relation the reader stores are paths of the grammar's link types (`S O`, `S P MV J`, `M J`, `MX`, …) and the
-base forms of the words on those paths. What each link type says is described in `conforma/grammar/README.md`.
+base forms of the words on those paths. What each link type says is described in `grammar/README.md` at the root.
 
 ## Where the words come from
 

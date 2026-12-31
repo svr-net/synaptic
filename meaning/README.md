@@ -6,8 +6,8 @@ sentence, no word and no wording is kept. What it keeps is a program: files that
 (no limit is put on their size: 10.7 MB of FineWeb-Edu gives a program of 3.1 MB, 1/3.5 of the text);
 running the program works out what follows from them, which is never stored.
 
-The engine is a [Conforma](https://github.com/svr-net/conforma) program (`src/engine/*.conforma`), compiled ahead of time by
-the Conforma compiler of the `conforma/` submodule into one native executable, `meaning`, and into a WebAssembly library for
+The engine is a program (`src/engine/*.conforma`) in [Conforma](../README.md), the language of this repository, compiled ahead of time by
+the compiler of the same commit into one native executable, `meaning`, and into a WebAssembly library for
 the page. It reads text by Conforma's grammar of English, linked by its `std:links`; it learns nothing from text and counts nothing. It
 has no C++ of its own.
 
@@ -17,7 +17,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 
 | Where | What | |
 |---|---|---|
-| Conforma, `conforma/grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,854 entries, 3,447,970 bytes |
+| Conforma, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,854 entries, 3,447,970 bytes |
 | the store, `<SHA-256>.words` | the words that fill the templates: stems, their forms, first names | 92,417 entries, 2,241,283 bytes, once for all branches |
 | the store, `<branch>.meaning` and `sections/` | what the texts say | as many as their facts need |
 
@@ -31,7 +31,7 @@ quality gate of `tests/quality` (below), and carries its report.
 
 ## How it works
 
-1. **Read.** Each sentence is read by Conforma's grammar of English (`conforma/grammar`, `grammar/README.md`), linked by its
+1. **Read.** Each sentence is read by Conforma's grammar of English (`../grammar`, `grammar/README.md`), linked by its
    `std:links`. The grammar is a fixed set of definitions and templates: a placeholder says which links a word may make to its left and
    to its right (a verb wants a subject to its left and may take an object to its right). The words that fill the placeholders,
    WordNet's stems and first names, are the store's, and no noun, verb, adjective or name is in the grammar. A sentence is
@@ -530,20 +530,22 @@ What follows was measured with earlier releases, which read by another grammar, 
 
 ## Build and test
 
-Everything is built and tested through the Dockerfile (`git submodule update --init` first):
+Everything is built and tested through the repository's one `Dockerfile`, from its root:
 
 ```
-make test        # docker build --target test: tests/engine (Conforma) and tests/cli.sh
-make wasm-test   # docker build --target wasm-test: the WebAssembly library under Node.js
-make site        # docker build --target site -o _site
-make tools       # the meaning executable, into build/tools
-make quality     # docker build --target quality: the quality gate, its report in build/quality/quality.md
-make coverage    # docker build --target coverage: which lines of the engine the tests run, build/coverage/coverage.md
+make fineweb-cache                                      # the samples the tests read, once
+F="--build-context fineweb=.cache/fineweb"
+docker build $F --target tools -o out/tools .           # the meaning executable, its grammar and its words
+docker build $F --target meaning .                      # tests/engine (Conforma), tests/cli.sh and tests/index_test.mjs
+docker build $F --target quality -o out/quality .       # the quality gate, and its report quality.md
+docker build $F --target meaning-coverage -o out/cov .  # which lines of the engine the tests run, coverage.md
+docker build --target meaning-wasm .                    # the WebAssembly library under Node.js
+docker build $F --target website -o _site .             # the website, this program's page in meaning/
 ```
 
 `make fineweb-cache` downloads the FineWeb-Edu samples (20 documents, 8 of 43 to 108 KB, 6 of 449 to 641 KB) once into `.cache/fineweb`;
 the builds pass them in when present, and the quality gate says so when it was not given the six.
-`node tests/page_test.mjs _site` opens the built page in Chrome (playwright-core) and uses it as a reader would; CI runs it on
+`node meaning/tests/page_test.mjs _site/meaning` opens the built page in Chrome (playwright-core) and uses it as a reader would; CI runs it on
 every pull request and on the deployed site.
 
 ## Layout
@@ -552,7 +554,7 @@ every pull request and on the deployed site.
 |---|---|
 | `src/engine/` | the engine, in Conforma: reader, program, ingest, file, store, the space (language, expand, world, index), compiled, query, main (the executable), lib (the page's library) |
 | `grammar/` | `en.words`, the words that fill the grammar's templates, as a store keeps them; what they are and the license of WordNet, which they come from |
-| `conforma/` | the Conforma compiler and runtime (submodule, pinned) |
+| `../` | the language: compiler, runtime, library and `grammar/en.grammar` |
 | `tests/` | `engine/` (the modules), `cli.sh` (the executable), `index_test.mjs` (all of it found through the index), `wasm_test.mjs`, `page_test.mjs`, `quality/` (the quality gate), `texts/` |
 | `docs/4.0-conforma.md` | why and how the engine moved onto Conforma, and what was removed |
 | `docs/earlier-releases.md` | what was measured of the releases before this one: time, memory, file size and quality |

@@ -1,3 +1,4 @@
+# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Conforma is built and tested through this file only.
 #
 #   docker build --target test     -o out .   g++ Release, warnings are errors; runs test_conforma as one process for
@@ -29,6 +30,16 @@
 #                                             tests/grammar/ read by it (tests/grammar.sh)
 #   docker build --target browser  -o out .   `conforma build --target wasm --lib`: the libraries of
 #                                             tests/native/exported/ called from a page in headless Chromium
+#
+# And of meaning/, the program that reads text into facts (its sources in meaning/src/engine, compiled by the compiler built here):
+#
+#   docker build --target meaning  -o out .   its tests: meaning/tests/engine, tests/cli.sh (the executable) and
+#                                             tests/index_test.mjs
+#   docker build --target tools    -o out .   the `meaning` executable, en.grammar and en.words
+#   docker build --target meaning-wasm -o out .  the page's WebAssembly library under Node.js (tests/wasm_test.mjs)
+#   docker build --target quality  -o out .   the quality gate: tests/quality scored, the report in out/quality.md
+#   docker build --target meaning-coverage -o out .  which lines of the engine its tests run, 95 of 100 at least
+#   docker build --target website  -o _site . the website: site/ and, in meaning/, the page that reads a text
 #
 # Each target writes what it measured into the output directory (test.txt, cli.txt, bench.txt, ...).
 # The base image is pinned by digest and taken from Google's mirror of Docker Hub. So is the image the release
@@ -92,6 +103,7 @@ RUN { sh tests/cli.sh /app/build/conforma /app/examples > /out/cli.txt 2>&1; s=$
 # every function has an entry for each built-in, gate and library function (tests/site.sh).
 # site/ comes in last, so that a change to the site builds nothing again; no other image holds it.
 COPY site/ site/
+COPY meaning/index.html meaning/tandem.html meaning/codemap.html meaning/
 RUN { sh tests/site.sh /app/build/conforma /app/site /app/src > /out/site.txt 2>&1; s=$?; cat /out/site.txt; exit $s; }
 
 FROM scratch AS test
@@ -275,6 +287,7 @@ RUN mkdir -p /cov/programs; t0=$(date +%s); \
 # runs only this again.
 COPY tests/site.sh tests/
 COPY site/ site/
+COPY meaning/index.html meaning/tandem.html meaning/codemap.html meaning/
 RUN t=$(date +%s); { sh tests/site.sh /app/build/conforma /app/site /app/src > /out/site.txt 2>&1; s=$?; }; \
     echo "$(($(date +%s) - t))" >> /steps; echo "tests/site.sh: exit $s, $(tail -n 1 /steps) s" >> /out/runs.txt; \
     grep -v '^ok ' /out/site.txt | tail -n 40
@@ -383,6 +396,7 @@ COPY --from=dist-wasm /check/wasm.txt /check/wasm.txt
 RUN cat /check/wasm.txt >> /out/dist.txt
 COPY CMakeLists.txt CHANGELOG.md /check/repository/
 COPY include/conforma/common.hpp /check/repository/include/conforma/common.hpp
+COPY meaning/src/engine/program.conforma /check/repository/meaning/src/engine/program.conforma
 COPY .github/release.sh /check/repository/.github/release.sh
 COPY tests/release.sh /check/release.sh
 RUN { sh /check/release.sh /check/repository /out/conforma-*-linux-x86_64.tar.gz /out/conforma-*-linux-x86_64.tar.gz.sha256 > /out/release.txt 2>&1; s=$?; \
@@ -447,3 +461,162 @@ RUN mkdir -p /out && { build/test_conforma --bench --filter=bench > /out/bench.t
 
 FROM scratch AS bench
 COPY --from=bench-run /out/ /
+
+# ===== meaning/: text read into facts, a program of the language ================================
+# FineWeb-Edu samples, as the datasets server answers: rows.json (20 documents), large.json (8 long ones) and
+# larger.json (6 of 449 to 641 KB). Never downloaded here: `make fineweb-cache` downloads them once into .cache/fineweb, and
+# builds pass that directory in place of this stage (`docker build --build-context fineweb=.cache/fineweb ...`; CI restores it
+# from the Actions cache). Without them this stage is three empty answers, and the checks that read them say so and pass over
+# them.
+FROM scratch AS fineweb
+COPY <<EOF /rows.json
+{}
+EOF
+COPY <<EOF /large.json
+{}
+EOF
+COPY <<EOF /larger.json
+{}
+EOF
+
+# The compiler and its native runtime (the stage `installed`), where there are Node.js and Emscripten too.
+FROM wasm-toolchain-new AS meaning-toolchain
+COPY --from=installed /opt/conforma /opt/conforma
+
+# The runtime compiled for WebAssembly as the stage `wasm-build` compiles it, but with vector instructions (-msimd128), which make the
+# links between near names in half the time: what the page's library is linked with.
+FROM wasm-toolchain-new AS simd-build
+COPY include/ include/
+COPY src/ src/
+RUN mkdir -p /wasm \
+ && ls src/*.cpp | grep -v '^src/main.cpp$' | xargs -P "$(nproc)" -I{} sh -c \
+      'em++ -std=c++20 -O2 -msimd128 -ffp-contract=off -fwasm-exceptions -Iinclude -Isrc -c {} -o /wasm/$(basename {} .cpp).o' \
+ && emar rcs /wasm/libconforma.a /wasm/*.o
+
+# --- what English is read by
+# What the reader reads English by, two files of the space's own bytes, loaded as they are (meaning/grammar/README.md): Conforma's grammar, the
+# same whatever is read, and the words that fill its patterns, which a store keeps. The page takes them packed, and by the words' SHA-256
+# whether it has them.
+FROM wasm-toolchain-new AS language
+COPY grammar/en.grammar meaning/grammar/en.words /
+RUN mkdir /packed && for f in en.grammar en.words; do gzip -9 -n -c /$f > /packed/$f.gz; done \
+ && sha256sum /en.words | cut -c1-64 > /packed/en.words.sha256
+
+# --- the engine
+# The executable reads its grammar from MEANING_GRAMMAR, else from en.grammar beside where it was built (/app/build), and en.words beside it.
+FROM meaning-toolchain AS engine-build
+COPY meaning/src/engine/ src/engine/
+# A warning fails the build too: the space's links between near neighbours made and used by no question (W0601) is one.
+RUN mkdir -p build && /opt/conforma/bin/conforma check --strict src/engine/main.conforma \
+ && /opt/conforma/bin/conforma build src/engine/main.conforma -o build/meaning
+COPY --from=language /en.grammar /en.words build/
+
+FROM scratch AS tools
+COPY --from=engine-build /app/build/meaning /app/build/en.grammar /app/build/en.words /
+
+# The engine's tests: the modules checked one by one (tests/engine/engine_test.conforma against its .expected), the executable as a user
+# runs it (tests/cli.sh), on the built-in texts and the FineWeb-Edu samples, and everything it goes by found through its one index
+# (tests/index_test.mjs, the report in out/index.txt).
+FROM engine-build AS engine-test-build
+COPY meaning/tests/engine/ tests/engine/
+RUN /opt/conforma/bin/conforma build tests/engine/engine_test.conforma -o build/engine_test
+FROM engine-test-build AS engine-test-run
+COPY meaning/tests/cli.sh meaning/tests/index_test.mjs meaning/tests/part.mjs tests/
+COPY meaning/tests/texts/ tests/texts/
+COPY --from=fineweb / tests/fineweb/
+RUN mkdir -p /out \
+ && { build/engine_test > /out/engine_test.txt 2>&1; s=$?; cat /out/engine_test.txt; [ $s -eq 0 ]; } \
+ && diff -u tests/engine/engine_test.expected /out/engine_test.txt \
+ && { sh tests/cli.sh build/meaning > /out/cli.txt 2>&1; s=$?; cat /out/cli.txt; [ $s -eq 0 ]; } \
+ && { node tests/index_test.mjs build/meaning build tests/texts/world.txt tests/texts/second.txt > /out/index.txt 2>&1; s=$?; cat /out/index.txt; [ $s -eq 0 ]; }
+FROM scratch AS meaning
+COPY --from=engine-test-run /out/ /
+
+# Which lines of the engine its tests run: the executable, the engine's tests and the library built once more to count them
+# (`conforma build --lines` with a compiler that counts, read by gcov: tests/coverage.mjs), then run on tests/engine, tests/cli.sh and
+# the development sentences and the checks of tests/quality. It fails when fewer than 95 of 100 lines of src/engine run; the report is
+# out/coverage.md.
+FROM meaning-toolchain AS counted-build
+COPY meaning/src/engine/ src/engine/
+COPY meaning/tests/engine/ tests/engine/
+RUN mkdir -p build /counts/meaning /counts/engine_test /counts/lib \
+ && printf '#!/bin/sh\nexec g++ "$@" -O1 --coverage -fprofile-update=atomic -fprofile-abs-path -dumpdir "$COUNTS/"\n' > /counting && chmod +x /counting \
+ && printf '%s\n' 'meaning src/engine/main.conforma' 'engine_test tests/engine/engine_test.conforma' 'lib --lib src/engine/lib.conforma' \
+    | xargs -P 3 -I{} sh -c 'set -- {}; name=$1; shift; COUNTS=/counts/$name CXX=/counting /opt/conforma/bin/conforma build --lines "$@" -o build/$name' \
+ && g++ -O1 --coverage -Ibuild tests/engine/lib_test.cpp build/lib.a -o build/lib_test -pthread
+FROM counted-build AS counted-run
+COPY --from=language /en.grammar /en.words build/
+COPY --from=language /en.grammar /en.words /
+COPY meaning/tests/coverage.mjs meaning/tests/cli.sh meaning/tests/part.mjs tests/
+COPY meaning/tests/texts/ tests/texts/
+COPY meaning/tests/quality/ tests/quality/
+COPY --from=fineweb /rows.json /large.json tests/fineweb/
+# At once, each program with one thread, as threads that count wait for one another's counts; the checks are read by a grammar file of
+# their own, as tests/cli.sh takes the one beside the executable away for a while. The development sentences are read as one text.
+RUN mkdir -p /out && printf '#!/bin/sh\n[ "$1" = --threads ] || set -- --threads 1 "$@"\nexec /app/build/meaning "$@"\n' > build/counted \
+ && chmod +x build/counted \
+ && awk '/^== / { print ""; next } !/^[+~#] /' tests/quality/fineweb.txt > /sentences.txt \
+ && printf '%s\n' 'build/engine_test' 'build/lib_test build/en.grammar build/en.words tests/texts/world.txt tests/texts/second.txt' 'sh tests/cli.sh build/counted' \
+      'env MEANING_GRAMMAR=/en.grammar node tests/quality/score.mjs build/meaning tests/quality --checks' \
+      'env MEANING_GRAMMAR=/en.grammar build/counted --repo /sentences put /sentences.txt' \
+    | xargs -P 4 -I{} sh -c 'o=$(mktemp); {} > "$o" 2>&1 || { cat "$o"; echo "FAIL {}"; exit 1; }' \
+ && node tests/coverage.mjs 95 /out /counts/meaning /counts/engine_test /counts/lib
+FROM scratch AS meaning-coverage
+COPY --from=counted-run /out/ /
+
+# The quality gate (tests/quality, see its README.md): the executable measured on three gold sets of FineWeb-Edu sentences, one
+# of them read in whole documents (precision and recall of the facts read), and on constructed checks (what is read, what
+# follows, what is found), and by the backtest, which writes sentences from facts with the nouns and verbs of WordNet and reads them
+# back; as a report in Markdown (/quality.md). It fails when a number falls below tests/quality/baseline.txt or a check fails,
+# and every deploy and release waits for it (.github/workflows/pages.yml). WordNet 3.1's database files, which the npm package
+# wordnet-db carries unchanged, are pinned by the SHA-256 of its archive.
+FROM wasm-toolchain-new AS wordnet
+ADD --checksum=sha256:9b93831ae01771d02f360c1ebf3fe415ed2426a31f2201cb0943025c7403e79a \
+    https://registry.npmjs.org/wordnet-db/-/wordnet-db-3.1.14.tgz /wordnet.tgz
+RUN mkdir -p /wordnet && tar -xzf /wordnet.tgz -C /wordnet --strip-components=2 package/dict
+FROM engine-build AS quality-run
+COPY meaning/tests/part.mjs tests/
+COPY meaning/tests/quality/ tests/quality/
+COPY --from=fineweb / tests/fineweb/
+COPY --from=wordnet /wordnet/ /wordnet/
+RUN mkdir -p /out && { node tests/quality/score.mjs build/meaning tests/quality tests/fineweb/larger.json /wordnet > /out/quality.md; s=$?; cat /out/quality.md; [ $s -eq 0 ]; }
+FROM scratch AS quality
+COPY --from=quality-run /out/ /
+
+# --- the page
+# The engine as a WebAssembly library (`export def` in src/engine/lib.conforma): meaning-core.js and meaning-core.wasm.
+FROM meaning-toolchain AS page-build
+COPY --from=simd-build /wasm/libconforma.a /opt/conforma/lib/wasm/libconforma.a
+COPY meaning/src/engine/ src/engine/
+RUN mkdir -p build/wasm && /opt/conforma/bin/conforma build --target wasm --lib src/engine/lib.conforma -o build/wasm/meaning-core
+
+# The library under Node.js through meaning.js, as the page calls it.
+FROM page-build AS page-run
+COPY --from=language /packed/ build/wasm/
+COPY meaning/meaning.js ./
+COPY meaning/tests/wasm_test.mjs tests/
+COPY meaning/tests/texts/ tests/texts/
+RUN mkdir -p /out && { node tests/wasm_test.mjs build/wasm > /out/wasm.txt 2>&1; s=$?; cat /out/wasm.txt; [ $s -eq 0 ]; }
+FROM scratch AS meaning-wasm
+COPY --from=page-run /out/ /
+
+FROM wasm-toolchain-new AS pages
+COPY Dockerfile meaning/index.html meaning/tandem.html meaning/meaning.js /count/
+COPY meaning/src/ /count/src/
+COPY meaning/grammar/ /count/grammar/
+COPY meaning/tests/ /count/tests/
+COPY meaning/index.html meaning/codemap.html meaning/tandem.html meaning/meaning.js /pages/
+# The code map's line counts are counted here, so that none can be out of date.
+RUN cd /count && grep -o 'data-lines="[^"]*"' /pages/codemap.html | sed 's/^data-lines="//; s/"$//' | while read -r files; do \
+      n=$(cat $files | wc -l) && [ "$n" -gt 0 ] && sed -i "s#data-lines=\"$files\">-<#>$n<#" /pages/codemap.html || exit 1; \
+    done && ! grep -q 'data-lines' /pages/codemap.html
+ARG BUILD_ID=dev
+RUN sed -i "s#'./meaning.js'#'./meaning.js?v=${BUILD_ID}'#; s#BUILD_ID = 'dev'#BUILD_ID = '${BUILD_ID}'#" /pages/index.html
+
+# The website: the pages of site/ as they are, and in meaning/ the page that reads a text, its library and the samples.
+FROM scratch AS website
+COPY site/ /
+COPY --from=page-build /app/build/wasm/ /meaning/
+COPY --from=language /packed/ /meaning/
+COPY --from=fineweb /rows.json /large.jso[n] /meaning/fineweb/
+COPY --from=pages /pages/ /meaning/

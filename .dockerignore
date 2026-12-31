@@ -2,3 +2,6 @@
 build
 build-*
 out
+_site
+.cache
+node_modules

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Releases the current version (kVersion in include/conforma/common.hpp) if it has no GitHub release yet: the tag
-# v<version> on this commit and a release titled "Conforma <version>" whose notes are that version's section of
+# v<version> on this commit and a release titled "Synaptic <version>" whose notes are that version's section of
 # CHANGELOG.md. The release job in .github/workflows/ci.yml runs it after a push to the default branch passes every
 # docker target; with --plan it only prints what it would do (the release-plan job, on pull requests). Needs gh with
 # GH_TOKEN; everything goes through the REST API (a release made there makes its tag), so nothing is pushed;
@@ -9,8 +9,8 @@
 #   sh .github/release.sh [--plan] [file ...]
 #
 # The files are what the release carries besides the source: what `docker build --target dist` built
-# (conforma-<version>-linux-x86_64.tar.gz and its .sha256). They go only to a release whose tag is on this commit,
-# because this commit is what they were built from.
+# (conforma-<version>-linux-x86_64.tar.gz and its .sha256), and the quality gate's report (quality-<version>.md, which must say the
+# gate passed). They go only to a release whose tag is on this commit, because this commit is what they were built from.
 #
 # A new release that is to carry files is made as a draft, the files are attached to the draft, and then it is
 # published: once published, a release of a repository with immutable releases takes no more files (GitHub answers
@@ -24,8 +24,8 @@
 # script: nothing is replaced or deleted here.
 # tests/release.sh runs this script against a stand-in for gh.
 #
-# To release: change the version in include/conforma/common.hpp and in CMakeLists.txt, and write a section
-# "## <version>" at the top of CHANGELOG.md, in a pull request. Once it is merged and green, it is released.
+# To release: change the version in include/conforma/common.hpp, CMakeLists.txt and meaning/src/engine/program.conforma, and write a
+# section "## <version>" at the top of CHANGELOG.md, in a pull request. Once it is merged and green, it is released.
 set -eu
 plan=false
 if [ "${1:-}" = "--plan" ]; then plan=true; shift; fi
@@ -33,6 +33,8 @@ version=$(sed -n 's/^inline constexpr const char\* kVersion = "\([0-9][0-9]*\.[0
 [ -n "$version" ] || { echo "release: no kVersion = \"x.y.z\" in include/conforma/common.hpp"; exit 1; }
 built=$(sed -n 's/^project(conforma VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt)
 [ "$built" = "$version" ] || { echo "release: CMakeLists.txt says ${built:-nothing}, include/conforma/common.hpp says $version"; exit 1; }
+engine=$(sed -n 's/^const RELEASE: String = "\([0-9][0-9.]*\)";.*/\1/p' meaning/src/engine/program.conforma)
+[ "$engine" = "$version" ] || { echo "release: meaning/src/engine/program.conforma says ${engine:-nothing}, include/conforma/common.hpp says $version"; exit 1; }
 notes=$(mktemp)
 errors=$(mktemp)
 trap 'rm -f "$notes" "$errors"' EXIT
@@ -46,6 +48,7 @@ for file in "$@"; do
   name=$(basename "$file")
   case "$name" in
     "conforma-$version-"*) ;;
+    "quality-$version.md") grep -q '^\*\*Gate: passed\.\*\*' "$file" || { echo "release: $file does not say the gate passed"; exit 1; } ;;
     *) echo "release: $file is not a file of version $version"; exit 1 ;;
   esac
   case "$name" in
@@ -152,13 +155,13 @@ else
     upload=""
   elif $publish; then
     out=$(gh api -X POST "repos/{owner}/{repo}/releases" -f tag_name="v$version" ${at:+-f target_commitish="$at"} \
-      -f name="Conforma $version" -F body=@"$notes" -F draft=true --jq '.id, .upload_url')
+      -f name="Synaptic $version" -F body=@"$notes" -F draft=true --jq '.id, .upload_url')
     id=$(printf '%s\n' "$out" | sed -n 1p)
     upload=$(printf '%s\n' "$out" | sed -n 2p)
     echo "v$version: a draft on $where, published once it holds the files"
   else
     out=$(gh api -X POST "repos/{owner}/{repo}/releases" -f tag_name="v$version" ${at:+-f target_commitish="$at"} \
-      -f name="Conforma $version" -F body=@"$notes" -f make_latest=true --jq .html_url)
+      -f name="Synaptic $version" -F body=@"$notes" -f make_latest=true --jq .html_url)
     echo "v$version: released on $where: $out"
   fi
   if [ $# -eq 0 ]; then exit 0; fi

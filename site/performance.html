@@ -42,6 +42,10 @@
 <li><a href="interop.html">C, C++ and JavaScript</a></li>
 <li><a href="binary.html">Binary data</a></li>
 </ul>
+<p>Written in it</p>
+<ul>
+<li><a href="meaning/index.html">Meaning: ask a text</a></li>
+</ul>
 <p>This release</p>
 <ul>
 <li><a href="performance.html" aria-current="page">Performance</a>
@@ -53,7 +57,7 @@
 <main id="main">
 <section class="band"><div class="in">
 <h1>Performance, as measured</h1>
-<p class="lede">Measured on the shared 4-core machine Conforma is developed on, through the Dockerfile's targets; <a href="https://github.com/svr-net/conforma/blob/main/docs/measured.md">docs/measured.md</a> has the conditions. Times move by some per cent from run to run.</p>
+<p class="lede">Measured on the shared 4-core machine Conforma is developed on, through the Dockerfile's targets; <a href="https://github.com/svr-net/synaptic/blob/main/docs/measured.md">docs/measured.md</a> has the conditions. Times move by some per cent from run to run.</p>
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="compiled">Compiled against the interpreter and against hand-written C++</h2>
@@ -248,7 +252,7 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 <section class="band"><div class="in">
 <h2 id="tests">How it is tested</h2>
-<p>Every pull request runs the unit tests, the command-line checks, and every test program both compiled and interpreted, with g++, clang++, ASan+UBSan, TSan, WebAssembly by an old and a new Emscripten, a browser and a GPU in software; how many there are is in <a href="https://github.com/svr-net/conforma/blob/main/docs/measured.md">docs/measured.md</a>. Every program and every function on this site is checked too (<code>tests/site.sh</code>). Coverage of <code>src/</code> and <code>include/</code> (release 3.3.0): 99.6% of the lines, 99.7% of the functions, 84.5% of the branches.</p>
+<p>Every pull request runs the unit tests, the command-line checks, and every test program both compiled and interpreted, with g++, clang++, ASan+UBSan, TSan, WebAssembly by an old and a new Emscripten, a browser and a GPU in software; how many there are is in <a href="https://github.com/svr-net/synaptic/blob/main/docs/measured.md">docs/measured.md</a>. Every program and every function on this site is checked too (<code>tests/site.sh</code>). Coverage of <code>src/</code> and <code>include/</code> (release 3.3.0): 99.6% of the lines, 99.7% of the functions, 84.5% of the branches.</p>
 <p class="note">Not measured: actor throughput against a runtime with locks, recall after large changes to the field, fairness of the pool under load.</p>
 </div></section>
 <section class="band pager-band"><div class="in">
@@ -259,7 +263,7 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

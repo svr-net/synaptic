@@ -43,6 +43,10 @@
 <li><a href="interop.html">C, C++ and JavaScript</a></li>
 <li><a href="binary.html">Binary data</a></li>
 </ul>
+<p>Written in it</p>
+<ul>
+<li><a href="meaning/index.html">Meaning: ask a text</a></li>
+</ul>
 <p>This release</p>
 <ul>
 <li><a href="performance.html">Performance</a></li>
@@ -91,7 +95,7 @@ the nail lies in: fruit
 </figure>
 <ul>
 <li><code>point(S, name)</code> is where a thing lies, <code>point(S, [...])</code> a place made of numbers. Points of two spaces never mix (E0301), and a literal of the wrong length is an error (E0308).</li>
-<li><code>dist(a, b)</code> is the angle between two places. <code>a ~ b</code> is the distance <code>nearest</code> goes by: <code>dist</code> times how far the space is stretched there. It is no metric (<a href="https://github.com/svr-net/conforma/blob/main/docs/tradeoffs.md">what that costs</a>).</li>
+<li><code>dist(a, b)</code> is the angle between two places. <code>a ~ b</code> is the distance <code>nearest</code> goes by: <code>dist</code> times how far the space is stretched there. It is no metric (<a href="https://github.com/svr-net/synaptic/blob/main/docs/tradeoffs.md">what that costs</a>).</li>
 <li><code>zoom(S, 2.0)</code> stretches everything, <code>zoom(S, 3.0, at: place, width: 0.5)</code> what lies about a place.</li>
 <li>With <code>in:</code> beside <code>at:</code> a thing goes as near to its position as it can and lies in what is named, and in nothing else.</li>
 </ul>
@@ -250,7 +254,7 @@ print(nearest(Docs, "Qubit Registers", 1)[0].name, size(Docs));
 <pre data-output="space_settings.out"><code>qubit register 3
 </code></pre></div>
 </figure>
-<p>The <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md#settings">reference</a> has them all. The links between near neighbours, the HNSW of the index, are always there: <code>M: 0</code> is an error. A small <code>M</code> makes them cheap. <code>conforma check</code> warns of a space that nothing searches by nearness, and <code>--strict</code> fails on it.</p>
+<p>The <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md#settings">reference</a> has them all. The links between near neighbours, the HNSW of the index, are always there: <code>M: 0</code> is an error. A small <code>M</code> makes them cheap. <code>conforma check</code> warns of a space that nothing searches by nearness, and <code>--strict</code> fails on it.</p>
 </div></section>
 <section class="band"><div class="in">
 <h2 id="entities">Entities</h2>
@@ -405,7 +409,7 @@ active after: true
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

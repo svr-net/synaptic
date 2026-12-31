@@ -1,4 +1,4 @@
-// What a text states between the things it names, read by Conforma's grammar of English (std:links, conforma/grammar), in
+// What a text states between the things it names, read by Conforma's grammar of English (std:links, grammar/), in
 // which every word is a placeholder of the links its definitions may make (grammar/README.md). Conforma reads each sentence into
 // every linkage of the least cost that keeps the grammar's rules, and a fact is two names those links
 // join. The kinds of relation are the grammar's: a kind is the path of link types between the two names and the base forms of
@@ -6,7 +6,7 @@
 //
 // A name is a noun or a proper noun with the words linked to it as parts of one name (G, AN, A, NM and the dictionary's
 // idioms): a proper noun as written, one individual; a noun by its base form, a kind of thing. The links a fact is read from,
-// by their type (conforma/grammar/README.md):
+// by their type (grammar/README.md):
 //   S, O     X invented Y       the subject and the object of a verb; an auxiliary (P, PP, I) gives way to the verb it helps
 //   MV, J    X died in Y        a preposition of a verb, and its object; "is the capital of Z" by the noun's (M, OF)
 //   M, OF    Y such as X        a preposition of a noun, and its object

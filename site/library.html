@@ -43,6 +43,10 @@
 <li><a href="interop.html">C, C++ and JavaScript</a></li>
 <li><a href="binary.html">Binary data</a></li>
 </ul>
+<p>Written in it</p>
+<ul>
+<li><a href="meaning/index.html">Meaning: ask a text</a></li>
+</ul>
 <p>This release</p>
 <ul>
 <li><a href="performance.html">Performance</a></li>
@@ -619,7 +623,7 @@ sport sport NOUN 0 root
 </div></section>
 <section class="band b2"><div class="in">
 <h2 id="links">std:links</h2>
-<p>A link grammar is a dictionary people write: for each word, the links it can make to its left and right, and what each choice costs. It is a <a href="spaces.html#parts">part of a space</a>, one binary file that <code>load</code> puts in, and everything in it is found through the space. <code>links_reader</code> and <code>read_links</code> read text with it on every thread; <code>links_compile</code> makes one from files in the format of the Link Grammar project. A sentence gets every linkage of the least cost, none put before another: a link they all have is <code>sure</code>. Where no linkage takes in every word, the sentence is read as its largest phrases, and a word that joins nothing is set aside. <code>link_span</code> and <code>join_spans</code> read a text that comes in pieces, with the same linkages. A grammar need not hold the words of a language: it has patterns for them, and the words are another part, loaded beside it. <a href="https://github.com/svr-net/conforma/tree/main/grammar">A grammar of English</a> comes with the repository. Below is a dictionary of nine words; in the third sentence the second "the" is set aside:</p>
+<p>A link grammar is a dictionary people write: for each word, the links it can make to its left and right, and what each choice costs. It is a <a href="spaces.html#parts">part of a space</a>, one binary file that <code>load</code> puts in, and everything in it is found through the space. <code>links_reader</code> and <code>read_links</code> read text with it on every thread; <code>links_compile</code> makes one from files in the format of the Link Grammar project. A sentence gets every linkage of the least cost, none put before another: a link they all have is <code>sure</code>. Where no linkage takes in every word, the sentence is read as its largest phrases, and a word that joins nothing is set aside. <code>link_span</code> and <code>join_spans</code> read a text that comes in pieces, with the same linkages. A grammar need not hold the words of a language: it has patterns for them, and the words are another part, loaded beside it. <a href="https://github.com/svr-net/synaptic/tree/main/grammar">A grammar of English</a> comes with the repository. Below is a dictionary of nine words; in the third sentence the second "the" is set aside:</p>
 <figure class="code">
 <figcaption><a href="examples/lib_links.conforma">lib_links.conforma</a><span>conforma run lib_links.conforma</span></figcaption>
 <pre data-example="lib_links"><code>import "std:links";
@@ -693,7 +697,7 @@ true 6 17
 </div></section>
 </main>
 <footer class="band foot"><div class="in">
-<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/conforma">Source</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/conforma/blob/main/CHANGELOG.md">Changes</a></p>
+<p>Conforma 6.1.1 &middot; MIT License &middot; This site describes release 6.1.1. <a href="https://github.com/svr-net/synaptic">Source</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/docs/language.md">Language reference</a> &middot; <a href="https://github.com/svr-net/synaptic/blob/main/CHANGELOG.md">Changes</a></p>
 </div></footer>
 </body>
 </html>

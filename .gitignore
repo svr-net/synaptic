@@ -74,3 +74,6 @@ Testing/
 
 # the website: what its examples print (site/examples/*.out) is part of the site
 !/site/examples/*.out
+
+# the website as it is built
+/_site/

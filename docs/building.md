@@ -1,6 +1,6 @@
-# Building and testing Conforma
+# Building and testing
 
-For people who work on Conforma itself. To use it, a release is enough: see [Install](../README.md#install).
+For people who work on Conforma or on Meaning. To use it, a release is enough: see [Install](../README.md#install).
 
 ## Build and test
 
@@ -33,13 +33,25 @@ docker build --target coverage -o out .   # the lines, functions and branches of
                                           #   tests, tests/cli.sh, tests/site.sh and tests/native.sh run (gcovr)
 ```
 
+And of Meaning, whose engine is compiled by the compiler of the same tree (`F` is `--build-context fineweb=.cache/fineweb`, the
+samples that `make fineweb-cache` downloads once):
+
+```
+docker build $F --target tools            -o out .   # the meaning executable, with its grammar and its words
+docker build $F --target meaning          -o out .   # its modules, the executable, and all of it found through the one index
+docker build    --target meaning-wasm     -o out .   # the page's library under Node.js
+docker build $F --target quality          -o out .   # the quality gate, and its report quality.md
+docker build $F --target meaning-coverage -o out .   # which lines of the engine these run: 95 of 100 at least
+docker build $F --target website          -o _site . # site/, and Meaning's page in meaning/
+```
+
 Each target writes what it ran into `out/` (`test.txt`, `cli.txt`, `bench.txt`,
 `native.txt`, `native_bench.txt`, `dist.txt`). A stage copies only the files it reads, so
 docker makes a layer again only when they change: `native`, `wasm` and `browser` compile
-the command and the library alone, without the unit tests. CI runs eleven of the targets as
-fifteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), and `coverage` after
+the command and the library alone, without the unit tests. CI runs fifteen of the targets as
+nineteen jobs on every pull request (`native` and `wasm` in two parts each, `wasm` with two releases of Emscripten), and `coverage` after
 a push to `main`, and keeps every job's layers in a
-registry cache, `ghcr.io/svr-net/conforma-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough:
+registry cache, `ghcr.io/svr-net/synaptic-cache`, which pull requests and `main` share. Without CMake the compiler alone is enough:
 
 ```
 g++ -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wpedantic -Iinclude -Isrc src/*.cpp -o conforma -pthread
@@ -67,9 +79,8 @@ minutes on 4 processors that other builds shared (the unit tests, the longest ru
 other runs beside them); `--build-arg CONFORMA_TIMEOUT=<seconds>` sets how long one program
 may run there (3600 s by default).
 
-Every pull request runs `test`, `native`, `clang`, `sanitize`, `tsan`, `direct`, `dist`
-and `wasm` as its checks (`.github/workflows/ci.yml`). A version is released when its
-number changes on `main` and those checks pass: the tag `v<version>` and a release whose
+Every pull request runs them as its checks (`.github/workflows/ci.yml`). A version is released when its
+number changes on `main`, those checks pass and the published website passes its test: the tag `v<version>` and a release whose
 notes are that version's section of [CHANGELOG.md](../CHANGELOG.md), and which carries the
 tarball and the checksum that `dist` made in the same run (`.github/release.sh`). The
 release is made as a draft, given the two files and then published, because a published

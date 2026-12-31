@@ -3,6 +3,10 @@
 A version is released when its number changes on `main` and every check has passed; the
 notes of a release are its section here (see `.github/release.sh`).
 
+From 14.0.0 on a version is of the language, Conforma, and of Meaning (`meaning/`) alike. The sections up to 6.1.1 are the
+language's alone, released in svr-net/conforma; Meaning's releases up to 13.0.1 are those of svr-net/meaning, and what was
+measured of them is in `meaning/docs/earlier-releases.md`.
+
 ## Unreleased
 
 ## 6.1.1

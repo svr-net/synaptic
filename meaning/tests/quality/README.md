@@ -5,7 +5,7 @@ target runs `score.mjs` on the `meaning` executable and writes the report, `qual
 on every pull request and every push. Deploy waits for it, and the release attaches its report.
 
 ```
-make quality     # docker build --target quality, with the whole documents: build/quality/quality.md; fails when the gate does
+docker build --build-context fineweb=.cache/fineweb --target quality -o out/quality .   # from the root: out/quality/quality.md; fails when the gate does
 node tests/quality/score.mjs build/meaning tests/quality .cache/fineweb/larger.json WORDNET --baseline   # the numbers, in baseline.txt's form
 node tests/quality/backtest.mjs build/meaning WORDNET --missed 20   # the backtest alone, with 20 missed sentences of each pattern
 ```

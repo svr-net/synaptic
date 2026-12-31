@@ -241,7 +241,26 @@ says "released on this commit $head: https://github.test/releases/tag/v"
 wrote "$draft" "$send_tarball" "$send_checksum" "$publish"
 done_check
 
+check "a new version with the quality report: attached before the checksums"
+github
+report=quality-$(echo "$name" | cut -d- -f2).md
+printf '# Quality\n\n**Gate: passed.**\n' > "$tmp/$report"
+release 0 "$tarball" "$checksum" "$tmp/$report"
+wrote "$draft" "$send_tarball" "POST $address?name=$report" "$send_checksum" "$publish"
+done_check
+
+check "a quality report that does not say the gate passed is refused, before GitHub is asked"
+github
+mkdir "$tmp/failed"
+echo '**Gate: failed.**' > "$tmp/failed/$report"
+release 1 "$tarball" "$checksum" "$tmp/failed/$report"
+says "does not say the gate passed"
+asked_nothing
+done_check
+
 check "run again: nothing is sent"
+github
+release 0 "$tarball" "$checksum"
 release 0 "$tarball" "$checksum"
 says "released already, from this commit"
 says "holds $name already"

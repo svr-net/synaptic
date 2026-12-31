@@ -1,4 +1,10 @@
-# Conforma
+# Synaptic
+
+One repository, one version, two things that belong together:
+
+- **Conforma**, a programming language with a space built in (this folder).
+- **[Meaning](meaning/README.md)**, a program written in it that reads text into facts and answers questions about them (`meaning/`).
+  [Try it in the browser](https://svr-net.github.io/synaptic/meaning/index.html).
 
 Conforma is a programming language. You write a program once; Conforma checks it before it starts, and turns it into a
 fast native program or into one that runs in a web page.
@@ -6,7 +12,7 @@ fast native program or into one that runs in a web page.
 What other languages leave to a separate database, Conforma has built in: a **space**, which holds things by what they
 are, what they do and what they are like.
 
-Website, with every example run by the tests: https://svr-net.github.io/conforma/
+Website, with every example run by the tests: https://svr-net.github.io/synaptic/
 
 ## What a space does
 
@@ -95,7 +101,7 @@ the machine that builds, there is no network library, and no real GPU or quantum
 ## Install
 
 For Linux on x86_64. Download `conforma-<version>-linux-x86_64.tar.gz` and its `.sha256` from the
-[latest release](https://github.com/svr-net/conforma/releases/latest), then:
+[latest release](https://github.com/svr-net/synaptic/releases/latest), then:
 
 ```
 sha256sum -c conforma-<version>-linux-x86_64.tar.gz.sha256
@@ -140,13 +146,14 @@ conforma lib [module]                  the library that comes with it
 
 ## Read more
 
-- [The website](https://svr-net.github.io/conforma/): the language page by page.
+- [The website](https://svr-net.github.io/synaptic/): the language page by page.
 - [docs/language.md](docs/language.md): the full reference. Every program in it is run by the tests.
 - [docs/measured.md](docs/measured.md): every number, and how it was measured.
 - [docs/limits.md](docs/limits.md): what it does not do yet.
 - [docs/concurrency.md](docs/concurrency.md) and [docs/tradeoffs.md](docs/tradeoffs.md): how it works without locks, and what was
   given up for what.
-- [docs/building.md](docs/building.md): building and testing Conforma itself.
+- [docs/building.md](docs/building.md): building and testing all of it.
+- [meaning/README.md](meaning/README.md): how Meaning works, what it keeps, and what was measured of it.
 - [CHANGELOG.md](CHANGELOG.md): what each release changed.
 
 MIT License.
