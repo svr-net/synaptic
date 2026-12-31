@@ -54,9 +54,10 @@
 <div class="table-wrap"><table>
 <thead><tr><th>Reading 400 KB of web text, one thread</th><th class="num">Time</th><th class="num">Of it</th></tr></thead>
 <tbody>
-<tr><td>Linking the words of 4,134 sentences</td><td class="num">6.0 s</td><td class="num">81%</td></tr>
-<tr><td>Taking 10,638 facts from the links</td><td class="num">1.4 s</td><td class="num">19%</td></tr>
-<tr><td>Making the text ready</td><td class="num">0.01 s</td><td class="num">0.2%</td></tr>
+<tr><td>Linking the words of 3,329 sentences</td><td class="num">3.8 s</td><td class="num">75%</td></tr>
+<tr><td>Taking 11,318 facts from the links</td><td class="num">1.0 s</td><td class="num">20%</td></tr>
+<tr><td>Looking the words up</td><td class="num">0.3 s</td><td class="num">5%</td></tr>
+<tr><td>Making the text ready</td><td class="num">0.001 s</td><td class="num">0%</td></tr>
 </tbody></table></div>
 <div class="table-wrap"><table>
 <thead><tr><th>Answering from 283,622 facts, one thread</th><th class="num">Time</th></tr></thead>
@@ -72,7 +73,7 @@
 <h2 id="hidden">What the Picture Must Not Hide</h2>
 <div class="callout warn"><div class="callout-title">{icon:triangle-alert}Good to know</div><ul>
 <li><strong>Near is not the same as true.</strong> Only <em>like</em> searches by nearness, along the links between near neighbours, and may miss a near name. Everything else goes by the edges and their labels, which miss nothing.</li>
-<li><strong>The fused kernels do not read.</strong> They place things in the space. Linking words, four fifths of reading, is work on tables, so a GPU would not make reading faster.</li>
+<li><strong>The fused kernels do not read.</strong> They place things in the space. Linking words, three quarters of reading, is work on tables, so a GPU would not make reading faster.</li>
 <li><strong>GPU and QPU are choices, not the default.</strong> The arithmetic runs on the CPU unless you ask otherwise, and a quantum computer that is not there is simulated.</li>
 <li><strong>A linked sentence can still give a wrong fact.</strong> <a href="quality.html">How often.</a></li>
 </ul></div>

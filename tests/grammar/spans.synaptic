@@ -1,0 +1,43 @@
+// Reads each sentence of a text in three stretches, joined one by one, and whole: both say the same links: spans GRAMMAR WORDS TEXT.
+import "std:files";
+import "std:links";
+import "std:list" as list;
+import "std:text";
+
+def shown(s: Linkage) -> String {
+  let links = list.collect(s.links, fn(l: Link) => str(l.left) + l.label + str(l.right));
+  return str(s.linked) + " " + join(links, " ");
+}
+
+def in_three(r: LinkReader, one: String, words: List<LinkedWord>) -> Result<LinkSpan, String> {
+  let a = words[len(words) / 3].start;
+  let b = words[len(words) * 2 / 3].start;
+  let first = try join_spans(r, try link_span(r, slice(one, 0, a), true), try link_span(r, slice(one, a, b), false));
+  return join_spans(r, first, try link_span(r, slice(one, b, len(one)), false));
+}
+
+def main(args: List<String>) -> Result<Unit, String> with actor_io, io {
+  try load(LinkDictionary, args[0]);
+  var r = try links_reader();
+  try load(LinkDictionary, args[1]);
+  let all = text(try read_file(args[2]));
+  r.meet([all]);
+  var n = 0;
+  var other = 0;
+  for one in split(all, "\n") {
+    if (len(split(one, " ")) < 3) {
+      continue;
+    }
+    n += 1;
+    let whole = read_span(r, try link_span(r, one, true));
+    if (shown(read_span(r, try in_three(r, one, whole.words))) != shown(whole)) {
+      other += 1;
+      print("read otherwise in three stretches:", one);
+    }
+  }
+  if (other > 0) {
+    return Err(str(other) + " of " + str(n) + " sentences");
+  }
+  print(n, "sentences read in three stretches as whole");
+  return Ok();
+}

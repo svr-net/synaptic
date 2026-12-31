@@ -4054,7 +4054,9 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
           made = true;
           add_rows(inout c, nrows * wr, sw);
         }
-        for xz in 0 .. sw {
+        // (in stretches joined, a table made before has the rows and the width the words had then)
+        let wb = b.wide;
+        for xz in 0 .. a.swide {
           var xs = c.some[a.sat + xz];
           while (xs != zero) {
             let x = xz * 64 + trailing_zeros(xs);
@@ -4071,14 +4073,14 @@ private def span_words(t: Tables, s: Sent, o: Seats, inout c: Spans, l: Int, r: 
               }
               any = any | ys;
               while (ys != zero) {
-                let src = b.at + (z * 64 + trailing_zeros(ys)) * wr;
+                let src = b.at + (z * 64 + trailing_zeros(ys)) * wb;
                 ys = ys & ys - one;
                 if (x == 0) {
-                  for q in 0 .. wr {
+                  for q in 0 .. wb {
                     c.r[dst + q] = c.r[dst + q] | c.p[src + q];
                   }
                 } else {
-                  for q in 0 .. wr {
+                  for q in 0 .. wb {
                     c.r[dst + q] = c.r[dst + q] | c.p[src + q] | c.r[src + q];
                   }
                 }
@@ -4444,7 +4446,7 @@ private def part(t: Tables, s: Sent, c: Spans, inout q: Items, kind: Int, l: Int
           between = between & between - u64(1);
           let from = c.cells[l * (s.n + 1) + w];
           let to = c.cells[w * (s.n + 1) + r];
-          if (x >= from.rows) {
+          if (x >= from.rows || y >> 6 >= to.wide) {
             continue;
           }
           let mrow = from.mat + x * from.mwide;
@@ -4635,33 +4637,33 @@ private def ends_on(tp: Templates, k: Int, from: Int) -> List<Int> {
 private def phrase_part(t: Tables, tp: Templates, s: Sent, c: Spans, inout q: Items, a: Int, b: Int, heads: Heads) -> Int {
   var ways: List<Making> = [];
   for at in a / 64 .. b / 64 + 1 {
-  var both = heads.left[a * heads.wide + at] & heads.right[b * heads.wide + at];
-  while (both != u64(0)) {
-    let w = at * 64 + trailing_zeros(both);
-    both = both & both - u64(1);
-    let ps = open_pairs(tp, s, c, a - 1, w, b);
-    var i = 0;
-    while (i < len(ps)) {
-      let k = s.ek[ps[i + 2]];
-      let lg = tp.l.g0[k] + s.lt[s.l.s0[w] + ps[i]] * tp.wide;
-      let rg = tp.r.g0[k] + s.rt[s.r.s0[w] + ps[i + 1]] * tp.wide;
-      // what this kind of word costs at least with such ends
-      var least = FAR;
-      for end in ends_on(tp, k, s.lt[s.l.s0[w] + ps[i]]) {
-        let row = tp.a0[k] + end;
-        for p in tp.p0[row] .. tp.p0[row + 1] {
-          let z = tp.pb[p] / 64;
-          if (tp.pc[p] < least && (tp.l.go[lg + z] & tp.r.go[rg + z]) >> u64(tp.pb[p] % 64) & u64(1) != u64(0)) {
-            least = tp.pc[p];
+    var both = heads.left[a * heads.wide + at] & heads.right[b * heads.wide + at];
+    while (both != u64(0)) {
+      let w = at * 64 + trailing_zeros(both);
+      both = both & both - u64(1);
+      let ps = open_pairs(tp, s, c, a - 1, w, b);
+      var i = 0;
+      while (i < len(ps)) {
+        let k = s.ek[ps[i + 2]];
+        let lg = tp.l.g0[k] + s.lt[s.l.s0[w] + ps[i]] * tp.wide;
+        let rg = tp.r.g0[k] + s.rt[s.r.s0[w] + ps[i + 1]] * tp.wide;
+        // what this kind of word costs at least with such ends
+        var least = FAR;
+        for end in ends_on(tp, k, s.lt[s.l.s0[w] + ps[i]]) {
+          let row = tp.a0[k] + end;
+          for p in tp.p0[row] .. tp.p0[row + 1] {
+            let z = tp.pb[p] / 64;
+            if (tp.pc[p] < least && (tp.l.go[lg + z] & tp.r.go[rg + z]) >> u64(tp.pb[p] % 64) & u64(1) != u64(0)) {
+              least = tp.pc[p];
+            }
           }
         }
+        let g = part(t, s, c, inout q, 0, a - 1, w, 0, ps[i]);
+        let h = part(t, s, c, inout q, 0, w, b + 1, ps[i + 1], 0);
+        ways.append(Making(g, h, least, s.ee[ps[i + 2]]));
+        i += 3;
       }
-      let g = part(t, s, c, inout q, 0, a - 1, w, 0, ps[i]);
-      let h = part(t, s, c, inout q, 0, w, b + 1, ps[i + 1], 0);
-      ways.append(Making(g, h, least, s.ee[ps[i + 2]]));
-      i += 3;
     }
-  }
   }
   if (len(ways) == 0) {
     return -1;

@@ -452,10 +452,9 @@ question.
   sections as they are. Not run beyond 1 GB: not verified.
 - **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,447,970, and the words, 2,241,283, are kept once for all texts.
 - **Where the time of reading goes**, measured after 14.1.0: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one
-  thread, linking the words of 3,329 sentences takes 4.7 s, looking the words up 0.3 s, taking 11,318 facts from the links 1.0 s, and cutting the
-  text 1 ms at most; with four threads linking takes 1.3 to 1.5 s. Half of the time of linking goes into the 439 sentences of more than 40 words, and two fifths into the
-  733 that no linkage links whole. A third of its instructions find which links a word may take, a quarter what may stand between two
-  words, and a third choose the best linkages.
+  thread, linking the words of 3,329 sentences takes 3.8 s (4.7 s with 14.1.0), looking the words up 0.3 s, taking 11,318 facts from the links
+  1.0 s, and cutting the text 1 ms at most; with four threads linking takes 1.2 s (1.4 to 1.5 s with 14.1.0). With 14.1.0, half of the time of linking went
+  into the 439 sentences of more than 40 words, and two fifths into the 733 that no linkage links whole.
 - **The page** was measured with 11.0.0 ([earlier releases](docs/earlier-releases.md)) and not again. Of the 10.7 MB, 283,622 facts, it gives
   the first answer after 0.5 s, has all 337,903 entries and 635,377 links in the space after 6.2 s, and takes 4.6 ms for a usual `ask` from then on.
 - **Long headings:** a table of contents of 231 words, nearly all capitalized, is one sentence no linkage links whole:
