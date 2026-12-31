@@ -1,9 +1,8 @@
 // std:igl.run - what a grammar in IGL runs on, read from the space (std:igl) or compiled into Synaptic (igl_synaptic).
 //
 // A place in the bytes is a number; a step gives the place after what it took, or -1 where it does not fit.
-
 // How deep rules may call one another; a line that needs more does not fit.
-const DEEPEST = 400;
+const DEEPEST = 64;
 
 // What a rule took: where it ended, what it stands for, and what it says, each a thing and what it lies in, or a link.
 struct Ran {

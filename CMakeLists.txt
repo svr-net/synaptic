@@ -92,6 +92,7 @@ set(SYNAPTIC_TEST_SOURCES
   tests/test_put.cpp
   tests/test_parts.cpp
   tests/test_reading.cpp
+  tests/test_igl.cpp
   tests/test_space.cpp
   tests/test_quantum.cpp
   tests/test_actor.cpp

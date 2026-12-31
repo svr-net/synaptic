@@ -1,0 +1,31 @@
+// std:igl: a grammar read from the space and the module igl_synaptic made of it (lib/igl_log.synaptic) say the same of each line, and
+// the module is what igl_synaptic makes.
+import "std:igl";
+import "std:hash" as hash;
+import "std:text";
+import "lib/igl_log.synaptic";
+
+space World;
+
+const LOG: List<String> = [
+  "grammar log", "rule entry", "  take day word", "  is \" install \"", "  take package word",
+  "  is \" \"", "  take version rest", "  lies package \"package\"",
+  "  link package \"installed on\" day", "  link package \"has version\" version", "rule entry",
+  "  take day word", "  is \" remove\"", "  many gone", "rule gone", "  is \" \"",
+  "  take package word", "  link package \"removed\" \"system\""
+];
+
+def main() -> Result<Unit, String> with actor_io, io {
+  let log = try igl_put(join(LOG, "\n"));
+  let reader = try igl_reader(log);
+  for line in ["2026-11-20 install bash 5.2", "2026-12-11 remove vim nano", "2026-12-11 remove", "no such line", ""] {
+    let facts = igl_read(reader, line);
+    print(facts, facts == log_read(line));
+    if (is_some(facts)) {
+      igl_say(World, unwrap(facts));
+    }
+  }
+  print(size(World), size(World, "links"), match all ("bash") -[]-> () in World);
+  print(hash.hex(hash.sha256(bytes(try igl_synaptic(log)))));
+  return Ok();
+}

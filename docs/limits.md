@@ -14,6 +14,9 @@
   a text whose lines are broken at a fixed width has to be joined first. Where in the text a fact stands is
   not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
   larger than memory. In a page a text is a file only where the program was given one.
+- IGL (`std:igl`) reads lines, one at a time, by rules of ten steps that a person or a program writes. Nothing finds such a
+  grammar in bytes by itself yet, and `std:links` and the grammar of English are not written in it. The first way of a rule that fits
+  is taken for good, a rule that begins with a call of itself is refused, and rules nest at most 64 deep.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no
   length, so no way is shorter by miles. What repeats is one arrow, not a row of them, and
@@ -59,11 +62,11 @@
   them with `private import`. A package is a directory with a `synaptic.package` (its
   name, its version, the versions of the packages it needs). The packages a program needs
   are directories `packages/NAME` beside its manifest: nothing fetches them from a
-  network, and a program holds one version of each. The library is fifteen modules:
+  network, and a program holds one version of each. The library is sixteen modules:
   lists, strings, maps, sets, numbers, time (UTC only: no time zones and no leap seconds),
   hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
   compression (DEFLATE, zlib, gzip), JSON (whole, or a piece at a time), files kept once under
-  their SHA-256, an index kept in files, text read by a grammar learned from a treebank
+  their SHA-256, an index kept in files, lines read by a grammar in IGL, text read by a grammar learned from a treebank
   or by a link grammar, and a text read into a space; there is no module yet for the network. A map
   keeps its keys in the order they were first set, and so does a set. `ParMap` and
   `ParSet` keep theirs in the order of the keys, and in more orders - by a part of each

@@ -1,0 +1,35 @@
+import "std:igl";
+import "std:text";
+
+space World;
+
+const LOG: List<String> = [
+  "grammar log", "rule entry", "  take day word", "  is \" install \"", "  take package word",
+  "  is \" \"", "  take version rest", "  lies package \"package\"",
+  "  link package \"installed on\" day", "  link package \"has version\" version", "rule entry",
+  "  take day word", "  is \" remove\"", "  many gone", "rule gone", "  is \" \"",
+  "  take package word", "  link package \"removed\" \"system\""
+];
+
+def main() -> Result<Unit, String> with actor_io, io {
+  let log = try igl_put(join(LOG, "\n"));
+  let reader = try igl_reader(log);
+  for line in ["2026-11-20 install bash 5.2", "2026-12-11 remove vim nano", "no such line"] {
+    match (igl_read(reader, line)) {
+      Some(facts) => {
+        print(facts);
+        igl_say(World, facts);
+      }
+      None => {
+        print("does not fit:", line);
+      }
+    }
+  }
+  print(match all ("bash") -[]-> () in World);
+  // the grammar is in a space too: which steps want this text
+  print(match all ("log\" install \"") <-[]- () in Grammars);
+  // the same grammar as a module, to compile with a program
+  let module = try create("log.synaptic");
+  try write(module, try igl_synaptic(log));
+  return close(module);
+}

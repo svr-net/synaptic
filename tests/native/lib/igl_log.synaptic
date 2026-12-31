@@ -1,0 +1,116 @@
+// The grammar log, made of its IGL by igl_synaptic (std:igl).
+private import "std:igl.run" as run;
+private import "std:list" as list;
+
+def log_read(line: String) -> Option<List<List<String>>> {
+  let b = bytes(line);
+  match (way_0(b, 0, 0)) {
+    Some(r) => {
+      if (r.at == len(b)) {
+        return Some(r.facts);
+      }
+    }
+    None => {
+    }
+  }
+  match (way_1(b, 0, 0)) {
+    Some(r) => {
+      if (r.at == len(b)) {
+        return Some(r.facts);
+      }
+    }
+    None => {
+    }
+  }
+  return None;
+}
+
+private def rule_gone(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  if (deep >= run.DEEPEST) {
+    return None;
+  }
+  let way2 = way_2(b, start, deep);
+  if (is_some(way2)) {
+    return way2;
+  }
+  return None;
+}
+
+// entry
+private def way_0(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  var at = start;
+  var facts: List<List<String>> = [];
+  let end0 = run.after_word(b, at);
+  if (end0 < 0) {
+    return None;
+  }
+  let p_day = run.piece(b, at, end0);
+  at = end0;
+  let end1 = run.after_text(b, at, bytes(" install "));
+  if (end1 < 0) {
+    return None;
+  }
+  at = end1;
+  let end2 = run.after_word(b, at);
+  if (end2 < 0) {
+    return None;
+  }
+  let p_package = run.piece(b, at, end2);
+  at = end2;
+  let end3 = run.after_text(b, at, bytes(" "));
+  if (end3 < 0) {
+    return None;
+  }
+  at = end3;
+  let end4 = len(b);
+  let p_version = run.piece(b, at, end4);
+  at = end4;
+  facts.append([p_package, "package"]);
+  facts.append([p_package, "installed on", p_day]);
+  facts.append([p_package, "has version", p_version]);
+  return Some(run.Ran(at, run.piece(b, start, at), facts));
+}
+
+// entry
+private def way_1(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  var at = start;
+  var facts: List<List<String>> = [];
+  let end0 = run.after_word(b, at);
+  if (end0 < 0) {
+    return None;
+  }
+  let p_day = run.piece(b, at, end0);
+  at = end0;
+  let end1 = run.after_text(b, at, bytes(" remove"));
+  if (end1 < 0) {
+    return None;
+  }
+  at = end1;
+  var ran2 = rule_gone(b, at, deep + 1);
+  while (is_some(ran2)) {
+    let one = unwrap(ran2);
+    facts = list.concat(facts, one.facts);
+    at = one.at;
+    ran2 = rule_gone(b, at, deep + 1);
+  }
+  return Some(run.Ran(at, run.piece(b, start, at), facts));
+}
+
+// gone
+private def way_2(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {
+  var at = start;
+  var facts: List<List<String>> = [];
+  let end0 = run.after_text(b, at, bytes(" "));
+  if (end0 < 0) {
+    return None;
+  }
+  at = end0;
+  let end1 = run.after_word(b, at);
+  if (end1 < 0) {
+    return None;
+  }
+  let p_package = run.piece(b, at, end1);
+  at = end1;
+  facts.append([p_package, "removed", "system"]);
+  return Some(run.Ran(at, run.piece(b, start, at), facts));
+}

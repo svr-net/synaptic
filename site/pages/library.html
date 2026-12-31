@@ -3,7 +3,7 @@
 <main>
 <div class="page-hero">
 <h1>The standard library</h1>
-<p class="lead story-lead">Fifteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program like a file of its own; a program that imports nothing holds nothing of it.</p>
+<p class="lead story-lead">Sixteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program like a file of its own; a program that imports nothing holds nothing of it.</p>
 <p><code>synaptic lib std:list</code> prints a module's source. Every function of every module is in <a href="reference.html#library">the reference</a>; this page shows each at work.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Module</th><th>For</th></tr></thead>
@@ -20,6 +20,7 @@
 <tr><td><a href="#json"><code>std:json</code></a></td><td>reading and writing JSON (RFC 8259), whole or a piece at a time</td></tr>
 <tr><td><a href="#files"><code>std:files</code></a></td><td>whole files, parts of files, and files kept once under their SHA-256</td></tr>
 <tr><td><a href="#index"><code>std:index</code></a></td><td>an index kept in files: which of many things have a key, looked up by a few reads</td></tr>
+<tr><td><a href="#igl"><code>std:igl</code></a></td><td>IGL, the intermediate grammar language: grammars of lines, kept in a space and compiled into Synaptic</td></tr>
 <tr><td><a href="#grammar"><code>std:grammar</code></a></td><td>text read by a grammar learned from a treebank: words, parts of speech, lemmas and the relations between words</td></tr>
 <tr><td><a href="#links"><code>std:links</code></a></td><td>text read by a link grammar: a dictionary people write, the links between words it allows, nothing learned</td></tr>
 <tr><td><a href="#reading"><code>std:reading</code></a></td><td>a text read into a space: <code>read_into</code>, which needs no import</td></tr>
@@ -529,6 +530,72 @@ def main() -&gt; Result&lt;Unit, String&gt; with io {
 bell
   at noon the bell rang
 storm
+</code></pre></div>
+</figure>
+</section>
+
+<section class="section">
+<h2 id="igl">std:igl</h2>
+<p>IGL is the intermediate grammar language. What makes a grammar of lines, a person or a program, writes it as rules of a few plain steps. It is checked, and every rule, step, text and place of it becomes an entry of a space. From there it reads lines at once, or becomes a Synaptic module that is compiled with a program; both say the same.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Step</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>is "text"</code></td><td>the text stands here</td></tr>
+<tr><td><code>take PLACE word</code></td><td>the place gets what stands before the next space, tab or end; at least one byte</td></tr>
+<tr><td><code>take PLACE digits</code></td><td>the digits that stand here, at least one</td></tr>
+<tr><td><code>take PLACE rest</code></td><td>all that is left of the line, which may be nothing</td></tr>
+<tr><td><code>take PLACE to "text"</code></td><td>what stands before the text, at least one byte; the text is not taken</td></tr>
+<tr><td><code>call RULE [PLACE]</code></td><td>the rule takes what it takes, and the place gets what it stands for</td></tr>
+<tr><td><code>many RULE</code></td><td>the same as often as the rule fits, or not at all</td></tr>
+<tr><td><code>give PLACE</code></td><td>what this rule stands for where it is called; without it, all that it took</td></tr>
+<tr><td><code>lies A B</code></td><td>says that A lies in B</td></tr>
+<tr><td><code>link A LABEL B</code></td><td>says a link from A to B</td></tr>
+</tbody></table></div>
+<p>A line is read by the rule that comes first. Rules of one name are tried in their order, and the first that fits is taken. Nothing finds a grammar in bytes by itself yet.</p>
+<figure class="code">
+<figcaption><a href="examples/lib_igl.synaptic">lib_igl.synaptic</a><span>synaptic run lib_igl.synaptic</span></figcaption>
+<pre data-example="lib_igl"><code>import "std:igl";
+import "std:text";
+
+space World;
+
+const LOG: List&lt;String&gt; = [
+  "grammar log", "rule entry", "  take day word", "  is \" install \"", "  take package word",
+  "  is \" \"", "  take version rest", "  lies package \"package\"",
+  "  link package \"installed on\" day", "  link package \"has version\" version", "rule entry",
+  "  take day word", "  is \" remove\"", "  many gone", "rule gone", "  is \" \"",
+  "  take package word", "  link package \"removed\" \"system\""
+];
+
+def main() -&gt; Result&lt;Unit, String&gt; with actor_io, io {
+  let log = try igl_put(join(LOG, "\n"));
+  let reader = try igl_reader(log);
+  for line in ["2026-11-20 install bash 5.2", "2026-12-11 remove vim nano", "no such line"] {
+    match (igl_read(reader, line)) {
+      Some(facts) =&gt; {
+        print(facts);
+        igl_say(World, facts);
+      }
+      None =&gt; {
+        print("does not fit:", line);
+      }
+    }
+  }
+  print(match all ("bash") -[]-&gt; () in World);
+  // the grammar is in a space too: which steps want this text
+  print(match all ("log\" install \"") &lt;-[]- () in Grammars);
+  // the same grammar as a module, to compile with a program
+  let module = try create("log.synaptic");
+  try write(module, try igl_synaptic(log));
+  return close(module);
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="lib_igl.out"><code>[[bash, package], [bash, installed on, 2026-11-20], [bash, has version, 5.2]]
+[[vim, removed, system], [nano, removed, system]]
+does not fit: no such line
+[[bash, installed on, 2026-11-20, -&gt;], [bash, has version, 5.2, -&gt;]]
+[[log" install ", is, log:0:1, &lt;-]]
 </code></pre></div>
 </figure>
 </section>

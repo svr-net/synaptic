@@ -18,6 +18,7 @@
 //   take PLACE word           what stands before the next space, tab or end; `digits`; `rest`, all that is left, may be nothing;
 //   take PLACE to "text"      what stands before the text
 //   call RULE [PLACE]         what the rule takes, and the place gets what it stands for
+//   many RULE                 what the rule takes, as often as it fits, or not at all
 //   give PLACE                what this rule stands for; without it, all that it took
 //   lies A B                  says that A lies in B
 //   link A LABEL B            says a link; A, LABEL and B are places or "texts"
@@ -45,6 +46,11 @@ private const CALL = 5;
 private const GIVE = 6;
 private const LIES = 7;
 private const LINK = 8;
+private const MANY = 9;
+
+private def calls(s: Step) -> Bool {
+  return s.op == CALL || s.op == MANY;
+}
 
 // The labels of the links from a step to what it names, the first of which tells its operation.
 private def labels(op: Int) -> List<String> {
@@ -57,7 +63,8 @@ private def labels(op: Int) -> List<String> {
     5 => ["call", "as"],
     6 => ["give"],
     7 => ["lies", "in"],
-    _ => ["link", "label", "to"],
+    8 => ["link", "label", "to"],
+    _ => ["many"],
   };
 }
 
@@ -181,6 +188,9 @@ private def step_of(w: List<String>) -> Result<Step, String> {
     if (w[0] == "call" && (n == 2 || n == 3) && !list.any(named, fn(x: String) => is_text(x))) {
       return Ok(Step(CALL, named));
     }
+    if (w[0] == "many" && n == 2 && is_name(w[1])) {
+      return Ok(Step(MANY, named));
+    }
     if (w[0] == "give" && n == 2 && is_name(w[1])) {
       return Ok(Step(GIVE, named));
     }
@@ -249,11 +259,11 @@ private def check(ways: List<Way>) -> Result<Unit, String> {
     for s in w.steps {
       let fills = places_filled(s);
       for x in s.names {
-        if (!is_text(x) && !list.contains(fills, x) && !(s.op == CALL && x == s.names[0]) && !list.contains(filled, x)) {
+        if (!is_text(x) && !list.contains(fills, x) && !(calls(s) && x == s.names[0]) && !list.contains(filled, x)) {
           return Err(here + "nothing has filled the place " + x);
         }
       }
-      if (s.op == CALL && !list.contains(rules, s.names[0])) {
+      if (calls(s) && !list.contains(rules, s.names[0])) {
         return Err(here + "there is no rule " + s.names[0]);
       }
       for x in fills {
@@ -272,6 +282,13 @@ private def check(ways: List<Way>) -> Result<Unit, String> {
     for w in ways {
       if (!list.contains(empty, w.rule) && list.all(w.steps, fn(s: Step) => may_be_empty(s, empty))) {
         empty.append(w.rule);
+      }
+    }
+  }
+  for w in ways {
+    for s in w.steps {
+      if (s.op == MANY && list.contains(empty, s.names[0])) {
+        return Err("rule " + w.rule + ": " + s.names[0] + " may take nothing, so there is no end to how many there are");
       }
     }
   }
@@ -315,7 +332,7 @@ private def first_calls(ways: List<Way>, rule: String, empty: List<String>) -> L
       continue;
     }
     for s in w.steps {
-      if (s.op == CALL && !list.contains(out, s.names[0])) {
+      if (calls(s) && !list.contains(out, s.names[0])) {
         out.append(s.names[0]);
       }
       if (!may_be_empty(s, empty)) {
@@ -333,7 +350,7 @@ private def entry(g: String, s: Step, i: Int) -> String {
   if (is_text(x)) {
     return g + x;
   }
-  return match (s.op == CALL && i == 0) {
+  return match (calls(s) && i == 0) {
     true => g + ":" + x,
     false => g + "." + x,
   };
@@ -396,7 +413,7 @@ private def from_space(g: String) -> Result<Source, String> with actor_io {
       for of in match all (has[2]) -["has"]-> () in Grammars {
         let said = match all (of[2]) -[]-> () in Grammars;
         var op = 0;
-        while (op < LINK && labels(op)[0] != said[0][1]) {
+        while (op < MANY && labels(op)[0] != said[0][1]) {
           op += 1;
         }
         // a name follows the grammar's own and a mark, a text the grammar's own
@@ -435,7 +452,8 @@ def igl_text(name: String) -> Result<String, String> with actor_io {
         5 => "call " + txt.join(x.names, " "),
         6 => "give " + x.names[0],
         7 => "lies " + txt.join(x.names, " "),
-        _ => "link " + txt.join(x.names, " "),
+        8 => "link " + txt.join(x.names, " "),
+        _ => "many " + x.names[0],
       } + "\n";
     }
   }
@@ -520,6 +538,14 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
           return None;
         }
       }
+    } else if (s.op == MANY) {
+      var next = run_rule(reader, s.names[0], b, at, deep + 1);
+      while (is_some(next)) {
+        let r = unwrap(next);
+        facts = list.concat(facts, r.facts);
+        at = r.at;
+        next = run_rule(reader, s.names[0], b, at, deep + 1);
+      }
     } else if (s.op <= TO) {
       let end = match (s.op) {
         0 => run.after_text(b, at, bytes(s.names[0])),
@@ -554,15 +580,23 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
   }, facts));
 }
 
-// Puts what a line says into a space of the program.
+// Puts what a line says into a space of the program. What would lie in a thing that lies in it is linked to it by "is"; a fact
+// with a name that is empty says nothing.
 def igl_say(S: Space, facts: List<List<String>>) with actor_io {
   for f in facts {
-    if (len(f) == 2) {
-      put(S, f[1]);
-      put(S, f[0], in: f[1]);
-    } else {
+    if (list.contains(f, "") || len(f) == 2 && f[0] == f[1]) {
+      continue;
+    }
+    if (len(f) == 3) {
       put(S, [f[0], f[2]]);
       link(S, f[0], f[1], f[2]);
+      continue;
+    }
+    put(S, f);
+    if (list.any(over(S, f[1]), fn(h: Hit<S>) => h.name == f[0])) {
+      link(S, f[0], "is", f[1]);
+    } else {
+      put(S, f[0], in: f[1]);
     }
   }
 }
@@ -586,7 +620,7 @@ def igl_synaptic(name: String) -> Result<String, String> with actor_io {
   }
   out += "  return None;\n}\n";
   for r in rules {
-    if (!list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => x.op == CALL && x.names[0] == r))) {
+    if (!list.any(s.ways, fn(w: Way) => list.any(w.steps, fn(x: Step) => calls(x) && x.names[0] == r))) {
       continue;
     }
     out += "\nprivate def rule_" + r + "(b: Bytes, start: Int, deep: Int) -> Option<run.Ran> {\n  if (deep >= run.DEEPEST) {\n    return None;\n  }\n";
@@ -616,6 +650,10 @@ private def way_code(i: Int, w: Way) -> String {
         out += "  let p_" + s.names[1] + " = got" + n + ".value;\n";
       }
       out += "  facts = list.concat(facts, got" + n + ".facts);\n  at = got" + n + ".at;\n";
+    } else if (s.op == MANY) {
+      let v = "ran" + n;
+      let again = "rule_" + s.names[0] + "(b, at, deep + 1);\n";
+      out += "  var " + v + " = " + again + "  while (is_some(" + v + ")) {\n    let one = unwrap(" + v + ");\n    facts = list.concat(facts, one.facts);\n    at = one.at;\n    " + v + " = " + again + "  }\n";
     } else if (s.op <= TO) {
       out += "  let end" + n + " = " + match (s.op) {
         0 => "run.after_text(b, at, bytes(" + s.names[0] + "))",

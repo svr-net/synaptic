@@ -670,7 +670,7 @@
 
 <section class="section">
 <h2 id="library">The standard library</h2>
-<p>Fifteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program; <code>synaptic lib std:list</code> prints its source. A function named <code>Type.name</code> is called on a value of the type: <code>s.add(x)</code>. At work: <a href="library.html">Standard library</a>.</p>
+<p>Sixteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program; <code>synaptic lib std:list</code> prints its source. A function named <code>Type.name</code> is called on a value of the type: <code>s.add(x)</code>. At work: <a href="library.html">Standard library</a>.</p>
 <h3 id="lib-list">std:list - working on lists.</h3>
 <p>Each function is made for the types and the functions it is used with, so a call costs what the loop written by hand costs. A function that gives a list back makes a new one; one that takes its list <code>inout</code> changes the caller's own.</p>
 <dl class="terms">
@@ -1119,6 +1119,22 @@
 <dd>Writes the next entry; an error, when its page is written, if its key is below the one before or its thing is not listed. Called <code>w.add(e)</code>.</dd>
 <dt id="std-index-IndexWriter-finish"><code>IndexWriter.finish(inout w: IndexWriter) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
 <dd>Ends the file: before it, it is no index. Called <code>w.finish()</code>.</dd>
+</dl>
+<h3 id="lib-igl">std:igl - IGL, the intermediate grammar language.</h3>
+<p>A grammar of lines as rules of plain steps, kept in the space <code>Grammars</code>, which the module declares, or in one of the program (<code>import "std:igl" in Zoo;</code>). The steps are on <a href="library.html#igl">the library's page</a>. A grammar is a <a href="spaces.html#parts">part of the space</a>: <code>save(Grammars, path, in: name)</code> keeps it.</p>
+<dl class="terms">
+<dt id="std-igl-igl_put"><code>igl_put(source: String) -&gt; Result&lt;String, String&gt; with actor_io</code></dt>
+<dd>Checks a grammar written in IGL and puts it into the space under its name, which it gives; an error says what is wrong, with the line or the rule.</dd>
+<dt id="std-igl-igl_text"><code>igl_text(name: String) -&gt; Result&lt;String, String&gt; with actor_io</code></dt>
+<dd>The grammar the space holds under that name, written in IGL.</dd>
+<dt id="std-igl-igl_reader"><code>igl_reader(name: String) -&gt; Result&lt;IglReader, String&gt; with actor_io</code></dt>
+<dd>A reader of that grammar. What it holds is the module's.</dd>
+<dt id="std-igl-igl_read"><code>igl_read(reader: IglReader, line: String) -&gt; Option&lt;List&lt;List&lt;String&gt;&gt;&gt;</code></dt>
+<dd>What a line says, for each fact two names (a thing and what it lies in) or three (a link, its label in the middle); <code>None</code> when the grammar does not fit all of it. Pure: it may run in <code>par_collect</code>.</dd>
+<dt id="std-igl-igl_say"><code>igl_say(S: Space, facts: List&lt;List&lt;String&gt;&gt;) with actor_io</code></dt>
+<dd>Puts what a line says into the space <code>S</code>. A thing is linked by "is" to what lies in it already; a fact with an empty name is left out.</dd>
+<dt id="std-igl-igl_synaptic"><code>igl_synaptic(name: String) -&gt; Result&lt;String, String&gt; with actor_io</code></dt>
+<dd>A Synaptic module made of that grammar, as text: its function <code>NAME_read(line)</code> gives what <code>igl_read</code> gives.</dd>
 </dl>
 <h3 id="lib-grammar">std:grammar - text read by a grammar learned from a treebank.</h3>
 <p>A <code>Word</code> is its <code>form</code> as written, its <code>lemma</code>, its part of speech <code>upos</code> and the treebank's own tag <code>xpos</code>, its <code>feats</code>, its <code>head</code> (the number of the word it depends on in its sentence, 1 the first, 0 for the root), the relation <code>rel</code> it has to that word, and where it is in the text: <code>start</code> and <code>end</code> in bytes. A <code>Sentence</code> is its <code>start</code>, <code>end</code> and <code>words</code>. <code>Scores</code> holds the number of <code>words</code> scored and the share given the right <code>upos</code>, <code>xpos</code>, <code>lemma</code>, head (<code>uas</code>) and head and relation (<code>las</code>), and the F1 of the <code>tokens</code> and <code>sentences</code> found in the treebank's text.</p>

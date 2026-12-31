@@ -1,0 +1,158 @@
+// IGL, the intermediate grammar language (library/igl.synaptic): what is written, what is refused, what the space holds of it, and
+// that a grammar read from the space and the same compiled into Synaptic say the same of a line.
+// tests/native/library_igl.synaptic reads by both in a compiled program.
+#include <map>
+#include <string>
+#include <vector>
+
+#include "synaptic/ast.hpp"
+#include "synaptic/engine.hpp"
+#include "test_framework.hpp"
+
+using namespace synaptic;
+
+namespace {
+
+struct Ran {
+  bool ok = false;
+  std::string printed;
+  std::string errors;  ///< the code and the message of each
+};
+
+using Files = std::map<std::string, std::string>;
+
+Ran run(const Files& disk) {
+  const FileReader read = [&disk](const std::string& path, std::string& text) {
+    const auto found = disk.find(path);
+    if (found == disk.end()) return false;
+    text = found->second;
+    return true;
+  };
+  Ran out;
+  SourceSet sources;
+  std::vector<Diagnostic> diagnostics;
+  SpinWord word;
+  EngineOptions options;
+  options.out = [&](std::string_view line) {
+    const SpinHold hold(word);
+    out.printed += std::string(line) + "\n";
+  };
+  auto program = load_program("main.synaptic", read, sources, diagnostics);
+  if (diagnostics.empty()) {
+    Engine engine(std::move(options));
+    out.ok = engine.run(std::move(program), diagnostics);
+  }
+  for (const Diagnostic& d : diagnostics) out.errors += d.code + ": " + d.message + "\n";
+  return out;
+}
+
+Ran run(const std::string& program) { return run(Files{{"main.synaptic", program}}); }
+
+void prints(const Files& disk, const std::string& want) {
+  const Ran ran = run(disk);
+  CHECK_EQ(ran.errors, std::string());
+  CHECK_EQ(ran.printed, want);
+}
+
+void prints(const std::string& program, const std::string& want) { prints(Files{{"main.synaptic", program}}, want); }
+
+/// A grammar's lines as an expression of the language.
+std::string grammar(const std::vector<std::string>& lines) {
+  std::string out = "\"";
+  for (const std::string& line : lines) {
+    for (const char c : line) out += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+    out += "\\n";
+  }
+  return out + "\"";
+}
+
+const std::vector<std::string> kLog = {
+    "grammar log", "rule entry", "  take day to \" \"", "  is \" install \"", "  take thing word", "  is \" \"", "  take version rest",
+    "  lies thing \"package\"", "  link thing \"installed on\" day", "  link thing \"has version\" version", "rule entry", "  take day word",
+    "  is \" remove\"", "  many gone", "  link \"clean-up\" \"was on\" day", "rule entry", "  take n digits", "  is \"\\t\\\"\\\\\"", "  call name x", "  link n \"names\" x",
+    "rule gone", "  is \" \"", "  take thing word", "  link thing \"removed\" \"system\"", "rule name", "  is \"the \"", "  take x word", "  give x",
+    "rule name", "  take x word", "  call name y", "rule name", "  take x word"};
+
+const std::string kLines =
+    "for line in [\"2026-11-20 install bash 5.2\", \"2026-11-20 install bash \", \"d remove vim nano\", \"d remove\", \"d remove vim \","
+    " \"12\\t\\\"\\\\the fox\", \"12\\t\\\"\\\\fox\", \"x\\t\\\"\\\\fox\", \"\", \"no such line\"] {\n  print(READ);\n}\n";
+
+const std::string kRead =
+    "Some([[bash, package], [bash, installed on, 2026-11-20], [bash, has version, 5.2]])\n"
+    "Some([[bash, package], [bash, installed on, 2026-11-20], [bash, has version, ]])\n"
+    "Some([[vim, removed, system], [nano, removed, system], [clean-up, was on, d]])\n"
+    "Some([[clean-up, was on, d]])\nNone\nSome([[12, names, fox]])\nSome([[12, names, fox]])\nNone\nNone\nNone\n";
+
+std::string reading(const std::string& call) {
+  std::string out = kLines;
+  return out.replace(out.find("READ"), 4, call);
+}
+
+/// What `igl_put` says of a grammar it refuses.
+void refused(const std::vector<std::string>& lines, const std::string& why) {
+  prints("import \"std:igl\";\nprint(igl_put(" + grammar(lines) + "), size(Grammars));\n", "Err(" + why + ") 0\n");
+}
+
+}  // namespace
+
+TEST(igl, a_line_is_read_by_the_first_way_that_fits_all_of_it) {
+  prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" + grammar(kLog) + "))));\n" + reading("igl_read(r, line)"), kRead);
+}
+
+TEST(igl, compiled_into_synaptic_it_says_the_same) {
+  const Ran made = run("import \"std:igl\";\nprint(unwrap(igl_synaptic(unwrap(igl_put(" + grammar(kLog) + ")))));\n");
+  CHECK_EQ(made.errors, std::string());
+  prints(Files{{"main.synaptic", "import \"log.synaptic\";\n" + reading("log_read(line)")}, {"log.synaptic", made.printed}}, kRead);
+}
+
+TEST(igl, a_grammar_is_a_part_of_the_space_and_is_written_as_it_was) {
+  std::string text;
+  for (const std::string& line : kLog) text += line + "\n";
+  prints("import \"std:igl\";\nlet log = unwrap(igl_put(" + grammar(kLog) + "));\nlet part = save(Grammars, in: log);\nclear(Grammars);\n"
+         "print(is_err(igl_text(log)), is_err(igl_reader(log)), is_err(igl_synaptic(log)));\n"
+         "print(is_ok(load(Grammars, part)), igl_put(\"grammar two\\nrule a\\n  take x digits\\n\"));\nprint(unwrap(igl_text(log)));\nprint(unwrap(igl_text(\"two\")));\n"
+         "print(match all (\"log\\\" install \\\"\") <-[]- () in Grammars, igl_put(\"grammar log\\nrule a\\n  take x digits\\n\"));\n",
+         "true true true\ntrue Ok(two)\n" + text + "\ngrammar two\nrule a\n  take x digits\n\n[[log\" install \", is, log:0:1, <-]] Err(the space has a grammar log already)\n");
+}
+
+TEST(igl, what_a_line_says_goes_into_a_space_of_the_program) {
+  prints("import \"std:igl\";\nspace World;\nigl_say(World, [[\"a\", \"b\"], [\"b\", \"a\"], [\"a\", \"a\"], [\"\", \"b\"], [\"a\", \"to\", \"c\"], [\"a\", \"to\", \"\"]]);\n"
+         "for h in over(World, \"a\") {\n  print(h.name);\n}\nprint(match all () -[]-> () in World, size(World));\n",
+         "b\n[[b, is, a, ->], [a, to, c, ->]] 3\n");
+}
+
+TEST(igl, order_does_not_say_who_does_it_where_a_word_does) {
+  prints("import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" +
+             grammar({"grammar german", "rule clause", "  call doer who", "  is \" jagt \"", "  call done whom", "  link who \"jagt\" whom", "rule clause", "  call done whom",
+                      "  is \" jagt \"", "  call doer who", "  link who \"jagt\" whom", "rule doer", "  is \"der \"", "  take n word", "  give n", "rule done",
+                      "  is \"die \"", "  take n word", "  give n"}) +
+             "))));\nprint(igl_read(r, \"der Hund jagt die Katze\"), igl_read(r, \"die Katze jagt der Hund\"));\n",
+         "Some([[Hund, jagt, Katze]]) Some([[Hund, jagt, Katze]])\n");
+}
+
+TEST(igl, rules_nest_so_deep_and_no_deeper) {
+  const std::string program = "import \"std:igl\";\nlet r = unwrap(igl_reader(unwrap(igl_put(" +
+                              grammar({"grammar g", "rule l", "  is \"(\"", "  call l", "  is \")\"", "rule l", "  is \"x\""}) +
+                              "))));\nfor n in [1, 63, 64] {\n  var s = \"x\";\n  for i in 0 .. n {\n    s = \"(\" + s + \")\";\n  }\n  print(is_some(igl_read(r, s)));\n}\n";
+  prints(program, "true\ntrue\nfalse\n");
+}
+
+TEST(igl, what_is_wrong_is_said_with_its_line_or_its_rule) {
+  refused({}, "a grammar has a name and a rule");
+  refused({"grammar g"}, "a grammar has a name and a rule");
+  refused({"rule a"}, "line 1: a grammar begins with one line `grammar NAME`");
+  refused({"grammar g", "grammar h"}, "line 2: a grammar begins with one line `grammar NAME`");
+  refused({"grammar 1g"}, "line 1: `grammar` takes a name: letters, digits and _");
+  refused({"grammar g", "is \"x\""}, "line 2: a step stands in a rule");
+  refused({"grammar g", "rule a", "  is \"x"}, "line 3: a text has no end");
+  refused({"grammar g", "rule a", "  is \"\\x\""}, "line 3: a text may have \\n, \\t, \\\" and \\\\, and no other letter after a \\");
+  for (const std::string step : {"is x", "is \"\"", "take x", "take x word word", "take x until", "take x to \"\"", "call \"x\"", "many", "give \"x\"", "lies a", "link a \"b\"", "go a-b"}) {
+    refused({"grammar g", "rule a", "  " + step}, "line 3: no step is written so: " + step);
+  }
+  refused({"grammar g", "rule a", "  lies x \"b\""}, "rule a: nothing has filled the place x");
+  refused({"grammar g", "rule a", "  take x word", "  take x rest"}, "rule a: the place x is filled twice");
+  refused({"grammar g", "rule a", "  call b"}, "rule a: there is no rule b");
+  refused({"grammar g", "rule a", "  many b", "rule b", "  take x rest"}, "rule a: b may take nothing, so there is no end to how many there are");
+  refused({"grammar g", "rule a", "  take x rest", "  call b", "rule b", "  call c", "rule c", "  call a", "rule c", "  is \"x\""},
+          "rule a: it calls itself before it has taken anything");
+}

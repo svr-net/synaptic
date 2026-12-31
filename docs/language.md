@@ -2729,6 +2729,117 @@ bell
 storm
 ```
 
+`std:igl` is IGL, the intermediate grammar language. As C# and F# are compiled to one intermediate
+language, what makes a grammar of lines - a person or a program - writes it as rules of a few plain
+steps, and everything after that is the same for all: the grammar is checked, every rule, step, text
+and place of it becomes an entry of a [space](#spaces), and from there it reads lines at once or is
+made into a Synaptic module that is compiled with a program.
+
+```
+grammar log
+rule entry
+  take day word
+  is " remove"
+  many gone
+rule gone
+  is " "
+  take package word
+  link package "removed" "system"
+```
+
+A line is read by the rule that comes first. Rules of one name are tried in their order, and the first
+that fits is taken; the one a line is read by has to fit all of the line. These are the steps:
+
+| Step | |
+|---|---|
+| `is "text"` | the text stands here |
+| `take PLACE word` | the place gets what stands before the next space, tab or end; at least one byte |
+| `take PLACE digits` | the digits that stand here, at least one |
+| `take PLACE rest` | all that is left of the line, which may be nothing |
+| `take PLACE to "text"` | what stands before the text, at least one byte; the text is not taken |
+| `call RULE [PLACE]` | the rule takes what it takes, and the place gets what it stands for |
+| `many RULE` | the same as often as the rule fits, or not at all |
+| `give PLACE` | what this rule stands for where it is called; without it, all that it took |
+| `lies A B` | says that A lies in B |
+| `link A LABEL B` | says a link from A to B |
+
+A, B and LABEL are places filled before, or texts. A text stands in quotation marks, with `\n`, `\t`,
+`\"` and `\\`; the name of a grammar, a rule or a place is letters, digits and `_`, a letter first. What
+a line says comes as a list of facts: two names for a thing and what it lies in, three for a link, its
+label in the middle.
+
+```synaptic
+import "std:igl";
+import "std:text";
+
+space World;
+
+const LOG: List<String> = [
+  "grammar log", "rule entry", "  take day word", "  is \" install \"", "  take package word",
+  "  is \" \"", "  take version rest", "  lies package \"package\"",
+  "  link package \"installed on\" day", "  link package \"has version\" version", "rule entry",
+  "  take day word", "  is \" remove\"", "  many gone", "rule gone", "  is \" \"",
+  "  take package word", "  link package \"removed\" \"system\""
+];
+
+def main() -> Result<Unit, String> with actor_io, io {
+  let log = try igl_put(join(LOG, "\n"));
+  let reader = try igl_reader(log);
+  for line in ["2026-11-20 install bash 5.2", "2026-12-11 remove vim nano", "no such line"] {
+    match (igl_read(reader, line)) {
+      Some(facts) => {
+        print(facts);
+        igl_say(World, facts);
+      }
+      None => {
+        print("does not fit:", line);
+      }
+    }
+  }
+  print(match all ("bash") -[]-> () in World);
+  // the grammar is in a space too: which steps want this text
+  print(match all ("log\" install \"") <-[]- () in Grammars);
+  // the same grammar as a module, to compile with a program
+  let module = try create("log.synaptic");
+  try write(module, try igl_synaptic(log));
+  return close(module);
+}
+```
+
+prints
+
+```
+[[bash, package], [bash, installed on, 2026-11-20], [bash, has version, 5.2]]
+[[vim, removed, system], [nano, removed, system]]
+does not fit: no such line
+[[bash, installed on, 2026-11-20, ->], [bash, has version, 5.2, ->]]
+[[log" install ", is, log:0:1, <-]]
+```
+
+| Function | Does |
+|---|---|
+| `igl_put(source)` | checks a grammar written in IGL, puts it into the space and gives its name, or says what is wrong and in which line or rule (`actor_io`, as the next three) |
+| `igl_text(name)` | the grammar the space holds under that name, written in IGL |
+| `igl_reader(name)` | an `IglReader` of it |
+| `igl_synaptic(name)` | a Synaptic module made of it, as text: `NAME_read(line)` gives what `igl_read` gives |
+| `igl_read(reader, line)` | what the line says, `None` when the grammar does not fit all of it |
+| `igl_say(S, facts)` | puts what a line says into the space `S` (`actor_io`) |
+
+- The space is the module's own, `Grammars`; `import "std:igl" in Zoo;` names one of the program. A
+  grammar is a [part](#parts) of it: `save(Grammars, "log.igl", in: "log")` keeps it in one binary file,
+  and `load` brings it back. The text is a view of it, which `igl_text` gives; it need not be kept.
+- In the space `log` is the grammar, `log:0` its first rule and `log:0:1` the second step of that, each
+  linked from what it is in by "has"; a step is linked to what it names, `log:gone` a rule, `log.day` a
+  place, `log" install "` a text, by the words of the step ("is", "take word", "link", "label", "to").
+- A grammar is refused when a step names a place that nothing has filled, a rule that is not there, or
+  when a rule would go on for ever: when it calls itself before it has taken anything, or `many` of what
+  may take nothing.
+- `igl_read` is a pure function and may run in `par_collect`; so is what `igl_synaptic` makes.
+- Rules may call one another 64 deep; a line that needs more does not fit. `call` and `many` take the
+  first way that fits and do not come back for another when a later step fails.
+- `igl_say` links a thing by "is" to what lies in it already, and leaves out a fact with an empty name.
+- No grammar is learned here: IGL says what a grammar is, not where it comes from.
+
 `std:grammar` reads text by a grammar learned from a treebank: sentences that people have
 read, each word with its lemma, its part of speech and the relation that joins it to the
 word it depends on, written in CoNLL-U (the format of the Universal Dependencies
