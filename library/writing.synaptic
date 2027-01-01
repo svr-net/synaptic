@@ -648,9 +648,9 @@ private def article(name: String) -> String {
   };
 }
 
-// Whether a word has one of the beginnings in a list, "uni-".
+// Whether a word has one of the beginnings in a list: "uni" of "unit".
 private def begins_so(w: String, of: String) -> Bool {
-  return list.any(members(of), fn(b: String) => starts_with(w, slice(b, 0, len(b) - 1)));
+  return list.any(members(of), fn(b: String) => starts_with(w, b));
 }
 
 // A date in words: "10 August 1856".

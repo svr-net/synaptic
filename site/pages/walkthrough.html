@@ -102,17 +102,17 @@ const Q=[
  u:'the stem “toxic”',a:'match all',h:'Finds the edges labelled in “toxic”',g:'2 edges',
  d:draw(ball(420,145,132,'kinds of link')+ball(420,160,88,'toxic',1)+dot(430,128,'be toxic to',-11)+dot(430,200,'toxicity of',23)+tie(165,95,424,128)+tie(165,205,424,200)+edge(57,95,268,95)+edge(57,205,254,205)+dot(50,95,'lead')+dot(275,95,'child',-14)+dot(50,205,'mercury',26)+dot(262,205,'toxicity',26),'Edges lead to child and mercury to toxicity, each tied to a wording that lies in the sphere toxic'),
  n:'Each edge is labelled with an entry (dotted). Both labels lie in the sphere “toxic”, so one request finds both.',
- o:'stated\n  lead be toxic to child\nby a noun made of it\n  toxicity of mercury\n  toxicity = toxic + -ity'},
+ o:'in words\n  Lead is toxic to children.\nstated\n  lead be toxic to child\nby a noun made of it\n  toxicity of mercury\n  toxicity = toxic + -ity'},
 {t:'ask poodle',p:'Asks for the edges of “poodle”, then goes up those that say what a thing is, a step at a time.',
  u:'the name “poodle”',a:'match',h:'Gives the edges up from “poodle”, then from “dog”',g:'1 edge, then “dog” and “mammal”',
  d:draw(ball(150,145,138,'kinds of thing')+ball(150,160,100,'mammal',1)+ball(150,175,62,'dog')+ball(440,145,105,'kinds of link')+ball(440,160,62,'be')+tie(178,175,434,170)+tie(203,106,434,167)+edge(150,205,205,147)+edge(190,128,216,85)+dot(150,205,'poodle',19)+dot(440,170,'be',24),'Poodle lies in dog, dog in mammal, mammal in kinds of thing; the edges from poodle to dog and from dog to mammal are labelled be'),
  n:'“Dog” has such an edge to “mammal”, so what a poodle is follows without being stored.',
- o:'poodle (kind)\n  stated\n    poodle be dog\n  follows\n    poodle be mammal, by way of dog\n  is         dog'},
+ o:'in words\n  Poodles are dogs.\npoodle (kind)\n  stated\n    poodle be dog\n  follows\n    poodle be mammal, by way of dog\n  is         dog'},
 {t:'path poodle mammal',p:'Asks for the whole way in one piece, a pattern: any number of edges, either way, that each say a fact.',
  u:'the two names and what may lie between',a:'match',h:'Looks from both ends at once for the shortest way',g:'2 edges, in one answer',
  d:draw(ball(150,145,138,'kinds of thing')+ball(150,160,100,'mammal',1)+ball(150,175,62,'dog',1)+ball(440,145,105,'kinds of link')+ball(440,160,62,'be')+tie(180,198,434,173)+tie(203,106,434,167)+edge(150,205,210,190)+edge(190,128,216,85)+dot(150,205,'poodle',19)+dot(440,170,'be',24),'Edges from poodle to the sphere dog and from dog to the sphere mammal, both labelled be'),
  n:'The way goes along the edges, the facts, and not from sphere to sphere.',
- o:'poodle be dog\ndog be mammal'}];
+ o:'in words\n  Poodles are dogs.\n  Dogs are mammals.\npoodle be dog\ndog be mammal'}];
 const sentence=i=>{const s=S[i];$('links').innerHTML=arcs(s);$('linknote').textContent='Gold: the links a fact was taken from. Links to the sentence\'s ends are left out.';
  $('facts').innerHTML=s.f.map(f=>`<p class="fact">${f[0]} <span class="does">${f[1]}</span> ${f[2]}<small>by the links ${f[3]}, at byte ${f[4]}</small></p>`).join('')};
 const question=i=>{const q=Q[i];$('picks').textContent=q.p;$('puts').textContent=q.u;$('ask').textContent=q.a;$('holds').textContent=q.h;$('gives').textContent=q.g;$('drawn').innerHTML=q.d;$('spacenote').textContent=q.n;$('answer').textContent=q.o};

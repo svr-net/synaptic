@@ -15,6 +15,7 @@
 <li><span class="term">the space</span><span>one index, EC-HNSW, for what lies in what, what is linked to what and what is near: part of the language, one for each <code>space</code> a program declares</span></li>
 <li><span class="term">the kernels</span><span>all the arithmetic of spaces, as fused kernels: one description each, run on the CPU, a GPU or a simulated quantum computer</span></li>
 <li><span class="term">the reader</span><span>grammar and rules that take facts from sentences: a module of the language, <code>read_into</code> for any program</span></li>
+<li><span class="term">the writer</span><span>the same grammar the other way round: <a href="library.html#writing">sentences made of facts</a>, each read again before it is given</span></li>
 <li><span class="term">the store</span><span><code>meaning</code>, written in Synaptic: reads texts of any length into files, and answers questions of them. The page <a href="ask.html">Ask a text</a> is the same program compiled to WebAssembly</span></li>
 </ul>
 <p>Everything is compiled ahead of time, so a program just loads and runs. <a href="codemap.html">Which file does what</a> is listed on a page of its own.</p>
@@ -28,7 +29,7 @@
 <ol class="steps">
 <li><div class="step-title">The page</div><p>hands the question to the engine, which runs in workers of its own, so that the page never stands still, and draws what comes back.</p></li>
 <li><div class="step-title">The program</div><p>finds what the question names. The words of the grammar say what a form is a form of (“grew” of “grow”), and the index leads from the name to its links.</p></li>
-<li><div class="step-title">The space</div><p>gives the links that fit, what lies in what, or what is near. The program says it in words, with where each fact was read.</p></li>
+<li><div class="step-title">The space</div><p>gives the links that fit, what lies in what, or what is near. The program <a href="answer.html#words">writes it in sentences</a>, and lists the facts, with where each was read.</p></li>
 </ol>
 <p><a href="walkthrough.html">Follow four sentences and three questions through it</a>, step by step.</p>
 </details>

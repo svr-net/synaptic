@@ -38,6 +38,7 @@ def language_parts() -> List<Part> {
           Part("patterns that words fill", "a pattern that words fill", "p:", IN_LANGUAGE),
           Part("endings", "an ending", "e:", IN_LANGUAGE),
           Part("suffixes", "a suffix", "-", IN_LANGUAGE),
+          Part("beginnings of words", "a beginning of a word", "b:", IN_LANGUAGE),
           Part("rules of sentences", "a rule of sentences", "q:", IN_LANGUAGE),
           Part("rules of spelling", "a rule of spelling", "x:", IN_LANGUAGE),
           Part("cuts of words", "a cut of words", "c:", IN_LANGUAGE),

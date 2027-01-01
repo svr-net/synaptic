@@ -2279,7 +2279,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
 
   // ---- everything is an entry of the index, and is found there by its name
   let sums = split(trim(try p.answer(compile_program(p), Parts)), "\n");
-  check("index: every part of the language and of the program is found", len(sums) == 24 && ends_with(sums[23], "every one is found through the index"), join(sums, "\n"));
+  check("index: every part of the language and of the program is found", len(sums) == 25 && ends_with(sums[24], "every one is found through the index"), join(sums, "\n"));
   for asked in [["modal", "=modal\n  is         a list or a rule of phrases\n  kept in    the language\n"], ["-ness", "-ness\n  is         a suffix\n  kept in    the language\n"],
                 ["MV", "u:MV\n  is         a link of the grammar\n  kept in    the language\n"], ["poodle", "s:poodle\n  is         a stem, a form of one or a name\n  kept in    the store\n"],
                 ["poodles", "s:poodle\n  is         a stem, a form of one or a name\n  kept in    the store\n"],

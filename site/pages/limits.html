@@ -69,6 +69,7 @@
 <h2 id="reading">Reading a text</h2>
 <ul>
 <li><code>read_into</code> reads English only, from a file of plain text in UTF-8, and gets things wrong: on ordinary web sentences some facts are wrong and some are missed.</li>
+<li><code>std:writing</code> writes short sentences, each for itself: no paragraph, no “it” for what was named before, and “a” where the text may have had “the”. It leaves 6 of 100 facts unwritten, and says which.</li>
 <li>The end of a line ends a sentence: a text whose lines are broken at a fixed width has to be joined to one line for each paragraph first.</li>
 <li>Where in the text a fact stands is not kept, and all that was read is in memory with the space. In a page it reads only files the program was given.</li>
 </ul>
