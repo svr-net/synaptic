@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.1.1
+
+Faster, with the same answers: linking the words of a text takes 18% less time, and finding a grammar in lines a tenth of it or less where
+it was slowest. One error is repaired. Nothing changes in a program written for 14.1.0, and the quality gate's report is the same.
+
 - **The grammar builder is faster, with the same grammars** (`igl_build`, `IglStream`): 82 ms where it took 2.5 s to find that 2,890 lines of prose
   have no form, 145 ms where it took 1.4 s for the slowest of 34 files of a machine, both on one thread. It cuts each line once for each mark
   and counts numbers in place of texts, and weighs the marks side by side on the threads a program has.

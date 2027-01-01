@@ -25,7 +25,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
-Release 14.1.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.1.1, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -354,6 +354,9 @@ puts the same sentences and questions to the site's engine and fails when a fact
 
 ## Measured
 
+**Release 14.1.1** reads as 14.1.0 does, and links words in 18% less time (below, "Where the time of reading goes"). The quality gate's report
+is the same to the byte. The speed of whole texts, in the tables below, was not measured again.
+
 **Release 14.1.0** reads as 14.0.0 does: what it brings is for lines that are no sentences, and is not used here. The quality gate's report is
 the same to the byte. Its speed was not measured again.
 
@@ -451,7 +454,7 @@ question.
   50 TB more than nine years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
   sections as they are. Not run beyond 1 GB: not verified.
 - **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,447,970, and the words, 2,241,283, are kept once for all texts.
-- **Where the time of reading goes**, measured after 14.1.0: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one
+- **Where the time of reading goes**, measured with 14.1.1: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one
   thread, linking the words of 3,329 sentences takes 3.8 s (4.7 s with 14.1.0), looking the words up 0.3 s, taking 11,318 facts from the links
   1.0 s, and cutting the text 1 ms at most; with four threads linking takes 1.2 s (1.4 to 1.5 s with 14.1.0). With 14.1.0, half of the time of linking went
   into the 439 sentences of more than 40 words, and two fifths into the 733 that no linkage links whole.
