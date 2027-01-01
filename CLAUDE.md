@@ -356,8 +356,8 @@ program written in it that keeps what texts say and answers questions about them
   where it was 128 MiB, and a question to 1 GB takes a third less time; a level above the sections that keeps in memory what wide names lie in
   gave the same answers, and took longer and more memory, so it is not there; fetching ahead was estimated at less than a second
   for a question, and not built)
-- "Add comparison section / tab about how synaptic compares to classic LLM in all aspects on this 1gb example" (settled as: a page of the
-  website, "Beside an LLM": the same gigabyte and the same twenty questions given to both, measured on one machine, which says plainly where
+- "Add comparison section / tab about how synaptic compares to classic LLM in all aspects on this 1gb example", then "Replace title 'Beside an LLM'
+  with 'Compare to LLM'" (settled as: a page of the website, "Compare to LLM": the same gigabyte and the same twenty questions given to both, measured on one machine, which says plainly where
   a language model is better)
 - "Construct answer based on synaptic facts and links in form of writer as opposite to reader", with "Make sure it is written in the same
   style as the rest of synaptic" (settled as: `std:writing` makes sentences of facts by the grammar that reads them, and gives a sentence

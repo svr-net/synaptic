@@ -9,9 +9,16 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.3.0
+
+`meaning` answers in sentences, which it makes of its facts. A program written for 14.2 works as before. What `ask`, `find` and `path` print begins with
+new lines, so a program that reads their output has to pass over them: the heading `  in words` and the lines under it, which are indented by four
+spaces. A store that an earlier release wrote is read as it is. English is read as before.
+
 - **Answers are sentences.** `meaning ask`, `find` and `path` begin with their facts in words: "Marie Curie won Nobel Prize in 1903." The
   sentences are written by the grammar that reads, and each is read again and given only if it says those facts and no other. The facts
-  stand below as before. At most 24 facts of an answer are written.
+  stand below as before. At most 24 facts of an answer are written. A question to a store of 3 MB of text takes
+  4.4 ms where it took 0.6 ms (the middle of 200), the slowest 0.34 s; twenty questions to the store of 1 GB take 14.7 to 14.9 s, where they took 14.3 to 14.5 s.
 - **`std:writing`**, the module that does it: `write_facts(reader, facts)` gives the sentences and the facts that none says. Of the
   2,804 facts of 740 web sentences it writes 2,630.
 - **A fact keeps that it was told in the past**: `PAST` among its links ("S PAST O" of "Mary won the prize"), which `meaning facts --fields`

@@ -25,7 +25,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
-Release 14.2.1, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.3.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -317,7 +317,7 @@ poodle (kind)
 one text says are written together, each sentence with the place of its first fact; it was read again by the reader and says those facts and no other.
 `find "Marie Curie" wins ?` gives "Marie Curie won Nobel Prize in 1903.": the year is what the same place says with the same verb. Of a name with
 many facts at most 24 are written, some of what it is, of what it does and of what is said of it by others. "won" and not "wins" comes from the mark
-`PAST` among a fact's links (`S PAST O`), which the reader makes since the release after 14.2.1; what was read before has none and is written in the present.
+`PAST` among a fact's links (`S PAST O`), which the reader makes since 14.3.0; what was read before has none and is written in the present.
 
 `is` and `holds` give what a fact or a name says; `follows` gives what those say in turn, where one text says
 every step, each with the names it goes by way of. What a kind's own name says holds in every text: it needs none to say it.
@@ -370,6 +370,16 @@ does not do. It replays recorded output; `tests/page_test.mjs`
 puts the same sentences and questions to the site's engine and fails when a fact, an answer or the file's size differs.
 
 ## Measured
+
+**Release 14.3.0** reads as 14.2.1 does, and writes its answers in sentences too, which takes time of its own. Both measured in turn with `serve` on one
+machine with 4 processors and nothing else running, twice. `ask` of 200 names drawn at random from a store of 3,068,571 bytes of web text (79,020 facts):
+
+| | 14.2.1 | 14.3.0 |
+|---|---:|---:|
+| the middle one | 0.6 ms | 4.4 ms |
+| 95 of 100 within | 1.4 ms | 87 and 92 ms |
+| the slowest | 4 ms | 337 and 340 ms |
+| `ask` of twenty names, the store of 1 GB, together | 14.3 and 14.5 s | 14.9 and 14.7 s |
 
 **Release 14.2.1** reads as 14.2.0 does, and the quality gate's report is the same but for the version. A question to a large store takes a third
 less time, with the same answer: what an index unpacks is kept for the next step and the next question, in up to 768 MiB in place of 128, and
