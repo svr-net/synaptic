@@ -110,10 +110,10 @@ const GOLD_RELATIONS = new Set(('is_a same_as part_of has_part member_of made_of
   'transported_by stored_by done_with treated_by infected_by orbited_by namesake_of time_of supported_by opposed_by ' +
   'influenced_by quantity_of count_of owned_by').split(' '));
 
-// The one of a plural that is not formed by "-s" ("vertices": "vertex"), by the words the engine reads by (en.words beside it): the gold
+// The one of a plural that is not formed by "-s" ("vertices": "vertex"), by the words the engine reads by (grammar/en.words beside it): the gold
 // sets were annotated when some of them were names of their own.
 const one = new Map();
-for (const { name, links } of wordnet ? readPart(readFileSync(join(dirname(meaning), 'en.words'))) : []) {
+for (const { name, links } of wordnet ? readPart(readFileSync(join(dirname(meaning), 'grammar', 'en.words'))) : []) {
   for (const [label, end] of links) {
     const f = name.slice(2), base = end.slice(2);  // "s:vertices" -[n4 many]-> "s:vertex"
     if (label.endsWith(' many') && ![base + 's', base + 'es', base.slice(0, -1) + 'ies'].includes(f) && !one.has(f)) one.set(f, base);
