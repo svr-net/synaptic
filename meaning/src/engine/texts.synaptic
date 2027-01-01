@@ -316,8 +316,13 @@ struct TextPage {
   letters: Bytes,
   ends: List<I32>,
   starts: List<I32>,
-  things: List<I32>,
+  things: List<U16>,
   marks: Bytes,
+}
+
+// The memory it takes, in bytes.
+def TextPage.size(p: TextPage) -> Int {
+  return len(p.letters) + 4 * (len(p.ends) + len(p.starts)) + 2 * len(p.things) + len(p.marks);
 }
 
 def TextPage.text(p: TextPage, i: Int) -> String {
@@ -335,6 +340,8 @@ struct Texts {
   first: List<String>,   // of each page its first text, in small letters
   ats: List<Int>,        // where each page starts, and the last ends
   before: List<I32>,     // for each page and each thing: the texts it has in the pages before
+  kept: List<TextPage>,  // each page once it was asked for, unpacked, and an empty one until then (Texts.keep),
+  held: Int,             // and the bytes they take
 }
 
 // The numbers of a file's foot, which say too where the pages start.
@@ -386,13 +393,14 @@ def open_texts(path: String) -> Result<Texts, String> with io {
   let foot = try foot_of_texts(path);
   let table = try without_crc(try read_part(path, foot.table, foot.end - foot.table), path + ": its table");
   var t = Taken(try inflate(table, 1100 * len(table) + 4096), 0);
-  var out = Texts(path, try records_of_texts(path), foot.things, foot.texts, foot.pairs, [], [], [], []);
+  var out = Texts(path, try records_of_texts(path), foot.things, foot.texts, foot.pairs, [], [], [], [], [], 0);
   var seen = collect(range(0, out.things), fn(i: Int) => 0);
   var at = foot.start;
   for page in 0 .. foot.pages {
     let first = t.bytes();
     out.first.append(lower(text(first)));
     out.ats.append(at);
+    out.kept.append(TextPage([], [], [], [], []));
     let size = t.number();
     at += size;
     for thing in 0 .. out.things {
@@ -411,7 +419,7 @@ def open_texts(path: String) -> Result<Texts, String> with io {
 
 // The memory it takes, in bytes.
 def Texts.size(x: Texts) -> Int {
-  return 60 * len(x.first) + 4 * len(x.before);
+  return 60 * len(x.first) + 4 * len(x.before) + x.held;
 }
 
 def page_of(packed: Bytes, things: Int, name: String) -> Result<TextPage, String> {
@@ -454,7 +462,7 @@ def page_of(packed: Bytes, things: Int, name: String) -> Result<TextPage, String
   out.marks = slice(pairs.data, pairs.at, len(pairs.data));
   match (packed_at(data.data, data.at, all, things)) {
     Ok(its) => {
-      out.things = its;
+      out.things = collect(its, fn(n: I32) => u16(n));
     }
     Err(e) => {
       return Err(name + ": " + e);
@@ -483,7 +491,7 @@ def Texts.page_from(x: Texts, letters: String) -> Int {
   return first_past(len(x.first), fn(i: Int) => x.first[i] >= letters);
 }
 
-// Some pages as the file has them. They are unpacked on all threads, each for what is asked of it, and let go again.
+// Some pages as the file has them. Texts.keep unpacks them.
 def Texts.read(x: Texts, pages: List<Int>) -> Result<List<Bytes>, String> with io {
   var out: List<Bytes> = [];
   for n in pages {
@@ -494,6 +502,20 @@ def Texts.read(x: Texts, pages: List<Int>) -> Result<List<Bytes>, String> with i
 
 def Texts.page(x: Texts, n: Int, data: Bytes) -> Result<TextPage, String> {
   return page_of(data, x.things, x.path + ": page " + str(n));
+}
+
+// Some pages unpacked, on all threads, and kept for what is asked next.
+def Texts.keep(inout x: Texts, pages: List<Int>) -> Result<Unit, String> with io {
+  let new = keep(pages, fn(n: Int) => len(x.kept[n].ends) == 0);
+  let data = try x.read(new);
+  let things = x.things;
+  let path = x.path;
+  let its = par_collect(range(0, len(new)), fn(k: Int) => page_of(data[k], things, path + ": page " + str(new[k])));
+  for k in 0 .. len(new) {
+    x.kept[new[k]] = try its[k];
+    x.held += x.kept[new[k]].size();
+  }
+  return Ok();
 }
 
 // How many texts of each thing stand before a page.
@@ -518,7 +540,7 @@ def TextsFound.none(ranges: Int) -> TextsFound {
 }
 
 // Every text of some ranges.
-def Texts.between(x: Texts, asked: List<TextRange>) -> Result<TextsFound, String> with io {
+def Texts.between(inout x: Texts, asked: List<TextRange>) -> Result<TextsFound, String> with io {
   var of: Map<Int, List<Int>> = map();   // the pages the ranges reach into, each with those that do
   for i in 0 .. len(asked) {
     for n in max(0, x.page_from(asked[i].from) - 1) .. x.page_from(asked[i].to) {
@@ -530,15 +552,11 @@ def Texts.between(x: Texts, asked: List<TextRange>) -> Result<TextsFound, String
     }
   }
   let pages = sorted(keys(of));
-  let data = try x.read(pages);
-  let parts = par_collect(range(0, len(pages)), fn(k: Int) -> Result<TextsFound, String> {
-    let n = pages[k];
-    let page = try x.page(n, data[k]);
-    return Ok(page.between(collect(of[n], fn(i: Int) => asked[i]), x.numbers(n)));
-  });
+  try x.keep(pages);
+  let parts = par_collect(pages, fn(n: Int) => x.kept[n].between(collect(of[n], fn(i: Int) => asked[i]), x.numbers(n)));
   var out = TextsFound.none(len(asked));
   for k in 0 .. len(pages) {
-    let its = try parts[k];
+    let its = parts[k];
     let before = len(out.texts);
     for t in its.texts {
       out.texts.append(t);
@@ -589,7 +607,7 @@ struct TextsSaid {
 }
 
 // The texts some numbers stand for, of several things at once, so that a page is unpacked once for all of them.
-def Texts.said(x: Texts, asked: List<TextsAsked>) -> Result<TextsSaid, String> with io {
+def Texts.said(inout x: Texts, asked: List<TextsAsked>) -> Result<TextsSaid, String> with io {
   let of = collect(range(0, x.things), fn(thing: Int) => fold(range(0, len(asked)), -1, fn(found: Int, j: Int) => match (asked[j].thing == thing) { true => j, false => found, }));
   var next = collect(asked, fn(a: TextsAsked) => 0);
   var pages: List<Int> = [];
@@ -612,14 +630,10 @@ def Texts.said(x: Texts, asked: List<TextsAsked>) -> Result<TextsSaid, String> w
       return Err(x.path + ": there is no text " + str(asked[j].numbers[next[j]]) + " of thing " + str(asked[j].thing));
     }
   }
-  let data = try x.read(pages);
-  let parts = par_collect(range(0, len(pages)), fn(i: Int) -> Result<TextsSaid, String> {
-    let page = try x.page(pages[i], data[i]);
-    return Ok(page.said(asked, of, from[i], x.numbers(pages[i])));
-  });
+  try x.keep(pages);
+  let parts = par_collect(range(0, len(pages)), fn(i: Int) => x.kept[pages[i]].said(asked, of, from[i], x.numbers(pages[i])));
   var out = TextsSaid([], collect(asked, fn(a: TextsAsked) -> List<I32> => []));
-  for part in parts {
-    let its = try part;
+  for its in parts {
     let more = len(out.texts);
     for t in its.texts {
       out.texts.append(t);

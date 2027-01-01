@@ -25,6 +25,7 @@ does not say otherwise; times move by some per cent from run to run:
 | ways through links: `match` in a space of 20,000 things and 60,000 links (3.9.0) | the 4,766 things that 12 steps reach from one: 4 ms with `match last`, 32 ms for the whole ways, most of it to write them out; one way of 12 links between two of them: 0.09 ms |
 | geometric algebra on one core: a point by a point, a rotor applied to a point, the meet of two spheres (0.6.0) | 0.6, 1.0 and 0.8 microseconds at n = 3; 10, 24 and 33 at n = 10; 28, 147 and 199 at n = 12 |
 | `std:deflate` compiled, 1 MiB of generated text of common English words (0.3.0) | 302,608 bytes, where zlib gives 302,107 at its default level; 195 ms to compress and 10 ms to read back |
+| the same, 6 MB of web text in pieces of 20 KB read back, one thread: 14.2.0 against the version after it | 43 ms and 34 ms |
 | a `JsonStream` of `std:json` compiled, 1.06 GB of JSON lines, the text of each of 600,000 records taken (4.4.0, three runs) | 8.7 to 11.5 s, in less than 5 MB of memory |
 | an index of `std:index` compiled, eight million entries with keys of 36 bits (4.2.0) | 21.9 MB; a lookup takes 0.19 ms |
 | a grammar in IGL (`std:igl`), six rules and 1,852 bytes in its file, compiled, one thread, the machine shared: the 3,655 lines of a log of the package system of Ubuntu, 20 times over, 5.1 MB (after 14.0.0, three runs each, in turn) | every line fits; read by the grammar from the space 111 to 120 ms, by the module `igl_synaptic` makes of it 68 to 69 ms, the same facts; loaded and made ready to read in 0.3 ms |

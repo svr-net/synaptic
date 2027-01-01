@@ -234,12 +234,13 @@ sections, what was read last in the branch's own file:
   16 of those are made one, and so on, so that a branch names few files however large it is. The facts
   found are joined to one program, each with the text it is of, and the question is asked of that as of any other.
 - **Every section has an actor**, and so has every index. It is there as soon as it is asked: it reads its directory, or an index's table of
-  its pages, for the first question and keeps it for the next, which stays true, as a section is never written again. It keeps the blocks that say what
-  lies in what as well, and every other block it unpacks when the branch is small enough for all of its facts to stay in memory (some 4 million);
+  its pages, for the first question and keeps it for the next, which stays true, as a section is never written again. An index keeps every page it
+  unpacks too, as a question asks the same pages again at each step of its way. A section keeps the blocks that say what
+  lies in what, and every other block it unpacks when the branch is small enough for all of its facts to stay in memory (some 25 million);
   of a larger one any other block is unpacked for one question and let go. A question asks all the sections it
   needs at once, so they are read on all threads, and takes the answers in the order of the sections, so that what it finds does not depend
   on which was first; and while the sections of one index answer, the index before says what the numbers of its own stand for. At most four full
-  sections are being read at once, and at most 128 MiB of them stay in memory: each says with its
+  sections are being read at once, and at most 768 MiB of them stay in memory: each says with its
   answer what it holds, and those that answered longest ago are let go when there is no more room.
 - **Many machines** can read at once, each its own texts into a branch of its own; `merge` joins such branches by listing their sections.
 - **Two branches** that hold the same section share its file, and so do two stores put into one. `tidy` removes the sections that no branch
@@ -360,6 +361,33 @@ puts the same sentences and questions to the site's engine and fails when a fact
 
 ## Measured
 
+**After release 14.2.0** a question to a large store takes a third less time, with the same answer: what an index unpacks is kept for the next
+step and the next question, in up to 768 MiB in place of 128, and DEFLATE is read faster. The store of 1 GB below, nine questions to `serve` one
+after another, the two in turn on one machine with 4 processors and nothing else running, twice:
+
+| Question | 14.2.0 | Now |
+|---|---:|---:|
+| `ask photosynthesis` | 2.7 and 2.7 s | 2.0 and 1.9 s |
+| `ask water` | 10.9 and 10.7 s | 7.8 and 7.3 s |
+| `impact water` | 8.9 and 9.4 s | 6.3 and 6.1 s |
+| `find ? causes cancer` | 18.0 and 18.6 s | 14.2 and 13.6 s |
+| `ask cholera` | 3.7 and 4.0 s | 2.3 and 2.2 s |
+| `impact virus 2` | 8.3 and 8.4 s | 5.7 and 5.1 s |
+| `path water cancer` | 2.1 and 2.1 s | 1.4 and 1.4 s |
+| `ask dog` | 7.5 and 7.2 s | 4.9 and 4.7 s |
+| `find ? located in France` | 2.8 and 2.8 s | 1.7 and 1.7 s |
+| All nine | 65 and 66 s | 46 and 44 s |
+| Processor time for them | 156 and 159 s | 98 and 93 s |
+| Peak memory of `serve` | 3,080 and 3,031 MiB | 3,287 and 3,242 MiB |
+| What it holds after the nine | 1,736 MiB | 1,962 MiB |
+
+With 128 MiB the pages are thrown out before they are asked again, and nothing is won (66 and 67 s); with 384 MiB the nine take 51 to 57 s.
+
+**1 GB from end to end**, with the code of 14.2.0: the first 1,000,000,739 bytes of text of FineWeb-Edu's sample-10BT, 210,014 documents in 16
+files, read in one go on 4 processors. It took 64 minutes, 259 KB/s, with 1,869 MiB of memory at most. Of 26,751,172 facts read 25,796,242 are
+different ones. The store is 211,385,922 bytes, 1/4.7 of the text, in 50 sections, and `verify` finds it sound in 4.0 s. After it a log and a sentence
+were read into it, in 0.2 s each, and asked; a branch was made and merged, and `tidy` and `verify` run again, all without an error.
+
 **Release 14.2.0** reads logs, lists and tables too (below, "Logs and lists"). English it reads as 14.1.1 does: the quality gate's report is the same but
 for the version.
 
@@ -459,8 +487,8 @@ The facts are the same. A branch in one file is written as before. The names of 
 Reading and these many questions were measured with a build before the last change, which is only in what a section keeps in memory for the next
 question.
 
-- **Speed:** 155 to 199 KB/s on the 4 processors; 173 KB/s over the 62.3 MB. At that rate 50 GB would take 3.4 days on such a machine, and
-  50 TB more than nine years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
+- **Speed:** 155 to 199 KB/s on the 4 processors with 13.0.0, and 259 KB/s over the 1 GB with 14.2.0. At that rate 50 GB would take 2.2 days on such a
+  machine, and 50 TB some six years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
   sections as they are. Not run beyond 1 GB: not verified.
 - **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,447,970, and the words, 2,241,283, are kept once for all texts.
 - **Where the time of reading goes**, measured with 14.1.1: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one

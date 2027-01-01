@@ -248,14 +248,15 @@ def Gathered.none() -> Gathered {
 //
 // What they hold is kept within bounds. Of a section that is where each name stands and the blocks of what lies in what (facts.synaptic), and
 // any other block it unpacked when the whole branch has room (Files.fits), else it is unpacked for one question and let go; and of an index its
-// table, which says where its pages are. A question waits for
+// table, which says where its pages are, and every page it unpacked, as a question asks the same pages again at each step of its way, and the
+// next question many of them. A question waits for
 // files of AT_ONCE bytes at most, so that no more are being unpacked. Each says with its answer what it holds (OpenFiles), and when that
 // is more than ROOM in all, those that answered longest ago are let go, before the question goes on; they are there again when they are
 // asked. As a file says so with every answer, one that is let go while a question waits for it, and so opens its file again, is counted
 // again.
 
 const AT_ONCE = 24 << 20;    // four sections of the full size, as they are kept
-const ROOM = 128 << 20;
+const ROOM = 768 << 20;
 
 // One section.
 actor SectionFile {
@@ -440,8 +441,9 @@ actor IndexFile {
     if (len(held) == 0) {
       held = [try open_texts(self.key)];
     }
+    let says = held[0].asked(names, way, also, ends);
     OpenFiles("main") ! Holds(self.key, held[0].size());
-    return held[0].asked(names, way, also, ends);
+    return says;
   }
 
   // Texts of some of its sections by their numbers.
@@ -449,15 +451,16 @@ actor IndexFile {
     if (len(held) == 0) {
       held = [try open_texts(self.key)];
     }
+    let says = held[0].said(asked);
     OpenFiles("main") ! Holds(self.key, held[0].size());
-    return held[0].said(asked);
+    return says;
   }
 }
 
 // The sections that have one of some names, or a kind that is one of them by its own words; with `way` UP or DOWN only where one of their
 // texts says what it lies in, or what lies in it. With `ends`, those that have one of these instead. A name is meant in any case, as names
 // that differ in that alone are one.
-def Texts.asked(x: Texts, names: List<String>, way: Int, also: List<String>, ends: List<OpenEnd>) -> Result<IndexSays, String> with io {
+def Texts.asked(inout x: Texts, names: List<String>, way: Int, also: List<String>, ends: List<OpenEnd>) -> Result<IndexSays, String> with io {
   let whole = match (len(ends) > 0) { true => collect(ends, fn(e: OpenEnd) => e.name), false => names, };
   let words = set_of(collect(ends, fn(e: OpenEnd) => e.words)).values();
   let lines = collect(whole, fn(name: String) => turned(lower(name)));

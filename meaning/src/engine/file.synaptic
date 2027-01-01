@@ -189,16 +189,6 @@ def row_less(a: Row, b: Row) -> Bool {
   return a.src < b.src || (a.src == b.src && a.at < b.at);
 }
 
-// A name with its number in the program, to put the names in the order of their bytes.
-struct NameAt {
-  n: Named,
-  i: Int,
-}
-
-def name_at_less(a: NameAt, b: NameAt) -> Bool {
-  return name_less(a.n, b.n);
-}
-
 def common_prefix(a: String, b: String) -> Int {
   let x = bytes(a);
   let y = bytes(b);
@@ -403,12 +393,7 @@ struct Ordered {
 }
 
 def Program.ordered(p: Program) -> Ordered {
-  var named: List<NameAt> = [];
-  for i in 0 .. len(p.names) {
-    named.append(NameAt(p.names[i], i));
-  }
-  list.sort_by(inout named, name_at_less);
-  let names = list.collect(named, fn(n: NameAt) => n.i);
+  let names = list.sorted_by(list.range(0, len(p.names)), fn(a: Int, b: Int) => name_less(p.names[a], p.names[b]));
   let kinds = list.sorted_by(p.used(), fn(a: Int, b: Int) => kind_less(p.kinds[a], p.kinds[b]));
   var rows = p.rows_by(names, kinds);
   list.sort_by(inout rows, row_less);
