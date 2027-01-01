@@ -1,0 +1,637 @@
+// Whether facts answer a question, and which: "Where was the person who discovered polonium born?" is read (std:reading.questions) as facts
+// with something unknown in them, "the person discovers polonium" and "the person is born in ?". An answer is what makes all of them true
+// together, found as a walk goes along the edges: from a name the question gives to what stands at the other end of a fact that says the same,
+// and on from there. Where nothing makes them true no fact answers, however much of the question is said somewhere.
+//
+// A noun the question tells apart by what it says of it, "the person who ...", "the discoverer of ...", stands for whom that is true of. An
+// individual is the same in every text; what goes by a noun alone is one thing only within a text, so what is said of it has to stand there.
+
+import "std:list";
+import "std:map";
+import "std:reading.english";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:reading.language";
+import "std:reading.questions";
+import "std:text";
+import "program.synaptic";
+import "expand.synaptic";
+import "compiled.synaptic";
+import "world.synaptic";
+import "query.synaptic";
+
+const WITHIN = 1500;      // bytes of a text within which a noun is taken for the same thing
+const AROUND = 400;       // and within which what stands beside a fact is spoken of with it
+const TRIED = 400;        // the most facts one fact of a question is tried with,
+const WAYS = 64;          // the most ways to make them true that are gone on with,
+const SOLVED = 8;         // and that an answer gives
+
+// An end of the facts of a question: what it gives (`ids`, and what lies in those: `holds`), or an unknown; `told`: a noun it says more of.
+struct Term {
+  end: End,
+  open: Bool,
+  told: Bool,
+  ids: List<Int>,
+  holds: Map<Int, Bool>,
+  facts: List<Gate>,
+}
+
+// A fact of a question: what is done, by whom and to whom, by the numbers of the terms.
+struct Clause {
+  words: String,
+  said: String,           // as the question has it: "be born in"
+  stem: String,
+  by: Int,
+  to: Int,
+  neg: Bool,
+  is: Bool,        // that the one is the other
+  of: Bool,        // "the discoverer of polonium"
+}
+
+def Clause.ends(k: Clause) -> List<Int> {
+  return [k.by, k.to];
+}
+
+// A way to make facts of a question true: what its unknowns stand for, the facts that say so with their places, and how many of the
+// question's are said by none.
+struct Solved {
+  bound: Map<Int, Obj>,
+  facts: List<Gate>,
+  wheres: List<Where>,
+  answer: Int,            // which of the facts has the answer; -1: none yet
+  by_noun: List<Where>,   // where what goes by a noun alone is spoken of
+  missed: List<Int>,
+  unsure: List<Int>,      // the names taken for an answer of which no text says that they are of the sort asked for
+}
+
+// The facts of a question made ready to be solved.
+struct Puzzle {
+  terms: List<Term>,
+  clauses: List<Clause>,
+  wants: Wants,
+  sorts: Map<Int, Bool>,
+  sort: String,
+  verbs: Map<String, Bool>,
+  asks: Bool,             // whether something is open: "Does smoking cause cancer?" asks for no name
+}
+
+def no_solution() -> Solved {
+  return Solved(map(), [], [], -1, [], [], []);
+}
+
+def last_word(s: String) -> String {
+  let w = split(s, " ");
+  return lower(w[len(w) - 1]);
+}
+
+// The terms and clauses of a question. What is asked for is one with the noun it is said to be, where that is told apart: "Who is the wife
+// of Hess?" asks for the wife of Hess. `given`: the names a name of the question stands for, and what lies in them.
+def puzzle_of(p: Program, q: Query, sorts: Map<Int, Bool>, given: Fn(End) -> Term) -> Puzzle with actor_io {
+  var out = Puzzle([], [], q.wants, sorts, q.sort.written(), map(), false);
+  for k in p.kinds {
+    let stem = k.says().stem;
+    if (starts_with(stem, "v ")) {
+      out.verbs[slice(stem, 2, len(stem))] = true;
+    }
+  }
+  let asked = Name(ASKED_FOR, false);
+  let is_open = fn(e: End) => e == asked || (e == q.sort && e != Nothing);
+  let others = fn(e: End, but: Int) => any(range(0, len(q.facts)), fn(i: Int) => i != but && ((q.facts[i].s == e && !is_open(q.facts[i].o)) || (q.facts[i].o == e && !is_open(q.facts[i].s))));
+  let something_open = any(q.facts, fn(f: Read) => is_open(f.s) || is_open(f.o));
+  var same = Nothing;
+  for i in 0 .. len(q.facts) {
+    let f = q.facts[i];
+    if (f.kind.places() && f.s == asked && by_noun_alone(f.o) && others(f.o, i)) {
+      same = f.o;
+    } else if (f.kind.places() && f.o == asked && by_noun_alone(f.s) && others(f.s, i)) {
+      same = f.s;
+    }
+  }
+  // what a question says beside what it asks, "Boxers, the dogs", and a phrase it has of the verb already, "gyros in this country"
+  let beside = fn(f: Read) -> Bool {
+    let bare = len(f.kind.links()) == 2 && f.kind.links()[0] == "M" && !(is_of(f.kind) && by_noun_alone(f.s));
+    return something_open && ((f.kind.places() && !is_open(f.s) && !is_open(f.o)) ||
+                              (bare && any(q.facts, fn(h: Read) => h.o == f.o && h.s != f.s && contains(h.kind.links(), "MV"))));
+  };
+  for i in 0 .. len(q.facts) {
+    let f = q.facts[i];
+    let d = f.kind.says();
+    let of = is_of(f.kind) && by_noun_alone(f.s);
+    // said already by what is asked for being that noun: "? is the wife", "? is wife of Hess"
+    if (same != Nothing && ((f.s == same && f.o == asked) || (f.s == asked && (f.o == same || d.stem == "a " + split(same.written(), " ")[0])))) {
+      continue;
+    }
+    // "Where did Ada study law?" and "Where did Ada settle at their invitation?" ask for the place of the doing, though the reader has the
+    // phrase for the noun's
+    let done = match (is_open(f.o) && f.kind.places() == false && len(f.kind.links()) == 2 && f.kind.links()[0] == "M" && (q.wants == APlace || q.wants == ATime)) {
+      true => find(q.facts, fn(h: Read) => h.o == f.s && starts_with(h.kind.says().stem, "v ") && contains(h.kind.links(), "S")),
+      false => None,
+    };
+    if (beside(f)) {
+      continue;
+    }
+    var ends: List<Int> = [];
+    for e in match (done) { Some(h) => [h.s, f.o], None => match (d.turned) { true => [f.o, f.s], false => [f.s, f.o], }, } {
+      let what = match (e == asked && same != Nothing) { true => same, false => e, };
+      match (find_index(out.terms, fn(t: Term) => t.end == what)) {
+        Some(k) => {
+          ends.append(k);
+        }
+        None => {
+          let open = is_open(what) || (same != Nothing && what == same);
+          // "the risk" of "Which disease does coffee reduce the risk of?" is the one that coffee reduces
+          let of_open = any(range(0, len(q.facts)), fn(j: Int) => q.facts[j].s == what && is_of(q.facts[j].kind) && is_open(q.facts[j].o) && others(what, j));
+          let told = by_noun_alone(what) && (of_open || any(range(0, len(q.facts)), fn(j: Int) => tells(q.facts[j], what, is_open) && !beside(q.facts[j])));
+          var t = given(what);
+          t.open = open;
+          t.told = told;
+          ends.append(len(out.terms));
+          out.terms.append(t);
+          out.asks = out.asks || open;
+        }
+      }
+    }
+    var k = Clause(d.words, f.kind.words, d.stem, ends[0], ends[1], f.neg, f.kind.lies() != 0, of);
+    match (done) {
+      Some(h) => {
+        // "settle at the invitation" has a preposition of its own, "study law" has none
+        let only = fn(words: String) => match (contains(h.kind.links(), "MV")) { true => but_last(words), false => words, } + " " + f.kind.words;
+        k.words = only(h.kind.says().words);
+        k.said = only(h.kind.words);
+        k.stem = h.kind.says().stem;
+      }
+      None => {}
+    }
+    out.clauses.append(k);
+  }
+  return out;
+}
+
+def but_last(s: String) -> String {
+  let w = split(s, " ");
+  return join(slice(w, 0, len(w) - 1), " ");
+}
+
+// Whether a kind of link says of what, or whose, something is: "the focus of the film", "the film's focus".
+def is_of(k: Kind) -> Bool {
+  return k.words == the("of") || k.links() == ["YS"];
+}
+
+def by_noun_alone(e: End) -> Bool {
+  // "the Leader of the party" is a noun too, written as a name
+  return match (e) { Name(name, kind) => kind || (!contains_text(name, " ") && noun_class(lower(name))), _ => false, };
+}
+
+// Whether a fact of a question tells a noun apart: one said after it, "the person who discovered", "the drug that Bayer makes", "the capital of",
+// and not what the question itself says or asks.
+def tells(f: Read, e: End, is_open: Fn(End) -> Bool) -> Bool {
+  let other = match (f.s == e) { true => f.o, false => f.s, };
+  let own = contains(f.kind.links(), "S");      // it has a subject of its own beside the noun: "that Bayer makes"
+  return !is_open(other) && !f.kind.places() && match (f.s == e) { true => !own, false => f.o == e && own && contains(f.kind.links(), "B"), };
+}
+
+// Whether what a fact has at an end is what the question gives there.
+def Term.is(t: Term, o: Obj) -> Bool {
+  return match (o) {
+    Ent(n) => contains(t.ids, n) || has(t.holds, n),
+    Val(bits, _, _) => match (t.end) { Value(v, _, _) => v == float_from_bits(bits), Day(y, _, _) => float(y) == float_from_bits(bits), _ => false, },
+    When(y, m, d) => match (t.end) { Day(a, b, c) => a == y && (b == 0 || b == m) && (c == 0 || c == d), Value(v, _, _) => v == float(y), _ => false, },
+  };
+}
+
+// Whether a word is of a type a place can be, as WordNet has it.
+def may_be_a_place(noun: String) -> Bool {
+  let says = says_of(noun);
+  return any(["is:building", "is:kind-place", "is:kind-region", "is:kind-building", "may:kind-region"], fn(t: String) => contains(says, t));
+}
+
+// Whether what stands where a question leaves it open can be the answer: of the sort asked for, by what is said of it; or an individual of
+// which no text says what it is, so that it may be.
+enum Fits {
+  No,
+  Perhaps,
+  Yes,
+}
+
+def Run.may_answer(r: Run, p: Program, c: Compiled, z: Puzzle, o: Obj) -> Fits with actor_io {
+  let so = fn(yes: Bool) => match (yes) { true => Yes, false => No, };
+  match (o) {
+    Ent(n) => {
+      let name = p.names[n];
+      if (z.wants == ATime) {
+        return so(contains(says_of(last_word(name.name)), "is:time"));
+      }
+      if (z.wants == AFigure) {
+        return No;
+      }
+      if (z.wants == APlace) {
+        return so(!name.kind || may_be_a_place(last_word(name.name)));
+      }
+      if (z.sort == "" || has(z.sorts, n) || (name.kind && last_word(name.name) == last_word(z.sort))) {
+        return Yes;
+      }
+      let told = name.kind || any(r.naming_all(p, c, [n]), fn(g: Gate) => !g.neg && p.kinds[g.rel].lies() == UP && g.s == n && match (g.o) { Ent(k) => p.names[k].kind, _ => false, });
+      return match (told) { true => No, false => Perhaps, };
+    }
+    Val(_, _, _) => {
+      return so(z.wants == AFigure || z.wants == ATime);
+    }
+    When(_, _, _) => {
+      return so(z.wants == ATime || (z.sort != "" && contains(says_of(last_word(z.sort)), "is:time")));
+    }
+  }
+}
+
+// The types a noun is of, as WordNet has them.
+def types_of(noun: String) -> List<String> {
+  return keep(says_of(noun), fn(t: String) => starts_with(t, "is:kind-"));
+}
+
+// Whether a name may be what a noun of the question stands for, "the drug that Bayer makes": it lies in that, or what it is said to be is of
+// a type with it. Of an individual of which nothing is said nothing speaks against it.
+def Run.may_be(r: Run, p: Program, c: Compiled, t: Term, n: Int) -> Bool with actor_io {
+  let name = p.names[n];
+  let word = last_word(t.end.written());
+  if (t.is(Ent(n)) || (name.kind && last_word(name.name) == word)) {
+    return true;
+  }
+  let wanted = types_of(word);
+  if (len(wanted) == 0) {
+    return true;       // "drug" and "thing" are of no one type
+  }
+  if (name.kind) {
+    return any(types_of(last_word(name.name)), fn(x: String) => contains(wanted, x));
+  }
+  var said: List<String> = [];
+  for g in r.naming_all(p, c, [n]) {
+    if (!g.neg && g.s == n && p.kinds[g.rel].lies() == UP) {
+      match (g.o) {
+        Ent(k) => {
+          said = concat(said, types_of(last_word(p.names[k].name)));
+        }
+        _ => {}
+      }
+    }
+  }
+  return len(said) == 0 || any(said, fn(x: String) => contains(wanted, x));
+}
+
+// Whether a fact says what one of a question does, but for its ends. Where a place or a time is asked for, any word for where or when will do.
+def Puzzle.same_doing(z: Puzzle, k: Clause, d: Doing) -> Bool {
+  if (d.words == k.words) {
+    return true;
+  }
+  if (!z.terms[k.to].open || d.stem != k.stem || (z.wants != APlace && z.wants != ATime)) {
+    return false;
+  }
+  let a = split(d.words, " ");
+  let b = split(k.words, " ");
+  let near = match (z.wants == APlace) { true => "phrase:near", false => "phrase:when", };
+  return len(a) == len(b) && slice(a, 0, len(a) - 1) == slice(b, 0, len(b) - 1) && is_in(a[len(a) - 1], near);
+}
+
+// The two ends of a fact as a fact of a question has them, where it says the same; none where it does not.
+def Puzzle.said_as(z: Puzzle, p: Program, k: Clause, g: Gate) -> List<List<Obj>> {
+  let kind = p.kinds[g.rel];
+  let d = kind.says();
+  let as_done = match (d.turned) { true => [g.o, Ent(g.s)], false => [Ent(g.s), g.o], };
+  if (k.of) {
+    let noun = z.terms[k.by].end.written();
+    let word = last_word(noun);
+    if (ends_with(d.words, " " + word + " " + the("of")) && starts_with(d.stem, "a ")) {
+      return [as_done];                // "Marie Curie is the discoverer of polonium"
+    }
+    let made = made_of(word, fn(of: String, stem: String) => of == "v" && has(z.verbs, stem));
+    if (made.of == "v" && d.stem == "v " + made.stem && len(split(d.words, " ")) == 1 && any(endings_in("suffix-doer"), fn(e: String) => "-" + e == made.suffix)) {
+      return [as_done];                // "Marie Curie discovered polonium"
+    }
+    return match (is_of(kind) && p.names[g.s].kind && last_word(p.names[g.s].name) == word) { true => [as_done], false => [], };
+  }
+  if (k.is) {
+    // what something is, and what is one: the words tell the two apart no better
+    return match (kind.lies() == UP) { true => [as_done, [as_done[1], as_done[0]]], false => [], };
+  }
+  return match (z.same_doing(k, d)) { true => [as_done], false => [], };
+}
+
+// The ways on from one, by a fact of the question that has something known at an end.
+def Run.solve_by(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: Clause) -> List<Solved> with actor_io {
+  let known = fn(t: Int) => has(s.bound, t) || (!z.terms[t].open && !z.terms[t].told);
+  var facts: List<Gate> = [];
+  var from = false;
+  for t in k.ends() {
+    // a figure or a date has no facts of its own to go from
+    if (known(t) && (has(s.bound, t) || z.terms[t].end.is_name())) {
+      let its = match (get(s.bound, t)) {
+        Some(o) => match (o) { Ent(n) => r.naming_all(p, c, [n]), _ => [], },
+        None => z.terms[t].facts,
+      };
+      if (!from || len(its) < len(facts)) {
+        facts = its;
+      }
+      from = true;
+    }
+  }
+  var out: List<Solved> = [];
+  var tried = 0;
+  for g in facts {
+    if (g.neg != k.neg && z.asks) {
+      continue;
+    }
+    for ends in z.said_as(p, k, g) {
+      tried += 1;
+      if (tried > TRIED || len(out) >= WAYS) {
+        return out;
+      }
+      var next = s;
+      var fits = true;
+      var noun = false;
+      for i in 0 .. 2 {
+        let t = k.ends()[i];
+        let o = ends[i];
+        match (get(s.bound, t)) {
+          Some(b) => {
+            fits = fits && b == o;
+          }
+          None => {
+            if (z.terms[t].open) {
+              let so = r.may_answer(p, c, z, o);
+              fits = fits && so != No && !z.terms[k.ends()[1 - i]].is(o);
+              if (so == Perhaps) {
+                match (o) {
+                  Ent(n) => {
+                    next.unsure.append(n);
+                  }
+                  _ => {}
+                }
+              }
+              next.bound[t] = o;
+              next.answer = len(s.facts);
+            } else if (z.terms[t].told) {
+              fits = fits && match (o) { Ent(n) => r.may_be(p, c, z.terms[t], n), _ => false, };
+              next.bound[t] = o;
+            } else {
+              fits = fits && z.terms[t].is(o);
+            }
+          }
+        }
+        // a noun that stands for something only there
+        noun = noun || ((z.terms[t].told || z.terms[t].open) && match (o) { Ent(n) => p.names[n].kind, _ => false, });
+      }
+      if (!fits) {
+        continue;
+      }
+      if (k.of && z.terms[k.by].open && is_of(p.kinds[g.rel])) {
+        // "a name of the kingdom" is no answer, but what is said near it to be that name
+        out = concat(out, r.said_to_be(p, c, z, s, next, k.by, g));
+        continue;
+      }
+      if (next.answer == len(s.facts) && !has(s.bound, k.by) && z.terms[k.by].open && ends[0] == Ent(g.s) && p.names[g.s].name == z.sort) {
+        // nor is "a heart problem affects boxers" to "Which heart problem ...?", but what is said to be that one
+        out = concat(out, r.said_to_be(p, c, z, s, next, k.by, g));
+        continue;
+      }
+      if (!noun) {
+        next.facts.append(g);
+        next.wheres.append(p.facts[g]);
+        out.append(next);
+        continue;
+      }
+      for w in p.places(g) {
+        if (all(s.by_noun, fn(v: Where) => p.one_text(v, w) && abs(v.at - w.at) <= WITHIN)) {
+          var there = next;
+          there.facts.append(g);
+          there.wheres.append(w);
+          there.by_noun.append(w);
+          out.append(there);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The ways on from "the name of the kingdom" by what its sentences say the name is.
+def Run.said_to_be(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, found: Solved, term: Int, g: Gate) -> List<Solved> with actor_io {
+  var out: List<Solved> = [];
+  for h in r.naming_all(p, c, [g.s]) {
+    if (h.neg || p.kinds[h.rel].words != the("be")) {
+      continue;
+    }
+    let other = match (h.s == g.s) { true => h.o, false => Ent(h.s), };
+    for w in p.places(h) {
+      if (other != Ent(g.s) && any(p.places(g), fn(v: Where) => p.one_text(v, w) && abs(v.at - w.at) <= WITHIN) && r.may_answer(p, c, z, other) != No) {
+        var next = found;
+        next.bound[term] = other;
+        next.answer = len(s.facts);
+        next.facts = concat(s.facts, [h, g]);
+        next.wheres = concat(s.wheres, [w, w]);
+        next.by_noun.append(w);
+        out.append(next);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// What makes the facts of a question true, the surest first; and, in `bound` of those that go no further, what its unknowns may stand for.
+struct Solutions {
+  solved: List<Solved>,
+  reached: List<Int>,     // the individuals an unknown stood for on the way: whose facts an answer needs
+}
+
+def Run.solve(r: Run, p: Program, c: Compiled, z: Puzzle) -> Solutions with actor_io {
+  var out = Solutions([], []);
+  if (len(z.clauses) == 0) {
+    return out;
+  }
+  var reached: Map<Int, Bool> = map();
+  // one fact of the question after another, each time one that something known stands in
+  var ways = [no_solution()];
+  var left = collect(range(0, len(z.clauses)), fn(i: Int) => i);
+  while (len(left) > 0 && len(ways) > 0) {
+    let bound = ways[0].bound;
+    let ready = fn(i: Int) => any(z.clauses[i].ends(), fn(t: Int) => has(bound, t) || (!z.terms[t].open && !z.terms[t].told));
+    // those that tell a noun apart come before what is asked of it
+    // and when or where it was done after what was done
+    let first = concat(keep(left, fn(i: Int) => ready(i) && !z.opens(i)), keep(left, fn(i: Int) => ready(i) && z.opens(i)));
+    let after = concat(keep(first, fn(i: Int) => !z.more_of(i)), keep(first, fn(i: Int) => z.more_of(i)));
+    // and what names something no text names last of all
+    let named = fn(i: Int) => all(z.clauses[i].ends(), fn(t: Int) => z.terms[t].open || z.terms[t].told || !z.terms[t].end.is_name() || len(z.terms[t].ids) > 0);
+    let order = concat(keep(after, named), keep(after, fn(i: Int) => !named(i)));
+    if (len(order) == 0) {
+      return Solutions([], keys(reached));
+    }
+    let i = order[0];
+    left = keep(left, fn(j: Int) => j != i);
+    var next: List<Solved> = [];
+    for w in ways {
+      let more = r.solve_by(p, c, z, w, z.clauses[i]);
+      for m in more {
+        for o in values(m.bound) {
+          match (o) {
+            Ent(n) => {
+              if (!p.names[n].kind) {
+                reached[n] = true;
+              }
+            }
+            _ => {}
+          }
+        }
+      }
+      next = concat(next, more);
+      if (len(next) >= WAYS) {
+        break;
+      }
+    }
+    if (len(next) == 0) {
+      // said of what it was done to: "gyros were introduced in 1968" of who introduced them
+      next = fold(ways, [], fn(all: List<Solved>, w: Solved) => concat(all, r.solve_beside(p, c, z, w, z.clauses[i])));
+    }
+    if (len(next) == 0) {
+      // or of who did it: "Anna founded Dunford in 1901" of when Dunford was founded
+      next = fold(ways, [], fn(all: List<Solved>, w: Solved) => concat(all, r.solve_done(p, c, z, w, z.clauses[i])));
+    }
+    if (len(next) == 0) {
+      // no fact says it: it may be one more thing said of the same, "in 1914" of what was launched, and what is left is the answer without it
+      let still = keep(ways, fn(w: Solved) => z.beside(p, i, w, left));
+      if (len(still) == 0) {
+        return Solutions([], keys(reached));
+      }
+      next = collect(still, fn(w: Solved) -> Solved {
+        var m = w;
+        m.missed.append(i);
+        return m;
+      });
+    }
+    ways = next;
+  }
+  out.reached = keys(reached);
+  out.solved = keep(ways, fn(w: Solved) => len(w.facts) > 0 && (!z.asks || w.answer >= 0));
+  // the surest first; and none of which something is not said beside one of which all is
+  let wanting = fn(w: Solved) => len(w.missed) + len(w.unsure) + len(p.across(w));
+  sort_by(inout out.solved, fn(a: Solved, b: Solved) => wanting(a) < wanting(b) || (wanting(a) == wanting(b) && len(p.places(a.facts[0])) > len(p.places(b.facts[0]))));
+  let least = match (len(out.solved) > 0) { true => wanting(out.solved[0]), false => 0, };
+  out.solved = keep(out.solved, fn(w: Solved) => wanting(w) == least);
+  return out;
+}
+
+// The names of one word that an answer takes from one text to another: "Fleming discovered penicillin" and "Fleming won the election" may be of
+// two people, where "Alexander Fleming" is one.
+def Program.across(p: Program, w: Solved) -> List<Int> {
+  var out: List<Int> = [];
+  for o in values(w.bound) {
+    match (o) {
+      Ent(n) => {
+        let its = keep(w.facts, fn(f: Gate) => f.s == n || f.o == o);
+        let one = len(its) < 2 || any(p.places(its[0]), fn(v: Where) => all(its, fn(f: Gate) => any(p.places(f), fn(x: Where) => p.one_text(v, x))));
+        if (!p.names[n].kind && !contains_text(p.names[n].name, " ") && !one) {
+          out.append(n);
+        }
+      }
+      _ => {}
+    }
+  }
+  return out;
+}
+
+// What a question says that no fact does, though the rest is answered: "group launch in 1950", "Springfield be city".
+def Puzzle.not_said(z: Puzzle, p: Program, w: Solved) -> String {
+  let given = fn(t: Int) => match (z.terms[t].open) { true => "?", false => z.terms[t].end.written(), };
+  let end = fn(t: Int) => match (get(w.bound, t)) {
+    Some(o) => match (o) { Ent(n) => p.names[n].name, _ => given(t), },
+    None => given(t),
+  };
+  // "did it discover" asks what it discovered: the helper of the question is not said
+  let may = the("may") + " ";
+  let plain = fn(words: String) => match (starts_with(words, may)) { true => slice(words, len(may), len(words)), false => words, };
+  let missed = collect(w.missed, fn(i: Int) => end(z.clauses[i].by) + " " + plain(z.clauses[i].said) + " " + end(z.clauses[i].to));
+  let unsure = collect(w.unsure, fn(n: Int) => p.names[n].name + " " + the("be") + " " + z.sort);
+  return join(collect(concat(missed, unsure), fn(line: String) => "    " + line + "\n"), "");
+}
+
+// Whether a fact of a question has what it leaves open.
+def Puzzle.opens(z: Puzzle, i: Int) -> Bool {
+  return z.terms[z.clauses[i].by].open || z.terms[z.clauses[i].to].open;
+}
+
+// Whether a fact of a question says more of a doing that one before it says: when or where it was done, or with what.
+def Puzzle.more_of(z: Puzzle, i: Int) -> Bool {
+  let k = z.clauses[i];
+  return contains_text(k.words, " ") && any(range(0, i), fn(j: Int) => z.clauses[j].stem == k.stem && z.clauses[j].by == k.by);
+}
+
+// Whether a question may be answered without one of its facts: when it was done, or where or with what, if that is spoken of right there; and
+// "the Smith and the Jones Act", where one fact says the same of each, of which one is found.
+def Puzzle.beside(z: Puzzle, p: Program, i: Int, w: Solved, left: List<Int>) -> Bool {
+  let k = z.clauses[i];
+  let to = z.terms[k.to];
+  let others = keep(range(0, len(z.clauses)), fn(j: Int) => j != i && !contains(w.missed, j) && !contains(left, j));
+  let there = fn(g: Gate) => any(p.places(g), fn(v: Where) => any(w.wheres, fn(x: Where) => p.one_text(v, x) && abs(v.at - x.at) <= AROUND));
+  return (z.more_of(i) && !to.open && (!to.end.is_name() || any(to.facts, there))) ||
+         any(others, fn(j: Int) => z.clauses[j].words == k.words && (z.clauses[j].to == k.to || z.clauses[j].by == k.by));
+}
+
+// The ways on by a fact that says when or where something was done of what it was done to, in a sentence that says it was done.
+def Run.solve_beside(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: Clause) -> List<Solved> with actor_io {
+  var out: List<Solved> = [];
+  let last = last_word(k.words);
+  for i in 0 .. len(s.facts) {
+    let f = s.facts[i];
+    // of whom or what the question says it
+    let it = fn(o: Obj) => match (get(s.bound, k.by)) { Some(b) => b == o, None => z.terms[k.by].is(o), };
+    if (p.kinds[f.rel].says().stem != k.stem || !(it(Ent(f.s)) || it(f.o))) {
+      continue;
+    }
+    let ends: List<Int> = match (f.o) { Ent(n) => [f.s, n], _ => [f.s], };
+    for g in r.naming_all(p, c, ends) {
+      let d = p.kinds[g.rel].says();
+      let open = z.terms[k.to].open;
+      // "studied mathematics at Berlin", where the reader has the phrase for the noun's
+      let hangs = Ent(g.s) == f.o && is_in(p.kinds[g.rel].words, "phrase:prepositions");
+      if (g == f || g.neg != f.neg || (d.stem != k.stem && !hangs) || d.turned || (last_word(d.words) != last && !open) || !contains(p.places(g), s.wheres[i])) {
+        continue;
+      }
+      if (open && !is_in(last_word(d.words), match (z.wants == APlace) { true => "phrase:near", false => match (z.wants == ATime) { true => "phrase:when", false => "", }, })) {
+        continue;
+      }
+      if (open && !has(s.bound, k.to) && r.may_answer(p, c, z, g.o) != Yes || !open && !z.terms[k.to].is(g.o)) {
+        continue;
+      }
+      var next = s;
+      if (open) {
+        next.bound[k.to] = g.o;
+        next.answer = len(s.facts);
+      }
+      next.facts.append(g);
+      next.wheres.append(s.wheres[i]);
+      out.append(next);
+    }
+  }
+  return slice(out, 0, min(WAYS, len(out)));
+}
+
+// The ways on by what a sentence says of whoever did a thing, where the question says only that it was done.
+def Run.solve_done(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: Clause) -> List<Solved> with actor_io {
+  var out: List<Solved> = [];
+  let words = split(k.words, " ");
+  if (len(words) < 3 || k.stem == "a " + words[1] || words[0] != split(Kind("", the("be")).says().words, " ")[0]) {
+    return out;
+  }
+  let whom = match (get(s.bound, k.by)) { Some(o) => match (o) { Ent(n) => r.naming_all(p, c, [n]), _ => [], }, None => z.terms[k.by].facts, };
+  for g in whom {
+    let d = p.kinds[g.rel].says();
+    let done_to = match (get(s.bound, k.by)) { Some(o) => g.o == o, None => z.terms[k.by].is(g.o), };
+    if (g.neg != k.neg || d.turned || !done_to || d.stem != k.stem || contains_text(d.words, " ") || len(out) >= WAYS) {
+      continue;
+    }
+    for w in p.places(g) {
+      var at = s;
+      at.facts.append(g);
+      at.wheres.append(w);
+      out = concat(out, r.solve_beside(p, c, z, at, k));
+    }
+  }
+  return out;
+}

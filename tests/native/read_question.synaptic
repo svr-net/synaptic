@@ -14,7 +14,9 @@ const QUESTIONS = [
   "What kind of social system do giraffes exhibit?", "To whom did the king give the land?",
   "What was the Roman name of Pompey the Great?", "What does the private lab Lifescan offer?",
   "Who was Marie Curie in France?", "Why is lead toxic?", "Does smoking cause cancer?",
-  "The horde split into two khanates. Which was the other?", "How do whales breathe?", "Why?"
+  "The horde split into two khanates. Which was the other?", "How do whales breathe?", "Why?",
+  "Who did Marie Curie marry in 1895?", "Who did Marie Curie work with?",
+  "Which Nobel Prize was given to Marie Curie?", "Where was the woman who discovered radium born?"
 ];
 
 def main() -> Result<Unit, String> with actor_io, io {

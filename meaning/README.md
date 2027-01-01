@@ -337,7 +337,37 @@ It is read by the grammar that read the texts (`std:reading.questions`), and the
 place of the texts that names something the question names, or something that lies in that, is weighed by how much of the question is said there,
 and how near in its text the rest is; a name or a verb that few facts have weighs more. Most of all weighs a fact that says what was asked, who of whom, with
 the answer where the question leaves it open, the more so if that is of the sort asked for: for "Which heart problem affects boxers?" something the texts call
-a heart problem. The answer is all that the best places say, at most five. What the reader missed in a text no question finds.
+a heart problem. What the reader missed in a text no question finds.
+
+Whether that answers the question is then checked (`src/engine/solving.synaptic`): an answer has to make true all that the question says. What no fact answers is
+said to be so, and what the best places say, at most five, is shown as said nearby:
+
+```
+$ meaning ask "Where was Marie Curie buried?"
+no fact says just this; what is said nearby:
+  in words
+    Marie Curie was born in Warsaw in 1867.	0289e1ca65ff:118
+  nearby
+    Marie Curie be born in Warsaw	0289e1ca65ff:118
+    Marie Curie be born in 1867	0289e1ca65ff:118
+```
+
+A question may take several steps. Each noun it tells apart, "the place that Marie Curie was born in", "the discoverer of polonium", stands for whatever makes
+the rest true, and the facts of every step are shown, the answer first:
+
+```
+$ meaning ask "Where is the place that Marie Curie was born in located?"
+  in words
+    Warsaw is located in Poland.	0289e1ca65ff:158
+    Marie Curie was born in Warsaw.	0289e1ca65ff:118
+  fits
+    Warsaw be located in Poland	0289e1ca65ff:158
+    Marie Curie be born in Warsaw	0289e1ca65ff:118
+```
+
+A name holds from one text to the next, a noun only near where it stands. A name of one word, "Fleming", may be two people in two texts: then it is told in
+brackets under `if the name in brackets means the same in both texts`. What the question says beside that no fact does, "in 1950", is told under `not said`, and a
+question that the grammar does not read whole has its facts under `may fit`.
 
 `is` and `holds` give what a fact or a name says; `follows` gives what those say in turn, where one text says
 every step, each with the names it goes by way of. What a kind's own name says holds in every text: it needs none to say it.

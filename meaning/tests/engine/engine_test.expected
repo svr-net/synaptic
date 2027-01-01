@@ -56,6 +56,38 @@ ok fits: Does smoking cause cancer? of the part that it needs
 ok fits: What was Pompey the Great? of the part that it needs
 ok fits: in words, and what does not fit left out
 ok fits: nothing named, or nothing the program names
+ok answers: Where was Marie Curie born?
+ok answers: What kills viruses?
+ok answers: Who introduced gyros in 1968?
+ok answers: When was Dunford founded?
+ok answers: Which heart problem affects Boxers, the dogs?
+ok answers: Which company makes cars?
+ok answers: Is lead a metal?
+ok answers: Who did Ada Cole marry in 1920?
+ok answers: Where did Ruth Cole settle at the invitation of Peter Berg?
+ok answers: Who objects to the film's focus?
+ok answers: Where was the person who discovered polonium born?
+ok answers: Where was the discoverer of polonium born?
+ok answers: Where was the author of Hamlet born?
+ok answers: What does the drug that Bayer makes reduce?
+ok answers: What does the metal that is toxic to children cause?
+ok answers: Where does the river that flows through Paris end?
+ok answers: When was the wife of the director of the Dunford Museum born?
+ok answers: Where was the man who led the group that launched the New League born?
+ok answers: Where was Marie Curie buried?
+ok answers: Which country makes aspirin?
+ok answers: What is the capital of Spain?
+ok answers: When did Marie Curie discover polonium?
+ok answers: Does smoking cause fever?
+ok answers: Does lead cause fever?
+ok answers: Where was the person who discovered aspirin born?
+ok answers: what no fact says is told
+ok answers: a sort that no fact says is told
+ok answers: of two named, one that no text names
+ok answers: a question that is not read whole
+ok answers: one word in two texts
+ok answers: one name in two texts
+ok answers: a place spoken of somewhere else only
 read Paris* | S O | be | capital
 read Paris* | S O M J | be capital of | France*
 read capital | M J | of | France*

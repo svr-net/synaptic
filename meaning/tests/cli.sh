@@ -64,6 +64,10 @@ out=$("$M" --repo "$R" --branch nothing ask poodle 2>&1); has "a branch nothing 
 out=$("$M" --repo "$R" ask "Where was Marie Curie born?"); has "ask: a question in words" "$out" "  in words
     Marie Curie was born in Warsaw in 1867."; has "ask: the facts that fit it" "$out" "  fits
     Marie Curie be born in Warsaw"
+out=$("$M" --repo "$R" ask "Where is the place that Marie Curie was born in located?" --limit 3); has "ask: a question of two steps" "$out" "Warsaw be located in Poland"
+out=$("$M" --repo "$R" ask "Where was Marie Curie buried?"); has "ask: that no fact answers is said first" "$out" "no fact says just this; what is said nearby:
+  in words"; has "ask: and what is said nearby" "$out" "  nearby
+    Marie Curie be born in Warsaw"
 if "$M" --repo "$R" ask "Where is Atlantis?" > /dev/null 2>&1; then bad "a question about an unknown name is an error"; else ok "a question about an unknown name is an error"; fi
 if "$M" --repo "$R" ask Atlantis > /dev/null 2>&1; then bad "an unknown name is an error"; else ok "an unknown name is an error"; fi
 
@@ -216,9 +220,9 @@ out=$("$M" --repo "$L" verify); has "lines: verify" "$out" "ok: "
 # branches that hold them, and the same facts and answers as in one file
 D="$T/sections"
 # one text, whose steps from kind to kind lie far apart
-awk 'BEGIN { srand(7); printf "Town1 was founded in 1867. "; for (i = 0; i < 4000; i++) { k = i * 7919 % 4000 + 1;
+awk 'BEGIN { srand(7); printf "Town1 was founded in 1867. Anna Berg founded Northport. "; for (i = 0; i < 4000; i++) { k = i * 7919 % 4000 + 1;
   printf "Town%d is located in Region%d. A kind%d is a kind%d. ", i, i * 31 % 900, k, int(rand() * k);
-  if (i % 9 == 0) printf "\n" } }' > "$T/spread.txt"
+  if (i % 9 == 0) printf "\n" }; printf "Northport is located in Denmark. " }' > "$T/spread.txt"
 "$M" --repo "$D" --branch every ingest "$T/spread.txt" > /dev/null
 "$M" --repo "$D" ingest --section 200 "$T/spread.txt" > "$T/sections.out"
 has "sections: told what was written" "$(cat "$T/sections.out")" " sections of "
@@ -239,6 +243,8 @@ for q in "Where is Town1 located?" "When was Town1 founded?" "What is kind77?" "
   if [ -n "$whole" ] && [ "$cut" = "$whole" ]; then ok "sections: $q answers as in one file"; else bad "sections: $q answers as in one file: $cut, not $whole"; fi
 done
 has "sections: a question in words" "$("$M" --repo "$D" ask "When was Town1 founded?")" "Town1 was founded in 1867."
+has "sections: a question of two steps, each in a section of its own" "$("$M" --repo "$D" ask "Where is the town that Anna Berg founded located?")" "  fits
+    Northport be located in Denmark"
 # the index finds the same entries, whichever file has them: a name, a kind of link and a year that only the first section says, a word; and all
 entries() { grep -B1 -A1 '^  is ' | grep -v '^--'; }
 for q in kind77 founded 1867 located -ness; do

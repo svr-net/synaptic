@@ -9,6 +9,17 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+A program written for 14.5 works as before, but for `Query` of `std:reading.questions`, which has one more field. A store that an earlier release wrote is
+read as it is, and texts are read as before.
+
+- **`meaning ask` says when nothing answers.** A question is solved: an answer has to make true all that the question says. Where no fact does, the
+  answer begins with "no fact says just this; what is said nearby:", and what 14.5.0 showed as fitting stands under `  nearby`. What a
+  question says beside that no fact does ("in 1950") is told under `  not said`. A question the grammar does not read whole has its facts under `  may fit`.
+- **Questions of several steps.** "Where was the person who discovered polonium born?" is answered with Marie Curie, and both facts are shown. As many steps as
+  the question has are taken, each from what the one before found, in a store with sections too. A name of one word that is taken from one text to
+  another, as "Fleming", is told in brackets, as it may be two people.
+- "Who did she marry in 1666?" asks whom she married, where it was read as "marry in whom", and "Which Wolf Prize ..." asks for a Wolf Prize, where the
+  name was read as "Which Wolf Prize". `Query` has `asks`, whether the question asks for a thing and not whether something is so.
 - `meaning` with a command it does not know, and `meaning ask` with nothing after it, say that `ask` takes a question too.
 
 ## 14.5.0

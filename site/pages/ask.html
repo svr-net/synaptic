@@ -174,7 +174,7 @@ for (const [id, file] of [['fw-rows', 'rows.json'], ['fw-large', 'large.json']])
 // The kinds of question: what each takes, what it says, and how it is asked. One is chosen at a time, and asked at once.
 const field = id => $(id).value.trim();
 const KINDS = {
-  ask: { takes: ['name'], says: 'A question in your own words, with its "?", and the facts that fit it; or a name alone, and all that is said of it.', put: () => meaning.ask(branch(), field('name')) },
+  ask: { takes: ['name'], says: 'A question in your own words, with its "?", and the facts that answer it, or that none does; or a name alone, and all that is said of it.', put: () => meaning.ask(branch(), field('name')) },
   find: { takes: ['name', 'kind', 'name2'], says: 'The facts between two ends. "?" leaves an end open, 1800..1900 is a span of years.', put: () => meaning.find(branch(), field('name'), field('kind'), field('name2')) },
   path: { takes: ['name', 'name2'], says: 'What joins two names.', put: () => meaning.path(branch(), field('name'), field('name2')) },
   impact: { takes: ['name'], says: 'What a thing reaches, step by step.', put: () => meaning.impact(branch(), field('name')) },
