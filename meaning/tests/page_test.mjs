@@ -196,7 +196,7 @@ try {
     clearInterval(beat);
     return { reading, answer, after: el('out').textContent, frozen: Math.round(frozen) };
   });
-  check('a question is answered while a text is read', meanwhile.reading.startsWith('reading') && meanwhile.answer.startsWith('ask\nWarsaw'), JSON.stringify(meanwhile).slice(0, 300));
+  check('a question is answered while a text is read', meanwhile.reading.startsWith('reading') && /^ask\n  in words\n(    .*\n)+Warsaw \(individual\)\n/.test(meanwhile.answer), JSON.stringify(meanwhile).slice(0, 300));
   check('what was read is told above that answer', meanwhile.after.startsWith('put into long') && meanwhile.after.includes(meanwhile.answer), meanwhile.after.slice(0, 200));
   check('the page never stands still for a second while it reads', meanwhile.frozen < 1000, meanwhile.frozen + ' ms');
   await page.fill('#text', own);
@@ -321,7 +321,7 @@ try {
              drawn: svg.textContent, sizes: [await mb('en.grammar.gz'), await mb('en.words.gz')], words: (await (await fetch('./meaning/en.words.sha256' + suffix)).text()).slice(0, 8) };
   });
   check('the whole index: the facts drawn are those the engine reads', whole.facts === whole.read, 'drawn ' + whole.facts + ', read ' + whole.read);
-  check('the whole index: its entries', whole.entries[0] === whole.entries[1] && whole.drawn.includes('524 entries') && whole.drawn.includes('110,763 entries'), whole.entries.join(', '));
+  check('the whole index: its entries', whole.entries[0] === whole.entries[1] && whole.drawn.includes('524 entries') && whole.drawn.includes('110,804 entries'), whole.entries.join(', '));
   check('the whole index: the sizes of the files', whole.bytes[0] === whole.bytes[1] && whole.drawn.includes(whole.bytes[1] + ' bytes') && whole.sizes.every(s => whole.drawn.includes(s)) && whole.drawn.includes(whole.words), JSON.stringify([whole.bytes, whole.sizes]));
   await store.close();
 
