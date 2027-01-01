@@ -9,6 +9,13 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **`meaning` answers questions to a large store in a third less time**, with the same answers: nine questions to the store of 1 GB of text take 45 s in
+  place of 65 s. An index keeps the pages it unpacked, as a question asks the same pages again at each step of its way. Up to 768 MiB of
+  files stay unpacked in memory, where it was 128 MiB; the most memory a question takes grows by 7%.
+- **`inflate` of `std:deflate` is faster**: 6 MB of text in pieces of 20 KB take 34 ms in place of 43 ms.
+- **1 GB was read in one go** with 14.2.0 and its numbers are in `meaning/README.md`: 64 minutes on 4 processors, 1.8 GiB of memory, a store of 211 MB.
+- **A page of the website sets Synaptic beside a language model**: the same gigabyte and the same twenty questions, given to both on one machine.
+
 ## 14.2.0
 
 `meaning` reads logs, lists and tables, and answers about them as about a text. A program written for 14.1 works as before, but for the grammars that

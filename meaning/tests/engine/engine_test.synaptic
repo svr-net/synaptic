@@ -1257,7 +1257,7 @@ def check_kept_texts() -> Result<Unit, String> with io {
     try write_texts(paths[shelf], [bytes("shelf " + str(shelf))], collect(words(shelf), fn(w: String) => TextEntry(w, [0], [u8(shelf + 1)])));
   }
   try merge_texts(paths, dir + "/all");
-  let x = try open_texts(dir + "/all");
+  var x = try open_texts(dir + "/all");
   let every = set_of(concat(concat(words(0), words(1)), words(2))).values();
   check("texts: files made one hold each text once, and which of them had it", x.texts == len(every) && x.pairs == 3 * 1507 &&
         x.each == [1507, 1507, 1507] && collect(x.records, fn(r: Bytes) => text(r)) == ["shelf 0", "shelf 1", "shelf 2"] && len(x.first) > 2 &&
@@ -1283,6 +1283,10 @@ def check_kept_texts() -> Result<Unit, String> with io {
   check("texts: of several ranges each has its own", its(2) == its(0) && who(2) == who(0) && len(its(3)) == 18 &&
         dedup(its(1)) == keep(sorted_by(every, text_before), fn(w: String) => w >= "word 1" && w < "word 3") &&
         all(both.each[1], fn(t: TextOf) => words(t.thing)[t.number] == both.texts[t.text]), str(len(its(1))));
+  let held = x.size();
+  let again = try x.between([price, TextRange("word 1", "word 3"), price, TextRange("pr", "q")]);
+  let fresh = try open_texts(dir + "/all");
+  check("texts: a page that was asked for is kept, and counted once", again == both && x.size() == held && held > fresh.size(), str(held) + " " + str(fresh.size()));
   let none = try x.between([TextRange("zebra", "zebras"), TextRange("", "a")]);
   check("texts: what is not there is not found", none == TextsFound.none(2) && is_err(too_far), "");
   try part_of_texts(dir + "/all", 1, dir + "/one");
@@ -1291,10 +1295,19 @@ def check_kept_texts() -> Result<Unit, String> with io {
         is_err(write_texts(dir + "/bad", [], [TextEntry("a", [], []), TextEntry("a", [], [])])) &&
         is_err(write_texts(dir + "/bad", [], [TextEntry("a\nb", [], [])])) && is_err(write_texts(dir + "/bad", [[]], [TextEntry("a", [1], [0])])), "");
   try write_texts(dir + "/empty", [], []);
-  let empty = try open_texts(dir + "/empty");
-  check("texts: a file of none is one", empty.texts == 0 && try empty.between([TextRange("", "z")]) == TextsFound.none(1), "");
+  var empty = try open_texts(dir + "/empty");
+  let nothing = try empty.between([TextRange("", "z")]);
+  check("texts: a file of none is one", empty.texts == 0 && nothing == TextsFound.none(1), "");
   // every byte of a file is checked when it is read
   let data = try read_file(dir + "/one");
+  var torn = data;
+  let page = (try open_texts(dir + "/one")).ats[0] + 20;
+  torn[page] = torn[page] ^ 255;
+  try write_file(dir + "/torn", torn);
+  var bad = try open_texts(dir + "/torn");
+  let by_range = bad.between([TextRange("", "z")]);
+  let by_number = bad.said([TextsAsked(0, [0])]);
+  check("texts: a page that is damaged is not kept", is_err(by_range) && is_err(by_number) && bad.held == 0, "");
   var missed = 0;
   for at in 0 .. 60 {
     var hurt = data;

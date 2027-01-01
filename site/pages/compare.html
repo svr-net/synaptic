@@ -1,0 +1,97 @@
+<title>Beside an LLM</title>
+<meta name="description" content="The same gigabyte of web text and the same twenty questions, given to Synaptic and to a language model on one machine: what each does better, measured.">
+<main>
+<div class="page-hero">
+<h1>Beside an LLM</h1>
+<p class="lead story-lead">A language model has read very much and remembers it roughly, as a well-read person does. Synaptic is the librarian: she says what these texts say and on which page, and nothing else. Here both are given the same gigabyte of web text and the same questions.</p>
+</div>
+
+<div class="stats">
+<div class="stat">{icon:file-text}<b>1 GB</b><span>of web text: 210,014 documents, 217 million tokens</span></div>
+<div class="stat">{icon:hard-drive-download}<b>64 min</b><span>for Synaptic to read it, on 4 processors, without a GPU</span></div>
+<div class="stat">{icon:database}<b>211 MB</b><span>of store, with 25.8 million facts</span></div>
+<div class="stat">{icon:compass}<b>1 byte</b><span>is how exactly each fact says where it was read</span></div>
+</div>
+
+<section class="section">
+<h2 id="short">In Short</h2>
+<p class="story">Each is good at what the other is not.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>Synaptic</th><th>A language model</th></tr></thead>
+<tbody>
+<tr><td>What it makes of text</td><td>facts: who does what to whom, and where that stands</td><td>weights: numbers in which all it read is mixed</td></tr>
+<tr><td>How it comes to read</td><td>a grammar people wrote; nothing is learned from text</td><td>learned from very much text</td></tr>
+<tr><td>This gigabyte</td><td>read once, in 64 minutes</td><td>too long to be put before it, and too little to train one <a href="#take-in">(below)</a></td></tr>
+<tr><td>Where an answer stands</td><td>always told</td><td>only if the text is put before it</td></tr>
+<tr><td>The same question again</td><td>the same answer, to the letter</td><td>often another, unless it is set to always take the likeliest word</td></tr>
+<tr><td>What it was not told</td><td>“nothing says so”</td><td>it mostly answers all the same</td></tr>
+<tr><td>A new text</td><td>added in a moment, asked at once</td><td>put before it with every question, or trained in</td></tr>
+<tr><td>Understanding a paragraph</td><td><span class="badge warn">weaker</span> only what the grammar can take from a sentence; figures and places are often lost</td><td><span class="badge ok">better</span></td></tr>
+<tr><td>Questions in your own words</td><td><span class="badge warn">no</span> a name, or who, what and whom</td><td><span class="badge ok">yes</span></td></tr>
+<tr><td>Writing, summing up, translating</td><td><span class="badge warn">no</span></td><td><span class="badge ok">yes</span></td></tr>
+<tr><td>Knowledge beyond the texts given</td><td><span class="badge warn">none</span></td><td><span class="badge ok">much</span></td></tr>
+<tr><td>Languages</td><td>English</td><td>many</td></tr>
+</tbody></table></div>
+</details>
+</section>
+
+<section class="section">
+<h2 id="questions">Twenty Questions</h2>
+<p class="story">A model that has not the text before it guesses, and a guess sounds like an answer. Synaptic says less, and says where.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>Sentences were drawn at random from the gigabyte and twenty of them made into questions, before either was asked. The model is a small open one of 1.5 billion parameters that runs on the same machine. Large ones know far more, and were not measured.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Who answers</th><th class="num">Right</th><th>And otherwise</th><th class="num">Time for a question</th></tr></thead>
+<tbody>
+<tr><td>Synaptic, asked for the name and by one <code>find</code></td><td class="num">6 of 20</td><td>in 9 more it gives the place of the sentence, or of the one after it, but not the answer itself; in 5 neither</td><td class="num">up to 6.4 s</td></tr>
+<tr><td>The model alone, three times each</td><td class="num">10 of 60</td><td>in 3 it says that it does not know; in 47 it answers, wrongly or beside the point</td><td class="num">0.4 to 2.4 s, twice 9 and 62 s</td></tr>
+<tr><td>The model with the right paragraph before it</td><td class="num">20 of 20</td><td>somebody has to find that paragraph among 210,014 documents</td><td class="num">1.5 to 7.5 s, once 50 s</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<thead><tr><th>Question</th><th>Synaptic</th><th>The model alone</th></tr></thead>
+<tbody>
+<tr><td>Which was the other khanate, beside the Nogai Horde?</td><td>Uzbek Khanate, and where that stands</td><td>the Golden Horde, three times: wrong</td></tr>
+<tr><td>What is global warming slowing?</td><td>ocean currents, and where that stands</td><td>the melting of ice, in three ways: wrong</td></tr>
+<tr><td>Where was the ship FS-289 laid down?</td><td>that it was laid down, and where that stands, but not the shipyard</td><td>Philadelphia, Virginia, New York: three shipyards, none of them right by the text</td></tr>
+<tr><td>Which heart problem affects Boxers?</td><td>“common heart problem affects Boxers”: the sentence, without the name</td><td>cardiomyopathy, twice of three times: right</td></tr>
+<tr><td>What was the Roman name of Pompey the Great?</td><td>nothing says so, though the text does</td><td>Julius Caesar, three times: wrong</td></tr>
+</tbody></table></div>
+<p>What is right was judged by a language model against the sentence each question was made from; no person has checked it. Twenty questions show a direction, not a percentage.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="take-in">Taking In a Gigabyte</h2>
+<p class="story">For Synaptic a gigabyte is an hour’s reading. For a language model it is too much for one sitting and too little for a schooling.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<ul class="def-list">
+<li><span class="term">read once</span><span>Synaptic: 259 KB a second, 64 minutes, with 1.8 GiB of memory at most. The small model on the same 4 processors reads 334 bytes, 70 tokens, a second: 35 days for all of it, worked out and not run. On a GPU it is far faster; that was not measured</span></li>
+<li><span class="term">put before it</span><span>the 217,266,894 tokens, as the collection itself counts them, are 217 times what a model with room for a million tokens can have before it at once</span></li>
+<li><span class="term">trained in</span><span>at the 20 tokens for each parameter of <a href="https://arxiv.org/abs/2203.15556">a well-known study</a> this text is enough for a model of some 11 million parameters, a hundredth of the small one here. And what few documents say is learned badly: a model of 176 billion parameters answered <a href="https://arxiv.org/abs/2211.08411">25% of the questions that ten documents spoke of</a>, and over 55% of those that ten thousand did</span></li>
+<li><span class="term">kept</span><span>Synaptic: 211 MB, a fifth of the text, which is not needed any more. The small model: 1.1 GB, whatever it has read</span></li>
+<li><span class="term">something new</span><span>a log and a sentence were added to the gigabyte in 0.2 s each, and the next question had them</span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="wrong">How Each Is Wrong</h2>
+<p class="story">Both are. What differs is whether you can see it.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<ul class="def-list">
+<li><span class="term">Synaptic misreads</span><span>of ordinary web sentences <a href="quality.html">one fact in five is wrong, and one in five is missed</a>. Each fact says where it was read, so it can be looked up, and the same mistake is made every time, so it can be repaired</span></li>
+<li><span class="term">a model makes up</span><span>the sentence is well made either way, and the next try may say something else. Nothing in the answer tells which it is</span></li>
+<li><span class="term">what follows</span><span>Synaptic tells it apart from what is stated, with the steps on the way, and that is <a href="quality.html#follows">less sure</a></span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="together">Which to Take</h2>
+<p class="story">Ask a model when you want something put well. Ask Synaptic when you want to know what your texts say, and where.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>They go together too. In 15 of the 20 questions Synaptic named the place, and a model with the right paragraph before it answered all 20. So one could find and the other put into words. That has not been built or measured, and no model is part of Synaptic.</p>
+</details>
+</section>
+</main>

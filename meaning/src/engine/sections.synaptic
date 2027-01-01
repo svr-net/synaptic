@@ -191,7 +191,7 @@ def sure_index(repo: String, one: Section) -> Result<Unit, String> with io {
     return Err(path + ": not what the branch says it lists");
   }
   if (one.over <= INDEXED) {
-    let x = try open_texts(path);
+    var x = try open_texts(path);
     for i in 0 .. len(its) {
       if (x.each[i] < its[i].kinds + its[i].names) {
         return Err(path + ": not the texts of its sections");
@@ -297,7 +297,7 @@ def ends_of(name: String) -> List<String> {
 // The entries a wide index has for one it lists: a key for each name, one for each kind a name says it is ("price" of "oil price"), and one for each
 // source.
 def keys_of(path: String) -> Result<List<IndexEntry>, String> with io {
-  let x = try open_texts(path);
+  var x = try open_texts(path);
   var w = try x.walk(0);
   var marked: Map<Int, Int> = map();
   while (w.at >= 0) {
@@ -516,14 +516,16 @@ def Growing.holds(inout g: Growing, src: Source) -> Result<Bool, String> with io
     let name = hex(row.digest);
     let path = g.index(row);
     if (!has(g.known, name)) {
-      let its = try (try open_texts(path)).between([TextRange("s", "t")]);
+      var x = try open_texts(path);
+      let its = try x.between([TextRange("s", "t")]);
       g.known[name] = sorted(collect(its.each[0], fn(t: TextOf) => source_in(its.texts[t.text])));
     }
     let known = g.known[name];
     let i = lower_bound(known, source_key(src));
     if (i < len(known) && known[i] == source_key(src)) {
-      let x = try open_texts(path);
-      for t in (try x.between([TextRange(source_line(src), source_line(src) + "!")])).each[0] {
+      var x = try open_texts(path);
+      let found = try x.between([TextRange(source_line(src), source_line(src) + "!")]);
+      for t in found.each[0] {
         if (contains(try sources_at(section_path(g.repo, section_of(x.records[t.thing]))), src)) {
           return Ok(true);
         }

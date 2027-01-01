@@ -1301,6 +1301,30 @@ TEST(library, deflate_gives_back_what_it_took) {
        "true true"});
 }
 
+TEST(library, inflate_gives_the_same_whole_and_in_pieces) {
+  // A text of 12,000 bytes in which short and long codes, near and far copies and bytes that are stored follow one another: read
+  // whole, in pieces of 1, 7 and 4,001 bytes, and with 20 bytes after its end, which are left over; and cut short or with a bit
+  // turned it is an error or other bytes, never the same.
+  expect_lines(
+      "import \"std:deflate\";\n"
+      "var x: U64 = 88172645463325252;\nvar data: Bytes = [];\nvar stream: Bytes = [];\n"
+      "for part in 0 .. 6 {\n  let from = len(data);\n  for i in 0 .. 2000 {\n    x ^= x << 13;\n    x ^= x >> 7;\n    x ^= x << 17;\n"
+      "    let n = int(x & 255);\n"
+      "    data.append(match (part % 3) { 0 => u8(97 + n % 7), 1 => u8(n), _ => match (n < 200 && i > 900) { true => data[len(data) - 800 - part], false => u8(n), }, });\n  }\n"
+      "  for b in deflate_piece(slice(data, max(0, from - 32768), from), slice(data, from, len(data)), part == 5) {\n    stream.append(b);\n  }\n}\n"
+      "print(len(data), inflate(stream, 12000) == Ok(data));\n"
+      "var tail = stream;\nfor i in 0 .. 20 {\n  tail.append(u8(i));\n}\n"
+      "let sizes: List<Int> = [1, 7, 4001];\nfor size in sizes {\n  var s = Inflate.start(12000);\n  var back: Bytes = [];\n  var at = 0;\n  while (at < len(stream)) {\n"
+      "    match (s.add(slice(stream, at, min(len(stream), at + size)))) {\n      Ok(b) => {\n        for y in b {\n          back.append(y);\n        }\n      }\n"
+      "      Err(e) => {\n        print(e);\n      }\n    }\n    at += size;\n  }\n"
+      "  match (s.finish()) {\n    Ok(b) => {\n      for y in b {\n        back.append(y);\n      }\n    }\n    Err(e) => {\n      print(e);\n    }\n  }\n"
+      "  print(size, back == data);\n}\n"
+      "var s = Inflate.start(12000);\nmatch (s.add(tail)) {\n  Ok(b) => {\n    print(b == data, s.ended(), len(s.rest()));\n  }\n  Err(e) => {\n    print(e);\n  }\n}\n"
+      "var same = 0;\nfor i in 1 .. 12 {\n  let at = i * len(stream) / 12;\n  var hurt = stream;\n  hurt[at] = hurt[at] ^ 16;\n"
+      "  if (inflate(hurt, 12000) == Ok(data) || inflate(slice(stream, 0, at), 12000) == Ok(data)) {\n    same += 1;\n  }\n}\nprint(same);\n",
+      {"12000 true", "1 true", "7 true", "4001 true", "true true 20", "0"});
+}
+
 TEST(library, deflate_and_inflate_go_a_piece_at_a_time) {
   // The squares compressed 500 bytes at a time, each piece with the bytes before it as its
   // window and a sync flush at its end: the pieces joined are one stream. The same pieces

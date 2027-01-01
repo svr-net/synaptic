@@ -732,9 +732,63 @@ private def too_long(limit: Int) -> String {
   return "inflated data longer than the limit of " + str(limit) + " bytes";
 }
 
+// The codes of a block for as long as each is found in one step, and neither the data nor the room for the bytes is near its end:
+// the bits are held here alone, enough for a length and a distance at once. It stops before the first code that is anything else.
+private def read_short_codes(inout r: BitReader, data: Bytes, inout out: Bytes, top: Int, lit: Huff, dist: Huff) {
+  let mask = (1 << FAST) - 1;
+  let last = len(data) - 8;
+  var at = r.at;
+  var held = r.held;
+  var count = r.count;
+  while (at < last && len(out) + 258 <= top) {
+    while (count < 40) {
+      held = held | int(data[at]) << count;
+      at += 1;
+      count += 8;
+    }
+    let e = lit.fast[held & mask];
+    let sym = e >> 4;
+    let length = e & 15;
+    if (length == 0 || sym == 256 || sym >= 286) {
+      break;
+    }
+    if (sym < 256) {
+      out.append(u8(sym));
+      held = held >> length;
+      count -= length;
+      continue;
+    }
+    let extra = length_extra(sym - 257);
+    let after = held >> length;
+    let rest = after >> extra;
+    let back = dist.fast[rest & mask];
+    let code = back >> 4;
+    if (back & 15 == 0 || code >= 30) {
+      break;
+    }
+    let far = distance_extra(code);
+    let d = distance_base(code) + (rest >> (back & 15) & (1 << far) - 1);
+    if (d > len(out)) {
+      break;
+    }
+    let n = length_base(sym - 257) + (after & (1 << extra) - 1);
+    let from = len(out) - d;
+    for k in 0 .. n {
+      out.append(out[from + k]);
+    }
+    let used = length + extra + (back & 15) + far;
+    held = held >> used;
+    count -= used;
+  }
+  r.at = at;
+  r.held = held;
+  r.count = count;
+}
+
 // The codes of a block up to its end: READ, SHORT when the data runs out first, or an error.
 private def read_codes(inout r: BitReader, data: Bytes, inout out: Bytes, top: Int, limit: Int, lit: Huff, dist: Huff) -> Result<Int, String> {
   while (true) {
+    read_short_codes(inout r, data, inout out, top, lit, dist);
     let sym = decode(inout r, data, lit);
     if (sym < 0) {
       if (r.short) {

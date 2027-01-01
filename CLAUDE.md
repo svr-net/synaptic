@@ -270,7 +270,7 @@ program written in it that keeps what texts say and answers questions about them
 - "in order to make it more responsive consider async parallel virtual actor section retrieval", then "make sure activation/deactivation of
   the visrtual actors is handled properly so we keep memory consumption tight" (settled as: every section and every index has an actor, called by
   its file's path, which unpacks the file when it is first asked and answers from memory after; a question asks all it needs at once and takes
-  the answers in the order of the sections. No more is read at once than four full sections, and no more stays unpacked than 128 MiB: each actor
+  the answers in the order of the sections. No more is read at once than four full sections, and no more stays unpacked than 128 MiB (768 since the release after 14.2.0): each actor
   says with every answer what it holds, so that one that comes back for a waiting question is counted too, and those that answered longest ago
   are let go. And a question gathers the facts that name what it asks about, step by step, not all that their texts say, which was what took
   most of its time and memory)
@@ -350,6 +350,15 @@ program written in it that keeps what texts say and answers questions about them
 - "go ahead with letting meaning read logs and lists by IGL" (settled as: a source whose first lines have a form and do not end as sentences
   do is read by a grammar found in it, which grows with it and is not kept, as it comes from the source alone; a field is a fact of the thing its
   line is about, "bash have version 5.2", told and asked as any other. English is read by its written grammar as before)
+- "go ahead with the release and improve performances", with "Consider speculative pre-fetching as potential performance improvement",
+  "Consider using EC-HNSW index more as well" and "Try EC-HNSW mutil level router implementation which provides faster section/area
+  retrieval" (tried, and what came of it is the session's reading: an index keeps the pages it unpacked, in a room of 768 MiB for all files,
+  where it was 128 MiB, and a question to 1 GB takes a third less time; a level above the sections that keeps in memory what wide names lie in
+  gave the same answers, and took longer and more memory, so it is not there; fetching ahead was estimated at less than a second
+  for a question, and not built)
+- "Add comparison section / tab about how synaptic compares to classic LLM in all aspects on this 1gb example" (settled as: a page of the
+  website, "Beside an LLM": the same gigabyte and the same twenty questions given to both, measured on one machine, which says plainly where
+  a language model is better)
 
 ## Where a thing belongs
 

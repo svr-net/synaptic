@@ -20,7 +20,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   the repository they were made in.
 - Both have one version from 14.0.0 on, above either's last, and the language is called Synaptic, which was Conforma until then. 14.0.0
   was released on 31 December 2026, from pull request 111; 14.1.0, with IGL, 14.1.1, which is faster, and 14.2.0, with which
-  Meaning reads logs and lists, come after it.
+  Meaning reads logs and lists, come after it. Since then a question to a large store takes a third less time, and a page of the website
+  sets Synaptic beside a language model (`CHANGELOG.md` under `## Unreleased`).
 - The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
   Engine, The Language and `ask.html`, Meaning's page. `tests/site.sh` checks the pages it makes, `meaning/tests/page_test.mjs` the running
   engine.
