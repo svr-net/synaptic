@@ -112,11 +112,12 @@ def load_pending() -> Result<Pending, String> with io {
 }
 
 // The facts of a source's next batch of parts added to the log.
-def Pending.log(inout p: Pending, facts: List<Bytes>) -> Result<Unit, String> with io {
+def Pending.log(inout p: Pending, packed: Bytes) -> Result<Unit, String> with io {
   if (len(p.cut) == 0) {
     return Err("no part of the text waits for these facts");
   }
   let places = p.cut[0];
+  let facts: List<Bytes> = try unpack(packed);
   let pieces = try p.adding.pieces(places, facts);
   p.cut = slice(p.cut, 1, len(p.cut));
   var out: Bytes = [];
@@ -214,7 +215,7 @@ def last_of_reading() -> Result<Bytes, String> with io, actor_io {
 
 def add_to_reading(facts: Bytes) -> Result<Unit, String> with io {
   var p = try load_pending();
-  try p.log(try unpack(facts));
+  try p.log(facts);
   if (try file_size(LOG) >= p.fold) {
     var prog = try program_now(inout p);
     try keep_program(inout prog);
