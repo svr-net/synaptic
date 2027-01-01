@@ -12,6 +12,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - **The grammar builder is faster, with the same grammars** (`igl_build`, `IglStream`): 82 ms where it took 2.5 s to find that 2,890 lines of prose
   have no form, 145 ms where it took 1.4 s for the slowest of 34 files of a machine, both on one thread. It cuts each line once for each mark
   and counts numbers in place of texts, and weighs the marks side by side on the threads a program has.
+- **Linking words is faster, with the same links** (`read_links`, and so reading English and `meaning`): 3.8 s where it took 4.7 s for 3,329
+  sentences of web text on one thread. What belongs to a link or a table is kept in one record, no table is made for two words that nothing
+  can stand between, and readings are worked out only from what belongs to the phrase.
+- **`join_spans` no longer stops**: English sentences read in stretches could end in `index ... is outside`, 63 of 900 short ones read in
+  three. Every sentence of the grammar's test text is read in stretches now too, and says what it says read whole.
 
 ## 14.1.0
 
