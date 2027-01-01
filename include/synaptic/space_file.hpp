@@ -18,18 +18,21 @@
 //
 // Records, in the order a full save writes them:
 //   SETTINGS  the space's settings (dim, model, kappa, metric, the index's parameters)
-//   NODE      one entry: id, label, level, removed?, radius, tags, vector, links per layer
-//   LINKS     an entry's links per layer (an append, when only they changed)
+//   NODE      one entry: id, label, level (0), removed?, radius, tags, vector, links
+//   LINKS     an entry's links (an append, when only they changed)
 //   META      an entry's removed flag, radius and tags (an append, when only they changed)
 //   TAGS      tag names first used since the last save, with their ids
-//   STATE     entry point, top layer, counts, the Rng's state
+//   STATE     counts, and what releases up to 14.6 read
 //   FIELD     the conformal field: omega0, zoom, the anchors
 //   NAMES     the directory: names added (label, name) and removed (label)
 //   COORD     the next label the directory hands out
 //   GRADE     an entry of a space with channels: its grade, its shape (a pair's ends, a
 //             circle's plane, the points it was made from) and what it meets; after its NODE,
 //             or alone when only what it meets changed
-//   CHANNELS  each channel's entry point and top layer (a space with channels; after STATE)
+//   CHANNELS  for each channel an entry to begin at (read by releases up to 14.6 alone; after STATE)
+//   SPHERES   of a channel's router the spheres that changed, or all of it (after the nodes): the channel, whether it begins
+//             anew, how many spheres there are, what was found of them, then each with what it holds. A file in which an entry
+//             comes after them, or with none, has them made when a search first needs them
 //   EDGES     edges made or removed: from, to, tag, removed? (all of them in a full save;
 //             those since the last save in an append, in the order they were made). An edge
 //             0 to 0, tag 0, flag 2 clears every edge before it; an append writes it, then all
@@ -75,6 +78,7 @@ enum Record : std::uint8_t {
   kChannels = 12,
   kEdges = 13,
   kPart = 14,
+  kSpheres = 15,
 };
 /// The bytes of a COMMIT record, frame included: a save's last record.
 inline constexpr std::size_t kCommitBytes = kFrameBytes + 8;

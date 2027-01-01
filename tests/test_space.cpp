@@ -54,7 +54,7 @@ Built build(std::size_t n, std::size_t dim, std::uint64_t seed, HnswParams param
   params.seed = seed;
   b.index = std::make_unique<EcHnsw>(space, params);
   if (insert) {
-    for (std::size_t i = 0; i < b.data.size(); ++i) b.index->insert_point(static_cast<Label>(i), b.data[i], Rng::mix(i, 0));
+    for (std::size_t i = 0; i < b.data.size(); ++i) b.index->insert_point(static_cast<Label>(i), b.data[i]);
   }
   return b;
 }
@@ -76,11 +76,11 @@ bool same_hits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
   return true;
 }
 
-/// Every layer's list of every label, as the graph's fingerprint.
+/// The list of every label, as the graph's fingerprint.
 std::vector<std::vector<Label>> graph_of(const EcHnsw& index, std::size_t n) {
   std::vector<std::vector<Label>> out;
   for (Label i = 0; i < n; ++i) {
-    for (int l = 0; l <= index.level_of(i); ++l) out.push_back(index.neighbors(i, l));
+    out.push_back(index.neighbors(i));
   }
   return out;
 }
@@ -142,16 +142,14 @@ TEST(space, a_batch_builds_the_same_graph_on_any_number_of_threads) {
   Built b = build(2500, 12, 21, {}, false);
   std::vector<Label> labels(a.data.size());
   for (std::size_t i = 0; i < labels.size(); ++i) labels[i] = static_cast<Label>(i);
-  CHECK_EQ(a.index->insert_batch(labels, a.data, {}, 1), labels.size());
-  CHECK_EQ(b.index->insert_batch(labels, b.data, {}, 4), labels.size());
+  CHECK_EQ(a.index->insert_batch(labels, a.data, 1), labels.size());
+  CHECK_EQ(b.index->insert_batch(labels, b.data, 4), labels.size());
   std::string why;
   CHECK_MSG(a.index->check_invariants(&why), why);
   CHECK_MSG(b.index->check_invariants(&why), why);
   CHECK(graph_of(*a.index, labels.size()) == graph_of(*b.index, labels.size()));
   CHECK_EQ(a.index->size(), labels.size());
-  // The levels are those of one insert after another.
   Built c = build(2500, 12, 21);
-  for (Label i = 0; i < labels.size(); ++i) CHECK_EQ(a.index->level_of(i), c.index->level_of(i));
   double batch = 0.0;
   double serial = 0.0;
   for (const Vec& q : a.queries) {
@@ -177,9 +175,9 @@ TEST(space, a_batch_on_the_threads_of_a_program_builds_the_same_graph) {
   Built b = build(1500, 12, 23, params, false);
   std::vector<Label> labels(a.data.size());
   for (std::size_t i = 0; i < labels.size(); ++i) labels[i] = static_cast<Label>(i);
-  CHECK_EQ(a.index->insert_batch(labels, a.data, {}, 1), labels.size());
+  CHECK_EQ(a.index->insert_batch(labels, a.data, 1), labels.size());
   b.index->set_loops(system.loops());
-  CHECK_EQ(b.index->insert_batch(labels, b.data, {}, 4), labels.size());
+  CHECK_EQ(b.index->insert_batch(labels, b.data, 4), labels.size());
   std::string why;
   CHECK_MSG(b.index->check_invariants(&why), why);
   CHECK(graph_of(*a.index, labels.size()) == graph_of(*b.index, labels.size()));
@@ -197,7 +195,7 @@ TEST(space, a_batch_goes_into_a_graph_that_has_entries) {
   std::vector<Label> labels;
   for (std::size_t i = 0; i < more.size(); ++i) labels.push_back(static_cast<Label>(600 + i));
   b.index->remove(5);
-  CHECK_EQ(b.index->insert_batch(labels, more, {}), more.size());
+  CHECK_EQ(b.index->insert_batch(labels, more), more.size());
   std::string why;
   CHECK_MSG(b.index->check_invariants(&why), why);
   CHECK_EQ(b.index->size(), 1999u);
@@ -205,17 +203,17 @@ TEST(space, a_batch_goes_into_a_graph_that_has_entries) {
   for (const Vec& q : b.queries) sum += recall(b.index->nearest(q, {.k = 10}), b.index->nearest(q, {.k = 10, .exact = true}));
   CHECK(sum / static_cast<double>(b.queries.size()) >= 0.97);
   // Nothing goes in when one label is there already or a vector has the wrong size.
-  CHECK_THROWS(b.index->insert_batch({5000, 600}, {more[0], more[1]}, {}));
-  CHECK_THROWS(b.index->insert_batch({5000, 5000}, {more[0], more[1]}, {}));
-  CHECK_THROWS(b.index->insert_batch({5000}, {Vec{1.0}}, {}));
-  CHECK_THROWS(b.index->insert_batch({5000}, {}, {}));
+  CHECK_THROWS(b.index->insert_batch({5000, 600}, {more[0], more[1]}));
+  CHECK_THROWS(b.index->insert_batch({5000, 5000}, {more[0], more[1]}));
+  CHECK_THROWS(b.index->insert_batch({5000}, {Vec{1.0}}));
+  CHECK_THROWS(b.index->insert_batch({5000}, {}));
   CHECK_EQ(b.index->size(), 1999u);
   CHECK(!b.index->contains(5000));
   // An index of tombstones only: the batch's first entry is the entry point.
   EcHnsw empty(make_space(3), HnswParams{});
-  empty.insert_point(1, {1.0, 0.0, 0.0}, 1);
+  empty.insert_point(1, {1.0, 0.0, 0.0});
   empty.remove(1);
-  CHECK_EQ(empty.insert_batch({2, 3, 4}, {{0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 1.0, 0.0}}, {}), 3u);
+  CHECK_EQ(empty.insert_batch({2, 3, 4}, {{0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 1.0, 0.0}}), 3u);
   CHECK_MSG(empty.check_invariants(&why), why);
   CHECK_EQ(empty.nearest({0.0, 1.0, 0.1}, {.k = 1}).at(0).label, 2u);
 }
@@ -292,24 +290,24 @@ TEST(space, how_two_spheres_meet_is_exact) {
   EcHnsw index(make_space(3), HnswParams{});
   const double pi = 3.14159265358979323846;
   const auto at = [](double theta) { return Vec{std::cos(theta), std::sin(theta), 0.0}; };
-  index.insert_sphere(1, at(0.0), 0.5, 1, {"concept"});  // A
-  index.insert_sphere(2, at(0.1), 0.2, 2);               // B, inside A: 0.1 + 0.2 <= 0.5
-  index.insert_sphere(3, at(0.6), 0.3, 3);               // C, which crosses A
-  index.insert_sphere(4, at(1.4), 0.1, 4);               // D, apart from A
-  index.insert_point(6, at(0.3), 6);                     // a point inside A
+  index.insert_sphere(1, at(0.0), 0.5, {"concept"});  // A
+  index.insert_sphere(2, at(0.1), 0.2);               // B, inside A: 0.1 + 0.2 <= 0.5
+  index.insert_sphere(3, at(0.6), 0.3);               // C, which crosses A
+  index.insert_sphere(4, at(1.4), 0.1);               // D, apart from A
+  index.insert_point(6, at(0.3));                     // a point inside A
   CHECK(index.meets(2, Meet::Inside) == std::vector<Label>{1});
   CHECK(index.meets(1, Meet::Overlaps) == std::vector<Label>{3});
   CHECK(index.meets(4, Meet::Inside).empty() && index.meets(4, Meet::Overlaps).empty());
   // Two spheres whose radii add up to their distance exactly meet in one point: they do not cross.
   const double d = index.space().manifold.geodesic(at(0.0), at(1.4));
-  index.insert_sphere(7, at(0.0), d / 2, 7);
-  index.insert_sphere(8, at(1.4), d / 2, 8);
+  index.insert_sphere(7, at(0.0), d / 2);
+  index.insert_sphere(8, at(1.4), d / 2);
   CHECK(index.meets(7, Meet::Overlaps) == std::vector<Label>{3});
   // A radius over the diameter is the diameter: the whole space holds everything.
-  index.insert_sphere(9, at(2.0), 100.0, 9);
+  index.insert_sphere(9, at(2.0), 100.0);
   CHECK_EQ(index.radius_of(9), pi / 2);
-  CHECK_THROWS(index.insert_sphere(10, at(0.0), -1.0, 10));
-  CHECK_THROWS(index.insert_sphere(10, at(0.0), std::nan(""), 10));
+  CHECK_THROWS(index.insert_sphere(10, at(0.0), -1.0));
+  CHECK_THROWS(index.insert_sphere(10, at(0.0), std::nan("")));
   CHECK_THROWS(index.meets(12345, Meet::Inside));
   CHECK_EQ(index.radius_of(12345), -1.0);
   CHECK(!index.set_radius(12345, 1.0));
@@ -349,9 +347,9 @@ TEST(space, what_lies_in_what_agrees_with_every_pair) {
   for (std::size_t i = 0; i < data.size(); ++i) {
     radii.push_back(i % 6 == 0 ? 0.05 + 0.6 * rng.uniform() : 0.0);
     if (radii[i] > 0.0) {
-      index.insert_sphere(i, data[i], radii[i], i);
+      index.insert_sphere(i, data[i], radii[i]);
     } else {
-      index.insert_point(i, data[i], i);
+      index.insert_point(i, data[i]);
     }
   }
   const auto labels = [](const std::vector<Hit>& hits) {
@@ -399,7 +397,6 @@ TEST(space, a_saved_index_loads_to_the_same_hits_and_digits) {
     CHECK_MSG(y.check_invariants(&why), why);
     CHECK_EQ(x.size(), y.size());
     CHECK_EQ(x.tombstones(), y.tombstones());
-    CHECK_EQ(x.max_level(), y.max_level());
     CHECK_EQ(x.nearest(b.queries[0], {.tag = "nine", .exact = true}).size(), y.nearest(b.queries[0], {.tag = "nine", .exact = true}).size());
     for (const Vec& q : b.queries) {
       CHECK(same_hits(x.nearest(q, {.k = 10}), y.nearest(q, {.k = 10})));
@@ -407,22 +404,22 @@ TEST(space, a_saved_index_loads_to_the_same_hits_and_digits) {
       CHECK(same_hits(x.over(q), y.over(q)));
     }
     for (Label i = 0; i < 1500; ++i) {
-      CHECK_EQ(x.level_of(i), y.level_of(i));
       CHECK(x.tags_of(i) == y.tags_of(i));
       CHECK_EQ(x.radius_of(i), y.radius_of(i));
-      for (int l = 0; l <= x.level_of(i); ++l) CHECK(x.neighbors(i, l) == y.neighbors(i, l));
+      CHECK(x.neighbors(i) == y.neighbors(i));
     }
   };
   same(*b.index, *loaded);
-  // The next insert lands on the same level, in the same place.
+  // The next insert lands in the same place.
   const Vec extra = bench::make_dataset(1, 10, 1, 0.3, 72)[0];
-  CHECK_EQ(b.index->insert_point(5000, extra, 5000), loaded->insert_point(5000, extra, 5000));
-  CHECK(b.index->neighbors(5000, 0) == loaded->neighbors(5000, 0));
+  b.index->insert_point(5000, extra);
+  loaded->insert_point(5000, extra);
+  CHECK(b.index->neighbors(5000) == loaded->neighbors(5000));
   // Changes after a save are appended: new entries whole, changed lists, flags and tags alone.
   std::vector<Label> labels;
   const std::vector<Vec> more = bench::make_dataset(299, 10, 12, 0.35, 73);
   for (std::size_t i = 0; i < more.size(); ++i) labels.push_back(static_cast<Label>(1200 + i));
-  b.index->insert_batch(labels, more, {});
+  b.index->insert_batch(labels, more);
   b.index->add_tag(1250, "late");
   b.index->remove(20);
   b.index->update_vec(30, more[3]);
@@ -451,7 +448,7 @@ TEST(space, a_cut_file_loads_to_its_last_commit_and_damage_is_found) {
   save(*b.index, path, true);
   const auto first_size = std::filesystem::file_size(path);
   const std::vector<Vec> more = bench::make_dataset(50, 6, 4, 0.3, 82);
-  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert_point(static_cast<Label>(300 + i), more[i], static_cast<Label>(300 + i));
+  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert_point(static_cast<Label>(300 + i), more[i]);
   save(*b.index, path, false);
   const auto full_size = std::filesystem::file_size(path);
   spacefile::Scan scan;
@@ -555,13 +552,59 @@ TEST(space, a_list_longer_than_its_cap_is_refused_on_load) {
   CHECK_THROWS(index.load_record(spacefile::kNode, in));
 }
 
+TEST(space, a_file_with_layers_of_links_loads) {
+  // Before 15.0 an entry had links on as many layers as its level said: those of the lowest are all that is read.
+  EcHnsw index(make_space(3), HnswParams{});
+  const Vec points[2] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+  for (std::uint32_t i = 0; i < 2; ++i) {
+    spacefile::Out p;
+    p.u32(i);
+    p.u64(i + 1);
+    p.i32(2);
+    p.u8(0);
+    p.f64(0.0);
+    p.u32(0);
+    p.u32(3);
+    for (const double x : points[i]) p.f64(x);
+    p.u32(3);
+    for (int layer = 0; layer < 3; ++layer) {
+      p.u32(1);
+      p.u32(1 - i);
+    }
+    spacefile::In in(p.bytes().data(), p.size());
+    index.load_record(spacefile::kNode, in);
+    spacefile::Out g;
+    g.u32(i);
+    g.u8(1);
+    g.u8(0);
+    g.u32(0);
+    spacefile::In grade(g.bytes().data(), g.size());
+    index.load_record(spacefile::kGrade, grade);
+  }
+  spacefile::Out state;
+  state.u32(2);
+  state.u32(0);
+  state.i32(2);
+  state.u64(2);
+  state.u64(0);
+  for (int word = 0; word < 4; ++word) state.u64(1);
+  state.u32(0);
+  spacefile::In in(state.bytes().data(), state.size());
+  index.load_record(spacefile::kState, in);
+  index.finish_load();
+  std::string why;
+  CHECK_MSG(index.check_invariants(&why), why);
+  CHECK(index.neighbors(1) == std::vector<Label>{2});
+  CHECK_EQ(index.nearest(points[1], {.k = 1})[0].label, Label{2});
+}
+
 TEST(space, where_an_entry_lies_is_given_to_the_bit) {
   Built b = build(50, 8, 31);
   Vec at;
   CHECK(b.index->point_of(7, at));
   CHECK(at == normalize(b.data[7]));
   const std::vector<Vec> more = bench::make_dataset(3000, 8, 12, 0.35, 32);
-  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert_point(static_cast<Label>(1000 + i), more[i], static_cast<Label>(1000 + i));
+  for (std::size_t i = 0; i < more.size(); ++i) b.index->insert_point(static_cast<Label>(1000 + i), more[i]);
   CHECK(b.index->point_of(7, at));
   CHECK(at == normalize(b.data[7]));
   CHECK(b.index->update_vec(7, more[0]));
@@ -610,8 +653,8 @@ TEST(space, the_bound_that_skips_distances_is_under_each_distance) {
   HnswParams params = b.index->params();
   b.index = std::make_unique<EcHnsw>(space, params);
   for (std::size_t i = 0; i < a.data.size(); ++i) {
-    a.index->insert_point(static_cast<Label>(i), a.data[i], static_cast<Label>(i));
-    b.index->insert_point(static_cast<Label>(i), a.data[i], static_cast<Label>(i));
+    a.index->insert_point(static_cast<Label>(i), a.data[i]);
+    b.index->insert_point(static_cast<Label>(i), a.data[i]);
   }
   std::printf("    %zu bounds checked\n", bounds_checked.load());
   CHECK(bounds_checked.load() > 10000);
@@ -637,8 +680,8 @@ TEST(space, the_described_kernels_build_the_graph_of_the_compiled_loops) {
   for (std::size_t i = 0; i < labels.size(); ++i) labels[i] = static_cast<Label>(i);
   // A few points twice, so that some pairs are near (the chords).
   for (std::size_t i = 0; i < 20; ++i) a.data[600 + i] = a.data[i];
-  CHECK_EQ(a.index->insert_batch(labels, a.data, {}, 2), labels.size());
-  CHECK_EQ(b.index->insert_batch(labels, a.data, {}, 2), labels.size());
+  CHECK_EQ(a.index->insert_batch(labels, a.data, 2), labels.size());
+  CHECK_EQ(b.index->insert_batch(labels, a.data, 2), labels.size());
   CHECK(graph_of(*a.index, labels.size()) == graph_of(*b.index, labels.size()));
   for (const Vec& q : a.queries) {
     CHECK(same_hits(a.index->nearest(q, {.k = 10}), b.index->nearest(q, {.k = 10})));
@@ -949,7 +992,7 @@ BENCH(space_basis_at_1e5_entries) {
   double before = rss_mb();
   auto serial = std::make_unique<EcHnsw>(space, params);
   auto t = std::chrono::steady_clock::now();
-  for (std::size_t i = 0; i < n; ++i) serial->insert_point(labels[i], data[i], labels[i]);
+  for (std::size_t i = 0; i < n; ++i) serial->insert_point(labels[i], data[i]);
   const double serial_s = seconds_since(t);
   const double serial_mb = rss_mb() - before;
   std::printf("    one insert after another: %.2f s; memory %.1f MB resident (%.0f bytes an entry), %.0f bytes an entry counted\n", serial_s,
@@ -960,7 +1003,7 @@ BENCH(space_basis_at_1e5_entries) {
   for (const unsigned threads : {1u, 4u}) {
     EcHnsw batch(space, params);
     t = std::chrono::steady_clock::now();
-    batch.insert_batch(labels, data, {}, threads);
+    batch.insert_batch(labels, data, threads);
     std::printf("    insert_batch on %u thread%s: %.2f s\n", threads, threads == 1 ? "" : "s", seconds_since(t));
     if (threads == 4) measure(batch, "insert_batch");
   }
@@ -1003,7 +1046,7 @@ BENCH(space_basis_at_1e5_entries) {
   std::vector<Label> more_labels;
   const std::vector<Vec> more = bench::make_dataset(1000, dim, 32, 0.35, 44);
   for (std::size_t i = 0; i < more.size(); ++i) more_labels.push_back(static_cast<Label>(n + i));
-  serial->insert_batch(more_labels, more, {});
+  serial->insert_batch(more_labels, more);
   t = std::chrono::steady_clock::now();
   const std::uint64_t appended = save(*serial, path, false);
   std::printf("    1000 more entries appended: %.2f MB in %.3f s\n", static_cast<double>(appended) / (1024 * 1024), seconds_since(t));
@@ -1012,18 +1055,15 @@ BENCH(space_basis_at_1e5_entries) {
 
 namespace {
 
-/// A digest of the whole graph (every entry's level and links on each layer, by label), so
+/// A digest of the whole graph (every entry's links, by label), so
 /// that two builds can be compared for the same graph.
 std::uint64_t graph_digest(const EcHnsw& index, std::size_t n) {
   std::uint64_t h = 0;
   for (std::size_t i = 0; i < n; ++i) {
     const Label label = static_cast<Label>(i);
-    const int level = index.level_of(label);
-    h = Rng::mix(h ^ static_cast<std::uint64_t>(level + 1), label);
-    for (int l = 0; l <= level; ++l) {
-      for (const Label other : index.neighbors(label, l)) h = Rng::mix(h, other + 1);
-      h = Rng::mix(h, 0xffffu);
-    }
+    h = Rng::mix(h, label);
+    for (const Label other : index.neighbors(label)) h = Rng::mix(h, other + 1);
+    h = Rng::mix(h, 0xffffu);
   }
   return h;
 }
@@ -1060,7 +1100,7 @@ BENCH(space_basis_profile) {
   for (std::size_t i = 0; i < n; ++i) labels[i] = static_cast<Label>(i);
   EcHnsw serial(space, params);
   auto t = std::chrono::steady_clock::now();
-  for (std::size_t i = 0; i < n; ++i) serial.insert_point(labels[i], data[i], labels[i]);
+  for (std::size_t i = 0; i < n; ++i) serial.insert_point(labels[i], data[i]);
   std::printf("    n %zu: one insert after another %.3f s, graph %016llx\n", n, seconds_since(t),
               static_cast<unsigned long long>(graph_digest(serial, n)));
   std::vector<std::vector<Hit>> truth(queries.size());
@@ -1076,7 +1116,7 @@ BENCH(space_basis_profile) {
   for (const unsigned threads : {1u, 4u}) {
     EcHnsw batch(space, params);
     t = std::chrono::steady_clock::now();
-    batch.insert_batch(labels, data, {}, threads);
+    batch.insert_batch(labels, data, threads);
     const double s = seconds_since(t);
     t = std::chrono::steady_clock::now();
     const auto hits = batch.nearest(queries, {.k = 10}, threads);

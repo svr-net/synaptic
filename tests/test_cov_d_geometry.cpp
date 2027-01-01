@@ -39,7 +39,7 @@ std::vector<Vec> spiral(std::size_t n) {
 }
 
 void fill(EcHnsw& index, const std::vector<Vec>& points) {
-  for (std::size_t i = 0; i < points.size(); ++i) index.insert_point(static_cast<Label>(i + 1), points[i], static_cast<Label>(i + 1));
+  for (std::size_t i = 0; i < points.size(); ++i) index.insert_point(static_cast<Label>(i + 1), points[i]);
 }
 
 /// A metric with the defaults of the interface: not concurrent.
@@ -176,7 +176,7 @@ TEST(cov_d_geometry, an_index_with_every_entry_removed_compacts_to_nothing) {
   CHECK(index.nearest(Vec{0.0, 0.0, 1.0}, {.k = 3}).empty());
   std::string why;
   CHECK_MSG(index.check_invariants(&why), why);
-  index.insert_point(99, Vec{0.0, 0.0, 1.0}, 99);
+  index.insert_point(99, Vec{0.0, 0.0, 1.0});
   CHECK_EQ(index.nearest(Vec{0.0, 0.0, 1.0}, {.k = 1})[0].label, Label{99});
 }
 
@@ -201,19 +201,21 @@ TEST(cov_d_geometry, a_search_needs_a_point_of_the_space) {
 }
 
 TEST(cov_d_geometry, the_marks_of_a_search_start_again_after_sixty_five_thousand_searches) {
-  // Each search of a layer takes the next mark of its thread's scratch (16 bits); after
-  // 65535 of them the marks are cleared and start again, and the searches stay exact.
-  HnswParams params;
-  params.max_level = 0;
-  EcHnsw index(sphere_space(3, Model::Elliptic), params);
+  // Each walk along the links takes the next mark of its thread's scratch (16 bits); after 65535 of them the marks are
+  // cleared and start again, and the walks find the same. A point put where it is walks once to be linked again.
+  EcHnsw index(sphere_space(3, Model::Elliptic), HnswParams{});
   const std::vector<Vec> points = spiral(8);
   fill(index, points);
-  std::size_t right = 0;
-  for (std::size_t i = 0; i < 66000; ++i) {
-    const std::vector<Hit> hits = index.nearest(points[i % points.size()], {.k = 1});
-    right += hits.size() == 1 && hits[0].label == static_cast<Label>(i % points.size() + 1) ? 1 : 0;
-  }
-  CHECK_EQ(right, std::size_t{66000});
+  const auto round = [&](std::size_t times) {
+    for (std::size_t i = 0; i < times; ++i) CHECK(index.update_vec(static_cast<Label>(i % points.size() + 1), points[i % points.size()]));
+  };
+  round(80);
+  const std::vector<Label> before = index.neighbors(1);
+  CHECK(!before.empty());
+  round(66000);
+  CHECK(index.neighbors(1) == before);
+  std::string why;
+  CHECK_MSG(index.check_invariants(&why), why);
 }
 
 TEST(cov_d_geometry, a_saved_index_whose_links_are_not_a_graph_does_not_load) {

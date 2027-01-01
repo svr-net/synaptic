@@ -371,6 +371,13 @@ program written in it that keeps what texts say and answers questions about them
   nearby; what the question says that no fact does is told. It uses what the texts say, the grammar and the types of its words; nothing is learned)
 - "go ahead with adding meaning to the download" (settled as: a release's download has both commands in `bin/`, `synaptic` and `meaning`, which
   both read by the one folder `grammar` in it and need no library of the system)
+- "I want to focus on reading quality but only in ECGA style with adaptive dimensionality and EC-HNSW indexing having adaptive router levels in
+  order programs to perform smarter and faster.", "Consider spherical structure visualisation as potentially direction for EC-HNSW index
+  design", then "go ahead with adaptive sphere-shaped router levels" (settled as: the levels of the router are spheres within spheres, divided
+  where much lies, in place of layers drawn at random; the links between near neighbours stay, and a search goes on along them where the
+  spheres overlap too much to be exact; a tag that many things have is known to the spheres)
+- "Can bitwise hashtaging help somehow" (tried, and what came of it is the session's reading: 64 bits for each entry, one AND in place of a
+  look at its tags, gave the same answers in the same time, so it is not there)
 
 ## Where a thing belongs
 

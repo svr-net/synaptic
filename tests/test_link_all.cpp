@@ -90,7 +90,7 @@ double found(const EcHnsw& index, const std::vector<Vec>& points) {
 std::vector<std::vector<Label>> links_of(const EcHnsw& index, const std::vector<Label>& labels) {
   std::vector<std::vector<Label>> out;
   for (const Label label : labels) {
-    for (int l = 0; l <= index.level_of(label); ++l) out.push_back(index.neighbors(label, l));
+    out.push_back(index.neighbors(label));
   }
   return out;
 }
@@ -189,7 +189,7 @@ TEST(link_all, a_search_finds_what_is_nearest) {
   for (const Case& c : cases) {
     const std::vector<Vec> points = heaps(3000, c.made.dim, 21);
     const auto index = index_of(c.made);
-    CHECK_EQ(index->insert_batch(numbered(points.size()), points, {}, 2), points.size());
+    CHECK_EQ(index->insert_batch(numbered(points.size()), points, 2), points.size());
     CHECK(sound(*index));
     const double share = found(*index, points);
     CHECK_MSG(share > 0.95, c.name << ": " << share);
@@ -212,7 +212,7 @@ TEST(link_all, the_links_do_not_depend_on_the_threads_or_the_backend) {
       for (const math::Backend* backend : {static_cast<const math::Backend*>(nullptr), shared}) {
         if (backend != nullptr && threads != 2u) continue;
         const auto index = index_of({model, 8, 1.0, false, 0, backend});
-        index->insert_batch(labels, points, {}, threads);
+        index->insert_batch(labels, points, threads);
         const std::vector<std::vector<Label>> links = links_of(*index, labels);
         if (first.empty()) first = links;
         CHECK_MSG(links == first, threads << " threads" << (backend != nullptr ? ", described" : ""));
@@ -226,7 +226,7 @@ TEST(link_all, whatever_goes_along_the_links_links_those_that_wait_first) {
   const std::vector<Label> labels = numbered(points.size());
   const auto fresh = [&] {
     auto index = index_of({});
-    index->insert_batch(labels, points, {}, 2);
+    index->insert_batch(labels, points, 2);
     return index;
   };
   const auto known = fresh();
@@ -237,12 +237,12 @@ TEST(link_all, whatever_goes_along_the_links_links_those_that_wait_first) {
     return out;
   };
   CHECK_EQ(fresh()->size(), points.size());
-  CHECK_EQ(fresh()->max_level(), known->max_level());
+  CHECK_EQ(fresh()->graph_stats().spheres, known->graph_stats().spheres);
   CHECK(hits(fresh()->nearest(points[4], {.k = 5})) == hits(known->nearest(points[4], {.k = 5})));
   CHECK(hits(fresh()->nearest(points[4], {.within = 0.3})) == hits(known->nearest(points[4], {.within = 0.3})));
   CHECK(hits(fresh()->nearest({points[4]}, {.k = 5}, 2)[0]) == hits(known->nearest(points[4], {.k = 5})));
-  CHECK(fresh()->neighbors(5, 0) == known->neighbors(5, 0));
-  CHECK(fresh()->graph_stats().edges_per_layer == known->graph_stats().edges_per_layer);
+  CHECK(fresh()->neighbors(5) == known->neighbors(5));
+  CHECK(fresh()->graph_stats().links == known->graph_stats().links);
   {
     const auto index = fresh();
     CHECK(index->remove(5));  // it has no links yet, and none are made to it
@@ -263,12 +263,12 @@ TEST(link_all, whatever_goes_along_the_links_links_those_that_wait_first) {
   {
     // Entries put in alone wait too once there are many, and are linked with the next that asks.
     const auto index = fresh();
-    index->insert_point(5000, points[7], 5000);
+    index->insert_point(5000, points[7]);
     CHECK(links_of(*index, labels).size() == links.size());
-    index->insert_point(5001, points[8], 5001);
+    index->insert_point(5001, points[8]);
     CHECK(sound(*index));
-    CHECK(!index->neighbors(5000, 0).empty());
-    CHECK(!index->neighbors(5001, 0).empty());
+    CHECK(!index->neighbors(5000).empty());
+    CHECK(!index->neighbors(5001).empty());
   }
 }
 
@@ -276,10 +276,10 @@ TEST(link_all, a_few_more_are_linked_without_touching_all) {
   const std::vector<Vec> points = heaps(3000, 8, 24);
   const std::vector<Label> labels = numbered(points.size());
   const auto index = index_of({});
-  index->insert_batch(labels, points, {}, 2);
+  index->insert_batch(labels, points, 2);
   const std::vector<std::vector<Label>> before = links_of(*index, labels);
   const std::vector<Vec> more = heaps(15, 8, 25);
-  index->insert_batch(numbered(more.size(), 9000), more, {}, 2);
+  index->insert_batch(numbered(more.size(), 9000), more, 2);
   const std::vector<std::vector<Label>> after = links_of(*index, labels);
   std::size_t kept = 0;
   for (std::size_t i = 0; i < before.size(); ++i) kept += before[i] == after[i] ? 1 : 0;
@@ -289,7 +289,7 @@ TEST(link_all, a_few_more_are_linked_without_touching_all) {
   // As many again: all are linked together, and what was removed leads nowhere.
   CHECK(index->remove(17));
   const std::vector<Vec> many = heaps(3000, 8, 26);
-  index->insert_batch(numbered(many.size(), 20000), many, {}, 2);
+  index->insert_batch(numbered(many.size(), 20000), many, 2);
   CHECK(sound(*index));
   for (const std::vector<Label>& list : links_of(*index, numbered(many.size(), 20000))) {
     CHECK(std::find(list.begin(), list.end(), Label{17}) == list.end());
@@ -304,11 +304,11 @@ TEST(link_all, threads_that_ask_at_once_link_them_once) {
   const std::vector<Vec> points = heaps(2000, 8, 27);
   const std::vector<Label> labels = numbered(points.size());
   const auto known = index_of({});
-  known->insert_batch(labels, points, {}, 1);
+  known->insert_batch(labels, points, 1);
   const std::vector<std::vector<Label>> links = links_of(*known, labels);
   for (int round = 0; round < 3; ++round) {
     const auto index = index_of({});
-    index->insert_batch(labels, points, {}, 1);
+    index->insert_batch(labels, points, 1);
     std::atomic<int> right{0};
     std::vector<std::thread> asking;
     for (std::size_t t = 0; t < 4; ++t) {
@@ -327,7 +327,7 @@ TEST(link_all, many_points_on_one_spot_do_not_hide_the_others) {
   const std::vector<Vec> others = points;
   points.insert(points.end(), 2000, normalize(Vec{1.0, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3}));
   const auto index = index_of({});
-  index->insert_batch(numbered(points.size()), points, {}, 2);
+  index->insert_batch(numbered(points.size()), points, 2);
   CHECK(sound(*index));
   std::size_t lost = 0;
   for (std::size_t i = 0; i < others.size(); ++i) lost += index->nearest(others[i], {.k = 1}).at(0).label != i + 1 ? 1 : 0;
@@ -338,7 +338,7 @@ TEST(link_all, many_points_on_one_spot_do_not_hide_the_others) {
 TEST(link_all, an_index_larger_than_its_memory_links_as_it_goes) {
   const std::vector<Vec> points = heaps(1500, 8, 29);
   const auto index = index_of({Model::Spherical, 8, 1.0, false, 300000, nullptr});
-  index->insert_batch(numbered(points.size()), points, {}, 2);
+  index->insert_batch(numbered(points.size()), points, 2);
   CHECK(sound(*index));
   CHECK(index->span_stats().written > 0);
   const double share = found(*index, points);
@@ -353,9 +353,9 @@ TEST(link_all, each_grade_has_links_of_its_own) {
   EcHnsw index(s, p);
   const std::vector<Vec> points = heaps(1600, 8, 30);
   const std::vector<Vec> centres = heaps(1300, 8, 31);
-  index.insert_batch(numbered(points.size()), points, {}, 2);
+  index.insert_batch(numbered(points.size()), points, 2);
   std::vector<Label> balls = numbered(centres.size(), 5000);
-  for (std::size_t i = 0; i < centres.size(); ++i) index.insert_sphere(balls[i], centres[i], 0.001, Rng::mix(i, 5));
+  for (std::size_t i = 0; i < centres.size(); ++i) index.insert_sphere(balls[i], centres[i], 0.001);
   CHECK(sound(index));
   std::size_t right = 0;
   for (std::size_t i = 0; i < 200; ++i) {
@@ -363,7 +363,7 @@ TEST(link_all, each_grade_has_links_of_its_own) {
     right += index.nearest(centres[i], {.k = 1, .grade = Grade::Sphere}).at(0).label == 5000 + i ? 1 : 0;
   }
   CHECK_MSG(right >= 396, right << " of 400");
-  for (const Label label : index.neighbors(5000, 0)) CHECK(label >= 5000);
+  for (const Label label : index.neighbors(5000)) CHECK(label >= 5000);
 }
 
 // --- links made a little at a time (link_some, src/steps.hpp) ----------------------------------
@@ -372,12 +372,12 @@ TEST(link_all, made_a_little_at_a_time_the_links_are_the_same) {
   const std::vector<Vec> points = heaps(3000, 8, 32);
   const std::vector<Label> labels = numbered(points.size());
   const auto whole = index_of({});
-  whole->insert_batch(labels, points, {}, 2);
+  whole->insert_batch(labels, points, 2);
   const auto links = links_of(*whole, labels);
   for (const unsigned threads : {1u, 3u}) {
     const auto index = index_of({});
     CHECK(index->link_some(threads, [] { return false; }));  // nothing waits
-    index->insert_batch(labels, points, {}, 2);
+    index->insert_batch(labels, points, 2);
     int steps = 0;
     while (!index->link_some(threads, [] { return false; }) && steps < 3) ++steps;
     CHECK_EQ(steps, 3);  // asked for none, it makes none
@@ -398,11 +398,11 @@ TEST(link_all, made_a_little_at_a_time_the_links_are_the_same) {
 TEST(link_all, a_search_does_not_wait_for_links_that_are_being_made) {
   const std::vector<Vec> points = heaps(3000, 8, 33);
   const auto index = index_of({});
-  index->insert_batch(numbered(points.size() - 1), std::vector<Vec>(points.begin(), points.end() - 1), {}, 2);
+  index->insert_batch(numbered(points.size() - 1), std::vector<Vec>(points.begin(), points.end() - 1), 2);
   CHECK(index->add_tag(4, "odd"));
   const auto step = [&] { return index->link_some(1, [looks = 0]() mutable { return ++looks < 3; }); };
   CHECK(!step());
-  index->insert_point(points.size(), points.back(), points.size());  // comes between two steps
+  index->insert_point(points.size(), points.back());  // comes between two steps
   CHECK(!step());
   const Vec& q = points.back();
   const std::vector<Hit> exact = index->nearest(q, {.k = 200, .exact = true});
@@ -415,7 +415,7 @@ TEST(link_all, a_search_does_not_wait_for_links_that_are_being_made) {
   same(index->nearest(q, {.within = exact[9].dist}), 10);
   CHECK_EQ(index->nearest(q, {.k = 1, .tag = "odd"}).at(0).label, 4u);
   CHECK(!step());                          // and none of these had the rest made
-  CHECK(!index->neighbors(1, 0).empty());  // which what goes along the links does
+  CHECK(!index->neighbors(1).empty());  // which what goes along the links does
   CHECK(index->link_some(1, [] { return false; }));
   CHECK(sound(*index));
 }

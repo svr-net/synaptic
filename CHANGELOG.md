@@ -9,6 +9,16 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **The levels of the index are spheres within spheres.** What lies in a space is gathered in spheres, each divided where much lies and left
+  alone where little does, in place of layers drawn at random. Where the spheres show that nothing nearer is left, `nearest` is exact and
+  `synaptic explain` says so; else it goes on along the links between near neighbours, which every space has as before. Tags that 1,024
+  things or more have are known to the spheres. Searches in few dimensions take a third to a tenth of the time; in many dimensions and
+  for names they take as long as before, and more of the truly nearest are found where a place lies between groups
+  ([measured](docs/measured.md#linking-entries-and-what-a-search-finds)).
+- The file of a space keeps the spheres. Files of earlier releases load as before, and earlier releases read the new ones.
+- `max_level` says how deep the spheres may lie in one another; `alpha` is read and has no effect. `synaptic explain` prints the spheres
+  opened in place of the layers.
+
 ## 14.6.0
 
 An answer is checked, and a question can take several steps. A program written for 14.5 works as before, but for `Query` of

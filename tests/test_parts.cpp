@@ -289,7 +289,7 @@ TEST(parts, a_part_among_entries_with_a_limit_on_memory_or_a_metric_of_the_progr
   const std::shared_ptr<const spacefile::Part> part = spacefile::read_part(small().bytes());
   EcHnsw index = index_of(3);
   index.set_memory(1 << 20);
-  (void)index.insert_point(9, {0.0, 0.0, 1.0}, 9);
+  (void)index.insert_point(9, {0.0, 0.0, 1.0});
   index.load_part(part, 0, {});
   std::string why;
   CHECK(index.check_invariants(&why));
@@ -307,12 +307,12 @@ std::shared_ptr<const spacefile::Part> ball_of(const std::string& name, const Ve
   EcHnsw index = index_of(centre.size());
   Rng rng(seed);
   std::vector<std::string> names = {name};
-  (void)index.insert_sphere(first, centre, 0.5, Rng::hash(name), {"holder"});
+  (void)index.insert_sphere(first, centre, 0.5, {"holder"});
   for (Label i = 1; i <= points; ++i) {
     names.push_back(name + std::to_string(i));
     Vec at = centre;
     for (double& x : at) x += 0.2 * rng.uniform() - 0.1;
-    index.put(first + i, at, {first}, Rng::hash(names.back()), {i % 3 == 0 ? "third" : "other", "of " + name});
+    index.put(first + i, at, {first}, {i % 3 == 0 ? "third" : "other", "of " + name});
   }
   for (Label i = 1; i < points; ++i) index.insert_edge(first + i, first + 1 + (i * 7) % points, i % 2 == 0 ? "even" : "odd");
   std::vector<std::string_view> views(names.begin(), names.end());
@@ -337,12 +337,12 @@ void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
   for (int k = 0; k < 6; ++k) {
     Vec at(8);
     at[4 + static_cast<std::size_t>(k) % 4] = k < 4 ? 1.0 : -1.0;
-    (void)index.insert_sphere(next, at, 0.3, next, {"world"});
+    (void)index.insert_sphere(next, at, 0.3, {"world"});
     held.push_back(next++);
   }
   std::vector<Label> made;
   for (int k = 0; k < 200; ++k) {
-    index.put(next, anywhere(), {held[some(held.size()) - 1]}, next, {k % 5 == 0 ? "third" : "its own", "n" + std::to_string(k % 17)});
+    index.put(next, anywhere(), {held[some(held.size()) - 1]}, {k % 5 == 0 ? "third" : "its own", "n" + std::to_string(k % 17)});
     made.push_back(next++);
   }
   for (int k = 0; k < 300; ++k) {
@@ -352,9 +352,9 @@ void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
     if (k % 2 == 0) index.insert_edge(from, to, tag);
     if (k % 2 != 0) index.insert_edge(to, from, tag);
   }
-  (void)index.insert_pair(next, made[0], made[1], next, {"pair"});
+  (void)index.insert_pair(next, made[0], made[1], {"pair"});
   ++next;
-  (void)index.insert_circle(next, made[2], made[3], made[4], next, {"ring"});
+  (void)index.insert_circle(next, made[2], made[3], made[4], {"ring"});
   ++next;
   for (int k = 0; k < 20; ++k) (void)index.remove(made[some(made.size()) - 1]);
 }
@@ -456,14 +456,14 @@ TEST(parts, an_index_that_keeps_its_parts_is_as_one_that_loads_them_again) {
   changed([](EcHnsw& x) { x.insert_edge(5, 9, "new"); });
   changed([](EcHnsw& x) { (void)x.insert_edges({5, 6}, {9, 10}, {"new", "new"}, 1); });
   changed([](EcHnsw& x) { CHECK_EQ(x.remove_edge(2, 9, "odd"), std::size_t{1}); });
-  changed([](EcHnsw& x) { (void)x.insert_sphere(2000, {1, 0, 0, 0, 0, 0, 0, 0}, 0.4, 7); });  // holds points of a part
+  changed([](EcHnsw& x) { (void)x.insert_sphere(2000, {1, 0, 0, 0, 0, 0, 0, 0}, 0.4); });  // holds points of a part
   changed([](EcHnsw& x) { x.set_field(ConformalField(2.0)); });
-  changed([](EcHnsw& x) { x.put(5, {0, 1, 0, 0, 0, 0, 0, 0}, {702}, 5); });  // a point of one part, in the other as well
+  changed([](EcHnsw& x) { x.put(5, {0, 1, 0, 0, 0, 0, 0, 0}, {702}); });  // a point of one part, in the other as well
   // Nor is it one that holds other parts than said, had something before them, or none.
   CHECK(!loaded()->keep_parts(1));
   CHECK(!index_of(8).keep_parts(0));
   EcHnsw after = index_of(8);
-  (void)after.insert_point(5000, {0, 0, 0, 0, 1, 0, 0, 0}, 1);
+  (void)after.insert_point(5000, {0, 0, 0, 0, 1, 0, 0, 0});
   after.load_part(a, 5001, {});
   CHECK(!after.keep_parts(1));
 }

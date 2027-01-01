@@ -179,6 +179,20 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 <tr><td>20,000 points spread evenly, of 64 numbers</td><td>2,390 ms</td><td>75.1%</td><td>97.1%</td></tr>
 <tr><td>200,000 points spread evenly, of 16 numbers</td><td>9,437 ms</td><td>99.6%</td><td>100%</td></tr>
 </tbody></table></div>
+<p>Since then the levels of the index are spheres within spheres, each divided where much lies, in place of layers drawn at random. Before and after, on one thread, 60,000 points, <code>k = 10</code>, <code>ef_search: 64</code>, one run of each that was repeated with the same picture; “a tag” is one that a quarter of the points have:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Entries</th><th>Found before</th><th>Found now</th><th>Time before</th><th>Time now</th></tr></thead>
+<tbody>
+<tr><td>spread evenly, of 3 numbers</td><td>100%</td><td>100%</td><td>33 us</td><td>10 us</td></tr>
+<tr><td>the same, with a tag</td><td>100%</td><td>100%</td><td>94 us</td><td>10 us</td></tr>
+<tr><td>in groups, of 16 numbers; places near one of them</td><td>99.95%</td><td>99.97%</td><td>50 us</td><td>47 us</td></tr>
+<tr><td>the same; places between two of them</td><td>95.2%</td><td>95.9%</td><td>61 us</td><td>61 us</td></tr>
+<tr><td>in large groups, of 16 numbers; places between two of them</td><td>83.4%</td><td>87.7%</td><td>70 us</td><td>69 us</td></tr>
+<tr><td>the same, with a tag</td><td>93.2%</td><td>95.5%</td><td>211 us</td><td>197 us</td></tr>
+<tr><td>in groups, of 32 numbers; places between two of them</td><td>69.1%</td><td>75.9%</td><td>63 us</td><td>64 us</td></tr>
+<tr><td>100,000 pairs of words of web text, placed by their spelling</td><td>99.97%</td><td>99.97%</td><td>93 to 103 us</td><td>92 to 123 us</td></tr>
+</tbody></table></div>
+<p>Memory is the same within 4%; gathering the spheres takes up to 0.3 s more where making the links takes 1.2 s. A file is 1% larger and loads as fast.</p>
 <p>In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with <a href="reference.html#fn-prepare"><code>prepare</code></a> before it the first <code>nearest</code> takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a <code>nearest</code> along them takes 0.25 to 0.28 ms. Without <code>prepare</code> the first makes all links before it answers: 5.2 s, measured with 4.5.0.</p>
 <h2 id="put">Putting things in by name</h2>
 <p><code>put</code>, <code>link</code> and the questions, compiled, on 4 threads, in spaces with no settings (<code>space Zoo;</code>: 16 numbers for each place, <code>M: 16</code>, <code>ef_construction: 200</code>), the least and the most of three runs of 5.0.0. The 100,000 names are of the kind “red house 12”.</p>

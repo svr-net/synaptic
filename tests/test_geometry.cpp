@@ -63,7 +63,7 @@ Fixture build(std::size_t n, std::size_t dim, Model model, std::uint64_t seed, H
   }
   params.seed = seed;
   f.index = std::make_unique<EcHnsw>(space, params);
-  for (std::size_t i = 0; i < f.data.size(); ++i) f.index->insert_point(static_cast<Label>(i), f.data[i], static_cast<Label>(i));
+  for (std::size_t i = 0; i < f.data.size(); ++i) f.index->insert_point(static_cast<Label>(i), f.data[i]);
   return f;
 }
 
@@ -253,34 +253,7 @@ TEST(geometry, an_anchor_changes_the_field_around_it) {
   CHECK_THROWS(s.field.add_anchor(Anchor{p, 1.0, -1.0}));
 }
 
-// --- level sampling and pruning ---------------------------------------------------
-
-TEST(hnsw, level_sampling_follows_the_conformal_formula) {
-  const std::size_t M = 16;
-  const int n = 200000;
-  const auto fraction_above_zero = [&](double ratio, double alpha) {
-    Rng rng(123);
-    int above = 0;
-    for (int i = 0; i < n; ++i) above += sample_level(rng, M, ratio, alpha, 24) >= 1 ? 1 : 0;
-    return static_cast<double>(above) / n;
-  };
-  // P(l >= 1) = M^(-1/boost), boost = clamp(ratio, 0.5, 2)^alpha.
-  CHECK_NEAR(fraction_above_zero(1.0, 1.0), 1.0 / 16.0, 0.003);
-  CHECK_NEAR(fraction_above_zero(2.0, 1.0), 0.25, 0.004);            // 16^(-1/2)
-  CHECK_NEAR(fraction_above_zero(0.5, 1.0), 1.0 / 256.0, 0.001);     // 16^(-2)
-  CHECK_NEAR(fraction_above_zero(100.0, 1.0), 0.25, 0.004);          // ratio clamped to 2
-  CHECK_NEAR(fraction_above_zero(0.001, 1.0), 1.0 / 256.0, 0.001);   // ratio clamped to 0.5
-  CHECK_NEAR(fraction_above_zero(2.0, 0.0), 1.0 / 16.0, 0.003);      // alpha = 0 disables the boost
-  CHECK_NEAR(fraction_above_zero(2.0, 2.0), std::pow(16.0, -0.25), 0.005);
-  Rng rng(5);
-  for (int i = 0; i < 10000; ++i) {
-    const int level = sample_level(rng, 2, 2.0, 2.0, 3);
-    CHECK(level >= 0 && level <= 3);
-  }
-  Rng a(9);
-  Rng b(9);
-  for (int i = 0; i < 1000; ++i) CHECK_EQ(sample_level(a, M, 1.3, 1.0, 24), sample_level(b, M, 1.3, 1.0, 24));
-}
+// --- pruning ---------------------------------------------------
 
 TEST(hnsw, pruning_enforces_conformal_diversity_with_backfill) {
   Space s = test_space(3, Model::Spherical);
@@ -357,18 +330,17 @@ TEST(hnsw, pruning_enforces_minimum_angular_separation) {
 
 // --- the index -------------------------------------------------------------------
 
-TEST(hnsw, builds_a_valid_layered_graph) {
+TEST(hnsw, builds_a_valid_graph_with_spheres_over_it) {
   Fixture f = build(1500, 16, Model::Elliptic, 7);
   std::string why;
   CHECK_MSG(f.index->check_invariants(&why), why);
   const GraphStats g = f.index->graph_stats();
   CHECK_EQ(g.live, std::size_t{1500});
-  CHECK(g.max_level >= 1);
-  CHECK_EQ(g.nodes_per_layer[0], std::size_t{1500});
-  for (std::size_t l = 1; l < g.nodes_per_layer.size(); ++l) CHECK(g.nodes_per_layer[l] < g.nodes_per_layer[l - 1]);
-  CHECK(g.edges_per_layer[0] <= 1500 * f.index->params().M_max0);
-  CHECK_THROWS(f.index->insert_point(3, f.data[3], 3));               // duplicate label
-  CHECK_THROWS(f.index->insert_point(99999, Vec{1.0, 0.0}, 99999));       // wrong dimension
+  CHECK(g.levels >= 2);
+  CHECK(g.spheres >= 1500 / 64 && g.spheres < 1500 / 4);
+  CHECK(g.links > 1500 && g.links <= 1500 * f.index->params().M_max0);
+  CHECK_THROWS(f.index->insert_point(3, f.data[3]));               // duplicate label
+  CHECK_THROWS(f.index->insert_point(99999, Vec{1.0, 0.0}));       // wrong dimension
 }
 
 TEST(hnsw, recall_against_brute_force) {
@@ -423,46 +395,11 @@ TEST(hnsw, elliptic_antipodal_routing) {
   CHECK_EQ(differ, static_cast<int>(s.queries.size()));  // on the sphere they are opposite
 }
 
-TEST(hnsw, the_same_entries_make_the_same_graph_and_the_keys_the_levels) {
+TEST(hnsw, the_same_entries_make_the_same_graph) {
   Fixture a = build(600, 8, Model::Elliptic, 5);
   Fixture b = build(600, 8, Model::Elliptic, 5);
-  bool identical = true;
-  for (Label i = 0; i < 600; ++i) {
-    identical = identical && a.index->level_of(i) == b.index->level_of(i);
-    for (int l = 0; l <= a.index->level_of(i); ++l) {
-      identical = identical && a.index->neighbors(i, l) == b.index->neighbors(i, l);
-    }
-  }
-  CHECK(identical);
-  // The same data under other keys.
-  EcHnsw c(a.index->space(), HnswParams{});
-  for (std::size_t i = 0; i < a.data.size(); ++i) c.insert_point(static_cast<Label>(i), a.data[i], Rng::mix(7, static_cast<std::uint64_t>(i)));
-  int level_differences = 0;
-  for (Label i = 0; i < 600; ++i) level_differences += a.index->level_of(i) != c.level_of(i) ? 1 : 0;
-  CHECK(level_differences > 0);
-}
-
-TEST(hnsw, conformal_field_raises_levels_near_anchors) {
-  // Points inside a region with Omega = 2 * Omega_0 get boost 2: P(level >= 1) = M^(-1/2).
-  Space s = test_space(8, Model::Elliptic);
-  const Vec centre = fallback_unit(8);
-  s.field.add_anchor(Anchor{centre, 1.0, 5.0});  // sigma far wider than the space: Omega ~ 2 everywhere
-  HnswParams p;
-  p.seed = 3;
-  EcHnsw boosted(s, p);
-  EcHnsw plain(test_space(8, Model::Elliptic), p);
-  const auto data = bench::make_dataset(3000, 8, 0, 0.0, 17);
-  int up_boosted = 0;
-  int up_plain = 0;
-  for (std::size_t i = 0; i < data.size(); ++i) {
-    up_boosted += boosted.insert_point(static_cast<Label>(i), data[i], static_cast<Label>(i)) >= 1 ? 1 : 0;
-    up_plain += plain.insert_point(static_cast<Label>(i), data[i], static_cast<Label>(i)) >= 1 ? 1 : 0;
-  }
-  std::printf("    nodes above layer 0: Omega=2*Omega_0 -> %d of 3000, Omega=Omega_0 -> %d of 3000\n", up_boosted,
-              up_plain);
-  CHECK_NEAR(up_plain / 3000.0, 1.0 / 16.0, 0.02);
-  CHECK(up_boosted / 3000.0 > 0.18);  // about 16^(-1/boost) with boost close to 2
-  CHECK(up_boosted > 2 * up_plain);
+  for (Label i = 0; i < 600; ++i) CHECK(a.index->neighbors(i) == b.index->neighbors(i));
+  CHECK_EQ(a.index->graph_stats().spheres, b.index->graph_stats().spheres);
 }
 
 TEST(hnsw, update_vec_moves_a_point) {
@@ -507,7 +444,7 @@ TEST(hnsw, removed_entries_and_compaction) {
   CHECK_EQ(f.index->size(), std::size_t{800});
   CHECK_EQ(f.index->tombstones(), std::size_t{400});
   CHECK(!f.index->contains(0));
-  CHECK_EQ(f.index->level_of(0), -1);
+  CHECK(f.index->neighbors(0).empty());
   std::string why;
   CHECK_MSG(f.index->check_invariants(&why), why);
   // Tombstones are traversed but never returned.
@@ -519,9 +456,7 @@ TEST(hnsw, removed_entries_and_compaction) {
   CHECK_EQ(f.index->compact(), std::size_t{400});
   CHECK_EQ(f.index->tombstones(), std::size_t{0});
   for (Label i = 0; i < 1200; ++i) {
-    for (int l = 0; l <= f.index->level_of(i); ++l) {
-      for (const Label n : f.index->neighbors(i, l)) CHECK(removed.count(n) == 0);
-    }
+    for (const Label n : f.index->neighbors(i)) CHECK(removed.count(n) == 0);
   }
   CHECK_EQ(f.index->graph_stats().nodes, std::size_t{800});
   CHECK_MSG(f.index->check_invariants(&why), why);
@@ -532,17 +467,17 @@ TEST(hnsw, removed_entries_and_compaction) {
   CHECK(with_tombstones >= 0.85);
   CHECK(compacted >= 0.85);
   // A removed label can be inserted again.
-  f.index->insert_point(0, f.data[0], 0);
+  f.index->insert_point(0, f.data[0]);
   CHECK(f.index->contains(0));
   const auto hit = f.index->nearest(f.data[0], {.k = 1});
   CHECK_EQ(hit[0].label, Label{0});
   // Deleting everything and starting again works.
   EcHnsw small(test_space(3, Model::Spherical), HnswParams{});
-  small.insert_point(1, polar(0.1, 0.0), 1);
-  small.insert_point(2, polar(0.2, 0.0), 2);
+  small.insert_point(1, polar(0.1, 0.0));
+  small.insert_point(2, polar(0.2, 0.0));
   CHECK(small.remove(1) && small.remove(2));
   CHECK(small.nearest(polar(0.1, 0.0), {.k = 1}).empty());
-  small.insert_point(3, polar(0.3, 0.0), 3);
+  small.insert_point(3, polar(0.3, 0.0));
   CHECK_EQ(small.nearest(polar(0.1, 0.0), {.k = 1})[0].label, Label{3});
   CHECK_EQ(small.compact(), std::size_t{2});
   CHECK_MSG(small.check_invariants(&why), why);
@@ -555,10 +490,14 @@ TEST(hnsw, a_search_says_where_it_went) {
   const auto found = f.index->nearest(f.queries[5], {.k = 10}, &stats);
   CHECK(stats.hops > 0 && stats.dist_evals > 0);
   CHECK(stats.dist_evals < 2000);  // not every entry was compared
-  CHECK(stats.layers.size() >= 2);
-  for (std::size_t i = 1; i < stats.layers.size(); ++i) CHECK(stats.layers[i].layer < stats.layers[i - 1].layer);
-  CHECK_EQ(stats.layers.back().layer, 0);
-  CHECK_EQ(stats.layers.back().best, found[0].dist);
+  CHECK_EQ(stats.channels.size(), std::size_t{1});
+  const ChannelTrace& way = stats.channels[0];
+  CHECK(way.grade == Grade::Point);
+  CHECK(way.opened >= 2 && way.opened <= way.spheres);
+  CHECK(way.closed == (way.hops == 0));
+  CHECK_EQ(stats.hops, std::uint64_t{way.opened} + way.hops);
+  CHECK_EQ(stats.dist_evals, std::uint64_t{way.by_spheres} + way.by_links);
+  CHECK_EQ(way.best, found[0].dist);
 }
 
 TEST(hnsw, what_lies_within_a_distance) {
@@ -619,7 +558,7 @@ TEST(hnsw, min_angle_pruning_in_the_index) {
   const Manifold& m = f.index->space().manifold;
   const double theta_min = 8.0 * kPi / 180.0;
   const Label last = 1199;
-  const auto nbrs = f.index->neighbors(last, 0);
+  const auto nbrs = f.index->neighbors(last);
   CHECK(!nbrs.empty());
   for (std::size_t i = 0; i < nbrs.size(); ++i) {
     for (std::size_t j = i + 1; j < nbrs.size(); ++j) {

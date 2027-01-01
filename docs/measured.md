@@ -126,6 +126,23 @@ against a look at every entry, over 200 to 1,000 places asked for.
 Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
 other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
 
+Since then the levels of the index are spheres within spheres, each divided where much lies, in place of layers drawn at random. Before and
+after, on one thread, 60,000 points, `k = 10`, `ef_search: 64`, one run of each that was repeated with the same picture; "a tag" is one that a
+quarter of the points have:
+
+| Entries | Found before | Found now | Time before | Time now |
+|---|---|---|---|---|
+| spread evenly, of 3 numbers | 100% | 100% | 33 us | 10 us |
+| the same, with a tag | 100% | 100% | 94 us | 10 us |
+| in groups, of 16 numbers; places near one of them | 99.95% | 99.97% | 50 us | 47 us |
+| the same; places between two of them | 95.2% | 95.9% | 61 us | 61 us |
+| in large groups, of 16 numbers; places between two of them | 83.4% | 87.7% | 70 us | 69 us |
+| the same, with a tag | 93.2% | 95.5% | 211 us | 197 us |
+| in groups, of 32 numbers; places between two of them | 69.1% | 75.9% | 63 us | 64 us |
+| 100,000 pairs of words of web text, placed by their spelling | 99.97% | 99.97% | 93 to 103 us | 92 to 123 us |
+
+Memory is the same within 4%; gathering the spheres takes up to 0.3 s more where making the links takes 1.2 s. A file is 1% larger and loads as fast.
+
 In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with
 [`prepare`](language.md#what-is-nearest) before it the first `nearest` takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every
 thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a `nearest` along them takes 0.25 to

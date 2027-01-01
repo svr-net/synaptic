@@ -83,7 +83,7 @@ TEST(put, a_thing_lies_in_what_it_was_put_in) {
       EcHnsw index(space_of(model, dim), by_grade());
       Said said;
       const auto put = [&](Label label, std::vector<Label> within) {
-        index.put(label, named(label, dim), within, label * 977);
+        index.put(label, named(label, dim), within);
         said[label].insert(within.begin(), within.end());
       };
       put(1, {});            // animal
@@ -103,8 +103,8 @@ TEST(put, a_thing_lies_in_what_it_was_put_in) {
       CHECK(index.why_not_in(6, 4) != nullptr);  // a living thing in a poodle
       CHECK(index.why_not_in(4, 4) != nullptr);
       CHECK(index.why_not_in(7, 99) != nullptr);
-      CHECK_THROWS(index.put(6, named(6, dim), {4}, 0));
-      CHECK_THROWS(index.put(7, Vec{1.0}, {}, 0));
+      CHECK_THROWS(index.put(6, named(6, dim), {4}));
+      CHECK_THROWS(index.put(7, Vec{1.0}, {}));
       check_said(index, said);
     }
   }
@@ -125,7 +125,7 @@ TEST(put, whatever_is_said_in_whatever_order) {
           const Label h = std::next(said.begin(), static_cast<std::ptrdiff_t>(rng.next() % said.size()))->first;
           if (h != label && above(said, h).count(label) == 0) within.push_back(h);
         }
-        index.put(label, named(label, dim), within, rng.next());
+        index.put(label, named(label, dim), within);
         said[label].insert(within.begin(), within.end());
         if (step % 100 == 0) {
           check_said(index, said);
@@ -153,9 +153,9 @@ TEST(put, things_on_one_spot_come_apart_when_one_holds_something) {
     EcHnsw index(space_of(Model::Elliptic, 4), by_grade());
     Said said{{1, {}}, {2, {}}, {3, {}}, {4, {1}}, {5, {2}}, {6, {4}}};
     const Vec spot{1.0, 2.0, 3.0, 4.0};
-    for (const Label label : {1, 2, 3}) index.put(label, spot, {}, label);
+    for (const Label label : {1, 2, 3}) index.put(label, spot, {});
     if (linked) CHECK(index.nearest(spot, {.k = 3, .grade = Grade::Point}).size() == 3);
-    for (const Label label : {4, 5, 6}) index.put(label, spot, {label == 6 ? 4 : static_cast<Label>(label) - 3}, label);
+    for (const Label label : {4, 5, 6}) index.put(label, spot, {label == 6 ? 4 : static_cast<Label>(label) - 3});
     check_said(index, said);
     CHECK(index.space().manifold.geodesic(point_of(index, 3), normalize(spot)) < 1e-9);
   }
@@ -166,13 +166,13 @@ TEST(put, a_thing_goes_where_it_is_said_to_with_what_lies_in_it) {
   Said said{{1, {}}, {2, {1}}, {3, {2}}, {4, {}}};
   const Vec north{0.0, 0.0, 1.0};
   const Vec east{1.0, 0.0, 0.0};
-  index.put(1, north, {}, 1);
-  index.put(2, north, {1}, 2);
-  index.put(3, north, {2}, 3);
-  index.put(4, Vec{0.0, 1.0, 0.0}, {}, 4);
+  index.put(1, north, {});
+  index.put(2, north, {1});
+  index.put(3, north, {2});
+  index.put(4, Vec{0.0, 1.0, 0.0}, {});
   const Manifold& m = index.space().manifold;
   CHECK(m.geodesic(point_of(index, 1), north) < 1e-9);
-  index.put(1, east, {}, 0, {}, true);
+  index.put(1, east, {}, {}, true);
   check_said(index, said);
   CHECK(m.geodesic(point_of(index, 1), east) < 1e-9);
   CHECK(m.geodesic(point_of(index, 3), east) < 0.5);
@@ -184,11 +184,11 @@ TEST(put, a_long_chain_and_many_in_one) {
   for (Label label = 1; label <= 60; ++label) {  // each in the one before
     std::vector<Label> within;
     if (label > 1) within.push_back(label - 1);
-    index.put(label, named(label, 16), within, label * 31);
+    index.put(label, named(label, 16), within);
     said[label].insert(within.begin(), within.end());
   }
   for (Label label = 1000; label < 2000; ++label) {
-    index.put(label, named(label, 16), {1}, label * 31);
+    index.put(label, named(label, 16), {1});
     said[label].insert(1);
   }
   check_said(index, said);
@@ -197,12 +197,12 @@ TEST(put, a_long_chain_and_many_in_one) {
 
 TEST(put, tags_and_edges_go_along_and_the_nearest_are_others) {
   EcHnsw index(space_of(Model::Elliptic, 16), by_grade());
-  for (Label label = 1; label <= 30; ++label) index.put(label, named(label, 16), {}, label * 7, {"t"});
+  for (Label label = 1; label <= 30; ++label) index.put(label, named(label, 16), {}, {"t"});
   index.insert_edge(4, 5, "likes");
   index.insert_edge(6, 4, "likes");
   (void)index.nearest(named(1, 16), {.k = 3, .grade = Grade::Point});
-  for (Label label = 31; label <= 33; ++label) index.put(label, named(label, 16), {4}, label * 7, {"small"});
-  index.put(4, named(4, 16), {7}, 0, {"moved"});
+  for (Label label = 31; label <= 33; ++label) index.put(label, named(label, 16), {4}, {"small"});
+  index.put(4, named(4, 16), {7}, {"moved"});
   CHECK(index.tags_of(4) == (std::vector<std::string>{"t", "moved"}));
   CHECK(edges_out(index, 4).size() == 1);
   CHECK(edges_in(index, 4).size() == 1);

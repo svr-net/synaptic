@@ -47,6 +47,10 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   each step needs. Left to do: counting, comparing and choosing ("the first"); what the reader missed in a text no question finds,
   and a fact that fits only by its words' meaning ("firm" for "company") is not seen.
 
+- The levels of a space's index are spheres within spheres (`src/router.hpp`); `judge` in `src/geometry.cpp` finds out for each grade and each tag
+  that many things have whether a search goes to the end by them or on along the links between near neighbours. With a memory limit, or a
+  metric of the program's own, it always does the second.
+
 ## What comes next
 
 - A space that keeps what was read into it in parts that are written once, so that Meaning's own file format can go; then Meaning's
