@@ -14,11 +14,15 @@
 // Once a text has said what a short form stands for, "the Climate Action Fund (CAF)", its facts that name the CAF name the
 // fund, to the end of that text (Shorts): another text's CAF may be something else. Where each text of a source starts is kept, as
 // what is said in one text need not go with what another says (Program.starts).
+//
+// A source that is lines of a form, as a log or a list, and not sentences is read by a grammar found in the lines (lines.synaptic), as it is
+// cut: its parts are then facts already. Its first bytes settle which it is, and wait until then. The texts of a dataset are sentences.
 
 import "std:hash";
 import "std:json" as json;
 import "std:list";
 import "std:reading.text";
+import "lines.synaptic";
 import "program.synaptic";
 
 struct Options {
@@ -39,6 +43,9 @@ def Options.standard() -> Options {
 // A source's text cut into parts as it comes, not read yet: it holds no facts, so it stays small between pieces.
 struct Reading {
   sha: Sha1,              // the SHA-1 of its text so far
+  head: Bytes,            // its first bytes, until they settle how it is read
+  settled: Bool,
+  lines: Option<Lines>,   // a source of lines, which has no parts of text
   text: TextParts,        // its text cut into parts, not read yet
   rows: json.JsonStream,  // with rows: the answer, read for its texts
   texts: Int,             // with rows: the rows read so far
@@ -48,6 +55,7 @@ struct Reading {
 // Parts taken to be read together, and where they lie.
 struct Batch {
   parts: List<String>,
+  said: List<Bytes>,      // parts of a source of lines: the facts read already, in place of text
   places: Places,
 }
 
@@ -75,7 +83,7 @@ struct Full {
 }
 
 def Reading.start() -> Reading {
-  return Reading(sha: Sha1.start(), text: TextParts.start(), rows: json.JsonStream.lenient(["**", "text"]), texts: 0, starts: []);
+  return Reading(sha: Sha1.start(), head: [], settled: false, lines: None, text: TextParts.start(), rows: json.JsonStream.lenient(["**", "text"]), texts: 0, starts: []);
 }
 
 // Adding to source number `source` of a program: its number of sources so far.
@@ -93,10 +101,34 @@ struct Piece {
 
 // The parts cut so far, to be read together; the reading lets them go.
 def Reading.batch(inout r: Reading) -> Batch {
+  match (r.lines) {
+    Some(l) => {
+      var left = l;
+      left.facts = [];
+      left.bases = [];
+      r.lines = Some(left);
+      return Batch([], l.facts, Places(l.bases, [], l.next));
+    }
+    None => {}
+  }
   let cut = r.text.take();
-  let b = Batch(cut.parts, Places(cut.bases, keep(r.starts, fn(x: Int) => x < cut.base), cut.base));
+  let b = Batch(cut.parts, [], Places(cut.bases, keep(r.starts, fn(x: Int) => x < cut.base), cut.base));
   r.starts = keep(r.starts, fn(x: Int) => x >= cut.base);
   return b;
+}
+
+// How many parts are cut and not taken yet.
+def Reading.waiting(r: Reading) -> Int {
+  return match (r.lines) { Some(l) => len(l.facts), None => len(r.text.parts), };
+}
+
+def Batch.is_empty(b: Batch) -> Bool {
+  return len(b.parts) + len(b.said) == 0;
+}
+
+// What is told of a source beside its facts: "", or that it is lines.
+def Reading.told(r: Reading) -> String {
+  return match (r.lines) { Some(l) => l.told(), None => "", };
 }
 
 // The parts of the source's next batch, each with the facts read in it (facts_of), in the order of the text.
@@ -199,6 +231,39 @@ def Reading.take(inout r: Reading, data: Bytes, o: Options) {
   r.text.add(data, o.max_segment);
 }
 
+// Bytes of a source that is no dataset: the first wait until they settle whether it is lines or sentences.
+def Reading.take_any(inout r: Reading, data: Bytes, last: Bool, o: Options) -> Result<Unit, String> with actor_io {
+  r.sha.add(data);
+  var more = data;
+  if (!r.settled) {
+    for b in data {
+      r.head.append(b);
+    }
+    if (len(r.head) < HEAD && !last) {
+      return Ok();
+    }
+    more = r.head;
+    r.head = [];
+    r.lines = try lines_in(more);
+    r.settled = true;
+  }
+  match (r.lines) {
+    Some(its) => {
+      var l = its;
+      r.lines = None;
+      try l.take(more);
+      if (last) {
+        try l.finish();
+      }
+      r.lines = Some(l);
+    }
+    None => {
+      r.text.add(more, o.max_segment);
+    }
+  }
+  return Ok();
+}
+
 // The texts among what a piece of an answer completed.
 def Reading.take_rows(inout r: Reading, found: List<json.Json>, o: Options) {
   for v in found {
@@ -222,10 +287,9 @@ def Reading.take_rows(inout r: Reading, found: List<json.Json>, o: Options) {
 
 // A piece of the source as it comes: its text, or with rows, bytes of the answer. It is cut into parts, which wait to be
 // taken (Reading.batch).
-def Reading.feed(inout r: Reading, data: Bytes, o: Options) -> Result<Unit, String> {
+def Reading.feed(inout r: Reading, data: Bytes, o: Options) -> Result<Unit, String> with actor_io {
   if (!o.rows) {
-    r.take(data, o);
-    return Ok();
+    return r.take_any(data, false, o);
   }
   let found = try r.rows.add(data);
   r.take_rows(found, o);
@@ -234,13 +298,15 @@ def Reading.feed(inout r: Reading, data: Bytes, o: Options) -> Result<Unit, Stri
 
 // The end of the source: the rest of its text cut, and the source it was (the SHA-1 of its text, its bytes and the grammar
 // that read it).
-def Reading.end(inout r: Reading, o: Options) -> Result<Source, String> {
+def Reading.end(inout r: Reading, o: Options) -> Result<Source, String> with actor_io {
   if (o.rows) {
     let found = try r.rows.finish();
     r.take_rows(found, o);
     if (r.texts == 0) {
       return Err("no row with a text (not a datasets-server answer or JSON lines?)");
     }
+  } else {
+    try r.take_any([], true, o);
   }
   r.text.finish(o.max_segment);
   let sha1 = r.sha.finish();
@@ -249,7 +315,7 @@ def Reading.end(inout r: Reading, o: Options) -> Result<Source, String> {
 
 // A source given whole read, `piece` bytes of it at a time, one step after another (a test's; the executable and the page let the
 // steps go on beside each other: feeding.synaptic, meaning.js): the sections that fill up go to `full`, the rest stays in the program.
-def read_pieces(inout p: Program, inout full: List<Full>, by: LinkReader, source: Bytes, piece: Int, o: Options) -> Result<Source, String> {
+def read_pieces(inout p: Program, inout full: List<Full>, by: LinkReader, source: Bytes, piece: Int, o: Options) -> Result<Source, String> with actor_io {
   var reader = by;
   var r = Reading.start();
   var a = Adding.start(len(p.sources));
@@ -263,9 +329,9 @@ def read_pieces(inout p: Program, inout full: List<Full>, by: LinkReader, source
     if (ends) {
       src = try r.end(o);
     }
-    if (ends || len(r.text.parts) >= o.batch) {
+    if (ends || r.waiting() >= o.batch) {
       let b = r.batch();
-      let facts = facts_of(inout reader, b.parts);
+      let facts = facts_in(inout reader, b.parts, b.said);
       let more = try a.add(inout p, b.places, facts, o);
       full = concat(full, more);
     }
@@ -277,8 +343,16 @@ def read_pieces(inout p: Program, inout full: List<Full>, by: LinkReader, source
   return Err("");   // not reached
 }
 
+// The facts of the parts of a batch: those read already, or read now.
+def facts_in(inout reader: LinkReader, parts: List<String>, said: List<Bytes>) -> List<Bytes> {
+  if (len(said) > 0) {
+    return said;
+  }
+  return facts_of(inout reader, parts);
+}
+
 // A whole source in one string (a test): what it gives, as a program of its own.
-def read_text(reader: LinkReader, source: String, o: Options) -> Result<Program, String> {
+def read_text(reader: LinkReader, source: String, o: Options) -> Result<Program, String> with actor_io {
   var p = Program.empty();
   var full: List<Full> = [];
   let _ = try read_pieces(inout p, inout full, reader, bytes(source), 1 << 30, o);

@@ -403,6 +403,29 @@ TEST(igl, a_grammar_grows_with_the_stream) {
   CHECK_EQ(run(streamed(make, 777) + check).printed, whole.printed);
 }
 
+TEST(igl, a_stream_tells_where_each_fact_stands) {
+  // a fact's place is where its line begins, for a line understood later too, and with other line ends; whatever the pieces are
+  for (const char* end : {"\\n", "\\r\\n"}) {
+    const std::string make = std::string("for i in 0 .. 3400 {\n  text += \"user u\" + str(i % 91) + \" at \" + str(i) + \"") + end +
+                             "\";\n  if (i >= 1200 && i % 2 == 0) {\n    text += \"disk d\" + str(i % 89) + \" has \" + str(i) + \" free" + end + "\";\n  }\n}\n";
+    for (const int size : {777, 1000000}) {
+      std::string program = streamed(make, size);
+      const auto after = [&](const std::string& what, const std::string& more) { program.insert(program.find(what) + what.size(), more); };
+      after("  let said = unwrap(read);\n", "  for p in s.places {\n    places.append(p);\n  }\n");
+      after("let rest = unwrap(rest_read);\n", "for p in s.places {\n  places.append(p);\n}\n");
+      after("var at = 0;\n", "var places: List<Int> = [];\n");
+      prints(program + "import \"std:text\";\nvar right = 0;\nvar back = 0;\nfor i in 0 .. len(facts) {\n  let line = lines(text(slice(b, places[i], min(len(b), places[i] + 60))))[0];\n"
+                       "  let f = facts[i];\n  if (line == \"user \" + f[0] + \" at \" + f[2] || line == \"disk \" + f[0] + \" has \" + f[2] + \" free\") {\n    right += 1;\n  }\n"
+                       "  if (i > 0 && places[i] < places[i - 1]) {\n    back += 1;\n  }\n}\nprint(len(facts), len(places), right, back > 0);\n",
+             "4500 4500 4500 true\n");
+    }
+  }
+  // of a record it is where that begins
+  prints("import \"std:igl\";\nlet g = unwrap(igl_put(" + grammar({"grammar g", "records between gap", "rule record", "  take k to \"\\n\"", "  is \"\\n\"", "  take v rest", "  link k \"has\" v", "rule gap"}) +
+             "));\nvar s = unwrap(IglStream.start(\"g\"));\nlet one = s.add(bytes(\"a\\n1\\n\\n\\nb\\n2\\n\"));\nprint(len(unwrap(one)), s.places);\nlet two = s.finish();\nprint(len(unwrap(two)), s.places);\nlet three = s.add(bytes(\"c\"));\nprint(s.places);\n",
+         "1 [0]\n1 [6]\n[]\n");
+}
+
 TEST(igl, a_short_stream_is_read_at_its_end) {
   prints(streamed("for i in 0 .. 9 {\n  text += \"job j\" + str(i) + \" took \" + str(i * 3) + \" ms\\n\";\n}\ntext += \"job last took 7 ms\";\n", 10) +
              "print(s.grown, s.unread, len(facts), facts[9]);\n",

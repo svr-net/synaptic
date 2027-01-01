@@ -83,9 +83,15 @@ def bytes_or_fail(r: Result<Bytes, String>) -> Bytes {
   }
 }
 
-def facts_in(parts: Bytes) -> Result<Bytes, String> with actor_io {
-  let texts: List<String> = try unpack(parts);
-  let facts = try await Reader("main") ? Facts(texts);
+// The parts of a batch on their way to whoever reads them: text, or of a source of lines the facts read already.
+struct Handed {
+  texts: List<String>,
+  said: List<Bytes>,
+}
+
+def facts_read(parts: Bytes) -> Result<Bytes, String> with actor_io {
+  let b: Handed = try unpack(parts);
+  let facts = try await Reader("main") ? Facts(b.texts, b.said);
   return Ok(pack(facts));
 }
 
@@ -106,11 +112,12 @@ def load_pending() -> Result<Pending, String> with io {
 }
 
 // The facts of a source's next batch of parts added to the log.
-def Pending.log(inout p: Pending, facts: List<Bytes>) -> Result<Unit, String> with io {
+def Pending.log(inout p: Pending, packed: Bytes) -> Result<Unit, String> with io {
   if (len(p.cut) == 0) {
     return Err("no part of the text waits for these facts");
   }
   let places = p.cut[0];
+  let facts: List<Bytes> = try unpack(packed);
   let pieces = try p.adding.pieces(places, facts);
   p.cut = slice(p.cut, 1, len(p.cut));
   var out: Bytes = [];
@@ -128,12 +135,12 @@ def Pending.log(inout p: Pending, facts: List<Bytes>) -> Result<Unit, String> wi
 
 // The parts cut so far, packed, for whoever reads them (read_parts); none, no bytes.
 def Pending.handed(inout p: Pending) -> Bytes {
-  if (len(p.reading.text.parts) == 0) {
+  if (p.reading.waiting() == 0) {
     return [];
   }
   let b = p.reading.batch();
   p.cut.append(b.places);
-  return pack(b.parts);
+  return pack(Handed(b.parts, b.said));
 }
 
 // The program read into, as a file of its own. The source being read is not among its sources until its end, yet its facts
@@ -187,7 +194,7 @@ def start_reading(branch: String, rows: Bool, section: Int, fold: Int) -> Result
   return write_file(STATE, pack(Pending(s.branch, o, Reading.start(), adding, [], None, growing, had.previous, read_before, every)));
 }
 
-def cut_reading(data: Bytes) -> Result<Bytes, String> with io {
+def cut_reading(data: Bytes) -> Result<Bytes, String> with io, actor_io {
   var p = try load_pending();
   let o = p.options;
   try p.reading.feed(data, o);
@@ -196,7 +203,7 @@ def cut_reading(data: Bytes) -> Result<Bytes, String> with io {
   return Ok(parts);
 }
 
-def last_of_reading() -> Result<Bytes, String> with io {
+def last_of_reading() -> Result<Bytes, String> with io, actor_io {
   var p = try load_pending();
   let o = p.options;
   let src = try p.reading.end(o);
@@ -208,7 +215,7 @@ def last_of_reading() -> Result<Bytes, String> with io {
 
 def add_to_reading(facts: Bytes) -> Result<Unit, String> with io {
   var p = try load_pending();
-  try p.log(try unpack(facts));
+  try p.log(facts);
   if (try file_size(LOG) >= p.fold) {
     var prog = try program_now(inout p);
     try keep_program(inout prog);
@@ -235,7 +242,7 @@ def end_reading() -> Result<String, String> with io, actor_io {
       let store = store_of(p.branch);
       let previous = p.previous;
       let file = try committed(store, inout prog, inout p.growing, previous);
-      return Ok("read " + str(src.bytes) + " bytes, " + str(read) + " facts read, sha1 " + hex(src.sha1) + "; wrote " +
+      return Ok("read " + str(src.bytes) + " bytes, " + str(read) + " facts read, sha1 " + hex(src.sha1) + p.reading.told() + "; wrote " +
                 holds_text(prog, p.growing.kept, len(file)));
     }
     None => {
@@ -286,18 +293,18 @@ export def reading_start(branch: String, rows: Bool, section: Int, fold: Int) ->
 
 // A piece of the source: the parts it completes, to be read (read_parts), packed; none, no bytes. The time it takes does not
 // grow with what came before.
-export def reading_cut(data: Bytes) -> Bytes with io {
+export def reading_cut(data: Bytes) -> Bytes with io, actor_io {
   return bytes_or_fail(cut_reading(data));
 }
 
 // The end of the source: the parts that are left.
-export def reading_last() -> Bytes with io {
+export def reading_last() -> Bytes with io, actor_io {
   return bytes_or_fail(last_of_reading());
 }
 
 // The facts read in parts of a text, packed.
 export def read_parts(parts: Bytes) -> Bytes with actor_io {
-  return bytes_or_fail(facts_in(parts));
+  return bytes_or_fail(facts_read(parts));
 }
 
 // The facts of the first batch of parts cut whose facts are not added yet.

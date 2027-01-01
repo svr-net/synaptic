@@ -202,7 +202,8 @@ def Program.add(inout p: Program, r: Read, source: Int, base: Int) {
     }
   }
   let k = p.kind_id(r.kind);
-  p.say(Gate(s, k, o, r.neg, r.hedged), Where(source, base + int(r.at)));
+  // a line may be understood after those that follow it (lines.synaptic)
+  p.say_at(Gate(s, k, o, r.neg, r.hedged), Where(source, base + int(r.at)));
 }
 
 // A fact read at a place, the facts coming in the order of the texts: kept with the first place in each text.

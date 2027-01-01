@@ -79,6 +79,12 @@ quality gate of `tests/quality` (below), and carries its report.
    text: of 731 short forms given in 10.7 MB of web pages 43 stand for different things in different pages. The fact that says so
    is kept, and by it a question that asks by the short form asks for what it stands for too, and one by the full name for a short
    form that stands for nothing else. A text that never says what its short form stands for keeps it as a name.
+   A source that is lines of a form and not sentences, a log, a list, a table or records, is read by a grammar in IGL that is found in the lines
+   (`std:igl`, `lines.synaptic`). The first 64 KiB settle which it is: a form is found that fits four fifths of the lines, and fewer than a fifth
+   end as sentences do. `put` then says "read as lines of a form", and how many lines it did not understand. A field is a fact of what
+   its line or record is about, by the field's name or else its number ("bash have version 5.2"), and a folder has what lies in it ("/etc have passwd");
+   its place is where the line or record begins. A field of more than eight words is text, which is not kept: it is left out and counted. The grammar grows
+   when lines of another kind come. It is not kept, as the same source gives the same again. The rows of a dataset are read as sentences.
 3. **Keep.** A program holds names (each an individual or a kind), facts between names, values or dates, and for each fact
    the place where each text that says it says it first. A fact a text says again is the fact already held: nothing is counted. A
    text is a source, or a row of one read as rows (`ingest --rows`), and the program keeps where in it each starts. Names that differ only in case are
@@ -252,7 +258,7 @@ meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [-
   put [--words SHA256] [FILE|-]
                               one source into the branch
   ingest [--rows] [--commit-bytes N] [--max-segment N] [--batch N] [--section N] [--words SHA256] [FILE...|-]
-                              sources streamed in; with --rows each FILE is a datasets-server answer (FineWeb-Edu's /rows
+                              sources streamed in, sentences or lines of a form; with --rows each FILE is a datasets-server answer (FineWeb-Edu's /rows
                               or /filter) or JSON lines, and its source the texts of its rows; with --words, read by the words the
                               store keeps under that SHA-256; --section is the facts a section holds (524,288; tests use fewer)
   info | verify | sources | facts [--fields] [N] | entities [N] | findings [N]
@@ -458,6 +464,10 @@ question.
   thread, linking the words of 3,329 sentences takes 3.8 s (4.7 s with 14.1.0), looking the words up 0.3 s, taking 11,318 facts from the links
   1.0 s, and cutting the text 1 ms at most; with four threads linking takes 1.2 s (1.4 to 1.5 s with 14.1.0). With 14.1.0, half of the time of linking went
   into the 439 sentences of more than 40 words, and two fifths into the 733 that no linkage links whole.
+- **Logs and lists**, measured after 14.1.1, each read whole and compared with what a program written by hand finds: of a list of packages (400,000
+  bytes) all 5,250 fields that are no text, and none that is not there; of 117,116 bytes of folder listings 1,324 of the 1,327 files in their
+  folders, and none wrong. A log of 9.7 MB, made for this of six kinds of line, is read in 2.7 s on 4 processors with 301 MB of memory at most,
+  all its 612,500 facts said. English of 3.1 MB took 11.2 to 11.5 s on the same machine. Of 1,162 pieces of FineWeb-Edu's texts, of 12 to 150 lines, one was taken for lines, a list of footnotes.
 - **The page** was measured with 11.0.0 ([earlier releases](docs/earlier-releases.md)) and not again. Of the 10.7 MB, 283,622 facts, it gives
   the first answer after 0.5 s, has all 337,903 entries and 635,377 links in the space after 6.2 s, and takes 4.6 ms for a usual `ask` from then on.
 - **Long headings:** a table of contents of 231 words, nearly all capitalized, is one sentence no linkage links whole:

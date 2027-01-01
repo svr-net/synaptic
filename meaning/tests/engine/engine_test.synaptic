@@ -919,8 +919,67 @@ def as_one(p: Program, full: List<Full>) -> Program {
   return out;
 }
 
+// A source of lines, which is read by a grammar found in it (lines.synaptic), in pieces and in sections as read whole.
+def check_lines(reads: LinkReader, o: Options) -> Result<Unit, String> with io, actor_io {
+  let table = "name      size   day\nbash      1900   2026-11-20\nvim-tiny  1.50   2026-11-21\nnano      880.5  2026-11-22\nash       120    2026-11-23\n" +
+              "zsh       77     2026-11-24\nksh       300    2026-11-24\ncsh       410    2026-11-25\ndash      90     2026-11-25\n";
+  let t = try read_text(reads, table, o);
+  check("lines: a table's fields are facts of what its line is about",
+        lines_of(t) == ["ash have day 2026-11-23", "ash have size 120", "bash have day 2026-11-20", "bash have size 1900", "csh have day 2026-11-25", "csh have size 410",
+                        "dash have day 2026-11-25", "dash have size 90", "ksh have day 2026-11-24", "ksh have size 300", "nano have day 2026-11-22", "nano have size 880.5",
+                        "vim-tiny have day 2026-11-21", "vim-tiny have size 1.50", "zsh have day 2026-11-24", "zsh have size 77"], str(lines_of(t)));
+  check("lines: a number, a day, and a name where a figure or a day would lose something",
+        end_of("1900") == Value(1900.0, u8(0), u8(0)) && end_of("2026-11-20") == Day(i32(2026), u8(11), u8(20)) && end_of("1.50") == Name("1.50", false) &&
+        end_of("2026-02-41") == Name("2026-02-41", false) && end_of("5.2.21") == Name("5.2.21", false), "");
+  check("lines: what lies in a thing, that has", fact_of(["passwd", "/etc"], 3) == Read(Name("/etc", false), Kind("", "have"), Name("passwd", false), false, false, u32(3)), "");
+  // sentences stay sentences, though they are made by one pattern
+  var sentences = "";
+  for i in 0 .. 40 {
+    sentences += "Town" + str(i) + " is located in Region" + str(i % 7) + ".\n";
+  }
+  check("lines: sentences on lines of their own are no list", len(lines_of(try read_text(reads, sentences, o))) == 40 && is_none(try lines_in(bytes(sentences))), "");
+  check("lines: a few words are none", is_none(try lines_in(bytes("Bash is a shell"))) && is_none(try lines_in([])), "");
+  // a log, in which lines of another kind come later; some are empty, and some hold text
+  var log = "";
+  for i in 0 .. 5200 {
+    log += "user u" + str(i % 91) + " at port" + str(i) + "\n";
+    if (i >= 3900 && i % 2 == 0) {
+      log += "disk d" + str(i % 89) + " has room" + str(i) + " free\n";
+    }
+  }
+  let b = bytes(log);
+  let whole = try read_text(reads, log, o);
+  check("lines: a log and the lines of another kind in it", len(whole.facts) == 5850, str(len(whole.facts)));
+  let right = fold(keys(whole.facts), 0, fn(n: Int, g: Gate) -> Int {
+    let w = whole.facts[g];
+    let line = lines(text(slice(b, w.at, min(len(b), w.at + 50))))[0];
+    return n + match (contains(split(line, " "), whole.names[g.s].name)) { true => 1, false => 0, };
+  });
+  check("lines: each fact at its line", right == 5850, str(right));
+  var small = o;
+  small.batch = 2;
+  var pieces = Program.empty();
+  var full: List<Full> = [];
+  let src = try read_pieces(inout pieces, inout full, reads, b, 1000, small);
+  check("lines: in pieces as whole", encode(pieces) == encode(whole) && src == whole.sources[0] && len(full) == 0, "");
+  small.section = 700;
+  var cut = Program.empty();
+  let same = try read_pieces(inout cut, inout full, reads, b, 1000, small);
+  check("lines: in sections the same facts at the same places", len(full) > 2 && same == src && placed_lines(as_one(cut, full)) == placed_lines(whole), str(len(full)) + " sections");
+  // a field that is text says nothing here, and is counted; an empty one is none
+  var r = Reading.start();
+  var notes = "";
+  for i in 0 .. 30 {
+    notes += "n" + str(i) + ";room" + str(i % 4) + ";" + match (i) { 7 => "", 9 => "one two three four five six seven eight nine", _ => "note" + str(i % 5), } + "\n";
+  }
+  try r.feed(bytes(notes), o);
+  let _ = try r.end(o);
+  check("lines: a text in a field is left out and counted", starts_with(r.told(), "; read as lines of a form") && ends_with(r.told(), ", 1 fields too long for a name"), r.told());
+  return Ok();
+}
+
 // Where a source is cut into sections, and that nothing is lost by it.
-def check_cuts(reads: LinkReader, long_text: String, o: Options) -> Result<Unit, String> with io {
+def check_cuts(reads: LinkReader, long_text: String, o: Options) -> Result<Unit, String> with io, actor_io {
   check("sections: a program holds as many facts as the space holds whole", o.section == WHOLE && WHOLE == 524288, str(o.section));
   var cut = o;
   cut.section = 300;
@@ -2034,6 +2093,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   check("a source read again into its program is one source", again.sources == [src2] && placed_lines(again) == read_once && len(full) == 0,
         str(len(again.sources)) + " sources");
   try check_cuts(reads, big, o);
+  try check_lines(reads, o);
   try check_kept_texts();
   try check_section_file(reads, o);
   try check_sections(reads, o);

@@ -1,0 +1,171 @@
+// A source that is lines of a form, a log, a list, a table or records, and not sentences: it is read by a grammar in IGL (std:igl) that is
+// found in the lines themselves, and grows when lines of another kind come. Which of the two a source is, its first HEAD bytes settle:
+// it is lines when a grammar is found there that fits most of them and says something, and few of them end as sentences do.
+//
+// What a line says are facts as any other. A field is a thing's that the line or record is about: "bash have version 5.2", by the field's
+// name, or its number where the lines do not name it; what lies in something, a file in a folder, that has it: "/etc have adduser".
+// The place of a fact is where its line or record begins. A field as long as a sentence is text, and no text is kept: what it says is left
+// out, and counted (`long`).
+//
+// The grammar is not kept either. It comes from the source alone, so that the same source read again gives the same, whatever pieces
+// it comes in: the stream takes it a block of LINES_AT_ONCE bytes at a time.
+
+import "std:igl";
+import "std:list";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:reading.language";
+import "std:text";
+
+const HEAD = 1 << 16;
+const LINES_AT_ONCE = 1 << 16;
+const SOURCE: String = "source";     // the grammar's name in the space of grammars, one source after another
+const NAME_WORDS = 8;                // the words a name has at most
+const NAME_BYTES = 200;
+
+struct Lines {
+  stream: IglStream,
+  held: Bytes,           // what came since the last whole block
+  facts: List<Bytes>,    // what the blocks said that are not taken yet, a part each: packed List<Read>
+  bases: List<Int>,      // and where in the text each part starts
+  next: Int,             // the bytes read
+  long: Int,
+}
+
+// What begins a source read as lines, when it is that.
+def lines_in(head: Bytes) -> Result<Option<Lines>, String> with actor_io {
+  let whole = match (len(head) > HEAD) { true => slice(head, 0, HEAD), false => head, };
+  var end = len(whole);
+  while (end > 0 && int(whole[end - 1]) != 10) {
+    end -= 1;
+  }
+  let sample = match (len(head) < HEAD || end == 0) { true => whole, false => slice(whole, 0, end), };
+  if (is_prose(sample)) {
+    return Ok(None);
+  }
+  if (grade(Grammars, SOURCE) > 0) {
+    remove(Grammars, concat(collect(under(Grammars, SOURCE), fn(h: Hit<Grammars>) => h.name), [SOURCE]));
+  }
+  match (igl_build(SOURCE, sample)) {
+    Ok(grammar) => {
+      let reader = try igl_reader(try igl_put(grammar));
+      let said = par_collect(igl_records(reader, text(sample)), fn(r: String) -> Int => match (igl_read(reader, r)) {
+        Some(facts) => len(facts),
+        None => match (trim(r) == "") { true => 0, false => -1, },
+      });
+      let fit = count_of(said, fn(n: Int) => n >= 0);
+      if (5 * fit < 4 * len(said) || !any(said, fn(n: Int) => n > 0)) {
+        return Ok(None);
+      }
+      return Ok(Some(Lines(try IglStream.start(SOURCE), [], [], [], 0, 0)));
+    }
+    Err(_) => {
+      return Ok(None);   // no form: a text
+    }
+  }
+}
+
+def count_of<T>(xs: List<T>, holds: Fn(T) -> Bool) -> Int {
+  return fold(xs, 0, fn(n: Int, x: T) => match (holds(x)) { true => n + 1, false => n, });
+}
+
+// Whether a fifth of the lines or more end as sentences do.
+def is_prose(sample: Bytes) -> Bool {
+  let full = keep(collect(lines(text(sample)), trim), fn(l: String) => l != "");
+  return 5 * count_of(full, fn(l: String) => ends_with(l, ".") || ends_with(l, "?") || ends_with(l, "!")) >= len(full);
+}
+
+// More of the source.
+def Lines.take(inout l: Lines, data: Bytes) -> Result<Unit, String> with actor_io {
+  var at = 0;
+  while (at < len(data)) {
+    let to = min(len(data), at + LINES_AT_ONCE - len(l.held));
+    for i in at .. to {
+      l.held.append(data[i]);
+    }
+    at = to;
+    if (len(l.held) == LINES_AT_ONCE) {
+      let block = l.held;
+      let said = try l.stream.add(block);
+      l.say(said);
+    }
+  }
+  return Ok();
+}
+
+def Lines.finish(inout l: Lines) -> Result<Unit, String> with actor_io {
+  let block = l.held;
+  let said = try l.stream.add(block);
+  l.say(said);
+  let left = try l.stream.finish();
+  l.say(left);
+  return Ok();
+}
+
+// The facts of a block, as the program takes them.
+def Lines.say(inout l: Lines, said: List<List<String>>) {
+  l.next += len(l.held);
+  l.held = [];
+  if (len(said) == 0) {
+    return;
+  }
+  let base = fold(l.stream.places, l.stream.places[0], fn(least: Int, x: Int) => min(least, x));
+  var out: List<Read> = [];
+  for i in 0 .. len(said) {
+    let names = collect(said[i], trim);
+    if (contains(names, "")) {
+      continue;   // a field that is empty
+    }
+    if (any(names, is_text)) {
+      l.long += 1;
+      continue;
+    }
+    out.append(fact_of(names, l.stream.places[i] - base));
+  }
+  l.facts.append(pack(out));
+  l.bases.append(base);
+}
+
+def words_in(s: String) -> List<String> {
+  return keep(split(s, " "), fn(w: String) => w != "");
+}
+
+// Whether what a field holds is text and no name.
+def is_text(s: String) -> Bool {
+  return len(s) > NAME_BYTES || len(words_in(s)) > NAME_WORDS;
+}
+
+// A thing and what it lies in, or a thing, a field's name and what stands in that.
+def fact_of(names: List<String>, at: Int) -> Read {
+  let has = the("have");
+  if (len(names) == 2) {
+    return Read(Name(names[1], false), Kind("", has), Name(names[0], false), false, false, u32(at));
+  }
+  return Read(Name(names[0], false), Kind("", has + " " + join(words_in(lower(names[1])), " ")), end_of(names[2]), false, false, u32(at));
+}
+
+// What a field holds: a number or a day where that is written the one way the program writes it, so that nothing of it is lost; else a name.
+def end_of(s: String) -> End {
+  match (parse_float(s)) {
+    Some(v) => {
+      if (figure_str(v) == s) {
+        return Value(v, u8(0), u8(0));
+      }
+    }
+    None => {}
+  }
+  let parts = split(s, "-");
+  if (len(parts) == 3 && len(s) == 10) {
+    let n = collect(parts, fn(x: String) => match (parse_int(x)) { Some(i) => i, None => 0, });
+    if (n[1] >= 1 && n[1] <= 12 && n[2] >= 1 && n[2] <= 31 && date_str(i32(n[0]), u8(n[1]), u8(n[2])) == s) {
+      return Day(i32(n[0]), u8(n[1]), u8(n[2]));
+    }
+  }
+  return Name(s, false);
+}
+
+// What is told of them beside the facts.
+def Lines.told(l: Lines) -> String {
+  return "; read as lines of a form" + match (l.stream.unread > 0) { true => ", " + str(l.stream.unread) + " of them not understood", false => "", } +
+         match (l.long > 0) { true => ", " + str(l.long) + " fields too long for a name", false => "", };
+}

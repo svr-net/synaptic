@@ -220,6 +220,16 @@ ok sections: together they say what the text says
 ok sections: texts are cut where one starts, once they say as many facts as a section holds
 ok sections: a text of its own is in one of them alone
 ok sections: where they are cut does not depend on how parts are read together
+ok lines: a table's fields are facts of what its line is about
+ok lines: a number, a day, and a name where a figure or a day would lose something
+ok lines: what lies in a thing, that has
+ok lines: sentences on lines of their own are no list
+ok lines: a few words are none
+ok lines: a log and the lines of another kind in it
+ok lines: each fact at its line
+ok lines: in pieces as whole
+ok lines: in sections the same facts at the same places
+ok lines: a text in a field is left out and counted
 ok texts: files made one hold each text once, and which of them had it
 ok texts: all that start alike are found together, in any case
 ok texts: a text is found by its number among those of a thing

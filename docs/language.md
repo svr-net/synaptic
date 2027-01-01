@@ -3667,6 +3667,7 @@ rule line
 | `s.add(piece)` | what the lines say that these `Bytes` complete, as facts for `igl_say`, and of earlier lines what is understood only now. A piece may end anywhere, within a line too |
 | `s.finish()` | what is left at the end of the text |
 | `s.grown`, `s.unread` | how often a grammar was found or grew; how many lines or records were let go that are not understood in full |
+| `s.places` | for each fact that `add` or `finish` gave last, where in the text its line or record begins, in bytes |
 
 - A grammar is looked for once 1,000 lines have come, and where none is found again after as many more as there were, and so on. Records of several lines
   have to be 32 at least. A shorter text is read at its end.

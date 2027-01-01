@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **`meaning` reads logs, lists and tables**: a source whose first 64 KiB are lines of a form, and not sentences, is read by a grammar in IGL
+  that is found in the lines and grows with them. `put`, `ingest` and the page tell by themselves, and say "read as lines of a form". What the
+  lines say is asked as what a text says: `bash have version 5.2` beside `bash be shell`, each with its place. English is read as before.
+- **An `IglStream` tells where each fact stands**: `places` has, for each fact last given, where its line or record begins in the text.
+
 ## 14.1.1
 
 Faster, with the same answers: linking the words of a text takes 18% less time, and finding a grammar in lines takes about a tenth of

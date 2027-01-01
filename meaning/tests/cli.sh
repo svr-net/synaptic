@@ -196,6 +196,18 @@ out=$("$M" --repo "$R" --branch every sources); has "no limit: provenance" "$out
 if "$M" --repo "$R" --ratio 1000 info > "$T/r.txt" 2>&1; then bad "no option limits a file's size (--ratio)"
 else has "no option limits a file's size (--ratio)" "$(cat "$T/r.txt")" "no command --ratio"; fi
 
+# a source that is lines of a form, a list here, is read by a grammar found in it, and asked as a text is, and with one
+L="$T/lines"
+awk 'BEGIN { split("adduser bash cron dash ed find gawk hello joe less nano vim", n, " "); for (i = 1; i <= 12; i++)
+  printf "Package: %s\nSection: %s\nSize: %d\nVersion: 5.2-%d\n\n", n[i], i % 3 ? "shells" : "admin", i * 100, i }' > "$T/packages.txt"
+echo "Bash is a shell." > "$T/bash.txt"
+out=$("$M" --repo "$L" put "$T/packages.txt"); has "lines: a list is told from a text" "$out" "36 new, sha1 $(sha1sum "$T/packages.txt" | cut -c1-40); read as lines of a form"
+out=$("$M" --repo "$L" put "$T/bash.txt"); lacks "lines: and a text from a list" "$out" "read as lines"
+out=$("$M" --repo "$L" ask bash); has "lines: ask says what the list does" "$out" "bash have version 5.2-2"; has "lines: and the text" "$out" "bash be shell"
+at=$(grep -abo "Package: dash" "$T/packages.txt" | cut -d: -f1)
+out=$("$M" --repo "$L" find "?" "have size" 400); has "lines: find by a figure, and where it stands" "$out" "dash have size 400	$(sha1sum "$T/packages.txt" | cut -c1-12):$at"
+out=$("$M" --repo "$L" verify); has "lines: verify" "$out" "ok: "
+
 # a branch that holds more than a section keeps sections (sections.synaptic): files under their SHA-256, never rewritten, shared by the
 # branches that hold them, and the same facts and answers as in one file
 D="$T/sections"
