@@ -22,6 +22,7 @@ import "world.synaptic";
 import "language.synaptic";
 import "query.synaptic";
 import "index.synaptic";
+import "wording.synaptic";
 
 enum Question {
   About(String, Int),                       // a name, and at most how many lines
@@ -71,7 +72,11 @@ def Run.answer(inout run: Run, p: Program, c: Compiled, q: Question) -> Result<S
     }
   }
   run.answered();
-  return out;
+  let found = run.found;
+  let of = run.asked_of;
+  run.found = [];
+  run.asked_of = [];
+  return match (out) { Ok(facts) => Ok((try p.in_words(found, of)) + facts), Err(why) => Err(why), };
 }
 
 // One question alone: what it needs of the program put in the space, the answer, and the space empty again.
@@ -930,7 +935,7 @@ def Files.path(f: Files, a: String, b: String) -> Result<String, String> with io
     let out = p.answer(c, Between(a, b));
     match (out) {
       Ok(way) => {
-        if (len(split(way, "\n")) - 1 <= steps || g.left > 0) {
+        if (facts_told(way) - 1 <= steps || g.left > 0) {
           return Ok(way + g.far());
         }
       }
@@ -989,6 +994,7 @@ def Files.counted(f: Files) -> Result<String, String> with io, actor_io {
 // A question that names nothing, asked of one file after another until there are as many lines as it may give.
 def Files.one_by_one(f: Files, q: Question, limit: Int) -> Result<String, String> with io, actor_io, approx_route {
   var out = "";
+  var told = 1;
   for i in 0 .. f.count() {
     let p = try f.program(i);
     let c = compile_program(p);
@@ -996,11 +1002,12 @@ def Files.one_by_one(f: Files, q: Question, limit: Int) -> Result<String, String
       Ok(said) => {
         if (said != NOTHING_SAYS) {
           out += said;
+          told += facts_told(said) - 1;
         }
       }
       Err(_) => {}
     }
-    if (len(split(out, "\n")) > limit && i + 1 < f.count()) {
+    if (told > limit && i + 1 < f.count()) {
       return Ok(out + "(looked in " + str(i + 1) + " of the branch's " + str(f.count()) + " files, each by itself)\n");
     }
   }

@@ -24,6 +24,7 @@
 <tr><td><a href="#grammar"><code>std:grammar</code></a></td><td>text read by a grammar learned from a treebank: words, parts of speech, lemmas and the relations between words</td></tr>
 <tr><td><a href="#links"><code>std:links</code></a></td><td>text read by a link grammar: a dictionary people write, the links between words it allows, nothing learned</td></tr>
 <tr><td><a href="#reading"><code>std:reading</code></a></td><td>a text read into a space: <code>read_into</code>, which needs no import</td></tr>
+<tr><td><a href="#writing"><code>std:writing</code></a></td><td>facts written as sentences, each read again before it is given</td></tr>
 </tbody></table></div>
 </div>
 
@@ -839,5 +840,19 @@ true 6 17
 <section class="section">
 <h2 id="reading">std:reading</h2>
 <p><code>read_into(World, "text.txt")</code> reads an English text into a space: <a href="spaces.html#read">Read a text</a>. A program that calls it has the module without importing it, and the reader comes compiled with the language. What it is made of, the links of a sentence walked for facts, what a pronoun stands for, which word a phrase belongs to, are parts of the module, which <code>synaptic lib std:reading.facts</code> and the like print.</p>
+</section>
+
+<section class="section">
+<h2 id="writing">std:writing</h2>
+<p>The other way round: <code>write_facts(reader, facts)</code> makes sentences of facts, by the grammar that reads them. Each sentence is read again, and given only if the reader finds the facts it was made from and nothing else. A fact that no sentence says is listed.</p>
+<figure class="code">
+<figcaption>facts, and the sentences made of them</figcaption>
+<pre data-lang="text"><code>ship - be laid down in -&gt; New York
+ship - be laid down by -&gt; Wheeler Shipbuilding      The ship was laid down by Wheeler Shipbuilding
+ship - be laid down in -&gt; 1944                      in New York in 1944.
+some cat - not eat -&gt; fish                          Some cats do not eat fish.
+</code></pre>
+</figure>
+<p>The <a href="reference.html#lib-writing">reference</a> has its calls; on web text, <a href="performance.html#writing">measured</a>, it writes 94 facts of 100.</p>
 </section>
 </main>

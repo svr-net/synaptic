@@ -131,6 +131,11 @@ def told_as(word: String, table: String) -> Option<String> {
   };
 }
 
+// The words a table tells as this one, the other way round from told_as: "people" for "person" by "one-of".
+kept def told_by(word: String, table: String) -> List<String> {
+  return list.collect(match all ("w:" + word) <-[">" + table]- () in fixed ReadingLanguage, fn(l: List<String>) => written(l[2]));
+}
+
 // The rules by which an ending becomes another, in the order they are tried: ["??ied", "y"].
 kept def changes(of: String) -> List<List<String>> {
   return list.collect(match all ("=" + of) -[]-> () in fixed ReadingLanguage, fn(l: List<String>) => split(l[1], ">"));

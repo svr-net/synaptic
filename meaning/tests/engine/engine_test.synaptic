@@ -161,11 +161,12 @@ def lines_of(p: Program) -> List<String> {
   return out;
 }
 
-// The facts a text gives, as lines, as the reader reads them: "<subject> [not ]<words> <object>" and their kinds' paths.
+// The facts a text gives, as lines, as the reader reads them: "<subject> [not ]<words> <object>" and their kinds' links, without the mark
+// of the past, which the checks of writing look at.
 def read_lines(reads: LinkReader, text: String) -> Result<List<String>, String> {
   var out: List<String> = [];
   for r in read_facts(reads, text) {
-    var line = end_name(r.s) + " | " + r.kind.path + " | ";
+    var line = end_name(r.s) + " | " + join(split(r.kind.path, " " + PAST_MARK), "") + " | ";
     if (r.neg) {
       line += "not ";
     }
@@ -633,7 +634,7 @@ def check_one_stem(reads: LinkReader) -> Result<Unit, String> with actor_io, app
         meets(Meaning, "a toxic", "inside") == [LINKS], str(stems));
   emptied();
   let toxic = try p.answer(c, Saying("?", "is", "toxic", 20));
-  check("find: what is so, in the adjective's words and by its noun", starts_with(toxic, "  stated\n    cobalt be toxic to child\t") &&
+  check("find: what is so, in the adjective's words and by its noun", starts_with(toxic, "  in words\n    Cobalt is toxic to children.\t") && contains_text(toxic, "\n  stated\n    cobalt be toxic to child\t") &&
         contains_text(toxic, "\n  by a noun made of it\n    toxicity of mercury\t") && !contains_text(toxic, "tin") &&
         try p.answer(c, Saying("?", "is toxic", "?", 20)) == toxic, toxic);
   let oil = try p.answer(c, Saying("?", "produces", "oil", 20));
@@ -643,7 +644,7 @@ def check_one_stem(reads: LinkReader) -> Result<Unit, String> with actor_io, app
   let any_way = try p.answer(c, Saying("production", "?", "?", 20));
   let family = try p.answer(c, About("production", 20));
   check("ask: the other words made of the same stem", contains_text(family, "\n  made of    produce + -ion\n  family     producer\n"), family);
-  check("find: what a noun says is found by its own words too", starts_with(by_whom, "  stated\n    production by farmer\t") &&
+  check("find: what a noun says is found by its own words too", starts_with(by_whom, "  in words\n    There is a production by a farmer.\t") && contains_text(by_whom, "\n  stated\n    production by farmer\t") &&
         contains_text(any_way, "    production by farmer\t") && contains_text(any_way, "    production of oil\t") &&
         !contains_text(any_way, "made of it"), by_whom + any_way);
   check("findings: what a noun says opposes nothing the verb denies", !contains_text(findings_in(p, 20), "contradiction"), findings_in(p, 20));
@@ -787,13 +788,15 @@ def check_forms() {
 def check_find(voices: Program) -> Result<Unit, String> with actor_io, approx_route {
   let who = try voices.answer(compile_program(voices), Saying("?", "causes", "infection", 20));
   check("find: who does it, in whatever words the text says it, and what it denies",
-        who == "  stated\n    bacteria cause infection\t" + voices.where_str(Where(0, 0)) + "\tinfection be caused by bacteria\t" +
+        who == "  in words\n    Infection is not caused by wound.\t" + voices.where_str(Where(0, 120)) + "\n    Bacteria causes infection.\t" +
+               voices.where_str(Where(0, 0)) + "\n    Wound causes infection.\t" + voices.where_str(Where(0, 160)) + "\n  stated\n    bacteria cause infection\t" + voices.where_str(Where(0, 0)) + "\tinfection be caused by bacteria\t" +
                voices.where_str(Where(0, 40)) + "\n    wound cause infection\t" + voices.where_str(Where(0, 160)) +
                "\n  denied\n    infection not be caused by wound\t" + voices.where_str(Where(0, 120)) + "\n", who);
   check("find: asked from either side", try voices.answer(compile_program(voices), Saying("infection", "is caused by", "?", 20)) == who &&
         try voices.answer(compile_program(voices), Saying("infection", "caused by", "", 20)) == who, "");
   let between = try voices.answer(compile_program(voices), Saying("earthquake", "?", "town", 20));
-  check("find: what one thing does to another", between == "  stated\n    earthquake destroy town\t" + voices.where_str(Where(0, 240)) + "\n", between);
+  check("find: what one thing does to another", between == "  in words\n    Earthquakes destroy towns.\t" + voices.where_str(Where(0, 240)) +
+        "\n  stated\n    earthquake destroy town\t" + voices.where_str(Where(0, 240)) + "\n", between);
   check("find: nothing says so", try voices.answer(compile_program(voices), Saying("town", "causes", "?", 20)) == "nothing says so\n" &&
         is_err(voices.answer(compile_program(voices), Saying("Atlantis", "causes", "?", 20))) && is_err(voices.answer(compile_program(voices), Saying("?", "?", "?", 20))), "");
   // what is said of what lies in a name follows of the name, with the way
@@ -801,7 +804,7 @@ def check_find(voices: Program) -> Result<Unit, String> with actor_io, approx_ro
                           dated("Marie Curie", 1867, 11, 7, 60), dated("Isaac Newton", 1642, 0, 0, 80), figure("Paris", "have population", 2100000.0, 100),
                           figure("Rome", "have population", 2800000.0, 120)], "kinds");
   let far = try kinds.answer(compile_program(kinds), Saying("bacteria", "cause", "disease", 20));
-  check("find: what is said of what lies in both ends follows, with the way", far == "  follows\n    coli cause cholera\t" +
+  check("find: what is said of what lies in both ends follows, with the way", far == "  in words\n    Coli causes cholera.\t" + kinds.where_str(Where(0, 40)) + "\n  follows\n    coli cause cholera\t" +
         kinds.where_str(Where(0, 40)) + "\tcoli be bacteria\tcholera be disease\n", far);
   let century = try kinds.answer(compile_program(kinds), Saying("?", "born in", "1800..1900", 20));
   check("find: a stretch of years", contains_text(century, "Marie Curie be born in 1867-11-07") && !contains_text(century, "Newton"), century);
@@ -1517,6 +1520,27 @@ def clear_dir(dir: String) -> Result<Unit, String> with io {
   return remove_dir(dir);
 }
 
+// What a question finds, in words: sentences of the facts of an answer, before them.
+def check_words(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
+  let text = "Marie Curie was a chemist. Marie Curie won the Nobel Prize in 1903. Marie Curie was born in Warsaw. Some cats do not eat fish. Whales may eat cats. The ship was laid down by Wheeler Shipbuilding in New York in 1944. The population of Denmark is high.";
+  let facts = read_facts(reads, text);
+  check("reader: what is told in the past is marked so", any(facts, fn(r: Read) => r.kind.path == "S PAST O" && r.kind.words == "win") &&
+        any(facts, fn(r: Read) => r.kind.path == "S PAST P MV J" && r.kind.words == "be born in") && any(facts, fn(r: Read) => r.kind.path == "S I O" && r.hedged), "");
+  let p = program_of(facts, text);
+  let c = compile_program(p);
+  let curie = try p.answer(c, About("Marie Curie", 20));
+  check("in words: what a name is, and what it did", starts_with(curie, "  in words\n    Marie Curie was a chemist") && contains_text(curie, "won Nobel Prize in 1903") &&
+        contains_text(curie, "was born in Warsaw") && contains_text(curie, "\nMarie Curie (individual)\n  stated\n"), curie);
+  let won = try p.answer(c, Saying("Marie Curie", "wins", "?", 20));
+  check("in words: what the place says beside the fact found", starts_with(won, "  in words\n    Marie Curie won Nobel Prize in 1903.\t") && !contains_text(won, "win in 1903"), won);
+  let cats = try p.answer(c, About("cat", 20));
+  check("in words: what is denied, said of some, and only possible", contains_text(cats, "    Some cats do not eat fish.\t") && contains_text(cats, "    Whales may eat cats.\t"), cats);
+  let denmark = try p.answer(c, About("Denmark", 20));
+  check("in words: what only hangs from a noun, where nothing else is said", starts_with(denmark, "  in words\n    There is a population of Denmark.\t"), denmark);
+  check("in words: no fact, no sentence", try p.answer(c, Saying("Denmark", "eats", "?", 20)) == "nothing says so\n" && facts_told("  in words\n    A.\n  stated\n    b\n") == 3, "");
+  return Ok();
+}
+
 def main() -> Result<Unit, String> with io, actor_io, approx_route {
   let o = Options.standard();
   let english = try language_at(grammar_path(), "", None);
@@ -1525,6 +1549,8 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   let reads = try links_reader();
   try check_language(english);
   check_forms();
+
+  try check_words(reads);
 
   // ---- the reader: what the links of a sentence join
   let rl = try read_lines(reads, WORLD);
@@ -2324,7 +2350,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
         len(names_above(of_words, made, "producer")) == 0 && names_above(of_words, made, "crop production") == ["production"], "");
   emptied();
   let who = try made.answer(words_of, Saying("?", "produces", "oil", 20));
-  check("find: what is said by a noun made of the verb, apart from what is stated", starts_with(who, "  by a noun made of it\n    production of oil\t") &&
+  check("find: what is said by a noun made of the verb, apart from what is stated", contains_text(who, "  by a noun made of it\n    production of oil\t") &&
         contains_text(who, "\tproducer = produce + -er\n") && !contains_text(who, "stated"), who);
   check("find: \"by\" gives who does it, and \"'s\" of who does it what it is done to",
         contains_text(try made.answer(words_of, Saying("farmer", "produces", "?", 20)), "crop production by farmer\t") &&

@@ -8,11 +8,13 @@
 
 <section class="section">
 <h2 id="said">What Is Said</h2>
-<p class="story">Ask about a thing, and get what is stated of it, with the place of each statement; then what follows, with the way.</p>
+<p class="story">Ask about a thing, and get an answer in sentences; under it what is stated, with the place of each statement, and what follows, with the way.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
 <figure class="code">
 <figcaption><span>the command <code>meaning</code>, which keeps a store</span><span>meaning ask poodle</span></figcaption>
-<pre data-lang="text"><code>poodle (kind)
+<pre data-lang="text"><code>  in words
+    Poodles are dogs.	0289e1ca65ff:235
+poodle (kind)
   stated
     poodle be dog	0289e1ca65ff:235
   follows
@@ -23,10 +25,33 @@
 </code></pre>
 </figure>
 <ul class="def-list">
+<li><span class="term">in words</span><span>the facts written as sentences, by <a href="library.html#writing">the grammar that read them</a>. Each sentence is read again, and given only if it says those facts and nothing else</span></li>
 <li><span class="term">stated</span><span>the fact, by the names in it, the source (the first digits of its SHA-1) and the byte its sentence begins at</span></li>
 <li><span class="term">follows</span><span>what the facts say together, with the names it goes by way of</span></li>
 <li><span class="term">not</span><span>a denial is an answer of its own: “antibiotics do not kill viruses” answers what they do not kill, never what they do</span></li>
 <li><span class="term">nothing</span><span>no fact answers, and it says so: “nothing says so”, or “no name zebra in the program”. Nothing is guessed</span></li>
+</ul>
+</details>
+</section>
+
+<section class="section">
+<h2 id="words">In Words</h2>
+<p class="story">Reading goes from a sentence to facts. Writing goes the same way back, so an answer is a sentence and says no more than the facts do.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<figure class="code">
+<figcaption>the fact found, and what stands beside it<span>meaning find "Marie Curie" wins ?</span></figcaption>
+<pre data-lang="text"><code>  in words
+    Marie Curie won Nobel Prize in 1903.	d4ac7e35882d:171
+  stated
+    Marie Curie win Nobel Prize	d4ac7e35882d:171
+</code></pre>
+</figure>
+<ul>
+<li>What the same place says beside the fact goes into the sentence too: here, the year.</li>
+<li>The grammar gives the words their forms: “won”, “does not”, “an”, “dogs”. Nothing is learned and nothing is made up.</li>
+<li>Of a name with many facts some are written: what it is, what it does, what is done to it. All are in the list below.</li>
+<li>A text read with an earlier release says all in the present, as it was not kept that a verb is past. Read it again and it says “was”.</li>
+<li>A wrong fact makes a wrong sentence, as well written as a right one. The place beside it tells where to look.</li>
 </ul>
 </details>
 </section>

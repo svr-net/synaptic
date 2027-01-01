@@ -28,6 +28,12 @@ ok forms: the participle of "cost"
 ok forms: the participle of "see"
 ok forms: a question's verb is each verb it may be a form of
 ok forms: a verb is known by itself, however it is written
+ok reader: what is told in the past is marked so
+ok in words: what a name is, and what it did
+ok in words: what the place says beside the fact found
+ok in words: what is denied, said of some, and only possible
+ok in words: what only hangs from a noun, where nothing else is said
+ok in words: no fact, no sentence
 read Paris* | S O | be | capital
 read Paris* | S O M J | be capital of | France*
 read capital | M J | of | France*

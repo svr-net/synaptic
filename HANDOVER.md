@@ -34,6 +34,11 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   (`meaning/src/engine/lines.synaptic`). Other nesting, as by brackets, and classes of words in prose were spoken of with the owner
   and are not built.
 
+- Facts are written as sentences by `std:writing` (`library/writing.synaptic`): the nouns are tried in the ways they can stand, and the first sentence
+  that reads as its facts is taken. The words it needs are roles and lists of the grammar (`=word:was`, `=past-helpers`, `=an-before`).
+  `meaning/src/engine/wording.synaptic` chooses which facts of an answer are written. Left to do: "the" or "a" is not known from a
+  fact, the sentences do not refer to each other, and questions are still a name, or who, what and whom.
+
 ## What comes next
 
 - A space that keeps what was read into it in parts that are written once, so that Meaning's own file format can go; then Meaning's

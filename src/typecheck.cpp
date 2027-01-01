@@ -1571,7 +1571,7 @@ struct Checker::Impl {
 
   /// The reader of texts, which joins a program that calls `read_into`, has a space and actors of its own (src/reading.synaptic).
   void of_the_reader(const Program& program, const std::string& name, Span span) {
-    static const std::set<std::string> names = {"ReadingLanguage", "ReadingEnglish", "ReadingText"};
+    static const std::set<std::string> names = {"ReaderLanguage", "ReadingEnglish", "ReadingText"};
     if (names.count(name) == 0) return;
     const int module = kLibraryFile + library_index("std:reading");
     const bool reads = std::any_of(program.items.begin(), program.items.end(), [&](const Item& item) {

@@ -3592,6 +3592,57 @@ words a phrase belongs to - are parts of the module (`std:reading.facts`, `std:r
 `std:reading.phrases` and others), which `synaptic lib` prints, and which a program that keeps more of a
 text than its facts can import, as `meaning/` does.
 
+`std:writing` is the other way round: facts as sentences, by the same grammar. A fact is a `Read` of
+`std:reading.facts`, as `read_facts(reader, text)` gives it or as a program makes it: two names, the base forms of
+the words between them, and the links those words have.
+
+```synaptic
+import "std:files";
+import "std:links";
+import "std:reading.facts";
+import "std:reading.language";
+import "std:writing";
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try know(try read_file("grammar/en.grammar"), try read_file("grammar/en.words"));
+  let reader = try links_reader();
+  var facts = read_facts(reader, "The ship was laid down in New York by Wheeler Shipbuilding in 1944. Some cats do not eat fish.");
+  // and two of the program's own
+  facts.append(Read(Name("bee", true), Kind("S O", "pollinate"), Name("apple tree", true), false, false, u32(500)));
+  facts.append(Read(Name("Ada Lovelace", false), Kind("S PAST P MV J", "be born in"), Value(1815.0, u8(0), u8(0)), false, false, u32(600)));
+  let said = write_facts(reader, facts);
+  for s in said.sentences {
+    print(s.text, s.facts);
+  }
+  print("left:", said.left);
+  return Ok();
+}
+```
+
+prints
+
+```
+The ship was laid down by Wheeler Shipbuilding in New York in 1944. [0, 1, 2]
+Some cats do not eat fish. [3]
+Bees pollinate apple trees. [4]
+Ada Lovelace was born in 1815. [5]
+left: []
+```
+
+| | |
+|---|---|
+| `write_facts(reader, facts)` | a `Writing`: the facts of one text as sentences |
+| `Writing` | `sentences`, in the order of the facts, and `left`, the numbers of the facts that no sentence says |
+| `WrittenSentence` | a sentence: its `text`, the numbers of the `facts` it says, and `verbal`: a verb says them, and not only that there is such a thing ("There is a population of Denmark.") |
+
+- The grammar gives each word its form and the words between: "was", "does not", "an", "trees". None is in the module.
+- Facts with the same `at`, where in a text they stand, are written in one sentence if they can be; sentences of one
+  subject that follow each other are joined while they are short.
+- Every sentence is read again before it is given. It is given only if the reader finds the facts it was made from, each as it
+  was - denied, only possible, said of some of a kind, past - and nothing that the facts do not say. If it does not, other
+  words are tried, then shorter sentences. What no sentence says is in `left`. How much that is, is
+  [measured](measured.md#facts-written-as-sentences).
+
 The names of a module are the program's names once it is imported with a plain
 `import "std:list";`: such a program does not declare a `sort` of its own (E0305) unless
 that one is `private`. Imported by name - `import "std:list" as list;` - the module

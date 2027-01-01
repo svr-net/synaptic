@@ -59,16 +59,23 @@ def Kind.to_few(k: Kind) -> Bool {
   return ends_with(k.path, " D");
 }
 
+// The mark of what a verb says in the past, among the links: "S PAST O" of "Mary won the prize", "S O" of "Mary wins the prize".
+const PAST_MARK = "PAST";
+
+def Kind.is_past(k: Kind) -> Bool {
+  return list.contains(split(k.path, " "), PAST_MARK);
+}
+
 // The links between the two names, without those marks.
 def Kind.links(k: Kind) -> List<String> {
   let all = split(k.path, " ");
-  return slice(all, match (k.of_few()) {
+  return list.keep(slice(all, match (k.of_few()) {
     true => 1,
     false => 0,
   }, len(all) - match (k.to_few()) {
     true => 1,
     false => 0,
-  });
+  }), fn(l: String) => l != PAST_MARK);
 }
 
 // A fact as the reader gives it: the subject, the kind, the object (a name, or a value: the number, then 0 and 0), whether it
@@ -1988,6 +1995,10 @@ def Sent.preds(t: Sent, v: Int, p: Pred, way: List<Int>) -> List<Pred> {
   var q = p;
   q.neg = q.neg || t.denied(v);
   q.at.append(v);
+  // the verb of a clause says when, whatever it helps: "won", "was born", "did not win"
+  if (len(p.words) == 0 && len(p.path) == 1 && t.tells_past(v)) {
+    q.path.append(PAST_MARK);
+  }
   // the verb this one helps
   var helps = false;
   for l in t.rights[v] {
@@ -2516,6 +2527,11 @@ def Sent.is_ing(t: Sent, v: Int) -> Bool {
 // Whether a word is a past form, or joins participles.
 def Sent.is_past(t: Sent, v: Int) -> Bool {
   return t.can[v] & PAST != 0 || t.joins_forms(v, "v");
+}
+
+// Whether a verb is a past form by all that its links leave it, or helps another verb to one: "won", "did".
+def Sent.tells_past(t: Sent, v: Int) -> Bool {
+  return is_in(lower(t.form(v)), "past-helpers") || !list.any(t.s.words[v].entries, fn(e: String) => class_of(t.form(v), e) & PAST == 0);
 }
 
 // Whether a word joins verbs of the form that a letter of its links says: "lgi" is the left of two -ing forms.
@@ -3421,8 +3437,8 @@ def Sent.lived(t: Sent, k: Int, born: End, died: End, inout out: List<Read>) {
     true => k - 1,
     false => k,
   };
-  t.say(t.name(who), Pred([the("be"), the("born")], ["MX"], [], false, false, []), born, false, inout out);
-  t.say(t.name(who), Pred([the("die")], ["MX"], [], false, false, []), died, false, inout out);
+  t.say(t.name(who), Pred([the("be"), the("born")], ["MX", PAST_MARK], [], false, false, []), born, false, inout out);
+  t.say(t.name(who), Pred([the("die")], ["MX", PAST_MARK], [], false, false, []), died, false, inout out);
 }
 
 // A date read, and the word after it.

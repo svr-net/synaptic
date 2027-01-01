@@ -475,6 +475,12 @@ struct Told {
   wheres: List<List<String>>,
 }
 
+// Facts an answer gives, to be told in words too (wording.synaptic), and the names it is asked about.
+def Run.gives(inout r: Run, facts: List<Gate>, of: List<Int>) {
+  r.found.append(facts);
+  r.asked_of = concat(r.asked_of, of);
+}
+
 const TOLD_PLACES = 12;   // the most places of a wording told, one for each text
 
 // Facts, each doing once however often and in whatever words the text says it (program.synaptic, Kind.doing), on a line of its
@@ -544,6 +550,7 @@ def Run.ask(inout run: Run, p: Program, c: Compiled, name: String, limit: Int) -
   for id in ids {
     out += p.names[id].name + " (" + kind_word(p.names[id]) + ")\n";
     let mine = run.naming(p, id);
+    run.gives(collect(mine, fn(f: Said) => f.fact), [id]);
     out += "  stated\n" + run.told(p, mine, limit);
     // follows: in each tree, what it lies in, as a text uses it, that neither a fact nor its name says, each with the names it
     // follows by way of; and apart, what it lies in only when one text's use of a name is taken for another's, for a word that is one
@@ -927,6 +934,23 @@ def Run.find(inout run: Run, p: Program, c: Compiled, subject: String, kind: Str
   return Ok(out);
 }
 
+// What the same places say with the same verb of a name asked about: that the prize found was won "in 1903". It is told in words alone.
+def Run.said_beside(r: Run, p: Program, found: List<Gate>, e: Asked) -> List<Gate> with actor_io {
+  var out: List<Gate> = [];
+  for n in e.names {
+    let mine = keep(found, fn(g: Gate) => g.s == n);
+    if (len(mine) == 0) {
+      continue;
+    }
+    for g in r.facts_naming(p, [n]) {
+      if (g.s == n && !contains(found, g) && any(mine, fn(f: Gate) => p.facts[f] == p.facts[g] && f.neg == g.neg && p.kinds[f.rel].says().stem == p.kinds[g.rel].says().stem)) {
+        out.append(g);
+      }
+    }
+  }
+  return out;
+}
+
 const NOTHING_SAYS = "nothing says so\n";
 
 def Run.found(inout run: Run, p: Program, c: Compiled, asked: AskedKind, any_doing: Bool, a: Asked, b: Asked, limit: Int) -> String with actor_io {
@@ -994,6 +1018,9 @@ def Run.found(inout run: Run, p: Program, c: Compiled, asked: AskedKind, any_doi
       below.append(f);
     }
   }
+  let all = collect(concat(stated, concat(below, denied)), fn(f: Said) => f.fact);
+  let beside = run.said_beside(p, all, a);
+  run.gives(concat(all, beside), concat(a.names, b.names));
   var out = "";
   if (len(stated) > 0) {
     out += "  stated\n" + run.told(p, stated, limit);
@@ -1292,6 +1319,7 @@ def Run.path(inout run: Run, p: Program, c: Compiled, a: String, b: String) -> R
     return Err("no path between " + a + " and " + b);
   }
   var out = "";
+  run.gives(collect(ways[0], fn(e: List<String>) => run.fact(p, along(e))), from);
   for e in ways[0] {
     let g = run.fact(p, along(e));
     out += p.gate_str(g) + "\t" + p.where_str(p.facts[g]) + "\n";

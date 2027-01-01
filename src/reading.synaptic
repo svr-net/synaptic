@@ -6,9 +6,14 @@ private import "std:list" as list;
 private import "std:reading.english";
 private import "std:reading.facts";
 private import "std:reading.kinds";
-private import "std:reading.language";
+private import "std:reading.language" in ReaderLanguage;
 private import "std:reading.text";
 private import "std:text";
+
+// The language as this program holds it, apart from that of a program that reads or writes by the same modules itself.
+space ReaderLanguage {
+  seed: 1,
+}
 
 // The bytes of a file taken at a time, those of a part of its text at most, and the parts that are read together.
 const PIECE = 65536;

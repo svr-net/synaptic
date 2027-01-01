@@ -85,7 +85,7 @@
 <tr><td><code>library/reading.language.synaptic</code></td><td class="num">{lines:library/reading.language.synaptic}</td><td>The grammar and its words as things of the space.</td></tr>
 <tr><td><code>src/reading.synaptic</code></td><td class="num">{lines:src/reading.synaptic}</td><td>The reader as a program, compiled when the language is built.</td></tr>
 </tbody></table></div>
-<p>Beside them, two binary files: <code>grammar/en.grammar</code>, 18,854 entries that are the same for every text, and <code>grammar/en.words</code>, 92,416 words that fill its patterns.</p>
+<p>Beside them, two binary files: <code>grammar/en.grammar</code>, 18,895 entries that are the same for every text, and <code>grammar/en.words</code>, 92,416 words that fill its patterns.</p>
 </section>
 
 <section class="section">
@@ -95,7 +95,7 @@
 <figcaption>how a text goes through it</figcaption>
 <pre data-lang="text"><code>text → ingest (parts, SHA-1) → std:links (words linked) → std:reading (facts) → program
 program → file: records, CRC-32, DEFLATE, SHA-256 → &lt;branch&gt;.meaning, sections/
-&lt;branch&gt;.meaning → program → expand, world: spheres, points, edges in one space → query: answers
+&lt;branch&gt;.meaning → program → expand, world: spheres, points, edges in one space → query: answers → std:writing: sentences
 </code></pre>
 </figure>
 <div class="table-wrap"><table>
@@ -118,6 +118,7 @@ program → file: records, CRC-32, DEFLATE, SHA-256 → &lt;branch&gt;.meaning, 
 <tr><td><code>meaning/src/engine/world.synaptic</code></td><td class="num">{lines:meaning/src/engine/world.synaptic}</td><td>What is said, in the same space: stems, doings and wordings, figures and dates; every fact an edge labelled with its wording's entry, and what lies in what told by such edges, which a walk goes along.</td></tr>
 <tr><td><code>meaning/src/engine/compiled.synaptic</code></td><td class="num">{lines:meaning/src/engine/compiled.synaptic}</td><td>What is to go in the space, worked out from the facts once and let go when it is in: which names each text uses in its own way, what each kind says is done, what lies in what, what each word is made of.</td></tr>
 <tr><td><code>meaning/src/engine/query.synaptic</code></td><td class="num">{lines:meaning/src/engine/query.synaptic}</td><td>The answers as text: info, sources, facts, entities, ask, find, path, impact, findings, and the space for the page to draw.</td></tr>
+<tr><td><code>meaning/src/engine/wording.synaptic</code></td><td class="num">{lines:meaning/src/engine/wording.synaptic}</td><td>An answer in words: which of its facts are written, those of each text together, by <code>std:writing</code>.</td></tr>
 <tr><td><code>meaning/src/engine/index.synaptic</code></td><td class="num">{lines:meaning/src/engine/index.synaptic}</td><td>What the index holds under a word, a link, a suffix, a name or a year, and where that is kept; every part of it counted, each entry looked up by its name.</td></tr>
 <tr><td><code>meaning/src/engine/main.synaptic</code></td><td class="num">{lines:meaning/src/engine/main.synaptic}</td><td>The <code>meaning</code> executable: options, commands, branches, keys, and <code>serve</code>.</td></tr>
 <tr><td><code>meaning/src/engine/lib.synaptic</code></td><td class="num">{lines:meaning/src/engine/lib.synaptic}</td><td>The WebAssembly library for the page: the same answers, a source fed in pieces.</td></tr>
