@@ -1,7 +1,7 @@
 // The engine's modules checked one by one. Each check prints "ok <what>" or "FAIL <what>: <why>"; the output is compared with
 // engine_test.expected, so a check that fails, or one that goes missing, fails the build (Dockerfile, target test).
 //
-// The reader is checked on sentences read by the grammar and the words beside the engine (MEANING_GRAMMAR, else /app/build/en.grammar).
+// The reader is checked on sentences read by the grammar and the words beside the engine (MEANING_GRAMMAR, else grammar/en.grammar).
 // The rest of the engine is checked on facts given as the reader gives them (`said`), so that what it does with facts does
 // not depend on how a grammar reads a sentence.
 
@@ -393,7 +393,7 @@ def grammar_path() -> String with io {
       return p;
     }
     None => {
-      return "/app/build/en.grammar";
+      return grammar_folder() + "/en.grammar";
     }
   }
 }

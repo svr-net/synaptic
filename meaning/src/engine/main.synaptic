@@ -1,6 +1,6 @@
 // meaning: the meaning engine from a shell. A Synaptic program, compiled ahead of time by `synaptic build` into one native
-// executable. It reads text by Synaptic's grammar of English, the file MEANING_GRAMMAR names, else the en.grammar the Dockerfile puts
-// beside it, and the words that fill its patterns, en.words beside that (grammar/README.md).
+// executable. It reads text by Synaptic's grammar of English, the file MEANING_GRAMMAR names, else the en.grammar of the
+// folder `grammar` beside it, and the words that fill its patterns, en.words beside that (grammar/README.md).
 //
 //   meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] COMMAND [ARGS]
 //     --threads N        the threads the text is read on (default: one for each processor); a runtime option, so it comes first
@@ -220,13 +220,13 @@ def flag_number(xs: List<String>, flag: String, otherwise: Int) -> Result<Flagge
 
 // ---------------------------------------------------------------- reading sources
 
-// What a source is read by (grammar/README.md): the grammar MEANING_GRAMMAR names, else the one the Dockerfile puts beside the executable it
-// builds, and the words the store keeps under `chosen` (a SHA-256 in hexadecimal), when some are chosen; else those beside the grammar;
+// What a source is read by (grammar/README.md): the grammar MEANING_GRAMMAR names, else the one in the folder `grammar` beside the
+// executable or beside the directory it is in, as a release has it, and the words the store keeps under `chosen` (a SHA-256 in hexadecimal), when some are chosen; else those beside the grammar;
 // without them, those of the store that read the last of the branch's sources (`last`).
 def language_of(repo: String, last: Option<Bytes>, chosen: String) -> Result<Language, String> with io {
   let path = grammar_path();
   if (!file_exists(path)) {
-    return Err("no grammar at " + path + ": en.grammar is needed (docker build --target tools); set MEANING_GRAMMAR to where it is");
+    return Err("no grammar at " + path + ": keep the folder grammar where the release has it, or set MEANING_GRAMMAR to the file");
   }
   if (chosen != "") {
     var digest: Bytes = [];
@@ -245,7 +245,7 @@ def language_of(repo: String, last: Option<Bytes>, chosen: String) -> Result<Lan
 }
 
 def grammar_path() -> String with io {
-  return env_or("MEANING_GRAMMAR", "/app/build/en.grammar");
+  return env_or("MEANING_GRAMMAR", grammar_folder() + "/en.grammar");
 }
 
 // The language put in the space, as a question needs it ("grew" is of "grow"): what a source would now be read by.

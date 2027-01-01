@@ -36,7 +36,7 @@
 #
 #   docker build --target meaning  -o out .   its tests: meaning/tests/engine, tests/cli.sh (the executable) and
 #                                             tests/index_test.mjs
-#   docker build --target tools    -o out .   the `meaning` executable, en.grammar and en.words
+#   docker build --target tools    -o out .   the `meaning` executable, and what it reads by in grammar/
 #   docker build --target meaning-wasm -o out .  the page's WebAssembly library under Node.js (meaning/tests/wasm_test.mjs)
 #   docker build --target quality  -o out .   the quality gate: tests/quality scored, the report in out/quality.md
 #   docker build --target meaning-coverage -o out .  which lines of the engine its tests run, 95 of 100 at least
@@ -341,6 +341,11 @@ WORKDIR /app
 # The objects of the g++ Release build, linked again with -static: the binary asks nothing of the system it runs
 # on, the C++ library least of all. The unit tests are linked the same way and run again, because the worker
 # threads of the actor runtime must work in a static binary too.
+# `meaning` for the same tarball, compiled by the compiler of this commit and linked with -static too.
+FROM installed AS meaning-static
+COPY meaning/src/engine/ engine/
+RUN /opt/synaptic/bin/synaptic build engine/main.synaptic -o /meaning --link -static
+
 FROM gcc-tree AS dist-build
 RUN cmake -S . -B build -DCMAKE_EXE_LINKER_FLAGS=-static > /dev/null \
  && { cmake --build build -j"$(nproc)" > /link.txt 2>&1; s=$?; cat /link.txt; [ $s -eq 0 ]; } \
@@ -353,17 +358,20 @@ RUN mkdir -p /out \
 COPY README.md CHANGELOG.md LICENSE ./
 COPY grammar/ /release/grammar/
 COPY tests/grammar/english.txt /release/grammar/sample.txt
+COPY --from=meaning-static /meaning /release/bin/meaning
+COPY meaning/README.md /release/meaning/
+COPY meaning/docs/earlier-releases.md /release/meaning/docs/
 RUN version=$(build/synaptic version | sed 's/^synaptic //') && top=synaptic-$version && tarball=$top-linux-x86_64.tar.gz \
  && cmake --install build --prefix /dist/$top --strip > /dev/null \
- && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /dist/$top/ \
+ && cp README.md CHANGELOG.md LICENSE /dist/$top/ && cp -r docs /release/grammar /release/meaning /dist/$top/ && cp /release/bin/meaning /dist/$top/bin/ && strip /dist/$top/bin/meaning \
  && mkdir -p /dist/$top/lib/wasm/src && cp tests/wasm_runtime.sh /dist/$top/lib/wasm/make.sh && cp src/*.cpp src/*.hpp build/generated/*.cpp /dist/$top/lib/wasm/src/ \
  && rm /dist/$top/lib/wasm/src/main.cpp \
- && readelf -l /dist/$top/bin/synaptic > /elf.txt && readelf -d /dist/$top/bin/synaptic >> /elf.txt \
+ && for b in synaptic meaning; do readelf -l -d /dist/$top/bin/$b >> /elf.txt || exit 1; done \
  && ! grep -E 'INTERP|NEEDED' /elf.txt \
  && tar -C /dist --sort=name --owner=0 --group=0 --numeric-owner -I 'gzip -9n' -cf /out/$tarball $top \
  && (cd /out && sha256sum $tarball > $tarball.sha256) \
  && { echo "built on $(. /etc/os-release && echo "$PRETTY_NAME") with $(g++ --version | head -n 1), $(ldd --version | head -n 1)"; \
-      echo "bin/synaptic: $(wc -c < /dist/$top/bin/synaptic) bytes, linked statically (no program interpreter, no shared library needed)"; \
+      for b in synaptic meaning; do echo "bin/$b: $(wc -c < /dist/$top/bin/$b) bytes, linked statically (no program interpreter, no shared library needed)"; done; \
       echo "$tarball: $(wc -c < /out/$tarball) bytes, sha256 $(cut -d' ' -f1 /out/$tarball.sha256)"; \
       tar -tzf /out/$tarball | sed 's/^/  /'; } > /out/dist.txt \
  && cat /out/dist.txt
@@ -516,16 +524,17 @@ RUN mkdir /packed && for f in en.grammar en.words; do gzip -9 -n -c /$f > /packe
  && sha256sum /en.words | cut -c1-64 > /packed/en.words.sha256
 
 # --- the engine
-# The executable reads its grammar from MEANING_GRAMMAR, else from en.grammar beside where it was built (/app/build), and en.words beside it.
+# The executable reads its grammar from MEANING_GRAMMAR, else from the folder grammar beside it, and en.words beside that.
 FROM meaning-toolchain AS engine-build
 COPY meaning/src/engine/ src/engine/
 # A warning fails the build too: the space's links between near neighbours made and used by no question (W0601) is one.
 RUN mkdir -p build && /opt/synaptic/bin/synaptic check --strict src/engine/main.synaptic \
  && /opt/synaptic/bin/synaptic build src/engine/main.synaptic -o build/meaning
-COPY --from=language /en.grammar /en.words build/
+COPY --from=language /en.grammar /en.words build/grammar/
 
 FROM scratch AS tools
-COPY --from=engine-build /app/build/meaning /app/build/en.grammar /app/build/en.words /
+COPY --from=engine-build /app/build/meaning /
+COPY --from=engine-build /app/build/grammar/ /grammar/
 
 # The engine's tests: the modules checked one by one (tests/engine/engine_test.synaptic against its .expected), the executable as a user
 # runs it (tests/cli.sh), on the built-in texts and the FineWeb-Edu samples, and everything it goes by found through its one index
@@ -541,7 +550,7 @@ RUN mkdir -p /out \
  && { build/engine_test > /out/engine_test.txt 2>&1; s=$?; cat /out/engine_test.txt; [ $s -eq 0 ]; } \
  && diff -u tests/engine/engine_test.expected /out/engine_test.txt \
  && { sh tests/cli.sh build/meaning > /out/cli.txt 2>&1; s=$?; cat /out/cli.txt; [ $s -eq 0 ]; } \
- && { node tests/index_test.mjs build/meaning build tests/texts/world.txt tests/texts/second.txt > /out/index.txt 2>&1; s=$?; cat /out/index.txt; [ $s -eq 0 ]; }
+ && { node tests/index_test.mjs build/meaning build/grammar tests/texts/world.txt tests/texts/second.txt > /out/index.txt 2>&1; s=$?; cat /out/index.txt; [ $s -eq 0 ]; }
 FROM scratch AS meaning
 COPY --from=engine-test-run /out/ /
 
@@ -558,7 +567,7 @@ RUN mkdir -p build /counts/meaning /counts/engine_test /counts/lib \
     | xargs -P 3 -I{} sh -c 'set -- {}; name=$1; shift; COUNTS=/counts/$name CXX=/counting /opt/synaptic/bin/synaptic build --lines "$@" -o build/$name' \
  && g++ -O1 --coverage -Ibuild tests/engine/lib_test.cpp build/lib.a -o build/lib_test -pthread
 FROM counted-build AS counted-run
-COPY --from=language /en.grammar /en.words build/
+COPY --from=language /en.grammar /en.words build/grammar/
 COPY --from=language /en.grammar /en.words /
 COPY meaning/tests/coverage.mjs meaning/tests/cli.sh meaning/tests/part.mjs tests/
 COPY meaning/tests/texts/ tests/texts/
@@ -569,7 +578,7 @@ COPY --from=fineweb /rows.json /large.json tests/fineweb/
 RUN mkdir -p /out && printf '#!/bin/sh\n[ "$1" = --threads ] || set -- --threads 1 "$@"\nexec /app/build/meaning "$@"\n' > build/counted \
  && chmod +x build/counted \
  && awk '/^== / { print ""; next } !/^[+~#] /' tests/quality/fineweb.txt > /sentences.txt \
- && printf '%s\n' 'build/engine_test' 'build/lib_test build/en.grammar build/en.words tests/texts/world.txt tests/texts/second.txt' 'sh tests/cli.sh build/counted' \
+ && printf '%s\n' 'build/engine_test' 'build/lib_test build/grammar/en.grammar build/grammar/en.words tests/texts/world.txt tests/texts/second.txt' 'sh tests/cli.sh build/counted' \
       'env MEANING_GRAMMAR=/en.grammar node tests/quality/score.mjs build/meaning tests/quality --checks' \
       'env MEANING_GRAMMAR=/en.grammar build/counted --repo /sentences put /sentences.txt' \
     | xargs -P 4 -I{} sh -c 'o=$(mktemp); {} > "$o" 2>&1 || { cat "$o"; echo "FAIL {}"; exit 1; }' \

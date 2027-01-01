@@ -27,6 +27,8 @@ def main() -> Result<Unit, String> with actor_io, io {
   }
   print(await Librarian("a") ? Read("read_into.txt"), await Librarian("b") ? Read("read_into.txt"), size(facts) == size(World));
   print(read_into(World, "no such file.txt"));
+  // where it is read from, for a program that reads by the grammar itself
+  print(file_exists(grammar_folder() + "/en.grammar"), file_exists(grammar_folder() + "/en.words"));
   return Ok();
 }
 

@@ -73,6 +73,8 @@
 
 namespace synaptic {
 
+std::string grammar_folder(std::string_view built_with);
+
 namespace {
 class Args;
 class Vm;
@@ -761,7 +763,7 @@ struct Shared {
   /// the interpreter, the descriptions run on the CPU).
   const math::Backend* math = nullptr;
   std::vector<std::string> args;  ///< the program's own arguments (`args()`)
-  std::string grammar;            ///< the folder of the grammar and its words, for a program that reads texts
+  std::string built_with;         ///< the folder of the grammar that the compiler of this program had; "" when it told none
   mutable std::atomic<std::int64_t> readings{0};  ///< the texts read so far, each known by its number
   // What `main` returned. Written by the top level only, read when the run is over.
   mutable int exit_status = 0;
@@ -3690,7 +3692,7 @@ class Vm {
   // The reader of texts, an actor of its own program (src/reading.synaptic): one for each text, by its number.
   RuntimeValue reading_builtin(const std::string& fn, const Args& a, Span) {
     if (fn == kReadingNext) return request(sys_, {kReader, std::to_string(to_int(a.at(0)))}, "Next");
-    RuntimeValue loaded = request(sys_, {kEnglish, "en"}, "Load", {RuntimeValue(shared_.grammar)});
+    RuntimeValue loaded = request(sys_, {kEnglish, "en"}, "Load", {RuntimeValue(grammar_folder(shared_.built_with))});
     if (std::get<RecordV>(loaded.v).tag != 0) return loaded;
     const std::int64_t number = ++shared_.readings;
     return request(sys_, {kReader, std::to_string(number)}, "Begin", {a.at(0), RuntimeValue(number)});
@@ -4208,6 +4210,8 @@ class Vm {
       }
       return option;
     }
+    // where the grammar and its words are, for a program that reads by them itself
+    if (fn == "grammar_folder") return grammar_folder(shared_.built_with);
     // bytes the operating system gives for keys and nonces: /dev/urandom, which never blocks
     // once the system has started
     if (fn == "random_bytes") {
@@ -5443,7 +5447,7 @@ struct Engine::Impl {
     declare(program);
     const int reading = kLibraryFile + library_index("std:reading");
     if (std::any_of(program.items.begin(), program.items.end(), [&](const ast::Item& item) { return item.func && item.func->span.file == reading; })) {
-      join_reader({});
+      join_reader();
     }
     ir::LowerOptions lower_options;
     lower_options.dt = shared.dt;
@@ -5489,11 +5493,9 @@ struct Engine::Impl {
     }
   }
 
-  /// The reader of texts joins the program: its space, its actors, and where the grammar is that it reads by. `built_with`:
-  /// the folder the compiler of the program had.
-  void join_reader(std::string_view built_with) {
+  /// The reader of texts joins the program: its space and its actors.
+  void join_reader() {
     if (std::exchange(has_reader, true)) return;
-    shared.grammar = grammar_folder(built_with);
     native::Program reader;
     shared.parts.reader(reader);
     if (reader.actors.empty()) throw RuntimeError("this `synaptic` was built without its reader of texts: `make` and CMake build one with it", {});
@@ -5699,7 +5701,8 @@ void Engine::Impl::run_native(const native::Program& program, void (*main)(nativ
   const ast::Program& declarations = *shared.programs.back();
   validate(declarations);
   declare(declarations);
-  if (shared.parts.reader != nullptr) join_reader(program.grammar);
+  if (!program.grammar.empty()) shared.built_with = program.grammar;
+  if (shared.parts.reader != nullptr) join_reader();
   // The program's threads also share out the loops of its kernels (`par_collect`).
   if (threads > 1) shared.kernels = system->loops();
   for (const ast::Item& item : declarations.items) {

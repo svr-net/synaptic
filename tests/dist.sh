@@ -46,9 +46,9 @@ top=synaptic-$version
 home="$tmp/some where else"
 mkdir -p "$home" "$tmp/bin" "$tmp/work"
 tar -xzf "$tarball" -C "$home" || fail "the tarball does not unpack"
-ln -s "$home/$top/bin/synaptic" "$tmp/bin/synaptic"
+ln -s "$home/$top/bin/synaptic" "$home/$top/bin/meaning" "$tmp/bin/"
 PATH="$tmp/bin:$PATH"
-unset SYNAPTIC_HOME CXX
+unset SYNAPTIC_HOME SYNAPTIC_GRAMMAR MEANING_GRAMMAR CXX
 cd "$tmp/work" || exit 1
 echo "system: $(. /etc/os-release && echo "$PRETTY_NAME"), $(ldd --version 2>&1 | head -n 1)"
 
@@ -56,7 +56,7 @@ if [ "$mode" = tools ]; then
   if (cd "$out" && sha256sum -c "$name.sha256" > /dev/null 2>&1); then ok "sha256sum -c $name.sha256"; else fail "sha256sum -c $name.sha256"; fi
 
   if [ "$(tar -tzf "$tarball" | sed 's|/.*||' | sort -u)" = "$top" ]; then ok "everything is under $top/"; else fail "the tarball holds something outside $top/"; fi
-  for f in bin/synaptic lib/libsynaptic.a include/synaptic/native.hpp README.md CHANGELOG.md LICENSE docs/language.md docs/measured.md docs/limits.md docs/building.md \
+  for f in bin/synaptic bin/meaning meaning/README.md lib/libsynaptic.a include/synaptic/native.hpp README.md CHANGELOG.md LICENSE docs/language.md docs/measured.md docs/limits.md docs/building.md \
            grammar/en.grammar grammar/en.words grammar/sample.txt grammar/README.md grammar/wordnet/LICENSE lib/wasm/make.sh lib/wasm/src/wasm.cpp; do
     if [ -f "$home/$top/$f" ]; then ok "holds $f"; else fail "no $f in the tarball"; fi
   done
@@ -107,6 +107,16 @@ if [ "$mode" = tools ]; then
   else
     fail "read_into: $(head -n 5 "$tmp/out.txt")"
   fi
+
+  # `meaning`, which finds its grammar in the unpacked tree: a text put into a store, and a question answered in words.
+  if [ "$(meaning version 2>&1 | head -n 1 | cut -d, -f1)" = "meaning $version" ]; then ok "meaning version: meaning $version"; else fail "meaning version said $(meaning version 2>&1 | head -n 3)"; fi
+  echo "Marie Curie won the Nobel Prize in 1903. A poodle is a dog. A dog is a mammal." > curie.txt
+  if meaning --repo store put curie.txt > "$tmp/out.txt" 2>&1 && meaning --repo store ask "Marie Curie" > "$tmp/out.txt" 2>&1 && grep -q 'Marie Curie won .*Nobel Prize in 1903\.' "$tmp/out.txt"; then
+    ok "meaning reads a text and answers: $(grep -m 1 'Marie Curie won' "$tmp/out.txt" | sed 's/^ *//; s/\t.*//')"
+  else
+    fail "meaning: $(head -n 5 "$tmp/out.txt")"
+  fi
+  if meaning --repo store path poodle mammal > "$tmp/out.txt" 2>&1 && grep -q 'Dogs are mammals\.' "$tmp/out.txt"; then ok "meaning path: what follows is found"; else fail "meaning path: $(head -n 5 "$tmp/out.txt")"; fi
 
   # The pool of worker threads, in this statically linked binary, on this system.
   if synaptic run --threads 2 "$examples/semantic_search.synaptic" > "$tmp/out.txt" 2>&1 && cmp -s "$tmp/out.txt" "$examples/semantic_search.expected"; then

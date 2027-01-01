@@ -6220,6 +6220,11 @@ struct Checker::Impl {
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::String), "the name of the variable");
       return option_of(make(K::String));
     }
+    if (fn == "grammar_folder") {
+      need(kIo, &e, e.span, "`grammar_folder`");
+      (void)arity(e, 0, 0);
+      return make(K::String);
+    }
     if (fn == "random_bytes") {
       need(kIo, &e, e.span, "`random_bytes`");
       if (arity(e, 1, 1)) expect_type(arg(0), make(K::Int), "the number of bytes");
