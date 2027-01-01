@@ -222,7 +222,7 @@ D="$T/sections"
 # one text, whose steps from kind to kind lie far apart
 awk 'BEGIN { srand(7); printf "Town1 was founded in 1867. Anna Berg founded Northport. "; for (i = 0; i < 4000; i++) { k = i * 7919 % 4000 + 1;
   printf "Town%d is located in Region%d. A kind%d is a kind%d. ", i, i * 31 % 900, k, int(rand() * k);
-  if (i % 9 == 0) printf "\n" }; printf "Northport is located in Denmark. " }' > "$T/spread.txt"
+  if (i % 9 == 0) printf "\n" }; printf "Northport is located in Denmark. Anna Maria Berg was born in 1950. " }' > "$T/spread.txt"
 "$M" --repo "$D" --branch every ingest "$T/spread.txt" > /dev/null
 "$M" --repo "$D" ingest --section 200 "$T/spread.txt" > "$T/sections.out"
 has "sections: told what was written" "$(cat "$T/sections.out")" " sections of "
@@ -245,6 +245,8 @@ done
 has "sections: a question in words" "$("$M" --repo "$D" ask "When was Town1 founded?")" "Town1 was founded in 1867."
 has "sections: a question of two steps, each in a section of its own" "$("$M" --repo "$D" ask "Where is the town that Anna Berg founded located?")" "  fits
     Northport be located in Denmark"
+has "sections: and one whose steps call a person by two names" "$("$M" --repo "$D" ask "When was the woman who founded Northport born?")" "  fits
+    Anna Maria Berg be born in 1950"
 # the index finds the same entries, whichever file has them: a name, a kind of link and a year that only the first section says, a word; and all
 entries() { grep -B1 -A1 '^  is ' | grep -v '^--'; }
 for q in kind77 founded 1867 located -ness; do
