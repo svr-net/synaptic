@@ -25,7 +25,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
-Release 14.1.1, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.2.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -360,6 +360,9 @@ puts the same sentences and questions to the site's engine and fails when a fact
 
 ## Measured
 
+**Release 14.2.0** reads logs, lists and tables too (below, "Logs and lists"). English it reads as 14.1.1 does: the quality gate's report is the same but
+for the version.
+
 **Release 14.1.1** reads as 14.1.0 does, and links words in 18% less time (below, "Where the time of reading goes"). The quality gate's report
 is the same to the byte. The speed of whole texts, in the tables below, was not measured again.
 
@@ -464,7 +467,7 @@ question.
   thread, linking the words of 3,329 sentences takes 3.8 s (4.7 s with 14.1.0), looking the words up 0.3 s, taking 11,318 facts from the links
   1.0 s, and cutting the text 1 ms at most; with four threads linking takes 1.2 s (1.4 to 1.5 s with 14.1.0). With 14.1.0, half of the time of linking went
   into the 439 sentences of more than 40 words, and two fifths into the 733 that no linkage links whole.
-- **Logs and lists**, measured after 14.1.1, each read whole and compared with what a program written by hand finds: of a list of packages (400,000
+- **Logs and lists**, measured with 14.2.0, each read whole and compared with what a program written by hand finds: of a list of packages (400,000
   bytes) all 5,250 fields that are no text, and none that is not there; of 117,116 bytes of folder listings 1,324 of the 1,327 files in their
   folders, and none wrong. A log of 9.7 MB, made for this of six kinds of line, is read in 2.7 to 2.9 s on 4 processors with 301 MB of memory at most,
   all its 612,500 facts said. Of the real log of a package manager (254,020 bytes) and 20 logs and tables made for
