@@ -40,6 +40,14 @@ await meaning.put('folded', long, { fold: 1 });
 await meaning.put('unfolded', long);
 check('a reading brought up to date as it goes gives the same program', (await meaning.verify('folded')) === (await meaning.verify('unfolded')),
       (await meaning.verify('folded')) + ' against ' + (await meaning.verify('unfolded')));
+// a source of lines is read by a grammar found in it, whatever pieces it comes in
+const table = Buffer.from('name  age  city\n' + Array.from({ length: 9000 }, (_, i) => `n${i}  ${20 + i % 50}  town${i % 9}`).join('\n') + '\n');
+has('lines: a table is told from a text', await meaning.put('table', table), '; read as lines of a form');
+async function* rowsOf() { for (let at = 0; at < table.length; at += 10000) yield table.subarray(at, at + 10000); }
+await meaning.put('rows', rowsOf());
+check('lines: in pieces the same program', (await meaning.verify('table')) === (await meaning.verify('rows')));
+has('lines: ask', await meaning.ask('table', 'n7'), 'n7 have city town7');
+for (const b of ['table', 'rows']) await meaning.deleteBranch(b);
 // in sections: the same facts and answers as in one file, and the branch as one file and back
 const lines = async b => (await meaning.facts(b, 1e6)).split('\n').sort().join('\n');
 const regions = Buffer.from(Array.from({ length: 600 }, (_, i) => JSON.stringify({ text: `Region${i + 1} is part of Region${Math.floor((i + 1) / 7)}. Region${i + 1} exports wheat.` })).join('\n'));

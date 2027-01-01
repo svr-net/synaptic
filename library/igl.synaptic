@@ -838,6 +838,7 @@ private struct Look {
 // A line or record that is not understood in full: what was said of it, and which of its lines were left, by the rule that took them.
 private struct Half {
   record: String,
+  at: Int,
   said: List<List<String>>,
   left: List<List<String>>,
 }
@@ -850,12 +851,16 @@ private struct Half {
 //   let more = try s.finish();
 //
 // Of its fields: `grown` is how often a grammar was found or grew, `unread` how many lines and records were let go that are not understood
-// in full. What came and is not read is a line that has no end yet, `cut`, the last record, `rest`, and all `lines` while there is no
-// grammar. `looks` has for each rule that leaves lines, and under "" for the grammar, when a form is looked for.
+// in full, and `places` where in the text, in bytes, the line or record begins that says each of the facts last given. What came and is not
+// read is a line that has no end yet, `cut`, the last record, `rest`, and all `lines` while there is no grammar; `starts` has where each
+// line of these begins, and `taken` how much of the text was divided into lines. `looks` has for each rule that leaves lines, and under "" for the grammar, when a form is looked for.
 struct IglStream {
   name: String,
   grown: Int,
   unread: Int,
+  places: List<Int>,
+  private taken: Int,
+  private starts: List<Int>,
   private cut: Bytes,
   private rest: String,
   private lines: List<String>,
@@ -873,7 +878,7 @@ def IglStream.start(name: String) -> Result<IglStream, String> with actor_io {
     true => Some(try igl_reader(name)),
     false => None,
   };
-  return Ok(IglStream(name, 0, 0, [], "", [], reader, [], map()));
+  return Ok(IglStream(name, 0, 0, [], 0, [], [], "", [], reader, [], map()));
 }
 
 // What the lines say that this piece of the text completes, and of earlier ones what is understood only now. A piece may end anywhere.
@@ -883,6 +888,7 @@ def IglStream.add(inout s: IglStream, piece: Bytes) -> Result<List<List<String>>
     end -= 1;
   }
   if (end == 0) {
+    s.places = [];
     s.cut = list.concat(s.cut, piece);
     return Ok([]);
   }
@@ -918,14 +924,17 @@ private def is_time(inout s: IglStream, rule: String, n: Int) -> Bool {
 
 // A form is looked for after as many lines whatever the pieces are, so that how a text is cut changes nothing of what is said.
 private def go_on(inout s: IglStream, more: String, last: Bool) -> Result<List<List<String>>, String> with actor_io {
-  var block = s.rest + more;
+  s.places = [];
+  let fresh = starts_in(more, s.taken);
+  s.taken += len(more);
+  var lines = txt.lines(more);
   if (is_none(s.reader)) {
-    let lines = txt.lines(more);
     var at = 0;
     while (at < len(lines) && is_none(s.reader)) {
       let n = min(look_of(s, "").due, len(lines) - at);
       for i in at .. at + n {
         s.lines.append(lines[i]);
+        s.starts.append(fresh[i]);
       }
       at += n;
       let now = is_time(inout s, "", n);
@@ -935,6 +944,7 @@ private def go_on(inout s: IglStream, more: String, last: Bool) -> Result<List<L
       if (len(s.lines) > MOST) {
         s.unread += len(s.lines) - MOST;
         s.lines = slice(s.lines, len(s.lines) - MOST, len(s.lines));
+        s.starts = slice(s.starts, len(s.starts) - MOST, len(s.starts));
       }
     }
     if (last && is_none(s.reader)) {
@@ -944,41 +954,51 @@ private def go_on(inout s: IglStream, more: String, last: Bool) -> Result<List<L
       if (last) {
         s.unread += len(s.lines);
         s.lines = [];
+        s.starts = [];
       }
       return Ok([]);
     }
-    block = txt.join(list.concat(s.lines, slice(lines, at, len(lines))), "\n") + "\n";
+    lines = list.concat(s.lines, slice(lines, at, len(lines)));
+    s.starts = list.concat(s.starts, slice(fresh, at, len(fresh)));
     s.lines = [];
   } else {
     let reader = unwrap(s.reader);
     let how = reader.records.how;
+    let goes_on = how != "" && !last && len(s.rest) + len(more) < LONGEST && !list.any(lines, fn(l: String) => divides(reader, l));
+    s.starts = list.concat(s.starts, fresh);
     // while no line divides them, the last record goes on
-    if (how != "" && !last && len(block) < LONGEST && !list.any(txt.lines(more), fn(l: String) => divides(reader, l))) {
-      s.rest = block;
+    if (goes_on) {
+      s.rest += more;
       return Ok([]);
     }
+    lines = list.concat(txt.lines(s.rest), lines);
   }
   s.rest = "";
   let reader = unwrap(s.reader);
-  var records = igl_records(reader, block);
+  let how = reader.records.how;
+  let starts = s.starts;
+  s.starts = [];
+  let parts = run.divided(lines, how, fn(l: Bytes) => is_some(run_all(reader, reader.records.rule, l, 0)));
+  var records = list.collect(parts, fn(r: run.Lines) => run.written(lines, how, r));
   // the last record may go on, but where a line that stands between two ends it
-  if (reader.records.how != "" && !last && len(records) > 0 && len(records[len(records) - 1]) < LONGEST) {
-    let lines = txt.lines(block);
-    if (reader.records.how != "between" || !divides(reader, lines[len(lines) - 1])) {
+  if (how != "" && !last && len(records) > 0 && len(records[len(records) - 1]) < LONGEST) {
+    if (how != "between" || !divides(reader, lines[len(lines) - 1])) {
       s.rest = records[len(records) - 1];
+      s.starts = slice(starts, parts[len(records) - 1].from, len(starts));
       records = slice(records, 0, len(records) - 1);
     }
   }
   var out: List<List<String>> = [];
   let before = s.grown;
-  let read = list.par_collect(records, fn(r: String) => half_read(reader, r));
+  let read = list.par_collect(list.range(0, len(records)), fn(i: Int) => half_read(reader, records[i], starts[parts[i].from]));
   for i in 0 .. len(read) {
     var h = read[i];
     if (s.grown > before && len(h.left) > 0) {
-      h = half_read(unwrap(s.reader), records[i]);
+      h = half_read(unwrap(s.reader), h.record, h.at);
     }
     for f in h.said {
       out.append(f);
+      s.places.append(h.at);
     }
     if (len(h.left) > 0) {
       s.halves.append(h);
@@ -1006,6 +1026,18 @@ private def go_on(inout s: IglStream, more: String, last: Bool) -> Result<List<L
     s.halves = [];
   }
   return Ok(out);
+}
+
+// Where each line of a text begins, the text itself at `from`.
+private def starts_in(block: String, from: Int) -> List<Int> {
+  var out: List<Int> = [];
+  let b = bytes(block);
+  for i in 0 .. len(b) {
+    if (i == 0 || int(b[i - 1]) == 10) {
+      out.append(from + i);
+    }
+  }
+  return out;
 }
 
 // Whether a line divides the records: with "on" it is one that does not go on with the record before it.
@@ -1036,10 +1068,10 @@ private def take_out(g: String) with actor_io {
   remove(Grammars, list.concat(list.collect(under(Grammars, g), fn(h: Hit<Grammars>) => h.name), [g]));
 }
 
-private def half_read(reader: IglReader, record: String) -> Half {
+private def half_read(reader: IglReader, record: String, at: Int) -> Half {
   return match (run_all(reader, reader.first, bytes(record), 0)) {
-    Some(facts) => Half(record, run.finished(facts), list.keep(run.left(facts), fn(l: List<String>) => l[1] != "" && role_of(reader, l[0]) >= 0)),
-    None => Half(record, [], match (record == "") {
+    Some(facts) => Half(record, at, run.finished(facts), list.keep(run.left(facts), fn(l: List<String>) => l[1] != "" && role_of(reader, l[0]) >= 0)),
+    None => Half(record, at, [], match (record == "") {
       true => [],
       false => [[reader.first, record]],
     }),
@@ -1077,10 +1109,11 @@ private def grow(inout s: IglStream, inout out: List<List<String>>, rule: String
   s.looks[rule] = Look(ENOUGH, ENOUGH);
   var halves: List<Half> = [];
   for h in s.halves {
-    let again = half_read(grown, h.record);
+    let again = half_read(grown, h.record, h.at);
     for f in again.said {
       if (!list.contains(h.said, f)) {
         out.append(f);
+        s.places.append(h.at);
       }
     }
     if (len(again.left) > 0) {

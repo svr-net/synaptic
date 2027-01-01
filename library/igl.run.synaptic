@@ -65,13 +65,32 @@ def piece(b: Bytes, at: Int, end: Int) -> String {
   return text(slice(b, at, end));
 }
 
+// Some lines of a text, from one on and before another.
+struct Lines {
+  from: Int,
+  to: Int,
+}
+
 // The records of a text, how a line that `fits` divides them: "from" it on, "on" with it, or "between" them; "" makes each line one.
 def records(block: String, how: String, fits: Fn(Bytes) -> Bool) -> List<String> {
   let lines = txt.lines(block);
+  return list.collect(divided(lines, how, fits), fn(r: Lines) => written(lines, how, r));
+}
+
+// A record as it is read: its lines, each with its end, or where a record is a line, that.
+def written(lines: List<String>, how: String, r: Lines) -> String {
+  return match (how == "") {
+    true => lines[r.from],
+    false => txt.join(slice(lines, r.from, r.to), "\n") + "\n",
+  };
+}
+
+// Which lines of a text make its records.
+def divided(lines: List<String>, how: String, fits: Fn(Bytes) -> Bool) -> List<Lines> {
   if (how == "") {
-    return lines;
+    return list.collect(list.range(0, len(lines)), fn(i: Int) => Lines(i, i + 1));
   }
-  var out: List<String> = [];
+  var out: List<Lines> = [];
   var from = 0;
   for i in 0 .. len(lines) + 1 {
     let ends = i == len(lines) || i > from && fits(bytes(lines[i])) != (how == "on") || i == from && how == "between" && fits(bytes(lines[i]));
@@ -79,7 +98,7 @@ def records(block: String, how: String, fits: Fn(Bytes) -> Bool) -> List<String>
       continue;
     }
     if (i > from) {
-      out.append(txt.join(slice(lines, from, i), "\n") + "\n");
+      out.append(Lines(from, i));
     }
     from = match (how == "between") {
       true => i + 1,

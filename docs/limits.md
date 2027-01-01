@@ -22,7 +22,10 @@
   the sample has only two or three different ones, as `rack r0` and `rack r1`, may get no rule, and then what stands under it is not said.
   A grammar that grows with a stream (`IglStream`) gets more ways for the lines of its rules, but the first 1,000 lines settle whether lines make records,
   how those are divided and how deep they nest; a rule made too narrow or too wide by the first lines stays; and a kind of line that is less than half
-  of those not understood is not found. `std:links` and the grammar of English are not written in IGL. The first way of a rule that fits
+  of those not understood is not found. `meaning` reads a source by such a grammar when its first 64 KiB have a form that fits four fifths of
+  the lines and fewer than a fifth end as sentences do. A list of half a dozen lines or fewer may show no form, and is read as sentences then; so is every row
+  of a dataset. A list of footnotes may be taken for lines. What a field of more than eight words says is left out, as text, and counted; of a record of several lines only where it begins is known; and
+  each line is said of one field of it, which the grammar chooses: in a log it may be what is done ("install") and not what it is done to. `std:links` and the grammar of English are not written in IGL. The first way of a rule that fits
   is taken for good, a rule that begins with a call of itself is refused, and rules nest at most 64 deep.
 - A pattern of edges (`match ("a") -["road"]->{1, 3} ("b") in S`) gives one way for each
   entry it can end at, the one with the fewest edges, and no others; an edge has a tag and no

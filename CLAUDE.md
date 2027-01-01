@@ -347,6 +347,10 @@ program written in it that keeps what texts say and answers questions about them
   most, still by spin-wait and compare-exchange alone; so a waiting `serve` takes 2 to 3% of one processor, not all of them. Questions are
   no faster for it, and one asked after a rest takes 0.7 ms more)
 
+- "go ahead with letting meaning read logs and lists by IGL" (settled as: a source whose first lines have a form and do not end as sentences
+  do is read by a grammar found in it, which grows with it and is not kept, as it comes from the source alone; a field is a fact of the thing its
+  line is about, "bash have version 5.2", told and asked as any other. English is read by its written grammar as before)
+
 ## Where a thing belongs
 
 - The language owns its compiler and runtime, spaces (geometry, index, how entries meet, saving and loading), files and formats,

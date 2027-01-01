@@ -1136,7 +1136,7 @@
 <dt id="std-igl-igl_records"><code>igl_records(reader: IglReader, block: String) -&gt; List&lt;String&gt;</code></dt>
 <dd>The records of a text, each to be read by <code>igl_read</code>: its lines, or as many lines as belong together where the grammar divides records. The last may go on in the text that follows.</dd>
 <dt id="std-igl-IglStream-start"><code>IglStream.start(name: String) -&gt; Result&lt;IglStream, String&gt; with actor_io</code></dt>
-<dd>A stream of lines whose grammar is found as they come and grows with them. It is in the space under that name; where there is one already, the stream goes on with it. <code>grown</code> is how often a grammar was found or grew, <code>unread</code> how many lines and records were let go that are not understood in full.</dd>
+<dd>A stream of lines whose grammar is found as they come and grows with them. It is in the space under that name; where there is one already, the stream goes on with it. <code>grown</code> is how often a grammar was found or grew, <code>unread</code> how many lines and records were let go that are not understood in full, and <code>places</code> where in the text the line or record of each fact last given begins, in bytes.</dd>
 <dt id="std-igl-IglStream-add"><code>IglStream.add(inout s: IglStream, piece: Bytes) -&gt; Result&lt;List&lt;List&lt;String&gt;&gt;, String&gt; with actor_io</code></dt>
 <dd>What the lines say that this piece completes, and of earlier ones what is understood only now. A piece may end anywhere.</dd>
 <dt id="std-igl-IglStream-finish"><code>IglStream.finish(inout s: IglStream) -&gt; Result&lt;List&lt;List&lt;String&gt;&gt;, String&gt; with actor_io</code></dt>

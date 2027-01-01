@@ -22,12 +22,36 @@
 </section>
 
 <section class="section">
+<h2 id="lines">Logs, Lists and Tables</h2>
+<p class="story">A file need not be prose. When its lines have a form, that form is found, and each line is read by it.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<p>Here <code>packages.txt</code> is a table whose first lines are <code>name size installed</code> and <code>bash 1900 2026-11-20</code>, and <code>shells.txt</code> says “Bash is a shell.”</p>
+<pre><code>$ meaning ingest packages.txt shells.txt
+$ meaning ask bash
+bash (individual)
+  stated
+    bash have installed 2026-11-20	0ffd3f9e7dbb:27
+    bash have size 1900	0ffd3f9e7dbb:27
+bash (kind)
+  stated
+    bash be shell	7680ca1bddd5:0
+  is         shell
+</code></pre>
+<ul>
+<li>The first 64 KiB settle it: a form fits four fifths of the lines, and fewer than a fifth end as sentences do. The grammar is found by <a href="library.html#igl"><code>std:igl</code></a> and grows when lines of another kind come.</li>
+<li>Each field is a fact of what its line is about, by the field’s name, or its number where it has none. A field of more than eight words is text, and is left out.</li>
+<li>A log of 9.7 MB is read in 2.7 s on 4 processors. Of a list of packages all 5,250 fields that are no text were said, and none that is not there.</li>
+</ul>
+</details>
+</section>
+
+<section class="section">
 <h2 id="two">Two Ways In</h2>
 <p class="story">Into a space of your own program, or into a store.</p>
 <details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
 <ul class="def-list">
 <li><span class="term"><code>read_into(S, path)</code></span><span>a call of the language: what the text says is in your space, beside what you put there yourself. <a href="spaces.html#read">How to use it</a>. It does not keep where in the text a fact stands</span></li>
-<li><span class="term"><code>meaning ingest FILE…</code></span><span>into a store: any number of sources, each fact with its place</span></li>
+<li><span class="term"><code>meaning ingest FILE…</code></span><span>into a store: any number of sources, texts or <a href="#lines">lines of a form</a>, each fact with its place</span></li>
 <li><span class="term"><a href="ask.html">the page</a></span><span>a text you type, or a file. <code>.json</code> and <code>.jsonl</code> are read as rows, one text to a row</span></li>
 </ul>
 </details>
