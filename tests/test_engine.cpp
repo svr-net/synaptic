@@ -1832,6 +1832,25 @@ TEST(engine, files_are_streams_read_and_written_in_pieces) {
   expect_runtime_error("def main() with io {\n  let r = read(stdin(), 0);\n}\n", 2, "between 1 and 1073741824 bytes");
 }
 
+TEST(engine, a_program_is_told_where_the_grammar_is) {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synaptic-grammar-" + std::to_string(::getpid()));
+  const char* const before = std::getenv("SYNAPTIC_GRAMMAR");
+  const std::string kept = before != nullptr ? before : "";
+  // the folder the environment names, whether or not it is there
+  ::setenv("SYNAPTIC_GRAMMAR", dir.c_str(), 1);
+  const Outcome named = run_ok("def main() with io {\n  print(grammar_folder());\n}\n");
+  CHECK_EQ(named.lines.size(), 1u);
+  if (named.lines.size() == 1) CHECK_EQ(named.lines[0], dir.string());
+  // one that names nothing counts as none
+  ::setenv("SYNAPTIC_GRAMMAR", "", 1);
+  const Outcome unnamed = run_ok("def main() with io {\n  print(grammar_folder() == \"\");\n}\n");
+  CHECK_EQ(unnamed.lines.size(), 1u);
+  if (unnamed.lines.size() == 1) CHECK_EQ(unnamed.lines[0], std::string("false"));
+  if (before != nullptr) ::setenv("SYNAPTIC_GRAMMAR", kept.c_str(), 1);
+  else ::unsetenv("SYNAPTIC_GRAMMAR");
+}
+
 TEST(engine, directories_the_environment_and_random_bytes) {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("synaptic-dirs-" + std::to_string(::getpid()));

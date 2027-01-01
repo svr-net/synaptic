@@ -206,6 +206,8 @@
 <dd>The program's command-line arguments, anywhere in the program (<code>main</code> may also take them as a parameter).</dd>
 <dt id="fn-env"><code>env(name: String) -&gt; Option&lt;String&gt; with io</code></dt>
 <dd>The variable <code>name</code> of the environment the program was started with, or <code>None</code>.</dd>
+<dt id="fn-grammar_folder"><code>grammar_folder() -&gt; String with io</code></dt>
+<dd>The folder with the grammar of English and its words, <code>en.grammar</code> and <code>en.words</code>, where <code>read_into</code> looks for them: the one <code>SYNAPTIC_GRAMMAR</code> names, else <code>grammar</code> beside the program or beside the folder it is in, else that of the compiler that made it.</dd>
 <dt id="fn-random_bytes"><code>random_bytes(n: Int) -&gt; Bytes with io</code></dt>
 <dd><code>n</code> bytes from the operating system's source of randomness (<code>/dev/urandom</code>), for keys and nonces; at most 1073741824 at a time.</dd>
 <dt id="fn-clock_ns"><code>clock_ns() -&gt; Int with io</code></dt>

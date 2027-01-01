@@ -1420,6 +1420,9 @@ TEST(checker, files_need_the_io_effect_and_stay_where_they_are_opened) {
   CHECK_REJECTS("def f() -> Bool { return is_dir(\"x\"); }", "E0401");
   CHECK_REJECTS("def f() -> Option<String> { return env(\"HOME\"); }", "E0401");
   CHECK_REJECTS("def f() -> Bytes { return random_bytes(16); }", "E0401");
+  CHECK_ACCEPTS("def f() -> String with io { return grammar_folder(); }");
+  CHECK_REJECTS("def f() -> String { return grammar_folder(); }", "E0401");
+  CHECK_REJECTS("def f() with io { let r = grammar_folder(\"x\"); }", "E0303");
   CHECK_REJECTS("def f() { let r = list_dir(\".\"); }", "E0401");
   CHECK_REJECTS("def f() with io { make_dir(\"a\"); }", "E0316");
   CHECK_REJECTS("def f() with io { remove_dir(\"a\"); }", "E0316");

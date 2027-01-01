@@ -4017,6 +4017,7 @@ Directories, the environment and the operating system's random bytes need `io` t
 | `is_dir(path)` | a `Bool`: there is a directory at `path` |
 | `modified_ms(path)` | `Result<Int, String>`: when the file or directory was last changed, in milliseconds since 1970-01-01T00:00:00Z, as `unix_ms()` counts |
 | `env(name)` | `Option<String>`: the variable of the environment the program was started with; a WebAssembly program has the same as a native one |
+| `grammar_folder()` | a `String`: the folder with the grammar of English and its words, which `read_into` reads by ("A text read into a space" says where it looks) |
 | `random_bytes(n)` | `Bytes`: `n` bytes from the operating system's source of randomness (`/dev/urandom`), for keys and nonces; at most 1073741824 at a time |
 
 ```synaptic
@@ -4959,7 +4960,8 @@ some of a kind. Of a pronoun it is said by the name it stands for, as "it" is as
   ([measured](measured.md#a-text-read-into-a-space)); a program that reads no text loads neither. The
   grammar and its words are two files, `en.grammar` and `en.words`: a program finds them in the folder that
   the environment variable `SYNAPTIC_GRAMMAR` names, else in the folder `grammar` beside it or beside the
-  folder it is in, else in that of the compiler that made it.
+  folder it is in, else in that of the compiler that made it. `grammar_folder()` gives that folder to a
+  program that reads by the two files itself: `read_file(grammar_folder() + "/en.grammar")`.
 
 ### Functions that take a space
 

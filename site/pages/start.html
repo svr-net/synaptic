@@ -14,16 +14,21 @@ tar -xzf synaptic-{version}-linux-x86_64.tar.gz
 export PATH="$PWD/synaptic-{version}/bin:$PATH"
 synaptic --version
 </code></pre>
-<p>The tree works from wherever it is unpacked: <code>synaptic build</code> finds its headers and library beside the binary. The README, the changelog, the license and the documents (<code>docs/</code>) are in it, and in <code>grammar/</code> the grammar of English and its words, which <code>read_into</code> reads by: keep that folder beside <code>bin/</code>, or name it with <code>SYNAPTIC_GRAMMAR</code>.</p>
+<p>Two commands are in it: <code>synaptic</code>, the language, and <code>meaning</code>, which reads texts and answers questions about them:</p>
+<pre data-lang="sh"><code>echo "Marie Curie won the Nobel Prize in 1903." &gt; text.txt
+meaning put text.txt
+meaning ask "Marie Curie"
+</code></pre>
+<p>The tree works from wherever it is unpacked: <code>synaptic build</code> finds its headers and library beside the binary. The README, the changelog, the license and the documents (<code>docs/</code>) are in it, and in <code>grammar/</code> the grammar of English and its words, which <code>meaning</code> and <code>read_into</code> read by: keep that folder beside <code>bin/</code>, or name it with <code>SYNAPTIC_GRAMMAR</code>.</p>
 <ul>
-<li><code>bin/synaptic</code> is linked statically: it asks for no library of the system it runs on, the C++ library included.</li>
+<li><code>bin/synaptic</code> and <code>bin/meaning</code> are linked statically: they ask for no library of the system they run on, the C++ library included.</li>
 <li><code>synaptic build</code> needs a C++20 compiler on the machine (<code>c++</code>, <code>$CXX</code> or <code>--cxx COMPILER</code>) with C and C++ libraries no older than those the library was built against: g++ 13.3.0 and glibc 2.39.</li>
 </ul>
 <p><code>docker build --target dist</code> makes the tarball, then uses it in an image that did not build it. What that showed:</p>
 <div class="table-wrap"><table>
 <thead><tr><th>System</th><th>As the image comes, with no compiler</th><th>With the g++ of that system added</th></tr></thead>
 <tbody>
-<tr><td>Debian 13, glibc 2.41</td><td>the checksum holds; <code>--version</code>, and <code>run</code>, <code>check</code> and <code>fmt --check</code> on every example, are as expected</td><td>g++ 14.2.0: <code>synaptic build</code> compiles every example, and each program prints what is expected</td></tr>
+<tr><td>Debian 13, glibc 2.41</td><td>the checksum holds; <code>--version</code>, and <code>run</code>, <code>check</code> and <code>fmt --check</code> on every example, are as expected; <code>meaning</code> reads a text and answers</td><td>g++ 14.2.0: <code>synaptic build</code> compiles every example, and each program prints what is expected</td></tr>
 <tr><td>Debian 12, glibc 2.36 (tried once by hand)</td><td>the same</td><td>g++ 12.2.0: <code>synaptic build</code> fails at the link; the library asks for <code>__isoc23_strtoull</code> and <code>std::string::_M_replace_cold</code>, which that system's libraries do not have</td></tr>
 </tbody></table></div>
 <p class="note">Not verified: other distributions, clang++ for <code>synaptic build</code>, a C library other than glibc. There is no build for other processors or systems.</p>

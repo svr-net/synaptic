@@ -66,7 +66,7 @@ if "$M" --repo "$R" ask Atlantis > /dev/null 2>&1; then bad "an unknown name is 
 # The words that read the sources, kept in the store once under their SHA-256 and named by each source; a source can be read by words the
 # store keeps, chosen by their SHA-256, and without words beside the grammar, by those that read the branch's last source. The grammar
 # is Synaptic's and in no store.
-G=${MEANING_GRAMMAR:-/app/build/en.grammar}
+G=${MEANING_GRAMMAR:-/app/build/grammar/en.grammar}
 W=${G%.grammar}.words
 w=$(sha256sum "$W" | cut -c1-64)
 if cmp -s "$W" "$R/$w.words"; then ok "words: kept in the store under their SHA-256"; else bad "words: $R/$w.words are not those read with"; fi

@@ -25,6 +25,8 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 word, link, suffix or name, and where that is kept. `tests/index_test.mjs` reads the files with code of its own and fails when the index
 lacks anything that is in them; every release has to pass it.
 
+The release's download for Linux on x86_64 has `meaning` ready to run, in `bin/` ([install](../README.md#install)).
+
 Release 14.3.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
@@ -281,9 +283,9 @@ The store is `--repo` (default `$MEANING_REPO`, else `./.meaning`): one `<branch
 `sections/`, the words that read their sources, each once as `<SHA-256>.words`, and nothing else. The grammar is not in the store: it is
 Synaptic's, the same whatever is read, and the words are tagged with the SHA-256 of the grammar whose patterns they fill, so that a source
 can be read again as it was. Each source names its words (`sources`, `info`), and `verify` checks that the store keeps those the branch's
-sources name and that their bytes are what their name says. `MEANING_GRAMMAR` names the grammar (else `/app/build/en.grammar`, where the
-Dockerfile puts it). `docker build --target tools -o out/tools .` gives it beside the executable; there, set
-`MEANING_GRAMMAR=out/tools/en.grammar`. The words are `en.words` beside it, else those the store keeps that read
+sources name and that their bytes are what their name says. `MEANING_GRAMMAR` names the grammar, else it is
+`en.grammar` in the folder `grammar` beside the executable or beside the folder that is in, as a release and
+`docker build --target tools -o out/tools .` have it. The words are `en.words` beside it, else those the store keeps that read
 the branch's last source; `--words SHA256` reads with some the store keeps. A question asks the same words what a form is a form of ("grew"). `facts --fields` gives each fact's subject, denial, hedge, kind path, kind words,
 object and place, separated by tabs.
 `SYNAPTIC_MATH` (`cpu`, `shared`, `gpu` or `qpu`) is the math backend the engine's kernels run on; a name that is none of

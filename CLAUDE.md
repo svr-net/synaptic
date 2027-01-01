@@ -363,6 +363,8 @@ program written in it that keeps what texts say and answers questions about them
   style as the rest of synaptic" (settled as: `std:writing` makes sentences of facts by the grammar that reads them, and gives a sentence
   only when the reader finds in it those facts and no other; `ask`, `find` and `path` begin with them, and the facts stand below as before;
   nothing is learned from text, and the words it needs are entries of the grammar)
+- "go ahead with adding meaning to the download" (settled as: a release's download has both commands in `bin/`, `synaptic` and `meaning`, which
+  both read by the one folder `grammar` in it and need no library of the system)
 
 ## Where a thing belongs
 

@@ -160,7 +160,18 @@ export PATH="$PWD/synaptic-<version>/bin:$PATH"
 synaptic --version
 ```
 
-`run`, `check` and `fmt` need nothing else. `build` hands its work to the C++20 compiler of the machine (`c++`, or `--cxx`),
+Two commands are in it: `synaptic`, the language, and `meaning`, which reads texts and answers questions about them
+([what it does](meaning/README.md)):
+
+```
+echo "Marie Curie won the Nobel Prize in 1903." > text.txt
+meaning put text.txt
+meaning ask "Marie Curie"
+```
+
+`meaning` needs nothing else. It keeps what it read in the folder `.meaning`, where you start it.
+
+`synaptic run`, `check` and `fmt` need nothing else either. `build` hands its work to the C++20 compiler of the machine (`c++`, or `--cxx`),
 and needs glibc 2.39 and g++ 13 or newer: Ubuntu 24.04 and Debian 13 work, Debian 12 does not.
 
 For web pages you need [Emscripten](https://emscripten.org) (3.1.6 and 7.0.5 are tested). Make Synaptic's own part for it once,
@@ -170,7 +181,7 @@ which takes a few minutes; then `synaptic build --target wasm` works:
 sh synaptic-<version>/lib/wasm/make.sh
 ```
 
-The folder `grammar/` has what English is read by: a compiled program that calls `read_into` finds it where it was built, or beside
+The folder `grammar/` has what English is read by: `meaning` and every program that calls `read_into` find it beside `bin/`; a program you compile finds it where it was built, or beside
 itself, or where the environment variable `SYNAPTIC_GRAMMAR` says. How the grammar links the words of a sentence is shown by
 
 ```

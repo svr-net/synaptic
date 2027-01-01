@@ -588,7 +588,7 @@ int cmd_build(const Args& args) {
   // A section for each function and each table, here and in the runtime library, so that the linker can leave out
   // those nothing reaches: the program carries what it uses.
   std::string flags = " -std=c++20 -O2 -ffp-contract=off -ffunction-sections -fdata-sections -I" + shell_quote(include_dir) + " ";
-  if (const std::string grammar = find_grammar(include_dir); !(wasm && args.lib) && !grammar.empty() && cpp.find("&cf::reading") != std::string::npos) {
+  if (const std::string grammar = find_grammar(include_dir); !(wasm && args.lib) && !grammar.empty() && cpp.find("#ifdef SYNAPTIC_GRAMMAR") != std::string::npos) {
     flags += "-DSYNAPTIC_GRAMMAR=" + shell_quote('"' + grammar + '"') + " ";
   }
   std::string links;  // after the runtime, as a linker reads libraries

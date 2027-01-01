@@ -499,7 +499,7 @@ class Generator {
     }
     const std::string parts = parts_used();
     if (!parts.empty()) out_ += "  program.parts = {" + parts + "};\n";
-    if (built_ins_.count(std::string(kReadingOpen)) != 0) out_ += "#ifdef SYNAPTIC_GRAMMAR\n  program.grammar = SYNAPTIC_GRAMMAR;\n#endif\n";
+    if (built_ins_.count(std::string(kReadingOpen)) + built_ins_.count("grammar_folder") != 0) out_ += "#ifdef SYNAPTIC_GRAMMAR\n  program.grammar = SYNAPTIC_GRAMMAR;\n#endif\n";
     if (part_.empty()) source_lines(sources);  // a part of the runtime shows no lines of its own
     for (const ActorDecl* decl : actors) {
       const std::string& name = decl->name;
