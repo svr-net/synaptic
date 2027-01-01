@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.5.0
+
+`meaning ask` takes a whole question. A program written for 14.4 works as before, a store that an earlier release wrote is read as it is, and
+English is read as before. What is given to `ask` and ends with "?" is now read as a question, where it was looked up as a name.
+
 - **`meaning ask` takes a question in your own words**, with its "?": `meaning ask "Who discovered radium?"`. It is read by the grammar
   that read the texts. The answer is the facts that fit it, under `  fits`, with what the same places say beside them, and in
   words before. Of forty fresh questions to a gigabyte of web text 22 were answered, 7 more were given the right place, and 11 were missed;
