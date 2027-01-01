@@ -25,7 +25,7 @@
 //                        /rows or /filter), and its source the texts of its rows
 //   Reading the branch's program:
 //     info | verify | sources | facts [--fields] [N] | entities [N] | findings [N]
-//     ask NAME [--limit N] | path A B | impact NAME [HOPS] [--limit N]
+//     ask NAME|"QUESTION?" [--limit N] | path A B | impact NAME [HOPS] [--limit N]
 //     like NAME [--limit N]
 //                        the names nearest NAME, and what the texts say of both
 //     find SUBJECT KIND OBJECT [--limit N]

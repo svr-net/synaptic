@@ -1,0 +1,52 @@
+What causes cancer?
+  names: cancer | sort:  | AThing
+    Qq -[cause]-> cancer
+Which city did the king found?
+  names: king | sort: city | AThing
+    king -[may found]-> city
+When did Marie Curie win the Nobel Prize?
+  names: Marie Curie, Nobel Prize | sort:  | ATime
+    Marie Curie -[may win]-> Nobel Prize
+    Marie Curie -[may win in]-> Qq
+Where was the ship laid down?
+  names: ship | sort:  | APlace
+    ship -[be laid down in]-> Qq
+In which city was Mozart born?
+  names: Mozart | sort: city | AThing
+    Mozart -[be born in]-> city
+How much oil does Norway produce?
+  names: Norway, oil | sort: oil | AFigure
+    Norway -[may produce]-> oil
+What kind of social system do giraffes exhibit?
+  names: giraffe | sort: social system | AThing
+    giraffe -[may exhibit]-> social system
+To whom did the king give the land?
+  names: king, land | sort:  | AThing
+    king -[may give]-> land
+    king -[may give to]-> Qq
+What was the Roman name of Pompey the Great?
+  names: Roman, Pompey the Great, Roman name | sort:  | AThing
+    Roman -[name of]-> Pompey the Great
+    Pompey the Great -[be]-> Qq
+What does the private lab Lifescan offer?
+  names: Lifescan, private lab, private lab Lifescan offer | sort:  | AThing
+    Lifescan -[be]-> private lab
+    Lifescan -[may offer]-> Qq
+Who was Marie Curie in France?
+  names: Marie Curie, France | sort:  | AThing
+    Marie Curie -[be in]-> France
+Why is lead toxic?
+  names: lead | sort:  | AThing
+    lead -[be toxic to]-> Qq
+Does smoking cause cancer?
+  names: smoking, cancer | sort:  | AThing
+    smoking -[may cause]-> cancer
+The horde split into two khanates. Which was the other?
+  names: horde, khanate | sort:  | AThing
+    horde -[split into]-> khanate
+How do whales breathe?
+  names: whale | sort:  | AThing
+    whale -[may breathe to]-> Qq
+Why?
+  names:  | sort:  | AThing
+exit 0

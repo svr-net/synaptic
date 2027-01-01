@@ -1,0 +1,40 @@
+// Questions read by the grammar of English (std:reading.questions): what each names, and the facts that would answer it.
+import "std:files";
+import "std:links";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:reading.language";
+import "std:reading.questions";
+import "std:text";
+
+const QUESTIONS = [
+  "What causes cancer?", "Which city did the king found?",
+  "When did Marie Curie win the Nobel Prize?", "Where was the ship laid down?",
+  "In which city was Mozart born?", "How much oil does Norway produce?",
+  "What kind of social system do giraffes exhibit?", "To whom did the king give the land?",
+  "What was the Roman name of Pompey the Great?", "What does the private lab Lifescan offer?",
+  "Who was Marie Curie in France?", "Why is lead toxic?", "Does smoking cause cancer?",
+  "The horde split into two khanates. Which was the other?", "How do whales breathe?", "Why?"
+];
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try know(try read_file("../../grammar/en.grammar"), try read_file("../../grammar/en.words"));
+  let reader = try links_reader();
+  for question in QUESTIONS {
+    let q = read_question(reader, question);
+    print(question);
+    print("  names:", join(collect_written(q.names), ", "), "| sort:", q.sort.written(), "|", q.wants);
+    for f in q.facts {
+      print("   ", f.s.written(), "-[" + f.kind.words + "]->", f.o.written());
+    }
+  }
+  return Ok();
+}
+
+def collect_written(names: List<End>) -> List<String> {
+  var out: List<String> = [];
+  for e in names {
+    out.append(e.written());
+  }
+  return out;
+}

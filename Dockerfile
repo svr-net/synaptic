@@ -443,6 +443,7 @@ COPY --from=wasm-build /wasm/libsynaptic.a /opt/synaptic/lib/wasm/libsynaptic.a
 COPY tests/ tests/
 COPY examples/ examples/
 COPY docs/ docs/
+COPY grammar/en.grammar grammar/en.words grammar/
 RUN mkdir -p /out \
  && { { em++ --version | head -n 1; echo "node $(node --version)"; \
         SYNAPTIC_TARGET=wasm SYNAPTIC_SHARD=$SYNAPTIC_SHARD sh tests/native.sh /opt/synaptic/bin/synaptic /app/examples /app/docs/language.md /app/tests/native; } \

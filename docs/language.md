@@ -3643,6 +3643,48 @@ left: []
   words are tried, then shorter sentences. What no sentence says is in `left`. How much that is, is
   [measured](measured.md#facts-written-as-sentences).
 
+`std:reading.questions` reads a question by that grammar too: what it names, and the facts that would answer it, with
+`ASKED_FOR` at the end the question leaves open.
+
+```synaptic
+import "std:files";
+import "std:links";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:reading.language";
+import "std:reading.questions";
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try know(try read_file("grammar/en.grammar"), try read_file("grammar/en.words"));
+  let reader = try links_reader();
+  for question in ["Which city did the king found?", "Who discovered radium?", "Where was the ship laid down?"] {
+    let q = read_question(reader, question);
+    for f in q.facts {
+      print(f.s.written(), "|", f.kind.words, "|", f.o.written(), "|", q.sort.written(), "|", q.wants);
+    }
+  }
+  return Ok();
+}
+```
+
+prints
+
+```
+king | may found | city | city | AThing
+Qq | discover | radium |  | AThing
+ship | be laid down in | Qq |  | APlace
+```
+
+| | |
+|---|---|
+| `read_question(reader, question)` | a `Query`: what the question asks |
+| `Query` | `facts`, those that would answer it; `names`, what it names; `sort`, the sort of thing it asks for ("which city"), or `Nothing`; and `wants` |
+| `Wants` | `AThing`, `APlace` ("where"), `ATime` ("when") or `AFigure` ("how many", "how much") |
+
+- The links of the question say which word is asked for and which verb takes it, so the question is put as a statement and read as one. "Why is
+  lead toxic?" asks what it is toxic to.
+- It answers nothing by itself: a program looks for facts that are like those, as `meaning ask` does.
+
 The names of a module are the program's names once it is imported with a plain
 `import "std:list";`: such a program does not declare a `sort` of its own (E0305) unless
 that one is `private`. Imported by name - `import "std:list" as list;` - the module

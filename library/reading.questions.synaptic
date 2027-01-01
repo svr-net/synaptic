@@ -1,0 +1,324 @@
+// std:reading.questions - a question read by the grammar that reads what texts say: what it names, and what it asks for as the facts that
+// would answer it, with ASKED_FOR where the answer goes.
+//
+//   "What causes cancer?"                            ? -[cause]-> cancer
+//   "Which city did the king found?"                 king -[found]-> ?, a city
+//   "When did Marie Curie win the Nobel Prize?"      Marie Curie -[win]-> Nobel Prize, Marie Curie -[win in]-> ?, a time
+//
+// A question says the same as a statement but for the order of its words, and the links say which those are: the helping verb stands before
+// its subject (SI), and what is asked for before both (Qw, and B from it to the verb or the preposition that takes it). So its words are put
+// in the order of a statement, and that is read as any text is.
+private import "std:links";
+private import "std:list" as list;
+private import "std:text";
+private import "std:reading.english";
+private import "std:reading.facts";
+private import "std:reading.language";
+private import "std:reading.pronouns";
+
+// The name that stands for what is asked: no word of a text, and written as a name is.
+const ASKED_FOR = "Qq";
+
+// What sort of answer a question wants: a thing, when nothing more is known.
+enum Wants {
+  AThing,
+  APlace,
+  ATime,
+  AFigure,
+}
+
+// What a question asks for: the facts that would answer it, with ASKED_FOR at the end that is open; what else it names; which sort of
+// thing it wants, "city" of "which city", Nothing where it does not say; and whether that is a place, a time or a figure.
+struct Query {
+  facts: List<Read>,
+  names: List<End>,
+  sort: End,
+  wants: Wants,
+}
+
+// Reads a question. What stands before it is read as well: "The horde split into two khanates. Which was the other?"
+def read_question(reader: LinkReader, question: String) -> Query {
+  var out = Query([], [], Nothing, AThing);
+  for s in read_links(reader, question) {
+    // a sentence that is not linked whole is read by each of its phrases
+    var links: List<Link> = [];
+    for p in s.phrases {
+      if (len(p.readings) > 0) {
+        links = list.concat(links, p.readings[0]);
+      }
+    }
+    if (len(links) == 0) {
+      continue;
+    }
+    let t = one_reading(s, links, map());
+    let a = t.asking();
+    if (a.wants != AThing) {
+      out.wants = a.wants;
+    }
+    if (a.noun >= 0) {
+      out.sort = t.name(match (a.sort >= 0) {
+        true => a.sort,
+        false => a.noun,
+      });
+    }
+    let said = match (a.asks) {
+      true => t.as_statement(a),
+      false => slice(question, s.start, s.end),
+    };
+    var facts = read_facts(reader, said);
+    if (len(facts) == 0 && a.asks) {
+      // "Why is lead toxic?": a quality alone is no fact, but what it is so to or for is one
+      facts = read_facts(reader, slice(said, 0, len(said) - 1) + " " + the("to") + " " + ASKED_FOR + ".");
+    }
+    let whole = t.names_around();
+    for g in facts {
+      var f = g;
+      f.s = of_whole(f.s, whole);
+      f.o = of_whole(f.o, whole);
+      out.facts.append(f);
+      for e in [f.s, f.o] {
+        out.names = with_name(out.names, e, out.sort);
+      }
+    }
+    for m in t.tells([]).named {
+      if (m.at != a.noun && m.at != a.sort && m.at != a.word) {
+        for w in m.who {
+          out.names = with_name(out.names, of_whole(Name(w.name, w.kind), whole), out.sort);
+        }
+      }
+    }
+  }
+  if (out.wants == AFigure && out.sort.is_end_name()) {
+    // "How much oil does Norway produce?" asks of oil, where "Which city ...?" does not tell of which
+    out.names.append(out.sort);
+  }
+  return out;
+}
+
+// Names written as one around an article, "Pompey the Great", which the links have for two.
+private def Sent.names_around(t: Sent) -> List<List<String>> {
+  var out: List<List<String>> = [];
+  for i in 2 .. len(t.s.words) - 2 {
+    if (t.form(i) == the("the") && is_capital(t.form(i - 1)) && is_capital(t.form(i + 1)) && t.can[i + 1] & VERB == 0) {
+      out.append([t.form(i - 1), t.form(i), t.form(i + 1)]);
+    }
+  }
+  return out;
+}
+
+private def of_whole(e: End, whole: List<List<String>>) -> End {
+  // nor is the name of what is asked a part of the one before it
+  let written = match (e) {
+    Name(n, _) => n,
+    _ => "",
+  };
+  if (ends_with(written, " " + ASKED_FOR)) {
+    return Name(slice(written, 0, len(written) - len(ASKED_FOR) - 1), false);
+  }
+  for w in whole {
+    if (e == Name(w[0], false) || e == Name(w[2], false)) {
+      return Name(join(w, " "), false);
+    }
+  }
+  return e;
+}
+
+private def with_name(names: List<End>, e: End, sort: End) -> List<End> {
+  return match (!e.is_end_name() || e == Name(ASKED_FOR, false) || e == sort || list.contains(names, e)) {
+    true => names,
+    false => list.concat(names, [e]),
+  };
+}
+
+private def End.is_end_name(e: End) -> Bool {
+  return match (e) {
+    Name(n, _) => n != "",
+    _ => false,
+  };
+}
+
+// Where a question has what, by the numbers of its words, -1 for what it has not: the word that asks ("what", "where"); the noun it asks of
+// ("city" of "which city") and what that is, where it is a word for a sort ("mammal" of "what kind of mammal"); the verb before its
+// subject, and that subject; and the verb or the preposition that takes what is asked for.
+private struct Asking {
+  asks: Bool,
+  word: Int,
+  noun: Int,
+  sort: Int,
+  help: Int,
+  subject: Int,
+  taker: Int,
+  wants: Wants,
+}
+
+private def Sent.asking(t: Sent) -> Asking {
+  var a = Asking(false, -1, -1, -1, -1, -1, -1, AThing);
+  for i in 0 .. len(t.s.links) {
+    let l = t.s.links[i];
+    let opens = t.up[i] == "S" && contains_text(t.sub[i], "w");
+    if (t.up[i] == "SI") {
+      a.help = l.left;
+      a.subject = l.right;
+    } else if (t.up[i] == "Q" || opens) {
+      a.word = l.left;
+    }
+  }
+  if (a.word >= 0) {
+    for l in t.lefts[a.word] {
+      if (starts_with(t.up[l], "D")) {
+        a.noun = a.word;
+        a.word = t.s.links[l].left;
+      }
+    }
+    // "what kind of mammal" asks for a mammal
+    if (a.noun >= 0 && is_in(lower(t.form(a.noun)), "quantity")) {
+      for l in t.rights[a.noun] {
+        if (t.up[l] == "M") {
+          for k in t.rights[t.s.links[l].right] {
+            if (t.up[k] == "J") {
+              a.sort = t.s.links[k].right;
+            }
+          }
+        }
+      }
+    }
+    for l in t.rights[match (a.noun >= 0) {
+      true => a.noun,
+      false => a.word,
+    }] {
+      if (t.up[l] == "B") {
+        a.taker = t.s.links[l].right;
+      }
+    }
+    let w = lower(t.form(a.word));
+    a.wants = match (w == the("where")) {
+      true => APlace,
+      false => match (is_in(w, "says-when")) {
+        true => ATime,
+        false => match (list.any(t.lefts[a.word], fn(l: Int) => starts_with(t.s.links[l].label, "_"))) {
+          true => AFigure,
+          false => AThing,
+        },
+      },
+    };
+  }
+  a.asks = a.word >= 0 || a.help >= 0 && !list.any(t.lefts[a.help], fn(l: Int) => t.up[l] == "Q" || t.up[l] == "CV");
+  return a;
+}
+
+// The words of a question in the order of a statement: "the king did found city" for "which city did the king found?".
+private def Sent.as_statement(t: Sent, a: Asking) -> String {
+  let last = len(t.s.words) - 1;
+  // what is asked for: the noun with what stands by it, or the name for it, after the preposition that opens the question: "In which city"
+  let open = match (a.help >= 0) {
+    true => a.help,
+    false => a.word + 1,
+  };
+  let by = match (a.word > 1 && list.any(t.lefts[a.word], fn(l: Int) => starts_with(t.up[l], "J") && t.s.links[l].left == a.word - 1)) {
+    true => [lower(t.form(a.word - 1))],
+    false => [],
+  };
+  let asked = list.concat(by, match (a.word < 0) {
+    true => [],
+    false => match (a.noun >= 0) {
+      true => t.written(match (a.sort >= 0) {
+        true => a.sort,
+        false => a.word + 1,
+      }, match (a.help >= 0) {
+        true => open,
+        false => a.noun + 1,
+      }),
+      false => match (a.wants == APlace || a.wants == ATime) {
+        true => [the("in-a-year"), ASKED_FOR],
+        false => match (names_nothing(lower(t.form(a.word)))) {
+          true => [ASKED_FOR],
+          false => [],
+        },
+      },
+    },
+  });
+  let verb = t.verb_taken_as_noun(a);
+  if (verb >= 0) {
+    return join(list.concat(list.concat(t.written(max(a.word, a.noun) + 2, verb), [the("may"), t.form(verb)]), list.concat(asked, t.written(verb + 1, last))), " ") + ".";
+  }
+  if (a.help < 0) {
+    let from = match (a.noun >= 0) {
+      true => a.noun + 1,
+      false => a.word + 1,
+    };
+    return join(list.concat(asked, t.written(from, last)), " ") + ".";
+  }
+  // the subject with all that hangs from it, which stands right after the helping verb
+  var end = a.help + 1;
+  for k in t.hanging(a.subject, a.help) {
+    end = max(end, k + 1);
+  }
+  // "What was the Roman name of Pompey the Great?": nothing is done, so what is asked for is the object, and the rest the subject
+  if (asked == [ASKED_FOR] && !list.any(t.rights[a.help], fn(l: Int) => starts_with(t.up[l], "P") || t.up[l] == "I")) {
+    end = last;
+  }
+  let helps = match (t.does(a.help)) {
+    true => the("may"),
+    // "does it cause": the verb stands by its base form
+    false => lower(t.form(a.help)),
+  };
+  var out = list.concat(t.written(a.help + 1, end), [helps]);
+  let gap = match (a.taker >= end) {
+    true => a.taker + 1,
+    false => last,
+  };
+  out = list.concat(out, t.written(end, gap));
+  out = list.concat(out, asked);
+  return join(list.concat(out, t.written(gap, last)), " ") + ".";
+}
+
+private def Sent.does(t: Sent, i: Int) -> Bool {
+  let w = lower(t.form(i));
+  return w == the("do") || told_as(w, "of-helpers") == Some(the("do"));
+}
+
+// The verb of "What does the lab offer?" where the links have it for a noun, "the lab offer", which is what the "does" has done to it; -1
+// where they have not.
+private def Sent.verb_taken_as_noun(t: Sent, a: Asking) -> Int {
+  let does = max(a.word, a.noun) + 1;
+  if (a.help >= 0 || a.word < 0 || !t.does(does)) {
+    return -1;
+  }
+  var verb = -1;
+  for i in does + 2 .. len(t.s.words) - 1 {
+    let begins = list.any(t.lefts[i], fn(l: Int) => t.s.links[l].left == i - 1 && list.contains(["D", "J"], t.up[l]));
+    if (!begins && is_base(lower(t.form(i)))) {
+      verb = i;
+    }
+  }
+  return verb;
+}
+
+// The words from one to before another as they stand, but for the mark that ends the question.
+private def Sent.written(t: Sent, from: Int, to: Int) -> List<String> {
+  var out: List<String> = [];
+  for i in from .. to {
+    if (t.form(i) != "?" && t.s.words[i].end > t.s.words[i].start) {
+      out.append(t.form(i));
+    }
+  }
+  return out;
+}
+
+// The words linked to one, and to those, but for what is linked by way of `but`.
+private def Sent.hanging(t: Sent, i: Int, but: Int) -> List<Int> {
+  var out: List<Int> = [i];
+  var at = 0;
+  while (at < len(out)) {
+    let w = out[at];
+    at += 1;
+    for l in list.concat(t.lefts[w], t.rights[w]) {
+      let x = t.s.links[l];
+      let other = x.left + x.right - w;
+      if (other != but && other > but && !list.contains(out, other)) {
+        out.append(other);
+      }
+    }
+  }
+  return out;
+}
