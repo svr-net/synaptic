@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.4.0
+
+The download has `meaning` in it, ready to run. Nothing changes in a program written for 14.3, a store that an earlier release
+wrote is read as it is, and English is read as before.
+
 - **The download has `meaning` in it**: `bin/meaning` beside `bin/synaptic`, ready to run, with no library of the system needed. It finds
   the grammar in the folder `grammar` of the download; `MEANING_GRAMMAR` still names another. The download is 14.5 MB, where it was 10.7.
 - **`grammar_folder()`** gives the folder with the grammar of English and its words, where `read_into` looks for them, to a program that
