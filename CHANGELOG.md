@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.2.1
+
+`meaning` answers questions to a large store faster, with the same answers. Nothing changes in a program written for 14.2, and a store that 14.2.0
+wrote is read as it is. English is read as before; the quality gate's report is the same but for the version.
+
 - **`meaning` answers questions to a large store in a third less time**, with the same answers: nine questions to the store of 1 GB of text take 45 s in
   place of 65 s. An index keeps the pages it unpacked, as a question asks the same pages again at each step of its way. Up to 768 MiB of
   files stay unpacked in memory, where it was 128 MiB; the most memory a question takes grows by 7%.

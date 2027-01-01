@@ -9,9 +9,9 @@ does not say otherwise; times move by some per cent from run to run:
 
 | What | Result |
 |---|---|
-| test suite, g++ / clang++ / ASan+UBSan / TSan | 863 of 863 tests pass with g++ (14.2.0); the other three builds run them for every pull request |
-| command-line checks (`tests/cli.sh`) | 153 of 153 pass (14.2.0) |
-| compiled programs against the interpreter (`tests/native.sh`) | 226 programs (14.2.0): the same standard output, standard error and exit status |
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 864 of 864 tests pass with g++ (14.2.1); the other three builds run them for every pull request |
+| command-line checks (`tests/cli.sh`) | 153 of 153 pass (14.2.1) |
+| compiled programs against the interpreter (`tests/native.sh`) | 226 programs (14.2.1): the same standard output, standard error and exit status |
 | the same programs compiled to WebAssembly (`docker build --target wasm`) | 198 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
 | a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.4.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
 | math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |
@@ -25,7 +25,7 @@ does not say otherwise; times move by some per cent from run to run:
 | ways through links: `match` in a space of 20,000 things and 60,000 links (3.9.0) | the 4,766 things that 12 steps reach from one: 4 ms with `match last`, 32 ms for the whole ways, most of it to write them out; one way of 12 links between two of them: 0.09 ms |
 | geometric algebra on one core: a point by a point, a rotor applied to a point, the meet of two spheres (0.6.0) | 0.6, 1.0 and 0.8 microseconds at n = 3; 10, 24 and 33 at n = 10; 28, 147 and 199 at n = 12 |
 | `std:deflate` compiled, 1 MiB of generated text of common English words (0.3.0) | 302,608 bytes, where zlib gives 302,107 at its default level; 195 ms to compress and 10 ms to read back |
-| the same, 6 MB of web text in pieces of 20 KB read back, one thread: 14.2.0 against the version after it | 43 ms and 34 ms |
+| the same, 6 MB of web text in pieces of 20 KB read back, one thread: 14.2.0 against 14.2.1 | 43 ms and 34 ms |
 | a `JsonStream` of `std:json` compiled, 1.06 GB of JSON lines, the text of each of 600,000 records taken (4.4.0, three runs) | 8.7 to 11.5 s, in less than 5 MB of memory |
 | an index of `std:index` compiled, eight million entries with keys of 36 bits (4.2.0) | 21.9 MB; a lookup takes 0.19 ms |
 | a grammar in IGL (`std:igl`), six rules and 1,852 bytes in its file, compiled, one thread, the machine shared: the 3,655 lines of a log of the package system of Ubuntu, 20 times over, 5.1 MB (after 14.0.0, three runs each, in turn) | every line fits; read by the grammar from the space 111 to 120 ms, by the module `igl_synaptic` makes of it 68 to 69 ms, the same facts; loaded and made ready to read in 0.3 ms |
