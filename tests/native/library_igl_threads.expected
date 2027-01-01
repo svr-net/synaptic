@@ -17,13 +17,13 @@ rule line_1_4
   read p1 line_1_4_1_1
   is ":"
   take p2 digits
-  link all "1" p1
-  link all "2" p2
+  link all ".1" p1
+  link all ".2" p2
 rule line_1_4_1_1
   whole all
   take p1 to "."
   is ".cpp"
-  link all "1" p1
+  link all ".1" p1
 rule line_1_4_1_1
   take all rest
 rule line_1_4
@@ -46,13 +46,13 @@ rule line_2_4
   read p1 line_2_4_1_1
   is ":"
   take p2 digits
-  link all "1" p1
-  link all "2" p2
+  link all ".1" p1
+  link all ".2" p2
 rule line_2_4_1_1
   whole all
   take p1 to "."
   is ".cpp"
-  link all "1" p1
+  link all ".1" p1
 rule line_2_4_1_1
   take all rest
 rule line_2_4
@@ -69,18 +69,18 @@ rule line_3_4
   read p1 line_3_4_1_1
   is ":"
   take p2 digits
-  link all "1" p1
-  link all "2" p2
+  link all ".1" p1
+  link all ".2" p2
 rule line_3_4_1_1
   whole all
   take p1 to "."
   is ".cpp"
-  link all "1" p1
+  link all ".1" p1
 rule line_3_4_1_1
   take all rest
 rule line_3_4
   take all rest
 
-Some([[main.cpp, 1, main], [main.cpp:12, 1, main.cpp], [main.cpp:12, 2, 12], [main.cpp:12, read 1, 10:59], [main.cpp:12, took, 3ms], [main.cpp:12, size, 77]])
-Some([[main.cpp, 1, main], [main.cpp:12, 1, main.cpp], [main.cpp:12, 2, 12], [main.cpp:12, closed 1, 12:01]])
+Some([[main.cpp, .1, main], [main.cpp:12, .1, main.cpp], [main.cpp:12, .2, 12], [main.cpp:12, read 1, 10:59], [main.cpp:12, took, 3ms], [main.cpp:12, size, 77]])
+Some([[main.cpp, .1, main], [main.cpp:12, .1, main.cpp], [main.cpp:12, .2, 12], [main.cpp:12, closed 1, 12:01]])
 exit 0

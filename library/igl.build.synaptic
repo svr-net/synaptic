@@ -98,12 +98,7 @@ private def value_bits(s: String) -> Float {
   return bits;
 }
 
-// The bits that tell, for each of a list, which of its values it is.
-private def telling<K>(counts: Map<K, Int>) -> Float {
-  let n = float(map_of.fold_entries(counts, 0, fn(a: Int, k: K, c: Int) => a + c));
-  return map_of.fold_entries(counts, 0.0, fn(a: Float, k: K, c: Int) => a - float(c) * log2(float(c) / n));
-}
-
+// How often each value is in a list.
 private def counted(column: List<String>) -> Map<String, Int> {
   return map_of.count_by(column, fn(v: String) => v);
 }
@@ -631,38 +626,104 @@ private def mostly_words(all: List<String>) -> Bool {
   return 2 * list.count(all, fn(v: String) => txt.is_digit(bytes(v)[0])) < len(all);
 }
 
-// The place the others are said of: the one whose values tell the most of theirs, and rather one that does not begin with a digit,
-// as names do and dates and numbers do not. Where none tells anything, the first whose values are all different, else the first.
+// What the values of a field are, the more the better to call a thing by: 3 for names, where what is not the same in all of them begins
+// with a letter in most, as in no date, number or "web[17]"; 2 for text, which is of several words; 1 for a few words that come again
+// and again, as "info" and "error"; 0 for what is none of these, or the same in every line.
+private def kind_of(values: List<String>) -> Int {
+  let all = distinct(values);
+  if (len(all) < 2) {
+    return 0;
+  }
+  let is_text = 2 * list.count(all, fn(v: String) => txt.contains_text(v, " ")) >= len(all);
+  let same = match (is_text) {
+    true => 0,
+    false => same_start(all),
+  };
+  if (2 * list.count(all, fn(v: String) => is_number(v, same)) >= len(all)) {
+    return 0;
+  }
+  if (is_text) {
+    return 2;
+  }
+  return match (len(all) <= 4 && len(values) >= 2 * len(all)) {
+    true => 1,
+    false => 3,
+  };
+}
+
+// How many bytes some texts begin with that are the same in all.
+private def same_start(all: List<String>) -> Int {
+  let first = bytes(all[0]);
+  var n = len(first);
+  for v in all {
+    let b = bytes(v);
+    var k = 0;
+    while (k < min(n, len(b)) && b[k] == first[k]) {
+      k += 1;
+    }
+    n = k;
+  }
+  return n;
+}
+
+// Whether a digit begins a text from the byte `from` on, or the text is a number in hexadecimal, as a commit has.
+private def is_number(v: String, from: Int) -> Bool {
+  let b = bytes(v);
+  var at = from;
+  while (at < len(b) && !in_word(b[at])) {
+    at += 1;
+  }
+  return at < len(b) && txt.is_digit(b[at]) || len(b) > 6 && any_digit(v) && list.all(list.range(0, len(b)), fn(i: Int) => txt.is_digit(b[i]) || b[i] > 96 && b[i] < 103);
+}
+
+// Whether the numbers `a` tell the things the lines are about, where `b` has names or a few words: some number comes again, and there
+// are more numbers than names. A number of a name has always the same one, as an order has one customer, and a customer several orders.
+private def are_numbers_of(a: List<String>, b: List<String>) -> Bool {
+  if (!list.all(a, fn(v: String) => all_digits(v))) {
+    return false;
+  }
+  let own = len(distinct(a));
+  let pairs = len(distinct(list.collect(list.range(0, len(a)), fn(r: Int) => a[r] + " " + b[r])));
+  return own < len(a) && len(distinct(b)) < own && (pairs == own || kind_of(b) == 1);
+}
+
+// The place the others are said of: one that has names, where there is one, and of several the one that has the most different
+// values, of as many the first. What is done and how it went are a few words that come again and again, and the things it is done to are many. But
+// numbers that stand before them tell the things better where each has one name. Of a few words the first is taken. Where nothing is a name or a text, the first whose
+// values are all different, else the first.
 private def thing(places: List<Place>) -> Option<Int> {
   let named = list.keep(list.range(0, len(places)), fn(i: Int) => !list.contains(places[i].values, "") && !list.all(places[i].values, fn(v: String) => all_digits(v)));
-  let words = list.keep(named, fn(i: Int) => mostly_words(keys(counted(places[i].values))));
-  let among = match (len(words) > 0) {
-    true => words,
-    false => named,
-  };
-  var best = 0.000001;
+  var most = 0;
+  var best = 0;
   var out: Option<Int> = None;
-  for i in among {
-    let own = telling(counted(places[i].values));
-    var told = 0.0;
-    for j in 0 .. len(places) {
-      if (i != j) {
-        let other = counted(places[j].values);
-        let pairs = map_of.count_by(list.range(0, len(places[i].values)), fn(r: Int) => str(len(places[i].values[r])) + " " + places[i].values[r] + places[j].values[r]);
-        told += telling(other) + own - telling(pairs) - float(len(pairs)) * log2(float(len(other)));
-      }
-    }
-    if (told > best) {
-      best = told;
+  for i in named {
+    let kind = kind_of(places[i].values);
+    let says = len(distinct(places[i].values));
+    if (kind > best || kind > 1 && kind == best && says > most) {
+      best = kind;
+      most = says;
       out = Some(i);
     }
   }
-  if (is_some(out) || len(among) == 0) {
-    return out;
+  match (out) {
+    Some(of) => {
+      return match (best == 2) {
+        true => out,
+        false => match (list.find(list.range(0, of), fn(i: Int) => are_numbers_of(places[i].values, places[of].values))) {
+          Some(i) => Some(i),
+          None => out,
+        },
+      };
+    }
+    None => {
+    }
   }
-  return match (list.find(among, fn(i: Int) => len(counted(places[i].values)) == len(places[i].values))) {
+  if (len(named) == 0) {
+    return None;
+  }
+  return match (list.find(named, fn(i: Int) => len(counted(places[i].values)) == len(places[i].values))) {
     Some(i) => Some(i),
-    None => Some(among[0]),
+    None => Some(named[0]),
   };
 }
 
@@ -806,7 +867,11 @@ private def rule_of(f: Form, g: Int, head: List<String>, rule: String, deep: Int
       false => word_before(before + ends.before, m),
     };
     places.append(Place(p, match (word == "") {
-      true => own + str(j + 1),
+      // the parts of a field are told by a dot from the fields of the line, which may be said of the same thing
+      true => own + match (within) {
+        true => ".",
+        false => "",
+      } + str(j + 1),
       false => word,
     }, word != "", values));
     fixed = ends.after;

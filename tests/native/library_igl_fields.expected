@@ -6,18 +6,18 @@ rule line
   is " "
   take p3 rest
   read p3 line_1_3
-  link p1 "2" p2
-  link p1 "3" p3
+  link p3 "1" p1
+  link p3 "2" p2
 rule line_1_3
   whole all
   take p1 to "."
   is "."
   take p2 rest
-  link all "1" p1
-  link all "2" p2
+  link all ".1" p1
+  link all ".2" p2
 rule line_1_3
   take all rest
 
-Some([[actor.hpp, 1, actor], [actor.hpp, 2, hpp], [kim, 2, opened], [kim, 3, actor.hpp]])
-Some([[kim, 2, opened], [kim, 3, README]])
+Some([[actor.hpp, .1, actor], [actor.hpp, .2, hpp], [actor.hpp, 1, kim], [actor.hpp, 2, opened]])
+Some([[README, 1, kim], [README, 2, opened]])
 exit 0
