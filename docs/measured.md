@@ -9,9 +9,9 @@ does not say otherwise; times move by some per cent from run to run:
 
 | What | Result |
 |---|---|
-| test suite, g++ / clang++ / ASan+UBSan / TSan | 867 of 867 tests pass with g++ (14.4.0); the other three builds run them for every pull request |
-| command-line checks (`tests/cli.sh`) | 153 of 153 pass (14.4.0) |
-| compiled programs against the interpreter (`tests/native.sh`) | 228 programs (14.4.0): the same standard output, standard error and exit status |
+| test suite, g++ / clang++ / ASan+UBSan / TSan | 867 of 867 tests pass with g++ (14.5.0); the other three builds run them for every pull request |
+| command-line checks (`tests/cli.sh`) | 153 of 153 pass (14.5.0) |
+| compiled programs against the interpreter (`tests/native.sh`) | 230 programs (14.5.0): the same standard output, standard error and exit status |
 | the same programs compiled to WebAssembly (`docker build --target wasm`) | 198 programs (4.4.0) under Node.js 18.19.1, built with Emscripten 3.1.6: the same standard output, standard error and exit status; seven left out, which set `threads: N` (a WebAssembly program has no pool of threads) |
 | a WebAssembly library in a browser (`docker build --target browser`) | the four libraries of `tests/native/exported/` (4.4.0), built with `--target wasm --lib` and called from a page in Chromium 156 (the headless shell of Debian 13), two on its WebGPU and one in workers with files the browser keeps: the page shows the lines each program's expected file holds |
 | math backends `gpu` and `qpu` (`docker build --target gpu`, Mesa's lavapipe) | the Vulkan level and the GPU simulated on the CPU give the CPU's digits bit for bit on 25 kernels; the simulated QPU's levels give the same digits as each other, the CPU's for `norm` and `distances`, at most 2.3 x 2^-52 of the product of the lengths away for `dot`, `matvec`, `dots`; a dot of 2^20 items takes 0.83 ms on `cpu`, 5.2 ms on the GPU simulated on the CPU, 21.9 ms on lavapipe (a software device on the same CPU) |

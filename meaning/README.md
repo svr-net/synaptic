@@ -27,7 +27,7 @@ lacks anything that is in them; every release has to pass it.
 
 The release's download for Linux on x86_64 has `meaning` ready to run, in `bin/` ([install](../README.md#install)).
 
-Release 14.4.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.5.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -391,7 +391,7 @@ puts the same sentences and questions to the site's engine and fails when a fact
 
 ## Measured
 
-**Since 14.4.0**, a question in words, asked of the store of 1 GB below (210,014 documents, 25.8 million facts). Sentences were drawn at random from the
+**Release 14.5.0** reads and answers a name as 14.4.0 does, and takes a question in words. Asked of the store of 1 GB below (210,014 documents, 25.8 million facts): sentences were drawn at random from the
 text and made into questions before any was asked. What is right was judged by a language model against the sentence; no person has checked it.
 
 | | answered | the right place, without the answer | missed |
