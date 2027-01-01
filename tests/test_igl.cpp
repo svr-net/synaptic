@@ -226,9 +226,33 @@ TEST(igl, what_fixes_more_words_is_tried_first) {
   builds("for i in 0 .. 200 {\n  s += [\"ann\", \"bob\", \"eve\", \"dan\", \"kim\", \"lea\", \"tom\"][i % 7] + \" \" + [\"status of\", \"status of\", \"cut ax\", \"saw by\","
          " \"hid cy\", \"met du\", \"ate ev\"][i * 3 % 7] + \" \" + [\"ink\", \"oak\", \"tin\", \"zip\", \"ash\"][i % 5] + \"\\n\";\n}\n",
          "una status of elm",
-         "grammar g\nrule line\n  take p1 to \" \"\n  is \" status of \"\n  take p4 rest\n  link p1 \"status 4\" p4\nrule line\n  take p1 to \" \"\n  is \" \"\n"
+         "grammar g\nrule line\n  take p1 to \" \"\n  is \" status of \"\n  take p4 rest\n  link p4 \"status 1\" p1\nrule line\n  take p1 to \" \"\n  is \" \"\n"
          "  take p2 to \" \"\n  is \" \"\n  take p3 to \" \"\n  is \" \"\n  take p4 rest\n  link p1 \"2\" p2\n  link p1 \"3\" p3\n  link p1 \"4\" p4\n\n"
-         "Some([[una, status 4, elm]])\n");
+         "Some([[elm, status 1, una]])\n");
+}
+
+/// What a line is said of by the grammar found in 200 lines, each `line` with the number `i`.
+std::string about(const std::string& line, const std::string& read) {
+  const Ran ran = run("import \"std:igl\";\nvar s = \"\";\nfor i in 0 .. 200 {\n  let name = [\"ink\", \"oak\", \"tin\", \"zip\", \"ash\", \"elm\", \"fir\"][i * 5 % 7];\n"
+                      "  let time = str(10 + i / 60) + \":\" + str(10 + i % 60);\n  let does = [\"add\", \"add\", \"cut\"][i * 11 % 3];\n  s += " + line +
+                      " + \"\\n\";\n}\nlet r = unwrap(igl_reader(unwrap(igl_put(unwrap(igl_build(\"g\", bytes(s)))))));\nprint(unwrap(igl_read(r, \"" + read + "\"))[0][0]);\n");
+  return ran.errors + ran.printed;
+}
+
+TEST(igl, a_line_is_said_of_the_thing_and_not_of_what_is_done_to_it) {
+  CHECK_EQ(about("time + \" \" + does + \" \" + name + \" \" + str(i * 37 % 101)", "12:30 add yew 7"), std::string("yew\n"));
+  // as many names as are in the place after it: the first
+  CHECK_EQ(about("time + \" \" + name + \" \" + [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"][i % 7]", "12:30 yew h"), std::string("yew\n"));
+  // a name with a number of its own in each line is a number
+  CHECK_EQ(about("time + \" run[\" + str(i * 7919 % 1000) + \"] \" + does + \" \" + name", "12:30 run[17] add yew"), std::string("yew\n"));
+  // numbers that have each one name, and come again
+  CHECK_EQ(about("time + \" \" + str(1000 + i % 70) + \" \" + does + \" \" + [\"ink\", \"oak\", \"tin\", \"zip\", \"ash\"][i % 5]", "12:30 1099 add yew"), std::string("1099\n"));
+  // and where there are but a few words
+  CHECK_EQ(about("time + \" \" + str(1000 + i * 3 % 70) + \" \" + does", "12:30 1099 cut"), std::string("1099\n"));
+  // a text tells more than a few words
+  CHECK_EQ(about("time + \",\" + does + \",\" + [\"no\", \"lost the\", \"gave up on\"][i % 3] + \" \" + name + \",\" + str(i)", "12:30,cut,lost the yew,5"), std::string("lost the yew\n"));
+  // a number in hexadecimal is a number, whatever it begins with
+  CHECK_EQ(about("[\"a\", \"b\", \"c\", \"d\"][i % 4] + str(i * 7919 + 1000000) + \" \" + name + \" \" + does", "b1234567 yew add"), std::string("yew\n"));
 }
 
 TEST(igl, a_text_is_divided_into_records) {

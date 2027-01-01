@@ -466,8 +466,9 @@ question.
   into the 439 sentences of more than 40 words, and two fifths into the 733 that no linkage links whole.
 - **Logs and lists**, measured after 14.1.1, each read whole and compared with what a program written by hand finds: of a list of packages (400,000
   bytes) all 5,250 fields that are no text, and none that is not there; of 117,116 bytes of folder listings 1,324 of the 1,327 files in their
-  folders, and none wrong. A log of 9.7 MB, made for this of six kinds of line, is read in 2.7 s on 4 processors with 301 MB of memory at most,
-  all its 612,500 facts said. English of 3.1 MB took 11.2 to 11.5 s on the same machine. Of 1,162 pieces of FineWeb-Edu's texts, of 12 to 150 lines, one was taken for lines, a list of footnotes.
+  folders, and none wrong. A log of 9.7 MB, made for this of six kinds of line, is read in 2.7 to 2.9 s on 4 processors with 301 MB of memory at most,
+  all its 612,500 facts said. Of the real log of a package manager (254,020 bytes) and 20 logs and tables made for
+  this in usual forms, each of the 8,197 lines that say something first is said of the package, file, job, user or order it is about; before, 3,674 of 8,187 were. English of 3.1 MB took 11.2 to 11.5 s on the same machine. Of 1,162 pieces of FineWeb-Edu's texts, of 12 to 150 lines, one was taken for lines, a list of footnotes.
 - **The page** was measured with 11.0.0 ([earlier releases](docs/earlier-releases.md)) and not again. Of the 10.7 MB, 283,622 facts, it gives
   the first answer after 0.5 s, has all 337,903 entries and 635,377 links in the space after 6.2 s, and takes 4.6 ms for a usual `ask` from then on.
 - **Long headings:** a table of contents of 231 words, nearly all capitalized, is one sentence no linkage links whole:

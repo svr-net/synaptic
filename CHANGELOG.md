@@ -13,6 +13,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
   that is found in the lines and grows with them. `put`, `ingest` and the page tell by themselves, and say "read as lines of a form". What the
   lines say is asked as what a text says: `bash have version 5.2` beside `bash be shell`, each with its place. English is read as before.
 - **An `IglStream` tells where each fact stands**: `places` has, for each fact last given, where its line or record begins in the text.
+- **A log's line is said of the thing, not of what is done to it** (`igl_build`, `IglStream`): what a line is about is the field with the most
+  different names, where it was the one that told most of the other fields, which gave "install", "info" or "worker-1" as often as the package,
+  the service or the job. Times, numbers and a few words that come again and again are not names; a number that stands before the names and has
+  always the same one is, as that of an order. Parts within a field are labelled `.1`, `.2`, no longer `1`, `2` as the fields of the line are, which may be
+  said of the same thing.
 
 ## 14.1.1
 

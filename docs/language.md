@@ -2905,14 +2905,16 @@ Err(these lines have no form that enough of them share)
   no language and no format, so a place is called by the word before its "=" or ":", by its column where the
   first line names the columns, and else by the number of its field, with the word before it that tells
   this rule's lines from those of the others ("install 1").
-- Each line speaks of one thing, the others are linked from it: the place whose values tell the most of what
-  stands in the other places. This is a guess from counting, and the step to look at first.
+- Each line speaks of one thing, and what stands in the other places is linked from it. It is the place with names, not with times, numbers
+  or a few words that come again and again ("info", "install"), and of several such places the one with the most different names: in a log
+  of packages the package, not what is done to it. A number that comes before the names and has always the same one is rather taken, as
+  that of an order. This is a guess from counting, and the step to look at first.
 - It finds records of several lines ([below](#records-of-several-lines)), and records within them. Where fewer than half of the lines have a form worth a rule, as in prose, it
   gives an error and no grammar. A dozen lines may do; it looks at 4,000 at most, taken from all of the sample.
 - Fields are looked for within fields in the same way, three deep, where that takes fewer bits and some part
   is one that names stand in: a date is left whole. Such a field has rules of its own, the last of which takes
-  whatever stands there, so that no line is lost for it; the parts are linked from the whole field, so that
-  one walks from `kim` to `actor.hpp` and on to `hpp` ([below](#fields-within-fields)).
+  whatever stands there, so that no line is lost for it; the parts are linked from the whole field and have a dot
+  before their number, `.2`, which tells them from the fields of the line ([below](#fields-within-fields)).
 - Lines of a form that the sample did not have do not fit. A program can keep them and build a grammar of them.
 
 #### Fields within fields
@@ -2953,20 +2955,20 @@ rule line
   is " "
   take p3 rest
   read p3 line_1_3
-  link p1 "2" p2
-  link p1 "3" p3
+  link p3 "1" p1
+  link p3 "2" p2
 rule line_1_3
   whole all
   take p1 to "."
   is "."
   take p2 rest
-  link all "1" p1
-  link all "2" p2
+  link all ".1" p1
+  link all ".2" p2
 rule line_1_3
   take all rest
 
-Some([[actor.hpp, 1, actor], [actor.hpp, 2, hpp], [kim, 2, opened], [kim, 3, actor.hpp]])
-Some([[kim, 2, opened], [kim, 3, README]])
+Some([[actor.hpp, .1, actor], [actor.hpp, .2, hpp], [actor.hpp, 1, kim], [actor.hpp, 2, opened]])
+Some([[README, 1, kim], [README, 2, opened]])
 ```
 
 #### Records of several lines
