@@ -90,7 +90,10 @@ def Run.with_words(inout run: Run, p: Program, out: Result<String, String>) -> R
   run.found = [];
   run.asked_of = [];
   run.said_at = [];
-  return match (out) { Ok(facts) => Ok((try p.in_words(found, of, at)) + facts), Err(why) => Err(why), };
+  let facts = try out;
+  let words = try p.in_words(found, of, at);
+  // that no fact answers is said before any is told
+  return Ok(match (starts_with(facts, NO_ANSWER)) { true => NO_ANSWER + words + slice(facts, len(NO_ANSWER), len(facts)), false => words + facts, });
 }
 
 // One question alone: what it needs of the program put in the space, the answer, and the space empty again.
@@ -967,9 +970,13 @@ def Files.gather_fitting(f: Files, inout g: Gathered, q: Query) -> Result<List<I
     }
     widths.append(width);
   }
-  let least = fold(keep(widths, fn(w: Int) => w > 0), 1 << 40, fn(a: Int, b: Int) => min(a, b));
+  // a noun that only stands for what the rest tells of, "the author of Hamlet", is found by that rest
+  let told = collect(keep(puzzle_of(g.program, q, map(), fn(e: End) => Term(e, false, false, [], map(), [])).terms, fn(t: Term) => t.told), fn(t: Term) => t.end);
+  let given = fn(i: Int) => widths[i] > 0 && !contains(told, q.names[i]);
+  let named = keep(range(0, len(widths)), given);
+  let least = fold(match (len(named) > 0) { true => named, false => range(0, len(widths)), }, 1 << 40, fn(a: Int, i: Int) => match (widths[i] > 0) { true => min(a, widths[i]), false => a, });
   for i in 0 .. len(widths) {
-    if (widths[i] > NARROW && widths[i] > least) {
+    if (widths[i] > NARROW && (widths[i] > least || (len(named) > 0 && !given(i)))) {
       continue;
     }
     for name in names_for(q.names[i]) {
@@ -1021,7 +1028,39 @@ def Files.gather_fitting(f: Files, inout g: Gathered, q: Query) -> Result<List<I
       }
     }
   }
+  try f.gather_steps(inout g, q, widths);
   return Ok(widths);
+}
+
+const STOOD_FOR = 8;  // the most names whose facts are asked for at one step
+
+// What a question of several steps needs beside: the facts of those its nouns may stand for, "the person who discovered polonium", step by
+// step, until it is answered or no more are found: as many steps as it has such nouns.
+def Files.gather_steps(f: Files, inout g: Gathered, q: Query, widths: List<Int>) -> Result<Unit, String> with io, actor_io {
+  var had: Map<String, Bool> = map();
+  var steps = 1;
+  var step = 0;
+  while (step < steps) {
+    step += 1;
+    g.program = g.program.in_order();
+    let c = compile_names(g.program);
+    var run = Run.part(g.program, c);
+    run.begun();
+    let sought = run.sought(g.program, c, q, widths);
+    let puzzle = sought.puzzle(g.program);
+    steps = len(keep(puzzle.terms, fn(t: Term) => t.told));
+    let found = match (steps > 0) { true => run.solve(g.program, c, puzzle), false => Solutions([], []), };
+    run.answered();
+    let names = keep(g.program.names_at(found.reached), fn(n: String) => !has(had, n));
+    if (len(found.solved) > 0 || len(names) == 0) {
+      break;
+    }
+    for name in slice(names, 0, min(STOOD_FOR, len(names))) {
+      had[name] = true;
+      try f.gather(inout g, forms_asked(name), 0);
+    }
+  }
+  return Ok();
 }
 
 // The names some names ask about in what was gathered, as its facts say (Run.asked).

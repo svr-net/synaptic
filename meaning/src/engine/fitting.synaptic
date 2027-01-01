@@ -19,11 +19,19 @@ import "expand.synaptic";
 import "compiled.synaptic";
 import "world.synaptic";
 import "query.synaptic";
+import "solving.synaptic";
+
+const FITS = "  fits\n";
+const NO_ANSWER = "no fact says just this; what is said nearby:\n";
+const NEARBY = "  nearby\n";
+const MAY_FIT = "  may fit\n";
+const IF_ONE = "  if the name in brackets means the same in both texts\n";
+const NOT_SAID = "  not said\n";
 
 const PLACES = 5;         // the most places an answer is taken from
 const LOOKED_AT = 24;     // the most places whose names are looked up further, to tell what sort of thing they name
 const LEAST = 0.7;        // how well a place has to fit, of how well the best does
-const NEARBY = 400;       // bytes of a text within which what is said belongs together,
+const BESIDE = 400;       // bytes of a text within which what is said belongs together,
 const NEAR_BYTES = 1500;  // and within which it still may
 
 const LYING = 0.5;        // how much is said of a thing by what is said of one that lies in it,
@@ -39,6 +47,7 @@ struct Thing {
   tells: Float,
   width: Int,
   holds: Map<Int, Bool>,
+  facts: List<Gate>,       // those that name any of these
 }
 
 // What a question asks, in the program's names.
@@ -91,8 +100,9 @@ def Run.sought(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<Int
       if (!any(out.things, fn(t: Thing) => t.ids == ids)) {
         r.need(p, c, ids);
         let lying = r.lying_in(c, Asked(false, ids, 0.0, 0.0));
+        let holds = c.nodes.naming(keep(keys(lying), fn(n: Int) => lying[n]));
         out.things.append(Thing(e, ids, match (e) { Name(_, kind) => match (kind) { true => 1.0, false => 2.0, }, _ => 1.0, } * match (name == names[0]) { true => 1.0, false => WIDER, },
-                               match (i < len(widths)) { true => widths[i], false => 0, }, c.nodes.naming(keep(keys(lying), fn(n: Int) => lying[n]))));
+                               match (i < len(widths)) { true => widths[i], false => 0, }, holds, r.naming_all(p, c, keys(holds))));
       }
       break;
     }
@@ -196,7 +206,7 @@ def Run.places_fitting(r: Run, p: Program, s: Sought, c: Compiled) -> List<Fit> 
   var further: List<List<Where>> = [];   // and for each thing, where something that lies in it is
   var tells: List<Float> = [];
   for i in 0 .. len(things) {
-    let its = r.naming_all(p, c, keys(things[i].holds));
+    let its = things[i].facts;
     for g in its {
       if (!has(facts, g)) {
         facts[g] = true;
@@ -309,7 +319,7 @@ def Program.nearness(p: Program, w: Where, of: List<Where>) -> Float {
     }
     if (p.one_text(x, w)) {
       let far = abs(x.at - w.at);
-      near = max(near, match (far <= NEARBY) { true => 0.5, false => match (far <= NEAR_BYTES) { true => 0.3, false => 0.1, }, });
+      near = max(near, match (far <= BESIDE) { true => 0.5, false => match (far <= NEAR_BYTES) { true => 0.3, false => 0.1, }, });
     }
   }
   return near;
@@ -370,10 +380,27 @@ def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<In
   if (len(places) == 0) {
     return Ok(NOTHING_SAYS);
   }
-  let best = best_of(places);
-  let beside = r.naming_all(p, c, names_there(best));
+  let puzzle = s.puzzle(p);
+  let solved = r.solve(p, c, puzzle).solved;
   var facts: List<Gate> = [];
   var wheres: List<Where> = [];
+  for w in slice(solved, 0, min(SOLVED, len(solved))) {
+    // what has the answer first, then what tells of whom or of what it is so
+    let first = max(0, w.answer);
+    for k in 0 .. len(w.facts) {
+      let i = match (k == 0) { true => first, false => k - match (k <= first) { true => 1, false => 0, }, };
+      if (!contains(facts, w.facts[i])) {
+        facts.append(w.facts[i]);
+        wheres.append(w.wheres[i]);
+      }
+    }
+  }
+  // of the places that fit, those that answer where one does: what another says is not of that
+  let best = match (len(solved) > 0) {
+    true => keep(slice(places, 0, min(LOOKED_AT, len(places))), fn(f: Fit) => any(solved, fn(w: Solved) => all(w.wheres, fn(v: Where) => v == f.where))),
+    false => best_of(places),
+  };
+  let beside = r.naming_all(p, c, names_there(best));
   for f in best {
     for g in concat(collect(f.answers, fn(a: Answer) => a.fact), keep(beside, fn(g: Gate) => contains(p.places(g), f.where))) {
       if (!contains(facts, g)) {
@@ -386,5 +413,16 @@ def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<In
   r.said_at = wheres;
   // each worded as its kind alone says it: what is compiled of the kinds is let go once all is in the space
   let said = collect(facts, fn(g: Gate) => Said(g, p.facts[g], [], Wording(g.rel, g.neg, g.hedged, 0, p.kinds[g.rel].says(), "", ""), p.number(g)));
-  return Ok("  fits\n" + r.told(p, said, limit));
+  let missed = match (len(solved) > 0) { true => puzzle.not_said(p, solved[0]), false => "", };
+  let across = match (len(solved) > 0) { true => p.across(solved[0]), false => [], };
+  return Ok(match (missed != "") { true => NOT_SAID + missed, false => "", } +
+            match (len(across) > 0) { true => IF_ONE + join(collect(across, fn(n: Int) => "    [" + p.names[n].name + "]\n"), ""), false => "", } + match (len(solved) > 0) { true => FITS, false => match (q.asks && !puzzle.asks) { true => MAY_FIT, false => NO_ANSWER + NEARBY, }, } + r.told(p, said, limit));
+}
+
+// A question as a puzzle (solving.synaptic), of the names it was found to stand for.
+def Sought.puzzle(s: Sought, p: Program) -> Puzzle with actor_io {
+  return puzzle_of(p, s.query, s.sorts, fn(e: End) => match (find(s.things, fn(t: Thing) => t.end == e)) {
+    Some(t) => Term(e, false, false, t.ids, t.holds, t.facts),
+    None => Term(e, false, false, [], map(), []),
+  });
 }

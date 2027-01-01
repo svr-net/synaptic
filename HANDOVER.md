@@ -42,7 +42,9 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   fact, and the sentences do not refer to each other.
 - A whole question, `meaning ask "Who discovered radium?"`, is read by `std:reading.questions` (`library/reading.questions.synaptic`), and the facts that
   fit it are chosen by `meaning/src/engine/fitting.synaptic`: each place of the texts is weighed by how much of the question is said there and near it.
-  `Files.gather_fitting` in `asking.synaptic` brings what that needs from a store with sections. Left to do: what the reader missed in a text no question finds,
+  `Files.gather_fitting` in `asking.synaptic` brings what that needs from a store with sections. Whether those facts answer it is found by `solving.synaptic`: the question's facts are solved together, with what each
+  noun of it may stand for, so a question of several steps is answered too, and where nothing solves it the answer says so. `Files.gather_steps` brings what
+  each step needs. Left to do: counting, comparing and choosing ("the first"); what the reader missed in a text no question finds,
   and a fact that fits only by its words' meaning ("firm" for "company") is not seen.
 
 ## What comes next

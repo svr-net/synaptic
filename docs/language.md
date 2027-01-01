@@ -3678,7 +3678,7 @@ ship | be laid down in | Qq |  | APlace
 | | |
 |---|---|
 | `read_question(reader, question)` | a `Query`: what the question asks |
-| `Query` | `facts`, those that would answer it; `names`, what it names; `sort`, the sort of thing it asks for ("which city"), or `Nothing`; and `wants` |
+| `Query` | `facts`, those that would answer it; `names`, what it names; `sort`, the sort of thing it asks for ("which city"), or `Nothing`; `asks`, whether it asks for a thing at all, and not whether something is so; and `wants` |
 | `Wants` | `AThing`, `APlace` ("where"), `ATime` ("when") or `AFigure` ("how many", "how much") |
 
 - The links of the question say which word is asked for and which verb takes it, so the question is put as a statement and read as one. "Why is

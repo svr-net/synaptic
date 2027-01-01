@@ -49,4 +49,21 @@ How do whales breathe?
     whale -[may breathe to]-> Qq
 Why?
   names:  | sort:  | AThing
+Who did Marie Curie marry in 1895?
+  names: Marie Curie | sort:  | AThing
+    Marie Curie -[may marry]-> Qq
+    Marie Curie -[may marry in]-> 1895
+Who did Marie Curie work with?
+  names: Marie Curie | sort:  | AThing
+    Marie Curie -[may work with]-> Qq
+Which Nobel Prize was given to Marie Curie?
+  names: Nobel Prize, Marie Curie | sort:  | AThing
+    Nobel Prize -[be given to]-> Marie Curie
+Where was the woman who discovered radium born?
+  names: woman, radium | sort:  | APlace
+    woman -[discover]-> radium
+    woman -[be born in]-> Qq
+What was the family famous for being?
+  names: family | sort:  | AThing
+    family -[be famous for be]-> Qq
 exit 0

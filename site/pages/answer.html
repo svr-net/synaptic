@@ -51,9 +51,43 @@ poodle (kind)
 <li><span class="term">read</span><span>the question is read by <a href="library.html#questions">the grammar that read the texts</a>: what it names, and the fact that would answer it</span></li>
 <li><span class="term">weighed</span><span>each place is weighed by how much of the question it says, and how near the rest is said. A rare name weighs more than a common one</span></li>
 <li><span class="term">fits</span><span>a fact that says what was asked, with the answer where the question leaves it open, fits best: the more so if it is of the sort asked for. Cardiomyopathy answers “which heart problem”, since a text calls it one</span></li>
-<li><span class="term">given</span><span>the places that fit best, each whole, and never more than five. They may still be about something else: read them</span></li>
+<li><span class="term">checked</span><span>an answer has to make true all that the question says. What no fact says, “in 1950”, is told under <code>not said</code></span></li>
 </ul>
-<p>Of forty questions to a gigabyte of web text <a href="compare.html#questions">22 were answered</a>, and 7 more were given the right place. What was missed when a text was read, no question finds.</p>
+<figure class="code">
+<figcaption><span>nothing answers, and it says so</span><span>meaning ask "Where was Marie Curie buried?"</span></figcaption>
+<pre data-lang="text"><code>no fact says just this; what is said nearby:
+  in words
+    Marie Curie was born in Warsaw in 1867.	0289e1ca65ff:118
+  nearby
+    Marie Curie be born in Warsaw	0289e1ca65ff:118
+    Marie Curie be born in 1867	0289e1ca65ff:118
+</code></pre>
+</figure>
+<p>Of sixteen new questions to a gigabyte of web text 11 got an answer, all of them right; of sixteen that no text was expected to answer none did. What was missed when a text was read, no question finds.</p>
+</details>
+</section>
+
+<section class="section">
+<h2 id="steps">Several Steps</h2>
+<p class="story">Ask where the person who discovered polonium was born. The librarian first finds who that was, and then looks them up.</p>
+<details class="hood" open><summary class="turn"><span>{icon:wrench}Under the hood</span></summary>
+<figure class="code">
+<figcaption><span>two facts, one answer</span><span>meaning ask "Where is the place that Marie Curie was born in located?"</span></figcaption>
+<pre data-lang="text"><code>  in words
+    Warsaw is located in Poland.	0289e1ca65ff:158
+    Marie Curie was born in Warsaw.	0289e1ca65ff:118
+  fits
+    Warsaw be located in Poland	0289e1ca65ff:158
+    Marie Curie be born in Warsaw	0289e1ca65ff:118
+</code></pre>
+</figure>
+<ul>
+<li>The question is read as facts with gaps: she was born in a place, and that place is located somewhere. What fills every gap is the answer, in as many steps as it takes.</li>
+<li>“The person who discovered polonium” and “the discoverer of polonium” are found by “Marie Curie discovered polonium”.</li>
+<li>A full name holds from one text to the next. “Fleming” alone may be two people, so then it is told in brackets.</li>
+<li>It is often silent: of sixteen such questions to the gigabyte 4 got an answer, 3 of them right, and 12 were told that no fact says it.</li>
+<li>It does not count, compare, or choose the first or the most.</li>
+</ul>
 </details>
 </section>
 

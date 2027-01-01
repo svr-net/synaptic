@@ -366,6 +366,9 @@ program written in it that keeps what texts say and answers questions about them
 - "go ahead with choosing facts that fit the question as point is meaning not says only what was read" (settled as: `ask` takes a whole question,
   which ends with "?"; it is read by the grammar that read the texts, `std:reading.questions`, and the answer is the facts of the places that say
   most of what it asks, with what is said beside them; nothing is learned from text, and what no text says is not answered)
+- "go ahead with the answer check, then two-step questions" (settled as: an answer has to make true all that the question says, each of its facts and what they
+  share; so a question of any number of steps is solved in the same way, and where no fact does it the answer says so first and shows what is said
+  nearby; what the question says that no fact does is told. It uses what the texts say, the grammar and the types of its words; nothing is learned)
 - "go ahead with adding meaning to the download" (settled as: a release's download has both commands in `bin/`, `synaptic` and `meaning`, which
   both read by the one folder `grammar` in it and need no library of the system)
 

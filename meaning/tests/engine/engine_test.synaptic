@@ -1541,6 +1541,71 @@ def check_words(reads: LinkReader) -> Result<Unit, String> with actor_io, approx
   return Ok();
 }
 
+// Whether facts answer a question, and questions of several steps (solving.synaptic): each with the first fact of its answer, or "" where no
+// fact answers it.
+def check_solving(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
+  let text = "Marie Curie discovered polonium. Marie Curie was born in Warsaw. Marie Curie was a chemist. Bayer makes aspirin. Bayer is a company. " +
+             "Bayer makes cars. Aspirin reduces fever. Cars cause accidents. William Shakespeare was the author of Hamlet. " +
+             "William Shakespeare was born in Stratford. Anna Berg is the wife of Peter Berg. Peter Berg is the director of the Dunford Museum. " +
+             "Anna Berg was born in 1950. The Seine flows through Paris. The Seine ends in the English Channel. Antibiotics do not kill viruses. " +
+             "Soap kills viruses. Warsaw is the capital of Poland. Lead is a metal. Lead is toxic to children. Lead causes anemia. " +
+             "The Bronze Group launched the New League in 1914. Karl Ott led the Bronze Group. Karl Ott was born in Springfield. " +
+             "Springfield spans two rivers. Gyros were introduced by Greektown in 1968. Cardiomyopathy is a heart problem. " +
+             "Cardiomyopathy affects boxers. A heart problem affects boxers. Anna Berg founded Dunford in 1901. " +
+             "Ruth Cole settled in Dunford at the invitation of Peter Berg. Peter Cole objects to the focus of the film. " +
+             "Ada Cole married Karl Ott in 1920. The Jones Act was passed in 1950.";
+  let p = program_of(read_facts(reads, text), text);
+  let c = compile_program(p);
+  let told = [
+    // one step
+    ["Where was Marie Curie born?", "Marie Curie be born in Warsaw"], ["What kills viruses?", "soap kill virus"],
+    ["Who introduced gyros in 1968?", "gyro be introduced by Greektown"], ["When was Dunford founded?", "Anna Berg found in 1901"],
+    ["Which heart problem affects Boxers, the dogs?", "cardiomyopathy affect boxer"], ["Which company makes cars?", "Bayer make car"],
+    ["Is lead a metal?", "lead be metal"], ["Who did Ada Cole marry in 1920?", "Ada Cole marry Karl Ott"],
+    ["Where did Ruth Cole settle at the invitation of Peter Berg?", "Ruth Cole settle in Dunford"],
+    ["Who objects to the film's focus?", "Peter Cole object to focus"],
+    // several
+    ["Where was the person who discovered polonium born?", "Marie Curie be born in Warsaw"],
+    ["Where was the discoverer of polonium born?", "Marie Curie be born in Warsaw"],
+    ["Where was the author of Hamlet born?", "William Shakespeare be born in Stratford"],
+    ["What does the drug that Bayer makes reduce?", "aspirin reduce fever"],
+    ["What does the metal that is toxic to children cause?", "lead cause anemia"],
+    ["Where does the river that flows through Paris end?", "Seine end in English Channel"],
+    ["When was the wife of the director of the Dunford Museum born?", "Anna Berg be born in 1950"],
+    ["Where was the man who led the group that launched the New League born?", "Karl Ott be born in Springfield"],
+    // none
+    ["Where was Marie Curie buried?", ""], ["Which country makes aspirin?", ""], ["What is the capital of Spain?", "-"],
+    ["When did Marie Curie discover polonium?", ""], ["Does smoking cause fever?", "-"], ["Does lead cause fever?", ""],
+    ["Where was the person who discovered aspirin born?", ""]
+  ];
+  for row in told {
+    let out = p.answer(c, About(row[0], 20));
+    let answer = match (out) { Ok(a) => a, Err(why) => "error: " + why, };
+    let parts = split(answer, FITS);
+    let first = match (len(parts) == 2) { true => split(trim(parts[1]), "\t")[0], false => "", };
+    check("answers: " + row[0], match (row[1] == "-") { true => first == "", false => first == row[1], } && (first != "" || starts_with(answer, NO_ANSWER) || starts_with(answer, "error: no name")), answer);
+  }
+  let partly = try p.answer(c, About("Who led the group that launched the New League in 1950?", 20));
+  check("answers: what no fact says is told", contains_text(partly, NOT_SAID + "    Bronze Group launch in 1950\n" + FITS + "    Karl Ott lead Bronze Group\t"), partly);
+  let city = try p.answer(c, About("Which city spans two rivers?", 20));
+  check("answers: a sort that no fact says is told", contains_text(city, NOT_SAID + "    Springfield be city\n" + FITS + "    Springfield span river\t"), city);
+  let both = try p.answer(c, About("When were the Smythe Order and the Jones Act passed?", 20));
+  check("answers: of two named, one that no text names", contains_text(both, NOT_SAID + "    Smythe Order be passed in ?\n" + FITS + "    Jones Act be passed in 1950\t"), both);
+  let unread = try p.answer(c, About("What was lead used to treat in Warsaw?", 20));
+  check("answers: a question that is not read whole", contains_text(unread, MAY_FIT), unread);
+  // one word may name two people in two texts, a name in full does not
+  let texts = ["Fleming discovered penicillin. Anna Berg discovered polonium. Springfield is a city.", "Fleming won the election. Anna Berg won the Nobel Prize."];
+  let joined = program_of_texts([read_facts(reads, texts[0]), read_facts(reads, texts[1])], "two texts");
+  let ours = compile_program(joined);
+  let maybe = try joined.answer(ours, About("What did the person who discovered penicillin win?", 20));
+  check("answers: one word in two texts", contains_text(maybe, IF_ONE + "    [Fleming]\n" + FITS + "    Fleming win election\t"), maybe);
+  let sure = try joined.answer(ours, About("What did the person who discovered polonium win?", 20));
+  check("answers: one name in two texts", contains_text(sure, FITS + "    Anna Berg win Nobel Prize\t") && !contains_text(sure, IF_ONE), sure);
+  let elsewhere = try joined.answer(ours, About("What did Anna Berg win in Springfield?", 20));
+  check("answers: a place spoken of somewhere else only", starts_with(elsewhere, NO_ANSWER), elsewhere);
+  return Ok();
+}
+
 // The facts that fit a question asked in words (fitting.synaptic), the whole program in the space or a part of it.
 def check_fitting(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
   let text = "Fleas affect boxers. Boxers are dogs. Cardiomyopathy is a heart problem. Cardiomyopathy affects boxers. Cats like milk. " +
@@ -1590,6 +1655,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
 
   try check_words(reads);
   try check_fitting(reads);
+  try check_solving(reads);
 
   // ---- the reader: what the links of a sentence join
   let rl = try read_lines(reads, WORLD);

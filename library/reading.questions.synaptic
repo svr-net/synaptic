@@ -28,17 +28,30 @@ enum Wants {
 }
 
 // What a question asks for: the facts that would answer it, with ASKED_FOR at the end that is open; what else it names; which sort of
-// thing it wants, "city" of "which city", Nothing where it does not say; and whether that is a place, a time or a figure.
+// thing it wants, "city" of "which city", Nothing where it does not say; whether that is a place, a time or a figure; and whether it asks
+// for a thing at all, and not whether something is so ("Does smoking cause cancer?").
 struct Query {
   facts: List<Read>,
   names: List<End>,
   sort: End,
   wants: Wants,
+  asks: Bool,
+}
+
+// "Which Wolf Prize was it?" asks for a Wolf Prize: the word that opens it is no part of the name after it.
+private def small_opening(question: String) -> String {
+  let words = split(question, " ");
+  let w = lower(words[0]);
+  return match (len(words) > 1 && names_nothing(w) && slice(words[1], 0, 1) != lower(slice(words[1], 0, 1))) {
+    true => w + slice(question, len(w), len(question)),
+    false => question,
+  };
 }
 
 // Reads a question. What stands before it is read as well: "The horde split into two khanates. Which was the other?"
-def read_question(reader: LinkReader, question: String) -> Query {
-  var out = Query([], [], Nothing, AThing);
+def read_question(reader: LinkReader, asked: String) -> Query {
+  let question = small_opening(asked);
+  var out = Query([], [], Nothing, AThing, false);
   for s in read_links(reader, question) {
     // a sentence that is not linked whole is read by each of its phrases
     var links: List<Link> = [];
@@ -52,6 +65,7 @@ def read_question(reader: LinkReader, question: String) -> Query {
     }
     let t = one_reading(s, links, map());
     let a = t.asking();
+    out.asks = out.asks || a.word >= 0;
     if (a.wants != AThing) {
       out.wants = a.wants;
     }
@@ -263,8 +277,22 @@ private def Sent.as_statement(t: Sent, a: Asking) -> String {
     false => lower(t.form(a.help)),
   };
   var out = list.concat(t.written(a.help + 1, end), [helps]);
-  let gap = match (a.taker >= end) {
-    true => a.taker + 1,
+  // "Who did she marry in 1666?": where no word takes what is asked for, the verb does, or a preposition after it with no object of its own
+  var taker = a.taker;
+  if (taker < 0 && asked == [ASKED_FOR]) {
+    for l in t.rights[a.help] {
+      if (t.up[l] == "I") {
+        taker = t.s.links[l].right;
+      }
+    }
+    for i in max(taker + 1, end) .. last {
+      if (taker >= 0 && is_in(lower(t.form(i)), "phrase:prepositions") && !list.any(t.rights[i], fn(l: Int) => starts_with(t.up[l], "J"))) {
+        taker = i;
+      }
+    }
+  }
+  let gap = match (taker >= end) {
+    true => taker + 1,
     false => last,
   };
   out = list.concat(out, t.written(end, gap));
