@@ -9,6 +9,12 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.2.0
+
+`meaning` reads logs, lists and tables, and answers about them as about a text. A program written for 14.1 works as before, but for the grammars that
+`igl_build` and an `IglStream` find: a line may be said of another of its fields, and the parts of a field have other labels (below). English is read as before; the
+quality gate's report is the same but for the version.
+
 - **`meaning` reads logs, lists and tables**: a source whose first 64 KiB are lines of a form, and not sentences, is read by a grammar in IGL
   that is found in the lines and grows with them. `put`, `ingest` and the page tell by themselves, and say "read as lines of a form". What the
   lines say is asked as what a text says: `bash have version 5.2` beside `bash be shell`, each with its place. English is read as before.
