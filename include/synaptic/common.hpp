@@ -17,7 +17,7 @@
 
 namespace synaptic {
 
-inline constexpr const char* kVersion = "14.2.0";
+inline constexpr const char* kVersion = "14.2.1";
 
 /// xoshiro256** seeded through SplitMix64. Not cryptographic.
 class Rng {

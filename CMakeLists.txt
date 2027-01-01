@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(synaptic VERSION 14.2.0 LANGUAGES CXX)
+project(synaptic VERSION 14.2.1 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # Language level: C++20 by default; -DSYNAPTIC_CXX_STANDARD=23 is accepted.

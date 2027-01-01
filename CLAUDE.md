@@ -270,7 +270,7 @@ program written in it that keeps what texts say and answers questions about them
 - "in order to make it more responsive consider async parallel virtual actor section retrieval", then "make sure activation/deactivation of
   the visrtual actors is handled properly so we keep memory consumption tight" (settled as: every section and every index has an actor, called by
   its file's path, which unpacks the file when it is first asked and answers from memory after; a question asks all it needs at once and takes
-  the answers in the order of the sections. No more is read at once than four full sections, and no more stays unpacked than 128 MiB (768 since the release after 14.2.0): each actor
+  the answers in the order of the sections. No more is read at once than four full sections, and no more stays unpacked than 128 MiB (768 since 14.2.1): each actor
   says with every answer what it holds, so that one that comes back for a waiting question is counted too, and those that answered longest ago
   are let go. And a question gathers the facts that name what it asks about, step by step, not all that their texts say, which was what took
   most of its time and memory)
