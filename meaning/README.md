@@ -27,7 +27,7 @@ lacks anything that is in them; every release has to pass it.
 
 The release's download for Linux on x86_64 has `meaning` ready to run, in `bin/` ([install](../README.md#install)).
 
-Release 14.3.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.4.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -372,6 +372,8 @@ does not do. It replays recorded output; `tests/page_test.mjs`
 puts the same sentences and questions to the site's engine and fails when a fact, an answer or the file's size differs.
 
 ## Measured
+
+**Release 14.4.0** reads and answers as 14.3.0 does; its download has `meaning` in it.
 
 **Release 14.3.0** reads as 14.2.1 does, and writes its answers in sentences too, which takes time of its own. Both measured in turn with `serve` on one
 machine with 4 processors and nothing else running, twice. `ask` of 200 names drawn at random from a store of 3,068,571 bytes of web text (79,020 facts):
