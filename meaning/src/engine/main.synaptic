@@ -79,7 +79,7 @@ def usage() -> String {
   return "usage: meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] COMMAND [ARGS]\n" +
          "  put [--words SHA256] [FILE|-] | ingest [--rows] [--commit-bytes N] [--max-segment N] [--batch N] [--section N]\n" +
          "    [--words SHA256] [FILE...|-]\n" +
-         "  info | verify | sources | facts [--fields] [N] | entities [N] | findings [N] | ask NAME [--limit N] | path A B\n" +
+         "  info | verify | sources | facts [--fields] [N] | entities [N] | findings [N] | ask NAME|\"QUESTION?\" [--limit N] | path A B\n" +
          "  impact NAME [HOPS] [--limit N] | like NAME [--limit N] | space [NAME] [--limit N] | index [NAME] | serve | branches | branch NAME [FROM] | delete-branch NAME\n" +
          "  merge NAME | export [FILE] | import [FILE|-] | tidy | keygen [FILE] | version";
 }
@@ -382,7 +382,7 @@ def run(c: Cli) -> Result<Unit, String> with io, actor_io, approx_route {
   } else if (cmd == "ask") {
     let f = try flag_number(a, "--limit", 20);
     if (len(f.rest) != 1) {
-      return Err("ask NAME [--limit N]");
+      return Err("ask NAME|\"QUESTION?\" [--limit N]");
     }
     return c.answer(About(f.rest[0], f.value));
   } else if (cmd == "find") {

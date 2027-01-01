@@ -9,6 +9,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- `meaning` with a command it does not know, and `meaning ask` with nothing after it, say that `ask` takes a question too.
+
 ## 14.5.0
 
 `meaning ask` takes a whole question. A program written for 14.4 works as before, a store that an earlier release wrote is read as it is, and

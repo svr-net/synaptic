@@ -275,7 +275,7 @@ refused "a branch from a name that is none" "not a branch name: a/b" branch new 
 refused "a branch that is there" "branch side exists" branch side
 refused "put of two sources" "put takes one source" put tests/texts/world.txt tests/texts/second.txt
 refused "a source that is not there" "$T/none.txt" put "$T/none.txt"
-refused "ask without a name" "ask NAME" ask
+refused "ask without a name" "ask NAME|\"QUESTION?\"" ask
 refused "find without its three" "find SUBJECT KIND OBJECT" find dog
 refused "path without its two" "path A B" path dog
 refused "impact without a name" "impact NAME" impact
