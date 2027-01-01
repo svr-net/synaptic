@@ -1541,6 +1541,44 @@ def check_words(reads: LinkReader) -> Result<Unit, String> with actor_io, approx
   return Ok();
 }
 
+// The facts that fit a question asked in words (fitting.synaptic), the whole program in the space or a part of it.
+def check_fitting(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
+  let text = "Fleas affect boxers. Boxers are dogs. Cardiomyopathy is a heart problem. Cardiomyopathy affects boxers. Cats like milk. " +
+             "Marie Curie won the Nobel Prize in 1903 in Stockholm. Marie Curie was a chemist. Lead is toxic to children. Lead is a metal. " +
+             "The Tofte prototype holds 2400 litres. The ship was laid down in Whitestone by Wheeler Shipbuilding. Smoking causes cancer. " +
+             "Cancer is caused by asbestos. A poodle eats fish. A poodle is a dog. Pompey The Great was a general.";
+  let p = program_of(read_facts(reads, text), text);
+  let c = compile_program(p);
+  var whole = expand(p, c);     // all of it in the space, and what was compiled for that let go, as on the page
+  var gone = c;
+  gone.let_go();
+  let first = fn(answer: String) -> String {
+    let facts = split(answer, "  fits\n");
+    return match (len(facts) == 2) { true => split(trim(facts[1]), "\t")[0], false => answer, };
+  };
+  let asked = [["Which heart problem affects boxers?", "cardiomyopathy affect boxer"], ["Who won the Nobel Prize?", "Marie Curie win Nobel Prize"],
+               ["When did Marie Curie win the Nobel Prize?", "Marie Curie win in 1903"], ["Why is lead toxic?", "lead be toxic to child"],
+               ["Where was the ship laid down?", "ship be laid down in Whitestone"], ["What causes cancer?", "smoking cause cancer"],
+               ["What is lead?", "lead be metal"], ["Which dog eats fish?", "poodle eat fish"], ["Does smoking cause cancer?", "smoking cause cancer"],
+               ["What was Pompey the Great?", "Pompey The Great be general"]];
+  var answers: List<String> = [];
+  for row in asked {
+    let answer = try whole.answer(p, gone, About(row[0], 20));
+    check("fits: " + row[0], contains_text(first(answer), row[1]), answer);
+    answers.append(answer);
+  }
+  emptied();
+  for i in 0 .. len(asked) {
+    let part = try p.answer(c, About(asked[i][0], 20));
+    check("fits: " + asked[i][0] + " of the part that it needs", part == answers[i], part);
+  }
+  let boxers = try p.answer(c, About("Which heart problem affects boxers?", 20));
+  check("fits: in words, and what does not fit left out", starts_with(boxers, "  in words\n    Cardiomyopathy affects boxers.\t") && !contains_text(boxers, "milk"), boxers);
+  check("fits: nothing named, or nothing the program names", p.answer(c, About("Why?", 20)) == Err("the question names nothing") &&
+        p.answer(c, About("Where is Atlantis?", 20)) == Err("no name Atlantis in the program"), str(p.answer(c, About("Where is Atlantis?", 20))));
+  return Ok();
+}
+
 def main() -> Result<Unit, String> with io, actor_io, approx_route {
   let o = Options.standard();
   let english = try language_at(grammar_path(), "", None);
@@ -1551,6 +1589,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   check_forms();
 
   try check_words(reads);
+  try check_fitting(reads);
 
   // ---- the reader: what the links of a sentence join
   let rl = try read_lines(reads, WORLD);

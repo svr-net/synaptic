@@ -1,0 +1,390 @@
+// Which facts fit a question: "Which heart problem affects Boxers?" asks for more than a name, and what answers it may be said in no one
+// sentence. The question is read by the grammar that read the texts (std:reading.questions). Each place of the texts that names something it
+// names, or what lies in that, is told by how much of the question it says, and by how near in its text the rest is said: a name or a verb
+// few facts have tells more than one that many have. A place where a fact says what was asked, who of whom, with the answer where the
+// question leaves it open, fits best of all, the more so when that is of the sort asked for, by what lies in what.
+//
+// An answer is then the facts of the places that fit best, each whole: what is said beside a fact is a part of what it means.
+
+import "std:list";
+import "std:map";
+import "std:reading.english";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:reading.language";
+import "std:reading.questions";
+import "std:text";
+import "program.synaptic";
+import "expand.synaptic";
+import "compiled.synaptic";
+import "world.synaptic";
+import "query.synaptic";
+
+const PLACES = 5;         // the most places an answer is taken from
+const LOOKED_AT = 24;     // the most places whose names are looked up further, to tell what sort of thing they name
+const LEAST = 0.7;        // how well a place has to fit, of how well the best does
+const NEARBY = 400;       // bytes of a text within which what is said belongs together,
+const NEAR_BYTES = 1500;  // and within which it still may
+
+const LYING = 0.5;        // how much is said of a thing by what is said of one that lies in it,
+const SORTED = 1.5;       // how much an answer weighs that is of the sort asked for,
+const SEVERAL_SAY = 0.1;  // and how much more each time twice as many texts say it,
+const WIDER = 0.5;        // and by what is said of it under a wider name
+
+// A thing a question names: the names of the program it stands for, how much it tells, how many sections have it, and the names that lie
+// in it, itself too.
+struct Thing {
+  end: End,
+  ids: List<Int>,
+  tells: Float,
+  width: Int,
+  holds: Map<Int, Bool>,
+}
+
+// What a question asks, in the program's names.
+struct Sought {
+  query: Query,
+  things: List<Thing>,
+  sorts: Map<Int, Bool>,   // the names of the sort asked for
+}
+
+// A place of the texts, how well it fits, its facts that name a thing of the question, and those of them that say the very thing asked.
+struct Fit {
+  where: Where,
+  fits: Float,
+  facts: List<Gate>,
+  answers: List<Answer>,
+}
+
+struct Answer {
+  fact: Gate,
+  fits: Float,
+}
+
+def is_question(s: String) -> Bool {
+  return ends_with(trim(s), "?");
+}
+
+// The names a thing may be held under: as the question has it, or else by fewer of the words that narrow it.
+def names_for(e: End) -> List<String> {
+  let name = e.written();
+  return match (e) { Name(_, kind) => concat([name], match (kind) { true => wider_names(name), false => [], }), _ => [], };
+}
+
+// How much a name or a verb tells of which place is meant, by how many facts have it. One thing alone is what a question is about more than
+// any kind.
+def telling(facts: Int) -> Float {
+  return 1.0 / log2(2.0 + float(facts));
+}
+
+// The things of a question that the program names, each with what lies in it. `widths`: how many sections of a branch have each.
+def Run.sought(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<Int>) -> Sought with actor_io {
+  var out = Sought(q, [], map());
+  for i in 0 .. len(q.names) {
+    let e = q.names[i];
+    let names = names_for(e);
+    for name in names {
+      let ids = r.asked(p, name);
+      if (len(ids) == 0) {
+        continue;
+      }
+      if (!any(out.things, fn(t: Thing) => t.ids == ids)) {
+        r.need(p, c, ids);
+        let lying = r.lying_in(c, Asked(false, ids, 0.0, 0.0));
+        out.things.append(Thing(e, ids, match (e) { Name(_, kind) => match (kind) { true => 1.0, false => 2.0, }, _ => 1.0, } * match (name == names[0]) { true => 1.0, false => WIDER, },
+                               match (i < len(widths)) { true => widths[i], false => 0, }, c.nodes.naming(keep(keys(lying), fn(n: Int) => lying[n]))));
+      }
+      break;
+    }
+  }
+  if (q.sort != Nothing) {
+    for name in names_for(q.sort) {
+      let ids = p.find(name);
+      if (len(ids) > 0) {
+        r.need(p, c, ids);
+        let lying = r.lying_in(c, Asked(false, ids, 0.0, 0.0));
+        out.sorts = c.nodes.naming(keep(keys(lying), fn(n: Int) => lying[n]));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// The two sides of a fact as its verb has them, whichever way it was said: who does it, and to whom or what.
+struct Sides {
+  stem: String,
+  by: Obj,
+  to: Obj,
+  lies: Bool,     // it says what something is
+}
+
+def Program.sides(p: Program, g: Gate) -> Sides {
+  let k = p.kinds[g.rel];
+  let d = k.says();
+  return match (d.turned) { true => Sides(d.stem, g.o, Ent(g.s), false), false => Sides(d.stem, Ent(g.s), g.o, k.lies() != 0), };
+}
+
+// A fact that would answer a question, by the numbers of the things at its ends; -1 for what it leaves open.
+struct Pattern {
+  stem: String,
+  by: Int,
+  to: Int,
+}
+
+const OPEN = -1;
+const UNKNOWN = -2;       // a name the program has not
+
+def Sought.end(s: Sought, e: End) -> Int {
+  if (e == Name(ASKED_FOR, false) || e == s.query.sort) {
+    return OPEN;
+  }
+  for i in 0 .. len(s.things) {
+    if (s.things[i].end == e) {
+      return i;
+    }
+  }
+  return UNKNOWN;
+}
+
+def Sought.patterns(s: Sought) -> List<Pattern> {
+  var out: List<Pattern> = [];
+  for f in s.query.facts {
+    let d = f.kind.says();
+    let ends = match (d.turned) { true => [f.o, f.s], false => [f.s, f.o], };
+    let pattern = Pattern(d.stem, s.end(ends[0]), s.end(ends[1]));
+    if (!contains(out, pattern)) {
+      out.append(pattern);
+    }
+  }
+  // what a question says beside what it asks, "the title of enologist", is no answer
+  let open = keep(out, fn(q: Pattern) => q.by == OPEN || q.to == OPEN);
+  // "What is lead?" is answered by what lead is, and "Who is the director?" by who is one: the words tell the two apart no better
+  let be = Kind("", the("be")).says().stem;
+  let turned = collect(keep(open, fn(q: Pattern) => q.stem == be), fn(q: Pattern) => Pattern(be, q.to, q.by));
+  return match (len(open) > 0) { true => concat(open, turned), false => out, };
+}
+
+// How much an end of a fact says of a thing: all for the thing itself, and some for what lies in it.
+def Thing.at(t: Thing, o: Obj) -> Float {
+  return match (o) { Ent(n) => match (contains(t.ids, n)) { true => t.tells, false => match (has(t.holds, n)) { true => LYING * t.tells, false => 0.0, }, }, _ => 0.0, };
+}
+
+// Whether what a fact has where the question leaves it open is such a thing as the question wants.
+def Sought.wants(s: Sought, p: Program, o: Obj) -> Bool {
+  return match (o) {
+    Ent(n) => has(s.sorts, n) || (s.query.wants == APlace && is_place(p.names[n].name)),
+    Val(_, _, _) => s.query.wants == AFigure || s.query.wants == ATime,
+    When(_, _, _) => s.query.wants == ATime,
+  };
+}
+
+// The place of a fact as a key: a text's sentence.
+def place_key(w: Where) -> Int {
+  return w.source * (1 << 40) + w.at;
+}
+
+// Every place that says something a question names, the best first.
+def Run.places_fitting(r: Run, p: Program, s: Sought, c: Compiled) -> List<Fit> with actor_io {
+  var things = s.things;
+  let patterns = s.patterns();
+  let be = Kind("", the("be")).says().stem;
+  // what is said of each thing, and where; then the same of each verb of the question, among those facts
+  var facts: Map<Gate, Bool> = map();
+  var fits: Map<Int, Fit> = map();
+  var at: List<List<Where>> = [];        // for each thing and verb, where it is said itself,
+  var further: List<List<Where>> = [];   // and for each thing, where something that lies in it is
+  var tells: List<Float> = [];
+  for i in 0 .. len(things) {
+    let its = r.naming_all(p, c, keys(things[i].holds));
+    for g in its {
+      if (!has(facts, g)) {
+        facts[g] = true;
+        for w in p.places(g) {
+          let key = place_key(w);
+          if (!has(fits, key)) {
+            fits[key] = Fit(w, 0.0, [], []);
+          }
+          fits[key].facts.append(g);
+        }
+      }
+    }
+    let t = things[i];
+    things[i].tells = t.tells * telling(max(len(its), t.width));
+    at.append(p.places_of(keep(its, fn(g: Gate) => contains(t.ids, g.s) || any(t.ids, fn(n: Int) => g.o == Ent(n)))));
+    tells.append(things[i].tells);
+    further.append(p.places_of(its));
+  }
+  for stem in dedup(collect(patterns, fn(q: Pattern) => q.stem)) {
+    if (stem != be) {          // what something is, is said of everything
+      let its = keep(keys(facts), fn(g: Gate) => p.sides(g).stem == stem);
+      at.append(p.places_of(its));
+      tells.append(telling(len(its)));
+    }
+  }
+  for key in keys(fits) {
+    let w = fits[key].where;
+    for i in 0 .. len(at) {
+      let near = p.nearness(w, at[i]);
+      fits[key].fits += tells[i] * match (i < len(further)) { true => max(near, LYING * p.nearness(w, further[i])), false => near, };
+    }
+  }
+  // the facts that say what was asked, and those that name such a thing as is asked for: each as far as its place says the rest of the
+  // question, as what one leader is does not tell who leads that party
+  let all = fold(tells, 0.0, fn(a: Float, t: Float) => a + t);
+  var shares: Map<Int, Float> = map();
+  for key in keys(fits) {
+    shares[key] = min(1.0, fits[key].fits / all);
+  }
+  for g in keys(facts) {
+    let x = p.sides(g);
+    var best = 0.0;
+    for q in patterns {
+      let is_said = x.stem == q.stem || (q.stem == be && x.lies);
+      let by = match (q.by >= 0) { true => things[q.by].at(x.by), false => 0.0, };
+      let to = match (q.to >= 0) { true => things[q.to].at(x.to), false => 0.0, };
+      if (is_said && (by > 0.0 || q.by == OPEN) && (to > 0.0 || q.to == OPEN) && by + to > 0.0) {
+        let open = match (q.by == OPEN) { true => s.wants(p, x.by), false => match (q.to == OPEN) { true => s.wants(p, x.to), false => true, }, };
+        best = max(best, (by + to) * match (open) { true => SORTED, false => 1.0, } + SEVERAL_SAY * log2(float(len(p.places(g)))));
+      }
+    }
+    // such a thing as is asked for, and how much the fact says of what the question is about
+    let of = fold(things, 0.0, fn(a: Float, t: Thing) => max(a, max(t.at(x.by), t.at(x.to))));
+    let wanted = s.wants(p, x.by) || s.wants(p, x.to);
+    if (best > 0.0 || wanted) {
+      for w in p.places(g) {
+        let key = place_key(w);
+        fits[key].fits += shares[key] * (best + match (wanted) { true => 0.5 * of, false => 0.0, });
+        if (best > 0.0) {
+          fits[key].answers.append(Answer(g, best));
+        }
+      }
+    }
+  }
+  var out = collect(keys(fits), fn(k: Int) => fits[k]);
+  for i in 0 .. len(out) {
+    var its = out[i].answers;
+    sort_by(inout its, fn(a: Answer, b: Answer) => a.fits > b.fits);
+    out[i].answers = its;
+  }
+  sort_by(inout out, fn(a: Fit, b: Fit) => a.fits > b.fits || (a.fits == b.fits && where_less(a.where, b.where)));
+  return out;
+}
+
+// Where some facts are said, each place once, in order.
+def Program.places_of(p: Program, facts: List<Gate>) -> List<Where> {
+  var all: List<Where> = [];
+  for g in facts {
+    for w in p.places(g) {
+      all.append(w);
+    }
+  }
+  sort_by(inout all, where_less);
+  var out: List<Where> = [];
+  for w in all {
+    if (len(out) == 0 || out[len(out) - 1] != w) {
+      out.append(w);
+    }
+  }
+  return out;
+}
+
+// How near a place is to the nearest of some, all in order: 1 in the same sentence, less near it, little elsewhere in its text.
+def Program.nearness(p: Program, w: Where, of: List<Where>) -> Float {
+  var lo = 0;
+  var hi = len(of);
+  while (lo < hi) {
+    let mid = (lo + hi) / 2;
+    if (where_less(of[mid], w)) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  var near = 0.0;
+  for i in max(0, lo - 1) .. min(len(of), lo + 1) {
+    let x = of[i];
+    if (x == w) {
+      return 1.0;
+    }
+    if (p.one_text(x, w)) {
+      let far = abs(x.at - w.at);
+      near = max(near, match (far <= NEARBY) { true => 0.5, false => match (far <= NEAR_BYTES) { true => 0.3, false => 0.1, }, });
+    }
+  }
+  return near;
+}
+
+const NAMED_AT_ONCE = 1024;
+
+// The facts of names and of every text's use of them.
+def Run.naming_all(r: Run, p: Program, c: Compiled, names: List<Int>) -> List<Gate> with actor_io {
+  match (r.picks) {
+    Some(k) => {
+      return p.facts_at(k.naming(names));
+    }
+    None => {
+      var out: List<Gate> = [];
+      var at = 0;
+      while (at < len(names)) {
+        out = concat(out, p.facts_at(keys(r.numbers(p, r.edges_of(r.all_of(slice(names, at, min(len(names), at + NAMED_AT_ONCE))))))));
+        at += NAMED_AT_ONCE;
+      }
+      return dedup(out);
+    }
+  }
+}
+
+// The names that the facts at some places have.
+def names_there(places: List<Fit>) -> List<Int> {
+  var out: Map<Int, Bool> = map();
+  for f in places {
+    for g in f.facts {
+      out[g.s] = true;
+      match (g.o) {
+        Ent(n) => {
+          out[n] = true;
+        }
+        _ => {}
+      }
+    }
+  }
+  return keys(out);
+}
+
+// Of the places that fit, those an answer is taken from.
+def best_of(places: List<Fit>) -> List<Fit> {
+  return keep(slice(places, 0, min(PLACES, len(places))), fn(f: Fit) => f.fits >= LEAST * places[0].fits);
+}
+
+// The facts of a question's answer: those of the places that fit it best, what says the very thing asked first, then what is said beside it.
+def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<Int>, limit: Int) -> Result<String, String> with actor_io {
+  let s = r.sought(p, c, q, widths);
+  if (len(s.things) == 0) {
+    return Err(match (len(q.names) == 0) {
+      true => "the question names nothing",
+      false => "no name " + join(collect(q.names, fn(e: End) => e.written()), ", ") + " in the program",
+    });
+  }
+  let places = r.places_fitting(p, s, c);
+  if (len(places) == 0) {
+    return Ok(NOTHING_SAYS);
+  }
+  let best = best_of(places);
+  let beside = r.naming_all(p, c, names_there(best));
+  var facts: List<Gate> = [];
+  var wheres: List<Where> = [];
+  for f in best {
+    for g in concat(collect(f.answers, fn(a: Answer) => a.fact), keep(beside, fn(g: Gate) => contains(p.places(g), f.where))) {
+      if (!contains(facts, g)) {
+        facts.append(g);
+        wheres.append(f.where);
+      }
+    }
+  }
+  r.gives(facts, []);
+  r.said_at = wheres;
+  // each worded as its kind alone says it: what is compiled of the kinds is let go once all is in the space
+  let said = collect(facts, fn(g: Gate) => Said(g, p.facts[g], [], Wording(g.rel, g.neg, g.hedged, 0, p.kinds[g.rel].says(), "", ""), p.number(g)));
+  return Ok("  fits\n" + r.told(p, said, limit));
+}

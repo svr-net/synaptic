@@ -101,6 +101,7 @@ try {
   const takes = {};
   for (const kind of ['ask', 'path', 'impact', 'like', 'findings', 'find']) { await page.click('#' + kind); takes[kind] = await page.evaluate(() => ['name', 'kind', 'name2'].filter(id => document.getElementById(id).offsetParent).join(' ')); }
   check('each kind of question shows what it takes', JSON.stringify(takes) === JSON.stringify({ ask: 'name', path: 'name name2', impact: 'name', like: 'name', findings: '', find: 'name kind name2' }), JSON.stringify(takes));
+  check('a question in words stays with Ask, and the others get a name', await page.inputValue('#name') === 'Marie Curie', await page.inputValue('#name'));
   await page.waitForFunction(() => document.getElementById('status').textContent === '', null, { timeout: 60000 });
   await page.fill('#branch', 'page-test');
   await page.fill('#name2', 'Warsaw');
@@ -128,6 +129,7 @@ try {
   await asked('Is a poodle an animal?', 'mammal');
   await asked('Where was Marie Curie born?', 'Marie Curie be born in Warsaw');
   await asked('Who discovered polonium?', 'Marie Curie discover polonium');   // "She discovered polonium, ..."
+  await asked('Which metal is toxic to children?', 'lead be toxic to child');
   await asked('What joins Marie Curie and Europe?', 'Poland be located in Europe');
   // the index: whatever is typed, its entry and where that is kept; and every part of it counted
   const entry = async press => {
@@ -257,6 +259,7 @@ try {
   const listed = await page.evaluate(() => [...document.querySelectorAll('#branches option')].map(o => o.value));
   check('a saved branch is listed after a reload', listed.includes('page-test'), listed.join(' '));
   await page.fill('#branch', 'page-test');
+  await page.fill('#name', 'Marie Curie');   // the page opens with a question in words there
   const again = await press(page, 'ask');
   check('a saved branch answers after a reload as before', again === cpuAsk, again.slice(0, 400));
   await page.fill('#branch', 'page-old');
@@ -369,6 +372,7 @@ try {
   check('math gpu: a level of the gpu chain', /^gpu /.test(level), level);
   if (process.env.EXPECT_WEBGPU === '1') check('math gpu: the browser\'s WebGPU', level.startsWith('gpu (WebGPU'), level);
   await gpu.fill('#branch', 'page-test');
+  await gpu.fill('#name', 'Marie Curie');
   await press(gpu, 'put');
   const gpuAsk = await press(gpu, 'ask');
   check('math gpu: ask answers as on the CPU', gpuAsk === cpuAsk, gpuAsk.slice(0, 400));

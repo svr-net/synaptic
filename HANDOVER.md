@@ -38,7 +38,11 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 - Facts are written as sentences by `std:writing` (`library/writing.synaptic`): the nouns are tried in the ways they can stand, and the first sentence
   that reads as its facts is taken. The words it needs are roles and lists of the grammar (`=word:was`, `=past-helpers`, `=an-before`).
   `meaning/src/engine/wording.synaptic` chooses which facts of an answer are written. Left to do: "the" or "a" is not known from a
-  fact, the sentences do not refer to each other, and questions are still a name, or who, what and whom.
+  fact, and the sentences do not refer to each other.
+- A whole question, `meaning ask "Who discovered radium?"`, is read by `std:reading.questions` (`library/reading.questions.synaptic`), and the facts that
+  fit it are chosen by `meaning/src/engine/fitting.synaptic`: each place of the texts is weighed by how much of the question is said there and near it.
+  `Files.gather_fitting` in `asking.synaptic` brings what that needs from a store with sections. Left to do: what the reader missed in a text no question finds,
+  and a fact that fits only by its words' meaning ("firm" for "company") is not seen.
 
 ## What comes next
 

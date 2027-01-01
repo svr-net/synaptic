@@ -24,6 +24,7 @@
 <tr><td><a href="#grammar"><code>std:grammar</code></a></td><td>text read by a grammar learned from a treebank: words, parts of speech, lemmas and the relations between words</td></tr>
 <tr><td><a href="#links"><code>std:links</code></a></td><td>text read by a link grammar: a dictionary people write, the links between words it allows, nothing learned</td></tr>
 <tr><td><a href="#reading"><code>std:reading</code></a></td><td>a text read into a space: <code>read_into</code>, which needs no import</td></tr>
+<tr><td><a href="#questions"><code>std:reading.questions</code></a></td><td>a question read: what it names, and the facts that would answer it</td></tr>
 <tr><td><a href="#writing"><code>std:writing</code></a></td><td>facts written as sentences, each read again before it is given</td></tr>
 </tbody></table></div>
 </div>
@@ -840,6 +841,19 @@ true 6 17
 <section class="section">
 <h2 id="reading">std:reading</h2>
 <p><code>read_into(World, "text.txt")</code> reads an English text into a space: <a href="spaces.html#read">Read a text</a>. A program that calls it has the module without importing it, and the reader comes compiled with the language. What it is made of, the links of a sentence walked for facts, what a pronoun stands for, which word a phrase belongs to, are parts of the module, which <code>synaptic lib std:reading.facts</code> and the like print.</p>
+</section>
+
+<section class="section">
+<h2 id="questions">std:reading.questions</h2>
+<p><code>read_question(reader, question)</code> reads a question by the same grammar: what it names, which sort of thing it asks for, and the facts that would answer it. <code>Qq</code> stands where the answer goes.</p>
+<figure class="code">
+<figcaption>questions, and the facts that would answer them</figcaption>
+<pre data-lang="text"><code>Which city did the king found?   king - may found -&gt; city
+Who discovered radium?           Qq - discover -&gt; radium
+Where was the ship laid down?    ship - be laid down in -&gt; Qq      a place
+</code></pre>
+</figure>
+<p>The program <code>meaning</code> looks for facts like those: <a href="answer.html#question">a question in your own words</a>. The <a href="reference.html#lib-reading-questions">reference</a> has the calls.</p>
 </section>
 
 <section class="section">

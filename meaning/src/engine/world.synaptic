@@ -105,7 +105,8 @@ struct Run {
   named_in: Int,                     // how many of the names that say what they are,
   all_in: Bool,                      // and whether that is all, the names on a cycle marked
   found: List<List<Gate>>,           // the facts the answer to a question gives, in its order, those of each name apart,
-  asked_of: List<Int>,               // and the names it asks about
+  asked_of: List<Int>,               // the names it asks about,
+  said_at: List<Where>,              // and, for a question in words, where each of them fits it
 }
 
 // How the names of all trees came to lie in the space.
@@ -119,7 +120,7 @@ struct Tally {
 def Run.none(schema: Schema, nodes: Nodes, picks: Option<Picks>) -> Run {
   return Run(schema: schema, nodes: nodes, picks: picks, trees: [], placing: [], tally: Tally(0, 0, 0), names: map(), doings: map(), facts: map(), lying: [],
              made: map(), begun: false, part: is_some(picks), names_in: 0,
-             worded: 0, waiting: map(), linked: 0, facts_in: 0, made_in: 0, named_in: 0, all_in: false, found: [], asked_of: []);
+             worded: 0, waiting: map(), linked: 0, facts_in: 0, made_in: 0, named_in: 0, all_in: false, found: [], asked_of: [], said_at: []);
 }
 
 // The worlds of the kinds of link, of the figures and of the dates put in, before anything of the program goes in: they are where they
@@ -325,9 +326,11 @@ def Run.answered(inout r: Run) with actor_io {
     emptied();
     let found = r.found;
     let of = r.asked_of;
+    let at = r.said_at;
     r = Run.none(r.schema, r.nodes, r.picks);
     r.found = found;
     r.asked_of = of;
+    r.said_at = at;
   }
   r.lying = [];
 }

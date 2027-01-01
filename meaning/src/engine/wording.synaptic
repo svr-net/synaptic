@@ -7,6 +7,7 @@ import "std:list";
 import "std:text";
 import "std:reading.facts";
 import "std:reading.kinds";
+import "std:reading.questions";
 import "std:writing";
 import "program.synaptic";
 import "query.synaptic";
@@ -19,6 +20,14 @@ const IN_WORDS = "  in words\n";
 // Writes by the grammar and the words that the space holds, which it is ready to after the first question.
 actor Writer [pinned: true] {
   state readers: List<LinkReader> = [];
+
+  // What a question asks for.
+  on Asked(question: String) -> Result<Query, String> {
+    if (len(readers) == 0) {
+      readers = [try links_reader()];
+    }
+    return Ok(read_question(readers[0], question));
+  }
 
   // The sentences of each text's facts.
   on Write(texts: List<List<Read>>) -> Result<List<Writing>, String> {
@@ -56,15 +65,22 @@ def Program.chosen(p: Program, facts: List<Gate>, of: List<Int>, most: Int) -> L
 }
 
 // The facts of an answer in words, those of each name asked about apart, "" for none that a sentence says. What only hangs from a noun
-// ("population of Denmark") is said where a verb says something of the noun, and alone where nothing else is.
-def Program.in_words(p: Program, found: List<List<Gate>>, of: List<Int>) -> Result<String, String> with actor_io {
+// ("population of Denmark") is said where a verb says something of the noun, and alone where nothing else is. `at`: where those of a question
+// in words are told from, all of them in their order.
+def Program.in_words(p: Program, found: List<List<Gate>>, of: List<Int>, at: List<Where>) -> Result<String, String> with actor_io {
   let given = keep(found, fn(its: List<Gate>) => len(its) > 0);
-  let some = dedup(fold(given, [], fn(all: List<Gate>, its: List<Gate>) => concat(all, p.chosen(its, of, WRITTEN / len(given)))));
+  let some = match (len(at) > 0) {
+    true => slice(found[0], 0, min(WRITTEN, len(at))),
+    false => dedup(fold(given, [], fn(all: List<Gate>, its: List<Gate>) => concat(all, p.chosen(its, of, WRITTEN / len(given))))),
+  };
   // by the texts that say them, in the order of those
   var wheres: List<Where> = [];
   var texts: List<List<Gate>> = [];
-  for g in some {
-    let w = p.facts[g];
+  var placed: Map<Gate, Where> = map();
+  for i in 0 .. len(some) {
+    let g = some[i];
+    let w = match (len(at) > 0) { true => at[i], false => p.facts[g], };
+    placed[g] = w;
     match (find_index(wheres, fn(v: Where) => p.one_text(v, w))) {
       Some(k) => {
         texts[k].append(g);
@@ -75,7 +91,7 @@ def Program.in_words(p: Program, found: List<List<Gate>>, of: List<Int>) -> Resu
       }
     }
   }
-  let said = try await Writer("main") ? Write(collect(texts, fn(its: List<Gate>) => collect(its, fn(g: Gate) => p.read_at(g, p.facts[g].at))));
+  let said = try await Writer("main") ? Write(collect(texts, fn(its: List<Gate>) => collect(its, fn(g: Gate) => p.read_at(g, placed[g].at))));
   var lines: List<String> = [];
   var nouns: List<String> = [];
   var had: List<String> = [];
@@ -85,7 +101,7 @@ def Program.in_words(p: Program, found: List<List<Gate>>, of: List<Int>) -> Resu
         continue;
       }
       had.append(s.text);
-      let line = "    " + s.text + "\t" + p.where_str(p.facts[texts[t][s.facts[0]]]) + "\n";
+      let line = "    " + s.text + "\t" + p.where_str(placed[texts[t][s.facts[0]]]) + "\n";
       if (s.verbal) {
         lines.append(line);
       } else {

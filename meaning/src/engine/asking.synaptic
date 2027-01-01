@@ -23,9 +23,11 @@ import "language.synaptic";
 import "query.synaptic";
 import "index.synaptic";
 import "wording.synaptic";
+import "fitting.synaptic";
+import "std:reading.questions";
 
 enum Question {
-  About(String, Int),                       // a name, and at most how many lines
+  About(String, Int),                       // a name or a question in words, and at most how many lines
   Saying(String, String, String, Int),      // subject, kind, object
   Between(String, String),
   From(String, Int, Int),                   // a name, and how many steps
@@ -42,7 +44,12 @@ def Run.answer(inout run: Run, p: Program, c: Compiled, q: Question) -> Result<S
   run.begun();
   match (q) {
     About(name, limit) => {
-      out = run.ask(p, c, name, limit);
+      if (is_question(name)) {
+        let q = try await Writer("main") ? Asked(name);
+        out = run.fitting(p, c, q, [], limit);
+      } else {
+        out = run.ask(p, c, name, limit);
+      }
     }
     Saying(subject, kind, object, limit) => {
       out = run.find(p, c, subject, kind, object, limit);
@@ -72,11 +79,18 @@ def Run.answer(inout run: Run, p: Program, c: Compiled, q: Question) -> Result<S
     }
   }
   run.answered();
+  return run.with_words(p, out);
+}
+
+// An answer with the facts it found in words before it.
+def Run.with_words(inout run: Run, p: Program, out: Result<String, String>) -> Result<String, String> with actor_io {
   let found = run.found;
   let of = run.asked_of;
+  let at = run.said_at;
   run.found = [];
   run.asked_of = [];
-  return match (out) { Ok(facts) => Ok((try p.in_words(found, of)) + facts), Err(why) => Err(why), };
+  run.said_at = [];
+  return match (out) { Ok(facts) => Ok((try p.in_words(found, of, at)) + facts), Err(why) => Err(why), };
 }
 
 // One question alone: what it needs of the program put in the space, the answer, and the space empty again.
@@ -583,7 +597,7 @@ def Files.gather(f: Files, inout g: Gathered, names: List<String>, way: Int) -> 
       also[wider] = true;
     }
   }
-  try f.bring(inout g, new, way, keys(also), []);
+  try f.bring(inout g, new, way, keys(also), [], []);
   return Ok(len(new));
 }
 
@@ -591,7 +605,7 @@ def Files.gather(f: Files, inout g: Gathered, names: List<String>, way: Int) -> 
 def Files.gather_ends(f: Files, inout g: Gathered, ends: List<OpenEnd>) -> Result<Unit, String> with io, actor_io {
   var names = collect(ends, fn(e: OpenEnd) => e.name);
   names.sort();
-  return f.bring(inout g, dedup(names), 0, [], ends);
+  return f.bring(inout g, dedup(names), 0, [], ends, []);
 }
 
 // Some facts by each kind of link so called ("locate"), and with a figure or a date so written, of the last file that has one: the sections'
@@ -637,11 +651,11 @@ def how_many(says: List<SectionSays>) -> Int {
 }
 
 // Puts in what the sections say of some names, or of some ends. All of them are asked before the first has answered, and an index is asked
-// what the numbers of its sections stand for while those of the next one come.
-def Files.bring(f: Files, inout g: Gathered, names: List<String>, way: Int, also: List<String>, ends: List<OpenEnd>) -> Result<Unit, String>
-    with io, actor_io {
+// what the numbers of its sections stand for while those of the next one come. With `among` only those sections are asked.
+def Files.bring(f: Files, inout g: Gathered, names: List<String>, way: Int, also: List<String>, ends: List<OpenEnd>, among: List<Bytes>)
+    -> Result<Unit, String> with io, actor_io {
   let its = try f.naming(names, way, also, ends);
-  let files = its.sections;
+  let files = keep(its.sections, fn(a: SectionAsked) => len(among) == 0 || contains(among, a.one.digest));
   let fits = f.fits();
   for i in 0 .. len(also) {
     if (its.kinds[i]) {
@@ -803,8 +817,14 @@ def Program.ends_beside(p: Program, names: List<Int>) -> List<OpenEnd> {
 def Files.answer(f: Files, q: Question) -> Result<String, String> with io, actor_io, approx_route {
   var g = Gathered.none();
   match (q) {
-    About(name, _) => {
-      try f.named(inout g, [name], UP, ONCE);
+    About(name, limit) => {
+      if (is_question(name)) {
+        let q = try f.widened(try await Writer("main") ? Asked(name));
+        let widths = try f.gather_fitting(inout g, q);
+        return f.answer_fitting(g, q, widths, limit);
+      } else {
+        try f.named(inout g, [name], UP, ONCE);
+      }
     }
     Saying(subject, _, object, limit) => {
       let ends = keep([trim(subject), trim(object)], fn(s: String) => s != "" && s != "?" && is_none(stretch(s)));
@@ -895,6 +915,113 @@ def Files.named(f: Files, inout g: Gathered, names: List<String>, way: Int, turn
     try f.gather(inout g, its, 0);
   }
   return Ok();
+}
+
+def Files.answer_fitting(f: Files, g: Gathered, q: Query, widths: List<Int>, limit: Int) -> Result<String, String> with io, actor_io {
+  let p = g.program.in_order();
+  let c = compile_program(p);
+  var run = Run.part(p, c);
+  run.begun();
+  let out = run.fitting(p, c, q, widths, limit);
+  run.answered();
+  let said = run.with_words(p, out);
+  emptied();
+  return Ok((try said) + g.far());
+}
+
+// The most sections that are read for what a question names beside the name that the fewest have: what more of them say tells little.
+const NARROW = 48;
+
+// The sections that have facts of some names, and how many they are.
+def Files.having(f: Files, names: List<String>) -> Result<List<Bytes>, String> with io, actor_io {
+  return Ok(collect((try f.naming(names, 0, [], [])).sections, fn(a: SectionAsked) => a.one.digest));
+}
+
+def Files.width(f: Files, names: List<String>) -> Result<Int, String> with io, actor_io {
+  return Ok(len(try f.having(names)));
+}
+
+// A question that names what few sections have asks for that by fewer of its words as well: of "added preservative" for "preservative" too.
+def Files.widened(f: Files, q: Query) -> Result<Query, String> with io, actor_io {
+  var out = q;
+  for e in q.names {
+    let names = names_for(e);
+    if (len(names) > 1 && !contains(out.names, Name(names[1], true)) && (try f.width(forms_asked(names[0]))) <= NARROW / 12) {
+      out.names.append(Name(names[1], true));
+    }
+  }
+  return Ok(out);
+}
+
+// What a question in words needs: the facts of what it names and of what lies in that, where not too many sections have them; then, of the
+// places that fit best so far, what the names there are, which tells what sort of things they are; and then the rest of what the best of all
+// say. And for each thing it names how many sections do, which tells how much its name does.
+def Files.gather_fitting(f: Files, inout g: Gathered, q: Query) -> Result<List<Int>, String> with io, actor_io {
+  var widths: List<Int> = [];
+  for e in q.names {
+    var width = 0;
+    for name in names_for(e) {
+      if (width == 0) {
+        width = try f.width(forms_asked(name));
+      }
+    }
+    widths.append(width);
+  }
+  let least = fold(keep(widths, fn(w: Int) => w > 0), 1 << 40, fn(a: Int, b: Int) => min(a, b));
+  for i in 0 .. len(widths) {
+    if (widths[i] > NARROW && widths[i] > least) {
+      continue;
+    }
+    for name in names_for(q.names[i]) {
+      try f.gather(inout g, forms_asked(name), 0);
+      let ids = g.program.asked_all([name]);
+      if (len(ids) > 0) {
+        let other = g.program.names_at(ids);     // what it is short for, or is short for it
+        try f.gather(inout g, other, 0);
+        if (widths[i] <= NARROW) {
+          let c = try f.follow(inout g, [name], DOWN, NEVER);
+          let its = c.beyond(g.program, ids, false, NEVER);
+          if ((try f.width(its)) <= NARROW) {
+            try f.gather(inout g, its, 0);
+          }
+        }
+        break;
+      }
+    }
+  }
+  for last in [false, true] {
+    g.program = g.program.in_order();
+    let c = compile_program(g.program);
+    var run = Run.part(g.program, c);
+    run.begun();
+    let sought = run.sought(g.program, c, q, widths);
+    let places = run.places_fitting(g.program, sought, c);
+    run.answered();
+    if (len(places) == 0) {
+      break;
+    }
+    let there = match (last) { true => best_of(places), false => slice(places, 0, min(LOOKED_AT, len(places))), };
+    if (!last) {
+      let names = g.program.names_at(names_there(there));
+      try f.gather(inout g, names, UP);
+      continue;
+    }
+    for one in there {
+      // what is said there beside it stands in the section of the place, which has the name there that the fewest have
+      let names = g.program.names_at(names_there([one]));
+      var among: List<Bytes> = [];
+      for name in names {
+        let its = try f.having([name]);
+        if (len(its) > 0 && (len(among) == 0 || len(its) < len(among))) {
+          among = its;
+        }
+      }
+      if (len(among) > 0 && len(among) <= NARROW / 4) {
+        try f.bring(inout g, names, 0, [], [], among);
+      }
+    }
+  }
+  return Ok(widths);
 }
 
 // The names some names ask about in what was gathered, as its facts say (Run.asked).

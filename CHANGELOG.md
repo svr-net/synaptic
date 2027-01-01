@@ -9,6 +9,13 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **`meaning ask` takes a question in your own words**, with its "?": `meaning ask "Who discovered radium?"`. It is read by the grammar
+  that read the texts. The answer is the facts that fit it, under `  fits`, with what the same places say beside them, and in
+  words before. Of forty fresh questions to a gigabyte of web text 22 were answered, 7 more were given the right place, and 11 were missed;
+  the middle one took 0.6 s, the slowest 14 s. A name without "?" is asked as before, and so is a name in `serve` and on the page.
+- **`std:reading.questions`** reads a question: `read_question(reader, question)` gives what it names, which sort of thing it asks for, and the
+  facts that would answer it.
+
 ## 14.4.0
 
 The download has `meaning` in it, ready to run. Nothing changes in a program written for 14.3, a store that an earlier release

@@ -84,8 +84,8 @@ Norway produces oil. Bolivia is a producer of lithium. The production of wheat b
 <div class="question"><h2>Question</h2>
 <div class="kinds" role="group" aria-label="Kind of question"><button id="ask">Ask</button><button id="find">Find</button><button id="path">Path</button><button id="impact">Impact</button><button id="like">Like</button><button id="findings">Findings</button></div>
 <p class="sub" id="asks"></p>
-<form class="row" id="fields"><label>Name<input id="name" value="Marie Curie"></label><label>What it does<input id="kind" value="is born in"></label><label>Second name or years<input id="name2" value="Warsaw"></label><button id="go" class="main">Answer</button></form>
-<div class="few" id="examples"><span>To the example text:</span> <button data-press="find" data-name="Marie Curie" data-kind="is born in" data-name2="?">Where was Marie Curie born?</button><button data-press="find" data-name="?" data-kind="discovered" data-name2="polonium">Who discovered polonium?</button><button data-press="path" data-name="Marie Curie" data-name2="Europe">What joins Marie Curie and Europe?</button><button data-press="find" data-name="?" data-kind="is toxic">What is toxic?</button><button data-press="find" data-name="?" data-kind="produces" data-name2="?">Who produces what?</button><button data-press="ask" data-name="producer">What is a producer?</button><button data-press="path" data-name="poodle" data-name2="animal">Is a poodle an animal?</button><button data-press="like" data-name="dog">What is like a dog?</button></div>
+<form class="row" id="fields"><label>Name or question<input id="name" value="Marie Curie"></label><label>What it does<input id="kind" value="is born in"></label><label>Second name or years<input id="name2" value="Warsaw"></label><button id="go" class="main">Answer</button></form>
+<div class="few" id="examples"><span>To the example text:</span> <button data-press="ask" data-name="Where was Marie Curie born?" data-kind="is born in" data-name2="?">Where was Marie Curie born?</button><button data-press="ask" data-name="Who discovered polonium?" data-kind="discovered" data-name2="polonium">Who discovered polonium?</button><button data-press="ask" data-name="Which metal is toxic to children?" data-kind="is toxic to" data-name2="children">Which metal is toxic to children?</button><button data-press="path" data-name="Marie Curie" data-name2="Europe">What joins Marie Curie and Europe?</button><button data-press="find" data-name="?" data-kind="is toxic">What is toxic?</button><button data-press="find" data-name="?" data-kind="produces" data-name2="?">Who produces what?</button><button data-press="ask" data-name="producer">What is a producer?</button><button data-press="path" data-name="poodle" data-name2="animal">Is a poodle an animal?</button><button data-press="like" data-name="dog">What is like a dog?</button></div>
 <pre data-lang="text" id="out" class="out" aria-live="polite"></pre></div>
 <div class="held"><h2>In the branch</h2>
 <div class="few"><button id="facts">Facts</button><button id="entities">Names</button><button id="sources">Sources</button><button id="info">Info</button><button id="verify">Verify</button><button id="export">Export the program</button><label class="btn">Import a program<input id="import-in" type="file"></label></div>
@@ -174,7 +174,7 @@ for (const [id, file] of [['fw-rows', 'rows.json'], ['fw-large', 'large.json']])
 // The kinds of question: what each takes, what it says, and how it is asked. One is chosen at a time, and asked at once.
 const field = id => $(id).value.trim();
 const KINDS = {
-  ask: { takes: ['name'], says: 'What is said of a name, in words and as facts, and what follows from it.', put: () => meaning.ask(branch(), field('name')) },
+  ask: { takes: ['name'], says: 'A question in your own words, with its "?", and the facts that fit it; or a name alone, and all that is said of it.', put: () => meaning.ask(branch(), field('name')) },
   find: { takes: ['name', 'kind', 'name2'], says: 'The facts between two ends. "?" leaves an end open, 1800..1900 is a span of years.', put: () => meaning.find(branch(), field('name'), field('kind'), field('name2')) },
   path: { takes: ['name', 'name2'], says: 'What joins two names.', put: () => meaning.path(branch(), field('name'), field('name2')) },
   impact: { takes: ['name'], says: 'What a thing reaches, step by step.', put: () => meaning.impact(branch(), field('name')) },
@@ -182,8 +182,11 @@ const KINDS = {
   findings: { takes: [], says: 'What the branch says that does not go together.', put: async () => (await meaning.findings(branch())) || 'no findings' },
 };
 let kind = 'find';
+let plain = $('name').value;   // the last name that was no question in words: only Ask takes one
 const choose = k => {
   kind = k;
+  const asks = field('name').length > 1 && field('name').endsWith('?');
+  if (asks && k !== 'ask') $('name').value = plain; else if (!asks) plain = field('name') || plain;
   for (const id in KINDS) $(id).setAttribute('aria-pressed', id === k);
   $('asks').textContent = KINDS[k].says;
   for (const id of ['name', 'kind', 'name2']) $(id).parentNode.hidden = !KINDS[k].takes.includes(id);

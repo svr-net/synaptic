@@ -17,6 +17,8 @@
 - `std:writing` writes facts as sentences, short ones, each for itself: no paragraph, no "it" for what was named before, and "a" where
   the text may have had "the". Of 100 facts read from web text it leaves 6 unwritten, and says which. Without the links a reader gives,
   a fact may be written in no sentence.
+- `std:reading.questions` reads a question of one or a few sentences that asks for one thing. "Why" and "how" are read as what it is so to or
+  for, as no fact says a reason. What the grammar cannot link into a statement gives the names in it alone.
 - IGL (`std:igl`) reads lines, or records of several lines, by rules of fourteen steps that a person or a program writes.
   `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep, and records of several lines where
   an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record. Records

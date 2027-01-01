@@ -1186,6 +1186,7 @@
 <dt id="std-reading-read_into"><code>read_into(S: Space, path: String) -&gt; Result&lt;Int, String&gt; with io, actor_io</code></dt>
 <dd>Reads an English text, a file in UTF-8 of any length, and puts what it says into the space <code>S</code>: things, what they lie in, and links from who does something to whom it is done to. How many facts it read; an error says what could not be opened or read. The end of a line ends a sentence. <code>S</code> needs three dimensions or more. It needs no import. The grammar is found in the folder that <code>SYNAPTIC_GRAMMAR</code> names, else in <code>grammar</code> beside the program or beside the folder it is in, else in that of the compiler that made it.</dd>
 </dl>
+<p id="lib-reading-questions">A part of it, <code>std:reading.questions</code>, reads a question: <code>read_question(reader: LinkReader, question: String) -&gt; Query</code>. A <code>Query</code> has the <code>facts</code> that would answer it, with <code>ASKED_FOR</code> at the end it leaves open, the <code>names</code> in it, the <code>sort</code> of thing it asks for (<code>Nothing</code> if it does not say) and what it <code>wants</code>: <code>AThing</code>, <code>APlace</code>, <code>ATime</code> or <code>AFigure</code>.</p>
 <h3 id="lib-writing">std:writing - facts written as sentences.</h3>
 <dl class="terms">
 <dt id="std-writing-write_facts"><code>write_facts(reader: LinkReader, facts: List&lt;Read&gt;) -&gt; Writing</code></dt>

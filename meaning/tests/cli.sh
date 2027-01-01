@@ -61,6 +61,10 @@ has "findings: denied" "$out" "denied, yet follows	shark not be mammal"
 out=$("$M" --repo "$R" entities 3); has "entities" "$out" "	"
 out=$("$M" --repo "$R" verify); has "verify" "$out" "ok: "
 out=$("$M" --repo "$R" --branch nothing ask poodle 2>&1); has "a branch nothing was put into says what to do" "$out" "put a text or a file into its branch first"
+out=$("$M" --repo "$R" ask "Where was Marie Curie born?"); has "ask: a question in words" "$out" "  in words
+    Marie Curie was born in Warsaw in 1867."; has "ask: the facts that fit it" "$out" "  fits
+    Marie Curie be born in Warsaw"
+if "$M" --repo "$R" ask "Where is Atlantis?" > /dev/null 2>&1; then bad "a question about an unknown name is an error"; else ok "a question about an unknown name is an error"; fi
 if "$M" --repo "$R" ask Atlantis > /dev/null 2>&1; then bad "an unknown name is an error"; else ok "an unknown name is an error"; fi
 
 # The words that read the sources, kept in the store once under their SHA-256 and named by each source; a source can be read by words the
@@ -230,6 +234,11 @@ for q in "ask kind77" "ask kind3999" "ask Region5" "path Town1 $near" "path kind
   cut=$("$M" --repo "$D" "$@"); whole=$("$M" --repo "$D" --branch every "$@")
   if [ -n "$whole" ] && [ "$cut" = "$whole" ]; then ok "sections: $q answers as in one file"; else bad "sections: $q answers as in one file"; fi
 done
+for q in "Where is Town1 located?" "When was Town1 founded?" "What is kind77?" "Which region is Town3999 in?"; do
+  cut=$("$M" --repo "$D" ask "$q"); whole=$("$M" --repo "$D" --branch every ask "$q")
+  if [ -n "$whole" ] && [ "$cut" = "$whole" ]; then ok "sections: $q answers as in one file"; else bad "sections: $q answers as in one file: $cut, not $whole"; fi
+done
+has "sections: a question in words" "$("$M" --repo "$D" ask "When was Town1 founded?")" "Town1 was founded in 1867."
 # the index finds the same entries, whichever file has them: a name, a kind of link and a year that only the first section says, a word; and all
 entries() { grep -B1 -A1 '^  is ' | grep -v '^--'; }
 for q in kind77 founded 1867 located -ness; do

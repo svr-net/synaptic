@@ -34,6 +34,28 @@ ok in words: what the place says beside the fact found
 ok in words: what is denied, said of some, and only possible
 ok in words: what only hangs from a noun, where nothing else is said
 ok in words: no fact, no sentence
+ok fits: Which heart problem affects boxers?
+ok fits: Who won the Nobel Prize?
+ok fits: When did Marie Curie win the Nobel Prize?
+ok fits: Why is lead toxic?
+ok fits: Where was the ship laid down?
+ok fits: What causes cancer?
+ok fits: What is lead?
+ok fits: Which dog eats fish?
+ok fits: Does smoking cause cancer?
+ok fits: What was Pompey the Great?
+ok fits: Which heart problem affects boxers? of the part that it needs
+ok fits: Who won the Nobel Prize? of the part that it needs
+ok fits: When did Marie Curie win the Nobel Prize? of the part that it needs
+ok fits: Why is lead toxic? of the part that it needs
+ok fits: Where was the ship laid down? of the part that it needs
+ok fits: What causes cancer? of the part that it needs
+ok fits: What is lead? of the part that it needs
+ok fits: Which dog eats fish? of the part that it needs
+ok fits: Does smoking cause cancer? of the part that it needs
+ok fits: What was Pompey the Great? of the part that it needs
+ok fits: in words, and what does not fit left out
+ok fits: nothing named, or nothing the program names
 read Paris* | S O | be | capital
 read Paris* | S O M J | be capital of | France*
 read capital | M J | of | France*

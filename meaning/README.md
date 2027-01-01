@@ -265,6 +265,7 @@ meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [-
                               or /filter) or JSON lines, and its source the texts of its rows; with --words, read by the words the
                               store keeps under that SHA-256; --section is the facts a section holds (524,288; tests use fewer)
   info | verify | sources | facts [--fields] [N] | entities [N] | findings [N]
+  ask "QUESTION?" [--limit N]  the facts that fit a question in words, which ends with "?": "Who discovered radium?"
   ask NAME [--limit N] | path A B | impact NAME [HOPS] [--limit N] | like NAME [--limit N] | space [NAME] [--limit N]
   find SUBJECT KIND OBJECT [--limit N]
                               the facts that say it, and what follows from what is said of what lies in a name; "?" for
@@ -321,6 +322,23 @@ one text says are written together, each sentence with the place of its first fa
 many facts at most 24 are written, some of what it is, of what it does and of what is said of it by others. "won" and not "wins" comes from the mark
 `PAST` among a fact's links (`S PAST O`), which the reader makes since 14.3.0; what was read before has none and is written in the present.
 
+A question in words ends with "?":
+
+```
+$ meaning ask "Where was Marie Curie born?"
+  in words
+    Marie Curie was born in Warsaw in 1867.	0289e1ca65ff:118
+  fits
+    Marie Curie be born in Warsaw	0289e1ca65ff:118
+    Marie Curie be born in 1867	0289e1ca65ff:118
+```
+
+It is read by the grammar that read the texts (`std:reading.questions`), and the facts that fit it are chosen (`src/engine/fitting.synaptic`). Each
+place of the texts that names something the question names, or something that lies in that, is weighed by how much of the question is said there,
+and how near in its text the rest is; a name or a verb that few facts have weighs more. Most of all weighs a fact that says what was asked, who of whom, with
+the answer where the question leaves it open, the more so if that is of the sort asked for: for "Which heart problem affects boxers?" something the texts call
+a heart problem. The answer is all that the best places say, at most five. What the reader missed in a text no question finds.
+
 `is` and `holds` give what a fact or a name says; `follows` gives what those say in turn, where one text says
 every step, each with the names it goes by way of. What a kind's own name says holds in every text: it needs none to say it.
 
@@ -372,6 +390,19 @@ does not do. It replays recorded output; `tests/page_test.mjs`
 puts the same sentences and questions to the site's engine and fails when a fact, an answer or the file's size differs.
 
 ## Measured
+
+**Since 14.4.0**, a question in words, asked of the store of 1 GB below (210,014 documents, 25.8 million facts). Sentences were drawn at random from the
+text and made into questions before any was asked. What is right was judged by a language model against the sentence; no person has checked it.
+
+| | answered | the right place, without the answer | missed |
+|---|---:|---:|---:|
+| twenty questions that were looked at while this was written | 12 | 3 | 5 |
+| twenty others, asked once, before two causes of the misses were repaired | 11 | 3 | 6 |
+| twenty more, asked once, after that | 11 | 4 | 5 |
+
+Of the last two rows' questions, asked of `serve` one after another on a machine with 4 processors, the middle one took 0.6 s, and 37 of 40 less than 5 s. The
+slowest, 12 and 14 s, name only what very many texts have: "Who did Law influence?" The first twenty, asked by a name and one `find` in 14.2.1, had 6 answered and 9 at
+the right place.
 
 **Release 14.4.0** reads and answers as 14.3.0 does; its download has `meaning` in it.
 
