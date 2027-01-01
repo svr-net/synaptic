@@ -286,7 +286,7 @@ private def Sent.as_statement(t: Sent, a: Asking) -> String {
       }
     }
     for i in max(taker + 1, end) .. last {
-      if (is_in(lower(t.form(i)), "phrase:prepositions") && !list.any(t.rights[i], fn(l: Int) => starts_with(t.up[l], "J"))) {
+      if (taker >= 0 && is_in(lower(t.form(i)), "phrase:prepositions") && !list.any(t.rights[i], fn(l: Int) => starts_with(t.up[l], "J"))) {
         taker = i;
       }
     }

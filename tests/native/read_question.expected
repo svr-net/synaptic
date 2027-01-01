@@ -63,4 +63,7 @@ Where was the woman who discovered radium born?
   names: woman, radium | sort:  | APlace
     woman -[discover]-> radium
     woman -[be born in]-> Qq
+What was the family famous for being?
+  names: family | sort:  | AThing
+    family -[be famous for be]-> Qq
 exit 0

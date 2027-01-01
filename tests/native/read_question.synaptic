@@ -16,7 +16,8 @@ const QUESTIONS = [
   "Who was Marie Curie in France?", "Why is lead toxic?", "Does smoking cause cancer?",
   "The horde split into two khanates. Which was the other?", "How do whales breathe?", "Why?",
   "Who did Marie Curie marry in 1895?", "Who did Marie Curie work with?",
-  "Which Nobel Prize was given to Marie Curie?", "Where was the woman who discovered radium born?"
+  "Which Nobel Prize was given to Marie Curie?", "Where was the woman who discovered radium born?",
+  "What was the family famous for being?"
 ];
 
 def main() -> Result<Unit, String> with actor_io, io {

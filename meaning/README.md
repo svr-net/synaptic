@@ -421,6 +421,20 @@ puts the same sentences and questions to the site's engine and fails when a fact
 
 ## Measured
 
+**After 14.5.0** an answer is checked and a question can take several steps. Asked of the store of 1 GB below; the questions were written from texts drawn at
+random, or are common knowledge, and none was asked before. Judged as in the table below, and by no person:
+
+| | said to be the answer | right | wrong | said that no fact answers |
+|---|---:|---:|---:|---:|
+| sixteen questions of one step | 11 | 11 | 0 | 5 |
+| sixteen of two steps | 4 | 3 | 1 | 12 |
+| sixteen that no text was expected to answer | 0 | | 0 | 16 |
+
+One of the eleven was missed when first asked ("Who did Margarita Teresa marry in 1666?"), and its cause repaired. Of the last two rows' silent ones, and of the five, the
+facts nearby are shown, which hold some of the answers in other words. The wrong one takes the first World Cup that one text says Pakistan won for the first there was. Of the
+forty questions of 14.5.0 below 18 are now said to be answered, 15 rightly, 2 wrongly and one without saying which government; 8 are not read whole and 14 are said to have
+no answer. The middle one of these 88 took 0.6 s, as before, and 84 of them less than 5 s.
+
 **Release 14.5.0** reads and answers a name as 14.4.0 does, and takes a question in words. Asked of the store of 1 GB below (210,014 documents, 25.8 million facts): sentences were drawn at random from the
 text and made into questions before any was asked. What is right was judged by a language model against the sentence; no person has checked it.
 
