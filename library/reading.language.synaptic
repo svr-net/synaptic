@@ -8,7 +8,7 @@
 //
 //   "w:not"        a word the grammar names itself             "s:dog"    a stem, or a form of one that no ending makes
 //   "=modal"       a list, with a link to each of its members  "-ing"     what a word may end in (in the sphere "suffixes")
-//   "y:food"       a type of things
+//   "y:food"       a type of things                             "b:uni"   how a word may begin
 //
 // The code here and in the reader names a list, and no word that is in it: is_in(word, "modal"), the("word it goes by"). A program that
 // keeps things of its own beside the language gives its space: `import "std:reading.language" in Mine;`.
@@ -129,6 +129,11 @@ def told_as(word: String, table: String) -> Option<String> {
     true => Some(word),
     false => None,
   };
+}
+
+// The words a table tells as this one, the other way round from told_as: "people" for "person" by "one-of".
+kept def told_by(word: String, table: String) -> List<String> {
+  return list.collect(match all ("w:" + word) <-[">" + table]- () in fixed ReadingLanguage, fn(l: List<String>) => written(l[2]));
 }
 
 // The rules by which an ending becomes another, in the order they are tried: ["??ied", "y"].

@@ -1,0 +1,39 @@
+7 facts
+  The ship was laid down by Wheeler Shipbuilding in New York in 1944. [0, 1, 2] true
+  Marie Curie discovered radium, was a famous physicist and a chemist and was born in Warsaw. [3, 4, 5, 6] true
+4 facts
+  Some cats do not eat fish. [0] true
+  Whales are not fish. [1] true
+  Coffee may cause insomnia. [2] true
+  The law should be changed by a voter. [3] true
+4 facts
+  HUD has produced a tool. [0] true
+  The price had doubled in 2009. [1] true
+  Global warming is slowing ocean current. [2] true
+  The plan has been adopted in France. [3] true
+7 facts
+  Roses can store water in their roots. [0, 1, 2] true
+  The population of Denmark grew in 1950. [3, 4] true
+  The dog's owner feeds a horse. [5, 6] true
+5 facts
+  Edward Doheny was born on 10 August 1856, died on 8 September 1935 and was an oil tycoon. [0, 1, 2] true
+  The giraffe is the tallest land animal. [3] true
+  The blue whale is an animal. [4] true
+5 facts
+  Seeds include corns, peppers and pumpkins. [0, 1, 2] true
+  Teachers stopped smoking. [3] true
+  The child wants to eat apple. [4] true
+3 facts
+  Springfield Hospital needed an hour, a unit and an engine. [0, 1, 2] true
+5 facts
+  Paris is a capital of France. [0, 1, 2] true
+  The population of Paris is 2100000. [3, 4] true
+5 facts
+  There is gap in a knowledge. [0] false
+  The tool is used for cutting. [1] true
+  Sugar is a part of diet. [2, 3, 4] true
+  Bees pollinate apple trees, do not eat fish and may find flowers. [0, 1, 2] true
+  Ada Lovelace was born in 1815 on 10 December 1815. [3, 4] true
+  left: [5]
+0
+exit 0

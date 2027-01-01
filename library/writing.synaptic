@@ -1,0 +1,807 @@
+// std:writing - facts written as sentences, the other way round from std:reading.facts, by the same grammar: from two names and the kind
+// of relation between them to the words and links that say it.
+//
+//   Marie Curie -[S PAST O: win]-> Nobel Prize              "Marie Curie won Nobel Prize in 1903."
+//   Marie Curie -[S PAST MV J: win in]-> 1903
+//
+// A kind's words are base forms and its path says what stands between them (std:reading.facts, Kind), so that the grammar gives the rest:
+// the form of each word is asked of the space by the ending that makes it (links_forms_by), and what a determiner, a helping verb or a
+// "not" is, by the name of what it does. No word and no rule of spelling is here.
+//
+// Facts that one place of a text says go into one sentence: what a verb says of one subject is said once with all it is said with, and
+// what a noun says ("birth of", "farm in") hangs from the noun where it stands. Sentences of one subject that follow each other in a text
+// are joined, as far as they stay short.
+//
+// What is written is read. A sentence is given only if the reader finds in it the facts it was made from, each as it was, and no other:
+// whether denied, whether only possible, whether said of a kind or of some of it, whether past. If not, it is tried in other words, then
+// in parts; what no sentence says so is told (`Writing.left`), and not written.
+private import "std:links";
+private import "std:list" as list;
+private import "std:text";
+private import "std:reading.english";
+private import "std:reading.facts";
+private import "std:reading.kinds";
+private import "std:reading.language";
+
+// A sentence, and the facts it says, by their numbers among those given; `verbal`: a verb says them, and not only that there is such a
+// thing ("There is a population of Denmark").
+struct WrittenSentence {
+  text: String,
+  facts: List<Int>,
+  verbal: Bool,
+}
+
+// What facts are in words, and the numbers of those that no sentence says.
+struct Writing {
+  sentences: List<WrittenSentence>,
+  left: List<Int>,
+}
+
+// The facts of one text as sentences, in the order given: those with the same `at` are one place's. What two texts say is written apart,
+// as a word may be one thing in one and another in the other.
+def write_facts(reader: LinkReader, facts: List<Read>) -> Writing {
+  var places: List<List<Int>> = [];
+  for i in 0 .. len(facts) {
+    let at = facts[i].at;
+    match (list.find_index(places, fn(p: List<Int>) => facts[p[0]].at == at)) {
+      Some(k) => {
+        places[k].append(i);
+      }
+      None => {
+        places.append([i]);
+      }
+    }
+  }
+  let written = list.par_collect(places, fn(its: List<Int>) => write_place(reader, facts, its));
+  var said: List<Line> = [];
+  for lines in written {
+    for l in lines {
+      match (list.last(said)) {
+        Some(before) => {
+          match (joined(reader, facts, before, l)) {
+            Some(both) => {
+              said[len(said) - 1] = both;
+              continue;
+            }
+            None => {
+            }
+          }
+        }
+        None => {
+        }
+      }
+      said.append(l);
+    }
+  }
+  var left: List<Int> = [];
+  for i in 0 .. len(facts) {
+    if (!list.any(said, fn(l: Line) => list.contains(l.facts, i))) {
+      left.append(i);
+    }
+  }
+  return Writing(list.collect(said, fn(l: Line) => WrittenSentence(l.text, l.facts, len(l.acts[0].verb) > 0)), left);
+}
+
+// ---------------------------------------------------------------- what a sentence is made of
+// What a verb says of who does it: its words, when it is said, and what it is said with. It may say so of something of theirs: "population
+// of" of "The population of Paris is 2100000", else "".
+private struct Act {
+  who: End,
+  of: String,
+  few: Bool,
+  neg: Bool,
+  hedged: Bool,
+  links: List<String>,
+  past: Bool,
+  verb: List<String>,
+  parts: List<Part>,
+}
+
+// What a verb is said with: whom or what, after its preposition, "" for none, and the fact that says so.
+private struct Part {
+  by: String,
+  whom: End,
+  few: Bool,
+  fact: Int,
+}
+
+// What a noun is said with, hanging from it: "farm" and "in Massachusetts", "birth" and "'s Austen".
+private struct Hung {
+  from: End,
+  words: List<String>,
+  links: List<String>,
+  whom: End,
+  fact: Int,
+}
+
+// A sentence as it is put together.
+private struct Line {
+  acts: List<Act>,
+  hung: List<Hung>,
+  text: String,
+  facts: List<Int>,
+}
+
+// The ways a noun can stand: "cats", "a cat", "some cats", "the cat", "cat".
+private enum Way {
+  Many,
+  One,
+  Few,
+  The,
+  Bare,
+}
+
+// The kind that says whose a thing is, as the reader gives it: "Jane Austen's book".
+private const OF_WHOM = "'s";
+// The most facts tried in one sentence of one place: what it takes to read grows with its length.
+private const MOST_TOGETHER = 8;
+// The most things a joined sentence says.
+private const MOST_SAID = 4;
+
+// What a fact hangs on a noun; none for what a verb says. A word that is no known verb ("google") is one where its links say so.
+private def hung_of(f: Read, i: Int) -> Option<Hung> {
+  let links = f.kind.links();
+  let words = split(f.kind.words, " ");
+  let w = words[0];
+  let phrase = w == OF_WHOM || w == the("to") || f.kind.words == the("such as") || is_in(w, "phrase:prepositions") || is_in(w, "ends-a-kind");
+  let noun = list.contains(["M", "MX", "MG", "OF", "CO"], links[0]) && links[len(links) - 1] == "J" && w != the("be") && !is_modal(w) && !is_known_verb(w);
+  return match (phrase || noun) {
+    true => Some(Hung(f.s, words, links, f.o, i)),
+    false => None,
+  };
+}
+
+// What a verb says, with its one fact.
+private def act_of(f: Read, i: Int) -> Act {
+  let links = f.kind.links();
+  var verb = split(f.kind.words, " ");
+  var by = "";
+  let last = links[len(links) - 1];
+  // a life's dates are said without a word between: "Edward Doheny (August 10, 1856 - September 8, 1935)"
+  if (is_date(f.o) && last == "MX") {
+    by = when_word(f.o);
+  }
+  // what is there and where is one thing said of it: "is in constant motion"
+  if (last == "J" && len(verb) > 1 && !(len(verb) == 2 && verb[0] == the("be"))) {
+    by = verb[len(verb) - 1];
+    verb = slice(verb, 0, len(verb) - 1);
+  }
+  // the links as far as the verb: with "in 1903" or "the prize", it is the same one
+  let own = list.keep(links, fn(l: String) => list.contains(["PP", "P", "I"], l));
+  // a figure is one of something of a thing: "population of be"
+  var of = "";
+  if (links[0] == "M" && len(verb) > 2 && verb[len(verb) - 1] == the("be")) {
+    of = join(slice(verb, 0, len(verb) - 1), " ");
+    verb = [the("be")];
+  }
+  let noun = match (list.contains(links, "O") && last == "J") {
+    true => ["O"],
+    false => list.keep(links, fn(l: String) => l == "M" && of == ""),
+  };
+  return Act(f.s, of, f.kind.of_few(), f.neg, f.hedged, list.concat(own, noun), f.kind.is_past(), verb, [Part(by, f.o, f.kind.to_few(), i)]);
+}
+
+// The word before a date or a year: "on 10 August 1856", "in 1856".
+private def when_word(e: End) -> String {
+  return match (e) {
+    Day(_, _, d) => match (d == 0) {
+      true => the("in-a-year"),
+      false => the("on-a-day"),
+    },
+    _ => the("in-a-year"),
+  };
+}
+
+private def is_date(e: End) -> Bool {
+  return match (e) {
+    Day(_, _, _) => true,
+    Value(_, _, _) => true,
+    _ => false,
+  };
+}
+
+// Whether two say the same of the same, but for what it is said with.
+private def Act.is_same(a: Act, b: Act) -> Bool {
+  return a.verb == b.verb && a.links == b.links && a.past == b.past && a.neg == b.neg && a.hedged == b.hedged;
+}
+
+private def Act.is_of(a: Act, b: Act) -> Bool {
+  return a.who == b.who && a.of == b.of && a.few == b.few;
+}
+
+// Acts, those that say the same said once.
+private def together(acts: List<Act>) -> List<Act> {
+  var out: List<Act> = [];
+  for a in acts {
+    match (list.find_index(out, fn(b: Act) => b.is_of(a) && b.is_same(a))) {
+      Some(k) => {
+        out[k].parts = list.concat(out[k].parts, a.parts);
+      }
+      None => {
+        out.append(a);
+      }
+    }
+  }
+  return out;
+}
+
+// Acts without what another of them says as well: "Paris is a capital", beside "Paris is a capital of France".
+private def told_once(acts: List<Act>) -> List<Act> {
+  var out: List<Act> = [];
+  for a in acts {
+    var b = a;
+    b.parts = list.keep(a.parts, fn(p: Part) => p.by != "" || !list.any(acts, fn(c: Act) => len(c.verb) == 2 && c.verb == [a.verb[0], name_of(p.whom)] && len(a.verb) == 1));
+    if (len(b.parts) > 0 || len(a.parts) == 0) {
+      out.append(b);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the sentences of a place
+private def write_place(reader: LinkReader, facts: List<Read>, its: List<Int>) -> List<Line> {
+  var hung: List<Hung> = [];
+  var acts: List<Act> = [];
+  for i in its {
+    match (hung_of(facts[i], i)) {
+      Some(h) => {
+        hung.append(h);
+      }
+      None => {
+        acts.append(act_of(facts[i], i));
+      }
+    }
+  }
+  acts = together(acts);
+  var out: List<Line> = [];
+  // what is said of one subject, in one sentence, else each thing in its own, else each with each
+  while (len(acts) > 0) {
+    let first = acts[0];
+    let all = list.keep(acts, fn(b: Act) => b.is_of(first));
+    acts = list.keep(acts, fn(b: Act) => !b.is_of(first));
+    for l in write_acts(reader, facts, all, hung) {
+      out.append(l);
+      hung = list.keep(hung, fn(h: Hung) => !list.contains(l.facts, h.fact));
+      acts = without(acts, l.facts);
+    }
+  }
+  // what hangs from a noun that no verb says anything of: there is such a thing
+  while (len(hung) > 0) {
+    let h = hung[0];
+    var rest = list.keep(hung, fn(g: Hung) => g.fact != h.fact);
+    if (h.words[0] != OF_WHOM && is_kind(h.from)) {
+      for with_it in [hung, [h]] {
+        match (try_ways(reader, facts, [Act(h.from, "", false, false, false, [], false, [], [])], with_it)) {
+          Some(l) => {
+            out.append(l);
+            rest = list.keep(hung, fn(g: Hung) => !list.contains(l.facts, g.fact));
+            break;
+          }
+          None => {
+          }
+        }
+      }
+    }
+    hung = rest;
+  }
+  return out;
+}
+
+// Acts without what is said already.
+private def without(acts: List<Act>, said: List<Int>) -> List<Act> {
+  var out: List<Act> = [];
+  for a in acts {
+    var b = a;
+    b.parts = list.keep(a.parts, fn(p: Part) => !list.contains(said, p.fact));
+    if (len(b.parts) > 0) {
+      out.append(b);
+    }
+  }
+  return out;
+}
+
+private def write_acts(reader: LinkReader, facts: List<Read>, acts: List<Act>, hung: List<Hung>) -> List<Line> {
+  let parts_in = list.fold(acts, 0, fn(n: Int, a: Act) => n + len(a.parts));
+  let with_all = list.keep([hung, []], fn(h: List<Hung>) => (len(h) > 0 || len(hung) == 0 || len(acts) == 1) && (parts_in + len(h) <= MOST_TOGETHER || parts_in == 1 && len(h) == 0));
+  for h in with_all {
+    match (try_ways(reader, facts, acts, h)) {
+      Some(l) => {
+        return [l];
+      }
+      None => {
+      }
+    }
+  }
+  var parts: List<List<Act>> = [];
+  if (len(acts) > 1) {
+    parts = list.collect(acts, fn(a: Act) => [a]);
+  } else if (len(acts[0].parts) > 1) {
+    for p in acts[0].parts {
+      var a = acts[0];
+      a.parts = [p];
+      parts.append([a]);
+    }
+  }
+  var out: List<Line> = [];
+  var free = hung;
+  var done: List<Int> = [];
+  for p in parts {
+    let acts_left = without(p, done);
+    if (len(acts_left) == 0) {
+      continue;
+    }
+    for l in write_acts(reader, facts, acts_left, free) {
+      out.append(l);
+      done = list.concat(done, l.facts);
+      free = list.keep(free, fn(h: Hung) => !list.contains(l.facts, h.fact));
+    }
+  }
+  return out;
+}
+
+// Two sentences of one text as one, where both are of one subject, which is one thing and not some of its kind.
+private def joined(reader: LinkReader, facts: List<Read>, a: Line, b: Line) -> Option<Line> {
+  if (len(a.acts[0].verb) == 0 || len(b.acts[0].verb) == 0 || !a.acts[0].is_of(b.acts[0])) {
+    return None;
+  }
+  let one_place = facts[a.facts[0]].at == facts[b.facts[0]].at;
+  if (a.acts[0].few && !one_place || len(a.facts) + len(b.facts) > MOST_SAID) {
+    return None;
+  }
+  return try_ways(reader, facts, list.concat(a.acts, b.acts), list.concat(a.hung, b.hung));
+}
+
+// The sentence in the first of the ways its nouns can stand that reads as the facts it is made from.
+private def try_ways(reader: LinkReader, facts: List<Read>, acts: List<Act>, hung: List<Hung>) -> Option<Line> {
+  let few = acts[0].few;
+  let who = match (is_kind(acts[0].who)) {
+    false => [Bare],
+    true => match (len(acts[0].verb) == 0) {
+      true => [One, The],
+      false => match (few) {
+        // "some cats do not eat fish": what one does not do, a cat may
+        true => match (acts[0].neg) {
+          true => [Few, The, One],
+          false => [The, One, Few],
+        },
+        false => [Many, Bare, One],
+      },
+    },
+  };
+  for w in who {
+    let whom = match (w == Many || acts[0].neg) {
+      true => [Many, One, Bare],
+      false => [One, Many, Bare],
+    };
+    for m in whom {
+      // "roses store water in their roots", else "in the rose's roots"
+      let own = list.any(hung, fn(h: Hung) => h.words[0] == OF_WHOM && h.whom == acts[0].who && h.from != acts[0].who);
+      for with_own in match (own) {
+        true => [true, false],
+        false => [false],
+      } {
+        let l = said_so(acts, hung, w, m, with_own);
+        let said = facts_in(reader, l, facts);
+        if (len(said) > 0) {
+          return Some(Line(l.acts, l.hung, l.text, said));
+        }
+      }
+    }
+  }
+  return None;
+}
+
+// What a fact says, to be compared with what is read: a name by its letters alone, whatever their case.
+private def key_of(f: Read) -> String {
+  let when = match (is_date(f.o) && ends_with(f.kind.words, " " + when_word(f.o))) {
+    true => len(when_word(f.o)) + 1,
+    false => 0,
+  };
+  // what is only possible is written with the word that says so, and is read with it
+  let words = said_str(slice(f.kind.words, 0, len(f.kind.words) - when), false, f.hedged);
+  return lower(f.s.written()) + "\t" + words + "\t" + lower(f.o.written()) + "\t" + str(f.neg) + str(f.hedged) + str(f.kind.is_past()) + str(is_kind(f.s) && f.kind.of_few()) + str(is_kind(f.o) && f.kind.to_few());
+}
+
+// What a fact says of a noun among its own words: that the capital is of France, of "be capital of" and of "capital of be". "" for none.
+private def key_within(f: Read) -> String {
+  let words = split(f.kind.words, " ");
+  if (len(words) < 3 || !list.contains(f.kind.links(), "M")) {
+    return "";
+  }
+  let first = match (words[0] == the("be")) {
+    true => 1,
+    false => 0,
+  };
+  let whom = match (first) {
+    1 => f.o,
+    _ => f.s,
+  };
+  return key_of(Read(Name(words[first], true), Kind("M J", words[first + 1]), whom, false, false, f.at));
+}
+
+// The facts the reader finds in a sentence, where all it was made from are among them, and it says nothing but what its places in the
+// text say: "TSH is a part of the system" says of the part too that it is of the system. None where it reads as anything else.
+private def facts_in(reader: LinkReader, l: Line, facts: List<Read>) -> List<Int> {
+  let read = list.collect(read_facts(reader, l.text), key_of);
+  let meant = list.collect(l.facts, fn(i: Int) => key_of(facts[i]));
+  if (!list.all(meant, fn(k: String) => list.contains(read, k))) {
+    return [];
+  }
+  let places = list.collect(l.facts, fn(i: Int) => facts[i].at);
+  let said = list.keep(list.range(0, len(facts)), fn(i: Int) => list.contains(places, facts[i].at) && list.contains(read, key_of(facts[i])));
+  let keys = list.concat(list.collect(said, fn(i: Int) => key_of(facts[i])), list.collect(said, fn(i: Int) => key_within(facts[i])));
+  return match (list.all(read, fn(k: String) => list.contains(keys, k))) {
+    true => said,
+    false => [],
+  };
+}
+
+// ---------------------------------------------------------------- the words of a sentence
+// What is written so far: what hangs from nouns still to be said, and the facts said; whom the sentence is of, and the word for what is
+// theirs, "" where their name says it.
+private struct Pen {
+  hung: List<Hung>,
+  facts: List<Int>,
+  who: End,
+  own: String,
+}
+
+// "their" of many, "its" of one that is no person.
+private def own_word(e: End, many: Bool) -> String {
+  let words = split(name_of(e), " ");
+  return match (many) {
+    true => the("their"),
+    false => match (is_kind(e) && !list.contains(noun_marks(words[noun_at(words)]), "h")) {
+      true => the("its"),
+      false => "",
+    },
+  };
+}
+
+private def said_so(acts: List<Act>, hung: List<Hung>, who: Way, whom: Way, with_own: Bool) -> Line {
+  let all = told_once(together(acts));
+  let many = (who == Many || who == Few) && is_kind(all[0].who) && many_of(name_of(all[0].who)) != "";
+  var pen = Pen(hung, [], all[0].who, match (with_own) {
+    true => own_word(all[0].who, many),
+    false => "",
+  });
+  let named = pen.noun(all[0].who, who);
+  let subject = match (all[0].of) {
+    "" => named,
+    _ => join([the("the"), all[0].of, named], " "),
+  };
+  var said: List<String> = [];
+  if (len(all[0].verb) == 0) {
+    return Line(acts, hung, opened(join([the("there"), the("is"), subject], " ")), pen.facts);
+  }
+  for a in all {
+    let verb = pen.predicate(a, many, whom);
+    said.append(verb);
+  }
+  return Line(acts, hung, opened(subject + " " + listed_so(said)), pen.facts);
+}
+
+// "a", "a and b", "a, b and c".
+private def listed_so(xs: List<String>) -> String {
+  let n = len(xs);
+  return match (n) {
+    1 => xs[0],
+    _ => join(slice(xs, 0, n - 1), ", ") + " " + the("and") + " " + xs[n - 1],
+  };
+}
+
+// A sentence begun with a capital and ended.
+private def opened(s: String) -> String {
+  return upper(slice(s, 0, 1)) + slice(s, 1, len(s)) + ".";
+}
+
+private def name_of(e: End) -> String {
+  return match (e) {
+    Name(n, _) => n,
+    _ => "",
+  };
+}
+
+// A name as it stands in a sentence, with what hangs from it.
+private def Pen.noun(inout pen: Pen, e: End, way: Way) -> String {
+  match (e) {
+    Day(y, m, d) => {
+      return day_of(y, m, d);
+    }
+    _ => {
+    }
+  }
+  var said = match (is_kind(e)) {
+    true => "",
+    false => e.written(),
+  };
+  var holder = "";
+  var after = "";
+  while (true) {
+    match (list.find_index(pen.hung, fn(h: Hung) => h.from == e && (h.words[0] != OF_WHOM || holder == ""))) {
+      Some(k) => {
+        let h = pen.hung[k];
+        pen.hung = list.concat(slice(pen.hung, 0, k), slice(pen.hung, k + 1, len(pen.hung)));
+        pen.facts.append(h.fact);
+        if (h.words[0] == OF_WHOM) {
+          if (h.whom == pen.who && pen.own != "") {
+            holder = pen.own + " ";
+            continue;
+          }
+          let who = pen.noun(h.whom, The);
+          holder = who + OF_WHOM + " ";
+        } else {
+          let its = match (way) {
+            Many => Many,
+            _ => One,
+          };
+          // "from Taiwan, Europe and Australia"
+          let more = list.keep(pen.hung, fn(g: Hung) => g.from == e && g.words == h.words && g.links == h.links);
+          pen.hung = list.keep(pen.hung, fn(g: Hung) => !list.contains(more, g));
+          var names: List<String> = [];
+          for g in list.concat([h], more) {
+            let name = pen.noun(g.whom, its);
+            names.append(name);
+          }
+          for g in more {
+            pen.facts.append(g.fact);
+          }
+          after += " " + join(phrase_words(h.words, h.links), " ") + " " + listed_so(names);
+        }
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  if (is_kind(e)) {
+    said = match (holder != "") {
+      true => match ((way == Many || way == Few) && many_of(name_of(e)) != "") {
+        true => many_of(name_of(e)),
+        false => name_of(e),
+      },
+      false => stood(name_of(e), way),
+    };
+  }
+  return holder + said + after;
+}
+
+// The words between two names with the verb after a preposition as it stands there: "of describing", "to play out".
+private def phrase_words(words: List<String>, links: List<String>) -> List<String> {
+  var out = words;
+  for i in 1 .. len(words) {
+    if (words[i - 1] != the("to") && is_in(words[i - 1], "ends-a-kind") && is_known_verb(words[i]) && list.contains(links, "M")) {
+      out[i] = formed(words[i], "ending-doing");
+    }
+  }
+  return out;
+}
+
+// A kind's name as it stands: with its determiner, and one or many.
+private def stood(name: String, way: Way) -> String {
+  let many = many_of(name);
+  return match (way) {
+    Many => match (many == "") {
+      true => name,
+      false => many,
+    },
+    Few => the("some") + " " + match (many == "") {
+      true => name,
+      false => many,
+    },
+    The => the("the") + " " + name,
+    One => match (is_mass(name)) {
+      true => name,
+      false => match (is_the_one(name)) {
+        true => the("the"),
+        false => article(name),
+      } + " " + name,
+    },
+    _ => name,
+  };
+}
+
+// Where the noun stands among the words of a name: the last, or the one before its preposition ("barrier to trade").
+private def noun_at(words: List<String>) -> Int {
+  for i in 1 .. len(words) {
+    if (is_in(words[i], "ends-a-kind")) {
+      return i - 1;
+    }
+  }
+  return len(words) - 1;
+}
+
+// Whether a name is one of what is not counted, by its noun: "wind energy".
+private def is_mass(name: String) -> Bool {
+  let words = split(name, " ");
+  return list.contains(noun_marks(words[noun_at(words)]), "u");
+}
+
+// The name of many of a kind, "" for what is not counted and for a word whose form for many is not known.
+private def many_of(name: String) -> String {
+  if (is_mass(name)) {
+    return "";
+  }
+  var words = split(name, " ");
+  let at = noun_at(words);
+  let many = list.concat(told_by(words[at], "one-of"), links_forms_by(words[at], the("ending-many")));
+  if (len(many) == 0) {
+    return "";
+  }
+  words[at] = many[0];
+  return join(words, " ");
+}
+
+// Whether a name is of the one thing that is most of something, or first or last: "largest land animal", "first woman".
+private def is_the_one(name: String) -> Bool {
+  let w = lower(split(split(name, " ")[0], "-")[0]);
+  return is_in(w, "rank") || list.any(links_forms(w), fn(f: LinkForm) => f.ending == the("ending-most"));
+}
+
+// "a", or "an" before a vowel, as the word is said and not as it is written: "an hour", "a unit".
+private def article(name: String) -> String {
+  let w = lower(name);
+  let vowel = begins_so(w, "an-before") || is_in(slice(w, 0, 1), "vowel") && !begins_so(w, "a-before");
+  return match (vowel) {
+    true => the("an"),
+    false => the("a"),
+  };
+}
+
+// Whether a word has one of the beginnings in a list: "uni" of "unit".
+private def begins_so(w: String, of: String) -> Bool {
+  return list.any(members(of), fn(b: String) => starts_with(w, b));
+}
+
+// A date in words: "10 August 1856".
+private def day_of(y: I32, m: U8, d: U8) -> String {
+  let year = date_str(y, u8(0), u8(0));
+  if (m == 0) {
+    return year;
+  }
+  let month = members("month")[int(m) - 1];
+  let named = upper(slice(month, 0, 1)) + slice(month, 1, len(month)) + " " + year;
+  return match (d == 0) {
+    true => named,
+    false => str(int(d)) + " " + named,
+  };
+}
+
+// ---------------------------------------------------------------- a verb and what it is said with
+private def Pen.predicate(inout pen: Pen, a: Act, many: Bool, whom: Way) -> String {
+  var out = a.verb_said(many, whom);
+  var parts = list.keep(a.parts, fn(p: Part) => p.by == "");
+  // who does it, then the rest, and what says when last
+  let others = list.keep(a.parts, fn(p: Part) => p.by != "");
+  for r in 0 .. 3 {
+    parts = list.concat(parts, list.keep(others, fn(p: Part) => p.rank() == r));
+  }
+  var at = 0;
+  while (at < len(parts)) {
+    let p = parts[at];
+    var names: List<String> = [];
+    while (at < len(parts) && parts[at].by == p.by && is_date(parts[at].whom) == is_date(p.whom)) {
+      // "is produced by the gland": one that did it, and no kind
+      let name = pen.noun(parts[at].whom, match (parts[at].few) {
+        true => The,
+        // what one thing is, is one: "hemp is a plant"
+        false => match (whom == Many && !many && p.by == "" && a.verb == [the("be")]) {
+          true => One,
+          false => whom,
+        },
+      });
+      names.append(name);
+      pen.facts.append(parts[at].fact);
+      at += 1;
+    }
+    out += match (p.by) {
+      "" => " ",
+      _ => " " + p.by + " ",
+    } + listed_so(names);
+  }
+  return out;
+}
+
+private def Part.rank(p: Part) -> Int {
+  return match (p.by == the("by")) {
+    true => 0,
+    false => match (is_date(p.whom)) {
+      true => 2,
+      false => 1,
+    },
+  };
+}
+
+// The verb of an act in the form its subject and its time ask for, with what helps it: "was born", "does not eat", "may have been used".
+private def Act.verb_said(a: Act, many: Bool, whom: Way) -> String {
+  let no = match (a.neg) {
+    true => [the("not")],
+    false => no_words(),
+  };
+  let first = a.verb[0];
+  var rest = phrase_words(slice(a.verb, 1, len(a.verb)), a.links);
+  // "is a result of"
+  if (list.contains(a.links, "O") && first == the("be") && len(rest) > 0) {
+    rest[0] = stood(rest[0], whom);
+  }
+  let being = list.contains(a.links, "P");
+  let having = list.contains(a.links, "PP");
+  if (is_modal(first) && len(rest) > 0) {
+    return join(list.concat(list.concat([first], no), helped(rest, having)), " ");
+  }
+  if (a.hedged) {
+    return join(list.concat(list.concat([the("may")], no), helped(list.concat([first], rest), having)), " ");
+  }
+  if (having) {
+    return join(list.concat(list.concat([finite(the("have"), many, a.past)], no), list.concat([done_of(first)], rest)), " ");
+  }
+  if (first == the("be")) {
+    return join(list.concat(list.concat([finite(first, many, a.past)], no), rest), " ");
+  }
+  if (being && len(rest) > 0 && is_known_verb(rest[0]) && !is_in(rest[0], "phrase:prepositions")) {
+    // "stopped eating"
+    let after = list.concat([formed(rest[0], "ending-doing")], slice(rest, 1, len(rest)));
+    return match (a.neg) {
+      true => join(list.concat([finite(the("do"), many, a.past), the("not"), first], after), " "),
+      false => join(list.concat([finite(first, many, a.past)], after), " "),
+    };
+  }
+  if (being) {
+    return join(list.concat(list.concat([finite(the("be"), many, a.past)], no), list.concat([formed(first, "ending-doing")], rest)), " ");
+  }
+  return match (a.neg) {
+    true => join(list.concat([finite(the("do"), many, a.past), the("not"), first], rest), " "),
+    false => join(list.concat([finite(first, many, a.past)], rest), " "),
+  };
+}
+
+private def no_words() -> List<String> {
+  return [];
+}
+
+// What a helping verb helps: "be used", or "have been used" where it was done before.
+private def helped(words: List<String>, having: Bool) -> List<String> {
+  return match (having) {
+    true => list.concat([the("have"), done_of(words[0])], slice(words, 1, len(words))),
+    false => words,
+  };
+}
+
+// A verb as its subject and its time ask for it: "is", "were", "wins", "won".
+private def finite(verb: String, many: Bool, past: Bool) -> String {
+  if (verb == the("be")) {
+    return the(match (past) {
+      true => match (many) {
+        true => "were",
+        false => "was",
+      },
+      false => match (many) {
+        true => "are",
+        false => "is",
+      },
+    });
+  }
+  return match (past) {
+    true => formed(verb, "ending-past"),
+    false => match (many) {
+      true => verb,
+      false => formed(verb, "ending-one"),
+    },
+  };
+}
+
+private def done_of(verb: String) -> String {
+  return match (verb == the("be")) {
+    true => the("been"),
+    false => participle(verb),
+  };
+}
+
+// A verb's form by an ending, by the name of what it does; itself where the words have none.
+private def formed(verb: String, ending: String) -> String {
+  let its = links_forms_by(verb, the(ending));
+  return match (len(its)) {
+    0 => verb,
+    _ => its[0],
+  };
+}

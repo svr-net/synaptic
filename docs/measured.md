@@ -94,6 +94,18 @@ and the most of three runs. The text is 463,123 bytes of web pages (FineWeb-Edu)
 Building it takes 4.9 to 5.3 s and gives a program of 2.9 MB. Built or not, the reader is the same compiled code, so a program that mostly reads is
 not faster for being built.
 
+## Facts written as sentences
+
+`write_facts` of `std:writing`: the facts of each of the 740 sentences of ordinary web text that the quality gate reads
+(`meaning/tests/quality`), written, and each written sentence read again, in a compiled program on one thread.
+
+| What | |
+|---|---|
+| facts read from the 740 sentences | 2,804 |
+| of them written in a sentence that reads as those facts | 2,630, 94 of 100 |
+| sentences written | 1,359 |
+| writing and reading again, all | 8.8 to 9.4 s |
+
 ## Linking entries, and what a search finds
 
 With 4.4.0, on 4 threads, `M: 16`, `ef_construction: 200`: the points in groups the middle of five runs, the spheres and the 20,000 points of 16 numbers

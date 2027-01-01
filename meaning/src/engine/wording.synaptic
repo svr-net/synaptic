@@ -1,0 +1,115 @@
+// What a question finds, in words: the facts of its answer written as sentences by the grammar that read them (std:writing), before the facts
+// themselves. Each sentence was read again and says those facts and no other. Facts of one text are written together, as a word may be one
+// thing in one text and another in the next, and each sentence is told with the place of its first fact.
+
+import "std:links";
+import "std:list";
+import "std:text";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:writing";
+import "program.synaptic";
+import "query.synaptic";
+
+// The most facts written out: an answer in words is read at once, and the facts under it are all there.
+const WRITTEN = 24;
+
+const IN_WORDS = "  in words\n";
+
+// Writes by the grammar and the words that the space holds, which it is ready to after the first question.
+actor Writer [pinned: true] {
+  state readers: List<LinkReader> = [];
+
+  // The sentences of each text's facts.
+  on Write(texts: List<List<Read>>) -> Result<List<Writing>, String> {
+    if (len(readers) == 0) {
+      readers = [try links_reader()];
+    }
+    let reader = readers[0];
+    return Ok(collect(texts, fn(facts: List<Read>) => write_facts(reader, facts)));
+  }
+}
+
+// A fact as the reader gave it, with the place where its text says it first.
+def Program.read_at(p: Program, g: Gate, at: Int) -> Read {
+  return Read(Name(p.names[g.s].name, p.names[g.s].kind), p.kinds[g.rel], match (g.o) {
+    Ent(o) => Name(p.names[o].name, p.names[o].kind),
+    Val(bits, unit, attr) => Value(float_from_bits(bits), unit, attr),
+    When(y, m, d) => Day(y, m, d),
+  }, g.neg, g.hedged, u32(at));
+}
+
+// Those of a name's facts that are written out: some of what it is, of what it does and of what is done to it or is so of it.
+def Program.chosen(p: Program, facts: List<Gate>, of: List<Int>, most: Int) -> List<Gate> {
+  let about = fn(g: Gate) => contains(of, g.s);
+  let is = fn(g: Gate) => about(g) && p.kinds[g.rel].lies() != 0;
+  let sorts = [keep(facts, is), keep(facts, fn(g: Gate) => about(g) && !is(g)), keep(facts, fn(g: Gate) => !about(g))];
+  var left = most - fold(sorts, 0, fn(n: Int, s: List<Gate>) => n + min(len(s), most / 3));
+  var out: List<Gate> = [];
+  for s in sorts {
+    let n = min(len(s), most / 3);
+    let more = min(len(s) - n, left);
+    left -= more;
+    out = concat(out, slice(s, 0, n + more));
+  }
+  return out;
+}
+
+// The facts of an answer in words, those of each name asked about apart, "" for none that a sentence says. What only hangs from a noun
+// ("population of Denmark") is said where a verb says something of the noun, and alone where nothing else is.
+def Program.in_words(p: Program, found: List<List<Gate>>, of: List<Int>) -> Result<String, String> with actor_io {
+  let given = keep(found, fn(its: List<Gate>) => len(its) > 0);
+  let some = dedup(fold(given, [], fn(all: List<Gate>, its: List<Gate>) => concat(all, p.chosen(its, of, WRITTEN / len(given)))));
+  // by the texts that say them, in the order of those
+  var wheres: List<Where> = [];
+  var texts: List<List<Gate>> = [];
+  for g in some {
+    let w = p.facts[g];
+    match (find_index(wheres, fn(v: Where) => p.one_text(v, w))) {
+      Some(k) => {
+        texts[k].append(g);
+      }
+      None => {
+        wheres.append(w);
+        texts.append([g]);
+      }
+    }
+  }
+  let said = try await Writer("main") ? Write(collect(texts, fn(its: List<Gate>) => collect(its, fn(g: Gate) => p.read_at(g, p.facts[g].at))));
+  var lines: List<String> = [];
+  var nouns: List<String> = [];
+  var had: List<String> = [];
+  for t in 0 .. len(said) {
+    for s in said[t].sentences {
+      if (contains(had, s.text)) {
+        continue;
+      }
+      had.append(s.text);
+      let line = "    " + s.text + "\t" + p.where_str(p.facts[texts[t][s.facts[0]]]) + "\n";
+      if (s.verbal) {
+        lines.append(line);
+      } else {
+        nouns.append(line);
+      }
+    }
+  }
+  let told = match (len(lines) > 0) { true => lines, false => nouns, };
+  return Ok(match (len(told) > 0) { true => IN_WORDS + join(told, ""), false => "", });
+}
+
+// How many lines of an answer are its facts, those in words left out.
+def facts_told(answer: String) -> Int {
+  var n = 0;
+  var words = false;
+  for line in split(answer, "\n") {
+    if (line + "\n" == IN_WORDS) {
+      words = true;
+    } else if (!starts_with(line, "    ")) {
+      words = false;
+    }
+    if (!words) {
+      n += 1;
+    }
+  }
+  return n;
+}

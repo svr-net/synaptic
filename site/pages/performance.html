@@ -152,6 +152,19 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 </section>
 
 <section class="section">
+<h2 id="writing">Facts written as sentences</h2>
+<p><a href="library.html#writing"><code>write_facts</code></a>, compiled, on one thread: the facts of the 740 sentences of ordinary web text that the quality gate reads, written, and each written sentence read again.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th></th></tr></thead>
+<tbody>
+<tr><td>facts read from the 740 sentences</td><td>2,804</td></tr>
+<tr><td>of them written in a sentence that reads as those facts</td><td>2,630, 94 of 100</td></tr>
+<tr><td>sentences written</td><td>1,359</td></tr>
+<tr><td>writing and reading again, all</td><td>8.8 to 9.4 s</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
 <h2 id="linking">Linking entries, and what a search finds</h2>
 <p>With 4.4.0, on 4 threads, <code>M: 16</code>, <code>ef_construction: 200</code>: the points in groups the middle of five runs, the spheres and the 20,000 points of 16 numbers the middle of three, the others one run. Found is the share of the 10 truly nearest, checked against a look at every entry.</p>
 <div class="table-wrap"><table>

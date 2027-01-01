@@ -14,6 +14,9 @@
   a text whose lines are broken at a fixed width has to be joined first. Where in the text a fact stands is
   not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
   larger than memory. In a page a text is a file only where the program was given one.
+- `std:writing` writes facts as sentences, short ones, each for itself: no paragraph, no "it" for what was named before, and "a" where
+  the text may have had "the". Of 100 facts read from web text it leaves 6 unwritten, and says which. Without the links a reader gives,
+  a fact may be written in no sentence.
 - IGL (`std:igl`) reads lines, or records of several lines, by rules of fourteen steps that a person or a program writes.
   `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep, and records of several lines where
   an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record. Records

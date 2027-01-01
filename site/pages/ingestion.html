@@ -13,7 +13,7 @@
 <ol class="steps">
 <li><div class="step-title">Cut</div><p>A source is read 64 KiB at a time and cut into parts, each ending where a line or a sentence ends. The end of a line ends a sentence, so one broken over two lines is read as two pieces.</p></li>
 <li><div class="step-title">Link</div><p>64 parts are read together, on every processor. The words of each sentence are linked by <a href="grammar.html">the grammar</a>.</p></li>
-<li><div class="step-title">Take the facts</div><p>The links say who does what to whom. A list shares what it shares, “it” becomes a name, and what is denied, only possible or said of some is marked.</p></li>
+<li><div class="step-title">Take the facts</div><p>The links say who does what to whom. A list shares what it shares, “it” becomes a name, and what is denied, only possible, past or said of some is marked.</p></li>
 <li><div class="step-title">Keep</div><p>Each fact once, with the source’s SHA-1 and the byte its sentence begins at.</p></li>
 <li><div class="step-title">Write</div><p>Once memory holds 524,288 facts they become a section, a file that is never written again, and memory starts anew.</p></li>
 </ol>
@@ -28,6 +28,8 @@
 <p>Here <code>packages.txt</code> is a table whose first lines are <code>name size installed</code> and <code>bash 1900 2026-11-20</code>, and <code>shells.txt</code> says “Bash is a shell.”</p>
 <pre data-lang="text"><code>$ meaning ingest packages.txt shells.txt
 $ meaning ask bash
+  in words
+    Bashes are shells.	7680ca1bddd5:0
 bash (individual)
   stated
     bash have installed 2026-11-20	0ffd3f9e7dbb:27

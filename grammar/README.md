@@ -117,8 +117,8 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-`en.grammar` is 3,447,970 bytes (1.03 MB with gzip) and holds 18,854 entries: 5,603 definitions, 7 endings, 1,307 patterns, 1,835 words
-(those of the closed classes and those its lists name), 512 kinds of link, 153 lists and rules of phrases, and the tables they share. How
+`en.grammar` is 3,448,729 bytes (1.03 MB with gzip) and holds 18,895 entries: 5,603 definitions, 7 endings, 25 beginnings of words, 1,307 patterns, 1,835 words
+(those of the closed classes and those its lists name), 512 kinds of link, 169 lists and rules of phrases, and the tables they share. How
 fast it loads and text is read by it is in [`docs/measured.md`](../docs/measured.md). Whether a linkage says what the sentence means is
 not measured here; the 150 sentences were looked at one by one.
 

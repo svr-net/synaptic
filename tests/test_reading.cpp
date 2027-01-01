@@ -186,6 +186,17 @@ TEST(reading, what_a_text_says_is_things_and_links_of_the_space) {
          "aspirin -be invented in-> 1897\nFelix Hoffmann -invent-> aspirin\nsmoking -can cause-> cancer\nwhale -not be-> fish\ndog -some chase-> cat\nParis -be capital of-> France\n");
 }
 
+TEST(reading, a_kind_of_relation_says_whether_it_is_told_in_the_past) {
+  const std::string grammar = (std::filesystem::path(SYNAPTIC_DOCS_DIR) / ".." / "grammar").string();
+  prints("import \"std:files\";\nimport \"std:links\";\nimport \"std:reading.facts\";\nimport \"std:reading.language\";\n"
+         "def main() -> Result<Unit, String> with actor_io, io {\n"
+         "  try know(try read_file(\"" + grammar + "/en.grammar\"), try read_file(\"" + grammar + "/en.words\"));\n"
+         "  for f in read_facts(try links_reader(), \"Mary won the prize. Mary wins the prize. Mary was born in Rome. Mary did not eat fish. Mary had won the race. The dog ate meat.\") {\n"
+         "    print(f.kind.path + \":\", f.kind.words, f.kind.is_past(), f.kind.links());\n  }\n  return Ok();\n}\n",
+         "S PAST O: win true [S, O]\nS O: win false [S, O]\nS PAST P MV J: be born in true [S, P, MV, J]\nS PAST I O: eat true [S, I, O]\n"
+         "S PAST PP O: win true [S, PP, O]\nD S PAST O: eat true [S, O]\n");
+}
+
 TEST(reading, texts_are_read_into_one_space_from_anywhere_in_a_program) {
   const Text one("reading_one.txt", "Aspirin is a drug. It relieves pain. A drug is a substance.\n");
   const Text two("reading_two.txt", "Ibuprofen is a drug. Ibuprofen relieves fever.\n");
@@ -275,9 +286,21 @@ TEST(reading, a_program_may_have_types_and_functions_named_as_the_readers_are) {
          "print(read_into(facts, " + text.quoted() + "), read_into(i, " + text.quoted() + "), read_into(path, " + text.quoted() + "), T(5), await A(\"a\") ? Hi());\n",
          "Ok(1) Ok(1) Ok(1) T(n: 5) 1\n");
   // Its space and its actors are the program's as well, so there a name is taken; a program that reads no text has them for itself.
-  refused("space ReadingLanguage;\nprint(read_into(ReadingLanguage, " + text.quoted() + "));\n", "E0305", "a name of the reader of texts");
+  refused("space ReaderLanguage;\nprint(read_into(ReaderLanguage, " + text.quoted() + "));\n", "E0305", "a name of the reader of texts");
   refused("space World;\nactor ReadingText {\n}\nprint(read_into(World, " + text.quoted() + "));\n", "E0305", "a name of the reader of texts");
-  prints("space ReadingLanguage;\nput(ReadingLanguage, \"a\");\nprint(size(ReadingLanguage));\n", "1\n");
+  prints("space ReaderLanguage;\nput(ReaderLanguage, \"a\");\nprint(size(ReaderLanguage));\n", "1\n");
+}
+
+TEST(reading, a_program_may_read_into_a_space_and_write_facts_as_sentences) {
+  const Text text("reading_written.txt", "A poodle is a dog.\n");
+  const std::string grammar = (std::filesystem::path(SYNAPTIC_DOCS_DIR) / ".." / "grammar").string();
+  prints("import \"std:files\";\nimport \"std:links\";\nimport \"std:reading.facts\";\nimport \"std:reading.language\";\nimport \"std:writing\";\nspace World;\n"
+         "def main() -> Result<Unit, String> with actor_io, io {\n"
+         "  print(read_into(World, " + text.quoted() + "));\n"
+         "  try know(try read_file(\"" + grammar + "/en.grammar\"), try read_file(\"" + grammar + "/en.words\"));\n"
+         "  let said = write_facts(try links_reader(), [Read(Name(over(World, \"poodle\")[0].name, true), Kind(\"S O\", \"chase\"), Name(\"fox\", true), false, false, u32(0))]);\n"
+         "  print(said.sentences[0].text, said.left);\n  return Ok();\n}\n",
+         "Ok(1)\nDogs chase foxes. []\n");
 }
 
 TEST(reading, what_the_reader_is_made_of_is_the_librarys_own) {

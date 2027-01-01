@@ -1,0 +1,55 @@
+// Facts written as sentences, and each sentence read again (std:writing): what a few texts say, in the words the grammar gives it, then
+// facts a program makes of its own, one of which no sentence says. On four threads, as the places of a text are written side by side.
+import "std:files";
+import "std:links";
+import "std:reading.facts";
+import "std:reading.language";
+import "std:text";
+import "std:writing";
+
+system {
+  threads: 4,
+}
+
+const TEXTS = [
+  "The ship was laid down in New York by Wheeler Shipbuilding in 1944. Marie Curie discovered radium. Marie Curie was a famous physicist and chemist. She was born in Warsaw.",
+  "Some cats do not eat fish. Whales are not fish. Coffee may cause insomnia. The law should be changed by voters.",
+  "HUD has produced a tool. The price had doubled in 2009. Global warming is slowing ocean currents. The plan has been adopted in France.",
+  "Roses can store water in their roots. The population of Denmark grew in 1950. The dog's owner feeds a horse.",
+  "Edward Doheny (August 10, 1856 - September 8, 1935) was an oil tycoon. The giraffe is the tallest land animal. The blue whale is an animal.",
+  "Seeds include corn, peppers and pumpkins. Teachers stopped smoking. The children want to eat apples.",
+  "Springfield Hospital needed an hour, a unit and an engine.",
+  "Paris is the capital of France. The population of Paris is 2,100,000.",
+  "There is a gap in knowledge. The tool is used for cutting. Sugar is a part of the diet.",
+];
+
+def told(said: Writing) {
+  for s in said.sentences {
+    print("  " + s.text, s.facts, s.verbal);
+  }
+  if (len(said.left) > 0) {
+    print("  left:", said.left);
+  }
+}
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try know(try read_file("../../grammar/en.grammar"), try read_file("../../grammar/en.words"));
+  let reader = try links_reader();
+  for text in TEXTS {
+    let facts = read_facts(reader, text);
+    print(len(facts), "facts");
+    told(write_facts(reader, facts));
+  }
+  let bee = Name("bee", true);
+  let ada = Name("Ada Lovelace", false);
+  told(write_facts(reader, [
+    Read(bee, Kind("S O", "pollinate"), Name("apple tree", true), false, false, u32(0)),
+    Read(bee, Kind("S O", "eat"), Name("fish", true), true, false, u32(40)),
+    Read(bee, Kind("S O", "find"), Name("flower", true), false, true, u32(80)),
+    Read(ada, Kind("S PAST P MV J", "be born in"), Value(1815.0, u8(0), u8(0)), false, false, u32(120)),
+    Read(ada, Kind("S PAST P MV J", "be born on"), Day(1815, u8(12), u8(10)), false, false, u32(160)),
+    Read(ada, Kind("S CV", "sleep where"), Name("engine", true), false, false, u32(200)),
+  ]));
+  print(len(write_facts(reader, []).sentences));
+  return Ok();
+}

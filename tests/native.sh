@@ -201,7 +201,8 @@ tests/native/par_fold.synaptic: it sets \`threads: 4\`, and a WebAssembly progra
 tests/native/par_map.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
 tests/native/par_nested.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
 tests/native/space_threads.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
-tests/native/vectors_threads.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads"
+tests/native/vectors_threads.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads
+tests/native/write_facts.synaptic: it sets \`threads: 4\`, and a WebAssembly program has no pool of threads"
 
 fail() {
   echo "FAIL  $*"
