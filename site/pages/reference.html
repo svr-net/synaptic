@@ -1189,6 +1189,8 @@
 <p id="lib-reading-questions">A part of it, <code>std:reading.questions</code>, reads a question: <code>read_question(reader: LinkReader, question: String) -&gt; Query</code>. A <code>Query</code> has the <code>facts</code> that would answer it, with <code>ASKED_FOR</code> at the end it leaves open, the <code>names</code> in it, the <code>sort</code> of thing it asks for (<code>Nothing</code> if it does not say) and what it <code>wants</code>: <code>AThing</code>, <code>APlace</code>, <code>ATime</code> or <code>AFigure</code>.</p>
 <h3 id="lib-writing">std:writing - facts written as sentences.</h3>
 <dl class="terms">
+<dt id="std-writing-in_full"><code>in_full(reader: LinkReader, before: String, said: String) -&gt; String</code></dt>
+<dd>What is said after something else, each pronoun in it as the name it stands for: &ldquo;Where does she live?&rdquo; after &ldquo;Anna loves Rex.&rdquo; is &ldquo;Where does Anna live?&rdquo;.</dd>
 <dt id="std-writing-write_facts"><code>write_facts(reader: LinkReader, facts: List&lt;Read&gt;) -&gt; Writing</code></dt>
 <dd>The facts of one text as sentences, in their order. A <code>Writing</code> has the <code>sentences</code>, each a <code>WrittenSentence</code> with its <code>text</code>, the numbers of the <code>facts</code> it says and <code>verbal</code>, whether a verb says them, and <code>left</code>, the numbers of the facts that no sentence says. Facts with the same <code>at</code> are written in one sentence if they can be. Every sentence is read again, and says those facts and no other.</dd>
 </dl>

@@ -76,15 +76,18 @@ def Steps.none() -> Steps {
 
 // The facts of some names looked up, those that were not yet.
 def Steps.need(inout s: Steps, r: Run, p: Program, c: Compiled, names: List<Int>) with actor_io {
-  let new = dedup(keep(names, fn(n: Int) => !has(s.known, n)));
+  var new: Map<Int, Bool> = map();
+  for n in names {
+    if (!has(s.known, n)) {
+      new[n] = true;
+      s.known[n] = [];
+      s.denied[n] = [];
+    }
+  }
   if (len(new) == 0) {
     return;
   }
-  for n in new {
-    s.known[n] = [];
-    s.denied[n] = [];
-  }
-  for g in r.naming_all(p, c, new) {
+  for g in r.naming_all(p, c, keys(new)) {
     let o = match (g.o) { Ent(n) => n, _ => -1, };
     let k = p.kinds[g.rel];
     // what is only possible leads nowhere for sure, and what some of a kind do need not be so of others
@@ -94,7 +97,7 @@ def Steps.need(inout s: Steps, r: Run, p: Program, c: Compiled, names: List<Int>
     let d = k.says();
     let ends: List<Int> = [g.s, o];
     for from in ends {
-      if (has(s.known, from) && contains(new, from)) {
+      if (has(new, from)) {
         let it = Leads(Hop(d.words, (from == g.s) != d.turned), g.s + o - from, g);
         if (g.neg) {
           s.denied[from].append(it);
@@ -218,8 +221,15 @@ def Lesson.ends(l: Lesson, p: Program, g: Gate) -> List<Int> {
   return match (l.from_doer != p.kinds[g.rel].says().turned) { true => [g.s, o], false => [o, g.s], };
 }
 
-// How well some ways do with the others of whom a fact says it: those that are right for two of them or more, and more often than not, and that save
-// more bits than they take.
+// How many of some facts tell a thing of their own: what one sentence says of a list, or many of one name, is said once.
+def Lesson.apart(l: Lesson, p: Program, gs: List<Gate>) -> Int {
+  let from = dedup(collect(gs, fn(g: Gate) => l.ends(p, g)[0]));
+  let to = dedup(collect(gs, fn(g: Gate) => l.ends(p, g)[1]));
+  return min(min(len(from), len(to)), len(dedup(collect(gs, fn(g: Gate) => p.facts[g]))));
+}
+
+// How well some ways do with the others of whom a fact says it: those that are right for two of them or more that tell
+// a thing of their own, and more often than not, and that save more bits than they take.
 def Steps.learn(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, told: List<Gate>, ways: List<List<Hop>>) -> List<Way> with actor_io {
   var out = collect(ways, fn(hops: List<Hop>) => Way(hops, 0, [], 0.0));
   var saved = collect(ways, fn(hops: List<Hop>) => 0.0);
@@ -249,8 +259,8 @@ def Steps.learn(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, 
   }
   var good: List<Way> = [];
   for i in 0 .. len(out) {
-    let n = len(out[i].so_with);
-    if (n >= TWICE && 2.0 * out[i].right >= float(out[i].tried) && saved[i] > taken[i] / float(n)) {
+    let apart = asked.apart(p, out[i].so_with);
+    if (apart >= TWICE && 2.0 * out[i].right >= float(out[i].tried) && saved[i] * float(apart) > taken[i]) {
       good.append(out[i]);
     }
   }
@@ -345,23 +355,36 @@ def Run.work_out(r: Run, p: Program, c: Compiled, asked: Lesson, from: List<Int>
 // ways lead on from them. What something is by what it lies in is left out: that follows of itself, and is told of every name asked about.
 def Run.work_out_all(r: Run, p: Program, c: Compiled, most: Int) -> List<Worked> with actor_io {
   var out: List<Worked> = [];
-  var words: Map<String, Bool> = map();
-  for k in p.kinds {
-    if (k.lies() == 0 && !k.of_few() && !k.to_few()) {
-      words[k.says().words] = true;
+  // what is said of each doing, gathered in one pass
+  let doing_of = collect(p.kinds, fn(k: Kind) => match (k.of_few() || k.to_few()) { true => "", false => k.says().words, });
+  var lies: Map<String, Bool> = map();
+  for i in 0 .. len(p.kinds) {
+    if (p.kinds[i].lies() != 0) {
+      lies[doing_of[i]] = true;
     }
   }
   let wholes = p.wholes();
-  for doing in keys(words) {
-    let told = keep(r.saying(p, c, doing), fn(g: Gate) => !p.is_part(g, wholes));
+  var said: Map<String, List<Gate>> = map();
+  for g in keys(p.facts) {
+    let doing = doing_of[g.rel];
+    if (doing != "" && !g.neg && !g.hedged && match (g.o) { Ent(n) => n != g.s, _ => false, }) {
+      if (!has(said, doing)) {
+        said[doing] = [];
+      }
+      said[doing].append(g);
+    }
+  }
+  let doings = keep(keys(said), fn(d: String) => len(said[d]) >= TWICE && !has(lies, d));
+  var s = Steps.none();
+  for doing in doings {
+    let told = keep(said[doing], fn(g: Gate) => !p.is_part(g, wholes));
     if (len(told) < TWICE) {
       continue;
     }
     for from_doer in [true, false] {
       let asked = Lesson(doing, from_doer);
       let had = collect(told, fn(g: Gate) => asked.ends(p, g)[0]);
-      var s = Steps.none();
-      s.left = WORK / (2 * len(words));
+      s.left = WORK / (2 * len(doings));
       var h = Search.of(p, asked, told);
       var ways: List<Way> = [];
       while (len(ways) == 0 && !h.over(s)) {
@@ -371,9 +394,10 @@ def Run.work_out_all(r: Run, p: Program, c: Compiled, most: Int) -> List<Worked>
       for w in ways {
         // those the way can begin from
         let first = Lesson(w.hops[0].words, w.hops[0].from_doer);
-        for g in r.saying(p, c, first.words) {
+        var new: List<Worked> = [];
+        for g in get_or(said, first.words, []) {
           let n = first.ends(p, g)[0];
-          if (contains(had, n) || any(out, fn(x: Worked) => x.lesson == asked && x.from == n)) {
+          if (contains(had, n) || any(concat(out, new), fn(x: Worked) => x.lesson == asked && x.from == n)) {
             continue;
           }
           let like = p.names[asked.ends(p, w.so_with[0])[1]].kind;
@@ -381,14 +405,18 @@ def Run.work_out_all(r: Run, p: Program, c: Compiled, most: Int) -> List<Worked>
           match (its) {
             Some(x) => {
               if (len(x.to) == 1 && !any(out, fn(y: Worked) => y.lesson.words == doing && y.from == x.to[0].to && y.to[0].to == n)) {
-                out.append(x);
+                new.append(x);
               }
             }
             None => {}
           }
-          if (len(out) >= most) {
-            return out;
-          }
+        }
+        // nobody asked, so what leads to more than it was ever right for is no thought of worth
+        if (len(new) <= len(w.so_with)) {
+          out = concat(out, new);
+        }
+        if (len(out) >= most) {
+          return slice(out, 0, most);
         }
       }
     }

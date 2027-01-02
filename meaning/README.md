@@ -193,11 +193,12 @@ quality gate of `tests/quality` (below), and carries its report.
    CPU's, and the tests check that the answers are too.
 9. **Work out what no text says.** `think "Who is the grandmother of Peter?"` answers as `ask` does where the texts say it. Where they do not, it takes
    the others of whom they say who their grandmother is, leaves that fact out and looks for the ways along other facts that lead to the same name: from Anna
-   by "is the mother of" to Clara, and by it again to Ida. A way that is right for one more than one of them, and more often than not, is gone from
-   Peter (`src/engine/working.synaptic`). How long a way may be is not set: telling it takes bits, more with each step and with the number of ways on
+   by "is the mother of" to Clara, and by it again to Ida. A way that is right for two of them or more, told in places of
+   their own, and more often than not, is gone from Peter (`src/engine/working.synaptic`). How long a way may be is not set: telling it takes bits, more with each step and with the number of ways on
    from there, and it has to save more than that by the names it comes to by itself. What is concluded is told apart ("worked out"), with the facts it
    went by and with for how many others it is so; it is never stored, and what a text denies, or says the other way round of things that are
-   never both ways, is not concluded. It can still be wrong, as any conclusion from examples can. All facts have to be at hand, so a branch with sections is
+   never both ways, is not concluded. It can still be wrong, as any conclusion from examples can. Without a question
+   it is stricter: a way that would conclude more than it was right for is left out. All facts have to be at hand, so a branch with sections is
    answered as by `ask`.
    A name is told apart by text, so what was told in several texts is joined only with `--one`.
 
