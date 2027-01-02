@@ -44,7 +44,7 @@ docker build $F --target meaning          -o out .   # its modules, the executab
 docker build    --target meaning-wasm     -o out .   # the page's library under Node.js
 docker build $F --target quality          -o out .   # the quality gate, and its report quality.md
 docker build $F --target meaning-coverage -o out .   # which lines of the engine these run: 95 of 100 at least
-docker build $F --target website          -o _site . # the pages, and the engine of ask.html in meaning/
+docker build $F --target website          -o _site . # the pages, the engine of ask.html in meaning/ and the brain of brain.html
 ```
 
 Each target writes what it ran into `out/` (`test.txt`, `cli.txt`, `bench.txt`,

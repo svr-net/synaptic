@@ -1,0 +1,80 @@
+// The brain as a page shows it (site/pages/brain.html), built by `synaptic build --target wasm --lib live.synaptic -o brain`. The page
+// draws what these functions give, and works nothing out itself.
+import "std:list";
+import "brain.synaptic";
+
+// The whole life of brain.synaptic, which prints what it measures.
+export def whole_life() with actor_io, approx_route {
+  main();
+}
+
+// A newborn brain: what it has learnt is gone, and its time is 0.
+export def be_born() with actor_io {
+  let _ = grow(begin_life().names);
+}
+
+// Which neurons of the sheet see one of the pictures (1) or do not (0), and the upper half of what is seen.
+export def picture(p: Int) -> Bytes {
+  return as_bytes(the_pictures()[p]);
+}
+
+export def half_of(seen: Bytes) -> Bytes {
+  return as_bytes(half(collect(seen, fn(one) => one > 0)));
+}
+
+def as_bytes(seen: List<Bool>) -> Bytes {
+  return collect(seen, fn(one) => u8(int(one)));
+}
+
+// Lets the brain live some steps more. `touched` says of each neuron that it is let be (0), sees its part of a picture (1), is made to
+// fire at once (2) or is kept from firing (3). Gives the step the brain is at, the voltage of each neuron, and then for each pulse of
+// these steps which neuron fired it and when.
+export def live_on(touched: Bytes, for_steps: Int, dopamine: Float, serotonin: Float) -> Vec with actor_io {
+  let names = everyone();
+  let began = lived_by(names);
+  live(names, began + for_steps, Mood(dopamine, serotonin), fn(i, step) {
+    let how = int(touched[i]);
+    if (how == 3) {
+      return Numbed;
+    }
+    if (how == 2 && step == began || how == 1 && looking(i, step)) {
+      return Sparked;
+    }
+    return Untouched;
+  });
+  var shown = [float(began + for_steps)];
+  var pulses: Vec = [];
+  for i in 0 .. len(names) {
+    shown.append(await Neuron(names[i]) ? Volts());
+    for step in await Neuron(names[i]) ? Firings(began) {
+      pulses.append(float(i));
+      pulses.append(float(step));
+    }
+  }
+  return concat(shown, pulses);
+}
+
+// The strength of the synapse from each neuron of the sheet, a row, on each, a column.
+export def strengths() -> Vec with actor_io {
+  let sheet = slice(everyone(), 0, SHEET);
+  var all: Vec = [];
+  for from in sheet {
+    for to in sheet {
+      all.append(match (from == to) {
+        true => 0.0,
+        false => (await Neuron(to) ? Measure(from)).synapse.strength,
+      });
+    }
+  }
+  return all;
+}
+
+// A pulse at 0 ms, and what it does through an excitatory synapse (0), an inhibitory (1) or an electrical one (2): for each step the
+// calcium in the sending end, the share of the transmitter that is ready, how far the receptors are open, and the voltage of the next neuron.
+export def one_pulse(kind: Int) -> Vec with actor_io {
+  var values: Vec = [];
+  for r in course([Excitatory, Inhibitory, Electrical][kind]) {
+    values = concat(values, [r.synapse.calcium, r.synapse.ready, r.open, r.volts]);
+  }
+  return values;
+}

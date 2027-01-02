@@ -275,6 +275,7 @@ for page in "$pages"/*.html; do
 done
 grep -q "from './meaning/meaning.js?v=tested'" "$pages/ask.html" && grep -q "BUILD_ID = 'tested'" "$pages/ask.html" ||
   fail "ask.html loads the engine without the build in its address"
+grep -q "BUILD_ID = 'tested'" "$pages/brain.html" || fail "brain.html loads the brain without the build in its address"
 # The two files beside the pages, for a wrong address and for that of the chat the site had before (Dockerfile, the stage pages).
 for link in $(grep -ohE 'https://svr-net\.github\.io/synaptic/[^"]*' "$site/404.html") $(grep -ohE '\.\./[^"]*' "$site/chat.html"); do
   links=$((links + 1))

@@ -14,6 +14,11 @@ and compares.
 | `noise.synaptic` | the density-matrix backend: gate depolarizing, idle decay, damping channels, readout errors |
 | `effects.synaptic` | one function per effect, and a handler that narrows its effects |
 
+`brain/` is a larger program: a brain of 72 neurons, each an actor, whose wiring is in a space. It learns three pictures and brings each back
+from half of it. `brain.synaptic` is its whole life, which prints the same to the last bit (`brain.expected`) in every way a program can
+run, and `live.synaptic` is the library by which [a page](https://svr-net.github.io/synaptic/brain.html) shows it. The page's test
+(`meaning/tests/page_test.mjs`) runs both.
+
 `errors/` holds programs the checker rejects, each with the diagnostics it must report:
 
 | Program | Rejected for |
