@@ -295,31 +295,41 @@ private def both_ways<N: Key, L: Key>(told: List<Tie<N, L>>) -> Bool {
   return list.any(told, fn(k: Tie<N, L>) => has(pairs, [k.to, k.from]));
 }
 
-// What is concluded of a thing by the surest rule that leads on from it to what may answer: none of what a link says already, or denies, nor what
-// one says the other way round, where no two are ever said to do it to each other: a city in a country has no country in it. There a rule that leads
-// back as well, as "has the same parent" does, tells nothing of which of the two it is.
-private def Known.apply<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, rules: List<Rule<N, L>>, may: Fn(N) -> Bool with actor_io) -> Option<Concluded<N, L>> with actor_io {
+// What a rule comes to from a thing that may answer: none of what a link says already, or denies, nor what one says the other way round, where no
+// two are ever said to do it to each other (`mutual`): a city in a country has no country in it.
+private def Known.comes<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, r: Rule<N, L>, may: Fn(N) -> Bool with actor_io) -> List<Chain<N, L>> with actor_io {
   w.need(links, [from]);
   let back = asked.back();
   let told = list.keep(list.concat(w.leads[from], w.denied[from]), fn(l: Lead<N, L>) => l.step == asked || l.step == back && !mutual && !l.by.denied);
   let said = list.collect(told, fn(l: Lead<N, L>) => l.to);
+  let all = w.follow(links, shut, from, r.steps, None, asked);
+  return list.keep(ends_once(all), fn(c: Chain<N, L>) => !list.contains(said, c.to) && may(c.to));
+}
+
+// Those of what a rule comes to that it may be: where no two are ever said to do it to each other, one that leads back as well, as "has the same
+// parent" does, does not tell which of the two it is.
+private def Known.one_way<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, r: Rule<N, L>, come: List<Chain<N, L>>) -> List<Chain<N, L>> with actor_io {
+  if (mutual) {
+    return come;
+  }
+  var out: List<Chain<N, L>> = [];
+  for c in come {
+    let back = w.follow(links, shut, c.to, r.steps, None, asked);
+    if (!list.any(back, fn(x: Chain<N, L>) => x.to == from)) {
+      out.append(c);
+    }
+  }
+  return match (w.left < 0) {
+    true => [],
+    false => out,
+  };
+}
+
+// What is concluded of a thing by the surest rule that leads on from it.
+private def Known.apply<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, rules: List<Rule<N, L>>, may: Fn(N) -> Bool with actor_io) -> Option<Concluded<N, L>> with actor_io {
   for r in rules {
-    var to: List<Chain<N, L>> = [];
-    let all = w.follow(links, shut, from, r.steps, None, asked);
-    for c in ends_once(all) {
-      if (!list.contains(said, c.to) && may(c.to)) {
-        if (!mutual) {
-          let back_on = w.follow(links, shut, c.to, r.steps, None, asked);
-          if (list.any(back_on, fn(x: Chain<N, L>) => x.to == from)) {
-            continue;
-          }
-        }
-        to.append(c);
-      }
-    }
-    if (w.left < 0) {
-      return None;
-    }
+    let come = w.comes(links, shut, asked, mutual, from, r, may);
+    let to = w.one_way(links, shut, asked, mutual, from, r, come);
     if (len(to) > 0) {
       return Some(Concluded(asked, from, to, r));
     }
@@ -472,19 +482,18 @@ def conclude_all<N: Key, L: Key>(told: List<Tie<N, L>>, example: Fn(Tie<N, L>) -
           if (has(had, n) || has(newly, n)) {
             continue;
           }
-          match (w.apply(links, shut, asked, mutual, n, [r], fn(m: N) => alike(like, m))) {
-            Some(x) => {
-              // not what was concluded from its other end already
-              if (len(x.to) == 1 && !list.any(out, fn(y: Concluded<N, L>) => y.asked.label == label && y.from == x.to[0].to && y.to[0].to == n)) {
-                new.append(x);
-                newly[n] = true;
-              }
-            }
-            None => {
-            }
+          let come = w.comes(links, shut, asked, mutual, n, r, fn(m: N) => alike(like, m));
+          // one answer, and not what was concluded from its other end already
+          if (len(come) != 1 || list.any(out, fn(y: Concluded<N, L>) => y.asked.label == label && y.from == come[0].to && y.to[0].to == n)) {
+            continue;
+          }
+          newly[n] = true;
+          let to = w.one_way(links, shut, asked, mutual, n, r, come);
+          if (len(to) > 0) {
+            new.append(Concluded(asked, n, to, r));
           }
         }
-        if (len(new) <= len(r.so_with)) {
+        if (len(newly) <= len(r.so_with)) {
           for x in new {
             had[x.from] = true;
           }
