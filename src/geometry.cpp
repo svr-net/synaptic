@@ -5633,7 +5633,7 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
     }
     return out.record(spacefile::kGrade, g);
   };
-  // Its links. Before 15.0 there were layers of them: how many, then each one's length and ids.
+  // Its links. Before 14.7 there were layers of them: how many, then each one's length and ids.
   const auto put_lists = [&](std::uint32_t id) {
     std::size_t count = 0;
     const std::uint32_t* list = links(id, &count);

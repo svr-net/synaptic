@@ -4277,7 +4277,8 @@ ms to 154-172 ms with this.
 A loop over a range whose every statement appends what is the same each time round - a number,
 a `Bool`, a variable that holds one, an empty list - to a list of its own (`for i in 0 .. n {
 xs.append(0); t.rows.append(-1); }`) gives each list its copies at once, with room made for all of
-them, instead of asking for room one item at a time.
+them, instead of asking for room one item at a time. One that appends a run of a list, `for k in 0 .. n { out.append(xs[first + k]); }`,
+copies the run at once; `xs` may be `out` itself, and a run that reaches into what it appends repeats, as the loop says.
 
 The compiler needs a C++20 compiler on the machine that builds (`--cxx`, `$CXX` or
 `c++`) and the runtime (`--runtime DIR`, `$SYNAPTIC_HOME`, or beside the `synaptic`

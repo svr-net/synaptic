@@ -22,7 +22,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   was released on 31 December 2026, from pull request 111; 14.1.0, with IGL, 14.1.1, which is faster, 14.2.0, with which
   Meaning reads logs and lists, 14.2.1, with which a question to a large store takes a third less time, 14.3.0, with which
   answers are written as sentences, 14.4.0, whose download has `meaning` in it too, 14.5.0, with
-  which a whole question can be asked, and 14.6.0, which checks its answers and takes questions of several steps, come after it.
+  which a whole question can be asked, 14.6.0, which checks its answers and takes questions of several steps, and 14.7.0, which also finds what is said in other words and whose
+  index is made of spheres within spheres, come after it.
 - The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
   Engine, The Language and `ask.html`, Meaning's page. `brain.html` runs the library of `examples/brain`. `tests/site.sh` checks the pages
   it makes, `meaning/tests/page_test.mjs` the running engine and the running brain.

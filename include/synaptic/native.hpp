@@ -1616,6 +1616,35 @@ template <class T>
   return xs[static_cast<std::size_t>(i)];
 }
 
+/// `for k in from .. to { append(out, xs[first + k]); }`: a run of `xs` goes to the end of `out` at once. Where both are the one
+/// list, the run may reach into what it appends, which then repeats, as in the loop.
+template <class T>
+inline void append_run(std::vector<T>& out, const std::vector<T>& xs, std::int64_t first, std::int64_t from, std::int64_t to, Span where) {
+  if (from >= to) return;
+  const std::size_t n = static_cast<std::size_t>(static_cast<std::uint64_t>(to) - static_cast<std::uint64_t>(from));
+  const std::int64_t at = add(first, from);
+  const std::size_t i = static_cast<std::size_t>(at);
+  const std::size_t size = xs.size();
+  if (i >= size) fail_index(at, size, where);
+  if (&out == &xs) {
+    if constexpr (std::is_trivially_copyable_v<T>) {
+      out.resize(size + n);
+      T* const p = out.data();
+      if (size - i >= n) {
+        std::copy_n(p + i, n, p + size);
+      } else {
+        for (std::size_t k = 0; k < n; ++k) p[size + k] = p[i + k];
+      }
+    } else {
+      for (std::size_t k = 0; k < n; ++k) out.push_back(out[i + k]);
+    }
+    return;
+  }
+  const std::size_t has = std::min(n, size - i);
+  out.insert(out.end(), xs.begin() + static_cast<std::ptrdiff_t>(i), xs.begin() + static_cast<std::ptrdiff_t>(i + has));
+  if (has < n) fail_index(add(at, static_cast<std::int64_t>(has)), size, where);
+}
+
 /// `[x; N]` where an Array<T, N> is wanted: N copies of x, made in place (T needs no default).
 template <class T, std::size_t N, std::size_t... I>
 std::array<T, N> filled_of(const T& x, std::index_sequence<I...>) {

@@ -1,0 +1,5 @@
+[2, 3]
+copy_loops_error.synaptic:4:16: error[E0900]: index 3 is outside 0 .. 3 (exclusive)
+ 4 |     out.append(xs[first + k]);
+   |                ^^
+exit 1

@@ -1357,7 +1357,7 @@ TEST(library, deflate_and_inflate_go_a_piece_at_a_time) {
 
 TEST(library, inflate_reads_codes_longer_than_it_looks_up_at_once) {
   // Bytes whose counts grow as the Fibonacci numbers, shuffled so that few repeat: the block's
-  // own codes for the rare ones are longer than the 9 bits inflate looks up in one step, so
+  // own codes for the rare ones are longer than the 11 bits inflate looks up in one step, so
   // those are read bit by bit. Read back whole, and 3 bytes at a time by an Inflate.
   expect_lines(
       "import \"std:deflate\";\n"
@@ -1374,6 +1374,19 @@ TEST(library, inflate_reads_codes_longer_than_it_looks_up_at_once) {
       "match (s.finish()) {\n  Ok(got) => {\n    for y in got {\n      back.append(y);\n    }\n  }\n  Err(e) => {\n    print(e);\n  }\n}\n"
       "print(back == data, s.ended());\n",
       {"17710 true", "true true"});
+}
+
+TEST(library, inflate_says_where_a_stream_is_cut_wherever_that_is) {
+  // A stream of near and far copies and of bytes alone, cut after each of its bytes: whole it is read, cut it never is; and it is
+  // read with room for just as many bytes as it has, and not with one less.
+  expect_lines(
+      "import \"std:deflate\";\n"
+      "var data: Bytes = [];\nfor i in 0 .. 900 {\n  data.append(u8(97 + i * i % 23));\n}\n"
+      "for i in 0 .. 600 {\n  data.append(data[match (i % 90 < 30) { true => i, false => len(data) - 2, }]);\n}\n"
+      "let c = deflate(data);\nvar cut = 0;\n"
+      "for n in 0 .. len(c) {\n  if (inflate(slice(c, 0, n), 2000) == Err(\"the deflate stream ends before its last block\")) {\n    cut += 1;\n  }\n}\n"
+      "print(len(data), cut == len(c), inflate(c, 1500) == Ok(data), inflate(c, 1499) == Err(\"inflated data longer than the limit of 1499 bytes\"));\n",
+      {"1500 true true true"});
 }
 
 TEST(library, inflate_turns_down_what_is_not_a_stream) {

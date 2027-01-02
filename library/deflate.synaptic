@@ -628,15 +628,16 @@ private def take_bits(inout r: BitReader, data: Bytes, n: Int) -> Int {
   return v;
 }
 
-// The bits a code is looked up by at once: a code no longer than this is found in one step.
-private const FAST: Int = 9;
+// The most bits a code is looked up by at once: what is looked up stays within the memory nearest the processor.
+private const FAST: Int = 11;
 
-// A canonical code as read: how many codes of each length, the symbols in code order, and by
-// the next FAST bits as read, the symbol they start times 16 plus its length (0: a longer code).
+// A canonical code as read: how many codes of each length, the symbols in code order, and by the next `bits` bits as read, as many as its
+// longest code has or FAST, the symbol they start times 16 plus its length (0: a longer code, or none).
 private struct Huff {
   count: List<Int>,
   symbol: List<Int>,
-  fast: List<Int>,
+  bits: Int,
+  fast: List<I32>,
 }
 
 // The code with these lengths, or None when they give more codes than there are.
@@ -664,18 +665,23 @@ private def huff(lengths: List<Int>) -> Option<Huff> {
       offs[l] += 1;
     }
   }
-  // Each code of at most FAST bits, at every index whose low bits are its bits in the order
-  // they are read (the code's highest bit first).
-  var fast = zeros(1 << FAST);
+  var longest = 15;
+  while (longest > 1 && count[longest] == 0) {
+    longest -= 1;
+  }
+  let bits = min(longest, FAST);
+  // Each code of at most `bits` bits, at every index whose low bits are its bits in the order they are read (the code's highest bit
+  // first): for one bit more all that is there is there twice, and the codes of that length are put in.
+  var fast: List<I32> = [0];
   var turned = 0;
   var index = 0;
-  for l in 1 .. FAST + 1 {
+  for l in 1 .. bits + 1 {
+    let half = len(fast);
+    for k in 0 .. half {
+      fast.append(fast[k]);
+    }
     for k in 0 .. count[l] {
-      var at = turned;
-      while (at < 1 << FAST) {
-        fast[at] = symbol[index] * 16 + l;
-        at += 1 << l;
-      }
+      fast[turned] = i32(symbol[index] * 16 + l);
       index += 1;
       // the next code of this length: one more, counted from the bit read last
       var high = 1 << l - 1;
@@ -686,23 +692,23 @@ private def huff(lengths: List<Int>) -> Option<Huff> {
       turned = turned | high;
     }
   }
-  return Some(Huff(count, symbol, fast));
+  return Some(Huff(count, symbol, bits, fast));
 }
 
 // The next symbol, or -1 when the bits are not a code of `h` or the data ran out.
 private def decode(inout r: BitReader, data: Bytes, h: Huff) -> Int {
-  // FAST bits held when the data has them, and a code that short found in one step.
-  while (r.count < FAST && r.at < len(data)) {
+  // as many bits held as a code is looked up by, when the data has them, and a code that short found in one step
+  while (r.count < h.bits && r.at < len(data)) {
     r.held = r.held | int(data[r.at]) << r.count;
     r.at += 1;
     r.count += 8;
   }
-  let e = h.fast[r.held & (1 << FAST) - 1];
-  let length = e % 16;
+  let e = int(h.fast[r.held & (1 << h.bits) - 1]);
+  let length = e & 15;
   if (length > 0 && length <= r.count) {
     r.held = r.held >> length;
     r.count -= length;
-    return e / 16;
+    return e >> 4;
   }
   var code = 0;
   var first = 0;
@@ -732,56 +738,97 @@ private def too_long(limit: Int) -> String {
   return "inflated data longer than the limit of " + str(limit) + " bytes";
 }
 
-// The codes of a block for as long as each is found in one step, and neither the data nor the room for the bytes is near its end:
-// the bits are held here alone, enough for a length and a distance at once. It stops before the first code that is anything else.
+// What a length's symbol says from 257 on, and a distance's: the least it can be times 16, plus how many bits more say what to add.
+private kept def lengths_said() -> List<I32> {
+  var out: List<I32> = [];
+  for code in 0 .. 29 {
+    out.append(i32(length_base(code) * 16 + length_extra(code)));
+  }
+  return out;
+}
+
+private kept def distances_said() -> List<I32> {
+  var out: List<I32> = [];
+  for code in 0 .. 30 {
+    out.append(i32(distance_base(code) * 16 + distance_extra(code)));
+  }
+  return out;
+}
+
+// The codes of a block for as long as each is found in one step and the room for the bytes is not near its end: looking a code up, taking
+// its bits and writing its bytes are one pass. The bits are held here alone, and taken from the data four bytes at a time. It stops before
+// the first code that is anything else.
 private def read_short_codes(inout r: BitReader, data: Bytes, inout out: Bytes, top: Int, lit: Huff, dist: Huff) {
-  let mask = (1 << FAST) - 1;
-  let last = len(data) - 8;
+  let lengths = lengths_said();
+  let distances = distances_said();
+  let lit_mask = u64((1 << lit.bits) - 1);
+  let dist_mask = u64((1 << dist.bits) - 1);
+  let size = len(data);
+  let most = top - 258;
   var at = r.at;
-  var held = r.held;
+  var held = u64(r.held);
   var count = r.count;
-  while (at < last && len(out) + 258 <= top) {
-    while (count < 40) {
-      held = held | int(data[at]) << count;
-      at += 1;
-      count += 8;
+  while (len(out) <= most) {
+    if (count < 32) {
+      if (at + 4 <= size) {
+        held = held | (u64(data[at]) | u64(data[at + 1]) << 8 | u64(data[at + 2]) << 16 | u64(data[at + 3]) << 24) << count;
+        at += 4;
+        count += 32;
+      } else {
+        while (at < size && count < 56) {
+          held = held | u64(data[at]) << count;
+          at += 1;
+          count += 8;
+        }
+      }
     }
-    let e = lit.fast[held & mask];
-    let sym = e >> 4;
+    let e = int(lit.fast[int(held & lit_mask)]);
     let length = e & 15;
-    if (length == 0 || sym == 256 || sym >= 286) {
+    if (length == 0 || length > count) {
       break;
     }
-    if (sym < 256) {
-      out.append(u8(sym));
+    if (e < 4096) {
+      out.append(u8(e >> 4));
       held = held >> length;
       count -= length;
       continue;
     }
-    let extra = length_extra(sym - 257);
+    let sym = (e >> 4) - 257;
+    if (sym < 0 || sym >= 29) {
+      break;
+    }
+    // a length and a distance take 11 and 5 bits, and 11 and 13 bits at most
+    if (count < 40 && at < size) {
+      held = held | u64(data[at]) << count;
+      at += 1;
+      count += 8;
+    }
+    let long = int(lengths[sym]);
     let after = held >> length;
-    let rest = after >> extra;
-    let back = dist.fast[rest & mask];
+    let rest = after >> (long & 15);
+    let back = int(dist.fast[int(rest & dist_mask)]);
     let code = back >> 4;
     if (back & 15 == 0 || code >= 30) {
       break;
     }
-    let far = distance_extra(code);
-    let d = distance_base(code) + (rest >> (back & 15) & (1 << far) - 1);
-    if (d > len(out)) {
+    let far = int(distances[code]);
+    let used = length + (long & 15) + (back & 15) + (far & 15);
+    let d = (far >> 4) + int(rest >> (back & 15) & u64((1 << (far & 15)) - 1));
+    if (used > count || d > len(out)) {
       break;
     }
-    let n = length_base(sym - 257) + (after & (1 << extra) - 1);
     let from = len(out) - d;
-    for k in 0 .. n {
+    for k in 0 .. (long >> 4) + int(after & u64((1 << (long & 15)) - 1)) {
       out.append(out[from + k]);
     }
-    let used = length + extra + (back & 15) + far;
     held = held >> used;
     count -= used;
   }
+  // whole bytes read ahead are given back, so that what is held fits where it is kept
+  at -= count / 8;
+  count = count % 8;
   r.at = at;
-  r.held = held;
+  r.held = int(held & u64((1 << count) - 1));
   r.count = count;
 }
 
@@ -879,8 +926,8 @@ private def read_block(inout r: BitReader, data: Bytes, inout out: Bytes, top: I
     return Ok(done);
   }
   if (kind == 1) {
-    var lit = Huff([], [], []);
-    var dist = Huff([], [], []);
+    var lit = Huff([], [], 0, []);
+    var dist = Huff([], [], 0, []);
     match (huff(fixed_literal_lengths())) {
       Some(h) => {
         lit = h;
@@ -926,7 +973,7 @@ private def read_block(inout r: BitReader, data: Bytes, inout out: Bytes, top: I
   if (r.short) {
     return Ok(SHORT);
   }
-  var code = Huff([], [], []);
+  var code = Huff([], [], 0, []);
   match (huff(lengths)) {
     Some(h) => {
       code = h;
@@ -977,8 +1024,8 @@ private def read_block(inout r: BitReader, data: Bytes, inout out: Bytes, top: I
   if (all[256] == 0) {
     return Err("a deflate header without a code for the end of the block");
   }
-  var lit = Huff([], [], []);
-  var dist = Huff([], [], []);
+  var lit = Huff([], [], 0, []);
+  var dist = Huff([], [], 0, []);
   match (huff(slice(all, 0, nlen))) {
     Some(h) => {
       lit = h;
@@ -1103,9 +1150,22 @@ def inflate(data: Bytes, limit: Int) -> Result<Bytes, String> {
 
 // The bytes of a DEFLATE stream compressed with `window` as the bytes before it.
 def inflate_after(window: Bytes, data: Bytes, limit: Int) -> Result<Bytes, String> {
-  var s = Inflate.after(window, limit);
-  s.input = data;
-  return s.finish();
+  var r = BitReader(0, 0, 0, false);
+  var out = last_of(window, 32768);
+  let base = len(out);
+  while (true) {
+    let got = try read_block(inout r, data, inout out, base + limit, limit);
+    if (got == SHORT) {
+      return Err("the deflate stream ends before its last block");
+    }
+    if (got == READ_LAST) {
+      break;
+    }
+  }
+  if (base == 0) {
+    return Ok(out);
+  }
+  return Ok(slice(out, base, len(out)));
 }
 
 // The Adler-32 of `data` continued from the Adler-32 `adler` of what came before; that of no
