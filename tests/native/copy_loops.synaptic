@@ -1,0 +1,74 @@
+// Loops that append a run of a list: a compiled program copies the run at once, and the list is the one the loop would have made, also
+// where a list is copied to its own end and the run reaches into what it appends.
+struct Table {
+  rows: List<Int>,
+  names: List<String>,
+}
+
+def run<T>(inout out: List<T>, xs: List<T>, first: Int, n: Int) {
+  for k in 0 .. n {
+    out.append(xs[first + k]);
+  }
+}
+
+def again<T>(inout xs: List<T>, back: Int, n: Int) {
+  let from = len(xs) - back;
+  for k in 0 .. n {
+    xs.append(xs[from + k]);
+  }
+}
+
+let xs: List<Int> = [1, 2, 3, 4, 5, 6];
+var out: List<Int> = [];
+run(inout out, xs, 1, 3);
+run(inout out, xs, 5, 1);
+run(inout out, xs, 9, 0);
+run(inout out, xs, -4, -1);
+print(out);
+for i in 2 .. 5 {
+  out.append(xs[i]);
+}
+for i in -2 .. 1 {
+  out.append(xs[i + 2]);
+}
+print(out);
+// a list to its own end: a part of it, all of it, and more than there is
+again(inout out, 4, 2);
+let all = len(out);
+again(inout out, all, all);
+print(len(out), out);
+var data: Bytes = [7, 8, 9];
+again(inout data, 1, 5);
+again(inout data, 3, 10);
+again(inout data, 2, 7);
+print(data);
+// texts, lists, Bools and fields
+var words = ["a", "b"];
+again(inout words, 2, 5);
+run(inout words, ["x", "y", "z"], 1, 2);
+print(words);
+var t = Table([1], ["n"]);
+for k in 0 .. 3 {
+  t.rows.append(xs[k]);
+}
+for k in 0 .. 2 {
+  t.names.append(t.names[k]);
+}
+for k in 0 .. len(t.rows) {
+  t.rows.append(t.rows[k]);
+}
+print(t.rows, t.names);
+var seen = [true, false];
+again(inout seen, 2, 3);
+var cells: List<List<Int>> = [[1], [2, 3]];
+again(inout cells, 1, 2);
+print(seen, cells);
+// of other types, and with a place that changes: one at a time
+var wide: List<Float> = [];
+for k in 0 .. 2 {
+  wide.append(xs[k]);
+}
+for k in 0 .. 3 {
+  out.append(xs[k * 2]);
+}
+print(wide, len(out));

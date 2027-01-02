@@ -2800,7 +2800,7 @@ class Generator {
         break;
       }
       case Stmt::Kind::ForRange: {
-        if (fill_loop(s)) break;
+        if (fill_loop(s) || copy_loop(s)) break;
         const std::string from = as(*s.value, make(K::Int)).text;
         const std::string to = as(*s.value2, make(K::Int)).text;
         const std::string name = fresh(s.name);
@@ -3064,6 +3064,43 @@ class Generator {
     }
     --indent_;
     line("}");
+    return true;
+  }
+
+  /// `for i in from .. to { append(out, xs[i]); }`, or `xs[first + i]` where `first` is the same each time round: a run of one list
+  /// goes to the end of a list at once (cf::append_run), which may be the same one. False, having written nothing, for any other loop.
+  bool copy_loop(const Stmt& s) {
+    if (s.body->stmts.size() != 1) return false;
+    const Stmt& inner = *s.body->stmts[0];
+    if (inner.kind != Stmt::Kind::ExprStmt || !inner.value || inner.value->kind != Expr::Kind::Call) return false;
+    const Expr& add = *inner.value;
+    if (add.text != "append" || add.args.size() != 2 || add.args[1]->kind != Expr::Kind::Index || add.args[1]->args.size() != 2) return false;
+    const Expr& item = *add.args[1];
+    std::set<std::string> written;
+    written_roots(*s.body, written);
+    const std::string to_root = field_root(*add.args[0]);
+    const std::string from_root = field_root(*item.args[0]);
+    if (to_root.empty() || from_root.empty() || to_root == s.name || from_root == s.name || lookup(to_root) == nullptr || lookup(from_root) == nullptr) {
+      return false;
+    }
+    const auto counts = [&](const Expr& e) { return e.kind == Expr::Kind::Ident && e.text == s.name; };
+    const Expr* first = nullptr;
+    const Expr& at = *item.args[1];
+    if (at.kind == Expr::Kind::Binary && at.text == "+") {
+      first = counts(*at.args[1]) ? at.args[0].get() : counts(*at.args[0]) ? at.args[1].get() : nullptr;
+      if (first == nullptr || !type_of(*first).is(K::Int) || !same_each_time(*first, s.name, written)) return false;
+    } else if (!counts(at)) {
+      return false;
+    }
+    const PlaceCode out = build_place(*add.args[0], add.span);
+    const PlaceCode xs = build_place(*item.args[0], item.span);
+    const std::string held = ctype(out.type);
+    if (out.checked || xs.checked || !out.prelude.empty() || !xs.prelude.empty() || held.rfind("std::vector<", 0) != 0 || held == "std::vector<bool>" ||
+        ctype(xs.type) != held) {
+      return false;
+    }
+    line("cf::append_run(" + out.text + ", " + xs.text + ", " + (first == nullptr ? std::string("0") : as(*first, make(K::Int)).text) + ", " +
+         as(*s.value, make(K::Int)).text + ", " + as(*s.value2, make(K::Int)).text + ", " + span(item.span) + ");");
     return true;
   }
 

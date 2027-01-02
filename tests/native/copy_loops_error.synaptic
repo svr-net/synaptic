@@ -1,0 +1,10 @@
+def copied(xs: List<Int>, first: Int, n: Int) -> List<Int> {
+  var out: List<Int> = [];
+  for k in 0 .. n {
+    out.append(xs[first + k]);
+  }
+  return out;
+}
+
+print(copied([1, 2, 3], 1, 2));
+print(copied([1, 2, 3], 1, 4));

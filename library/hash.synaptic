@@ -525,10 +525,31 @@ private const CRC32: List<U32> = [
 // what came before; the CRC-32 of no bytes is 0.
 def crc32_more(crc: U32, data: Bytes) -> U32 {
   var c = ~crc;
-  for b in data {
-    c = c >> 8 ^ CRC32[int((c ^ u32(b)) & 255)];
+  var at = 0;
+  // eight bytes at a time where there are many: what each does to the sum is looked up by how many come after it
+  if (len(data) >= 1024) {
+    let after = crc32_after();
+    while (at + 8 <= len(data)) {
+      let low = c ^ (u32(data[at]) | u32(data[at + 1]) << 8 | u32(data[at + 2]) << 16 | u32(data[at + 3]) << 24);
+      c = after[1792 + int(low & 255)] ^ after[1536 + int(low >> 8 & 255)] ^ after[1280 + int(low >> 16 & 255)] ^ after[1024 + int(low >> 24)] ^ after[768 + int(data[at + 4])] ^ after[512 + int(data[at + 5])] ^ after[256 + int(data[at + 6])] ^ after[int(data[at + 7])];
+      at += 8;
+    }
+  }
+  while (at < len(data)) {
+    c = c >> 8 ^ CRC32[int((c ^ u32(data[at])) & 255)];
+    at += 1;
   }
   return ~c;
+}
+
+// What a byte does to the sum with 0, 1, .. 7 bytes after it, 256 of each.
+private kept def crc32_after() -> List<U32> {
+  var out = CRC32;
+  for i in 256 .. 2048 {
+    let c = out[i - 256];
+    out.append(c >> 8 ^ CRC32[int(c & 255)]);
+  }
+  return out;
 }
 
 // The CRC-32 of `data`.

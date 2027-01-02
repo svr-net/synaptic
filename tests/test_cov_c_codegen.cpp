@@ -178,6 +178,26 @@ TEST(cov_codegen, a_loop_that_appends_the_same_each_time_round_gives_each_list_i
   CHECK_MSG(copies == 6, cpp);
 }
 
+TEST(cov_codegen, a_loop_that_appends_a_run_of_a_list_copies_it_at_once) {
+  const std::string start = "struct T { rows: List<Int>, seen: List<Bool> }\ndef f(t: T, n: Int) {\n  var xs: List<Int> = [1];\n  var fs: List<Float> = [];\n"
+                            "  var bs: List<Bool> = [];\n  var zs: List<List<Int>> = [[1]];\n  var k = 0;\n  for i in 0 .. n {\n";
+  const std::string end = "  }\n  print(xs, fs, bs, zs, k);\n}\nf(T([1], [true]), 1);\n";
+  const auto copied = [&](const char* body) {
+    const std::string cpp = cpp_of(start + body + "\n" + end);
+    CHECK_MSG(!cpp.empty(), body);
+    return contains(cpp, "cf::append_run(");
+  };
+  for (const char* body : {"xs.append(t.rows[i]);", "xs.append(xs[i]);", "xs.append(t.rows[i + n]);", "xs.append(t.rows[n + i]);", "zs.append(zs[i]);", "xs.append(xs[0 + i]);"}) {
+    CHECK_MSG(copied(body), body);
+  }
+  // another type, a list of Bools, a place that is not one after the last, and a body that does more
+  for (const char* body : {"fs.append(xs[i]);", "bs.append(t.seen[i]);", "xs.append(t.rows[i * 2]);", "xs.append(t.rows[i - n]);", "xs.append(t.rows[k + i]); k += 1;",
+                           "xs.append(t.rows[len(xs) + i]);", "xs.append(zs[i][i]);", "xs.append(zs[0][i]);", "zs[0].append(xs[i]);", "xs.append(t.rows[n]);",
+                           "xs.append(t.rows[n + n]);", "xs.append(i);", "print(xs[i]);", "k = xs[i];"}) {
+    CHECK_MSG(!copied(body), body);
+  }
+}
+
 TEST(cov_codegen, a_loop_that_appends_what_can_change_is_left_a_loop) {
   const std::string start = "def f(n: Int, s: String) {\n  var xs: List<Int> = [];\n  var ys: List<Int> = [];\n  var zs: List<List<Int>> = [[]];\n"
                             "  var ss: List<String> = [];\n  var k = 0;\n  for i in 0 .. n {\n";

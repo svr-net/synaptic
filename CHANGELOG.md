@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **Questions to a large store take about a fifth less processor time**, with the same answers: what a section keeps is unpacked, decoded and
+  chosen in one pass, and a fact that nobody asked for is no longer put together ([measured](meaning/README.md)).
+- `inflate` of `std:deflate` looks up codes of up to 11 bits at once, and as many as a block's longest code has, and reads to the end of the data
+  the same way; `crc32` takes eight bytes at a time and a fifth of the time.
+- A compiled loop that appends a run of a list, `for k in 0 .. n { out.append(xs[first + k]); }`, copies the run at once.
 - **Meaning also finds what is said in other words.** Every verb and adjective lies in the space by what it means: words of one meaning side by
   side, and a kind of a doing, as murdering is one of killing, a step from it. `ask` and `find` look for the question's own words first. Only where
   nothing says those do they take the nearest, and say so before the answer: "Who wed Anna?" is answered by "Karl married Anna". A noun that no
