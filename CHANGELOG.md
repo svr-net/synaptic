@@ -9,11 +9,13 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.8.0
+
 - **`igl_build` finds text that nests**, as JSON, calls within calls or lists within lists: which signs open and shut, which mark texts, what
   divides the items and what stands between a name and its value, by the fewest bits and with no format known to it. The rules it writes call themselves, so
   they read deeper than the sample went ([how](docs/language.md#pairs-within-pairs), [measured](docs/measured.md)). Such a text may also be a field of a line
-  or its end. Lines without it get the same grammar as before. Meaning reads
-  lines of JSON so: "709 buyer home have town Oslo".
+  or its end. Lines without it get the same grammar as before. Meaning reads lines of
+  JSON so: "709 buyer home have town Oslo".
 - `take PLACE to` of IGL takes several texts and ends at the one that stands first: `take x to "," "]"`.
 - In IGL, `about` a place that is empty says nothing, so a later `about` names the line.
 
