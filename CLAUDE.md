@@ -376,6 +376,9 @@ program written in it that keeps what texts say and answers questions about them
   design", then "go ahead with adaptive sphere-shaped router levels" (settled as: the levels of the router are spheres within spheres, divided
   where much lies, in place of layers drawn at random; the links between near neighbours stay, and a search goes on along them where the
   spheres overlap too much to be exact; a tag that many things have is known to the spheres)
+- "Consider hybrid solution where every section of the index use the most appropriate design", then "go ahead with building the hybrid index"
+  (settled as: a search finishes by the spheres where that is cheap and goes along the links where it is not; a tag that many things have and
+  that is asked for often has spheres and links of its own; along the links positions are compared in short, and measured in full at the end)
 - "Can bitwise hashtaging help somehow" (tried, and what came of it is the session's reading: 64 bits for each entry, one AND in place of a
   look at its tags, gave the same answers in the same time, so it is not there)
 

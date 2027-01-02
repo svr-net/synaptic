@@ -5204,7 +5204,8 @@ into the spheres in which something nearer can still lie. When there is none lef
 explain` says `[exact]`. That is so for places of few numbers and for things in tight groups. In many dimensions the spheres overlap, and
 opening all that might hold something nearer takes longer than it is worth; there the search goes on from the nearest found, along the
 links between near neighbours. The space finds out which of the two a search is to do. The spheres also know a tag that a thousand things or more
-have, so that a search with `tag:` goes only where there are such things. They are kept in the file by `save`.
+have, so that a search with `tag:` goes only where there are such things; and once such a tag is asked for often, those that have it get
+spheres and links of their own. The spheres of all are kept in the file by `save`; those of a tag are made again when they pay.
 
 ```synaptic
 space Stars { dim: 3 }

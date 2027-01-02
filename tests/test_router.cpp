@@ -130,6 +130,112 @@ TEST(router, the_spheres_know_a_tag_that_many_have) {
   CHECK(sound(index));
 }
 
+TEST(router, a_tag_that_is_asked_for_often_has_spheres_and_links_of_its_own) {
+  const std::vector<Vec> points = bench::make_dataset(9000, 16, 12, 0.3, 8);
+  EcHnsw index(space_of(16, Model::Spherical), HnswParams{});
+  index.insert_batch(numbered(8000), {points.begin(), points.begin() + 8000}, 2);
+  (void)index.nearest(points[0], {.k = 1});
+  for (Label i = 0; i < 8000; i += 2) index.add_tag(i, "even");
+  std::set<Label> with;
+  for (Label i = 0; i < 8000; i += 2) with.insert(i);
+  std::size_t own = 0;
+  const auto ask = [&](std::size_t times) {  // the share found of the ten nearest that have the tag
+    std::size_t right = 0;
+    own = 0;
+    for (std::size_t i = 0; i < times; ++i) {
+      const Vec& q = points[i * 37 % points.size()];
+      SearchStats stats;
+      const auto found = index.nearest(q, {.k = 10, .tag = "even"}, &stats);
+      if (!stats.channels.empty() && stats.channels[0].of_tag) ++own;
+      CHECK_EQ(found.size(), std::size_t{10});
+      const auto truly = index.nearest(q, {.k = 10, .tag = "even", .exact = true});
+      for (const Hit& h : found) {
+        CHECK(with.count(h.label) != 0);
+        right += std::any_of(truly.begin(), truly.end(), [&](const Hit& t) { return t.label == h.label; }) ? 1 : 0;
+      }
+      if (!stats.channels.empty() && stats.channels[0].of_tag && stats.channels[0].closed) CHECK(same(found, truly));
+    }
+    return static_cast<double>(right) / static_cast<double>(10 * times);
+  };
+  const std::uint64_t before = index.memory_bytes();
+  CHECK(ask(100) > 0.97);
+  CHECK_EQ(own, std::size_t{0});  // not before they pay
+  (void)ask(450);
+  CHECK(ask(200) > 0.97);
+  CHECK_EQ(own, std::size_t{200});
+  CHECK(index.memory_bytes() > before);
+  // What comes, goes and moves after that.
+  for (Label i = 8000; i < 8060; ++i) {
+    index.insert_point(i, points[i], {"even"});
+    with.insert(i);
+  }
+  for (Label i = 0; i < 80; i += 2) {
+    if (i % 4 == 0) {
+      CHECK(index.remove_tag(i, "even"));
+    } else {
+      CHECK(index.remove(i));
+    }
+    with.erase(i);
+  }
+  for (Label i = 80; i < 120; i += 2) CHECK(index.update_vec(i, points[8500 + i]));
+  for (Label i = 8000; i < 8010; ++i) {
+    CHECK(index.remove(i));
+    with.erase(i);
+  }
+  CHECK(index.add_tag(0, "even"));
+  with.insert(0);
+  CHECK(ask(200) > 0.97);
+  CHECK_EQ(own, std::size_t{200});
+  // Too much has changed: they are let go, and made anew when as many have asked.
+  for (Label i = 8060; i < 8400; ++i) {
+    index.insert_point(i, points[i], {"even"});
+    with.insert(i);
+  }
+  CHECK(ask(50) > 0.97);
+  CHECK_EQ(own, std::size_t{0});
+  (void)ask(600);
+  CHECK(ask(100) > 0.97);
+  CHECK_EQ(own, std::size_t{100});
+  // The entries get other numbers, and all are linked anew.
+  CHECK(index.compact() > 0);
+  CHECK(ask(50) > 0.97);
+  CHECK_EQ(own, std::size_t{0});
+  CHECK(sound(index));
+}
+
+TEST(router, a_tag_that_all_have_but_one_does_not_give_that_one) {
+  const std::vector<Vec> points = bench::make_dataset(3001, 16, 12, 0.3, 9);
+  EcHnsw index(space_of(16, Model::Spherical), HnswParams{});
+  index.insert_batch(numbered(3000), {points.begin(), points.begin() + 3000}, 1);
+  for (Label i = 0; i < 3000; ++i) index.add_tag(i, "all");
+  CHECK(same(index.nearest(points[5], {.k = 10, .tag = "all"}), index.nearest(points[5], {.k = 10})));
+  CHECK(index.remove(7));
+  index.insert_point(3000, points[3000]);
+  for (const Hit& h : index.nearest(points[3000], {.k = 10, .tag = "all"})) CHECK(h.label != 3000 && h.label != 7);
+}
+
+TEST(router, what_lies_too_close_for_positions_in_short_is_told_apart) {
+  // Two thousand entries within a thousandth of a radian, and as many spread out.
+  for (const Model model : {Model::Spherical, Model::Elliptic}) {
+    std::vector<Vec> points = bench::make_dataset(4000, 16, 12, 0.3, 10);
+    Rng rng(4);
+    for (std::size_t i = 0; i < 2000; ++i) {
+      points[i] = points[0];
+      for (double& x : points[i]) x += 0.0005 * (rng.uniform() - 0.5);
+    }
+    EcHnsw index(space_of(16, model), HnswParams{});
+    index.insert_batch(numbered(points.size()), points, 2);
+    std::size_t right = 0;
+    for (std::size_t i = 0; i < 4000; i += 40) {
+      const auto truly = index.nearest(points[i], {.k = 10, .exact = true});
+      for (const Hit& h : index.nearest(points[i], {.k = 10})) {
+        right += std::any_of(truly.begin(), truly.end(), [&](const Hit& t) { return t.label == h.label && t.dist == h.dist; }) ? 1 : 0;
+      }
+    }
+    CHECK(right >= 970);
+  }
+}
+
 TEST(router, the_spheres_are_the_same_on_any_number_of_threads_and_in_steps) {
   const std::vector<Vec> points = bench::make_dataset(9000, 8, 70, 0.1, 7);
   std::vector<std::vector<std::vector<Hit>>> answers;

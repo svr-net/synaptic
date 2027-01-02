@@ -64,6 +64,7 @@
 
 #include "synaptic/common.hpp"
 #include "synaptic/map.hpp"
+#include "synaptic/math.hpp"
 
 namespace synaptic {
 
@@ -362,6 +363,7 @@ struct ChannelTrace {
   bool closed = false;           ///< nothing in the spheres not opened could be nearer: what was found is exact
   std::uint32_t hops = 0;        ///< node expansions along the links
   std::uint32_t by_links = 0;    ///< and the distances measured there
+  bool of_tag = false;           ///< by the spheres and links of those alone that have the tag asked for
   double best = 0.0;
 };
 
@@ -693,6 +695,7 @@ class EcHnsw {
   struct Cand;
   struct Ahead;
   struct Counters;
+  struct OwnWays;
   static constexpr std::uint32_t kNone = std::numeric_limits<std::uint32_t>::max();
 
   /// Memory that starts on a cache line: a point of 8 coordinates, or a multiple of 8, then
@@ -790,7 +793,7 @@ class EcHnsw {
   /// The beam search along the links: the ef nearest live nodes found from `entries`, ascending,
   /// into out (which may be `entries` itself).
   void search_layer(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, Counters& c,
-                    std::uint32_t exclude, std::vector<Cand>& out) const;
+                    std::uint32_t exclude, std::vector<Cand>& out, const OwnWays* own = nullptr) const;
   std::vector<std::uint32_t> select(std::uint32_t self, const double* q, double omega_q,
                                     const std::vector<Cand>& candidates) const;
   /// Writes `selected` as the list of id, and links each of them back to id.
@@ -805,6 +808,19 @@ class EcHnsw {
   /// choose_again writes only that list and marks nothing for the next save.
   void reselect(std::uint32_t id, const std::uint32_t* extra, std::size_t extra_count);
   void choose_again(std::uint32_t id, const std::uint32_t* extra, std::size_t extra_count);
+  // --- positions in short ---
+  // A quarter of a position's memory, by which a search along the links compares; what it has found it then measures as it lies.
+  /// By node, kSpan of them together: made when the node is put in a router, as no link leads to one before that.
+  std::vector<std::unique_ptr<std::int16_t[]>> shorts_;
+  bool shorts_whole_ = true;  ///< there was no time without them (a memory limit)
+  std::size_t short_dim() const { return (dim_ + math::kShortStep - 1) / math::kShortStep * math::kShortStep; }
+  const std::int16_t* short_row(std::uint32_t id) const { return &shorts_[id >> kSpanBits][(id & (kSpan - 1)) * short_dim()]; }
+  void shorten(std::uint32_t id);
+  /// Whether nearer by them is nearer: by a metric of the index's own, on the CPU, where the space is stretched everywhere alike.
+  bool by_shorts(std::size_t ch) const;
+  /// search_layer by them. False, and `out` is to be searched on from as they lie, when what it found lies too close for them.
+  bool search_short(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, Counters& c, std::vector<Cand>& out,
+                    const OwnWays* own) const;
   // --- the routers (src/router.hpp) ---
   static constexpr std::size_t kFirst = 128;        ///< distances on the way down to where the links go on
   static constexpr std::size_t kSeeds = 16;         ///< entries a new one's neighbours are looked for from
@@ -830,11 +846,31 @@ class EcHnsw {
   bool spheres_read_ = false;  ///< of a file being loaded: nothing that changes what lies where came after its spheres
   /// The spheres know a tag that many have come to have.
   void route_tag(std::uint32_t tag);
+  /// What many entries of a channel with one tag have for themselves where the spheres of all do not do: their own spheres and links.
+  /// Made when as many searches have asked for the tag as it takes to pay for, so that what is never asked for costs nothing.
+  struct OwnWaysGone {
+    void operator()(OwnWays* own) const noexcept;
+  };
+  std::unordered_map<std::uint64_t, std::unique_ptr<OwnWays, OwnWaysGone>> own_ways_;  ///< by channel and tag
+  static std::uint64_t own_key(std::size_t ch, std::uint32_t tag) { return std::uint64_t{ch} << 32 | tag; }
+  /// Those of a tag in a channel, when they are there; `alone`: and made when it is time.
+  const OwnWays* own_ways(std::size_t ch, std::uint32_t tag, bool alone) const;
+  void make_own_ways(std::size_t ch, std::uint32_t tag, OwnWays& own);
+  /// The entry came to the tag or to its place, or goes from it.
+  void own_came(std::uint32_t id, std::uint32_t tag);
+  void own_gone(std::uint32_t id, std::uint32_t tag);
+  void drop_own_ways(const std::function<bool(std::size_t ch, std::uint32_t tag)>& which, bool for_good);
+  /// The nearest by what those with one tag have for themselves, and of the few that came since, compared one by one.
+  void search_own(const double* q, double omega_q, std::size_t k, std::size_t width, double within, const OwnWays& own, bool shorts, Counters& c, Counters& by_spheres,
+                  bool* all, std::vector<Cand>& out) const;
   /// Down the spheres of a channel, the nearest first, to the k nearest entries (with a tag only those that have it, which the
   /// router knows), ascending, into out. True when no sphere left can hold anything nearer, or within `within`; false when `most`
   /// distances were measured before that, and k were found or `wander` is not.
-  bool through_spheres(const double* q, double omega_q, std::size_t ch, std::size_t k, double within, std::uint32_t tag, std::size_t most,
-                       Counters& c, std::vector<Cand>& out) const;
+  /// `unsure`: the links may be the shorter way, and it is to stop, after kFirst distances or later, when more is left than `most`.
+  bool through_spheres(const double* q, double omega_q, const Router& router, std::size_t k, double within, std::uint32_t tag, std::size_t most,
+                       Counters& c, std::vector<Cand>& out, bool unsure = false) const;
+  /// Whether searches by this router are to go to their end by the spheres alone: asked of some of its entries.
+  bool judge_router(const Router& router) const;
   /// d_EC is at least this much of d_E, from a point whose Omega is omega_q (0: nothing is known of the metric).
   double least_stretch(double omega_q) const;
   /// Points the built-in routing metrics at their manifold (route_), after the metric changed.
@@ -933,6 +969,8 @@ class EcHnsw {
   Steps link_those(std::vector<std::uint32_t> ids);
   Steps link_part(std::size_t group);
   Steps link_channel(int ch);          ///< all entries of a channel together
+  /// The links of these entries among themselves, as link_all gives them.
+  Steps link_among(const std::vector<std::uint32_t>& on, std::uint64_t seed, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts);
   /// Before a search: whether it is to go along the links of a group, which are there then, or to compare its point with every entry.
   /// Of searches that run at once (not `alone`) none makes links, so that all of them look the same way.
   bool along_links(std::size_t group, bool alone) const {
@@ -953,11 +991,11 @@ class EcHnsw {
                         std::size_t group) const;
   /// And along the links of one group, behind the hits found already.
   bool search_group(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,
-                    std::size_t group, std::uint32_t tag, bool whole, std::vector<Hit>& found) const;
+                    std::size_t group, std::uint32_t tag, bool whole, bool alone, std::vector<Hit>& found) const;
   /// The k nearest of one grade: by the spheres, *all when they say that nothing else is nearer (or within `within`); else along the
   /// links from there, a beam `width` wide, which with a tag only the entries that carry it fill (else kNone). `whole`: without that.
   std::vector<Hit> search_in(const Vec& q, std::size_t ch, std::size_t k, std::size_t width, double within, std::uint32_t tag, bool whole,
-                             SearchStats* stats, bool* all) const;
+                             bool alone, SearchStats* stats, bool* all) const;
   // The parts of a batch (put): what is there already; a new entry that goes where there is room; new ones from `first` on that
   // lie where the program says, and such as are fitted, which go in together. The latter two give the first after them.
   void put_again(const Thing& thing);

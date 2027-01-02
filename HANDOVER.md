@@ -49,7 +49,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
 
 - The levels of a space's index are spheres within spheres (`src/router.hpp`); `judge` in `src/geometry.cpp` finds out for each grade and each tag
   that many things have whether a search goes to the end by them or on along the links between near neighbours. With a memory limit, or a
-  metric of the program's own, it always does the second.
+  metric of the program's own, it always does the second. `OwnWays` are the spheres and links of one tag, and `search_short` compares positions in
+  sixteen bits. Tried and not kept: choosing by sphere in advance, and letting each search choose freely, which found less.
 
 ## What comes next
 

@@ -126,22 +126,28 @@ against a look at every entry, over 200 to 1,000 places asked for.
 Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
 other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
 
-Since then the levels of the index are spheres within spheres, each divided where much lies, in place of layers drawn at random. Before and
-after, on one thread, 60,000 points, `k = 10`, `ef_search: 64`, one run of each that was repeated with the same picture; "a tag" is one that a
-quarter of the points have:
+Since then the levels of the index are spheres within spheres, in place of layers drawn at random, a tag that many things have gets spheres and
+links of its own when it is asked for often, and along the links positions are compared in short. Before and after, on one thread, 60,000 points,
+`k = 10`, `ef_search: 64`, the best of three rounds of 1,000 searches; a tag is on a quarter or a twentieth of the points:
 
 | Entries | Found before | Found now | Time before | Time now |
 |---|---|---|---|---|
-| spread evenly, of 3 numbers | 100% | 100% | 33 us | 10 us |
-| the same, with a tag | 100% | 100% | 94 us | 10 us |
-| in groups, of 16 numbers; places near one of them | 99.95% | 99.97% | 50 us | 47 us |
-| the same; places between two of them | 95.2% | 95.9% | 61 us | 61 us |
-| in large groups, of 16 numbers; places between two of them | 83.4% | 87.7% | 70 us | 69 us |
-| the same, with a tag | 93.2% | 95.5% | 211 us | 197 us |
-| in groups, of 32 numbers; places between two of them | 69.1% | 75.9% | 63 us | 64 us |
-| 100,000 pairs of words of web text, placed by their spelling | 99.97% | 99.97% | 93 to 103 us | 92 to 123 us |
+| spread evenly, of 3 numbers | 100% | 100% | 32 us | 10 us |
+| the same, a tag on a quarter | 100% | 100% | 88 us | 10 us |
+| spread evenly, of 16 numbers | 99.8% | 99.8% | 86 us | 59 us |
+| in groups, of 16 numbers; places near one of them | 99.95% | 99.97% | 51 us | 41 us |
+| the same; places between two of them | 95.2% | 95.9% | 64 us | 46 us |
+| the same, a tag on a quarter | 99.7% | 99.7% | 211 us | 63 us |
+| the same, a tag on a twentieth | 100% | 100% | 107 us | 54 us |
+| in large groups, of 16 numbers; places between two of them | 83.4% | 87.9% | 72 us | 52 us |
+| the same, a tag on a quarter | 93.2% | 99.9% | 199 us | 95 us |
+| in groups, of 32 numbers; places between two of them | 69.1% | 76.1% | 65 us | 52 us |
+| half in tight groups, half spread evenly; places near a group | 100% | 100% | 44 us | 24 us |
+| the same; places anywhere | 79.0% | 95.2% | 72 us | 110 us |
+| 100,000 pairs of words of web text, placed by their spelling | 99.97% | 99.97% | 94 to 102 us | 72 us |
 
-Memory is the same within 4%; gathering the spheres takes up to 0.3 s more where making the links takes 1.2 s. A file is 1% larger and loads as fast.
+The 60,000 points of 16 numbers take 22.8 MB in place of 20.8, and 25.8 when both tags have spheres and links of their own. Links and spheres are
+made in as much time as the links alone were. A file is 1% larger and loads as fast.
 
 In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with
 [`prepare`](language.md#what-is-nearest) before it the first `nearest` takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every

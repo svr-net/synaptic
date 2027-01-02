@@ -3458,7 +3458,7 @@ class Vm {
     for (const ChannelTrace& c : stats.channels) {
       std::string line = std::string("  ") + grade_plural(c.grade) + ": " + std::to_string(c.opened) + " of " + std::to_string(c.spheres) +
                          (c.spheres == 1 ? " sphere" : " spheres") + " opened, distances " + std::to_string(c.by_spheres);
-      line += c.closed ? ", no other can hold anything nearer" : ", then hops " + std::to_string(c.hops) + ", distances " + std::to_string(c.by_links);
+      line += c.closed ? ", no other can hold anything nearer" : (c.of_tag ? ", then along the links of those with the tag: hops " : ", then hops ") + std::to_string(c.hops) + ", distances " + std::to_string(c.by_links);
       trace_event(sys_, "route", router, line + ", best " + format_double(c.best));
     }
     std::string result = "  found:";

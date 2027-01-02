@@ -182,6 +182,20 @@ struct RowForms {
 };
 RowForms row_forms() noexcept;
 
+/// Points of length 1 in short: a coordinate x as the whole number nearest to x * kShort, sixteen of them to a step, so that `n` is a
+/// multiple of sixteen. out[r] = the sum of rows[r][i] * u[i], which two such points keep within a 32-bit number. The digits are the
+/// same on each processor.
+inline constexpr int kShort = 1 << 14;
+inline constexpr std::size_t kShortStep = 16;
+void dot_short(const std::int16_t* u, std::size_t n, const std::int16_t* const* rows, std::size_t count, std::int32_t* out) noexcept;
+using ShortFn = void (*)(const std::int16_t*, std::size_t, const std::int16_t* const*, std::size_t, std::int32_t*) noexcept;
+/// Its forms that the processor can run, the widest last.
+struct ShortForms {
+  ShortFn form[2];
+  std::size_t count;
+};
+ShortForms short_forms() noexcept;
+
 /// Points side by side: eight of them (kLanes) by their first coordinates, then by their second, and so on, then the next eight;
 /// `count` rounded up to a multiple of eight has room, the places past it zeros. out[j] = <u, point j>, for as many places as
 /// have room: dot_rows' digits, eight points at a time.
