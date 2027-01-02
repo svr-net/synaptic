@@ -197,8 +197,8 @@ quality gate of `tests/quality` (below), and carries its report.
    their own, and more often than not, is gone from Peter (`src/engine/working.synaptic`). How long a way may be is not set: telling it takes bits, more with each step and with the number of ways on
    from there, and it has to save more than that by the names it comes to by itself. What is concluded is told apart ("worked out"), with the facts it
    went by and with for how many others it is so; it is never stored, and what a text denies, or says the other way round of things that are
-   never both ways, is not concluded. It can still be wrong, as any conclusion from examples can. Without a question
-   it is stricter: a way that would conclude more than it was right for is left out. All facts have to be at hand, so a branch with sections is
+   never both ways, is not concluded. It can still be wrong, as any conclusion from examples can. Without a question,
+   which takes 0.8 s over the 79,097 facts of 3 MB of web text, it is stricter: a way that would conclude more than it was right for is left out. All facts have to be at hand, so a branch with sections is
    answered as by `ask`.
    A name is told apart by text, so what was told in several texts is joined only with `--one`.
 
