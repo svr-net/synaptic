@@ -543,6 +543,29 @@ ok find: "is a producer of" says who produces
 ok ask: the other words made of the same stem
 ok find: what a noun says is found by its own words too
 ok findings: what a noun says opposes nothing the verb denies
+ok near: a stem lies by what it means
+ok near: what means the same, and what means a kind of it
+ok near: by a further meaning of one of the two
+ok near: a word that WordNet lacks is near none
+ok near: find, by a word that means the same
+ok near: find, by a word that means a kind of it
+ok near: not the other way round, nor by what only shares a wider meaning
+ok near: what has the very word is asked for alone
+ok near: a participle, with the words beside it
+ok near: what something is like
+ok near: a name that no text has, by one that means the same
+ok near: and one the texts have, where they do not say it of that
+ok near: ask
+ok near: a question in words
+ok near: and one that asks by a noun for who does it
+ok near: a question that nothing near answers has no answer
+ok suffixes: find what one makes
+ok suffixes: from either end
+ok near: the questions of a program held leave all of it in the space
+ok near: those of a part leave nothing of it in the space
+ok near: 20 questions answered the same of the whole as of a part
+ok near: the same asked before all of it is in, and again after
+ok near: then all of it is in, each once
 ok path: the fewest facts, across texts that use a name apart
 ok path: a figure or a date that two names share does not join them
 ok path: nor does the word another is made of

@@ -6,8 +6,11 @@
 //                    another that is in it, lie side by side, tagged as such. A name several texts use
 //                    has an entry more for each of those that say what it is: the name as that text uses it (Nodes), with an edge
 //                    to it from the name's own (AS_USED)
-//   the kinds of     each stem a sphere, the word that tells what is done ("produce") or what a thing is said to be ("toxic"), and
-//   link             tagged, if a verb, with the word the text has for it, and in it a point for each wording of the facts: "produce",
+//   the kinds of     each stem a sphere, placed by what it means (std:reading.language, Sense): words of one meaning lie side by side, about
+//   link             the place of that meaning, and what is a kind of another meaning a step from it, so that what is nearest in the
+//                    space is nearest in meaning; a word of more meanings has a point for each of the others, with an edge to it
+//                    (AS_USED), and one WordNet lacks lies where its spelling says. A stem is the word that tells what is done ("produce")
+//                    or what a thing is said to be ("toxic"). It is tagged, if a verb, with the word the text has for it, and in it a point for each wording of the facts: "produce",
 //                    "be produced by", denied, said to be possible, and by a noun a suffix makes of the stem, "production of",
 //                    "be producer of", "toxicity of". A wording is tagged with the link types of the grammar it was read by, with
 //                    what the noun that says it is made of, and with whether it says what lies in what or denies something; those
@@ -36,6 +39,9 @@
 // by the edges that say so, and what a word is made of, and what of it, by those of the suffixes. And how two names are joined is
 // one question of the edges, a pattern (`match`, Run.path).
 //
+// So a question asks for the very thing first, what lies at its own place; and only if nothing says it, for the nearest: the stems about
+// each of its meanings that are tagged with that, which mean the same or a kind of it (stems_near).
+//
 // Where a kind of link lies comes from its words alone, and where a figure or a date lies from its size, so each has the same
 // place in every program, and the language is one part, loaded as it was made and never emptied.
 //
@@ -49,6 +55,7 @@ import "std:hash";
 import "std:list";
 import "std:map";
 import "std:reading.english";
+import "std:reading.language";
 import "std:text";
 import "program.synaptic";
 import "expand.synaptic";
@@ -61,10 +68,7 @@ const FIGURES = "figures";
 const DATES = "dates";
 const SMALL_WORLD: Float = 0.35;        // the radius of the last two: a quarter turn from the names and the kinds of link
 const ARC: Float = 0.3;                 // how far from its world's centre a figure or a date lies at most
-// The spheres of the kinds of link: so small beside how far apart their centres are drawn that no two meet (two stems of a
-// million would by a chance of about 1 in 10^7, two doings of one stem by less), and each lies in the one it belongs to.
-const STEM_BALL: Float = 0.03;          // a stem's radius, 0.84 from the centre of its world
-const DOING_BALL: Float = 0.0006;       // a doing's, 0.021 from the centre of its stem's
+const MEANS = "means ";                 // before a meaning's code: the tag of what has it, or a kind of it
 const JOINS = "=";                      // before the label of an edge between two names of which a text's use is told apart
 const NAMED = "named";                  // the label of an edge from a name to what its own words say it is
 const CIRCLE = "circle ";               // before a tree's name: the tag of the names on a cycle of it
@@ -107,6 +111,7 @@ struct Run {
   found: List<List<Gate>>,           // the facts the answer to a question gives, in its order, those of each name apart,
   asked_of: List<Int>,               // the names it asks about,
   said_at: List<Where>,              // and, for a question in words, where each of them fits it
+  exact: Bool,                       // whether only the very thing asked is an answer, and nothing near it
 }
 
 // How the names of all trees came to lie in the space.
@@ -120,7 +125,7 @@ struct Tally {
 def Run.none(schema: Schema, nodes: Nodes, picks: Option<Picks>) -> Run {
   return Run(schema: schema, nodes: nodes, picks: picks, trees: [], placing: [], tally: Tally(0, 0, 0), names: map(), doings: map(), facts: map(), lying: [],
              made: map(), begun: false, part: is_some(picks), names_in: 0,
-             worded: 0, waiting: map(), linked: 0, facts_in: 0, made_in: 0, named_in: 0, all_in: false, found: [], asked_of: [], said_at: []);
+             worded: 0, waiting: map(), linked: 0, facts_in: 0, made_in: 0, named_in: 0, all_in: false, found: [], asked_of: [], said_at: [], exact: false);
 }
 
 // The worlds of the kinds of link, of the figures and of the dates put in, before anything of the program goes in: they are where they
@@ -327,10 +332,12 @@ def Run.answered(inout r: Run) with actor_io {
     let found = r.found;
     let of = r.asked_of;
     let at = r.said_at;
+    let exact = r.exact;
     r = Run.none(r.schema, r.nodes, r.picks);
     r.found = found;
     r.asked_of = of;
     r.said_at = at;
+    r.exact = exact;
   }
   r.lying = [];
 }
@@ -779,6 +786,7 @@ def Run.put_links(inout r: Run, p: Program, c: Compiled, said: Map<String, Wordi
   var in_stems: List<List<String>> = [];
   var around: List<String> = [];      // those whose first wording is in the space already
   var around_centres: List<Vec> = [];
+  var around_balls: List<Float> = [];
   for d in keys(of) {
     let stem = said[of[d][0]].doing.stem;
     match (get(r.doings, d)) {
@@ -796,17 +804,18 @@ def Run.put_links(inout r: Run, p: Program, c: Compiled, said: Map<String, Wordi
           r.doings[d] = d;
           around.append(d);
           around_centres.append(doing_at(stem, d));
+          around_balls.append(doing_ball(stem));
         }
       }
     }
   }
-  put_in(doings, doing_centres, DOING_BALL, in_stems, []);
+  put_in(doings, doing_centres, collect(in_stems, fn(its: List<String>) => doing_ball(its[0])), in_stems, []);
   if (len(around) > 0) {
-    put(Meaning, around, at: around_centres, radius: DOING_BALL);
+    put(Meaning, around, at: around_centres, radius: around_balls);
   }
   let centres = par_collect(labels, fn(label: String) -> Vec {
     let w = said[label];
-    return near(doing_at(w.doing.stem, doing_entry(w.doing)), w.text(p.kinds[w.rel]), 0.5 * DOING_BALL);
+    return near(doing_at(w.doing.stem, doing_entry(w.doing)), w.text(p.kinds[w.rel]), step(doing_ball(w.doing.stem), 1));
   });
   var withins: List<List<String>> = [];
   var tags: List<List<String>> = [];
@@ -817,16 +826,69 @@ def Run.put_links(inout r: Run, p: Program, c: Compiled, said: Map<String, Wordi
     withins.append([match (only) { true => w.doing.stem, false => d, }]);
     tags.append(w.tags(p.kinds[w.rel], r.schema, only));
   }
-  put_in(labels, centres, 0.0, withins, tags);
+  put_in(labels, centres, [], withins, tags);
 }
 
-// Where a stem's sphere lies, and a doing's in it.
-def stem_at(stem: String) -> Vec {
-  return near(axis(0, -1.0), stem, 0.7 * WORLD_RADIUS);
+// What a stem means: of a participle that is no verb's, "v situated", what it means as an adjective.
+def stem_senses(stem: String) -> List<Sense> {
+  let word = slice(stem, 2, len(stem));
+  let its = senses_of(word, slice(stem, 0, 1));
+  return match (len(its) == 0 && starts_with(stem, "v ")) { true => senses_of(word, "a"), false => its, };
+}
+
+// Nothing here is a number chosen by hand: where a stem lies and how large it is come from the tree of meanings, the radius of their world and
+// how many dimensions the space has. Of the stems of WordNet no two meet: the two nearest are four times as far apart as their radii reach.
+//
+// How far what lies `depth` levels down in a sphere of some radius is from what it lies in: half of the radius, a sixth, a twelfth and so
+// on, each time such a part of the room that is left that however deep it goes all of it stays in the sphere.
+def step(radius: Float, depth: Int) -> Float {
+  return radius / float(depth * (depth + 1));
+}
+
+// The radius of a sphere that a step away from its centre leaves apart from the others about that centre: the more dimensions a space has, the
+// more directions there are to go in, and the further any two drawn of them lie apart for a step as long.
+def ball(away: Float) -> Float {
+  return away / float(DIM);
+}
+
+// How many steps from the centre of its world a stem lies: one beyond its first meaning, or one if it has none.
+def levels_of(senses: List<Sense>) -> Int {
+  return match (len(senses) == 0) { true => 1, false => len(wider_senses(senses[0].code)) + 1, };
+}
+
+// Where a stem's sphere lies, and a doing's in it, and their radii.
+kept def stem_at(stem: String) -> Vec {
+  let its = stem_senses(stem);
+  let at = match (len(its) == 0) { true => axis(0, -1.0), false => meaning_at(its[0].code), };
+  return near(at, stem, step(WORLD_RADIUS, levels_of(its)));
+}
+
+kept def stem_ball(stem: String) -> Float {
+  return ball(step(WORLD_RADIUS, levels_of(stem_senses(stem))));
 }
 
 def doing_at(stem: String, doing: String) -> Vec {
-  return near(stem_at(stem), doing, 0.7 * STEM_BALL);
+  return near(stem_at(stem), doing, step(stem_ball(stem), 1));
+}
+
+def doing_ball(stem: String) -> Float {
+  return ball(step(stem_ball(stem), 1));
+}
+
+// Where a meaning lies: a step from the one it is a kind of.
+kept def meaning_at(code: String) -> Vec {
+  var at = axis(0, -1.0);
+  var depth = 0;
+  for wider in wider_senses(code) {
+    depth += 1;
+    at = near(at, wider, step(WORLD_RADIUS, depth));
+  }
+  return at;
+}
+
+// The tags of what has a meaning: that one's, and those of the meanings it is a kind of.
+def tags_of(s: Sense) -> List<String> {
+  return collect(wider_senses(s.code), fn(code: String) => MEANS + code);
 }
 
 // The spheres of stems put in, by their entries: a verb's tagged with the word the text has for it (Compiled.verbs).
@@ -841,8 +903,102 @@ def Run.put_stems(inout r: Run, c: Compiled, all: List<String>) with actor_io {
   }
   let centres = par_collect(stems, stem_at);
   let said = fn(s: String) => match (starts_with(s, "v ")) { true => get(c.verbs, slice(s, 2, len(s))), false => None, };
-  put_in(stems, centres, STEM_BALL, collect(stems, fn(s: String) => [LINKS]),
-         collect(stems, fn(s: String) => match (said(s)) { Some(word) => [word], None => no_tags(), }));
+  let senses = collect(stems, fn(s: String) => stem_senses(s));
+  put_in(stems, centres, collect(stems, stem_ball), collect(stems, fn(s: String) => [LINKS]),
+         collect(range(0, len(stems)), fn(i: Int) => concat(match (said(stems[i])) { Some(word) => [word], None => no_tags(), },
+                                                            match (len(senses[i]) == 0) { true => no_tags(), false => tags_of(senses[i][0]), })));
+  // the further meanings of each
+  var points: List<String> = [];
+  var of: List<String> = [];
+  var at: List<Vec> = [];
+  var tags: List<List<String>> = [];
+  for i in 0 .. len(stems) {
+    for s in slice(senses[i], min(1, len(senses[i])), len(senses[i])) {
+      points.append("m " + s.code + " " + stems[i]);
+      of.append(stems[i]);
+      at.append(near(meaning_at(s.code), stems[i], step(WORLD_RADIUS, len(wider_senses(s.code)) + 1)));
+      tags.append(tags_of(s));
+    }
+  }
+  put_in(points, at, [], collect(points, fn(s: String) => [LINKS]), tags);
+  link(Meaning, of, AS_USED, points);
+}
+
+// The stems nearest in meaning to one, which need not be there itself: those that mean the same, then those that mean a kind of it, the
+// nearest first. Of two words one has to be meant in its first meaning.
+struct NearStems {
+  same: List<String>,
+  kinds: List<String>,
+}
+
+def stems_near(stem: String) -> NearStems with actor_io {
+  var far: Map<String, Int> = map();    // how many steps each lies from a meaning of it
+  for s in stem_senses(stem) {
+    let steps = fn(code: String) => len(wider_senses(code)) - len(wider_senses(s.code));
+    var points: Map<String, Int> = map();
+    for h in nearest(Meaning, meaning_at(s.code), size(Meaning), tag: MEANS + s.code, exact: true) {
+      if (starts_with(h.name, "m ")) {
+        if (s.first) {
+          points[h.name] = steps(split(h.name, " ")[1]);
+        }
+        continue;
+      }
+      let its = steps(stem_senses(h.name)[0].code);
+      if (!has(far, h.name) || its < far[h.name]) {
+        far[h.name] = its;
+      }
+    }
+    if (len(points) > 0) {
+      for e in match all (keys(points)) <-[AS_USED]- () in Meaning {
+        if (!has(far, e[2]) || points[e[0]] < far[e[2]]) {
+          far[e[2]] = points[e[0]];
+        }
+      }
+    }
+  }
+  var all = keep(keys(far), fn(s: String) => s != stem);
+  sort_by(inout all, fn(a: String, b: String) => far[a] < far[b] || (far[a] == far[b] && a < b));
+  return NearStems(keep(all, fn(s: String) => far[s] == 0), keep(all, fn(s: String) => far[s] > 0));
+}
+
+// The stems nearest to that of a doing's words: where they have its participle, "be located in", to what that means as an adjective too.
+def doings_near(words: String, stem: String) -> NearStems with actor_io {
+  let out = stems_near(stem);
+  let w = split(words, " ");
+  if (len(w) < 2 || !starts_with(stem, "v ") || w[0] != verb_mark(the("be"), false)) {
+    return out;
+  }
+  let more = stems_near("a " + w[1]);
+  let new = fn(s: String) => s != stem && !contains(out.same, s);
+  let same = concat(out.same, keep(more.same, new));
+  return NearStems(same, keep(set_of(concat(out.kinds, more.kinds)).values(), fn(s: String) => s != stem && !contains(same, s)));
+}
+
+// The nouns that mean the same as one, those first that it means in its first meaning: "automobile" for "car".
+def nouns_alike(noun: String) -> List<String> with actor_io {
+  var out: List<String> = [];
+  for s in senses_of(noun, "n") {
+    for mark in match (s.first) { true => ["means:", "may-mean:"], false => ["means:"], } {
+      for entry in tagged(mark + s.code) {
+        let w = slice(entry, 2, len(entry));
+        if (w != noun && !contains(out, w)) {
+          out.append(w);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The stems a program says anything by put in, where only a part of it is: what is near one is asked of all.
+def Run.need_stems(inout r: Run, c: Compiled) with actor_io {
+  if (is_some(r.picks)) {
+    r.begin();
+    // (a kind that says by a noun what its subject does has that noun's stem, "be producer of")
+    let said = collect(keep(range(0, len(c.doings)), fn(k: Int) => !has(c.doers, k)), fn(k: Int) => c.doings[k].stem);
+    let made = keep(keys(c.makes), fn(key: String) => !starts_with(key, "n "));
+    r.put_stems(c, keep(set_of(concat(said, made)).values(), fn(s: String) => len(stem_senses(s)) > 0));
+  }
 }
 
 // The names among `ids` that a suffix makes of another word put in, each with its edge to that word: the sphere of a verb or of an
@@ -931,13 +1087,14 @@ def doing_entry(d: Doing) -> String {
   return "d " + d.words;
 }
 
-// Spheres of one radius, or points (0), put where they fit, BATCH at a time.
-def put_in(names: List<String>, centres: List<Vec>, ball: Float, withins: List<List<String>>, tags: List<List<String>>) with actor_io {
+// Spheres of these radii, or points where none is given, put where they fit, BATCH at a time.
+def put_in(names: List<String>, centres: List<Vec>, balls: List<Float>, withins: List<List<String>>, tags: List<List<String>>) with actor_io {
   var at = 0;
   while (at < len(names)) {
     let end = min(len(names), at + BATCH);
     let its = match (len(tags) == 0) { true => collect(slice(names, at, end), fn(n: String) => no_tags()), false => slice(tags, at, end), };
-    put(Meaning, slice(names, at, end), in: slice(withins, at, end), tags: its, at: slice(centres, at, end), radius: ball);
+    let radii = match (len(balls) == 0) { true => collect(its, fn(t: List<String>) => 0.0), false => slice(balls, at, end), };
+    put(Meaning, slice(names, at, end), in: slice(withins, at, end), tags: its, at: slice(centres, at, end), radius: radii);
     at = end;
   }
 }

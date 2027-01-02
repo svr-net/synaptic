@@ -18,7 +18,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 | Where | What | |
 |---|---|---|
 | the language, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,896 entries, 3,449,225 bytes |
-| the store, `<SHA-256>.words` | the words that fill the templates: stems, their forms, first names | 92,417 entries, 2,241,283 bytes, once for all branches |
+| the store, `<SHA-256>.words` | the words that fill the templates: stems, their forms, first names | 92,417 entries, 2,976,308 bytes, once for all branches |
 | the store, `<branch>.meaning` and `sections/` | what the texts say | as many as their facts need |
 
 `meaning index` counts every part and looks each entry up again by its name, and `meaning index NAME` shows what the index holds under any
@@ -156,8 +156,8 @@ quality gate of `tests/quality` (below), and carries its report.
    what lies in what, which are edges too. A command that answers one question puts in only what that one needs, picked by lists of the
    facts by name and by kind, and leaves nothing of it in the space: putting all of it in takes longer than the answer is worth. `Held`
    does the same for a branch in sections, of which a question reads the facts that name what it is about. The answers are the same in
-   each of these ways, which the tests check, but for those of `like`, which searches by nearness: no other answer depends on what else
-   is in the space or on where anything was placed. What a short form stands for, what lies in what, what a word is made of and what is
+   each of these ways, which the tests check, but for those of `like`, which looks for the nearest names, and where those lie depends on
+   what else is in the space. What a short form stands for, what lies in what, what a word is made of and what is
    made of it, the word the text has for a verb, and which names are on a cycle are asked of the space too: the tables that say what of
    these to put there (`src/engine/compiled.synaptic`) are let go once all of the program is in. Which texts use a name in their own way,
    and what each kind says is done, are asked of it as well: a name has an edge to each such use, whose number says which name and which
@@ -172,7 +172,13 @@ quality gate of `tests/quality` (below), and carries its report.
    "production of oil", "Bolivia is a producer of oil"; "farmer produces ?": "crop production by farmers") or of the adjective.
    `find ? is toxic` asks for all that is said by "toxic": "chemicals may be toxic to aquatic life", and apart "toxicity of mercury";
    not "more toxic than lead", which need not be toxic, nor "length of the river" for "? is long", which only measures it.
-   `ask leadership` says what it is made of, step by step ("leader + -ship, leader = lead + -er"), `ask leader` what is made of it,
+   Each stem lies where its meaning does, so that equal is the nearest there is: words of one meaning lie side by side, and a kind of a
+   doing a step from it (`src/engine/world.synaptic`). The question's own words are always looked for first. Only where no fact says
+   those are the nearest taken, those that mean the same before those that mean a kind of it, and the answer begins by saying so: "find
+   Anna buy ?" gives "Anna purchased a car", "find ? kill ?" gives "Brutus murdered Caesar", but "find ? murder ?" does not give a killing,
+   which need not be one, nor "steal" a buying. One of the two words has to be meant in its first meaning. A noun the texts do not have is
+   asked by one that means the same ("doctor", "physician"). `path` and `ask` by a name go by names and need no verb.
+   `find ? -ion ?` asks for the suffixes as for any other edge. `ask leadership` says what it is made of, step by step ("leader + -ship, leader = lead + -er"), `ask leader` what is made of it,
    and `ask production` the other words of its family ("producer"). Which words are made of which is told by English's suffixes and the
    words the program has (`made_of` in `std:reading.english`), and is compiled, not stored. A file holds the facts and nothing worked out from them, so it is as small as they are and never disagrees with
    the release that runs it.
@@ -431,7 +437,9 @@ random, or are common knowledge, and none was asked before. Judged as in the tab
 | sixteen that no text was expected to answer | 0 | | 0 | 16 |
 
 One of the eleven was missed when first asked ("Who did Margarita Teresa marry in 1666?"), and its cause repaired. Of the last two rows' silent ones, and of the five, the
-facts nearby are shown, which hold some of the answers in other words. The wrong one takes the first World Cup that one text says Pakistan won for the first there was. Of the
+facts nearby are shown, which hold some of the answers in other words. Twenty questions of these whose verb was put in other words ("wed" for "marry", "levied" for "imposed"):
+2 were answered with 14.6.0 and 8 are now, all 8 rightly; the other 138 get the answers they had, those that no text answers among them, and take no more
+processor time. The wrong one takes the first World Cup that one text says Pakistan won for the first there was. Of the
 forty questions of 14.5.0 below 18 are now said to be answered, 15 rightly, 2 wrongly and one without saying which government; 8 are not read whole and 14 are said to have
 no answer. The middle one of these 88 took 0.6 s, as before, and 84 of them less than 5 s.
 
@@ -590,7 +598,7 @@ question.
 - **Speed:** 155 to 199 KB/s on the 4 processors with 13.0.0, and 259 KB/s over the 1 GB with 14.2.0. At that rate 50 GB would take 2.2 days on such a
   machine, and 50 TB some six years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
   sections as they are. Not run beyond 1 GB: not verified.
-- **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,449,225, and the words, 2,241,283, are kept once for all texts.
+- **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,449,225, and the words, 2,976,308, are kept once for all texts.
 - **Where the time of reading goes**, measured with 14.1.1: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one
   thread, linking the words of 3,329 sentences takes 3.8 s (4.7 s with 14.1.0), looking the words up 0.3 s, taking 11,318 facts from the links
   1.0 s, and cutting the text 1 ms at most; with four threads linking takes 1.2 s (1.4 to 1.5 s with 14.1.0). With 14.1.0, half of the time of linking went

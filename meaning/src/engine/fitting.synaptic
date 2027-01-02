@@ -27,6 +27,7 @@ const NEARBY = "  nearby\n";
 const MAY_FIT = "  may fit\n";
 const IF_ONE = "  if the name in brackets means the same in both texts\n";
 const NOT_SAID = "  not said\n";
+const BY_NEAR = "no fact has the question's own words; by others near in meaning:\n";
 
 const PLACES = 5;         // the most places an answer is taken from
 const LOOKED_AT = 24;     // the most places whose names are looked up further, to tell what sort of thing they name
@@ -381,7 +382,22 @@ def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<In
     return Ok(NOTHING_SAYS);
   }
   let puzzle = s.puzzle(p);
-  let solved = r.solve(p, c, puzzle).solved;
+  // one doubt is told with an answer; of which something is not said, and that only if two texts mean one by a name, is none
+  var solved = keep(r.solve(p, c, puzzle).solved, fn(w: Solved) => len(w.missed) + len(w.lacks) == 0 || len(p.across(w)) == 0);
+  var nearly = false;
+  if (len(solved) == 0 && puzzle.asks) {
+    // by words that mean the same as the question's, or a kind of it, once its own say nothing
+    for same in [true, false] {
+      if (len(solved) == 0) {
+        let near = r.nearly(c, puzzle, same);
+        if (near.has_near()) {
+          // that a word is near is doubt enough: what is not all said, or only so if two texts mean one by a name, is no answer then
+          solved = keep(r.solve(p, c, near).solved, fn(w: Solved) => len(w.missed) + len(w.unsure) + len(w.lacks) + len(p.across(w)) == 0);
+          nearly = len(solved) > 0;
+        }
+      }
+    }
+  }
   var facts: List<Gate> = [];
   var wheres: List<Where> = [];
   for w in slice(solved, 0, min(SOLVED, len(solved))) {
@@ -416,7 +432,7 @@ def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<In
   let missed = match (len(solved) > 0) { true => puzzle.not_said(p, solved[0]), false => "", };
   let across = match (len(solved) > 0) { true => p.across(solved[0]), false => [], };
   return Ok(match (missed != "") { true => NOT_SAID + missed, false => "", } +
-            match (len(across) > 0) { true => IF_ONE + join(collect(across, fn(n: Int) => "    [" + p.names[n].name + "]\n"), ""), false => "", } + match (len(solved) > 0) { true => FITS, false => match (q.asks && !puzzle.asks) { true => MAY_FIT, false => NO_ANSWER + NEARBY, }, } + r.told(p, said, limit));
+            match (len(across) > 0) { true => IF_ONE + join(collect(across, fn(n: Int) => "    [" + p.names[n].name + "]\n"), ""), false => "", } + match (len(solved) > 0) { true => match (nearly) { true => BY_NEAR, false => "", } + FITS, false => match (q.asks && !puzzle.asks) { true => MAY_FIT, false => NO_ANSWER + NEARBY, }, } + r.told(p, said, limit));
 }
 
 // A question as a puzzle (solving.synaptic), of the names it was found to stand for.
