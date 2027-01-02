@@ -179,6 +179,40 @@ TEST(math, a_described_map_gives_the_digits_of_the_compiled_loop) {
   }
 }
 
+TEST(math, products_in_short_are_the_same_on_each_processor) {
+  Rng rng(5);
+  for (const std::size_t n : {std::size_t{16}, std::size_t{32}, std::size_t{384}}) {
+    std::vector<std::vector<std::int16_t>> points;
+    for (std::size_t p = 0; p < 9; ++p) {
+      std::vector<std::int16_t> x(n, 0);
+      if (p == 0) {
+        x[3] = math::kShort;  // all of its length in one coordinate
+      } else {
+        for (auto& c : x) c = static_cast<std::int16_t>((rng.uniform() * 2.0 - 1.0) * math::kShort / std::sqrt(static_cast<double>(n)));
+      }
+      points.push_back(x);
+    }
+    std::vector<const std::int16_t*> rows;
+    for (const auto& x : points) rows.push_back(x.data());
+    std::vector<std::int32_t> want;
+    for (const auto& x : points) {
+      std::int32_t total = 0;
+      for (std::size_t i = 0; i < n; ++i) total += std::int32_t{x[i]} * points[0][i];
+      want.push_back(total);
+    }
+    CHECK_EQ(want[0], math::kShort * math::kShort);
+    std::vector<std::int32_t> out(rows.size());
+    math::dot_short(points[0].data(), n, rows.data(), rows.size(), out.data());
+    CHECK(out == want);
+    const math::ShortForms forms = math::short_forms();
+    for (std::size_t f = 0; f < forms.count; ++f) {
+      std::fill(out.begin(), out.end(), 0);
+      forms.form[f](points[0].data(), n, rows.data(), rows.size(), out.data());
+      CHECK(out == want);
+    }
+  }
+}
+
 TEST(math, dot_rows_gives_the_digits_of_the_described_dot_products) {
   // The dot products of rows with u as a search computes them (lanes in registers, the rows
   // asked into the cache ahead): the digits of the SUM kernel's description, for lengths

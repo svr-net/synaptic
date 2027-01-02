@@ -179,6 +179,25 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 <tr><td>20,000 points spread evenly, of 64 numbers</td><td>2,390 ms</td><td>75.1%</td><td>97.1%</td></tr>
 <tr><td>200,000 points spread evenly, of 16 numbers</td><td>9,437 ms</td><td>99.6%</td><td>100%</td></tr>
 </tbody></table></div>
+<p>Since then the levels of the index are spheres within spheres, in place of layers drawn at random, a tag that many things have gets spheres and links of its own when it is asked for often, and along the links positions are compared in short. Before and after, on one thread, 60,000 points, <code>k = 10</code>, <code>ef_search: 64</code>, the best of three rounds of 1,000 searches; a tag is on a quarter or a twentieth of the points:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Entries</th><th>Found before</th><th>Found now</th><th>Time before</th><th>Time now</th></tr></thead>
+<tbody>
+<tr><td>spread evenly, of 3 numbers</td><td>100%</td><td>100%</td><td>32 us</td><td>10 us</td></tr>
+<tr><td>the same, a tag on a quarter</td><td>100%</td><td>100%</td><td>88 us</td><td>10 us</td></tr>
+<tr><td>spread evenly, of 16 numbers</td><td>99.8%</td><td>99.8%</td><td>86 us</td><td>59 us</td></tr>
+<tr><td>in groups, of 16 numbers; places near one of them</td><td>99.95%</td><td>99.97%</td><td>51 us</td><td>41 us</td></tr>
+<tr><td>the same; places between two of them</td><td>95.2%</td><td>95.9%</td><td>64 us</td><td>46 us</td></tr>
+<tr><td>the same, a tag on a quarter</td><td>99.7%</td><td>99.7%</td><td>211 us</td><td>63 us</td></tr>
+<tr><td>the same, a tag on a twentieth</td><td>100%</td><td>100%</td><td>107 us</td><td>54 us</td></tr>
+<tr><td>in large groups, of 16 numbers; places between two of them</td><td>83.4%</td><td>87.9%</td><td>72 us</td><td>52 us</td></tr>
+<tr><td>the same, a tag on a quarter</td><td>93.2%</td><td>99.9%</td><td>199 us</td><td>95 us</td></tr>
+<tr><td>in groups, of 32 numbers; places between two of them</td><td>69.1%</td><td>76.1%</td><td>65 us</td><td>52 us</td></tr>
+<tr><td>half in tight groups, half spread evenly; places near a group</td><td>100%</td><td>100%</td><td>44 us</td><td>24 us</td></tr>
+<tr><td>the same; places anywhere</td><td>79.0%</td><td>95.2%</td><td>72 us</td><td>110 us</td></tr>
+<tr><td>100,000 pairs of words of web text, placed by their spelling</td><td>99.97%</td><td>99.97%</td><td>94 to 102 us</td><td>72 us</td></tr>
+</tbody></table></div>
+<p>The 60,000 points of 16 numbers take 22.8 MB in place of 20.8, and 25.8 when both tags have spheres and links of their own. Links and spheres are made in as much time as the links alone were. A file is 1% larger and loads as fast.</p>
 <p>In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with <a href="reference.html#fn-prepare"><code>prepare</code></a> before it the first <code>nearest</code> takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a <code>nearest</code> along them takes 0.25 to 0.28 ms. Without <code>prepare</code> the first makes all links before it answers: 5.2 s, measured with 4.5.0.</p>
 <h2 id="put">Putting things in by name</h2>
 <p><code>put</code>, <code>link</code> and the questions, compiled, on 4 threads, in spaces with no settings (<code>space Zoo;</code>: 16 numbers for each place, <code>M: 16</code>, <code>ef_construction: 200</code>), the least and the most of three runs of 5.0.0. The 100,000 names are of the kind “red house 12”.</p>

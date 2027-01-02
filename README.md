@@ -105,7 +105,7 @@ These are the calls. A list of names goes where one name goes:
 |---|---|---|
 | `over(S, name)`, `under(S, name)` | What is it? What is one? | spheres in spheres |
 | `match (a) -["label"]-> (b) in S` | What does it do? | the links, followed as far as the pattern goes |
-| `nearest(S, name, k)` | What is like it? | HNSW: links between near neighbours |
+| `nearest(S, name, k)` | What is like it? | the spheres of the index and HNSW, links between near neighbours |
 
 | To keep | |
 |---|---|

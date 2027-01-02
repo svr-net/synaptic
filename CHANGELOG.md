@@ -9,6 +9,18 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **The index of a space uses what suits each part of it.** Its levels are spheres within spheres, each divided where much lies and left
+  alone where little does, in place of layers drawn at random. Where the spheres show that nothing nearer is left, `nearest` is exact and
+  `synaptic explain` says so; else it goes on along the links between near neighbours, which every space has as before.
+- **A tag that 1,024 things or more have** is known to the spheres, and gets spheres and links of its own once it is asked for so often that
+  making them pays. Such searches take a half to a quarter of the time.
+- **Along the links positions are compared in short**, sixteen bits for each number, and what is found is measured as it lies. Searches
+  take about a quarter less time and find as much; names, too.
+- In few dimensions a search takes a third of the time or less, and where a place lies between groups more of the truly nearest are
+  found ([measured](docs/measured.md#linking-entries-and-what-a-search-finds)). A space takes about a tenth more memory.
+- The file of a space keeps the spheres. Files of earlier releases load as before, and earlier releases read the new ones.
+- `max_level` says how deep the spheres may lie in one another; `alpha` is read and has no effect. `synaptic explain` prints the spheres
+  opened in place of the layers.
 - **Questions of several steps are answered in more of the ways a text says a thing.** A person is found by a name in full and by its last word or its initials
   ("Edison" and "Thomas Alva Edison", "JJ Thomson" and "Joseph John Thomson"); "(1847-1931)" after a name says when somebody was born; "the
   defeat of Napoleon by Wellington" says who defeated him; "Ellen was a physicist born in Boston" says where Ellen was born; and who wrote a thing and

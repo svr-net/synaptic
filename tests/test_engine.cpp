@@ -747,10 +747,10 @@ TEST(engine, explain_trace_covers_routes_quantum_actors_and_messages) {
     CHECK_MSG(text_by_kind.count(kind) == 1, "no trace event of kind " << kind);
   }
   const std::string& route = text_by_kind["route"];
-  CHECK(route.find("nearest in S: along the links between near neighbours   [approximate") != std::string::npos);
+  CHECK(route.find("nearest in S: down the spheres of the index   [exact]") != std::string::npos);
   CHECK(route.find("nearest in S: compared one by one   [exact]") != std::string::npos);
   CHECK(route.find("found: a ") != std::string::npos);
-  CHECK(route.find("hops") != std::string::npos);
+  CHECK(route.find("points: 1 of 1 sphere opened, distances ") != std::string::npos);
   CHECK(text_by_kind["quantum"].find("measure") != std::string::npos);
   CHECK(text_by_kind["quantum"].find("QuantumExecutor/main") != std::string::npos);
   CHECK(text_by_kind["actor"].find("Echo/e activated") != std::string::npos);

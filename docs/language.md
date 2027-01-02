@@ -4884,8 +4884,8 @@ one goes with each: `link(S, ["Ayr", "Barr"], "road", ["Barr", "Crail"])` makes 
 one message, and all of it or none.
 
 `over`, `under` and `nearest` give a `List<Hit<S>>`: `h.name` is the name, `h.dist` how far.
-Everything but `nearest` is exact. `nearest` goes along the links between near neighbours
-(HNSW) and looks at a few things, not at all of them, so it can miss one: it is
+Everything but `nearest` is exact. `nearest` goes down the [spheres of the index](#what-is-nearest), and where they
+leave something open along the links between near neighbours (HNSW). It looks at a few things, not at all of them, so it can miss one: it is
 `approx_route`, the other calls are `actor_io`.
 
 Things may be said in any order and at any time. What a thing lies in holds for all that
@@ -5196,7 +5196,42 @@ song 210 1.197
 
 A filter afterwards would leave few: `tag:` and `grade:` are part of the search, and `k` things
 come back where there are as many. The number of a few things with a tag are compared one by
-one; of many, the search goes along the links.
+one; of many, the search goes by the spheres and the links.
+
+**The spheres of the index.** All that is in a space is gathered in spheres within spheres, by where it lies: a few wide ones, each
+divided into up to sixteen narrower ones, and so on where much lies close together. Where little lies there are few. A search goes down
+into the spheres in which something nearer can still lie. When there is none left, what it found is the nearest, exactly, and `synaptic
+explain` says `[exact]`. That is so for places of few numbers and for things in tight groups. In many dimensions the spheres overlap, and
+opening all that might hold something nearer takes longer than it is worth; there the search goes on from the nearest found, along the
+links between near neighbours. The space finds out which of the two a search is to do. The spheres also know a tag that a thousand things or more
+have, so that a search with `tag:` goes only where there are such things; and once such a tag is asked for often, those that have it get
+spheres and links of their own. The spheres of all are kept in the file by `save`; those of a tag are made again when they pay.
+
+```synaptic
+space Stars { dim: 3 }
+
+var names: List<String> = [];
+var places: List<Vec> = [];
+for i in 0 .. 3000 {
+  let t = float(i);
+  names = push(names, "star " + str(i));
+  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7)]);
+}
+put(Stars, names, at: places);
+
+var same = 0;
+for i in 0 .. 50 {
+  let here = [cos(float(i)), 0.5, sin(float(i))];
+  if (nearest(Stars, here, 1)[0].name == nearest(Stars, here, 1, exact: true)[0].name) { same += 1; }
+}
+print(same, "of 50 the same as by looking at every star");
+```
+
+prints
+
+```
+50 of 50 the same as by looking at every star
+```
 
 **The links between near neighbours.** Each thing keeps links to some of its near neighbours:
 that is the HNSW of the EC-HNSW index, and a space always has them. New things wait for their
@@ -5483,7 +5518,7 @@ a wren is one of animals
   damaged, or go on after the part's end, are an error too.
 - `clear(S, keep: thing)`, or a list of them, takes out all but parts that were loaded, and what was
   changed in those since: they are again as they came. When they were loaded first and nothing in them
-  was changed, only links to them made, they stay where they are, and so does their graph of near
+  was changed, only links to them made, they stay where they are, and so do their spheres and their links between near
   neighbours: this takes as long as what goes is large, however large they are. What was `Set` of a
   thing in such a part ([Entities](#entities)) stays too.
 - A part stays in memory as it came, packed, and an entry of it is read when it is asked for, so it
@@ -5562,13 +5597,13 @@ qubit register 3
 | `embedding` | by spelling | `hash`, or a registered plugin: where `put` places a name, and `nearest` and `point` a text |
 | `metric` | `midpoint` | `path` (with `path_steps`), or a registered plugin: how `~` takes the stretch between two points |
 | `omega0` | 1 | how far the space is stretched before any `zoom` |
-| `M`, `M_max` | 16, 32 | links to near neighbours of each thing, and on the lowest layer. `M: 0` is an error: a space always has them |
+| `M`, `M_max` | 16, 32 | links to near neighbours of each thing: `M` are looked for when it comes in, `M_max` are kept at most. `M: 0` is an error: a space always has them |
 | `ef_construction` | 200 | how widely a thing looks for its neighbours. Fewer links and a narrower look fill a space faster and find less |
 | `ef_search` | 64 | how widely `nearest` looks: more finds more and takes longer |
 | `seed` | the program's | the draws of how things are gathered to be linked |
 | `memory` | no limit | MiB the space keeps in memory: [A space larger than memory](#a-space-larger-than-memory) |
-| `max_level` | 24 | layers of links above the lowest, at most |
-| `alpha` | 1 | how much further up a thing goes where the space is stretched |
+| `max_level` | 24 | how deep the spheres of the index may lie in one another |
+| `alpha` | 1 | read and kept, and without effect: it was for layers that were drawn |
 | `gamma`, `min_angle_deg`, `prune_mode`, `backfill` | 1, 0, `point`, `true` | which of a thing's near neighbours keep a link: how different, and how far apart as seen from it (from the thing, `point`, or along the links, `edge`); and whether what was passed over fills what is left |
 
 ### A space larger than memory
@@ -6413,8 +6448,8 @@ synaptic lib [module]                           the modules of the library, or t
 synaptic bench [--n N] [--dim D] [--queries Q] [--k K] [--seed N]
 ```
 
-`explain` prints, in order, every route (the plan, each layer with its hops and distance
-evaluations, the result and whether it is approximate), every quantum block as it was
+`explain` prints, in order, every route (the plan, for each grade the spheres of the index opened, the hops along the links after them and the
+distances worked out, the result and whether it is approximate), every quantum block as it was
 scheduled, every actor's activation, passivation and failure, every message and every
 printed line. `explain --ir` prints the lowered program first. The exit status is 0 on
 success, 1 when the program has errors, 2 for a wrong command line; `run` and a built

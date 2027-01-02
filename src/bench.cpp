@@ -67,7 +67,7 @@ HnswResult run_hnsw(const HnswConfig& config) {
   params.seed = config.seed;
   EcHnsw index(space, params);
   const auto build_start = Clock::now();
-  for (std::size_t i = 0; i < data.size(); ++i) (void)index.insert_point(static_cast<Label>(i), data[i], Rng::mix(i, 0));
+  for (std::size_t i = 0; i < data.size(); ++i) (void)index.insert_point(static_cast<Label>(i), data[i]);
   result.graph = index.graph_stats();  // which has the links made
   result.build_seconds = seconds_since(build_start);
 
@@ -128,13 +128,9 @@ std::string describe(const HnswResult& r, std::size_t k) {
      << " mean_latency_us=" << format_double(r.mean_latency_us, 4)
      << " p95_latency_us=" << format_double(r.p95_latency_us, 4)
      << " brute_force_latency_us=" << format_double(r.brute_latency_us, 4)
-     << " build_s=" << format_double(r.build_seconds, 4) << " max_level=" << r.graph.max_level
-     << " layer0_mean_degree="
-     << format_double(r.graph.nodes_per_layer.empty() || r.graph.nodes_per_layer[0] == 0
-                          ? 0.0
-                          : static_cast<double>(r.graph.edges_per_layer[0]) /
-                                static_cast<double>(r.graph.nodes_per_layer[0]),
-                      4);
+     << " build_s=" << format_double(r.build_seconds, 4) << " spheres=" << r.graph.spheres
+     << " levels=" << r.graph.levels << " mean_degree="
+     << format_double(r.graph.live == 0 ? 0.0 : static_cast<double>(r.graph.links) / static_cast<double>(r.graph.live), 4);
   return os.str();
 }
 

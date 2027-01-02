@@ -1,0 +1,17 @@
+space Stars { dim: 3 }
+
+var names: List<String> = [];
+var places: List<Vec> = [];
+for i in 0 .. 3000 {
+  let t = float(i);
+  names = push(names, "star " + str(i));
+  places = push(places, [sin(t), cos(t * 1.3), sin(t * 0.7)]);
+}
+put(Stars, names, at: places);
+
+var same = 0;
+for i in 0 .. 50 {
+  let here = [cos(float(i)), 0.5, sin(float(i))];
+  if (nearest(Stars, here, 1)[0].name == nearest(Stars, here, 1, exact: true)[0].name) { same += 1; }
+}
+print(same, "of 50 the same as by looking at every star");

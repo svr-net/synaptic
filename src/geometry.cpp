@@ -25,6 +25,7 @@
 #include "synaptic/math.hpp"
 #include "synaptic/space_file.hpp"
 #include "link_all.hpp"
+#include "router.hpp"
 
 namespace synaptic {
 
@@ -673,28 +674,8 @@ double PathIntegralConformalMetric::distance(const Vec& u, const Vec& v) const {
 }
 
 // ---------------------------------------------------------------------------
-// level sampling and pruning
+// pruning
 // ---------------------------------------------------------------------------
-int sample_level(Rng& rng, std::size_t M, double omega_ratio, double alpha, int max_level) {
-  const double r = 1.0 - rng.uniform();  // (0, 1]
-  const double inv_ln_m = 1.0 / std::log(static_cast<double>(std::max<std::size_t>(M, 2)));
-  const double boost = std::pow(clip(omega_ratio, 0.5, 2.0), alpha);
-  const double level = std::floor(-std::log(r) * inv_ln_m * boost);
-  if (!(level > 0.0)) return 0;
-  return level >= static_cast<double>(max_level) ? max_level : static_cast<int>(level);
-}
-
-int key_level(std::uint64_t key, std::size_t M, double omega_ratio, double alpha, int max_level) {
-  // The top 53 bits of a mix of the key, as a number in (0, 1]: what Rng::uniform would give.
-  const std::uint64_t bits = Rng::mix(key, 0x9E3779B97F4A7C15ull) >> 11;
-  const double r = (static_cast<double>(bits) + 1.0) * 0x1.0p-53;
-  const double inv_ln_m = 1.0 / std::log(static_cast<double>(std::max<std::size_t>(M, 2)));
-  const double boost = std::pow(clip(omega_ratio, 0.5, 2.0), alpha);
-  const double level = std::floor(-std::log(r) * inv_ln_m * boost);
-  if (!(level > 0.0)) return 0;
-  return level >= static_cast<double>(max_level) ? max_level : static_cast<int>(level);
-}
-
 const char* meet_name(Meet how) noexcept {
   switch (how) {
     case Meet::Inside: return "inside";
@@ -832,14 +813,12 @@ std::vector<std::uint32_t> prune_neighbors(const Manifold& m, const IDistanceMet
 // Storage. Nodes are kept in spans of kSpan ids (Span). What a search reads lies in arrays of
 // the span, indexed by the node's place in it: the points, dim coordinates each, one after
 // another from a cache line (coords); Omega at each point (omegas); a byte that marks a removed
-// node (dead); the links of layer 0, M_max0 + 1 words a node, the count and then the ids
+// node (dead); the links to near neighbours, M_max0 + 1 words a node, the count and then the ids
 // (links0). So a step of a search reads a node's links in one place and its neighbours' points
-// from addresses it computes, and asks for them ahead. The rest of a node (label, radius, level,
-// links above layer 0, tags) is in its Node; what it meets and its edges in lists beside it.
+// from addresses it computes, and asks for them ahead. The rest of a node (label, radius,
+// tags) is in its Node; what it meets and its edges in lists beside it.
 struct EcHnsw::Node {
   double radius = 0.0;             // > 0: a cap of this geodesic radius
-  int level = 0;
-  ShortList<std::uint32_t> upper;  // layers 1..level: stride_ words each, the count and then the ids
   ShortList<std::uint32_t> tags;   // tag ids, sorted
 };
 
@@ -891,7 +870,7 @@ std::size_t EcHnsw::span_bytes(const Span& s) {
   std::size_t bytes = sizeof(Span) + s.coords.capacity() * sizeof(double) + s.omegas.capacity() * sizeof(double) + s.dead.capacity() +
                       s.links0.capacity() * sizeof(std::uint32_t) + s.nodes.capacity() * sizeof(Node) + s.grade.capacity() +
                       s.dirty.capacity();
-  for (const Node& n : s.nodes) bytes += n.upper.bytes() + n.tags.bytes();
+  for (const Node& n : s.nodes) bytes += n.tags.bytes();
   bytes += s.meets.capacity() * sizeof(ShortList<MeetRef>) + (s.out.capacity() + s.in.capacity()) * sizeof(ShortList<EdgeRef>);
   for (const auto& list : s.meets) bytes += list.bytes();
   for (const auto& list : s.out) bytes += list.bytes();
@@ -932,11 +911,7 @@ inline const std::uint32_t* EcHnsw::block0(std::uint32_t id) const {
   return span_of(id, false).links0.data() + (id & kInSpan) * stride0_;
 }
 inline std::uint32_t* EcHnsw::block0_w(std::uint32_t id) { return span_of(id, true).links0.data() + (id & kInSpan) * stride0_; }
-inline std::uint32_t* EcHnsw::block_w(std::uint32_t id, int layer) {
-  return layer == 0 ? block0_w(id) : node_w(id).upper.data() + (static_cast<std::size_t>(layer) - 1) * stride_;
-}
-inline const std::uint32_t* EcHnsw::links(std::uint32_t id, int layer, std::size_t* count) const {
-  if (layer != 0) return upper_links(id, layer, count);
+inline const std::uint32_t* EcHnsw::links(std::uint32_t id, std::size_t* count) const {
   const std::uint32_t* block = block0(id);
   *count = block[0];
   return block + 1;
@@ -1057,9 +1032,6 @@ std::vector<std::uint8_t> EcHnsw::encode_span(const Span& s) const {
   out.raw(s.links0.data(), s.links0.size() * sizeof(std::uint32_t));
   for (const Node& n : s.nodes) {
     out.put(n.radius);
-    out.put(static_cast<std::int32_t>(n.level));
-    // The lists above layer 0 as they are: a node moved away by compact keeps its level and no lists.
-    out.list(n.upper);
     out.list(n.tags);
   }
   out.put(static_cast<std::uint8_t>(s.meets.empty() ? 0 : 1));
@@ -1081,8 +1053,6 @@ std::unique_ptr<EcHnsw::Span> EcHnsw::decode_span(const std::vector<std::uint8_t
   in.raw(s->links0.data(), s->links0.size() * sizeof(std::uint32_t));
   for (Node& n : s->nodes) {
     n.radius = in.get<double>();
-    n.level = in.get<std::int32_t>();
-    in.list(n.upper);
     in.list(n.tags);
   }
   if (in.get<std::uint8_t>() != 0) {
@@ -1216,6 +1186,10 @@ void EcHnsw::trim_now() {
 
 void EcHnsw::set_memory(std::size_t bytes) {
   settle();
+  if (bytes != 0) {
+    std::vector<std::unique_ptr<std::int16_t[]>>().swap(shorts_);
+    shorts_whole_ = false;
+  }
   if (params_.memory == 0 && bytes != 0) {
     // Spans made without a limit were not listed: all of them are in memory.
     for (std::size_t at = 0; at < slots_.size(); ++at) {
@@ -1245,6 +1219,14 @@ struct EcHnsw::Cand {
   bool operator>(const Cand& o) const noexcept { return o < *this; }
 };
 
+/// A sphere of a router a search has yet to open: the one with the least `key` first.
+struct EcHnsw::Ahead {
+  double key = 0.0;
+  double least = 0.0;  ///< nothing in it is nearer
+  std::uint32_t sphere = 0;
+  bool operator<(const Ahead& o) const noexcept { return key != o.key ? key > o.key : sphere > o.sphere; }
+};
+
 struct EcHnsw::Counters {
   std::uint64_t hops = 0;
   std::uint64_t evals = 0;
@@ -1256,6 +1238,7 @@ struct EcHnsw::Counters {
 struct EcHnsw::Scratch {
   std::vector<std::uint16_t> stamp;
   std::uint16_t mark = 0;
+  std::vector<Ahead> ahead;         // a heap: the sphere to open next on top
   std::vector<Cand> open;           // a heap: the closest candidate on top
   std::vector<Cand> best;           // a heap: the farthest result on top
   std::vector<std::uint32_t> ids;   // the batch a search hands to the metric: the nodes,
@@ -1265,6 +1248,9 @@ struct EcHnsw::Scratch {
   Vec query;                        // copies of the points for a metric that takes Vecs
   std::vector<Vec> views;
   std::vector<const Vec*> points;
+  std::vector<std::int16_t> query_short;            // search_short: the query's point,
+  std::vector<const std::int16_t*> short_rows;      // the nodes'
+  std::vector<std::int32_t> products;               // and what they come to
   std::vector<Cand> pool;  // select: the candidates
   std::vector<std::uint32_t> kept;
   std::vector<std::uint32_t> pruned;
@@ -1316,7 +1302,6 @@ EcHnsw::EcHnsw(Space space, HnswParams params)
   prune_.backfill = params_.backfill;
   dim_ = space_.manifold.dim;
   stride0_ = params_.M_max0 + 1;
-  stride_ = params_.M + 1;
   if (params_.memory == 0) {
     // A limit for every index that sets none, in bytes: to see a program run with its spaces
     // mostly out of memory.
@@ -1325,6 +1310,7 @@ EcHnsw::EcHnsw(Space space, HnswParams params)
   }
   metric_ = std::make_shared<MidpointConformalMetric>(&space_);
   refresh_route();
+  routers_.resize(kChannels);
 }
 
 EcHnsw::~EcHnsw() {
@@ -1351,30 +1337,32 @@ void EcHnsw::set_field(const ConformalField& field) {
     trim_now();
     set_omega(id, omega_at(id));
   }
+  judge_all();
 }
 
 void EcHnsw::set_route_metric(std::shared_ptr<const IDistanceMetric> metric) {
   settle();
   metric_ = metric ? std::move(metric) : std::make_shared<MidpointConformalMetric>(&space_);
   refresh_route();
+  judge_all();
+}
+
+void EcHnsw::judge_all() {
+  for (std::size_t ch = 0; ch < routers_.size(); ++ch) {
+    if (routers_[ch] != nullptr) judge(static_cast<int>(ch));
+  }
 }
 
 // --- storage --------------------------------------------------------------------------------
-const std::uint32_t* EcHnsw::upper_links(std::uint32_t id, int layer, std::size_t* count) const {
-  const std::uint32_t* block = node(id).upper.data() + (static_cast<std::size_t>(layer) - 1) * stride_;
-  *count = block[0];
-  return block + 1;
-}
-
-std::vector<std::uint32_t> EcHnsw::links_of(std::uint32_t id, int layer) const {
+std::vector<std::uint32_t> EcHnsw::links_of(std::uint32_t id) const {
   std::size_t count = 0;
-  const std::uint32_t* list = links(id, layer, &count);
+  const std::uint32_t* list = links(id, &count);
   return std::vector<std::uint32_t>(list, list + count);
 }
 
-void EcHnsw::set_links(std::uint32_t id, int layer, const std::uint32_t* ids, std::size_t count) {
-  if (count > cap(layer)) throw std::length_error("more links on layer " + std::to_string(layer) + " than its room");
-  std::uint32_t* block = block_w(id, layer);
+void EcHnsw::set_links(std::uint32_t id, const std::uint32_t* ids, std::size_t count) {
+  if (count > params_.M_max0) throw std::length_error("more links than an entry has room for");
+  std::uint32_t* block = block0_w(id);
   std::copy(ids, ids + count, block + 1);
   block[0] = static_cast<std::uint32_t>(count);
 }
@@ -1389,7 +1377,7 @@ void EcHnsw::know_labels() {
   for (std::size_t id = 0; id < count_; ++id) ids_.place(static_cast<std::size_t>(mix_key(labels_[id])), id);
 }
 
-std::uint32_t EcHnsw::add_node(Label label, const Vec& unit, double omega, int level) {
+std::uint32_t EcHnsw::add_node(Label label, const Vec& unit, double omega) {
   const std::uint32_t id = count_;
   if ((id & kInSpan) == 0) {
     slots_.push_back(std::make_unique<Slot>());
@@ -1407,9 +1395,7 @@ std::uint32_t EcHnsw::add_node(Label label, const Vec& unit, double omega, int l
   } else {
     ids_.place(static_cast<std::size_t>(mix_key(label)), id);
   }
-  Node& node = node_w(id);
-  node.level = level;
-  node.upper.resize(static_cast<std::size_t>(level) * stride_);
+  lies_in_.push_back(kNone);
   std::copy(unit.begin(), unit.end(), row(id));
   set_omega(id, omega);
   return id;
@@ -1435,6 +1421,8 @@ void EcHnsw::shrink_to(std::uint32_t kept) {
     }
   }
   labels_.resize(kept);
+  lies_in_.resize(kept);
+  shorts_.resize(std::min<std::size_t>(shorts_.size(), (static_cast<std::size_t>(kept) + kSpan - 1) >> kSpanBits));
   slots_.resize((static_cast<std::size_t>(kept) + kSpan - 1) >> kSpanBits);
   take_arrivals();
   const std::size_t slots = slots_.size();
@@ -1471,20 +1459,6 @@ void EcHnsw::route_rows(const double* q, double omega_q, const double* const* ro
   metric_->distances_cached(s.query, omega_q, s.points.data(), omegas, count, out);
 }
 
-double EcHnsw::dist_query(const double* q, double omega_q, std::uint32_t id, Counters& c) const {
-  if (route_ != nullptr) {  // a batch of one: the digits of distance_cached
-    double out = 0.0;
-    dist_batch(q, omega_q, &id, 1, &out, c);
-    return out;
-  }
-  ++c.evals;
-  Scratch& s = scratch();
-  s.query.assign(q, q + dim_);
-  if (s.views.empty()) s.views.resize(1);
-  s.views[0].assign(row(id), row(id) + dim_);
-  return metric_->distance_cached(s.query, omega_q, s.views[0], omega_of(id));
-}
-
 void EcHnsw::dist_batch(const double* q, double omega_q, const std::uint32_t* ids, std::size_t count, double* out,
                         Counters& c, double limit) const {
   c.evals += count;
@@ -1498,13 +1472,147 @@ void EcHnsw::dist_batch(const double* q, double omega_q, const std::uint32_t* id
   route_rows(q, omega_q, s.rows.data(), s.omegas.data(), count, out, limit);
 }
 
+// --- the ways of those with one tag ------------------------------------------------------------
+struct EcHnsw::OwnWays {
+  std::atomic<std::size_t> looks{0};  ///< searches that asked for the tag since they were last there
+  std::atomic<bool> made{false};
+  std::vector<std::uint32_t> ids;     ///< the entries
+  SlotTable at;                       ///< their places in `ids`
+  std::vector<std::uint32_t> lists;   ///< `room` links for each, and how many there are
+  std::vector<std::uint32_t> counts;
+  std::size_t room = 0;
+  std::unique_ptr<Router> router;
+  bool closes = false;                ///< a search is to go to the end by the spheres
+  // What changed since: those that are no longer where they were, sorted, and those that came, which a search compares one by one.
+  std::vector<std::uint32_t> gone;
+  std::vector<std::uint32_t> came;
+
+  bool has(std::uint32_t id) const { return gone.empty() || !std::binary_search(gone.begin(), gone.end(), id); }
+  std::size_t place(std::uint32_t id) const {
+    return at.find(mix_hash(id), [&](std::size_t k) { return ids[k] == id; });
+  }
+  const std::uint32_t* links(std::uint32_t id, std::size_t* count) const {
+    const std::size_t k = place(id);
+    *count = counts[k];
+    return &lists[k * room];
+  }
+  std::size_t bytes() const {
+    return sizeof(*this) + (ids.capacity() + lists.capacity() + counts.capacity() + gone.capacity() + came.capacity()) * sizeof(std::uint32_t) +
+           at.bytes() + (router != nullptr ? router->bytes() : 0);
+  }
+  /// Nothing of them is left: they are to be made anew.
+  void drop() {
+    made.store(false, std::memory_order_relaxed);
+    looks.store(0, std::memory_order_relaxed);
+    std::vector<std::uint32_t>().swap(ids);
+    std::vector<std::uint32_t>().swap(lists);
+    std::vector<std::uint32_t>().swap(counts);
+    gone.clear();
+    came.clear();
+    at.clear();
+    router.reset();
+  }
+  /// Too much has changed for a search to look at it one by one.
+  void drop_when_old() {
+    if (gone.size() + came.size() > std::min<std::size_t>(kChanged, ids.size() / 16)) drop();
+  }
+  static constexpr std::size_t kChanged = 256;
+  static std::size_t mix_hash(std::uint32_t id) { return static_cast<std::size_t>(Rng::mix(id, 0)); }
+};
+
+void EcHnsw::OwnWaysGone::operator()(OwnWays* own) const noexcept { delete own; }
+
+const EcHnsw::OwnWays* EcHnsw::own_ways(std::size_t ch, std::uint32_t tag, bool alone) const {
+  const auto found = own_ways_.find(own_key(ch, tag));
+  if (found == own_ways_.end()) return nullptr;
+  OwnWays& own = *found->second;
+  if (own.made.load(std::memory_order_acquire)) return &own;
+  // To make them takes as long as a search by the spheres and links of all saves in so many.
+  if (own.looks.fetch_add(1, std::memory_order_relaxed) < tag_members_[tag].size() / 8 || !alone) return nullptr;
+  bool others = false;
+  if (!linking_.compare_exchange_strong(others, true, std::memory_order_acq_rel)) return nullptr;  // another thread makes links
+  const struct Done {
+    std::atomic<bool>& linking;
+    ~Done() { linking.store(false, std::memory_order_release); }
+  } done{linking_};
+  if (!own.made.load(std::memory_order_acquire)) const_cast<EcHnsw*>(this)->make_own_ways(ch, tag, own);
+  return own.made.load(std::memory_order_acquire) ? &own : nullptr;
+}
+
+void EcHnsw::make_own_ways(std::size_t ch, std::uint32_t tag, OwnWays& own) {
+  own.drop();
+  for (const std::uint32_t id : tag_members_[tag]) {
+    if (lies_in_[id] != kNone && static_cast<std::size_t>(channel_of(id)) == ch) own.ids.push_back(id);
+  }
+  std::sort(own.ids.begin(), own.ids.end());
+  own.at.make(own.ids.size());
+  for (std::size_t k = 0; k < own.ids.size(); ++k) own.at.place(OwnWays::mix_hash(own.ids[k]), k);
+  own.room = params_.M_max0;
+  Router::Dividing all;
+  all.entries = own.ids;
+  const Router::At at = [this](std::uint32_t e) { return std::as_const(*this).row(e); };
+  const unsigned threads = waiting_threads_ == 0 ? std::clamp(std::thread::hardware_concurrency(), 1u, 16u) : waiting_threads_;
+  Steps steps = link_among(own.ids, Rng::mix(Rng::mix(params_.seed, ch), tag), own.lists, own.counts);
+  (void)steps.go_on(std::numeric_limits<std::size_t>::max(),
+                    [&](std::size_t n, const std::function<void(std::size_t)>& body) { parallel_for(n, threads, body); }, [] { return true; });
+  for (std::size_t k = 0; k < own.ids.size(); ++k) {
+    for (std::uint32_t j = 0; j < own.counts[k]; ++j) own.lists[k * own.room + j] = own.ids[own.lists[k * own.room + j]];
+  }
+  own.router = std::make_unique<Router>(new_router()->grow(all, at));
+  own.closes = judge_router(*own.router);
+  own.made.store(true, std::memory_order_release);
+}
+
+void EcHnsw::own_came(std::uint32_t id, std::uint32_t tag) {
+  const auto found = own_ways_.find(own_key(static_cast<std::size_t>(channel_of(id)), tag));
+  if (found == own_ways_.end() || !found->second->made.load(std::memory_order_relaxed)) return;
+  found->second->came.push_back(id);
+  found->second->drop_when_old();
+}
+
+void EcHnsw::own_gone(std::uint32_t id, std::uint32_t tag) {
+  const auto found = own_ways_.find(own_key(static_cast<std::size_t>(channel_of(id)), tag));
+  if (found == own_ways_.end() || !found->second->made.load(std::memory_order_relaxed)) return;
+  OwnWays& own = *found->second;
+  if (std::erase(own.came, id) != 0) return;
+  const auto at = std::lower_bound(own.gone.begin(), own.gone.end(), id);
+  if (at == own.gone.end() || *at != id) own.gone.insert(at, id);
+  own.drop_when_old();
+}
+
+void EcHnsw::drop_own_ways(const std::function<bool(std::size_t, std::uint32_t)>& which, bool for_good) {
+  for (auto at = own_ways_.begin(); at != own_ways_.end();) {
+    const bool it = which(static_cast<std::size_t>(at->first >> 32), static_cast<std::uint32_t>(at->first));
+    if (it) at->second->drop();
+    at = it && for_good ? own_ways_.erase(at) : std::next(at);
+  }
+}
+
+void EcHnsw::search_own(const double* q, double omega_q, std::size_t k, std::size_t width, double within, const OwnWays& own, bool shorts, Counters& c,
+                        Counters& by_spheres, bool* all, std::vector<Cand>& out) const {
+  const std::size_t most = own.closes ? std::max(kThrough, kEachWanted * k) : std::min(kThrough, own.ids.size() / 4);
+  const bool closed = through_spheres(q, omega_q, *own.router, k, within, kNone, most, c, out, !own.closes);
+  by_spheres = c;
+  *all = closed && own.gone.empty();
+  if (!*all && !(shorts && search_short(q, omega_q, out, width + width / 2, c, out, &own))) {
+    search_layer(q, omega_q, out, width + width / 2, c, kNone, out, &own);
+  }
+  std::erase_if(out, [&](const Cand& one) { return !own.has(one.id); });  // the nearest seen is given where there is none
+  if (own.came.empty()) return;
+  std::vector<double> dists(own.came.size());
+  dist_batch(q, omega_q, own.came.data(), own.came.size(), dists.data(), c);
+  for (std::size_t j = 0; j < dists.size(); ++j) out.push_back(Cand{dists[j], own.came[j]});
+  std::sort(out.begin(), out.end());
+  if (out.size() > std::max(k, width)) out.resize(std::max(k, width));
+}
+
 // --- the search of one layer, the choice of links -------------------------------------------
 namespace {
 constexpr std::size_t kScanChunk = 4096;  // nodes per batch of distance kernels in a scan
 }  // namespace
 
-void EcHnsw::search_layer(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, int layer,
-                          Counters& c, std::uint32_t exclude, std::vector<Cand>& out) const {
+void EcHnsw::search_layer(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, Counters& c,
+                          std::uint32_t exclude, std::vector<Cand>& out, const OwnWays* own) const {
   Scratch& s = scratch();
   s.begin(count_);
   std::vector<Cand>& open = s.open;  // closest first
@@ -1517,7 +1625,7 @@ void EcHnsw::search_layer(const double* q, double omega_q, const std::vector<Can
     open.push_back(cand);
     std::push_heap(open.begin(), open.end(), closer);
     if (cand < fallback) fallback = cand;
-    if (!dead(cand.id) && cand.id != exclude) {
+    if (own != nullptr ? own->has(cand.id) : !dead(cand.id) && cand.id != exclude) {
       best.push_back(cand);
       std::push_heap(best.begin(), best.end());
       if (best.size() > ef) {
@@ -1536,11 +1644,10 @@ void EcHnsw::search_layer(const double* q, double omega_q, const std::vector<Can
     std::pop_heap(open.begin(), open.end(), closer);
     open.pop_back();
     ++c.hops;
-    if (layer > 0 && layer > node(cur.id).level) continue;
     // The neighbours not seen yet, their points asked into the cache as they are found, their
     // distances in one batch, then offered in order.
     std::size_t count = 0;
-    const std::uint32_t* list = links(cur.id, layer, &count);
+    const std::uint32_t* list = own != nullptr ? own->links(cur.id, &count) : links(cur.id, &count);
     if (s.ids.size() < count) s.ids.resize(count);
     std::uint32_t* fresh = s.ids.data();
     std::uint16_t* stamp = s.stamp.data();
@@ -1572,8 +1679,107 @@ void EcHnsw::search_layer(const double* q, double omega_q, const std::vector<Can
   if (out.empty() && fallback.id != kNone) out.push_back(fallback);
 }
 
+void EcHnsw::shorten(std::uint32_t id) {
+  if (static_cast<std::size_t>(channel_of(id)) >= kChannels) return;  // the entries of a loaded part stay closed
+  if (params_.memory != 0) {
+    shorts_whole_ = false;
+    return;
+  }
+  const std::size_t span = id >> kSpanBits;
+  if (shorts_.size() <= span) shorts_.resize(span + 1);
+  const std::size_t n = short_dim();
+  if (shorts_[span] == nullptr) shorts_[span] = std::make_unique<std::int16_t[]>(kSpan * n);
+  const double* at = std::as_const(*this).row(id);
+  std::int16_t* to = &shorts_[span][(id & (kSpan - 1)) * n];
+  for (std::size_t i = 0; i < dim_; ++i) to[i] = static_cast<std::int16_t>(std::lround(at[i] * math::kShort));
+}
+
+bool EcHnsw::by_shorts(std::size_t ch) const {
+  return shorts_whole_ && params_.memory == 0 && ch < kChannels && route_ != nullptr && route_->backend == nullptr &&
+         (!route_conformal_ || space_.field.anchors().empty());
+}
+
+bool EcHnsw::search_short(const double* q, double omega_q, const std::vector<Cand>& entries, std::size_t ef, Counters& c, std::vector<Cand>& out,
+                          const OwnWays* own) const {
+  Scratch& s = scratch();
+  s.begin(count_);
+  const std::size_t n = short_dim();
+  s.query_short.assign(n, 0);
+  for (std::size_t i = 0; i < dim_; ++i) s.query_short[i] = static_cast<std::int16_t>(std::lround(q[i] * math::kShort));
+  const bool elliptic = route_->model == Model::Elliptic;
+  // The farther, the more: less the product, which for a point and its opposite is one where they are one.
+  const auto measure_short = [&](const std::uint32_t* ids, std::size_t count) {
+    if (s.short_rows.size() < count) {
+      s.short_rows.resize(count);
+      s.products.resize(count);
+    }
+    for (std::size_t j = 0; j < count; ++j) s.short_rows[j] = short_row(ids[j]);
+    math::dot_short(s.query_short.data(), n, s.short_rows.data(), count, s.products.data());
+    if (s.dists.size() < count) s.dists.resize(count);
+    for (std::size_t j = 0; j < count; ++j) s.dists[j] = -static_cast<double>(elliptic ? std::abs(s.products[j]) : s.products[j]);
+    c.evals += count;
+  };
+  std::vector<Cand>& open = s.open;  // closest first
+  std::vector<Cand>& best = s.best;  // farthest live result on top
+  open.clear();
+  best.clear();
+  const std::greater<Cand> closer;
+  const auto offer = [&](const Cand& cand) {
+    open.push_back(cand);
+    std::push_heap(open.begin(), open.end(), closer);
+    if (own != nullptr ? !own->has(cand.id) : dead(cand.id)) return;
+    best.push_back(cand);
+    std::push_heap(best.begin(), best.end());
+    if (best.size() > ef) {
+      std::pop_heap(best.begin(), best.end());
+      best.pop_back();
+    }
+  };
+  std::vector<std::uint32_t>& ids = s.ids;
+  ids.clear();
+  for (const Cand& e : entries) {
+    if (s.visit(e.id)) ids.push_back(e.id);
+  }
+  measure_short(ids.data(), ids.size());
+  for (std::size_t j = 0; j < ids.size(); ++j) offer(Cand{s.dists[j], ids[j]});
+  while (!open.empty()) {
+    const Cand cur = open.front();
+    if (best.size() >= ef && cur.dist > best.front().dist) break;
+    std::pop_heap(open.begin(), open.end(), closer);
+    open.pop_back();
+    ++c.hops;
+    std::size_t count = 0;
+    const std::uint32_t* list = own != nullptr ? own->links(cur.id, &count) : links(cur.id, &count);
+    if (ids.size() < count) ids.resize(count);
+    std::size_t found = 0;
+    for (std::size_t j = 0; j < count; ++j) {
+      if (!s.visit(list[j])) continue;
+      ids[found++] = list[j];
+      math::prefetch(short_row(list[j]), n * sizeof(std::int16_t));
+    }
+    if (found == 0) continue;
+    measure_short(ids.data(), found);
+    for (std::size_t j = 0; j < found; ++j) {
+      const double d = s.dists[j];
+      if (best.size() < ef || d < best.front().dist) offer(Cand{d, ids[j]});
+    }
+  }
+  if (best.empty()) return false;
+  // Within about a fiftieth of a radian the last digit of a product in short tells no more which of two is nearer.
+  constexpr double kClose = 0.9998 * math::kShort * math::kShort;
+  const bool apart = best.size() < ef || -best.front().dist < kClose;
+  ids.clear();
+  for (const Cand& one : best) ids.push_back(one.id);
+  if (s.dists.size() < ids.size()) s.dists.resize(ids.size());
+  dist_batch(q, omega_q, ids.data(), ids.size(), s.dists.data(), c);
+  for (std::size_t j = 0; j < ids.size(); ++j) best[j].dist = s.dists[j];
+  std::sort(best.begin(), best.end());
+  out.assign(best.begin(), best.end());
+  return apart;
+}
+
 std::vector<std::uint32_t> EcHnsw::select(std::uint32_t self, const double* q, double omega_q,
-                                          const std::vector<Cand>& candidates, int layer) const {
+                                          const std::vector<Cand>& candidates) const {
   Scratch& s = scratch();
   std::vector<Cand>& pool = s.pool;
   pool.clear();
@@ -1607,16 +1813,16 @@ std::vector<std::uint32_t> EcHnsw::select(std::uint32_t self, const double* q, d
     }
     return space_.manifold.vertex_angle(Vec(u, u + dim_), Vec(q, q + dim_), Vec(v, v + dim_));
   };
-  prune_sorted(prune_, omega_q, items.data(), items.size(), cap(layer), distances, separation, s.kept, s.pruned);
+  prune_sorted(prune_, omega_q, items.data(), items.size(), params_.M_max0, distances, separation, s.kept, s.pruned);
   std::vector<std::uint32_t> out(s.kept.size());
   for (std::size_t i = 0; i < s.kept.size(); ++i) out[i] = items[s.kept[i]].id;
   return out;
 }
 
-void EcHnsw::choose_again(std::uint32_t id, int layer, const std::uint32_t* extra, std::size_t extra_count) {
+void EcHnsw::choose_again(std::uint32_t id, const std::uint32_t* extra, std::size_t extra_count) {
   Scratch& s = scratch();
   std::size_t count = 0;
-  const std::uint32_t* list = links(id, layer, &count);
+  const std::uint32_t* list = links(id, &count);
   std::vector<std::uint32_t>& pool = s.re_pool;
   pool.assign(list, list + count);
   pool.insert(pool.end(), extra, extra + extra_count);
@@ -1626,7 +1832,6 @@ void EcHnsw::choose_again(std::uint32_t id, int layer, const std::uint32_t* extr
   ids.clear();
   for (const std::uint32_t other : pool) {
     if (other == id || dead(other)) continue;
-    if (layer > node(other).level) continue;
     ids.push_back(other);
   }
   std::vector<double>& dists = s.re_dists;
@@ -1636,88 +1841,328 @@ void EcHnsw::choose_again(std::uint32_t id, int layer, const std::uint32_t* extr
   std::vector<Cand>& candidates = s.re_cands;
   candidates.clear();
   for (std::size_t j = 0; j < ids.size(); ++j) candidates.push_back(Cand{dists[j], ids[j]});
-  const std::vector<std::uint32_t> chosen = select(id, row(id), omega_of(id), candidates, layer);
-  set_links(id, layer, chosen.data(), chosen.size());
+  const std::vector<std::uint32_t> chosen = select(id, row(id), omega_of(id), candidates);
+  set_links(id, chosen.data(), chosen.size());
 }
 
-void EcHnsw::reselect(std::uint32_t id, int layer, const std::uint32_t* extra, std::size_t extra_count) {
-  choose_again(id, layer, extra, extra_count);
+void EcHnsw::reselect(std::uint32_t id, const std::uint32_t* extra, std::size_t extra_count) {
+  choose_again(id, extra, extra_count);
   touch(id, kDirtyLinks);
 }
 
-bool EcHnsw::link_back(std::uint32_t other, int layer, std::uint32_t id) {
+bool EcHnsw::link_back(std::uint32_t other, std::uint32_t id) {
   std::size_t count = 0;
-  const std::uint32_t* list = links(other, layer, &count);
+  const std::uint32_t* list = links(other, &count);
   if (std::find(list, list + count, id) != list + count) return false;
-  if (count < cap(layer)) {
-    std::uint32_t* block = block_w(other, layer);
+  if (count < params_.M_max0) {
+    std::uint32_t* block = block0_w(other);
     block[1 + count] = id;
     block[0] = static_cast<std::uint32_t>(count + 1);
   } else {
     // A full list: chosen again from itself and the new node.
-    choose_again(other, layer, &id, 1);
+    choose_again(other, &id, 1);
   }
   return true;
 }
 
-void EcHnsw::link(std::uint32_t id, int layer, const std::vector<std::uint32_t>& selected) {
-  set_links(id, layer, selected.data(), selected.size());
+void EcHnsw::link(std::uint32_t id, const std::vector<std::uint32_t>& selected) {
+  set_links(id, selected.data(), selected.size());
   touch(id, kDirtyLinks);
   for (const std::uint32_t other : selected) {
-    if (link_back(other, layer, id)) touch(other, kDirtyLinks);
+    if (link_back(other, id)) touch(other, kDirtyLinks);
   }
 }
 
-void EcHnsw::connect_from_top(std::uint32_t id) {
+void EcHnsw::connect(std::uint32_t id) {
   const double* q = row(id);  // coords_ does not grow while the node is linked
   const double omega_q = omega_of(id);
-  const int level = node(id).level;
-  const int ch = channel_of(id);
   Counters c;
-  std::vector<Cand> entry{Cand{dist_query(q, omega_q, entry_[ch], c), entry_[ch]}};
-  for (int l = top_[ch]; l > level; --l) search_layer(q, omega_q, entry, 1, l, c, id, entry);
+  std::vector<Cand> near;
+  (void)through_spheres(q, omega_q, *routers_[static_cast<std::size_t>(channel_of(id))], kSeeds, std::numeric_limits<double>::infinity(), kNone, kFirst, c, near);
   std::vector<Cand> found;
-  for (int l = std::min(level, top_[ch]); l >= 0; --l) {
-    search_layer(q, omega_q, entry, params_.ef_construction, l, c, id, found);
-    link(id, l, select(id, q, omega_q, found, l));
-    if (!found.empty()) entry.swap(found);
-  }
-}
-
-void EcHnsw::pick_new_entry(int ch) {
-  std::uint32_t best = kNone;
-  for (std::uint32_t i = 0; i < count_; ++i) {
-    if (dead(i) || channel_of(i) != ch) continue;
-    if (best == kNone || node(i).level > node(best).level) best = i;
-  }
-  entry_[static_cast<std::size_t>(ch)] = best;
-  top_[static_cast<std::size_t>(ch)] = best == kNone ? -1 : node(best).level;
-  max_level_ = *std::max_element(top_.begin(), top_.end());
+  search_layer(q, omega_q, near, params_.ef_construction, c, id, found);
+  link(id, select(id, q, omega_q, found));
 }
 
 void EcHnsw::connect_new(std::uint32_t id) {
-  const auto ch = static_cast<std::size_t>(channel_of(id));
-  const int level = node(id).level;
-  const bool first = entry_[ch] == kNone;
-  if (!first) connect_from_top(id);
-  if (first || level > top_[ch]) {
-    entry_[ch] = id;
-    top_[ch] = level;
-  }
+  const auto& router = routers_[static_cast<std::size_t>(channel_of(id))];
+  if (router != nullptr && !router->empty()) connect(id);
+  route(id);
 }
 
-int EcHnsw::link_new(std::uint32_t id, bool wait) {
+void EcHnsw::link_new(std::uint32_t id, bool wait) {
   ++live_;
   ++clive_[static_cast<std::size_t>(channel_of(id))];
-  max_level_ = std::max(max_level_, node(id).level);
   if (wait) {
     waiting_.push_back(id);
     own_links_.making.reset();  // begun without it
     if (own_links_.state.load(std::memory_order_relaxed) != kSome) own_links_.state.store(kWaiting, std::memory_order_release);
   } else {
+    settle(group_of(id));  // of an index that was loaded
     connect_new(id);
   }
-  return node(id).level;
+}
+
+// --- the routers ------------------------------------------------------------------------------
+std::unique_ptr<Router> EcHnsw::new_router() const { return std::make_unique<Router>(dim_, space_.manifold.model == Model::Elliptic, params_.max_level); }
+
+void EcHnsw::route(std::uint32_t id) {
+  if (lies_in_[id] != kNone) return;
+  const int ch = channel_of(id);
+  auto& router = routers_[static_cast<std::size_t>(ch)];
+  if (router == nullptr) router = new_router();
+  shorten(id);
+  router->add(
+      id, [this](std::uint32_t e) { return std::as_const(*this).row(e); },
+      [this](std::uint32_t e, const std::function<void(std::uint32_t)>& tell) {
+        for (const std::uint32_t t : node(e).tags) tell(t);
+      },
+      lies_in_);
+  if (!own_ways_.empty()) {
+    for (const std::uint32_t t : node(id).tags) own_came(id, t);
+  }
+  if (router->spheres()[0].size >= 2 * router->judged(kNone).at) judge(ch);
+}
+
+void EcHnsw::unroute(std::uint32_t id) {
+  const auto& router = routers_[static_cast<std::size_t>(channel_of(id))];
+  if (!own_ways_.empty() && lies_in_[id] != kNone) {
+    for (const std::uint32_t t : node(id).tags) own_gone(id, t);
+  }
+  if (router != nullptr) router->remove(id, lies_in_);
+}
+
+void EcHnsw::route_tag(std::uint32_t tag) {
+  for (const auto& router : routers_) {
+    if (router != nullptr) router->know(tag);
+  }
+  for (const std::uint32_t id : tag_members_[tag]) {
+    if (lies_in_[id] != kNone) routers_[static_cast<std::size_t>(channel_of(id))]->mark(tag, lies_in_[id]);
+  }
+  for (std::size_t ch = 0; ch < routers_.size(); ++ch) {
+    if (routers_[ch] != nullptr) judge(static_cast<int>(ch), tag);
+  }
+}
+
+std::size_t EcHnsw::most_through(std::uint32_t tag) const {
+  // All that have a tag may be compared instead, each in half the time; and few of what a sphere holds may have it.
+  return tag == kNone ? kThrough : std::min(kThrough / 2, tag_members_[tag].size() / 2);
+}
+
+bool EcHnsw::judge_router(const Router& router) const {
+  constexpr std::size_t kAsked = 16;
+  constexpr std::size_t kNearest = 10;
+  const auto& spheres = router.spheres();
+  std::size_t closed = 0;
+  std::vector<Cand> near;
+  for (std::size_t k = 0; k < kAsked; ++k) {
+    // Down to one of its entries, by how many each sphere holds, so that all are asked alike.
+    std::uint64_t left = (2 * k + 1) * std::uint64_t{spheres[0].size} / (2 * kAsked);
+    std::uint32_t s = 0;
+    while (spheres[s].divided) {
+      std::size_t part = 0;
+      while (left >= spheres[spheres[s].in[part]].size) left -= spheres[spheres[s].in[part++]].size;
+      s = spheres[s].in[part];
+    }
+    const std::uint32_t id = spheres[s].in[static_cast<std::size_t>(left)];
+    Counters c;
+    if (through_spheres(row(id), omega_of(id), router, kNearest, std::numeric_limits<double>::infinity(), kNone, kThrough, c, near)) ++closed;
+  }
+  return 2 * closed >= kAsked;
+}
+
+void EcHnsw::judge(int ch, std::uint32_t tag) {
+  Router& router = *routers_[static_cast<std::size_t>(ch)];
+  Router::Judged& judged = router.judged(tag);
+  judged.at = tag == kNone ? router.spheres()[0].size : tag_members_[tag].size();
+  judged.closes = false;
+  // With a memory limit what a search opens may have to be read back: along the links it is less.
+  if (router.empty() || params_.memory != 0 || least_stretch(1.0) == 0.0) return;
+  if (tag == kNone) {
+    judged.closes = judge_router(router);
+    for (const std::uint32_t t : router.known_tags()) judge(ch, t);
+    return;
+  }
+  constexpr std::size_t kAsked = 16;
+  constexpr std::size_t kNearest = 10;
+  std::size_t asked = 0;
+  std::size_t closed = 0;
+  std::vector<Cand> near;
+  for (std::size_t k = 0; k < kAsked; ++k) {
+    const std::uint32_t id = tag_members_[tag][(2 * k + 1) * tag_members_[tag].size() / (2 * kAsked)];
+    if (lies_in_[id] == kNone || channel_of(id) != ch) continue;
+    Counters c;
+    ++asked;
+    if (through_spheres(row(id), omega_of(id), router, kNearest, std::numeric_limits<double>::infinity(), tag, most_through(tag), c,
+                        near)) {
+      ++closed;
+    }
+  }
+  judged.closes = asked > 0 && 2 * closed >= asked;
+  const std::uint64_t key = own_key(static_cast<std::size_t>(ch), tag);
+  // Where most have it, the ways of all do as well. Of those here: others that have it may be of another grade or part.
+  const auto here = [&] {
+    return static_cast<std::size_t>(std::count_if(tag_members_[tag].begin(), tag_members_[tag].end(),
+                                                  [&](std::uint32_t id) { return lies_in_[id] != kNone && channel_of(id) == ch; }));
+  };
+  if (judged.closes || asked == 0 || prune_.theta_min > 0.0 || 4 * here() > 3 * clive_[static_cast<std::size_t>(ch)]) {
+    own_ways_.erase(key);
+  } else if (own_ways_.count(key) == 0) {
+    own_ways_.emplace(key, new OwnWays);
+  }
+}
+
+void EcHnsw::know_tags(int ch) {
+  Router& its = *routers_[static_cast<std::size_t>(ch)];
+  for (std::uint32_t t = 0; t < tag_members_.size(); ++t) {
+    if (tag_members_[t].size() < Router::kCommon) continue;
+    its.know(t);
+    for (const std::uint32_t id : tag_members_[t]) {
+      if (lies_in_[id] != kNone && channel_of(id) == ch) its.mark(t, lies_in_[id]);
+    }
+  }
+}
+
+Steps EcHnsw::arrange(int ch, const std::vector<std::uint32_t>& but) {
+  auto router = new_router();
+  const Router::At at = [this](std::uint32_t e) { return std::as_const(*this).row(e); };
+  Router::Dividing all;
+  for (std::uint32_t id = 0; id < count_; ++id) {
+    if (channel_of(id) != ch) continue;
+    shorten(id);  // of one removed too, as links may lead past it
+    if (!dead(id) && !std::binary_search(but.begin(), but.end(), id)) all.entries.push_back(id);
+  }
+  std::vector<Router::Dividing> large;
+  std::vector<Router::Dividing> small;
+  (all.entries.size() > Router::kLarge && params_.max_level > 0 ? large : small).push_back(std::move(all));
+  constexpr std::size_t kMany = 1024;
+  while (!large.empty()) {
+    const std::function<void(std::size_t)> begin = [&](std::size_t k) { router->begin(large[k], at); };
+    co_await Pieces{large.size(), begin};
+    std::vector<std::pair<std::size_t, std::size_t>> runs;
+    for (std::size_t k = 0; k < large.size(); ++k) {
+      for (std::size_t from = 0; from < large[k].entries.size(); from += kMany) runs.emplace_back(k, from);
+    }
+    const std::function<void(std::size_t)> place = [&](std::size_t r) {
+      Router::Dividing& d = large[runs[r].first];
+      router->place(d, runs[r].second, std::min(d.entries.size(), runs[r].second + kMany), at);
+    };
+    co_await Pieces{runs.size(), place};
+    std::vector<Router::Dividing> more;
+    for (Router::Dividing& d : large) router->finish(d, more, small);
+    large = std::move(more);
+  }
+  std::vector<std::unique_ptr<Router>> grown(small.size());
+  const std::function<void(std::size_t)> grow = [&](std::size_t k) { grown[k] = std::make_unique<Router>(router->grow(small[k], at)); };
+  co_await Pieces{small.size(), grow};
+  for (std::size_t k = 0; k < small.size(); ++k) router->put_in(small[k], std::move(*grown[k]));
+  router->each_leaf([&](std::uint32_t s, const std::vector<std::uint32_t>& in) {
+    for (const std::uint32_t id : in) lies_in_[id] = s;
+  });
+  routers_[static_cast<std::size_t>(ch)] = std::move(router);
+  drop_own_ways([ch](std::size_t its, std::uint32_t) { return its == static_cast<std::size_t>(ch); }, false);
+  know_tags(ch);
+  const std::function<void(std::size_t)> ask = [&](std::size_t) { judge(ch); };
+  co_await Pieces{1, ask};
+}
+
+double EcHnsw::least_stretch(double omega_q) const {
+  if (route_ == nullptr) return 0.0;  // a metric of the program's own may put anything anywhere
+  // d_EC is d_E times the mean of the two Omegas; a little less, for what rounding takes away.
+  double least_omega = space_.field.omega0();
+  for (const Anchor& a : space_.field.anchors()) least_omega += std::min(a.w, 0.0);
+  least_omega = std::max(least_omega * space_.field.zoom(), 0.0);
+  return (1.0 - 1e-9) * (route_conformal_ ? 0.5 * (omega_q + least_omega) : 1.0);
+}
+
+bool EcHnsw::through_spheres(const double* q, double omega_q, const Router& router, std::size_t k, double within, std::uint32_t tag, std::size_t most,
+                             Counters& c, std::vector<Cand>& out, bool unsure) const {
+  const std::vector<Router::Sphere>& spheres = router.spheres();
+  const std::uint8_t* with = tag == kNone ? nullptr : router.with(tag);
+  // How near anything in a sphere can be: the way to its centre less its radius; a little less, as near 0 an angle has half the
+  // digits of its cosine.
+  const double stretch = least_stretch(omega_q) / std::sqrt(space_.manifold.kappa);
+  Scratch& s = scratch();
+  std::vector<Ahead>& ahead = s.ahead;  // a heap: the one to open next on top
+  std::vector<Cand>& best = s.best;     // a heap: the farthest on top
+  ahead.assign(1, Ahead{0.0, 0.0, 0});
+  best.clear();
+  const std::uint64_t before = c.evals;
+  const auto farthest = [&] { return best.size() < k ? within : std::min(within, best.front().dist); };
+  double away[Router::kParts];
+  bool all = true;
+  std::size_t look = kFirst;
+  while (!ahead.empty()) {
+    const Ahead next = ahead.front();
+    if (next.least > farthest()) {  // those behind it may be worth a look yet, as they are not in the order of what they can hold
+      std::pop_heap(ahead.begin(), ahead.end());
+      ahead.pop_back();
+      continue;
+    }
+    if (unsure && c.evals - before >= look && best.size() == k) {
+      // How much is left to look at, by what was found so far; of a sphere that is divided a part.
+      constexpr std::size_t kLooked = 16;
+      look *= 2;
+      std::size_t left = 0;
+      const double bound = farthest();
+      for (const Ahead& a : ahead) {
+        if (a.least > bound) continue;
+        const std::size_t size = spheres[a.sphere].size;
+        left += spheres[a.sphere].divided ? Router::kParts + size / kLooked : size;
+      }
+      if (left > most - std::min<std::size_t>(most, c.evals - before)) {
+        all = false;
+        break;
+      }
+    }
+    if (c.evals - before >= most && !best.empty()) {
+      all = false;
+      break;
+    }
+    std::pop_heap(ahead.begin(), ahead.end());
+    ahead.pop_back();
+    ++c.hops;
+    const Router::Sphere& sphere = spheres[next.sphere];
+    if (sphere.divided) {
+      router.angles(q, sphere, away);
+      c.evals += sphere.in.size();
+      const double bound = farthest();
+      for (std::size_t i = 0; i < sphere.in.size(); ++i) {
+        const std::uint32_t in = sphere.in[i];
+        if (spheres[in].size == 0 || (with != nullptr && with[in] == 0)) continue;
+        const double least = std::max(0.0, away[i] - spheres[in].radius - 1e-7);
+        if (least * stretch > bound) continue;
+        // First what is nearest, by its middle and by its edge alike.
+        ahead.push_back(Ahead{away[i] + least, least * stretch, in});
+        std::push_heap(ahead.begin(), ahead.end());
+      }
+      continue;
+    }
+    std::size_t count = 0;
+    if (s.ids.size() < sphere.in.size()) s.ids.resize(sphere.in.size());
+    for (const std::uint32_t id : sphere.in) {
+      if (tag != kNone && !has_tag(id, tag)) continue;
+      s.ids[count++] = id;
+      math::prefetch(row(id), dim_ * sizeof(double));
+    }
+    if (s.dists.size() < count) s.dists.resize(count);
+    const double limit = best.size() < k ? std::numeric_limits<double>::infinity()
+                                         : std::nextafter(best.front().dist, std::numeric_limits<double>::infinity());
+    dist_batch(q, omega_q, s.ids.data(), count, s.dists.data(), c, limit);
+    for (std::size_t j = 0; j < count; ++j) {
+      const Cand cand{s.dists[j], s.ids[j]};
+      if (best.size() == k) {
+        if (!(cand < best.front())) continue;
+        std::pop_heap(best.begin(), best.end());
+        best.pop_back();
+      }
+      best.push_back(cand);
+      std::push_heap(best.begin(), best.end());
+    }
+  }
+  std::sort_heap(best.begin(), best.end());
+  out.assign(best.begin(), best.end());
+  return all;
 }
 
 // --- many entries linked together -------------------------------------------------------------
@@ -1801,6 +2246,8 @@ Steps EcHnsw::link_those(std::vector<std::uint32_t> ids) {
     for (const std::uint32_t id : ids) {
       if (static_cast<std::size_t>(channel_of(id)) == ch) of.push_back(id);
     }
+    // An index that was loaded has its links and no routers.
+    if (routers_[ch] == nullptr && clive_[ch] > of.size() && of.size() * kWorthAll < clive_[ch]) co_await arrange(static_cast<int>(ch), of);
     if (of.empty()) continue;
     // Measured, the search that links one entry takes as long as linking some 150 together.
     if (of.size() * kWorthAll >= clive_[ch]) {
@@ -1815,20 +2262,38 @@ Steps EcHnsw::link_those(std::vector<std::uint32_t> ids) {
 }
 
 Steps EcHnsw::link_channel(int ch) {
-  std::vector<std::uint32_t> on;  // the entries of a layer, from layer 0 up
-  std::uint32_t top = kNone;
-  bool even = true;  // Omega is the same everywhere
+  std::vector<std::uint32_t> on;
   for (std::uint32_t id = 0; id < count_; ++id) {
-    if (dead(id) || channel_of(id) != ch) continue;
-    if (top == kNone || node(id).level > node(top).level) top = id;
-    even = even && omega_of(id) == omega_of(on.empty() ? id : on.front());
-    on.push_back(id);
+    if (!dead(id) && channel_of(id) == ch) on.push_back(id);
   }
+  std::vector<std::uint32_t> lists;
+  std::vector<std::uint32_t> counts;
+  co_await link_among(on, Rng::mix(params_.seed, static_cast<std::uint64_t>(ch)), lists, counts);
+  constexpr std::size_t kMany = 1024;
+  const std::function<void(std::size_t)> write = [&](std::size_t some) {
+    for (std::size_t i = some * kMany; i < std::min(on.size(), (some + 1) * kMany); ++i) {
+      std::uint32_t* list = &lists[i * params_.M_max0];
+      for (std::uint32_t k = 0; k < counts[i]; ++k) list[k] = on[list[k]];
+      set_links(on[i], list, counts[i]);
+    }
+  };
+  co_await Pieces{(on.size() + kMany - 1) / kMany, write};
+  // Every entry of the channel has new links, and those removed lead nowhere: nothing leads to them.
+  for (std::uint32_t id = 0; id < count_; ++id) {
+    if (channel_of(id) != ch) continue;
+    if (dead(id)) set_links(id, nullptr, 0);
+    touch(id, kDirtyLinks);
+  }
+  const std::vector<std::uint32_t> none;
+  co_await arrange(ch, none);
+}
+
+Steps EcHnsw::link_among(const std::vector<std::uint32_t>& on, std::uint64_t seed, std::vector<std::uint32_t>& lists, std::vector<std::uint32_t>& counts) {
+  bool even = true;  // Omega is the same everywhere
+  for (const std::uint32_t id : on) even = even && omega_of(id) == omega_of(on.front());
   // What the products of the points put in order is put in the same order by d_E, and by d_EC where Omega is even.
   const bool plain = prune_.gamma == 1.0 && (even || !route_conformal_);
   std::vector<const double*> points;
-  std::vector<std::uint32_t> lists;
-  std::vector<std::uint32_t> counts;
   LinkAll how;
   how.dim = dim_;
   how.elliptic = route_->model == Model::Elliptic;
@@ -1853,36 +2318,13 @@ Steps EcHnsw::link_channel(int ch) {
       for (std::size_t j = 0; j < n; ++j) limits[j] = omega / omegas[j] * distances[j];
     };
   }
-  for (int layer = 0; layer <= node(top).level; ++layer) {
-    if (layer > 0) std::erase_if(on, [&](std::uint32_t id) { return node(id).level < layer; });
-    points.resize(on.size());
-    for (std::size_t i = 0; i < on.size(); ++i) points[i] = row(on[i]);
-    how.count = on.size();
-    how.points = points.data();
-    how.room = cap(layer);
-    how.seed = Rng::mix(params_.seed, static_cast<std::uint64_t>(layer * static_cast<int>(kChannels) + ch));
-    co_await link_all(how, lists, counts);
-    constexpr std::size_t kMany = 1024;
-    const std::function<void(std::size_t)> write = [&](std::size_t some) {
-      for (std::size_t i = some * kMany; i < std::min(on.size(), (some + 1) * kMany); ++i) {
-        std::uint32_t* list = &lists[i * how.room];
-        for (std::uint32_t k = 0; k < counts[i]; ++k) list[k] = on[list[k]];
-        set_links(on[i], layer, list, counts[i]);
-      }
-    };
-    co_await Pieces{(on.size() + kMany - 1) / kMany, write};
-  }
-  // Every entry of the channel has new links, and those removed lead nowhere: nothing leads to them.
-  for (std::uint32_t id = 0; id < count_; ++id) {
-    if (channel_of(id) != ch) continue;
-    if (dead(id)) {
-      for (int layer = 0; layer <= node(id).level; ++layer) set_links(id, layer, nullptr, 0);
-    }
-    touch(id, kDirtyLinks);
-  }
-  entry_[static_cast<std::size_t>(ch)] = top;
-  top_[static_cast<std::size_t>(ch)] = node(top).level;
-  max_level_ = std::max(max_level_, node(top).level);
+  points.resize(on.size());
+  for (std::size_t i = 0; i < on.size(); ++i) points[i] = row(on[i]);
+  how.count = on.size();
+  how.points = points.data();
+  how.room = params_.M_max0;
+  how.seed = seed;
+  co_await link_all(how, lists, counts);
 }
 
 bool EcHnsw::update_vec(Label label, const Vec& v) {
@@ -1901,9 +2343,8 @@ bool EcHnsw::update_vec(Label label, const Vec& v) {
   // The pairs made from a point stay where they were made, and it still ends them.
   keep_pair_ends(id);
   unmeet(id, true);
-  const int level = node(id).level;
-  std::vector<std::vector<std::uint32_t>> old(static_cast<std::size_t>(level) + 1);
-  for (int l = 0; l <= level; ++l) old[static_cast<std::size_t>(l)] = links_of(id, l);
+  const std::vector<std::uint32_t> former = links_of(id);
+  unroute(id);
   const Vec unit = normalize(v);
   std::copy(unit.begin(), unit.end(), row(id));
   set_omega(id, space_.omega(unit));
@@ -1911,14 +2352,11 @@ bool EcHnsw::update_vec(Label label, const Vec& v) {
   touch(id, kDirtyNode);
   // 1. Former neighbours re-evaluate their lists (the moved node competes at
   //    its new position; its other former neighbours are offered as bridges).
-  for (int l = 0; l <= level; ++l) {
-    const std::vector<std::uint32_t>& former = old[static_cast<std::size_t>(l)];
-    for (const std::uint32_t other : former) {
-      if (!dead(other)) reselect(other, l, former.data(), former.size());
-    }
+  for (const std::uint32_t other : former) {
+    if (!dead(other)) reselect(other, former.data(), former.size());
   }
-  // 2. The node itself is linked again from the top.
-  if (clive_[static_cast<std::size_t>(channel_of(id))] > 1) connect_from_top(id);
+  // 2. The node itself is linked again, from where the spheres lead.
+  connect_new(id);
   meet_new(id);
   return true;
 }
@@ -1934,9 +2372,8 @@ bool EcHnsw::remove(Label label) {
   touch(id, kDirtyMeta);
   --live_;
   ++tombstones_;
-  const int ch = channel_of(id);
-  --clive_[static_cast<std::size_t>(ch)];
-  if (id == entry_[static_cast<std::size_t>(ch)]) pick_new_entry(ch);
+  --clive_[static_cast<std::size_t>(channel_of(id))];
+  unroute(id);
   return true;
 }
 
@@ -1946,49 +2383,38 @@ void EcHnsw::repair() {
   std::vector<std::uint32_t> bridges;
   for (std::uint32_t id = 0; id < count_; ++id) {
     if (dead(id)) continue;
-    for (int l = 0; l <= node(id).level; ++l) {
-      std::size_t count = 0;
-      const std::uint32_t* list = links(id, l, &count);
-      pending.clear();
-      for (std::size_t j = 0; j < count; ++j) {
-        if (dead(list[j])) pending.push_back(list[j]);
-      }
-      if (pending.empty()) continue;
-      Scratch& s = scratch();
-      s.begin(count_);
-      s.visit(id);
-      for (const std::uint32_t gone : pending) s.visit(gone);
-      bridges.clear();
-      std::size_t walked = 0;
-      while (!pending.empty() && walked < kMaxBridged) {
-        const std::uint32_t gone = pending.back();
-        pending.pop_back();
-        ++walked;
-        if (l > node(gone).level) continue;
-        std::size_t gone_count = 0;
-        const std::uint32_t* gone_list = links(gone, l, &gone_count);
-        for (std::size_t j = 0; j < gone_count; ++j) {
-          const std::uint32_t x = gone_list[j];
-          if (!s.visit(x)) continue;
-          if (dead(x)) {
-            pending.push_back(x);
-          } else {
-            bridges.push_back(x);
-          }
-        }
-      }
-      reselect(id, l, bridges.data(), bridges.size());
+    std::size_t count = 0;
+    const std::uint32_t* list = links(id, &count);
+    pending.clear();
+    for (std::size_t j = 0; j < count; ++j) {
+      if (dead(list[j])) pending.push_back(list[j]);
     }
+    if (pending.empty()) continue;
+    Scratch& s = scratch();
+    s.begin(count_);
+    s.visit(id);
+    for (const std::uint32_t gone : pending) s.visit(gone);
+    bridges.clear();
+    std::size_t walked = 0;
+    while (!pending.empty() && walked < kMaxBridged) {
+      const std::uint32_t gone = pending.back();
+      pending.pop_back();
+      ++walked;
+      std::size_t gone_count = 0;
+      const std::uint32_t* gone_list = links(gone, &gone_count);
+      for (std::size_t j = 0; j < gone_count; ++j) {
+        const std::uint32_t x = gone_list[j];
+        if (!s.visit(x)) continue;
+        (dead(x) ? pending : bridges).push_back(x);
+      }
+    }
+    reselect(id, bridges.data(), bridges.size());
   }
   for (std::uint32_t id = 0; id < count_; ++id) {
     if (!dead(id)) continue;
-    bool had = false;
-    for (int l = 0; l <= node(id).level; ++l) {
-      std::uint32_t* block = block_w(id, l);
-      had = had || block[0] != 0;
-      block[0] = 0;
-    }
-    if (had) touch(id, kDirtyLinks);
+    std::uint32_t* block = block0_w(id);
+    if (block[0] != 0) touch(id, kDirtyLinks);
+    block[0] = 0;
   }
 }
 
@@ -2025,7 +2451,6 @@ std::size_t EcHnsw::compact() {
       to[0] = m;
     };
     renumber(block0(i), block0_w(k));
-    for (int l = 1; l <= node(i).level; ++l) renumber(block_w(i, l), block_w(i, l));
     // A live node meets live nodes only (unmeet unlinked the removed ones).
     for (MeetRef& m : meet_list_w(i)) m.id = remap[m.id];
     // A live node's edges join live nodes only (drop_edges removed the others').
@@ -2040,7 +2465,9 @@ std::size_t EcHnsw::compact() {
       set_dead(k, false);
       node_w(k) = std::move(node_w(i));
       labels_[k] = labels_[i];
+      lies_in_[k] = lies_in_[i];
       set_grade(k, grade_byte(i));
+      shorten(k);
       meet_list_w(k) = std::move(meet_list_w(i));
       meet_list_w(i).clear();
       if (edges) {
@@ -2073,11 +2500,13 @@ std::size_t EcHnsw::compact() {
   for (std::uint32_t i = 0; i < kept; ++i) {
     if (grade_byte(i) == static_cast<std::uint8_t>(Grade::Circle)) circle_ids_.push_back(i);
   }
-  for (std::size_t ch = 0; ch < entry_.size(); ++ch) {
-    entry_[ch] = clive_[ch] > 0 && entry_[ch] != kNone ? remap[entry_[ch]] : kNone;
-    if (clive_[ch] == 0) top_[ch] = -1;
+  for (const auto& router : routers_) {
+    if (router == nullptr) continue;
+    router->each_leaf([&](std::uint32_t, std::vector<std::uint32_t>& in) {
+      for (std::uint32_t& id : in) id = remap[id];
+    });
   }
-  if (live_ == 0) max_level_ = -1;
+  drop_own_ways([](std::size_t, std::uint32_t) { return true; }, false);  // the ids changed
   know_labels();
   rebuild_tag_members();
   rebuild_roots();
@@ -2088,25 +2517,7 @@ std::size_t EcHnsw::compact() {
   return removed;
 }
 
-void EcHnsw::record_layer(SearchStats* stats, int layer, std::uint32_t entry, const std::vector<Cand>& out,
-                          const Counters& before, const Counters& after) const {
-  if (stats == nullptr) return;
-  LayerTrace trace;
-  trace.layer = layer;
-  trace.entry = labels_[entry];
-  trace.exit = out.empty() ? trace.entry : labels_[out.front().id];
-  trace.hops = static_cast<std::uint32_t>(after.hops - before.hops);
-  trace.dist_evals = static_cast<std::uint32_t>(after.evals - before.evals);
-  trace.best = out.empty() ? 0.0 : out.front().dist;
-  stats->layers.push_back(trace);
-}
-
 bool EcHnsw::contains(Label label) const { return id_of(label) != kNone; }
-
-int EcHnsw::level_of(Label label) const {
-  const std::uint32_t entry = id_of(label);
-  return entry == kNone ? -1 : node(entry).level;
-}
 
 bool EcHnsw::point_of(Label label, Vec& out) const {
   const std::uint32_t entry = id_of(label);
@@ -2115,13 +2526,13 @@ bool EcHnsw::point_of(Label label, Vec& out) const {
   return true;
 }
 
-std::vector<Label> EcHnsw::neighbors(Label label, int layer) const {
+std::vector<Label> EcHnsw::neighbors(Label label) const {
   settle();
   std::vector<Label> out;
   const std::uint32_t entry = id_of(label);
-  if (entry == kNone || layer < 0 || layer > node(entry).level) return out;
+  if (entry == kNone) return out;
   std::size_t count = 0;
-  const std::uint32_t* list = links(entry, layer, &count);
+  const std::uint32_t* list = links(entry, &count);
   for (std::size_t j = 0; j < count; ++j) {
     if (!dead(list[j])) out.push_back(labels_[list[j]]);
   }
@@ -2134,50 +2545,71 @@ GraphStats EcHnsw::graph_stats() const {
   s.nodes = count_;
   s.live = live_;
   s.tombstones = tombstones_;
-  s.max_level = max_level_;
+  for (const auto& router : routers_) {
+    if (router == nullptr) continue;
+    s.spheres += router->spheres().size();
+    s.levels = std::max(s.levels, router->levels());
+  }
   for (std::uint32_t id = 0; id < count_; ++id) {
-    if (dead(id)) continue;
-    const std::size_t layers = static_cast<std::size_t>(node(id).level) + 1;
-    if (s.nodes_per_layer.size() < layers) {
-      s.nodes_per_layer.resize(layers, 0);
-      s.edges_per_layer.resize(layers, 0);
-    }
-    for (std::size_t l = 0; l < layers; ++l) {
-      std::size_t count = 0;
-      (void)links(id, static_cast<int>(l), &count);
-      ++s.nodes_per_layer[l];
-      s.edges_per_layer[l] += count;
-    }
+    if (!dead(id)) s.links += block0(id)[0];
   }
   return s;
 }
 
 bool EcHnsw::check_invariants(std::string* why) const {
   settle();
+  return check_graph(why) && check_spheres(why);
+}
+
+bool EcHnsw::check_spheres(std::string* why) const {
+  const auto fail = [why](std::string message) {
+    if (why != nullptr) *why = std::move(message);
+    return false;
+  };
+  for (std::size_t ch = 0; ch < clive_.size(); ++ch) {
+    if (clive_[ch] != (routers_[ch] == nullptr ? 0 : routers_[ch]->spheres()[0].size)) return fail("a router does not hold its channel");
+  }
+  // The spheres: each entry in one, which holds it, as do those around it, and which knows its tags.
+  for (std::uint32_t id = 0; id < count_; ++id) {
+    if (dead(id)) continue;
+    const Router& router = *routers_[static_cast<std::size_t>(channel_of(id))];
+    if (lies_in_[id] == kNone) return fail("an entry in no sphere");
+    const auto& in = router.spheres()[lies_in_[id]].in;
+    if (std::find(in.begin(), in.end(), id) == in.end()) return fail("an entry in another sphere");
+    for (std::uint32_t s = lies_in_[id]; router.spheres()[s].up != kNone; s = router.spheres()[s].up) {
+      const Router::Sphere& up = router.spheres()[router.spheres()[s].up];
+      const auto at = static_cast<std::size_t>(std::find(up.in.begin(), up.in.end(), s) - up.in.begin());
+      double away[Router::kParts];
+      router.angles(row(id), up, away);
+      if (away[at] > router.spheres()[s].radius + 1e-7) return fail("an entry outside its sphere");
+    }
+    for (const std::uint32_t t : node(id).tags) {
+      if (const std::uint8_t* with = router.with(t); with != nullptr && with[lies_in_[id]] == 0) return fail("a sphere that does not know a tag in it");
+    }
+  }
+  return true;
+}
+
+bool EcHnsw::check_graph(std::string* why) const {
   const auto fail = [why](std::string message) {
     if (why != nullptr) *why = std::move(message);
     return false;
   };
   std::size_t live = 0;
   for (std::uint32_t id = 0; id < count_; ++id) {
-    const Node& nd = node(id);
-    if (nd.upper.size() != static_cast<std::size_t>(nd.level) * stride_) return fail("layer count != level + 1");
     if (dead(id)) continue;
     ++live;
     const std::uint32_t entry = id_of(labels_[id]);
     if (entry == kNone || entry != id) return fail("label map does not point at the node");
-    for (int l = 0; l <= nd.level; ++l) {
-      std::size_t count = 0;
-      const std::uint32_t* list = links(id, l, &count);
-      if (count > cap(l)) return fail("degree cap exceeded on layer " + std::to_string(l));
-      for (std::size_t i = 0; i < count; ++i) {
-        const std::uint32_t other = list[i];
-        if (other >= count_) return fail("neighbour id out of range");
-        if (other == id) return fail("self loop");
-        if (channel_of(other) != channel_of(id)) return fail("a link across channels");
-        if (node(other).level < l) return fail("neighbour does not exist on the layer");
-        if (std::find(list + i + 1, list + count, other) != list + count) return fail("duplicate neighbour");
-      }
+    std::size_t count = 0;
+    const std::uint32_t* list = links(id, &count);
+    if (count > params_.M_max0) return fail("degree cap exceeded");
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::uint32_t other = list[i];
+      if (other >= count_) return fail("neighbour id out of range");
+      if (other == id) return fail("self loop");
+      if (channel_of(other) != channel_of(id)) return fail("a link across channels");
+      if (std::find(list + i + 1, list + count, other) != list + count) return fail("duplicate neighbour");
     }
   }
   if (live != live_) return fail("live counter out of sync");
@@ -2186,18 +2618,9 @@ bool EcHnsw::check_invariants(std::string* why) const {
   for (std::uint32_t id = 0; id < count_; ++id) {
     if (!dead(id)) ++counted[static_cast<std::size_t>(channel_of(id))];
   }
-  int top = -1;
   for (std::size_t ch = 0; ch < clive_.size(); ++ch) {
     if (counted[ch] != clive_[ch]) return fail("channel counter out of sync");
-    if (clive_[ch] == 0) continue;
-    const std::uint32_t e = entry_[ch];
-    if (e == kNone || e >= count_) return fail("missing entry point");
-    if (dead(e)) return fail("entry point is a tombstone");
-    if (channel_of(e) != static_cast<int>(ch)) return fail("entry point of another channel");
-    if (node(e).level != top_[ch]) return fail("entry point level != max level");
-    top = std::max(top, top_[ch]);
   }
-  if (live_ > 0 && top != max_level_) return fail("entry point level != max level");
   // Edges: between live entries, with tags that exist, each kept at both of its ends.
   std::size_t edges_out = 0;
   std::size_t edges_in = 0;
@@ -2900,6 +3323,15 @@ bool EcHnsw::add_tag(Label label, const std::string& tag) {
   tags.insert(at, t);
   if (tag_members_.size() <= t) tag_members_.resize(t + 1);
   tag_members_[t].push_back(entry);
+  if (lies_in_[entry] != kNone && !own_ways_.empty()) own_came(entry, t);
+  if (tag_members_[t].size() == Router::kCommon) route_tag(t);
+  if (tag_members_[t].size() > Router::kCommon && lies_in_[entry] != kNone) {
+    Router& router = *routers_[static_cast<std::size_t>(channel_of(entry))];
+    if (router.knows(t)) {
+      router.mark(t, lies_in_[entry]);
+      if (tag_members_[t].size() >= 2 * router.judged(t).at) judge(channel_of(entry), t);
+    }
+  }
   touch(entry, kDirtyMeta);
   return true;
 }
@@ -2920,6 +3352,7 @@ bool EcHnsw::remove_tag(Label label, const std::string& tag) {
   const auto at = std::lower_bound(tags.begin(), tags.end(), t);
   if (at == tags.end() || *at != t) return false;
   tags.erase(at, at + 1);
+  if (lies_in_[entry] != kNone && !own_ways_.empty()) own_gone(entry, t);
   auto& members = tag_members_[t];
   const auto member = std::find(members.begin(), members.end(), entry);
   members.erase(member, member + 1);
@@ -2967,7 +3400,7 @@ void EcHnsw::search_layer_tagged(const double* q, double omega_q, const std::vec
     open.pop_back();
     ++c.hops;
     std::size_t count = 0;
-    const std::uint32_t* list = links(cur.id, 0, &count);
+    const std::uint32_t* list = links(cur.id, &count);
     s.ids.clear();
     for (std::size_t j = 0; j < count; ++j) {
       if (s.visit(list[j])) {
@@ -3089,15 +3522,14 @@ void EcHnsw::parallel_for(std::size_t n, unsigned threads, const std::function<v
   }
 }
 
-std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,
+std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs,
                                  unsigned threads) {
-  return insert_batch(labels, vs, keys, nullptr, threads);
+  return insert_batch(labels, vs, nullptr, threads);
 }
 
-std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs, const std::vector<std::uint64_t>& keys,
+std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::vector<Vec>& vs,
                                  const std::vector<std::vector<std::uint32_t>>* held_by, unsigned threads) {
   if (labels.size() != vs.size()) throw std::invalid_argument("a batch needs one vector for each label");
-  if (!keys.empty() && keys.size() != labels.size()) throw std::invalid_argument("a batch needs one key for each label");
   {
     std::unordered_set<Label> seen;
     seen.reserve(labels.size());
@@ -3121,8 +3553,8 @@ std::size_t EcHnsw::insert_batch(const std::vector<Label>& labels, const std::ve
     for (std::size_t i = first; i < first + count; ++i) {
       const Vec unit = normalize(vs[i]);
       std::uint32_t id = 0;
-      id = add_graded(labels[i], unit, Grade::Point, keys.empty() ? Rng::mix(labels[i], 0) : keys[i]);
-      (void)link_new(id, wait);
+      id = add_graded(labels[i], unit, Grade::Point);
+      link_new(id, wait);
       part.push_back(id);
     }
     // What each point meets: found on the threads (the spheres that hold it, walked down
@@ -3169,36 +3601,34 @@ void EcHnsw::IdSet::erase(std::uint32_t id) {
   at[id] = kNone;
 }
 
-std::uint32_t EcHnsw::add_graded(Label label, const Vec& unit, Grade grade, std::uint64_t key) {
+std::uint32_t EcHnsw::add_graded(Label label, const Vec& unit, Grade grade) {
   if (unit.size() != space_.manifold.dim) throw std::invalid_argument("vector dimension does not match the space");
   if (id_of(label) != kNone) throw std::invalid_argument("label already present in the index");
   if (count_ >= kNone - 1) throw std::length_error("index is full");  // GCOVR_EXCL_LINE: 4 billion entries
   const double omega = space_.omega(unit);
-  const int level = key_level(key, params_.M, omega / space_.field.omega0(), params_.alpha, params_.max_level);
-  const std::uint32_t id = add_node(label, unit, omega, level);
+  const std::uint32_t id = add_node(label, unit, omega);
   set_grade(id, static_cast<std::uint8_t>(grade));
   return id;
 }
 
-int EcHnsw::insert_point(Label label, const Vec& v, std::uint64_t key, const std::vector<std::string>& tags) {
-  const std::uint32_t id = add_graded(label, normalize(v), Grade::Point, key);
-  const int level = link_new(id, expect(waiting_threads_));
+void EcHnsw::insert_point(Label label, const Vec& v, const std::vector<std::string>& tags) {
+  const std::uint32_t id = add_graded(label, normalize(v), Grade::Point);
+  link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   meet_new(id);
-  return level;
 }
 
-int EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, std::uint64_t key, const std::vector<std::string>& tags) {
-  return insert_sphere(label, centre, radius, key, tags, nullptr);
+void EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, const std::vector<std::string>& tags) {
+  return insert_sphere(label, centre, radius, tags, nullptr);
 }
 
-int EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, std::uint64_t key, const std::vector<std::string>& tags,
+void EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, const std::vector<std::string>& tags,
                           const Fit* fit) {
   const double r = clamp_radius(radius);
   if (r <= 0.0) throw std::invalid_argument("a sphere's radius must be greater than 0");
-  const std::uint32_t id = add_graded(label, normalize(centre), Grade::Sphere, key);
+  const std::uint32_t id = add_graded(label, normalize(centre), Grade::Sphere);
   node_w(id).radius = r;
-  const int level = link_new(id, expect(waiting_threads_));
+  link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   if (fit != nullptr) {  // it holds nothing
     put_inside(id, fit->holders);
@@ -3206,7 +3636,6 @@ int EcHnsw::insert_sphere(Label label, const Vec& centre, double radius, std::ui
   } else {
     meet_new(id);
   }
-  return level;
 }
 
 std::string EcHnsw::make_shape(const std::vector<Label>& points, Shape* shape, Vec* centre) const {
@@ -3282,30 +3711,29 @@ std::string EcHnsw::shape_error(const std::vector<Label>& points) const {
   return make_shape(points, &shape, &centre);
 }
 
-int EcHnsw::insert_shape(Label label, Shape shape, const Vec& centre, Grade grade, std::uint64_t key, const std::vector<std::string>& tags) {
-  const std::uint32_t id = add_graded(label, centre, grade, key);
+void EcHnsw::insert_shape(Label label, Shape shape, const Vec& centre, Grade grade, const std::vector<std::string>& tags) {
+  const std::uint32_t id = add_graded(label, centre, grade);
   if (grade == Grade::Circle) circle_ids_.push_back(id);
   shapes_.emplace(id, std::move(shape));
-  const int level = link_new(id, expect(waiting_threads_));
+  link_new(id, expect(waiting_threads_));
   for (const std::string& tag : tags) add_tag(label, tag);
   meet_new(id);
-  return level;
 }
 
-int EcHnsw::insert_pair(Label label, Label a, Label b, std::uint64_t key, const std::vector<std::string>& tags) {
+void EcHnsw::insert_pair(Label label, Label a, Label b, const std::vector<std::string>& tags) {
   Shape shape;
   Vec centre;
   const std::string why = make_shape({a, b}, &shape, &centre);
   if (!why.empty()) throw std::invalid_argument(why);
-  return insert_shape(label, std::move(shape), centre, Grade::Pair, key, tags);
+  return insert_shape(label, std::move(shape), centre, Grade::Pair, tags);
 }
 
-int EcHnsw::insert_circle(Label label, Label a, Label b, Label c, std::uint64_t key, const std::vector<std::string>& tags) {
+void EcHnsw::insert_circle(Label label, Label a, Label b, Label c, const std::vector<std::string>& tags) {
   Shape shape;
   Vec centre;
   const std::string why = make_shape({a, b, c}, &shape, &centre);
   if (!why.empty()) throw std::invalid_argument(why);
-  return insert_shape(label, std::move(shape), centre, Grade::Circle, key, tags);
+  return insert_shape(label, std::move(shape), centre, Grade::Circle, tags);
 }
 
 void EcHnsw::pair_ends(std::uint32_t x, Vec& a, Vec& b) const {
@@ -4191,11 +4619,10 @@ EcHnsw::Place EcHnsw::find_place(std::uint64_t seed, const Vec& centre, double r
 
 std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& labels, const std::vector<Vec>& centres,
                                                     const std::vector<double>& radii, const std::vector<std::vector<Label>>& withins,
-                                                    const std::vector<std::uint64_t>& keys,
                                                     const std::vector<std::vector<std::string>>& tags, unsigned threads) {
   const std::size_t n = labels.size();
-  if (centres.size() != n || radii.size() != n || withins.size() != n || keys.size() != n || (!tags.empty() && tags.size() != n)) {
-    throw std::invalid_argument("fit_spheres needs one centre, one radius, one list of spheres and one key for each label");
+  if (centres.size() != n || radii.size() != n || withins.size() != n || (!tags.empty() && tags.size() != n)) {
+    throw std::invalid_argument("fit_spheres needs one centre, one radius and one list of spheres for each label");
   }
   std::vector<std::vector<std::uint32_t>> in(n);
   std::vector<double> r(n);
@@ -4235,7 +4662,7 @@ std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& la
       });
       if (met) place = find_place(labels[at], centres[at], r[at], in[at]);
       if (place.lies.empty()) continue;
-      (void)insert_sphere(labels[at], place.at, place.radius, keys[at], tags.empty() ? none : tags[at], &place.fit);
+      (void)insert_sphere(labels[at], place.at, place.radius, tags.empty() ? none : tags[at], &place.fit);
       fresh.push_back(id_of(labels[at]));
       out[at] = std::move(place.lies);
     }
@@ -4244,11 +4671,11 @@ std::vector<std::vector<Label>> EcHnsw::fit_spheres(const std::vector<Label>& la
 }
 
 std::vector<std::vector<Label>> EcHnsw::fit_points(const std::vector<Label>& labels, const std::vector<Vec>& centres,
-                                                   const std::vector<std::vector<Label>>& withins, const std::vector<std::uint64_t>& keys,
+                                                   const std::vector<std::vector<Label>>& withins,
                                                    const std::vector<std::vector<std::string>>& tags, unsigned threads) {
   const std::size_t n = labels.size();
-  if (centres.size() != n || withins.size() != n || keys.size() != n || (!tags.empty() && tags.size() != n)) {
-    throw std::invalid_argument("fit_points needs one centre, one list of spheres and one key for each label");
+  if (centres.size() != n || withins.size() != n || (!tags.empty() && tags.size() != n)) {
+    throw std::invalid_argument("fit_points needs one centre and one list of spheres for each label");
   }
   std::vector<std::vector<std::uint32_t>> in(n);
   {
@@ -4291,17 +4718,15 @@ std::vector<std::vector<Label>> EcHnsw::fit_points(const std::vector<Label>& lab
     }
     std::vector<Label> new_labels;
     std::vector<Vec> new_places;
-    std::vector<std::uint64_t> new_keys;
     std::vector<std::vector<std::uint32_t>> new_holders;
     for (std::size_t i = 0; i < count; ++i) {
       if (places[i].lies.empty() || taken[i] != 0) continue;
       out[first + i] = std::move(places[i].lies);
       new_labels.push_back(labels[first + i]);
       new_places.push_back(std::move(places[i].at));
-      new_keys.push_back(keys[first + i]);
       new_holders.push_back(std::move(places[i].fit.holders));
     }
-    if (!new_labels.empty()) (void)insert_batch(new_labels, new_places, new_keys, &new_holders, threads);
+    if (!new_labels.empty()) (void)insert_batch(new_labels, new_places, &new_holders, threads);
     if (!tags.empty()) {
       for (std::size_t i = 0; i < count; ++i) {
         if (out[first + i].empty()) continue;
@@ -4313,7 +4738,7 @@ std::vector<std::vector<Label>> EcHnsw::fit_points(const std::vector<Label>& lab
       const std::size_t at = first + i;
       Place place = find_place(labels[at], centres[at], 0.0, in[at]);
       if (place.lies.empty()) continue;
-      (void)insert_point(labels[at], place.at, keys[at], tags.empty() ? std::vector<std::string>{} : tags[at]);
+      (void)insert_point(labels[at], place.at, tags.empty() ? std::vector<std::string>{} : tags[at]);
       out[at] = std::move(place.lies);
     }
   }
@@ -4455,10 +4880,6 @@ bool EcHnsw::wait_no_more(std::uint32_t id) {
   links_of_group(group).making.reset();  // begun with it
   if (group != 0) return true;
   waiting_.erase(std::lower_bound(waiting_.begin(), waiting_.end(), id));
-  if (node(id).level == max_level_) {  // nothing may be left as high as it was
-    max_level_ = *std::max_element(top_.begin(), top_.end());
-    for (const std::uint32_t other : waiting_) max_level_ = std::max(max_level_, node(other).level);
-  }
   return true;
 }
 
@@ -4479,7 +4900,6 @@ EcHnsw::Kept EcHnsw::take_out(std::uint32_t x) {
   Kept k;
   k.label = labels_[x];
   k.grade = grade_at(x);
-  k.level = node(x).level;
   k.at.assign(row(x), row(x) + dim_);
   k.radius = node(x).radius;
   for (const std::uint32_t h : holders_linked(x)) k.holders.push_back(labels_[h]);
@@ -4494,10 +4914,10 @@ EcHnsw::Kept EcHnsw::take_out(std::uint32_t x) {
 
 void EcHnsw::put_back(const Kept& k) {
   const Vec unit = normalize(k.at);
-  const std::uint32_t id = add_node(k.label, unit, space_.omega(unit), k.level);
+  const std::uint32_t id = add_node(k.label, unit, space_.omega(unit));
   set_grade(id, static_cast<std::uint8_t>(k.grade));
   node_w(id).radius = k.radius;
-  (void)link_new(id, expect(waiting_threads_));
+  link_new(id, expect(waiting_threads_));
   for (const std::string& tag : k.tags) add_tag(k.label, tag);
   meet_holders(id, k.holders);
 }
@@ -4577,6 +4997,7 @@ void EcHnsw::widen(Label label) {
     const double r = room(Vec(row(x), row(x) + dim_), holders);
     if (r > 0.0) {
       links_of_group(group_of(x)).making.reset();
+      unroute(x);
       --clive_[static_cast<std::size_t>(channel_of(x))];
       set_grade(x, static_cast<std::uint8_t>(Grade::Sphere));
       ++clive_[static_cast<std::size_t>(channel_of(x))];
@@ -4675,7 +5096,7 @@ const char* EcHnsw::why_not_in(Label label, Label holder) const {
   return std::any_of(above.begin(), above.end(), [label](const Hit& hit) { return hit.label == label; }) ? "it lies in that itself" : nullptr;
 }
 
-void EcHnsw::put(Label label, const Vec& about, const std::vector<Label>& within, std::uint64_t key, const std::vector<std::string>& tags,
+void EcHnsw::put(Label label, const Vec& about, const std::vector<Label>& within, const std::vector<std::string>& tags,
                  bool there) {
   if (about.size() != dim_) throw std::invalid_argument("vector dimension does not match the space");
   for (const Label h : within) {
@@ -4693,8 +5114,8 @@ void EcHnsw::put(Label label, const Vec& about, const std::vector<Label>& within
   if (id_of(label) == kNone) {
     widen_them();
     const Vec at = place_for(label, about, holders);
-    const std::uint32_t id = add_graded(label, at, Grade::Point, key);
-    (void)link_new(id, expect(waiting_threads_));
+    const std::uint32_t id = add_graded(label, at, Grade::Point);
+    link_new(id, expect(waiting_threads_));
     for (const std::string& tag : tags) add_tag(label, tag);
     meet_holders(id, holders);
     return;
@@ -4797,12 +5218,11 @@ std::size_t EcHnsw::put_where(const std::vector<Thing>& things, std::size_t firs
   const auto tags_of_it = [](const Thing& t) -> const std::vector<std::string>& { return t.tags == nullptr ? none : *t.tags; };
   const Thing& t = things[first];
   if (t.radius > 0.0) {
-    (void)insert_sphere(t.label, *t.about, t.radius, t.key, tags_of_it(t));
+    (void)insert_sphere(t.label, *t.about, t.radius, tags_of_it(t));
     return first + 1;
   }
   std::vector<Label> labels;
   std::vector<Vec> places;
-  std::vector<std::uint64_t> keys;
   std::unordered_set<Label> seen;
   std::size_t i = first;
   for (; i < things.size(); ++i) {
@@ -4810,9 +5230,8 @@ std::size_t EcHnsw::put_where(const std::vector<Thing>& things, std::size_t firs
     if (!one.in.empty() || !one.there || one.radius > 0.0 || id_of(one.label) != kNone || !seen.insert(one.label).second) break;
     labels.push_back(one.label);
     places.push_back(*one.about);
-    keys.push_back(one.key);
   }
-  (void)insert_batch(labels, places, keys, threads);
+  (void)insert_batch(labels, places, threads);
   for (std::size_t k = first; k < i; ++k) {
     for (const std::string& tag : tags_of_it(things[k])) add_tag(things[k].label, tag);
   }
@@ -4829,7 +5248,6 @@ std::size_t EcHnsw::put_fitting(const std::vector<Thing>& things, std::size_t fi
   std::vector<Vec> centres;
   std::vector<double> radii;
   std::vector<std::vector<Label>> in;
-  std::vector<std::uint64_t> keys;
   std::vector<std::vector<std::string>> tags;
   std::unordered_set<Label> together;
   std::size_t i = first;
@@ -4842,11 +5260,10 @@ std::size_t EcHnsw::put_fitting(const std::vector<Thing>& things, std::size_t fi
     centres.push_back(*t.about);
     radii.push_back(t.radius);
     in.push_back(t.in);
-    keys.push_back(t.key);
     tags.push_back(t.tags == nullptr ? none : *t.tags);
   }
   const std::vector<std::vector<Label>> lies =
-      points ? fit_points(labels, centres, in, keys, tags, threads) : fit_spheres(labels, centres, radii, in, keys, tags, threads);
+      points ? fit_points(labels, centres, in, tags, threads) : fit_spheres(labels, centres, radii, in, tags, threads);
   for (std::size_t k = 0; k < lies.size(); ++k) {
     if (lies[k].empty()) {
       put_new(things[first + k]);
@@ -4862,7 +5279,7 @@ std::size_t EcHnsw::put_fitting(const std::vector<Thing>& things, std::size_t fi
 
 /// One new entry that goes where there is room for it.
 void EcHnsw::put_new(const Thing& t) {
-  put(t.label, *t.about, t.in, t.key, t.tags == nullptr ? std::vector<std::string>{} : *t.tags, t.there);
+  put(t.label, *t.about, t.in, t.tags == nullptr ? std::vector<std::string>{} : *t.tags, t.there);
   if (t.radius <= 0.0) return;
   widen(t.label);
   const std::uint32_t id = id_of(t.label);
@@ -4877,7 +5294,7 @@ void EcHnsw::put_new(const Thing& t) {
 /// One the index holds: tagged, put in more, moved, resized.
 void EcHnsw::put_again(const Thing& t) {
   if (!t.in.empty()) {
-    put(t.label, *t.about, t.in, t.key, t.tags == nullptr ? std::vector<std::string>{} : *t.tags, t.there);
+    put(t.label, *t.about, t.in, t.tags == nullptr ? std::vector<std::string>{} : *t.tags, t.there);
   } else {
     if (t.tags != nullptr) {
       for (const std::string& tag : *t.tags) add_tag(t.label, tag);
@@ -4887,27 +5304,46 @@ void EcHnsw::put_again(const Thing& t) {
   if (t.radius >= 0.0) (void)set_radius(t.label, t.radius);
 }
 
-/// The hits of one grade along its links, the nearest first: a beam `width` wide, which with a tag only the entries that carry
-/// it fill.
-std::vector<Hit> EcHnsw::search_in(const Vec& q_raw, std::size_t ch, std::size_t width, std::uint32_t tag, SearchStats* stats) const {
+/// The hits of one grade, the nearest first.
+std::vector<Hit> EcHnsw::search_in(const Vec& q_raw, std::size_t ch, std::size_t k, std::size_t width, double within, std::uint32_t tag, bool whole,
+                                   bool alone, SearchStats* stats, bool* all) const {
   const Vec q = normalize(q_raw);
   const double omega_q = space_.omega(q);
+  const Router& router = *routers_[ch];
+  const bool known = tag != kNone && router.knows(tag);
   Counters c;
-  std::vector<Cand> cur{Cand{dist_query(q.data(), omega_q, entry_[ch], c), entry_[ch]}};
-  for (int l = top_[ch]; l >= 0; --l) {
-    const Counters before = c;
-    const std::uint32_t entry = cur.front().id;
-    if (l == 0 && tag != kNone) {
-      search_layer_tagged(q.data(), omega_q, cur, width, c, tag, cur);
-    } else {
-      search_layer(q.data(), omega_q, cur, l == 0 ? width : 1, l, c, kNone, cur);
+  std::vector<Cand> cur;
+  // To the end by the spheres where that is mostly soon reached; else only as far as the links between near neighbours go on well from.
+  const bool close = (tag == kNone || known) && router.closes(tag);
+  *all = false;
+  const OwnWays* own = known && !close && params_.memory == 0 ? own_ways(ch, tag, alone) : nullptr;
+  if (whole && !close && own == nullptr) return {};
+  Counters by_spheres;
+  if (own != nullptr) {
+    search_own(q.data(), omega_q, k, width, within, *own, by_shorts(ch), c, by_spheres, all, cur);
+  } else {
+    const bool unsure = !close && tag == kNone && params_.memory == 0;
+    const std::size_t most = close ? std::max(most_through(tag), kEachWanted * k) : unsure ? kThrough : kFirst;
+    *all = through_spheres(q.data(), omega_q, router, k, within, known ? tag : kNone, most, c, cur, unsure);
+    if (tag != kNone && !known) *all = false;  // it looked at all alike
+    by_spheres = c;
+    if (!*all && !whole) {
+      if (tag != kNone) {
+        search_layer_tagged(q.data(), omega_q, cur, width, c, tag, cur);
+      } else if (!by_shorts(ch) || !search_short(q.data(), omega_q, cur, width, c, cur, nullptr)) {
+        search_layer(q.data(), omega_q, cur, width, c, kNone, cur);
+      }
     }
-    record_layer(stats, l, entry, cur, before, c);
   }
   if (stats != nullptr) {
     stats->hops += c.hops;
     stats->dist_evals += c.evals;
+    const auto count = [](std::uint64_t n) { return static_cast<std::uint32_t>(n); };
+    stats->channels.push_back(ChannelTrace{static_cast<Grade>(ch % kChannels), count((own != nullptr ? *own->router : router).spheres().size()),
+                                           count(by_spheres.hops), count(by_spheres.evals), *all, count(c.hops - by_spheres.hops),
+                                           count(c.evals - by_spheres.evals), own != nullptr, cur.empty() ? 0.0 : cur.front().dist});
   }
+  if (whole && !*all && own == nullptr) return {};
   std::vector<Hit> hits;
   hits.reserve(cur.size());
   for (const Cand& one : cur) {
@@ -4985,6 +5421,11 @@ std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats
   if (q.size() != dim_) throw std::invalid_argument("query dimension does not match the space");
   const std::uint32_t tag = wanted.tag.empty() ? kNone : tag_id(wanted.tag);
   if (live_ == 0 || wanted.k == 0 || (!wanted.tag.empty() && tag == kNone)) return {};
+  if (tag != kNone && tombstones_ == 0 && tag_members_[tag].size() == live_ && !wanted.exact) {  // all have it
+    Wanted any = wanted;
+    any.tag.clear();
+    return nearest(q, any, stats, without, things, alone);
+  }
   bool scanned = wanted.exact;
   if (!scanned && tag != kNone) {
     // Where few have the tag, comparing them all takes less than a beam that looks for them.
@@ -4992,15 +5433,16 @@ std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats
     const auto width = static_cast<double>(std::max(params_.ef_search, std::min(wanted.k, live_)));
     scanned = m * m <= width * static_cast<double>(params_.M_max0) * static_cast<double>(live_);
   }
-  if (scanned) return scan(q, wanted, stats, without, things, kEvery);
+  // Of many that have it the spheres know it: they may say at once which are nearest.
+  const bool whole = scanned && !wanted.exact && tag_members_[tag].size() >= Router::kCommon;
+  if (scanned && !whole) return scan(q, wanted, stats, without, things, kEvery);
   std::vector<Hit> found;
   for (std::size_t group = 0; group <= parts_.size(); ++group) {
     // A part is looked into when something in there may be nearer than what was found.
     const double farthest = found.size() < wanted.k ? wanted.within : std::min(wanted.within, found.back().dist);
     if (group > 0 && least_to(parts_[group - 1], normalize(q), space_.omega(normalize(q))) > farthest) continue;
-    if (along_links(group, alone)) {
-      search_group(q, wanted, stats, without, things, group, tag, found);
-    } else {
+    const bool linked = whole ? may_link(group, tag, alone) : along_links(group, alone);
+    if (!linked || !search_group(q, wanted, stats, without, things, group, tag, whole, alone, found)) {
       const std::vector<Hit> hits = scan(q, wanted, stats, without, things, group);
       found.insert(found.end(), hits.begin(), hits.end());
     }
@@ -5010,9 +5452,10 @@ std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats
   return found;
 }
 
-/// The hits of one group along its links, behind those found already.
-void EcHnsw::search_group(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,
-                          std::size_t group, std::uint32_t tag, std::vector<Hit>& found) const {
+/// The hits of one group, behind those found already. False, and nothing is added: with `whole`, when the spheres alone do not tell.
+bool EcHnsw::search_group(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,
+                          std::size_t group, std::uint32_t tag, bool whole, bool alone, std::vector<Hit>& found) const {
+  const std::size_t before = found.size();
   for (std::size_t ch = group * kChannels + 1; ch < (group + 1) * kChannels; ++ch) {
     const auto grade = static_cast<Grade>(ch % kChannels);
     const std::size_t live = clive_[ch];
@@ -5023,17 +5466,24 @@ void EcHnsw::search_group(const Vec& q, const Wanted& wanted, SearchStats* stats
     if (k == std::numeric_limits<std::size_t>::max()) want = params_.ef_search;
     for (;; want *= 4) {
       const std::size_t ask = std::min(want, live);
-      std::vector<Hit> hits = search_in(q, ch, std::max(params_.ef_search, ask), tag, stats);
+      bool all = false;
+      std::vector<Hit> hits = search_in(q, ch, ask, std::max(params_.ef_search, ask), wanted.within, tag, whole, alone, stats, &all);
+      if (whole && !all && hits.empty()) {
+        found.resize(before);
+        return false;
+      }
+      const bool few = all && hits.size() < ask;  // there are no more
       const std::size_t met = hits.size();
       std::erase_if(hits, [&](const Hit& hit) { return hit.dist > wanted.within; });
       const bool beyond = hits.size() < met;
       if (!without.empty()) std::erase_if(hits, [&](const Hit& hit) { return without.count(hit.label) != 0; });
-      if (hits.size() >= k || beyond || ask >= live) {
+      if (hits.size() >= k || beyond || few || ask >= live) {
         found.insert(found.end(), hits.begin(), hits.end());
         break;
       }
     }
   }
+  return true;
 }
 
 std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats* stats) const { return nearest(q, wanted, stats, {}, false, true); }
@@ -5183,23 +5633,20 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
     }
     return out.record(spacefile::kGrade, g);
   };
-  // The lists of layers 0 .. level: their number, then each one's length and ids.
+  // Its links. Before 15.0 there were layers of them: how many, then each one's length and ids.
   const auto put_lists = [&](std::uint32_t id) {
-    const int level = node(id).level;
-    p.u32(static_cast<std::uint32_t>(level + 1));
-    for (int l = 0; l <= level; ++l) {
-      std::size_t count = 0;
-      const std::uint32_t* list = links(id, l, &count);
-      p.u32(static_cast<std::uint32_t>(count));
-      for (std::size_t j = 0; j < count; ++j) p.u32(list[j]);
-    }
+    std::size_t count = 0;
+    const std::uint32_t* list = links(id, &count);
+    p.u32(1);
+    p.u32(static_cast<std::uint32_t>(count));
+    for (std::size_t j = 0; j < count; ++j) p.u32(list[j]);
   };
   const auto node_record = [&](std::uint32_t id) {
     const Node& n = node(id);
     p.clear();
     p.u32(id);
     p.u64(labels_[id]);
-    p.i32(n.level);
+    p.i32(0);  // its level, up to 14.6
     p.u8(dead(id) ? 1 : 0);
     p.f64(n.radius);
     put_tags(p, n.tags);
@@ -5348,8 +5795,8 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
   if (ok) {
     p.clear();
     p.u32(static_cast<std::uint32_t>(count_));
-    p.u32(entry_[0]);
-    p.i32(max_level_);
+    p.u32(kNone);
+    p.i32(live_ > 0 ? 0 : -1);  // the highest level, up to 14.6
     p.u64(live_);
     p.u64(tombstones_);
     for (const std::uint64_t word : Rng(params_.seed).state()) p.u64(word);  // releases before 5.0 drew levels from it
@@ -5359,10 +5806,20 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
   if (ok) {
     p.clear();
     for (std::size_t ch = 0; ch < kChannels; ++ch) {
-      p.u32(entry_[ch]);
-      p.i32(top_[ch]);
+      // Where releases up to 14.6 begin a search.
+      p.u32(routers_[ch] == nullptr ? kNone : routers_[ch]->any());
+      p.i32(clive_[ch] > 0 ? 0 : -1);
     }
     ok = out.record(spacefile::kChannels, p);
+  }
+  // One record of them at least where entries were written, as they are read only when they come after those.
+  bool needed = full || !dirty_list_.empty() || saved_nodes_ < count_;
+  for (std::size_t ch = 1; ok && ch < kChannels; ++ch) {
+    if (routers_[ch] == nullptr && !(needed && ch + 1 == kChannels)) continue;
+    if (routers_[ch] == nullptr) routers_[ch] = new_router();
+    if (!full && !needed && !routers_[ch]->has_changed()) continue;
+    needed = false;
+    ok = routers_[ch]->save(static_cast<std::uint32_t>(ch), full, [&](const spacefile::Out& spheres) { return out.record(spacefile::kSpheres, spheres); });
   }
   clear_dirty();
   edge_journal_.clear();
@@ -5375,6 +5832,8 @@ bool EcHnsw::save_records(spacefile::Writer& out, bool full) {
 
 void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
   trim_now();
+  // A release up to 14.6 that added to the file knew nothing of the spheres in it.
+  if (type == spacefile::kNode || type == spacefile::kLinks || type == spacefile::kMeta || type == spacefile::kGrade) spheres_read_ = false;
   const auto read_tags = [&](ShortList<std::uint32_t>& tags) {
     const std::uint32_t n = in.u32();
     if (n > in.left() / 4) bad_record("a tag list runs past its record");
@@ -5385,25 +5844,20 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
       if (i > 0 && tags[i] <= tags[i - 1]) bad_record("tag ids out of order");
     }
   };
-  // The lists of layers 0 .. level, into `first` (layer 0) and `upper`.
+  // An entry's links into `first`; those of the layers that were above them up to 14.6 are read past.
   std::vector<std::uint32_t> first;
-  const auto read_lists = [&](ShortList<std::uint32_t>& upper, int level) {
+  const auto read_lists = [&] {
     const std::uint32_t layers = in.u32();
-    if (static_cast<std::int64_t>(layers) != static_cast<std::int64_t>(level) + 1) bad_record("the layer count is not the level + 1");
-    upper.resize((layers - 1) * stride_);
+    if (layers < 1 || layers > 1 + static_cast<std::uint32_t>(params_.max_level)) bad_record("a level out of range");
     for (std::uint32_t l = 0; l < layers; ++l) {
       const std::uint32_t n = in.u32();
       if (n > in.left() / 4) bad_record("a list of links runs past its record");
-      if (n > cap(static_cast<int>(l))) bad_record("degree cap exceeded on layer " + std::to_string(l));
-      std::uint32_t* list = nullptr;
-      if (l == 0) {
-        first.resize(n);
-        list = first.data();
-      } else {
-        list = upper.data() + (l - 1) * stride_;
-        *list++ = n;
+      if (l == 0 && n > params_.M_max0) bad_record("degree cap exceeded");
+      if (l == 0) first.resize(n);
+      for (std::uint32_t i = 0; i < n; ++i) {
+        const std::uint32_t other = in.u32();
+        if (l == 0) first[i] = other;
       }
-      for (std::uint32_t i = 0; i < n; ++i) list[i] = in.u32();
     }
   };
   const auto read_radius = [&]() {
@@ -5461,8 +5915,7 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
       if (id > count_ || id >= kNone - 1) bad_record("an entry out of order");
       const Label label = in.u64();
       Node fresh;
-      fresh.level = in.i32();
-      if (fresh.level < 0 || fresh.level > params_.max_level) bad_record("a level out of range");
+      (void)in.i32();  // its level, up to 14.6
       const std::uint8_t deleted = in.u8();
       if (deleted > 1) bad_record("a flag out of range");
       fresh.radius = read_radius();
@@ -5474,7 +5927,7 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
         x = in.f64();
         if (!std::isfinite(x)) bad_record("a coordinate that is not finite");
       }
-      read_lists(fresh.upper, fresh.level);
+      read_lists();
       if (id < count_) {  // a later version of the entry
         if (labels_[id] != label) bad_record("an entry changed its label");
         if (dead(id) && deleted == 0) bad_record("a removed entry came back");
@@ -5483,19 +5936,17 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
         set_omega(id, 1.0);
       } else {
         if (deleted == 0 && id_of(label) != kNone) bad_record("a label used twice");
-        (void)add_node(label, point, 1.0, fresh.level);
+        (void)add_node(label, point, 1.0);
         node_w(id) = std::move(fresh);
       }
       set_dead(id, deleted);
-      set_links(id, 0, first.data(), first.size());
+      set_links(id, first.data(), first.size());
       break;
     }
     case spacefile::kLinks: {
       const std::uint32_t id = existing();
-      ShortList<std::uint32_t> upper;
-      read_lists(upper, node(id).level);
-      node_w(id).upper = std::move(upper);
-      set_links(id, 0, first.data(), first.size());
+      read_lists();
+      set_links(id, first.data(), first.size());
       break;
     }
     case spacefile::kMeta: {
@@ -5511,8 +5962,8 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
     }
     case spacefile::kState: {
       if (in.u32() != count_) bad_record("the state counts another number of entries");
-      entry_[0] = in.u32();
-      max_level_ = in.i32();
+      (void)in.u32();
+      (void)in.i32();
       live_ = static_cast<std::size_t>(in.u64());
       tombstones_ = static_cast<std::size_t>(in.u64());
       for (int word = 0; word < 4; ++word) (void)in.u64();  // what releases before 5.0 drew levels from
@@ -5570,10 +6021,22 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
     }
     case spacefile::kChannels: {
       for (std::size_t ch = 0; ch < kChannels; ++ch) {
-        entry_[ch] = in.u32();
-        top_[ch] = in.i32();
+        (void)in.u32();  // where a search began, up to 14.6
+        (void)in.i32();
       }
       break;
+    }
+    case spacefile::kSpheres: {
+      const std::uint32_t ch = in.u32();
+      if (ch < 1 || ch >= kChannels) bad_record("spheres of no channel");
+      if (routers_[ch] == nullptr) routers_[ch] = new_router();
+      try {
+        routers_[ch]->load(in);
+      } catch (const std::runtime_error& e) {
+        bad_record(e.what());
+      }
+      spheres_read_ = true;
+      return;
     }
     default:
       return;  // the records of the field and the directory are read by their owners
@@ -5584,12 +6047,10 @@ void EcHnsw::load_record(std::uint8_t type, spacefile::In& in) {
 void EcHnsw::finish_load() {
   for (std::uint32_t id = 0; id < count_; ++id) {
     trim_now();
-    for (int l = 0; l <= node(id).level; ++l) {
-      std::size_t count = 0;
-      const std::uint32_t* list = links(id, l, &count);
-      for (std::size_t j = 0; j < count; ++j) {
-        if (list[j] >= count_) bad_record("a link to an entry that does not exist");
-      }
+    std::size_t count = 0;
+    const std::uint32_t* list = links(id, &count);
+    for (std::size_t j = 0; j < count; ++j) {
+      if (list[j] >= count_) bad_record("a link to an entry that does not exist");
     }
   }
   std::fill(clive_.begin(), clive_.end(), 0);
@@ -5599,16 +6060,13 @@ void EcHnsw::finish_load() {
     if (grade_byte(id) == 0) bad_record("an entry without its grade");
     ++clive_[static_cast<std::size_t>(channel_of(id))];
   }
-  for (std::size_t ch = 0; ch < kChannels; ++ch) {
-    if (clive_[ch] > 0 && (entry_[ch] == kNone || entry_[ch] >= count_)) bad_record("no entry point");
-  }
   for (std::uint32_t id = 0; id < count_; ++id) {
     for (const MeetRef& m : meet_list(id)) {
       if (m.id >= count_) bad_record("a meet with an entry that does not exist");
     }
   }
   std::string why;
-  if (!check_invariants(&why)) bad_record(why);
+  if (!check_graph(&why)) bad_record(why);
   rebuild_roots();
   for (std::uint32_t id = 0; id < count_; ++id) set_omega(id, omega_at(id));
   circle_ids_.clear();
@@ -5620,6 +6078,30 @@ void EcHnsw::finish_load() {
   saved_nodes_ = count_;
   saved_tags_ = tag_names_.size();
   renumbered_ = false;
+  // The spheres as they were; where the file has none that fit, they are made when a search first needs them.
+  bool fit = spheres_read_;
+  for (std::size_t ch = 1; fit && ch < kChannels; ++ch) {
+    if (routers_[ch] == nullptr) {
+      fit = clive_[ch] == 0;
+    } else {
+      fit = routers_[ch]->loaded(
+          clive_[ch], [&](std::uint32_t id) { return !dead(id) && static_cast<std::size_t>(channel_of(id)) == ch; }, lies_in_);
+    }
+  }
+  if (!fit) {
+    for (auto& router : routers_) router.reset();
+    std::fill(lies_in_.begin(), lies_in_.end(), kNone);
+    waiting_threads_ = 0;
+    own_links_.state.store(kWaiting, std::memory_order_relaxed);
+    return;
+  }
+  for (std::uint32_t id = 0; id < count_; ++id) shorten(id);
+  for (std::size_t ch = 1; ch < kChannels; ++ch) {
+    if (routers_[ch] == nullptr) continue;
+    know_tags(static_cast<int>(ch));
+    for (const std::uint32_t t : routers_[ch]->known_tags()) judge(static_cast<int>(ch), t);
+    if (params_.memory != 0) routers_[ch]->judged(kNone).closes = false;
+  }
 }
 
 // --- a part of an index -----------------------------------------------------------------------------------------------
@@ -5753,9 +6235,6 @@ void EcHnsw::open_entries(const Added& added, std::uint32_t from, Span& span) co
     const std::uint32_t at = (added.base + i) & kInSpan;
     std::copy(place, place + dim_, span.coords.begin() + static_cast<std::ptrdiff_t>(at * dim_));
     span.omegas[at] = space_.omega(Vec(place, place + dim_));
-    Node& node = span.nodes[at];
-    node.level = key_level(Rng::hash(part.names[i]), params_.M, span.omegas[at] / space_.field.omega0(), params_.alpha, params_.max_level);
-    node.upper.resize(static_cast<std::size_t>(node.level) * stride_);
   };
   std::map<std::uint32_t, std::vector<std::uint32_t>> by_name;  // the entries placed by their names, by what holds them
   spacefile::PartEntry e;
@@ -5892,13 +6371,13 @@ void EcHnsw::load_part(std::shared_ptr<const spacefile::Part> part, Label first,
   edges_whole_ = !renumbered_;  // the next save writes every link
   (grade_at(base) == Grade::Sphere ? roots_ : free_).add(base);
   // Its entries wait for their links as any new ones do, but for links among themselves alone.
-  entry_.resize(entry_.size() + kChannels, kNone);
-  top_.resize(entry_.size(), -1);
-  clive_.resize(entry_.size());
+  clive_.resize(clive_.size() + kChannels);
+  routers_.resize(clive_.size());
+  lies_in_.resize(count_, kNone);
   if (params_.memory != 0 || route_ == nullptr || prune_.theta_min > 0.0) {  // as expect()
     for (std::uint32_t id = base; id < count_; ++id) {
       trim_now();
-      (void)link_new(id, false);
+      link_new(id, false);
     }
     return;
   }
@@ -5974,10 +6453,12 @@ bool EcHnsw::keep_parts(std::size_t n) {
   own_links_.making.reset();
   own_links_.state.store(kLinked, std::memory_order_relaxed);
   waiting_.clear();
-  std::fill(entry_.begin(), entry_.begin() + kChannels, kNone);
-  std::fill(top_.begin(), top_.begin() + kChannels, -1);
+  for (std::size_t ch = 0; ch < kChannels; ++ch) routers_[ch].reset();
+  drop_own_ways([this](std::size_t ch, std::uint32_t tag) { return ch < kChannels || tag >= part_tags_; }, true);
+  for (const auto& router : routers_) {
+    if (router != nullptr) router->forget_from(static_cast<std::uint32_t>(part_tags_));
+  }
   std::fill(clive_.begin(), clive_.begin() + kChannels, std::size_t{0});
-  max_level_ = *std::max_element(top_.begin(), top_.end());
   live_ = past;
   tombstones_ = 0;
   // Nothing of it is in a file.
@@ -6000,11 +6481,7 @@ double EcHnsw::least_to(const LoadedPart& part, const Vec& q, double omega_q) co
   if (route_ == nullptr) return 0.0;  // a metric of the program's own may put anything anywhere
   const double away = between(space_.manifold, q.data(), part.centre.data(), dim_) - part.reach;
   if (away <= 0.0) return 0.0;
-  // d_EC is d_E times the mean of the two Omegas; a little less, for what rounding takes away.
-  double least_omega = space_.field.omega0();
-  for (const Anchor& a : space_.field.anchors()) least_omega += std::min(a.w, 0.0);
-  least_omega = std::max(least_omega * space_.field.zoom(), 0.0);
-  return away * (1.0 - 1e-9) * (route_conformal_ ? 0.5 * (omega_q + least_omega) : 1.0);
+  return away * least_stretch(omega_q);
 }
 
 void EcHnsw::dissolve_parts() {
@@ -6014,18 +6491,18 @@ void EcHnsw::dissolve_parts() {
     const bool linked = part.links.state.load(std::memory_order_relaxed) == kLinked;
     for (std::uint32_t id = part.first; id < part.past; ++id) {
       trim_now();
-      for (int l = 0; linked && l <= node(id).level; ++l) set_links(id, l, nullptr, 0);
+      if (linked) set_links(id, nullptr, 0);
+      lies_in_[id] = kNone;
       if (dead(id)) continue;
-      max_level_ = std::max(max_level_, node(id).level);
       all.push_back(id);
     }
   }
   own_links_.making.reset();
   parts_.clear();
   for (std::size_t ch = kChannels; ch < clive_.size(); ++ch) clive_[ch % kChannels] += clive_[ch];
-  entry_.resize(kChannels);
-  top_.resize(kChannels);
   clive_.resize(kChannels);
+  routers_.resize(kChannels);
+  drop_own_ways([](std::size_t, std::uint32_t) { return true; }, true);
   std::vector<std::uint32_t> before = std::exchange(waiting_, {});
   waiting_.resize(before.size() + all.size());
   std::merge(before.begin(), before.end(), all.begin(), all.end(), waiting_.begin());
@@ -6047,8 +6524,12 @@ std::uint64_t EcHnsw::memory_bytes() const {
     const Span* s = slot->span.load(std::memory_order_acquire);
     if (s != nullptr) bytes += span_bytes(*s);
   }
-  bytes += labels_.capacity() * sizeof(Label) + ids_.bytes();
+  bytes += labels_.capacity() * sizeof(Label) + ids_.bytes() + lies_in_.capacity() * sizeof(std::uint32_t);
+  bytes += shorts_.capacity() * sizeof(shorts_[0]);
+  for (const auto& some : shorts_) bytes += some != nullptr ? kSpan * short_dim() * sizeof(std::int16_t) : 0;
+  for (const auto& router : routers_) bytes += sizeof(router) + (router != nullptr ? router->bytes() : 0);
   bytes += tag_names_.bytes();
+  for (const auto& [key, own] : own_ways_) bytes += sizeof(key) + sizeof(own) + 2 * sizeof(void*) + own->bytes();
   bytes += circle_ids_.capacity() * sizeof(std::uint32_t) + dirty_list_.capacity() * sizeof(std::uint32_t);
   bytes += tag_members_.capacity() * sizeof(ShortList<std::uint32_t>);
   for (const auto& members : tag_members_) bytes += members.bytes();

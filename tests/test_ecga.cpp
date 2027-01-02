@@ -326,7 +326,7 @@ TEST(ecga, the_index_finds_the_same_neighbours_with_batches) {
   std::vector<Vec> data;
   for (int i = 0; i < 400; ++i) {
     data.push_back(unit(12, rng));
-    index.insert_point(static_cast<Label>(i), data.back(), static_cast<Label>(i));
+    index.insert_point(static_cast<Label>(i), data.back());
   }
   std::string why;
   CHECK_MSG(index.check_invariants(&why), why);

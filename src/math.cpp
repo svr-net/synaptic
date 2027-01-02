@@ -677,6 +677,50 @@ void run_described(const synaptic_math_kernel& k, double* out) {
   }
 }
 
+namespace {
+void short_as_built(const std::int16_t* u, std::size_t n, const std::int16_t* const* rows, std::size_t count, std::int32_t* out) noexcept {
+  for (std::size_t r = 0; r < count; ++r) {
+    std::int32_t total = 0;
+    for (std::size_t i = 0; i < n; ++i) total += std::int32_t{rows[r][i]} * u[i];
+    out[r] = total;
+  }
+}
+#if defined(SYNAPTIC_ALWAYS_INLINE) && defined(__x86_64__)
+typedef short ShortItems __attribute__((vector_size(32), aligned(2), may_alias));
+typedef int ShortSums __attribute__((vector_size(32)));
+__attribute__((target("avx2"))) void short_avx2(const std::int16_t* u, std::size_t n, const std::int16_t* const* rows, std::size_t count,
+                                                std::int32_t* out) noexcept {
+  for (std::size_t r = 0; r < count; ++r) {
+    ShortSums l = {};
+    for (std::size_t i = 0; i < n; i += kShortStep) {
+      l += (ShortSums)__builtin_ia32_pmaddwd256(*reinterpret_cast<const ShortItems*>(rows[r] + i), *reinterpret_cast<const ShortItems*>(u + i));
+    }
+    out[r] = ((l[0] + l[1]) + (l[2] + l[3])) + ((l[4] + l[5]) + (l[6] + l[7]));
+  }
+}
+#endif
+}  // namespace
+
+ShortForms short_forms() noexcept {
+  ShortForms forms{{short_as_built, nullptr}, 1};
+#if defined(SYNAPTIC_ALWAYS_INLINE) && defined(__x86_64__)
+  __builtin_cpu_init();
+  if (__builtin_cpu_supports("avx2")) forms.form[forms.count++] = short_avx2;
+#endif
+  return forms;
+}
+
+void dot_short(const std::int16_t* u, std::size_t n, const std::int16_t* const* rows, std::size_t count, std::int32_t* out) noexcept {
+  static std::atomic<ShortFn> chosen{nullptr};
+  ShortFn run = chosen.load(std::memory_order_relaxed);
+  if (run == nullptr) {
+    const ShortForms forms = short_forms();
+    run = forms.form[forms.count - 1];
+    chosen.store(run, std::memory_order_relaxed);
+  }
+  run(u, n, rows, count, out);
+}
+
 RowForms row_forms() noexcept {
   RowForms forms{{rows_as_built, nullptr, nullptr}, 1};
 #if defined(SYNAPTIC_ALWAYS_INLINE) && defined(__x86_64__)

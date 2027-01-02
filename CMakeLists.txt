@@ -56,6 +56,7 @@ set(SYNAPTIC_SOURCES
   src/common.cpp
   src/geometry.cpp
   src/link_all.cpp
+  src/router.cpp
   src/grammar.cpp
   src/links.cpp
   src/space_file.cpp
@@ -89,6 +90,7 @@ set(SYNAPTIC_TEST_SOURCES
   tests/test_tables.cpp
   tests/test_geometry.cpp
   tests/test_link_all.cpp
+  tests/test_router.cpp
   tests/test_put.cpp
   tests/test_parts.cpp
   tests/test_reading.cpp

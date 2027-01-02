@@ -51,7 +51,7 @@ Vec point_of_number(std::size_t i) {
 /// n points, labels 1..n, put in one at a time (one thread: the same graph each time).
 void fill(EcHnsw& index, std::size_t n, std::size_t from = 1) {
   for (std::size_t i = from; i <= n; ++i) {
-    index.insert_point(i, point_of_number(i), 0);
+    index.insert_point(i, point_of_number(i));
   }
 }
 
