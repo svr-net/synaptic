@@ -234,9 +234,21 @@ def Steps.learn(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, 
   var out = collect(ways, fn(hops: List<Hop>) => Way(hops, 0, [], 0.0));
   var saved = collect(ways, fn(hops: List<Hop>) => 0.0);
   var taken = collect(ways, fn(hops: List<Hop>) => 0.0);
+  // whom else each is said to do it to
+  var ends_of: Map<Int, List<Int>> = map();
   for g in told {
     let ends = asked.ends(p, g);
-    let others = collect(keep(told, fn(h: Gate) => h != g && asked.ends(p, h)[0] == ends[0]), fn(h: Gate) => asked.ends(p, h)[1]);
+    if (!has(ends_of, ends[0])) {
+      ends_of[ends[0]] = [];
+    }
+    ends_of[ends[0]].append(ends[1]);
+  }
+  for g in told {
+    if (len(out) == 0 || s.left < 0) {
+      return [];
+    }
+    let ends = asked.ends(p, g);
+    let others = keep(ends_of[ends[0]], fn(n: Int) => n != ends[1]);
     for i in 0 .. len(out) {
       let all = s.follow(r, p, c, ends[0], out[i].hops, Some(g), asked);
       let come = keep(all, fn(w: Come) => !contains(others, w.to));
@@ -270,13 +282,21 @@ def Steps.learn(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, 
   return good;
 }
 
+// Whether some two are said to do it to each other.
+def both_ways(told: List<Gate>) -> Bool {
+  var pairs: Map<List<Obj>, Bool> = map();
+  for g in told {
+    pairs[[Ent(g.s), g.o]] = true;
+  }
+  return any(told, fn(g: Gate) => has(pairs, [g.o, Ent(g.s)]));
+}
+
 // What is concluded of a name by the surest way that leads on from it to what may answer: none of what a fact says already, or denies, nor what
 // a fact says the other way round, where no two are ever said to do it to each other: a city in a country has no country in it.
-def Steps.conclude(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, told: List<Gate>, from: Int, ways: List<Way>, may: Fn(Int) -> Bool with actor_io) -> Option<Worked> with actor_io {
+def Steps.conclude(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, mutual: Bool, from: Int, ways: List<Way>, may: Fn(Int) -> Bool with actor_io) -> Option<Worked> with actor_io {
   s.need(r, p, c, [from]);
   let hop = Hop(asked.words, asked.from_doer);
   let back = Hop(asked.words, !asked.from_doer);
-  let mutual = any(told, fn(g: Gate) => any(told, fn(h: Gate) => h.o == Ent(g.s) && g.o == Ent(h.s)));
   let said = collect(keep(concat(s.known[from], s.denied[from]), fn(l: Leads) => l.hop == hop || l.hop == back && !mutual && !l.by.neg), fn(l: Leads) => l.to);
   for w in ways {
     var to: List<Come> = [];
@@ -329,6 +349,7 @@ def Run.work_out(r: Run, p: Program, c: Compiled, asked: Lesson, from: List<Int>
   if (len(told) < TWICE) {
     return None;
   }
+  let mutual = both_ways(told);
   var h = Search.of(p, asked, told);
   while (!h.over(s)) {
     let found = h.longer(inout s, r, p, c, asked);
@@ -342,7 +363,7 @@ def Run.work_out(r: Run, p: Program, c: Compiled, asked: Lesson, from: List<Int>
         }
       }
       let ways = s.learn(r, p, c, asked, told, leading);
-      let its = s.conclude(r, p, c, asked, told, n, ways, may);
+      let its = s.conclude(r, p, c, asked, mutual, n, ways, may);
       if (is_some(its)) {
         return its;
       }
@@ -381,6 +402,7 @@ def Run.work_out_all(r: Run, p: Program, c: Compiled, most: Int) -> List<Worked>
     if (len(told) < TWICE) {
       continue;
     }
+    let mutual = both_ways(told);
     for from_doer in [true, false] {
       let asked = Lesson(doing, from_doer);
       let had = collect(told, fn(g: Gate) => asked.ends(p, g)[0]);
@@ -401,7 +423,7 @@ def Run.work_out_all(r: Run, p: Program, c: Compiled, most: Int) -> List<Worked>
             continue;
           }
           let like = p.names[asked.ends(p, w.so_with[0])[1]].kind;
-          let its = s.conclude(r, p, c, asked, told, n, [w], fn(m: Int) => p.names[m].kind == like);
+          let its = s.conclude(r, p, c, asked, mutual, n, [w], fn(m: Int) => p.names[m].kind == like);
           match (its) {
             Some(x) => {
               if (len(x.to) == 1 && !any(out, fn(y: Worked) => y.lesson.words == doing && y.from == x.to[0].to && y.to[0].to == n)) {
