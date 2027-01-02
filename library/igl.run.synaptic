@@ -44,6 +44,11 @@ def after_digits(b: Bytes, at: Int) -> Int {
   return some_of(at, end);
 }
 
+// Up to where one text stands: what the modules made before 14.8 call.
+def before_text(b: Bytes, at: Int, what: Bytes) -> Int {
+  return before_any(b, at, [text(what)]);
+}
+
 // Up to where the first of some texts stands, which is not taken.
 def before_any(b: Bytes, at: Int, texts: List<String>) -> Int {
   let whats = list.collect(texts, fn(t: String) => bytes(t));

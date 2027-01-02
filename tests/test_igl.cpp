@@ -552,6 +552,8 @@ TEST(igl, pairs_with_nothing_in_them_are_no_nest) {
 }
 
 TEST(igl, a_place_ends_at_the_text_that_stands_first) {
+  // a module that igl_synaptic made before 14.8 asks for one text by this name
+  prints("import \"std:igl.run\" as run;\nprint(run.before_text(bytes(\"ab; c\"), 0, bytes(\"; \")), run.before_text(bytes(\"ab\"), 0, bytes(\";\")));\n", "2 -1\n");
   const std::vector<std::string> lines = {"grammar g", "rule l", "  take a to \"; \" \"\\\"\" \"=\"", "  take b rest", "  link a \"then\" b"};
   prints("import \"std:igl\";\nlet g = unwrap(igl_put(" + grammar(lines) + "));\nlet r = unwrap(igl_reader(g));\nfor l in [\"a=b; c\", \"a;b; c=\", \"=\", \"ab;c\"] {\n  print(igl_read(r, l));\n}\nprint(contains_text(unwrap(igl_text(g)), \"to \\\"; \\\" \\\"\\\\\\\"\\\" \\\"=\\\"\"));\nimport \"std:text\";\n",
          "Some([[a, then, =b; c]])\nSome([[a;b, then, ; c=]])\nNone\nNone\ntrue\n");
