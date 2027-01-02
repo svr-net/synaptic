@@ -1606,6 +1606,30 @@ def check_solving(reads: LinkReader) -> Result<Unit, String> with actor_io, appr
   return Ok();
 }
 
+// Texts of their own, each with a question of several steps that they answer in other words than it asks in: the first fact that fits, "" for none.
+def check_otherwise(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
+  let asked = [["Thomas Edison (1847-1931) invented the telegraph.", "When was the inventor of the telegraph born?", "Thomas Edison be born 1847"], ["Thomas Alva Edison was born in 1847. Edison invented the telegraph.", "When was the inventor of the telegraph born?", "Thomas Alva Edison be born in 1847"], ["Anna Berg met Carl Berg. Berg founded Northport. Anna Berg was born in Oslo. Carl Berg was born in Rome.", "Where was the person who founded Northport born?", ""], ["JJ Thomson discovered the electron.|Joseph John Thomson was born in Manchester.", "Where was the scientist who discovered the electron born?", "Joseph John Thomson be born in Manchester"], ["Walter Scott wrote Ivanhoe. Robert Scott was a sailor.|Scott reached the South Pole.|Scott died in 1832.", "When did the explorer who reached the South Pole die?", ""], ["Walter Scott wrote Ivanhoe. Robert Scott was a sailor.|Scott reached the South Pole.|Scott died in 1832.|Scott died in 1912. Scott was an explorer.", "When did the explorer who reached the South Pole die?", "Scott die in 1912"], ["The war ended with the defeat of Napoleon by Wellington.", "Who defeated Napoleon?", "defeat of Napoleon"], ["Curie's discovery of radium changed medicine.", "Who discovered radium?", "discovery of radium"], ["The discovery of radium by Marie Curie changed medicine.", "Who discovered radium?", "discovery of radium"], ["Ellen Marsh was a physicist born in Boston. Ellen Marsh built the Long Bridge.", "Where was the physicist who built the Long Bridge born?", "some physicist be born in Boston"], ["Maria Lind, the author of Blue Hills, was born in Oslo.", "Where was the author of Blue Hills born?", "Maria Lind be born in Oslo"], ["Maria Lind is best known as the author of Blue Hills. Maria Lind was born in Oslo.", "Where was the author of Blue Hills born?", "Maria Lind be born in Oslo"], ["England defeated Napoleon. England was founded in 927.", "When was the general who defeated Napoleon founded?", ""], ["Anna Lind wrote Blue Hills. Anna Lind is a teacher.", "What did the teacher who wrote Blue Hills write?", ""], ["The university built the lab and is studying dogs.", "What does the university that built the lab study?", "some university study dog"]];
+  for row in asked {
+    let texts = split(row[0], "|");
+    let p = program_of_texts(collect(texts, fn(t: String) => read_facts(reads, t)), row[0]);
+    let out = match (p.answer(compile_program(p), About(row[1], 20))) {
+      Ok(a) => a,
+      Err(why) => "error: " + why,
+    };
+    let parts = split(out, FITS);
+    let first = match (len(parts) == 2) {
+      true => split(trim(parts[1]), "\t")[0],
+      false => "",
+    };
+    check("answers in other words: " + row[1] + " " + row[2], first == row[2] && (first != "" || starts_with(out, NO_ANSWER)), out);
+  }
+  let text = "George Orwell wrote Animal Farm. George Orwell wrote an essay. George Orwell was an author.";
+  let p = program_of(read_facts(reads, text), text);
+  let wrote = try p.answer(compile_program(p), About("What did the author of Animal Farm write?", 20));
+  check("answers: who wrote a thing and is an author, and that no text says so", contains_text(wrote, NOT_SAID + "    George Orwell author of Animal Farm\n" + FITS), wrote);
+  return Ok();
+}
+
 // The facts that fit a question asked in words (fitting.synaptic), the whole program in the space or a part of it.
 def check_fitting(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
   let text = "Fleas affect boxers. Boxers are dogs. Cardiomyopathy is a heart problem. Cardiomyopathy affects boxers. Cats like milk. " +
@@ -1656,7 +1680,7 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   try check_words(reads);
   try check_fitting(reads);
   try check_solving(reads);
-
+  try check_otherwise(reads);
   // ---- the reader: what the links of a sentence join
   let rl = try read_lines(reads, WORLD);
   for line in rl {
@@ -1683,8 +1707,9 @@ def main() -> Result<Unit, String> with io, actor_io, approx_route {
   check("reader: a verb with \"not\" written into it, or cut short, by either apostrophe",
         short == ["whale | S O | not be | fish", "cat | S I O | not eat | grass", "Tom* | S O | be | doctor"], str(short));
   let old = try read_lines(reads, "In 37 B.C., Antony returned to Rome. Aristotle (384-322 BC) was a philosopher.");
-  check("reader: a year before Christ, and a life before Christ", contains(old, "Antony* | S CO J | return in | -37-0-0") &&
-        contains(old, "Aristotle* | MX | be born | -384-0-0") && contains(old, "Aristotle* | MX | die | -322-0-0"), str(old));
+  check("reader: a year before Christ, and a life before Christ", contains(old, "Antony* | S CO J | return in | -37-0-0") && contains(old, "Aristotle* | MX | be born | -384-0-0") && contains(old, "Aristotle* | MX | die | -322-0-0"), str(old));
+  let lives = try read_lines(reads, "Anna Berg (Italian: Berga; 12 January 1853 – 6 August 1925) was a poet. Maria Lind (born Maria Cole; 1853-1925) was a chemist.");
+  check("reader: a life in brackets beside what else is told there", contains(lives, "Anna Berg* | MX | be born | 1853-1-12") && contains(lives, "Anna Berg* | S O | be | poet") && contains(lives, "Maria Lind* | MX | be born | 1853-0-0") && contains(lives, "Maria Lind* | S O | be | chemist"), str(lives));
   let fund = try read_lines(reads, "The Climate Action Fund (CAF) supports farmers.");
   check("reader: a short name in brackets names the same thing", contains(fund, "Climate Action Fund* | MX | be | CAF*") &&
         contains(fund, "Climate Action Fund* | S O | support | farmer") && len(fund) == 2, str(fund));

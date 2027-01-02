@@ -21,6 +21,22 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - The file of a space keeps the spheres. Files of earlier releases load as before, and earlier releases read the new ones.
 - `max_level` says how deep the spheres may lie in one another; `alpha` is read and has no effect. `synaptic explain` prints the spheres
   opened in place of the layers.
+- **Questions of several steps are answered in more of the ways a text says a thing.** A person is found by a name in full and by its last word or its initials
+  ("Edison" and "Thomas Alva Edison", "JJ Thomson" and "Joseph John Thomson"); "(1847-1931)" after a name says when somebody was born; "the
+  defeat of Napoleon by Wellington" says who defeated him; "Ellen was a physicist born in Boston" says where Ellen was born; and who wrote a thing and
+  is an author is its author, with a line under `not said` as no text says it in those words.
+- A last name that ends the names of several people, "Scott", is carried from one text to another only where that says it is what the question calls it.
+  A place is no person, and what a question names itself is no answer to it.
+- **A verb of the past joined to one of the present is read**, either way round: "the university built the lab and is studying dogs", "the school
+  is small and was built in 1901". The second half was lost before. `grammar/en.grammar` has the definition, so the words for it are made anew
+  (`grammar/en.words`). A store that an earlier release wrote is read as it is; its texts say more when they are read again.
+- Measured by the quality gate: of the facts required of the held-out sentences 81.5% are found, where it was 80.1%, and 78.1% of what is read there is right,
+  where it was 78.3%. Two sentences got worse: in "Exif was prepared by ... and is Published by ..." the capital makes a name of "Published", so two wrong
+  facts are read where none was; and "the mechanism ... is arranged and kept going by the law of rhythm" is read as if the mechanism kept going. In
+  the backtest's "Farmers need {as}, {bs} made in Rome, and {cs}" 99.4% of the facts are found, where it was 99.5%. The floors in
+  `meaning/tests/quality/baseline.txt` say so.
+- **A bracket that holds a life beside something else** is read, "(Italian: Berga; 12 January 1853 - 6 August 1925)". The semicolon in it ended the
+  sentence before, and what came after was lost.
 
 ## 14.6.0
 

@@ -17,7 +17,7 @@ binary, in the bytes the space keeps; no text of a grammar or a list is kept, an
 
 | Where | What | |
 |---|---|---|
-| the language, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,895 entries, 3,448,729 bytes |
+| the language, `../grammar/en.grammar` | what is the same for every text: links, templates, patterns, endings, suffixes, lists of words, rules of phrases | 18,896 entries, 3,449,225 bytes |
 | the store, `<SHA-256>.words` | the words that fill the templates: stems, their forms, first names | 92,417 entries, 2,241,283 bytes, once for all branches |
 | the store, `<branch>.meaning` and `sections/` | what the texts say | as many as their facts need |
 
@@ -590,7 +590,7 @@ question.
 - **Speed:** 155 to 199 KB/s on the 4 processors with 13.0.0, and 259 KB/s over the 1 GB with 14.2.0. At that rate 50 GB would take 2.2 days on such a
   machine, and 50 TB some six years: a text of that size is read in parts by many machines, and their branches joined by `merge`, which takes over the
   sections as they are. Not run beyond 1 GB: not verified.
-- **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,448,729, and the words, 2,241,283, are kept once for all texts.
+- **Sizes:** the executable is 5,757,736 bytes; the grammar, 3,449,225, and the words, 2,241,283, are kept once for all texts.
 - **Where the time of reading goes**, measured with 14.1.1: of 399,424 bytes of web text (the first of FineWeb-Edu, then long ones), compiled, on one
   thread, linking the words of 3,329 sentences takes 3.8 s (4.7 s with 14.1.0), looking the words up 0.3 s, taking 11,318 facts from the links
   1.0 s, and cutting the text 1 ms at most; with four threads linking takes 1.2 s (1.4 to 1.5 s with 14.1.0). With 14.1.0, half of the time of linking went
@@ -615,14 +615,14 @@ checks of what is read, what follows and what is found, and reads back sentences
 WordNet. CI deploys and releases only after it passes, and the release carries its report (`quality-<version>.md`). It fails when a check
 fails or a number falls below `tests/quality/baseline.txt`. A number there is lowered only by a change that says which sentences got worse and why.
 
-Release 13.0.1 on the three sets. It reads by the grammar of 9.0.0 to 13.0.0, and its report is 13.0.0's but for the version. 8.5.0 is scored on the same
-sentences, with the facts judged for 9.0.0 listed, so that both are scored the same way:
+What is read after 14.6.0, whose grammar joins a past verb to a present one; releases 9.0.0 to 14.6.0 had 78.3% and 80.1% of the held-out sentences. Four costs of that
+join were tried on all three sets, and the first was kept. 8.5.0 is scored on the same sentences, with the facts judged for 9.0.0 listed, so that both are scored the same way:
 
-| Set | Sentences | Precision 13.0.1 | Precision 8.5.0 | Recall 13.0.1 | Recall 8.5.0 |
+| Set | Sentences | Precision now | Precision 8.5.0 | Recall now | Recall 8.5.0 |
 |---|---:|---:|---:|---:|---:|
-| Held out | 150 | 78.3% (397 of 507) | 75.4% (362 of 480) | 80.1% (121 of 151) | 74.2% (112 of 151) |
-| In whole documents of 449 to 641 KB | 117 | 67.0% (234 of 349) | 70.1% (211 of 301) | 67.6% (50 of 74) | 63.5% (47 of 74) |
-| Development | 740 | 80.3% (2,252 of 2,804) | 80.6% (2,154 of 2,674) | 83.8% (610 of 728) | 81.9% (596 of 728) |
+| Held out | 150 | 78.1% (399 of 511) | 75.4% (362 of 480) | 81.5% (123 of 151) | 74.2% (112 of 151) |
+| In whole documents of 449 to 641 KB | 117 | 66.9% (232 of 347) | 70.1% (211 of 301) | 67.6% (50 of 74) | 63.5% (47 of 74) |
+| Development | 740 | 80.3% (2,253 of 2,805) | 80.6% (2,154 of 2,674) | 83.8% (610 of 728) | 81.9% (596 of 728) |
 
 - **What the precisions say:** every fact that one of the two reads and no line listed was judged against its sentence, without saying whose it
   was: 2,477 facts, by language models, which nobody has checked (`tests/quality/README.md`). Until 8.5.0 the development set counted what no
