@@ -1,6 +1,6 @@
 // A source that is lines of a form, a log, a list, a table or records, and not sentences: it is read by a grammar in IGL (std:igl) that is
 // found in the lines themselves, and grows when lines of another kind come. Which of the two a source is, its first HEAD bytes settle:
-// it is lines when a grammar is found there that fits most of them and says something, and few of them end as sentences do.
+// it is lines when a grammar is found there that fits most of them, by their number or by what they hold, and says something, and few of them end as sentences do.
 //
 // What a line says are facts as any other. A field is a thing's that the line or record is about: "bash have version 5.2", by the field's
 // name, or its number where the lines do not name it; what lies in something, a file in a folder, that has it: "/etc have adduser".
@@ -49,12 +49,17 @@ def lines_in(head: Bytes) -> Result<Option<Lines>, String> with actor_io {
   match (igl_build(SOURCE, sample)) {
     Ok(grammar) => {
       let reader = try igl_reader(try igl_put(grammar));
-      let said = par_collect(igl_records(reader, text(sample)), fn(r: String) -> Int => match (igl_read(reader, r)) {
+      let found = igl_records(reader, text(sample));
+      // the last of them may go on after the head
+      let records = match (len(head) >= HEAD && len(found) > 1) { true => slice(found, 0, len(found) - 1), false => found, };
+      let said = par_collect(records, fn(r: String) -> Int => match (igl_read(reader, r)) {
         Some(facts) => len(facts),
         None => match (trim(r) == "") { true => 0, false => -1, },
       });
       let fit = count_of(said, fn(n: Int) => n >= 0);
-      if (5 * fit < 4 * len(said) || !any(said, fn(n: Int) => n > 0)) {
+      let size = fold(range(0, len(said)), 0, fn(a: Int, i: Int) => a + match (said[i] >= 0) { true => len(records[i]), false => 0, });
+      let all = fold(records, 0, fn(a: Int, r: String) => a + len(r));
+      if (5 * fit < 4 * len(said) && 5 * size < 4 * all || !any(said, fn(n: Int) => n > 0)) {
         return Ok(None);
       }
       return Ok(Some(Lines(try IglStream.start(SOURCE), [], [], [], 0, 0)));

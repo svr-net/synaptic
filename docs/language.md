@@ -3097,8 +3097,54 @@ Some([[call, (call (any (of (us))) (at (9 30)))], [(any (of (us))), (call (any (
 - What nests may also be what a line ends with, after fields of its own, or one of these fields.
 - At least half of the lines have to be one pair, and some have pairs within it. A pair that holds the same few things all through the
   sample may be taken for a value, as `[3]`, and one of more then does not fit.
-- It reads some 14 deep, as rules call one another 64 deep. What goes over several lines, as JSON printed with a line for each name, and tags that
-  have names, as in HTML, are not found.
+- It reads some 14 deep, as rules call one another 64 deep. Tags that have names, as in HTML, are not found.
+
+Pairs may go over several lines, as JSON does where it is printed with a line for each name. Then each item is a record, whether the text is one
+list of them, with other things before it or not, or they follow one another:
+
+```synaptic
+import "std:igl";
+
+const TOWNS: List<String> = ["oslo", "bonn", "cork"];
+
+def main() -> Result<Unit, String> with actor_io {
+  var orders = "{\n  \"total\": 30,\n  \"orders\": [\n";
+  var zones = "";
+  for i in 0 .. 30 {
+    orders += "    {\n      \"order\": " + str(100 + i) + ",\n      \"buyer\": {\n        \"town\": \"" + TOWNS[i % 3] + "\",\n        \"at\": [\n          " + str(i * 7 % 50) + ",\n          " + str(i % 20) + "\n        ]\n      }\n    }" + match (i < 29) {
+      true => ",\n",
+      false => "\n",
+    };
+    zones += "zone" + str(i) + " {\n  kind = primary\n  owner {\n    name = ann" + str(i) + "\n    level = " + str(i % 4) + "\n  }\n}\n";
+  }
+  orders += "  ]\n}\n";
+  let json = try igl_reader(try igl_put(try igl_build("orders", bytes(orders))));
+  let records = igl_records(json, orders);
+  print(len(records), igl_read(json, records[1]));
+  // what stands before the list is not an item of it
+  print(igl_read(json, records[0]));
+  let blocks = try igl_reader(try igl_put(try igl_build("zones", bytes(zones))));
+  for record in igl_records(blocks, "zone77 {\n  owner {\n    name = lea\n    level = 2\n  }\n}\nzone78 {\n  kind = second\n}\n") {
+    print(igl_read(blocks, record));
+  }
+  return Ok();
+}
+```
+
+prints
+
+```
+31 Some([[100, buyer, 100 buyer], [100 buyer, town, oslo], [100 buyer, at, 100 buyer at], [0, 100 buyer at], [0, 100 buyer at]])
+None
+Some([[zone77 lea, zone77], [zone77 lea, owner], [zone77 lea, level, 2]])
+Some([[zone78, kind, second]])
+```
+
+- Such a pair begins at the end of a line, and ends where the next line begins that stands no further in; or it ends where its last line does, as
+  `(size (width 4))` may. Others of the same list may stand in a line each, and the items of a list may all do so, each but the last with the sign that divides them.
+- The records are the pairs least far in that most of the text is in and that are of one kind. A text that has none, as a file of settings, is one record, where a
+  name in it says what it is. An item with a name before it, `"k1": {` or `zone1 {`, is called by that.
+- What stands around the records is not said, as the `"total"` above: `IglStream` counts it as unread.
 
 #### Records within records
 

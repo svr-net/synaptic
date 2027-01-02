@@ -1,0 +1,27 @@
+// std:igl: text whose pairs go over several lines: each item is a record, whether the text is one list of them or they follow one another (igl_build).
+import "std:igl";
+
+const TOWNS: List<String> = ["oslo", "bonn", "cork"];
+
+def main() -> Result<Unit, String> with actor_io {
+  var orders = "{\n  \"total\": 30,\n  \"orders\": [\n";
+  var zones = "";
+  for i in 0 .. 30 {
+    orders += "    {\n      \"order\": " + str(100 + i) + ",\n      \"buyer\": {\n        \"town\": \"" + TOWNS[i % 3] + "\",\n        \"at\": [\n          " + str(i * 7 % 50) + ",\n          " + str(i % 20) + "\n        ]\n      }\n    }" + match (i < 29) {
+      true => ",\n",
+      false => "\n",
+    };
+    zones += "zone" + str(i) + " {\n  kind = primary\n  owner {\n    name = ann" + str(i) + "\n    level = " + str(i % 4) + "\n  }\n}\n";
+  }
+  orders += "  ]\n}\n";
+  let json = try igl_reader(try igl_put(try igl_build("orders", bytes(orders))));
+  let records = igl_records(json, orders);
+  print(len(records), igl_read(json, records[1]));
+  // what stands before the list is not an item of it
+  print(igl_read(json, records[0]));
+  let blocks = try igl_reader(try igl_put(try igl_build("zones", bytes(zones))));
+  for record in igl_records(blocks, "zone77 {\n  owner {\n    name = lea\n    level = 2\n  }\n}\nzone78 {\n  kind = second\n}\n") {
+    print(igl_read(blocks, record));
+  }
+  return Ok();
+}

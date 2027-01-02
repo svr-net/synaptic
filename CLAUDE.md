@@ -127,6 +127,8 @@ program written in it that keeps what texts say and answers questions about them
   that it does not fit, while what it has stays as it is)
 - "go ahead with teaching the grammar builder to find nesting" (settled as: `igl_build` finds which signs open and shut, which mark texts and what divides what
   is between them, by counting bits, and writes rules that call themselves; no bracket and no format stands in the code)
+- "go ahead with nesting over several lines" (settled as: a pair may begin at the end of a line and end lines later; the items of one level are
+  then the records, and a text that is one thing is one record)
 
 ### On Meaning
 
