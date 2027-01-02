@@ -23,7 +23,7 @@
 //
 //   is "text"                 the text stands here
 //   take PLACE word           what stands before the next space, tab or end; `digits`; `rest`, all that is left, may be nothing;
-//   take PLACE to "text"      what stands before the text
+//   take PLACE to "text"      what stands before the text; of several texts, before the one that stands first
 //   call RULE [PLACE]         what the rule takes, and the place gets what it stands for
 //   many RULE                 what the rule takes, as often as it fits, or not at all
 //   read PLACE RULE           what the place holds is read by the rule, which has to fit all of it
@@ -129,7 +129,7 @@ private def labels(op: Int, n: Int) -> List<String> {
     1 => ["take word"],
     2 => ["take digits"],
     3 => ["take rest"],
-    4 => ["take", "to"],
+    4 => list.concat(["take"], list.collect(list.range(1, max(2, n)), fn(i: Int) => "to")),
     5 => ["call", "as"],
     6 => ["give"],
     7 => ["lies", "in"],
@@ -263,8 +263,9 @@ private def step_of(w: List<String>) -> Result<Step, String> {
       return Ok(Step(IS, named));
     }
     if (w[0] == "take" && n > 2 && is_name(w[1])) {
-      if (n == 4 && w[2] == "to" && is_text(w[3]) && w[3] != "\"\"") {
-        return Ok(Step(TO, [w[1], w[3]]));
+      let texts = slice(w, 3, n);
+      if (n > 3 && w[2] == "to" && list.all(texts, fn(x: String) => is_text(x) && x != "\"\"")) {
+        return Ok(Step(TO, list.concat([w[1]], texts)));
       }
       let op = match (w[2]) {
         "word" => WORD,
@@ -612,7 +613,7 @@ def igl_text(name: String) -> Result<String, String> with actor_io {
         1 => "take " + x.names[0] + " word",
         2 => "take " + x.names[0] + " digits",
         3 => "take " + x.names[0] + " rest",
-        4 => "take " + x.names[0] + " to " + x.names[1],
+        4 => "take " + x.names[0] + " to " + txt.join(slice(x.names, 1, len(x.names)), " "),
         5 => "call " + txt.join(x.names, " "),
         6 => "give " + x.names[0],
         7 => "lies " + txt.join(x.names, " "),
@@ -646,7 +647,12 @@ def igl_reader(name: String) -> Result<IglReader, String> with actor_io {
     for x in w.steps {
       if (x.op == IS || x.op == TO) {
         var names = x.names;
-        names[len(names) - 1] = try written(names[len(names) - 1]);
+        for i in match (x.op == TO) {
+          true => 1,
+          false => 0,
+        } .. len(names) {
+          names[i] = try written(names[i]);
+        }
         steps.append(Step(x.op, names));
       } else {
         steps.append(x);
@@ -760,7 +766,7 @@ private def run_way(reader: IglReader, way: Int, b: Bytes, start: Int, deep: Int
         1 => run.after_word(b, at),
         2 => run.after_digits(b, at),
         3 => len(b),
-        _ => run.before_text(b, at, bytes(s.names[1])),
+        _ => run.before_any(b, at, slice(s.names, 1, len(s.names))),
       };
       if (end < 0) {
         return None;
@@ -1265,7 +1271,7 @@ private def way_code(i: Int, w: Way) -> String {
         1 => "run.after_word(b, at)",
         2 => "run.after_digits(b, at)",
         3 => "len(b)",
-        _ => "run.before_text(b, at, bytes(" + s.names[1] + "))",
+        _ => "run.before_any(b, at, [" + txt.join(slice(s.names, 1, len(s.names)), ", ") + "])",
       } + ";\n";
       if (s.op != REST) {
         out += "  if (end" + n + " < 0) {\n    return None;\n  }\n";

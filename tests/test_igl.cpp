@@ -485,3 +485,75 @@ TEST(igl, a_line_between_two_records_ends_the_first) {
              "));\nvar s = unwrap(IglStream.start(\"g\"));\nfor piece in [\"a\\n1\\n\", \"2\\n\\n\", \"b\\n\", \"3\\n\"] {\n  let said_read = s.add(bytes(piece));\nlet said = unwrap(said_read);\n  print(said);\n}\nlet end_read = s.finish();\nlet end = unwrap(end_read);\nprint(end);\n",
          "[]\n[[a, has, 1\n2\n]]\n[]\n[]\n[[b, has, 3\n]]\n");
 }
+
+namespace {
+
+/// What the grammar found in lines says of some others. The lines stand in the program as they are, between its own quotes.
+std::string nesting(const std::string& make, const std::vector<std::string>& lines) {
+  std::string out = "import \"std:igl\";\nvar s = \"\";\n" + make + "let g = unwrap(igl_build(\"g\", bytes(s)));\nlet r = unwrap(igl_reader(unwrap(igl_put(g))));\nfor l in [";
+  for (const std::string& line : lines) {
+    const std::string written = grammar({line});
+    out += written.substr(0, written.size() - 3) + "\", ";
+  }
+  return out + "\"\"] {\n  if (l != \"\") {\n    print(igl_read(r, l));\n  }\n}\n";
+}
+
+const std::string kJson =
+    "for i in 0 .. 40 {\n  s += \"{\\\"id\\\":\" + str(i) + \",\\\"who\\\":\\\"\" + [\"ann\", \"bob\", \"eve\"][i % 3] + \"\\\",\\\"at\\\":{\\\"x\\\":\" + str(i * 7 % 10) + \",\\\"tags\\\":[\" + "
+    "[\"\", \"\\\"new, old\\\"\", \"1,2\"][i % 3] + \"]}}\\n\";\n}\n";
+const std::vector<std::string> kJsonLines = {"{\"id\":70,\"who\":\"kim\",\"at\":{\"x\":1,\"y\":{\"z\":[{\"u\":\"a {b\"},[3]]}}}", "{\"id\":71,\"who\":\"kim\",\"at\":{}}", "{\"id\":72,\"who\":{\"x\":1}"};
+const std::string kJsonSaid =
+    "Some([[70, who, kim], [70, at, 70 at], [70 at, x, 1], [70 at, y, 70 at y], [70 at y, z, 70 at y z], [{\"u\":\"a {b\"}, 70 at y z], [{\"u\":\"a {b\"}, u, a {b], [[3], 70 at y z], [3, [3]]])\n"
+    "Some([[71, who, kim], [71, at, 71 at]])\n"
+    "None\n";
+
+}  // namespace
+
+TEST(igl, pairs_within_pairs_are_found_with_rules_that_call_themselves) {
+  prints(nesting(kJson, kJsonLines), kJsonSaid);
+  // texts with marks in them, and blanks between all that stands there
+  prints(nesting("for i in 0 .. 40 {\n  s += \"{ \\\"n\\\": \" + str(i) + \", \\\"say\\\": \\\"he: \\\\\\\"no, \" + str(i) + \"\\\\\\\" {x\\\", \\\"geo\\\": { \\\"at\\\": [\" + str(i) + \", \" + str(i % 7) + \"] } }\\n\";\n}\n",
+                 {"{ \"n\": 50, \"say\": \"oh \\\"{\\\"\", \"geo\": { \"at\": [1, [2]] } }"}),
+         "Some([[50, say, oh \\\"{\\\"], [50, geo, 50 geo], [50 geo, at, 50 geo at], [1, 50 geo at], [[2], 50 geo at], [2, [2]]])\n");
+  // a word before the pair, and no name for what is in it
+  prints(nesting("for i in 0 .. 40 {\n  s += \"sum(mul(\" + str(i) + \", x\" + str(i % 4) + \"), neg(y\" + str(i % 7) + \"))\\n\";\n}\n", {"sum(mul(1, neg(neg(z))), 4)"}), "Some([[sum(mul(1, neg(neg(z))), 4), sum], [mul(1, neg(neg(z))), sum(mul(1, neg(neg(z))), 4)], [mul(1, neg(neg(z))), mul], [1, mul(1, neg(neg(z)))], [neg(neg(z)), mul(1, neg(neg(z)))], [neg(neg(z)), neg], [neg(z), neg(neg(z))], [neg(z), neg], [z, neg(z)], [4, sum(mul(1, neg(neg(z))), 4)]])\n");
+  // each of two marks stands in the texts of the other, and a pair in a text has no word before it
+  prints(nesting("for i in 0 .. 40 {\n  s += \"Say(it=\" + [\"'he () is'\", \"\\\"it's \", \"'a \\\"(b'\"][i % 3] + [\"\", str(i) + \"\\\"\", \"\"][i % 3] + \", to=Who(id=\" + str(i) + \", at=[\" + str(i % 9) + \", 2]))\\n\";\n}\n",
+                 {"Say(it='go() now', to=Who(id=50, at=[]))", "Say(it=\"isn't (\", to=Who(id=51, at=[4]))"}),
+         "Some([[Say(it='go() now', to=Who(id=50, at=[])), Say], [Say(it='go() now', to=Who(id=50, at=[])), it, go() now], [Say(it='go() now', to=Who(id=50, at=[])), to, Say(it='go() now', to=Who(id=50, at=[])) to], [Say(it='go() now', to=Who(id=50, at=[])) to, Who], [Say(it='go() now', to=Who(id=50, at=[])) to, id, 50], [Say(it='go() now', to=Who(id=50, at=[])) to, at, Say(it='go() now', to=Who(id=50, at=[])) to at]])\nSome([[Say(it=\"isn't (\", to=Who(id=51, at=[4])), Say], [Say(it=\"isn't (\", to=Who(id=51, at=[4])), it, isn't (], [Say(it=\"isn't (\", to=Who(id=51, at=[4])), to, Say(it=\"isn't (\", to=Who(id=51, at=[4])) to], [Say(it=\"isn't (\", to=Who(id=51, at=[4])) to, Who], [Say(it=\"isn't (\", to=Who(id=51, at=[4])) to, id, 51], [Say(it=\"isn't (\", to=Who(id=51, at=[4])) to, at, Say(it=\"isn't (\", to=Who(id=51, at=[4])) to at], [4, Say(it=\"isn't (\", to=Who(id=51, at=[4])) to at]])\n");
+  // signs that no format has, and what divides them stands after the last too
+  prints(nesting("for i in 0 .. 40 {\n  s += \"<a\" + str(i) + \"=\" + str(i % 9) + \"!b=<c=\" + str(i * 7 % 11) + \"!d=<>!>!>\\n\";\n}\n", {"<a5=7!b=<c=8!d=<e=9!>!>!>"}), "Some([[<a5=7!b=<c=8!d=<e=9!>!>!>, a5, 7], [<a5=7!b=<c=8!d=<e=9!>!>!>, b, <a5=7!b=<c=8!d=<e=9!>!>!> b], [<a5=7!b=<c=8!d=<e=9!>!>!> b, c, 8], [<a5=7!b=<c=8!d=<e=9!>!>!> b, d, <a5=7!b=<c=8!d=<e=9!>!>!> b d], [<a5=7!b=<c=8!d=<e=9!>!>!> b d, e, 9]])\n");
+}
+
+TEST(igl, pairs_within_pairs_compiled_say_the_same) {
+  std::string make = nesting(kJson, {});
+  const Ran made = run(make.substr(0, make.find("let r = ")) + "print(unwrap(igl_synaptic(unwrap(igl_put(g)))));\n");
+  CHECK_EQ(made.errors, std::string());
+  std::string program = "import \"g.synaptic\";\n";
+  for (const std::string& line : kJsonLines) {
+    const std::string written = grammar({line});
+    program += "print(g_read(" + written.substr(0, written.size() - 3) + "\"));\n";
+  }
+  prints(Files{{"main.synaptic", program}, {"g.synaptic", made.printed}}, kJsonSaid);
+}
+
+TEST(igl, pairs_within_pairs_are_found_after_other_fields) {
+  prints(nesting("for i in 0 .. 40 {\n  s += str(10 + i % 9) + \":\" + str(10 + i) + \" \" + [\"ann\", \"bob\", \"eve\", \"dan\"][i % 4] + str(i) + \" sent {\\\"a\\\": \" + str(i * 7 % 10) + \", \\\"b\\\": {\\\"c\\\": [\" + str(i % 7) + \", \" + str(i) + \"]}}\\n\";\n}\n",
+                 {"11:59 kim sent {\"a\": 1, \"b\": {\"c\": [2, [3]]}}"}),
+         "Some([[{\"a\": 1, \"b\": {\"c\": [2, [3]]}}, a, 1], [{\"a\": 1, \"b\": {\"c\": [2, [3]]}}, b, {\"a\": 1, \"b\": {\"c\": [2, [3]]}} b], [{\"a\": 1, \"b\": {\"c\": [2, [3]]}} b, c, {\"a\": 1, \"b\": {\"c\": [2, [3]]}} b c], [2, {\"a\": 1, \"b\": {\"c\": [2, [3]]}} b c], [[3], {\"a\": 1, \"b\": {\"c\": [2, [3]]}} b c], [3, [3]], [kim, 1, 11:59], [kim, 4, {\"a\": 1, \"b\": {\"c\": [2, [3]]}}]])\n");
+  // the lines that do not nest have a form of their own
+  prints(nesting("for i in 0 .. 40 {\n  s += \"(a\" + str(i) + \" (b \" + str(i * 7 % 10) + \" (c)))\\n\";\n  if (i % 3 == 0) {\n    s += \"user u\" + str(i) + \" left at \" + str(i * 3) + \"\\n\";\n  }\n}\n", {"(a1 (b (b 2)))", "user kim left at 9"}), "Some([[a1, (a1 (b (b 2)))], [(b (b 2)), (a1 (b (b 2)))], [b, (b (b 2))], [(b 2), (b (b 2))], [b, (b 2)], [2, (b 2)]])\nSome([[kim, 5, 9]])\n");
+}
+
+TEST(igl, pairs_with_nothing_in_them_are_no_nest) {
+  prints("import \"std:igl\";\nimport \"std:text\";\nvar s = \"\";\nfor i in 0 .. 40 {\n  s += \"f\" + str(i * 7 % 40) + \" | \" + str(i) + \" \";\n  for k in 0 .. 2 + i % 5 {\n    s += \"+\";\n  }\n  for k in 0 .. 2 + i % 5 {\n    s += \"-\";\n  }\n  s += \"\\n\";\n}\n"
+         "print(contains_text(unwrap(igl_build(\"g\", bytes(s))), \"_pair\"));\n",
+         "false\n");
+}
+
+TEST(igl, a_place_ends_at_the_text_that_stands_first) {
+  const std::vector<std::string> lines = {"grammar g", "rule l", "  take a to \"; \" \"\\\"\" \"=\"", "  take b rest", "  link a \"then\" b"};
+  prints("import \"std:igl\";\nlet g = unwrap(igl_put(" + grammar(lines) + "));\nlet r = unwrap(igl_reader(g));\nfor l in [\"a=b; c\", \"a;b; c=\", \"=\", \"ab;c\"] {\n  print(igl_read(r, l));\n}\nprint(contains_text(unwrap(igl_text(g)), \"to \\\"; \\\" \\\"\\\\\\\"\\\" \\\"=\\\"\"));\nimport \"std:text\";\n",
+         "Some([[a, then, =b; c]])\nSome([[a;b, then, ; c=]])\nNone\nNone\ntrue\n");
+  refused({"grammar g", "rule a", "  take x to \"a\" \"\""}, "line 3: no step is written so: take x to \"a\" \"\"");
+}

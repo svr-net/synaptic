@@ -1,0 +1,3 @@
+Some([[7, buyer, 7 buyer], [7 buyer, name, lea], [7 buyer, home, 7 buyer home], [7 buyer home, at, 7 buyer home at], [1, 7 buyer home at], [[2,3], 7 buyer home at], [2, [2,3]], [3, [2,3]], [7 buyer, pays, 7 buyer pays], [7 buyer pays, by, 7 buyer pays by], [7 buyer pays by, card, 4]])
+None
+Some([[call, (call (any (of (us))) (at (9 30)))], [(any (of (us))), (call (any (of (us))) (at (9 30)))], [any, (any (of (us)))], [(of (us)), (any (of (us)))], [of, (of (us))], [(us), (of (us))], [us, (us)], [(at (9 30)), (call (any (of (us))) (at (9 30)))], [at, (at (9 30))], [(9 30), (at (9 30))], [9, (9 30)], [30, (9 30)]])

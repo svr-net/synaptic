@@ -27,8 +27,10 @@
 - IGL (`std:igl`) reads lines, or records of several lines, by rules of fourteen steps that a person or a program writes.
   `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep, and records of several lines where
   an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record. Records
-  within records are found by lines that stand further and further in, as deep as in the sample, and by sections as `[Unit]`; not by other marks, as
-  brackets, and not where the lines of one level begin with different blanks. No rules that nest, and nothing in prose. A line of which
+  within records are found by lines that stand further and further in, as deep as in the sample, and by sections as `[Unit]`; not by other marks,
+  and not where the lines of one level begin with different blanks. Pairs within pairs, as in JSON, are found in lines, each of which is one or ends with
+  one, and are read some 14 deep: not where they go over several lines, nor tags with names, as in HTML, nor a text with a letter before its mark, as `b'...'`, and a pair
+  that holds the same few things all through the sample may be taken for a value. Nothing is found in prose. A line of which
   the sample has only two or three different ones, as `rack r0` and `rack r1`, may get no rule, and then what stands under it is not said.
   A grammar that grows with a stream (`IglStream`) gets more ways for the lines of its rules, but the first 1,000 lines settle whether lines make records,
   how those are divided and how deep they nest; a rule made too narrow or too wide by the first lines stays; and a kind of line that is less than half

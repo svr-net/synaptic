@@ -2756,7 +2756,7 @@ that fits is taken; the one a line is read by has to fit all of the line. These 
 | `take PLACE word` | the place gets what stands before the next space, tab or end; at least one byte |
 | `take PLACE digits` | the digits that stand here, at least one |
 | `take PLACE rest` | all that is left of the line, which may be nothing |
-| `take PLACE to "text"` | what stands before the text, at least one byte; the text is not taken |
+| `take PLACE to "text"` | what stands before the text, at least one byte; the text is not taken. Of several texts, `to "," "]"`, it is the one that stands first |
 | `call RULE [PLACE]` | the rule takes what it takes, and the place gets what it stands for |
 | `many RULE` | the same as often as the rule fits, or not at all |
 | `read PLACE RULE` | what the place holds is read by the rule, which has to fit all of it; the line goes on where it was |
@@ -2909,7 +2909,7 @@ Err(these lines have no form that enough of them share)
   or a few words that come again and again ("info", "install"), and of several such places the one with the most different names: in a log
   of packages the package, not what is done to it. A number that comes before the names and has always the same one is rather taken, as
   that of an order. This is a guess from counting, and the step to look at first.
-- It finds records of several lines ([below](#records-of-several-lines)), and records within them. Where fewer than half of the lines have a form worth a rule, as in prose, it
+- It finds records of several lines ([below](#records-of-several-lines)), records within them, and [pairs within pairs](#pairs-within-pairs), as in JSON. Where fewer than half of the lines have a form worth a rule, as in prose, it
   gives an error and no grammar. A dozen lines may do; it looks at 4,000 at most, taken from all of the sample.
 - Fields are looked for within fields in the same way, three deep, where that takes fewer bits and some part
   is one that names stand in: a date is left whole. Such a field has rules of its own, the last of which takes
@@ -3051,6 +3051,54 @@ Some([[nano, Section, editors]])
 - What stands further in under a line with a name, as the rest of a long value, is read and not said. Neither are lines under a first line
   that have no form themselves.
 - A text that is read in blocks may end within a record; [`IglStream`](#a-grammar-that-grows-with-the-stream) takes care of that.
+
+#### Pairs within pairs
+
+Text that nests by signs, as JSON does, has a grammar whose rules call themselves. `igl_build` is told of no format: it looks for signs
+that open and shut in turn, for the marks of texts, for what divides the items of a pair and for what stands between a name and its
+value, and takes those that say the sample in the fewest bits.
+
+```synaptic
+import "std:igl";
+
+const TOWNS: List<String> = ["oslo", "bonn", "cork"];
+const NAMES: List<String> = ["ann", "bob", "eve", "dan", "kim"];
+
+def main() -> Result<Unit, String> with actor_io {
+  var orders = "";
+  var calls = "";
+  for i in 0 .. 30 {
+    let home = "{\"town\":\"" + TOWNS[i % 3] + "\",\"at\":[" + str(i * 7 % 50) + "," + str(i * 3 % 20) + "]}";
+    orders += "{\"order\":" + str(100 + i) + ",\"buyer\":{\"name\":\"" + NAMES[i % 5] + "\",\"home\":" + home + "}}\n";
+    calls += "(call " + NAMES[i % 5] + " (at (" + str(i % 12) + " " + str(i * 7 % 60) + ")) (in " + TOWNS[i % 3] + "))\n";
+  }
+  let json = try igl_reader(try igl_put(try igl_build("orders", bytes(orders))));
+  print(igl_read(json, "{\"order\":7,\"buyer\":{\"name\":\"lea\",\"home\":{\"at\":[1,[2,3]]},\"pays\":{\"by\":{\"card\":4}}}}"));
+  // a pair that is never shut does not fit
+  print(igl_read(json, "{\"order\":7,\"buyer\":{\"name\":\"lea\"}"));
+  let lisp = try igl_reader(try igl_put(try igl_build("calls", bytes(calls))));
+  print(igl_read(lisp, "(call (any (of (us))) (at (9 30)))"));
+  return Ok();
+}
+```
+
+prints
+
+```
+Some([[7, buyer, 7 buyer], [7 buyer, name, lea], [7 buyer, home, 7 buyer home], [7 buyer home, at, 7 buyer home at], [1, 7 buyer home at], [[2,3], 7 buyer home at], [2, [2,3]], [3, [2,3]], [7 buyer, pays, 7 buyer pays], [7 buyer pays, by, 7 buyer pays by], [7 buyer pays by, card, 4]])
+None
+Some([[call, (call (any (of (us))) (at (9 30)))], [(any (of (us))), (call (any (of (us))) (at (9 30)))], [any, (any (of (us)))], [(of (us)), (any (of (us)))], [of, (of (us))], [(us), (of (us))], [us, (us)], [(at (9 30)), (call (any (of (us))) (at (9 30)))], [at, (at (9 30))], [(9 30), (at (9 30))], [9, (9 30)], [30, (9 30)]])
+```
+
+- A pair under a name is a thing called by what it is in and that name, `7 buyer home`; one without a name is called by all that it
+  is, `(9 30)`, and lies in the pair around it. What has no name lies in its pair, and a word before a pair, as `Order` in
+  `Order(id=7)`, is what that lies in.
+- All of a line is called by what stands under one name that tells the lines apart, a word before a number; where there is none, by its text.
+- What nests may also be what a line ends with, after fields of its own, or one of these fields.
+- At least half of the lines have to be one pair, and some have pairs within it. A pair that holds the same few things all through the
+  sample may be taken for a value, as `[3]`, and one of more then does not fit.
+- It reads some 14 deep, as rules call one another 64 deep. What goes over several lines, as JSON printed with a line for each name, and tags that
+  have names, as in HTML, are not found.
 
 #### Records within records
 
