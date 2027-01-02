@@ -126,6 +126,29 @@ against a look at every entry, over 200 to 1,000 places asked for.
 Points spread evenly in many dimensions are the hard case for any such index: nearly all are about as far from a place as each
 other. One search took 0.04 to 0.14 ms with `ef_search: 64`.
 
+Since then the levels of the index are spheres within spheres, in place of layers drawn at random, a tag that many things have gets spheres and
+links of its own when it is asked for often, and along the links positions are compared in short. Before and after, on one thread, 60,000 points,
+`k = 10`, `ef_search: 64`, the best of three rounds of 1,000 searches; a tag is on a quarter or a twentieth of the points:
+
+| Entries | Found before | Found now | Time before | Time now |
+|---|---|---|---|---|
+| spread evenly, of 3 numbers | 100% | 100% | 32 us | 10 us |
+| the same, a tag on a quarter | 100% | 100% | 88 us | 10 us |
+| spread evenly, of 16 numbers | 99.8% | 99.8% | 86 us | 59 us |
+| in groups, of 16 numbers; places near one of them | 99.95% | 99.97% | 51 us | 41 us |
+| the same; places between two of them | 95.2% | 95.9% | 64 us | 46 us |
+| the same, a tag on a quarter | 99.7% | 99.7% | 211 us | 63 us |
+| the same, a tag on a twentieth | 100% | 100% | 107 us | 54 us |
+| in large groups, of 16 numbers; places between two of them | 83.4% | 87.9% | 72 us | 52 us |
+| the same, a tag on a quarter | 93.2% | 99.9% | 199 us | 95 us |
+| in groups, of 32 numbers; places between two of them | 69.1% | 76.1% | 65 us | 52 us |
+| half in tight groups, half spread evenly; places near a group | 100% | 100% | 44 us | 24 us |
+| the same; places anywhere | 79.0% | 95.2% | 72 us | 110 us |
+| 100,000 pairs of words of web text, placed by their spelling | 99.97% | 99.97% | 94 to 102 us | 72 us |
+
+The 60,000 points of 16 numbers take 22.8 MB in place of 20.8, and 25.8 when both tags have spheres and links of their own. Links and spheres are
+made in as much time as the links alone were. A file is 1% larger and loads as fast.
+
 In WebAssembly, on one thread (5.0.0, under Node.js 18, 130,000 points of 16 numbers, the 40 nearest, two runs): with
 [`prepare`](language.md#what-is-nearest) before it the first `nearest` takes 9 to 12 ms and each after it 6.3 to 8.5 ms, as it compares every
 thing; all links are there after 264 to 286 steps of 20 ms, the longest 31 ms, 5.5 to 6.0 s in all, and a `nearest` along them takes 0.25 to

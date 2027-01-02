@@ -113,6 +113,7 @@ the parts of the runtime the program uses and the source lines a run-time error 
 
 | Part | Files |
 |---|---|
+| the router of the index: spheres within spheres | `src/router.hpp`, `src/router.cpp` |
 | manifold math, conformal field, EC-HNSW index (with tags, caps, the graph walk and batches) | `include/synaptic/geometry.hpp`, `src/geometry.cpp` |
 | the links of many entries made together, in steps | `src/link_all.hpp`, `src/link_all.cpp`, `src/steps.hpp` |
 | the file of a saved space (records with CRC-32, appended to), and of a part of one | `include/synaptic/space_file.hpp`, `src/space_file.cpp` |

@@ -1496,11 +1496,10 @@ class LayerRouterActor final : public Actor {
       }
       for (std::size_t i = 0; i < n; ++i) {
         const std::vector<Label> points = batch.of[i];
-        const std::uint64_t key = Rng::hash((*batch.names)[i]);
         if (points.size() == 2) {
-          (void)index.insert_pair(batch.labels[i], points[0], points[1], key, tags_of_it(i));
+          (void)index.insert_pair(batch.labels[i], points[0], points[1], tags_of_it(i));
         } else {
-          (void)index.insert_circle(batch.labels[i], points[0], points[1], points[2], key, tags_of_it(i));
+          (void)index.insert_circle(batch.labels[i], points[0], points[1], points[2], tags_of_it(i));
         }
       }
       return UnitV{};
@@ -1512,7 +1511,6 @@ class LayerRouterActor final : public Actor {
     for (std::size_t i = 0; i < n; ++i) {
       EcHnsw::Thing& thing = things[i];
       thing.label = batch.labels[i];
-      thing.key = Rng::hash((*batch.names)[i]);
       thing.about = &batch.centres[EntryBatch::at(batch.centres, i)];
       thing.there = batch.placed;
       if (!batch.radii.empty()) thing.radius = batch.radii[EntryBatch::at(batch.radii, i)];
@@ -1749,7 +1747,8 @@ class LayerRouterActor final : public Actor {
       } else if (type == spacefile::kField) {
         field = decode_field(r, spec_.manifold.dim);
       } else if (type == spacefile::kNode || type == spacefile::kLinks || type == spacefile::kMeta || type == spacefile::kTags ||
-                 type == spacefile::kState || type == spacefile::kGrade || type == spacefile::kChannels || type == spacefile::kEdges) {
+                 type == spacefile::kState || type == spacefile::kGrade || type == spacefile::kChannels || type == spacefile::kEdges ||
+                 type == spacefile::kSpheres) {
         if (!loaded) throw std::runtime_error(path + " does not fit: the index comes before its settings");
         loaded->load_record(type, r);
       }
@@ -3441,19 +3440,26 @@ class Vm {
     return out;
   }
 
-  /// How a search went, for `synaptic explain`: the layers it came down by, and what it found.
+  static const char* grade_plural(Grade grade) {
+    return grade == Grade::Point ? "points" : grade == Grade::Pair ? "pairs" : grade == Grade::Circle ? "circles" : "spheres";
+  }
+
+  /// How a search went, for `synaptic explain`: the spheres it came down by, the links it went on along, and what it found.
   void note_search(const std::string& space, const std::string& what, bool exact, bool like, const SearchStats& stats, const ValueList& found) {
     const std::string router = router_of(space).str();
     std::string head = "nearest" + what + " in " + space + ": ";
-    const bool along = !exact && !stats.layers.empty();  // few with the tag, or links not made yet: compared one by one
-    head += along ? "along the links between near neighbours" : "compared one by one";
+    // Few with the tag, or links not made yet: compared one by one.
+    const bool routed = !exact && !stats.channels.empty();
+    const bool sure = !routed || std::all_of(stats.channels.begin(), stats.channels.end(), [](const ChannelTrace& c) { return c.closed; });
+    head += !routed ? "compared one by one" : sure ? "down the spheres of the index" : "down the spheres of the index, then along the links between near neighbours";
     if (like) head += ", past what it is and what is one";
     if (!what.empty() && !like) head += ", from where a text spelled so would lie";
-    trace_event(sys_, "route", router, head + (along ? "   [approximate: the index may miss true neighbours]" : "   [exact]"));
-    for (const LayerTrace& layer : stats.layers) {
-      trace_event(sys_, "route", router,
-                  "  layer " + std::to_string(layer.layer) + ": entry #" + std::to_string(layer.entry) + ", exit #" + std::to_string(layer.exit) +
-                      ", hops " + std::to_string(layer.hops) + ", distances " + std::to_string(layer.dist_evals) + ", best " + format_double(layer.best));
+    trace_event(sys_, "route", router, head + (sure ? "   [exact]" : "   [approximate: the index may miss true neighbours]"));
+    for (const ChannelTrace& c : stats.channels) {
+      std::string line = std::string("  ") + grade_plural(c.grade) + ": " + std::to_string(c.opened) + " of " + std::to_string(c.spheres) +
+                         (c.spheres == 1 ? " sphere" : " spheres") + " opened, distances " + std::to_string(c.by_spheres);
+      line += c.closed ? ", no other can hold anything nearer" : (c.of_tag ? ", then along the links of those with the tag: hops " : ", then hops ") + std::to_string(c.hops) + ", distances " + std::to_string(c.by_links);
+      trace_event(sys_, "route", router, line + ", best " + format_double(c.best));
     }
     std::string result = "  found:";
     for (const RuntimeValue& h : found) result += " " + hit_name(std::get<HitV>(h.v)) + " " + format_double(std::get<HitV>(h.v).dist) + ";";

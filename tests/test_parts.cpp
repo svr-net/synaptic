@@ -289,7 +289,7 @@ TEST(parts, a_part_among_entries_with_a_limit_on_memory_or_a_metric_of_the_progr
   const std::shared_ptr<const spacefile::Part> part = spacefile::read_part(small().bytes());
   EcHnsw index = index_of(3);
   index.set_memory(1 << 20);
-  (void)index.insert_point(9, {0.0, 0.0, 1.0}, 9);
+  (void)index.insert_point(9, {0.0, 0.0, 1.0});
   index.load_part(part, 0, {});
   std::string why;
   CHECK(index.check_invariants(&why));
@@ -307,12 +307,12 @@ std::shared_ptr<const spacefile::Part> ball_of(const std::string& name, const Ve
   EcHnsw index = index_of(centre.size());
   Rng rng(seed);
   std::vector<std::string> names = {name};
-  (void)index.insert_sphere(first, centre, 0.5, Rng::hash(name), {"holder"});
+  (void)index.insert_sphere(first, centre, 0.5, {"holder"});
   for (Label i = 1; i <= points; ++i) {
     names.push_back(name + std::to_string(i));
     Vec at = centre;
     for (double& x : at) x += 0.2 * rng.uniform() - 0.1;
-    index.put(first + i, at, {first}, Rng::hash(names.back()), {i % 3 == 0 ? "third" : "other", "of " + name});
+    index.put(first + i, at, {first}, {i % 3 == 0 ? "third" : "other", "of " + name});
   }
   for (Label i = 1; i < points; ++i) index.insert_edge(first + i, first + 1 + (i * 7) % points, i % 2 == 0 ? "even" : "odd");
   std::vector<std::string_view> views(names.begin(), names.end());
@@ -337,12 +337,12 @@ void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
   for (int k = 0; k < 6; ++k) {
     Vec at(8);
     at[4 + static_cast<std::size_t>(k) % 4] = k < 4 ? 1.0 : -1.0;
-    (void)index.insert_sphere(next, at, 0.3, next, {"world"});
+    (void)index.insert_sphere(next, at, 0.3, {"world"});
     held.push_back(next++);
   }
   std::vector<Label> made;
   for (int k = 0; k < 200; ++k) {
-    index.put(next, anywhere(), {held[some(held.size()) - 1]}, next, {k % 5 == 0 ? "third" : "its own", "n" + std::to_string(k % 17)});
+    index.put(next, anywhere(), {held[some(held.size()) - 1]}, {k % 5 == 0 ? "third" : "its own", "n" + std::to_string(k % 17)});
     made.push_back(next++);
   }
   for (int k = 0; k < 300; ++k) {
@@ -352,9 +352,9 @@ void put_more(EcHnsw& index, Label last, std::uint64_t seed) {
     if (k % 2 == 0) index.insert_edge(from, to, tag);
     if (k % 2 != 0) index.insert_edge(to, from, tag);
   }
-  (void)index.insert_pair(next, made[0], made[1], next, {"pair"});
+  (void)index.insert_pair(next, made[0], made[1], {"pair"});
   ++next;
-  (void)index.insert_circle(next, made[2], made[3], made[4], next, {"ring"});
+  (void)index.insert_circle(next, made[2], made[3], made[4], {"ring"});
   ++next;
   for (int k = 0; k < 20; ++k) (void)index.remove(made[some(made.size()) - 1]);
 }
@@ -456,16 +456,76 @@ TEST(parts, an_index_that_keeps_its_parts_is_as_one_that_loads_them_again) {
   changed([](EcHnsw& x) { x.insert_edge(5, 9, "new"); });
   changed([](EcHnsw& x) { (void)x.insert_edges({5, 6}, {9, 10}, {"new", "new"}, 1); });
   changed([](EcHnsw& x) { CHECK_EQ(x.remove_edge(2, 9, "odd"), std::size_t{1}); });
-  changed([](EcHnsw& x) { (void)x.insert_sphere(2000, {1, 0, 0, 0, 0, 0, 0, 0}, 0.4, 7); });  // holds points of a part
+  changed([](EcHnsw& x) { (void)x.insert_sphere(2000, {1, 0, 0, 0, 0, 0, 0, 0}, 0.4); });  // holds points of a part
   changed([](EcHnsw& x) { x.set_field(ConformalField(2.0)); });
-  changed([](EcHnsw& x) { x.put(5, {0, 1, 0, 0, 0, 0, 0, 0}, {702}, 5); });  // a point of one part, in the other as well
+  changed([](EcHnsw& x) { x.put(5, {0, 1, 0, 0, 0, 0, 0, 0}, {702}); });  // a point of one part, in the other as well
   // Nor is it one that holds other parts than said, had something before them, or none.
   CHECK(!loaded()->keep_parts(1));
   CHECK(!index_of(8).keep_parts(0));
   EcHnsw after = index_of(8);
-  (void)after.insert_point(5000, {0, 0, 0, 0, 1, 0, 0, 0}, 1);
+  (void)after.insert_point(5000, {0, 0, 0, 0, 1, 0, 0, 0});
   after.load_part(a, 5001, {});
   CHECK(!after.keep_parts(1));
+}
+
+TEST(parts, a_tag_with_spheres_of_its_own_goes_on_without_what_came_after_the_parts) {
+  Vec centre(24);
+  centre[0] = 1;
+  const std::shared_ptr<const spacefile::Part> a = ball_of("a", centre, 7000, 1, 3);
+  const auto loaded = [&] {
+    Space s;
+    s.manifold.dim = 24;
+    s.manifold.model = Model::Spherical;
+    auto index = std::make_unique<EcHnsw>(s, HnswParams{});
+    index->load_part(a, 1, {});
+    return index;
+  };
+  const auto added = [](EcHnsw& index) {  // beside the part, with a tag of the part and one of its own
+    Rng rng(8);
+    for (Label i = 0; i < 6000; ++i) {
+      Vec at(24);
+      for (double& x : at) x = rng.normal();
+      index.put(10000 + i, at, {}, i % 2 == 0 ? std::vector<std::string>{"third", "mine"} : std::vector<std::string>{"rest"});
+    }
+  };
+  const auto ask = [](EcHnsw& index, const std::string& tag, int times) {
+    std::size_t own = 0;
+    std::size_t right = 0;
+    Rng rng(9);
+    for (int k = 0; k < times; ++k) {
+      Vec q(24);
+      for (double& x : q) x = rng.normal();
+      SearchStats stats;
+      const auto found = index.nearest(q, {.k = 5, .tag = tag}, &stats);
+      own += std::any_of(stats.channels.begin(), stats.channels.end(), [](const auto& c) { return c.of_tag; }) ? 1 : 0;
+      const auto truly = index.nearest(q, {.k = 5, .tag = tag, .exact = true});
+      for (const Hit& h : found) right += std::any_of(truly.begin(), truly.end(), [&](const Hit& t) { return t.label == h.label; }) ? 1 : 0;
+      CHECK_EQ(found.size(), truly.size());
+    }
+    CHECK(right * 100 >= static_cast<std::size_t>(times) * 5 * 97);
+    return own;
+  };
+  const std::unique_ptr<EcHnsw> index = loaded();
+  CHECK(index->keep_parts(1));
+  added(*index);
+  (void)ask(*index, "third", 800);
+  (void)ask(*index, "mine", 500);
+  CHECK(ask(*index, "mine", 50) > 0);
+  CHECK(ask(*index, "third", 50) > 0);
+  CHECK(index->keep_parts(1));
+  CHECK_EQ(index->size(), std::size_t{7001});
+  CHECK(index->nearest(centre, {.k = 5, .tag = "mine"}).empty());
+  (void)ask(*index, "third", 50);
+  // And when it is saved whole, the part is a part no more.
+  added(*index);
+  (void)ask(*index, "third", 800);
+  spacefile::Writer writer;
+  writer.open_memory(true);
+  CHECK(index->save_records(writer, true));
+  (void)ask(*index, "third", 50);
+  std::string why;
+  CHECK(index->check_invariants(&why));
+  CHECK_EQ(why, std::string());
 }
 
 TEST(parts, what_is_placed_by_its_name_is_placed_a_block_at_a_time) {

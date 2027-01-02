@@ -58,7 +58,7 @@ like a poodle: cat
 <tr><td><code>size(S)</code>, <code>tags(S, name)</code>, <code>clear(S)</code></td><td>How many things it holds; the tags of one; all of them taken out.</td></tr>
 </tbody></table></div>
 <p>There are seven more, for programs with <a href="positions.html">positions of their own</a>: <code>point</code>, <code>dist</code>, <code>radius</code>, <code>grade</code>, <code>meets</code>, <code>zoom</code> and <code>prepare</code>.</p>
-<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes along the links between near neighbours (HNSW) and looks at a few things, not at all of them, so it can miss one.</p>
+<p><code>over</code>, <code>under</code> and <code>match</code> are exact. <code>nearest</code> goes down the <a href="learning.html#index">spheres of the index</a>, then along the links between near neighbours (HNSW), and looks at a few things, not at all of them, so it can miss one.</p>
 </section>
 
 <section class="section">
