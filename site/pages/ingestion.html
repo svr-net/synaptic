@@ -41,7 +41,7 @@ bash (kind)
 </code></pre>
 <ul>
 <li>The first 64 KiB settle it: a form fits four fifths of the lines, and fewer than a fifth end as sentences do. The grammar is found by <a href="library.html#igl"><code>std:igl</code></a> and grows when lines of another kind come.</li>
-<li>Each field is a fact of what its line is about, by the field’s name, or its number where it has none. A field of more than eight words is text, and is left out.</li>
+<li>Each field is a fact of what its line is about, by the field’s name, or its number where it has none. In lines that nest, as JSON, what stands under a name is called by that name and what it is in: “709 buyer home have town Oslo”. A field of more than eight words is text, and is left out.</li>
 <li>A log of 9.7 MB is read in 2.7 to 2.9 s on 4 processors. Of a list of packages all 5,250 fields that are no text were said, and none that is not there.</li>
 </ul>
 </details>

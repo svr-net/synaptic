@@ -1,0 +1,53 @@
+// std:igl.bits - what the parts of the grammar builder (std:igl.build) weigh a grammar with: the bits its rules, its places and what stands in them
+// are said in.
+private import "std:map" as map_of;
+private import "std:list" as list;
+private import "std:text" as txt;
+
+// The bits of a rule, of a place, and of a letter and a digit of a value.
+const RULE = 40.0;
+const PLACE = 12.0;
+const LETTER = 6.0;
+const DIGIT = 3.4;
+const VALUE = 3.0;
+// How many lines have to share a form.
+const LEAST = 3;
+
+def any_digit(s: String) -> Bool {
+  return list.any(bytes(s), fn(b: U8) => txt.is_digit(b));
+}
+
+def in_word(b: U8) -> Bool {
+  return b >= 128 || b == 95 || txt.is_letter(b) || txt.is_digit(b);
+}
+
+def is_blank(b: U8) -> Bool {
+  return b == 32 || b == 9;
+}
+
+def value_bits(s: String) -> Float {
+  var bits = VALUE;
+  for b in bytes(s) {
+    bits += match (txt.is_digit(b)) {
+      true => DIGIT,
+      false => LETTER,
+    };
+  }
+  return bits;
+}
+
+// How often each value is in a list.
+def counted(column: List<String>) -> Map<String, Int> {
+  return map_of.count_by(column, fn(v: String) => v);
+}
+
+// Each value written out where it comes first, and told from the others where it comes again.
+def column_bits(column: List<String>) -> Float {
+  let n = float(len(column));
+  return map_of.fold_entries(counted(column), 0.0, fn(a: Float, v: String, c: Int) => a + value_bits(v) - float(c - 1) * log2(float(c) / n));
+}
+
+// The values of a list, each once.
+def distinct(values: List<String>) -> List<String> {
+  return keys(counted(values));
+}

@@ -125,6 +125,8 @@ def main(args: List&lt;String&gt;) -&gt; Result&lt;Unit, String&gt; with io {
 <tr><td>nine files of single lines: logs, lists, a history</td><td>5,918 of 6,115 lines (96.8%)</td><td>8 to 100 ms</td></tr>
 <tr><td>14 files of records of several lines</td><td>2,632 of 2,638 records</td><td>9 to 145 ms</td></tr>
 <tr><td>five files of records within records; three others are not divided as they nest</td><td>6,093 of 6,097 facts</td><td>18 to 39 ms</td></tr>
+<tr><td>three files of pairs within pairs, as JSON</td><td>all 26,170 values</td><td>0.3 to 2.9 s</td></tr>
+<tr><td>1,275 syntax trees of Python</td><td>551 of 567 trees</td><td>1.0 to 1.7 s</td></tr>
 </tbody></table></div>
 <p>A grammar that grows with the stream, on four threads: a log made for this, whose six kinds of line are first seen one after another.</p>
 <div class="table-wrap"><table>

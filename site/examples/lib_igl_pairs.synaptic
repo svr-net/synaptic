@@ -1,0 +1,21 @@
+import "std:igl";
+
+const TOWNS: List<String> = ["oslo", "bonn", "cork"];
+const NAMES: List<String> = ["ann", "bob", "eve", "dan", "kim"];
+
+def main() -> Result<Unit, String> with actor_io {
+  var orders = "";
+  var calls = "";
+  for i in 0 .. 30 {
+    let home = "{\"town\":\"" + TOWNS[i % 3] + "\",\"at\":[" + str(i * 7 % 50) + "," + str(i * 3 % 20) + "]}";
+    orders += "{\"order\":" + str(100 + i) + ",\"buyer\":{\"name\":\"" + NAMES[i % 5] + "\",\"home\":" + home + "}}\n";
+    calls += "(call " + NAMES[i % 5] + " (at (" + str(i % 12) + " " + str(i * 7 % 60) + ")) (in " + TOWNS[i % 3] + "))\n";
+  }
+  let json = try igl_reader(try igl_put(try igl_build("orders", bytes(orders))));
+  print(igl_read(json, "{\"order\":7,\"buyer\":{\"name\":\"lea\",\"home\":{\"at\":[1,[2,3]]},\"pays\":{\"by\":{\"card\":4}}}}"));
+  // a pair that is never shut does not fit
+  print(igl_read(json, "{\"order\":7,\"buyer\":{\"name\":\"lea\"}"));
+  let lisp = try igl_reader(try igl_put(try igl_build("calls", bytes(calls))));
+  print(igl_read(lisp, "(call (any (of (us))) (at (9 30)))"));
+  return Ok();
+}
