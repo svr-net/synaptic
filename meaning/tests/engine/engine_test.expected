@@ -88,6 +88,22 @@ ok answers: a question that is not read whole
 ok answers: one word in two texts
 ok answers: one name in two texts
 ok answers: a place spoken of somewhere else only
+ok answers in other words: When was the inventor of the telegraph born? Thomas Edison be born 1847
+ok answers in other words: When was the inventor of the telegraph born? Thomas Alva Edison be born in 1847
+ok answers in other words: Where was the person who founded Northport born? 
+ok answers in other words: Where was the scientist who discovered the electron born? Joseph John Thomson be born in Manchester
+ok answers in other words: When did the explorer who reached the South Pole die? 
+ok answers in other words: When did the explorer who reached the South Pole die? Scott die in 1912
+ok answers in other words: Who defeated Napoleon? defeat of Napoleon
+ok answers in other words: Who discovered radium? discovery of radium
+ok answers in other words: Who discovered radium? discovery of radium
+ok answers in other words: Where was the physicist who built the Long Bridge born? some physicist be born in Boston
+ok answers in other words: Where was the author of Blue Hills born? Maria Lind be born in Oslo
+ok answers in other words: Where was the author of Blue Hills born? Maria Lind be born in Oslo
+ok answers in other words: When was the general who defeated Napoleon founded? 
+ok answers in other words: What did the teacher who wrote Blue Hills write? 
+ok answers in other words: What does the university that built the lab study? some university study dog
+ok answers: who wrote a thing and is an author, and that no text says so
 read Paris* | S O | be | capital
 read Paris* | S O M J | be capital of | France*
 read capital | M J | of | France*
@@ -112,6 +128,7 @@ ok reader: "that" stands for the noun before it
 ok reader: a pronoun names nothing
 ok reader: a verb with "not" written into it, or cut short, by either apostrophe
 ok reader: a year before Christ, and a life before Christ
+ok reader: a life in brackets beside what else is told there
 ok reader: a short name in brackets names the same thing
 ok reader: what follows a list is said of the last item alone where that has a determiner, else of each
 ok reader: "such as" says the sorts of the noun before it alone

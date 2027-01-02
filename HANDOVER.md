@@ -44,7 +44,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   fit it are chosen by `meaning/src/engine/fitting.synaptic`: each place of the texts is weighed by how much of the question is said there and near it.
   `Files.gather_fitting` in `asking.synaptic` brings what that needs from a store with sections. Whether those facts answer it is found by `solving.synaptic`: the question's facts are solved together, with what each
   noun of it may stand for, so a question of several steps is answered too, and where nothing solves it the answer says so. `Files.gather_steps` brings what
-  each step needs. Left to do: counting, comparing and choosing ("the first"); what the reader missed in a text no question finds,
+  each step needs, a person's other names too (`Files.gather_same`). `Run.otherwise` finds what a text says by a noun or of one's kind. `grammar/en.grammar` was
+  changed through the space it is loaded into: a definition (`d:1007`) has its lane and its table as `links_compile` makes them of the formula. Left to do: counting, comparing and choosing ("the first"); what the reader missed in a text no question finds,
   and a fact that fits only by its words' meaning ("firm" for "company") is not seen.
 
 - The levels of a space's index are spheres within spheres (`src/router.hpp`); `judge` in `src/geometry.cpp` finds out for each grade and each tag

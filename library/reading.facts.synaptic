@@ -3957,6 +3957,34 @@ def hangs(words: List<String>) -> Bool {
   return is_in(w, "hangs");
 }
 
+// Of what a bracket holds from `from` to `to`, the years one lived alone where semicolons set them apart from what else is told there:
+// "(Italian: Berga; 12 January 1853 - 6 August 1925)", "(born Anna Lind; 1853-1925)". A semicolon would end the sentence the bracket is in.
+def life_alone(inout b: Bytes, from: Int, to: Int) {
+  var parts: List<List<Int>> = [];
+  var at = from;
+  for i in from .. to + 1 {
+    if (i == to || b[i] == 59) {
+      parts.append([at, i]);
+      at = i + 1;
+    }
+  }
+  let lives = list.keep(parts, fn(x: List<Int>) => is_life(lower_words(b, spans(b, x[0], x[1]))));
+  if (len(parts) < 2 || len(lives) != 1) {
+    return;
+  }
+  for i in from .. to {
+    if (i < lives[0][0] || i >= lives[0][1]) {
+      b[i] = 32;
+    }
+  }
+}
+
+// Whether words are two dates: two years, and nothing beside them but days, months and what is as short as "c." and "BC".
+def is_life(words: List<String>) -> Bool {
+  let all = list.keep(split(replace(replace(replace(join(words, " "), "–", " "), "—", " "), "-", " "), " "), fn(w: String) => w != "");
+  return len(list.keep(all, is_year)) == 2 && list.all(all, fn(w: String) => whole_of(w) >= 0 || month_number(w) > 0 || len(w) < 3);
+}
+
 // The levels of a text: what brackets hold that hangs from the word before them stays where it is, without the brackets.
 def levels(s: String) -> Levels {
   var b = bytes(s);
@@ -4020,6 +4048,7 @@ def levels(s: String) -> Levels {
         end += 1;
       }
       if (end < n && b[end] == 41) {
+        life_alone(inout b, i + 1, end);
         let words = lower_words(b, spans(b, i + 1, end));
         if (len(words) > 1 && hangs(words)) {
           // "foods (for example, bread)" is read as with a comma before it

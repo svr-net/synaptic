@@ -24,6 +24,7 @@ import "query.synaptic";
 import "index.synaptic";
 import "wording.synaptic";
 import "fitting.synaptic";
+import "solving.synaptic";
 import "std:reading.questions";
 
 enum Question {
@@ -429,6 +430,14 @@ actor OwnFile [pinned: true] {
     return its;
   }
 
+  on Like(names: List<String>) -> List<String> {
+    let all = match (len(held) > 0) {
+      true => held[0].columns.names,
+      false => [],
+    };
+    return dedup(fold(names, [], fn(out: List<String>, n: String) => concat(out, collect(keep(all, fn(m: Named) => !m.kind && one_person(n, m.name)), fn(m: Named) => m.name))));
+  }
+
   on Forget() -> Bool {
     held = [];
     return true;
@@ -464,6 +473,16 @@ actor IndexFile {
       held = [try open_texts(self.key)];
     }
     let says = held[0].asked(names, way, also, ends);
+    OpenFiles("main") ! Holds(self.key, held[0].size());
+    return says;
+  }
+
+  // The names that may be the same one's as some.
+  on Like(names: List<String>) -> Result<List<String>, String> with actor_io, io {
+    if (len(held) == 0) {
+      held = [try open_texts(self.key)];
+    }
+    let says = held[0].like(names);
     OpenFiles("main") ! Holds(self.key, held[0].size());
     return says;
   }
@@ -537,6 +556,21 @@ def Texts.asked(inout x: Texts, names: List<String>, way: Int, also: List<String
     out.kinds.append(any(found.each[len(lines) + len(words) + i], fn(t: TextOf) => len(found.texts[t.text]) == len(line)));
   }
   return Ok(out);
+}
+
+// The names that may be the same one's as some (one_person): a name stands in the index by its last word.
+def Texts.like(inout x: Texts, names: List<String>) -> Result<List<String>, String> with io {
+  let found = try x.between(collect(names, fn(n: String) => TextRange(turned(lower(last_word(n))), turned(lower(last_word(n))) + "!")));
+  var out: List<String> = [];
+  for i in 0 .. len(names) {
+    for t in found.each[i] {
+      let its = named_in(found.texts[t.text]);
+      if (!its.kind && one_person(names[i], its.name)) {
+        out.append(its.name);
+      }
+    }
+  }
+  return Ok(dedup(out));
 }
 
 // What a wide index says of some keys (index_says).
@@ -727,14 +761,12 @@ def Files.bring(f: Files, inout g: Gathered, names: List<String>, way: Int, also
   return Ok();
 }
 
-// The sections of the branch that name one of some names, in the order they were read, or that have one of some ends; and which of some others are
-// kinds' names in any of them. All its indexes are asked at once, of a wide one those that it says have one of the names.
-def Files.naming(f: Files, names: List<String>, way: Int, also: List<String>, ends: List<OpenEnd>) -> Result<IndexSays, String> with io, actor_io {
+// The indexes of the sections that have some names: all but those a wide index says have none of them.
+def Files.indexes(f: Files, names: List<String>) -> Result<List<Section>, String> with actor_io, io {
   var rows = f.sections;
   while (any(rows, fn(row: Section) => row.over > INDEXED)) {
     var next: List<Section> = [];
-    let wide = collect(keep(rows, fn(row: Section) => row.over > INDEXED),
-                       fn(row: Section) => WideIndex(section_path(f.repo, row)) ? Having(collect(concat(names, also), name_key), 0, LOOKED));
+    let wide = collect(keep(rows, fn(row: Section) => row.over > INDEXED), fn(row: Section) => WideIndex(section_path(f.repo, row)) ? Having(collect(names, name_key), 0, LOOKED));
     var at = 0;
     for row in rows {
       if (row.over > INDEXED) {
@@ -747,6 +779,27 @@ def Files.naming(f: Files, names: List<String>, way: Int, also: List<String>, en
     }
     rows = next;
   }
+  return Ok(rows);
+}
+
+// The names of the branch that may be the same one's as some. All indexes are asked at once; where a wide one lists them, those that have the
+// name or its last word as a name.
+def Files.like(f: Files, names: List<String>) -> Result<List<String>, String> with actor_io, io {
+  let rows = try f.indexes(concat(names, collect(names, last_word)));
+  let asked = collect(rows, fn(row: Section) => IndexFile(section_path(f.repo, row)) ? Like(names));
+  var out: List<String> = [];
+  for one in asked {
+    let its = try await one;
+    out = concat(out, its);
+  }
+  let own = await OwnFile("main") ? Like(names);
+  return Ok(keep(dedup(concat(out, own)), fn(n: String) => !contains(names, n)));
+}
+
+// The sections of the branch that name one of some names, in the order they were read, or that have one of some ends; and which of some others are
+// kinds' names in any of them. All its indexes are asked at once, of a wide one those that it says have one of the names.
+def Files.naming(f: Files, names: List<String>, way: Int, also: List<String>, ends: List<OpenEnd>) -> Result<IndexSays, String> with actor_io, io {
+  let rows = try f.indexes(concat(names, also));
   let asked = collect(rows, fn(row: Section) => IndexFile(section_path(f.repo, row)) ? Having(names, way, also, ends));
   var out = IndexSays([], collect(also, fn(name: String) => false));
   for one in asked {
@@ -1035,8 +1088,8 @@ def Files.gather_fitting(f: Files, inout g: Gathered, q: Query) -> Result<List<I
 const STOOD_FOR = 8;  // the most names whose facts are asked for at one step
 
 // What a question of several steps needs beside: the facts of those its nouns may stand for, "the person who discovered polonium", step by
-// step, until it is answered or no more are found: as many steps as it has such nouns.
-def Files.gather_steps(f: Files, inout g: Gathered, q: Query, widths: List<Int>) -> Result<Unit, String> with io, actor_io {
+// step, until it is answered or no more are found: as many steps as it has such nouns, and one for what is said of any of them in other words.
+def Files.gather_steps(f: Files, inout g: Gathered, q: Query, widths: List<Int>) -> Result<Unit, String> with actor_io, io {
   var had: Map<String, Bool> = map();
   var steps = 1;
   var step = 0;
@@ -1048,16 +1101,72 @@ def Files.gather_steps(f: Files, inout g: Gathered, q: Query, widths: List<Int>)
     run.begun();
     let sought = run.sought(g.program, c, q, widths);
     let puzzle = sought.puzzle(g.program);
-    steps = len(keep(puzzle.terms, fn(t: Term) => t.told));
-    let found = match (steps > 0) { true => run.solve(g.program, c, puzzle), false => Solutions([], []), };
+    steps = max(steps, 2 + len(keep(puzzle.terms, fn(t: Term) => t.told)));
+    let found = run.solve(g.program, c, puzzle);
     run.answered();
-    let names = keep(g.program.names_at(found.reached), fn(n: String) => !has(had, n));
-    if (len(found.solved) > 0 || len(names) == 0) {
+    // whom or what the question itself names; "Theory", a word with a capital somewhere, is none
+    let one = fn(n: Int) => !g.program.names[n].kind && (contains_text(g.program.names[n].name, " ") || !listed(lower(g.program.names[n].name)));
+    let given = fold(keep(puzzle.terms, fn(t: Term) => !t.told && !t.open), [], fn(ids: List<Int>, t: Term) => concat(ids, keep(t.ids, one)));
+    // an answer that goes by a name of one word from text to text holds only if it is no more than one's
+    let p = g.program;
+    let doubted = fold(found.solved, [], fn(ids: List<Int>, w: Solved) => concat(ids, p.across(w)));
+    if (len(found.solved) > 0) {
+      let alone = keep(dedup(p.names_at(doubted)), fn(n: String) => !has(had, n) && !contains_text(n, " ") && !is_place(n));
+      if (len(alone) == 0) {
+        break;
+      }
+      for name in alone {
+        had[name] = true;
+      }
+      try f.gather_same(inout g, alone);
+      steps += 1;
+      continue;
+    }
+    let names = keep(dedup(p.names_at(concat(given, found.reached))), fn(n: String) => !has(had, n));
+    if (len(names) == 0) {
       break;
     }
-    for name in slice(names, 0, min(STOOD_FOR, len(names))) {
+    let now = slice(names, 0, min(STOOD_FOR, len(names)));
+    for name in now {
       had[name] = true;
       try f.gather(inout g, forms_asked(name), 0);
+    }
+    try f.gather_same(inout g, now);
+  }
+  return Ok();
+}
+
+// The facts of some names under others that may be the same one's, and, where few sections name them, what their sentences say of the noun
+// they are said to be: "a physicist born in Boston" of who is a physicist there.
+def Files.gather_same(f: Files, inout g: Gathered, names: List<String>) -> Result<Unit, String> with actor_io, io {
+  for name in names {
+    let among = try f.having(forms_asked(name));
+    let few = len(among) > 0 && len(among) <= NARROW / 4;
+    let like = try f.like([name]);
+    let full = keep(like, fn(n: String) => contains_text(n, " "));
+    // of a name that many end with, no more than that they do
+    for other in full {
+      g.program.name_id(Named(other, false));
+    }
+    if (len(full) <= STOOD_FOR) {
+      for other in full {
+        try f.gather(inout g, forms_asked(other), 0);
+      }
+    }
+    if (few) {
+      let alone = keep(like, fn(n: String) => !contains_text(n, " "));
+      if (len(alone) > 0) {
+        try f.bring(inout g, alone, 0, [], [], among);
+      }
+      let p = g.program;
+      let ids = p.asked_all([name]);
+      let nouns = dedup(collect(keep(keys(p.facts), fn(h: Gate) => contains(ids, h.s) && p.says_to_be(h)), fn(h: Gate) => match (h.o) {
+        Ent(n) => p.names[n].name,
+        _ => "",
+      }));
+      if (len(nouns) > 0) {
+        try f.bring(inout g, nouns, 0, [], [], among);
+      }
     }
   }
   return Ok();

@@ -21,7 +21,9 @@
   for, as no fact says a reason. What the grammar cannot link into a statement gives the names in it alone. Of a noun told apart by what follows it, "the
   person who discovered polonium" and "the discoverer of polonium" are read, "the city where she was born" and "the country whose capital it is" are not.
 - `meaning ask` answers a question of several steps by facts that say each of them. It does not count ("how many of the ..."), compare ("which is
-  older"), or choose ("the first", "the most"), and it says so only by finding no fact.
+  older"), or choose ("the first", "the most"), and it says so only by finding no fact. Nor does it know that two words say the same, "awarded a
+  prize" and "won" one, or two spellings of a name, "Röntgen" and "Roentgen"; and "x-rays" in small letters is read as a verb.
+- "She wrote a book and lives in Oslo" is read as if "lives" were the plural of "life". Other verbs of the present after one of the past are read.
 - IGL (`std:igl`) reads lines, or records of several lines, by rules of fourteen steps that a person or a program writes.
   `igl_build` finds such a grammar in a sample of lines, with fields within fields three deep, and records of several lines where
   an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record. Records
