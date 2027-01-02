@@ -1,0 +1,34 @@
+import "std:chains" as chains;
+
+space Plant;
+
+// What is concluded, the links it goes by, and for how many others it is so.
+def tell(c: chains.Concluded<String, String>) with io {
+  for x in c.to {
+    print(c.from, c.asked.label, x.to);
+    for k in x.by {
+      print("  by", k.from, k.label, k.to);
+    }
+  }
+  print("  as it is of", len(c.rule.so_with), "of", c.rule.tried);
+}
+
+put(Plant, ["web", "mail", "disk", "logs", "rack 1", "rack 2", "rack 3", "rack 4", "north", "south", "east", "Ada", "Bo"]);
+link(Plant, ["web", "mail", "disk", "logs"], "stands in", ["rack 1", "rack 2", "rack 3", "rack 4"]);
+link(Plant, ["rack 1", "rack 2", "rack 3", "rack 4"], "is in", ["north", "south", "north", "east"]);
+link(Plant, ["web", "mail", "logs"], "is watched by", ["Ada", "Bo", "Ada"]);
+// Nobody wrote down where the last machine is cooled from.
+link(Plant, ["web", "mail", "disk"], "is cooled from", ["north", "south", "north"]);
+match (chains.concluded(Plant, "logs", chains.Step("is cooled from", true), "not ")) {
+  Some(c) => {
+    tell(c);
+  }
+  None => {
+    print("nothing");
+  }
+}
+// All that can be concluded, 10 at most: who watches the disk is not.
+print(len(chains.all_concluded(Plant, "not ", 10)));
+// What a link denies is never concluded.
+link(Plant, "logs", "not is cooled from", "east");
+print(len(chains.all_concluded(Plant, "not ", 10)));

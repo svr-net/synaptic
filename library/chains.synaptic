@@ -1,0 +1,559 @@
+// std:chains - what no link says, concluded from others of which one does, by chains of links.
+//
+// Of Peter no link says who his grandmother is; but of Anna and of Hugo one does, and from each of them the links lead to that one too, by "has
+// mother" twice. So they may from Peter.
+//
+// A rule is what the links of a chain say, one after the other, each gone along from who does it or back from whom it is done to. Rules are looked
+// for from every other thing of which a link says what is asked, that link left out, the short ones first. Telling a rule takes bits, more the
+// longer it is and the more links lead on at each step, and each thing it comes to by itself saves those that would name that among all things: only
+// a rule that saves more than it takes is gone by. So how long one may be follows from how much it is right for. Nothing is learned beside the
+// links and nothing is kept: what is concluded is told with its links, and with those of the others it is so of. It can be wrong. A link that denies
+// is never gone along; where a rule comes to what one denies, the rule was wrong. One from a thing to itself says nothing of two things.
+//
+// `concluded` and `all_concluded` ask it of a space. `conclude` and `conclude_all` ask it of links from wherever a program has them.
+private import "std:list" as list;
+private import "std:text" as text;
+
+// The most steps gone for an answer.
+private const MOST_STEPS = 1 << 20;
+// What was so once may be chance.
+private const TWICE = 2;
+
+// A link as its source says it: who does what to whom. `denied`: it says that it is not so. `place` is where it is said, as a number: what is said
+// at one place counts once; 0: on its own. `number` tells it from others that say the same. A link is the same each time it is asked for.
+struct Tie<N, L> {
+  from: N,
+  label: L,
+  to: N,
+  denied: Bool,
+  place: Int,
+  number: Int,
+}
+
+// What a link says and which way it is gone along: forward, from who does it to whom.
+struct Step<L> {
+  label: L,
+  forward: Bool,
+}
+
+// What a rule comes to, and by which links.
+struct Chain<N, L> {
+  to: N,
+  by: List<Tie<N, L>>,
+}
+
+// A rule, and how it did with the others: for how many it came to anything, for which to what a link says, and how much of all it came to that is.
+struct Rule<N, L> {
+  steps: List<Step<L>>,
+  tried: Int,
+  so_with: List<Tie<N, L>>,
+  right: Float,
+}
+
+// What is concluded of a thing: what was asked, and each answer by its chain.
+struct Concluded<N, L> {
+  asked: Step<L>,
+  from: N,
+  to: List<Chain<N, L>>,
+  rule: Rule<N, L>,
+}
+
+// Where a link leads from a thing.
+private struct Lead<N, L> {
+  step: Step<L>,
+  to: N,
+  by: Tie<N, L>,
+}
+
+// The links of things as steps, each thing's asked for once; `left`: the steps that may still be gone.
+private struct Known<N, L> {
+  leads: Map<N, List<Lead<N, L>>>,
+  denied: Map<N, List<Lead<N, L>>>,
+  left: Int,
+}
+
+// A rule begun: where it is, where it has been and how it went.
+private struct Trail<N, L> {
+  at: N,
+  been: List<N>,
+  steps: List<Step<L>>,
+}
+
+// Who a link goes from and whom it leads to, gone along as a step goes.
+private def Step.ends<N, L>(s: Step<L>, k: Tie<N, L>) -> List<N> {
+  return match (s.forward) {
+    true => [k.from, k.to],
+    false => [k.to, k.from],
+  };
+}
+
+// A link as it is asked for from its other end.
+private def Step.back<L>(s: Step<L>) -> Step<L> {
+  return Step(s.label, !s.forward);
+}
+
+private def Known.need<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, things: List<N>) with actor_io {
+  var new: Map<N, Bool> = map();
+  for n in things {
+    if (!has(w.leads, n)) {
+      new[n] = true;
+      w.leads[n] = [];
+      w.denied[n] = [];
+    }
+  }
+  if (len(new) == 0) {
+    return;
+  }
+  for k in links(keys(new)) {
+    if (k.from == k.to) {
+      continue;
+    }
+    for forward in [true, false] {
+      let step = Step(k.label, forward);
+      let ends = step.ends(k);
+      if (has(new, ends[0])) {
+        if (k.denied) {
+          w.denied[ends[0]].append(Lead(step, ends[1], k));
+        } else {
+          w.leads[ends[0]].append(Lead(step, ends[1], k));
+        }
+      }
+    }
+  }
+}
+
+// All the chains a rule goes by from a thing. It goes to no thing twice, and not by the link `but` nor through what is shut for what is asked.
+private def Known.follow<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, from: N, steps: List<Step<L>>, but: Option<Tie<N, L>>, asked: Step<L>) -> List<Chain<N, L>> with actor_io {
+  var at: List<Chain<N, L>> = [Chain(from, [])];
+  for step in steps {
+    w.need(links, list.collect(at, fn(c: Chain<N, L>) => c.to));
+    var next: List<Chain<N, L>> = [];
+    for c in at {
+      w.left -= len(w.leads[c.to]);
+      if (w.left < 0) {
+        return [];
+      }
+      for l in w.leads[c.to] {
+        if (l.step == step && Some(l.by) != but && l.to != from && !shut(l.to, asked.label) && !list.any(c.by, fn(k: Tie<N, L>) => k.from == l.to || k.to == l.to)) {
+          next.append(Chain(l.to, list.concat(c.by, [l.by])));
+        }
+      }
+    }
+    at = next;
+  }
+  return at;
+}
+
+// What some chains come to, each once, by the first that does.
+private def ends_once<N: Key, L: Key>(chains: List<Chain<N, L>>) -> List<Chain<N, L>> {
+  var seen: Map<N, Bool> = map();
+  var out: List<Chain<N, L>> = [];
+  for c in chains {
+    if (!has(seen, c.to)) {
+      seen[c.to] = true;
+      out.append(c);
+    }
+  }
+  return out;
+}
+
+// The rules begun gone on by one step each, and those that come to `to` put among the rules found. `but` is the link that joins the two.
+private def Known.onward<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, trails: List<Trail<N, L>>, to: N, but: Tie<N, L>, asked: Step<L>, inout found: Map<List<Step<L>>, Bool>) -> List<Trail<N, L>> with actor_io {
+  w.need(links, list.collect(trails, fn(t: Trail<N, L>) => t.at));
+  var out: List<Trail<N, L>> = [];
+  for t in trails {
+    w.left -= len(w.leads[t.at]);
+    if (w.left < 0) {
+      return [];
+    }
+    for l in w.leads[t.at] {
+      if (l.by == but || list.contains(t.been, l.to)) {
+        continue;
+      }
+      let steps = list.concat(t.steps, [l.step]);
+      if (l.to == to) {
+        found[steps] = true;
+      } else if (!shut(l.to, asked.label)) {
+        out.append(Trail(l.to, list.concat(t.been, [l.to]), steps));
+      }
+    }
+  }
+  return out;
+}
+
+// How many of some things are not the same, wherever they stand among them.
+private def distinct<T: Key>(things: List<T>) -> Int {
+  var seen: Map<T, Bool> = map();
+  for x in things {
+    seen[x] = true;
+  }
+  return len(seen);
+}
+
+// The bits that tell a chain that was gone: at each thing on it, which of the steps on from there.
+private def Known.bits<N: Key, L: Key>(w: Known<N, L>, from: N, by: List<Tie<N, L>>, but: Tie<N, L>) -> Float {
+  var at = from;
+  var bits = 0.0;
+  for k in by {
+    bits += log2(float(distinct(list.collect(list.keep(w.leads[at], fn(l: Lead<N, L>) => l.by != but), fn(l: Lead<N, L>) => l.step))));
+    at = match (k.from == at) {
+      true => k.to,
+      false => k.from,
+    };
+  }
+  return bits;
+}
+
+// How many of some links tell a thing of their own: what is said at one place, or many times of one thing, is said once.
+private def apart<N: Key, L: Key>(asked: Step<L>, so: List<Tie<N, L>>) -> Int {
+  let from = distinct(list.collect(so, fn(k: Tie<N, L>) => asked.ends(k)[0]));
+  let to = distinct(list.collect(so, fn(k: Tie<N, L>) => asked.ends(k)[1]));
+  let places = distinct(list.collect(list.keep(so, fn(k: Tie<N, L>) => k.place != 0), fn(k: Tie<N, L>) => k.place));
+  return min(min(from, to), places + list.count(so, fn(k: Tie<N, L>) => k.place == 0));
+}
+
+// How well some rules do with the others of whom a link says it: those that are right for two of them or more that tell a thing of their own, and
+// more often than not, and that save more bits than they take. `against`: the links that deny it of others; a rule that comes to what one denies was
+// wrong there.
+private def Known.learn<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, things: Int, asked: Step<L>, told: List<Tie<N, L>>, against: List<Tie<N, L>>, rules: List<List<Step<L>>>) -> List<Rule<N, L>> with actor_io {
+  var out: List<Rule<N, L>> = [];
+  for steps in rules {
+    out.append(Rule(steps, 0, [], 0.0));
+  }
+  var saved = list.collect(rules, fn(steps: List<Step<L>>) => 0.0);
+  var taken = list.collect(rules, fn(steps: List<Step<L>>) => 0.0);
+  // whom else each is said to do it to
+  var ends_of: Map<N, List<N>> = map();
+  for k in told {
+    let ends = asked.ends(k);
+    if (!has(ends_of, ends[0])) {
+      ends_of[ends[0]] = [];
+    }
+    ends_of[ends[0]].append(ends[1]);
+  }
+  for k in told {
+    if (len(out) == 0 || w.left < 0) {
+      return [];
+    }
+    let ends = asked.ends(k);
+    let others = list.keep(ends_of[ends[0]], fn(n: N) => n != ends[1]);
+    for i in 0 .. len(out) {
+      let all = w.follow(links, shut, ends[0], out[i].steps, Some(k), asked);
+      let come = list.keep(ends_once(all), fn(c: Chain<N, L>) => !list.contains(others, c.to));
+      if (len(come) > 0) {
+        out[i].tried += 1;
+        let so = list.keep(all, fn(c: Chain<N, L>) => c.to == ends[1]);
+        if (len(so) > 0) {
+          out[i].so_with.append(k);
+          out[i].right += 1.0 / float(len(come));
+          saved[i] += log2(float(things) / float(len(come)));
+          // of several chains to it, the one that takes the fewest bits tells it
+          var least = w.bits(ends[0], so[0].by, k);
+          for c in so {
+            least = min(least, w.bits(ends[0], c.by, k));
+          }
+          taken[i] += least;
+        }
+      }
+    }
+  }
+  for k in against {
+    let ends = asked.ends(k);
+    if (has(ends_of, ends[0])) {
+      continue;
+      // what is said of it counts already, and what else a rule came to there was wrong
+    }
+    for i in 0 .. len(out) {
+      let come = w.follow(links, shut, ends[0], out[i].steps, None, asked);
+      if (list.any(come, fn(c: Chain<N, L>) => c.to == ends[1])) {
+        out[i].tried += 1;
+      }
+    }
+  }
+  if (w.left < 0) {
+    return [];
+  }
+  var good: List<Rule<N, L>> = [];
+  for i in 0 .. len(out) {
+    let own = apart(asked, out[i].so_with);
+    if (own >= TWICE && 2.0 * out[i].right > float(out[i].tried) && saved[i] * float(own) > taken[i]) {
+      good.append(out[i]);
+    }
+  }
+  // the surest first, by how often it would be right for one more
+  let sure = fn(r: Rule<N, L>) => (r.right + 1.0) / float(r.tried + 2);
+  list.sort_by(inout good, fn(a: Rule<N, L>, b: Rule<N, L>) => sure(a) > sure(b));
+  return good;
+}
+
+// Whether some two are said to do it to each other.
+private def both_ways<N: Key, L: Key>(told: List<Tie<N, L>>) -> Bool {
+  var pairs: Map<List<N>, Bool> = map();
+  for k in told {
+    pairs[[k.from, k.to]] = true;
+  }
+  return list.any(told, fn(k: Tie<N, L>) => has(pairs, [k.to, k.from]));
+}
+
+// What a rule comes to from a thing that may answer: none of what a link says already, or denies, nor what one says the other way round, where no
+// two are ever said to do it to each other (`mutual`): a city in a country has no country in it.
+private def Known.comes<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, r: Rule<N, L>, may: Fn(N) -> Bool with actor_io) -> List<Chain<N, L>> with actor_io {
+  w.need(links, [from]);
+  let back = asked.back();
+  let told = list.keep(list.concat(w.leads[from], w.denied[from]), fn(l: Lead<N, L>) => l.step == asked || l.step == back && !mutual && !l.by.denied);
+  let said = list.collect(told, fn(l: Lead<N, L>) => l.to);
+  let all = w.follow(links, shut, from, r.steps, None, asked);
+  return list.keep(ends_once(all), fn(c: Chain<N, L>) => !list.contains(said, c.to) && may(c.to));
+}
+
+// Those of what a rule comes to that it may be: where no two are ever said to do it to each other, one that leads back as well, as "has the same
+// parent" does, does not tell which of the two it is.
+private def Known.one_way<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, r: Rule<N, L>, come: List<Chain<N, L>>) -> List<Chain<N, L>> with actor_io {
+  if (mutual) {
+    return come;
+  }
+  var out: List<Chain<N, L>> = [];
+  for c in come {
+    let back = w.follow(links, shut, c.to, r.steps, None, asked);
+    if (!list.any(back, fn(x: Chain<N, L>) => x.to == from)) {
+      out.append(c);
+    }
+  }
+  return match (w.left < 0) {
+    true => [],
+    false => out,
+  };
+}
+
+// What is concluded of a thing by the surest rule that leads on from it.
+private def Known.apply<N: Key, L: Key>(inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>, mutual: Bool, from: N, rules: List<Rule<N, L>>, may: Fn(N) -> Bool with actor_io) -> Option<Concluded<N, L>> with actor_io {
+  for r in rules {
+    let come = w.comes(links, shut, asked, mutual, from, r, may);
+    let to = w.one_way(links, shut, asked, mutual, from, r, come);
+    if (len(to) > 0) {
+      return Some(Concluded(asked, from, to, r));
+    }
+  }
+  return None;
+}
+
+// The rules of each length that lead between the two ends of some links, from the shortest on.
+private struct Search<N, L> {
+  told: List<Tie<N, L>>,
+  trails: List<List<Trail<N, L>>>,
+}
+
+private def search_of<N: Key, L: Key>(asked: Step<L>, told: List<Tie<N, L>>) -> Search<N, L> {
+  var trails: List<List<Trail<N, L>>> = [];
+  for k in told {
+    let from = asked.ends(k)[0];
+    trails.append([Trail(from, [from], [])]);
+  }
+  return Search(told, trails);
+}
+
+// Those one step longer than before; none when nothing leads on.
+private def Search.longer<N: Key, L: Key>(inout h: Search<N, L>, inout w: Known<N, L>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, asked: Step<L>) -> List<List<Step<L>>> with actor_io {
+  var found: Map<List<Step<L>>, Bool> = map();
+  for i in 0 .. len(h.told) {
+    let going = w.onward(links, shut, h.trails[i], asked.ends(h.told[i])[1], h.told[i], asked, inout found);
+    h.trails[i] = going;
+  }
+  return keys(found);
+}
+
+private def Search.over<N: Key, L: Key>(h: Search<N, L>, w: Known<N, L>) -> Bool {
+  return w.left < 0 || list.all(h.trails, fn(t: List<Trail<N, L>>) => len(t) == 0);
+}
+
+// What is asked of the first of some things of which it can be concluded.
+//   told    links, of which those that say what is asked, or deny it, are learned from
+//   from    the things, the first that may be concluded of first
+//   links   every link that names one of some things, each once, those that deny too
+//   shut    the things no chain may go through when a label is asked for
+//   may     the things that may answer
+//   things  how many there are in all, as naming one of many takes more bits
+def conclude<N: Key, L: Key>(asked: Step<L>, told: List<Tie<N, L>>, from: List<N>, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, may: Fn(N) -> Bool with actor_io, things: Int) -> Option<Concluded<N, L>> with actor_io {
+  var w: Known<N, L> = Known(map(), map(), MOST_STEPS);
+  let saying = list.keep(told, fn(k: Tie<N, L>) => k.label == asked.label && k.from != k.to);
+  var others: List<Tie<N, L>> = [];
+  var against: List<Tie<N, L>> = [];
+  for k in saying {
+    let ends = asked.ends(k);
+    if (list.contains(from, ends[0])) {
+      continue;
+    }
+    if (k.denied) {
+      against.append(k);
+    } else if (may(ends[1])) {
+      others.append(k);
+    }
+  }
+  if (len(others) < TWICE) {
+    return None;
+  }
+  let mutual = both_ways(list.keep(saying, fn(k: Tie<N, L>) => !k.denied));
+  var h = search_of(asked, others);
+  while (!h.over(w)) {
+    let found = h.longer(inout w, links, shut, asked);
+    for n in from {
+      // only the rules that lead anywhere from here are tried with the others
+      var leading: List<List<Step<L>>> = [];
+      for way in found {
+        let come = w.follow(links, shut, n, way, None, asked);
+        if (len(come) > 0) {
+          leading.append(way);
+        }
+      }
+      let rules = w.learn(links, shut, things, asked, others, against, leading);
+      let its = w.apply(links, shut, asked, mutual, n, rules, may);
+      if (is_some(its)) {
+        return its;
+      }
+    }
+  }
+  return None;
+}
+
+// What the links let one conclude of anything, `most` at most or, with None, all: what some are said to do, and others are not, though the same rule
+// leads on from them. Nobody asked, so a rule that leads to more than it was right for is left out. The steps are shared among what there is to conclude.
+//   told     all links; what begins a chain is found among them
+//   example  whether what a link says is to be concluded of others, and learned from it
+//   alike    whether one thing may be where another is
+//   links, shut, things  as in `conclude`
+def conclude_all<N: Key, L: Key>(told: List<Tie<N, L>>, example: Fn(Tie<N, L>) -> Bool, links: Fn(List<N>) -> List<Tie<N, L>> with actor_io, shut: Fn(N, L) -> Bool, alike: Fn(N, N) -> Bool, things: Int, most: Option<Int>) -> List<Concluded<N, L>> with actor_io {
+  var out: List<Concluded<N, L>> = [];
+  var w: Known<N, L> = Known(map(), map(), 0);
+  // the links by what they say, and those of them that are examples
+  var said: Map<L, List<Tie<N, L>>> = map();
+  var examples: Map<L, List<Tie<N, L>>> = map();
+  var denials: Map<L, List<Tie<N, L>>> = map();
+  for k in told {
+    if (k.from == k.to) {
+      continue;
+    }
+    if (!has(said, k.label)) {
+      said[k.label] = [];
+      examples[k.label] = [];
+      denials[k.label] = [];
+    }
+    if (k.denied) {
+      denials[k.label].append(k);
+      continue;
+    }
+    said[k.label].append(k);
+    if (example(k)) {
+      examples[k.label].append(k);
+    }
+  }
+  let asked_for = list.keep(keys(said), fn(l: L) => len(said[l]) >= TWICE && len(examples[l]) > 0);
+  for label in asked_for {
+    let others = examples[label];
+    if (len(others) < TWICE) {
+      continue;
+    }
+    let mutual = both_ways(said[label]);
+    for forward in [true, false] {
+      let asked = Step(label, forward);
+      // those it is said of, or concluded of already
+      var had: Map<N, Bool> = map();
+      for k in others {
+        had[asked.ends(k)[0]] = true;
+      }
+      w.left = MOST_STEPS / (2 * len(asked_for));
+      var h = search_of(asked, others);
+      var rules: List<Rule<N, L>> = [];
+      while (len(rules) == 0 && !h.over(w)) {
+        let found = h.longer(inout w, links, shut, asked);
+        rules = w.learn(links, shut, things, asked, others, denials[label], found);
+      }
+      for r in rules {
+        // those the rule can begin from
+        let first = r.steps[0];
+        let like = asked.ends(r.so_with[0])[1];
+        var new: List<Concluded<N, L>> = [];
+        var newly: Map<N, Bool> = map();
+        let begun: List<Tie<N, L>> = match (has(said, first.label)) {
+          true => said[first.label],
+          false => [],
+        };
+        for k in begun {
+          let n = first.ends(k)[0];
+          if (has(had, n) || has(newly, n)) {
+            continue;
+          }
+          let come = w.comes(links, shut, asked, mutual, n, r, fn(m: N) => alike(like, m));
+          // not what was concluded from its other end already
+          if (len(come) == 0 || len(come) == 1 && list.any(out, fn(y: Concluded<N, L>) => y.asked.label == label && y.from == come[0].to && y.to[0].to == n)) {
+            continue;
+          }
+          newly[n] = true;
+          let to = w.one_way(links, shut, asked, mutual, n, r, come);
+          // of several answers none is told where nobody asked
+          if (len(come) == 1 && len(to) > 0) {
+            new.append(Concluded(asked, n, to, r));
+          }
+        }
+        // with no steps left nobody knows what else it leads to
+        if (w.left >= 0 && len(newly) <= len(r.so_with)) {
+          for x in new {
+            had[x.from] = true;
+          }
+          out = list.concat(out, new);
+        }
+        match (most) {
+          Some(m) => {
+            if (len(out) >= m) {
+              return slice(out, 0, m);
+            }
+          }
+          None => {
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- of a space
+// A link of a space as `match` gives it. `no` begins the labels that deny what the rest of them says, as "not " does those of `read_into`; "": none do.
+private def link_of(row: List<String>, no: String) -> Tie<String, String> {
+  let ends = match (row[3] == "->") {
+    true => [row[0], row[2]],
+    false => [row[2], row[0]],
+  };
+  let denied = no != "" && text.starts_with(row[1], no);
+  let label = match (denied) {
+    true => slice(row[1], len(no), len(row[1])),
+    false => row[1],
+  };
+  return Tie(ends[0], label, ends[1], denied, 0, 0);
+}
+
+// Each once: `match all` gives a link twice whose two ends are both asked for.
+private def links_of(rows: List<List<String>>, no: String) -> List<Tie<String, String>> {
+  var out: Map<Tie<String, String>, Bool> = map();
+  for row in rows {
+    out[link_of(row, no)] = true;
+  }
+  return keys(out);
+}
+
+// What the links of a space let one conclude of a thing that none of them says: where links with this label would lead from it, or, back, where
+// they would come from to it. A name the space does not have is an error, as it is to `match`.
+def concluded(S: Space, name: String, asked: Step<String>, no: String) -> Option<Concluded<String, String>> with actor_io {
+  let links = fn(names: List<String>) => links_of(match all (names) -[]- () in S, no);
+  if (len(links([name])) == 0) {
+    return None;
+  }
+  let label = asked.label;
+  let told = links_of(match all () -[label]-> () in S, no);
+  return conclude(asked, told, [name], links, fn(n: String, l: String) => false, fn(n: String) => true, size(S));
+}
+
+// The same of every thing and every label, `most` at most.
+def all_concluded(S: Space, no: String, most: Int) -> List<Concluded<String, String>> with actor_io {
+  let links = fn(names: List<String>) => links_of(match all (names) -[]- () in S, no);
+  return conclude_all(links_of(match all () -[]-> () in S, no), fn(k: Tie<String, String>) => true, links, fn(n: String, l: String) => false, fn(a: String, b: String) => true, size(S), Some(most));
+}

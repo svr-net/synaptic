@@ -406,7 +406,8 @@ program written in it that keeps what texts say and answers questions about them
 ## Where a thing belongs
 
 - The language owns its compiler and runtime, spaces (geometry, index, how entries meet, saving and loading), files and formats,
-  the grammar of English and reading by it, and, since the two are one, putting what a text says into a space.
+  the grammar of English and reading by it, and, since the two are one, putting what a text says into a space. So it owns what can be worked
+  out of links, whatever they say (`std:chains`).
 - `meaning/` owns what is a program's: its commands, its store of facts with their sources and offsets, branches and merges, its
   questions and findings, its page and the quality gate.
 - What is general is explained, shown and tested in the language's documents with programs of its own; it is written once, and

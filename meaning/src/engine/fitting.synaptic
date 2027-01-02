@@ -6,6 +6,7 @@
 //
 // An answer is then the facts of the places that fit best, each whole: what is said beside a fact is a part of what it means.
 
+import "std:chains" as chains;
 import "std:list";
 import "std:map";
 import "std:reading.english";
@@ -451,10 +452,10 @@ const IT_IS_ANOTHER = "  another is worked out\n";
 
 // An answer that had to be worked out: what was, and then the facts that say the rest of it.
 def Run.worked_answer(inout r: Run, p: Program, z: Puzzle, solved: List<Solved>, limit: Int) -> Result<String, String> with actor_io {
-  var worked: List<Worked> = [];
+  var worked: List<chains.Concluded<Int, Int>> = [];
   for w in solved {
     for x in w.worked {
-      match (find_index(worked, fn(y: Worked) => y.lesson == x.lesson && y.from == x.from)) {
+      match (find_index(worked, fn(y: chains.Concluded<Int, Int>) => y.asked == x.asked && y.from == x.from)) {
         Some(i) => {
           worked[i].to = dedup(concat(worked[i].to, x.to));
         }
@@ -464,7 +465,7 @@ def Run.worked_answer(inout r: Run, p: Program, z: Puzzle, solved: List<Solved>,
       }
     }
   }
-  let by = fold(worked, [], fn(all: List<Gate>, w: Worked) => fold(w.to, all, fn(more: List<Gate>, x: Come) => concat(more, x.by)));
+  let by = fold(worked, [], fn(all: List<Gate>, w: chains.Concluded<Int, Int>) => fold(w.to, all, fn(more: List<Gate>, x: chains.Chain<Int, Int>) => concat(more, p.facts_by(x.by))));
   var facts: List<Gate> = [];
   var wheres: List<Where> = [];
   for w in solved {

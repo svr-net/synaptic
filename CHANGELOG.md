@@ -9,6 +9,17 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **`std:chains`, a new module, concludes what no link of a space says** from others of which one does: machines stand in racks, racks are in halls, and where
+  one is cooled from follows from where the others are. `concluded` asks it of one thing and `all_concluded` of everything, each told with the
+  links it goes by and for how many others it is so; what a link denies is never concluded. `conclude` and `conclude_all` do it over links from
+  anywhere ([how](docs/language.md#the-library)). It was a part of Meaning, whose `think` now uses it.
+- `meaning think` goes by who does what to whom where it finds out whether two ever do a thing to each other. "Ida taught Anna. Anna was taught by
+  Ida." says one thing twice and no longer counts as both ways, so nothing is concluded from what Peter taught Emma; "Anna was taught by Ida. Anna taught
+  Ida." does count. How many steps could have been gone instead, and how many examples are apart, no longer depends on the order of the facts.
+- `meaning think` is harder to lead astray. A way right for exactly half of the others no longer counts, and one that comes to what a text denies was wrong
+  there: that two live where they work says nothing once three others are told not to. Where nothing tells which of two it is, as who is older of
+  two with the same parent, nothing is concluded. Unasked, a way is left out too where the steps ran out before it was known how much it leads to: of 3 MB of
+  web text it told two things of little worth, and now none.
 - An unknown type written in a `fn` is told (E0300) wherever the call stands. In a loop, as an argument of a function with open types, in front of a `.` or
   inside another `fn` it passed the check, and the program stopped when it ran. So is a type that cannot be (E0302), as a map with Float keys, in the
   result of a function or in a struct or an enum with type parameters, and a mistake in a constant that a trait's function names first.

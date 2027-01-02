@@ -672,7 +672,7 @@
 
 <section class="section">
 <h2 id="library">The standard library</h2>
-<p>Sixteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program; <code>synaptic lib std:list</code> prints its source. A function named <code>Type.name</code> is called on a value of the type: <code>s.add(x)</code>. At work: <a href="library.html">Standard library</a>.</p>
+<p>Eighteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program; <code>synaptic lib std:list</code> prints its source. A function named <code>Type.name</code> is called on a value of the type: <code>s.add(x)</code>. At work: <a href="library.html">Standard library</a>.</p>
 <h3 id="lib-list">std:list - working on lists.</h3>
 <p>Each function is made for the types and the functions it is used with, so a call costs what the loop written by hand costs. A function that gives a list back makes a new one; one that takes its list <code>inout</code> changes the caller's own.</p>
 <dl class="terms">
@@ -1121,6 +1121,18 @@
 <dd>Writes the next entry; an error, when its page is written, if its key is below the one before or its thing is not listed. Called <code>w.add(e)</code>.</dd>
 <dt id="std-index-IndexWriter-finish"><code>IndexWriter.finish(inout w: IndexWriter) -&gt; Result&lt;Unit, String&gt; with io</code></dt>
 <dd>Ends the file: before it, it is no index. Called <code>w.finish()</code>.</dd>
+</dl>
+<h3 id="lib-chains">std:chains - what no link says, concluded from others of which one does.</h3>
+<p>A <code>Step(label, forward)</code> is what a link says and which way: from who does it to whom, or back. A <code>Concluded</code> has what was <code>asked</code>, the thing it is asked <code>from</code>, the answers <code>to</code>, each a <code>Chain</code> with the thing it comes <code>to</code> and the links it goes <code>by</code>, and the <code>rule</code>: its <code>steps</code>, for how many others it came to anything (<code>tried</code>), the links that say what it came to (<code>so_with</code>) and how much of all it came to those are (<code>right</code>). A <code>Tie</code> is a link: <code>from</code>, <code>label</code>, <code>to</code>, whether it is <code>denied</code>, the <code>place</code> where it is said (0: on its own; what is said at one place counts once) and a <code>number</code> of the program’s own. At work: <a href="library.html#chains">std:chains</a>.</p>
+<dl class="terms">
+<dt id="std-chains-concluded"><code>concluded(S: Space, name: String, asked: Step&lt;String&gt;, no: String) -&gt; Option&lt;Concluded&lt;String, String&gt;&gt; with actor_io</code></dt>
+<dd>What the links of a space let one conclude of a thing that none of them says. <code>no</code> is how labels begin that deny the rest of them: <code>"not "</code> in a space filled by <code>read_into</code>, <code>""</code> where none does. A name the space does not have is an error.</dd>
+<dt id="std-chains-all_concluded"><code>all_concluded(S: Space, no: String, most: Int) -&gt; List&lt;Concluded&lt;String, String&gt;&gt; with actor_io</code></dt>
+<dd>The same of everything and every label, <code>most</code> at most. A rule that leads to more than it was right for is left out.</dd>
+<dt id="std-chains-conclude"><code>conclude&lt;N: Key, L: Key&gt;(asked: Step&lt;L&gt;, told: List&lt;Tie&lt;N, L&gt;&gt;, from: List&lt;N&gt;, links: Fn(List&lt;N&gt;) -&gt; List&lt;Tie&lt;N, L&gt;&gt; with actor_io, shut: Fn(N, L) -&gt; Bool, may: Fn(N) -&gt; Bool with actor_io, things: Int) -&gt; Option&lt;Concluded&lt;N, L&gt;&gt; with actor_io</code></dt>
+<dd>The same over links from anywhere, of the first thing of <code>from</code> of which it can be. It learns from those of <code>told</code> that say what is asked. <code>links</code> gives every link that names one of some things, each once; through what is <code>shut</code> for a label no chain goes; what <code>may</code> answer does; <code>things</code> is how many there are in all.</dd>
+<dt id="std-chains-conclude_all"><code>conclude_all&lt;N: Key, L: Key&gt;(told: List&lt;Tie&lt;N, L&gt;&gt;, example: Fn(Tie&lt;N, L&gt;) -&gt; Bool, links: Fn(List&lt;N&gt;) -&gt; List&lt;Tie&lt;N, L&gt;&gt; with actor_io, shut: Fn(N, L) -&gt; Bool, alike: Fn(N, N) -&gt; Bool, things: Int, most: Option&lt;Int&gt;) -&gt; List&lt;Concluded&lt;N, L&gt;&gt; with actor_io</code></dt>
+<dd>All that links from anywhere let one conclude, <code>most</code> at most if it is not <code>None</code>. <code>told</code> is every link, <code>example</code> says which are concluded and learned from, and <code>alike</code> whether one thing may be where another is.</dd>
 </dl>
 <h3 id="lib-igl">std:igl - IGL, the intermediate grammar language.</h3>
 <p>A grammar of lines as rules of plain steps, kept in the space <code>Grammars</code>, which the module declares, or in one of the program (<code>import "std:igl" in Zoo;</code>). The steps are on <a href="library.html#igl">the library's page</a>. A grammar is a <a href="spaces.html#parts">part of the space</a>: <code>save(Grammars, path, in: name)</code> keeps it.</p>

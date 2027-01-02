@@ -3,7 +3,7 @@
 <main>
 <div class="page-hero">
 <h1>The standard library</h1>
-<p class="lead story-lead">Sixteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program like a file of its own; a program that imports nothing holds nothing of it.</p>
+<p class="lead story-lead">Eighteen modules written in Synaptic. <code>import "std:list";</code> joins one to a program like a file of its own; a program that imports nothing holds nothing of it.</p>
 <p><code>synaptic lib std:list</code> prints a module's source. Every function of every module is in <a href="reference.html#library">the reference</a>; this page shows each at work.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Module</th><th>For</th></tr></thead>
@@ -20,6 +20,7 @@
 <tr><td><a href="#json"><code>std:json</code></a></td><td>reading and writing JSON (RFC 8259), whole or a piece at a time</td></tr>
 <tr><td><a href="#files"><code>std:files</code></a></td><td>whole files, parts of files, and files kept once under their SHA-256</td></tr>
 <tr><td><a href="#index"><code>std:index</code></a></td><td>an index kept in files: which of many things have a key, looked up by a few reads</td></tr>
+<tr><td><a href="#chains"><code>std:chains</code></a></td><td>what no link of a space says, concluded from others of which one does</td></tr>
 <tr><td><a href="#igl"><code>std:igl</code></a></td><td>IGL, the intermediate grammar language: grammars of lines, kept in a space and compiled into Synaptic; found in the lines where nobody has written one</td></tr>
 <tr><td><a href="#grammar"><code>std:grammar</code></a></td><td>text read by a grammar learned from a treebank: words, parts of speech, lemmas and the relations between words</td></tr>
 <tr><td><a href="#links"><code>std:links</code></a></td><td>text read by a link grammar: a dictionary people write, the links between words it allows, nothing learned</td></tr>
@@ -534,6 +535,58 @@ bell
 storm
 </code></pre></div>
 </figure>
+</section>
+
+<section class="section">
+<h2 id="chains">std:chains</h2>
+<p>Nobody wrote down where the last machine is cooled from. But of three others it is known, and from each of them the links lead there too: to its rack, and to the hall the rack is in. A chain that is right for two others at least, and more often than not, is gone from the one that is asked about. What is concluded comes with its links and with how often it was right; it can be wrong, and what a link denies is never concluded.</p>
+<figure class="code">
+<figcaption><a href="examples/lib_chains.synaptic">lib_chains.synaptic</a><span>synaptic run lib_chains.synaptic</span></figcaption>
+<pre data-example="lib_chains"><code>import "std:chains" as chains;
+
+space Plant;
+
+// What is concluded, the links it goes by, and for how many others it is so.
+def tell(c: chains.Concluded&lt;String, String&gt;) with io {
+  for x in c.to {
+    print(c.from, c.asked.label, x.to);
+    for k in x.by {
+      print("  by", k.from, k.label, k.to);
+    }
+  }
+  print("  as it is of", len(c.rule.so_with), "of", c.rule.tried);
+}
+
+put(Plant, ["web", "mail", "disk", "logs", "rack 1", "rack 2", "rack 3", "rack 4", "north", "south", "east", "Ada", "Bo"]);
+link(Plant, ["web", "mail", "disk", "logs"], "stands in", ["rack 1", "rack 2", "rack 3", "rack 4"]);
+link(Plant, ["rack 1", "rack 2", "rack 3", "rack 4"], "is in", ["north", "south", "north", "east"]);
+link(Plant, ["web", "mail", "logs"], "is watched by", ["Ada", "Bo", "Ada"]);
+// Nobody wrote down where the last machine is cooled from.
+link(Plant, ["web", "mail", "disk"], "is cooled from", ["north", "south", "north"]);
+match (chains.concluded(Plant, "logs", chains.Step("is cooled from", true), "not ")) {
+  Some(c) =&gt; {
+    tell(c);
+  }
+  None =&gt; {
+    print("nothing");
+  }
+}
+// All that can be concluded, 10 at most: who watches the disk is not.
+print(len(chains.all_concluded(Plant, "not ", 10)));
+// What a link denies is never concluded.
+link(Plant, "logs", "not is cooled from", "east");
+print(len(chains.all_concluded(Plant, "not ", 10)));
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="lib_chains.out"><code>logs is cooled from east
+  by logs stands in rack 4
+  by rack 4 is in east
+  as it is of 3 of 3
+1
+0
+</code></pre></div>
+</figure>
+<p>It needs no text and no grammar. <code>conclude</code> does the same over links from wherever a program has them; <a href="answer.html#think"><code>meaning think</code></a> gives it the facts of texts. The <a href="reference.html#lib-chains">reference</a> has the calls.</p>
 </section>
 
 <section class="section">

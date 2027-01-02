@@ -14,8 +14,9 @@
   a text whose lines are broken at a fixed width has to be joined first. Where in the text a fact stands is
   not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
   larger than memory. In a page a text is a file only where the program was given one.
-- `meaning think` works out what no text says from two others at least of whom one does, along one chain of facts, and can be wrong. It concludes nothing of a
-  number or a date, and does not work over a store with sections.
+- `std:chains` concludes what no link says from two others at least of which one does, along one chain of links, not two that have to hold together, and can
+  be wrong. It looks no further than a million steps. A chain does not go through what lies in what, only along links. `meaning think`, which works out by it
+  what no text says, concludes nothing of a number or a date, and does not work over a store with sections.
 - `std:writing` writes facts as sentences, short ones, each for itself: no paragraph, no "it" for what was named before, and "a" where
   the text may have had "the". Of 100 facts read from web text it leaves 6 unwritten, and says which. Without the links a reader gives,
   a fact may be written in no sentence.
@@ -87,9 +88,9 @@
   them with `private import`. A package is a directory with a `synaptic.package` (its
   name, its version, the versions of the packages it needs). The packages a program needs
   are directories `packages/NAME` beside its manifest: nothing fetches them from a
-  network, and a program holds one version of each. The library is sixteen modules:
+  network, and a program holds one version of each. The library is eighteen modules:
   lists, strings, maps, sets, numbers, time (UTC only: no time zones and no leap seconds),
-  hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
+  what the links of a space let one conclude, hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
   compression (DEFLATE, zlib, gzip), JSON (whole, or a piece at a time), files kept once under
   their SHA-256, an index kept in files, lines read by a grammar in IGL, text read by a grammar learned from a treebank
   or by a link grammar, and a text read into a space; there is no module yet for the network. A map

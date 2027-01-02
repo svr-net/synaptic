@@ -8,6 +8,7 @@
 //
 // Texts say a thing in more ways than one (Run.otherwise): "the defeat of Napoleon by Wellington", "Ellen was a physicist born in Boston",
 // "Maria Lind, the author of Blue Hills", and "Edison" where the same text has "Thomas Alva Edison".
+import "std:chains" as chains;
 import "std:list";
 import "std:map";
 import "std:reading.english";
@@ -67,7 +68,7 @@ struct Solved {
   unsure: List<Int>,
   lacks: List<String>,
   as_one: List<Int>,
-  worked: List<Worked>,   // what no fact says, but the facts let one work out
+  worked: List<chains.Concluded<Int, Int>>,   // what no fact says, but the facts let one work out
 }
 
 // A way the texts say a fact of a question: its ends as the question has them, the facts that say so, the first the one that does, and where,
@@ -1130,7 +1131,7 @@ def Run.solve_worked(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: C
     }
     let given = known(to);
     let may = fn(n: Int) => len(given) > 0 || !z.terms[to].open || r.may_answer(p, c, z, Ent(n)) == Yes || z.sort == "" && !p.names[n].kind;
-    match (r.work_out(p, c, Lesson(words, from_doer), known(from), may)) {
+    match (r.work_out(p, c, words, from_doer, known(from), may)) {
       Some(w) => {
         for x in w.to {
           // of a question whether it is so the other end is given; what is worked out may be another
@@ -1138,8 +1139,9 @@ def Run.solve_worked(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: C
           var one = w;
           one.to = [x];
           next.worked.append(one);
-          next.facts = concat(s.facts, x.by);
-          next.wheres = concat(s.wheres, collect(x.by, fn(g: Gate) => p.facts[g]));
+          let by = p.facts_by(x.by);
+          next.facts = concat(s.facts, by);
+          next.wheres = concat(s.wheres, collect(by, fn(g: Gate) => p.facts[g]));
           if (len(given) == 0) {
             next.bound[to] = Ent(x.to);
             if (z.terms[to].open) {
