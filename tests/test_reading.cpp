@@ -303,6 +303,23 @@ TEST(reading, a_program_may_read_into_a_space_and_write_facts_as_sentences) {
          "Ok(1)\nDogs chase foxes. []\n");
 }
 
+TEST(reading, what_no_text_says_is_concluded_from_the_space_as_meaning_does) {
+  // the texts of meaning/tests/cli.sh, of which `meaning think` comes to the same two
+  const Text anna("reading_anna.txt",
+                  "Ida is the mother of Clara. Clara is the mother of Anna. Ida is the grandmother of Anna. Prague is a city in Czechia. Anna lives in Prague. "
+                  "Anna lives in Czechia. Czechia is a country.\n");
+  const Text hugo("reading_hugo.txt",
+                  "Olga is the mother of Vera. Vera is the mother of Hugo. Olga is the grandmother of Hugo. Lisbon is a city in Portugal. Hugo lives in Lisbon. "
+                  "Hugo lives in Portugal. Portugal is a country.\n");
+  const Text peter("reading_peter.txt",
+                   "Emma is the mother of Nina. Nina is the mother of Peter. Oslo is a city in Norway. Norway is a country. Peter lives in Oslo. Emma lives in Rome.\n");
+  prints("import \"std:chains\" as chains;\nspace World;\n"
+         "print(is_ok(read_into(World, " + anna.quoted() + ")), is_ok(read_into(World, " + hugo.quoted() + ")), is_ok(read_into(World, " + peter.quoted() + ")));\n"
+         "for c in chains.all_concluded(World, \"not \", 10) {\n"
+         "  print(c.from, c.asked.label, c.asked.forward, c.to[0].to, len(c.rule.so_with), c.rule.tried);\n}\n",
+         "true true true\nNorway live in false Peter 2 2\nEmma be grandmother of true Peter 2 2\n");
+}
+
 TEST(reading, what_the_reader_is_made_of_is_the_librarys_own) {
   CHECK_EQ(run("print(reading_open(\"a.txt\"));\n").errors.substr(0, 5), std::string("E0300"));
   std::size_t parts = 0;

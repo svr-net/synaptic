@@ -9,6 +9,14 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **`std:chains`, a new module, concludes what no link of a space says** from others of which one does: machines stand in racks, racks are in halls, and where
+  one is cooled from follows from where the others are. `concluded` asks it of one thing and `all_concluded` of everything, each told with the
+  links it goes by and for how many others it is so; what a link denies is never concluded. `conclude` and `conclude_all` do it over links from
+  anywhere ([how](docs/language.md#the-library)). It was a part of Meaning, whose `think` now uses it.
+- `meaning think` goes by who does what to whom where it finds out whether two ever do a thing to each other. "Ida taught Anna. Anna was taught by
+  Ida." says one thing twice and no longer counts as both ways, so nothing is concluded from what Peter taught Emma; "Anna was taught by Ida. Anna taught
+  Ida." does count. How many steps could have been gone instead, and how many examples are apart, no longer depends on the order of the facts.
+
 ## 14.9.0
 
 A brain one can talk to, on the website, and what no text says worked out from what is said of others. A program written for 14.8 works as before, and a

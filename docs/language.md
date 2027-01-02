@@ -2729,6 +2729,85 @@ bell
 storm
 ```
 
+`std:chains` works out what no link of a [space](#spaces) says, from other things of which one does. From each of those it looks for
+the links that lead to the same end without the link that says it, one after another; a row of labels that does so for two of them or
+more, and more often than not, is a rule, and it is gone from the thing that is asked about.
+
+```synaptic
+import "std:chains" as chains;
+
+space Plant;
+
+// What is concluded, the links it goes by, and for how many others it is so.
+def tell(c: chains.Concluded<String, String>) with io {
+  for x in c.to {
+    print(c.from, c.asked.label, x.to);
+    for k in x.by {
+      print("  by", k.from, k.label, k.to);
+    }
+  }
+  print("  as it is of", len(c.rule.so_with), "of", c.rule.tried);
+}
+
+put(Plant, ["web", "mail", "disk", "logs", "rack 1", "rack 2", "rack 3", "rack 4", "north", "south", "east", "Ada", "Bo"]);
+link(Plant, ["web", "mail", "disk", "logs"], "stands in", ["rack 1", "rack 2", "rack 3", "rack 4"]);
+link(Plant, ["rack 1", "rack 2", "rack 3", "rack 4"], "is in", ["north", "south", "north", "east"]);
+link(Plant, ["web", "mail", "logs"], "is watched by", ["Ada", "Bo", "Ada"]);
+// Nobody wrote down where the last machine is cooled from.
+link(Plant, ["web", "mail", "disk"], "is cooled from", ["north", "south", "north"]);
+match (chains.concluded(Plant, "logs", chains.Step("is cooled from", true), "not ")) {
+  Some(c) => {
+    tell(c);
+  }
+  None => {
+    print("nothing");
+  }
+}
+// All that can be concluded, 10 at most: who watches the disk is not.
+print(len(chains.all_concluded(Plant, "not ", 10)));
+// What a link denies is never concluded.
+link(Plant, "logs", "not is cooled from", "east");
+print(len(chains.all_concluded(Plant, "not ", 10)));
+```
+
+prints
+
+```
+logs is cooled from east
+  by logs stands in rack 4
+  by rack 4 is in east
+  as it is of 3 of 3
+1
+0
+```
+
+| | |
+|---|---|
+| `concluded(S, name, asked, no)` | a `Concluded` as an `Option`: what the links of the space `S` let one conclude of a thing that none of them says. A name the space does not have is an error, as it is to `match` |
+| `all_concluded(S, no, most)` | the same of everything and every label, `most` at most. Nobody asked, so a rule that leads to more than it was right for is left out |
+| `Step` | `Step(label, forward)`: what a link says, and whether from who does it to whom or back. `Step("is cooled from", false)` asks of a hall what it cools |
+| `Concluded` | what was `asked`, the thing it is asked `from`, the answers `to` and the `rule` |
+| `Chain` | an answer: the thing it comes `to`, and the links it goes `by` |
+| `Rule` | its `steps`; for how many others it came to anything (`tried`), the links that say what it came to (`so_with`), and how much of all it came to those are (`right`) |
+| `Tie` | a link: `from`, `label`, `to`; `denied`, when it says that it is not so; `place`, where it is said, as a number, 0 for on its own; and a `number` of the program's own |
+| `conclude(asked, told, from, links, shut, may, things)` | the same of links from wherever a program has them, between things and with labels of any types that a map takes as keys |
+| `conclude_all(told, example, links, shut, alike, things, most)` | and all that they let one conclude; `most` is an `Option`, `None` for no end |
+
+- It is a conclusion from examples, so it can be wrong. Nothing is put in the space.
+- `no` is how labels begin that deny the rest of them: `"not "` in a space filled by [`read_into`](#reading-a-text), `""` where none
+  does. What a link denies is not concluded, and neither is what one says the other way round, unless some two are said to do it to
+  each other: a city in a country has no country in it.
+- How long a rule may be is not set. Telling it takes bits, more with each step and with how many links lead on at each thing; what it
+  comes to by itself saves those that would name it among all things. It has to save more than it takes. The short ones are tried first.
+- An answer takes a million steps at most, and what is not found by then is not concluded.
+- A link of a thing to itself says nothing of two things, and is left out. So is what lies in what: a chain goes along links only.
+- `conclude` is given the links that say it of others (`told`; others among them are passed over), the things to conclude of, the
+  first that may be first (`from`), a function that gives every link that names one of some things, each once (`links`), which things no
+  chain may go through when a label is asked for (`shut`), which may answer (`may`) and how many `things` there are. `place` is for links that
+  come from texts or records: those said at one place count once. In `conclude_all`, `told` is every link, `example` says which are
+  concluded and learned from, and `alike` whether one thing may be where another is. `meaning think` is such a program: its links are
+  the facts of texts.
+
 `std:igl` is IGL, the intermediate grammar language. As C# and F# are compiled to one intermediate
 language, what makes a grammar of lines - a person or a program - writes it as rules of a few plain
 steps, and everything after that is the same for all: the grammar is checked, every rule, step, text

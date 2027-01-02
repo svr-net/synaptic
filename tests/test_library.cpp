@@ -1785,6 +1785,69 @@ print(links_compile(f, "xx"));
   CHECK_EQ(first_error("space S;\nimport \"std:list\" in S;\n"), std::string("E0305"));
 }
 
+// --- std:chains -----------------------------------------------------------------------------
+// The same over links in a list is in tests/native/library_chains.synaptic.
+
+namespace {
+
+/// Three times three things, each above the one before by "p"; of two of them a link says "g", from the first to the last.
+const std::string kAbove =
+    "import \"std:chains\" as chains;\nspace A;\n"
+    "put(A, [\"a1\", \"a2\", \"a3\", \"b1\", \"b2\", \"b3\", \"c1\", \"c2\", \"c3\", \"z\", \"alone\"]);\n"
+    "link(A, [\"a1\", \"b1\", \"c1\"], \"p\", [\"a2\", \"b2\", \"c2\"]);\n"
+    "link(A, [\"a2\", \"b2\", \"c2\"], \"p\", [\"a3\", \"b3\", \"c3\"]);\n"
+    "link(A, [\"a1\", \"b1\"], \"g\", [\"a3\", \"b3\"]);\n"
+    "def told(c: chains.Concluded<String, String>) -> String {\n"
+    "  var out = c.from + \" \" + c.to[0].to + \" \" + str(len(c.rule.so_with)) + \"/\" + str(c.rule.tried) + \" by\";\n"
+    "  for k in c.to[0].by { out += \" \" + k.from + \"-\" + k.to; }\n  return out;\n}\n"
+    "def of(name: String, label: String, forward: Bool) -> String with actor_io {\n"
+    "  return match (chains.concluded(A, name, chains.Step(label, forward), \"not \")) { Some(c) => told(c), None => \"nothing\", };\n}\n"
+    "def every(most: Int) -> List<String> with actor_io {\n  var out: List<String> = [];\n"
+    "  for c in chains.all_concluded(A, \"not \", most) { out.append(told(c)); }\n  return out;\n}\n";
+
+}  // namespace
+
+TEST(library, what_no_link_of_a_space_says_is_concluded_from_others) {
+  expect_lines(kAbove +
+                   "print(of(\"c1\", \"g\", true));\nprint(of(\"c3\", \"g\", false));\nprint(every(10), every(0));\n"
+                   // it says so already; nothing leads on; no link of it, no such label
+                   "print(of(\"a1\", \"g\", true), of(\"c3\", \"g\", true), of(\"alone\", \"g\", true), of(\"c1\", \"q\", true));\n",
+               {"c1 c3 2/2 by c1-c2 c2-c3", "c3 c1 2/2 by c2-c3 c1-c2", "[c1 c3 2/2 by c1-c2 c2-c3] []", "nothing nothing nothing nothing"});
+}
+
+TEST(library, what_a_link_denies_or_says_the_other_way_round_is_not_concluded) {
+  expect_lines(kAbove + "link(A, \"c1\", \"not g\", \"c3\");\nprint(of(\"c1\", \"g\", true), every(10));\n"
+                        // a program that has no such labels takes it for one like any other
+                        "print(is_some(chains.concluded(A, \"c1\", chains.Step(\"g\", true), \"\")));\n",
+               {"nothing []", "true"});
+  // a thing linked to itself does not say that two are ever so to each other, and two that are do
+  expect_lines(kAbove + "link(A, \"c3\", \"g\", \"c1\");\nlink(A, \"z\", \"g\", \"z\");\nprint(of(\"c1\", \"g\", true), every(10));\n"
+                        "link(A, \"a3\", \"g\", \"a1\");\nprint(of(\"c1\", \"g\", true));\n",
+               {"nothing []", "c1 c3 2/2 by c3-c1"});
+}
+
+TEST(library, a_name_the_space_lacks_stops_what_is_concluded_of_it) {
+  for (const char* label : {"g", "q"}) {
+    std::vector<Diagnostic> diagnostics;
+    Engine engine;
+    CHECK(!engine.run(kAbove + "print(of(\"nobody\", \"" + label + "\", true));\n", diagnostics));
+    CHECK_EQ(diagnostics.size(), std::size_t{1});
+    if (diagnostics.empty()) continue;
+    CHECK_EQ(diagnostics[0].code, std::string("E0900"));
+    CHECK_EQ(diagnostics[0].message, std::string("the space `A` holds no entity named \"nobody\""));
+  }
+}
+
+TEST(library, how_many_things_there_are_is_not_taken_for_the_most_to_conclude) {
+  const auto all = [](const std::string& last) {
+    return "import \"std:chains\" as chains;\nlet ties: List<chains.Tie<Int, Int>> = [];\n"
+           "print(chains.conclude_all(ties, fn(t: chains.Tie<Int, Int>) => true, fn(n: List<Int>) => ties, fn(n: Int, l: Int) => false, fn(a: Int, b: Int) => true, " + last + "));\n";
+  };
+  expect_lines(all("30, Some(5)"), {"[]"});
+  CHECK_EQ(first_error(all("Some(5), 30")), std::string("E0302"));
+  CHECK_EQ(first_error(all("5, 30")), std::string("E0302"));
+}
+
 TEST(library, the_reference_names_everything_a_module_offers) {
   // The library section of docs/language.md: every function, struct and constant a module
   // offers (what is not `private`) is written there: functions, structs, enums and constants.

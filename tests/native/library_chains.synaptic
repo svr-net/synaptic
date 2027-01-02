@@ -1,0 +1,113 @@
+import "std:chains" as chains;
+import "std:list" as list;
+
+// Links a program has in a list, between numbers: "p" goes from a thing to the one above it, and "g" past that to the next.
+def tie(from: Int, label: String, to: Int) -> chains.Tie<Int, String> {
+  return chains.Tie(from, label, to, false, 0, 0);
+}
+
+def told(c: chains.Concluded<Int, String>) -> String {
+  let steps = list.collect(c.rule.steps, fn(s: chains.Step<String>) => match (s.forward) {
+    true => s.label,
+    false => "<" + s.label,
+  });
+  return str(c.from) + " " + c.asked.label + " " + str(list.collect(c.to, fn(x: chains.Chain<Int, String>) => x.to)) + " by " + str(steps) + " " + str(len(c.rule.so_with)) + "/" + str(c.rule.tried);
+}
+
+def naming(ties: List<chains.Tie<Int, String>>, things: List<Int>) -> List<chains.Tie<Int, String>> {
+  return list.keep(ties, fn(t: chains.Tie<Int, String>) => list.contains(things, t.from) || list.contains(things, t.to));
+}
+
+def answer(ties: List<chains.Tie<Int, String>>, asked: chains.Step<String>, of: List<Int>, shut: Int) -> String with actor_io {
+  let links = fn(things: List<Int>) => naming(ties, things);
+  return match (chains.conclude(asked, ties, of, links, fn(n: Int, l: String) => n == shut, fn(n: Int) => true, 30)) {
+    Some(c) => told(c),
+    None => "nothing",
+  };
+}
+
+let g = chains.Step("g", true);
+let ties = [tie(1, "p", 2), tie(2, "p", 3), tie(1, "g", 3), tie(11, "p", 12), tie(12, "p", 13), tie(11, "g", 13), tie(21, "p", 22), tie(22, "p", 23)];
+print("forward:", answer(ties, g, [21], 0));
+print("back:", answer(ties, chains.Step("g", false), [23], 0));
+print("the first it can be said of:", answer(ties, g, [99, 23, 21], 0));
+print("nothing leads on:", answer(ties, g, [23], 0));
+print("shut:", answer(ties, g, [21], 22));
+var once = ties;
+once[2].place = 7;
+once[5].place = 7;
+print("said at one place:", answer(once, g, [21], 0));
+var denied = ties;
+denied.append(chains.Tie(21, "g", 23, true, 0, 0));
+print("denied:", answer(denied, g, [21], 0));
+var unlearned = ties;
+unlearned[2].denied = true;
+print("an example denied:", answer(unlearned, g, [21], 0));
+var turned = ties;
+turned.append(tie(23, "g", 21));
+print("the other way round:", answer(turned, g, [21], 0));
+turned.append(tie(40, "g", 40));
+print("and a thing linked to itself:", answer(turned, g, [21], 0));
+turned.append(tie(3, "g", 1));
+print("where some are both ways:", answer(turned, g, [21], 0));
+
+// The same links in two orders: at each thing 80 more lead on, of two kinds.
+def crowded(grouped: Bool) -> List<chains.Tie<Int, String>> {
+  var out: List<chains.Tie<Int, String>> = [];
+  let starts: List<Int> = [1, 11, 21];
+  for x in starts {
+    for i in 0 .. 3 {
+      out.append(tie(x + i, "p", x + i + 1));
+    }
+    if (x != 21) {
+      out.append(tie(x, "g", x + 3));
+    }
+    for j in 0 .. 4 {
+      for k in 0 .. 80 {
+        let i = match (grouped) {
+          true => k / 40 + 2 * (k % 40),
+          false => k,
+        };
+        out.append(tie(x + j, ["u", "v"][i % 2], 100 + i));
+      }
+    }
+  }
+  return out;
+}
+
+print("grouped:", answer(crowded(true), g, [21], 0));
+print("mixed:", answer(crowded(false), g, [21], 0));
+
+// A million steps and no more: what lies beside the way, `many` links between two things gone to and fro, takes them all.
+def wide(many: Int) -> List<chains.Tie<Int, String>> {
+  var out = crowded(true);
+  out.append(tie(1, "q", 90));
+  for i in 0 .. many {
+    out.append(tie(90, "q" + str(i), 91));
+  }
+  return out;
+}
+
+print("wide:", answer(wide(200), g, [21], 0));
+print("too wide:", answer(wide(1100), g, [21], 0));
+
+// All that can be concluded: of each label both ways, a thing once.
+def all(ties: List<chains.Tie<Int, String>>, but: String, most: Option<Int>) with actor_io {
+  let links = fn(things: List<Int>) => naming(ties, things);
+  let its = chains.conclude_all(ties, fn(t: chains.Tie<Int, String>) => t.label != but, links, fn(n: Int, l: String) => false, fn(a: Int, b: Int) => a % 10 == b % 10, 30, most);
+  for c in its {
+    print(" ", told(c));
+  }
+  print(" ", len(its));
+}
+
+var more = ties;
+for x in [tie(31, "p", 32), tie(32, "p", 33), tie(51, "p", 52), tie(52, "p", 53), tie(41, "g", 43), tie(40, "g", 40), chains.Tie(31, "g", 33, true, 0, 0)] {
+  more.append(x);
+}
+print("all:");
+all(more, "", None);
+print("one at most:");
+all(more, "", Some(1));
+print("nothing of g:");
+all(more, "g", None);

@@ -370,6 +370,20 @@ out=$("$M" --one --repo "$L" nerves 4); has "nerves: as many names as asked for"
 echo "Peter does not live in Norway. Emma is not the grandmother of Peter." > "$T/denied.txt"; "$M" --repo "$L" put "$T/denied.txt" > /dev/null
 out=$(think "In which country does Peter live?"); lacks "think: never what is denied" "$out" "worked out"
 out=$(think "Who is the grandmother of Peter?"); lacks "think: nor whom a sentence says it is not" "$out" "worked out"; lacks "think: and no one else for that" "$out" "Ida"
+# whether two do a thing to each other goes by who does it, not by which name stands first: said once more as done by the same one it is not so of
+# them, and then what Peter did to Emma is not worked out the other way round; said of each of the two it is
+taught() {
+  L="$T/taught-$1"
+  echo "Ida is the mother of Clara. Clara is the mother of Anna. $2" > "$T/one.txt"
+  echo "Olga is the mother of Vera. Vera is the mother of Hugo. Olga taught Hugo." > "$T/two.txt"
+  echo "Emma is the mother of Nina. Nina is the mother of Peter. Peter taught Emma." > "$T/three.txt"
+  for one in one two three; do "$M" --repo "$L" put "$T/$one.txt" > /dev/null; done
+}
+taught one-way "Ida taught Anna. Anna was taught by Ida."
+out=$(think "Who taught Peter?"); has "think: a doing said twice, once as done by" "$out" "no fact says just this"; lacks "think: and is not both ways for that" "$out" "worked out"
+out=$(think); lacks "think: nor of itself" "$out" "Emma taught Peter"
+taught both-ways "Anna was taught by Ida. Anna taught Ida."
+out=$(think "Who taught Peter?"); has "think: a doing said of each of two" "$out" "    Peter was taught by Emma."
 f=tests/fineweb/larger.json
 if ! sample "$f"; then echo "skip $f: no sample in this build (make fineweb-cache)"; else
   L="$T/larger"

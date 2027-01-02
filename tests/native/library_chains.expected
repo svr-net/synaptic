@@ -1,0 +1,25 @@
+forward: 21 g [23] by [p, p] 2/2
+back: 23 g [21] by [<p, <p] 2/2
+the first it can be said of: 21 g [23] by [p, p] 2/2
+nothing leads on: nothing
+shut: nothing
+said at one place: nothing
+denied: nothing
+an example denied: nothing
+the other way round: nothing
+and a thing linked to itself: nothing
+where some are both ways: 21 g [23] by [<g] 2/2
+grouped: 21 g [24] by [p, p, p] 2/2
+mixed: 21 g [24] by [p, p, p] 2/2
+wide: 21 g [24] by [p, p, p] 2/2
+too wide: nothing
+all:
+  21 g [23] by [p, p] 2/2
+  51 g [53] by [p, p] 2/2
+  2
+one at most:
+  21 g [23] by [p, p] 2/2
+  1
+nothing of g:
+  0
+exit 0
