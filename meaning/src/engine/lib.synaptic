@@ -318,12 +318,6 @@ export def reading_end() -> String with io, actor_io {
   return ok_or_fail(end_reading());
 }
 
-// SAID, to be written: its folder is not there before the first text is read.
-def saying() -> Result<File, String> with io {
-  try make_dir("/work");
-  return create(SAID);
-}
-
 // What was written to SAID; the file goes.
 def said() -> Result<Bytes, String> with io {
   let out = try read_file(SAID);
@@ -345,22 +339,22 @@ def info_of(branch: String) -> Result<String, String> with io, actor_io {
 }
 
 def verified(branch: String) -> Result<String, String> with io {
-  let to = try saying();
+  let to = try create(SAID);
   let read_by = try (try files_of(branch)).verify(to);
   try close(to);
   return Ok(trim(text(try said())));
 }
 
 def told_sources(branch: String) -> Result<String, String> with io {
-  let to = try saying();
+  let to = try create(SAID);
   try (try files_of(branch)).tell_sources(to);
   try close(to);
   return Ok(text(try said()));
 }
 
-def told_facts(branch: String, fields: Bool, most: Int) -> Result<String, String> with io, actor_io {
-  let to = try saying();
-  try (try files_of(branch)).tell_facts(to, fields, most);
+def told_facts(branch: String, most: Int) -> Result<String, String> with io, actor_io {
+  let to = try create(SAID);
+  try (try files_of(branch)).tell_facts(to, false, most);
   try close(to);
   return Ok(text(try said()));
 }
@@ -378,12 +372,7 @@ export def sources(branch: String) -> String with io {
 }
 
 export def facts(branch: String, limit: Int) -> String with io, actor_io {
-  return ok_or_fail(told_facts(branch, false, limit));
-}
-
-// The same facts in the same order, each as its fields (fields_text).
-export def fields(branch: String, limit: Int) -> String with io, actor_io {
-  return ok_or_fail(told_facts(branch, true, limit));
+  return ok_or_fail(told_facts(branch, limit));
 }
 
 def told_names(branch: String, most: Int) -> Result<String, String> with io, actor_io {
@@ -476,7 +465,8 @@ export def export_program(branch: String) -> Bytes with io {
 
 def exported(branch: String) -> Result<Bytes, String> with io {
   let f = try files_of(branch);
-  let to = try saying();
+  try make_dir("/work");
+  let to = try create(SAID);
   try bundle_to(to, REPO, f.own, f.sections);
   try close(to);
   return said();
@@ -499,7 +489,7 @@ def imported(s: Store, data: Bytes) -> Result<Unit, String> with io, actor_io {
   try await Held("main") ? Take(s.path(), own);
   let its = try files_in(REPO, own, s.branch);
   if (len(its.sections) > 0) {
-    let to = try saying();
+    let to = try create(SAID);
     let read_by = try its.verify(to);
     try close(to);
     try remove_file(SAID);

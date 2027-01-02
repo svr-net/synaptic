@@ -225,26 +225,25 @@ Three runs each, the range of the three, nanoseconds per operation, the machine 
 
 A box of 100 x 100 in a grid of 10^6 points takes 2.8 ms by `within` in Z order, 11.7 ms in the order of the keys, 67 to 82 ms by a walk over every point. An entry of a `ParMap<Int, Int>` takes 88 bytes, 170 with one index.
 
-## What comes to mind first in a brain
+## What a brain works out by itself
 
-`examples/brain/intuition.synaptic`, compiled, on a world made up for it: 16 people with where each was born and lives, what each discovered and
-which pet each loves, 109 facts as Meaning read them from the text. The lessons were questions about eight of the people, the exam 56 questions
-of seven kinds about the other eight, of whom it had been asked nothing. A question is right when the name that came to mind first is the
-answer that Meaning gives.
+`examples/brain/exam.synaptic`, compiled, in sixteen worlds made up by chance (`exam 1` to `exam 16`), each of 12 people. Every one has a mother, a
+city and a firm. Of some it is told as well who their grandmother is, in which country they live, who their colleague is and what they speak, and of the
+others it is asked that. One in four gets the language by chance and not by the country. What one fears follows from nothing, and what one sells was never
+told of anybody. An answer is right when all the names in it are.
 
-| Lessons | The network alone, right of 56 | With the nested Monte Carlo, right of 56 | Error of how sure it is, adaptive | The same, an ordinary nest with as many thoughts | Thoughts for a question |
-|---|---|---|---|---|---|
-| 0 | 24 | 26 | 0.070 | 0.067 | 7,755 |
-| 7 | 48 | 56 | 0.043 | 0.067 | 1,877 |
-| 14 | 56 | 56 | 0.034 | 0.060 | 706 |
-| 28 | 56 | 56 | 0.034 | 0.064 | 947 |
+| Asked for | Told of 6: right, wrong, does not know | How sure | Told of 2: right, wrong, does not know | How sure |
+|---|---|---|---|---|
+| the grandmother | 96, 0, 0 | 81 % | 140, 0, 20 | 59 % |
+| the country | 92, 0, 4 | 85 % | 150, 0, 10 | 66 % |
+| the colleague | 96, 0, 0 | 82 % | 160, 0, 0 | 66 % |
+| the language, which has exceptions | 60, 21, 15 | 71 % | 59, 21, 80 | 68 % |
+| what one fears or sells | 0, 0, 192 | | 0, 0, 320 | |
 
-- The error is the root of the mean square against 3,000 scenes of 128 thoughts each, over five seeds. The ordinary nest has as many
-  thoughts altogether, the cube root of their number in each scene, and the same caution.
-- The slopes of the forward differentials against a door opened a little more and a little less: 5,487 slopes, the largest difference 7.4e-11.
-- Said in other words ("Which city does Anna live in?" where the lessons had "Where does Anna live?"): 64 of 64 right after four lessons, in the
-  words of the lessons and in the others, 32 of 64 before.
-- With 80 to 100 % sure it was right 504 times of 504, with 60 to 80 % 16 of 24, with 40 to 60 % 8 of 32.
-- All of this is of questions whose kind it was taught. It does not see that it was never told a thing: asked who sells a pet, which nobody does
-  there, it names the one who loves it and is 95 % sure. So the page shows what came to mind only beside an answer.
-- A question takes about 1 ms in such a brain, and 0.1 to 0.7 s in the browser's WebAssembly in one of 5,937 facts.
+- Where a rule has exceptions it is about as often right as it says, 74 % of its answers. Where it has none it is more often right than it says: it
+  cannot know that there is none.
+- Told of one person alone, it gives 26 answers to 1,056 questions, 9 of them right. One example hardly ever makes it half sure.
+- Without the nested Monte Carlo, with the habits as strong as they were learnt, it gets as many right from two examples on. It is then wrong in 28
+  languages and not in 21 when told of 6, and from one example it gives 664 answers, 42 of them wrong. So what the nested Monte Carlo is worth is not more
+  right answers, but not to answer from too little.
+- Not measured: worlds of real text, in which most of what is told follows from nothing. Ways of more than three synapses it does not look for.

@@ -55,7 +55,7 @@
 <div id="log" role="log" aria-live="polite" aria-busy="true" tabindex="0" aria-label="What was said"></div>
 <div class="chips" id="asks" role="group" aria-label="Questions to ask"></div>
 <form class="say" id="say"><textarea id="said" rows="1" aria-label="Tell it something, or ask" placeholder="It is waking up..." enterkeyhint="send"></textarea><button>Say</button></form>
-<div class="chips">Tell it about <button data-text="curie">Marie Curie</button><button data-text="rex">Rex and a whale</button><button data-text="friends">four friends</button><button data-text="coffee">coffee</button><label>a text file<input type="file" id="file" aria-label="A text file to tell it"></label></div>
+<div class="chips">Tell it about <button data-text="curie">Marie Curie</button><button data-text="rex">Rex and a whale</button><button data-text="family">two families</button><button data-text="coffee">coffee</button><label>a text file<input type="file" id="file" aria-label="A text file to tell it"></label></div>
 </div>
 <div>
 <p class="chips" style="margin-top:0"><span class="key"><i></i>lasts</span><span class="key"><i style="height:10px;vertical-align:0;opacity:.35"></i>fresh, fades</span><span class="key"><i style="background:#d55181"></i>is not</span><span class="key"><i style="width:10px;height:10px;border-radius:50%;background:none;border:2px solid #e3b341;vertical-align:-1px"></i>on its mind</span></p>
@@ -72,21 +72,21 @@
 <tr><td>Tell it "Anna loves Rex."</td><td>Two neurons grow, Anna and Rex, and a synapse between them. "A whale is not a fish" grows one that keeps the other neuron still.</td><td><a href="ask.html">Meaning</a> reads the sentence by the grammar of English, and guesses nothing.</td></tr>
 <tr><td>Ask "Who loves Rex?"</td><td>Rex fires. The synapses that the answer goes along are open, and the pulse crosses them, 8 ms for each, until it reaches Anna.</td><td>Meaning finds the facts that answer. Each neuron is an actor, and hears the others by their pulses alone.</td></tr>
 <tr><td>Ask "Who loves a dog?"</td><td>No single synapse joins Anna and dog. The pulses go from both ends and meet: dog, poodle, Rex, Anna.</td><td>Meaning finds the way between two names, and the brain thinks along it.</td></tr>
-<tr><td>Ask "Where does Anna live?"</td><td>Before the answer is there, a name comes to its mind, and it says how sure it is. Then it compares the two, and learns.</td><td>The brain itself: see <a href="#first">what comes to mind first</a>.</td></tr>
+<tr><td>Ask "Who is the grandmother of Peter?"</td><td>No fact says it. So it goes back to others whose grandmother it was told of, finds out how one comes to her, and lets its thoughts go that way from Peter.</td><td>The brain itself: see <a href="#works-out">what it works out</a>.</td></tr>
 <tr><td>Say "she", "it" or "Curie"</td><td>It looks among what is on its mind, and shows whom it took you to mean.</td><td>The seven names spoken of last.</td></tr>
 </tbody></table></div>
 </section>
 
 <section class="section">
-<h2 id="first">What comes to mind first</h2>
-<p>To a question that seeks a name, the brain has an answer of its own before Meaning gives the right one. It is a guess, and it is shown as one. Tell it about <b>four friends</b> and ask the questions one after the other: what it learns from the answer about Anna, it knows of Peter.</p>
+<h2 id="works-out">What it works out by itself</h2>
+<p>Meaning answers what it was told, and guesses nothing. Where no fact answers, or it takes several, one after the other, the brain falls back on learning. Tell it about <b>two families</b> and ask who the grandmother of Peter is.</p>
 <ul>
-<li><b>A network that learns forward.</b> A thought sets out from what the question names. At each neuron the synapses compete for it, and each word of the question, "where" or "live", makes some of them draw more and others less. By how much is learnt. Along with each share of the thought goes its slope: how it would change if one of these habits were a little stronger. So the answer tells each habit what it did, and nothing has to run back through the brain, as it does in most neural networks. Real neurons are not known to have such a way back either.</li>
-<li><b>Steps that adapt.</b> A habit that lessons have moved often moves a little each time, and a new one moves far. So it learns from a single answer, and does not lose it with the next.</li>
-<li><b>How sure it is</b> comes from remembering again and again, a <i>nested Monte Carlo</i>. Each time it does without some of its synapses, a faint one more often than a strong one, and takes its habits for as loose as they still are. Then it lets thoughts wander there and sees where most of them end. In how many of these memories the same name wins, that is how sure it is.</li>
-<li><b>It thinks longer only where that helps.</b> Where one name is far ahead, a few thoughts settle it. Where two are close, it sends more, and it stops when more would hardly change what it says.</li>
+<li><b>It learns from what it was told.</b> It was told who the grandmother of Anna is. It hides that from itself, and looks which ways lead to her all the same: to the mother, and to the mother of her. So it does with all whose grandmother it knows.</li>
+<li><b>A network that learns forward.</b> At each neuron the ways on compete for the thought, and so do two more: this is the place, and I give up. Each is drawn by a habit. With the thought goes how much more of it would come to the right end if a habit were a little stronger, and that is how far the habit moves. Nothing has to be sent back. The more often one has moved, the smaller its steps.</li>
+<li><b>How sure it is</b> comes from a <i>nested Monte Carlo</i>: in each of many scenes the habits are as strong as they may well be after so few examples, and thoughts wander by them. It sends more thoughts where a scene is still in doubt, and stops when more would hardly change what it says.</li>
+<li><b>It says when it does not know.</b> Giving up is learnt as well: it is right wherever nothing leads on. If it is less than half sure, it says so. Tell it the answer, and that is one more example to learn from.</li>
 </ul>
-<p>It is sure only of what it knows, and it does not see what it was never told: ask who <i>sells</i> dogs, and the nearest name would come to its mind as readily. So a first thought is shown only beside an answer that can check it.</p>
+<p>It shows the facts it went along, each with where it was told, and from whom it learnt the way. It learns rules that hold for those it was told of, and a rule may have exceptions: that is what the per cent are for.</p>
 </section>
 
 <section class="section">
@@ -105,8 +105,8 @@
 <h2 id="real">What is simpler than in a real brain</h2>
 <ul>
 <li>One neuron stands for one name. In a real brain a thought of Anna is the firing of very many cells, and each of them takes part in other thoughts.</li>
-<li>The answer is not worked out by the neurons: Meaning finds the facts, and the brain thinks along them. Only the first thought is its own.</li>
-<li>The habits of its first thoughts are kept in one place, where a real brain would have them in the synapses themselves.</li>
+<li>What a fact answers, Meaning finds, and the brain thinks along it. Only what no fact answers is worked out by the brain.</li>
+<li>Its habits are learnt when they are needed and kept in one place, where a real brain would have them in the synapses themselves.</li>
 <li>Each neuron is a single voltage that leaks. A synapse that says "not" calms its neighbour itself, where a brain has cells of their own for that.</li>
 <li>It understands what is said of something by its name, in English. "I like tea" has no name in it, so nothing is kept.</li>
 </ul>
@@ -129,7 +129,7 @@ def Synapse.sleep(inout s: Synapse, step: Int) {
   s.since = step;
 }
 </code></pre>
-<p>The files are <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/synapse.synaptic">synapse.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/neuron.synaptic">neuron.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/memory.synaptic">memory.synaptic</a> and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/intuition.synaptic">intuition.synaptic</a>, its first thoughts. <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/brain.synaptic">brain.synaptic</a> is a talk with it as a program, and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/exam.synaptic">exam.synaptic</a> examines what it learns. To ask a text for more than this page does, see <a href="ask.html">Ask a Text</a>.</p>
+<p>The files are <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/synapse.synaptic">synapse.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/neuron.synaptic">neuron.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/memory.synaptic">memory.synaptic</a> and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/reasoning.synaptic">reasoning.synaptic</a>, its first thoughts. <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/brain.synaptic">brain.synaptic</a> is a talk with it as a program, and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/exam.synaptic">exam.synaptic</a> examines what it learns. To ask a text for more than this page does, see <a href="ask.html">Ask a Text</a>.</p>
 </section>
 </main>
 <script type="module">
@@ -145,8 +145,8 @@ const TEXTS = {
     ['Who found radium?', 'Where was she born?', 'Where was the person who discovered polonium born?', 'How is radium connected to Poland?']],
   rex: ['Rex is a poodle. A poodle is a dog. A dog is a mammal. Mammals breathe air. A whale is a mammal. A whale is not a fish. Anna loves Rex. Anna lives in Prague.',
     ['Who loves a dog?', 'Where does she live?', 'Does Rex breathe air?', 'Is a whale a fish?', 'A whale is a fish.']],
-  friends: ['Anna was born in Warsaw. Anna lives in Prague. Anna loves Rex. Peter was born in Vienna. Peter lives in Oslo. Peter loves Bello. Clara was born in Madrid. Clara lives in Paris. Clara loves Milo. Hugo was born in Dublin. Hugo lives in Lisbon. Hugo loves Luna.',
-    ['Where does Anna live?', 'Where does Peter live?', 'Who loves Bello?', 'Who loves Milo?', 'Where was Clara born?', 'Where was Hugo born?', 'Where does Hugo live?']],
+  family: ['Ida is the mother of Clara. Clara is the mother of Anna. Ida is the grandmother of Anna. Olga is the mother of Vera. Vera is the mother of Hugo. Olga is the grandmother of Hugo. Emma is the mother of Nina. Nina is the mother of Peter. Anna lives in Prague. Hugo lives in Lisbon. Peter lives in Oslo. Prague is a city in Czechia. Lisbon is a city in Portugal. Oslo is a city in Norway. Czechia is a country. Portugal is a country. Norway is a country. Anna lives in Czechia. Hugo lives in Portugal.',
+    ['Who is the grandmother of Anna?', 'Who is the grandmother of Peter?', 'In which country does Peter live?', 'Is Olga the grandmother of Peter?', 'Who is the mother of the mother of Peter?', 'Who sells Oslo?']],
   coffee: ['Coffee contains caffeine. Tea contains caffeine. Caffeine blocks adenosine. Adenosine causes sleepiness. Caffeine may cause insomnia. Anna drinks coffee.',
     ['What contains caffeine?', 'Could Anna get insomnia?', 'How is tea connected to sleepiness?']],
 };
@@ -209,28 +209,23 @@ const take = async (source, p, name, progress) => {
 };
 const learn = async source => lines(await brain.learn(...await Promise.all([meaning.facts(BRANCH, ALL), meaning.fields(BRANCH, ALL)]), source)).map(l => l.split('\t'));
 
-// Asks it: Meaning answers, and where the answer leaves two names apart finds the way between them; the brain thinks along both.
+// Asks it: Meaning answers, and where the answer leaves two names apart finds the way between them; the brain thinks along both, and where no fact
+// answers it works that out.
 async function ask(question) {
-  const answer = await meaning.ask(BRANCH, question).catch(() => '');
+  const [answer, asks] = await Promise.all([meaning.ask(BRANCH, question), meaning.asks(question)].map(said => said.catch(() => '')));
   const [from, to] = lines(await brain.apart(question, answer));
   const way = from ? await meaning.path(BRANCH, from, to).catch(() => '') : '';
-  const thought = lines(await brain.think_of(question, answer, way)).map(l => l.split('\t'));
+  const thought = lines(await brain.think_of(question, asks, answer, way)).map(l => l.split('\t'));
   await look();
   await play(thought);
-  await keep();
   const reply = message('it');
-  for (const [kind, text, places, , right] of thought) {
-    if (kind === 'says' && text) reply.append(aside(text));
-    if (kind === 'first') reply.append(aside(text ? `First thought: ${text}, ${places} % sure. ${right === '1' ? 'Right.' : 'Wrong, and learnt from.'}` : 'Nothing came to mind first.'));
+  for (const [kind, text, places] of thought) {
+    if ((kind === 'says' || kind === 'learnt') && text) reply.append(aside(text));
+    if (kind === 'answer' && text) reply.append(node('p', {}, text));
     if (kind === 'fact') reply.append(node('p', {}, plain(text) + (/[.!?]$/.test(text) ? ' ' : '. '), whence(places)));
   }
   $('log').scrollTop = $('log').scrollHeight;
 }
-
-// What it learnt from its answers is kept in this browser, as the facts are.
-const HABITS = 'brain-habits';
-const keep = async () => { const habits = await brain.habits(); try { localStorage.setItem(HABITS, habits); } catch { /* then it learns it anew */ } };
-const kept = () => { try { return localStorage.getItem(HABITS) || ''; } catch { return ''; } };
 
 async function hear(said) {
   const p = node('p', {}, said), mine = message('you', p), question = await brain.is_question(said), meant = await brain.meant(said);
@@ -396,10 +391,9 @@ $('sleep').onclick = () => then(async () => {
   const pulses = lines(await brain.sleep()).map(l => l.split('\t'));
   await look();
   await play(pulses);
-  await keep();
   message('it', node('p', {}, pulses.length ? 'I slept. What I was told went through my synapses once more, and it lasts now.' : 'I slept. There was nothing new to go through.'));
 });
-$('forget').onclick = () => then(async () => { await meaning.deleteBranch(BRANCH); await brain.recall(''); await keep(); location.reload(); });
+$('forget').onclick = () => then(async () => { await meaning.deleteBranch(BRANCH); location.reload(); });
 
 // --- it wakes up
 const failed = e => { message('it', node('p', {}, 'The brain did not load: ' + (e.message || e))); $('said').placeholder = ''; throw e; };
@@ -408,7 +402,6 @@ await new Promise((ok, no) => document.head.append(node('script', { src: 'brain/
 const brain = await synapticLoad({ workers: 1 }).catch(failed);
 const knew = (await meaning.branches()).includes(BRANCH) ? (await learn('')).length : 0;
 if (knew) {
-  await brain.recall(kept());
   await brain.sleep();
   doubts = new Set(await findings());
   message('it', node('p', {}, `I slept since you were here. I still know ${knew} facts.`));

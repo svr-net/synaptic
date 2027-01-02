@@ -8,7 +8,6 @@ new    Anna - love - Rex
 new    Anna - live in - Prague
 
 Who loves Rex?
-  first thought: poodle, 50 % sure after 11148 thoughts, and wrong
   Anna loves Rex.	two:40
       0 ms  Rex
      10 ms  Anna
@@ -16,7 +15,6 @@ Who loves Rex?
    31.5 ms  Anna
 
 Where does she live?  (Where does Anna live?)
-  first thought: Prague, 73 % sure after 3324 thoughts, and right
   Anna lives in Prague.	two:60
       0 ms  Anna
      10 ms  Prague
@@ -25,7 +23,6 @@ Where does she live?  (Where does Anna live?)
 
 Who loves a dog?
   what joins Anna and dog?
-  first thought: poodle, 79 % sure after 3096 thoughts, and wrong
   Anna loves Rex.	two:40
   Rex is a poodle.	one:0
   Poodles are dogs.	one:20
@@ -47,58 +44,105 @@ Is a whale a fish?
   Whales are not fish.	two:20
       0 ms  whale
       0 ms  fish
+new    Clara - be mother of - Anna
+new    Ida - be mother of - Clara
+new    Ida - be grandmother of - Anna
+new    Vera - be mother of - Hugo
+new    Olga - be mother of - Vera
+new    Olga - be grandmother of - Hugo
+new    Nina - be mother of - Peter
+new    Emma - be mother of - Nina
 
-Who sells dogs?
-  I know nothing of that yet.
-      0 ms  dog
-new    Bello - be - poodle
-new    Peter - love - Bello
-new    Peter - live in - Oslo
-
-Who loves Bello?
-  first thought: Peter, 95 % sure after 176 thoughts, and right
-  Peter loves Bello.	three:20
-      0 ms  Bello
-     10 ms  Peter
-   20.5 ms  Bello
-   31.5 ms  Peter
-
-Where does he live?  (Where does Peter live?)
-  first thought: Oslo, 96 % sure after 256 thoughts, and right
-  Peter lives in Oslo.	three:40
+Who is the grandmother of Peter?
+  I was not told that, so I worked it out:
+  Emma, I am 79 % sure.
+  Nina be mother of Peter	three:120
+  Emma be mother of Nina	three:140
+  I learnt this way from Anna and Hugo. It leads to what I was told of 2 of the 2 I know it of.
       0 ms  Peter
-     10 ms  Oslo
+     10 ms  Nina
+     20 ms  Emma
    20.5 ms  Peter
-     32 ms  Oslo
+   28.5 ms  Nina
+   36.5 ms  Nina
+   39.5 ms  Emma
+   44.5 ms  Peter
+   52.5 ms  Nina
 
-synapse                   strength  of it fresh
-Rex - be - poodle             58 %         44 %
-poodle - be - dog             53 %         40 %
-dog - be - mammal             36 %         26 %
-mammal - breathe - air        36 %         26 %
-whale - be - mammal           36 %         26 %
-whale - not be - fish         35 %         25 %
-Anna - love - Rex             68 %         52 %
-Anna - live in - Prague       53 %         40 %
-Bello - be - poodle           39 %         29 %
-Peter - love - Bello          47 %         35 %
-Peter - live in - Oslo        57 %         44 %
+Is Olga the grandmother of Peter?
+  what joins Olga and Peter?
+  I was not told that, so I worked it out:
+  I do not think so. I come to Emma, I am 81 % sure.
+  Nina be mother of Peter	three:120
+  Emma be mother of Nina	three:140
+  I learnt this way from Anna and Hugo. It leads to what I was told of 2 of the 2 I know it of.
+      0 ms  Peter
+     10 ms  Nina
+     20 ms  Emma
+   20.5 ms  Peter
+   28.5 ms  Nina
+   36.5 ms  Nina
+   39.5 ms  Emma
+   44.5 ms  Peter
+   52.5 ms  Nina
+
+Who is the mother of the mother of Peter?
+  No one fact says that, but these do together:
+  Emma.
+  Nina be mother of Peter	three:120
+  Emma be mother of Nina	three:140
+      0 ms  Peter
+     10 ms  Nina
+     20 ms  Emma
+   20.5 ms  Peter
+   28.5 ms  Nina
+   36.5 ms  Nina
+   39.5 ms  Emma
+   44.5 ms  Peter
+   52.5 ms  Nina
+
+Who sells Rex?
+  I know nothing of that yet.
+      0 ms  Rex
+
+synapse                           strength  of it fresh
+Rex - be - poodle                     57 %         43 %
+poodle - be - dog                     53 %         40 %
+dog - be - mammal                     36 %         26 %
+mammal - breathe - air                36 %         26 %
+whale - be - mammal                   36 %         26 %
+whale - not be - fish                 35 %         25 %
+Anna - love - Rex                     66 %         50 %
+Anna - live in - Prague               52 %         39 %
+Clara - be mother of - Anna           38 %         28 %
+Ida - be mother of - Clara            38 %         28 %
+Ida - be grandmother of - Anna        38 %         28 %
+Vera - be mother of - Hugo            38 %         28 %
+Olga - be mother of - Vera            38 %         28 %
+Olga - be grandmother of - Hugo       38 %         28 %
+Nina - be mother of - Peter           93 %         73 %
+Emma - be mother of - Nina           100 %         85 %
 
 known  whale - be - mammal
-slept, in 43 pulses
+slept, in 64 pulses
 
-synapse                   strength  of it fresh
-Rex - be - poodle             59 %          0 %
-poodle - be - dog             56 %          0 %
-dog - be - mammal             47 %          0 %
-mammal - breathe - air        34 %          0 %
-whale - be - mammal           65 %          0 %
-whale - not be - fish         22 %          0 %
-Anna - love - Rex             61 %          0 %
-Anna - live in - Prague       44 %          0 %
-Bello - be - poodle           47 %          0 %
-Peter - love - Bello          49 %          0 %
-Peter - live in - Oslo        46 %          0 %
+synapse                           strength  of it fresh
+Rex - be - poodle                     59 %          0 %
+poodle - be - dog                     56 %          0 %
+dog - be - mammal                     47 %          0 %
+mammal - breathe - air                34 %          0 %
+whale - be - mammal                   65 %          0 %
+whale - not be - fish                 22 %          0 %
+Anna - love - Rex                     63 %          0 %
+Anna - live in - Prague               43 %          0 %
+Clara - be mother of - Anna           42 %          0 %
+Ida - be mother of - Clara            42 %          0 %
+Ida - be grandmother of - Anna        42 %          0 %
+Vera - be mother of - Hugo            48 %          0 %
+Olga - be mother of - Vera            47 %          0 %
+Olga - be grandmother of - Hugo       48 %          0 %
+Nina - be mother of - Peter           66 %          0 %
+Emma - be mother of - Nina            77 %          0 %
 
 Where does she live?
   Whom or what do you mean? Nothing is on my mind.

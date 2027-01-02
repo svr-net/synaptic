@@ -16,9 +16,9 @@ and compares.
 
 `brain/` is a larger program, a brain that grows from what it is told: a neuron (an actor) for each name and a synapse for each fact. A
 question's thought goes from neuron to neuron; what is told once fades, and what is told again, thought of or slept on lasts.
-Before it is given the facts that answer, a name comes to its mind first (`brain/intuition.synaptic`): a network of its synapses, which learns
-from each answer by forward differentials, and a nested Monte Carlo that adapts and says how sure it is.
-`brain/brain.synaptic` is a talk with it, `brain/exam.synaptic` examines what it learns, and `brain/live.synaptic` is the library by which
+Where no fact answers, it learns from others of whom it was told such a thing which ways lead to it (`brain/reasoning.synaptic`): a network of its
+synapses, which learns by forward differentials, and a nested Monte Carlo that adapts and says how sure it is.
+`brain/brain.synaptic` is a talk with it, `brain/exam.synaptic` examines what it works out, and `brain/live.synaptic` is the library by which
 [a page](https://svr-net.github.io/synaptic/brain.html) talks to it, with the facts and the answers from Meaning. The page's test
 (`meaning/tests/page_test.mjs`) runs that.
 

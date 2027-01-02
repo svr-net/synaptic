@@ -64,7 +64,6 @@ await meaning.importProgram('again', await meaning.exportProgram('cut'));
 check('sections: exported and imported', (await meaning.verify('again')) === (await meaning.verify('cut')));
 for (const b of ['progress', 'folded', 'unfolded', 'one', 'cut', 'again']) await meaning.deleteBranch(b);
 has('facts', (await meaning.facts('main')), 'poodle be dog');
-has('the same as their fields', (await meaning.fields('main')), 'poodle\t\t\tS O\tbe\tdog\t');
 check('facts: no text', !(await meaning.facts('main')).includes('Remarkably'));
 has('ask: follows', (await meaning.ask('main', 'poodle')), 'poodle be animal');
 has('ask: is', (await meaning.ask('main', 'poodle')), 'is         dog');

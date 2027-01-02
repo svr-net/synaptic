@@ -6,11 +6,13 @@ import "std:num";
 import "std:text";
 import "std:text" as text;
 import "neuron.synaptic";
-import "intuition.synaptic";
+import "reasoning.synaptic";
 
+// `told` is a fact as an answer tells it, with where it was told.
 struct Fact {
   joined: Joined,
   said: String,
+  told: String,
 }
 
 struct Place {
@@ -20,8 +22,8 @@ struct Place {
 
 // `lines` has each fact as an answer tells it, `had` the same with where it was told, as each telling counts once. `called` finds a name by
 // its small letters, `joins` says how many facts have it. `lately` are the names spoken of last, the last of them first; `today` the facts
-// told since it slept last, `lessons` the questions answered since then, and `thought` the facts of the last thought, by their places in
-// `facts`. `clock` is its time, in steps.
+// told since it slept last, and `thought` those of the last thought, by their places in `facts`; `learnt` what it
+// learnt since it was told something new. `clock` is its time, in steps.
 struct Memory {
   facts: List<Fact>,
   lines: Map<String, Int>,
@@ -30,18 +32,10 @@ struct Memory {
   joins: Map<String, Int>,
   lately: List<String>,
   today: List<Int>,
-  lessons: List<Lesson>,
-  intuition: Intuition,
   thought: Map<Int, Bool>,
+  learnt: Map<Lesson, Learnt>,
   clock: Int,
   places: Map<String, Place>,
-}
-
-// A question by its words and the names in it, and the names that were the right answer.
-struct Lesson {
-  words: List<String>,
-  cues: List<String>,
-  right: List<String>,
 }
 
 // Of the names spoken of last this many are on its mind, so that "she" can be one of them, and this many in the picture.
@@ -53,18 +47,18 @@ const REPLAYED = 30;
 const ROUNDS = 150;
 // How strongly they are drawn to the middle: as much as they push one another apart when they fill the circle, and a little less.
 const INWARD = 1.8;
-// The words that open a question which seeks a name, the others that open one, and the openings of one for all that is known of a name.
-const SEEKING = ["who", "whom", "whose", "what", "which", "when", "where"];
+// The words a question opens with, and the openings of one for all that is known of a name.
 const ASKING = [
-  "why", "how", "is", "are", "was", "were", "does", "do", "did", "can", "could", "will", "would",
-  "has", "have", "had", "should", "may"
+  "who", "whom", "whose", "what", "which", "when", "where", "why", "how", "is", "are", "was",
+  "were", "does", "do", "did", "can", "could", "will", "would", "has", "have", "had", "should",
+  "may"
 ];
 const ALL_OF = [
   "tell me about ", "what do you know about ", "what do you know of ", "what about ", "how about "
 ];
 
 def Memory.empty() -> Memory {
-  return Memory([], [:], [:], [:], [:], [], [], [], Intuition.empty(), [:], 0, [:]);
+  return Memory([], [:], [:], [:], [:], [], [], [:], [:], 0, [:]);
 }
 
 // One fact of what was told, and whether it was known before.
@@ -89,23 +83,37 @@ def Memory.learn(inout m: Memory, facts: String, fields: String, source: String)
         "not" => Inhibitory,
         _ => Excitatory,
       };
-      let fact = Fact(Joined(f[0], f[5], kind), trim(f[1] + " " + f[4]));
+      let fact = Fact(Joined(f[0], f[5], kind), trim(f[1] + " " + f[4]), as_told[i]);
       out.append(Told(fact, has(m.lines, line[0])));
       if (!has(m.lines, line[0])) {
         m.lines[line[0]] = len(m.facts);
         m.today.append(len(m.facts));
+        m.learnt = [:];
         m.facts.append(fact);
         for name in [f[5], f[0]] {
           m.called[lower(name)] = name;
           m.joins[name] = unwrap_or(get(m.joins, name), 0) + 1;
         }
       }
-      wire(f[0], fact.said, f[5], kind, m.clock);
+      wire(f[0], keep([fact.said], fn(said) => kind == Excitatory && !is_part(as_fields, i)), f[5], kind, m.clock);
       m.speak_of(f[5]);
       m.speak_of(f[0]);
     }
   }
   return out;
+}
+
+// Whether a fact is only a part of what was told, as "mother of Anna" is of "Clara be mother of Anna": one told at the same place has the
+// words of it.
+private def is_part(as_fields: List<String>, i: Int) -> Bool {
+  let f = split(as_fields[i], "\t");
+  for other in slice(as_fields, max(0, i - 4), min(len(as_fields), i + 5)) {
+    let g = split(other, "\t");
+    if (len(g) >= 7 && g[6] == f[6] && g[5] == f[5] && ends_with(g[4], " " + f[0] + " " + f[4])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 def Memory.speak_of(inout m: Memory, name: String) {
@@ -187,7 +195,7 @@ def Memory.named(m: Memory, said: String) -> List<String> {
 // Whether what is said asks, and does not tell.
 def asks(said: String) -> Bool {
   let words = split(lower(trim(said)), " ");
-  return ends_with(trim(said), "?") || !ends_with(trim(said), ".") && (contains(SEEKING, words[0]) || contains(ASKING, words[0]) || starts_with(lower(trim(said)), ALL_OF[0]));
+  return ends_with(trim(said), "?") || !ends_with(trim(said), ".") && (contains(ASKING, words[0]) || starts_with(lower(trim(said)), ALL_OF[0]));
 }
 
 // What is said, as Meaning is to be told or asked it. In its first sentence "she" and "it" are who or what was spoken of last, and "Curie"
@@ -326,53 +334,216 @@ private def tells(m: Memory, sentence: String, j: Joined) -> Bool {
   return contains(named, j.a) && contains(named, j.b);
 }
 
-// A thought: what came to mind first and whether that was right, if the question seeks a name and was answered; what it says, the sentences
-// it says it in, each with where it was told, and the pulses it was.
-struct Thought {
-  first: Guess,
-  right: Bool,
-  says: String,
-  sentences: List<String>,
-  firings: List<Firing>,
+// What a question asks for, as ways through the brain; and if it asks whether something is so, `whether` is the name that it is then the end of
+// these ways.
+struct Asked {
+  sought: Sought,
+  whether: String,
 }
 
-// Of the names that the facts of an answer join to those of the question, the farthest: what was asked for.
-private def Memory.sought(m: Memory, cues: List<String>, facts: List<Int>) -> List<String> {
-  var reached = cues;
-  var last = cues;
-  while (len(last) > 0) {
-    var next: List<String> = [];
-    for i in facts {
-      let j = m.facts[i].joined;
-      for ends in [[j.a, j.b], [j.b, j.a]] {
-        if (contains(last, ends[0]) && !contains(reached, ends[1])) {
-          next.append(ends[1]);
-          reached.append(ends[1]);
+// Told by Meaning's `asks`. "Where does the colleague of Peter live?" goes from Peter to who is a colleague of his, and on to where that one
+// lives.
+private def Memory.asked_for(m: Memory, asks: String) -> Option<Asked> {
+  let kind = lower(split(asks, "\n")[0]);
+  var facts: List<List<String>> = [];
+  for line in slice(split(asks, "\n"), 1, len(split(asks, "\n"))) {
+    let f = split(line, "\t");
+    if (len(f) == 3) {
+      // "The colleague of Peter" and "Peter's colleague" are someone who is a colleague of Peter.
+      facts.append(match (f[1] == "of" || f[1] == "'s") {
+        true => [f[0], "be " + f[0] + " of", f[2]],
+        false => f,
+      });
+    }
+  }
+  // "Who is Peter's colleague?" asks for that someone.
+  let says = facts;
+  for f in says {
+    if (f[1] == "be" && f[0] == "?" && !any(says, fn(g) => g[0] == "?" && g[1] == "be " + f[2] + " of")) {
+      facts = collect(facts, fn(g) => match (g[1] == "be " + f[2] + " of") {
+        true => ["?", g[1], g[2]],
+        false => g,
+      });
+    }
+  }
+  // That it is a mother goes without saying where it is the mother of someone.
+  let all = facts;
+  facts = keep(all, fn(f) => f[1] != "be" || !any(all, fn(g) => g[0] == f[0] && g[1] == "be " + f[2] + " of"));
+  let ends = dedup(flat(collect(facts, fn(f) => [f[0], f[2]])));
+  let named = keep(ends, fn(end) => has(m.called, lower(end)) && end != kind && !any(facts, fn(f) => f[1] == "be " + end + " of"));
+  let own = keep(named, is_own);
+  let given = match (len(own) > 0) {
+    true => own,
+    false => named,
+  };
+  if (len(given) == 0) {
+    return None;
+  }
+  // A question whether something is so has both ends; what one is of the other is sought from the other.
+  let open = find(ends, fn(end) => end == "?" || end == kind);
+  let of = len(facts) > 0 && ends_with(facts[len(facts) - 1][1], " of");
+  let from = match (open == None && of) {
+    true => given[len(given) - 1],
+    false => given[0],
+  };
+  let to = match (open) {
+    Some(end) => end,
+    None => unwrap_or(find(named, fn(end) => end != from), ""),
+  };
+  // the shortest way from one to the other
+  var ways: Map<String, List<String>> = [from: []];
+  for turn in facts {
+    for f in facts {
+      for g in [[f[0], ">", f[2]], [f[2], "<", f[0]]] {
+        if (has(ways, g[0]) && !has(ways, g[2])) {
+          ways[g[2]] = concat(ways[g[0]], [g[1] + f[1]]);
         }
       }
     }
-    if (len(next) == 0) {
-      break;
-    }
-    last = next;
   }
-  return match (len(reached) > len(cues)) {
-    true => last,
-    false => [],
+  // What is asked whether it is so is of a kind, as what is sought in its place.
+  let whether = match (open) {
+    Some(_) => "",
+    None => to,
+  };
+  let of_kind = match (open) {
+    Some(_) => kind,
+    None => match (find(m.facts, fn(f: Fact) => lower(f.joined.a) == lower(whether) && f.said == "be")) {
+      Some(f) => lower(f.joined.b),
+      None => "",
+    },
+  };
+  return match (get(ways, to)) {
+    Some(along) if len(along) > 0 => Some(Asked(Sought(m.name_of(from), along, m.name_of(of_kind)), m.name_of(whether))),
+    _ => None,
   };
 }
 
-// The words of a question beside the names in it.
-private def Memory.beside(m: Memory, question: String) -> List<String> {
-  let of_names = words_of(lower(text.join(m.named(question), " ")));
-  return keep(words_of(lower(question)), fn(word) => !any(one_of(word), fn(one) => contains(of_names, one)));
+// A name as it was told, by any letters of it, or nothing where it was not.
+private def Memory.name_of(m: Memory, name: String) -> String {
+  return unwrap_or(get(m.called, lower(name)), "");
 }
 
-// Thinks of a question along the facts that answer it and those of the way `way` that joins what the answer leaves apart. The neurons of
-// what it names fire, and where it names none that the brain has, that of what the first fact is about. What comes to mind first it says
-// without these facts, and then learns from them.
-def Memory.think(inout m: Memory, question: String, answer: String, way: String) -> Thought with actor_io {
+private def flat<T>(lists: List<List<T>>) -> List<T> {
+  return fold(lists, [], fn(all: List<T>, one: List<T>) => concat(all, one));
+}
+
+// Those of whom was told what goes along a way.
+private def Memory.told(m: Memory, way: String) -> List<Took> {
+  let all = keep(m.facts, fn(f: Fact) => f.joined.kind == Excitatory && f.said == slice(way, 1, len(way)));
+  return collect(all, fn(f: Fact) => match (starts_with(way, ">")) {
+    true => Took(f.joined.a, way, f.joined.b),
+    false => Took(f.joined.b, way, f.joined.a),
+  });
+}
+
+// The facts that the steps of a thought go along.
+private def Memory.along(m: Memory, steps: List<Took>) -> List<Int> {
+  return collect(steps, fn(t: Took) => unwrap(find_index(m.facts, fn(f: Fact) => match (starts_with(t.way, ">")) {
+    true => f.joined.a == t.from && f.joined.b == t.to,
+    false => f.joined.a == t.to && f.joined.b == t.from,
+  } && f.said == slice(t.way, 1, len(t.way)))));
+}
+
+// A thought: what it says; the facts that answer, each with where it was told; and the pulses it was. Where the brain had to work the answer out,
+// `answer` is what it came to, `facts` are the steps that led there, and `learnt` says of whom it learnt to go this way.
+struct Thought {
+  says: String,
+  answer: String,
+  facts: List<String>,
+  learnt: String,
+  firings: List<Firing>,
+}
+
+// So many names, and so many others, are told one by one.
+const TOLD_OF = 3;
+
+// Some of many names in a sentence: "Anna, Peter, Clara and 2 more".
+private def listed(names: List<String>) -> String {
+  let more = len(names) - TOLD_OF;
+  return match (len(names) < 2) {
+    true => text.join(names, ""),
+    false => text.join(slice(names, 0, min(TOLD_OF, len(names) - int(more <= 0))), ", ") + " and " + match (more > 0) {
+      true => str(more) + " more",
+      false => names[len(names) - 1],
+    },
+  };
+}
+
+// What the brain comes to by itself on what a question asks for, if it has a name to begin with.
+def Memory.reason(inout m: Memory, asks: String) -> Conclusion with actor_io {
+  var c = Conclusion.none();
+  match (m.asked_for(asks)) {
+    Some(asked) => {
+      c = m.work_out(asked.sought);
+    }
+    None => {
+    }
+  }
+  return c;
+}
+
+private def Memory.work_out(inout m: Memory, sought: Sought) -> Conclusion with actor_io {
+  var r = Reasoning.about(sought, collect(sought.ways, fn(way) => m.told(way)), m.learnt, m.clock + steps(LONGEST));
+  let c = r.conclude(m.clock);
+  m.learnt = r.learnt;
+  return c;
+}
+
+// What the brain concluded, in words.
+private def Memory.conclusion(inout m: Memory, asked: Asked, c: Conclusion) -> Thought with actor_io {
+  let steps = slice(c.steps, 0, min(TOLD_OF, len(c.steps)));
+  let along = dedup(flat(collect(steps, fn(steps: List<Took>) => m.along(steps))));
+  for i in reversed(along) {
+    let joined = m.facts[i].joined;
+    m.speak_of(joined.b);
+    m.speak_of(joined.a);
+  }
+  for name in reversed(slice(c.names, 0, min(TOLD_OF, len(c.names)))) {
+    m.speak_of(name);
+  }
+  let told = c.tried == 0;
+  let sure = match (told) {
+    true => "",
+    false => ", I am " + str(round(100.0 * c.sure)) + " % sure",
+  };
+  let answer = match (asked.whether == "") {
+    true => listed(c.names) + sure + ".",
+    false if contains(c.names, asked.whether) => "Yes" + sure + ".",
+    _ => "I do not think so. I come to " + listed(c.names) + sure + ".",
+  };
+  let says = match (told) {
+    true => "No one fact says that, but these do together:",
+    false => "I was not told that, so I worked it out:",
+  };
+  let learnt = match (told) {
+    true => "",
+    false => "I learnt this way from " + listed(collect(c.so_with, fn(t: Took) => t.from)) + ". It leads to what I was told of " + str(len(c.so_with)) + " of the " + str(c.tried) + " I know it of.",
+  };
+  let all = m.facts;
+  let firings = m.fire([asked.sought.from], along);
+  return Thought(says, answer, collect(along, fn(i: Int) => all[i].told), learnt, firings);
+}
+
+// Thinks of a question, which asks for `asks`, along the facts that answer it and those of the way `way` that joins what the answer leaves apart.
+// Where no fact answers it, or it takes several, one after the other, the brain works it out, if it can. The neurons of what the question names
+// fire, and where it names none that the brain has, that of what the first fact is about.
+def Memory.think(inout m: Memory, question: String, asks: String, answer: String, way: String) -> Thought with actor_io {
   let a = m.read(answer);
+  var c = Conclusion.none();
+  match (m.asked_for(asks)) {
+    Some(asked) if !a.fits || len(asked.sought.ways) > 1 => {
+      c = m.work_out(asked.sought);
+      // What Meaning answers stands, unless every step was told and it says more than these.
+      let along = dedup(flat(collect(c.steps, fn(steps: List<Took>) => m.along(steps))));
+      if (len(c.names) > 0 && (!a.fits || c.tried == 0 && any(a.facts, fn(i) => !contains(along, i)))) {
+        let thought = m.conclusion(asked, c);
+        return thought;
+      }
+    }
+    _ => {
+    }
+  }
   var w = m.read(way);
   for line in lines(way) {
     // A step of the way that no sentence tells is told as it stands.
@@ -397,22 +568,11 @@ def Memory.think(inout m: Memory, question: String, answer: String, way: String)
     false => dedup(concat(a.sentences, w.sentences)),
   };
   var cues = m.named(question);
-  let sought = match (len(cues) > 0 && contains(SEEKING, words_of(lower(question))[0]) && (a.fits || joined)) {
-    true => m.sought(cues, facts),
-    false => [],
-  };
-  var first = Guess("", 0.0, 0);
-  if (len(sought) > 0) {
-    let lesson = Lesson(m.beside(question), cues, sought);
-    let ground = m.intuition.ground(lesson.words, cues, m.clock + steps(LONGEST));
-    first = ground.guess(m.clock);
-    m.intuition.learn(ground, sought);
-    m.lessons.append(lesson);
-  }
   let says = match (len(facts)) {
     0 if len(cues) == 0 && any(words_of(lower(question)), is_pronoun) => "Whom or what do you mean? Nothing is on my mind.",
     0 => "I know nothing of that yet.",
     _ if joined && !a.fits => "No one fact says just that. This is what joins them:",
+    _ if !a.fits && c.thoughts > 0 => "I was not told that, and I cannot work it out. What I know beside it:",
     _ if !a.fits => "I was not told just that. What I know beside it:",
     _ if a.remark == "may fit" => "This may be what you ask for:",
     _ if starts_with(a.remark, "no fact has") => "In other words than yours:",
@@ -428,7 +588,7 @@ def Memory.think(inout m: Memory, question: String, answer: String, way: String)
     m.speak_of(j.a);
   }
   let firings = m.fire(cues, facts);
-  return Thought(first, contains(sought, first.name), says, sentences, firings);
+  return Thought(says, "", sentences, "", firings);
 }
 
 private def Memory.fire(inout m: Memory, cues: List<String>, facts: List<Int>) -> List<Firing> with actor_io {
@@ -450,12 +610,7 @@ def Memory.sleep(inout m: Memory) -> List<Firing> with actor_io {
   for name in keys(m.joins) {
     Neuron(name) ! Sleep(m.clock + steps(LONGEST));
   }
-  for lesson in m.lessons {
-    let ground = m.intuition.ground(lesson.words, lesson.cues, m.clock + steps(LONGEST));
-    m.intuition.learn(ground, lesson.right);
-  }
   m.today = [];
-  m.lessons = [];
   m.lately = [];
   return firings;
 }

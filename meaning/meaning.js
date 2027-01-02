@@ -1,7 +1,7 @@
 // What the page calls: the engine's functions by the names the page uses, and a text cut into the pieces they take. All else is
 // Synaptic's: the engine (meaning-core.js and meaning-core.wasm, built by `synaptic build --target wasm --lib
 // meaning/src/engine/lib.synaptic`) comes with its workers, its calls as Promises and its store kept in the browser, and every question
-// is answered by it. Used by site/pages/ask.html and brain.html, meaning/tests/wasm_test.mjs and meaning/tests/page_test.mjs.
+// is answered by it. Used by site/pages/ask.html, meaning/tests/wasm_test.mjs and meaning/tests/page_test.mjs.
 //
 // Nothing waits for the engine: it runs in a worker of its own, and the parts of a text are read by engines in more workers (as many as
 // the machine has processors to spare, at most READERS), several parts at once, while the first adds what they read and answers
@@ -18,7 +18,6 @@
 //     has been read. A test's: section, the facts a section holds, and fold, the bytes of facts the engine logs before it brings its
 //     program up to date (0: its own). Gives the line the engine wrote.
 //   info, verify, sources, facts, entities, findings, ask, path, impact, like: the engine's answers, as text (each a Promise).
-//   fields: the facts that `facts` gives, in the same order, each as its fields for a program to read.
 //   find(branch, subject, kind, object): the facts that say it, '?' or '' for any of the three; object may be a figure, a
 //     year, or a stretch of either ('1800..1900').
 //   index(branch, name): what the space's index holds under a word, an ending, a link or a name, and where that is kept; of no name, every
@@ -131,7 +130,7 @@ export async function loadMeaning({ base = inNode ? './' : new URL('./', import.
     const own = ++turn;
     do await new Promise(rest => setTimeout(rest)); while (own === turn && !await m.get_ready(branch, 20).catch(() => true));  // the next question tells what fails
   };
-  // A question, a list of facts, or what writes a branch: the engine knows the forms of words before it, "not" too, and gets ready after it.
+  // A question, or what writes a branch: the engine knows the forms of words before it, and gets ready after it.
   const asked = fn => async (branch, ...of) => {
     await known();
     try { return await fn(branch, ...of); } finally { getReady(branch); }
@@ -158,8 +157,7 @@ export async function loadMeaning({ base = inNode ? './' : new URL('./', import.
     info: branch => m.info(branch),
     verify: branch => m.verify(branch),
     sources: branch => m.sources(branch),
-    facts: asked((branch, limit = 1000) => m.facts(branch, limit)),
-    fields: asked((branch, limit = 1000) => m.fields(branch, limit)),
+    facts: (branch, limit = 1000) => m.facts(branch, limit),
     entities: (branch, most = 20) => m.entities(branch, most),
     findings: asked((branch, limit = 50) => m.findings(branch, limit)),
     ask: asked((branch, name, limit = 20) => m.ask(branch, name, limit)),

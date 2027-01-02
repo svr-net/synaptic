@@ -392,9 +392,12 @@ try {
   await brain.reload();
   const woke = await heard(), knows = await say('Who loves Rex?');
   check('brain: it remembers after a reload', woke.includes('I still know') && knows.includes('Anna loves Rex.'), woke + ' ' + knows);
-  await say('Peter loves Bello. Peter lives in Oslo.');
-  const learnt = /First thought: Oslo, (\d+) % sure\. Right\./.exec(await say('Where does Peter live?'));
-  check('brain: what it learnt of one it knows of another, after a reload too', learnt && learnt[1] > 85, await brain.innerText('#log > :last-child'));
+  await brain.click('[data-text=family]');
+  await heard();
+  const worked = await say('Who is the grandmother of Peter?'), sure = /Emma, I am (\d+) % sure\./.exec(worked);
+  check('brain: where no fact answers it learns how to come to it', sure && sure[1] > 50 && ['Nina is mother of Peter.', 'Emma is mother of Nina.', 'from Anna and Hugo'].every(s => worked.includes(s)), worked);
+  const other = await say('Is Olga the grandmother of Peter?'), never = await say('Who sells Oslo?');
+  check('brain: it says what it does not think, and what it does not know', other.includes('I do not think so. I come to Emma') && !never.includes('% sure'), other + ' ' + never);
   check('brain: no wider than a phone', !await brain.evaluate(() => document.documentElement.scrollWidth > innerWidth));
   await Promise.all([brain.waitForNavigation(), brain.click('#forget')]);
   check('brain: it forgets when told to', (await heard()).includes('I am new here'), await heard());

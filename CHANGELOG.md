@@ -14,12 +14,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
   fact a synapse, and the page shows the thought run along them to the answer. It knows who "she" is by the names spoken of last, what it
   was told once fades and what it slept on lasts, and it says so when two things it was told do not go together. `examples/brain/brain.synaptic` is such a
   talk as a program.
-- **What comes to its mind first.** To a question that seeks a name the brain has an answer of its own before Meaning's: its synapses are a network
-  in which the words of the question draw a thought one way or another, and it learns how far from each answer, by forward differentials alone, in
-  steps that adapt. An adaptive nested Monte Carlo says how sure it is. The page shows it beside the answer, right or wrong;
-  `examples/brain/exam.synaptic` examines it, and [measured.md](docs/measured.md) says what it was worth.
-- `meaning.js` has `fields`: the facts of a branch, each as its fields, in the order `facts` gives them. And a page that lists the facts, the sources
-  or the check of a stored branch before anything else no longer fails with `cannot create /work/said`.
+- **It works out what no fact says.** Asked who the grandmother of Peter is, when it was told only of his mother and of hers, the brain goes back to
+  others whose grandmother it was told of, learns which ways lead to her, and goes the same way from Peter. The synapses are a network that learns by
+  forward differentials alone, in steps that adapt; an adaptive nested Monte Carlo says how sure it is. It shows the facts it went along and from whom
+  it learnt that, and says so where it does not know. `examples/brain/exam.synaptic` examines it, and [measured.md](docs/measured.md) says how well
+  it does.
 
 ## 14.8.0
 
