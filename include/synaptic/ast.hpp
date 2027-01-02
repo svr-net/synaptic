@@ -94,6 +94,8 @@ struct ModuleNames {
   /// The variants given a name of their own in the program (`Red$2`): inside the parentheses
   /// of a case such a name stays the variant's, where the value there has that variant.
   std::set<std::string> variants;
+  /// The structs and the enums, by their names in the program.
+  std::set<std::string> types;
 };
 
 struct Diagnostic {

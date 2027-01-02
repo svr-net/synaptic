@@ -1902,6 +1902,192 @@ TEST(format, a_method_call_is_printed_as_it_is_written) {
   CHECK_EQ(format(*program), text);
 }
 
+/// The errors in a program of several files, which starts in `main.synaptic`.
+std::vector<std::string> codes_of_files(const std::map<std::string, std::string>& disk) {
+  const FileReader read = [&disk](const std::string& path, std::string& text) {
+    const auto found = disk.find(path);
+    if (found == disk.end()) return false;
+    text = found->second;
+    return true;
+  };
+  SourceSet sources;
+  std::vector<Diagnostic> diagnostics;
+  const auto program = load_program("main.synaptic", read, sources, diagnostics);
+  Checker checker;
+  (void)checker.check(*program, diagnostics);
+  std::vector<std::string> out;
+  for (const Diagnostic& d : diagnostics) {
+    if (d.severity == Diagnostic::Severity::Error) out.push_back(d.code);
+  }
+  return out;
+}
+
+TEST(checker, a_mistake_in_a_fn_is_told_wherever_the_call_stands) {
+  const std::string decls =
+      "struct Apple { facts: List<Int> }\n"
+      "struct Pair<A, B> { first: A, second: B }\n"
+      "def keep<T>(xs: List<T>, test: Fn(T) -> Bool) -> List<T> { var out: List<T> = []; for x in xs { if (test(x)) { out.append(x); } } return out; }\n"
+      "def head<T>(xs: List<T>) -> Option<T> { for x in xs { return Some(x); } return None; }\n"
+      "def each_of<T, U>(xs: List<T>, f: Fn(T) -> U) -> List<U> { var out: List<U> = []; for x in xs { out.append(f(x)); } return out; }\n"
+      "def apples() -> List<Apple> { return [Apple([1])]; }\n"
+      "def numbers() -> List<Int> { return [1]; }\n";
+  // Every place a call may stand in, `CALL` being the call. Some are looked at quietly first: the body of a loop, an argument of a
+  // function with open types, a value in front of a `.`, the body of another `fn`. The mistake is told once in each.
+  const std::vector<std::string> places = {
+      "print(len(CALL));",
+      "for i in 0 .. 2 { print(len(CALL)); }",
+      "for i in [1, 2] { print(len(CALL)); }",
+      "var i = 0;\nwhile (i < 2) { print(len(CALL)); i += 1; }",
+      "for i in 0 .. 2 { for j in 0 .. 2 { print(len(CALL)); } }",
+      "def go() -> Int { var n = 0; for i in 0 .. 2 { n += len(CALL); } return n; }",
+      "def go<K>(ks: List<K>) -> Int { var n = 0; for k in ks { n += len(CALL); } return n; }\nprint(go([true]));",
+      "actor W { state n: Int = 0; on Go() -> Int { for i in 0 .. 2 { n += len(CALL); } return n; } }",
+      "print(head(CALL));",
+      "print(min(2, len(CALL)));",
+      "print(CALL.keep(fn(s: Apple) => true));",
+      "print(each_of(numbers(), fn(k: Int) => len(CALL)));",
+      "print(Pair(1, CALL));",
+  };
+  const auto put = [&decls](const std::string& place, const std::string& call) {
+    const std::size_t at = place.find("CALL");
+    return decls + place.substr(0, at) + call + place.substr(at + 4);
+  };
+  for (const std::string& place : places) {
+    for (const std::string written : {"fn(s: Nowhere) => len(s.facts) > 0", "fn(s: Hit<Zoo>) => true", "fn(s: Apple) -> Nowhere { return true; }"}) {
+      const std::string source = put(place, "keep(apples(), " + written + ")");
+      CHECK_MSG(join(codes(source)) == "E0300", join(codes(source)) << " for " << source);
+    }
+    for (const std::string written : {"fn(s: Apple) => len(s.facts) > 0", "fn(s) => len(s.facts) > 0", "fn(s: Apple) -> Bool { return true; }"}) {
+      CHECK_ACCEPTS(put(place, "keep(apples(), " + written + ")"));
+    }
+  }
+  // The type of a file that does not join the program's names, in a loop.
+  CHECK_EQ(join(codes_of_files({{"main.synaptic",
+                                 "import \"said.synaptic\" as said;\nimport \"std:list\";\n"
+                                 "for i in 0 .. 1 { print(len(keep(said.all_said(), fn(s: Sentence) => contains(s.facts, 0)))); }\n"},
+                                {"said.synaptic", "struct Sentence { facts: List<Int> }\ndef all_said() -> List<Sentence> { return [Sentence([0])]; }\n"}})),
+           std::string("E0300"));
+  // A `fn` kept as a value.
+  CHECK_EQ(join(codes("for i in 0 .. 1 { let f = fn(s: Nowhere) => 1; }")), std::string("E0300"));
+  CHECK_EQ(join(codes("for i in 0 .. 1 { let f = fn(s: Int) -> Nowhere { return 1; }; }")), std::string("E0300"));
+  CHECK_EQ(join(codes(decls + "for i in 0 .. 1 { let f: Fn(Apple) -> Int = fn(s: Nowhere) => 1; }")), std::string("E0300"));
+  CHECK_ACCEPTS(decls + "for i in 0 .. 1 { let f: Fn(Apple) -> Int = fn(s) => len(s.facts); print(f(Apple([1]))); }");
+}
+
+TEST(checker, a_type_that_cannot_be_is_told_wherever_it_is_made) {
+  const std::string decls =
+      "struct Pair<A, B> { first: A, second: B }\n"
+      "struct Counts<T> { of: Option<T>, k: Map<T, Int> }\n"
+      "struct Row<T> { xs: List<T>, m: Map<T, Int> }\n"
+      "enum Held<T> { Nothing, These(Map<T, Int>) }\n"
+      "def none<K>(k: K) -> Option<Map<K, Int>> { return None; }\n"
+      "def same<T>(x: T) -> T { return x; }\n";
+  const auto once = [&decls](const std::string& body) {
+    for (const std::string& source : {decls + body, decls + "for i in 0 .. 2 { " + body + " }"}) {
+      CHECK_MSG(join(codes(source)) == "E0302", join(codes(source)) << " for " << source);
+    }
+  };
+  once("print(none(1.5));");  // the result of the function made for a Float is a map no key can be in
+  once("let p: Option<Counts<Float>> = None;");
+  once("let e: Held<Float> = Nothing;");
+  once("print(same(Row([1.5], map())));");  // made for an argument first, then used
+  // A type only guessed on the way is not told: `[1, 2]` alone is a Vec, and the place says it is a list of Ints.
+  const std::string kinds = decls + "def rows<K>(q: Pair<Row<Int>, K>, k: K) -> Int { return len(q.first.xs); }\n"
+                                    "def second<K>(q: Pair<Row<Int>, K>) -> K { return q.second; }\n";
+  CHECK_ACCEPTS(kinds + "print(rows(Pair(Row([1, 2], map()), \"x\"), \"y\"));");
+  CHECK_ACCEPTS(kinds + "for i in 0 .. 2 { print(rows(Pair(Row([1, 2], map()), \"x\"), \"y\"), second(Pair(Row([1, 2], map()), \"x\"))); }");
+  // A constant first asked for on the way to something else: its one check tells what is wrong with it.
+  CHECK_EQ(join(codes("const N: Int = \"x\";\ntrait Filled { def fill(s: Self, a: Array<Float, N>); }\nstruct Box<T: Filled> { x: T }\n"
+                      "struct Q { y: Int }\ndef Q.fill(s: Q, a: Array<Float, 3>) { }\ndef f(b: Box<Q>) { }")),
+           std::string("E0302"));
+}
+
+TEST(checker, what_a_call_is_given_by_name_is_told_wherever_it_stands) {
+  // A function kept as a value has no names for what it takes.
+  const std::string decls = "struct Button { go: Fn(Int) -> Int }\ndef same<T>(x: T) -> T { return x; }\n"
+                            "let f = fn(x: Int) => x + 1;\nlet b = Button(f);\n";
+  for (const std::string call : {"f(x: 1)", "b.go(x: 1)", "b.go(other: 1)"}) {
+    for (const std::string& place : {"print(" + call + ");", "for i in 0 .. 2 { print(" + call + "); }", "print(min(" + call + ", 2));", "print(same(" + call + "));"}) {
+      CHECK_MSG(join(codes(decls + place)) == "E0303", join(codes(decls + place)) << " for " << place);
+    }
+  }
+  CHECK_ACCEPTS(decls + "for i in 0 .. 2 { print(f(1), b.go(1), min(b.go(i), same(f(i)))); }");
+  // A call of a space: what is wrong with it is found before anything in it is moved.
+  const auto in_space = [](const std::string& call, bool loop) {
+    return "space Z { dim: 3 }\ndef go() with actor_io, approx_route { " + (loop ? "for i in 0 .. 2 { " + call + " }" : call) + " }";
+  };
+  for (const bool loop : {false, true}) {
+    for (const std::string call : {"put(Z, \"a\", in: \"x\", in: \"y\");", "put(Z, \"a\", \"b\", \"c\");", "put(Z, \"a\", colour: 3);", "put(Z, in: \"x\", \"a\");",
+                                   "put(Z);", "remove(Z, \"a\", \"b\");", "remove(Z, \"a\", \"b\", \"c\", tags: \"t\");", "let h = nearest(Z, \"a\");"}) {
+      CHECK_MSG(join(codes(in_space(call, loop))) == "E0303", join(codes(in_space(call, loop))) << " for " << call);
+    }
+    CHECK_ACCEPTS(in_space("put(Z, \"a\", tags: \"t\", in: \"x\"); remove(Z, \"a\", tags: \"t\"); remove(Z, \"a\", \"b\", \"c\"); let h = nearest(Z, \"a\", within: 0.5);", loop));
+  }
+}
+
+TEST(checker, a_mistake_in_what_a_made_function_takes_or_gives_names_the_call) {
+  std::vector<Diagnostic> found;
+  (void)Engine::check("def bad<K>(k: K) -> Option<Map<K, Int>> { return None; }\nfor i in 0 .. 1 { print(bad(1.5)); }\n", found);
+  CHECK_EQ(found.size(), std::size_t{2});
+  CHECK(found[0].severity == Diagnostic::Severity::Error && found[0].code == "E0302" && found[0].span.line == 1);
+  CHECK(found[1].severity == Diagnostic::Severity::Note && found[1].span.line == 2);
+}
+
+TEST(checker, a_type_may_have_the_name_another_file_leaves_open) {
+  const std::string uses =
+      "struct T { x: Int }\nstruct A { words: List<String> }\nenum K { One, Two(T) }\n"
+      "def T.grown(t: T) -> T { return T(t.x + 1); }\ndef main() {\n  let ts = [T(3), T(1)];\n";
+  // The names the library's functions have for the types they leave open, also where a `fn` leaves its types to them.
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"std:list\";\n" + uses +
+                                                      "  print(keep(ts, fn(t) => t.x > 1), fold(ts, A([]), fn(a, t) => A(concat(a.words, [str(t.x)]))));\n"
+                                                      "  print(collect(ts, fn(t) => match (t.x > 1) { true => Two(t.grown()), false => One, }));\n}\n"}})),
+           std::string("no errors"));
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"std:list\" as list;\n" + uses + "  print(list.keep(ts, fn(t) => t.x > 1));\n}\n"}})),
+           std::string("no errors"));
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"std:list\";\nactor T { on Ask() -> Int { return 1; } }\nprint(keep([1, 2], fn(t) => t > 1));\n"}})),
+           std::string("no errors"));
+  // Files of the program: a function, a struct and an enum that leave a T open, used with the T of another file.
+  const std::string open = "struct Box<T> { held: T }\nenum Maybe<T> { Nought, Just(T) }\ndef twice<T>(x: T, f: Fn(T) -> T) -> Box<T> { return Box(f(f(x))); }\n";
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"open.synaptic\";\nstruct T { x: Int }\nlet b: Box<T> = twice(T(1), fn(t) => T(t.x + 1));\n"
+                                                  "let m: Maybe<T> = Just(b.held);\nlet n: Int = b.held.x;\nprint(m, n);\n"},
+                                {"open.synaptic", open}})),
+           std::string("no errors"));
+  // `T.fresh()` is of the type T stands for, whatever the file knows by the name T.
+  const std::string fresh =
+      "struct Q { x: Int }\ndef Q.fresh() -> Q { return Q(9); }\ntrait Fresh { def fresh() -> Self; }\n"
+      "def f<T: Fresh>(a: T) -> T { return T.fresh(); }\nlet q: Q = f(Q(1));\n";
+  const std::string words = "struct T { x: Int }\ndef T.fresh() -> T { return T(7); }\ndef other() -> Int { return 1; }\n";
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "private import \"words.synaptic\";\n" + fresh}, {"words.synaptic", words}})), std::string("no errors"));
+  // A file, a constant and a variant are no types: what stands behind their names is meant, as before.
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"words.synaptic\" as T;\ndef f<T>(a: T) -> Int { let t = T.T(4); return T.other() + t.x; }\nprint(f(1.5));"},
+                                {"words.synaptic", words}})),
+           std::string("no errors"));
+  CHECK_ACCEPTS("private const T = [1, 2];\ndef f<T>(a: T) -> Int { return T.len(); }\nprint(f(1.5));");
+  CHECK_ACCEPTS("private enum E { T, V }\ndef E.num(e: E) -> Int { return 5; }\ndef f<T>(a: T) -> Int { return T.num(); }\nprint(f(1.5));");
+  CHECK_ACCEPTS("private struct T { x: Int }\nprivate def T.fresh() -> T { return T(7); }\n" + fresh);
+  CHECK_ACCEPTS("private const T = 5;\ndef f<T>(a: T) -> Int { return T; }\nprint(f(1.5));");  // a constant is no type, and is read as before
+  // In one file both would read alike. A private type there has a name of its own in the program, and is accepted as it was.
+  for (const std::string type : {"struct T { x: Int }", "enum T { One }", "actor T { on Ask() -> Int { return 1; } }"}) {
+    for (const std::string leaves : {"def f<T>(a: T) -> T { return a; }", "struct P<T> { a: T }", "enum E<T> { Only(T) }"}) {
+      CHECK_MSG(join(codes(type + "\n" + leaves)) == "E0305", join(codes(type + "\n" + leaves)) << " for " << type << " and " << leaves);
+    }
+  }
+  CHECK_ACCEPTS("private struct T { x: Int }\ndef f<T>(a: T) -> T { return a; }\nprint(f(T(1)), f(2));");
+}
+
+TEST(checker, a_program_may_call_things_as_the_library_calls_its_variables) {
+  // `n`, `size`, `part` and `total` are variables of functions of std:list.
+  const std::string uses = "def main() {\n  let xs: List<Int> = [3, 1, 2];\n  print(par_fold(xs, 0, fn(a, b) => a + b, fn(a, b) => a + b), count(xs, fn(x) => x > 1));\n}\n";
+  for (const std::string decls : {"const size = 3;\nconst n = 5;", "struct n { x: Int }\nstruct total<W> { x: W }", "enum E { total, part(Int), n }",
+                                   "enum E<W> { n, part(W), size }"}) {
+    const std::vector<std::string> found = codes_of_files({{"main.synaptic", "import \"std:list\";\n" + decls + "\n" + uses}});
+    CHECK_MSG(found.empty(), join(found) << " for " << decls);
+  }
+  // In the program's own files one name is one thing.
+  CHECK_REJECTS("enum E<W> { n, part(W) }\ndef f(y: Int) -> Int { let n = y; return n + 1; }", "E0305");
+  CHECK_REJECTS("const size = 3;\ndef f(size: Int) -> Int { return size; }", "E0305");
+}
+
 TEST(checker, a_private_field_is_known_in_the_file_of_its_struct) {
   const std::string lib =
       "struct Tally {\n  private counts: Map<String, Int>,\n  label: String,\n}\n\n"

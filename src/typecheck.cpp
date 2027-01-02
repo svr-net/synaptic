@@ -330,6 +330,9 @@ struct Checker::Impl {
     std::vector<Type> args;
   };
   std::map<std::string, MadeType> made_types;  ///< `Pair<Int, String>` -> `Pair` and [Int, String]
+  std::set<std::string> made_quietly;          ///< those first made in a quiet check: see tell_made
+  /// The types each file of the program being checked declares, by the names they have in the program.
+  std::set<std::pair<int, std::string>> types_of_files;
   /// The call whose result goes to a place of a known type, and that type: read by
   /// `instantiate` when it is asked for that very call.
   /// The names that are not known in every file of the program (see ModuleNames).
@@ -415,14 +418,26 @@ struct Checker::Impl {
     diags->push_back(std::move(note));
   }
 
+  /// What the checker makes once and for good - a function made from a pattern, a `fn`, the type of a constant - is told of when
+  /// it is made, also in a check that is otherwise quiet: no later check meets it.
+  struct Told {
+    Impl& in;
+    const int quiet;
+    explicit Told(Impl& impl) : in(impl), quiet(impl.silent) { in.silent = 0; }
+    Told(const Told&) = delete;
+    Told& operator=(const Told&) = delete;
+    ~Told() { in.silent = quiet; }
+  };
+
   // --- scopes -------------------------------------------------------------------
-  Var* find(const std::string& name) {
+  const Var* find(const std::string& name) const {
     for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
       const auto found = it->find(name);
       if (found != it->end()) return &found->second;
     }
     return nullptr;
   }
+  Var* find(const std::string& name) { return const_cast<Var*>(std::as_const(*this).find(name)); }
 
   /// What a plain name written in `file` names in the program: the file's own declaration
   /// when it has one by that name that the other files do not know (a `private` one, or
@@ -457,14 +472,16 @@ struct Checker::Impl {
     if (names_module(written, span.file)) {
       error(span, "E0305", "`" + written + "` is the name an imported file is reached by here");
     }
-    // Inside a module of the library a name of its own stands before one of the program, which it knows nothing of.
-    if (span.file < kLibraryFile && (info.spaces.count(name) != 0 || info.actors.count(name) != 0)) {
-      error(span, "E0305", "`" + name + "` is already the name of a space or an actor");
+    // Inside a module of the library a variable stands before whatever the program calls so, which the module knows nothing of.
+    if (span.file < kLibraryFile) {
+      if (info.spaces.count(name) != 0 || info.actors.count(name) != 0) {
+        error(span, "E0305", "`" + name + "` is already the name of a space or an actor");
+      }
+      if (info.variants.count(name) != 0 || info.structs.count(name) != 0 || info.enums.count(name) != 0 || is_pattern_type(name)) {
+        error(span, "E0305", "`" + name + "` is already the name of a struct, an enum or a variant");
+      }
+      if (const_decls.count(name) != 0) error(span, "E0305", "`" + name + "` is already the name of a constant");
     }
-    if (info.variants.count(name) != 0 || info.structs.count(name) != 0 || info.enums.count(name) != 0 || is_pattern_type(name)) {
-      error(span, "E0305", "`" + name + "` is already the name of a struct, an enum or a variant");
-    }
-    if (const_decls.count(name) != 0) error(span, "E0305", "`" + name + "` is already the name of a constant");
     if (written == "pi" || written == "self" || reserved_variant(written)) error(span, "E0305", "`" + written + "` is a reserved name");
     var.span = span;
     scopes.back()[written] = std::move(var);
@@ -795,6 +812,7 @@ struct Checker::Impl {
     const K kind = is_struct ? K::Struct : K::Enum;
     if (info.structs.count(name) != 0 || info.enums.count(name) != 0 || declaring_structs.count(name) != 0 ||
         declaring_enums.count(name) != 0) {
+      tell_made(name);
       return make(kind, name);
     }
     if (++instances_made > 2000 || name.size() > 1024) {
@@ -821,7 +839,27 @@ struct Checker::Impl {
       declare_enum(*generic_enums.at(pattern), name, &bound);
     }
     instance_note = saved_note;
+    if (silent > 0) made_quietly.insert(name);
     return make(kind, name);
+  }
+  /// A struct or an enum made in a quiet check may be one the program never uses, a guess from `[1, 2]` alone: what is wrong
+  /// with it is told at its first use in a check that speaks.
+  void tell_made(const std::string& name) {
+    if (silent > 0 || made_quietly.erase(name) == 0) return;
+    const MadeType of = made_types.at(name);
+    const bool is_struct = generic_structs.count(of.pattern) != 0;
+    const std::vector<std::string>& names =
+        is_struct ? generic_structs.at(of.pattern)->type_params : generic_enums.at(of.pattern)->type_params;
+    std::map<std::string, Type> bound;
+    for (std::size_t i = 0; i < names.size(); ++i) bound[names[i]] = of.args[i];
+    const std::string saved_note = instance_note;
+    instance_note = "`" + (name.size() > 80 ? name.substr(0, 60) + "..." : name) + "`";
+    if (is_struct) {
+      (void)struct_info(*generic_structs.at(of.pattern), &bound);
+    } else {
+      (void)enum_info(*generic_enums.at(of.pattern), &bound);
+    }
+    instance_note = saved_note;
   }
 
   /// Can a value of type `from` be used where `to` is expected?
@@ -1569,6 +1607,20 @@ struct Checker::Impl {
     return sig;
   }
 
+  /// The signature of a function the checker has made. The call that asked for the function is a call of it from then on, so what
+  /// is wrong with the types written in it is told here.
+  FuncSig made_signature(const FuncDecl& made) {
+    const Told told(*this);
+    const std::string saved_note = instance_note;
+    const std::string saved_name = instance_name;
+    instance_note = note_for(made);
+    instance_name = made.name;
+    FuncSig sig = signature(made, kPure);
+    instance_note = saved_note;
+    instance_name = saved_name;
+    return sig;
+  }
+
   /// The reader of texts, which joins a program that calls `read_into`, has a space and actors of its own (src/reading.synaptic).
   void of_the_reader(const Program& program, const std::string& name, Span span) {
     static const std::set<std::string> names = {"ReaderLanguage", "ReadingEnglish", "ReadingText"};
@@ -1653,9 +1705,8 @@ struct Checker::Impl {
     }
   }
 
-  /// `name` and `bound`: for a struct made from a pattern, its name (`Pair<Int, String>`) and
-  /// the types the pattern's names stand for.
-  void declare_struct(const StructDecl& decl, const std::string& name, const std::map<std::string, Type>* bound) {
+  /// The fields of a struct. `bound`: for one made from a pattern, the types the pattern's names stand for.
+  StructInfo struct_info(const StructDecl& decl, const std::map<std::string, Type>* bound) {
     StructInfo st;
     st.decl = &decl;
     for (const Param& field : decl.fields) {
@@ -1668,6 +1719,11 @@ struct Checker::Impl {
       }
       st.fields.emplace_back(field.name, std::move(t));
     }
+    return st;
+  }
+  /// `name`: for a struct made from a pattern, its name (`Pair<Int, String>`).
+  void declare_struct(const StructDecl& decl, const std::string& name, const std::map<std::string, Type>* bound) {
+    StructInfo st = struct_info(decl, bound);
     info.structs[name] = std::move(st);
   }
 
@@ -1693,7 +1749,7 @@ struct Checker::Impl {
   }
 
   /// As for a struct.
-  void declare_enum(const EnumDecl& decl, const std::string& name, const std::map<std::string, Type>* bound) {
+  EnumInfo enum_info(const EnumDecl& decl, const std::map<std::string, Type>* bound) {
     EnumInfo en;
     en.decl = &decl;
     for (const VariantDecl& v : decl.variants) {
@@ -1708,6 +1764,10 @@ struct Checker::Impl {
       }
       en.variants.push_back(std::move(variant));
     }
+    return en;
+  }
+  void declare_enum(const EnumDecl& decl, const std::string& name, const std::map<std::string, Type>* bound) {
+    EnumInfo en = enum_info(decl, bound);
     info.enums[name] = std::move(en);
   }
 
@@ -2187,7 +2247,6 @@ struct Checker::Impl {
       e.args[0] = std::move(field);
       e.kind = Expr::Kind::Apply;
       e.text.clear();
-      e.names.clear();
       e.method = 0;
       return;
     } else {
@@ -2223,14 +2282,26 @@ struct Checker::Impl {
   }
 
   // --- generic functions ----------------------------------------------------------------
-  bool names_a_type(const std::string& name) const {
+  static bool built_in_type(const std::string& name) {
     static const std::set<std::string> built_in = {"Unit",   "Bool",  "Int",    "Float", "String", "Angle", "Duration", "Stretch", "Vec",
                                                    "Qubit",  "CBit",  "Any",    "U8",    "U16",    "U32",   "U64",      "I8",      "I16",
                                                    "I32",    "I64",   "File",   "Bytes", "Option", "Result", "Map",     "List",    "Future",
                                                    "Point",  "Hit",   "Actor", "QReg",   "CReg",  "U128",     "I128", "Array", "Atomic",
                                                    "ParMap", "ParSet", "ParIndex", "Space"};
-    return built_in.count(name) != 0 || info.structs.count(name) != 0 || info.enums.count(name) != 0 || info.actors.count(name) != 0 ||
+    return built_in.count(name) != 0;
+  }
+  bool names_a_type(const std::string& name) const {
+    return built_in_type(name) || info.structs.count(name) != 0 || info.enums.count(name) != 0 || info.actors.count(name) != 0 ||
            is_pattern_type(name);
+  }
+  /// The `T` of `<T>` is no built-in type and no type that its own file declares for the program. A type of that name in another
+  /// file is not seen inside the declaration, where the name is T.
+  void stand_for_types(const std::vector<std::string>& names, Span span) {
+    for (const std::string& name : names) {
+      if (built_in_type(name) || types_of_files.count({span.file, name}) != 0) {
+        error(span, "E0305", "`" + name + "` is already the name of a type, so it cannot stand for one");
+      }
+    }
   }
   /// The type as it is written in a program: `resolve` gives the type back. (Also in a
   /// program that is checked again from the start, with the functions made for it: a struct
@@ -2309,6 +2380,15 @@ struct Checker::Impl {
     return is_param(names, ref) || (ref.elem && mentions_param(names, *ref.elem)) || (ref.elem2 && mentions_param(names, *ref.elem2));
   }
   static bool mentions_param(const FuncDecl& pattern, const TypeRef& ref) { return mentions_param(pattern.type_params, ref); }
+  /// Whether a type written in a pattern names something the arguments so far do not tell. Asked of the type as it is written:
+  /// what a name stands for may be a type of the program with that same name.
+  static bool still_open(const FuncDecl& pattern, const TypeRef& ref, const std::map<std::string, Type>& bound) {
+    std::vector<std::string> open;
+    for (const std::string& name : pattern.type_params) {
+      if (bound.count(name) == 0) open.push_back(name);
+    }
+    return mentions_param(open, ref);
+  }
   /// What the type of an argument says about the names in the parameter's type. The first
   /// argument that names a type decides it; the later ones are then checked against it.
   void bind(const std::vector<std::string>& names, const TypeRef& ref, const Type& got, std::map<std::string, Type>& bound) const {
@@ -2826,13 +2906,13 @@ struct Checker::Impl {
     for (std::size_t j = 0; j < lam.params.size(); ++j) {
       Param p = lam.params[j];
       if (p.type.empty()) {
-        TypeRef type = want.fn_params[j];
-        put_types(type, bound);
-        if (mentions_param(pattern, type)) {
+        if (still_open(pattern, want.fn_params[j], bound)) {
           error(p.span, "E0322", "the type of `" + p.name + "` is not known here: the arguments before this `fn` do not tell it",
                 "write it: `fn(" + p.name + ": Int) ...`");
           return false;
         }
+        TypeRef type = want.fn_params[j];
+        put_types(type, bound);
         type.span = p.span;
         p.type = std::move(type);
       }
@@ -2883,10 +2963,9 @@ struct Checker::Impl {
     } else if (!want.elem) {
       gives_nothing = true;
     } else {
-      TypeRef type = *want.elem;
-      put_types(type, bound);
-      if (!mentions_param(pattern, type)) {
-        made->ret = std::move(type);
+      if (!still_open(pattern, *want.elem, bound)) {
+        made->ret = *want.elem;
+        put_types(made->ret, bound);
       } else if (lam.arrow && made->body.stmts.size() == 1 && made->body.stmts[0]->value) {
         // The value it gives tells the type: checked once, quietly, with the parameters in scope.
         const Scopes saved = scopes;
@@ -2925,10 +3004,7 @@ struct Checker::Impl {
     const unsigned may = allowed;
     made->effects = effects_of(*made) & may;
     made->has_effects = true;
-    const std::string saved_note = instance_note;
-    instance_note = note_for(*made);
-    info.funcs[made->name] = signature(*made, kPure);
-    instance_note = saved_note;
+    info.funcs[made->name] = made_signature(*made);
     info.func_decls[made->name] = made.get();
     fresh->push_back(std::move(made));
     return true;
@@ -3174,10 +3250,7 @@ struct Checker::Impl {
         fn_bindings[name] = std::move(inner);
       }
       made_for[name] = {instance_name, e.span};
-      const std::string saved_note = instance_note;
-      instance_note = note_for(*made);
-      info.funcs[name] = signature(*made, kPure);
-      instance_note = saved_note;
+      info.funcs[name] = made_signature(*made);
       info.func_decls[name] = made.get();
       fresh->push_back(std::move(made));
     }
@@ -3397,10 +3470,7 @@ struct Checker::Impl {
     const unsigned effects = typed ? want->effects : effects_of(*made);
     made->effects = effects;
     made->has_effects = true;
-    const std::string saved_note = instance_note;
-    instance_note = note_for(*made);
-    const FuncSig sig = signature(*made, kPure);
-    instance_note = saved_note;
+    const FuncSig sig = made_signature(*made);
     info.funcs[made->name] = sig;
     info.func_decls[made->name] = made.get();
     info.fn_values[&at] = ProgramInfo::FnMake{made->name, taken};
@@ -3540,6 +3610,9 @@ struct Checker::Impl {
       rest();
       return make(K::Error);
     }
+    if (std::any_of(e.names.begin(), e.names.end(), [](const std::string& name) { return !name.empty(); })) {
+      error(e.span, "E0303", "a function kept as a value takes its arguments in order, without names");
+    }
     const Type gives = callee.elem ? *callee.elem : make(K::Unit);
     if (e.args.size() - 1 != callee.params.size()) {
       error(e.span, "E0303",
@@ -3568,12 +3641,9 @@ struct Checker::Impl {
     const Var* var = find(plain);
     if (var == nullptr || var->type.kind != K::Fn) return false;
     Expr& e = const_cast<Expr&>(written);  // the tree is the caller's own; see settle_call
-    if (!e.names.empty()) {
-      error(e.span, "E0303", "a function kept as a value takes its arguments in order, without names");
-      e.names.clear();
-    }
     e.kind = Expr::Kind::Apply;
     e.args.insert(e.args.begin(), name_expr(plain, e.span));
+    if (!e.names.empty()) e.names.insert(e.names.begin(), std::string());
     e.text.clear();
     return true;
   }
@@ -3700,8 +3770,9 @@ struct Checker::Impl {
   /// The pattern a value is built from: `Pair(...)` of a struct with type parameters,
   /// `Node(...)` or `Leaf` of such an enum. Empty for anything else.
   std::string built_pattern(const Expr& e) const {
-    if (e.kind == Expr::Kind::Call && generic_structs.count(e.text) != 0) return e.text;
     if (e.kind != Expr::Kind::Call && e.kind != Expr::Kind::Ident) return {};
+    if (e.method == 0 && find(e.text) != nullptr) return {};  // a variable comes first
+    if (e.kind == Expr::Kind::Call && generic_structs.count(e.text) != 0) return e.text;
     const auto found = info.variants.find(e.text);
     return found != info.variants.end() && generic_enums.count(found->second.first) != 0 ? found->second.first : std::string();
   }
@@ -3715,7 +3786,10 @@ struct Checker::Impl {
     wanted_for = nullptr;
     if (want.kind == K::Struct || want.kind == K::Enum) {
       const auto made = made_types.find(want.name);
-      if (made != made_types.end() && made->second.pattern == pattern) return want.name;
+      if (made != made_types.end() && made->second.pattern == pattern) {
+        tell_made(want.name);
+        return want.name;
+      }
     }
     return build_inferred(e, pattern);
   }
@@ -4090,32 +4164,42 @@ struct Checker::Impl {
       error(span, "E0303", "`" + e.text + "` is written `" + call.written + "`");
       return false;
     };
+    // All that can be wrong is found before anything is moved: a call in a loop is looked at twice.
+    std::vector<bool> named(call.options.size(), false);
+    std::size_t placed = 0;
+    for (std::size_t i = 1; i < e.args.size(); ++i) {
+      const std::string name = i < e.names.size() ? e.names[i] : std::string();
+      if (name.empty()) {
+        if (std::find(named.begin(), named.end(), true) != named.end()) return wrong(e.args[i]->span);
+        ++placed;
+        continue;
+      }
+      const auto at = std::find(call.options.begin(), call.options.end(), name);
+      if (at == call.options.end() || named[static_cast<std::size_t>(at - call.options.begin())]) return wrong(e.args[i]->span);
+      named[static_cast<std::size_t>(at - call.options.begin())] = true;
+    }
+    if (placed < call.least || placed > call.most) return wrong(e.span);
+    // `remove` takes one value, or three and nothing by name.
+    if (e.text == "remove" && (placed == 3 ? named[0] : placed != 1)) return wrong(e.span);
+    if (e.text == "nearest" && placed == 1 && !named[2]) return wrong(e.span);  // as many as there are within a distance, or how many
     std::vector<ExprPtr> in_order;
     std::vector<ExprPtr> given(call.options.size());
     for (std::size_t i = 1; i < e.args.size(); ++i) {
       const std::string name = i < e.names.size() ? e.names[i] : std::string();
       if (name.empty()) {
-        if (std::any_of(given.begin(), given.end(), [](const ExprPtr& one) { return one != nullptr; })) return wrong(e.args[i]->span);
         in_order.push_back(std::move(e.args[i]));
-        continue;
+      } else {
+        const auto at = std::find(call.options.begin(), call.options.end(), name);
+        given[static_cast<std::size_t>(at - call.options.begin())] = std::move(e.args[i]);
       }
-      const auto at = std::find(call.options.begin(), call.options.end(), name);
-      if (at == call.options.end() || given[static_cast<std::size_t>(at - call.options.begin())] != nullptr) return wrong(e.args[i]->span);
-      given[static_cast<std::size_t>(at - call.options.begin())] = std::move(e.args[i]);
     }
-    if (in_order.size() < call.least || in_order.size() > call.most) return wrong(e.span);
     const auto left_out = [&] {
       auto one = std::make_unique<Expr>();
       one->kind = Expr::Kind::String;
       one->span = e.span;
       return one;
     };
-    // `remove` takes one value, or three and nothing by name.
-    if (e.text == "remove" && in_order.size() == 3 ? given[0] != nullptr : e.text == "remove" && in_order.size() != 1) return wrong(e.span);
-    if (e.text == "nearest" && in_order.size() == 1) {
-      if (given[2] == nullptr) return wrong(e.span);  // as many as there are within a distance, or how many
-      in_order.push_back(left_out());
-    }
+    if (e.text == "nearest" && in_order.size() == 1) in_order.push_back(left_out());
     if (e.text == "save" && in_order.empty()) in_order.push_back(left_out());  // as bytes, not to a path
     e.args.resize(1);
     for (ExprPtr& one : in_order) e.args.push_back(std::move(one));
@@ -7497,6 +7581,7 @@ struct Checker::Impl {
   /// constants may be written in any order and in any file.
   Type const_type(const std::string& name) {
     if (const auto done = info.consts.find(name); done != info.consts.end()) return done->second.type;
+    const Told told(*this);
     const ConstDecl& decl = *const_decls.at(name);
     if (!consts_in_work.insert(name).second) {
       error(decl.span, "E0317", "the constant `" + name + "` is defined through itself");
@@ -7669,8 +7754,12 @@ struct Checker::Impl {
       }
     }
     declaring_actors.clear();
+    types_of_files.clear();
     for (const Item& item : program.items) {
-      if (item.kind == Item::Kind::Actor) declaring_actors.insert(item.actor->name);
+      if (item.kind == Item::Kind::Actor) {
+        declaring_actors.insert(item.actor->name);
+        types_of_files.emplace(item.actor->span.file, item.actor->name);
+      }
     }
     // Structs and enums: the names first, so that a field may name a type declared later.
     declaring_structs.clear();
@@ -7679,6 +7768,7 @@ struct Checker::Impl {
       if (item.kind != Item::Kind::Struct && item.kind != Item::Kind::Enum) continue;
       const std::string& name = item.kind == Item::Kind::Struct ? item.record->name : item.choice->name;
       const Span span = item.kind == Item::Kind::Struct ? item.record->span : item.choice->span;
+      types_of_files.emplace(span.file, name);
       static const std::set<std::string> builtin_types = {
           "Unit", "Bool", "Int", "Float", "String", "Angle", "Duration", "Stretch", "Vec", "Qubit", "CBit", "Any", "U8",
           "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Bytes", "Option", "Result", "Map", "List", "Future", "Point",
@@ -7723,13 +7813,6 @@ struct Checker::Impl {
         check_trait(*item.trait);
       }
     }
-    const auto stand_for_types = [this](const std::vector<std::string>& names, Span span) {
-      for (const std::string& name : names) {
-        if (names_a_type(name) || declaring_structs.count(name) != 0 || declaring_enums.count(name) != 0) {
-          error(span, "E0305", "`" + name + "` is already the name of a type, so it cannot stand for one");
-        }
-      }
-    };
     for (const Item& item : program.items) {
       if (item.kind == Item::Kind::Struct) {
         const StructDecl& decl = *item.record;
@@ -7833,9 +7916,7 @@ struct Checker::Impl {
                 "a struct, an enum, or one of Bool, Int, Float, String, Bytes, Vec, Angle, Duration, File, I8 .. I128, U8 .. U128");
         }
         if (item.kind == Item::Kind::Generic) {
-          for (const std::string& name : fn.type_params) {
-            if (names_a_type(name)) error(fn.span, "E0305", "`" + name + "` is already the name of a type, so it cannot stand for one");
-          }
+          stand_for_types(fn.type_params, fn.span);
           if (fn.name == "main") error(fn.span, "E0319", "`main` stands for itself: it takes no type parameters");
           if (space_calls().count(fn.name) != 0 && !fn.params.empty() && fn.params[0].type.is_space()) {
             error(fn.span, "E0305", "`" + fn.name + "` is a call every space has: give this function another name");

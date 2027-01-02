@@ -1014,7 +1014,10 @@ directly.
 
 A function can leave types open: `def largest<T>(xs: List<T>, least: T) -> T` works on
 a list of anything, and gives back one of its items. The names between `<` and `>` stand
-for types in the parameters, the result and the body.
+for types in the parameters, the result and the body. Such a name is the function's own: a
+type called `T` in another file, or in the program that imports a module, is not seen
+inside it, and the two go together. Within one file both would read alike: unless
+the type is `private`, that is an error (E0305). So is the name of a built-in type.
 
 A call does not write the types: they are told from the arguments. The first argument
 whose parameter names a type decides it (a bare number comes last, so `largest(raw, 0)`
@@ -1099,7 +1102,8 @@ never called is checked all the same.
 A struct or an enum can leave types open as well: `struct Pair<A, B>` holds two values of
 any two types, `enum Tree<T>` is a tree of anything. Where one is written as a type, the
 types are written with it: `Pair<Int, String>`, `List<Tree<String>>`,
-`Tree<Pair<Int, Int>>`.
+`Tree<Pair<Int, Int>>`. The names are the struct's or the enum's own, as those of a
+function are.
 
 A value is built as that of any struct or enum, without the types: `Pair(1, "one")`,
 `Node(Leaf, 3, Leaf)`. Which `Pair` or `Tree` it is, the place the value goes to says,
@@ -3821,10 +3825,12 @@ by them, so that a question finds what is said in other words.
 The names of a module are the program's names once it is imported with a plain
 `import "std:list";`: such a program does not declare a `sort` of its own (E0305) unless
 that one is `private`. Imported by name - `import "std:list" as list;` - the module
-keeps its names to itself and the program calls `list.sort(inout xs)`. A mistake that shows only inside a module - sorting a list of
-structs with `sort`, which compares with `<` - is reported at the module's line, under
-the module's name, and a note points to the call in the program that asked for the
-function (`sort<Row>` is made for this call).
+keeps its names to itself and the program calls `list.sort(inout xs)`. What a module calls
+the types it leaves open, or its variables, is no matter of the program's: `struct T` and
+`const size = 3;` go together with `import "std:list";`. A mistake that shows only inside
+a module - sorting a list of structs with `sort`, which compares with `<` - is reported at
+the module's line, under the module's name, and a note points to the call in the program
+that asked for the function (`sort<Row>` is made for this call).
 
 #### A grammar that grows with the stream
 
