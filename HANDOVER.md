@@ -23,7 +23,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   Meaning reads logs and lists, 14.2.1, with which a question to a large store takes a third less time, 14.3.0, with which
   answers are written as sentences, 14.4.0, whose download has `meaning` in it too, 14.5.0, with
   which a whole question can be asked, 14.6.0, which checks its answers and takes questions of several steps, 14.7.0, which also finds what is said in other words and whose
-  index is made of spheres within spheres, and 14.8.0, which finds the grammar of text that nests, come after it.
+  index is made of spheres within spheres, 14.8.0, which finds the grammar of text that nests,
+  and 14.9.0, which works out what no text says and has a brain on the website to talk to, come after it.
 - The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
   Engine, The Language and `ask.html`, Meaning's page. `tests/site.sh` checks the pages it makes, `meaning/tests/page_test.mjs` the running
   engine.
@@ -35,7 +36,7 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   of lines. It finds fields, fields within them, records of several lines, and records within records. `IglStream` finds a
   grammar in a text as it comes and lets it grow. Meaning reads a source that is lines of a form by it
   (`meaning/src/engine/lines.synaptic`). Pairs within pairs, as in JSON, are found by `library/igl.nest.synaptic`, and what both it and
-  the builder count bits by is `library/igl.bits.synaptic`. Over several lines (after 14.8.0) the items are records, `records from start`, and `line_after` reads what
+  the builder count bits by is `library/igl.bits.synaptic`. Over several lines (from 14.9.0 on) the items are records, `records from start`, and `line_after` reads what
   stands between two of them. Left to do: what stands around those items, tags with names, and more than some 14 deep (the
   interpreter stops at 200 calls, so IGL at 64). Classes of words in prose were spoken of with the owner and are not built.
 

@@ -27,7 +27,7 @@ lacks anything that is in them; every release has to pass it.
 
 The release's download for Linux on x86_64 has `meaning` ready to run, in `bin/` ([install](../README.md#install)).
 
-Release 14.8.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.9.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
