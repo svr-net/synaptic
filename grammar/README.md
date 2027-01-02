@@ -66,7 +66,7 @@ that file, and says why.
 
 ## The words
 
-`en.words` is 92,416 stems, forms of stems and first names, 2,241,283 bytes: another part of a space, loaded beside the grammar. It is
+`en.words` is 92,416 stems, forms of stems and first names, 2,976,308 bytes: another part of a space, loaded beside the grammar. It is
 tagged with the SHA-256 of the grammar whose patterns it fills, and another grammar is refused.
 
 - **A link to the pattern a stem fills** (`s:fork -[fills]-> p:n1`) says what links the word may make to its left and to its right and how
@@ -74,6 +74,10 @@ tagged with the SHA-256 of the grammar whose patterns it fills, and another gram
 - **A link from each form no ending makes to its stem**: "women" to "woman" (`many`), "took" to "take" (`past`).
 - **Tags for what it says of the phrases beside it**: which prepositions it takes (`near:against`), and which sort of thing it is
   (`may:tool`).
+- **Tags for what it means**, of verbs, adjectives and nouns: `means:` and the place of its first meaning in WordNet's tree, `may-mean:` and
+  that of its second, and a verb's third. Two words with one such place mean the same, "buy" and "purchase", and a place below another is a kind of it: each
+  step of the tree adds a part to the code. Only meanings that some other word has or lies next to are kept (`senses_of` in
+  `library/reading.language.synaptic`).
 
 The grammar lets a phrase hang from the noun before it and from the verb, and does not say which: read by it alone, "The boy ate the cake
 with a fork" gives both "eat with fork" and "cake with fork". The definitions that tell them apart were each written by hand and are lists

@@ -39,8 +39,74 @@ enum Question {
   Parts,                                    // every part of the index, counted
 }
 
-// A question of a program, asked of the space.
+// A question with the names it gives put in other words; `with_name` says in which.
+def Question.reworded(q: Question, with_name: Fn(String) -> String) -> Question {
+  return match (q) {
+    About(name, limit) => About(with_name(name), limit),
+    Saying(subject, kind, object, limit) => Saying(with_name(subject), kind, with_name(object), limit),
+    Between(a, b) => Between(with_name(a), with_name(b)),
+    From(name, hops, limit) => From(with_name(name), hops, limit),
+    Like(name, limit) => Like(with_name(name), limit),
+    _ => q,
+  };
+}
+
+// The names a question gives.
+def Question.names(q: Question) -> List<String> {
+  let all = match (q) {
+    About(name, _) => match (is_question(name)) { true => [], false => [name], },
+    Saying(subject, _, object, _) => [subject, object],
+    Between(a, b) => [a, b],
+    From(name, _, _) => [name],
+    Like(name, _) => [name],
+    _ => no_tags(),
+  };
+  return keep(all, fn(s: String) => trim(s) != "" && trim(s) != "?" && is_none(stretch(s)));
+}
+
+// A question by words that mean the same, where a name it gives is none the texts have, or nothing they say of it answers: "car" by "automobile"; and what is told of that.
+struct Reworded {
+  question: Question,
+  told: String,
+}
+
+def Question.by_alike(q: Question, other: Map<String, String>) -> Option<Reworded> {
+  if (len(other) == 0) {
+    return None;
+  }
+  let told = join(collect(keys(other), fn(n: String) => trim(n) + " by a name that means the same: " + other[n] + "\n"), "");
+  return Some(Reworded(q.reworded(fn(n: String) => match (get(other, n)) { Some(w) => w, None => n, }), told));
+}
+
+// Whether nothing was found that says what a question asks between two ends.
+def Question.found_none(q: Question, out: Result<String, String>) -> Bool {
+  return match (q) { Saying(_, _, _, _) => match (out) { Ok(said) => starts_with(said, NOTHING_SAYS), Err(_) => false, }, _ => false, };
+}
+
+// A question of a program, asked of the space: by its own words first, and only where those find nothing by names that mean the same.
 def Run.answer(inout run: Run, p: Program, c: Compiled, q: Question) -> Result<String, String> with actor_io, approx_route {
+  let out = run.answer_exactly(p, c, q);
+  let unknown = !is_ok(out);
+  if (run.exact || !(unknown || q.found_none(out))) {
+    return out;
+  }
+  var other: Map<String, String> = map();
+  for name in q.names() {
+    if (!unknown || len(p.find(name)) == 0) {
+      match (find(alike(name), fn(w: String) => len(p.find(w)) > 0)) { Some(w) => { other[name] = w; } None => {} }
+    }
+  }
+  match (q.by_alike(other)) {
+    Some(again) => {
+      let its = try run.answer_exactly(p, c, again.question);
+      return match (again.question.found_none(Ok(its))) { true => out, false => Ok(again.told + its), };
+    }
+    None => {}
+  }
+  return out;
+}
+
+def Run.answer_exactly(inout run: Run, p: Program, c: Compiled, q: Question) -> Result<String, String> with actor_io, approx_route {
   var out: Result<String, String> = Ok("");
   run.begun();
   match (q) {
@@ -93,13 +159,24 @@ def Run.with_words(inout run: Run, p: Program, out: Result<String, String>) -> R
   run.said_at = [];
   let facts = try out;
   let words = try p.in_words(found, of, at);
-  // that no fact answers is said before any is told
-  return Ok(match (starts_with(facts, NO_ANSWER)) { true => NO_ANSWER + words + slice(facts, len(NO_ANSWER), len(facts)), false => words + facts, });
+  // that no fact answers, or only one near it, is said before any is told
+  for note in [NO_ANSWER, SAME, KINDS] {
+    if (starts_with(facts, note)) {
+      return Ok(note + words + slice(facts, len(note), len(facts)));
+    }
+  }
+  return Ok(match (contains_text(facts, BY_NEAR)) { true => BY_NEAR + words + replace(facts, BY_NEAR, ""), false => words + facts, });
 }
 
 // One question alone: what it needs of the program put in the space, the answer, and the space empty again.
 def Program.answer(p: Program, c: Compiled, q: Question) -> Result<String, String> with actor_io, approx_route {
+  return p.answer_by(c, q, false);
+}
+
+// The same, `exact` when nothing near what is asked is an answer.
+def Program.answer_by(p: Program, c: Compiled, q: Question, exact: Bool) -> Result<String, String> with actor_io, approx_route {
   var run = match (q) { Like(_, _) => expand(p, c), Parts => expand(p, c), _ => Run.part(p, c), };   // what is near a name is asked of all
+  run.exact = exact;
   let out = run.answer(p, c, q);
   emptied();   // a drawing without a name puts the whole program in
   return out;
@@ -871,6 +948,36 @@ def Program.ends_beside(p: Program, names: List<Int>) -> List<OpenEnd> {
 }
 
 def Files.answer(f: Files, q: Question) -> Result<String, String> with io, actor_io, approx_route {
+  let out = f.answer_exactly(q);
+  let unknown = !is_ok(out);
+  if (!unknown && !q.found_none(out)) {
+    return out;
+  }
+  // no file has a name it gives, or none says it of that: by one that means the same and that some have
+  let own = try f.program(f.count() - 1);
+  var other: Map<String, String> = map();
+  for name in q.names() {
+    if (unknown && (len(own.find(name)) > 0 || (try f.width(forms_asked(name))) > 0)) {
+      continue;
+    }
+    for w in alike(name) {
+      if (len(own.find(w)) > 0 || (try f.width([w])) > 0) {
+        other[name] = w;
+        break;
+      }
+    }
+  }
+  match (q.by_alike(other)) {
+    Some(again) => {
+      let its = try f.answer_exactly(again.question);
+      return match (again.question.found_none(Ok(its))) { true => out, false => Ok(again.told + its), };
+    }
+    None => {}
+  }
+  return out;
+}
+
+def Files.answer_exactly(f: Files, q: Question) -> Result<String, String> with io, actor_io, approx_route {
   var g = Gathered.none();
   match (q) {
     About(name, limit) => {
@@ -882,9 +989,9 @@ def Files.answer(f: Files, q: Question) -> Result<String, String> with io, actor
         try f.named(inout g, [name], UP, ONCE);
       }
     }
-    Saying(subject, _, object, limit) => {
-      let ends = keep([trim(subject), trim(object)], fn(s: String) => s != "" && s != "?" && is_none(stretch(s)));
-      if (len(ends) == 0) {
+    Saying(subject, kind, object, limit) => {
+      let ends = q.names();
+      if (len(ends) == 0 || is_suffix(trim(kind))) {
         return f.one_by_one(q, limit);
       }
       try f.named(inout g, ends, DOWN, ONCE);
@@ -1268,12 +1375,17 @@ def Files.counted(f: Files) -> Result<String, String> with io, actor_io {
 
 // A question that names nothing, asked of one file after another until there are as many lines as it may give.
 def Files.one_by_one(f: Files, q: Question, limit: Int) -> Result<String, String> with io, actor_io, approx_route {
+  let out = try f.each_asked(q, limit, true);
+  return match (q) { Saying(_, _, _, _) => match (out == NOTHING_SAYS) { true => f.each_asked(q, limit, false), false => Ok(out), }, _ => Ok(out), };
+}
+
+def Files.each_asked(f: Files, q: Question, limit: Int, exact: Bool) -> Result<String, String> with io, actor_io, approx_route {
   var out = "";
   var told = 1;
   for i in 0 .. f.count() {
     let p = try f.program(i);
     let c = compile_program(p);
-    match (p.answer(c, q)) {
+    match (p.answer_by(c, q, exact)) {
       Ok(said) => {
         if (said != NOTHING_SAYS) {
           out += said;

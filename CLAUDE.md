@@ -385,6 +385,13 @@ program written in it that keeps what texts say and answers questions about them
   that is asked for often has spheres and links of its own; along the links positions are compared in short, and measured in full at the end)
 - "Can bitwise hashtaging help somehow" (tried, and what came of it is the session's reading: 64 bits for each entry, one AND in place of a
   look at its tags, gave the same answers in the same time, so it is not there)
+- "should everything benefit as equality is special case of nearness?", then "go ahead with stems placed by meaning, exact first then nearest
+  and make suffixes as special links so we can reuse implementations", with "Avoid any biased and hard coding parametrisation and use adaptive
+  templated parametrisation" (settled as: a verb or an adjective lies in the space by what it means, as WordNet groups words; `ask` and `find` look for
+  the question's own words first, and only where nothing says those take the nearest in meaning, and say so; a suffix is asked for by the
+  search that finds facts. Where a stem lies and how large its sphere is follow from the tree of meanings, the radius of its world and the number of
+  dimensions, by one rule, with no number chosen for it. The limits and weights by which facts are chosen for a question,
+  in `fitting.synaptic`, `solving.synaptic` and `asking.synaptic`, are older and still numbers chosen by hand)
 
 ## Where a thing belongs
 

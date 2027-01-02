@@ -184,7 +184,7 @@ def Run.entry_text(r: Run, p: Program, entry: String, what: String, kept: String
   // (of a name, the names it lies in: the other spheres about it are parts of the space, not of what a text says)
   let within = keep(collect(over(Meaning, entry), fn(h: Hit<Meaning>) => h.name), fn(x: String) => r.name_at(entry) < 0 || r.name_at(x) >= 0);
   var out = called(entry) + "\n  is         " + what + "\n  kept in    " + kept + "\n" + shown_as("lies in", collect(within, called)) +
-            shown_as(match (starts_with(entry, "v ")) { true => "said as", false => "tags", }, keep(tags(Meaning, entry), fn(t: String) => !starts_with(t, "template:")));
+            shown_as(match (starts_with(entry, "v ")) { true => "said as", false => "tags", }, keep(tags(Meaning, entry), fn(t: String) => !starts_with(t, "template:") && !starts_with(t, MEANS)));
   let texts = match (r.name_at(entry) < 0) { true => [], false => r.all_of([r.name_at(entry)]), };
   if (len(texts) > 1) {
     out += shown_as("as used", collect(slice(texts, 1, len(texts)), fn(n: Int) => p.node_str(r.nodes, n)));

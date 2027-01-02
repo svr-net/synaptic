@@ -20,6 +20,7 @@ import "../../src/engine/world.synaptic";
 import "../../src/engine/language.synaptic";
 import "../../src/engine/index.synaptic";
 import "../../src/engine/query.synaptic";
+import "../../src/engine/fitting.synaptic";
 import "../../src/engine/store.synaptic";
 import "../../src/engine/held.synaptic";
 import "../../src/engine/sections.synaptic";
@@ -377,10 +378,14 @@ actor Alone {
   }
 }
 
-// How many it holds of a program.
+// How many it holds of a program: entries, and edges that say something of it. The further meanings of its stems (Run.put_stems) are neither.
 def of_program() -> List<Int> with actor_io {
   let language = await Alone("main") ? Get();
-  return [size(Meaning) - language[0], size(Meaning, "links") - language[1]];
+  let further = match (grade(Meaning, LINKS) == 0) {
+    true => 0,
+    false => len(keep(under(Meaning, LINKS), fn(h: Hit<Meaning>) => starts_with(h.name, "m "))),
+  };
+  return [size(Meaning) - language[0] - further, size(Meaning, "links") - language[1] - further];
 }
 
 def only_language() -> Bool with actor_io {
@@ -582,6 +587,67 @@ def check_stems(reads: LinkReader) -> Result<Unit, String> with actor_io, approx
   check_both_ways("adjectives and nouns", sorts, ["leadership", "leader", "toxicity", "mercury", "metal", "patient", "colonist"],
                   [["?", "is", "toxic"], ["metal", "is", "toxic"], ["?", "is", "long"], ["?", "is", "green"], ["?", "of", "?"], ["toxicity", "of", "?"]]);
   try check_one_stem(reads);
+  try check_near(reads);
+  return Ok();
+}
+
+// What is asked is looked for by its own words first, and only where those find nothing by the stems nearest in meaning.
+def check_near(reads: LinkReader) -> Result<Unit, String> with actor_io, approx_route {
+  let text = "Alice Brown purchased a car in 1990. Brutus murdered Julius Caesar. Marie Curie discovered polonium. Lake Tana is situated in Ethiopia. " +
+             "Arsenic is poisonous to rats. John Smith established Acme Trust. An automobile is a vehicle. The physician treated Peter Hall. " +
+             "Farmers produce rice. The production of steel is high. Brazil sells oil. Anna Berg bought rice. Peru does not murder dolphins.";
+  let p = program_of(read_facts(reads, text), text);
+  let c = compile_program(p);
+  let finds = fn(a: String, kind: String, b: String) => match (p.answer(c, Saying(a, kind, b, 20))) { Ok(said) => said, Err(why) => "error: " + why, };
+  let asks = fn(q: String) => match (p.answer(c, About(q, 20))) { Ok(said) => said, Err(why) => "error: " + why, };
+
+  // where they lie: two words of one meaning as near to it, each in a sphere of its own, and a kind of a meaning a step from it
+  let r = expand(p, c);
+  let apart = fn(a: String, b: String) => acos(min(1.0, dot(stem_at(a), stem_at(b))));
+  check("near: a stem lies by what it means", apart("v buy", "v purchase") > stem_ball("v buy") + stem_ball("v purchase") &&
+        apart("v buy", "v purchase") < apart("v buy", "v murder"), str([apart("v buy", "v purchase"), apart("v buy", "v murder")]));
+  let kill = stems_near("v kill");
+  check("near: what means the same, and what means a kind of it", kill.same == [] && kill.kinds == ["v murder"] && stems_near("v purchase").same == ["v buy"] &&
+        stems_near("v murder").kinds == [], str(kill.same) + " " + str(kill.kinds));
+  check("near: by a further meaning of one of the two", contains(stems_near("v find").same, "v discover"), str(stems_near("v find").same));
+  check("near: a word that WordNet lacks is near none", stems_near("v googled").same == [] && stems_near("v googled").kinds == [], "");
+  emptied();
+
+  let bought = finds("?", "buy", "car");
+  check("near: find, by a word that means the same", starts_with(bought, SAME) && contains_text(bought, "Alice Brown purchase car\t"), bought);
+  let killed = finds("?", "killed", "?");
+  check("near: find, by a word that means a kind of it", starts_with(killed, KINDS) && contains_text(killed, "Brutus murder Julius Caesar\t"), killed);
+  check("near: not the other way round, nor by what only shares a wider meaning", finds("Brutus", "assassinate", "?") == NOTHING_SAYS &&
+        finds("?", "steal", "?") == NOTHING_SAYS, finds("Brutus", "assassinate", "?") + finds("?", "steal", "?"));
+  let rice = finds("?", "buy", "rice");
+  check("near: what has the very word is asked for alone", !contains_text(rice, SAME) && contains_text(rice, "Anna Berg buy rice\t") &&
+        !contains_text(finds("?", "buy", "?"), "Alice"), rice);
+  let located = finds("?", "is located in", "Ethiopia");
+  check("near: a participle, with the words beside it", starts_with(located, SAME) && contains_text(located, "Lake Tana be situated in Ethiopia\t"), located);
+  let toxic = finds("?", "is", "toxic");
+  check("near: what something is like", contains_text(toxic, "arsenic be poisonous to rat\t") && !is_ok(p.answer(c, Saying("?", "is", "green", 20))), toxic);
+  let doctor = finds("doctor", "treated", "?");
+  check("near: a name that no text has, by one that means the same", starts_with(doctor, "doctor by a name that means the same: physician\n") &&
+        contains_text(doctor, "physician treat Peter Hall\t"), doctor);
+  let auto = finds("?", "purchased", "automobile");
+  check("near: and one the texts have, where they do not say it of that", starts_with(auto, "automobile by a name that means the same: car\n") &&
+        contains_text(auto, "Alice Brown purchase car\t"), auto);
+  let about = asks("doctor");
+  check("near: ask", starts_with(about, "doctor by a name") && contains_text(about, "physician (kind)\n"), about);
+
+  let who = asks("Who killed Julius Caesar?");
+  check("near: a question in words", starts_with(who, BY_NEAR) && contains_text(who, "  fits\n    Brutus murder Julius Caesar\t"), who);
+  let founder = asks("Who was the founder of Acme Trust?");
+  check("near: and one that asks by a noun for who does it", contains_text(founder, "  fits\n    John Smith establish Acme Trust\t"), founder);
+  check("near: a question that nothing near answers has no answer", starts_with(asks("Who stole a car?"), NO_ANSWER), asks("Who stole a car?"));
+
+  // the links of the suffixes, asked as any other
+  let made = finds("?", "-ion", "?");
+  check("suffixes: find what one makes", made == "  made of\n    production = produce + -ion\n", made);
+  check("suffixes: from either end", finds("production", "-ion", "?") == made && finds("?", "-ion", "produce") == made && finds("?", "-er", "produce") == NOTHING_SAYS &&
+        !is_ok(p.answer(c, Saying("nowhere", "-ion", "?", 20))), finds("?", "-ion", "produce"));
+  check_both_ways("near", p, ["car", "rice"], [["?", "buy", "car"], ["?", "kill", "?"], ["?", "is located in", "Ethiopia"], ["?", "is", "toxic"], ["?", "-ion", "?"],
+                                              ["?", "buy", "?"], ["?", "steal", "?"]]);
   return Ok();
 }
 

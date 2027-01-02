@@ -87,6 +87,7 @@ struct Puzzle {
   verbs: Map<String, Bool>,
   asks: Bool,
   by_last: Map<String, List<Int>>,
+  near: Map<String, List<String>>,   // the stems taken for each of the question's, beside itself
 }
 
 def no_solution() -> Solved {
@@ -101,7 +102,7 @@ def last_word(s: String) -> String {
 // The terms and clauses of a question. What is asked for is one with the noun it is said to be, where that is told apart: "Who is the wife
 // of Hess?" asks for the wife of Hess. `given`: the names a name of the question stands for, and what lies in them.
 def puzzle_of(p: Program, q: Query, sorts: Map<Int, Bool>, given: Fn(End) -> Term) -> Puzzle with actor_io {
-  var out = Puzzle([], [], q.wants, sorts, q.sort.written(), map(), false, map());
+  var out = Puzzle([], [], q.wants, sorts, q.sort.written(), map(), false, map(), map());
   for k in p.kinds {
     let stem = k.says().stem;
     if (starts_with(stem, "v ")) {
@@ -115,9 +116,11 @@ def puzzle_of(p: Program, q: Query, sorts: Map<Int, Bool>, given: Fn(End) -> Ter
   var same = Nothing;
   for i in 0 .. len(q.facts) {
     let f = q.facts[i];
-    if (f.kind.places() && f.s == asked && by_noun_alone(f.o) && others(f.o, i)) {
+    // "Who was the founder" asks who that is as "is" does, though what "was" says of a thing may be so of some of it alone
+    let is_it = f.kind.words == the("be");
+    if (is_it && f.s == asked && by_noun_alone(f.o) && others(f.o, i)) {
       same = f.o;
-    } else if (f.kind.places() && f.o == asked && by_noun_alone(f.s) && others(f.s, i)) {
+    } else if (is_it && f.o == asked && by_noun_alone(f.s) && others(f.s, i)) {
       same = f.s;
     }
   }
@@ -241,6 +244,10 @@ def Run.may_answer(r: Run, p: Program, c: Compiled, z: Puzzle, o: Obj) -> Fits w
   match (o) {
     Ent(n) => {
       let name = p.names[n];
+      // the question's own word is no answer to it, though a text writes it as a name: "Leader" of who the leader was
+      if (!name.kind && any(z.terms, fn(t: Term) => lower(name.name) == lower(t.end.written()))) {
+        return No;
+      }
       if (z.wants == ATime) {
         return so(contains(says_of(last_word(name.name)), "is:time"));
       }
@@ -301,8 +308,47 @@ def Run.may_be(r: Run, p: Program, c: Compiled, t: Term, n: Int) -> Bool with ac
   return nothing || any(said, fn(x: String) => contains(wanted, x));
 }
 
+// Whether a stem is taken for one of a question's: itself, or one near it in meaning where its own words found nothing.
+def Puzzle.takes(z: Puzzle, asked: String, said: String) -> Bool {
+  return said == asked || contains(get_or(z.near, asked, []), said);
+}
+
+// Whether there is any other stem to take for a question's: where there is none, to ask again finds nothing more.
+def Puzzle.has_near(z: Puzzle) -> Bool {
+  return any(values(z.near), fn(its: List<String>) => len(its) > 0);
+}
+
+// The same question, with the stems that mean the same as each of its own taken for that too or, with `same` false, those as well that mean a
+// kind of it.
+def Run.nearly(inout r: Run, c: Compiled, z: Puzzle, same: Bool) -> Puzzle with actor_io {
+  r.need_stems(c);
+  var its = z;
+  var out: Map<String, List<String>> = map();
+  for k in z.clauses {
+    // "the founder" founds, though no text here says so by that verb
+    let doer = match (k.of) { true => doer_of(last_word(z.terms[k.by].end.written()), is_known_verb), false => "", };
+    if (doer != "") {
+      its.verbs[doer] = true;
+    }
+    for stem in match (doer == "") { true => [k.stem], false => [k.stem, "v " + doer], } {
+      if (!has(out, stem) && says_by_itself(stem)) {
+        let near = match (stem == k.stem) { true => doings_near(k.words, stem), false => stems_near(stem), };
+        out[stem] = match (same) { true => near.same, false => concat(near.same, near.kinds), };
+      }
+    }
+  }
+  its.near = out;
+  return its;
+}
+
 // Whether a fact says what one of a question does, but for its ends. Where a place or a time is asked for, any word for where or when will do.
 def Puzzle.same_doing(z: Puzzle, k: Clause, d: Doing) -> Bool {
+  if (d.stem != k.stem && z.takes(k.stem, d.stem)) {
+    var near = k;
+    near.stem = d.stem;
+    near.words = said_by_stem(k.words, k.stem, d.stem);
+    return near.words != "" && z.same_doing(near, d);
+  }
   if (d.words == k.words) {
     return true;
   }
@@ -334,7 +380,7 @@ def Puzzle.said_as(z: Puzzle, p: Program, k: Clause, g: Gate) -> List<List<Obj>>
       return [as_done];                // "Marie Curie is the discoverer of polonium"
     }
     let made = made_of(word, fn(of: String, stem: String) => of == "v" && has(z.verbs, stem));
-    if (made.of == "v" && d.stem == "v " + made.stem && len(split(d.words, " ")) == 1 && any(endings_in("suffix-doer"), fn(e: String) => "-" + e == made.suffix)) {
+    if (made.of == "v" && z.takes("v " + made.stem, d.stem) && len(split(d.words, " ")) == 1 && any(endings_in("suffix-doer"), fn(e: String) => "-" + e == made.suffix)) {
       return [as_done];                // "Marie Curie discovered polonium"
     }
     return match (is_of(kind) && p.names[g.s].kind && last_word(p.names[g.s].name) == word) { true => [as_done], false => [], };
@@ -463,7 +509,11 @@ def says_doing(noun: String, verb: String) -> Bool {
 
 // Who does what a noun says, "who wrote it" of "the author": its verb; "" where it is none for a doer.
 def verb_of_doer(z: Puzzle, noun: String) -> String {
-  let made = made_of(noun, fn(of: String, stem: String) => of == "v" && has(z.verbs, stem));
+  return doer_of(noun, fn(verb: String) => has(z.verbs, verb));
+}
+
+def doer_of(noun: String, is_verb: Fn(String) -> Bool) -> String {
+  let made = made_of(noun, fn(of: String, stem: String) => of == "v" && is_verb(stem));
   return match (made.is_doer()) {
     true => made.stem,
     false => "",
@@ -485,6 +535,9 @@ def Run.otherwise(r: Run, p: Program, c: Compiled, z: Puzzle, k: Clause, its: Li
     },
   };
   let by = the("by");
+  // what is said of a noun that many of the facts name, looked up once for each
+  var of_noun: Map<Int, List<Gate>> = map();
+  var as_asked: Map<Int, List<Telling>> = map();
   for g in its {
     if (g.neg || len(out) >= WAYS) {
       continue;
@@ -495,9 +548,12 @@ def Run.otherwise(r: Run, p: Program, c: Compiled, z: Puzzle, k: Clause, its: Li
       let whom = is_of(kind) && kind.words == the("of");
       let who = kind.words == by || kind.links() == ["YS"];
       if (whom || who) {
-        for h in r.naming_all(p, c, [g.s]) {
+        if (!has(of_noun, g.s)) {
+          of_noun[g.s] = keep(r.naming_all(p, c, [g.s]), fn(h: Gate) => h.s == g.s && !h.neg);
+        }
+        for h in of_noun[g.s] {
           let other = p.kinds[h.rel];
-          let fits = h != g && h.s == g.s && !h.neg && match (whom) {
+          let fits = h != g && match (whom) {
             true => other.words == by || other.links() == ["YS"],
             false => other.words == the("of") && other.links() != ["YS"],
           };
@@ -526,15 +582,24 @@ def Run.otherwise(r: Run, p: Program, c: Compiled, z: Puzzle, k: Clause, its: Li
         Ent(n) => n,
         _ => -1,
       };
-      for h in r.naming_all(p, c, [noun]) {
-        if (h == g || h.s != noun || h.neg != k.neg || !any(p.places(g), fn(w: Where) => contains(p.places(h), w))) {
-          continue;
-        }
-        for ends in z.said_as(p, k, h) {
-          for w in p.places(g) {
-            if (ends[0] == Ent(noun) && contains(p.places(h), w)) {
-              out.append(Telling([Ent(g.s), ends[1]], [h, g], Some(w), []));
+      if (!has(as_asked, noun)) {
+        var said: List<Telling> = [];
+        for h in r.naming_all(p, c, [noun]) {
+          if (h.s == noun && h.neg == k.neg) {
+            for ends in z.said_as(p, k, h) {
+              if (ends[0] == Ent(noun)) {
+                said.append(Telling(ends, [h], None, []));
+              }
             }
+          }
+        }
+        as_asked[noun] = said;
+      }
+      for t in as_asked[noun] {
+        let h = t.facts[0];
+        for w in p.places(g) {
+          if (h != g && contains(p.places(h), w)) {
+            out.append(Telling([Ent(g.s), t.ends[1]], [h, g], Some(w), []));
           }
         }
       }

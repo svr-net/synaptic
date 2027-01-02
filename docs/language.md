@@ -3685,6 +3685,42 @@ ship | be laid down in | Qq |  | APlace
   lead toxic?" asks what it is toxic to.
 - It answers nothing by itself: a program looks for facts that are like those, as `meaning ask` does.
 
+What a word means is told by the words too. `senses_of` gives each meaning of a word a code: words with one code mean the same, and a code
+that goes on where another ends is a kind of that.
+
+```synaptic
+import "std:files";
+import "std:reading.language";
+
+def main() -> Result<Unit, String> with actor_io, io {
+  try know(try read_file("grammar/en.grammar"), try read_file("grammar/en.words"));
+  for word in ["buy", "purchase", "kill", "murder"] {
+    print(word, senses_of(word, "v")[0].code);
+  }
+  print(wider_senses(senses_of("murder", "v")[0].code));
+  return Ok();
+}
+```
+
+prints
+
+```
+buy v9s.5
+purchase v9s.5
+kill v51
+murder v51.t
+[v51, v51.t]
+```
+
+| | |
+|---|---|
+| `senses_of(word, of)` | the meanings of a word as a verb (`"v"`), an adjective (`"a"`) or a noun (`"n"`), the most usual first; none where the words do not say |
+| `Sense` | the `code` of a meaning, and whether it is the word's `first` |
+| `wider_senses(code)` | the codes of the meanings it is a kind of, the widest first, and itself |
+
+They are WordNet's groups of words: up to three meanings of a verb and two of an adjective or a noun. `meaning` places every verb and adjective
+by them, so that a question finds what is said in other words.
+
 The names of a module are the program's names once it is imported with a plain
 `import "std:list";`: such a program does not declare a `sort` of its own (E0305) unless
 that one is `private`. Imported by name - `import "std:list" as list;` - the module
