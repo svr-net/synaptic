@@ -186,6 +186,42 @@ kept def says_of(word: String) -> List<String> {
   };
 }
 
+// A meaning of a word, as WordNet groups words by what they mean: its code, which begins with the code of the meaning it is a kind of,
+// "v51.t" (murder) with "v51" (kill); and whether it is the word's first, the one it is most used in.
+struct Sense {
+  code: String,
+  first: Bool,
+}
+
+// What a word means as a verb ("v"), as an adjective ("a") or as a noun ("n"), its first meaning first: none where the words do not say.
+kept def senses_of(word: String, of: String) -> List<Sense> {
+  var out: List<Sense> = [];
+  for first in [true, false] {
+    let mark = match (first) {
+      true => "means:",
+      false => "may-mean:",
+    } + of;
+    for t in says_of(word) {
+      if (starts_with(t, mark)) {
+        out.append(Sense(slice(t, len(mark) - len(of), len(t)), first));
+      }
+    }
+  }
+  return out;
+}
+
+// A meaning's code and those of the meanings it is a kind of, the widest first: "v51", "v51.t".
+def wider_senses(code: String) -> List<String> {
+  var out: List<String> = [];
+  for part in split(code, ".") {
+    out.append(match (len(out) == 0) {
+      true => part,
+      false => out[len(out) - 1] + "." + part,
+    });
+  }
+  return out;
+}
+
 // Two types beside a preposition that tell where its phrase belongs: the noun's or the verb's, and its object's.
 struct Pair {
   noun: Bool,

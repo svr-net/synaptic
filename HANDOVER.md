@@ -45,8 +45,12 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   `Files.gather_fitting` in `asking.synaptic` brings what that needs from a store with sections. Whether those facts answer it is found by `solving.synaptic`: the question's facts are solved together, with what each
   noun of it may stand for, so a question of several steps is answered too, and where nothing solves it the answer says so. `Files.gather_steps` brings what
   each step needs, a person's other names too (`Files.gather_same`). `Run.otherwise` finds what a text says by a noun or of one's kind. `grammar/en.grammar` was
-  changed through the space it is loaded into: a definition (`d:1007`) has its lane and its table as `links_compile` makes them of the formula. Left to do: counting, comparing and choosing ("the first"); what the reader missed in a text no question finds,
-  and a fact that fits only by its words' meaning ("firm" for "company") is not seen.
+  changed through the space it is loaded into: a definition (`d:1007`) has its lane and its table as `links_compile` makes them of the formula. Left to do: counting, comparing and choosing ("the first"); what the reader missed in a text no question finds.
+- What a word means is a tag of it in `grammar/en.words`, a code of WordNet's tree (`means:`, `may-mean:`; `senses_of`). `world.synaptic` places each stem by
+  it (`stem_at`), and `stems_near` asks the space for the nearest. `ask` and `find` use it only where the question's own words find nothing: `Puzzle.near` and
+  `Run.nearly` for a question in words, `Run.found_near` for `find`, `alike` for a noun no text has. Left to do: a noun of a question that some text has is not
+  widened, nor is a word to one of a wider meaning ("build" to "create"); and the limits and weights by which facts are chosen for a question (`PLACES`, `LEAST`,
+  `WITHIN`, `TRIED`, `NARROW` and those beside them) are numbers chosen by hand, which the owner wants worked out from the data.
 
 - The levels of a space's index are spheres within spheres (`src/router.hpp`); `judge` in `src/geometry.cpp` finds out for each grade and each tag
   that many things have whether a search goes to the end by them or on along the links between near neighbours. With a memory limit, or a

@@ -325,7 +325,7 @@ try {
              drawn: svg.textContent, sizes: [await mb('en.grammar.gz'), await mb('en.words.gz')], words: (await (await fetch('./meaning/en.words.sha256' + suffix)).text()).slice(0, 8) };
   });
   check('the whole index: the facts drawn are those the engine reads', whole.facts === whole.read, 'drawn ' + whole.facts + ', read ' + whole.read);
-  check('the whole index: its entries', whole.entries[0] === whole.entries[1] && whole.drawn.includes('524 entries') && whole.drawn.includes('110,805 entries'), whole.entries.join(', '));
+  check('the whole index: its entries', whole.entries[0] === whole.entries[1] && whole.drawn.includes('524 entries') && whole.drawn.includes('110,810 entries'), whole.entries.join(', '));
   check('the whole index: the sizes of the files', whole.bytes[0] === whole.bytes[1] && whole.drawn.includes(whole.bytes[1] + ' bytes') && whole.sizes.every(s => whole.drawn.includes(s)) && whole.drawn.includes(whole.words), JSON.stringify([whole.bytes, whole.sizes]));
   await store.close();
 

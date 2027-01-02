@@ -9,6 +9,16 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **Meaning also finds what is said in other words.** Every verb and adjective lies in the space by what it means: words of one meaning side by
+  side, and a kind of a doing, as murdering is one of killing, a step from it. `ask` and `find` look for the question's own words first. Only where
+  nothing says those do they take the nearest, and say so before the answer: "Who wed Anna?" is answered by "Karl married Anna". A noun that no
+  text has is asked by one that means the same, "doctor" by "physician". What means the same comes from WordNet, in `grammar/en.words`; nothing is
+  learned from text. A store filled by an earlier release is asked the same way.
+  The words file is a third larger for it, and a command takes some 30 ms more.
+- **The suffixes are asked as facts are**: `find ? -ion ?` gives what a text has made by "-ion", "production = produce + -ion".
+- "Who was the founder of ...?" is answered as "Who is the founder of ...?" is, and a question with a noun that thousands of facts have takes less time.
+- An answer of which a part is not said, and the rest only if two texts mean the same by a name, is no longer given as one, nor is the question's own
+  word ("Leader" of who the leader was).
 - **The index of a space uses what suits each part of it.** Its levels are spheres within spheres, each divided where much lies and left
   alone where little does, in place of layers drawn at random. Where the spheres show that nothing nearer is left, `nearest` is exact and
   `synaptic explain` says so; else it goes on along the links between near neighbours, which every space has as before.

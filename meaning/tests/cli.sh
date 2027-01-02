@@ -242,6 +242,10 @@ for q in "Where is Town1 located?" "When was Town1 founded?" "What is kind77?" "
   cut=$("$M" --repo "$D" ask "$q"); whole=$("$M" --repo "$D" --branch every ask "$q")
   if [ -n "$whole" ] && [ "$cut" = "$whole" ]; then ok "sections: $q answers as in one file"; else bad "sections: $q answers as in one file: $cut, not $whole"; fi
 done
+out=$("$M" --repo "$D" ask "Who established Northport?"); has "sections: what no fact says in the question's words is asked by the nearest in meaning" "$out" "no fact has the question's own words; by others near in meaning:"
+has "sections: and said by whom" "$out" "Anna Berg found Northport"
+out=$("$M" --repo "$D" find "?" establish Northport); has "sections: find, by a word that means the same" "$out" "nothing says just this; by a word that means the same:"; has "sections: and what says so" "$out" "Anna Berg found Northport"
+if [ "$out" = "$("$M" --repo "$D" --branch every find "?" establish Northport)" ]; then ok "sections: find by nearness answers as in one file"; else bad "sections: find by nearness answers as in one file"; fi
 has "sections: a question in words" "$("$M" --repo "$D" ask "When was Town1 founded?")" "Town1 was founded in 1867."
 has "sections: a question of two steps, each in a section of its own" "$("$M" --repo "$D" ask "Where is the town that Anna Berg founded located?")" "  fits
     Northport be located in Denmark"

@@ -860,6 +860,7 @@ struct AskedKind {
   words: List<String>,
   stems: List<String>,   // the stems asked for whole, whatever else their doings say: "be toxic" asks for "be toxic to" too
   turned: Bool,          // said from the side of what it is done to
+  of: List<String>,      // the stem of each of `words`
 }
 
 // Whether a doing is one asked for.
@@ -872,6 +873,45 @@ def AskedKind.entries(k: AskedKind) -> List<String> {
   return collect(k.words, fn(w: String) => "d " + w);
 }
 
+// The same asked of other stems, where a doing's words have its stem: "be located in" and "be situated in".
+def AskedKind.by(k: AskedKind, near: Fn(String) -> List<String>) -> AskedKind {
+  var out = AskedKind([], [], k.turned, []);
+  for i in 0 .. len(k.of) {
+    for stem in near(k.of[i]) {
+      let words = said_by_stem(k.words[i], k.of[i], stem);
+      if (words != "" && !contains(out.words, words)) {
+        out.words.append(words);
+        out.of.append(stem);
+      }
+    }
+  }
+  for s in k.stems {
+    out.stems = concat(out.stems, near(s));
+  }
+  return out;
+}
+
+// The words of a doing with another stem in the place of its own, as a participle where its own stands as one, "be situated in" for "be
+// located in": "" where its words do not have it.
+def said_by_stem(words: String, stem: String, other: String) -> String {
+  let mark = slice(stem, 2, len(stem));
+  let its = slice(other, 2, len(other));
+  var w = split(words, " ");
+  let after_be = len(w) > 1 && w[0] == verb_mark(the("be"), false);
+  for i in 0 .. len(w) {
+    if (w[i] == mark || (i == 1 && after_be && starts_with(stem, "v ") && verb_mark(w[i], true) == mark)) {
+      w[i] = match (i == 1 && after_be && starts_with(other, "v ") && is_known_verb(its)) { true => participle(its), false => its, };
+      return join(w, " ");
+    }
+  }
+  return "";
+}
+
+// Whether a stem says what is done or what a thing is like: "be" and "have" say neither by themselves, so nothing is near them.
+def says_by_itself(stem: String) -> Bool {
+  return !starts_with(stem, "v ") || !has_no_passive(slice(stem, 2, len(stem)));
+}
+
 def asked_kind(words: String) -> AskedKind {
   let w = split(lower(trim(words)), " ");
   let is_be = contains(asked_verbs(w[0]), the("be"));
@@ -882,13 +922,14 @@ def asked_kind(words: String) -> AskedKind {
   if (!is_be && len(w) > 1) {
     forms.append(concat([the("be")], w));
   }
-  var out = AskedKind([], [], false);
+  var out = AskedKind([], [], false, []);
   for form in forms {
     var f = form;
     for v in asked_verbs(form[0]) {
       f[0] = v;
       let d = Kind("", join(f, " ")).doing();
       out.words.append(d.words);
+      out.of.append(d.stem);
       if (starts_with(d.stem, "a ") && len(f) == 2) {
         out.stems.append(d.stem);
       }
@@ -906,32 +947,124 @@ def asked_kind(words: String) -> AskedKind {
 // the adjective, with what that is made of.
 def Run.find(inout run: Run, p: Program, c: Compiled, subject: String, kind: String, object: String, limit: Int) -> Result<String, String> with actor_io {
   let any_doing = trim(kind) == "?" || trim(kind) == "";
+  if (is_suffix(trim(kind))) {
+    return run.found_made(p, c, subject, trim(kind), object, limit);
+  }
   let asked = asked_kind(match (any_doing) { true => "?", false => kind, });
   // "is toxic": an adjective is no name, but a stem; one that is a name too is asked for both ways
-  let quality = match (contains(asked.words, verb_mark(the("be"), false)) && len(split(trim(object), " ")) == 1) {
+  let quality = match (contains(asked.words, verb_mark(the("be"), false)) && len(split(trim(object), " ")) == 1 && trim(object) != "?" && trim(object) != "") {
     true => "a " + lower(trim(object)),
     false => "",
   };
   let is_stem = quality != "" && match (run.picks) { Some(_) => has(c.makes, quality) || has(c.stems, quality), None => grade(Meaning, quality) > 0, };
-  if (is_stem && len(p.find(object)) == 0) {
+  let is_so = AskedKind([], [quality], false, []);
+  let anything = Asked(true, [], 0.0, 0.0);
+  let bare = quality != "" && len(p.find(object)) == 0;
+  if (bare) {
     let whom = try run.asked_end(p, subject);
-    let so = run.found(p, c, AskedKind([], [quality], false), false, whom, Asked(true, [], 0.0, 0.0), limit);
-    return Ok(so);
+    if (is_stem) {
+      let so = run.found(p, c, is_so, false, whom, anything, limit);
+      if (so != NOTHING_SAYS) {
+        return Ok(so);
+      }
+    }
+    var near = NOTHING_SAYS;
+    if (!run.exact) {
+      near = run.found_near(p, c, is_so, whom, anything, limit);
+    }
+    return match (near == NOTHING_SAYS && !is_stem) { true => Err("no name " + trim(object) + " in the program"), false => Ok(near), };
   }
   let a = try run.asked_end(p, match (asked.turned) { true => object, false => subject, });
   let b = try run.asked_end(p, match (asked.turned) { true => subject, false => object, });
   if (a.any && b.any && any_doing) {
     return Err("find SUBJECT KIND OBJECT, \"?\" for one or two of them");
   }
-  let out = run.found(p, c, asked, any_doing, a, b, limit);
+  var out = run.found(p, c, asked, any_doing, a, b, limit);
   if (is_stem) {
     run.answered();
-    let so = run.found(p, c, AskedKind([], [quality], false), false, a, Asked(true, [], 0.0, 0.0), limit);
+    let so = run.found(p, c, is_so, false, a, anything, limit);
     if (so != NOTHING_SAYS) {
-      return Ok(match (out == NOTHING_SAYS) { true => so, false => out + so, });
+      out = match (out == NOTHING_SAYS) { true => so, false => out + so, };
     }
   }
+  if (out == NOTHING_SAYS && !any_doing && !run.exact) {
+    out = run.found_near(p, c, asked, a, b, limit);
+  }
   return Ok(out);
+}
+
+// Whether a kind of link asked for is a suffix's, "-ion", which joins a noun to what it is made of as a fact's joins two names.
+def is_suffix(kind: String) -> Bool {
+  return starts_with(kind, "-") && contains(suffixes(), kind);
+}
+
+// The nouns a suffix makes, and of what: "find production -ion ?", "find ? -er produce". They are edges of the space as the facts are, and
+// asked as those are; what an end is given by may be a name, or the verb or the adjective a noun is made of.
+def Run.found_made(inout run: Run, p: Program, c: Compiled, subject: String, suffix: String, object: String, limit: Int) -> Result<String, String> with actor_io {
+  let given = fn(s: String) => trim(s) != "?" && trim(s) != "";
+  let whom = match (given(subject)) { true => run.asked(p, subject), false => [], };
+  if (given(subject) && len(whom) == 0) {
+    return Err("no name " + trim(subject) + " in the program");
+  }
+  if (is_some(run.picks)) {
+    run.put_made(p, c, keep(keys(c.made), fn(n: Int) => c.made[n].suffix == suffix && (len(whom) == 0 || contains(whom, n))));
+  }
+  let froms = match (given(subject)) { true => run.entries_of(whom), false => [""], };
+  var tos = [""];
+  if (given(object)) {
+    let word = lower(trim(object));
+    tos = keep(concat(concat(collect(asked_verbs(word), fn(v: String) => "v " + verb_mark(v, false)), ["a " + word]), run.entries_of(p.find(object))), fn(e: String) => grade(Meaning, e) > 0);
+  }
+  var made: Map<Int, String> = map();
+  for e in run.edges_between(froms, [suffix], tos) {
+    let n = run.name_at(e[0]);
+    made[n] = "    " + p.names[n].name + " = " + run.stem_said(p, e[2]) + " + " + suffix + "\n";
+  }
+  var names = keys(made);
+  names.sort();
+  return Ok(match (len(names) == 0) { true => NOTHING_SAYS, false => "  made of\n" + join(collect(slice(names, 0, min(limit, len(names))), fn(n: Int) => made[n]), ""), });
+}
+
+// The names a program has that mean the same as one it has not: "automobile" for "car", "red automobile" for "red car".
+def alike(name: String) -> List<String> with actor_io {
+  var out: List<String> = [];
+  for form in concat([trim(name)], ones_of(trim(name))) {
+    let words = split(form, " ");
+    let last = words[len(words) - 1];
+    for w in nouns_alike(last) {
+      out.append(slice(form, 0, len(form) - len(last)) + w);
+    }
+  }
+  return set_of(out).values();
+}
+
+const SAME = "nothing says just this; by a word that means the same:\n";
+const KINDS = "nothing says just this; by a word that means a kind of it:\n";
+
+// What is said between two ends by the stems nearest in meaning to those asked for, once nothing says it by those themselves: by what means
+// the same, or else by what means a kind of it, as who is murdered is killed.
+def Run.found_near(inout run: Run, p: Program, c: Compiled, asked: AskedKind, a: Asked, b: Asked, limit: Int) -> String with actor_io {
+  run.answered();
+  run.need_stems(c);
+  var near: Map<String, NearStems> = map();
+  for i in 0 .. len(asked.of) + len(asked.stems) {
+    let stem = match (i < len(asked.of)) { true => asked.of[i], false => asked.stems[i - len(asked.of)], };
+    if (!has(near, stem) && says_by_itself(stem)) {
+      near[stem] = doings_near(match (i < len(asked.of)) { true => asked.words[i], false => "", }, stem);
+    }
+  }
+  for same in [true, false] {
+    let its = asked.by(fn(stem: String) => match (get(near, stem)) { Some(n) => match (same) { true => n.same, false => n.kinds, }, None => [], });
+    if (len(its.words) + len(its.stems) == 0) {
+      continue;
+    }
+    run.answered();
+    let out = run.found(p, c, its, false, a, b, limit);
+    if (out != NOTHING_SAYS) {
+      return match (same) { true => SAME, false => KINDS, } + out;
+    }
+  }
+  return NOTHING_SAYS;
 }
 
 // What the same places say with the same verb of a name asked about: that the prize found was won "in 1903". It is told in words alone.
@@ -1175,7 +1308,7 @@ def Run.entries_of(r: Run, nodes: List<Int>) -> List<String> {
 }
 
 // The facts' edges between what lies in any of some entries and what lies in any of others, by any of some tags, each once: not
-// those that say how a word is made (Run.put_made).
+// those that say how a word is made (Run.put_made), unless they are asked for by their suffix.
 def Run.edges_between(r: Run, froms: List<String>, tags: List<String>, tos: List<String>) -> List<List<String>> with actor_io {
   var out: Map<List<String>, Bool> = map();
   for from in froms {
@@ -1187,7 +1320,7 @@ def Run.edges_between(r: Run, froms: List<String>, tags: List<String>, tos: List
       }
       for tag in tags {
         for e in match all (in from) -[in tag]-> (in to) in Meaning {
-          if (says_fact(e)) {
+          if (says_fact(e) || e[1] == tag) {
             out[e] = true;
           }
         }
