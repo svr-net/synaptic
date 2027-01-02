@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **A brain to watch.** The page [A brain](https://svr-net.github.io/synaptic/brain.html) runs `examples/brain`, 72 neurons that are actors
+  and hear one another by their pulses alone, in the browser: it sees a picture, its synapses keep it, and half of the picture brings back
+  the whole. One synapse is shown step by step, and the page can raise the whole brain in the reader's browser and compare it, to the last
+  bit, with the one it is known to be.
+
 ## 14.6.0
 
 An answer is checked, and a question can take several steps. A program written for 14.5 works as before, but for `Query` of

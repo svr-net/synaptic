@@ -1,0 +1,73 @@
+1. ONE SIGNAL: a neuron fires at 0 ms, and a synapse carries it to the next one
+
+       ms   calcium   transmitter ready   receptors open   next neuron
+      0.0      1.00                60 %           0.0000      -70.0 mV
+      0.5      0.99                60 %           0.0000      -70.0 mV
+      1.0      0.98                60 %           0.0165      -69.2 mV
+      2.0      0.96                60 %           0.0093      -68.3 mV
+      5.0      0.90                61 %           0.0017      -67.6 mV
+     10.0      0.82                62 %           0.0001      -67.9 mV
+     30.0      0.55                66 %           0.0000      -69.2 mV
+    199.0      0.02                85 %           0.0000      -70.0 mV
+
+   excitatory: from 1.0 ms on, at most 2.4 mV towards firing
+   inhibitory: from 1.0 ms on, at most 0.9 mV away from it
+   electrical: from 0.5 ms on, at most 2.0 mV towards firing
+
+2. ADDING UP: a neuron fires only when enough comes in together
+
+   it takes 14 pulses at once to make it fire
+   the same 14 one after another, 5 ms apart: fires false
+   the same 14 at once, with 5 inhibitory ones: fires false
+
+3. LEARNING: a synapse of strength 0.50, after the next neuron has fired five times
+
+   its pulse came 5 ms before: 0.86
+   its pulse came 5 ms after:  0.34
+   it had no pulse:            0.45
+   5 ms before, with dopamine at 0, 0.5 and 2: 0.50, 0.68, 1.00
+
+4. MEMORY: half of a picture is shown, and the synapses bring back the rest
+
+   what is shown       before learning     after looking at each for 1.5 s
+   . . . . . . . .      . . . . . . . .      . . . . . . . .
+   . # # . . # # .      . # # . . # # .      . # # . . # # .
+   . # # # # # # .      . # # # # # # .      . # # # # # # .
+   . # . . . . . .      . # . . . . . .      . # # # # # # .
+   . . . . . . . .      . . . . . . . .      . . # # # # . .
+   . . . . . . . .      . . . . . . . .      . . . # # . . .
+   . . . . . . . .      . . . . . . . .      . . . . . . . .
+   . . . . . . . .      . . . . . . . .      . . . . . . . .
+   the heart after: 22 of its 22 neurons, and 0 others
+
+   # # . . . . . .      # # . . . . . .      # # . . . . . .
+   # # . . . . . .      # # . . . . . .      # # . . . . . .
+   # # . . . . . .      # # . . . . . .      # # . . . . . .
+   # # . . . . . .      # # . . . . . .      # # . . . . . .
+   # # . . . . . .      # # . . . . . .      # # . . . . . .
+   # . . . . . . .      # . . . . . . .      # # . . . . . .
+   . . . . . . . .      . . . . . . . .      # # . . . . . .
+   . . . . . . . .      . . . . . . . .      # # # # # # # #
+   the corner after: 22 of its 22 neurons, and 0 others
+
+   # # # # # # # #      # # # # # # # #      # # # # # # # #
+   . . . . . . # #      . . . . . . # #      . . . . . . # #
+   . . . . . . # .      . . . . . . # .      . . . . . . # #
+   . . . . . . . .      . . . . . . . .      . . . . . . # #
+   . . . . . . . .      . . . . . . . .      . . . . . . # #
+   . . . . . . . .      . . . . . . . .      . . . . . . # #
+   . . . . . . . .      . . . . . . . .      . . . . . . # #
+   . . . . . . . .      . . . . . . . .      . . . . . . # #
+   the seven after: 22 of its 22 neurons, and 0 others
+
+   with any one of its neurons numbed, the heart still brings back 20 of the other 21
+   with serotonin at 0.1 and at 1, half of the heart sets off 79 and 36 pulses
+
+5. REMINDED: the space holds 450 moments of looking, and is asked what each of 25 memories is like
+
+   125 of 125 answers showed the same picture, and 125 of 125 are those a look at all of them finds
+
+6. THE WHOLE BRAIN, after 22200 steps of 0.5 ms
+
+   389908 pulses were sent to a neuron, and 389908 were heard
+   fingerprint of every neuron and synapse, to the last bit: 498b302644e3fd6516aab879bbb4d6ee88d526d4708ec22889e0dc4624ee0563
