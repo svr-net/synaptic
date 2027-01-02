@@ -20,6 +20,7 @@ private const TEXT = 2;
 private const FIRST = 3;
 private const REST = 1;
 private const NONE = -1;
+private const END = 10;
 
 // A mark that text stands between, and the sign after which one of the two bytes is a part of the text, NONE where there is none.
 private struct Quote {
@@ -250,7 +251,7 @@ private def item_in(g: Group, from: Int, to: Int, key: Int, n: Int) -> Option<It
   for i in at[0] .. at[1] {
     if (int(s[i]) == FIRST) {
       let h = trimmed(s, at[0], i);
-      if (h[0] < h[1] && (!is_word(s, h[0], h[1]) || int(s[h[0]]) == TEXT) || !all_are(s, i + 1, at[1], REST)) {
+      if (h[0] < h[1] && (!is_word(s, h[0], h[1]) || int(s[h[0]]) == TEXT || sign(int(s[h[1] - 1]))) || !all_are(s, i + 1, at[1], REST)) {
         return None;
       }
       return Some(Item(written, name, slice(g.raw, h[0], h[1]), n, "", false));
@@ -258,7 +259,7 @@ private def item_in(g: Group, from: Int, to: Int, key: Int, n: Int) -> Option<It
   }
   let quoted = int(s[at[0]]) == TEXT;
   for i in at[0] .. at[1] {
-    if ((int(s[i]) == TEXT) != quoted) {
+    if ((int(s[i]) == TEXT) != quoted || int(s[i]) == END) {
       return None;
     }
   }
@@ -478,13 +479,19 @@ private def weighed(lines: List<String>, quotes: List<Quote>, pairs: List<Pair>)
     let parts = list.keep(there, fn(b: Int) => (sign(b) || b > FIRST && is_blank(u8(b))) && !list.contains(name, b));
     let named = list.keep(there, fn(b: Int) => sign(b) && !list.contains(divide, b));
     let own = of[p];
-    // which signs may divide the items is seen without names first
-    var alone = list.collect(parts, fn(b: Int) => Divides(b, group_bits(own, b, NONE, MANY)));
+    // what the lines in them end with divides them; else which signs may is seen without names first
+    let ends = line_ends(own);
+    var alone = list.collect(match (len(ends) > 0) {
+      true => ends,
+      false => parts,
+    }, fn(b: Int) => Divides(b, group_bits(own, b, NONE, MANY)));
     alone.append(Divides(NONE, group_bits(own, NONE, NONE, MANY)));
     list.sort_by(inout alone, fn(x: Divides, y: Divides) => x.bits < y.bits || x.bits == y.bits && x.part < y.part);
     var way = Pair(pairs[p].open, pairs[p].shut, NONE, NONE);
     var least = MANY;
-    for x in slice(alone, 0, min(FOLLOWED, len(alone))) {
+    // and those that are as good as the last of these
+    let worst = alone[min(FOLLOWED, len(alone)) - 1].bits;
+    for x in list.keep(alone, fn(d: Divides) => d.bits <= worst) {
       for key in list.concat(only(NONE), list.keep(named, fn(b: Int) => b != x.part)) {
         // a sign that has the same part in another pair is said already
         let own_bits = new_bits(divide, x.part) + new_bits(name, key) + match (key == NONE) {
@@ -517,6 +524,33 @@ private def weighed(lines: List<String>, quotes: List<Quote>, pairs: List<Pair>)
     best[p] = way;
   }
   return Weighed(bits, Signs(quotes, best));
+}
+
+// The sign that most lines within some pairs end with, but for those that end with a pair and the last of each, which need not; none where there is none.
+private def line_ends(groups: List<Group>) -> List<Int> {
+  var times: Map<Int, Int> = map();
+  var all = 0;
+  for g in groups {
+    var last = NONE;
+    var before = NONE;
+    for b in g.shape {
+      if (int(b) != END) {
+        last = match (is_blank(b)) {
+          true => last,
+          false => int(b),
+        };
+        continue;
+      }
+      // the line before this one is not the last
+      if (before > FIRST) {
+        times[before] = map_of.get_or(times, before, 0) + 1;
+        all += 1;
+      }
+      before = last;
+      last = NONE;
+    }
+  }
+  return list.keep(list.sorted(keys(times)), fn(b: Int) => sign(b) && 2 * times[b] > all);
 }
 
 private def new_bits(known: List<Int>, sign: Int) -> Float {
@@ -643,8 +677,7 @@ private def starts(marks: List<Quote>) -> List<List<Quote>> {
 
 // The signs by which lines are said in the fewest bits: one pair after another is taken as long as that makes them fewer, with no quotes and with
 // each of the marks that may quote.
-private def signs_of(lines: List<String>) -> Option<Weighed> {
-  let marks = quotes_of(lines);
+private def signs_of(lines: List<String>, marks: List<Quote>) -> Option<Weighed> {
   var out: Option<Weighed> = None;
   var quotes: List<Quote> = [];
   var left = marks;
@@ -743,17 +776,38 @@ def nest_of(lines: List<String>) -> Option<Nest> {
     return None;
   }
   let few = few_of(all);
-  return match (signs_of(few)) {
+  return match (signs_of(few, quotes_of(few))) {
     Some(w) => match (w.bits < place_bits(few)) {
-      true => nest_by(all, w.signs),
+      true => nest_with(all, w.signs, LEAST),
       false => None,
     },
     None => None,
   };
 }
 
-// The lines read by the signs, and what is seen of them.
-private def nest_by(all: List<String>, signs: Signs) -> Option<Nest> {
+// The lines read by the signs, and once more where those that do not fit show what lets a mark stand in a text, which few lines may have.
+private def nest_with(all: List<String>, signs: Signs, least: Int) -> Option<Nest> {
+  let first = nest_by(all, signs, least);
+  if (is_none(first) || len(unwrap(first).rest) == 0 || !list.any(signs.quotes, fn(q: Quote) => q.escape == NONE)) {
+    return first;
+  }
+  let seen = quotes_of(list.concat(slice(all, 0, min(len(all), LEAST)), few_of(unwrap(first).rest)));
+  let quotes = list.collect(signs.quotes, fn(q: Quote) => match (list.find(seen, fn(x: Quote) => x.mark == q.mark)) {
+    Some(x) => match (q.escape == NONE) {
+      true => x,
+      false => q,
+    },
+    None => q,
+  });
+  let again = nest_by(all, Signs(quotes, signs.pairs), least);
+  return match (is_some(again) && len(unwrap(again).rest) < len(unwrap(first).rest)) {
+    true => again,
+    false => first,
+  };
+}
+
+// The lines read by the signs, and what is seen of them; none where fewer than `least` have pairs within pairs.
+private def nest_by(all: List<String>, signs: Signs, least: Int) -> Option<Nest> {
   var out = Nest(signs, list.collect(signs.pairs, fn(p: Pair) => Seen(false, false, false, false)), false, false, [], false, [], [], []);
   var tops: List<List<Item>> = [];
   var inner: List<List<Item>> = [];
@@ -816,28 +870,35 @@ private def nest_by(all: List<String>, signs: Signs) -> Option<Nest> {
       }
     }
   }
-  if (2 * said < len(all) || deep < LEAST) {
+  if (2 * said < len(all) || deep < least) {
     return None;
   }
   out.lines = shared(tops);
   // what tells the items of a pair apart is another thing in each of them
-  out.items = list.keep(shared(inner), fn(c: Column) => len(distinct(list.collect(list.range(0, len(beside)), fn(i: Int) => str(beside[i]) + " " + c.values[i]))) == len(beside));
+  out.items = list.keep(shared(inner), fn(c: Column) => len(c.values) == len(beside) && len(distinct(list.collect(list.range(0, len(beside)), fn(i: Int) => str(beside[i]) + " " + c.values[i]))) == len(beside));
   return Some(out);
 }
 
-// The names that each of some groups has, with a value.
+// The names that most of some groups have, with a value.
 private def shared(groups: List<List<Item>>) -> List<Column> {
   var out: List<Column> = [];
   if (len(groups) == 0) {
     return out;
   }
-  for x in groups[0] {
-    if (x.key == "" || x.kid != NONE) {
-      continue;
+  var seen: Map<String, Bool> = map();
+  var names: List<String> = [];
+  for g in slice(groups, 0, len(groups) / 2 + 1) {
+    for x in g {
+      if (x.key != "" && x.kid == NONE && !has(seen, x.key)) {
+        seen[x.key] = true;
+        names.append(x.key);
+      }
     }
+  }
+  for name in names {
     var values: List<String> = [];
     for g in groups {
-      match (list.find(g, fn(y: Item) => y.key == x.key && y.kid == NONE)) {
+      match (list.find(g, fn(y: Item) => y.key == name && y.kid == NONE)) {
         Some(y) => {
           values.append(match (y.text) {
             true => slice(y.value, 1, len(y.value) - 1),
@@ -848,8 +909,8 @@ private def shared(groups: List<List<Item>>) -> List<Column> {
         }
       }
     }
-    if (len(values) == len(groups) && !list.contains(values, "")) {
-      out.append(Column(x.key, values));
+    if (2 * len(values) > len(groups) && !list.contains(values, "")) {
+      out.append(Column(name, values));
     }
   }
   return out;
@@ -857,7 +918,7 @@ private def shared(groups: List<List<Item>>) -> List<Column> {
 
 // ---------------------------------------------------------------- the rules
 private def quoted(s: String) -> String {
-  return "\"" + txt.replace(txt.replace(txt.replace(s, "\\", "\\\\"), "\"", "\\\""), "\t", "\\t") + "\"";
+  return "\"" + txt.replace(txt.replace(txt.replace(txt.replace(s, "\\", "\\\\"), "\"", "\\\""), "\t", "\\t"), "\n", "\\n") + "\"";
 }
 
 private def byte(b: Int) -> String {
@@ -873,6 +934,13 @@ private def stops(bs: List<Int>) -> String {
 // name `line`, and an item that is a pair and has no name by what it has under `item`; all of it where that is "" or missing. `within`: the
 // lines are what a field holds, which is said of as all that it is.
 def nest_rules(n: Nest, rule: String, own: String, line: String, item: String, within: Bool) -> String {
+  return rules_around(n, rule, own, line, item, within, "", "", NONE);
+}
+
+// The same where the steps `start` and `end` take what stands before the pair of a line, and after it. Where a pair goes over several lines, what is
+// in it is read as one part, and ends with its last line.
+private def rules_around(n: Nest, rule: String, own: String, line: String, item: String, within: Bool, start: String, end: String, named: Int) -> String {
+  let over = list.contains(n.blanks, END);
   let pairs = n.signs.pairs;
   let quotes = n.signs.quotes;
   let opens = list.collect(pairs, fn(p: Pair) => p.open);
@@ -883,7 +951,7 @@ def nest_rules(n: Nest, rule: String, own: String, line: String, item: String, w
     false => "",
   };
   let gaps = match (n.spaced) {
-    true => [],
+    true => list.keep(n.blanks, fn(b: Int) => b == END),
     false => n.blanks,
   };
   let scope = " on " + own + "never\n";
@@ -899,9 +967,16 @@ def nest_rules(n: Nest, rule: String, own: String, line: String, item: String, w
     body = own + "all";
     out += "rule " + rule + "\n  take all rest\n  read all " + own + "each" + scope + "rule " + own + "each\n  take l to \"\\n\"\n  is \"\\n\"\n  read l " + body + "\n";
   }
-  out += "rule " + body + "\n  whole all\n  call " + top + "\n  about all\n";
+  let plain = start == "" && end == "";
+  out += "rule " + body + "\n" + match (plain) {
+    true => "  whole all\n  call " + top + "\n  about all\n",
+    false => start + "  call " + top + " p\n" + end + "  about p\n",
+  };
   if (n.headed) {
-    out += "rule " + body + "\n  whole all\n" + called + "  lies it h\n  call " + top + "\n  about all\n";
+    out += "rule " + body + "\n" + match (plain) {
+      true => "  whole all\n" + called + "  lies it h\n  call " + top + "\n  about all\n",
+      false => start + called + "  lies it h\n  call " + top + " p\n" + end + "  about p\n",
+    };
   }
   let inner = match (item == "") {
     true => own + "pair",
@@ -914,27 +989,44 @@ def nest_rules(n: Nest, rule: String, own: String, line: String, item: String, w
   if (inner != own + "pair") {
     out += pair_rules(n, own, inner, item, "about up v");
   }
+  let part = match (over) {
+    true => "\n  take l rest\n  read l ",
+    false => "\n  take l to \"\\n\"\n  is \"\\n\"\n  read l ",
+  };
+  let ends = match (over) {
+    true => blank,
+    false => "",
+  };
   // an item that is a pair, by its name, or by what it is
   for i in 0 .. len(pairs) {
+    if (n.seen[i].keyed || i == named) {
+      let until = "  take x to " + stops(list.concat(list.concat(opens, shuts), list.concat(only(pairs[i].part), list.concat(only(pairs[i].key), n.blanks)))) + "\n";
+      out += words_rule(own + "name" + str(i), own, quotes, until, pairs[i].part);
+    }
     if (!n.seen[i].keyed) {
       continue;
     }
     let at = own + "at" + str(i);
     let named = "  call " + own + "name" + str(i) + " k\n" + blank + "  is " + byte(pairs[i].key) + "\n" + blank;
     out += "rule " + own + "under" + str(i) + "\n" + named + "  call " + own + "whole\n";
-    out += "rule " + own + "line" + str(i) + "\n  take l to \"\\n\"\n  is \"\\n\"\n  read l " + at + "\n";
-    out += "rule " + at + "\n" + named + "  about up k\n  link up k it\n  call " + own + "pair\n";
+    out += "rule " + own + "line" + str(i) + part + at + "\n";
+    out += "rule " + at + "\n" + named + "  about up k\n  link up k it\n  call " + own + "pair\n" + ends;
     if (n.heads) {
-      out += "rule " + at + "\n" + named + "  about up k\n  link up k it\n" + called + "  lies it h\n  call " + own + "pair\n";
+      out += "rule " + at + "\n" + named + "  about up k\n  link up k it\n" + called + "  lies it h\n  call " + own + "pair\n" + ends;
     }
-    let bare = "  take x to " + stops(list.concat(list.concat(opens, shuts), list.concat(only(pairs[i].part), list.concat(only(pairs[i].key), n.blanks)))) + "\n";
-    out += words_rule(own + "name" + str(i), own, quotes, bare, pairs[i].part);
   }
   if (list.any(n.seen, fn(s: Seen) => s.plain)) {
-    out += "rule " + own + "line\n  take l to \"\\n\"\n  is \"\\n\"\n  read l " + own + "item\n";
-    out += "rule " + own + "item\n  whole all\n  lies it up\n  call " + inner + "\n  about all\n";
+    let first = "rule " + own + "item\n" + match (over) {
+      true => "  lies it up\n",
+      false => "  whole all\n  lies it up\n",
+    };
+    let last = match (over) {
+      true => "  call " + inner + " p\n" + blank + "  about p\n",
+      false => "  call " + inner + "\n  about all\n",
+    };
+    out += "rule " + own + "line" + part + own + "item\n" + first + last;
     if (n.heads) {
-      out += "rule " + own + "item\n  whole all\n  lies it up\n" + called + "  lies it h\n  call " + inner + "\n  about all\n";
+      out += first + called + "  lies it h\n" + last;
     }
   }
   for i in 0 .. len(pairs) {
@@ -970,7 +1062,10 @@ def nest_rules(n: Nest, rule: String, own: String, line: String, item: String, w
   for b in n.blanks {
     out += "rule " + own + "blank\n  is " + byte(b) + "\n";
   }
-  return out + "rule " + own + "never\n  is \"\\n\"\n";
+  return out + "rule " + own + "never\n  " + match (over) {
+    true => "take x rest\n",
+    false => "is \"\\n\"\n",
+  };
 }
 
 // A name or a value: what stands between the marks that quote, or as it is up to where it ends.
@@ -1010,7 +1105,10 @@ private def pair_rules(n: Nest, own: String, rule: String, key: String, about: S
     out += "  is " + byte(p.shut) + "\n";
     if (p.part != NONE) {
       let divides = match (is_blank(u8(p.part))) {
-        true => "  is " + byte(p.part) + "\n" + blank,
+        true => match (list.contains(n.blanks, END)) {
+          true => "  call " + own + "blank\n" + blank,
+          false => "  is " + byte(p.part) + "\n" + blank,
+        },
         false => blank + "  is " + byte(p.part) + "\n" + blank,
       };
       out += "rule " + item + "_more\n" + divides + "  call " + item + "\n";
@@ -1093,4 +1191,417 @@ private def tail_at(line: String, p: Pair) -> Int {
     i -= 1;
   }
   return NONE;
+}
+
+// ---------------------------------------------------------------- pairs over several lines
+// A pair that goes over several lines: these, how far in the first of them begins, what stands before its first sign there, and
+// the pair, `whole` or as far as the text goes.
+private struct Block {
+  from: Int,
+  to: Int,
+  indent: String,
+  before: String,
+  pair: String,
+  whole: Bool,
+}
+
+// A text of such pairs: the steps that tell the line one begins with, the same with the pair's name as what it is about, and those pairs.
+struct Laid {
+  start: String,
+  named: Bool,
+  nest: Nest,
+  private key: Int,
+  private before: String,
+  private own: String,
+}
+
+private def indent_of(line: String) -> String {
+  let b = bytes(line);
+  var i = 0;
+  while (i < len(b) && is_blank(b[i])) {
+    i += 1;
+  }
+  return slice(line, 0, i);
+}
+
+// The pairs that are laid out over lines: one begins at the end of a line, and ends where the next line begins that stands no further in; of these
+// two bytes each is a sign, and another.
+private def blocks_of(lines: List<String>) -> List<Block> {
+  var out: List<Block> = [];
+  // the last line of each indent that none less far in has followed
+  var open: List<Int> = [];
+  var far: List<String> = [];
+  for j in 0 .. len(lines) {
+    if (txt.trim(lines[j]) == "") {
+      continue;
+    }
+    let indent = indent_of(lines[j]);
+    while (len(far) > 0 && len(far[len(far) - 1]) > len(indent)) {
+      far = slice(far, 0, len(far) - 1);
+      open = slice(open, 0, len(open) - 1);
+    }
+    let n = len(far) - 1;
+    if (n < 0 || far[n] != indent) {
+      far.append(indent);
+      open.append(j);
+      continue;
+    }
+    let i = open[n];
+    open[n] = j;
+    if (j == i + 1) {
+      continue;
+    }
+    let first = bytes(lines[i]);
+    var at = len(first) - 1;
+    while (at > 0 && is_blank(first[at])) {
+      at -= 1;
+    }
+    let shut = len(indent);
+    let a = int(first[at]);
+    let z = int(bytes(lines[j])[shut]);
+    if (!sign(z) || !sign(a) || a == z) {
+      match (to_the_end(lines, i, j, indent)) {
+        Some(b) => {
+          out.append(b);
+        }
+        None => {
+        }
+      }
+    } else {
+      out.append(Block(i, j + 1, indent, txt.trim(slice(lines[i], 0, at)), slice(lines[i], at, len(first)) + "\n" + txt.join(slice(lines, i + 1, j), "\n") + "\n" + slice(lines[j], 0, shut + 1), true));
+    }
+  }
+  if (len(open) > 0) {
+    match (to_the_end(lines, open[0], len(lines), far[0])) {
+      Some(b) => {
+        out.append(b);
+        return out;
+      }
+      None => {
+      }
+    }
+  }
+  // those the text ends in: the sign they would end with is that of others that begin so, or else one that stands nowhere
+  let none = unwrap_or(list.find(list.range(0, 128), fn(x: Int) => sign(x) && !list.any(lines, fn(l: String) => txt.contains_text(l, text([u8(x)])))), NONE);
+  for i in open {
+    let first = txt.trim(lines[i]);
+    if (i + 1 >= len(lines) || len(indent_of(lines[i + 1])) <= len(indent_of(lines[i])) || first == "" || !sign(int(bytes(first)[len(first) - 1]))) {
+      continue;
+    }
+    let a = slice(first, len(first) - 1, len(first));
+    let z = match (list.find(out, fn(b: Block) => slice(b.pair, 0, 1) == a)) {
+      Some(b) => slice(b.pair, len(b.pair) - 1, len(b.pair)),
+      None => text([u8(none)]),
+    };
+    if (none != NONE) {
+      out.append(Block(i, len(lines), indent_of(lines[i]), txt.trim(slice(first, 0, len(first) - 1)), a + "\n" + txt.join(slice(lines, i + 1, len(lines)), "\n") + "\n" + z, false));
+    }
+  }
+  return out;
+}
+
+// A pair that begins with a line, and ends with the last before the next that stands no further in.
+private def to_the_end(lines: List<String>, i: Int, j: Int, indent: String) -> Option<Block> {
+  var to = j;
+  while (to > i + 1 && txt.trim(lines[to - 1]) == "") {
+    to -= 1;
+  }
+  let pair = txt.trim(txt.join(slice(lines, i, to), "\n"));
+  if (to < i + 2 || pair == "") {
+    return None;
+  }
+  let a = int(bytes(pair)[0]);
+  let z = int(bytes(pair)[len(pair) - 1]);
+  return match (a != z && sign(a) && sign(z)) {
+    true => Some(Block(i, to, indent, "", pair, true)),
+    false => None,
+  };
+}
+
+// A pair with no more of its items than `most` bytes hold, and none of those in part.
+private def short(lines: List<String>, b: Block, ends: Map<Int, Bool>, most: Int) -> String {
+  if (b.whole && len(b.pair) <= most) {
+    return b.pair;
+  }
+  let far = indent_of(lines[b.from + 1]);
+  var to = b.from + 1;
+  var size = 0;
+  for j in b.from + 1 .. b.to {
+    if (j > b.from + 1 && size > most) {
+      break;
+    }
+    if (indent_of(lines[j]) == far && !has(ends, j)) {
+      to = j;
+    }
+    size += len(lines[j]) + 1;
+  }
+  return slice(b.pair, 0, 1) + "\n" + txt.join(slice(lines, b.from + 1, to), "\n") + "\n" + slice(b.pair, len(b.pair) - 1, len(b.pair));
+}
+
+// What a text is that is laid out over lines, its pairs further in than those around them. Its records are the pairs that stand least far in of which
+// there are some and that most of the text is in; or all of it is one, where there are none, and `called` finds a name in it that says what it is.
+def laid_out(lines: List<String>, own: String, called: Fn(List<Column>) -> String) -> Option<Laid> {
+  let blocks = blocks_of(lines);
+  if (len(blocks) == 0) {
+    return None;
+  }
+  // most of the text is in them, or it is not laid out so
+  var within = 0;
+  var to = 0;
+  for b in list.sorted_by(blocks, fn(x: Block, y: Block) => x.from < y.from || x.from == y.from && x.to > y.to) {
+    within += max(0, b.to - max(to, b.from));
+    to = max(to, b.to);
+  }
+  if (2 * within < len(lines)) {
+    return None;
+  }
+  let far = list.dedup(list.sorted(list.collect(blocks, fn(b: Block) => len(b.indent))));
+  // of each depth as much
+  let share = BYTES / len(far);
+  var ends: Map<Int, Bool> = map();
+  for b in blocks {
+    if (b.whole) {
+      ends[b.to - 1] = true;
+    }
+  }
+  var small: List<String> = [];
+  for f in far {
+    var size = 0;
+    for b in blocks {
+      if (len(b.indent) == f && size < share) {
+        let pair = short(lines, b, ends, share - size);
+        small.append(pair);
+        size += len(pair);
+      }
+    }
+  }
+  let found = signs_of(small, quotes_of(lines));
+  if (is_none(found) || unwrap(found).bits >= place_bits(small)) {
+    return None;
+  }
+  return laid_in(list.concat(list.keep(blocks, fn(b: Block) => b.whole), in_a_line(lines, unwrap(found).signs)), lines, unwrap(found).signs, far, own, called);
+}
+
+// The pairs that stand in a line each, with a name before them or without.
+private def in_a_line(lines: List<String>, signs: Signs) -> List<Block> {
+  let parts = list.keep(list.collect(signs.pairs, fn(p: Pair) => p.part), fn(b: Int) => b != NONE && !is_blank(u8(b)));
+  let names = list.concat(list.dedup(list.sorted(list.keep(list.collect(signs.pairs, fn(p: Pair) => p.key), fn(b: Int) => b != NONE))), only(NONE));
+  let each = list.par_collect(list.range(0, len(lines)), fn(i: Int) => line_block(lines[i], i, signs, parts, names));
+  return list.collect(list.keep(each, fn(b: Option<Block>) => is_some(b)), fn(b: Option<Block>) => unwrap(b));
+}
+
+private def line_block(line: String, i: Int, signs: Signs, parts: List<Int>, names: List<Int>) -> Option<Block> {
+  let indent = indent_of(line);
+  var inner = txt.trim(line);
+  if (inner != "" && list.contains(parts, int(bytes(inner)[len(inner) - 1]))) {
+    inner = txt.trim(slice(inner, 0, len(inner) - 1));
+  }
+  if (inner == "" || !list.any(signs.pairs, fn(p: Pair) => p.shut == int(bytes(inner)[len(inner) - 1]))) {
+    return None;
+  }
+  let gs = groups_in(inner, signs);
+  if (len(gs) < 2) {
+    return None;
+  }
+  let root = gs[len(gs) - 1];
+  for key in names {
+    match (item_in(root, 0, len(inner), key, 0)) {
+      Some(x) => {
+        if (x.kid != NONE && (key == NONE) == (x.key == "")) {
+          let at = unwrap(list.find_index(root.shape, fn(b: U8) => int(b) == FIRST));
+          return Some(Block(i, i + 1, indent, txt.trim(slice(inner, 0, at)), slice(inner, at, len(inner)), true));
+        }
+      }
+      None => {
+      }
+    }
+  }
+  return None;
+}
+
+// The same where the pairs are found.
+private def laid_in(blocks: List<Block>, lines: List<String>, signs: Signs, far: List<Int>, own: String, called: Fn(List<Column>) -> String) -> Option<Laid> {
+  let all = list.fold(lines, 0, fn(n: Int, l: String) => n + len(l) + 1);
+  let keys_at = list.keep(list.collect(signs.pairs, fn(p: Pair) => p.key), fn(k: Int) => k != NONE);
+  let is_named = fn(b: Block) => len(b.before) > 0 && list.contains(keys_at, int(bytes(b.before)[len(b.before) - 1]));
+  // the items of something first, then all of it as one, and where nothing says what that is, what has a name in it
+  for turn in 0 .. 3 {
+    for f in match (turn == 1) {
+      true => slice(far, 0, 1),
+      false => far,
+    } {
+      let level = list.keep(blocks, fn(b: Block) => len(b.indent) == f);
+      // those with a name, or those without one, whichever are more
+      let named = 2 * list.count(level, is_named) > len(level);
+      let those = list.keep(level, fn(b: Block) => is_named(b) == named);
+      let size_of = list.fold(those, 0, fn(n: Int, b: Block) => n + len(b.pair));
+      if (2 * size_of < all || turn != 1 && len(those) < LEAST || turn == 1 && named) {
+        continue;
+      }
+      let texts = list.collect(those, fn(b: Block) => match (named || b.before == "") {
+        true => b.pair,
+        false => b.before + b.pair,
+      });
+      match (nest_with(texts, signs, 0)) {
+        Some(read) => {
+          // where no name in it says what it is and the word before each is another, it is called by that
+          let words = distinct(list.collect(those, fn(b: Block) => b.before));
+          let by_word = !named && read.headed && called(read.lines) == "" && !list.contains(words, "") && len(words) == len(those);
+          var n = read;
+          n.headed = n.headed && !by_word;
+          if (match (turn) {
+            0 => are_alike(texts, signs),
+            1 => by_word || called(n.lines) != "",
+            _ => true,
+          }) {
+            return Some(laid_by(those, signs, named, by_word, own, n));
+          }
+        }
+        None => {
+        }
+      }
+    }
+  }
+  return None;
+}
+
+// Whether pairs are items of one kind: most of what they have stands under names, or under none, that most of them have.
+private def are_alike(texts: List<String>, signs: Signs) -> Bool {
+  var all = 0;
+  var times: Map<String, Int> = map();
+  for t in texts {
+    let gs = groups_in(t, signs);
+    if (len(gs) > 1) {
+      let g = gs[len(gs) - 2];
+      for k in distinct(list.collect(items_in(g, signs.pairs[g.pair].part, signs.pairs[g.pair].key).all, fn(x: Item) => x.key)) {
+        times[k] = map_of.get_or(times, k, 0) + 1;
+        all += 1;
+      }
+    }
+  }
+  return 2 * map_of.fold_entries(times, 0, fn(n: Int, k: String, c: Int) => match (2 * c >= len(texts)) {
+    true => n + c,
+    false => n,
+  }) >= all;
+}
+
+private def laid_by(those: List<Block>, signs: Signs, named: Bool, by_word: Bool, own: String, n: Nest) -> Laid {
+  let indent = those[0].indent;
+  let blank = "  many " + own + "blank\n";
+  let at = match (indent == "") {
+    true => "",
+    false => "  is " + quoted(indent) + "\n",
+  };
+  if (named) {
+    let b = bytes(those[0].before);
+    let k = unwrap(list.find_index(signs.pairs, fn(p: Pair) => p.key == int(b[len(b) - 1])));
+    let steps = at + "  call " + own + "name" + str(k) + " k\n" + blank + "  is " + byte(signs.pairs[k].key) + "\n" + blank;
+    return Laid(starts_at(steps, those), true, n, k, steps + "  about k\n", own);
+  }
+  if (by_word) {
+    let steps = at + "  call " + own + "before k\n" + blank;
+    return Laid(starts_at(steps, those), true, n, NONE, steps + "  about k\n", own);
+  }
+  let head = match (n.headed) {
+    true => "  call " + own + "before h\n" + blank,
+    false => "",
+  };
+  return Laid(starts_at(at + head, those), false, n, NONE, at, own);
+}
+
+// A rule for each sign that the pairs begin with.
+private def starts_at(steps: String, those: List<Block>) -> String {
+  return txt.join(list.collect(list.sorted(distinct(list.collect(those, fn(b: Block) => slice(b.pair, 0, 1)))), fn(o: String) => "rule start\n" + steps + "  is " + quoted(o) + "\n  take x rest\n"), "");
+}
+
+// What stands between two records: the signs of the pairs around them and what divides the items of those; and else what is not understood, which is left.
+private def around_rules(l: Laid, rule: String) -> String {
+  var out = "rule " + rule + "\n  many " + l.own + "around\nrule " + l.own + "after\n  many " + l.own + "around\nrule " + l.own + "after\n  take x rest\n";
+  for p in l.nest.signs.pairs {
+    for b in list.keep(list.concat(only(p.open), list.concat(only(p.shut), only(p.part))), fn(b: Int) => b != NONE && !list.contains(l.nest.blanks, b)) {
+      let way = "rule " + l.own + "around\n  is " + byte(b) + "\n";
+      if (!txt.contains_text(out, way)) {
+        out += way;
+      }
+    }
+  }
+  return out + "rule " + l.own + "around\n  call " + l.own + "blank\n";
+}
+
+// Its rules: the rule `rule` reads a record with what follows it up to the next. Where one begins, `start` tells.
+def laid_rules(l: Laid, rule: String, line: String, item: String) -> String {
+  return rules_around(l.nest, rule, l.own, match (l.named) {
+    true => "",
+    false => line,
+  }, item, false, l.before, "  take x rest\n  read x " + l.own + "after\n", l.key) + around_rules(l, rule);
+}
+
+// The lines without the blanks before them and the sign that most of them end with, as the items of a list have that stand in a line each; none where
+// fewer than half end so.
+def without_ends(lines: List<String>) -> Option<Ended> {
+  let each = list.collect(lines, txt.trim);
+  let last = list.keep(list.collect(each, fn(l: String) => match (len(l) > 3) {
+    true => slice(l, len(l) - 1, len(l)),
+    false => "",
+  }), fn(x: String) => x != "" && sign(int(bytes(x)[0])));
+  if (len(last) < LEAST || 2 * len(last) < len(lines)) {
+    return None;
+  }
+  let times = counted(last);
+  let sign_at = map_of.fold_entries(times, "", fn(a: String, x: String, n: Int) => match (a == "" || n > times[a]) {
+    true => x,
+    false => a,
+  });
+  return match (2 * times[sign_at] >= len(lines)) {
+    true => Some(Ended(sign_at, list.collect(each, fn(l: String) => match (txt.ends_with(l, sign_at)) {
+      true => slice(l, 0, len(l) - 1),
+      false => l,
+    }))),
+    false => None,
+  };
+}
+
+struct Ended {
+  sign: String,
+  lines: List<String>,
+}
+
+// What such lines are where a name stands before the pair in each of most of them.
+def named_lines(e: Ended, lines: List<String>, own: String, called: Fn(List<Column>) -> String) -> Option<Laid> {
+  let few = few_of(e.lines);
+  let quotes = quotes_of(few);
+  let shut = list.fold(few, 0, fn(n: Int, l: String) => match (l == "") {
+    true => n,
+    false => int(bytes(l)[len(l) - 1]),
+  });
+  for qs in starts(quotes) {
+    for p in list.keep(pairs_of(few, qs), fn(p: Pair) => p.shut == shut) {
+      // the lines of the pair around them hold none
+      let items = list.keep(few, fn(l: String) => l != "" && int(bytes(l)[len(l) - 1]) == shut && len(groups_in(l, Signs(qs, [p]))) > 1);
+      if (2 * len(items) < len(few)) {
+        continue;
+      }
+      let pair = byte_of(p.open) + txt.join(items, e.sign) + byte_of(p.shut);
+      match (signs_of([pair], quotes)) {
+        Some(w) => {
+          let blocks = in_a_line(lines, w.signs);
+          if (2 * len(blocks) >= len(lines)) {
+            return laid_in(blocks, lines, w.signs, list.dedup(list.sorted(list.collect(blocks, fn(b: Block) => len(b.indent)))), own, called);
+          }
+        }
+        None => {
+        }
+      }
+    }
+  }
+  return None;
+}
+
+private def byte_of(b: Int) -> String {
+  return text([u8(b)]);
+}
+
+// The rules of lines that are such items.
+def ended_rules(n: Nest, e: Ended, own: String, line: String, item: String) -> String {
+  return rules_around(n, "line", own, line, item, false, "  many " + own + "lead\n", "  call " + own + "last\n", NONE) + "rule " + own + "lead\n  is \" \"\nrule " + own + "lead\n  is \"\\t\"\nrule " + own + "last\n  is " + quoted(e.sign) + "\nrule " + own + "last\n";
 }

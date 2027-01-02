@@ -1050,6 +1050,40 @@ private def nested(lines: List<String>, rule: String, fresh: String) -> String {
   };
 }
 
+// The rules for a text whose pairs go over several lines, or stand in a line each as the items of a list; "" where it is none.
+private def over_lines(whole: List<String>, lines: List<String>) -> String {
+  let text = slice(whole, 0, min(MOST, len(whole)));
+  let laid = fn(l: nest.Laid) => "records from start\n" + nest.laid_rules(l, "line", called_by(l.nest.lines), called_by(l.nest.items)) + l.start;
+  match (nest.laid_out(text, "line_", called_by)) {
+    Some(l) => {
+      return laid(l);
+    }
+    None => {
+    }
+  }
+  match (nest.without_ends(lines)) {
+    Some(e) => {
+      match (nest.nest_of(e.lines)) {
+        Some(n) => {
+          return nest.ended_rules(n, e, "line_", called_by(n.lines), called_by(n.items));
+        }
+        None => {
+          match (nest.named_lines(e, text, "line_", called_by)) {
+            Some(l) => {
+              return laid(l);
+            }
+            None => {
+            }
+          }
+        }
+      }
+    }
+    None => {
+    }
+  }
+  return "";
+}
+
 // The rules for lines that end with what nests, and have a form before it; "" where too few of them do.
 private def with_tails(lines: List<String>, rule: String) -> String {
   match (nest.tailed(lines)) {
@@ -1152,6 +1186,10 @@ def built(name: String, sample: String) -> Result<String, String> {
   if (deep != "") {
     return Ok("grammar " + name + "\n" + deep);
   }
+  let over = over_lines(whole, lines);
+  if (over != "") {
+    return Ok("grammar " + name + "\n" + over);
+  }
   let tails = with_tails(lines, "line");
   if (tails != "") {
     return Ok("grammar " + name + "\n" + tails);
@@ -1203,6 +1241,19 @@ def more_ways(left: List<List<String>>, rule: String, fresh: String, role: Int) 
     Some(f) => txt.replace(rules_of(f, [], fresh, 0, role, left), "rule " + fresh + "\n", "rule " + rule + "\n"),
     None => "",
   };
+}
+
+// The same for records that are pairs over several lines.
+def more_pairs(left: List<List<String>>, rule: String, fresh: String) -> String {
+  return match (nest.laid_out(txt.lines(txt.join(joined(left), "\n")), fresh + "_", called_by)) {
+    Some(l) => nest.laid_rules(l, rule, called_by(l.nest.lines), called_by(l.nest.items)),
+    None => "",
+  };
+}
+
+// The rule that reads what stands after such a record.
+def after(rule: String) -> String {
+  return rule + "_after";
 }
 
 private def grammar_of(name: String, f: Form, head: List<String>, first: String) -> String {

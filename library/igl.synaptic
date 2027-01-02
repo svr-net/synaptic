@@ -1076,12 +1076,17 @@ private def take_out(g: String) with actor_io {
 
 private def half_read(reader: IglReader, record: String, at: Int) -> Half {
   return match (run_all(reader, reader.first, bytes(record), 0)) {
-    Some(facts) => Half(record, at, run.finished(facts), list.keep(run.left(facts), fn(l: List<String>) => l[1] != "" && role_of(reader, l[0]) >= 0)),
+    Some(facts) => Half(record, at, run.finished(facts), list.keep(run.left(facts), fn(l: List<String>) => l[1] != "" && (role_of(reader, l[0]) >= 0 || of_pairs(reader)))),
     None => Half(record, at, [], match (record == "") {
       true => [],
       false => [[reader.first, record]],
     }),
   };
+}
+
+// Whether the records are pairs over several lines: what is left of those is no line of another form.
+private def of_pairs(reader: IglReader) -> Bool {
+  return has(reader.of, build.after(reader.first));
 }
 
 // Looks for more ways of a rule in the lines it left; where there are, the records with such lines are read again, and what they say now
@@ -1098,7 +1103,11 @@ private def grow(inout s: IglStream, inout out: List<List<String>>, rule: String
   while (txt.contains_text(source, "rule " + rule + "_new" + str(n))) {
     n += 1;
   }
-  let ways = build.more_ways(list.keep(left, fn(l: List<String>) => len(l) > 0), rule, rule + "_new" + str(n), role);
+  let some = list.keep(left, fn(l: List<String>) => len(l) > 0);
+  let ways = match (of_pairs(reader)) {
+    true => build.more_pairs(some, rule, rule + "_new" + str(n)),
+    false => build.more_ways(some, rule, rule + "_new" + str(n), role),
+  };
   if (ways == "") {
     return Ok();
   }

@@ -84,7 +84,7 @@ quality gate of `tests/quality` (below), and carries its report.
    A source that is lines of a form and not sentences, a log, a list, a table or records, is read by a grammar in IGL that is found in the lines
    (`std:igl`, `lines.synaptic`). The first 64 KiB settle which it is: a form is found that fits four fifths of the lines, and fewer than a fifth
    end as sentences do. `put` then says "read as lines of a form", and how many lines it did not understand. A field is a fact of what
-   its line or record is about, by the field's name or else its number ("bash have version 5.2"), a folder has what lies in it ("/etc have passwd"), and of lines that nest, as JSON, what stands under a name is called by that and what it is in ("709 buyer home have town Oslo");
+   its line or record is about, by the field's name or else its number ("bash have version 5.2"), a folder has what lies in it ("/etc have passwd"), and of lines that nest, as JSON, what stands under a name is called by that and what it is in ("709 buyer home have town Oslo"), whether each is in a line or goes over several;
    its place is where the line or record begins. A field of more than eight words is text, which is not kept: it is left out and counted. The grammar grows
    when lines of another kind come. It is not kept, as the same source gives the same again. The rows of a dataset are read as sentences.
 3. **Keep.** A program holds names (each an individual or a kind), facts between names, values or dates, and for each fact

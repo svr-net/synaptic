@@ -716,6 +716,43 @@ None
 Some([[call, (call (any (of (us))) (at (9 30)))], [(any (of (us))), (call (any (of (us))) (at (9 30)))], [any, (any (of (us)))], [(of (us)), (any (of (us)))], [of, (of (us))], [(us), (of (us))], [us, (us)], [(at (9 30)), (call (any (of (us))) (at (9 30)))], [at, (at (9 30))], [(9 30), (at (9 30))], [9, (9 30)], [30, (9 30)]])
 </code></pre></div>
 </figure>
+<p>Pairs may go over several lines, as JSON does where it is printed with a line for each name. Then each item is a record, whether the text is one list of them or they follow one another (<a href="performance.html#lines">measured</a>).</p>
+<figure class="code">
+<figcaption><a href="examples/lib_igl_laid.synaptic">lib_igl_laid.synaptic</a><span>synaptic run lib_igl_laid.synaptic</span></figcaption>
+<pre data-example="lib_igl_laid"><code>import "std:igl";
+
+const TOWNS: List&lt;String&gt; = ["oslo", "bonn", "cork"];
+
+def main() -&gt; Result&lt;Unit, String&gt; with actor_io {
+  var orders = "{\n  \"total\": 30,\n  \"orders\": [\n";
+  var zones = "";
+  for i in 0 .. 30 {
+    orders += "    {\n      \"order\": " + str(100 + i) + ",\n      \"buyer\": {\n        \"town\": \"" + TOWNS[i % 3] + "\",\n        \"at\": [\n          " + str(i * 7 % 50) + ",\n          " + str(i % 20) + "\n        ]\n      }\n    }" + match (i &lt; 29) {
+      true =&gt; ",\n",
+      false =&gt; "\n",
+    };
+    zones += "zone" + str(i) + " {\n  kind = primary\n  owner {\n    name = ann" + str(i) + "\n    level = " + str(i % 4) + "\n  }\n}\n";
+  }
+  orders += "  ]\n}\n";
+  let json = try igl_reader(try igl_put(try igl_build("orders", bytes(orders))));
+  let records = igl_records(json, orders);
+  print(len(records), igl_read(json, records[1]));
+  // what stands before the list is not an item of it
+  print(igl_read(json, records[0]));
+  let blocks = try igl_reader(try igl_put(try igl_build("zones", bytes(zones))));
+  for record in igl_records(blocks, "zone77 {\n  owner {\n    name = lea\n    level = 2\n  }\n}\nzone78 {\n  kind = second\n}\n") {
+    print(igl_read(blocks, record));
+  }
+  return Ok();
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="lib_igl_laid.out"><code>31 Some([[100, buyer, 100 buyer], [100 buyer, town, oslo], [100 buyer, at, 100 buyer at], [0, 100 buyer at], [0, 100 buyer at]])
+None
+Some([[zone77 lea, zone77], [zone77 lea, owner], [zone77 lea, level, 2]])
+Some([[zone78, kind, second]])
+</code></pre></div>
+</figure>
 <h3 id="igl-stream">A grammar that grows with the stream</h3>
 <p>An <code>IglStream</code> takes a text as it comes, in pieces that may end anywhere. It looks for a grammar once 1,000 lines have come. When 1,000 lines have come that a rule does not fit, it looks for a form in those, adds it, and reads them again; a rule once there stays as it is. Its memory does not grow with the text (<a href="performance.html#lines">measured</a>), and a text of fewer lines is read at its end.</p>
 <figure class="code">

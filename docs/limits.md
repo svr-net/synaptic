@@ -29,8 +29,9 @@
   an empty line, a name that begins each or lines that stand further in divide them: no other sign of a record. Records
   within records are found by lines that stand further and further in, as deep as in the sample, and by sections as `[Unit]`; not by other marks,
   and not where the lines of one level begin with different blanks. Pairs within pairs, as in JSON, are found in lines, each of which is one or ends with
-  one, and are read some 14 deep: not where they go over several lines, nor tags with names, as in HTML, nor a text with a letter before its mark, as `b'...'`, and a pair
-  that holds the same few things all through the sample may be taken for a value. Nothing is found in prose. A line of which
+  one, and over several lines where those within stand further in, and are read some 14 deep: not tags with names, as in HTML, nor a text with a letter before its mark, as `b'...'`, and a pair
+  that holds the same few things all through the sample may be taken for a value. Of a text over several lines the items of one level are said, not what stands around them; where
+  nothing tells its items apart each is called by all its text. Nothing is found in prose. A line of which
   the sample has only two or three different ones, as `rack r0` and `rack r1`, may get no rule, and then what stands under it is not said.
   A grammar that grows with a stream (`IglStream`) gets more ways for the lines of its rules, but the first 1,000 lines settle whether lines make records,
   how those are divided and how deep they nest; a rule made too narrow or too wide by the first lines stays; and a kind of line that is less than half
