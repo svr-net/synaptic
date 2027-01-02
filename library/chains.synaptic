@@ -483,17 +483,19 @@ def conclude_all<N: Key, L: Key>(told: List<Tie<N, L>>, example: Fn(Tie<N, L>) -
             continue;
           }
           let come = w.comes(links, shut, asked, mutual, n, r, fn(m: N) => alike(like, m));
-          // one answer, and not what was concluded from its other end already
-          if (len(come) != 1 || list.any(out, fn(y: Concluded<N, L>) => y.asked.label == label && y.from == come[0].to && y.to[0].to == n)) {
+          // not what was concluded from its other end already
+          if (len(come) == 0 || len(come) == 1 && list.any(out, fn(y: Concluded<N, L>) => y.asked.label == label && y.from == come[0].to && y.to[0].to == n)) {
             continue;
           }
           newly[n] = true;
           let to = w.one_way(links, shut, asked, mutual, n, r, come);
-          if (len(to) > 0) {
+          // of several answers none is told where nobody asked
+          if (len(come) == 1 && len(to) > 0) {
             new.append(Concluded(asked, n, to, r));
           }
         }
-        if (len(newly) <= len(r.so_with)) {
+        // with no steps left nobody knows what else it leads to
+        if (w.left >= 0 && len(newly) <= len(r.so_with)) {
           for x in new {
             had[x.from] = true;
           }

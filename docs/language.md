@@ -2784,7 +2784,7 @@ logs is cooled from east
 | | |
 |---|---|
 | `concluded(S, name, asked, no)` | a `Concluded` as an `Option`: what the links of the space `S` let one conclude of a thing that none of them says. A name the space does not have is an error, as it is to `match` |
-| `all_concluded(S, no, most)` | the same of everything and every label, `most` at most. Nobody asked, so a rule that leads to more than it was right for is left out |
+| `all_concluded(S, no, most)` | the same of everything and every label, `most` at most. Nobody asked, so a rule that leads to more than it was right for is left out, and so is one of which the steps ran out before that was known |
 | `Step` | `Step(label, forward)`: what a link says, and whether from who does it to whom or back. `Step("is cooled from", false)` asks of a hall what it cools |
 | `Concluded` | what was `asked`, the thing it is asked `from`, the answers `to` and the `rule` |
 | `Chain` | an answer: the thing it comes `to`, and the links it goes `by` |

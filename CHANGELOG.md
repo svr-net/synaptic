@@ -18,7 +18,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
   Ida." does count. How many steps could have been gone instead, and how many examples are apart, no longer depends on the order of the facts.
 - `meaning think` is harder to lead astray. A way right for exactly half of the others no longer counts, and one that comes to what a text denies was wrong
   there: that two live where they work says nothing once three others are told not to. Where nothing tells which of two it is, as who is older of
-  two with the same parent, nothing is concluded.
+  two with the same parent, nothing is concluded. Unasked, a way is left out too where the steps ran out before it was known how much it leads to: of 3 MB of
+  web text it told two things of little worth, and now none.
 
 ## 14.9.0
 
