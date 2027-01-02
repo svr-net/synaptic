@@ -313,7 +313,7 @@ refused "merge without a name" "merge NAME" merge
 printf 'abcd\n' > "$T/short.key"; refused "a key of another length" "a key file holds a seed of 32 bytes" --key "$T/short.key" info
 printf 'wxyz\n' > "$T/no.key"; refused "a key that is not hexadecimal" "not hexadecimal: wxyz" --key "$T/no.key" info
 printf 'not a program' > "$T/other.txt"; refused "import of what is no program" "$T/other.txt: " import "$T/other.txt"
-out=$(printf 'dance\tdog\n\nask\tdog\n' | "$M" --repo "$R" serve 2>&1); has "serve: what is no question is an error, and serving goes on" "$out" "a question is ask, find, impact, like, findings, path, space or index"
+out=$(printf 'dance\tdog\n\nask\tdog\n' | "$M" --repo "$R" serve 2>&1); has "serve: what is no question is an error, and serving goes on" "$out" "a question is ask, think, find, impact, like, findings, path, space, index or nerves"
 has "serve: the question after it is answered" "$out" "dog be mammal"
 
 # a program and a key by the standard streams, options of streaming, and a key written in capitals
@@ -351,9 +351,9 @@ fi
 # answered the same from the whole program (serve) and from the part a command takes
 # what no text says, worked out from others of whom they say it: marked, with its steps, and never what is denied
 L="$T/think"
-echo "Ida is the mother of Clara. Clara is the mother of Anna. Ida is the grandmother of Anna. Prague is a city in Czechia. Anna lives in Prague. Anna lives in Czechia." > "$T/anna.txt"
-echo "Olga is the mother of Vera. Vera is the mother of Hugo. Olga is the grandmother of Hugo. Lisbon is a city in Portugal. Hugo lives in Lisbon. Hugo lives in Portugal." > "$T/hugo.txt"
-echo "Emma is the mother of Nina. Nina is the mother of Peter. Oslo is a city in Norway. Peter lives in Oslo. Emma lives in Rome." > "$T/peter.txt"
+echo "Ida is the mother of Clara. Clara is the mother of Anna. Ida is the grandmother of Anna. Prague is a city in Czechia. Anna lives in Prague. Anna lives in Czechia. Czechia is a country." > "$T/anna.txt"
+echo "Olga is the mother of Vera. Vera is the mother of Hugo. Olga is the grandmother of Hugo. Lisbon is a city in Portugal. Hugo lives in Lisbon. Hugo lives in Portugal. Portugal is a country." > "$T/hugo.txt"
+echo "Emma is the mother of Nina. Nina is the mother of Peter. Oslo is a city in Norway. Norway is a country. Peter lives in Oslo. Emma lives in Rome." > "$T/peter.txt"
 for one in anna hugo peter; do "$M" --repo "$L" put "$T/$one.txt" > /dev/null; done
 think() { "$M" --one --repo "$L" think "$@"; }
 out=$(think "Who is the grandmother of Peter?"); has "think: who it is" "$out" "  worked out
