@@ -60,7 +60,7 @@ print(try save(LinkDictionary, "en.grammar", in: "grammar"));
 ```
 
 What the entries' names mean is told in `docs/language.md`. `links_compile` makes such a part of a dictionary in the format of the Link
-Grammar project, for a program that has one. `docker build --target grammar .` asks the space for every entry of the file and reads the 150 sentences
+Grammar project, for a program that has one. `docker build --target grammar .` asks the space for every entry of the file and reads the 154 sentences
 of `tests/grammar/english.txt`; `tests/grammar/english.expected` holds how they are read, and a change that reads one otherwise changes
 that file, and says why.
 
@@ -117,10 +117,10 @@ the Link Grammar project's English dictionary has, it has that name.
 
 ## Measured
 
-`en.grammar` is 3,448,729 bytes (1.03 MB with gzip) and holds 18,895 entries: 5,603 definitions, 7 endings, 25 beginnings of words, 1,307 patterns, 1,835 words
+`en.grammar` is 3,449,225 bytes (1.03 MB with gzip) and holds 18,896 entries: 5,603 definitions, 7 endings, 25 beginnings of words, 1,307 patterns, 1,835 words
 (those of the closed classes and those its lists name), 512 kinds of link, 169 lists and rules of phrases, and the tables they share. How
 fast it loads and text is read by it is in [`docs/measured.md`](../docs/measured.md). Whether a linkage says what the sentence means is
-not measured here; the 150 sentences were looked at one by one.
+not measured here; the 154 sentences were looked at one by one.
 
 ## The entries
 

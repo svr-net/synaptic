@@ -369,6 +369,10 @@ program written in it that keeps what texts say and answers questions about them
 - "go ahead with the answer check, then two-step questions" (settled as: an answer has to make true all that the question says, each of its facts and what they
   share; so a question of any number of steps is solved in the same way, and where no fact does it the answer says so first and shows what is said
   nearby; what the question says that no fact does is told. It uses what the texts say, the grammar and the types of its words; nothing is learned)
+- "I thought you fixed multi step questions including two step", then "go ahead with tracing and repairing the 12 unanswered questions
+  holistically" (settled as: each of the twelve was looked up in the text, and what was wrong in general is repaired, in the grammar, the reader and the solver,
+  and nothing for one question: a past verb joined to a present one, a life in brackets beside something else, a person by a name in full and by its last
+  word, and what was done said by a noun)
 - "go ahead with adding meaning to the download" (settled as: a release's download has both commands in `bin/`, `synaptic` and `meaning`, which
   both read by the one folder `grammar` in it and need no library of the system)
 
