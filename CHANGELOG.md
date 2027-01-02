@@ -20,6 +20,15 @@ measured of them is in `meaning/docs/earlier-releases.md`.
   there: that two live where they work says nothing once three others are told not to. Where nothing tells which of two it is, as who is older of
   two with the same parent, nothing is concluded. Unasked, a way is left out too where the steps ran out before it was known how much it leads to: of 3 MB of
   web text it told two things of little worth, and now none.
+- An unknown type written in a `fn` is told (E0300) wherever the call stands. In a loop, as an argument of a function with open types, in front of a `.` or
+  inside another `fn` it passed the check, and the program stopped when it ran. So is a type that cannot be (E0302), as a map with Float keys, in the
+  result of a function or in a struct or an enum with type parameters, and a mistake in a constant that a trait's function names first.
+- A function kept as a value takes its arguments in order, and one handed over by name is always told (E0303); `b.go(x: 1)` of a field that holds a function was
+  accepted, whatever the name. A call of a space that gives one option twice, in a loop, no longer ends the compiler.
+- A program's types may be called `T`, `A`, `K` or whatever else a module, or another file, calls the types it leaves open: `struct T` and `import "std:list";`
+  go together. Within one file it stays an error, unless the type is `private` ([where](docs/language.md#functions-with-type-parameters)). In a `def f<T>`,
+  `T.fresh()` is now of the type T stands for, as `x: T` is, also where the file knows another type called T.
+- A program's constants, types and variants may be called as a module of the library calls its variables: `const size = 3;` and `import "std:list";` go together.
 
 ## 14.9.0
 

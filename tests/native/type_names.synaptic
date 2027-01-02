@@ -1,0 +1,56 @@
+import "std:list";
+import "std:set";
+
+// T, A, K and U are what functions and types of the library call the types they leave open: here they are types of the program.
+struct T {
+  x: Int,
+}
+
+struct A {
+  words: List<String>,
+}
+
+enum K {
+  One,
+  Two(T),
+}
+
+enum U {
+  Said(A),
+  Nothing,
+}
+
+// And these are names of variables in `par_fold`.
+const size = 3;
+
+enum Piece<W> {
+  n,
+  part(W),
+}
+
+def T.grown(t: T) -> T {
+  return T(t.x + 1);
+}
+
+def main() {
+  let ts = [T(3), T(1), T(2)];
+  print(keep(ts, fn(t) => t.x > 1));
+  print(collect(ts, fn(t) => A([str(t.x)])));
+  print(fold(ts, A([]), fn(a, t) => A(concat(a.words, [str(t.x)]))));
+  print(par_fold(ts, 0, fn(a, t) => a + t.x, fn(a, b) => a + b));
+  print(sorted_by(ts, fn(a, b) => a.x < b.x), first(ts), contains(ts, T(2)));
+  print(collect(ts, fn(t) => match (t.x > 1) {
+    true => Two(t.grown()),
+    false => One,
+  }));
+  let us: List<U> = [Said(A(["a"])), Nothing];
+  print(reversed(us), len(keep(us, fn(u: U) => u != Nothing)));
+  var s: Set<K> = empty_set();
+  let _ = s.add(One);
+  print(s.has(One), s.has(Two(T(1))));
+  let pieces: List<Piece<T>> = [n, part(T(size))];
+  print(pieces, par_fold(pieces, 0, fn(sum, p) => sum + match (p) {
+    part(t) => t.x,
+    n => 1,
+  }, fn(a, b) => a + b));
+}
