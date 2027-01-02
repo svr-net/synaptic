@@ -551,6 +551,77 @@ TEST(igl, pairs_with_nothing_in_them_are_no_nest) {
          "false\n");
 }
 
+/// Items as JSON prints them over several lines, one after another, with what `between` says.
+std::string laid_out(const std::string& between) {
+  return "for i in 0 .. 40 {\n  let at = \"\\n      \" + str(i) + \",\\n      \" + str(i % 7);\n"
+         "  s += \"  {\\n    \\\"n\\\": \" + str(i + 10) + \",\\n    \\\"say\\\": \\\"a {b\" + [\"\", \"\\\\\\\"\"][i % 9 / 8] + \", \" + str(i % 5) + \"\\\",\\n"
+         "    \\\"at\\\": [\" + at + \"\\n    ],\\n    \\\"by\\\": {\\n      \\\"who\\\": \\\"kim\\\"\\n    }\\n  }\" + [\"" + between + "\", \"\"][i / 39] + \"\\n\";\n}\n";
+}
+
+const char* const kReadAll = "let all = igl_records(r, s);\nprint(len(all), list.count(all, fn(x: String) => is_some(igl_read(r, x))));\n";
+
+/// A text read by the grammar found in it: how many records it has, how many of them fit, and what those at `which` say.
+std::string laid(const std::string& make, const std::string& which) {
+  return "import \"std:list\" as list;\n" + nesting(make, {}) + kReadAll + "for i in " + which + " {\n  print(igl_read(r, all[i]));\n}\n";
+}
+
+TEST(igl, pairs_over_several_lines_are_records) {
+  const std::string said = "Some([[18, say, a {b\\\", 3], [18, at, 18 at], [8, 18 at], [1, 18 at], [18, by, 18 by], [18 by, who, kim]])\n";
+  // one after another, the items of a list, and those of a list with a name among other things: what stands before it is no item
+  prints(laid("s = \"\";\n" + laid_out(""), "8 .. 9"), "40 40\n" + said);
+  prints(laid("s = \"[\\n\";\n" + laid_out(",") + "s += \"]\\n\";\n", "9 .. 10"), "41 41\n" + said);
+  prints(laid("s = \"{\\n  \\\"count\\\": 40,\\n  \\\"all\\\": [\\n\";\n" + laid_out(",") + "s += \"  ]\\n}\\n\";\n", "9 .. 10"), "41 40\n" + said);
+}
+
+TEST(igl, pairs_over_several_lines_are_called_by_the_name_before_them) {
+  // in a pair of their own, some of them in a line; as blocks with a word before each
+  prints(laid("s = \"{\\n\";\nfor i in 0 .. 30 {\n  s += \"  \\\"k\" + str(i) + \"\\\": \" + [\"{\\\"a\\\": \" + str(i % 4) + \", \\\"b\\\": {\\\"c\\\": true}}\", \"{\\n    \\\"a\\\": \" + str(i % 4) + "
+              "\",\\n    \\\"b\\\": {\\n      \\\"c\\\": false\\n    }\\n  }\"][i % 2] + [\",\", \"\"][i / 29] + \"\\n\";\n}\ns += \"}\\n\";\n", "1 .. 3"),
+         "31 31\nSome([[k0, a, 0], [k0, b, k0 b], [k0 b, c, true]])\nSome([[k1, a, 1], [k1, b, k1 b], [k1 b, c, false]])\n");
+  prints(laid("for i in 0 .. 20 {\n  s += \"zone\" + str(i) + \" {\\n  kind = first\\n  by {\\n    name = n\" + str(i) + \"\\n  }\\n}\\n\";\n}\n", "3 .. 4"),
+         "20 20\nSome([[zone3, kind, first], [zone3 n3, zone3], [zone3 n3, by]])\n");
+}
+
+TEST(igl, a_text_that_is_one_pair_is_called_by_a_name_in_it) {
+  prints(laid("s = \"{\\n  \\\"name\\\": \\\"tool\\\",\\n  \\\"runs\\\": {\\n    \\\"test\\\": \\\"run it\\\",\\n    \\\"lint\\\": \\\"x\\\"\\n  },\\n  \\\"files\\\": [\\n    \\\"a\\\",\\n    \\\"b\\\"\\n  ],\\n  \\\"needs\\\": {\\n    \\\"p\\\": \\\"1\\\"\\n  }\\n}\\n\";\n", "0 .. 1"),
+         "1 1\nSome([[tool, runs, tool runs], [tool runs, test, run it], [tool runs, lint, x], [tool, files, tool files], [a, tool files], [b, tool files], [tool, needs, tool needs], [tool needs, p, 1]])\n");
+}
+
+TEST(igl, pairs_over_several_lines_have_signs_of_any_kind) {
+  // calls whose last item has the sign that divides after it, and pairs that end where their last line does
+  prints(laid("for i in 0 .. 20 {\n  s += \"Order(\\n    id=\" + str(i) + \",\\n    buyer=Who(\\n        name='n\" + str(i) + \"',\\n        at=[1, \" + str(i % 3) + \"],\\n    ),\\n)\\n\";\n}\n", "4 .. 5"),
+         "20 20\nSome([[4, Order], [4, buyer, 4 buyer], [4 buyer, Who], [4 buyer, name, n4], [4 buyer, at, 4 buyer at], [1, 4 buyer at], [1, 4 buyer at]])\n");
+  prints(laid("for i in 0 .. 20 {\n  s += \"(item n\" + str(i) + \"\\n  (size\\n    (wide \" + str(i) + \")\\n    (high \" + str(i % 3) + \")))\\n\";\n}\n", "4 .. 5"), "20 20\nSome([[item, (item n4\n  (size\n    (wide 4)\n    (high 1)))], [n4, (item n4\n  (size\n    (wide 4)\n    (high 1)))], [(size\n    (wide 4)\n    (high 1)), (item n4\n  (size\n    (wide 4)\n    (high 1)))], "
+         "[size, (size\n    (wide 4)\n    (high 1))], [(wide 4), (size\n    (wide 4)\n    (high 1))], [wide, (wide 4)], [4, (wide 4)], [(high 1), (size\n    (wide 4)\n    (high 1))], [high, (high 1)], [1, (high 1)]])\n");
+}
+
+TEST(igl, items_in_a_line_each_end_with_what_divides_them) {
+  const std::string item = "{\\\"n\\\": \" + str(i + 10) + \", \\\"at\\\": {\\\"x\\\": [\" + str(i * 7 % 50) + \", \" + str(i * 3 % 20) + \"]}}\" + [\",\", \"\"][i / 29] + \"\\n\";\n}\n";
+  prints(laid("s = \"[\\n\";\nfor i in 0 .. 30 {\n  s += \"" + item + "s += \"]\\n\";\n", "1 .. 2"), "32 30\nSome([[10, at, 10 at], [10 at, x, 10 at x], [0, 10 at x], [0, 10 at x]])\n");
+  prints(laid("s = \"{\\n\";\nfor i in 0 .. 30 {\n  s += \"\\\"k\" + str(i) + \"\\\": " + item + "s += \"}\\n\";\n", "1 .. 2"),
+         "31 30\nSome([[k0, n, 10], [k0, at, k0 at], [k0 at, x, k0 at x], [0, k0 at x], [0, k0 at x]])\n");
+}
+
+TEST(igl, pairs_over_several_lines_compiled_say_the_same) {
+  const std::string make = nesting("s = \"[\\n\";\n" + laid_out(",") + "s += \"]\\n\";\n", {});
+  const Ran made = run(make.substr(0, make.find("let r = ")) + "print(unwrap(igl_synaptic(unwrap(igl_put(g)))));\n");
+  CHECK_EQ(made.errors, std::string());
+  const Ran read = run(make + "for x in igl_records(r, s) {\n  print(igl_read(r, x));\n}\n");
+  CHECK_EQ(read.errors, std::string());
+  prints(Files{{"main.synaptic", "import \"g.synaptic\";\nvar s = \"[\\n\";\n" + laid_out(",") + "s += \"]\\n\";\nfor x in g_records(s) {\n  print(g_read(x));\n}\n"}, {"g.synaptic", made.printed}}, read.printed);
+}
+
+TEST(igl, a_stream_reads_pairs_over_several_lines_in_any_pieces) {
+  // what lets a mark stand in a text comes after the grammar is found
+  const std::string make = "text = \"[\\n\";\nfor i in 0 .. 400 {\n  text += \"  {\\n    \\\"n\\\": \" + str(i + 10) + \",\\n    \\\"by\\\": {\\n      \\\"who\\\": \\\"k\" + [\"\", \"\\\\\\\"}\"][i / 350] + \"m\\\"\\n    }\\n  }\" + [\",\", \"\"][i / 399] + \"\\n\";\n}\ntext += \"]\\n\";\n";
+  const std::string check = "print(len(facts), s.unread, facts[0], facts[799], text == \"\" || len(facts) == 800);\nprint(facts);\n";
+  const Ran whole = run(streamed(make, 1000000) + check);
+  CHECK_EQ(whole.errors, std::string());
+  CHECK_EQ(whole.printed.substr(0, whole.printed.find('\n')), std::string("800 0 [10, by, 10 by] [409 by, who, k\\\"}m] true"));
+  CHECK_EQ(run(streamed(make, 313) + check).printed, whole.printed);
+  CHECK_EQ(run(streamed(make, 5000) + check).printed, whole.printed);
+}
+
 TEST(igl, a_place_ends_at_the_text_that_stands_first) {
   // a module that igl_synaptic made before 14.8 asks for one text by this name
   prints("import \"std:igl.run\" as run;\nprint(run.before_text(bytes(\"ab; c\"), 0, bytes(\"; \")), run.before_text(bytes(\"ab\"), 0, bytes(\";\")));\n", "2 -1\n");

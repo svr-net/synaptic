@@ -22,7 +22,7 @@ def in_word(b: U8) -> Bool {
 }
 
 def is_blank(b: U8) -> Bool {
-  return b == 32 || b == 9;
+  return b == 32 || b == 9 || b == 10;
 }
 
 def value_bits(s: String) -> Float {

@@ -220,6 +220,12 @@ awk 'BEGIN { split("ada bo cy di", n, " "); split("Oslo Bonn Cork", t, " "); for
 out=$("$M" --repo "$L" put "$T/orders.txt"); has "lines: what nests is read as lines" "$out" "read as lines of a form"
 at=$(grep -abo '{"order": 709' "$T/orders.txt" | cut -d: -f1)
 out=$("$M" --repo "$L" ask "709 buyer home"); has "lines: and asked by where it stands in them" "$out" "709 buyer home have town Oslo	$(sha1sum "$T/orders.txt" | cut -c1-12):$at"
+# and over several lines, a list within a pair
+awk 'BEGIN { split("Oslo Bonn Cork", t, " "); printf "{\n  \"count\": 24,\n  \"all\": [\n"; for (i = 1; i <= 24; i++)
+  printf "    {\n      \"parcel\": \"P%d\",\n      \"to\": {\n        \"town\": \"%s\",\n        \"zip\": %d\n      }\n    }%s\n", 900 + i, t[i % 3 + 1], i * 37, i < 24 ? "," : ""; print "  ]\n}" }' > "$T/parcels.json"
+out=$("$M" --repo "$L" put "$T/parcels.json"); has "lines: pairs over several lines are read" "$out" "read as lines of a form"
+at=$(grep -abo '"parcel": "P909"' "$T/parcels.json" | cut -d: -f1)
+out=$("$M" --repo "$L" ask "P909 to"); has "lines: and asked, with where the item begins" "$out" "P909 to have town Oslo	$(sha1sum "$T/parcels.json" | cut -c1-12):$((at - 12))"
 out=$("$M" --repo "$L" verify); has "lines: verify" "$out" "ok: "
 
 # a branch that holds more than a section keeps sections (sections.synaptic): files under their SHA-256, never rewritten, shared by the

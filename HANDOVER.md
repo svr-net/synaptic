@@ -35,7 +35,8 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   of lines. It finds fields, fields within them, records of several lines, and records within records. `IglStream` finds a
   grammar in a text as it comes and lets it grow. Meaning reads a source that is lines of a form by it
   (`meaning/src/engine/lines.synaptic`). Pairs within pairs, as in JSON, are found by `library/igl.nest.synaptic`, and what both it and
-  the builder count bits by is `library/igl.bits.synaptic`. Left to do: what nests over several lines, tags with names, and more than some 14 deep (the
+  the builder count bits by is `library/igl.bits.synaptic`. Over several lines (after 14.8.0) the items are records, `records from start`, and `line_after` reads what
+  stands between two of them. Left to do: what stands around those items, tags with names, and more than some 14 deep (the
   interpreter stops at 200 calls, so IGL at 64). Classes of words in prose were spoken of with the owner and are not built.
 
 - Facts are written as sentences by `std:writing` (`library/writing.synaptic`): the nouns are tried in the ways they can stand, and the first sentence
