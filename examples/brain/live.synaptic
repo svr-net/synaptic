@@ -1,80 +1,101 @@
-// The brain as a page shows it (site/pages/brain.html), built by `synaptic build --target wasm --lib live.synaptic -o brain`. The page
-// draws what these functions give, and works nothing out itself.
+// The brain as a page shows it (site/pages/brain.html), built by `synaptic build --target wasm --lib live.synaptic -o brain`. Meaning
+// reads and answers, and these functions say what that is in the brain: the page hands each what the other says, and draws.
 import "std:list";
-import "brain.synaptic";
+import "std:text";
+import "memory.synaptic";
 
-// The whole life of brain.synaptic, which prints what it measures.
-export def whole_life() with actor_io, approx_route {
-  main();
-}
+actor Mind [pinned: true] {
+  state memory: Memory = Memory.empty();
 
-// A newborn brain: what it has learnt is gone, and its time is 0.
-export def be_born() with actor_io {
-  let _ = grow(begin_life().names);
-}
-
-// Which neurons of the sheet see one of the pictures (1) or do not (0), and the upper half of what is seen.
-export def picture(p: Int) -> Bytes {
-  return as_bytes(the_pictures()[p]);
-}
-
-export def half_of(seen: Bytes) -> Bytes {
-  return as_bytes(half(collect(seen, fn(one) => one > 0)));
-}
-
-def as_bytes(seen: List<Bool>) -> Bytes {
-  return collect(seen, fn(one) => u8(int(one)));
-}
-
-// Lets the brain live some steps more. `touched` says of each neuron that it is let be (0), sees its part of a picture (1), is made to
-// fire at once (2) or is kept from firing (3). Gives the step the brain is at, the voltage of each neuron, and then for each pulse of
-// these steps which neuron fired it and when.
-export def live_on(touched: Bytes, for_steps: Int, dopamine: Float, serotonin: Float) -> Vec with actor_io {
-  let names = everyone();
-  let began = lived_by(names);
-  live(names, began + for_steps, Mood(dopamine, serotonin), fn(i, step) {
-    let how = int(touched[i]);
-    if (how == 3) {
-      return Numbed;
-    }
-    if (how == 2 && step == began || how == 1 && looking(i, step)) {
-      return Sparked;
-    }
-    return Untouched;
-  });
-  var shown = [float(began + for_steps)];
-  var pulses: Vec = [];
-  for i in 0 .. len(names) {
-    shown.append(await Neuron(names[i]) ? Volts());
-    for step in await Neuron(names[i]) ? Firings(began) {
-      pulses.append(float(i));
-      pulses.append(float(step));
-    }
+  on Learn(facts: String, fields: String, source: String) -> List<Told> {
+    let told = memory.learn(facts, fields, source);
+    return told;
   }
-  return concat(shown, pulses);
+
+  on Meant(said: String) -> String {
+    return memory.meant(said);
+  }
+
+  on Apart(question: String, answer: String) -> List<String> {
+    return memory.apart(question, answer);
+  }
+
+  on Think(question: String, answer: String, way: String) -> Thought {
+    let thought = memory.think(question, answer, way);
+    return thought;
+  }
+
+  on OnIt() -> List<String> {
+    return memory.mind();
+  }
+
+  on Sleep() -> List<Firing> {
+    let firings = memory.sleep();
+    return firings;
+  }
+
+  on Look(most: Int) -> Picture {
+    let picture = memory.picture(most);
+    return picture;
+  }
 }
 
-// The strength of the synapse from each neuron of the sheet, a row, on each, a column.
-export def strengths() -> Vec with actor_io {
-  let sheet = slice(everyone(), 0, SHEET);
-  var all: Vec = [];
-  for from in sheet {
-    for to in sheet {
-      all.append(match (from == to) {
-        true => 0.0,
-        false => (await Neuron(to) ? Measure(from)).synapse.strength,
-      });
-    }
-  }
-  return all;
+// Takes in what was told (Memory.learn), and gives each of its facts, a line each: "new" or "known", a name, what is said, a name.
+export def learn(facts: String, fields: String, source: String) -> String with actor_io {
+  let told = await Mind("main") ? Learn(facts, fields, source);
+  let line = fn(t: Told) => join([match (t.known) {
+    true => "known",
+    false => "new",
+  }, t.fact.joined.a, t.fact.said, t.fact.joined.b], "\t");
+  return join(collect(told, line), "\n");
 }
 
-// A pulse at 0 ms, and what it does through an excitatory synapse (0), an inhibitory (1) or an electrical one (2): for each step the
-// calcium in the sending end, the share of the transmitter that is ready, how far the receptors are open, and the voltage of the next neuron.
-export def one_pulse(kind: Int) -> Vec with actor_io {
-  var values: Vec = [];
-  for r in course([Excitatory, Inhibitory, Electrical][kind]) {
-    values = concat(values, [r.synapse.calcium, r.synapse.ready, r.open, r.volts]);
+// Whether what is said asks, and does not tell; and what is meant by it, as Meaning is to be told or asked it (Memory.meant).
+export def is_question(said: String) -> Bool {
+  return asks(said);
+}
+
+export def meant(said: String) -> String with actor_io {
+  return await Mind("main") ? Meant(said);
+}
+
+// The two names that an answer of Meaning's leaves apart (Memory.apart), a line each, or none.
+export def apart(question: String, answer: String) -> String with actor_io {
+  return join(await Mind("main") ? Apart(question, answer), "\n");
+}
+
+def pulses(firings: List<Firing>) -> String {
+  return join(collect(firings, fn(f: Firing) => "pulse\t" + str(f.at) + "\t" + f.name), "\n");
+}
+
+// Thinks of a question, given Meaning's answer and the way between the names that `apart` gives (Memory.think). First a line "says" with
+// what it says before the facts, then a line for each: "fact", a sentence and where it was told, and "pulse", when and whose.
+export def think_of(question: String, answer: String, way: String) -> String with actor_io {
+  let thought = await Mind("main") ? Think(question, answer, way);
+  return "says\t" + thought.says + "\n" + join(collect(thought.sentences, fn(s: String) => "fact\t" + s + "\n"), "") + pulses(thought.firings);
+}
+
+// Sleeps (Memory.sleep), and gives the pulses.
+export def sleep() -> String with actor_io {
+  return pulses(await Mind("main") ? Sleep());
+}
+
+// The names on its mind, a line each, the last first.
+export def mind() -> String with actor_io {
+  return join(await Mind("main") ? OnIt(), "\n");
+}
+
+// The brain as far as `most` neurons show it. A line for each neuron: "neuron", its name, where it lies and how many facts have it; and for
+// each synapse: "synapse", the numbers of its two neurons, its strength and how much of that is fresh, whether it is a denial (1) and whether
+// the last thought went along it (1), and what it says.
+export def picture(most: Int) -> String with actor_io {
+  let p = await Mind("main") ? Look(most);
+  var out: List<String> = [];
+  for n in p.neurons {
+    out.append(join(["neuron", n.name, str(n.at.x), str(n.at.y), str(n.joins)], "\t"));
   }
-  return values;
+  for s in p.synapses {
+    out.append(join(["synapse", str(s.a), str(s.b), str(s.strength), str(s.fresh), str(int(s.kind == Inhibitory)), str(int(s.thought)), s.said], "\t"));
+  }
+  return join(out, "\n");
 }

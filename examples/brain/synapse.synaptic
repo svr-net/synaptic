@@ -1,5 +1,5 @@
-// A synapse: the gap in which one neuron's pulse becomes a push on the next neuron. Time goes in whole steps, and what
-// fades is multiplied step by step, so that a brain is the same to the last bit wherever it is raised.
+// A synapse: the gap in which one neuron's pulse becomes a push on the next neuron. Time goes in whole steps, and what fades is
+// multiplied step by step, so that a thought is the same to the last bit wherever it is thought.
 import "std:num";
 
 // One step, in milliseconds.
@@ -14,19 +14,19 @@ def left_of(ms: Float, after: Int) -> Float {
   return ipow(1.0 - TICK / ms, after);
 }
 
-// Glutamate pushes the next neuron towards firing, GABA away from it, and an electrical synapse has no gap to cross:
-// the pulse itself goes through.
+// An excitatory synapse pushes the next neuron towards firing, an inhibitory one away from it.
 enum Kind {
   Excitatory,
   Inhibitory,
-  Electrical,
 }
 
-// `strength` is how much the receptors make of what arrives, 0 to 1. `ready` is the share of the transmitter that can
-// be released, `calcium` what is in the sending end. `pulsed` and `arrived` are when the last pulse came, and crossed.
+// What the receptors make of what arrives, up to 1 in all, is memory in two parts: `fresh` is there at once and fades by itself, counted
+// from the step `since`; `lasting` grows slowly and stays. `ready` is the share of the transmitter that can be released, `calcium` what is
+// in the sending end. `pulsed` and `arrived` are when the last pulse came, and crossed.
 struct Synapse {
-  kind: Kind,
-  strength: Float,
+  fresh: Float,
+  lasting: Float,
+  since: Int,
   ready: Float,
   calcium: Float,
   pulsed: Int,
@@ -34,55 +34,63 @@ struct Synapse {
 }
 
 const NEVER = -1000000000;
-// How long the calcium of a pulse stays, and how long the transmitter takes to be made ready again.
+// What is told once: most of it is fresh, which fades within this many milliseconds, and a little stays for good.
+const FRESH = 0.3;
+const FRESH_STAYS = 60000.0;
+const FAINT = 0.1;
+// How far being told again takes the lasting part on towards 1, and how much of the fresh part sleep makes last.
+const TOLD_AGAIN = 0.3;
+const SLEPT_ON = 0.5;
+// How long the calcium of a pulse stays, and how long the transmitter takes to be made ready again, in milliseconds.
 const CALCIUM_STAYS = 50.0;
 const REFILL = 200.0;
 // The calcium at which half of the transmitter is released. One pulse lets in 1.
 const HALF_RELEASED = 1.5;
 // How near in time a pulse and the next neuron's firing have to be for the synapse to learn from them.
 const WINDOW = 20.0;
-// The most that one firing adds to the strength, the part of it that is taken from a synapse that had no share in the
-// firing, and the part that is taken when a pulse comes just after it.
+// The most that one firing adds to the fresh part, the share of it that is taken from a synapse that had no part in the firing, and how
+// far helping takes the lasting part on towards 1.
 const LEARNT = 0.1;
 const UNUSED = 0.1;
-const LATE = 0.3;
+const KEPT = 0.02;
 
-def Synapse.new(kind: Kind, strength: Float) -> Synapse {
-  return Synapse(kind: kind, strength: strength, ready: 1.0, calcium: 0.0, pulsed: NEVER, arrived: NEVER);
+def Synapse.new(step: Int) -> Synapse {
+  return Synapse(fresh: FRESH, lasting: FAINT, since: step, ready: 1.0, calcium: 0.0, pulsed: NEVER, arrived: NEVER);
 }
 
-// The synapse as it is at a step: the calcium pumped out and the transmitter taken back in since the last pulse.
-def Synapse.at(s: Synapse, step: Int) -> Synapse {
-  var rested = s;
-  rested.calcium = s.calcium * left_of(CALCIUM_STAYS, step - s.pulsed);
-  rested.ready = 1.0 - (1.0 - s.ready) * left_of(REFILL, step - s.pulsed);
-  return rested;
+def Synapse.fresh_at(s: Synapse, step: Int) -> Float {
+  return s.fresh * left_of(FRESH_STAYS, step - s.since);
 }
 
-// A pulse lets calcium in, and the calcium releases transmitter: how much.
+def Synapse.strength(s: Synapse, step: Int) -> Float {
+  return min(1.0, s.lasting + s.fresh_at(step));
+}
+
+def Synapse.told_again(inout s: Synapse) {
+  s.lasting += TOLD_AGAIN * (1.0 - s.lasting);
+}
+
+def Synapse.sleep(inout s: Synapse, step: Int) {
+  s.lasting = min(1.0, s.lasting + SLEPT_ON * s.fresh_at(step));
+  s.fresh = 0.0;
+  s.since = step;
+}
+
+// A pulse lets calcium in, and the calcium releases transmitter: how much. Since the last pulse some of the calcium was pumped out, and
+// some of the transmitter taken back in.
 def Synapse.release(inout s: Synapse, step: Int) -> Float {
-  s = s.at(step);
+  s.calcium = s.calcium * left_of(CALCIUM_STAYS, step - s.pulsed) + 1.0;
+  let ready = 1.0 - (1.0 - s.ready) * left_of(REFILL, step - s.pulsed);
+  let released = ready * s.calcium / (s.calcium + HALF_RELEASED);
+  s.ready = ready - released;
   s.pulsed = step;
-  s.calcium += 1.0;
-  let released = s.ready * s.calcium / (s.calcium + HALF_RELEASED);
-  s.ready -= released;
   return released;
 }
 
-// The transmitter has crossed: the sooner after the next neuron fired, the more it came too late to help.
-def Synapse.arrive(inout s: Synapse, step: Int, fired: Int, dopamine: Float) {
-  s.arrived = step;
-  s.learn(-dopamine * LATE * left_of(WINDOW, step - fired));
-}
-
-// The next neuron fires: a synapse that helped gets stronger, one that did not gets weaker.
-def Synapse.next_fires(inout s: Synapse, step: Int, dopamine: Float) {
+// The next neuron fires: a synapse that helped gets stronger, one that did not gets weaker, but for what lasts.
+def Synapse.next_fires(inout s: Synapse, step: Int) {
   let helped = left_of(WINDOW, step - s.arrived);
-  s.learn(dopamine * (helped - UNUSED));
-}
-
-private def Synapse.learn(inout s: Synapse, change: Float) {
-  if (s.kind == Excitatory) {
-    s.strength = min(1.0, max(0.0, s.strength + LEARNT * change));
-  }
+  s.fresh = min(1.0, max(0.0, s.fresh_at(step) + LEARNT * (helped - UNUSED)));
+  s.since = step;
+  s.lasting += KEPT * helped * (1.0 - s.lasting);
 }

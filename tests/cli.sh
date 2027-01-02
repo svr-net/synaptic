@@ -15,7 +15,7 @@ fail() {
   failures=$((failures + 1))
 }
 
-for f in "$examples"/*.synaptic; do
+for f in "$examples"/*.synaptic "$examples"/brain/brain.synaptic; do
   name=$(basename "$f")
   "$bin" fmt --check "$f" > /dev/null 2>&1 || fail "$name is not in canonical form"
   if "$bin" run "$f" > "$tmp/out.txt" 2> "$tmp/err.txt"; then

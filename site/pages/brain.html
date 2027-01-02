@@ -1,411 +1,400 @@
-<title>A brain</title>
-<meta name="description" content="A brain of 72 neurons written in Synaptic, running in your browser: it sees a picture, its synapses keep it, and half of the picture brings back the whole.">
+<title>Talk to a Brain</title>
+<meta name="description" content="Tell a brain something and ask it about it: each name becomes a neuron, each fact a synapse, and you watch the thought that finds the answer. Written in Synaptic, running in your browser.">
 <style>
-.bench { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; }
-.bench > div { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(180deg, var(--surface2), var(--surface)); box-shadow: var(--shadow); }
-.section .bench h3 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.bench .wide { grid-column: 1 / -1; }
-.sub, .section p.sub { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 8px 0 0; }
-.says, .section p.says { min-height: 3.2em; margin: 0 0 10px; font-size: 14.5px; line-height: 1.6; }
-#verdict:empty { display: none; }
-#raise { font-family: inherit; cursor: pointer; }
-.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.row button, .do { font: 600 13px/1.6 var(--sans); padding: 4px 13px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--code); cursor: pointer; }
-.row button:hover:not(:disabled), .do:hover:not(:disabled) { border-color: var(--accent-edge); background: var(--accent-wash); }
-.row button[aria-pressed=true] { color: var(--accent); border-color: var(--accent-edge); background: var(--accent-wash); }
-.do { display: block; width: 100%; margin-top: 8px; }
-button.main { background: var(--accent); border-color: var(--accent); color: var(--bg); }
-button.main:hover:not(:disabled) { background: #79b8ff; }
-button:disabled { opacity: .45; cursor: default; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.eye { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 10px 0 4px; }
-.eye button { aspect-ratio: 1; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--code); cursor: pointer; }
-.eye button[aria-pressed=true] { background: var(--text); border-color: var(--text); }
-.stage { position: relative; aspect-ratio: 100 / 82; max-width: 640px; margin: 0 auto; }
-.stage canvas, .firing canvas { display: block; width: 100%; height: 100%; }
-.stage button { position: absolute; width: 8%; aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-.firing { height: 210px; }
-.moods { display: grid; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
-.moods label { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
-.moods input { display: block; width: 100%; margin-top: 4px; accent-color: var(--accent); }
-.moods b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.key { display: inline-block; width: 10px; height: 10px; margin: 0 5px 0 10px; border-radius: 50%; vertical-align: -1px; }
-.key:first-child { margin-left: 0; }
-.gap svg { display: block; width: 100%; height: auto; }
-.gap text { font: 12px var(--sans); fill: var(--muted); }
-.gap text.name { fill: var(--text); }
-.gap .grid { stroke: var(--border); }
-.gap .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.section p.read { max-width: none; min-height: 3.2em; font-variant-numeric: tabular-nums; }
-#report { max-height: 30em; white-space: pre; }
-@media (max-width: 760px) { #cleft text.name { display: none; } #cleft text { font-size: 17px; } .bench { grid-template-columns: minmax(0, 1fr); } .eye { max-width: 236px; } }
+.page-hero { padding-bottom: 20px; }
+.talk { display: grid; grid-template: "brain talk" 1fr "more talk" auto / minmax(0, 6fr) minmax(0, 5fr); gap: 14px; margin-bottom: 40px; }
+.talk > :nth-child(1) { grid-area: brain; }
+.talk > :nth-child(2) { grid-area: talk; }
+.talk > :nth-child(3) { grid-area: more; }
+.talk > div { display: flex; flex-direction: column; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(180deg, var(--surface2), var(--surface)); box-shadow: var(--shadow); }
+.section .talk h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.section .talk h2::before { display: none; }
+.stage { position: relative; flex: 1 1 400px; min-height: 400px; }
+#brain { position: absolute; width: 100%; height: 100%; touch-action: manipulation; }
+#log { flex: 1 1 auto; height: 430px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 2px 0; overscroll-behavior: contain; scrollbar-width: thin; }
+#log > div { max-width: 92%; padding: 8px 13px; border-radius: 14px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+#log > .you { align-self: flex-end; background: #1f3a5f; border-bottom-right-radius: 4px; }
+#log > .it { align-self: flex-start; background: var(--code); border-bottom-left-radius: 4px; }
+#log p { margin: 0; max-height: 13em; overflow-y: auto; white-space: pre-line; }
+#log p + p { margin-top: 6px; }
+#log p.aside { font-size: 12.5px; color: var(--muted); }
+#log mark { background: rgba(227, 179, 65, .3); color: inherit; border-radius: 3px; }
+#log button.where { padding: 0 2px; border: 0; background: none; font: 12px var(--sans); color: var(--accent); cursor: pointer; }
+.fact { display: inline-block; margin: 4px 4px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12.5px; line-height: 1.7; }
+.fact.not { border-color: #d55181; }
+.say { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.say textarea { flex: 1 1 auto; min-width: 0; height: 42px; max-height: 9em; field-sizing: content; resize: none; font: 14.5px/1.6 var(--sans); color: var(--text); background: var(--code); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.chips button, .chips label, .say button { position: relative; font: 500 12.5px/1.6 var(--sans); padding: 3px 11px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--code); cursor: pointer; }
+.say button { flex: none; height: 42px; padding: 0 18px; font-weight: 600; font-size: 14px; background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.chips button:hover, .chips label:hover { border-color: var(--accent-edge); background: var(--accent-wash); }
+#mind button { border-color: rgba(227, 179, 65, .55); }
+.chips input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.talk button:disabled { opacity: .45; cursor: default; }
+.talk :is(button, textarea):focus-visible, .chips label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.key { margin-right: 12px; white-space: nowrap; }
+.key i { display: inline-block; width: 18px; height: 4px; margin-right: 6px; border-radius: 2px; vertical-align: 3px; background: #388bfd; }
+@media (max-width: 760px) { .talk { grid-template: "brain" auto "talk" auto "more" auto / minmax(0, 1fr); } .stage { flex-basis: 270px; min-height: 270px; } #log { height: 270px; } #mind, #asks { white-space: nowrap; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #mind button, #asks button { flex: none; } }
 </style>
 <main>
 <div class="page-hero">
-<h1>A brain</h1>
-<p class="lead story-lead">72 neurons and 5,056 synapses, running in your browser. Each neuron is an actor that hears the others only by their pulses. Shown a picture, the synapses keep it, and half of it brings back the whole.</p>
+<h1>Talk to a brain</h1>
+<p class="lead story-lead">Tell it something, then ask. Each name becomes a neuron, each fact a synapse, and you see the thought run to the answer. What you say stays in your browser.</p>
 </div>
 <noscript><p class="note">The brain is a program that runs in your browser, so it needs JavaScript.</p></noscript>
 
 <section class="section">
-<h2 id="watch">Watch it learn</h2>
-<div class="bench">
-<div><h3>What it sees</h3>
-<div class="row" id="pictures"><button data-picture="0">Heart</button><button data-picture="1">Corner</button><button data-picture="2">Seven</button><button id="clear">Empty</button></div>
-<div class="eye" id="eye" role="group" aria-label="The picture, 8 rows of 8 dots"></div>
-<p class="sub">Press the dots to draw your own, 20 or more: it takes some ten neurons firing together to wake the rest.</p>
-<button class="do main" id="look">Look at it for 1.5 s</button>
-<button class="do" id="glance">Show half of it, once</button>
-<button class="do" id="newborn">Newborn again</button>
-<button class="do" id="story">Play the story</button>
-<div class="moods">
-<label>Dopamine, how fast it learns: <b id="dopamine-is">1</b><input type="range" id="dopamine" min="0" max="2" step="0.1" value="1"></label>
-<label>Serotonin, how well the calming ones work: <b id="serotonin-is">1</b><input type="range" id="serotonin" min="0" max="3" step="0.1" value="1"></label>
-<label>Speed: <b id="speed-is">1</b><input type="range" id="speed" min="0.2" max="4" step="0.2" value="1"></label>
+<div class="talk" id="talk">
+<div>
+<h2 id="neurons">The brain</h2>
+<div class="stage"><canvas id="brain" role="img" aria-label="The neurons of the brain with their names, and the synapses between them"></canvas></div>
+<div class="chips" id="mind" role="group" aria-label="On its mind"></div>
 </div>
+<div>
+<h2 id="chat">The talk</h2>
+<div id="log" role="log" aria-live="polite" aria-busy="true" tabindex="0" aria-label="What was said"></div>
+<div class="chips" id="asks" role="group" aria-label="Questions to ask"></div>
+<form class="say" id="say"><textarea id="said" rows="1" aria-label="Tell it something, or ask" placeholder="It is waking up..." enterkeyhint="send"></textarea><button>Say</button></form>
+<div class="chips">Tell it about <button data-text="curie">Marie Curie</button><button data-text="rex">Rex and a whale</button><button data-text="coffee">coffee</button><label>a text file<input type="file" id="file" aria-label="A text file to tell it"></label></div>
 </div>
-<div><h3>The brain</h3>
-<p class="says" id="says" aria-live="polite">Loading the brain...</p>
-<div class="stage" id="stage"><canvas role="img" aria-label="The neurons in 8 rows of 8, a column of 8 calming ones beside them, and the strong synapses between them as lines"></canvas></div>
-<p class="sub"><span class="key" style="background:#388bfd"></span>sees one dot, and pushes others to fire<span class="key" style="background:#d55181"></span>calms all of them<span class="key" style="border:2px solid #e6edf3"></span>sees its dot now. A line is a synapse that has grown strong. Press a neuron to numb it, and again to wake it.</p>
+<div>
+<p class="chips" style="margin-top:0"><span class="key"><i></i>lasts</span><span class="key"><i style="height:10px;vertical-align:0;opacity:.35"></i>fresh, fades</span><span class="key"><i style="background:#d55181"></i>is not</span><span class="key"><i style="width:10px;height:10px;border-radius:50%;background:none;border:2px solid #e3b341;vertical-align:-1px"></i>on its mind</span></p>
+<div class="chips"><button id="sleep">Sleep on it</button><button id="forget">Forget everything</button></div>
 </div>
-<div class="wide"><h3>Every pulse, neuron by neuron</h3>
-<div class="firing" id="firing"><canvas role="img" aria-label="A row for each neuron and a mark for each of its pulses, over the last 400 milliseconds"></canvas></div></div>
 </div>
 </section>
 
 <section class="section">
-<h2 id="synapse">One synapse</h2>
-<p>A pulse lets calcium into the sending end, and the calcium releases transmitter. That takes 1 ms to cross the gap. There it opens receptors, which push the next neuron towards firing, at -55 mV, or away from it. An electrical synapse has no gap: the pulse goes straight through.</p>
-<div class="bench"><div class="wide gap">
-<div class="row" id="kinds"><button data-kind="0" aria-pressed="true">Excitatory</button><button data-kind="1" aria-pressed="false">Inhibitory</button><button data-kind="2" aria-pressed="false">Electrical</button><button class="main" id="fire">Fire</button></div>
-<svg id="cleft" viewBox="0 0 860 210" role="img" aria-label="The sending end, the gap and the next neuron"></svg>
-<p class="sub read" id="reading"></p>
-<svg id="course" viewBox="0 0 860 250" role="img" aria-label="The voltage of the next neuron over 60 ms after one pulse, for each kind of synapse"></svg>
-</div></div>
+<h2 id="happens">What happens when you talk</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>You</th><th>In the brain</th><th>What does it</th></tr></thead>
+<tbody>
+<tr><td>Tell it "Anna loves Rex."</td><td>Two neurons grow, Anna and Rex, and a synapse between them. "A whale is not a fish" grows one that keeps the other neuron still.</td><td><a href="ask.html">Meaning</a> reads the sentence by the grammar of English. Nothing is guessed or learnt from statistics.</td></tr>
+<tr><td>Ask "Who loves Rex?"</td><td>Rex fires. The synapses that the answer goes along are open, and the pulse crosses them, 8 ms for each, until it reaches Anna.</td><td>Meaning finds the facts that answer. Each neuron is an actor, and hears the others by their pulses alone.</td></tr>
+<tr><td>Ask "Who loves a dog?"</td><td>No single synapse joins Anna and dog. The pulses go from both ends and meet: dog, poodle, Rex, Anna.</td><td>Meaning finds the way between two names, and the brain thinks along it.</td></tr>
+<tr><td>Say "she", "it" or "Curie"</td><td>It looks among what is on its mind, and shows whom it took you to mean.</td><td>The seven names spoken of last.</td></tr>
+</tbody></table></div>
 </section>
 
 <section class="section">
-<h2 id="same">The same brain everywhere</h2>
-<p>A whole life of this brain is a test of Synaptic itself: one signal, adding up, learning, three pictures remembered, and then a fingerprint of every neuron and synapse to the last bit. One lost message or one sum rounded otherwise makes it another brain. Synaptic 14.6.0 raised the same one interpreted, compiled, with its messages in other orders, on four threads, in WebAssembly, and killed eight times and resumed from disk.</p>
-<p class="actions"><button class="button primary" id="raise">Raise it in this browser</button></p>
-<p id="verdict" class="says" aria-live="polite"></p>
-<pre data-lang="text" id="report" hidden></pre>
+<h2 id="memory">Short and long memory</h2>
+<p>The brain remembers in three ways at once, as ours does, and each has its own place in the picture.</p>
+<ul>
+<li><b>On its mind</b>, ringed in gold: the seven names spoken of last. The eighth pushes out the first. This is how it knows who "she" is.</li>
+<li><b>Fresh</b>, the wide glow of a synapse: what it was told once. It fades by itself, a little with every thought that goes elsewhere.</li>
+<li><b>Lasting</b>, the solid line: it grows when something is told again, when a thought goes along it, and above all in sleep.</li>
+</ul>
+<p>Press <b>Sleep on it</b>, and the brain goes through what it was told since it slept last once more, and half of what is fresh becomes lasting. Its mind is empty then: ask "Where does she live?" and it has to ask you back whom you mean. In people too, sleep helps what was learnt by day to stay. Closing the page is a sleep as well, and when you come back it still knows what it was told.</p>
+<p>In one thing it is better than we are. A faint synapse makes a memory slow and wrong in us. Here it is only drawn faint, because Meaning keeps every fact word for word, with the place where it was told. That is why each answer can show you where it is from.</p>
+</section>
+
+<section class="section">
+<h2 id="real">What is simpler than in a real brain</h2>
+<ul>
+<li>One neuron stands for one name. In a real brain a thought of Anna is the firing of very many cells, and each of them takes part in other thoughts.</li>
+<li>Which synapses to attend to is not worked out by the neurons: the engine finds the facts, and the brain thinks along them.</li>
+<li>Each neuron is a single voltage that leaks. A synapse that says "not" calms its neighbour itself, where a brain has cells of their own for that.</li>
+<li>It understands what is said of something by its name, in English. "I like tea" has no name in it, so nothing is kept.</li>
+</ul>
 </section>
 
 <section class="section">
 <h2 id="written">How it is written</h2>
-<p>A synapse is a struct, and what it does is a few lines. A pulse releases transmitter; when the next neuron fires, a synapse that has just helped gets stronger, and one that has not gets weaker:</p>
-<pre data-fragment><code>def Synapse.release(inout s: Synapse, step: Int) -&gt; Float {
-  s = s.at(step);
-  s.pulsed = step;
-  s.calcium += 1.0;
-  let released = s.ready * s.calcium / (s.calcium + HALF_RELEASED);
-  s.ready -= released;
-  return released;
+<p>The brain is three short Synaptic files. This is all there is to a synapse's memory: what is told once is fresh, and what is told again lasts.</p>
+<pre data-fragment><code>def Synapse.strength(s: Synapse, step: Int) -&gt; Float {
+  return min(1.0, s.lasting + s.fresh_at(step));
 }
 
-def Synapse.next_fires(inout s: Synapse, step: Int, dopamine: Float) {
-  let helped = left_of(WINDOW, step - s.arrived);
-  s.learn(dopamine * (helped - UNUSED));
+def Synapse.told_again(inout s: Synapse) {
+  s.lasting += TOLD_AGAIN * (1.0 - s.lasting);
+}
+
+def Synapse.sleep(inout s: Synapse, step: Int) {
+  s.lasting = min(1.0, s.lasting + SLEPT_ON * s.fresh_at(step));
+  s.fresh = 0.0;
+  s.since = step;
 }
 </code></pre>
-<p>Which neurons reach which is in a <a href="spaces.html">space</a>, and every firing asks it. Nothing else knows the picture: no list, no picture kept, only the strengths of the synapses. The whole program is in <a href="https://github.com/svr-net/synaptic/tree/main/examples/brain">examples/brain</a>, and this page only draws what it says.</p>
-<p>It is simpler than a brain: a neuron is one voltage without branches, only excitatory synapses learn, dopamine and serotonin do one thing each, and some values are chosen so that seconds are enough to learn.</p>
+<p>The files are <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/synapse.synaptic">synapse.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/neuron.synaptic">neuron.synaptic</a> and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/memory.synaptic">memory.synaptic</a>, and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/brain.synaptic">brain.synaptic</a> is a talk with it as a program. To ask a text for more than this page does, see <a href="ask.html">Ask a Text</a>.</p>
 </section>
 </main>
 <script type="module">
+import { loadMeaning } from './meaning/meaning.js';
 const BUILD_ID = 'dev';
 const V = BUILD_ID === 'dev' ? '' : '?v=' + BUILD_ID;
-const SHEET = 64, ALL = 72, STEP = 0.5;   // neurons that see, all of them, and the milliseconds of a step
-const SEEING = '56,139,253', CALMING = '213,81,129', LIGHT = '230,237,243', DIM = '139,148,158';
-const $ = id => document.getElementById(id);
-const says = text => { $('says').textContent = text; };
-const frame = () => new Promise(requestAnimationFrame);
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const controls = [...document.querySelectorAll('main button, main input')];
-for (const c of controls) c.disabled = true;   // nothing answers before the brain is loaded
-
-await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'brain/brain.js' + V, onload: ok, onerror: no })))
-  .catch(() => { says('The brain did not load.'); throw new Error('cannot load brain/brain.js'); });
-const brain = await synapticLoad({ workers: 1 });
-
-// --- the picture it is shown, and which neurons are numbed
-const seen = new Uint8Array(SHEET), numbed = new Set();
-const dots = Array.from(seen, (_, i) => Object.assign(document.createElement('button'), { type: 'button', ariaLabel: `row ${(i >> 3) + 1}, dot ${(i & 7) + 1}`, onclick: () => show(seen.map((s, j) => j === i ? 1 - s : s)) }));
-$('eye').append(...dots);
-function show(picture, name = null) {
-  seen.set(picture);
-  dots.forEach((d, i) => { d.ariaPressed = String(!!seen[i]); });
-  for (const b of $('pictures').children) b.ariaPressed = String(b.dataset.picture === name);
-}
-const pick = async p => show(await brain.picture(BigInt(p)), String(p));
-
-// A neuron stands at (x, y) of a stage 100 wide and 82 high.
-const at = i => i < SHEET ? [7 + 10 * (i & 7), 6 + 10 * (i >> 3)] : [93, 6 + 10 * (i - SHEET)];
-const cells = Array.from({ length: ALL }, (_, i) => Object.assign(document.createElement('button'), {
-  type: 'button', ariaLabel: (i < SHEET ? 'neuron ' + (i + 1) : 'calming neuron ' + (i - SHEET + 1)) + ', numb it', ariaPressed: 'false',
-  style: `left:${at(i)[0]}%;top:${at(i)[1] / 0.82}%`,
-  onclick() { if (!numbed.delete(i)) numbed.add(i); this.ariaPressed = String(numbed.has(i)); draw(); } }));
-$('stage').append(...cells);
-// Each group of buttons is one stop for the Tab key, and the arrows move in it.
-for (const [group, across] of [[dots, 8], [cells, 8]]) group.forEach((b, i) => {
-  b.tabIndex = i ? -1 : 0;
-  b.onkeydown = e => {
-    const to = group[i + ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key] ?? NaN)];
-    if (to) { e.preventDefault(); b.tabIndex = -1; to.tabIndex = 0; to.focus(); }
-  };
-});
-
-// --- what the brain has told: its time in ms, the voltages, when each neuron fired last, its pulses, and the strengths
-let now = 0, pace = 30, volts = new Array(ALL).fill(-70), fired, pulses, strong, lit = new Set();
-const forget = () => { now = 0; volts.fill(-70); fired = new Array(ALL).fill(-1e9); pulses = []; lit = new Set(); };
-const weigh = async () => { strong = await brain.strengths(); drawLinks(); };
-
-// --- drawing
-const fit = canvas => {
-  const { width, height } = canvas.parentNode.getBoundingClientRect(), by = devicePixelRatio || 1;
-  canvas.width = width * by; canvas.height = height * by;
-  const c = canvas.getContext('2d');
-  c.scale(by, by);
-  return [c, width, height];
+const BRANCH = 'brain', ALL = 1e5;
+// What it can be told at a press, and what to ask of it then.
+const TEXTS = {
+  born: ['A neuron is a cell. Neurons fire pulses. Pulses travel along axons. Axons end at synapses. Pulses open calcium channels. Calcium releases neurotransmitters. Neurotransmitters cross the gap. Glutamate is a neurotransmitter. GABA is a neurotransmitter. Dopamine is a neurotransmitter. Dopamine is not a pulse. Glutamate excites neurons. GABA calms neurons. Learning strengthens synapses. Sleep strengthens memories. Memories are stored in synapses. The hippocampus stores new memories. The cortex stores old memories.',
+    ['What calms neurons?', 'What releases neurotransmitters?', 'How does sleep change synapses?', 'What stores new memories?']],
+  curie: ['Marie Curie was born in Warsaw. She discovered polonium and radium. Warsaw is the capital of Poland. Pierre Curie married Marie Curie. Irene Curie is the daughter of Marie Curie. Irene Curie was born in Paris.',
+    ['Who found radium?', 'Where was she born?', 'Where was the person who discovered polonium born?', 'How is radium connected to Poland?']],
+  rex: ['Rex is a poodle. A poodle is a dog. A dog is a mammal. Mammals breathe air. A whale is a mammal. A whale is not a fish. Anna loves Rex. Anna lives in Prague.',
+    ['Who loves a dog?', 'Where does she live?', 'Does Rex breathe air?', 'Is a whale a fish?', 'A whale is a fish.']],
+  coffee: ['Coffee contains caffeine. Tea contains caffeine. Caffeine blocks adenosine. Adenosine causes sleepiness. Caffeine may cause insomnia. Anna drinks coffee.',
+    ['What contains caffeine?', 'Could Anna get insomnia?', 'How is tea connected to sleepiness?']],
 };
-const links = document.createElement('canvas');
-let stage, unit, firing, wide, high;
-function size() {
-  let w, h;
-  [stage, w, h] = fit($('stage').querySelector('canvas'));
-  unit = w / 100;
-  links.width = stage.canvas.width; links.height = stage.canvas.height;
-  [firing, wide, high] = fit($('firing').querySelector('canvas'));
-  drawLinks(); draw();
-  drawCourses(); drawSynapse(at_ms);
+const $ = id => document.getElementById(id);
+const lines = text => text.split('\n').filter(Boolean);
+const node = (tag, its = {}, ...inside) => { const n = Object.assign(document.createElement(tag), its); n.append(...inside); return n; };
+const controls = [...document.querySelectorAll('.talk :is(button, textarea, input)')];
+const enable = on => { for (const c of controls) c.disabled = !on; };
+enable(false);
+
+// --- the talk
+const sources = new Map();   // the first figures of a source's SHA-256: where it was told, in this visit
+const message = (who, ...inside) => { const m = node('div', { className: who }, ...inside); $('log').append(m); $('log').scrollTop = $('log').scrollHeight; return m; };
+const aside = text => node('p', { className: 'aside' }, text);
+const offer = name => $('asks').replaceChildren(...TEXTS[name][1].map(q => node('button', { type: 'button', onclick: () => say(q) }, q)));
+
+// A fact as Meaning keeps it, with the verb "be" as one says it.
+const plain = fact => fact.replace(/(?<!may )\bnot be\b/, 'is not').replace(/(?<!may |may not )\bbe\b/, 'is');
+
+// Shows where a fact was told: the sentence that begins at that byte of its source, in the message that told it.
+function show(place) {
+  const [source, at] = place.split(':'), told = sources.get(source), from = new TextDecoder().decode(new TextEncoder().encode(told.text).slice(0, parseInt(at))).length;
+  const end = /[.!?](?=\s|$)/.exec(told.text.slice(from)), to = end ? from + end.index + 1 : told.text.length;
+  const mark = node('mark', {}, told.text.slice(from, to));
+  told.p.replaceChildren(told.text.slice(0, from), mark, told.text.slice(to));
+  mark.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
 }
-const line = (c, i, j) => { const [a, b] = at(i), [x, y] = at(j); c.beginPath(); c.moveTo(a * unit, b * unit); c.lineTo(x * unit, y * unit); c.stroke(); };
-const disc = (c, x, y, r, fill) => { c.beginPath(); c.arc(x * unit, y * unit, r * unit, 0, 7); c.fillStyle = fill; c.fill(); };
-// The synapses that have grown, which change slowly, are drawn once and laid under what fires.
-function drawLinks() {
-  const c = links.getContext('2d');
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, links.width, links.height);
-  c.scale(devicePixelRatio || 1, devicePixelRatio || 1);
-  for (let i = 0; i < SHEET; i++) for (let j = 0; j < i; j++) {
-    const s = Math.max(strong[i * SHEET + j], strong[j * SHEET + i]);
-    if (s > 0.25) { c.strokeStyle = `rgba(${SEEING},${0.3 * s})`; line(c, i, j); }
+const whence = places => {
+  const place = places.split(', ').find(p => sources.has(p.split(':')[0]));
+  if (!place) return node('span', { className: 'aside' }, ' (told earlier)');
+  const told = sources.get(place.split(':')[0]);
+  return told.p ? node('button', { type: 'button', className: 'where', title: 'Show where this was told', onclick: () => show(place) }, 'where?') : node('span', { className: 'aside' }, ` (${told.text}, byte ${parseInt(place.split(':')[1])})`);
+};
+
+const findings = async () => lines(await meaning.findings(BRANCH));
+let doubts = new Set();
+// Tells it a text, or a file, which is not shown, and says what it made of it.
+async function tell(source, p, name) {
+  const progress = name && message('it', aside(`I am reading ${name}...`));
+  const facts = await take(source, p, name, progress && (fed => { progress.firstChild.textContent = `I am reading ${name}: ${Math.round(100 * fed / source.size)} %`; }));
+  if (!facts.length) return message('it', node('p', {}, 'I found nothing to keep in that. I keep what is said of something by its name: "Anna likes tea", and not "I like tea".'));
+  const again = facts.filter(f => f[0] === 'known').length, fresh = facts.filter(f => f[0] === 'new');
+  const few = fresh.slice(0, 8).map(([, a, said, b]) => node('span', { className: 'fact' + (said.startsWith('not ') ? ' not' : '') }, `${a} – ${plain(said)} – ${b}`));
+  const reply = message('it', node('p', {}, !fresh.length ? 'I knew that. Now it will last.' : again ? `${count(fresh.length)} new to me, and ${again} I knew, which will last.` : `${count(fresh.length)} new to me.`));
+  if (few.length) reply.append(node('p', {}, ...few, fresh.length > few.length ? ` and ${fresh.length - few.length} more` : ''));
+  const now = await findings();
+  for (const f of now.filter(f => !doubts.has(f)).slice(0, 3)) {
+    const [, one, , other] = f.split('\t');
+    reply.append(node('p', {}, `But this does not go together: "${plain(one)}" and "${plain(other)}".`));
   }
+  doubts = new Set(now);
+  $('log').scrollTop = $('log').scrollHeight;
+  await look();
 }
-// The brain as it is at a time, in ms, up to a step after what was told last.
-function draw(t = now) {
-  const c = stage;
-  c.clearRect(0, 0, 100 * unit, 82 * unit);
-  c.drawImage(links, 0, 0, c.canvas.width / (devicePixelRatio || 1), c.canvas.height / (devicePixelRatio || 1));
-  const glow = fired.map(f => t < f ? 0 : Math.exp((f - t) / Math.max(3, pace / 8)));
-  // the pulses on their way, along every synapse as brightly as it is strong
-  c.lineWidth = 1;
-  for (let i = 0; i < ALL; i++) if (glow[i] > 0.05) for (let j = 0; j < ALL; j++) if (i !== j && (i < SHEET || j < SHEET)) {
-    const s = i >= SHEET ? 0.2 : j >= SHEET ? 0.1 : strong[i * SHEET + j];
-    c.strokeStyle = `rgba(${i < SHEET ? SEEING : CALMING},${glow[i] * s * 0.7})`;
-    line(c, i, j);
-    const way = t - fired[i];   // it takes 1 ms to cross
-    if (s >= 0.2 && way < 1) { const [a, b] = at(i), [x, y] = at(j); disc(c, a + (x - a) * way, b + (y - b) * way, 0.55, `rgb(${i < SHEET ? SEEING : CALMING})`); }
+const count = n => n === 1 ? 'One fact is' : `${n} facts are`;
+const take = async (source, p, name, progress) => {
+  const told = /sha1 (\w{12})/.exec(await meaning.put(BRANCH, source, { progress }))[1];
+  sources.set(told, { p, text: name || source });
+  return learn(told);
+};
+const learn = async source => lines(await brain.learn(...await Promise.all([meaning.facts(BRANCH, ALL), meaning.fields(BRANCH, ALL)]), source)).map(l => l.split('\t'));
+
+// Asks it: Meaning answers, and where the answer leaves two names apart finds the way between them; the brain thinks along both.
+async function ask(question) {
+  const answer = await meaning.ask(BRANCH, question).catch(() => '');
+  const [from, to] = lines(await brain.apart(question, answer));
+  const way = from ? await meaning.path(BRANCH, from, to).catch(() => '') : '';
+  const thought = lines(await brain.think_of(question, answer, way)).map(l => l.split('\t'));
+  await look();
+  await play(thought);
+  const reply = message('it');
+  for (const [kind, text, places] of thought) {
+    if (kind === 'says' && text) reply.append(aside(text));
+    if (kind === 'fact') reply.append(node('p', {}, plain(text) + (/[.!?]$/.test(text) ? ' ' : '. '), whence(places)));
   }
-  for (let i = 0; i < ALL; i++) {
-    const [x, y] = at(i), hue = i < SHEET ? SEEING : CALMING;
-    if (glow[i] > 0.05) disc(c, x, y, 2.6 + 2.4 * glow[i], `rgba(${hue},${0.35 * glow[i]})`);
-    disc(c, x, y, 2.6, '#0d1117');
-    disc(c, x, y, 2.6, numbed.has(i) ? `rgba(${DIM},.15)` : `rgba(${hue},${Math.min(1, 0.18 + 0.5 * Math.max(0, (volts[i] + 72) / 17) + glow[i])})`);
-    if (glow[i] > 0.05) disc(c, x, y, 2.6, `rgba(${LIGHT},${0.75 * glow[i]})`);
-    c.lineWidth = 2;
-    c.strokeStyle = lit.has(i) ? `rgb(${LIGHT})` : `rgba(${DIM},.0)`;
-    c.beginPath(); c.arc(x * unit, y * unit, 3.5 * unit, 0, 7); c.stroke();
-    if (numbed.has(i)) { c.strokeStyle = `rgb(${DIM})`; c.beginPath(); c.moveTo((x - 1.6) * unit, (y - 1.6) * unit); c.lineTo((x + 1.6) * unit, (y + 1.6) * unit); c.stroke(); }
-  }
-  // every pulse of the last 400 ms
-  const f = firing, left = 62, px = (wide - left) / 400, row = (high - 26) / (ALL + 3), from = t - 400;
-  f.clearRect(0, 0, wide, high);
-  f.font = '12px Inter, sans-serif'; f.fillStyle = `rgb(${DIM})`; f.strokeStyle = '#30363d'; f.lineWidth = 1;
-  f.fillText('sheet', 0, 32 * row); f.fillText('calming', 0, (SHEET + 8) * row); f.textAlign = 'center';
-  for (let ms = Math.max(0, Math.ceil(from / 100) * 100); ms <= t; ms += 100) {
-    const x = left + (ms - from) * px;
-    f.beginPath(); f.moveTo(x, 0); f.lineTo(x, high - 20); f.stroke();
-    f.fillText(ms + ' ms', Math.min(wide - 24, Math.max(left + 20, x)), high - 4);
-  }
-  f.textAlign = 'left';
-  while (pulses.length && pulses[0][1] < from) pulses.shift();
-  for (const [i, ms] of pulses) { f.fillStyle = `rgb(${i < SHEET ? SEEING : CALMING})`; f.fillRect(left + (ms - from) * px, (i < SHEET ? i : i + 3) * row, 2, Math.max(1.5, row - 0.5)); }
+  $('log').scrollTop = $('log').scrollHeight;
 }
 
-// --- its time goes on, `per_second` of its milliseconds in one of ours. What is done next ends what goes on.
-let turn = 0;
-async function live(mine, how, ms, per_second, dopamine) {
-  let left = ms / STEP, owed = 0, last = performance.now(), weighed = now;
-  const touched = new Uint8Array(ALL), fires = new Set();
-  how.forEach((h, i) => { touched[i] = h; });
-  lit = new Set([...how.keys()].filter(i => how[i] === 1 || how[i] === 2));
-  while (left > 0) {
-    const t = await frame();
-    if (mine !== turn) return null;
-    pace = per_second * $('speed').value;
-    owed = Math.min(left, owed + Math.min(60, t - last) / 1000 * pace / STEP);
-    last = t;
-    const n = Math.floor(owed);
-    if (n > 0) {
-      for (const i of numbed) touched[i] = 3;
-      const told = await brain.live_on(touched, BigInt(n), dopamine, Number($('serotonin').value));
-      if (mine !== turn) return null;
-      for (let i = 0; i < ALL; i++) if (touched[i] !== 1) touched[i] = 0;   // made to fire once, or numbed until now
-      now = told[0] * STEP;
-      volts = [...told.subarray(1, 1 + ALL)];
-      for (let i = 1 + ALL; i < told.length; i += 2) { fired[told[i]] = told[i + 1] * STEP; pulses.push([told[i], told[i + 1] * STEP]); fires.add(told[i]); }
-      pulses.sort((a, b) => a[1] - b[1]);
-      left -= n; owed -= n;
-      if (dopamine > 0 && now - weighed > 60) { weighed = now; await weigh(); }
-    }
-    draw(now + owed * STEP);
+async function hear(said) {
+  const p = node('p', {}, said), mine = message('you', p), question = await brain.is_question(said), meant = await brain.meant(said);
+  if (meant.replace(/\?$/, '') !== said.replace(/\?$/, '')) mine.append(aside(`you mean: ${meant}`));
+  return question ? ask(meant) : tell(meant, p);
+}
+// One thing after another, in the order it was said.
+let turn = Promise.resolve();
+const then = act => turn = turn.then(async () => {
+  $('log').ariaBusy = 'true';
+  await act().catch(e => message('it', node('p', {}, 'That was too much for me: ' + (e.message || e))));
+  $('log').ariaBusy = 'false';
+});
+const say = said => then(() => hear(said));
+const read = file => file && then(() => tell(file, null, file.name));
+
+// --- the brain, drawn: where its neurons lie, how strong its synapses are and which pulses there were is the brain's to say
+const PULSES = '56,139,253', DENIAL = '213,81,129', LIGHT = '230,237,243', GOLD = '227,179,65', DIM = '139,148,158';
+const MIDDLE = .47, REACH = .36, SLOW = 45, WAY = 8, GLOW = 700;   // how much of the picture the neurons lie in, milliseconds here for one there, those a pulse takes there, and how long a neuron stays lit here
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = $('brain'), c = canvas.getContext('2d');
+const neurons = new Map();
+let size = 1, synapses = [], flights = [], minded = [], under = null, drawing = false, until = 0;
+
+async function look() {
+  const rows = lines(await brain.picture(canvas.clientWidth < 420 ? 36 : 70)).map(l => l.split('\t')), names = [], had = new Map(synapses.map(s => [s.key, s]));
+  size = Math.min(1, 6 / Math.sqrt(rows.filter(r => r[0] === 'neuron').length));   // the more neurons, the finer all of it
+  for (const [kind, name, x, y, joins] of rows) if (kind === 'neuron') {
+    names.push(name);
+    const n = neurons.get(name) || { name, x: +x, y: +y, r: 0, lit: -1e9 };
+    neurons.set(name, Object.assign(n, { to: [+x, +y, size * (3.5 + 2 * Math.sqrt(Math.min(+joins, 16)))] }));
   }
-  return fires;
+  for (const name of neurons.keys()) if (!names.includes(name)) neurons.delete(name);
+  synapses = rows.filter(r => r[0] === 'synapse').map(([, a, b, strength, fresh, denial, thought, said]) => {
+    const key = [names[a], names[b], denial].join('\t'), { fresh: f = 0, lasting: l = 0 } = had.get(key) || {};
+    return { key, a: neurons.get(names[a]), b: neurons.get(names[b]), fresh: f, lasting: l, to: [+fresh, strength - fresh], denial: denial === '1', thought: thought === '1', said };
+  });
+  minded = lines(await brain.mind());
+  $('mind').replaceChildren(...minded.length ? ['On its mind: ', ...minded.map(name => node('button', { type: 'button', onclick: () => say(`What about ${name}?`) }, name))] : ['Nothing is on its mind.']);
+  move(900);
 }
-const nothing = new Uint8Array(SHEET);
-// A synapse that has worked needs 200 ms until its transmitter is ready again.
-const rest = mine => live(mine, nothing, Math.max(0, 200 - (now - Math.max(...fired))), 250, 0);
-async function look(mine) {
-  const done = await live(mine, seen, 1500, 320, Number($('dopamine').value)) && await rest(mine);
-  if (done) { await weigh(); draw(); }
-  return done;
+
+// Sends the pulses along the synapses thought along, and waits until the thought has reached what it reaches.
+async function play(thought) {
+  const pulses = thought.filter(p => p[0] === 'pulse').map(([, at, name]) => ({ at: +at, name })), firsts = new Map(pulses.map(p => [p.name, p.at]).reverse());
+  if (still || !pulses.length) return move(0);
+  const began = await new Promise(requestAnimationFrame);
+  flights = pulses.filter(p => neurons.has(p.name)).flatMap(({ at, name }) => [{ at: began + SLOW * at, fires: neurons.get(name) }, ...synapses.filter(s => s.thought && (s.a.name === name || s.b.name === name)).map(s => ({ at: began + SLOW * at, along: s, back: s.b.name === name }))]);
+  move(SLOW * (pulses.at(-1).at + WAY) + GLOW);
+  await new Promise(ok => setTimeout(ok, Math.min(1500, SLOW * Math.max(...firsts.values()))));
 }
-// Half of the picture at a glance, and what fires in the 30 ms after it.
-async function glance(mine) {
-  const half = await brain.half_of(seen), shown = half.reduce((a, b) => a + b, 0), all = seen.reduce((a, b) => a + b, 0);
-  const fires = await rest(mine) && await live(mine, half.map(h => 2 * h), 30, 12, 0);
-  if (!fires) return null;
-  const right = [...fires].filter(i => seen[i]).length, others = [...fires].filter(i => i < SHEET && !seen[i]).length;
-  if (!await rest(mine)) return null;
-  const few = all && all < 20 && right === shown ? ' Too few to wake the rest: a picture needs 20 dots or more.' : '';
-  return `${shown} neurons saw their dot. ${right} of the picture's ${all} fired, and ${others} other${others === 1 ? '' : 's'}.` + few;
+
+function move(long) {
+  until = Math.max(until, performance.now() + long);
+  if (!drawing) { drawing = true; requestAnimationFrame(draw); }
 }
-const newborn = async () => { await brain.be_born(); forget(); await weigh(); draw(); };
-const pause = (mine, ms) => new Promise(ok => setTimeout(() => ok(mine === turn), ms));
-async function story(mine) {
-  await newborn();
-  await pick(0);
-  says('A newborn brain. Every neuron reaches all the others, but weakly. Half of a heart is shown, once.');
-  let told = await pause(mine, 1800) && await glance(mine);
-  if (!told) return;
-  says(told + ' Nothing comes back: nothing has been learnt.');
-  if (!await pause(mine, 2600)) return;
-  says('Now it looks at the whole heart for 1.5 s. Synapses between neurons that fire together get stronger.');
-  if (!await look(mine)) return;
-  says('Half of the heart again. Watch the neurons with no ring: they do not see anything.');
-  told = await pause(mine, 1800) && await glance(mine);
-  if (!told) return;
-  says(told + ' The synapses brought back the rest. Now it is yours: draw something, let it look, and show it half.');
+
+// The outline of a brain seen from its left side, in the circle of radius 1 that the neurons lie in, and its folds.
+const OUTLINE = new Path2D('M-1.2 .22C-1.32-.16-1.2-.66-.82-.9C-.5-1.14 .2-1.2 .64-.98C1.06-.78 1.28-.34 1.22 .1C1.2 .3 1.14 .42 1.04 .5C1.1 .8 .78 1.02 .46 .92C.46 1.04 .46 1.12 .42 1.22L.18 1.22C.18 1.08 .12 .98 0 .92C-.3 1-.62 .96-.78 .74C-1 .72-1.14 .5-1.2 .22Z');
+const FOLDS = new Path2D('M-.78 .74C-.5 .5-.2 .36 .2 .3M.02-1.12C.1-.8-.06-.6 .04-.3M.62-.98C.5-.7 .7-.5 .6-.2M-.62-.98C-.5-.7-.72-.5-.6-.24M1.04 .5C.8 .42 .6 .46 .46 .92M.56 .66C.72 .62 .9 .64 1.02 .7');
+
+// Where a synapse runs: from one neuron's edge to the other's, in a bow, a denial the other way, so that what is said and denied of two lies apart.
+function course(s, [w, h]) {
+  const ax = s.a.x * w, ay = s.a.y * h, bx = s.b.x * w, by = s.b.y * h;
+  const bow = s.denial ? -.16 : .16;
+  return [ax, ay, (ax + bx) / 2 - (by - ay) * bow, (ay + by) / 2 + (bx - ax) * bow, bx, by];
 }
+const along = ([ax, ay, mx, my, bx, by], t) => [(1 - t) ** 2 * ax + 2 * t * (1 - t) * mx + t * t * bx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * my + t * t * by];
+const dot = (x, y, r, fill) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = fill; c.fill(); };
+
+function draw(now) {
+  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = devicePixelRatio || 1, circle = [W * REACH, H * REACH];
+  if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr);
+  if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.translate(W / 2, H * MIDDLE);
+  c.save();
+  c.scale(W * .385, H * .395);
+  c.fillStyle = 'rgba(88,166,255,.05)'; c.fill(OUTLINE);
+  c.restore();
+  const shape = new Path2D(), fit = new DOMMatrix([W * .385, 0, 0, H * .395, 0, 0]);
+  shape.addPath(OUTLINE, fit); shape.addPath(FOLDS, fit);
+  c.strokeStyle = `rgba(${DIM},.22)`; c.lineWidth = 1.2; c.stroke(shape);
+
+  const ease = (from, to) => still ? to : from + (to - from) * .12;
+  for (const n of neurons.values()) [n.x, n.y, n.r] = [n.x, n.y, n.r].map((v, i) => ease(v, n.to[i]));
+  const near = s => s.a === under || s.b === under;
+  for (const s of synapses) {
+    [s.fresh, s.lasting] = [s.fresh, s.lasting].map((v, i) => ease(v, s.to[i]));
+    const [ax, ay, mx, my, bx, by] = course(s, circle), colour = s.denial ? DENIAL : PULSES, shown = s.thought || near(s);
+    c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(mx, my, bx, by); c.lineCap = 'round';
+    c.strokeStyle = `rgba(${colour},${shown ? .4 : .26})`; c.lineWidth = size * (1 + 14 * s.fresh); c.stroke();
+    c.strokeStyle = `rgba(${colour},${shown ? 1 : .5})`; c.lineWidth = size * (.5 + 5 * s.lasting); c.stroke();
+  }
+  flights = flights.filter(f => {
+    const t = (now - f.at) / (SLOW * WAY);
+    if (t < 0) return true;
+    if (f.fires) { f.fires.lit = f.at; return false; }
+    if (t > 1.25) return false;
+    const path = course(f.along, circle), colour = f.along.denial ? DENIAL : LIGHT;
+    if (t <= 1) {   // the pulse, and a tail behind it
+      for (let k = 0; k < 7; k++) { const u = Math.max(0, .9 * t - .018 * k), [x, y] = along(path, f.back ? 1 - u : u); dot(x, y, 3.4 - .35 * k, `rgba(${colour},${.95 - .13 * k})`); }
+    } else {        // the transmitter, over the gap
+      const [x, y] = along(path, f.back ? .1 : .9);
+      for (let k = 0; k < 7; k++) dot(x + 26 * (t - 1) * Math.cos(k * .9), y + 26 * (t - 1) * Math.sin(k * .9), 1.4, `rgba(${colour},${1 - 4 * (t - 1)})`);
+    }
+    return true;
+  });
+  const thinks = new Set(synapses.filter(s => s.thought).flatMap(s => [s.a, s.b]));
+  for (const n of neurons.values()) {
+    const x = n.x * circle[0], y = n.y * circle[1], lit = Math.max(0, 1 - (now - n.lit) / GLOW);
+    if (lit) dot(x, y, n.r + 12 * lit, `rgba(${LIGHT},${.3 * lit})`);
+    dot(x, y, n.r, lit > .05 ? `rgb(${LIGHT})` : thinks.has(n) || n === under ? '#8fc1ff' : '#4d6a92');
+    if (minded.includes(n.name)) { c.beginPath(); c.arc(x, y, n.r + 3, 0, 7); c.strokeStyle = `rgba(${GOLD},.9)`; c.lineWidth = 1.5; c.stroke(); }
+  }
+  label(circle, W, H, thinks, near);
+  if (now < until) requestAnimationFrame(draw); else drawing = false;
+}
+
+// The names, those that matter now first, each where no other is in its way; and on the synapses thought along what they say.
+function label([w, h], W, H, thinks, near) {
+  const taken = [], clear = b => !taken.some(t => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
+  const rank = n => (n === under ? 0 : thinks.has(n) ? 1 : minded.includes(n.name) ? 2 : 3);
+  const put = (text, x, y, fill, must) => {
+    const half = c.measureText(text).width / 2, at = Math.max(half + 4 - W / 2, Math.min(W / 2 - half - 4, x)), box = [at - half - 3, y - 8, at + half + 3, y + 8];
+    if (!must && !clear(box)) return false;
+    taken.push(box);
+    c.lineJoin = 'round'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(22,27,34,.85)'; c.strokeText(text, at, y);
+    c.fillStyle = fill; c.fillText(text, at, y);
+    return true;
+  };
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const n of neurons.values()) taken.push([n.x * w - n.r, n.y * h - n.r, n.x * w + n.r, n.y * h + n.r]);
+  for (const n of [...neurons.values()].sort((a, b) => rank(a) - rank(b) || b.to[2] - a.to[2])) {
+    const first = rank(n) < 2, fill = `rgba(${LIGHT},${rank(n) < 3 ? 1 : .72})`;
+    c.font = `${first ? 600 : 500} ${first ? 13 : 12}px Inter, system-ui, sans-serif`;
+    const x = n.x * w, y = n.y * h, beside = n.r + 8 + c.measureText(n.name).width / 2;
+    [[x, y + n.r + 11], [x, y - n.r - 11], [x + beside, y], [x - beside, y]].some(at => put(n.name, ...at, fill)) || first && put(n.name, x, y + n.r + 11, fill, true);
+  }
+  c.font = 'italic 11.5px Inter, system-ui, sans-serif';
+  for (const s of synapses) if (s.thought || near(s)) { const [x, y] = along(course(s, [w, h]), .5); put(plain(s.said), x, y, `rgba(${s.denial ? '240,150,180' : '160,200,255'},1)`); }
+}
+
+const neuron_at = e => {
+  const box = canvas.getBoundingClientRect(), x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height * MIDDLE;
+  const far = n => Math.hypot(n.x * box.width * REACH - x, n.y * box.height * REACH - y), near = [...neurons.values()].sort((a, b) => far(a) - far(b))[0];
+  return near && far(near) < near.r + 12 ? near : null;
+};
+canvas.onpointermove = e => { const n = neuron_at(e); if (n !== under) { under = n; canvas.style.cursor = n ? 'pointer' : ''; move(0); } };
+canvas.onpointerleave = () => { under = null; move(0); };
+canvas.onclick = e => { const n = neuron_at(e); if (n && !$('said').disabled) say(`What about ${n.name}?`); };
+new ResizeObserver(() => move(0)).observe(canvas);
 
 // --- what can be pressed
-const act = what => async () => { const mine = ++turn; try { await what(mine); } catch (e) { says('The brain stopped: ' + (e.message || e)); } };
-$('story').onclick = act(story);
-$('newborn').onclick = act(async () => { await newborn(); says('Newborn: what it had learnt is gone.'); });
-$('look').onclick = act(async mine => { says('It looks. Synapses between neurons that fire together get stronger.'); if (await look(mine)) says('Seen. Show it half of the picture.'); });
-$('glance').onclick = act(async mine => { if (!seen.some(s => s)) return says('There is nothing to see: draw a picture first.'); says('Half of the picture, once.'); const told = await glance(mine); if (told) says(told); });
-$('pictures').onclick = e => { if (e.target.dataset.picture) pick(e.target.dataset.picture); };
-$('clear').onclick = () => show(nothing);
-for (const mood of ['dopamine', 'serotonin', 'speed']) $(mood).oninput = () => { $(mood + '-is').textContent = $(mood).value; };
-addEventListener('resize', size);
+$('say').onsubmit = e => { e.preventDefault(); const said = $('said').value.trim(); if (said) { $('said').value = ''; say(said); } };
+$('said').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('say').requestSubmit(); } };
+for (const b of document.querySelectorAll('[data-text]')) b.onclick = () => { offer(b.dataset.text); say(TEXTS[b.dataset.text][0]); };
+$('file').onchange = e => { read(e.target.files[0]); e.target.value = ''; };
+$('talk').ondragover = e => e.preventDefault();
+$('talk').ondrop = e => { e.preventDefault(); if (!$('said').disabled) read(e.dataTransfer.files[0]); };
+$('sleep').onclick = () => then(async () => {
+  const pulses = lines(await brain.sleep()).map(l => l.split('\t'));
+  await look();
+  await play(pulses);
+  message('it', node('p', {}, pulses.length ? 'I slept. What I was told went through my synapses once more, and it lasts now.' : 'I slept. There was nothing new to go through.'));
+});
+$('forget').onclick = () => then(async () => { await meaning.deleteBranch(BRANCH); location.reload(); });
 
-// --- one synapse: what the program says of each step after a pulse, drawn
-const KINDS = [['excitatory', '#388bfd'], ['inhibitory', '#d55181'], ['electrical', '#c98500']];
-const svg = (parent, tag, its, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in its) e.setAttribute(k, its[k]); if (text) e.textContent = text; parent.append(e); return e; };
-const courses = [];
-for (let k = 0n; k < 3n; k++) { const v = await brain.one_pulse(k); courses.push(Array.from({ length: v.length / 4 }, (_, s) => ({ calcium: v[4 * s], ready: v[4 * s + 1], open: v[4 * s + 2], volts: v[4 * s + 3] }))); }
-const SHOWN = 60, Y = v => 20 + (-67 - v) * 50;
-let X, cursor, points;
-function drawCourses() {
-  const g = $('course'), width = g.parentNode.clientWidth - 32, roomy = width > 600;
-  X = ms => 50 + ms * (width - 80) / SHOWN;
-  X.back = x => (x - 50) * SHOWN / (width - 80);
-  g.replaceChildren(); g.setAttribute('viewBox', `0 0 ${width} 250`);
-  $('cleft').setAttribute('viewBox', roomy ? '0 0 860 210' : '200 0 460 210');
-  for (const v of [-67, -68, -69, -70, -71]) { svg(g, 'line', { class: 'grid', x1: 50, x2: X(SHOWN), y1: Y(v), y2: Y(v) }); svg(g, 'text', { x: 42, y: Y(v) + 4, 'text-anchor': 'end' }, v === -67 ? '-67 mV' : String(v)); }
-  for (let ms = 0; ms <= SHOWN; ms += 10) svg(g, 'text', { x: X(ms), y: 242, 'text-anchor': 'middle' }, ms === SHOWN ? '60 ms' : String(ms));
-  courses.forEach((c, k) => svg(g, 'path', { class: 'line', stroke: KINDS[k][1], d: 'M' + c.slice(0, SHOWN / STEP + 1).map((r, s) => X(s * STEP) + ' ' + Y(r.volts).toFixed(1)).join('L') }));
-  [[6.5, 36, 'mV towards firing'], [13, 190, 'mV away from it'], [2.5, 148, 'mV, at once']].forEach(([ms, y, how], k) => svg(g, 'text', { class: 'name', x: X(ms), y },
-    KINDS[k][0] + (roomy ? `: ${Math.max(...courses[k].map(r => Math.abs(r.volts + 70))).toFixed(1)} ${how}` : '')));
-  cursor = svg(g, 'line', { stroke: 'var(--muted)', y1: 14, y2: 224 });
-  points = KINDS.map(([, hue]) => svg(g, 'circle', { r: 4.5, fill: hue, stroke: '#0d1117', 'stroke-width': 2 }));
+// --- it wakes up
+const failed = e => { message('it', node('p', {}, 'The brain did not load: ' + (e.message || e))); $('said').placeholder = ''; throw e; };
+const meaning = await loadMeaning({ suffix: V }).catch(failed);
+await new Promise((ok, no) => document.head.append(node('script', { src: 'brain/brain.js' + V, onload: ok, onerror: () => no(new Error('no brain/brain.js')) }))).catch(failed);
+const brain = await synapticLoad({ workers: 1 }).catch(failed);
+const knew = (await meaning.branches()).includes(BRANCH) ? (await learn('')).length : 0;
+if (knew) {
+  await brain.sleep();
+  doubts = new Set(await findings());
+  message('it', node('p', {}, `I slept since you were here. I still know ${knew} facts.`));
+} else {
+  const p = node('p', {}, TEXTS.born[0]);
+  message('it', node('p', {}, 'I am new here. This is all I was born with:'), p);
+  await take(TEXTS.born[0], p).catch(failed);
 }
-const cleft = $('cleft'), parts = {};
-svg(cleft, 'path', { d: 'M0 70H190Q250 20 330 20Q392 20 392 105Q392 190 330 190Q250 190 190 140H0Z', fill: 'var(--code)', stroke: 'var(--border)' });
-parts.calcium = svg(cleft, 'path', { d: 'M0 70H190Q250 20 330 20Q392 20 392 105Q392 190 330 190Q250 190 190 140H0Z', fill: '#3fb950' });
-svg(cleft, 'path', { d: 'M860 10H520Q468 10 468 105Q468 200 520 200H860Z', fill: 'var(--code)', stroke: 'var(--border)' });
-parts.next = svg(cleft, 'path', { d: 'M860 10H520Q468 10 468 105Q468 200 520 200H860Z' });
-parts.channel = [70, 105, 140].map(y => svg(cleft, 'rect', { x: 386, y: y - 7, width: 88, height: 14, rx: 7, fill: 'var(--code)', stroke: 'var(--muted)' }));
-svg(cleft, 'text', { class: 'name', x: 16, y: 110 }, 'the neuron that fires');
-svg(cleft, 'text', { class: 'name', x: 844, y: 110, 'text-anchor': 'end' }, 'the next neuron');
-parts.name = svg(cleft, 'text', { x: 430, y: 14, 'text-anchor': 'middle' }, 'the gap');
-parts.spark = svg(cleft, 'circle', { r: 9, cy: 105, fill: '#e6edf3' });
-const HELD = 30;   // dots of transmitter
-parts.dots = Array.from({ length: HELD }, (_, i) => svg(cleft, 'circle', { r: 5 }));
-const home = i => [368 - 21 * Math.floor(i / 6) - (i % 2) * 6, 45 + 24 * (i % 6)];
-let kind = 0, course = 0, at_ms = 0;
-function drawSynapse(ms) {
-  at_ms = ms;
-  const s = Math.min(SHOWN / STEP, Math.floor(ms / STEP)), r = courses[kind][s], hue = KINDS[kind][1], electrical = kind === 2, peak = Math.max(...courses[kind].map(c => c.open));
-  cursor.setAttribute('x1', X(ms)); cursor.setAttribute('x2', X(ms));
-  points.forEach((p, k) => { p.setAttribute('cx', X(s * STEP)); p.setAttribute('cy', Y(courses[k][s].volts)); });
-  parts.calcium.setAttribute('opacity', 0.35 * r.calcium);
-  parts.next.setAttribute('fill', hue); parts.next.setAttribute('opacity', Math.min(0.5, Math.abs(r.volts + 70) / 5));
-  for (const c of parts.channel) c.setAttribute('visibility', electrical ? 'visible' : 'hidden');
-  parts.name.textContent = electrical ? 'no gap' : 'the gap';
-  parts.spark.setAttribute('visibility', ms < (electrical ? 1 : 0.25) && ms > 0 ? 'visible' : 'hidden');
-  parts.spark.setAttribute('cx', electrical ? 330 + 200 * ms : 60 + 1200 * ms);
-  const ready = Math.round(HELD * r.ready), gone = Math.round(HELD * (1 - courses[kind][0].ready));
-  parts.dots.forEach((d, i) => {
-    const [x, y] = home(i), out = i >= HELD - gone, on = ms > 0 && out && !electrical, way = Math.min(1, ms);
-    d.setAttribute('fill', hue);
-    d.setAttribute('cx', on ? x + (470 - x) * way : x); d.setAttribute('cy', y);
-    d.setAttribute('opacity', electrical ? 0 : !on || ms < 1 ? 1 : i < ready ? 0 : r.open / peak);
-  });
-  $('reading').textContent = `${(s * STEP).toFixed(1)} ms after the pulse: calcium ${r.calcium.toFixed(2)}` + (electrical ? '' : `, transmitter ready ${Math.round(100 * r.ready)} %, receptors open ${Math.round(100 * r.open / peak)} % of their most`) + `, the next neuron at ${r.volts.toFixed(2)} mV`;
-}
-// The first 5 ms, in which it all happens, go slowly.
-async function fire() {
-  const mine = ++course;
-  let ms = 0, last = await frame();  // a frame is timed from its start, which can lie before the press
-  while (ms < SHOWN) {
-    const t = await frame();
-    if (mine !== course) return;
-    ms = Math.min(SHOWN, ms + Math.min(60, t - last) / 1000 * (ms < 5 ? 1.6 : 14));
-    last = t;
-    drawSynapse(ms);
-  }
-}
-$('fire').onclick = fire;
-$('kinds').onclick = e => { if (!e.target.dataset.kind) return; kind = Number(e.target.dataset.kind); for (const b of $('kinds').children) if (b.dataset.kind) b.ariaPressed = String(b === e.target); fire(); };
-// Under the pointer the chart shows that time.
-$('course').onpointermove = e => { const box = $('course').getBoundingClientRect(), ms = X.back(e.clientX - box.left); if (ms >= 0 && ms <= SHOWN) { course++; drawSynapse(ms); } };
-
-// --- the whole life, in a program of its own, compared with what it is known to say
-$('raise').onclick = async () => {
-  $('raise').disabled = true;
-  const lines = [], began = performance.now();
-  $('report').hidden = false; $('report').textContent = '';
-  $('verdict').textContent = 'A life of 11 seconds goes by...';
-  try {
-    const its = await synapticLoad({ workers: 1, print: text => { lines.push(text); $('report').textContent += text + '\n'; } });
-    await its.whole_life();
-    await its.close();
-    const took = ((performance.now() - began) / 1000).toFixed(1), known = await (await fetch('brain/brain.expected' + V)).text();
-    $('verdict').textContent = lines.join('\n') + '\n' === known ? `The same brain, to the last bit, in ${took} s.` : 'Another brain: Synaptic has an error in this browser.';
-  } catch (e) { $('verdict').textContent = 'The life ended early: ' + (e.message || e); }
-  $('raise').disabled = false;
-};
-
-// --- begin
-forget();
-strong = await brain.strengths().catch(() => null) ?? new Float64Array(SHEET * SHEET);
-await newborn().catch(() => {});
-size();
-await pick(0);
-for (const c of controls.concat(dots, cells)) c.disabled = false;
-if (still) says('A newborn brain. Let it look at the picture, and then show it half.'); else $('story').click();
+await look();
+offer('born');
+enable(true);
+$('said').placeholder = 'Tell me something, or ask';
+$('log').ariaBusy = 'false';
 </script>

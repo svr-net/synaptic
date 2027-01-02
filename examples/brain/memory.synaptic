@@ -1,0 +1,526 @@
+// What a brain was told, as neurons and synapses: a neuron for each name, and for each fact a synapse between the two it joins. The
+// facts are Meaning's (meaning/README.md), which reads them in a text and finds those that answer a question; here they are what is
+// thought along. Beside them: of whom or what was spoken last, and where each neuron lies in the picture of the brain.
+import "std:list";
+import "std:num";
+import "std:text";
+import "std:text" as text;
+import "neuron.synaptic";
+
+struct Fact {
+  joined: Joined,
+  said: String,
+}
+
+struct Place {
+  x: Float,
+  y: Float,
+}
+
+// `lines` has each fact as an answer tells it, `had` the same with where it was told, as each telling counts once. `called` finds a name by
+// its small letters, `joins` says how many facts have it. `lately` are the names spoken of last, the last of them first; `today` the facts
+// told since it slept last, `thought` those of the last thought, by their places in `facts`. `clock` is its time, in steps.
+struct Memory {
+  facts: List<Fact>,
+  lines: Map<String, Int>,
+  had: Map<String, Bool>,
+  called: Map<String, String>,
+  joins: Map<String, Int>,
+  lately: List<String>,
+  today: List<Int>,
+  thought: Map<Int, Bool>,
+  clock: Int,
+  places: Map<String, Place>,
+}
+
+// Of the names spoken of last this many are on its mind, so that "she" can be one of them, and this many in the picture.
+const ON_ITS_MIND = 7;
+const LATELY = 24;
+// How many of the facts told since it slept last are gone through in sleep, the last of them.
+const REPLAYED = 30;
+// How often the places of a picture's neurons are evened out.
+const ROUNDS = 150;
+// How strongly they are drawn to the middle: as much as they push one another apart when they fill the circle, and a little less.
+const INWARD = 1.8;
+// The words a question opens with, and the openings of one for all that is known of a name.
+const ASKING = [
+  "who", "whom", "whose", "what", "which", "when", "where", "why", "how", "is", "are", "was",
+  "were", "does", "do", "did", "can", "could", "will", "would", "has", "have", "had", "should",
+  "may"
+];
+const ALL_OF = [
+  "tell me about ", "what do you know about ", "what do you know of ", "what about ", "how about "
+];
+
+def Memory.empty() -> Memory {
+  return Memory([], [:], [:], [:], [:], [], [], [:], 0, [:]);
+}
+
+// One fact of what was told, and whether it was known before.
+struct Told {
+  fact: Fact,
+  known: Bool,
+}
+
+// Takes in what was told, given twice, by Meaning's `facts` as answers tell it and by its `fields`, all of it each time: what is new here
+// since the last time, and what the source `source` says, should it have been told before. A fact that was known makes its synapse
+// stronger, a new one makes a synapse.
+def Memory.learn(inout m: Memory, facts: String, fields: String, source: String) -> List<Told> with actor_io {
+  let as_told = lines(facts);
+  let as_fields = lines(fields);
+  var out: List<Told> = [];
+  for i in 0 .. min(len(as_told), len(as_fields)) {
+    let f = split(as_fields[i], "\t");
+    let line = split(as_told[i], "\t");
+    if (len(f) >= 7 && (!has(m.had, as_told[i]) || source != "" && starts_with(line[1], source))) {
+      m.had[as_told[i]] = true;
+      let kind = match (f[1]) {
+        "not" => Inhibitory,
+        _ => Excitatory,
+      };
+      let fact = Fact(Joined(f[0], f[5], kind), trim(f[1] + " " + f[4]));
+      out.append(Told(fact, has(m.lines, line[0])));
+      if (!has(m.lines, line[0])) {
+        m.lines[line[0]] = len(m.facts);
+        m.today.append(len(m.facts));
+        m.facts.append(fact);
+        for name in [f[5], f[0]] {
+          m.called[lower(name)] = name;
+          m.joins[name] = unwrap_or(get(m.joins, name), 0) + 1;
+        }
+      }
+      wire(f[0], f[5], kind, m.clock);
+      m.speak_of(f[5]);
+      m.speak_of(f[0]);
+    }
+  }
+  return out;
+}
+
+def Memory.speak_of(inout m: Memory, name: String) {
+  let others = keep(m.lately, fn(one) => one != name);
+  m.lately = concat([name], slice(others, 0, min(LATELY - 1, len(others))));
+}
+
+// What is on its mind: its short-term memory.
+def Memory.mind(m: Memory) -> List<String> {
+  return slice(m.lately, 0, min(ON_ITS_MIND, len(m.lately)));
+}
+
+private def words_of(said: String) -> List<String> {
+  var words: List<String> = [];
+  for word in split(said, " ") {
+    let plain = strip(word);
+    if (plain != "") {
+      words.append(plain);
+    }
+  }
+  return words;
+}
+
+// A word without the marks around it.
+private def strip(word: String) -> String {
+  let b = bytes(word);
+  var from = 0;
+  var to = len(b);
+  while (from < to && !in_word(b[from])) {
+    from += 1;
+  }
+  while (to > from && !in_word(b[to - 1])) {
+    to -= 1;
+  }
+  return match (ends_with(slice(word, from, to), "'s")) {
+    true => slice(word, from, to - 2),
+    false => slice(word, from, to),
+  };
+}
+
+private def in_word(b: U8) -> Bool {
+  return is_letter(b) || is_digit(b) || b >= 128;
+}
+
+// What one of many may be called: "synapses", "axes", "memories".
+private def one_of(many: String) -> List<String> {
+  var out = [many];
+  for ending in [["s", ""], ["es", ""], ["ies", "y"]] {
+    if (ends_with(many, ending[0])) {
+      out.append(slice(many, 0, len(many) - len(ending[0])) + ending[1]);
+    }
+  }
+  return out;
+}
+
+// The names a question or an answer has, in their order, the longest first where one holds another.
+def Memory.named(m: Memory, said: String) -> List<String> {
+  let words = words_of(lower(said));
+  var names: List<String> = [];
+  var i = 0;
+  while (i < len(words)) {
+    var taken = 1;
+    var long = min(6, len(words) - i);
+    while (long > 0) {
+      for one in one_of(text.join(slice(words, i, i + long), " ")) {
+        if (long > 0 && has(m.called, one)) {
+          names.append(m.called[one]);
+          taken = long;
+          long = 0;
+        }
+      }
+      long -= 1;
+    }
+    i += taken;
+  }
+  return dedup(names);
+}
+
+// Whether what is said asks, and does not tell.
+def asks(said: String) -> Bool {
+  let words = split(lower(trim(said)), " ");
+  return ends_with(trim(said), "?") || !ends_with(trim(said), ".") && (contains(ASKING, words[0]) || starts_with(lower(trim(said)), ALL_OF[0]));
+}
+
+// What is said, as Meaning is to be told or asked it. In its first sentence "she" and "it" are who or what was spoken of last, and "Curie"
+// is Marie Curie, or whichever Curie was spoken of last; of what comes later the reader knows by itself. "What about Rex?" asks for
+// all that is known, which Meaning tells of a name alone.
+def Memory.meant(m: Memory, said: String) -> String {
+  let plain = trim(said);
+  var words = split(plain, " ");
+  var in_first = true;
+  for i in 0 .. len(words) {
+    let word = strip(words[i]);
+    if (in_first && word != "") {
+      let named = m.named(text.join(slice(words, 0, i), " "));
+      let next = match (i + 1 < len(words)) {
+        true => strip(words[i + 1]),
+        false => "",
+      };
+      let whose = contains(["his", "its", "their"], lower(word)) || lower(word) == "her" && next != "";
+      var stands = "";
+      if (is_pronoun(lower(word))) {
+        // A name that the sentence has before "his" is whose it is; before "him" it is another.
+        if (!whose || len(named) == 0) {
+          stands = unwrap_or(find(m.mind(), fn(name) => !contains(named, name) && (!is_person(lower(word)) || is_own(name))), "");
+        }
+        if (stands != "") {
+          stands = match (is_own(stands)) {
+            true => "",
+            false => "the ",
+          } + stands + match (whose) {
+            true => "'s",
+            false => "",
+          };
+        }
+      } else if (is_own(word) && len(word) > 1 && !is_own(next) && !(i > 0 && is_own(strip(words[i - 1]))) && !has(m.called, lower(word))) {
+        let first = i == 0;
+        let part = fn(name: String) => ends_with(name, " " + word) || !first && starts_with(name, word + " ");
+        stands = unwrap_or(find(concat(m.lately, sorted(values(m.called))), part), "");
+      }
+      if (stands != "") {
+        words[i] = text.replace(words[i], word, stands);
+      }
+      in_first = !(ends_with(words[i], ".") || ends_with(words[i], "!") || ends_with(words[i], "?"));
+    }
+  }
+  let meant = text.join(words, " ");
+  for opening in ALL_OF {
+    let names = m.named(meant);
+    if (starts_with(lower(meant), opening) && len(names) == 1) {
+      return names[0];
+    }
+  }
+  return meant + match (asks(plain) && !ends_with(meant, "?")) {
+    true => "?",
+    false => "",
+  };
+}
+
+private def is_person(pronoun: String) -> Bool {
+  return contains(["he", "she", "him", "her", "his"], pronoun);
+}
+
+private def is_pronoun(word: String) -> Bool {
+  return is_person(word) || contains(["it", "its", "they", "them", "their"], word);
+}
+
+// Whether a name is one of its own, as its capital tells: Anna, and not poodle.
+private def is_own(name: String) -> Bool {
+  return lower(name) != name;
+}
+
+// An answer of Meaning's: what it remarks of it first, the sentences it makes with where each was told, and the facts, by their places in
+// `facts`. `fits` says whether the facts answer the question, and are not only near it or a guess.
+struct Answer {
+  remark: String,
+  sentences: List<String>,
+  facts: List<Int>,
+  fits: Bool,
+}
+
+private def Memory.read(m: Memory, answer: String) -> Answer {
+  var out = Answer("", [], [], false);
+  var part = "";
+  for line in lines(answer) {
+    let of = split(line, "\t");
+    let is_part = starts_with(line, "  ") && !starts_with(line, "    ");
+    if (is_part || len(of) == 1 && !starts_with(line, " ")) {
+      if (is_part) {
+        part = trim(line);
+      }
+      if (out.remark == "" && (!is_part || part == "may fit")) {
+        out.remark = trim(line);
+      }
+    } else if (part == "in words" && starts_with(line, " ")) {
+      out.sentences.append(trim(line));
+    } else if (has(m.lines, trim(of[0]))) {
+      // `ask` has the facts in parts, set in, and `path` in none.
+      out.facts.append(m.lines[trim(of[0])]);
+      out.fits = out.fits || part != "nearby" && part != "may fit";
+    }
+  }
+  return out;
+}
+
+// Two names that an answer leaves apart, if the question has one that the facts of its answer do not reach: what joins them is for Meaning
+// to say (`path`). Where no fact answers it, two that the question itself names.
+def Memory.apart(m: Memory, question: String, answer: String) -> List<String> {
+  let named = m.named(question);
+  let a = m.read(answer);
+  let facts = match (a.fits) {
+    true => a.facts,
+    false => [],
+  };
+  let from = match (len(facts) > 0) {
+    true => m.facts[facts[0]].joined.a,
+    false => unwrap_or(first(named), ""),
+  };
+  var reached: Map<String, Bool> = [from: true];
+  for round in facts {
+    for i in facts {
+      let j = m.facts[i].joined;
+      if (has(reached, j.a) || has(reached, j.b)) {
+        reached[j.a] = true;
+        reached[j.b] = true;
+      }
+    }
+  }
+  return match (find(named, fn(name) => !has(reached, name))) {
+    Some(name) => [from, name],
+    None => [],
+  };
+}
+
+// Whether a sentence tells what joins two names, as it does when it has both.
+private def tells(m: Memory, sentence: String, j: Joined) -> Bool {
+  let named = m.named(sentence);
+  return contains(named, j.a) && contains(named, j.b);
+}
+
+// A thought: what it says first, the sentences it says it in, each with where it was told, and the pulses it was.
+struct Thought {
+  says: String,
+  sentences: List<String>,
+  firings: List<Firing>,
+}
+
+// Thinks of a question along the facts that answer it and those of the way `way` that joins what the answer leaves apart. The neurons of
+// what it names fire, and where it names none that the brain has, that of what the first fact is about.
+def Memory.think(inout m: Memory, question: String, answer: String, way: String) -> Thought with actor_io {
+  let a = m.read(answer);
+  var w = m.read(way);
+  for line in lines(way) {
+    // A step of the way that no sentence tells is told as it stands.
+    match (get(m.lines, split(line, "\t")[0])) {
+      Some(i) => {
+        let j = m.facts[i].joined;
+        if (!any(w.sentences, fn(s: String) => tells(m, split(s, "\t")[0], j))) {
+          w.sentences.append(line);
+        }
+      }
+      None => {
+      }
+    }
+  }
+  let joined = len(w.facts) > 0;
+  let facts = match (joined && !a.fits) {
+    true => w.facts,
+    false => dedup(concat(a.facts, w.facts)),
+  };
+  let sentences = match (joined && !a.fits) {
+    true => w.sentences,
+    false => dedup(concat(a.sentences, w.sentences)),
+  };
+  var cues = m.named(question);
+  let says = match (len(facts)) {
+    0 if len(cues) == 0 && any(words_of(lower(question)), is_pronoun) => "Whom or what do you mean? Nothing is on my mind.",
+    0 => "I know nothing of that yet.",
+    _ if joined && !a.fits => "No one fact says just that. This is what joins them:",
+    _ if !a.fits => "I was not told just that. What I know beside it:",
+    _ if a.remark == "may fit" => "This may be what you ask for:",
+    _ if starts_with(a.remark, "no fact has") => "In other words than yours:",
+    _ => "",
+  };
+  let all = m.facts;
+  let along = collect(facts, fn(i: Int) => all[i].joined);
+  if (len(cues) == 0 && len(along) > 0) {
+    cues = [along[0].a];
+  }
+  for j in reversed(along) {
+    m.speak_of(j.b);
+    m.speak_of(j.a);
+  }
+  let firings = m.fire(cues, facts);
+  return Thought(says, sentences, firings);
+}
+
+private def Memory.fire(inout m: Memory, cues: List<String>, facts: List<Int>) -> List<Firing> with actor_io {
+  m.thought = [:];
+  for i in facts {
+    m.thought[i] = true;
+  }
+  let all = m.facts;
+  m.clock += steps(LONGEST + BETWEEN);
+  return think(cues, collect(facts, fn(i: Int) => all[i].joined), m.clock);
+}
+
+// Sleeps: goes through what it was told since it slept last once more; then what is fresh becomes lasting, and nothing
+// is on its mind. Gives the pulses.
+def Memory.sleep(inout m: Memory) -> List<Firing> with actor_io {
+  let today = slice(m.today, max(0, len(m.today) - REPLAYED), len(m.today));
+  let all = m.facts;
+  let firings = m.fire(dedup(collect(today, fn(i: Int) => all[i].joined.a)), today);
+  for name in keys(m.joins) {
+    Neuron(name) ! Sleep(m.clock + steps(LONGEST));
+  }
+  m.today = [];
+  m.lately = [];
+  return firings;
+}
+
+// A neuron in the picture of the brain, in a circle of radius 1, and how many facts have it.
+struct Shown {
+  name: String,
+  at: Place,
+  joins: Int,
+}
+
+// A synapse in it, between two of its neurons by their numbers: how strong, how much of that is fresh, of which kind, what it says, and whether the last thought went
+// along it.
+struct Seen {
+  a: Int,
+  b: Int,
+  strength: Float,
+  fresh: Float,
+  kind: Kind,
+  said: String,
+  thought: Bool,
+}
+
+struct Picture {
+  neurons: List<Shown>,
+  synapses: List<Seen>,
+}
+
+// The brain as far as `most` neurons show it: those spoken of last, and then those that the most facts have.
+def Memory.picture(inout m: Memory, most: Int) -> Picture with actor_io {
+  let joins = m.joins;
+  let by_joins = sorted_by(keys(joins), fn(x, y) => joins[x] > joins[y] || joins[x] == joins[y] && x < y);
+  let names = slice(dedup(concat(m.lately, by_joins)), 0, min(most, len(joins)));
+  var number: Map<String, Int> = [:];
+  for i in 0 .. len(names) {
+    number[names[i]] = i;
+  }
+  // One synapse for all that is said of two names, but for what denies it.
+  var synapses: List<Seen> = [];
+  var which: Map<Joined, Int> = [:];
+  for i in 0 .. len(m.facts) {
+    let fact = m.facts[i];
+    let j = fact.joined;
+    if (has(number, j.a) && has(number, j.b) && j.a != j.b) {
+      match (get(which, j)) {
+        Some(at) => {
+          synapses[at].said += ", " + fact.said;
+          synapses[at].thought = synapses[at].thought || has(m.thought, i);
+        }
+        None => {
+          which[j] = len(synapses);
+          let strength = await Neuron(j.b) ? Strength(End(j.a, j.kind), m.clock + steps(LONGEST));
+          synapses.append(Seen(number[j.a], number[j.b], strength[0], strength[1], j.kind, fact.said, has(m.thought, i)));
+        }
+      }
+    }
+  }
+  m.lay_out(names, synapses);
+  let places = m.places;
+  return Picture(collect(names, fn(name) => Shown(name, places[name], joins[name])), synapses);
+}
+
+// Gives each neuron a place: neurons push one another apart, synapses draw them together, and all of it stays in the circle. What has
+// a place keeps near it, and a picture with nothing new in it stays as it is.
+private def Memory.lay_out(inout m: Memory, names: List<String>, synapses: List<Seen>) {
+  let n = len(names);
+  let had = m.places;
+  if (all(names, fn(name) => has(had, name))) {
+    return;
+  }
+  var at: List<Place> = [];
+  for i in 0 .. n {
+    // A new one begins beside one it is joined to, or else by turns around the middle.
+    let turn = 2.4 * float(i);
+    var place = Place(0.7 * cos(turn), 0.7 * sin(turn));
+    for s in synapses {
+      let other = match (s.a == i) {
+        true => s.b,
+        false => match (s.b == i) {
+          true => s.a,
+          false => i,
+        },
+      };
+      if (has(m.places, names[other])) {
+        let beside = m.places[names[other]];
+        place = Place(beside.x + 0.1 * cos(turn), beside.y + 0.1 * sin(turn));
+      }
+    }
+    at.append(unwrap_or(get(m.places, names[i]), place));
+  }
+  let apart = 1.5 / sqrt(float(n));
+  // The more synapses one has, the less each of them draws, so that what is joined to much is no knot.
+  var drawn = collect(range(0, n), fn(i: Int) => 2.0);
+  for s in synapses {
+    drawn[s.a] += 1.0;
+    drawn[s.b] += 1.0;
+  }
+  for round in 0 .. ROUNDS {
+    var push = collect(range(0, n), fn(i) => Place(-INWARD * at[i].x, -INWARD * at[i].y));
+    for i in 0 .. n {
+      for j in 0 .. i {
+        let x = at[i].x - at[j].x;
+        let y = at[i].y - at[j].y;
+        let by = apart * apart / (x * x + y * y + 0.0001);
+        push[i].x += x * by;
+        push[i].y += y * by;
+        push[j].x -= x * by;
+        push[j].y -= y * by;
+      }
+    }
+    for s in synapses {
+      let x = at[s.a].x - at[s.b].x;
+      let y = at[s.a].y - at[s.b].y;
+      let by = 3.0 * sqrt(x * x + y * y) / (apart * max(drawn[s.a], drawn[s.b]));
+      push[s.a].x -= x * by;
+      push[s.a].y -= y * by;
+      push[s.b].x += x * by;
+      push[s.b].y += y * by;
+    }
+    let most = 0.1 * (1.0 - float(round) / float(ROUNDS));
+    for i in 0 .. n {
+      let long = sqrt(push[i].x * push[i].x + push[i].y * push[i].y) + 0.000001;
+      let x = at[i].x + push[i].x * min(1.0, most / long);
+      let y = at[i].y + push[i].y * min(1.0, most / long);
+      let out = max(1.0, sqrt(x * x + y * y));
+      at[i] = Place(x / out, y / out);
+    }
+  }
+  for i in 0 .. n {
+    m.places[names[i]] = at[i];
+  }
+}

@@ -1,387 +1,94 @@
-// The life of a brain, from one pulse to a memory: `synaptic run brain.synaptic`. What is measured is printed, and is the same to
-// the last bit in every way a program can run; what has to hold for a brain is asserted, and stops the run when it does not.
-import "std:hash";
+// A brain that grows from what it is told: each name is a neuron, an actor that hears the others by their pulses alone, and each fact a
+// synapse (neuron.synaptic, synapse.synaptic, memory.synaptic). A question makes the neurons of what it names fire, with
+// attention on the facts that answer it, and the thought goes from neuron to neuron. A denial is a synapse that keeps the next one still.
+// What is told once is fresh and fades; what is told again, thought of or slept on lasts.
+//
+// The facts and the answers are given here as Meaning tells them (`meaning facts`, `meaning ask`); the page
+// https://svr-net.github.io/synaptic/brain.html has them from Meaning itself (live.synaptic).
 import "std:list";
 import "std:text";
-import "neuron.synaptic";
+import "memory.synaptic";
 
-def usual() -> Mood {
-  return Mood(1.0, 1.0);
+system {
+  threads: 0,
 }
 
-def main() with actor_io, approx_route {
-  one_signal();
-  adding_up();
-  learning();
-  a_life();
-}
-
-def column(text: String, width: Int) -> String {
-  return pad_left(text, width, " ");
-}
-
-// ---- 1. One signal, from one neuron to the next ----
-// What a pulse at 0 ms does to the synapse and the next neuron, step by step.
-def course(kind: Kind) -> List<Reading> with actor_io {
-  let names = [str(kind) + " sender", str(kind) + " receiver"];
-  place(slice(names, 0, 1), kind);
-  place(slice(names, 1, 2), Excitatory);
-  wire(names[0], names[1], 1.0);
-  let _ = grow(names);
-  var readings: List<Reading> = [];
-  for step in 0 .. steps(200.0) {
-    live(names, step + 1, usual(), fn(i, now) => match (i == 0 && now == 0) {
-      true => Sparked,
-      false => Untouched,
-    });
-    readings.append(await Neuron(names[1]) ? Measure(names[0]));
+// Tells it facts, each of a name, "not" or nothing, what is said and another name, and prints what is new.
+def tell(inout m: Memory, source: String, facts: List<List<String>>) with actor_io {
+  var as_told: List<String> = [];
+  var as_fields: List<String> = [];
+  for i in 0 .. len(facts) {
+    let f = facts[i];
+    let at = source + ":" + str(20 * i);
+    as_told.append(join([f[0], trim(f[1] + " " + f[2]), f[3]], " ") + "\t" + at);
+    as_fields.append(join([f[0], f[1], "", "", f[2], f[3], at], "\t"));
   }
-  return readings;
-}
-
-struct Effect {
-  begins: Float,
-  most: Float,
-}
-
-// When a pulse begins to move the next neuron, and the furthest it does.
-def effect_of(readings: List<Reading>) -> Effect {
-  let moved = collect(readings, fn(r) => r.volts - REST);
-  let begins = unwrap_or(find_index(moved, fn(mv) => abs(mv) > 0.001), -1);
-  return Effect(float(begins) * TICK, fold(moved, 0.0, fn(most: Float, mv) => match (abs(mv) > abs(most)) {
-    true => mv,
-    false => most,
-  }));
-}
-
-def one_signal() with actor_io {
-  print("1. ONE SIGNAL: a neuron fires at 0 ms, and a synapse carries it to the next one\n");
-  print("       ms   calcium   transmitter ready   receptors open   next neuron");
-  let readings = course(Excitatory);
-  for ms in [0.0, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 199.0] {
-    let r = readings[steps(ms)];
-    let ready = fixed(100.0 * r.synapse.ready, 0) + " %";
-    print(column(fixed(ms, 1), 9) + column(fixed(r.synapse.calcium, 2), 10) + column(ready, 20) + column(fixed(r.open, 4), 17) + column(fixed(r.volts, 1) + " mV", 14));
+  let told = m.learn(join(as_told, "\n"), join(as_fields, "\n"), source);
+  for t in told {
+    print(match (t.known) {
+      true => "known  ",
+      false => "new    ",
+    } + join([t.fact.joined.a, t.fact.said, t.fact.joined.b], " - "));
   }
-  let excites = effect_of(readings);
-  let calms = effect_of(course(Inhibitory));
-  let joins = effect_of(course(Electrical));
-  print("\n   excitatory: from", fixed(excites.begins, 1), "ms on, at most", fixed(excites.most, 1), "mV towards firing");
-  print("   inhibitory: from", fixed(calms.begins, 1), "ms on, at most", fixed(-calms.most, 1), "mV away from it");
-  print("   electrical: from", fixed(joins.begins, 1), "ms on, at most", fixed(joins.most, 1), "mV towards firing");
-  assert(excites.most > 0.0 && calms.most < 0.0, "one kind excites, the other calms");
-  assert(steps(excites.begins) == steps(1.0) && steps(joins.begins) == 1, "only a chemical synapse has a gap to cross");
 }
 
-// ---- 2. Many signals, added up to one decision ----
-// Whether a neuron fires when others fire `apart` ms one after another, the inhibitory ones first.
-def fires(excitatory: Int, inhibitory: Int, apart: Float) -> Bool with actor_io {
-  let sum = "sum " + str([excitatory, inhibitory]) + str(apart);
-  let calming = collect(range(0, inhibitory), fn(i) => sum + " calming " + str(i));
-  let exciting = collect(range(0, excitatory), fn(i) => sum + " exciting " + str(i));
-  place(push(exciting, sum), Excitatory);
-  place(calming, Inhibitory);
-  let senders = concat(calming, exciting);
-  for sender in senders {
-    wire(sender, sum, 0.5);
-  }
-  let names = push(senders, sum);
-  let _ = grow(names);
-  let until = len(senders) * steps(apart) + steps(20.0);
-  live(names, until, usual(), fn(i, step) => match (i < len(senders) && step == i * steps(apart)) {
-    true => Sparked,
-    false => Untouched,
+// Asks it a question: Meaning's answer, and the way it gives between two names that the answer leaves apart.
+def ask(inout m: Memory, question: String, answer: List<String>, way: List<String>) with actor_io {
+  let meant = m.meant(question);
+  print("");
+  print(question + match (meant == question) {
+    true => "",
+    false => "  (" + meant + ")",
   });
-  return len(await Neuron(sum) ? Firings(0)) > 0;
-}
-
-def adding_up() with actor_io {
-  var enough = 1;
-  while (!fires(enough, 0, 0.0)) {
-    enough += 1;
+  let apart = m.apart(meant, join(answer, "\n"));
+  if (len(apart) > 0) {
+    print("  what joins " + apart[0] + " and " + apart[1] + "?");
   }
-  let apart = fires(enough, 0, 5.0);
-  let calmed = fires(enough, 5, 0.0);
-  print("\n2. ADDING UP: a neuron fires only when enough comes in together\n");
-  print("   it takes", enough, "pulses at once to make it fire");
-  print("   the same", enough, "one after another, 5 ms apart: fires", apart);
-  print("   the same", enough, "at once, with 5 inhibitory ones: fires", calmed);
-  assert(enough > 1 && !apart && !calmed, "a neuron adds up what comes in");
-}
-
-// ---- 3. Learning: the synapse changes with what the two neurons do ----
-// The strength of a synapse that began at 0.5, after five rounds of 200 ms in which the next neuron fires at 10 ms and
-// the pulse comes at `pulse_at`.
-def practised(pulse_at: Float, dopamine: Float) -> Float with actor_io {
-  let names = ["teacher", "learner"];
-  place(names, Excitatory);
-  wire(names[0], names[1], 0.5);
-  let _ = grow(names);
-  let turn = steps(200.0);
-  let at = [steps(pulse_at), steps(10.0)];
-  live(names, 5 * turn, Mood(dopamine, 1.0), fn(i, step) => match (step % turn == at[i]) {
-    true => Sparked,
-    false => Untouched,
-  });
-  return (await Neuron(names[1]) ? Measure(names[0])).synapse.strength;
-}
-
-def learning() with actor_io {
-  let helped = practised(5.0, 1.0);
-  let late = practised(15.0, 1.0);
-  let unused = practised(-1.0, 1.0);
-  let taught = collect([0.0, 0.5, 2.0], fn(dopamine) => practised(5.0, dopamine));
-  print("\n3. LEARNING: a synapse of strength 0.50, after the next neuron has fired five times\n");
-  print("   its pulse came 5 ms before:", fixed(helped, 2));
-  print("   its pulse came 5 ms after: ", fixed(late, 2));
-  print("   it had no pulse:           ", fixed(unused, 2));
-  print("   5 ms before, with dopamine at 0, 0.5 and 2:", join(collect(taught, fn(s) => fixed(s, 2)), ", "));
-  assert(helped > 0.5 && unused < 0.5 && late < unused, "what helps gets stronger, the rest weaker");
-  assert(taught[0] == 0.5 && taught[1] > 0.5 && taught[1] < helped && taught[2] > helped, "dopamine sets how fast");
-}
-
-// ---- 4. A life: pictures are seen, kept in the strengths of many synapses, and remembered ----
-// The sheet is the neurons that see a picture, in 8 rows of 8, each connected to all the others. The calming ones are
-// inhibitory, and each is connected with all of the sheet both ways.
-const SHEET = 64;
-const CALMING = 8;
-// For how many milliseconds a picture is looked at, how long it takes until all is quiet again, and how much firing is
-// one moment.
-const LOOK = 1500.0;
-const QUIET = 200.0;
-const MOMENT = 30.0;
-
-// A life goes on from `now`. It is told from its beginning whenever the process starts; what the neurons have lived
-// already they do not live again, but still know.
-struct Life {
-  names: List<String>,
-  now: Int,
-}
-
-// A number from 0 to 1 that looks like chance and is the same on every run.
-def chance(i: Int, step: Int) -> Float {
-  var x = u64(step * (SHEET + CALMING) + i + 1) * 0x9E3779B97F4A7C15;
-  x = (x ^ x >> 30) * 0xBF58476D1CE4E5B9;
-  x = (x ^ x >> 27) * 0x94D049BB133111EB;
-  return float((x ^ x >> 31) >> 11) / 9007199254740992.0;
-}
-
-// Whether a neuron whose part of a picture is looked at is made to fire now: about 40 times a second, at times of its own.
-def looking(i: Int, step: Int) -> Bool {
-  return chance(i, step) < 0.04 * TICK;
-}
-
-// Shows a picture at a glance, which makes its neurons fire once, or for some milliseconds. What was fired in the first moment.
-def Life.see(inout life: Life, picture: List<Bool>, ms: Float, numbed: Int, mood: Mood) -> List<Int> with actor_io {
-  let begins = life.now;
-  let ends = begins + steps(ms);
-  life.now = ends + steps(QUIET);
-  live(life.names, life.now, mood, fn(i, step) {
-    if (i == numbed) {
-      return Numbed;
-    }
-    if (i < SHEET && picture[i] && (step == begins && ms == 0.0 || step < ends && looking(i, step))) {
-      return Sparked;
-    }
-    return Untouched;
-  });
-  return life.moment(begins);
-}
-
-// How often each neuron of the sheet fired in the moment that begins at a step.
-def Life.moment(life: Life, begins: Int) -> List<Int> with actor_io {
-  var pulses: List<Int> = [];
-  for name in slice(life.names, 0, SHEET) {
-    let firings = await Neuron(name) ? Firings(begins);
-    pulses.append(lower_bound(firings, begins + steps(MOMENT)));
+  let thought = m.think(meant, join(answer, "\n"), join(way, "\n"));
+  for line in concat(match (thought.says) {
+    "" => [],
+    _ => [thought.says],
+  }, thought.sentences) {
+    print("  " + line);
   }
-  return pulses;
-}
-
-def seen_in(rows: List<String>) -> List<Bool> {
-  return collect(bytes(join(rows, "")), fn(dot) => dot == 35);
-}
-
-// A heart, a corner and a seven.
-def the_pictures() -> List<List<Bool>> {
-  return [seen_in(["........", ".##..##.", ".######.", ".######.", "..####..", "...##...", "........", "........"]), seen_in(["##......", "##......", "##......", "##......", "##......", "##......", "##......", "########"]), seen_in(["########", "......##", "......##", "......##", "......##", "......##", "......##", "......##"])];
-}
-
-def size_of(picture: List<Bool>) -> Int {
-  return count(picture, fn(seen) => seen);
-}
-
-// The upper half of a picture.
-def half(picture: List<Bool>) -> List<Bool> {
-  var left = size_of(picture) / 2;
-  var upper: List<Bool> = [];
-  for seen in picture {
-    upper.append(seen && left > 0);
-    left -= int(seen);
-  }
-  return upper;
-}
-
-def fired(pulses: List<Int>) -> List<Bool> {
-  return collect(pulses, fn(n) => n > 0);
-}
-
-// Pictures beside one another.
-def draw(pictures: List<List<Bool>>) {
-  for row in 0 .. 8 {
-    var line = "";
-    for picture in pictures {
-      for seen in slice(picture, 8 * row, 8 * row + 8) {
-        line += match (seen) {
-          true => " #",
-          false => " .",
-        };
-      }
-      line += "     ";
-    }
-    print("  " + trim_end(line));
+  for f in thought.firings {
+    print(pad_left(str(f.at), 7, " ") + " ms  " + f.name);
   }
 }
 
-def everyone() -> List<String> {
-  return collect(range(0, SHEET + CALMING), fn(i) => "neuron " + str(i));
+def percent(x: Float) -> String {
+  return pad_left(str(round(100.0 * x)) + " %", 9, " ");
 }
 
-// The neurons of a life, all newborn when it has not begun yet.
-def begin_life() -> Life with actor_io {
-  let names = everyone();
-  let sheet = slice(names, 0, SHEET);
-  let calming = slice(names, SHEET, len(names));
-  place(sheet, Excitatory);
-  place(calming, Inhibitory);
-  for from in sheet {
-    for to in sheet {
-      if (from != to) {
-        wire(from, to, 0.1);
-      }
-    }
-    for other in calming {
-      wire(from, other, 0.5);
-      wire(other, from, 1.0);
-    }
+def show_synapses(inout m: Memory) with actor_io {
+  let seen = m.picture(20);
+  print("");
+  print("synapse                   strength  of it fresh");
+  for s in seen.synapses {
+    let name = join([seen.neurons[s.a].name, s.said, seen.neurons[s.b].name], " - ");
+    print(pad_right(name, 25, " ") + percent(s.strength) + "    " + percent(s.fresh));
   }
-  if (lived_by(names) == 0) {
-    let _ = grow(names);
-  }
-  return Life(names, 0);
 }
 
-def a_life() with actor_io, approx_route {
-  let titles = ["heart", "corner", "seven"];
-  let pictures = the_pictures();
-  var life = begin_life();
-  // Without dopamine nothing is learnt, so what is asked of the synapses leaves them as they are.
-  let asking = Mood(0.0, 1.0);
-  var before: List<List<Int>> = [];
-  for picture in pictures {
-    let pulses = life.see(half(picture), 0.0, NEVER, asking);
-    before.append(pulses);
-  }
-  var looked_from: List<Int> = [];
-  for picture in pictures {
-    looked_from.append(life.now);
-    let _ = life.see(picture, LOOK, NEVER, usual());
-  }
-  print("\n4. MEMORY: half of a picture is shown, and the synapses bring back the rest\n");
-  print("   what is shown       before learning     after looking at each for", fixed(LOOK / 1000.0, 1), "s");
-  var recalled: List<List<Int>> = [];
-  for p in 0 .. len(pictures) {
-    let pulses = life.see(half(pictures[p]), 0.0, NEVER, asking);
-    recalled.append(pulses);
-    let right = count(range(0, SHEET), fn(i) => pulses[i] > 0 && pictures[p][i]);
-    let wrong = size_of(fired(pulses)) - right;
-    draw([half(pictures[p]), fired(before[p]), fired(pulses)]);
-    print("   the", titles[p], "after:", right, "of its", size_of(pictures[p]), "neurons, and", wrong, "others\n");
-    assert(fired(before[p]) == half(pictures[p]), "before learning nothing is brought back");
-    assert(right >= size_of(pictures[p]) - 2 && wrong == 0, "after learning the picture is brought back");
-  }
-  var least = SHEET;
-  for i in 0 .. SHEET {
-    if (pictures[0][i]) {
-      let pulses = life.see(half(pictures[0]), 0.0, i, asking);
-      recalled.append(pulses);
-      least = min(least, size_of(fired(pulses)));
-    }
-  }
-  print("   with any one of its neurons numbed, the heart still brings back", least, "of the other", size_of(pictures[0]) - 1);
-  assert(least >= size_of(pictures[0]) - 3, "no single neuron holds the memory");
-  var calmer: List<Int> = [];
-  for serotonin in [0.1, 1.0] {
-    let pulses = life.see(half(pictures[0]), 0.0, NEVER, Mood(0.0, serotonin));
-    calmer.append(fold(pulses, 0, fn(sum: Int, n) => sum + n));
-  }
-  print("   with serotonin at 0.1 and at 1, half of the heart sets off", join(collect(calmer, fn(n) => str(n)), " and "), "pulses");
-  assert(calmer[0] > calmer[1], "with little serotonin the sheet is less calm");
-  reminded(life, titles, looked_from, recalled);
-  whole(life);
-}
-
-// ---- 5. What the space knows of the life ----
-// How many milliseconds after one moment of looking the next begins.
-const NEXT = 10.0;
-
-// Every moment in which a picture was looked at is put into the space where its firing puts it, and linked to what it
-// showed. Of each picture that was brought back the space is asked what it is like, and then what that showed. It is
-// asked of all that the space holds: with a tag, of so few, it would compare them one by one, and not use its links.
-def reminded(life: Life, titles: List<String>, looked_from: List<Int>, recalled: List<List<Int>>) with actor_io, approx_route {
-  put(Brain, titles);
-  var moments = 0;
-  for p in 0 .. len(titles) {
-    for m in 0 .. steps(LOOK) / steps(NEXT) {
-      let pulses = life.moment(looked_from[p] + m * steps(NEXT));
-      if (any(pulses, fn(n) => n > 0)) {
-        let name = "moment " + str(moments);
-        put(Brain, name, at: place_of_firing(pulses));
-        link(Brain, name, "showed", titles[p]);
-        moments += 1;
-      }
-    }
-  }
-  var right = 0;
-  var found = 0;
-  for r in 0 .. len(recalled) {
-    // The first three were the pictures, each once; all after them were the heart.
-    let title = titles[match (r < len(titles)) {
-      true => r,
-      false => 0,
-    }];
-    let at = place_of_firing(recalled[r]);
-    let like = collect(nearest(Brain, at, 5), fn(hit) => hit.name);
-    let exactly = collect(nearest(Brain, at, 5, exact: true), fn(hit) => hit.name);
-    for name in like {
-      right += len(match (name) -["showed"]-> (title) in Brain);
-      found += int(contains(exactly, name));
-    }
-  }
-  let asked = 5 * len(recalled);
-  print("\n5. REMINDED: the space holds", moments, "moments of looking, and is asked what each of", len(recalled), "memories is like\n");
-  print("  ", right, "of", asked, "answers showed the same picture, and", found, "of", asked, "are those a look at all of them finds");
-  assert(right == asked, "a memory is like the moments it was made in");
-  assert(found * 10 >= asked * 9, "the search along the links finds what is nearest");
-}
-
-def place_of_firing(pulses: List<Int>) -> Vec {
-  return collect(pulses, fn(n) => float(n));
-}
-
-// ---- 6. The whole brain ----
-def whole(life: Life) with actor_io {
-  var sent = 0;
-  var heard = 0;
-  var prints: Bytes = [];
-  for name in life.names {
-    let firings = await Neuron(name) ? Firings(0);
-    sent += len(firings) * len(match all (name) -[]-> () in Brain);
-    heard += await Neuron(name) ? Heard();
-    prints = concat(prints, await Neuron(name) ? Fingerprint());
-  }
-  print("\n6. THE WHOLE BRAIN, after", life.now, "steps of", TICK, "ms\n");
-  print("  ", sent, "pulses were sent to a neuron, and", heard, "were heard");
-  print("   fingerprint of every neuron and synapse, to the last bit:", hex(sha256(prints)));
-  assert(sent == heard, "every pulse is heard once");
+def main() with actor_io {
+  var m = Memory.empty();
+  tell(inout m, "one", [["Rex", "", "be", "poodle"], ["poodle", "", "be", "dog"], ["dog", "", "be", "mammal"], ["mammal", "", "breathe", "air"]]);
+  tell(inout m, "two", [["whale", "", "be", "mammal"], ["whale", "not", "be", "fish"], ["Anna", "", "love", "Rex"], ["Anna", "", "live in", "Prague"]]);
+  ask(inout m, "Who loves Rex?", ["  in words", "    Anna loves Rex.\ttwo:40", "  fits", "    Anna love Rex\ttwo:40"], []);
+  // Who was spoken of last, in short-term memory.
+  ask(inout m, "Where does she live?", ["  in words", "    Anna lives in Prague.\ttwo:60", "  fits", "    Anna live in Prague\ttwo:60"], []);
+  // The facts of the answer stop at Rex, and the way to "dog" goes on from there.
+  ask(inout m, "Who loves a dog?", ["  in words", "    Anna loves Rex.\ttwo:40", "  fits", "    Anna love Rex\ttwo:40"], ["  in words", "    Anna loves Rex.\ttwo:40", "    Rex is a poodle.\tone:0", "    Poodles are dogs.\tone:20", "Anna love Rex\ttwo:40", "Rex be poodle\tone:0", "poodle be dog\tone:20"]);
+  // A denial: both ends fire, and the thought goes no further.
+  ask(inout m, "Is a whale a fish?", ["  in words", "    Whales are not fish.\ttwo:20", "  fits", "    whale not be fish\ttwo:20"], []);
+  ask(inout m, "Who sells dogs?", [], []);
+  // What was thought of is stronger, and what was not has faded a little.
+  show_synapses(inout m);
+  print("");
+  tell(inout m, "three", [["whale", "", "be", "mammal"]]);
+  let firings = m.sleep();
+  print("slept, in " + str(len(firings)) + " pulses");
+  show_synapses(inout m);
+  // Its mind is empty after sleep: it knows where Anna lives, and not who is meant.
+  ask(inout m, "Where does she live?", [], []);
 }

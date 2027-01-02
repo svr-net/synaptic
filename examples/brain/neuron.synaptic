@@ -1,23 +1,14 @@
-// A neuron is an actor: what it is stays its own, and all it hears of the others is their pulses. What kind it is, and
-// which neurons it reaches, is in the space. Voltages are in millivolts.
-import "std:hash";
+// A neuron is an actor: what it is stays its own, and all it hears of the others is their pulses. Voltages are in millivolts.
 import "std:list";
 import "synapse.synaptic";
 
-// A neuron lies in its kind, and a link to each neuron it reaches is labelled with the strength the synapse there has
-// at birth.
-space Brain {
-  dim: 64,
-  seed: 1,
-}
-
-// From a pulse to its effect on the next neuron, in milliseconds.
-const CROSSING = 1.0;
+// From a pulse to its effect on the next neuron, in milliseconds: along the axon and across the gap.
+const WAY = 8.0;
 // A neuron at rest, where it fires, and where that leaves it. It cannot fire again within `SILENT` milliseconds.
 const REST = -70.0;
 const THRESHOLD = -55.0;
 const RESET = -75.0;
-const SILENT = 2.0;
+const SILENT = 8.0;
 // How many milliseconds a push lasts.
 const LEAK = 20.0;
 // The voltage each transmitter draws a neuron to, and how many milliseconds it is in the gap before it is taken back.
@@ -25,205 +16,205 @@ const GLUTAMATE_PULLS = 0.0;
 const GLUTAMATE_STAYS = 2.0;
 const GABA_PULLS = -80.0;
 const GABA_STAYS = 8.0;
-// The receptors of a synapse of strength 1. They are counted in whole numbers, as a count is the same in whatever order
-// the pulses came. What all of them do when they are open, and what comes through an electrical synapse.
+// The receptors of a synapse of strength 1. They are counted in whole numbers, as a count is the same in whatever order the pulses came.
+// What all of them do when they are open; and how much more those do on which attention is, whatever the synapse's strength.
 const RECEPTORS = 1000000000.0;
 const OPEN = 0.055;
-const JOLT = 5.0;
-
-// What is done to a neuron from outside: a push that makes any rested one fire, or a drug that keeps it from firing.
-enum Touch {
-  Untouched,
-  Sparked,
-  Numbed,
-}
-
+const ATTENTION = 8.0;
+// What is done from outside to a neuron that is thought of first.
 const SPARK = 30.0;
+// A thought ends when no neuron has fired for `QUIET` milliseconds, or after `LONGEST`. Before the next one all come to rest.
+const QUIET = 24.0;
+const LONGEST = 160.0;
+const BETWEEN = 1000.0;
 
-// The chemicals that reach all neurons: how fast synapses learn, and how strongly the inhibitory ones work.
-struct Mood {
-  dopamine: Float,
-  serotonin: Float,
+// A synapse as one of the two neurons knows it: the other, and the kind. Two neurons may be joined by one of each kind: told that it is, and that it is not.
+struct End {
+  other: String,
+  kind: Kind,
 }
 
-// Transmitter on its way across the gap, and the step at which it arrives.
+// Transmitter on its way, and the step at which it arrives.
 struct Parcel {
-  from: String,
+  end: End,
   released: Float,
   arrives: Int,
 }
 
-// What can be measured of a neuron and one synapse on it: its voltage, how far its receptors are open, and the synapse.
-struct Reading {
-  volts: Float,
-  open: Float,
-  synapse: Synapse,
+// What a neuron did: when it fired, if it did, and whom its pulse goes to.
+struct Did {
+  fired: Int,
+  reached: List<End>,
 }
 
-// `lived` is how many steps it has lived, `firings` the steps in which it fired, `heard` how many pulses it has heard.
 actor Neuron [pinned: true] {
-  state lived: Int = 0;
   state volts: Float = REST;
   state glutamate: Float = 0.0;
   state gaba: Float = 0.0;
-  state synapses: Map<String, Synapse> = [:];
+  state synapses: Map<End, Synapse> = [:];
+  // those on it
+  state reaches: List<End> = [];
+  // those at the end of its axon
+  state attended: List<End> = [];
   state crossing: List<Parcel> = [];
-  state firings: List<Int> = [];
-  state heard: Int = 0;
+  state lived: Int = 0;
+  state fired: Int = NEVER;
 
-  // Born, or born again: the space says which neurons reach it, and how.
-  on Grow() -> Int {
-    var grown: Map<String, Synapse> = [:];
-    for way in match all (self.key) <-[]- () in Brain {
-      grown[way[2]] = Synapse.new(kind_of(way[2]), unwrap(parse_float(way[1])));
+  // What joins this neuron to another was told, once more.
+  on Grow(end: End, step: Int) {
+    match (get(synapses, end)) {
+      Some(s) => {
+        synapses[end].told_again();
+      }
+      None => {
+        synapses[end] = Synapse.new(step);
+      }
     }
-    synapses = grown;
-    lived = 0;
+  }
+
+  on Reach(end: End) {
+    if (!contains(reaches, end)) {
+      reaches.append(end);
+    }
+  }
+
+  // A thought begins: the neuron is at rest again, and attention is on some of its synapses.
+  on Attend(ends: List<End>, step: Int) {
     volts = REST;
     glutamate = 0.0;
     gaba = 0.0;
-    crossing = [];
-    firings = [];
-    heard = 0;
-    return len(grown);
+    attended = ends;
+    lived = step;
   }
 
-  // A pulse that is told again is heard once.
-  on Pulse(from: String, step: Int) {
-    if (synapses[from].pulsed < step) {
-      let released = synapses[from].release(step);
-      crossing.append(Parcel(from, released, step + match (synapses[from].kind) {
-        Electrical => 1,
-        _ => steps(CROSSING),
-      }));
-      heard += 1;
-    }
+  on Pulse(end: End, step: Int) {
+    let released = synapses[end].release(step);
+    crossing.append(Parcel(end, released, step + steps(WAY)));
   }
 
-  // Lives the steps from `from` on, one for each touch. What it has lived already it does not live again; only its pulse
-  // is sent again, as it may have been lost on its way when the process was killed.
-  on Live(from: Int, touches: List<Touch>, mood: Mood) -> Int {
-    for i in 0 .. len(touches) {
-      let step = from + i;
-      if (step == lived) {
-        lived += 1;
-        let fired = unwrap_or(last(firings), NEVER);
-        // What has crossed binds to the receptors.
-        if (len(crossing) > 0) {
-          var opened = [0, 0, 0];
-          for parcel in crossing {
-            if (parcel.arrives == step) {
-              let kind = match (synapses[parcel.from].kind) {
-                Excitatory => 0,
-                Inhibitory => 1,
-                Electrical => 2,
-              };
-              opened[kind] += round(RECEPTORS * synapses[parcel.from].strength * parcel.released);
-              synapses[parcel.from].arrive(step, fired, mood.dopamine);
-            }
-          }
-          crossing = keep(crossing, fn(parcel) => parcel.arrives > step);
-          glutamate += OPEN * float(opened[0]) / RECEPTORS;
-          gaba += OPEN * mood.serotonin * float(opened[1]) / RECEPTORS;
-          volts += JOLT * float(opened[2]) / RECEPTORS;
+  // Lives up to a step, and says what it did on the way. It fires once at most, as a pulse's way is as long as a neuron is silent.
+  on Live(until: Int, sparked: Bool) -> Did {
+    var fires = NEVER;
+    for step in lived .. until {
+      // What has crossed binds to the receptors.
+      var opened = [0, 0];
+      for parcel in crossing {
+        if (parcel.arrives == step) {
+          let minded = contains(attended, parcel.end);
+          let strength = match (minded) {
+            true => ATTENTION,
+            false => synapses[parcel.end].strength(step),
+          };
+          opened[match (parcel.end.kind) {
+            Excitatory => 0,
+            Inhibitory => 1,
+          }] += round(RECEPTORS * strength * parcel.released);
+          synapses[parcel.end].arrived = step;
         }
-        // All of it is added up in one voltage, and the transmitter is taken back.
-        volts += TICK * ((REST - volts) / LEAK + glutamate * (GLUTAMATE_PULLS - volts) + gaba * (GABA_PULLS - volts));
-        glutamate = glutamate * left_of(GLUTAMATE_STAYS, 1);
-        gaba = gaba * left_of(GABA_STAYS, 1);
-        if (touches[i] == Sparked) {
-          volts += SPARK;
-        }
-        if (volts >= THRESHOLD && touches[i] != Numbed && step - fired >= steps(SILENT)) {
-          volts = RESET;
-          firings.append(step);
-          for sender in keys(synapses) {
-            synapses[sender].next_fires(step, mood.dopamine);
-          }
+      }
+      crossing = keep(crossing, fn(parcel) => parcel.arrives > step);
+      glutamate += OPEN * float(opened[0]) / RECEPTORS;
+      gaba += OPEN * float(opened[1]) / RECEPTORS;
+      // All of it is added up in one voltage, and the transmitter is taken back.
+      volts += TICK * ((REST - volts) / LEAK + glutamate * (GLUTAMATE_PULLS - volts) + gaba * (GABA_PULLS - volts));
+      glutamate = glutamate * left_of(GLUTAMATE_STAYS, 1);
+      gaba = gaba * left_of(GABA_STAYS, 1);
+      if (sparked && step == lived) {
+        volts += SPARK;
+      }
+      if (volts >= THRESHOLD && step - fired >= steps(SILENT)) {
+        volts = RESET;
+        fired = step;
+        fires = step;
+        for end in keys(synapses) {
+          synapses[end].next_fires(step);
         }
       }
     }
-    // It fires once at most in the steps it is told of at once, and the space knows whom it reaches.
-    let fired = unwrap_or(last(firings), NEVER);
-    if (fired >= from) {
-      for way in match all (self.key) -[]-> () in Brain {
-        Neuron(way[2]) ! Pulse(self.key, fired);
+    lived = max(lived, until);
+    if (fires == NEVER) {
+      return Did(NEVER, []);
+    }
+    for end in reaches {
+      Neuron(end.other) ! Pulse(End(self.key, end.kind), fires);
+    }
+    return Did(fires, reaches);
+  }
+
+  // What is fresh becomes lasting.
+  on Sleep(step: Int) {
+    for end in keys(synapses) {
+      synapses[end].sleep(step);
+    }
+  }
+
+  // How strong a synapse on it is, and how much of that is fresh.
+  on Strength(end: End, step: Int) -> List<Float> {
+    return [synapses[end].strength(step), synapses[end].fresh_at(step)];
+  }
+}
+
+// Joins two neurons, either way, as what is told of one thing and another is thought of from both.
+def wire(a: String, b: String, kind: Kind, step: Int) with actor_io {
+  for ends in [[a, b], [b, a]] {
+    Neuron(ends[0]) ! Reach(End(ends[1], kind));
+    Neuron(ends[1]) ! Grow(End(ends[0], kind), step);
+  }
+}
+
+// A neuron fired, `at` milliseconds into the thought.
+struct Firing {
+  name: String,
+  at: Float,
+}
+
+// What joins two neurons, and how.
+struct Joined {
+  a: String,
+  b: String,
+  kind: Kind,
+}
+
+// A thought: some neurons fire, with attention on some of the synapses, and their pulses go on from neuron to neuron. Only those that a
+// pulse reaches are awake, so a thought takes as long in a large brain as in a small one. Gives the firings, in their order.
+def think(first: List<String>, along: List<Joined>, begins: Int) -> List<Firing> with actor_io {
+  var awake: List<String> = [];
+  var known: Map<String, Bool> = [:];
+  var firings: List<Firing> = [];
+  var reached = first;
+  var from = begins;
+  var last = begins;
+  while (from - last <= steps(QUIET) && from - begins < steps(LONGEST)) {
+    for name in reached {
+      if (!has(known, name)) {
+        known[name] = true;
+        awake.append(name);
+        var ends: List<End> = [];
+        for j in along {
+          if (j.a == name || j.b == name) {
+            ends.append(End(match (j.a == name) {
+              true => j.b,
+              false => j.a,
+            }, j.kind));
+          }
+        }
+        Neuron(name) ! Attend(ends, from);
       }
     }
-    return lived;
-  }
-
-  on Lived() -> Int {
-    return lived;
-  }
-
-  on Measure(from: String) -> Reading {
-    return Reading(volts, glutamate + gaba, synapses[from].at(lived - 1));
-  }
-
-  on Volts() -> Float {
-    return volts;
-  }
-
-  // The steps in which it fired, from one on.
-  on Firings(from: Int) -> List<Int> {
-    return slice(firings, lower_bound(firings, from), len(firings));
-  }
-
-  on Heard() -> Int {
-    return heard;
-  }
-
-  // All that it is, to the last bit.
-  on Fingerprint() -> Bytes {
-    return sha256(concat(pack(synapses), pack([volts, glutamate, gaba])));
-  }
-}
-
-// Puts neurons of one kind into the space.
-def place(names: List<String>, kind: Kind) with actor_io {
-  put(Brain, str(kind));
-  put(Brain, names, in: str(kind));
-}
-
-def wire(from: String, to: String, strength: Float) with actor_io {
-  link(Brain, from, str(strength), to);
-}
-
-def kind_of(name: String) -> Kind with actor_io {
-  return match (over(Brain, name)[0].name) {
-    "Excitatory" => Excitatory,
-    "Inhibitory" => Inhibitory,
-    _ => Electrical,
-  };
-}
-
-// Newborn neurons; how many synapses they have.
-def grow(names: List<String>) -> Int with actor_io {
-  let born = collect(names, fn(name) => Neuron(name) ? Grow());
-  return fold(born, 0, fn(sum: Int, synapses) => sum + await synapses);
-}
-
-// The steps that all of the neurons have lived.
-def lived_by(names: List<String>) -> Int with actor_io {
-  let lived = collect(names, fn(name) => Neuron(name) ? Lived());
-  return fold(lived, -NEVER, fn(least: Int, one) => min(least, await one));
-}
-
-// Lets neurons live up to a step. They are told at once of as many steps as a pulse takes to cross, and of the next ones
-// when all have answered: each has sent its pulses by then, so they are with their receivers in time. It goes on from
-// where the neurons are, and tells them the last steps again, for the pulses that a killed process may have lost. An
-// electrical pulse crosses in one step: neurons with such synapses are let live one step at a time.
-def live(names: List<String>, until: Int, mood: Mood, touch: Fn(Int, Int) -> Touch) with actor_io {
-  let neurons = collect(names, fn(name) => Neuron(name));
-  let at_once = steps(CROSSING);
-  var from = max(0, lived_by(names) - at_once);
-  while (from < until) {
-    let to = min(until, from + at_once);
-    let answers = collect(range(0, len(neurons)), fn(i) => neurons[i] ? Live(from, collect(range(from, to), fn(step) => touch(i, step)), mood));
-    for answer in answers {
-      let _ = await answer;
+    reached = [];
+    let until = from + steps(WAY);
+    let answers = collect(awake, fn(name) => Neuron(name) ? Live(until, from == begins));
+    for i in 0 .. len(answers) {
+      let did = await answers[i];
+      if (did.fired != NEVER) {
+        firings.append(Firing(awake[i], TICK * float(did.fired - begins)));
+        last = from;
+        for end in did.reached {
+          reached.append(end.other);
+        }
+      }
     }
-    from = to;
+    from = until;
   }
+  return sorted_by(firings, fn(x, y) => x.at < y.at);
 }

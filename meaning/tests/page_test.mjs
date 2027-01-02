@@ -5,8 +5,8 @@
 // page again with ?math=gpu, where the browser's WebGPU runs the engine's kernels if it has one (EXPECT_WEBGPU=1: it must):
 // the page checks itself the same, and an answer is the CPU's. Before that storage.html, whose drawing of a whole index must hold what the
 // engine keeps, and walkthrough.html, which replays recorded output: its sentences and questions are put to the site's engine, and what
-// it shows must be what the engine says. And brain.html: its brain must bring back a picture it has looked at from half of it, and not one it
-// has not, and come out the same in this browser as it is known to be.
+// it shows must be what the engine says. And brain.html, told and asked as a reader would: the thought must
+// reach the answer, a contradiction be seen, and what it was told be there after a reload and gone once it is told to forget.
 //   node meaning/tests/page_test.mjs SITE_DIR|URL    (playwright-core; CHROME: the browser's path, else the installed Chrome)
 // A URL is that of ask.html. Its query (?build=COMMIT after a deploy) goes with every page and file asked for here, so that no copy of the
 // site before is judged in place of the new one.
@@ -361,29 +361,41 @@ try {
   check('steps: no wider than a phone, no error on the page', !shown.wide && stepErrors.length === 0, stepErrors.join('; '));
   await steps.close();
 
-  // The brain: nothing comes back before it has looked at the picture, all of it after, and its whole life prints what it is known to.
-  const brain = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' });
+  // The brain. It is asked what no one fact says, who "she" is, and where it was told a thing.
+  const brain = await browser.newPage({ viewport: { width: 390, height: 800 } });
   const brainErrors = [];
   brain.on('pageerror', e => brainErrors.push(e.message));
-  await brain.goto(at('brain.html'));
-  const pressed = async (button, what) => {
-    await brain.click(button);
-    await brain.waitForFunction(w => new RegExp(w).test(document.getElementById('says').textContent), what, { timeout: 60000 }).catch(() => {});
-    return brain.textContent('#says');
+  const heard = async () => {
+    await brain.waitForFunction(() => document.getElementById('log').ariaBusy === 'false', null, { timeout: 120000 }).catch(() => {});
+    return brain.innerText('#log > :last-child');
   };
-  await brain.waitForFunction(() => !document.getElementById('look').disabled, null, { timeout: 60000 }).catch(() => {});
-  await brain.fill('#speed', '4');
-  const before = await pressed('#glance', 'fired'), looked = await pressed('#look', 'Seen'), after = await pressed('#glance', 'fired');
-  check('brain: nothing comes back before it has learnt', before.includes("11 of the picture's 22 fired, and 0 others"), before);
-  check('brain: half of a picture it looked at brings back the whole', after.includes("22 of the picture's 22 fired, and 0 others"), looked + ' ' + after);
-  // Pressed while the page is busy, as then the next frame is timed from before the press.
-  for (let i = 0; i < 10; i++) await brain.evaluate(() => { const began = performance.now(); while (performance.now() - began < 50); document.getElementById('fire').click(); });
-  await brain.waitForFunction(() => document.getElementById('reading').textContent.startsWith('60.0 ms'), null, { timeout: 30000 }).catch(() => {});
-  check('brain: a pulse goes its whole way', (await brain.textContent('#reading')).startsWith('60.0 ms'), await brain.textContent('#reading'));
-  await brain.click('#raise');
-  await brain.waitForFunction(() => /bit|error|early/.test(document.getElementById('verdict').textContent), null, { timeout: 120000 }).catch(() => {});
-  check('brain: the same in this browser, to the last bit', (await brain.textContent('#verdict')).startsWith('The same brain'), await brain.textContent('#verdict'));
-  check('brain: no wider than a phone, no error on the page', !await brain.evaluate(() => document.documentElement.scrollWidth > innerWidth) && brainErrors.length === 0, brainErrors.join('; '));
+  const say = async text => {
+    await brain.fill('#said', text);
+    await brain.press('#said', 'Enter');
+    return heard();
+  };
+  await brain.goto(at('brain.html'));
+  const born = await heard(), grew = await say('Rex is a poodle. A poodle is a dog. A whale is not a fish. Anna loves Rex. Anna lives in Prague.');
+  check('brain: it is born with a little, and grows by what it is told', born.includes('Neurons fire pulses') && grew.startsWith('5 facts are new') && grew.includes('whale – is not – fish'), born + ' ' + grew);
+  const chain = await say('Who loves a dog?'), mind = await brain.innerText('#mind');
+  check('brain: a thought of several steps', ['Anna loves Rex.', 'Rex is a poodle.', 'Poodles are dogs.'].every(s => chain.includes(s)), chain);
+  check('brain: what it thought of is on its mind', /Anna\s+Rex\s+poodle\s+dog/.test(mind), mind);
+  await brain.click('#log > :last-child button');
+  check('brain: it shows where it was told', await brain.innerText('#log mark') === 'Anna loves Rex.', await brain.innerText('#log'));
+  const she = await say('Where does she live?');
+  check('brain: it knows who "she" is', she.includes('Anna lives in Prague.') && (await brain.innerText('#log')).includes('Where does Anna live?'), she);
+  const doubt = await say('A whale is a fish.');
+  check('brain: it sees what does not go together', doubt.includes('"whale is fish" and "whale is not fish"'), doubt);
+  await brain.click('#sleep');
+  const slept = await heard(), who = await say('Where does she live?');
+  check('brain: it sleeps, and has nothing on its mind then', slept.startsWith('I slept.') && who.includes('Whom or what do you mean?'), slept + ' ' + who);
+  await brain.reload();
+  const woke = await heard(), knows = await say('Who loves Rex?');
+  check('brain: it remembers after a reload', woke.includes('I still know') && knows.includes('Anna loves Rex.'), woke + ' ' + knows);
+  check('brain: no wider than a phone', !await brain.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+  await Promise.all([brain.waitForNavigation(), brain.click('#forget')]);
+  check('brain: it forgets when told to', (await heard()).includes('I am new here'), await heard());
+  check('brain: no error on the page', brainErrors.length === 0, brainErrors.join('; '));
   await brain.close();
 
   // The same page with the engine's kernels on the gpu chain.

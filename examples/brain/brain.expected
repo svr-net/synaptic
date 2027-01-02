@@ -1,73 +1,76 @@
-1. ONE SIGNAL: a neuron fires at 0 ms, and a synapse carries it to the next one
+new    Rex - be - poodle
+new    poodle - be - dog
+new    dog - be - mammal
+new    mammal - breathe - air
+new    whale - be - mammal
+new    whale - not be - fish
+new    Anna - love - Rex
+new    Anna - live in - Prague
 
-       ms   calcium   transmitter ready   receptors open   next neuron
-      0.0      1.00                60 %           0.0000      -70.0 mV
-      0.5      0.99                60 %           0.0000      -70.0 mV
-      1.0      0.98                60 %           0.0165      -69.2 mV
-      2.0      0.96                60 %           0.0093      -68.3 mV
-      5.0      0.90                61 %           0.0017      -67.6 mV
-     10.0      0.82                62 %           0.0001      -67.9 mV
-     30.0      0.55                66 %           0.0000      -69.2 mV
-    199.0      0.02                85 %           0.0000      -70.0 mV
+Who loves Rex?
+  Anna loves Rex.	two:40
+      0 ms  Rex
+     10 ms  Anna
+   20.5 ms  Rex
+   31.5 ms  Anna
 
-   excitatory: from 1.0 ms on, at most 2.4 mV towards firing
-   inhibitory: from 1.0 ms on, at most 0.9 mV away from it
-   electrical: from 0.5 ms on, at most 2.0 mV towards firing
+Where does she live?  (Where does Anna live?)
+  Anna lives in Prague.	two:60
+      0 ms  Anna
+     10 ms  Prague
+   20.5 ms  Anna
+     32 ms  Prague
 
-2. ADDING UP: a neuron fires only when enough comes in together
+Who loves a dog?
+  what joins Anna and dog?
+  Anna loves Rex.	two:40
+  Rex is a poodle.	one:0
+  Poodles are dogs.	one:20
+      0 ms  dog
+     10 ms  poodle
+     20 ms  Rex
+   20.5 ms  dog
+   28.5 ms  poodle
+     30 ms  Anna
+   36.5 ms  poodle
+     38 ms  Rex
+   44.5 ms  dog
+     46 ms  Rex
+     49 ms  Anna
+   52.5 ms  poodle
+   60.5 ms  Rex
 
-   it takes 14 pulses at once to make it fire
-   the same 14 one after another, 5 ms apart: fires false
-   the same 14 at once, with 5 inhibitory ones: fires false
+Is a whale a fish?
+  Whales are not fish.	two:20
+      0 ms  whale
+      0 ms  fish
 
-3. LEARNING: a synapse of strength 0.50, after the next neuron has fired five times
+Who sells dogs?
+  I know nothing of that yet.
+      0 ms  dog
 
-   its pulse came 5 ms before: 0.86
-   its pulse came 5 ms after:  0.34
-   it had no pulse:            0.45
-   5 ms before, with dopamine at 0, 0.5 and 2: 0.50, 0.68, 1.00
+synapse                   strength  of it fresh
+Rex - be - poodle             60 %         46 %
+poodle - be - dog             55 %         41 %
+dog - be - mammal             37 %         27 %
+mammal - breathe - air        37 %         27 %
+whale - be - mammal           37 %         27 %
+whale - not be - fish         36 %         26 %
+Anna - love - Rex             70 %         54 %
+Anna - live in - Prague       55 %         42 %
 
-4. MEMORY: half of a picture is shown, and the synapses bring back the rest
+known  whale - be - mammal
+slept, in 31 pulses
 
-   what is shown       before learning     after looking at each for 1.5 s
-   . . . . . . . .      . . . . . . . .      . . . . . . . .
-   . # # . . # # .      . # # . . # # .      . # # . . # # .
-   . # # # # # # .      . # # # # # # .      . # # # # # # .
-   . # . . . . . .      . # . . . . . .      . # # # # # # .
-   . . . . . . . .      . . . . . . . .      . . # # # # . .
-   . . . . . . . .      . . . . . . . .      . . . # # . . .
-   . . . . . . . .      . . . . . . . .      . . . . . . . .
-   . . . . . . . .      . . . . . . . .      . . . . . . . .
-   the heart after: 22 of its 22 neurons, and 0 others
+synapse                   strength  of it fresh
+Rex - be - poodle             60 %          0 %
+poodle - be - dog             57 %          0 %
+dog - be - mammal             48 %          0 %
+mammal - breathe - air        34 %          0 %
+whale - be - mammal           66 %          0 %
+whale - not be - fish         23 %          0 %
+Anna - love - Rex             62 %          0 %
+Anna - live in - Prague       45 %          0 %
 
-   # # . . . . . .      # # . . . . . .      # # . . . . . .
-   # # . . . . . .      # # . . . . . .      # # . . . . . .
-   # # . . . . . .      # # . . . . . .      # # . . . . . .
-   # # . . . . . .      # # . . . . . .      # # . . . . . .
-   # # . . . . . .      # # . . . . . .      # # . . . . . .
-   # . . . . . . .      # . . . . . . .      # # . . . . . .
-   . . . . . . . .      . . . . . . . .      # # . . . . . .
-   . . . . . . . .      . . . . . . . .      # # # # # # # #
-   the corner after: 22 of its 22 neurons, and 0 others
-
-   # # # # # # # #      # # # # # # # #      # # # # # # # #
-   . . . . . . # #      . . . . . . # #      . . . . . . # #
-   . . . . . . # .      . . . . . . # .      . . . . . . # #
-   . . . . . . . .      . . . . . . . .      . . . . . . # #
-   . . . . . . . .      . . . . . . . .      . . . . . . # #
-   . . . . . . . .      . . . . . . . .      . . . . . . # #
-   . . . . . . . .      . . . . . . . .      . . . . . . # #
-   . . . . . . . .      . . . . . . . .      . . . . . . # #
-   the seven after: 22 of its 22 neurons, and 0 others
-
-   with any one of its neurons numbed, the heart still brings back 20 of the other 21
-   with serotonin at 0.1 and at 1, half of the heart sets off 79 and 36 pulses
-
-5. REMINDED: the space holds 450 moments of looking, and is asked what each of 25 memories is like
-
-   125 of 125 answers showed the same picture, and 125 of 125 are those a look at all of them finds
-
-6. THE WHOLE BRAIN, after 22200 steps of 0.5 ms
-
-   389908 pulses were sent to a neuron, and 389908 were heard
-   fingerprint of every neuron and synapse, to the last bit: 498b302644e3fd6516aab879bbb4d6ee88d526d4708ec22889e0dc4624ee0563
+Where does she live?
+  Whom or what do you mean? Nothing is on my mind.

@@ -9,6 +9,14 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **A brain to talk to.** The page [Talk to a brain](https://svr-net.github.io/synaptic/brain.html) takes what you tell it and answers what you
+  ask, in the browser. Meaning reads and finds the facts; each name is a neuron, an actor that hears the others by their pulses alone, and each
+  fact a synapse, and the page shows the thought run along them to the answer. It knows who "she" is by the names spoken of last, what it
+  was told once fades and what it slept on lasts, and it says so when two things it was told do not go together. `examples/brain/brain.synaptic` is such a
+  talk as a program.
+- `meaning.js` has `fields`: the facts of a branch, each as its fields, in the order `facts` gives them. And a page that lists the facts, the sources
+  or the check of a stored branch before anything else no longer fails with `cannot create /work/said`.
+
 ## 14.7.0
 
 What is said in other words is found, searches by nearness take less time and find more, and questions to a large store are faster. A program
@@ -57,10 +65,6 @@ written for 14.6 works as before; where a search is not exact it may find things
   `meaning/tests/quality/baseline.txt` say so.
 - **A bracket that holds a life beside something else** is read, "(Italian: Berga; 12 January 1853 - 6 August 1925)". The semicolon in it ended the
   sentence before, and what came after was lost.
-- **A brain to watch.** The page [A brain](https://svr-net.github.io/synaptic/brain.html) runs `examples/brain`, 72 neurons that are actors
-  and hear one another by their pulses alone, in the browser: it sees a picture, its synapses keep it, and half of the picture brings back
-  the whole. One synapse is shown step by step, and the page can raise the whole brain in the reader's browser and compare it, to the last
-  bit, with the one it is known to be.
 
 ## 14.6.0
 
