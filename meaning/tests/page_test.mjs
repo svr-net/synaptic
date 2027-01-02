@@ -360,6 +360,43 @@ try {
   check('steps: no wider than a phone, no error on the page', !shown.wide && stepErrors.length === 0, stepErrors.join('; '));
   await steps.close();
 
+  // The brain: told things and asked as a reader would, with what it works out marked; it remembers when it is opened again, and forgets.
+  const mind = await browser.newPage();
+  const mindErrors = [];
+  mind.on('pageerror', e => mindErrors.push(e.message));
+  mind.on('dialog', d => d.accept());
+  const rest = async () => {
+    await mind.waitForTimeout(50);
+    await mind.waitForFunction(() => document.getElementById('brain').dataset.ready && !document.getElementById('words').disabled, null, { timeout: 120000 }).catch(() => {});
+    return (await mind.evaluate(() => [...document.querySelectorAll('#talk .reply')].at(-1)?.textContent)) || '';
+  };
+  const tell = async text => { await mind.fill('#words', text); await mind.press('#words', 'Enter'); return rest(); };
+  const pressed = async id => { await mind.click('#' + id); return rest(); };
+  await mind.goto(at('brain.html'));
+  check('brain: it starts empty', (await rest()).includes('I know nothing yet'), mindErrors.join('; '));
+  const lives = await pressed('example');
+  check('brain: who "she" is comes from what was said before', lives.includes('Emma lives in Rome.'), lives);
+  const talked = await mind.textContent('#talk');
+  check('brain: what nobody told it is marked as worked out', talked.includes('Emma is a grandmother of Peter. worked out') && talked.includes('It was so for 2 of 2 others'), talked);
+  check('brain: what it knows is counted', /^\d+ names and \d+ facts/.test(await mind.textContent('#known')), await mind.textContent('#known'));
+  const drawnDots = await mind.evaluate(() => { const c = document.getElementById('brain'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 0; return n; });
+  check('brain: and drawn', drawnDots > 1000, String(drawnDots));
+  const clash = await tell('Emma does not live in Rome.');
+  check('brain: what does not fit is said', clash.includes('These do not fit') && clash.includes('Emma live in Rome'), clash);
+  const unread = await tell('Oh well.');
+  check('brain: where it reads no fact it says so', unread.includes('no fact in that'), unread);
+  const dreamt = await pressed('dream');
+  check('brain: it thinks by itself', dreamt.includes('It came to me: Emma is a grandmother of Peter.'), dreamt);
+  await mind.setViewportSize({ width: 390, height: 844 });
+  check('brain: no wider than a phone', await mind.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const before = await mind.textContent('#known');
+  await mind.reload();
+  check('brain: it remembers', (await rest()).includes('I remember') && await mind.textContent('#known') === before, await mind.textContent('#known'));
+  await pressed('forget');
+  check('brain: and forgets', await mind.textContent('#known') === 'Nothing yet.', await mind.textContent('#known'));
+  check('brain: no error on the page', mindErrors.length === 0, mindErrors.join('; '));
+  await mind.close();
+
   // The same page with the engine's kernels on the gpu chain.
   const gpu = await browser.newPage();
   const gpuErrors = [];

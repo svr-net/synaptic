@@ -78,6 +78,15 @@ has('space: the kinds of link', (await meaning.space('main', 'mammal')), '\tkind
 has('findings', (await meaning.findings('main')), 'denied, yet follows\tshark not be mammal');
 has('info', (await meaning.info('main')), 'facts      ');
 has('verify', (await meaning.verify('main')), 'ok: ');
+// what a brain on the page uses: what was said after something else, what no text says, and the names with their places
+check('in full: a pronoun as the name it stands for', (await meaning.inFull('Anna loves the poodle.', 'Where does she live?')) === 'Where does Anna live?', await meaning.inFull('Anna loves the poodle.', 'Where does she live?'));
+await meaning.put('family', 'Ida is the mother of Clara. Clara is the mother of Anna. Ida is the grandmother of Anna. Olga is the mother of Vera. Vera is the mother of Hugo. Olga is the grandmother of Hugo. Emma is the mother of Nina. Nina is the mother of Peter.');
+has('think: what no text says', (await meaning.think('family', 'Who is the grandmother of Peter?')), '  worked out\n    Emma is a grandmother of Peter.');
+has('think: of itself', (await meaning.think('family')), 'Emma is a grandmother of Peter.');
+const nerves = (await meaning.nerves('family', 5)).trim().split('\n').map(l => l.split('\t'));
+check('nerves: as many names as asked for, each in the ball', nerves.filter(l => l[0] === 'neuron').length === 5 && nerves.every(l => l[0] !== 'neuron' || Math.hypot(l[2], l[3], l[4]) < 1.0001), JSON.stringify(nerves));
+check('nerves: between names that are there', nerves.some(l => l[0] === 'synapse') && nerves.every(l => l[0] !== 'synapse' || (l[1] < 5 && l[2] < 5 && l[3] >= 1)), JSON.stringify(nerves));
+await meaning.deleteBranch('family');
 threw = '';
 try { await meaning.ask('nothing', 'poodle'); } catch (e) { threw = e.message; }
 check('a branch nothing was put into says so, in plain words', threw === 'no program at /store/nothing.meaning yet: put a text or a file into its branch first', JSON.stringify(threw));

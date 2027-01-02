@@ -191,6 +191,15 @@ quality gate of `tests/quality` (below), and carries its report.
    level of `gpu` gives the CPU's digits, so the program file and the answers are the CPU's, byte for byte. The QPU's
    circuit gives a dot product digits of its own (a few units of 2^-52), so a space differs in its last digits: the file is the
    CPU's, and the tests check that the answers are too.
+9. **Work out what no text says.** `think "Who is the grandmother of Peter?"` answers as `ask` does where the texts say it. Where they do not, it takes
+   the others of whom they say who their grandmother is, leaves that fact out and looks for the ways along other facts that lead to the same name: from Anna
+   by "is the mother of" to Clara, and by it again to Ida. A way that is right for one more than one of them, and more often than not, is gone from
+   Peter (`src/engine/working.synaptic`). How long a way may be is not set: telling it takes bits, more with each step and with the number of ways on
+   from there, and it has to save more than that by the names it comes to by itself. What is concluded is told apart ("worked out"), with the facts it
+   went by and with for how many others it is so; it is never stored, and what a text denies, or says the other way round of things that are
+   never both ways, is not concluded. It can still be wrong, as any conclusion from examples can. All facts have to be at hand, so a branch with sections is
+   answered as by `ask`.
+   A name is told apart by text, so what was told in several texts is joined only with `--one`.
 
 ## The file
 
@@ -263,7 +272,7 @@ looks for the nearest among those names. The line of `ask` that says what a name
 ## The executable
 
 ```
-meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] COMMAND [ARGS]
+meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] [--one] COMMAND [ARGS]
   put [--words SHA256] [FILE|-]
                               one source into the branch
   ingest [--rows] [--commit-bytes N] [--max-segment N] [--batch N] [--section N] [--words SHA256] [FILE...|-]
@@ -272,13 +281,17 @@ meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [-
                               store keeps under that SHA-256; --section is the facts a section holds (524,288; tests use fewer)
   info | verify | sources | facts [--fields] [N] | entities [N] | findings [N]
   ask "QUESTION?" [--limit N]  the facts that fit a question in words, which ends with "?": "Who discovered radium?"
+  think ["QUESTION?"] [--limit N]
+                              the same, and what no text says worked out from others of whom they say it, marked and with its steps; without
+                              a question, all that can be worked out (a branch without sections)
   ask NAME [--limit N] | path A B | impact NAME [HOPS] [--limit N] | like NAME [--limit N] | space [NAME] [--limit N]
   find SUBJECT KIND OBJECT [--limit N]
                               the facts that say it, and what follows from what is said of what lies in a name; "?" for
                               any of the three, and a figure, a year or a stretch (1800..1900) for the object
   index [NAME]                what the index holds under a word, a link, a suffix or a name, and where that is kept; without
                               one, every part of the index counted and looked up
-  serve                       questions on standard input, one a line, fields separated by tabs (ask NAME [LIMIT],
+  nerves [N]                  the N names of the most facts and the facts between them, with a place in a ball for each, as the page A Brain draws them
+  serve                       questions on standard input, one a line, fields separated by tabs (ask NAME [LIMIT], think [QUESTION [LIMIT]], nerves [N],
                               impact NAME [HOPS [LIMIT]], like NAME [LIMIT], find S K O [LIMIT], findings [LIMIT], path A B, space [NAME [LIMIT]], index [NAME]), each
                               answered from the program read once and held whole in the space, then a line "."
   branches | branch NAME [FROM] | delete-branch NAME | merge NAME | export [FILE] | import [FILE|-]
@@ -420,6 +433,11 @@ clicking a sphere shows what holds it (`over`) and what it holds (`under`), and 
 more spheres than can be told apart it draws 60, or 24 on a narrow screen such as a phone's: those that lie inside the most others, each with all that holds it. It draws
 the first lines of the example text when it loads. The questions beside that text are asked in a branch of its own, "example". `?math=gpu` (or `shared`, `qpu`) runs the engine's kernels on that math
 backend; the version at the foot of the page names the level that took them.
+
+[`brain.html`](../site/pages/brain.html) is the same engine as one talks to it: a sentence is put into a branch of its own, "brain", and what ends with "?"
+is asked with `think`, the pronouns in it read as the names of what was said last (`in_full` of `std:writing`). All of its texts are taken for
+one (`loadMeaning({ one: true })`). It draws the names and the facts between them where `nerves` puts them (`src/engine/nerves.synaptic`): each begins on
+the first three axes of the space and makes room for the others.
 
 `walkthrough.html` follows four sentences and three questions step by step: what is done with each, how long it takes, and what the design
 does not do. It replays recorded output; `tests/page_test.mjs`

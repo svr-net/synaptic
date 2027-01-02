@@ -19,7 +19,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
   names and the facts between them with a place for each, which the page draws.
 - `in_full` of `std:writing` puts the names its pronouns stand for into what is said after something else.
 - "Who is the grandmother of Peter?" is no longer answered by "Emma is not the grandmother of Peter" with the grandmothers of others.
-- In a browser `facts`, `sources`, `verify` and a drawing of the space no longer fail on a page that was loaded anew and has read nothing yet.
+- In a browser `facts`, `sources`, `verify` and a drawing of the space no longer fail on a page that was loaded anew and has read nothing yet,
+  nor do questions after `info`.
 - **`igl_build` finds pairs that go over several lines**, as JSON printed with a line for each name, blocks as `zone1 { ... }`, or calls whose arguments have
   lines of their own. Each item is a record, whether they follow one another, are one list or stand under names in one pair; a text that is one thing is one record
   ([how](docs/language.md#pairs-within-pairs), [measured](docs/measured.md)). `IglStream` reads such a text in any pieces, and so `meaning` reads such a file.

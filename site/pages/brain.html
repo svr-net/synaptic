@@ -20,6 +20,7 @@ main { container-type: inline-size; }
 .reply details { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
 .reply summary { cursor: pointer; }
 .reply li { margin: 2px 0; }
+.reply pre { margin: 6px 0 0; font: 11px/1.5 var(--mono); overflow-x: auto; max-width: 100%; }
 .reply ul { margin: 4px 0 0; padding-left: 1.2em; }
 input { width: 100%; font: 13.5px/1.6 var(--sans); color: var(--text); background: var(--code); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; }
 button, .btn { display: inline-block; position: relative; font: 600 13px/1.6 var(--sans); padding: 5px 14px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--code); cursor: pointer; }
@@ -33,7 +34,7 @@ button.main { background: var(--accent); border-color: var(--accent); color: var
 .few { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 .few button, .few .btn { font-size: 12.5px; font-weight: 500; padding: 3px 11px; color: var(--muted); }
 #status { min-height: 1.6em; font-size: 12.5px; color: var(--gold); }
-@container (max-width: 760px) { .head { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 760px) { .head { grid-template-columns: minmax(0, 1fr); } #talk { flex-basis: 18em; height: 18em; } }
 </style>
 <main>
 <div class="page-hero">
@@ -129,7 +130,7 @@ function parts(answer) {
 }
 const told = where => {
   const n = heard.findIndex(sha => where && sha.startsWith(where.split(':')[0]));
-  return n < 0 ? '' : ` (told ${n + 1} of ${heard.length})`;
+  return n < 0 ? '' : ` (message ${n + 1})`;
 };
 const list = (name, lines) => {
   const box = el('details'), items = el('ul');
@@ -137,6 +138,8 @@ const list = (name, lines) => {
   box.append(el('summary', name), items);
   return box;
 };
+
+const NAMED = { fits: 'The facts', nearby: 'The facts', stated: 'The facts' };
 
 // The answer as one reads it: sentences first, what was worked out marked so, and how it is known under it. Gives the sentences.
 function reply(answer) {
@@ -154,8 +157,8 @@ function reply(answer) {
     else if (p.head === 'in words') {
       for (const l of p.lines) { body.push(el('p', l.text)); sentences.push(l.text); }
       const from = [...new Set(p.lines.map(l => told(l.where)).filter(Boolean))];
-      if (from.length) body.push(el('p', from.map(f => f.trim().slice(1, -1)).join(', '), 'small'));
-    } else if (p.lines.length) body.push(list(p.head || 'Facts', p.lines));
+      if (from.length) body.push(el('p', 'You told me: ' + from.map(f => f.trim().slice(1, -1)).join(', ') + '.', 'small'));
+    } else if (p.lines.length) body.push(list(NAMED[p.head] || p.head || 'The facts', p.lines));
     else body.push(el('p', p.head[0].toUpperCase() + p.head.slice(1)));
   }
   say('reply', ...(body.length ? body : [el('p', 'I do not know.')]));
@@ -177,33 +180,42 @@ async function doubts(all) {
 
 async function learned() {
   heard = (await has()) ? (await meaning.sources(MIND)).match(/\b[0-9a-f]{40}\b/g) || [] : [];
+  keeps = (await has()) ? Number(/^facts\s+(\d+)/m.exec(await meaning.info(MIND))?.[1] || 0) : 0;
   await draw();
   clearTimeout(quiet);
   quiet = setTimeout(() => { if (!working) work('thinking', () => dream(true)); }, QUIET);
 }
 
-const facts = line => { const m = /(\d+) facts? read, (\d+) new/.exec(line); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
+// How many facts a source said, and how many of them are new: the engine's line says how many it holds now.
+let keeps = 0;
+const facts = line => {
+  const read = /(\d+) facts? read/.exec(line), all = /(\d+) facts?, \d+ names/.exec(line);
+  const now = all ? Number(all[1]) : keeps, fresh = now - keeps;
+  keeps = now;
+  return [read ? Number(read[1]) : 0, fresh];
+};
 
 async function hear(text) {
   const full = await meaning.inFull(before, text);
-  say('said', el('p', text), ...(full === text ? [] : [el('p', 'as ' + full, 'small')]));
+  const bubble = say('said', el('p', text), ...(full === text ? [] : [el('p', 'understood as: ' + full, 'small')]));
   if (/\?\s*$/.test(full)) {
     before = ((await has()) && reply(await meaning.think(MIND, full))) || full;
     if (!(await has())) plain('I know nothing yet. Tell me something first.');
     return;
   }
   const [read, fresh] = facts(await meaning.put(MIND, full));
-  before = full;
+  if (read) before = full;
+  const messages = heard.length;
+  await learned();
+  if (heard.length > messages) bubble.append(el('p', 'message ' + heard.length, 'small'));
   if (!read) {
     // a name by itself asks about it
     const known = (await has()) && names.some(n => n.name.toLowerCase() === full.trim().toLowerCase());
     if (known) before = reply(await meaning.ask(MIND, full.trim(), 20));
     else plain('I found no fact in that. A whole sentence says one: “Anna lives in Prague.”');
-    await learned();
     return;
   }
   plain(fresh ? `I keep ${fresh} new ${fresh === 1 ? 'fact' : 'facts'}.` : 'You told me that before. I am surer of it now.');
-  await learned();
   await doubts(false);
 }
 
@@ -249,11 +261,15 @@ press('dream', 'thinking', () => dream(false));
 press('doubts', 'looking for what does not fit', async () => { if (!await doubts(true)) plain('All you told me fits together.'); });
 
 const needs = (...ids) => ids.every(id => $(id).value.trim()) || (plain('Name ' + (ids.length > 1 ? 'two names' : 'the first') + ' for that.'), false);
-const shown = (title, answer) => say('reply', el('p', title), ...answer.split('\n').filter(l => l.trim()).slice(0, 30).map(l => el('p', l.replace(/\t/g, ' · ').trim(), 'small')));
-$('ways').onsubmit = e => { e.preventDefault(); work('looking for a way', async () => { if (needs('from', 'to')) shown($('from').value + ' and ' + $('to').value + ':', await meaning.path(MIND, $('from').value.trim(), $('to').value.trim())); }); };
-press('likes', 'comparing', async () => { if (needs('from')) shown('Most like ' + $('from').value + ':', await meaning.like(MIND, $('from').value.trim())); });
-press('follows', 'following', async () => { if (needs('from')) shown('What ' + $('from').value + ' leads to:', await meaning.impact(MIND, $('from').value.trim())); });
-press('counts', 'counting', async () => shown('In my index:', await meaning.index(MIND)));
+const shown = (title, answer, none) => {
+  const lines = answer.split('\n').filter(l => l.trim()).slice(0, 30);
+  if (!lines.length) { plain(none); return; }
+  say('reply', el('p', title), ...lines.map(l => { const [text, where = ''] = l.split('\t'); return el('p', text + told(where), 'small'); }));
+};
+$('ways').onsubmit = e => { e.preventDefault(); work('looking for a way', async () => { if (needs('from', 'to')) shown($('from').value + ' and ' + $('to').value + ':', await meaning.path(MIND, $('from').value.trim(), $('to').value.trim()), 'I know of no way between them.'); }); };
+press('likes', 'comparing', async () => { if (needs('from')) shown('Most like ' + $('from').value + ':', await meaning.like(MIND, $('from').value.trim()), 'I know of nothing like it.'); });
+press('follows', 'following', async () => { if (needs('from')) shown('What ' + $('from').value + ' leads to:', await meaning.impact(MIND, $('from').value.trim()), 'I know of nothing it leads to.'); });
+press('counts', 'counting', async () => say('reply', el('p', 'In my index:'), el('pre', (await has()) ? await meaning.index(MIND) : 'nothing yet')));
 
 // ---------------------------------------------------------------- its memory
 const size = n => n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';

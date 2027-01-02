@@ -155,7 +155,7 @@ export async function loadMeaning({ base = inNode ? './' : new URL('./', import.
       if (progress) progress(fed);
       return m.reading_end();
     })),
-    info: branch => m.info(branch),
+    info: asked(branch => m.info(branch)),
     verify: branch => m.verify(branch),
     sources: branch => m.sources(branch),
     facts: asked((branch, limit = 1000) => m.facts(branch, limit)),

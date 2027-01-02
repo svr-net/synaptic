@@ -399,6 +399,9 @@ program written in it that keeps what texts say and answers questions about them
 - "Consider re-fusing the kernels in order to improve performance", then "go ahead with fusing the unpacking and decoding" (settled as: what a
   question takes from a section is unpacked, made the section's numbers and chosen in one pass, and nothing else of it is put together; the files and
   the answers are the same)
+- "Do not merge 150. Create your own new page with brain app built on synaptic code and all features" (settled as: the page A Brain, `site/pages/brain.html`;
+  pull request 150 is not merged. The session's reading: what it understands, answers and works out is the engine's, in Synaptic, and the page only
+  hands on and draws; what is worked out is marked, told with its steps and not kept, and `ask` goes on saying only what was said)
 
 ## Where a thing belongs
 
