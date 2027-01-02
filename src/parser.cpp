@@ -2643,7 +2643,10 @@ class Namer {
         if (!methods) name(item.constant->name, item.constant->span.file, item.constant->is_private);
         break;
       case Item::Kind::Struct:
-        if (!methods) name(item.record->name, item.record->span.file, item.record->is_private);
+        if (!methods) {
+          name(item.record->name, item.record->span.file, item.record->is_private);
+          names_.types.insert(item.record->name);
+        }
         break;
       case Item::Kind::Trait:
         if (!methods) name(item.trait->name, item.trait->span.file, item.trait->is_private);
@@ -2651,6 +2654,7 @@ class Namer {
       case Item::Kind::Enum:
         if (methods) break;
         name(item.choice->name, item.choice->span.file, item.choice->is_private);
+        names_.types.insert(item.choice->name);
         for (VariantDecl& variant : item.choice->variants) {
           name(variant.name, item.choice->span.file, item.choice->is_private);
           if (variant.name.find('$') != std::string::npos) names_.variants.insert(variant.name);
@@ -2823,10 +2827,13 @@ class Namer {
     for (Pattern& inner : p.held) case_names(inner);
   }
 
-  /// The `T` of `T.fresh()` in the body of a `def f<T>`: the type T stands for, whatever this file knows by that name.
+  /// The `T` of `T.fresh()` in the body of a `def f<T>`, where this file knows another type by that name: it is the type T stands
+  /// for, as it is in `x: T`. A file, a constant or a variant called T is no type, and is meant as before.
   bool stands_for_a_type(const Expr& e) const {
-    return e.kind == Expr::Kind::Ident && type_params_ != nullptr && !local(e.text) &&
-           std::find(type_params_->begin(), type_params_->end(), e.text) != type_params_->end();
+    if (e.kind != Expr::Kind::Ident || type_params_ == nullptr || local(e.text) || module(e.text) >= 0) return false;
+    if (std::find(type_params_->begin(), type_params_->end(), e.text) == type_params_->end()) return false;
+    const std::string* mine = own(e.text);
+    return mine != nullptr && names_.types.count(*mine) != 0;
   }
 
   void expr(Expr& e) {

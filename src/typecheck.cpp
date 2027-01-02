@@ -1612,9 +1612,12 @@ struct Checker::Impl {
   FuncSig made_signature(const FuncDecl& made) {
     const Told told(*this);
     const std::string saved_note = instance_note;
+    const std::string saved_name = instance_name;
     instance_note = note_for(made);
+    instance_name = made.name;
     FuncSig sig = signature(made, kPure);
     instance_note = saved_note;
+    instance_name = saved_name;
     return sig;
   }
 

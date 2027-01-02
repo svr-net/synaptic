@@ -15,8 +15,8 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - A function kept as a value takes its arguments in order, and one handed over by name is always told (E0303); `b.go(x: 1)` of a field that holds a function was
   accepted, whatever the name. A call of a space that gives one option twice, in a loop, no longer ends the compiler.
 - A program's types may be called `T`, `A`, `K` or whatever else a module, or another file, calls the types it leaves open: `struct T` and `import "std:list";`
-  go together. Within one file it stays an error ([where](docs/language.md#functions-with-type-parameters)). `T.fresh()` in a function is of the type
-  T stands for, whatever the file knows by that name.
+  go together. Within one file it stays an error, unless the type is `private` ([where](docs/language.md#functions-with-type-parameters)). In a `def f<T>`,
+  `T.fresh()` is now of the type T stands for, as `x: T` is, also where the file knows another type called T.
 - A program's constants, types and variants may be called as a module of the library calls its variables: `const size = 3;` and `import "std:list";` go together.
 
 ## 14.9.0

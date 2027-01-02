@@ -1016,8 +1016,8 @@ A function can leave types open: `def largest<T>(xs: List<T>, least: T) -> T` wo
 a list of anything, and gives back one of its items. The names between `<` and `>` stand
 for types in the parameters, the result and the body. Such a name is the function's own: a
 type called `T` in another file, or in the program that imports a module, is not seen
-inside it, and the two go together. Within one file both would read alike, so that is an
-error (E0305), as is the name of a built-in type.
+inside it, and the two go together. Within one file both would read alike: unless
+the type is `private`, that is an error (E0305). So is the name of a built-in type.
 
 A call does not write the types: they are told from the arguments. The first argument
 whose parameter names a type decides it (a bare number comes last, so `largest(raw, 0)`

@@ -2025,6 +2025,14 @@ TEST(checker, what_a_call_is_given_by_name_is_told_wherever_it_stands) {
   }
 }
 
+TEST(checker, a_mistake_in_what_a_made_function_takes_or_gives_names_the_call) {
+  std::vector<Diagnostic> found;
+  (void)Engine::check("def bad<K>(k: K) -> Option<Map<K, Int>> { return None; }\nfor i in 0 .. 1 { print(bad(1.5)); }\n", found);
+  CHECK_EQ(found.size(), std::size_t{2});
+  CHECK(found[0].severity == Diagnostic::Severity::Error && found[0].code == "E0302" && found[0].span.line == 1);
+  CHECK(found[1].severity == Diagnostic::Severity::Note && found[1].span.line == 2);
+}
+
 TEST(checker, a_type_may_have_the_name_another_file_leaves_open) {
   const std::string uses =
       "struct T { x: Int }\nstruct A { words: List<String> }\nenum K { One, Two(T) }\n"
@@ -2050,7 +2058,12 @@ TEST(checker, a_type_may_have_the_name_another_file_leaves_open) {
       "def f<T: Fresh>(a: T) -> T { return T.fresh(); }\nlet q: Q = f(Q(1));\n";
   const std::string words = "struct T { x: Int }\ndef T.fresh() -> T { return T(7); }\ndef other() -> Int { return 1; }\n";
   CHECK_EQ(join(codes_of_files({{"main.synaptic", "private import \"words.synaptic\";\n" + fresh}, {"words.synaptic", words}})), std::string("no errors"));
-  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"words.synaptic\" as T;\n" + fresh}, {"words.synaptic", words}})), std::string("no errors"));
+  // A file, a constant and a variant are no types: what stands behind their names is meant, as before.
+  CHECK_EQ(join(codes_of_files({{"main.synaptic", "import \"words.synaptic\" as T;\ndef f<T>(a: T) -> Int { let t = T.T(4); return T.other() + t.x; }\nprint(f(1.5));"},
+                                {"words.synaptic", words}})),
+           std::string("no errors"));
+  CHECK_ACCEPTS("private const T = [1, 2];\ndef f<T>(a: T) -> Int { return T.len(); }\nprint(f(1.5));");
+  CHECK_ACCEPTS("private enum E { T, V }\ndef E.num(e: E) -> Int { return 5; }\ndef f<T>(a: T) -> Int { return T.num(); }\nprint(f(1.5));");
   CHECK_ACCEPTS("private struct T { x: Int }\nprivate def T.fresh() -> T { return T(7); }\n" + fresh);
   CHECK_ACCEPTS("private const T = 5;\ndef f<T>(a: T) -> Int { return T; }\nprint(f(1.5));");  // a constant is no type, and is read as before
   // In one file both would read alike. A private type there has a name of its own in the program, and is accepted as it was.
