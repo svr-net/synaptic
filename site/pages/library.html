@@ -927,7 +927,7 @@ Where was the ship laid down?    ship - be laid down in -&gt; Qq      a place
 
 <section class="section">
 <h2 id="writing">std:writing</h2>
-<p>The other way round: <code>write_facts(reader, facts)</code> makes sentences of facts, by the grammar that reads them. Each sentence is read again, and given only if the reader finds the facts it was made from and nothing else. A fact that no sentence says is listed.</p>
+<p>The other way round: <code>write_facts(reader, facts)</code> makes sentences of facts, by the grammar that reads them. Each sentence is read again, and given only if the reader finds the facts it was made from and nothing else. A fact that no sentence says is listed. <code>in_full(reader, before, said)</code> puts names for the pronouns of what is said after something else: “Where does she live?” after “Anna loves Rex.” is “Where does Anna live?”.</p>
 <figure class="code">
 <figcaption>facts, and the sentences made of them</figcaption>
 <pre data-lang="text"><code>ship - be laid down in -&gt; New York

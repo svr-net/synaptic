@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.9.0
+
+A brain one can talk to, on the website, and what no text says worked out from what is said of others. A program written for 14.8 works as before, and a
+store that an earlier release wrote is read as it is.
+
 - **A brain on the website**, [A Brain](https://svr-net.github.io/synaptic/brain.html): tell it things and ask it about them, in one's browser. It
   is Meaning's engine, drawn as the names it knows and the facts between them, and it keeps what it was told from visit to visit.
 - **`meaning think ["QUESTION?"]`** works out what no text says. It looks at others of whom the texts do say it, finds which facts lead there from

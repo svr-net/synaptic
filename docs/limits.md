@@ -14,6 +14,8 @@
   a text whose lines are broken at a fixed width has to be joined first. Where in the text a fact stands is
   not kept, and all that was read is in memory with the space; `meaning/` keeps both the places and texts whose facts are
   larger than memory. In a page a text is a file only where the program was given one.
+- `meaning think` works out what no text says from two others at least of whom one does, along one chain of facts, and can be wrong. It concludes nothing of a
+  number or a date, and does not work over a store with sections.
 - `std:writing` writes facts as sentences, short ones, each for itself: no paragraph, no "it" for what was named before, and "a" where
   the text may have had "the". Of 100 facts read from web text it leaves 6 unwritten, and says which. Without the links a reader gives,
   a fact may be written in no sentence.
