@@ -20,6 +20,8 @@ import "compiled.synaptic";
 import "world.synaptic";
 import "query.synaptic";
 import "solving.synaptic";
+import "working.synaptic";
+import "wording.synaptic";
 
 const FITS = "  fits\n";
 const NO_ANSWER = "no fact says just this; what is said nearby:\n";
@@ -369,7 +371,8 @@ def best_of(places: List<Fit>) -> List<Fit> {
 }
 
 // The facts of a question's answer: those of the places that fit it best, what says the very thing asked first, then what is said beside it.
-def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<Int>, limit: Int) -> Result<String, String> with actor_io {
+// With `works` what no fact says is worked out, if the facts let one (working.synaptic).
+def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<Int>, works: Bool, limit: Int) -> Result<String, String> with actor_io {
   let s = r.sought(p, c, q, widths);
   if (len(s.things) == 0) {
     return Err(match (len(q.names) == 0) {
@@ -396,6 +399,14 @@ def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<In
           nearly = len(solved) > 0;
         }
       }
+    }
+  }
+  if (len(solved) == 0 && works) {
+    var working = puzzle;
+    working.works = true;
+    let out = keep(r.solve(p, c, working).solved, fn(w: Solved) => len(w.worked) > 0 && len(w.lacks) == 0);
+    if (len(out) > 0) {
+      return r.worked_answer(p, puzzle, slice(out, 0, min(SOLVED, len(out))), limit);
     }
   }
   var facts: List<Gate> = [];
@@ -433,6 +444,44 @@ def Run.fitting(inout r: Run, p: Program, c: Compiled, q: Query, widths: List<In
   let across = match (len(solved) > 0) { true => p.across(solved[0]), false => [], };
   return Ok(match (missed != "") { true => NOT_SAID + missed, false => "", } +
             match (len(across) > 0) { true => IF_ONE + join(collect(across, fn(n: Int) => "    [" + p.names[n].name + "]\n"), ""), false => "", } + match (len(solved) > 0) { true => match (nearly) { true => BY_NEAR, false => "", } + FITS, false => match (q.asks && !puzzle.asks) { true => MAY_FIT, false => NO_ANSWER + NEARBY, }, } + r.told(p, said, limit));
+}
+
+const IT_IS = "  it is so by what is worked out\n";
+const IT_IS_ANOTHER = "  another is worked out\n";
+
+// An answer that had to be worked out: what was, and then the facts that say the rest of it.
+def Run.worked_answer(inout r: Run, p: Program, z: Puzzle, solved: List<Solved>, limit: Int) -> Result<String, String> with actor_io {
+  var worked: List<Worked> = [];
+  for w in solved {
+    for x in w.worked {
+      match (find_index(worked, fn(y: Worked) => y.lesson == x.lesson && y.from == x.from)) {
+        Some(i) => {
+          worked[i].to = dedup(concat(worked[i].to, x.to));
+        }
+        None => {
+          worked.append(x);
+        }
+      }
+    }
+  }
+  let by = fold(worked, [], fn(all: List<Gate>, w: Worked) => fold(w.to, all, fn(more: List<Gate>, x: Come) => concat(more, x.by)));
+  var facts: List<Gate> = [];
+  var wheres: List<Where> = [];
+  for w in solved {
+    for i in 0 .. len(w.facts) {
+      if (!contains(by, w.facts[i]) && !contains(facts, w.facts[i])) {
+        facts.append(w.facts[i]);
+        wheres.append(w.wheres[i]);
+      }
+    }
+  }
+  let note = match (z.asks) { true => "", false => match (len(solved[0].missed) == 0) { true => IT_IS, false => IT_IS_ANOTHER, }, };
+  let text = note + (try p.worked_text(worked));
+  if (len(facts) == 0) {
+    return Ok(text);
+  }
+  let said = collect(facts, fn(g: Gate) => Said(g, p.facts[g], [], Wording(g.rel, g.neg, g.hedged, 0, p.kinds[g.rel].says(), "", ""), p.number(g)));
+  return Ok(text + (try p.in_words([facts], [], wheres)) + FITS + r.told(p, said, limit));
 }
 
 // A question as a puzzle (solving.synaptic), of the names it was found to stand for.

@@ -29,6 +29,14 @@ actor Writer [pinned: true] {
     return Ok(read_question(readers[0], question));
   }
 
+  // What is said after something else, with the names its pronouns stand for.
+  on InFull(before: String, said: String) -> Result<String, String> {
+    if (len(readers) == 0) {
+      readers = [try links_reader()];
+    }
+    return Ok(in_full(readers[0], before, said));
+  }
+
   // The sentences of each text's facts.
   on Write(texts: List<List<Read>>) -> Result<List<Writing>, String> {
     if (len(readers) == 0) {
@@ -111,6 +119,43 @@ def Program.in_words(p: Program, found: List<List<Gate>>, of: List<Int>, at: Lis
   }
   let told = match (len(lines) > 0) { true => lines, false => nouns, };
   return Ok(match (len(told) > 0) { true => IN_WORDS + join(told, ""), false => "", });
+}
+
+// Facts in words, a line each, with where it was told; as it stands where no sentence says it. `like`: they were not told, and are what this
+// fact is of others.
+def Program.each_in_words(p: Program, facts: List<Gate>, like: Option<Gate>) -> Result<String, String> with actor_io {
+  var texts = collect(facts, fn(g: Gate) => [g]);
+  // a sentence says more than one fact: that Clara is the mother of Anna, that she is a mother, and that Anna has one
+  for h in keys(p.facts) {
+    for i in 0 .. len(facts) {
+      let g = match (like) { Some(l) => l, None => facts[i], };
+      if (h != g && h.neg == g.neg && p.facts[h] == p.facts[g] && p.says_part(h, g)) {
+        texts[i].append(match (h.s == g.s) {
+          true => Gate(facts[i].s, h.rel, h.o, h.neg, h.hedged),
+          false => Gate(h.s, h.rel, facts[i].o, h.neg, h.hedged),
+        });
+      }
+    }
+  }
+  let said = try await Writer("main") ? Write(collect(texts, fn(its: List<Gate>) => collect(its, fn(g: Gate) => p.read_at(g, 0))));
+  var out = "";
+  for i in 0 .. len(facts) {
+    let s = keep(said[i].sentences, fn(s: WrittenSentence) => contains(s.facts, 0));
+    out += "    " + match (len(s) > 0) { true => s[0].text, false => p.gate_str(facts[i]), } +
+           match (like) { None => "\t" + p.where_str(p.facts[facts[i]]), Some(_) => "", } + "\n";
+  }
+  return Ok(out);
+}
+
+// Whether a fact says a part of another: who it is of, by the noun in it, or of whom there is one.
+def Program.says_part(p: Program, h: Gate, g: Gate) -> Bool {
+  let noun = match (h.s == g.s) { true => match (h.o) { Ent(n) => n, _ => -1, }, false => h.s, };
+  if (noun < 0 || !p.names[noun].kind || h.s != g.s && h.o != g.o) {
+    return false;
+  }
+  let words = p.kinds[g.rel].words;
+  let called = " " + last_word(p.names[noun].name) + " ";
+  return match (h.s == g.s) { true => p.kinds[h.rel].lies() != 0 && contains_text(words, called), false => ends_with(words, called + p.kinds[h.rel].words), };
 }
 
 // How many lines of an answer are its facts, those in words left out.

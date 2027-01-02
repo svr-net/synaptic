@@ -24,18 +24,22 @@ import "query.synaptic";
 import "index.synaptic";
 import "wording.synaptic";
 import "fitting.synaptic";
+import "working.synaptic";
+import "nerves.synaptic";
 import "solving.synaptic";
 import "std:reading.questions";
 
 enum Question {
   About(String, Int),                       // a name or a question in words, and at most how many lines
   Saying(String, String, String, Int),      // subject, kind, object
+  Thinking(String, Int),                 // a question in words, of which what no fact says is worked out; "": all that the facts let one work out
   Between(String, String),
   From(String, Int, Int),                   // a name, and how many steps
   Against(Int),
   Drawing(String, Int),
   Like(String, Int),
   Entry(String),                            // what the index holds under a word, and where that is kept
+  Nerves(Int),                           // the names and facts as a brain shows them, and at most how many names
   Parts,                                    // every part of the index, counted
 }
 
@@ -113,9 +117,17 @@ def Run.answer_exactly(inout run: Run, p: Program, c: Compiled, q: Question) -> 
     About(name, limit) => {
       if (is_question(name)) {
         let q = try await Writer("main") ? Asked(name);
-        out = run.fitting(p, c, q, [], limit);
+        out = run.fitting(p, c, q, [], false, limit);
       } else {
         out = run.ask(p, c, name, limit);
+      }
+    }
+    Thinking(question, limit) => {
+      if (trim(question) == "") {
+        out = p.worked_text(run.work_out_all(p, c, limit));
+      } else {
+        let q = try await Writer("main") ? Asked(question);
+        out = run.fitting(p, c, q, [], true, limit);
       }
     }
     Saying(subject, kind, object, limit) => {
@@ -140,6 +152,10 @@ def Run.answer_exactly(inout run: Run, p: Program, c: Compiled, q: Question) -> 
     Entry(name) => {
       let said = run.entries_text(p, c, name);
       out = Ok(said);
+    }
+    Nerves(most) => {
+      let all = run.nerves(p, most);
+      out = Ok(all);
     }
     Parts => {
       out = Ok(counted_text(concat(language_counted(), run.counted(p, c))));
@@ -175,7 +191,7 @@ def Program.answer(p: Program, c: Compiled, q: Question) -> Result<String, Strin
 
 // The same, `exact` when nothing near what is asked is an answer.
 def Program.answer_by(p: Program, c: Compiled, q: Question, exact: Bool) -> Result<String, String> with actor_io, approx_route {
-  var run = match (q) { Like(_, _) => expand(p, c), Parts => expand(p, c), _ => Run.part(p, c), };   // what is near a name is asked of all
+  var run = match (q) { Like(_, _) => expand(p, c), Parts => expand(p, c), Nerves(_) => expand(p, c), _ => Run.part(p, c), };   // what is near a name is asked of all
   run.exact = exact;
   let out = run.answer(p, c, q);
   emptied();   // a drawing without a name puts the whole program in
@@ -983,6 +999,10 @@ def Files.answer(f: Files, q: Question) -> Result<String, String> with io, actor
 def Files.answer_exactly(f: Files, q: Question) -> Result<String, String> with io, actor_io, approx_route {
   var g = Gathered.none();
   match (q) {
+    Thinking(question, limit) => {
+      // what is so of others is looked for among all facts, which a branch with sections does not hold at once
+      return match (trim(question) == "") { true => Err("only a branch without sections is thought over whole"), false => f.answer_exactly(About(question, limit)), };
+    }
     About(name, limit) => {
       if (is_question(name)) {
         let q = try f.widened(try await Writer("main") ? Asked(name));
@@ -1025,6 +1045,11 @@ def Files.answer_exactly(f: Files, q: Question) -> Result<String, String> with i
     Entry(name) => {
       try f.gather(inout g, forms_asked(name), 0);
       try f.gather_said(inout g, trim(name));
+    }
+    Nerves(_) => {
+      g.program = try f.program(f.count() - 1);
+      g.looked = 1;
+      g.left = f.count() - 1;
     }
     Parts => {
       return f.counted();
@@ -1088,7 +1113,7 @@ def Files.answer_fitting(f: Files, g: Gathered, q: Query, widths: List<Int>, lim
   let c = compile_program(p);
   var run = Run.part(p, c);
   run.begun();
-  let out = run.fitting(p, c, q, widths, limit);
+  let out = run.fitting(p, c, q, widths, false, limit);
   run.answered();
   let said = run.with_words(p, out);
   emptied();

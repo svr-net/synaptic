@@ -3663,6 +3663,7 @@ def main() -> Result<Unit, String> with actor_io, io {
     print(s.text, s.facts);
   }
   print("left:", said.left);
+  print(in_full(reader, "Ada Lovelace wrote a program.", "Where was she born?"));
   return Ok();
 }
 ```
@@ -3675,6 +3676,7 @@ Some cats do not eat fish. [3]
 Bees pollinate apple trees. [4]
 Ada Lovelace was born in 1815. [5]
 left: []
+Where was Ada Lovelace born?
 ```
 
 | | |
@@ -3682,6 +3684,7 @@ left: []
 | `write_facts(reader, facts)` | a `Writing`: the facts of one text as sentences |
 | `Writing` | `sentences`, in the order of the facts, and `left`, the numbers of the facts that no sentence says |
 | `WrittenSentence` | a sentence: its `text`, the numbers of the `facts` it says, and `verbal`: a verb says them, and not only that there is such a thing ("There is a population of Denmark.") |
+| `in_full(reader, before, said)` | what is said after something else, each pronoun in it as the name it stands for by the rules for the pronouns of a text; one that stands for no name for sure stays as it is |
 
 - The grammar gives each word its form and the words between: "was", "does not", "an", "trees". None is in the module.
 - Facts with the same `at`, where in a text they stand, are written in one sentence if they can be; sentences of one

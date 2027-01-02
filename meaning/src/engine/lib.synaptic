@@ -26,6 +26,7 @@ import "store.synaptic";
 import "sections.synaptic";
 import "asking.synaptic";
 import "held.synaptic";
+import "wording.synaptic";
 
 // A message to the space puts in up to 4,096 spheres, which can take more than the default 5 s in WebAssembly:
 // an answer may take 300 s.
@@ -318,6 +319,12 @@ export def reading_end() -> String with io, actor_io {
   return ok_or_fail(end_reading());
 }
 
+// SAID, to be written: its folder is not there before the first text is read.
+def saying() -> Result<File, String> with io {
+  try make_dir("/work");
+  return create(SAID);
+}
+
 // What was written to SAID; the file goes.
 def said() -> Result<Bytes, String> with io {
   let out = try read_file(SAID);
@@ -339,21 +346,21 @@ def info_of(branch: String) -> Result<String, String> with io, actor_io {
 }
 
 def verified(branch: String) -> Result<String, String> with io {
-  let to = try create(SAID);
+  let to = try saying();
   let read_by = try (try files_of(branch)).verify(to);
   try close(to);
   return Ok(trim(text(try said())));
 }
 
 def told_sources(branch: String) -> Result<String, String> with io {
-  let to = try create(SAID);
+  let to = try saying();
   try (try files_of(branch)).tell_sources(to);
   try close(to);
   return Ok(text(try said()));
 }
 
 def told_facts(branch: String, most: Int) -> Result<String, String> with io, actor_io {
-  let to = try create(SAID);
+  let to = try saying();
   try (try files_of(branch)).tell_facts(to, false, most);
   try close(to);
   return Ok(text(try said()));
@@ -391,6 +398,27 @@ export def findings(branch: String, limit: Int) -> String with io, actor_io {
 
 export def ask(branch: String, name: String, limit: Int) -> String with io, actor_io {
   return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), About(name, limit)));
+}
+
+// A question of which what no fact says is worked out, if the facts let one; of no question, all that they let one work out.
+export def think(branch: String, question: String, limit: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Thinking(question, limit)));
+}
+
+// What is said after something else, with the names its pronouns stand for (std:writing, in_full).
+export def in_full_words(before: String, said: String) -> String with actor_io {
+  return ok_or_fail(await Writer("main") ? InFull(before, said));
+}
+
+// Whether a name is the same in all texts of a branch, from here on.
+export def as_one(yes: Bool) -> Bool with actor_io {
+  Held("main") ! AsOne(yes);
+  return yes;
+}
+
+// The names and facts as a brain shows them, at most so many names (Run.nerves).
+export def nerves(branch: String, most: Int) -> String with io, actor_io {
+  return ok_or_fail(await Held("main") ? Answer(branch_path(REPO, branch), Nerves(most)));
 }
 
 export def find_facts(branch: String, subject: String, kind: String, object: String, limit: Int) -> String with io, actor_io {
@@ -465,8 +493,7 @@ export def export_program(branch: String) -> Bytes with io {
 
 def exported(branch: String) -> Result<Bytes, String> with io {
   let f = try files_of(branch);
-  try make_dir("/work");
-  let to = try create(SAID);
+  let to = try saying();
   try bundle_to(to, REPO, f.own, f.sections);
   try close(to);
   return said();
@@ -489,7 +516,7 @@ def imported(s: Store, data: Bytes) -> Result<Unit, String> with io, actor_io {
   try await Held("main") ? Take(s.path(), own);
   let its = try files_in(REPO, own, s.branch);
   if (len(its.sections) > 0) {
-    let to = try create(SAID);
+    let to = try saying();
     let read_by = try its.verify(to);
     try close(to);
     try remove_file(SAID);

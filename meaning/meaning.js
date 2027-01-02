@@ -97,10 +97,11 @@ const plainly = m => new Proxy(m, { get: (t, k) => typeof t[k] !== 'function' ? 
   throw said ? new Error(said[1]) : e;
 }) });
 
-export async function loadMeaning({ base = inNode ? './' : new URL('./', import.meta.url).href, suffix = '', persist = 'idb', language = null, math } = {}) {
+export async function loadMeaning({ base = inNode ? './' : new URL('./', import.meta.url).href, suffix = '', persist = 'idb', language = null, math, one = false } = {}) {
   const load = await library(base, suffix);
   const m = plainly(await load({ workers: 1, keep: persist && STORE, math }));
   if (m.kept) await carryOver(m.files);
+  if (one) await m.as_one(true);
   // The language, the grammar and the words that fill it, given to the engine when a question or a text first needs it.
   const once = fn => { let its = null; return () => its = its || fn().catch(e => { its = null; throw e; }); };
   const known = once(async () => {
@@ -157,10 +158,13 @@ export async function loadMeaning({ base = inNode ? './' : new URL('./', import.
     info: branch => m.info(branch),
     verify: branch => m.verify(branch),
     sources: branch => m.sources(branch),
-    facts: (branch, limit = 1000) => m.facts(branch, limit),
+    facts: asked((branch, limit = 1000) => m.facts(branch, limit)),
     entities: (branch, most = 20) => m.entities(branch, most),
     findings: asked((branch, limit = 50) => m.findings(branch, limit)),
     ask: asked((branch, name, limit = 20) => m.ask(branch, name, limit)),
+    think: asked((branch, question = '', limit = 20) => m.think(branch, question, limit)),
+    inFull: async (before, said) => { await known(); return m.in_full_words(before, said); },
+    nerves: asked((branch, most = 80) => m.nerves(branch, most)),
     path: asked((branch, a, b) => m.path(branch, a, b)),
     like: asked((branch, name, limit = 10) => m.like(branch, name, limit)),
     impact: asked((branch, name, hops = 2, limit = 50) => m.impact(branch, name, hops, limit)),

@@ -17,11 +17,13 @@
 // in parts; what no sentence says so is told (`Writing.left`), and not written.
 private import "std:links";
 private import "std:list" as list;
+private import "std:map";
 private import "std:text";
 private import "std:reading.english";
 private import "std:reading.facts";
 private import "std:reading.kinds";
 private import "std:reading.language";
+private import "std:reading.pronouns";
 
 // A sentence, and the facts it says, by their numbers among those given; `verbal`: a verb says them, and not only that there is such a
 // thing ("There is a population of Denmark").
@@ -803,5 +805,58 @@ private def formed(verb: String, ending: String) -> String {
   return match (len(its)) {
     0 => verb,
     _ => its[0],
+  };
+}
+
+// What is said after something else, with the names its pronouns stand for in their places, where what was said before gives them: "Where does
+// she live?" after "Anna loves Rex." is "Where does Anna live?". By the rules for the pronouns of a text (std:reading.pronouns); one that stands
+// for no name, or for one that what is said gives itself, stays as it is.
+def in_full(reader: LinkReader, before: String, said: String) -> String {
+  let first = trim(before) + " ";
+  let whole = first + said;
+  // where the pronouns are that what is said makes plain by itself
+  let own = read_links(reader, said);
+  let plain = means_of(own, bytes(said), []);
+  var known: Map<Int, Bool> = map();
+  for i in 0 .. len(own) {
+    for k in keys(plain[i]) {
+      known[own[i].words[k].start] = len(plain[i][k]) > 0;
+    }
+  }
+  let sentences = read_links(reader, whole);
+  let means = means_of(sentences, bytes(whole), []);
+  var out = "";
+  var at = len(first);
+  for i in 0 .. len(sentences) {
+    let pronouns = tells_each(sentences[i], []).pronouns;
+    for k in list.sorted(keys(means[i])) {
+      let w = sentences[i].words[k];
+      let who = means[i][k];
+      if (w.start < at || len(who) == 0 || get_or(known, w.start - len(first), false)) {
+        continue;
+      }
+      let many = pronoun_of(lower(w.form)) == THEY;
+      out += slice(whole, at, w.start) + listed_so(list.collect(who, fn(n: Who) => in_place(n, many)));
+      if (list.any(pronouns, fn(p: Pronoun) => p.at == k && p.own)) {
+        out += OF_WHOM;
+      }
+      at = w.end;
+    }
+  }
+  return out + slice(whole, at, len(whole));
+}
+
+// A name as it stands in the place of a pronoun: "Anna", "the poodle", "poodles".
+private def in_place(n: Who, many: Bool) -> String {
+  if (!n.kind) {
+    return n.name;
+  }
+  let of_many = match (many) {
+    true => many_of(n.name),
+    false => "",
+  };
+  return match (of_many == "") {
+    true => the("the") + " " + n.name,
+    false => of_many,
   };
 }
