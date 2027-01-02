@@ -80,6 +80,7 @@ struct Program {
   previous: Bytes,   // the digest of the version this one replaced: 32 zero bytes for the first
   grain: Int,        // how precise its offsets are: 0 to the byte; g, the window of 2^g bytes a sentence starts in (a
                      // program read from a file holds that file's offsets: file.synaptic)
+  one: Bool,         // whether a name is taken for the same in all its texts, as in what one tells another (--one): not in the file
 }
 
 // A fact by its number in the program's order, and the number of a fact: a fact is spoken of by its number, and kept once.
@@ -108,7 +109,7 @@ def Program.empty() -> Program {
     zero.append(0);
   }
   return Program(names: [], ids: map(), kinds: [], kind_ids: map(), facts: map(), again: map(), repeats: 0, sources: [], starts: [],
-                 text_bytes: 0, parts: 0, read: 0, let_go: 0, previous: zero, grain: 0);
+                 text_bytes: 0, parts: 0, read: 0, let_go: 0, previous: zero, grain: 0, one: false);
 }
 
 // Names that differ only in case are one name ("INDIA" in a headline, "India" in the text under it): the program keys a
@@ -278,9 +279,14 @@ def Program.text_from(p: Program, source: Int, at: Int) -> Int {
   return match (i > 0) { true => p.starts[source][i - 1], false => 0, };
 }
 
-// Whether two places are in one text.
+// The text a place is in, by its source and its number there.
+def Program.text_at(p: Program, w: Where) -> Where {
+  return match (p.one) { true => Where(0, 0), false => Where(w.source, p.text_in(w)), };
+}
+
+// Whether two places are in one text, or in texts that are taken for one.
 def Program.one_text(p: Program, a: Where, b: Where) -> Bool {
-  return a.source == b.source && p.text_in(a) == p.text_in(b);
+  return p.one || a.source == b.source && p.text_in(a) == p.text_in(b);
 }
 
 // Where each text that says a fact says it first.

@@ -21,6 +21,7 @@ import "expand.synaptic";
 import "compiled.synaptic";
 import "world.synaptic";
 import "query.synaptic";
+import "working.synaptic";
 
 const WITHIN = 1500;      // bytes of a text within which a noun is taken for the same thing
 const AROUND = 400;       // and within which what stands beside a fact is spoken of with it
@@ -66,6 +67,7 @@ struct Solved {
   unsure: List<Int>,
   lacks: List<String>,
   as_one: List<Int>,
+  worked: List<Worked>,   // what no fact says, but the facts let one work out
 }
 
 // A way the texts say a fact of a question: its ends as the question has them, the facts that say so, the first the one that does, and where,
@@ -88,21 +90,17 @@ struct Puzzle {
   asks: Bool,
   by_last: Map<String, List<Int>>,
   near: Map<String, List<String>>,   // the stems taken for each of the question's, beside itself
+  works: Bool,                       // whether what no fact says is worked out
 }
 
 def no_solution() -> Solved {
-  return Solved(map(), [], [], -1, [], [], [], [], []);
-}
-
-def last_word(s: String) -> String {
-  let w = split(s, " ");
-  return lower(w[len(w) - 1]);
+  return Solved(map(), [], [], -1, [], [], [], [], [], []);
 }
 
 // The terms and clauses of a question. What is asked for is one with the noun it is said to be, where that is told apart: "Who is the wife
 // of Hess?" asks for the wife of Hess. `given`: the names a name of the question stands for, and what lies in them.
 def puzzle_of(p: Program, q: Query, sorts: Map<Int, Bool>, given: Fn(End) -> Term) -> Puzzle with actor_io {
-  var out = Puzzle([], [], q.wants, sorts, q.sort.written(), map(), false, map(), map());
+  var out = Puzzle([], [], q.wants, sorts, q.sort.written(), map(), false, map(), map(), false);
   for k in p.kinds {
     let stem = k.says().stem;
     if (starts_with(stem, "v ")) {
@@ -447,10 +445,10 @@ def Run.same_ones(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, n: Int)
   var texts: Map<Where, Bool> = map();
   for f in keep(s.facts, fn(f: Gate) => f.s == n || f.o == Ent(n)) {
     for v in p.places(f) {
-      texts[Where(v.source, p.text_in(v))] = true;
+      texts[p.text_at(v)] = true;
     }
   }
-  let here = fn(m: Int) => any(r.naming_all(p, c, [m]), fn(g: Gate) => any(p.places(g), fn(v: Where) => has(texts, Where(v.source, p.text_in(v)))));
+  let here = fn(m: Int) => any(r.naming_all(p, c, [m]), fn(g: Gate) => any(p.places(g), fn(v: Where) => has(texts, p.text_at(v))));
   let one_word = fn(m: Int) => !contains_text(p.names[m].name, " ");
   let near = keep(its, here);
   let full = keep(near, fn(m: Int) => !one_word(m));
@@ -689,6 +687,10 @@ def Run.solve_by(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: Claus
   } else {
     for g in facts {
       if (g.neg != k.neg && z.asks || len(tellings) > TRIED) {
+        continue;
+      }
+      // "the grandmother of Peter" names no one where the sentence says who is not
+      if (k.of && !k.neg && is_of(p.kinds[g.rel]) && r.denied_there(p, c, g)) {
         continue;
       }
       for ends in z.said_as(p, k, g) {
@@ -930,6 +932,9 @@ def Run.solve(r: Run, p: Program, c: Compiled, z: Puzzle) -> Solutions with acto
         }
       }
     }
+    if (len(next) == 0 && z.works) {
+      next = fold(ways, [], fn(all: List<Solved>, w: Solved) => concat(all, r.solve_worked(p, c, z, w, z.clauses[i])));
+    }
     if (len(next) == 0) {
       // no fact says it: it may be one more thing said of the same, "in 1914" of what was launched, and what is left is the answer without it
       let still = keep(ways, fn(w: Solved) => z.beside(p, i, w, left));
@@ -1103,4 +1108,64 @@ def Run.solve_done(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: Cla
     }
   }
   return out;
+}
+
+// The ways on by what no fact says, but the facts let one work out (working.synaptic), from an end of a fact of the question that is known.
+def Run.solve_worked(r: Run, p: Program, c: Compiled, z: Puzzle, s: Solved, k: Clause) -> List<Solved> with actor_io {
+  var out: List<Solved> = [];
+  if (k.neg || k.is) {
+    return out;
+  }
+  // "the grandmother of Peter" is who is his grandmother
+  let words = match (k.of) { true => Kind("", the("be") + " " + last_word(z.terms[k.by].end.written()) + " " + the("of")).says().words, false => k.words, };
+  let known = fn(t: Int) -> List<Int> => match (get(s.bound, t)) {
+    Some(o) => match (o) { Ent(n) => [n], _ => [], },
+    None => match (z.terms[t].open || z.terms[t].told) { true => [], false => z.terms[t].ids, },
+  };
+  for from_doer in [false, true] {
+    let from = match (from_doer) { true => k.by, false => k.to, };
+    let to = match (from_doer) { true => k.to, false => k.by, };
+    if (len(out) > 0 || len(known(from)) == 0) {
+      continue;
+    }
+    let given = known(to);
+    let may = fn(n: Int) => len(given) > 0 || !z.terms[to].open || r.may_answer(p, c, z, Ent(n)) == Yes || z.sort == "" && !p.names[n].kind;
+    match (r.work_out(p, c, Lesson(words, from_doer), known(from), may)) {
+      Some(w) => {
+        for x in w.to {
+          // of a question whether it is so the other end is given; what is worked out may be another
+          var next = s;
+          var one = w;
+          one.to = [x];
+          next.worked.append(one);
+          next.facts = concat(s.facts, x.by);
+          next.wheres = concat(s.wheres, collect(x.by, fn(g: Gate) => p.facts[g]));
+          if (len(given) == 0) {
+            next.bound[to] = Ent(x.to);
+            if (z.terms[to].open) {
+              next.answer = len(s.facts);
+            }
+          } else if (!contains(given, x.to)) {
+            next.missed.append(unwrap(find_index(z.clauses, fn(j: Clause) => j == k)));
+          }
+          out.append(next);
+        }
+      }
+      None => {}
+    }
+  }
+  // where one of them is what the question gives, it is so
+  let so = keep(out, fn(w: Solved) => len(w.missed) == len(s.missed));
+  return match (len(so) > 0) { true => so, false => out, };
+}
+
+// Whether every sentence that has "the grandmother of Peter" says of someone that they are not.
+def Run.denied_there(r: Run, p: Program, c: Compiled, g: Gate) -> Bool with actor_io {
+  let whose = match (g.o) { Ent(n) => n, _ => -1, };
+  if (whose < 0 || !p.names[g.s].kind) {
+    return false;
+  }
+  let words = " " + last_word(p.names[g.s].name) + " " + p.kinds[g.rel].words;
+  let denials = keep(r.naming_all(p, c, [whose]), fn(h: Gate) => h.neg && h.o == g.o && ends_with(p.kinds[h.rel].words, words));
+  return len(denials) > 0 && all(p.places(g), fn(w: Where) => any(denials, fn(h: Gate) => contains(p.places(h), w)));
 }

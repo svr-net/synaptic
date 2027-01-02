@@ -126,7 +126,7 @@ def Nodes.of(p: Program) -> Nodes {
   var x = Nodes(names: len(p.names), apart: false, uses: map(), of: map(), only: [], firsts: [], texts: 0);
   for s in 0 .. len(p.sources) {
     x.firsts.append(x.texts);
-    x.texts += p.texts_of(s);
+    x.texts += match (p.one) { true => 0, false => p.texts_of(s), };
   }
   return x;
 }
@@ -209,7 +209,7 @@ def Nodes.naming(x: Nodes, nodes: List<Int>) -> Map<Int, Bool> {
 
 // The number of the text a place is in.
 def Nodes.text_of(x: Nodes, p: Program, w: Where) -> Int {
-  return x.firsts[w.source] + p.text_in(w);
+  return match (p.one) { true => 0, false => x.firsts[w.source] + p.text_in(w), };
 }
 
 // A name as a text uses it: the use of its own it has there, else the name.

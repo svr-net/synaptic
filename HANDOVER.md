@@ -55,6 +55,11 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   widened, nor is a word to one of a wider meaning ("build" to "create"); and the limits and weights by which facts are chosen for a question (`PLACES`, `LEAST`,
   `WITHIN`, `TRIED`, `NARROW` and those beside them) are numbers chosen by hand, which the owner wants worked out from the data.
 
+- A Brain, `site/pages/brain.html`, is Meaning's engine as one talks to it. What no text says is worked out by `meaning/src/engine/working.synaptic`
+  (`Run.solve_worked` asks it from `solving.synaptic`, only for `think`), and the drawing's places come from `nerves.synaptic`. `Program.one` takes all texts
+  for one. Left to do: a branch with sections is not worked over; nothing is concluded of a figure or a date; a way is one chain of facts, not two that have to
+  hold together; "I" and "you" are no names.
+
 - The levels of a space's index are spheres within spheres (`src/router.hpp`); `judge` in `src/geometry.cpp` finds out for each grade and each tag
   that many things have whether a search goes to the end by them or on along the links between near neighbours. With a memory limit, or a
   metric of the program's own, it always does the second. `OwnWays` are the spheres and links of one tag, and `search_short` compares positions in

@@ -51,5 +51,9 @@ def main() -> Result<Unit, String> with actor_io, io {
     Read(ada, Kind("S CV", "sleep where"), Name("engine", true), false, false, u32(200)),
   ]));
   print(len(write_facts(reader, []).sentences));
+  // what is said after something else, its pronouns as the names they stand for
+  for pair in [["Anna loves the poodle.", "Where does she live?"], ["Peter bought a car.", "His wife sold it."], ["Peter bought a car.", "Anna lost her ring."], ["The roof is red.", "It rains."], ["", "She sleeps."]] {
+    print(in_full(reader, pair[0], pair[1]));
+  }
   return Ok();
 }

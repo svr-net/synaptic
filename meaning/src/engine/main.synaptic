@@ -2,7 +2,7 @@
 // executable. It reads text by Synaptic's grammar of English, the file MEANING_GRAMMAR names, else the en.grammar of the
 // folder `grammar` beside it, and the words that fill its patterns, en.words beside that (grammar/README.md).
 //
-//   meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] COMMAND [ARGS]
+//   meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] [--one] COMMAND [ARGS]
 //     --threads N        the threads the text is read on (default: one for each processor); a runtime option, so it comes first
 //     --repo DIR         the store (default $MEANING_REPO, else ./.meaning; made when first written)
 //     --branch NAME      the branch commands act on (default main): <DIR>/<NAME>.meaning
@@ -72,6 +72,7 @@ struct Cli {
   store: Store,
   file: String,
   trust: List<Bytes>,
+  one: Bool,             // whether a name is the same in all texts (--one)
   rest: List<String>,    // the command and its arguments
 }
 
@@ -79,8 +80,8 @@ def usage() -> String {
   return "usage: meaning [--threads N] [--repo DIR] [--branch NAME] [--file FILE] [--key FILE] [--trust KEYS] COMMAND [ARGS]\n" +
          "  put [--words SHA256] [FILE|-] | ingest [--rows] [--commit-bytes N] [--max-segment N] [--batch N] [--section N]\n" +
          "    [--words SHA256] [FILE...|-]\n" +
-         "  info | verify | sources | facts [--fields] [N] | entities [N] | findings [N] | ask NAME|\"QUESTION?\" [--limit N] | path A B\n" +
-         "  impact NAME [HOPS] [--limit N] | like NAME [--limit N] | space [NAME] [--limit N] | index [NAME] | serve | branches | branch NAME [FROM] | delete-branch NAME\n" +
+         "  info | verify | sources | facts [--fields] [N] | entities [N] | findings [N] | ask NAME|\"QUESTION?\" [--limit N] | think [\"QUESTION?\"] [--limit N] | path A B\n" +
+         "  impact NAME [HOPS] [--limit N] | like NAME [--limit N] | space [NAME] [--limit N] | index [NAME] | nerves [N] | serve | branches | branch NAME [FROM] | delete-branch NAME\n" +
          "  merge NAME | export [FILE] | import [FILE|-] | tidy | keygen [FILE] | version";
 }
 
@@ -125,10 +126,16 @@ def parse_cli() -> Result<Cli, String> with io {
   var file = "";
   var key_path = env_or("MEANING_KEY", "");
   var trust_list = env_or("MEANING_TRUST", "");
+  var one = false;
   var i = 0;
   while (i < len(a)) {
     let f = a[i];
     let has_value = i + 1 < len(a);
+    if (f == "--one") {
+      one = true;
+      i += 1;
+      continue;
+    }
     if (f == "--repo" && has_value) {
       repo = a[i + 1];
     } else if (f == "--branch" && has_value) {
@@ -157,7 +164,7 @@ def parse_cli() -> Result<Cli, String> with io {
       trust.append(try from_hex(t));
     }
   }
-  return Ok(Cli(Store(repo, branch, key), file, trust, slice(a, i, len(a))));
+  return Ok(Cli(Store(repo, branch, key), file, trust, one, slice(a, i, len(a))));
 }
 
 // The program the reading commands read: --file's, or the branch's.
@@ -190,7 +197,8 @@ def Cli.answer(c: Cli, q: Question) -> Result<Unit, String> with io, actor_io, a
   if (len(f.sections) > 0) {
     print(try f.answer(q));
   } else {
-    let l = try decode_at(f.own, c.path());
+    var l = try decode_at(f.own, c.path());
+    l.program.one = c.one;
     print(try l.program.answer(compile_program(l.program), q));
   }
   return Ok();
@@ -385,6 +393,14 @@ def run(c: Cli) -> Result<Unit, String> with io, actor_io, approx_route {
       return Err("ask NAME|\"QUESTION?\" [--limit N]");
     }
     return c.answer(About(f.rest[0], f.value));
+  } else if (cmd == "think") {
+    let f = try flag_number(a, "--limit", 20);
+    if (len(f.rest) > 1) {
+      return Err("think [\"QUESTION?\"] [--limit N]");
+    }
+    return c.answer(Thinking(match (len(f.rest) == 1) { true => f.rest[0], false => "", }, f.value));
+  } else if (cmd == "nerves") {
+    return c.answer(Nerves(match (len(a) > 0) { true => try number(a[0], "nerves"), false => 80, }));
   } else if (cmd == "find") {
     let f = try flag_number(a, "--limit", 50);
     if (len(f.rest) != 3) {
@@ -493,6 +509,7 @@ def serve(c: Cli) -> Result<Unit, String> with io, actor_io, approx_route {
   let out = stdout();
   // (which words the program names is asked of it only where none are at hand)
   try c.know(match (file_exists(words_beside(grammar_path())) || !file_exists(path)) { true => None, false => try c.last_words(), });
+  Held("main") ! AsOne(c.one);
   let _ = await Held("main") ? Hold(path, 0ms);   // a program that cannot be read is an error of the first question
   Held("main") ! GoOn(path);
   while (true) {
@@ -531,6 +548,10 @@ def asked_by(f: List<String>) -> Result<Question, String> {
   let n = len(f);
   if (cmd == "ask" && (n == 2 || n == 3)) {
     return Ok(About(f[1], match (n == 3) { true => try number(f[2], "LIMIT"), false => 20, }));
+  } else if (cmd == "think" && n <= 3) {
+    return Ok(Thinking(match (n >= 2) { true => f[1], false => "", }, match (n == 3) { true => try number(f[2], "LIMIT"), false => 20, }));
+  } else if (cmd == "nerves" && n <= 2) {
+    return Ok(Nerves(match (n == 2) { true => try number(f[1], "LIMIT"), false => 80, }));
   } else if (cmd == "find" && (n == 4 || n == 5)) {
     return Ok(Saying(f[1], f[2], f[3], match (n == 5) { true => try number(f[4], "LIMIT"), false => 50, }));
   } else if (cmd == "impact" && n >= 2 && n <= 4) {
@@ -547,7 +568,7 @@ def asked_by(f: List<String>) -> Result<Question, String> {
   } else if (cmd == "space" && n <= 3) {
     return Ok(Drawing(match (n >= 2) { true => f[1], false => "", }, match (n == 3) { true => try number(f[2], "LIMIT"), false => 200, }));
   }
-  return Err("a question is ask, find, impact, like, findings, path, space or index, its fields separated by tabs: " + join(f, " "));
+  return Err("a question is ask, think, find, impact, like, findings, path, space, index or nerves, its fields separated by tabs: " + join(f, " "));
 }
 
 def served(path: String, f: List<String>) -> Result<String, String> with actor_io, approx_route {

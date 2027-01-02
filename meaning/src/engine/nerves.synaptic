@@ -1,0 +1,150 @@
+// What a program holds as a brain shows it (site/pages/brain.html): a neuron for each name and a synapse for each fact, stronger the more often
+// the texts say it. Each neuron begins where the space has the name, on the first three of its axes, and then makes room for the others, so that
+// what a fact joins lies near each other and every name can be read. All of it comes from the facts alone, so the same facts give the same brain.
+import "std:list";
+import "std:map";
+import "std:reading.kinds";
+import "std:text";
+import "program.synaptic";
+import "world.synaptic";
+import "query.synaptic";
+import "language.synaptic";
+import "working.synaptic";
+
+const TURNS = 120;       // how often the neurons make room,
+const FARTHEST = 0.1;    // and how far one goes at the first turn, less at each
+
+// A place in the ball of radius 1 that the neurons lie in.
+struct Spot {
+  x: Float,
+  y: Float,
+  z: Float,
+}
+
+def Spot.to(a: Spot, b: Spot) -> Spot {
+  return Spot(b.x - a.x, b.y - a.y, b.z - a.z);
+}
+
+def Spot.length(a: Spot) -> Float {
+  return sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+}
+
+def Spot.and(a: Spot, b: Spot, by: Float) -> Spot {
+  return Spot(a.x + by * b.x, a.y + by * b.y, a.z + by * b.z);
+}
+
+// Facts joined as the two neurons they are between: how often they were said, and what they say.
+struct Synapse {
+  a: Int,
+  b: Int,
+  neg: Bool,
+  told: Int,
+  words: List<String>,
+}
+
+// At most `most` neurons, those of the most facts, and the synapses between them, as lines of fields separated by tabs:
+//   neuron <name> <x> <y> <z> <facts> <whether it is of a kind>
+//   synapse <number of its neuron> <and of the other> <how often said> <whether denied> <what it says>
+//   of <names in all> <facts in all>
+def Run.nerves(r: Run, p: Program, most: Int) -> String with actor_io {
+  let wholes = p.wholes();
+  var uses: Map<Int, Int> = map();
+  var facts: List<Gate> = [];
+  for g in keys(p.facts) {
+    match (g.o) {
+      Ent(o) => {
+        if (o != g.s && !p.is_part(g, wholes)) {
+          facts.append(g);
+          let both: List<Int> = [g.s, o];
+          for n in both {
+            uses[n] = get_or(uses, n, 0) + 1;
+          }
+        }
+      }
+      _ => {}
+    }
+  }
+  var names = keys(uses);
+  sort_by(inout names, fn(a: Int, b: Int) => uses[a] > uses[b] || (uses[a] == uses[b] && a < b));
+  names = slice(names, 0, min(most, len(names)));
+  var number: Map<Int, Int> = map();
+  for i in 0 .. len(names) {
+    number[names[i]] = i;
+  }
+  var joined: Map<List<Int>, Int> = map();
+  var synapses: List<Synapse> = [];
+  for g in facts {
+    let d = p.kinds[g.rel].says();
+    let o = match (g.o) { Ent(n) => n, _ => -1, };
+    let ends: List<Int> = match (d.turned) { true => [o, g.s], false => [g.s, o], };
+    if (!has(number, ends[0]) || !has(number, ends[1])) {
+      continue;
+    }
+    let key: List<Int> = [number[ends[0]], number[ends[1]], int(g.neg)];
+    if (!has(joined, key)) {
+      joined[key] = len(synapses);
+      synapses.append(Synapse(key[0], key[1], g.neg, 0, []));
+    }
+    let k = joined[key];
+    synapses[k].told += len(p.places(g));
+    if (!contains(synapses[k].words, d.words)) {
+      synapses[k].words.append(d.words);
+    }
+  }
+  let at = laid_out(collect(names, fn(n: Int) => r.spot(n)), synapses);
+  var out = "";
+  for i in 0 .. len(names) {
+    let n = p.names[names[i]];
+    out += join(["neuron", field_str(n.name), str(at[i].x), str(at[i].y), str(at[i].z), str(uses[names[i]]), str(int(n.kind))], "\t") + "\n";
+  }
+  for s in synapses {
+    out += join(["synapse", str(s.a), str(s.b), str(s.told), str(int(s.neg)), field_str(join(s.words, ", "))], "\t") + "\n";
+  }
+  return out + "of\t" + str(len(uses)) + "\t" + str(len(facts)) + "\n";
+}
+
+// Where the space has a name.
+def Run.spot(r: Run, n: Int) -> Spot with actor_io {
+  let v = point(Meaning, r.entry(n)).vec;
+  return Spot(v[0], v[1], v[2]);
+}
+
+// Neurons pushed apart, and together along their synapses, within the ball.
+def laid_out(from: List<Spot>, synapses: List<Synapse>) -> List<Spot> {
+  let n = len(from);
+  var at = from;
+  if (n < 2) {
+    return at;
+  }
+  // as far from each other as they are when they fill the ball
+  let apart = 1.6 / pow(float(n), 1.0 / 3.0);
+  var joins = collect(range(0, n), fn(i: Int) => 1.0);
+  for s in synapses {
+    joins[s.a] += 1.0;
+    joins[s.b] += 1.0;
+  }
+  for turn in 0 .. TURNS {
+    var push = collect(at, fn(a: Spot) => Spot(-a.x, -a.y, -a.z));
+    for i in 0 .. n {
+      for j in 0 .. i {
+        let d = at[j].to(at[i]);
+        let far = d.length() + 0.001;
+        let by = apart * apart / (far * far);
+        push[i] = push[i].and(d, by);
+        push[j] = push[j].and(d, -by);
+      }
+    }
+    for s in synapses {
+      let d = at[s.a].to(at[s.b]);
+      let by = 2.0 * d.length() / (apart * sqrt(max(joins[s.a], joins[s.b])));
+      push[s.a] = push[s.a].and(d, by);
+      push[s.b] = push[s.b].and(d, -by);
+    }
+    let step = FARTHEST * (1.0 - float(turn) / float(TURNS));
+    for i in 0 .. n {
+      let to = at[i].and(push[i], min(1.0, step / (push[i].length() + 0.000001)));
+      at[i] = Spot(0.0, 0.0, 0.0).and(to, 1.0 / max(1.0, to.length()));
+    }
+  }
+  return at;
+}

@@ -316,6 +316,11 @@ def counts_text(cs: List<Count>) -> String {
   return out;
 }
 
+def last_word(s: String) -> String {
+  let w = split(s, " ");
+  return lower(w[len(w) - 1]);
+}
+
 // ---------------------------------------------------------------- one name
 
 // `s` and spaces after it, `width` characters in all (and one space at least): a label of a column.

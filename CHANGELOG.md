@@ -9,6 +9,18 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **A brain on the website**, [A Brain](https://svr-net.github.io/synaptic/brain.html): tell it things and ask it about them, in one's browser. It
+  is Meaning's engine, drawn as the names it knows and the facts between them, and it keeps what it was told from visit to visit.
+- **`meaning think ["QUESTION?"]`** works out what no text says. It looks at others of whom the texts do say it, finds which facts lead there from
+  them, and goes the same way from the one that is asked about. The answer is marked as worked out and told with its steps and with those others; a way
+  has to be right for two of them at least, and what a text denies is never concluded. Without a question it gives all that it can work out.
+  ([how](meaning/README.md)). `ask` answers from what was said alone, as before.
+- `--one` takes all texts of a branch for one, in which a name is the same throughout, as in what one person tells. `meaning nerves` gives the
+  names and the facts between them with a place for each, which the page draws.
+- `in_full` of `std:writing` puts the names its pronouns stand for into what is said after something else.
+- "Who is the grandmother of Peter?" is no longer answered by "Emma is not the grandmother of Peter" with the grandmothers of others.
+- In a browser `facts`, `sources`, `verify` and a drawing of the space no longer fail on a page that was loaded anew and has read nothing yet,
+  nor do questions after `info`.
 - **`igl_build` finds pairs that go over several lines**, as JSON printed with a line for each name, blocks as `zone1 { ... }`, or calls whose arguments have
   lines of their own. Each item is a record, whether they follow one another, are one list or stand under names in one pair; a text that is one thing is one record
   ([how](docs/language.md#pairs-within-pairs), [measured](docs/measured.md)). `IglStream` reads such a text in any pieces, and so `meaning` reads such a file.

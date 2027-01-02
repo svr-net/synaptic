@@ -41,9 +41,9 @@ def Kept.none() -> Kept {
   return Kept("", Files("", [], [], []), [], "", Program.empty(), None);
 }
 
-// The program file `data` of `path` held in place of what was: checked and decoded, unless it is of a branch with sections. The store it is
+// The program file `data` of `path` held in place of what was, its texts taken for one if `one`: checked and decoded, unless it is of a branch with sections. The store it is
 // a branch of is the directory it is in.
-def take(path: String, data: Bytes, inout kept: Kept, inout compiled: Compiled, inout run: Run) -> Result<Unit, String> with actor_io {
+def take(path: String, data: Bytes, one: Bool, inout kept: Kept, inout compiled: Compiled, inout run: Run) -> Result<Unit, String> with actor_io {
   let files = try files_in(directory_of(path), data, path);
   var its = Kept.none();
   its.path = path;
@@ -55,6 +55,7 @@ def take(path: String, data: Bytes, inout kept: Kept, inout compiled: Compiled, 
     its.digest = l.digest;
     its.info = info_text(l, len(data), []);
     its.program = l.program;
+    its.program.one = one;
   }
   let_go(inout run);
   kept = its;
@@ -72,11 +73,11 @@ def Kept.is(k: Kept, path: String) -> Bool with io {
 }
 
 // The program file at `path` held, unless it is already.
-def ready(path: String, inout kept: Kept, inout compiled: Compiled, inout run: Run) -> Result<Unit, String> with io, actor_io {
+def ready(path: String, one: Bool, inout kept: Kept, inout compiled: Compiled, inout run: Run) -> Result<Unit, String> with io, actor_io {
   if (kept.is(path)) {
     return Ok();
   }
-  return take(path, try program_bytes(path), inout kept, inout compiled, inout run);
+  return take(path, try program_bytes(path), one, inout kept, inout compiled, inout run);
 }
 
 // The space emptied, and what the run held of it let go.
@@ -114,7 +115,7 @@ def answer(kept: Kept, inout compiled: Compiled, inout run: Run, q: Question) ->
         let _ = run.more_names(kept.program, compiled);
       }
     }
-    Drawing("", _) | Parts => {
+    Drawing("", _) | Parts | Nerves(_) | Thinking(_, _) => {
       while (more(kept, inout compiled, inout run)) {
       }
     }
@@ -139,9 +140,9 @@ def answer(kept: Kept, inout compiled: Compiled, inout run: Run, q: Question) ->
 
 // The program at `path` held, put in the space for about so long, and then the links between near neighbours made: whether nothing is left
 // to do. Until all of these are there, `like` compares a name with every entry of the space.
-def hold(path: String, time: Duration, inout kept: Kept, inout compiled: Compiled, inout run: Run) -> Result<Bool, String> with io, actor_io {
+def hold(path: String, time: Duration, one: Bool, inout kept: Kept, inout compiled: Compiled, inout run: Run) -> Result<Bool, String> with io, actor_io {
   let start = clock_ns();
-  try ready(path, inout kept, inout compiled, inout run);
+  try ready(path, one, inout kept, inout compiled, inout run);
   while (more(kept, inout compiled, inout run)) {
     if (elapsed(start) >= time) {
       return Ok(false);
@@ -154,10 +155,20 @@ actor Held [pinned: true] {
   state kept: Kept = Kept.none();
   state compiled: Compiled = compile_names(Program.empty());   // what questions need of the program
   state run: Run = Run.none(Schema.standard(), Nodes.of(Program.empty()), None);
+  state one: Bool = false;
+
+  // Whether a name is the same in all texts of what is held from here on, as in what one tells another (Program.one).
+  on AsOne(yes: Bool) with actor_io {
+    if (yes != one) {
+      one = yes;
+      let_go(inout run);
+      kept = Kept.none();
+    }
+  }
 
   // The program at `path` held before a question asks for it (hold).
   on Hold(path: String, time: Duration) -> Result<Bool, String> with io, actor_io {
-    return hold(path, time, inout kept, inout compiled, inout run);
+    return hold(path, time, one, inout kept, inout compiled, inout run);
   }
 
   // The rest of it, for as long as that program is held: a piece at a time, each behind the questions that have come meanwhile.
@@ -165,7 +176,7 @@ actor Held [pinned: true] {
     if (!kept.is(path)) {
       return;
     }
-    match (hold(path, 20ms, inout kept, inout compiled, inout run)) {
+    match (hold(path, 20ms, one, inout kept, inout compiled, inout run)) {
       Ok(false) => {
         Held(self.key) ! GoOn(path);
       }
@@ -175,7 +186,7 @@ actor Held [pinned: true] {
 
   // The bytes of the program file that is to be at `path` checked and held.
   on Take(path: String, data: Bytes) -> Result<Unit, String> with actor_io {
-    return take(path, data, inout kept, inout compiled, inout run);
+    return take(path, data, one, inout kept, inout compiled, inout run);
   }
 
   // What `meaning info` says of the program at `path`, if that is held ("" for any other, and for a branch with sections).
@@ -184,7 +195,7 @@ actor Held [pinned: true] {
   }
 
   on Answer(path: String, q: Question) -> Result<String, String> with io, actor_io, approx_route {
-    try ready(path, inout kept, inout compiled, inout run);
+    try ready(path, one, inout kept, inout compiled, inout run);
     if (len(kept.files.sections) > 0) {
       return kept.files.answer(q);
     }

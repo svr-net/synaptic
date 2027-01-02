@@ -1,0 +1,475 @@
+// What no fact says, worked out from what the facts say of others. "Who is the grandmother of Peter?" has no fact that answers it; but of Anna
+// one says who her grandmother is, and the facts lead from Anna to that one too, by "is the mother of" twice. So they may for Peter.
+//
+// A way is what the facts on it say, one after the other, each from who does it or from whom it is done to. The ways are looked for from each
+// other one of whom a fact says what is asked, that fact left out, the short ones first. Telling a way takes bits, more the longer it is and the
+// more ways lead on at each step, and each fact it comes to by itself saves those that would name its end among all names: only a way that
+// saves more than it takes is gone. So how long one may be follows from how much it is right for. Nothing is kept of it: what is concluded is told
+// with its facts and with those of the others it is so of, and what a text denies is never concluded.
+import "std:list";
+import "std:map";
+import "std:reading.facts";
+import "std:reading.kinds";
+import "std:reading.language";
+import "std:text";
+import "program.synaptic";
+import "compiled.synaptic";
+import "world.synaptic";
+import "query.synaptic";
+import "wording.synaptic";
+
+const TWICE = 2;         // what was so once may be chance
+const WORK = 1 << 20;    // the most steps gone for a question, which take about a second
+
+// What is asked of a name: what is done, and whether the name is who does it or whom it is done to.
+struct Lesson {
+  words: String,
+  from_doer: Bool,
+}
+
+// A step of a way: what a fact says, and whether it is gone from who does it to whom.
+struct Hop {
+  words: String,
+  from_doer: Bool,
+}
+
+// Where a name's facts lead by one step.
+struct Leads {
+  hop: Hop,
+  to: Int,
+  by: Gate,
+}
+
+// Where a way comes to, and by which facts.
+struct Come {
+  to: Int,
+  by: List<Gate>,
+}
+
+// A way, and how it did with the others: for how many it comes to anything at all, for which to what a fact says, and how much of all it comes
+// to that is.
+struct Way {
+  hops: List<Hop>,
+  tried: Int,
+  so_with: List<Gate>,
+  right: Float,
+}
+
+// What is concluded: the names, each by the facts of its way.
+struct Worked {
+  lesson: Lesson,
+  from: Int,
+  to: List<Come>,
+  way: Way,
+}
+
+// The facts of names as steps, each name's looked up once.
+struct Steps {
+  known: Map<Int, List<Leads>>,
+  denied: Map<Int, List<Leads>>,
+  left: Int,              // the steps that may still be gone
+}
+
+def Steps.none() -> Steps {
+  return Steps(map(), map(), WORK);
+}
+
+// The facts of some names looked up, those that were not yet.
+def Steps.need(inout s: Steps, r: Run, p: Program, c: Compiled, names: List<Int>) with actor_io {
+  var new: Map<Int, Bool> = map();
+  for n in names {
+    if (!has(s.known, n)) {
+      new[n] = true;
+      s.known[n] = [];
+      s.denied[n] = [];
+    }
+  }
+  if (len(new) == 0) {
+    return;
+  }
+  for g in r.naming_all(p, c, keys(new)) {
+    let o = match (g.o) { Ent(n) => n, _ => -1, };
+    let k = p.kinds[g.rel];
+    // what is only possible leads nowhere for sure, and what some of a kind do need not be so of others
+    if (o < 0 || o == g.s || g.hedged || k.of_few() || k.to_few()) {
+      continue;
+    }
+    let d = k.says();
+    let ends: List<Int> = [g.s, o];
+    for from in ends {
+      if (has(new, from)) {
+        let it = Leads(Hop(d.words, (from == g.s) != d.turned), g.s + o - from, g);
+        if (g.neg) {
+          s.denied[from].append(it);
+        } else {
+          s.known[from].append(it);
+        }
+      }
+    }
+  }
+}
+
+// What a way comes to from a name. It goes to no name twice, and not by the fact `but` nor through the noun that what is asked calls one by:
+// "grandmother" joins all who have one.
+def Steps.follow(inout s: Steps, r: Run, p: Program, c: Compiled, from: Int, hops: List<Hop>, but: Option<Gate>, asked: Lesson) -> List<Come> with actor_io {
+  var at = [Come(from, [])];
+  for hop in hops {
+    s.need(r, p, c, collect(at, fn(w: Come) => w.to));
+    var next: List<Come> = [];
+    for w in at {
+      s.left -= len(s.known[w.to]);
+      if (s.left < 0) {
+        return [];
+      }
+      for l in s.known[w.to] {
+        if (l.hop == hop && Some(l.by) != but && l.to != from && !p.is_called(l.to, asked) && !any(w.by, fn(g: Gate) => g.s == l.to || g.o == Ent(l.to))) {
+          next.append(Come(l.to, concat(w.by, [l.by])));
+        }
+      }
+    }
+    at = next;
+  }
+  var out: List<Come> = [];
+  for w in at {
+    if (!any(out, fn(x: Come) => x.to == w.to)) {
+      out.append(w);
+    }
+  }
+  return out;
+}
+
+def Program.is_called(p: Program, n: Int, asked: Lesson) -> Bool {
+  return p.names[n].kind && contains(split(asked.words, " "), lower(p.names[n].name));
+}
+
+// A way begun: where it is, where it has been and how it went.
+struct Trail {
+  at: Int,
+  been: List<Int>,
+  hops: List<Hop>,
+}
+
+// The ways begun gone on by one step each, and those that come to `to` put among the ways found. `but` is the fact that joins the two.
+def Steps.onward(inout s: Steps, r: Run, p: Program, c: Compiled, trails: List<Trail>, to: Int, but: Gate, asked: Lesson, inout found: Map<List<Hop>, Bool>) -> List<Trail> with actor_io {
+  s.need(r, p, c, collect(trails, fn(t: Trail) => t.at));
+  var out: List<Trail> = [];
+  for t in trails {
+    s.left -= len(s.known[t.at]);
+    if (s.left < 0) {
+      return [];
+    }
+    for l in s.known[t.at] {
+      if (l.by == but || contains(t.been, l.to)) {
+        continue;
+      }
+      let hops = concat(t.hops, [l.hop]);
+      if (l.to == to) {
+        found[hops] = true;
+      } else if (!p.is_called(l.to, asked)) {
+        out.append(Trail(l.to, concat(t.been, [l.to]), hops));
+      }
+    }
+  }
+  return out;
+}
+
+// The bits that tell a way that was gone: at each name on it, which of the ways on from there.
+def Steps.bits(s: Steps, from: Int, by: List<Gate>, but: Gate) -> Float {
+  var at = from;
+  var bits = 0.0;
+  for g in by {
+    bits += log2(float(len(dedup(collect(keep(s.known[at], fn(l: Leads) => l.by != but), fn(l: Leads) => l.hop)))));
+    at = match (g.s == at) { true => match (g.o) { Ent(n) => n, _ => at, }, false => g.s, };
+  }
+  return bits;
+}
+
+// What kinds of link say of an end, each from its second word on: of Anna "mother of", by "Clara be mother of Anna".
+struct Whole {
+  o: Obj,
+  words: String,
+}
+
+def Program.wholes(p: Program) -> Map<Whole, Bool> {
+  var out: Map<Whole, Bool> = map();
+  for g in keys(p.facts) {
+    let words = split(p.kinds[g.rel].words, " ");
+    for i in 1 .. len(words) - 1 {
+      out[Whole(g.o, join(slice(words, i, len(words)), " "))] = true;
+    }
+  }
+  return out;
+}
+
+// Whether a fact is only a part of what another says: "mother of Anna" of "Clara be mother of Anna".
+def Program.is_part(p: Program, g: Gate, wholes: Map<Whole, Bool>) -> Bool {
+  return p.names[g.s].kind && has(wholes, Whole(g.o, last_word(p.names[g.s].name) + " " + p.kinds[g.rel].words));
+}
+
+// The facts that say what a lesson asks, those of the doing's words.
+def Run.saying(r: Run, p: Program, c: Compiled, words: String) -> List<Gate> with actor_io {
+  let said = match (r.picks) {
+    Some(k) => p.facts_at(k.saying(p, c, fn(d: Doing) => d.words == words, no_tags())),
+    None => p.facts_at(keys(r.numbers(p, r.edges_between([""], r.asked_tags(AskedKind([words], [], false, [""]), false), [""])))),
+  };
+  return keep(said, fn(g: Gate) => !g.neg && !g.hedged && p.kinds[g.rel].says().words == words && match (g.o) { Ent(n) => n != g.s, _ => false, });
+}
+
+// Who does what a fact says, and whom it is done to, the first the end that a lesson goes from.
+def Lesson.ends(l: Lesson, p: Program, g: Gate) -> List<Int> {
+  let o = match (g.o) { Ent(n) => n, _ => -1, };
+  return match (l.from_doer != p.kinds[g.rel].says().turned) { true => [g.s, o], false => [o, g.s], };
+}
+
+// How many of some facts tell a thing of their own: what one sentence says of a list, or many of one name, is said once.
+def Lesson.apart(l: Lesson, p: Program, gs: List<Gate>) -> Int {
+  let from = dedup(collect(gs, fn(g: Gate) => l.ends(p, g)[0]));
+  let to = dedup(collect(gs, fn(g: Gate) => l.ends(p, g)[1]));
+  return min(min(len(from), len(to)), len(dedup(collect(gs, fn(g: Gate) => p.facts[g]))));
+}
+
+// How well some ways do with the others of whom a fact says it: those that are right for two of them or more that tell
+// a thing of their own, and more often than not, and that save more bits than they take.
+def Steps.learn(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, told: List<Gate>, ways: List<List<Hop>>) -> List<Way> with actor_io {
+  var out = collect(ways, fn(hops: List<Hop>) => Way(hops, 0, [], 0.0));
+  var saved = collect(ways, fn(hops: List<Hop>) => 0.0);
+  var taken = collect(ways, fn(hops: List<Hop>) => 0.0);
+  // whom else each is said to do it to
+  var ends_of: Map<Int, List<Int>> = map();
+  for g in told {
+    let ends = asked.ends(p, g);
+    if (!has(ends_of, ends[0])) {
+      ends_of[ends[0]] = [];
+    }
+    ends_of[ends[0]].append(ends[1]);
+  }
+  for g in told {
+    if (len(out) == 0 || s.left < 0) {
+      return [];
+    }
+    let ends = asked.ends(p, g);
+    let others = keep(ends_of[ends[0]], fn(n: Int) => n != ends[1]);
+    for i in 0 .. len(out) {
+      let all = s.follow(r, p, c, ends[0], out[i].hops, Some(g), asked);
+      let come = keep(all, fn(w: Come) => !contains(others, w.to));
+      if (len(come) > 0) {
+        out[i].tried += 1;
+        match (find_index(come, fn(w: Come) => w.to == ends[1])) {
+          Some(k) => {
+            out[i].so_with.append(g);
+            out[i].right += 1.0 / float(len(come));
+            saved[i] += log2(float(len(p.names)) / float(len(come)));
+            taken[i] += s.bits(ends[0], come[k].by, g);
+          }
+          None => {}
+        }
+      }
+    }
+  }
+  if (s.left < 0) {
+    return [];
+  }
+  var good: List<Way> = [];
+  for i in 0 .. len(out) {
+    let apart = asked.apart(p, out[i].so_with);
+    if (apart >= TWICE && 2.0 * out[i].right >= float(out[i].tried) && saved[i] * float(apart) > taken[i]) {
+      good.append(out[i]);
+    }
+  }
+  // the surest first, by how often it would be right for one more
+  let sure = fn(w: Way) => (w.right + 1.0) / float(w.tried + 2);
+  sort_by(inout good, fn(a: Way, b: Way) => sure(a) > sure(b));
+  return good;
+}
+
+// Whether some two are said to do it to each other.
+def both_ways(told: List<Gate>) -> Bool {
+  var pairs: Map<List<Obj>, Bool> = map();
+  for g in told {
+    pairs[[Ent(g.s), g.o]] = true;
+  }
+  return any(told, fn(g: Gate) => has(pairs, [g.o, Ent(g.s)]));
+}
+
+// What is concluded of a name by the surest way that leads on from it to what may answer: none of what a fact says already, or denies, nor what
+// a fact says the other way round, where no two are ever said to do it to each other: a city in a country has no country in it.
+def Steps.conclude(inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson, mutual: Bool, from: Int, ways: List<Way>, may: Fn(Int) -> Bool with actor_io) -> Option<Worked> with actor_io {
+  s.need(r, p, c, [from]);
+  let hop = Hop(asked.words, asked.from_doer);
+  let back = Hop(asked.words, !asked.from_doer);
+  let said = collect(keep(concat(s.known[from], s.denied[from]), fn(l: Leads) => l.hop == hop || l.hop == back && !mutual && !l.by.neg), fn(l: Leads) => l.to);
+  for w in ways {
+    var to: List<Come> = [];
+    let come = s.follow(r, p, c, from, w.hops, None, asked);
+    for x in come {
+      if (!contains(said, x.to) && may(x.to)) {
+        to.append(x);
+      }
+    }
+    if (len(to) > 0) {
+      return Some(Worked(asked, from, to, w));
+    }
+  }
+  return None;
+}
+
+// The ways of each length that lead between the two ends of some facts, from the shortest on.
+struct Search {
+  told: List<Gate>,
+  trails: List<List<Trail>>,
+}
+
+def Search.of(p: Program, asked: Lesson, told: List<Gate>) -> Search {
+  return Search(told, collect(told, fn(g: Gate) => [Trail(asked.ends(p, g)[0], [asked.ends(p, g)[0]], [])]));
+}
+
+// Those one step longer than before; none when nothing leads on.
+def Search.longer(inout h: Search, inout s: Steps, r: Run, p: Program, c: Compiled, asked: Lesson) -> List<List<Hop>> with actor_io {
+  var found: Map<List<Hop>, Bool> = map();
+  for i in 0 .. len(h.told) {
+    let on_from = s.onward(r, p, c, h.trails[i], asked.ends(p, h.told[i])[1], h.told[i], asked, inout found);
+    h.trails[i] = on_from;
+  }
+  return keys(found);
+}
+
+def Search.over(h: Search, s: Steps) -> Bool {
+  return s.left < 0 || all(h.trails, fn(t: List<Trail>) => len(t) == 0);
+}
+
+// Works out what the facts do not say: of the first of some names of which it can be.
+def Run.work_out(r: Run, p: Program, c: Compiled, asked: Lesson, from: List<Int>, may: Fn(Int) -> Bool with actor_io) -> Option<Worked> with actor_io {
+  var s = Steps.none();
+  var told: List<Gate> = [];
+  for g in r.saying(p, c, asked.words) {
+    if (!contains(from, asked.ends(p, g)[0]) && may(asked.ends(p, g)[1])) {
+      told.append(g);
+    }
+  }
+  if (len(told) < TWICE) {
+    return None;
+  }
+  let mutual = both_ways(told);
+  var h = Search.of(p, asked, told);
+  while (!h.over(s)) {
+    let found = h.longer(inout s, r, p, c, asked);
+    for n in from {
+      // only the ways that lead anywhere from here are tried with the others
+      var leading: List<List<Hop>> = [];
+      for hops in found {
+        let come = s.follow(r, p, c, n, hops, None, asked);
+        if (len(come) > 0) {
+          leading.append(hops);
+        }
+      }
+      let ways = s.learn(r, p, c, asked, told, leading);
+      let its = s.conclude(r, p, c, asked, mutual, n, ways, may);
+      if (is_some(its)) {
+        return its;
+      }
+    }
+  }
+  return None;
+}
+
+// What the facts let one work out of any name, at most `most`: what some are said to do or to be to another, and others are not, though the same
+// ways lead on from them. What something is by what it lies in is left out: that follows of itself, and is told of every name asked about.
+def Run.work_out_all(r: Run, p: Program, c: Compiled, most: Int) -> List<Worked> with actor_io {
+  var out: List<Worked> = [];
+  // what is said of each doing, gathered in one pass
+  let doing_of = collect(p.kinds, fn(k: Kind) => match (k.of_few() || k.to_few()) { true => "", false => k.says().words, });
+  var lies: Map<String, Bool> = map();
+  for i in 0 .. len(p.kinds) {
+    if (p.kinds[i].lies() != 0) {
+      lies[doing_of[i]] = true;
+    }
+  }
+  let wholes = p.wholes();
+  var said: Map<String, List<Gate>> = map();
+  for g in keys(p.facts) {
+    let doing = doing_of[g.rel];
+    if (doing != "" && !g.neg && !g.hedged && match (g.o) { Ent(n) => n != g.s, _ => false, }) {
+      if (!has(said, doing)) {
+        said[doing] = [];
+      }
+      said[doing].append(g);
+    }
+  }
+  let doings = keep(keys(said), fn(d: String) => len(said[d]) >= TWICE && !has(lies, d));
+  var s = Steps.none();
+  for doing in doings {
+    let told = keep(said[doing], fn(g: Gate) => !p.is_part(g, wholes));
+    if (len(told) < TWICE) {
+      continue;
+    }
+    let mutual = both_ways(told);
+    for from_doer in [true, false] {
+      let asked = Lesson(doing, from_doer);
+      let had = collect(told, fn(g: Gate) => asked.ends(p, g)[0]);
+      s.left = WORK / (2 * len(doings));
+      var h = Search.of(p, asked, told);
+      var ways: List<Way> = [];
+      while (len(ways) == 0 && !h.over(s)) {
+        let found = h.longer(inout s, r, p, c, asked);
+        ways = s.learn(r, p, c, asked, told, found);
+      }
+      for w in ways {
+        // those the way can begin from
+        let first = Lesson(w.hops[0].words, w.hops[0].from_doer);
+        var new: List<Worked> = [];
+        for g in get_or(said, first.words, []) {
+          let n = first.ends(p, g)[0];
+          if (contains(had, n) || any(concat(out, new), fn(x: Worked) => x.lesson == asked && x.from == n)) {
+            continue;
+          }
+          let like = p.names[asked.ends(p, w.so_with[0])[1]].kind;
+          let its = s.conclude(r, p, c, asked, mutual, n, [w], fn(m: Int) => p.names[m].kind == like);
+          match (its) {
+            Some(x) => {
+              if (len(x.to) == 1 && !any(out, fn(y: Worked) => y.lesson.words == doing && y.from == x.to[0].to && y.to[0].to == n)) {
+                new.append(x);
+              }
+            }
+            None => {}
+          }
+        }
+        // nobody asked, so what leads to more than it was ever right for is no thought of worth
+        if (len(new) <= len(w.so_with)) {
+          out = concat(out, new);
+        }
+        if (len(out) >= most) {
+          return slice(out, 0, most);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// What is concluded, as the facts it would be: each from who does it to whom, of the kind of the facts that say it of the others.
+def Worked.facts(w: Worked, p: Program) -> List<Gate> {
+  let like = w.way.so_with[0];
+  let turned = p.kinds[like.rel].says().turned;
+  return collect(w.to, fn(x: Come) => match (w.lesson.from_doer != turned) {
+    true => Gate(w.from, like.rel, Ent(x.to), false, false),
+    false => Gate(x.to, like.rel, Ent(w.from), false, false),
+  });
+}
+
+const WORKED_OUT = "  worked out\n";
+const BY_THESE = "  by these\n";
+const SO_WITH = "  as it is so\n";
+
+// What is concluded, in words where the grammar has them, by which facts, and of whom else these lead to what is said.
+def Program.worked_text(p: Program, its: List<Worked>) -> Result<String, String> with actor_io {
+  var out = "";
+  for w in its {
+    let by = dedup(fold(w.to, [], fn(all: List<Gate>, x: Come) => concat(all, x.by)));
+    let so = slice(w.way.so_with, 0, min(TOLD_SO, len(w.way.so_with)));
+    out += WORKED_OUT + (try p.each_in_words(w.facts(p), Some(w.way.so_with[0]))) + BY_THESE + (try p.each_in_words(by, None)) + SO_WITH + "    " + str(len(w.way.so_with)) + " of " + str(w.way.tried) + "\n" +
+           (try p.each_in_words(so, None));
+  }
+  return Ok(out);
+}
+
+const TOLD_SO = 3;       // the most of the others told
