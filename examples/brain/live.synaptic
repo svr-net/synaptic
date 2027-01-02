@@ -2,6 +2,7 @@
 // reads and answers, and these functions say what that is in the brain: the page hands each what the other says, and draws.
 import "std:list";
 import "std:text";
+import "intuition.synaptic";
 import "memory.synaptic";
 
 actor Mind [pinned: true] {
@@ -23,6 +24,14 @@ actor Mind [pinned: true] {
   on Think(question: String, answer: String, way: String) -> Thought {
     let thought = memory.think(question, answer, way);
     return thought;
+  }
+
+  on Habits() -> String {
+    return memory.intuition.written();
+  }
+
+  on Recall(habits: String) {
+    memory.intuition = Intuition.from(habits);
   }
 
   on OnIt() -> List<String> {
@@ -69,10 +78,25 @@ def pulses(firings: List<Firing>) -> String {
 }
 
 // Thinks of a question, given Meaning's answer and the way between the names that `apart` gives (Memory.think). First a line "says" with
-// what it says before the facts, then a line for each: "fact", a sentence and where it was told, and "pulse", when and whose.
+// what it says before the facts; then, if the question seeks a name and was answered, "first" with what came to mind without the answer,
+// how sure the brain was of it, in per cent, after how many thoughts, and whether it was right (1); and a line for each "fact", a sentence
+// and where it was told, and "pulse", when and whose.
 export def think_of(question: String, answer: String, way: String) -> String with actor_io {
   let thought = await Mind("main") ? Think(question, answer, way);
-  return "says\t" + thought.says + "\n" + join(collect(thought.sentences, fn(s: String) => "fact\t" + s + "\n"), "") + pulses(thought.firings);
+  let first = match (thought.first.thoughts) {
+    0 => "",
+    _ => join(["first", thought.first.name, str(round(100.0 * thought.first.sure)), str(thought.first.thoughts), str(int(thought.right))], "\t") + "\n",
+  };
+  return "says\t" + thought.says + "\n" + first + join(collect(thought.sentences, fn(s: String) => "fact\t" + s + "\n"), "") + pulses(thought.firings);
+}
+
+// What it has learnt from answers, for the page to keep, and the same given back to it when it wakes.
+export def habits() -> String with actor_io {
+  return await Mind("main") ? Habits();
+}
+
+export def recall(habits: String) with actor_io {
+  Mind("main") ! Recall(habits);
 }
 
 // Sleeps (Memory.sleep), and gives the pulses.

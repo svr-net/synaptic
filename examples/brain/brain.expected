@@ -8,6 +8,7 @@ new    Anna - love - Rex
 new    Anna - live in - Prague
 
 Who loves Rex?
+  first thought: poodle, 50 % sure after 11148 thoughts, and wrong
   Anna loves Rex.	two:40
       0 ms  Rex
      10 ms  Anna
@@ -15,6 +16,7 @@ Who loves Rex?
    31.5 ms  Anna
 
 Where does she live?  (Where does Anna live?)
+  first thought: Prague, 73 % sure after 3324 thoughts, and right
   Anna lives in Prague.	two:60
       0 ms  Anna
      10 ms  Prague
@@ -23,6 +25,7 @@ Where does she live?  (Where does Anna live?)
 
 Who loves a dog?
   what joins Anna and dog?
+  first thought: poodle, 79 % sure after 3096 thoughts, and wrong
   Anna loves Rex.	two:40
   Rex is a poodle.	one:0
   Poodles are dogs.	one:20
@@ -48,29 +51,54 @@ Is a whale a fish?
 Who sells dogs?
   I know nothing of that yet.
       0 ms  dog
+new    Bello - be - poodle
+new    Peter - love - Bello
+new    Peter - live in - Oslo
+
+Who loves Bello?
+  first thought: Peter, 95 % sure after 176 thoughts, and right
+  Peter loves Bello.	three:20
+      0 ms  Bello
+     10 ms  Peter
+   20.5 ms  Bello
+   31.5 ms  Peter
+
+Where does he live?  (Where does Peter live?)
+  first thought: Oslo, 96 % sure after 256 thoughts, and right
+  Peter lives in Oslo.	three:40
+      0 ms  Peter
+     10 ms  Oslo
+   20.5 ms  Peter
+     32 ms  Oslo
 
 synapse                   strength  of it fresh
-Rex - be - poodle             60 %         46 %
-poodle - be - dog             55 %         41 %
-dog - be - mammal             37 %         27 %
-mammal - breathe - air        37 %         27 %
-whale - be - mammal           37 %         27 %
-whale - not be - fish         36 %         26 %
-Anna - love - Rex             70 %         54 %
-Anna - live in - Prague       55 %         42 %
+Rex - be - poodle             58 %         44 %
+poodle - be - dog             53 %         40 %
+dog - be - mammal             36 %         26 %
+mammal - breathe - air        36 %         26 %
+whale - be - mammal           36 %         26 %
+whale - not be - fish         35 %         25 %
+Anna - love - Rex             68 %         52 %
+Anna - live in - Prague       53 %         40 %
+Bello - be - poodle           39 %         29 %
+Peter - love - Bello          47 %         35 %
+Peter - live in - Oslo        57 %         44 %
 
 known  whale - be - mammal
-slept, in 31 pulses
+slept, in 43 pulses
 
 synapse                   strength  of it fresh
-Rex - be - poodle             60 %          0 %
-poodle - be - dog             57 %          0 %
-dog - be - mammal             48 %          0 %
+Rex - be - poodle             59 %          0 %
+poodle - be - dog             56 %          0 %
+dog - be - mammal             47 %          0 %
 mammal - breathe - air        34 %          0 %
-whale - be - mammal           66 %          0 %
-whale - not be - fish         23 %          0 %
-Anna - love - Rex             62 %          0 %
-Anna - live in - Prague       45 %          0 %
+whale - be - mammal           65 %          0 %
+whale - not be - fish         22 %          0 %
+Anna - love - Rex             61 %          0 %
+Anna - live in - Prague       44 %          0 %
+Bello - be - poodle           47 %          0 %
+Peter - love - Bello          49 %          0 %
+Peter - live in - Oslo        46 %          0 %
 
 Where does she live?
   Whom or what do you mean? Nothing is on my mind.

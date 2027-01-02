@@ -1,0 +1,74 @@
+// What the brain learns from answers (intuition.synaptic). It is told of eight people and asked the same seven things of one after the other,
+// each once. What comes to mind first is counted before the answer is told: of the first person it knows little, and what it learns there
+// it knows of the next. Then the slopes that it learns by are held against what comes out when a door is opened a little more.
+import "std:list";
+import "std:text";
+import "memory.synaptic";
+import "intuition.synaptic";
+
+system {
+  threads: 0,
+}
+
+// One of the seven questions of a person, and the facts that answer it.
+struct Asked {
+  question: String,
+  facts: List<List<String>>,
+}
+
+def fact_line(f: List<String>, at: Int) -> String {
+  return join(f, " ") + "\tpeople:" + str(at);
+}
+
+// Opens the door `d` of a ground by `by` more.
+def opened(g: Ground, d: Int, by: Float) -> Ground {
+  var out = g;
+  for s in 0 .. len(g.sites) {
+    out.sites[s].pull = 0.0;
+    for t in 0 .. len(g.sites[s].turns) {
+      if (g.sites[s].turns[t].door == d) {
+        out.sites[s].turns[t].pull *= exp(by);
+      }
+      out.sites[s].pull += out.sites[s].turns[t].pull;
+    }
+  }
+  return out;
+}
+
+def main() with actor_io {
+  let people = ["Anna Berg", "Peter Novak", "Clara Silva", "Hugo Rossi", "Ida Keller", "Felix Dunn", "Vera Lindt", "Oscar Moreau"];
+  let cities = ["Warsaw", "Paris", "Prague", "Vienna", "Madrid", "Lisbon", "Dublin", "Oslo"];
+  let found = ["radium", "helium", "argon", "neon", "xenon", "cobalt", "nickel", "indium"];
+  let pets = ["Rex", "Bello", "Milo", "Luna", "Felka", "Bruno", "Kira", "Nero"];
+  var m = Memory.empty();
+  var told: List<List<String>> = [];
+  for i in 0 .. len(people) {
+    told.append([people[i], "be born in", cities[i * 3 % 8]]);
+    told.append([people[i], "live in", cities[(i * 5 + 1) % 8]]);
+    told.append([people[i], "discover", found[i]]);
+    told.append([people[i], "love", pets[i]]);
+  }
+  let numbers = range(0, len(told));
+  let fields = collect(numbers, fn(i) => join([told[i][0], "", "", "", told[i][1], told[i][2], "people:" + str(i)], "\t"));
+  m.learn(join(collect(numbers, fn(i) => fact_line(told[i], i)), "\n"), join(fields, "\n"), "");
+  for i in 0 .. len(people) {
+    let its = slice(told, 4 * i, 4 * i + 4);
+    let name = people[i];
+    var right = 0;
+    var thoughts = 0;
+    for a in [Asked("Where was " + name + " born?", [its[0]]), Asked("Where does " + name + " live?", [its[1]]), Asked("Who discovered " + its[2][2] + "?", [its[2]]), Asked("What did " + name + " discover?", [its[2]]), Asked("Who loves " + its[3][2] + "?", [its[3]]), Asked("Whom does " + name + " love?", [its[3]]), Asked("Where was the person who discovered " + its[2][2] + " born?", [its[2], its[0]])] {
+      let thought = m.think(a.question, "  fits\n" + join(collect(a.facts, fn(f) => "    " + fact_line(f, unwrap(index_of(told, f)))), "\n"), "");
+      right += int(thought.right);
+      thoughts += thought.first.thoughts;
+    }
+    print(pad_right(name, 14, " ") + "first thoughts right: " + str(right) + " of 7, thoughts each: " + str(thoughts / 7));
+  }
+  let g = m.intuition.ground(["where", "was", "the", "person", "who", "discovered", "born"], ["radium"], m.clock + 1000);
+  let sought = collect(g.sites, fn(s: Site) => s.name == told[0][2]);
+  var worst = 0.0;
+  for d in 0 .. len(g.doors) {
+    let tried = (opened(g, d, 0.0001).spread(sought, d).share - opened(g, d, -0.0001).spread(sought, d).share) / 0.0002;
+    worst = max(worst, abs(tried - g.spread(sought, d).slope));
+  }
+  print(str(len(g.doors)) + " slopes are as tried, to a millionth: " + str(worst < 0.000001));
+}

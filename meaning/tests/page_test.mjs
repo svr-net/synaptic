@@ -392,6 +392,9 @@ try {
   await brain.reload();
   const woke = await heard(), knows = await say('Who loves Rex?');
   check('brain: it remembers after a reload', woke.includes('I still know') && knows.includes('Anna loves Rex.'), woke + ' ' + knows);
+  await say('Peter loves Bello. Peter lives in Oslo.');
+  const learnt = /First thought: Oslo, (\d+) % sure\. Right\./.exec(await say('Where does Peter live?'));
+  check('brain: what it learnt of one it knows of another, after a reload too', learnt && learnt[1] > 85, await brain.innerText('#log > :last-child'));
   check('brain: no wider than a phone', !await brain.evaluate(() => document.documentElement.scrollWidth > innerWidth));
   await Promise.all([brain.waitForNavigation(), brain.click('#forget')]);
   check('brain: it forgets when told to', (await heard()).includes('I am new here'), await heard());

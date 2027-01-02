@@ -1,7 +1,8 @@
 // A brain that grows from what it is told: each name is a neuron, an actor that hears the others by their pulses alone, and each fact a
 // synapse (neuron.synaptic, synapse.synaptic, memory.synaptic). A question makes the neurons of what it names fire, with
 // attention on the facts that answer it, and the thought goes from neuron to neuron. A denial is a synapse that keeps the next one still.
-// What is told once is fresh and fades; what is told again, thought of or slept on lasts.
+// What is told once is fresh and fades; what is told again, thought of or slept on lasts. What comes to mind before the facts are there,
+// and how sure the brain is of it, it works out itself, and learns from each answer (intuition.synaptic).
 //
 // The facts and the answers are given here as Meaning tells them (`meaning facts`, `meaning ask`); the page
 // https://svr-net.github.io/synaptic/brain.html has them from Meaning itself (live.synaptic).
@@ -32,6 +33,17 @@ def tell(inout m: Memory, source: String, facts: List<List<String>>) with actor_
   }
 }
 
+def first_thought(t: Thought) -> String {
+  let how = ", " + str(round(100.0 * t.first.sure)) + " % sure after " + str(t.first.thoughts) + " thoughts";
+  return match (t.first.name) {
+    "" => "none",
+    _ => t.first.name + how + match (t.right) {
+      true => ", and right",
+      false => ", and wrong",
+    },
+  };
+}
+
 // Asks it a question: Meaning's answer, and the way it gives between two names that the answer leaves apart.
 def ask(inout m: Memory, question: String, answer: List<String>, way: List<String>) with actor_io {
   let meant = m.meant(question);
@@ -45,6 +57,9 @@ def ask(inout m: Memory, question: String, answer: List<String>, way: List<Strin
     print("  what joins " + apart[0] + " and " + apart[1] + "?");
   }
   let thought = m.think(meant, join(answer, "\n"), join(way, "\n"));
+  if (thought.first.thoughts > 0) {
+    print("  first thought: " + first_thought(thought));
+  }
   for line in concat(match (thought.says) {
     "" => [],
     _ => [thought.says],
@@ -82,10 +97,14 @@ def main() with actor_io {
   // A denial: both ends fire, and the thought goes no further.
   ask(inout m, "Is a whale a fish?", ["  in words", "    Whales are not fish.\ttwo:20", "  fits", "    whale not be fish\ttwo:20"], []);
   ask(inout m, "Who sells dogs?", [], []);
+  // What it learnt from these answers it knows of others too: what comes to mind first is right now, before it is told.
+  tell(inout m, "three", [["Bello", "", "be", "poodle"], ["Peter", "", "love", "Bello"], ["Peter", "", "live in", "Oslo"]]);
+  ask(inout m, "Who loves Bello?", ["  in words", "    Peter loves Bello.\tthree:20", "  fits", "    Peter love Bello\tthree:20"], []);
+  ask(inout m, "Where does he live?", ["  in words", "    Peter lives in Oslo.\tthree:40", "  fits", "    Peter live in Oslo\tthree:40"], []);
   // What was thought of is stronger, and what was not has faded a little.
   show_synapses(inout m);
   print("");
-  tell(inout m, "three", [["whale", "", "be", "mammal"]]);
+  tell(inout m, "four", [["whale", "", "be", "mammal"]]);
   let firings = m.sleep();
   print("slept, in " + str(len(firings)) + " pulses");
   show_synapses(inout m);

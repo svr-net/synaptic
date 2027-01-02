@@ -26,8 +26,9 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   index is made of spheres within spheres, come after it.
 - The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
   Engine, The Language and `ask.html`, Meaning's page. `brain.html` talks to a brain, the library of
-  `examples/brain`, by the same engine. `tests/site.sh` checks the pages
-  it makes, `meaning/tests/page_test.mjs` the running engine and the running brain.
+  `examples/brain`, by the same engine. Meaning answers it; what comes to the brain's mind first is its own
+  (`intuition.synaptic`, and [measured.md](docs/measured.md) has what that was worth) and is shown only beside an answer. `tests/site.sh` checks the
+  pages it makes, `meaning/tests/page_test.mjs` the running engine and the running brain.
 - Reading a text is a call of the language, `read_into(S, path)`. The reader is the library's `std:reading` and its parts
   (`library/reading*.synaptic`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
   is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).

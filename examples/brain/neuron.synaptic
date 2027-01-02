@@ -28,10 +28,19 @@ const QUIET = 24.0;
 const LONGEST = 160.0;
 const BETWEEN = 1000.0;
 
-// A synapse as one of the two neurons knows it: the other, and the kind. Two neurons may be joined by one of each kind: told that it is, and that it is not.
+// A synapse as one of the two neurons knows it: the other, and the kind. Two neurons may be joined by one of each kind: told that it is,
+// and that it is not.
 struct End {
   other: String,
   kind: Kind,
+}
+
+// What a synapse is to a thought that comes to its neuron: whom it joins it to, what is said of the two, ">love" of who loves and "<love" of
+// who is loved, and how strong it is.
+struct Offer {
+  to: String,
+  way: String,
+  strength: Float,
 }
 
 // Transmitter on its way, and the step at which it arrives.
@@ -53,8 +62,8 @@ actor Neuron [pinned: true] {
   state gaba: Float = 0.0;
   state synapses: Map<End, Synapse> = [:];
   // those on it
-  state reaches: List<End> = [];
-  // those at the end of its axon
+  state reaches: Map<End, List<String>> = [:];
+  // those at the end of its axon, each with the ways that lead along it
   state attended: List<End> = [];
   state crossing: List<Parcel> = [];
   state lived: Int = 0;
@@ -72,10 +81,8 @@ actor Neuron [pinned: true] {
     }
   }
 
-  on Reach(end: End) {
-    if (!contains(reaches, end)) {
-      reaches.append(end);
-    }
+  on Reach(end: End, way: String) {
+    reaches[end] = dedup(concat(unwrap_or(get(reaches, end), []), [way]));
   }
 
   // A thought begins: the neuron is at rest again, and attention is on some of its synapses.
@@ -135,10 +142,10 @@ actor Neuron [pinned: true] {
     if (fires == NEVER) {
       return Did(NEVER, []);
     }
-    for end in reaches {
+    for end in keys(reaches) {
       Neuron(end.other) ! Pulse(End(self.key, end.kind), fires);
     }
-    return Did(fires, reaches);
+    return Did(fires, keys(reaches));
   }
 
   // What is fresh becomes lasting.
@@ -152,12 +159,22 @@ actor Neuron [pinned: true] {
   on Strength(end: End, step: Int) -> List<Float> {
     return [synapses[end].strength(step), synapses[end].fresh_at(step)];
   }
+
+  on Offers(step: Int) -> List<Offer> {
+    var out: List<Offer> = [];
+    for end in keys(reaches) {
+      for way in reaches[end] {
+        out.append(Offer(end.other, way, synapses[end].strength(step)));
+      }
+    }
+    return out;
+  }
 }
 
 // Joins two neurons, either way, as what is told of one thing and another is thought of from both.
-def wire(a: String, b: String, kind: Kind, step: Int) with actor_io {
-  for ends in [[a, b], [b, a]] {
-    Neuron(ends[0]) ! Reach(End(ends[1], kind));
+def wire(a: String, said: String, b: String, kind: Kind, step: Int) with actor_io {
+  for ends in [[a, b, ">"], [b, a, "<"]] {
+    Neuron(ends[0]) ! Reach(End(ends[1], kind), ends[2] + said);
     Neuron(ends[1]) ! Grow(End(ends[0], kind), step);
   }
 }
