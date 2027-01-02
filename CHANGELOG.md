@@ -9,6 +9,16 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- An unknown type written in a `fn` is told (E0300) wherever the call stands. In a loop, as an argument of a function with open types, in front of a `.` or
+  inside another `fn` it passed the check, and the program stopped when it ran. So is a type that cannot be (E0302), as a map with Float keys, in the
+  result of a function or in a struct or an enum with type parameters, and a mistake in a constant that a trait's function names first.
+- A function kept as a value takes its arguments in order, and one handed over by name is always told (E0303); `b.go(x: 1)` of a field that holds a function was
+  accepted, whatever the name. A call of a space that gives one option twice, in a loop, no longer ends the compiler.
+- A program's types may be called `T`, `A`, `K` or whatever else a module, or another file, calls the types it leaves open: `struct T` and `import "std:list";`
+  go together. Within one file it stays an error ([where](docs/language.md#functions-with-type-parameters)). `T.fresh()` in a function is of the type
+  T stands for, whatever the file knows by that name.
+- A program's constants, types and variants may be called as a module of the library calls its variables: `const size = 3;` and `import "std:list";` go together.
+
 ## 14.9.0
 
 A brain one can talk to, on the website, and what no text says worked out from what is said of others. A program written for 14.8 works as before, and a

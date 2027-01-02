@@ -1,0 +1,10 @@
+[T(x: 3), T(x: 2)]
+[A(words: [3]), A(words: [1]), A(words: [2])]
+A(words: [3, 1, 2])
+6
+[T(x: 1), T(x: 2), T(x: 3)] Some(T(x: 3)) true
+[Two(T(x: 4)), One, Two(T(x: 3))]
+[Nothing, Said(A(words: [a]))] 1
+true false
+[n, part(T(x: 3))] 4
+exit 0

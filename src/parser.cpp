@@ -2823,6 +2823,12 @@ class Namer {
     for (Pattern& inner : p.held) case_names(inner);
   }
 
+  /// The `T` of `T.fresh()` in the body of a `def f<T>`: the type T stands for, whatever this file knows by that name.
+  bool stands_for_a_type(const Expr& e) const {
+    return e.kind == Expr::Kind::Ident && type_params_ != nullptr && !local(e.text) &&
+           std::find(type_params_->begin(), type_params_->end(), e.text) != type_params_->end();
+  }
+
   void expr(Expr& e) {
     switch (e.kind) {
       case Expr::Kind::Ident:
@@ -2840,6 +2846,10 @@ class Namer {
         break;
       case Expr::Kind::Call:
         if (e.method == 1 && !e.args.empty()) {
+          if (stands_for_a_type(*e.args[0])) {
+            for (std::size_t i = 1; i < e.args.size(); ++i) expr(*e.args[i]);
+            return;
+          }
           if (const int target = module_in_front(*e.args[0]); target >= 0) {  // shapes.area(c), geo.shapes.Circle(2.0)
             e.text = offered(target, written_path(*e.args[0]), e.text);
             e.args.erase(e.args.begin());
