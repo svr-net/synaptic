@@ -326,8 +326,8 @@ private def tells(m: Memory, sentence: String, j: Joined) -> Bool {
   return contains(named, j.a) && contains(named, j.b);
 }
 
-// A thought: what came to mind first and whether that was right, if the question seeks a name and was answered; what it says, the sentences it says it in, each with
-// where it was told, and the pulses it was.
+// A thought: what came to mind first and whether that was right, if the question seeks a name and was answered; what it says, the sentences
+// it says it in, each with where it was told, and the pulses it was.
 struct Thought {
   first: Guess,
   right: Bool,
