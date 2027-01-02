@@ -27,7 +27,7 @@ lacks anything that is in them; every release has to pass it.
 
 The release's download for Linux on x86_64 has `meaning` ready to run, in `bin/` ([install](../README.md#install)).
 
-Release 14.6.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
+Release 14.7.0, program format 9, of one version with Synaptic, the language it is written in. A branch in one file that a release from 5.0 on wrote is read as before; one
 with sections, which releases 10 to 12 wrote of large texts, is refused, and its sources are to be read again. Every release passes the
 quality gate of `tests/quality` (below), and carries its report.
 
@@ -427,7 +427,7 @@ puts the same sentences and questions to the site's engine and fails when a fact
 
 ## Measured
 
-**Release 14.6.0** reads as 14.5.0 does; an answer is checked and a question can take several steps. Asked of the store of 1 GB below; the questions were written from texts drawn at
+**From 14.6.0 on** an answer is checked and a question can take several steps. Asked of the store of 1 GB below; the questions were written from texts drawn at
 random, or are common knowledge, and none was asked before. Judged as in the table below, and by no person:
 
 | | said to be the answer | right | wrong | said that no fact answers |
@@ -438,12 +438,12 @@ random, or are common knowledge, and none was asked before. Judged as in the tab
 
 One of the eleven was missed when first asked ("Who did Margarita Teresa marry in 1666?"), and its cause repaired. Of the last two rows' silent ones, and of the five, the
 facts nearby are shown, which hold some of the answers in other words. Twenty questions of these whose verb was put in other words ("wed" for "marry", "levied" for "imposed"):
-2 were answered with 14.6.0 and 8 are now, all 8 rightly; the other 138 get the answers they had, those that no text answers among them, and take no more
+2 were answered with 14.6.0 and 8 are with 14.7.0, all 8 rightly; the other 138 get the answers they had, those that no text answers among them, and take no more
 processor time. The wrong one takes the first World Cup that one text says Pakistan won for the first there was. Of the
 forty questions of 14.5.0 below 18 are now said to be answered, 15 rightly, 2 wrongly and one without saying which government; 8 are not read whole and 14 are said to have
 no answer. The middle one of these 88 took 0.6 s, as before, and 84 of them less than 5 s.
 
-What a section keeps is unpacked, decoded and chosen in one pass since. `ask` as a command, the store of 1 GB below, the code before and after in turn, on one machine with 4
+From 14.7.0 on what a section keeps is unpacked, decoded and chosen in one pass. `ask` as a command, the store of 1 GB below, the code before and after in turn, on one machine with 4
 processors and nothing else running, twice; all 158 questions above have the same answers:
 
 | Question | processor time before | after |
@@ -637,7 +637,7 @@ checks of what is read, what follows and what is found, and reads back sentences
 WordNet. CI deploys and releases only after it passes, and the release carries its report (`quality-<version>.md`). It fails when a check
 fails or a number falls below `tests/quality/baseline.txt`. A number there is lowered only by a change that says which sentences got worse and why.
 
-What is read after 14.6.0, whose grammar joins a past verb to a present one; releases 9.0.0 to 14.6.0 had 78.3% and 80.1% of the held-out sentences. Four costs of that
+What 14.7.0 reads, whose grammar joins a past verb to a present one; releases 9.0.0 to 14.6.0 had 78.3% and 80.1% of the held-out sentences. Four costs of that
 join were tried on all three sets, and the first was kept. 8.5.0 is scored on the same sentences, with the facts judged for 9.0.0 listed, so that both are scored the same way:
 
 | Set | Sentences | Precision now | Precision 8.5.0 | Recall now | Recall 8.5.0 |

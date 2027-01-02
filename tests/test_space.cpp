@@ -553,7 +553,7 @@ TEST(space, a_list_longer_than_its_cap_is_refused_on_load) {
 }
 
 TEST(space, a_file_with_layers_of_links_loads) {
-  // Before 15.0 an entry had links on as many layers as its level said: those of the lowest are all that is read.
+  // Before 14.7 an entry had links on as many layers as its level said: those of the lowest are all that is read.
   EcHnsw index(make_space(3), HnswParams{});
   const Vec points[2] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
   for (std::uint32_t i = 0; i < 2; ++i) {

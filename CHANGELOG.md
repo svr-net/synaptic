@@ -9,6 +9,11 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+## 14.7.0
+
+What is said in other words is found, searches by nearness take less time and find more, and questions to a large store are faster. A program
+written for 14.6 works as before; where a search is not exact it may find things that are nearer. A store that an earlier release wrote is read as it is.
+
 - **Questions to a large store take about a fifth less processor time**, with the same answers: what a section keeps is unpacked, decoded and
   chosen in one pass, and a fact that nobody asked for is no longer put together ([measured](meaning/README.md)).
 - `inflate` of `std:deflate` looks up codes of up to 11 bits at once, and as many as a block's longest code has, and reads to the end of the data
