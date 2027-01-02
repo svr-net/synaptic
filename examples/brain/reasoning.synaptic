@@ -1,0 +1,554 @@
+// What the brain works out by itself, where no fact answers. It is asked for the end of a way that is not there, as from Peter to who is the
+// grandmother of Peter. So it goes through others of whom it was told just that, hides each of these facts from itself, and learns which ways
+// through its synapses lead there all the same: to the mother, and to the mother of her. Then it lets its thoughts go from Peter as they
+// learnt to.
+//
+// At each neuron the ways on compete for a thought, each drawn by a habit, and so do that this is the place, and to give up, which is right
+// where nothing leads on. How strong each habit is to be it learns by forward differentials: with the share of the thoughts that is on its way
+// goes, from neuron to neuron, how that share changes with each habit. Nothing has to come back. What a few examples teach is not certain, and
+// how sure the brain is comes from an adaptive nested Monte Carlo: in each of many scenes the habits are as strong as they may well be after
+// these examples, thoughts wander by them, and more of them where a scene is still in doubt.
+import "std:list";
+import "std:num";
+import "neuron.synaptic";
+
+// A thought goes along this many synapses at most for what is sought. It practises on so many others at most, those told of last, and not along
+// ways that lead to so many names that less than this share of the thoughts comes to each.
+const HOPS = 3;
+const OTHERS = 64;
+const LEAST = 0.005;
+// What a habit counts for before it has learnt anything: as if it had been right this part of one time. How far it is moved at a time, less the
+// more it was moved, until no habit moves more than `ENOUGH`, or so many times.
+const BEFORE = 0.05;
+const STEP = 1.0;
+const ENOUGH = 0.01;
+const TIMES = 200;
+// The first scenes and the first thoughts in each; how large an error may be left; and after how many thoughts it is enough, whatever is left.
+const SCENES = 32;
+const THOUGHTS = 8;
+const ERROR = 0.02;
+const MOST_THOUGHTS = 8192;
+// Where a thought can go beside along a synapse: nowhere, as this is the place, and nowhere, as it gives up.
+const HERE = ".";
+const GIVE_UP = "?";
+
+// What is asked for: who or what is at the end of these ways, one after the other, from `from`; and of which kind it is, if that is said.
+struct Sought {
+  from: String,
+  ways: List<String>,
+  kind: String,
+}
+
+// A step of a thought along a synapse. What was told of two names is one, too.
+struct Took {
+  from: String,
+  way: String,
+  to: String,
+}
+
+// A habit: that after some ways a thought goes on by one. How strong it is, and how often that was right.
+struct Habit {
+  strong: Float,
+  right: Float,
+}
+
+// What is to be learnt: how to come to what a way leads to, which is of a kind, if that is said.
+struct Lesson {
+  way: String,
+  kind: String,
+}
+
+// What was learnt of it from those of whom it was told: the habits, and after which ways and for which each is.
+struct Learnt {
+  of: Lesson,
+  others: List<Took>,
+  numbers: Map<List<String>, Map<String, Int>>,
+  habits: List<Habit>,
+}
+
+// A choice that was right: the habit that was followed, and all that competed there. A way is some of them, one after the other.
+struct Choice {
+  followed: Int,
+  all: List<Int>,
+}
+
+private def ends_of(name: String, way: String, step: Int) -> List<Leads> with actor_io {
+  return match (find(await Neuron(name) ? Ways(step), fn(w) => w.said == way)) {
+    Some(w) => w.ends,
+    None => [],
+  };
+}
+
+// Whether a name is told to be of a kind, or any will do.
+private def is_a(name: String, kind: String, step: Int) -> Bool with actor_io {
+  return kind == "" || any(ends_of(name, ">be", step), fn(e) => e.to == kind);
+}
+
+// Where a thought that came from the first of `been` to the last can go on. It goes to no neuron twice, and not along what is hidden; and what
+// it was told of already, `told`, is not what it looks for.
+private def Learnt.open(l: Learnt, been: List<String>, told: List<String>, hidden: Option<Took>, step: Int) -> List<Way> with actor_io {
+  let at = been[len(been) - 1];
+  var out = [Way(GIVE_UP, [])];
+  if (len(been) > 1 && !contains(told, at) && is_a(at, l.of.kind, step)) {
+    out.append(Way(HERE, []));
+  }
+  if (len(been) <= HOPS) {
+    for way in await Neuron(at) ? Ways(step) {
+      let ends = keep(way.ends, fn(e) => !contains(been, e.to) && Some(Took(at, way.said, e.to)) != hidden);
+      if (len(ends) > 0) {
+        out.append(Way(way.said, ends));
+      }
+    }
+  }
+  return out;
+}
+
+private def Learnt.number(inout l: Learnt, after: List<String>, way: String) -> Int {
+  if (!has(l.numbers, after)) {
+    l.numbers[after] = [:];
+  }
+  if (!has(l.numbers[after], way)) {
+    l.numbers[after][way] = len(l.habits);
+    l.habits.append(Habit(0.0, 0.0));
+  }
+  return l.numbers[after][way];
+}
+
+// Ways that lead to what is hidden, each as it is right where the others are not there, and which part of the thoughts that go the best of them
+// comes there.
+struct Led {
+  ways: List<List<Choice>>,
+  part: Float,
+}
+
+// Goes on from where a thought has come, `been` by `after`, to what is hidden from it: the other end of `other`. Of several ways on that lead there
+// those count along which most of the thoughts come there, or half as many at least: by way of "mother" one comes to every mother. Where one leads
+// on, it is a lesson that without any of them to give up is right. `near` are those next to what is hidden, and `share` is which part of the
+// thoughts comes here.
+private def Learnt.seek(inout l: Learnt, other: Took, told: List<String>, near: Map<String, Bool>, been: List<String>, after: List<String>, share: Float, step: Int, inout lessons: List<List<Choice>>) -> Led with actor_io {
+  let open = l.open(been, told, Some(other), step);
+  let found = been[len(been) - 1] == other.to;
+  let left = HOPS - len(been);
+  var leads: List<Led> = [];
+  for way in open {
+    var led = match (way.said == HERE && found) {
+      true => Led([[]], 1.0),
+      false => Led([], 0.0),
+    };
+    let all = sum(collect(way.ends, fn(e: Leads) => e.strength));
+    for e in way.ends {
+      let part = e.strength / all;
+      if (!found && share * part >= LEAST && (e.to == other.to || left > 1 || left == 1 && has(near, e.to))) {
+        let more = l.seek(other, told, near, concat(been, [e.to]), concat(after, [way.said]), share * part, step, inout lessons);
+        led = Led(concat(led.ways, more.ways), led.part + part * more.part);
+      }
+    }
+    leads.append(led);
+  }
+  let best = fold(collect(leads, fn(led: Led) => led.part), 0.0, fn(a, b) => max(a, b));
+  var ways: List<List<Choice>> = [];
+  if (len(been) == 1 || best > 0.0) {
+    var numbers: List<Int> = [];
+    var without: List<Int> = [];
+    for i in 0 .. len(open) {
+      let number = l.number(after, open[i].said);
+      numbers.append(number);
+      if (leads[i].part == 0.0 || leads[i].part < best / 2.0) {
+        without.append(number);
+      }
+    }
+    lessons.append([Choice(numbers[0], without)]);
+    for i in 0 .. len(open) {
+      for more in leads[i].ways {
+        let way = concat([Choice(numbers[i], concat(without, [numbers[i]]))], more);
+        if (!contains(without, numbers[i]) && !any(ways, fn(w) => followed(w) == followed(way))) {
+          ways.append(way);
+        }
+      }
+    }
+  }
+  return Led(ways, best);
+}
+
+private def followed(way: List<Choice>) -> List<Int> {
+  return collect(way, fn(c: Choice) => c.followed);
+}
+
+// Learns what leads the others from one end to the other of a way: it hides from itself that they are joined by it, one pair after the other, and
+// makes the habits stronger that lead there all the same.
+private def learn(of: Lesson, told: List<Took>, step: Int) -> Learnt with actor_io {
+  var others: List<Took> = [];
+  for other in told {
+    if (is_a(other.to, of.kind, step)) {
+      others.append(other);
+    }
+  }
+  var l = Learnt(of, slice(others, max(0, len(others) - OTHERS), len(others)), [:], []);
+  var lessons: List<List<Choice>> = [];
+  for other in l.others {
+    let knows = keep(collect(ends_of(other.from, of.way, step), fn(e: Leads) => e.to), fn(name) => name != other.to);
+    var near: Map<String, Bool> = [:];
+    for w in await Neuron(other.to) ? Ways(step) {
+      for e in w.ends {
+        near[e.to] = true;
+      }
+    }
+    let led = l.seek(other, knows, near, [other.from], [], 1.0, step, inout lessons);
+    lessons = concat(lessons, led.ways);
+  }
+  l.practise(lessons);
+  return l;
+}
+
+// Makes each habit as strong as the lessons have it, in steps that adapt. A lesson is a way that is right. With the thoughts that go along it
+// goes, from neuron to neuron, by how much more of them would come to its end if a habit were stronger: the slope.
+private def Learnt.practise(inout l: Learnt, lessons: List<List<Choice>>) {
+  for way in lessons {
+    for choice in way {
+      l.habits[choice.followed].right += 1.0;
+    }
+  }
+  var moved = collect(l.habits, fn(h: Habit) => 0.0);
+  var farthest = 1.0;
+  var times = 0;
+  while (farthest > ENOUGH && times < TIMES) {
+    let pulls = collect(l.habits, fn(h: Habit) => exp(h.strong));
+    var slopes = collect(pulls, fn(pull: Float) => BEFORE * (1.0 - pull));
+    for way in lessons {
+      for choice in way {
+        let all = sum(collect(choice.all, fn(h: Int) => pulls[h]));
+        slopes[choice.followed] += 1.0;
+        for h in choice.all {
+          slopes[h] -= pulls[h] / all;
+        }
+      }
+    }
+    farthest = 0.0;
+    for h in 0 .. len(l.habits) {
+      moved[h] += slopes[h] * slopes[h];
+      if (moved[h] > 0.0) {
+        let by = STEP * slopes[h] / sqrt(moved[h]);
+        l.habits[h].strong += by;
+        farthest = max(farthest, abs(by));
+      }
+    }
+    times += 1;
+  }
+}
+
+// Numbers by chance from 0 to 1, the same for the same `a` and `b`.
+private def chance(a: Int, b: Int) -> Float {
+  var x: U64 = u64(a) * 0x9e3779b97f4a7c15 + u64(b);
+  x = (x ^ x >> 30) * 0xbf58476d1ce4e5b9;
+  x = (x ^ x >> 27) * 0x94d049bb133111eb;
+  x = x ^ x >> 31;
+  return float(int(x >> 11)) / 9007199254740992.0;
+}
+
+// And numbers by chance around 0, with the standard deviation 1.
+private def normal(a: Int, b: Int) -> Float {
+  return sqrt(-2.0 * log(1.0 - chance(a, -2 * b - 1))) * cos(2.0 * pi * chance(a, -2 * b - 2));
+}
+
+// How a habit draws thoughts in a scene: as strongly as it may well be after it was right so often. That is a number by chance with the gamma
+// distribution, by Wilson and Hilferty's way to it.
+private def Learnt.pull(l: Learnt, h: Int, scene: Int) -> Float {
+  let often = l.habits[h].right + BEFORE;
+  let around = 1.0 - 1.0 / (9.0 * (often + 1.0)) + normal(scene, 2 * h) / (3.0 * sqrt(often + 1.0));
+  return exp(l.habits[h].strong) * (often + 1.0) / often * pow(max(0.0, around), 3.0) * pow(chance(scene, 2 * h + 1), 1.0 / often);
+}
+
+// Which of some, each with its weight, a number by chance from 0 to 1 falls on.
+private def falls_on(weights: List<Float>, by: Float) -> Int {
+  var left = by * sum(weights);
+  var k = 0;
+  while (k < len(weights) - 1 && left >= weights[k]) {
+    left -= weights[k];
+    k += 1;
+  }
+  return k;
+}
+
+// Where a thought is: seeking the end of the way `sought` of those it is asked for, it has come through the neurons `been` by the ways `after`.
+struct Turn {
+  sought: Int,
+  been: List<String>,
+  after: List<String>,
+}
+
+// Where it can go on from there: along what it was told, or else by ways of which it has learnt, each with the number of the habit that draws it.
+struct Roads {
+  told: Bool,
+  ways: List<Way>,
+  habits: List<Int>,
+}
+
+// What the brain thinks with on one question: for each way that is sought those of whom it was told, and what it learnt, now or before. As
+// thoughts come by the same turns again and again, `turns` has those they met, and `drawn` how strongly each road there draws in the scene `scene`.
+struct Reasoning {
+  sought: Sought,
+  told: List<List<Took>>,
+  step: Int,
+  learnt: Map<Lesson, Learnt>,
+  turns: Map<Turn, Roads>,
+  scene: Int,
+  drawn: Map<Turn, List<Float>>,
+}
+
+def Reasoning.about(sought: Sought, told: List<List<Took>>, learnt: Map<Lesson, Learnt>, step: Int) -> Reasoning {
+  return Reasoning(sought, told, step, learnt, [:], 0, [:]);
+}
+
+// The kind of what is sought by the way `i`: only of the last one it is said.
+private def Reasoning.kind(r: Reasoning, i: Int) -> String {
+  return match (i == len(r.sought.ways) - 1) {
+    true => r.sought.kind,
+    false => "",
+  };
+}
+
+private def Reasoning.lesson(r: Reasoning, i: Int) -> Lesson {
+  return Lesson(r.sought.ways[i], r.kind(i));
+}
+
+// The names at the end of the way `i` from a neuron, as they were told.
+private def Reasoning.known(r: Reasoning, i: Int, at: String) -> List<Leads> with actor_io {
+  var out: List<Leads> = [];
+  for e in ends_of(at, r.sought.ways[i], r.step) {
+    if (is_a(e.to, r.kind(i), r.step)) {
+      out.append(e);
+    }
+  }
+  return out;
+}
+
+// The roads from a turn. It takes no way of which it learnt nothing.
+private def Reasoning.roads(inout r: Reasoning, turn: Turn) -> Roads with actor_io {
+  if (!has(r.turns, turn)) {
+    let lesson = r.lesson(turn.sought);
+    let known = match (len(turn.after)) {
+      0 => r.known(turn.sought, turn.been[0]),
+      _ => [],
+    };
+    var roads = Roads(len(known) > 0, [Way(lesson.way, known)], [0]);
+    if (!roads.told) {
+      roads = Roads(false, [], []);
+      if (!has(r.learnt, lesson)) {
+        let learnt = learn(lesson, r.told[turn.sought], r.step);
+        r.learnt[lesson] = learnt;
+      }
+      let l = r.learnt[lesson];
+      let numbers = unwrap_or(get(l.numbers, turn.after), [:]);
+      let told = collect(ends_of(turn.been[0], lesson.way, r.step), fn(e: Leads) => e.to);
+      for way in l.open(turn.been, told, None, r.step) {
+        if (has(numbers, way.said)) {
+          roads.ways.append(way);
+          roads.habits.append(numbers[way.said]);
+        }
+      }
+    }
+    r.turns[turn] = roads;
+  }
+  return r.turns[turn];
+}
+
+// How strongly each road from a turn draws in a scene.
+private def Reasoning.draws(inout r: Reasoning, turn: Turn, roads: Roads, scene: Int) -> List<Float> {
+  if (scene != r.scene) {
+    r.scene = scene;
+    r.drawn = [:];
+  }
+  if (!has(r.drawn, turn)) {
+    if (roads.told) {
+      r.drawn[turn] = [1.0];
+    } else {
+      let l = r.learnt[r.lesson(turn.sought)];
+      r.drawn[turn] = collect(roads.habits, fn(h: Int) => l.pull(h, scene + turn.sought));
+    }
+  }
+  return r.drawn[turn];
+}
+
+// One thought goes from way to way: along what was told as it was told, and what was not it seeks by the habits, as strong as they are in the
+// scene. Gives by which ways it came to each, with `HERE` at the end where it had to seek; and nothing if it gave up.
+private def Reasoning.wander(inout r: Reasoning, scene: Int, seed: Int) -> List<List<String>> with actor_io {
+  var came: List<List<String>> = [];
+  var at = r.sought.from;
+  var k = 0;
+  for i in 0 .. len(r.sought.ways) {
+    var turn = Turn(i, [at], []);
+    var found = false;
+    while (!found) {
+      let roads = r.roads(turn);
+      let draws = r.draws(turn, roads, scene);
+      // Where it learnt nothing it gives up.
+      if (len(roads.ways) == 0) {
+        return [];
+      }
+      let way = roads.ways[falls_on(draws, chance(seed, k))];
+      if (way.said == GIVE_UP) {
+        return [];
+      }
+      if (way.said != HERE) {
+        at = way.ends[falls_on(collect(way.ends, fn(e: Leads) => e.strength), chance(seed, k + 1))].to;
+        turn.been.append(at);
+      }
+      turn.after.append(way.said);
+      found = roads.told || way.said == HERE;
+      k += 2;
+    }
+    came.append(turn.after);
+  }
+  return came;
+}
+
+// Everywhere that ways lead from a neuron, by their steps.
+private def walk(from: String, ways: List<String>, hidden: Option<Took>, step: Int) -> List<List<Took>> with actor_io {
+  var out: List<List<Took>> = [[]];
+  for way in ways {
+    var farther: List<List<Took>> = [];
+    for steps in out {
+      let at = end_of(from, steps);
+      for e in ends_of(at, way, step) {
+        let next = Took(at, way, e.to);
+        if (e.to != from && !any(steps, fn(t) => t.to == e.to) && Some(next) != hidden) {
+          farther.append(concat(steps, [next]));
+        }
+      }
+    }
+    out = farther;
+  }
+  return out;
+}
+
+private def end_of(from: String, steps: List<Took>) -> String {
+  return match (len(steps) > 0) {
+    true => steps[len(steps) - 1].to,
+    false => from,
+  };
+}
+
+// The same of all the ways by which a thought came to what is sought.
+private def Reasoning.reached(r: Reasoning, came: List<List<String>>) -> List<List<Took>> with actor_io {
+  var out: List<List<Took>> = [[]];
+  for i in 0 .. len(came) {
+    var farther: List<List<Took>> = [];
+    for steps in out {
+      let at = end_of(r.sought.from, steps);
+      let told = collect(ends_of(at, r.sought.ways[i], r.step), fn(e: Leads) => e.to);
+      for more in walk(at, keep(came[i], fn(way) => way != HERE), None, r.step) {
+        let to = end_of(at, more);
+        if (is_a(to, r.kind(i), r.step) && !(contains(came[i], HERE) && contains(told, to))) {
+          farther.append(concat(steps, more));
+        }
+      }
+    }
+    out = farther;
+  }
+  return out;
+}
+
+// What the thoughts in one scene came to: how many by each way, and by none those that gave up.
+struct Scene {
+  came: Map<List<List<String>>, Int>,
+  thoughts: Int,
+}
+
+// Which part of its thoughts came by one of `ways`; and how uncertain that is, as they are few: the variance.
+private def Scene.part(s: Scene, ways: List<List<List<String>>>) -> Float {
+  return float(sum(collect(ways, fn(way: List<List<String>>) => unwrap_or(get(s.came, way), 0)))) / float(s.thoughts);
+}
+
+private def Scene.noise(s: Scene, ways: List<List<List<String>>>) -> Float {
+  let n = float(s.thoughts);
+  let part = (s.part(ways) * n + 0.5) / (n + 1.0);
+  return part * (1.0 - part) / (n + 1.0);
+}
+
+// What the brain concludes: the names, and the steps to each; how sure it is that they are what is sought, and after how many thoughts; and if
+// it was not told all of these steps, of how many others it knows where the same ways lead, and with whom that is what it was told of them.
+struct Conclusion {
+  names: List<String>,
+  steps: List<List<Took>>,
+  sure: Float,
+  thoughts: Int,
+  tried: Int,
+  so_with: List<Took>,
+}
+
+def Conclusion.none() -> Conclusion {
+  return Conclusion([], [], 0.0, 0, 0, []);
+}
+
+// Thinks until it is clear enough how sure it may be. The conclusion is where most thoughts came to, by one way or by several of which each has
+// half as many at least. How sure it is of that is which part of the thoughts does, on the average over the scenes; and where that is not even
+// half of them, it concludes nothing.
+def Reasoning.conclude(inout r: Reasoning, seed: Int) -> Conclusion with actor_io {
+  var out = Conclusion.none();
+  var scenes: List<Scene> = [];
+  var ways: List<List<List<String>>> = [];
+  var error = 1.0;
+  var between = 0.0;
+  while (error > ERROR && out.thoughts < MOST_THOUGHTS) {
+    for s in len(scenes) .. max(SCENES, 2 * len(scenes)) {
+      scenes.append(Scene([:], 0));
+    }
+    // More thoughts go to a scene that is less certain in itself than the scenes differ, as long as it had few for so many scenes.
+    for s in 0 .. len(scenes) {
+      while (scenes[s].thoughts == 0 || scenes[s].thoughts * scenes[s].thoughts < THOUGHTS * THOUGHTS * len(scenes) / SCENES && scenes[s].noise(ways) > between) {
+        for k in 0 .. max(THOUGHTS, scenes[s].thoughts) {
+          let came = r.wander(seed + s, (seed + s) * MOST_THOUGHTS + scenes[s].thoughts);
+          scenes[s].came[came] = unwrap_or(get(scenes[s].came, came), 0) + 1;
+          scenes[s].thoughts += 1;
+          out.thoughts += 1;
+        }
+      }
+    }
+    var came: Map<List<List<String>>, Int> = [:];
+    for s in scenes {
+      for way in keys(s.came) {
+        came[way] = unwrap_or(get(came, way), 0) + s.came[way];
+      }
+    }
+    let some = keep(keys(came), fn(way) => len(way) > 0);
+    let most = fold(collect(some, fn(way) => came[way]), 0, fn(a, b) => max(a, b));
+    ways = sorted_by(keep(some, fn(way) => 2 * came[way] >= most), fn(a, b) => came[a] > came[b]);
+    let parts = collect(scenes, fn(s: Scene) => s.part(ways));
+    let n = float(len(parts));
+    let sure = sum(parts) / n;
+    let differ = sum(collect(parts, fn(part) => (part - sure) * (part - sure))) / n;
+    between = max(0.0, differ - sum(collect(scenes, fn(s: Scene) => s.noise(ways))) / n);
+    error = sqrt((differ + 1.0 / (n * n)) / n);
+    out.sure = sure;
+  }
+  if (out.sure >= 0.5) {
+    for way in ways {
+      for steps in r.reached(way) {
+        let to = end_of(r.sought.from, steps);
+        if (!contains(out.names, to)) {
+          out.names.append(to);
+          out.steps.append(steps);
+        }
+      }
+    }
+    r.compare(ways[0], inout out);
+  }
+  return out;
+}
+
+// With which of the others it was so as it is concluded of this one: what they were told lies where the same ways lead.
+private def Reasoning.compare(r: Reasoning, came: List<List<String>>, inout out: Conclusion) with actor_io {
+  for i in 0 .. len(came) {
+    if (out.tried == 0 && contains(came[i], HERE)) {
+      for other in r.learnt[r.lesson(i)].others {
+        let reached = walk(other.from, keep(came[i], fn(way) => way != HERE), Some(other), r.step);
+        if (len(reached) > 0) {
+          out.tried += 1;
+          if (any(reached, fn(steps) => end_of(other.from, steps) == other.to)) {
+            out.so_with.append(other);
+          }
+        }
+      }
+    }
+  }
+}

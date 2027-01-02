@@ -224,3 +224,26 @@ Three runs each, the range of the three, nanoseconds per operation, the machine 
 | a `Map` in the same runs | put 75 to 101, get 38 to 66 |  |
 
 A box of 100 x 100 in a grid of 10^6 points takes 2.8 ms by `within` in Z order, 11.7 ms in the order of the keys, 67 to 82 ms by a walk over every point. An entry of a `ParMap<Int, Int>` takes 88 bytes, 170 with one index.
+
+## What a brain works out by itself
+
+`examples/brain/exam.synaptic`, compiled, in sixteen worlds made up by chance (`exam 1` to `exam 16`), each of 12 people. Every one has a mother, a
+city and a firm. Of some it is told as well who their grandmother is, in which country they live, who their colleague is and what they speak, and of the
+others it is asked that. One in four gets the language by chance and not by the country. What one fears follows from nothing, and what one sells was never
+told of anybody. An answer is right when all the names in it are.
+
+| Asked for | Told of 6: right, wrong, does not know | How sure | Told of 2: right, wrong, does not know | How sure |
+|---|---|---|---|---|
+| the grandmother | 96, 0, 0 | 81 % | 140, 0, 20 | 59 % |
+| the country | 92, 0, 4 | 85 % | 150, 0, 10 | 66 % |
+| the colleague | 96, 0, 0 | 82 % | 160, 0, 0 | 66 % |
+| the language, which has exceptions | 60, 21, 15 | 71 % | 59, 21, 80 | 68 % |
+| what one fears or sells | 0, 0, 192 | | 0, 0, 320 | |
+
+- Where a rule has exceptions it is about as often right as it says, 74 % of its answers. Where it has none it is more often right than it says: it
+  cannot know that there is none.
+- Told of one person alone, it gives 26 answers to 1,056 questions, 9 of them right. One example hardly ever makes it half sure.
+- Without the nested Monte Carlo, with the habits as strong as they were learnt, it gets as many right from two examples on. It is then wrong in 28
+  languages and not in 21 when told of 6, and from one example it gives 664 answers, 42 of them wrong. So what the nested Monte Carlo is worth is not more
+  right answers, but not to answer from too little.
+- Not measured: worlds of real text, in which most of what is told follows from nothing. Ways of more than three synapses it does not look for.

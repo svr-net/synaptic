@@ -25,8 +25,11 @@ short: what was done before is in `CHANGELOG.md`, `docs/`, `meaning/docs/` and t
   which a whole question can be asked, 14.6.0, which checks its answers and takes questions of several steps, 14.7.0, which also finds what is said in other words and whose
   index is made of spheres within spheres, and 14.8.0, which finds the grammar of text that nests, come after it.
 - The website is made by `site/build.synaptic` of the sources in `site/pages/`, in the style of the pages this repository had before: The Model, The
-  Engine, The Language and `ask.html`, Meaning's page. `tests/site.sh` checks the pages it makes, `meaning/tests/page_test.mjs` the running
-  engine.
+  Engine, The Language and `ask.html`, Meaning's page. `brain.html` talks to a brain, the library of
+  `examples/brain`, by the same engine. Meaning answers what a fact answers, and the brain works out the rest from
+  what it was told (`reasoning.synaptic`; [measured.md](docs/measured.md) has how well). The page needs `fields` and `asks` of `meaning.js`, and that
+  facts can be listed before anything was read: its pull request says how. `tests/site.sh` checks the
+  pages it makes, `meaning/tests/page_test.mjs` the running engine and the running brain.
 - Reading a text is a call of the language, `read_into(S, path)`. The reader is the library's `std:reading` and its parts
   (`library/reading*.synaptic`), which Meaning uses too. `src/reading.synaptic` is the program around it that is compiled when the language
   is built (`synaptic_first` makes C++ of it) and joins a program that reads (`Impl::join_reader` in `src/engine.cpp`).

@@ -1,0 +1,103 @@
+// A brain that grows from what it is told: each name is a neuron, an actor that hears the others by their pulses alone, and each fact a
+// synapse (neuron.synaptic, synapse.synaptic, memory.synaptic). A question makes the neurons of what it names fire, with
+// attention on the facts that answer it, and the thought goes from neuron to neuron. A denial is a synapse that keeps the next one still.
+// What is told once is fresh and fades; what is told again, thought of or slept on lasts. Where no fact answers, the brain learns from others of
+// whom it was told such a thing how to come to it, and says how sure it is (reasoning.synaptic).
+//
+// The facts, what a question asks for and the answers are given here as Meaning tells them; the page
+// https://svr-net.github.io/synaptic/brain.html has them from Meaning itself (live.synaptic).
+import "std:list";
+import "std:text";
+import "memory.synaptic";
+
+system {
+  threads: 0,
+}
+
+// Tells it facts, each of a name, "not" or nothing, what is said and another name, and prints what is new.
+def tell(inout m: Memory, source: String, facts: List<List<String>>) with actor_io {
+  var as_told: List<String> = [];
+  var as_fields: List<String> = [];
+  for i in 0 .. len(facts) {
+    let f = facts[i];
+    let at = source + ":" + str(20 * i);
+    as_told.append(join([f[0], trim(f[1] + " " + f[2]), f[3]], " ") + "\t" + at);
+    as_fields.append(join([f[0], f[1], "", "", f[2], f[3], at], "\t"));
+  }
+  let told = m.learn(join(as_told, "\n"), join(as_fields, "\n"), source);
+  for t in told {
+    print(match (t.known) {
+      true => "known  ",
+      false => "new    ",
+    } + join([t.fact.joined.a, t.fact.said, t.fact.joined.b], " - "));
+  }
+}
+
+// Asks it a question: what it asks for, subject, what is said and object, with "?" where the answer goes; Meaning's answer, and the way it gives
+// between two names that the answer leaves apart.
+def ask(inout m: Memory, question: String, asks: List<List<String>>, answer: List<String>, way: List<String>) with actor_io {
+  let meant = m.meant(question);
+  print("");
+  print(question + match (meant == question) {
+    true => "",
+    false => "  (" + meant + ")",
+  });
+  let apart = m.apart(meant, join(answer, "\n"));
+  if (len(apart) > 0) {
+    print("  what joins " + apart[0] + " and " + apart[1] + "?");
+  }
+  let thought = m.think(meant, "\n" + join(collect(asks, fn(f) => join(f, "\t")), "\n"), join(answer, "\n"), join(way, "\n"));
+  for line in concat([thought.says, thought.answer], concat(thought.facts, [thought.learnt])) {
+    if (line != "") {
+      print("  " + line);
+    }
+  }
+  for f in thought.firings {
+    print(pad_left(str(f.at), 7, " ") + " ms  " + f.name);
+  }
+}
+
+def percent(x: Float) -> String {
+  return pad_left(str(round(100.0 * x)) + " %", 9, " ");
+}
+
+def show_synapses(inout m: Memory) with actor_io {
+  let seen = m.picture(20);
+  print("");
+  print("synapse                           strength  of it fresh");
+  for s in seen.synapses {
+    let name = join([seen.neurons[s.a].name, s.said, seen.neurons[s.b].name], " - ");
+    print(pad_right(name, 33, " ") + percent(s.strength) + "    " + percent(s.fresh));
+  }
+}
+
+def main() with actor_io {
+  var m = Memory.empty();
+  tell(inout m, "one", [["Rex", "", "be", "poodle"], ["poodle", "", "be", "dog"], ["dog", "", "be", "mammal"], ["mammal", "", "breathe", "air"]]);
+  tell(inout m, "two", [["whale", "", "be", "mammal"], ["whale", "not", "be", "fish"], ["Anna", "", "love", "Rex"], ["Anna", "", "live in", "Prague"]]);
+  ask(inout m, "Who loves Rex?", [["?", "love", "Rex"]], ["  in words", "    Anna loves Rex.\ttwo:40", "  fits", "    Anna love Rex\ttwo:40"], []);
+  // Who was spoken of last, in short-term memory.
+  ask(inout m, "Where does she live?", [["Anna", "live", "?"]], ["  in words", "    Anna lives in Prague.\ttwo:60", "  fits", "    Anna live in Prague\ttwo:60"], []);
+  // The facts of the answer stop at Rex, and the way to "dog" goes on from there.
+  ask(inout m, "Who loves a dog?", [["?", "love", "dog"]], ["  in words", "    Anna loves Rex.\ttwo:40", "  fits", "    Anna love Rex\ttwo:40"], ["  in words", "    Anna loves Rex.\ttwo:40", "    Rex is a poodle.\tone:0", "    Poodles are dogs.\tone:20", "Anna love Rex\ttwo:40", "Rex be poodle\tone:0", "poodle be dog\tone:20"]);
+  // A denial: both ends fire, and the thought goes no further.
+  ask(inout m, "Is a whale a fish?", [["whale", "be", "fish"]], ["  in words", "    Whales are not fish.\ttwo:20", "  fits", "    whale not be fish\ttwo:20"], []);
+  // No fact says who the grandmother of Peter is. Of two others it was told, and from them it learns how to come to her.
+  let of = "be mother of";
+  let grand = "be grandmother of";
+  tell(inout m, "three", [["Clara", "", of, "Anna"], ["Ida", "", of, "Clara"], ["Ida", "", grand, "Anna"], ["Vera", "", of, "Hugo"], ["Olga", "", of, "Vera"], ["Olga", "", grand, "Hugo"], ["Nina", "", of, "Peter"], ["Emma", "", of, "Nina"]]);
+  ask(inout m, "Who is the grandmother of Peter?", [["?", grand, "Peter"]], [], []);
+  ask(inout m, "Is Olga the grandmother of Peter?", [["Olga", grand, "Peter"]], [], []);
+  // Where every step was told there is nothing to learn, and where no other was told of there is nothing to learn from.
+  ask(inout m, "Who is the mother of the mother of Peter?", [["?", "be", "mother"], ["?", of, "mother"], ["mother", "of", "Peter"]], [], []);
+  ask(inout m, "Who sells Rex?", [["?", "sell", "Rex"]], [], []);
+  // What was thought of is stronger, and what was not has faded a little.
+  show_synapses(inout m);
+  print("");
+  tell(inout m, "four", [["whale", "", "be", "mammal"]]);
+  let firings = m.sleep();
+  print("slept, in " + str(len(firings)) + " pulses");
+  show_synapses(inout m);
+  // Its mind is empty after sleep: it knows where Anna lives, and not who is meant.
+  ask(inout m, "Where does she live?", [], [], []);
+}

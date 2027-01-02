@@ -5,7 +5,8 @@
 // page again with ?math=gpu, where the browser's WebGPU runs the engine's kernels if it has one (EXPECT_WEBGPU=1: it must):
 // the page checks itself the same, and an answer is the CPU's. Before that storage.html, whose drawing of a whole index must hold what the
 // engine keeps, and walkthrough.html, which replays recorded output: its sentences and questions are put to the site's engine, and what
-// it shows must be what the engine says.
+// it shows must be what the engine says. And brain.html, told and asked as a reader would: the thought must
+// reach the answer, a contradiction be seen, and what it was told be there after a reload and gone once it is told to forget.
 //   node meaning/tests/page_test.mjs SITE_DIR|URL    (playwright-core; CHROME: the browser's path, else the installed Chrome)
 // A URL is that of ask.html. Its query (?build=COMMIT after a deploy) goes with every page and file asked for here, so that no copy of the
 // site before is judged in place of the new one.
@@ -359,6 +360,49 @@ try {
   check('steps: every sentence and question is drawn', shown.sentences.length === 4 && shown.questions.length === 3 && shown.sentences.every(s => s.links > 3) && shown.questions.every(q => q.drawn > 4), JSON.stringify(shown));
   check('steps: no wider than a phone, no error on the page', !shown.wide && stepErrors.length === 0, stepErrors.join('; '));
   await steps.close();
+
+  // The brain. It is asked what no one fact says, who "she" is, and where it was told a thing.
+  const brain = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  const brainErrors = [];
+  brain.on('pageerror', e => brainErrors.push(e.message));
+  const heard = async () => {
+    await brain.waitForFunction(() => document.getElementById('log').ariaBusy === 'false', null, { timeout: 120000 }).catch(() => {});
+    return brain.innerText('#log > :last-child');
+  };
+  const say = async text => {
+    await brain.fill('#said', text);
+    await brain.press('#said', 'Enter');
+    return heard();
+  };
+  await brain.goto(at('brain.html'));
+  const born = await heard(), grew = await say('Rex is a poodle. A poodle is a dog. A whale is not a fish. Anna loves Rex. Anna lives in Prague.');
+  check('brain: it is born with a little, and grows by what it is told', born.includes('Neurons fire pulses') && grew.startsWith('5 facts are new') && grew.includes('whale – is not – fish'), born + ' ' + grew);
+  const chain = await say('Who loves a dog?'), mind = await brain.innerText('#mind');
+  check('brain: a thought of several steps', ['Anna loves Rex.', 'Rex is a poodle.', 'Poodles are dogs.'].every(s => chain.includes(s)), chain);
+  check('brain: what it thought of is on its mind', /Anna\s+Rex\s+poodle\s+dog/.test(mind), mind);
+  await brain.click('#log > :last-child button');
+  check('brain: it shows where it was told', await brain.innerText('#log mark') === 'Anna loves Rex.', await brain.innerText('#log'));
+  const she = await say('Where does she live?');
+  check('brain: it knows who "she" is', she.includes('Anna lives in Prague.') && (await brain.innerText('#log')).includes('Where does Anna live?'), she);
+  const doubt = await say('A whale is a fish.');
+  check('brain: it sees what does not go together', doubt.includes('"whale is fish" and "whale is not fish"'), doubt);
+  await brain.click('#sleep');
+  const slept = await heard(), who = await say('Where does she live?');
+  check('brain: it sleeps, and has nothing on its mind then', slept.startsWith('I slept.') && who.includes('Whom or what do you mean?'), slept + ' ' + who);
+  await brain.reload();
+  const woke = await heard(), knows = await say('Who loves Rex?');
+  check('brain: it remembers after a reload', woke.includes('I still know') && knows.includes('Anna loves Rex.'), woke + ' ' + knows);
+  await brain.click('[data-text=family]');
+  await heard();
+  const worked = await say('Who is the grandmother of Peter?'), sure = /Emma, I am (\d+) % sure\./.exec(worked);
+  check('brain: where no fact answers it learns how to come to it', sure && sure[1] > 50 && ['Nina is mother of Peter.', 'Emma is mother of Nina.', 'from Anna and Hugo'].every(s => worked.includes(s)), worked);
+  const other = await say('Is Olga the grandmother of Peter?'), never = await say('Who sells Oslo?');
+  check('brain: it says what it does not think, and what it does not know', other.includes('I do not think so. I come to Emma') && !never.includes('% sure'), other + ' ' + never);
+  check('brain: no wider than a phone', !await brain.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+  await Promise.all([brain.waitForNavigation(), brain.click('#forget')]);
+  check('brain: it forgets when told to', (await heard()).includes('I am new here'), await heard());
+  check('brain: no error on the page', brainErrors.length === 0, brainErrors.join('; '));
+  await brain.close();
 
   // The same page with the engine's kernels on the gpu chain.
   const gpu = await browser.newPage();

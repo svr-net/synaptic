@@ -1,0 +1,121 @@
+// What the brain can work out of what it was not told (reasoning.synaptic). It grows up in an invented world of families, cities and firms. Of
+// some of the people it is told as well who their grandmother is, in which country they live, what they speak and who their colleague is, and of
+// the others it is asked that. Three people in four speak what is spoken in their country. What one fears follows from nothing, and what one sells
+// nobody was told of, so that there it should say that it does not know.
+import "std:list";
+import "std:text";
+import "memory.synaptic";
+
+system {
+  threads: 0,
+}
+
+const PEOPLE = 12;
+
+// A question by what it asks for, and the names that are right.
+struct Question {
+  kind: String,
+  asks: String,
+  right: List<String>,
+}
+
+// The same number below `n` for the same `seed` and `k`, by chance.
+def dice(seed: Int, k: Int, n: Int) -> Int {
+  var x: U64 = u64(seed) * 0x9e3779b97f4a7c15 + u64(k);
+  x = (x ^ x >> 30) * 0xbf58476d1ce4e5b9;
+  x = (x ^ x >> 27) * 0x94d049bb133111eb;
+  return int((x ^ x >> 31) >> 11) % n;
+}
+
+// Grows a brain that is told the facts that are asked for of `told_of` people, and asks it of the others.
+def examine(seed: Int, told_of: Int) with actor_io {
+  // The names have the world in them, as a neuron is found by its name.
+  let name = fn(what: String, i: Int) => what + str(i) + "of" + str(told_of);
+  var facts: List<List<String>> = [];
+  var questions: List<Question> = [];
+  for c in 0 .. 8 {
+    facts.append([name("City", c), "be", "city"]);
+    facts.append([name("City", c), "be in", name("Land", c / 2)]);
+  }
+  for l in 0 .. 4 {
+    facts.append([name("Land", l), "be", "country"]);
+    facts.append([name("Tongue", l), "be language of", name("Land", l)]);
+  }
+  for k in 0 .. PEOPLE / 2 {
+    facts.append([name("Gran", k / 2), "be mother of", name("Mother", k)]);
+    facts.append([name("Gran", k / 2), "be", "mother"]);
+    facts.append([name("Mother", k), "be", "mother"]);
+    facts.append([name("Uncle", k), "be brother of", name("Mother", k)]);
+  }
+  for i in 0 .. PEOPLE {
+    let who = name("Person", i);
+    let city = dice(seed, i, 8);
+    let firm = i * 5 % 6;
+    let mates = keep(range(0, PEOPLE), fn(j: Int) => j != i && j * 5 % 6 == firm);
+    let speaks = match (dice(seed, 100 + i, 4)) {
+      0 => dice(seed, 200 + i, 4),
+      _ => city / 2,
+    };
+    facts.append([name("Mother", i / 2), "be mother of", who]);
+    facts.append([who, "live in", name("City", city)]);
+    facts.append([who, "work at", name("Firm", firm)]);
+    facts.append([who, "love", name("Pet", dice(seed, 300 + i, 9))]);
+    // whom it is told of is by chance, too
+    let told = len(keep(range(0, PEOPLE), fn(j: Int) => dice(seed, 400 + j, 1000000) < dice(seed, 400 + i, 1000000))) < told_of;
+    if (told) {
+      facts.append([name("Gran", i / 4), "be grandmother of", who]);
+      facts.append([name("Gran", i / 4), "be", "grandmother"]);
+      facts.append([who, "live in", name("Land", city / 2)]);
+      facts.append([who, "speak", name("Tongue", speaks)]);
+      facts.append([name("Person", mates[0]), "be colleague of", who]);
+      facts.append([who, "fear", name("Beast", dice(seed, 500 + i, 9))]);
+    } else {
+      questions.append(Question("grandmother", "\n?\tbe grandmother of\t" + who, [name("Gran", i / 4)]));
+      questions.append(Question("country", "country\n" + who + "\tlive in\tcountry", [name("Land", city / 2)]));
+      questions.append(Question("colleague", "\n?\tbe colleague of\t" + who, collect(mates, fn(j: Int) => name("Person", j))));
+      questions.append(Question("language", "\n" + who + "\tspeak\t?", [name("Tongue", speaks)]));
+      questions.append(Question("fears", "\n" + who + "\tfear\t?", []));
+      questions.append(Question("sells", "\n" + who + "\tsell\t?", []));
+    }
+  }
+  var m = Memory.empty();
+  let numbers = range(0, len(facts));
+  let as_told = collect(numbers, fn(i) => join(facts[i], " ") + "\tworld:" + str(i));
+  let as_fields = collect(numbers, fn(i) => join([facts[i][0], "", "", "", facts[i][1], facts[i][2], "world:" + str(i)], "\t"));
+  m.learn(join(as_told, "\n"), join(as_fields, "\n"), "");
+  print("told of " + str(told_of) + ", asked of " + str(PEOPLE - told_of));
+  for kind in ["grandmother", "country", "colleague", "language", "fears", "sells"] {
+    var right = 0;
+    var wrong = 0;
+    var sure = 0.0;
+    for q in keep(questions, fn(q: Question) => q.kind == kind) {
+      let c = m.reason(q.asks);
+      if (len(c.names) > 0) {
+        sure += c.sure;
+        match (all(c.names, fn(one) => contains(q.right, one))) {
+          true => {
+            right += 1;
+          }
+          false => {
+            wrong += 1;
+          }
+        }
+      }
+    }
+    print("  " + pad_right(kind, 12, " ") + "right " + pad_left(str(right), 2, " ") + "  wrong " + str(wrong) + "  does not know " + pad_left(str(PEOPLE - told_of - right - wrong), 2, " ") + match (right + wrong) {
+      0 => "",
+      _ => "  sure " + str(round(100.0 * sure / float(right + wrong))) + " %",
+    });
+  }
+}
+
+def main() with actor_io {
+  let seed = match (len(args())) {
+    0 => 1,
+    _ => unwrap(parse_int(args()[0])),
+  };
+  let told: List<Int> = [6, 2, 1];
+  for told_of in told {
+    examine(100 * seed + told_of, told_of);
+  }
+}

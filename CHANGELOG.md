@@ -9,6 +9,17 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 
 ## Unreleased
 
+- **A brain to talk to.** The page [Talk to a brain](https://svr-net.github.io/synaptic/brain.html) takes what you tell it and answers what you
+  ask, in the browser. Meaning reads and finds the facts; each name is a neuron, an actor that hears the others by their pulses alone, and each
+  fact a synapse, and the page shows the thought run along them to the answer. It knows who "she" is by the names spoken of last, what it
+  was told once fades and what it slept on lasts, and it says so when two things it was told do not go together. `examples/brain/brain.synaptic` is such a
+  talk as a program.
+- **It works out what no fact says.** Asked who the grandmother of Peter is, when it was told only of his mother and of hers, the brain goes back to
+  others whose grandmother it was told of, learns which ways lead to her, and goes the same way from Peter. The synapses are a network that learns by
+  forward differentials alone, in steps that adapt; an adaptive nested Monte Carlo says how sure it is. It shows the facts it went along and from whom
+  it learnt that, and says so where it does not know. `examples/brain/exam.synaptic` examines it, and [measured.md](docs/measured.md) says how well
+  it does.
+
 ## 14.8.0
 
 - **`igl_build` finds text that nests**, as JSON, calls within calls or lists within lists: which signs open and shut, which mark texts, what

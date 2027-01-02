@@ -1,0 +1,418 @@
+<title>Talk to a Brain</title>
+<meta name="description" content="Tell a brain something and ask it about it: each name becomes a neuron, each fact a synapse, and you watch the thought that finds the answer. Written in Synaptic, running in your browser.">
+<style>
+.page-hero { padding-bottom: 20px; }
+.talk { display: grid; grid-template: "brain talk" 1fr "more talk" auto / minmax(0, 6fr) minmax(0, 5fr); gap: 14px; margin-bottom: 40px; }
+.talk > :nth-child(1) { grid-area: brain; }
+.talk > :nth-child(2) { grid-area: talk; }
+.talk > :nth-child(3) { grid-area: more; }
+.talk > div { display: flex; flex-direction: column; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(180deg, var(--surface2), var(--surface)); box-shadow: var(--shadow); }
+.section .talk h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.section .talk h2::before { display: none; }
+.stage { position: relative; flex: 1 1 400px; min-height: 400px; }
+#brain { position: absolute; width: 100%; height: 100%; touch-action: manipulation; }
+#log { flex: 1 1 auto; height: 430px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 2px 0; overscroll-behavior: contain; scrollbar-width: thin; }
+#log > div { max-width: 92%; padding: 8px 13px; border-radius: 14px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+#log > .you { align-self: flex-end; background: #1f3a5f; border-bottom-right-radius: 4px; }
+#log > .it { align-self: flex-start; background: var(--code); border-bottom-left-radius: 4px; }
+#log p { margin: 0; max-height: 13em; overflow-y: auto; white-space: pre-line; }
+#log p + p { margin-top: 6px; }
+#log p.aside { font-size: 12.5px; color: var(--muted); }
+#log mark { background: rgba(227, 179, 65, .3); color: inherit; border-radius: 3px; }
+#log button.where { padding: 0 2px; border: 0; background: none; font: 12px var(--sans); color: var(--accent); cursor: pointer; }
+.fact { display: inline-block; margin: 4px 4px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12.5px; line-height: 1.7; }
+.fact.not { border-color: #d55181; }
+.say { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.say textarea { flex: 1 1 auto; min-width: 0; height: 42px; max-height: 9em; field-sizing: content; resize: none; font: 14.5px/1.6 var(--sans); color: var(--text); background: var(--code); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.chips button, .chips label, .say button { position: relative; font: 500 12.5px/1.6 var(--sans); padding: 3px 11px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--code); cursor: pointer; }
+.say button { flex: none; height: 42px; padding: 0 18px; font-weight: 600; font-size: 14px; background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.chips button:hover, .chips label:hover { border-color: var(--accent-edge); background: var(--accent-wash); }
+#mind button { border-color: rgba(227, 179, 65, .55); }
+.chips input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.talk button:disabled { opacity: .45; cursor: default; }
+.talk :is(button, textarea):focus-visible, .chips label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.key { margin-right: 12px; white-space: nowrap; }
+.key i { display: inline-block; width: 18px; height: 4px; margin-right: 6px; border-radius: 2px; vertical-align: 3px; background: #388bfd; }
+@media (max-width: 760px) { .talk { grid-template: "brain" auto "talk" auto "more" auto / minmax(0, 1fr); } .stage { flex-basis: 270px; min-height: 270px; } #log { height: 270px; } #mind, #asks { white-space: nowrap; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #mind button, #asks button { flex: none; } }
+</style>
+<main>
+<div class="page-hero">
+<h1>Talk to a brain</h1>
+<p class="lead story-lead">Tell it something, then ask. Each name becomes a neuron, each fact a synapse, and you see the thought run to the answer. What you say stays in your browser.</p>
+</div>
+<noscript><p class="note">The brain is a program that runs in your browser, so it needs JavaScript.</p></noscript>
+
+<section class="section">
+<div class="talk" id="talk">
+<div>
+<h2 id="neurons">The brain</h2>
+<div class="stage"><canvas id="brain" role="img" aria-label="The neurons of the brain with their names, and the synapses between them"></canvas></div>
+<div class="chips" id="mind" role="group" aria-label="On its mind"></div>
+</div>
+<div>
+<h2 id="chat">The talk</h2>
+<div id="log" role="log" aria-live="polite" aria-busy="true" tabindex="0" aria-label="What was said"></div>
+<div class="chips" id="asks" role="group" aria-label="Questions to ask"></div>
+<form class="say" id="say"><textarea id="said" rows="1" aria-label="Tell it something, or ask" placeholder="It is waking up..." enterkeyhint="send"></textarea><button>Say</button></form>
+<div class="chips">Tell it about <button data-text="curie">Marie Curie</button><button data-text="rex">Rex and a whale</button><button data-text="family">two families</button><button data-text="coffee">coffee</button><label>a text file<input type="file" id="file" aria-label="A text file to tell it"></label></div>
+</div>
+<div>
+<p class="chips" style="margin-top:0"><span class="key"><i></i>lasts</span><span class="key"><i style="height:10px;vertical-align:0;opacity:.35"></i>fresh, fades</span><span class="key"><i style="background:#d55181"></i>is not</span><span class="key"><i style="width:10px;height:10px;border-radius:50%;background:none;border:2px solid #e3b341;vertical-align:-1px"></i>on its mind</span></p>
+<div class="chips"><button id="sleep">Sleep on it</button><button id="forget">Forget everything</button></div>
+</div>
+</div>
+</section>
+
+<section class="section">
+<h2 id="happens">What happens when you talk</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>You</th><th>In the brain</th><th>What does it</th></tr></thead>
+<tbody>
+<tr><td>Tell it "Anna loves Rex."</td><td>Two neurons grow, Anna and Rex, and a synapse between them. "A whale is not a fish" grows one that keeps the other neuron still.</td><td><a href="ask.html">Meaning</a> reads the sentence by the grammar of English, and guesses nothing.</td></tr>
+<tr><td>Ask "Who loves Rex?"</td><td>Rex fires. The synapses that the answer goes along are open, and the pulse crosses them, 8 ms for each, until it reaches Anna.</td><td>Meaning finds the facts that answer. Each neuron is an actor, and hears the others by their pulses alone.</td></tr>
+<tr><td>Ask "Who loves a dog?"</td><td>No single synapse joins Anna and dog. The pulses go from both ends and meet: dog, poodle, Rex, Anna.</td><td>Meaning finds the way between two names, and the brain thinks along it.</td></tr>
+<tr><td>Ask "Who is the grandmother of Peter?"</td><td>No fact says it. So it goes back to others whose grandmother it was told of, finds out how one comes to her, and lets its thoughts go that way from Peter.</td><td>The brain itself: see <a href="#works-out">what it works out</a>.</td></tr>
+<tr><td>Say "she", "it" or "Curie"</td><td>It looks among what is on its mind, and shows whom it took you to mean.</td><td>The seven names spoken of last.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="section">
+<h2 id="works-out">What it works out by itself</h2>
+<p>Meaning answers what it was told, and guesses nothing. Where no fact answers, or it takes several, one after the other, the brain falls back on learning. Tell it about <b>two families</b> and ask who the grandmother of Peter is.</p>
+<ul>
+<li><b>It learns from what it was told.</b> It was told who the grandmother of Anna is. It hides that from itself, and looks which ways lead to her all the same: to the mother, and to the mother of her. So it does with all whose grandmother it knows.</li>
+<li><b>A network that learns forward.</b> At each neuron the ways on compete for the thought, and so do two more: this is the place, and I give up. Each is drawn by a habit. With the thought goes how much more of it would come to the right end if a habit were a little stronger, and that is how far the habit moves. Nothing has to be sent back. The more often one has moved, the smaller its steps.</li>
+<li><b>How sure it is</b> comes from a <i>nested Monte Carlo</i>: in each of many scenes the habits are as strong as they may well be after so few examples, and thoughts wander by them. It sends more thoughts where a scene is still in doubt, and stops when more would hardly change what it says.</li>
+<li><b>It says when it does not know.</b> Giving up is learnt as well: it is right wherever nothing leads on. If it is less than half sure, it says so. Tell it the answer, and that is one more example to learn from.</li>
+</ul>
+<p>It shows the facts it went along, each with where it was told, and from whom it learnt the way. It learns rules that hold for those it was told of, and a rule may have exceptions: that is what the per cent are for.</p>
+</section>
+
+<section class="section">
+<h2 id="memory">Short and long memory</h2>
+<p>The brain remembers in three ways at once, as ours does, and each has its own place in the picture.</p>
+<ul>
+<li><b>On its mind</b>, ringed in gold: the seven names spoken of last. The eighth pushes out the first. This is how it knows who "she" is.</li>
+<li><b>Fresh</b>, the wide glow of a synapse: what it was told once. It fades by itself, a little with every thought that goes elsewhere.</li>
+<li><b>Lasting</b>, the solid line: it grows when something is told again, when a thought goes along it, and above all in sleep.</li>
+</ul>
+<p>Press <b>Sleep on it</b>, and the brain goes through what it was told and asked since it slept last once more, and half of what is fresh becomes lasting. Its mind is empty then: ask "Where does she live?" and it has to ask you back whom you mean. In people too, sleep helps what was learnt by day to stay. Closing the page is a sleep as well, and when you come back it still knows what it was told.</p>
+<p>In one thing it is better than we are. A faint synapse makes a memory slow and wrong in us. Here it is only drawn faint, because Meaning keeps every fact word for word, with the place where it was told. That is why each answer can show you where it is from.</p>
+</section>
+
+<section class="section">
+<h2 id="real">What is simpler than in a real brain</h2>
+<ul>
+<li>One neuron stands for one name. In a real brain a thought of Anna is the firing of very many cells, and each of them takes part in other thoughts.</li>
+<li>What a fact answers, Meaning finds, and the brain thinks along it. Only what no fact answers is worked out by the brain.</li>
+<li>Its habits are learnt when they are needed and kept in one place, where a real brain would have them in the synapses themselves.</li>
+<li>Each neuron is a single voltage that leaks. A synapse that says "not" calms its neighbour itself, where a brain has cells of their own for that.</li>
+<li>It understands what is said of something by its name, in English. "I like tea" has no name in it, so nothing is kept.</li>
+</ul>
+</section>
+
+<section class="section">
+<h2 id="written">How it is written</h2>
+<p>The brain is four Synaptic files. This is all there is to a synapse's memory: what is told once is fresh, and what is told again lasts.</p>
+<pre data-fragment><code>def Synapse.strength(s: Synapse, step: Int) -&gt; Float {
+  return min(1.0, s.lasting + s.fresh_at(step));
+}
+
+def Synapse.told_again(inout s: Synapse) {
+  s.lasting += TOLD_AGAIN * (1.0 - s.lasting);
+}
+
+def Synapse.sleep(inout s: Synapse, step: Int) {
+  s.lasting = min(1.0, s.lasting + SLEPT_ON * s.fresh_at(step));
+  s.fresh = 0.0;
+  s.since = step;
+}
+</code></pre>
+<p>The files are <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/synapse.synaptic">synapse.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/neuron.synaptic">neuron.synaptic</a>, <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/memory.synaptic">memory.synaptic</a> and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/reasoning.synaptic">reasoning.synaptic</a>, its first thoughts. <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/brain.synaptic">brain.synaptic</a> is a talk with it as a program, and <a href="https://github.com/svr-net/synaptic/blob/main/examples/brain/exam.synaptic">exam.synaptic</a> examines what it learns. To ask a text for more than this page does, see <a href="ask.html">Ask a Text</a>.</p>
+</section>
+</main>
+<script type="module">
+import { loadMeaning } from './meaning/meaning.js';
+const BUILD_ID = 'dev';
+const V = BUILD_ID === 'dev' ? '' : '?v=' + BUILD_ID;
+const BRANCH = 'brain', ALL = 1e5;
+// What it can be told at a press, and what to ask of it then.
+const TEXTS = {
+  born: ['A neuron is a cell. Neurons fire pulses. Pulses travel along axons. Axons end at synapses. Pulses open calcium channels. Calcium releases neurotransmitters. Neurotransmitters cross the gap. Glutamate is a neurotransmitter. GABA is a neurotransmitter. Dopamine is a neurotransmitter. Dopamine is not a pulse. Glutamate excites neurons. GABA calms neurons. Learning strengthens synapses. Sleep strengthens memories. Memories are stored in synapses. The hippocampus stores new memories. The cortex stores old memories.',
+    ['What calms neurons?', 'What releases neurotransmitters?', 'How does sleep change synapses?', 'What stores new memories?']],
+  curie: ['Marie Curie was born in Warsaw. She discovered polonium and radium. Warsaw is the capital of Poland. Pierre Curie married Marie Curie. Irene Curie is the daughter of Marie Curie. Irene Curie was born in Paris.',
+    ['Who found radium?', 'Where was she born?', 'Where was the person who discovered polonium born?', 'How is radium connected to Poland?']],
+  rex: ['Rex is a poodle. A poodle is a dog. A dog is a mammal. Mammals breathe air. A whale is a mammal. A whale is not a fish. Anna loves Rex. Anna lives in Prague.',
+    ['Who loves a dog?', 'Where does she live?', 'Does Rex breathe air?', 'Is a whale a fish?', 'A whale is a fish.']],
+  family: ['Ida is the mother of Clara. Clara is the mother of Anna. Ida is the grandmother of Anna. Olga is the mother of Vera. Vera is the mother of Hugo. Olga is the grandmother of Hugo. Emma is the mother of Nina. Nina is the mother of Peter. Anna lives in Prague. Hugo lives in Lisbon. Peter lives in Oslo. Prague is a city in Czechia. Lisbon is a city in Portugal. Oslo is a city in Norway. Czechia is a country. Portugal is a country. Norway is a country. Anna lives in Czechia. Hugo lives in Portugal.',
+    ['Who is the grandmother of Anna?', 'Who is the grandmother of Peter?', 'In which country does Peter live?', 'Is Olga the grandmother of Peter?', 'Who is the mother of the mother of Peter?', 'Who sells Oslo?']],
+  coffee: ['Coffee contains caffeine. Tea contains caffeine. Caffeine blocks adenosine. Adenosine causes sleepiness. Caffeine may cause insomnia. Anna drinks coffee.',
+    ['What contains caffeine?', 'Could Anna get insomnia?', 'How is tea connected to sleepiness?']],
+};
+const $ = id => document.getElementById(id);
+const lines = text => text.split('\n').filter(Boolean);
+const node = (tag, its = {}, ...inside) => { const n = Object.assign(document.createElement(tag), its); n.append(...inside); return n; };
+const controls = [...document.querySelectorAll('.talk :is(button, textarea, input)')];
+const enable = on => { for (const c of controls) c.disabled = !on; };
+enable(false);
+
+// --- the talk
+const sources = new Map();   // the first figures of a source's SHA-256: where it was told, in this visit
+const message = (who, ...inside) => { const m = node('div', { className: who }, ...inside); $('log').append(m); $('log').scrollTop = $('log').scrollHeight; return m; };
+const aside = text => node('p', { className: 'aside' }, text);
+const offer = name => $('asks').replaceChildren(...TEXTS[name][1].map(q => node('button', { type: 'button', onclick: () => say(q) }, q)));
+
+// A fact as Meaning keeps it, with the verb "be" as one says it.
+const plain = fact => fact.replace(/(?<!may )\bnot be\b/, 'is not').replace(/(?<!may |may not )\bbe\b/, 'is');
+
+// Shows where a fact was told: the sentence that begins at that byte of its source, in the message that told it.
+function show(place) {
+  const [source, at] = place.split(':'), told = sources.get(source), from = new TextDecoder().decode(new TextEncoder().encode(told.text).slice(0, parseInt(at))).length;
+  const end = /[.!?](?=\s|$)/.exec(told.text.slice(from)), to = end ? from + end.index + 1 : told.text.length;
+  const mark = node('mark', {}, told.text.slice(from, to));
+  told.p.replaceChildren(told.text.slice(0, from), mark, told.text.slice(to));
+  mark.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+}
+const whence = places => {
+  const place = places.split(', ').find(p => sources.has(p.split(':')[0]));
+  if (!place) return node('span', { className: 'aside' }, ' (told earlier)');
+  const told = sources.get(place.split(':')[0]);
+  return told.p ? node('button', { type: 'button', className: 'where', title: 'Show where this was told', onclick: () => show(place) }, 'where?') : node('span', { className: 'aside' }, ` (${told.text}, byte ${parseInt(place.split(':')[1])})`);
+};
+
+const findings = async () => lines(await meaning.findings(BRANCH));
+let doubts = new Set();
+// Tells it a text, or a file, which is not shown, and says what it made of it.
+async function tell(source, p, name) {
+  const progress = name && message('it', aside(`I am reading ${name}...`));
+  const facts = await take(source, p, name, progress && (fed => { progress.firstChild.textContent = `I am reading ${name}: ${Math.round(100 * fed / source.size)} %`; }));
+  if (!facts.length) return message('it', node('p', {}, 'I found nothing to keep in that. I keep what is said of something by its name: "Anna likes tea", and not "I like tea".'));
+  const again = facts.filter(f => f[0] === 'known').length, fresh = facts.filter(f => f[0] === 'new');
+  const few = fresh.slice(0, 8).map(([, a, said, b]) => node('span', { className: 'fact' + (said.startsWith('not ') ? ' not' : '') }, `${a} – ${plain(said)} – ${b}`));
+  const reply = message('it', node('p', {}, !fresh.length ? 'I knew that. Now it will last.' : again ? `${count(fresh.length)} new to me, and ${again} I knew, which will last.` : `${count(fresh.length)} new to me.`));
+  if (few.length) reply.append(node('p', {}, ...few, fresh.length > few.length ? ` and ${fresh.length - few.length} more` : ''));
+  const now = await findings();
+  for (const f of now.filter(f => !doubts.has(f)).slice(0, 3)) {
+    const [, one, , other] = f.split('\t');
+    reply.append(node('p', {}, `But this does not go together: "${plain(one)}" and "${plain(other)}".`));
+  }
+  doubts = new Set(now);
+  $('log').scrollTop = $('log').scrollHeight;
+  await look();
+}
+const count = n => n === 1 ? 'One fact is' : `${n} facts are`;
+const take = async (source, p, name, progress) => {
+  const told = /sha1 (\w{12})/.exec(await meaning.put(BRANCH, source, { progress }))[1];
+  sources.set(told, { p, text: name || source });
+  return learn(told);
+};
+const learn = async source => lines(await brain.learn(...await Promise.all([meaning.facts(BRANCH, ALL), meaning.fields(BRANCH, ALL)]), source)).map(l => l.split('\t'));
+
+// Asks it: Meaning answers, and where the answer leaves two names apart finds the way between them; the brain thinks along both, and where no fact
+// answers it works that out.
+async function ask(question) {
+  const [answer, asks] = await Promise.all([meaning.ask(BRANCH, question), meaning.asks(question)].map(said => said.catch(() => '')));
+  const [from, to] = lines(await brain.apart(question, answer));
+  const way = from ? await meaning.path(BRANCH, from, to).catch(() => '') : '';
+  const thought = lines(await brain.think_of(question, asks, answer, way)).map(l => l.split('\t'));
+  await look();
+  await play(thought);
+  const reply = message('it');
+  for (const [kind, text, places] of thought) {
+    if ((kind === 'says' || kind === 'learnt') && text) reply.append(aside(text));
+    if (kind === 'answer' && text) reply.append(node('p', {}, text));
+    if (kind === 'fact') reply.append(node('p', {}, plain(text) + (/[.!?]$/.test(text) ? ' ' : '. '), whence(places)));
+  }
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+async function hear(said) {
+  const p = node('p', {}, said), mine = message('you', p), question = await brain.is_question(said), meant = await brain.meant(said);
+  if (meant.replace(/\?$/, '') !== said.replace(/\?$/, '')) mine.append(aside(`you mean: ${meant}`));
+  return question ? ask(meant) : tell(meant, p);
+}
+// One thing after another, in the order it was said.
+let turn = Promise.resolve();
+const then = act => turn = turn.then(async () => {
+  $('log').ariaBusy = 'true';
+  await act().catch(e => message('it', node('p', {}, 'That was too much for me: ' + (e.message || e))));
+  $('log').ariaBusy = 'false';
+});
+const say = said => then(() => hear(said));
+const read = file => file && then(() => tell(file, null, file.name));
+
+// --- the brain, drawn: where its neurons lie, how strong its synapses are and which pulses there were is the brain's to say
+const PULSES = '56,139,253', DENIAL = '213,81,129', LIGHT = '230,237,243', GOLD = '227,179,65', DIM = '139,148,158';
+const MIDDLE = .47, REACH = .36, SLOW = 45, WAY = 8, GLOW = 700;   // how much of the picture the neurons lie in, milliseconds here for one there, those a pulse takes there, and how long a neuron stays lit here
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = $('brain'), c = canvas.getContext('2d');
+const neurons = new Map();
+let size = 1, synapses = [], flights = [], minded = [], under = null, drawing = false, until = 0;
+
+async function look() {
+  const rows = lines(await brain.picture(canvas.clientWidth < 420 ? 36 : 70)).map(l => l.split('\t')), names = [], had = new Map(synapses.map(s => [s.key, s]));
+  size = Math.min(1, 6 / Math.sqrt(rows.filter(r => r[0] === 'neuron').length));   // the more neurons, the finer all of it
+  for (const [kind, name, x, y, joins] of rows) if (kind === 'neuron') {
+    names.push(name);
+    const n = neurons.get(name) || { name, x: +x, y: +y, r: 0, lit: -1e9 };
+    neurons.set(name, Object.assign(n, { to: [+x, +y, size * (3.5 + 2 * Math.sqrt(Math.min(+joins, 16)))] }));
+  }
+  for (const name of neurons.keys()) if (!names.includes(name)) neurons.delete(name);
+  synapses = rows.filter(r => r[0] === 'synapse').map(([, a, b, strength, fresh, denial, thought, said]) => {
+    const key = [names[a], names[b], denial].join('\t'), { fresh: f = 0, lasting: l = 0 } = had.get(key) || {};
+    return { key, a: neurons.get(names[a]), b: neurons.get(names[b]), fresh: f, lasting: l, to: [+fresh, strength - fresh], denial: denial === '1', thought: thought === '1', said };
+  });
+  minded = lines(await brain.mind());
+  $('mind').replaceChildren(...minded.length ? ['On its mind: ', ...minded.map(name => node('button', { type: 'button', onclick: () => say(`What about ${name}?`) }, name))] : ['Nothing is on its mind.']);
+  move(900);
+}
+
+// Sends the pulses along the synapses thought along, and waits until the thought has reached what it reaches.
+async function play(thought) {
+  const pulses = thought.filter(p => p[0] === 'pulse').map(([, at, name]) => ({ at: +at, name })), firsts = new Map(pulses.map(p => [p.name, p.at]).reverse());
+  if (still || !pulses.length) return move(0);
+  const began = await new Promise(requestAnimationFrame);
+  flights = pulses.filter(p => neurons.has(p.name)).flatMap(({ at, name }) => [{ at: began + SLOW * at, fires: neurons.get(name) }, ...synapses.filter(s => s.thought && (s.a.name === name || s.b.name === name)).map(s => ({ at: began + SLOW * at, along: s, back: s.b.name === name }))]);
+  move(SLOW * (pulses.at(-1).at + WAY) + GLOW);
+  await new Promise(ok => setTimeout(ok, Math.min(1500, SLOW * Math.max(...firsts.values()))));
+}
+
+function move(long) {
+  until = Math.max(until, performance.now() + long);
+  if (!drawing) { drawing = true; requestAnimationFrame(draw); }
+}
+
+// The outline of a brain seen from its left side, in the circle of radius 1 that the neurons lie in, and its folds.
+const OUTLINE = new Path2D('M-1.2 .22C-1.32-.16-1.2-.66-.82-.9C-.5-1.14 .2-1.2 .64-.98C1.06-.78 1.28-.34 1.22 .1C1.2 .3 1.14 .42 1.04 .5C1.1 .8 .78 1.02 .46 .92C.46 1.04 .46 1.12 .42 1.22L.18 1.22C.18 1.08 .12 .98 0 .92C-.3 1-.62 .96-.78 .74C-1 .72-1.14 .5-1.2 .22Z');
+const FOLDS = new Path2D('M-.78 .74C-.5 .5-.2 .36 .2 .3M.02-1.12C.1-.8-.06-.6 .04-.3M.62-.98C.5-.7 .7-.5 .6-.2M-.62-.98C-.5-.7-.72-.5-.6-.24M1.04 .5C.8 .42 .6 .46 .46 .92M.56 .66C.72 .62 .9 .64 1.02 .7');
+
+// Where a synapse runs: from one neuron's edge to the other's, in a bow, a denial the other way, so that what is said and denied of two lies apart.
+function course(s, [w, h]) {
+  const ax = s.a.x * w, ay = s.a.y * h, bx = s.b.x * w, by = s.b.y * h;
+  const bow = s.denial ? -.16 : .16;
+  return [ax, ay, (ax + bx) / 2 - (by - ay) * bow, (ay + by) / 2 + (bx - ax) * bow, bx, by];
+}
+const along = ([ax, ay, mx, my, bx, by], t) => [(1 - t) ** 2 * ax + 2 * t * (1 - t) * mx + t * t * bx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * my + t * t * by];
+const dot = (x, y, r, fill) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = fill; c.fill(); };
+
+function draw(now) {
+  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = devicePixelRatio || 1, circle = [W * REACH, H * REACH];
+  if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr);
+  if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.translate(W / 2, H * MIDDLE);
+  c.save();
+  c.scale(W * .385, H * .395);
+  c.fillStyle = 'rgba(88,166,255,.05)'; c.fill(OUTLINE);
+  c.restore();
+  const shape = new Path2D(), fit = new DOMMatrix([W * .385, 0, 0, H * .395, 0, 0]);
+  shape.addPath(OUTLINE, fit); shape.addPath(FOLDS, fit);
+  c.strokeStyle = `rgba(${DIM},.22)`; c.lineWidth = 1.2; c.stroke(shape);
+
+  const ease = (from, to) => still ? to : from + (to - from) * .12;
+  for (const n of neurons.values()) [n.x, n.y, n.r] = [n.x, n.y, n.r].map((v, i) => ease(v, n.to[i]));
+  const near = s => s.a === under || s.b === under;
+  for (const s of synapses) {
+    [s.fresh, s.lasting] = [s.fresh, s.lasting].map((v, i) => ease(v, s.to[i]));
+    const [ax, ay, mx, my, bx, by] = course(s, circle), colour = s.denial ? DENIAL : PULSES, shown = s.thought || near(s);
+    c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(mx, my, bx, by); c.lineCap = 'round';
+    c.strokeStyle = `rgba(${colour},${shown ? .4 : .26})`; c.lineWidth = size * (1 + 14 * s.fresh); c.stroke();
+    c.strokeStyle = `rgba(${colour},${shown ? 1 : .5})`; c.lineWidth = size * (.5 + 5 * s.lasting); c.stroke();
+  }
+  flights = flights.filter(f => {
+    const t = (now - f.at) / (SLOW * WAY);
+    if (t < 0) return true;
+    if (f.fires) { f.fires.lit = f.at; return false; }
+    if (t > 1.25) return false;
+    const path = course(f.along, circle), colour = f.along.denial ? DENIAL : LIGHT;
+    if (t <= 1) {   // the pulse, and a tail behind it
+      for (let k = 0; k < 7; k++) { const u = Math.max(0, .9 * t - .018 * k), [x, y] = along(path, f.back ? 1 - u : u); dot(x, y, 3.4 - .35 * k, `rgba(${colour},${.95 - .13 * k})`); }
+    } else {        // the transmitter, over the gap
+      const [x, y] = along(path, f.back ? .1 : .9);
+      for (let k = 0; k < 7; k++) dot(x + 26 * (t - 1) * Math.cos(k * .9), y + 26 * (t - 1) * Math.sin(k * .9), 1.4, `rgba(${colour},${1 - 4 * (t - 1)})`);
+    }
+    return true;
+  });
+  const thinks = new Set(synapses.filter(s => s.thought).flatMap(s => [s.a, s.b]));
+  for (const n of neurons.values()) {
+    const x = n.x * circle[0], y = n.y * circle[1], lit = Math.max(0, 1 - (now - n.lit) / GLOW);
+    if (lit) dot(x, y, n.r + 12 * lit, `rgba(${LIGHT},${.3 * lit})`);
+    dot(x, y, n.r, lit > .05 ? `rgb(${LIGHT})` : thinks.has(n) || n === under ? '#8fc1ff' : '#4d6a92');
+    if (minded.includes(n.name)) { c.beginPath(); c.arc(x, y, n.r + 3, 0, 7); c.strokeStyle = `rgba(${GOLD},.9)`; c.lineWidth = 1.5; c.stroke(); }
+  }
+  label(circle, W, H, thinks, near);
+  if (now < until) requestAnimationFrame(draw); else drawing = false;
+}
+
+// The names, those that matter now first, each where no other is in its way; and on the synapses thought along what they say.
+function label([w, h], W, H, thinks, near) {
+  const taken = [], clear = b => !taken.some(t => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
+  const rank = n => (n === under ? 0 : thinks.has(n) ? 1 : minded.includes(n.name) ? 2 : 3);
+  const put = (text, x, y, fill, must) => {
+    const half = c.measureText(text).width / 2, at = Math.max(half + 4 - W / 2, Math.min(W / 2 - half - 4, x)), box = [at - half - 3, y - 8, at + half + 3, y + 8];
+    if (!must && !clear(box)) return false;
+    taken.push(box);
+    c.lineJoin = 'round'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(22,27,34,.85)'; c.strokeText(text, at, y);
+    c.fillStyle = fill; c.fillText(text, at, y);
+    return true;
+  };
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const n of neurons.values()) taken.push([n.x * w - n.r, n.y * h - n.r, n.x * w + n.r, n.y * h + n.r]);
+  for (const n of [...neurons.values()].sort((a, b) => rank(a) - rank(b) || b.to[2] - a.to[2])) {
+    const first = rank(n) < 2, fill = `rgba(${LIGHT},${rank(n) < 3 ? 1 : .72})`;
+    c.font = `${first ? 600 : 500} ${first ? 13 : 12}px Inter, system-ui, sans-serif`;
+    const x = n.x * w, y = n.y * h, beside = n.r + 8 + c.measureText(n.name).width / 2;
+    [[x, y + n.r + 11], [x, y - n.r - 11], [x + beside, y], [x - beside, y]].some(at => put(n.name, ...at, fill)) || first && put(n.name, x, y + n.r + 11, fill, true);
+  }
+  c.font = 'italic 11.5px Inter, system-ui, sans-serif';
+  for (const s of synapses) if (s.thought || near(s)) { const [x, y] = along(course(s, [w, h]), .5); put(plain(s.said), x, y, `rgba(${s.denial ? '240,150,180' : '160,200,255'},1)`); }
+}
+
+const neuron_at = e => {
+  const box = canvas.getBoundingClientRect(), x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height * MIDDLE;
+  const far = n => Math.hypot(n.x * box.width * REACH - x, n.y * box.height * REACH - y), near = [...neurons.values()].sort((a, b) => far(a) - far(b))[0];
+  return near && far(near) < near.r + 12 ? near : null;
+};
+canvas.onpointermove = e => { const n = neuron_at(e); if (n !== under) { under = n; canvas.style.cursor = n ? 'pointer' : ''; move(0); } };
+canvas.onpointerleave = () => { under = null; move(0); };
+canvas.onclick = e => { const n = neuron_at(e); if (n && !$('said').disabled) say(`What about ${n.name}?`); };
+new ResizeObserver(() => move(0)).observe(canvas);
+
+// --- what can be pressed
+$('say').onsubmit = e => { e.preventDefault(); const said = $('said').value.trim(); if (said) { $('said').value = ''; say(said); } };
+$('said').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('say').requestSubmit(); } };
+for (const b of document.querySelectorAll('[data-text]')) b.onclick = () => { offer(b.dataset.text); say(TEXTS[b.dataset.text][0]); };
+$('file').onchange = e => { read(e.target.files[0]); e.target.value = ''; };
+$('talk').ondragover = e => e.preventDefault();
+$('talk').ondrop = e => { e.preventDefault(); if (!$('said').disabled) read(e.dataTransfer.files[0]); };
+$('sleep').onclick = () => then(async () => {
+  const pulses = lines(await brain.sleep()).map(l => l.split('\t'));
+  await look();
+  await play(pulses);
+  message('it', node('p', {}, pulses.length ? 'I slept. What I was told went through my synapses once more, and it lasts now.' : 'I slept. There was nothing new to go through.'));
+});
+$('forget').onclick = () => then(async () => { await meaning.deleteBranch(BRANCH); location.reload(); });
+
+// --- it wakes up
+const failed = e => { message('it', node('p', {}, 'The brain did not load: ' + (e.message || e))); $('said').placeholder = ''; throw e; };
+const meaning = await loadMeaning({ suffix: V }).catch(failed);
+await new Promise((ok, no) => document.head.append(node('script', { src: 'brain/brain.js' + V, onload: ok, onerror: () => no(new Error('no brain/brain.js')) }))).catch(failed);
+const brain = await synapticLoad({ workers: 1 }).catch(failed);
+const knew = (await meaning.branches()).includes(BRANCH) ? (await learn('')).length : 0;
+if (knew) {
+  await brain.sleep();
+  doubts = new Set(await findings());
+  message('it', node('p', {}, `I slept since you were here. I still know ${knew} facts.`));
+} else {
+  const p = node('p', {}, TEXTS.born[0]);
+  message('it', node('p', {}, 'I am new here. This is all I was born with:'), p);
+  await take(TEXTS.born[0], p).catch(failed);
+}
+await look();
+offer('born');
+enable(true);
+$('said').placeholder = 'Tell me something, or ask';
+$('log').ariaBusy = 'false';
+</script>

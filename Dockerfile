@@ -40,8 +40,8 @@
 #   docker build --target meaning-wasm -o out .  the page's WebAssembly library under Node.js (meaning/tests/wasm_test.mjs)
 #   docker build --target quality  -o out .   the quality gate: tests/quality scored, the report in out/quality.md
 #   docker build --target meaning-coverage -o out .  which lines of the engine its tests run, 95 of 100 at least
-#   docker build --target website  -o _site . the website: the pages site/build.synaptic makes, and in meaning/ the engine
-#                                             of the page ask.html
+#   docker build --target website  -o _site . the website: the pages site/build.synaptic makes, in meaning/ the engine of
+#                                             ask.html and brain.html, and in brain/ the brain of the latter
 #
 # Each target writes what it measured into the output directory (test.txt, cli.txt, bench.txt, ...).
 # The base image is pinned by digest and taken from Google's mirror of Docker Hub. So is the image the release
@@ -623,7 +623,13 @@ RUN mkdir -p /out && { node tests/wasm_test.mjs build/wasm > /out/wasm.txt 2>&1;
 FROM scratch AS meaning-wasm
 COPY --from=page-run /out/ /
 
-# The website: the pages, and in meaning/ what the page ask.html runs: the engine, its grammar and words, and the samples. The
+# The brain that the page brain.html talks to, a library too.
+FROM meaning-toolchain AS brain-build
+COPY --from=simd-build /wasm/libsynaptic.a /opt/synaptic/lib/wasm/libsynaptic.a
+COPY examples/brain/ ./
+RUN mkdir /brain && /opt/synaptic/bin/synaptic build --target wasm --lib live.synaptic -o /brain/brain
+
+# The website: the pages, and in meaning/ what the pages ask.html and brain.html run: the engine, its grammar and words, and the samples. The
 # style, the script, the icons and the engine have the commit in their address (site/build.synaptic). Beside the pages: one for a wrong
 # address, and one where the site before 14.0.0 had its chat, which leads to ask.html.
 FROM cli-build AS pages
@@ -636,6 +642,7 @@ RUN build/synaptic run site/build.synaptic . /pages "${BUILD_ID}" && mkdir -p /p
 FROM scratch AS website
 COPY --from=pages /pages/ /
 COPY --from=page-build /app/build/wasm/ /meaning/
+COPY --from=brain-build /brain/ /brain/
 COPY --from=language /packed/ /meaning/
 COPY grammar/wordnet/LICENSE /meaning/LICENSE-WordNet.txt
 COPY --from=fineweb /rows.json /large.jso[n] /meaning/fineweb/
