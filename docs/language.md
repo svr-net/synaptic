@@ -2795,8 +2795,10 @@ logs is cooled from east
 
 - It is a conclusion from examples, so it can be wrong. Nothing is put in the space.
 - `no` is how labels begin that deny the rest of them: `"not "` in a space filled by [`read_into`](#reading-a-text), `""` where none
-  does. What a link denies is not concluded, and neither is what one says the other way round, unless some two are said to do it to
-  each other: a city in a country has no country in it.
+  does. What a link denies is not concluded, and a rule that comes to it was wrong there. Neither is what a link says the other way
+  round, unless some two are said to do it to each other: a city in a country has no country in it. Nor does a rule that leads back
+  as well tell which of two it is: that two have the same parent does not say who is older.
+- Where two rules are as sure, the one goes by which its links were put in first.
 - How long a rule may be is not set. Telling it takes bits, more with each step and with how many links lead on at each thing; what it
   comes to by itself saves those that would name it among all things. It has to save more than it takes. The short ones are tried first.
 - An answer takes a million steps at most, and what is not found by then is not concluded.

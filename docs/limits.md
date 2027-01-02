@@ -88,9 +88,9 @@
   them with `private import`. A package is a directory with a `synaptic.package` (its
   name, its version, the versions of the packages it needs). The packages a program needs
   are directories `packages/NAME` beside its manifest: nothing fetches them from a
-  network, and a program holds one version of each. The library is sixteen modules:
+  network, and a program holds one version of each. The library is eighteen modules:
   lists, strings, maps, sets, numbers, time (UTC only: no time zones and no leap seconds),
-  hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
+  what the links of a space let one conclude, hashes (FNV-1a, CRC-32, SHA-1, SHA-256, SHA-512 and their HMACs), signatures (Ed25519),
   compression (DEFLATE, zlib, gzip), JSON (whole, or a piece at a time), files kept once under
   their SHA-256, an index kept in files, lines read by a grammar in IGL, text read by a grammar learned from a treebank
   or by a link grammar, and a text read into a space; there is no module yet for the network. A map

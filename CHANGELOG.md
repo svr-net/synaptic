@@ -16,6 +16,9 @@ measured of them is in `meaning/docs/earlier-releases.md`.
 - `meaning think` goes by who does what to whom where it finds out whether two ever do a thing to each other. "Ida taught Anna. Anna was taught by
   Ida." says one thing twice and no longer counts as both ways, so nothing is concluded from what Peter taught Emma; "Anna was taught by Ida. Anna taught
   Ida." does count. How many steps could have been gone instead, and how many examples are apart, no longer depends on the order of the facts.
+- `meaning think` is harder to lead astray. A way right for exactly half of the others no longer counts, and one that comes to what a text denies was wrong
+  there: that two live where they work says nothing once three others are told not to. Where nothing tells which of two it is, as who is older of
+  two with the same parent, nothing is concluded.
 
 ## 14.9.0
 

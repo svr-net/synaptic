@@ -92,13 +92,13 @@ def Program.is_part(p: Program, g: Gate, wholes: Map<Whole, Bool>) -> Bool {
   return p.names[g.s].kind && has(wholes, Whole(g.o, last_word(p.names[g.s].name) + " " + p.kinds[g.rel].words));
 }
 
-// The facts that say what a lesson asks, those of the doing's words.
+// The facts that say what is asked, or deny it, those of the doing's words.
 def Run.saying(r: Run, p: Program, c: Compiled, words: String) -> List<Gate> with actor_io {
   let said = match (r.picks) {
     Some(k) => p.facts_at(k.saying(p, c, fn(d: Doing) => d.words == words, no_tags())),
     None => p.facts_at(keys(r.numbers(p, r.edges_between([""], r.asked_tags(AskedKind([words], [], false, [""]), false), [""])))),
   };
-  return keep(said, fn(g: Gate) => !g.neg && !g.hedged && p.kinds[g.rel].says().words == words && match (g.o) { Ent(n) => n != g.s, _ => false, });
+  return keep(said, fn(g: Gate) => !g.hedged && p.kinds[g.rel].says().words == words && match (g.o) { Ent(n) => n != g.s, _ => false, });
 }
 
 // Works out what the facts do not say: of the first of some names of which it can be. `words` is what is done, and `from_doer` whether the names

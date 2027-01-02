@@ -1,3 +1,4 @@
+// std:chains: what links from a list let one conclude, and what stops it.
 import "std:chains" as chains;
 import "std:list" as list;
 
@@ -111,3 +112,53 @@ print("one at most:");
 all(more, "", Some(1));
 print("nothing of g:");
 all(more, "g", None);
+
+// Right for two of four is not more often than not.
+def falls(stand: List<Int>, cooled: List<List<Int>>, denied: List<List<Int>>) -> List<chains.Tie<Int, String>> {
+  var out: List<chains.Tie<Int, String>> = [];
+  for i in 0 .. len(stand) {
+    out.append(tie(i + 1, "p", 11 + i));
+    out.append(tie(11 + i, "p", stand[i]));
+  }
+  for c in cooled {
+    out.append(tie(c[0], "g", c[1]));
+  }
+  for c in denied {
+    out.append(chains.Tie(c[0], "g", c[1], true, 0, 0));
+  }
+  return out;
+}
+
+print("right for half:", answer(falls([21, 22, 23, 24, 25], [[1, 21], [2, 22], [3, 26], [4, 27]], []), g, [5], 0));
+print("right for two of three:", answer(falls([21, 22, 23, 25, 25], [[1, 21], [2, 22], [3, 26]], []), g, [5], 0));
+print("denied of more:", answer(falls([21, 22, 23, 24, 25, 26], [[1, 21], [2, 22]], [[3, 23], [4, 24], [5, 25]]), g, [6], 0));
+print("denied of one:", answer(falls([21, 22, 23, 24, 25, 26], [[1, 21], [2, 22]], [[3, 23]]), g, [6], 0));
+// Two with one parent: nothing tells which of them is the older, unless some are so to each other.
+let parents = [tie(1, "p", 9), tie(2, "p", 9), tie(3, "p", 19), tie(4, "p", 19), tie(5, "p", 29), tie(6, "p", 29), tie(1, "g", 2), tie(3, "g", 4)];
+print("one parent:", answer(parents, g, [5], 0), "-", answer(parents, g, [6], 0));
+print("so to each other:", answer(list.concat(parents, [tie(2, "g", 1)]), g, [5], 0));
+
+// Of two chains to one end it is told by the one that takes fewer bits, whichever was put in first.
+def chosen(plain_first: Bool) -> List<chains.Tie<Int, String>> {
+  var out: List<chains.Tie<Int, String>> = [];
+  let starts: List<Int> = [0, 100, 200];
+  for x in starts {
+    let ways: List<Int> = match (plain_first) {
+      true => [10, 20],
+      false => [20, 10],
+    };
+    for way in ways {
+      out = list.concat(out, [tie(x + 1, "p", x + way), tie(x + way, "p", x + way + 1), tie(x + way + 1, "p", x + 2)]);
+    }
+    for i in 0 .. 12 {
+      out.append(tie(x + 20, "u" + str(i), x + 30 + i));
+      out.append(tie(x + 21, "u" + str(i), x + 30 + i));
+    }
+    if (x != 200) {
+      out.append(tie(x + 1, "g", x + 2));
+    }
+  }
+  return out;
+}
+
+print("two chains:", answer(chosen(true), g, [201], 0) == answer(chosen(false), g, [201], 0), answer(chosen(false), g, [201], 0));
