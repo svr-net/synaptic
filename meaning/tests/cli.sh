@@ -214,6 +214,12 @@ out=$("$M" --repo "$L" put "$T/bash.txt"); lacks "lines: and a text from a list"
 out=$("$M" --repo "$L" ask bash); has "lines: ask says what the list does" "$out" "bash have version 5.2-2"; has "lines: and the text" "$out" "bash be shell"
 at=$(grep -abo "Package: dash" "$T/packages.txt" | cut -d: -f1)
 out=$("$M" --repo "$L" find "?" "have size" 400); has "lines: find by a figure, and where it stands" "$out" "dash have size 400	$(sha1sum "$T/packages.txt" | cut -c1-12):$at"
+# lines that nest, as JSON: a thing under a name is called by what it is in and that name
+awk 'BEGIN { split("ada bo cy di", n, " "); split("Oslo Bonn Cork", t, " "); for (i = 1; i <= 24; i++)
+  printf "{\"order\": %d, \"buyer\": {\"name\": \"%s%d\", \"home\": {\"town\": \"%s\", \"zip\": %d}}}\n", 700 + i, n[i % 4 + 1], i, t[i % 3 + 1], i * 37 }' > "$T/orders.txt"
+out=$("$M" --repo "$L" put "$T/orders.txt"); has "lines: what nests is read as lines" "$out" "read as lines of a form"
+at=$(grep -abo '{"order": 709' "$T/orders.txt" | cut -d: -f1)
+out=$("$M" --repo "$L" ask "709 buyer home"); has "lines: and asked by where it stands in them" "$out" "709 buyer home have town Oslo	$(sha1sum "$T/orders.txt" | cut -c1-12):$at"
 out=$("$M" --repo "$L" verify); has "lines: verify" "$out" "ok: "
 
 # a branch that holds more than a section keeps sections (sections.synaptic): files under their SHA-256, never rewritten, shared by the

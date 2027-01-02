@@ -4,19 +4,14 @@
 // share, the builder takes the one in which the lines are said in the fewest bits: each group its rule, each place what stands in it.
 // Where no form says the lines in fewer bits than they take as they stand, as in prose, there is none. Before that it looks whether several
 // lines make a record: divided by empty lines, by a name that begins each, or by lines that stand further in.
+private import "std:igl.bits";
+private import "std:igl.nest" as nest;
 private import "std:igl.run" as run;
 private import "std:list" as list;
 private import "std:map" as map_of;
 private import "std:text" as txt;
 
-// The bits of a rule, of a place, and of a letter and a digit of a value.
-private const RULE = 40.0;
-private const PLACE = 12.0;
-private const LETTER = 6.0;
-private const DIGIT = 3.4;
-private const VALUE = 3.0;
-// How many lines have to share a form, how many are looked at, and how many ways to cut them are followed to the end.
-private const LEAST = 3;
+// How many lines are looked at, and how many ways to cut them are followed to the end.
 private const MOST = 4000;
 private const FOLLOWED = 4;
 // How deep fields are looked for within fields.
@@ -66,20 +61,8 @@ private struct Place {
   values: List<String>,
 }
 
-private def any_digit(s: String) -> Bool {
-  return list.any(bytes(s), fn(b: U8) => txt.is_digit(b));
-}
-
 private def all_digits(s: String) -> Bool {
   return s != "" && list.all(bytes(s), fn(b: U8) => txt.is_digit(b));
-}
-
-private def in_word(b: U8) -> Bool {
-  return b >= 128 || b == 95 || txt.is_letter(b) || txt.is_digit(b);
-}
-
-private def is_blank(b: U8) -> Bool {
-  return b == 32 || b == 9;
 }
 
 private def written_mark(m: Mark) -> String {
@@ -87,28 +70,6 @@ private def written_mark(m: Mark) -> String {
 }
 
 // ---------------------------------------------------------------- bits
-private def value_bits(s: String) -> Float {
-  var bits = VALUE;
-  for b in bytes(s) {
-    bits += match (txt.is_digit(b)) {
-      true => DIGIT,
-      false => LETTER,
-    };
-  }
-  return bits;
-}
-
-// How often each value is in a list.
-private def counted(column: List<String>) -> Map<String, Int> {
-  return map_of.count_by(column, fn(v: String) => v);
-}
-
-// Each value written out where it comes first, and told from the others where it comes again.
-private def column_bits(column: List<String>) -> Float {
-  let n = float(len(column));
-  return map_of.fold_entries(counted(column), 0.0, fn(a: Float, v: String, c: Int) => a + value_bits(v) - float(c - 1) * log2(float(c) / n));
-}
-
 // The bits that tell which `n` of `all` are a rule's, and the rule.
 private def rule_bits(n: Int, all: Int) -> Float {
   return RULE - log2(float(n) / float(all)) * float(n);
@@ -616,11 +577,6 @@ private def around(column: List<String>) -> Ends {
   };
 }
 
-// The values of a list, each once.
-private def distinct(values: List<String>) -> List<String> {
-  return keys(counted(values));
-}
-
 // ---------------------------------------------------------------- what is said of what
 private def mostly_words(all: List<String>) -> Bool {
   return 2 * list.count(all, fn(v: String) => txt.is_digit(bytes(v)[0])) < len(all);
@@ -831,9 +787,21 @@ private def rule_of(f: Form, g: Int, head: List<String>, rule: String, deep: Int
         fixed = "";
       }
     }
-    if (is_fixed(c)) {
+    if (is_fixed(c) && !txt.ends_with(c[0], nest.TAIL)) {
       fixed += c[0];
       before += c[0];
+      continue;
+    }
+    if (is_fixed(c)) {
+      // the line ends with what nests
+      let word = word_before(before + slice(c[0], 0, len(c[0]) - 1), m);
+      let p = "p" + str(j + 1);
+      out += is_step(fixed + slice(c[0], 0, len(c[0]) - 1)) + "  take " + p + " rest\n  read " + p + " " + rule + "_tail\n";
+      places.append(Place(p, match (word == "") {
+        true => own + str(j + 1),
+        false => word,
+      }, word != "", c));
+      fixed = "";
       continue;
     }
     let full = !list.contains(c, "");
@@ -1050,12 +1018,69 @@ private def own_rule(rule: String, name: String) -> String {
   };
 }
 
+// The name whose values are what the things that have it are called by: one that has names, chosen as the place of a rule is, else a number or a word that
+// is another one in each, and a text only where there is neither. "" where nothing is.
+private def called_by(columns: List<nest.Column>) -> String {
+  let places = list.collect(columns, fn(c: nest.Column) => Place(c.key, c.key, true, c.values));
+  let kind = fn(p: Place) => kind_of(p.values);
+  match (thing(list.keep(places, fn(p: Place) => kind(p) != 2))) {
+    Some(i) => {
+      let p = list.keep(places, fn(p: Place) => kind(p) != 2)[i];
+      if (kind(p) == 3) {
+        return p.name;
+      }
+    }
+    None => {
+    }
+  }
+  return match (list.find(columns, fn(c: nest.Column) => len(distinct(c.values)) == len(c.values))) {
+    Some(c) => c.key,
+    None => "",
+  };
+}
+
+// The rules for lines that nest, and for the others among them where these have a form; "" where too few of them nest.
+private def nested(lines: List<String>, rule: String, fresh: String) -> String {
+  return match (nest.nest_of(lines)) {
+    Some(n) => nest.nest_rules(n, rule, fresh + "_", called_by(n.lines), called_by(n.items), false) + match (len(n.rest) < LEAST) {
+      true => "",
+      false => more_ways([n.rest], rule, fresh + "_flat", ALONE),
+    },
+    None => "",
+  };
+}
+
+// The rules for lines that end with what nests, and have a form before it; "" where too few of them do.
+private def with_tails(lines: List<String>, rule: String) -> String {
+  match (nest.tailed(lines)) {
+    Some(t) => {
+      let form = form_of(t.lines);
+      if (is_some(form)) {
+        let out = rules_of(unwrap(form), [], rule, 0, ALONE, []);
+        if (txt.contains_text(out, rule + "_tail\n")) {
+          return out + nest.nest_rules(t.nest, rule + "_tail", rule + "_tail_", "", called_by(t.nest.items), true);
+        }
+      }
+    }
+    None => {
+    }
+  }
+  return "";
+}
+
 // The rules under a name that read what stands in one field, the last of which takes whatever it is; "" where the values have no form,
 // or no part of it is one that names stand in, as in a date.
 private def fields_of(values: List<String>, rule: String, deep: Int) -> String {
   let all = list.keep(distinct(values), fn(v: String) => v != "");
   if (deep > DEEPEST || len(all) < LEAST || list.all(all, fn(v: String) => all_digits(v))) {
     return "";
+  }
+  match (nest.nest_of(all)) {
+    Some(n) => {
+      return nest.nest_rules(n, rule, rule + "_", "", called_by(n.items), true) + "rule " + rule + "\n  take all rest\n";
+    }
+    None => {
+    }
   }
   return match (form_of(all)) {
     Some(f) => match (list.any(f.columns, fn(d: List<List<String>>) => list.any(d, fn(c: List<String>) => !is_fixed(c) && !list.contains(c, "") && mostly_words(keys(counted(c)))))) {
@@ -1116,19 +1141,27 @@ private def names_these(head: List<String>, columns: List<List<String>>) -> Bool
 
 def built(name: String, sample: String) -> Result<String, String> {
   let whole = txt.lines(sample);
+  let all = list.keep(whole, fn(l: String) => l != "");
+  let every = max(1, (len(all) + MOST - 1) / MOST);
+  var lines: List<String> = [];
+  // one of each `every` lines, not always the same one, as lines may take turns
+  for i in 0 .. (len(all) + every - 1) / every {
+    lines.append(all[min(i * every + (i * 40503 >> 4) % every, len(all) - 1)]);
+  }
+  let deep = nested(lines, "line", "line");
+  if (deep != "") {
+    return Ok("grammar " + name + "\n" + deep);
+  }
+  let tails = with_tails(lines, "line");
+  if (tails != "") {
+    return Ok("grammar " + name + "\n" + tails);
+  }
   match (in_records(name, slice(whole, 0, min(MOST, len(whole))))) {
     Some(g) => {
       return Ok(g);
     }
     None => {
     }
-  }
-  let all = list.keep(txt.lines(sample), fn(l: String) => l != "");
-  let every = max(1, (len(all) + MOST - 1) / MOST);
-  var lines: List<String> = [];
-  // one of each `every` lines, not always the same one, as lines may take turns
-  for i in 0 .. (len(all) + every - 1) / every {
-    lines.append(all[min(i * every + (i * 40503 >> 4) % every, len(all) - 1)]);
   }
   var head: List<String> = [];
   var form: Option<Form> = None;
@@ -1156,6 +1189,16 @@ def built(name: String, sample: String) -> Result<String, String> {
 // More ways for the rule `rule` of a grammar, for lines none of its ways fits, given by the records they stand in; `fresh` begins the names
 // of the rules they call. "" where the lines have no form that enough of them share.
 def more_ways(left: List<List<String>>, rule: String, fresh: String, role: Int) -> String {
+  if (role == ALONE) {
+    let deep = nested(joined(left), rule, fresh);
+    if (deep != "") {
+      return deep;
+    }
+    let tails = with_tails(joined(left), fresh);
+    if (tails != "") {
+      return txt.replace(tails, "rule " + fresh + "\n", "rule " + rule + "\n");
+    }
+  }
   return match (form_of(joined(left))) {
     Some(f) => txt.replace(rules_of(f, [], fresh, 0, role, left), "rule " + fresh + "\n", "rule " + rule + "\n"),
     None => "",

@@ -125,6 +125,8 @@ program written in it that keeps what texts say and answers questions about them
   it finds fields within fields; lines that speak of one thing are one record, which the grammar divides a text into; and a record is divided
   in the same way into those within it; and a text that comes in pieces has its grammar found in its first lines, which gets more ways when lines come
   that it does not fit, while what it has stays as it is)
+- "go ahead with teaching the grammar builder to find nesting" (settled as: `igl_build` finds which signs open and shut, which mark texts and what divides what
+  is between them, by counting bits, and writes rules that call themselves; no bracket and no format stands in the code)
 
 ### On Meaning
 

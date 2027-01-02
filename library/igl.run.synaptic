@@ -44,11 +44,14 @@ def after_digits(b: Bytes, at: Int) -> Int {
   return some_of(at, end);
 }
 
-// Up to where `what` stands next, which is not taken.
-def before_text(b: Bytes, at: Int, what: Bytes) -> Int {
+// Up to where the first of some texts stands, which is not taken.
+def before_any(b: Bytes, at: Int, texts: List<String>) -> Int {
+  let whats = list.collect(texts, fn(t: String) => bytes(t));
   for end in at .. len(b) {
-    if (after_text(b, end, what) >= 0) {
-      return some_of(at, end);
+    for what in whats {
+      if (b[end] == what[0] && after_text(b, end, what) >= 0) {
+        return some_of(at, end);
+      }
     }
   }
   return -1;
@@ -133,11 +136,11 @@ private def closed(fact: List<String>) -> List<String> {
 }
 
 // What a record says, with what `it` stands for put in; what `up` stands for in it is the `it` of what is around it, and waits. Where
-// nothing says what `it` is, the fact goes.
+// nothing says what `it` is, the fact goes; what has no name does not say it.
 def settled(facts: List<List<String>>) -> List<List<String>> {
   var it: List<String> = [];
   for f in facts {
-    if (len(it) == 0 && len(f) > 3 && f[0] == IS_IT) {
+    if (len(it) == 0 && len(f) > 3 && f[0] == IS_IT && list.any(list.range(0, (len(f) - 3) / 2), fn(i: Int) => f[3 + 2 * i] != FIRST && f[3 + 2 * i] != "" || f[4 + 2 * i] != "")) {
       it = slice(f, 3, len(f));
     }
   }

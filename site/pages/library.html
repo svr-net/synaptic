@@ -546,7 +546,7 @@ storm
 <tr><td><code>take PLACE word</code></td><td>the place gets what stands before the next space, tab or end; at least one byte</td></tr>
 <tr><td><code>take PLACE digits</code></td><td>the digits that stand here, at least one</td></tr>
 <tr><td><code>take PLACE rest</code></td><td>all that is left of the line, which may be nothing</td></tr>
-<tr><td><code>take PLACE to "text"</code></td><td>what stands before the text, at least one byte; the text is not taken</td></tr>
+<tr><td><code>take PLACE to "text"</code></td><td>what stands before the text, at least one byte; the text is not taken. Of several texts it is the one that stands first</td></tr>
 <tr><td><code>call RULE [PLACE]</code></td><td>the rule takes what it takes, and the place gets what it stands for</td></tr>
 <tr><td><code>many RULE</code></td><td>the same as often as the rule fits, or not at all</td></tr>
 <tr><td><code>read PLACE RULE</code></td><td>what the place holds is read by the rule, which has to fit all of it</td></tr>
@@ -682,6 +682,38 @@ def main() -&gt; Result&lt;Unit, String&gt; with actor_io {
 <div class="prints"><div class="code-label">prints</div>
 <pre data-output="lib_igl_records.out"><code>Some([[rome r1, rome], [ivy, rome r1], [ivy, host 3, 3]])
 Some([[lima r1, lima], [gum, lima r1], [gum, host 3, 8]])
+</code></pre></div>
+</figure>
+<h3 id="igl-pairs">Pairs within pairs</h3>
+<p>Text that nests by signs, as JSON does, has a grammar whose rules call themselves. <code>igl_build</code> is told of no format: it looks for signs that open and shut in turn, for the marks of texts, for what divides the items and for what stands between a name and its value. The rules read deeper than the sample went (<a href="performance.html#lines">measured</a>). What is under a name is called by what it is in and that name: <code>7 buyer home</code>.</p>
+<figure class="code">
+<figcaption><a href="examples/lib_igl_pairs.synaptic">lib_igl_pairs.synaptic</a><span>synaptic run lib_igl_pairs.synaptic</span></figcaption>
+<pre data-example="lib_igl_pairs"><code>import "std:igl";
+
+const TOWNS: List&lt;String&gt; = ["oslo", "bonn", "cork"];
+const NAMES: List&lt;String&gt; = ["ann", "bob", "eve", "dan", "kim"];
+
+def main() -&gt; Result&lt;Unit, String&gt; with actor_io {
+  var orders = "";
+  var calls = "";
+  for i in 0 .. 30 {
+    let home = "{\"town\":\"" + TOWNS[i % 3] + "\",\"at\":[" + str(i * 7 % 50) + "," + str(i * 3 % 20) + "]}";
+    orders += "{\"order\":" + str(100 + i) + ",\"buyer\":{\"name\":\"" + NAMES[i % 5] + "\",\"home\":" + home + "}}\n";
+    calls += "(call " + NAMES[i % 5] + " (at (" + str(i % 12) + " " + str(i * 7 % 60) + ")) (in " + TOWNS[i % 3] + "))\n";
+  }
+  let json = try igl_reader(try igl_put(try igl_build("orders", bytes(orders))));
+  print(igl_read(json, "{\"order\":7,\"buyer\":{\"name\":\"lea\",\"home\":{\"at\":[1,[2,3]]},\"pays\":{\"by\":{\"card\":4}}}}"));
+  // a pair that is never shut does not fit
+  print(igl_read(json, "{\"order\":7,\"buyer\":{\"name\":\"lea\"}"));
+  let lisp = try igl_reader(try igl_put(try igl_build("calls", bytes(calls))));
+  print(igl_read(lisp, "(call (any (of (us))) (at (9 30)))"));
+  return Ok();
+}
+</code></pre>
+<div class="prints"><div class="code-label">prints</div>
+<pre data-output="lib_igl_pairs.out"><code>Some([[7, buyer, 7 buyer], [7 buyer, name, lea], [7 buyer, home, 7 buyer home], [7 buyer home, at, 7 buyer home at], [1, 7 buyer home at], [[2,3], 7 buyer home at], [2, [2,3]], [3, [2,3]], [7 buyer, pays, 7 buyer pays], [7 buyer pays, by, 7 buyer pays by], [7 buyer pays by, card, 4]])
+None
+Some([[call, (call (any (of (us))) (at (9 30)))], [(any (of (us))), (call (any (of (us))) (at (9 30)))], [any, (any (of (us)))], [(of (us)), (any (of (us)))], [of, (of (us))], [(us), (of (us))], [us, (us)], [(at (9 30)), (call (any (of (us))) (at (9 30)))], [at, (at (9 30))], [(9 30), (at (9 30))], [9, (9 30)], [30, (9 30)]])
 </code></pre></div>
 </figure>
 <h3 id="igl-stream">A grammar that grows with the stream</h3>
