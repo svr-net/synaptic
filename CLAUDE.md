@@ -392,6 +392,9 @@ program written in it that keeps what texts say and answers questions about them
   search that finds facts. Where a stem lies and how large its sphere is follow from the tree of meanings, the radius of its world and the number of
   dimensions, by one rule, with no number chosen for it. The limits and weights by which facts are chosen for a question,
   in `fitting.synaptic`, `solving.synaptic` and `asking.synaptic`, are older and still numbers chosen by hand)
+- "Consider re-fusing the kernels in order to improve performance", then "go ahead with fusing the unpacking and decoding" (settled as: what a
+  question takes from a section is unpacked, made the section's numbers and chosen in one pass, and nothing else of it is put together; the files and
+  the answers are the same)
 
 ## Where a thing belongs
 

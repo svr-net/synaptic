@@ -443,6 +443,20 @@ processor time. The wrong one takes the first World Cup that one text says Pakis
 forty questions of 14.5.0 below 18 are now said to be answered, 15 rightly, 2 wrongly and one without saying which government; 8 are not read whole and 14 are said to have
 no answer. The middle one of these 88 took 0.6 s, as before, and 84 of them less than 5 s.
 
+What a section keeps is unpacked, decoded and chosen in one pass since. `ask` as a command, the store of 1 GB below, the code before and after in turn, on one machine with 4
+processors and nothing else running, twice; all 158 questions above have the same answers:
+
+| Question | processor time before | after |
+|---|---:|---:|
+| `ask photosynthesis` | 6.3 and 6.5 s | 5.0 and 4.3 s |
+| `ask cholera` | 7.6 and 8.6 s | 5.6 and 5.9 s |
+| `ask dog` | 14.0 and 13.3 s | 11.1 and 11.5 s |
+| "Who invented the telephone?" | 3.2 and 2.6 s | 2.0 and 2.2 s |
+| "Who did Law influence?" | 26.0 and 24.8 s | 22.0 and 20.8 s |
+| These and three more, together | 73.9 and 72.8 s | 58.4 and 57.0 s |
+| The time they took | 32.9 and 32.2 s | 28.7 and 28.1 s |
+| Peak memory of the last | 899 MiB | 957 MiB |
+
 **Release 14.5.0** reads and answers a name as 14.4.0 does, and takes a question in words. Asked of the store of 1 GB below (210,014 documents, 25.8 million facts): sentences were drawn at random from the
 text and made into questions before any was asked. What is right was judged by a language model against the sentence; no person has checked it.
 

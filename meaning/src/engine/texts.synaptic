@@ -445,9 +445,12 @@ def page_of(packed: Bytes, things: Int, name: String) -> Result<TextPage, String
     for k in from .. from + same {
       out.letters.append(out.letters[k]);
     }
+    let own = at;
     while (at < len(letters) && letters[at] != 10) {
-      out.letters.append(letters[at]);
       at += 1;
+    }
+    for k in own .. at {
+      out.letters.append(letters[k]);
     }
     at += 1;
     from = end;

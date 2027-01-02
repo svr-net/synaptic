@@ -390,10 +390,6 @@ struct SectionSays {
 // The facts a question asks a section for: those that name one of some names or, with `way` UP or DOWN, that say what one of them lies in or
 // what lies in it; or, where it asks for some ends, those that have one.
 def OpenSection.asked(inout x: OpenSection, its: SectionAsked, way: Int, fits: Bool) -> Result<SectionSays, String> with io {
-  var names = collect(range(0, x.head.names), fn(i: Int) => false);
-  for n in its.names {
-    names[n] = true;
-  }
   var ends: Map<Int, Bool> = map();
   for e in its.ends {
     ends[e] = true;
@@ -406,28 +402,35 @@ def OpenSection.asked(inout x: OpenSection, its: SectionAsked, way: Int, fits: B
   if (way != 0 || fits) {
     try x.keep_blocks(blocks);
   }
-  return Ok(x.says(try x.facts(blocks, Wanted(names, way, ends))));
+  return Ok(x.says(try x.facts(blocks, Wanted(its.names, way, ends))));
+}
+
+def SectionSays.uses(inout s: SectionSays, inout place: List<I32>, n: Int) {
+  if (place[n] < 0) {
+    place[n] = 0;
+    s.numbers.append(i32(n));
+  }
 }
 
 def OpenSection.says(x: OpenSection, facts: Rows) -> SectionSays {
   let kinds = x.head.kinds;
-  var used = collect(range(0, kinds + x.head.names), fn(i: Int) => false);
+  var place: List<I32> = [];   // of each kind and name, where it is among those the facts name
+  for n in 0 .. kinds + x.head.names {
+    place.append(-1);
+  }
+  var out = SectionSays(facts, [], [], [], x.head.grain);
   var said = collect(x.columns.sources, fn(s: Source) => false);
   for i in 0 .. len(facts.subjects) {
-    used[int(facts.kinds[i])] = true;
-    used[kinds + int(facts.subjects[i])] = true;
+    out.uses(inout place, int(facts.kinds[i]));
+    out.uses(inout place, kinds + int(facts.subjects[i]));
     if (int(facts.objects[i]) >= 0) {
-      used[kinds + int(facts.objects[i])] = true;
+      out.uses(inout place, kinds + int(facts.objects[i]));
     }
     said[int(facts.sources[i])] = true;
   }
-  var out = SectionSays(facts, [], [], [], x.head.grain);
-  var place: List<I32> = [];
-  for n in 0 .. len(used) {
-    place.append(i32(len(out.numbers)));
-    if (used[n]) {
-      out.numbers.append(i32(n));
-    }
+  out.numbers.sort();
+  for i in 0 .. len(out.numbers) {
+    place[int(out.numbers[i])] = i32(i);
   }
   var source: List<I32> = [];
   for s in 0 .. len(said) {
