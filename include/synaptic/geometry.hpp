@@ -785,7 +785,6 @@ class EcHnsw {
   /// its exact value); every distance under the limit is exact.
   void route_rows(const double* q, double omega_q, const double* const* rows, const double* omegas, std::size_t count,
                   double* out, double limit = std::numeric_limits<double>::infinity()) const;
-  double dist_query(const double* q, double omega_q, std::uint32_t id, Counters& c) const;
   /// The routing distances from q to the nodes ids[0 .. count), into out: one batch (with
   /// route_rows' `limit`).
   void dist_batch(const double* q, double omega_q, const std::uint32_t* ids, std::size_t count, double* out,
@@ -981,6 +980,14 @@ class EcHnsw {
     if (group > 0 && (its.looks.fetch_add(1, std::memory_order_relaxed) < kFirstLooks || !alone)) return false;
     settle(group);
     return true;
+  }
+  /// The same for a tag that few enough have to compare them all: links are made for it once that took longer than making them does.
+  bool may_link(std::size_t group, std::uint32_t tag, bool alone) const {
+    constexpr std::size_t kLinkingOne = 512;  // linking an entry takes as long as comparing so many
+    Links& its = links_of_group(group);
+    if (its.state.load(std::memory_order_acquire) == kLinked) return true;
+    const std::size_t looks = its.looks.fetch_add(1, std::memory_order_relaxed);
+    return looks >= kLinkingOne * live_ / tag_members_[tag].size() && along_links(group, alone);
   }
   /// nearest(), with those of `without` left out; `things`: of points and spheres alone; `alone`: no other search runs.
   std::vector<Hit> nearest(const Vec& q, const Wanted& wanted, SearchStats* stats, const std::unordered_set<Label>& without, bool things,

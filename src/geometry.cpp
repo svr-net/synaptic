@@ -1459,20 +1459,6 @@ void EcHnsw::route_rows(const double* q, double omega_q, const double* const* ro
   metric_->distances_cached(s.query, omega_q, s.points.data(), omegas, count, out);
 }
 
-double EcHnsw::dist_query(const double* q, double omega_q, std::uint32_t id, Counters& c) const {
-  if (route_ != nullptr) {  // a batch of one: the digits of distance_cached
-    double out = 0.0;
-    dist_batch(q, omega_q, &id, 1, &out, c);
-    return out;
-  }
-  ++c.evals;
-  Scratch& s = scratch();
-  s.query.assign(q, q + dim_);
-  if (s.views.empty()) s.views.resize(1);
-  s.views[0].assign(row(id), row(id) + dim_);
-  return metric_->distance_cached(s.query, omega_q, s.views[0], omega_of(id));
-}
-
 void EcHnsw::dist_batch(const double* q, double omega_q, const std::uint32_t* ids, std::size_t count, double* out,
                         Counters& c, double limit) const {
   c.evals += count;
@@ -2014,8 +2000,12 @@ void EcHnsw::judge(int ch, std::uint32_t tag) {
   }
   judged.closes = asked > 0 && 2 * closed >= asked;
   const std::uint64_t key = own_key(static_cast<std::size_t>(ch), tag);
-  // Where most have it, the ways of all do as well.
-  if (judged.closes || asked == 0 || prune_.theta_min > 0.0 || 4 * judged.at > 3 * clive_[static_cast<std::size_t>(ch)]) {
+  // Where most have it, the ways of all do as well. Of those here: others that have it may be of another grade or part.
+  const auto here = [&] {
+    return static_cast<std::size_t>(std::count_if(tag_members_[tag].begin(), tag_members_[tag].end(),
+                                                  [&](std::uint32_t id) { return lies_in_[id] != kNone && channel_of(id) == ch; }));
+  };
+  if (judged.closes || asked == 0 || prune_.theta_min > 0.0 || 4 * here() > 3 * clive_[static_cast<std::size_t>(ch)]) {
     own_ways_.erase(key);
   } else if (own_ways_.count(key) == 0) {
     own_ways_.emplace(key, new OwnWays);
@@ -5451,7 +5441,7 @@ std::vector<Hit> EcHnsw::nearest(const Vec& q, const Wanted& wanted, SearchStats
     // A part is looked into when something in there may be nearer than what was found.
     const double farthest = found.size() < wanted.k ? wanted.within : std::min(wanted.within, found.back().dist);
     if (group > 0 && least_to(parts_[group - 1], normalize(q), space_.omega(normalize(q))) > farthest) continue;
-    const bool linked = whole ? links_of_group(group).state.load(std::memory_order_acquire) == kLinked : along_links(group, alone);
+    const bool linked = whole ? may_link(group, tag, alone) : along_links(group, alone);
     if (!linked || !search_group(q, wanted, stats, without, things, group, tag, whole, alone, found)) {
       const std::vector<Hit> hits = scan(q, wanted, stats, without, things, group);
       found.insert(found.end(), hits.begin(), hits.end());

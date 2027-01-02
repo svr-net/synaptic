@@ -57,7 +57,6 @@ class Router {
 
   /// The angle between q and each centre of a divided sphere, into out (kParts at most).
   void angles(const double* q, const Sphere& sphere, double* out) const;
-  double angle(const double* q, const double* v) const;
 
   // --- one at a time ---
   /// `lies_in`: by entry, the narrowest sphere that holds it (kNone: none).

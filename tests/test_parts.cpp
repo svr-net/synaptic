@@ -468,6 +468,66 @@ TEST(parts, an_index_that_keeps_its_parts_is_as_one_that_loads_them_again) {
   CHECK(!after.keep_parts(1));
 }
 
+TEST(parts, a_tag_with_spheres_of_its_own_goes_on_without_what_came_after_the_parts) {
+  Vec centre(24);
+  centre[0] = 1;
+  const std::shared_ptr<const spacefile::Part> a = ball_of("a", centre, 7000, 1, 3);
+  const auto loaded = [&] {
+    Space s;
+    s.manifold.dim = 24;
+    s.manifold.model = Model::Spherical;
+    auto index = std::make_unique<EcHnsw>(s, HnswParams{});
+    index->load_part(a, 1, {});
+    return index;
+  };
+  const auto added = [](EcHnsw& index) {  // beside the part, with a tag of the part and one of its own
+    Rng rng(8);
+    for (Label i = 0; i < 6000; ++i) {
+      Vec at(24);
+      for (double& x : at) x = rng.normal();
+      index.put(10000 + i, at, {}, i % 2 == 0 ? std::vector<std::string>{"third", "mine"} : std::vector<std::string>{"rest"});
+    }
+  };
+  const auto ask = [](EcHnsw& index, const std::string& tag, int times) {
+    std::size_t own = 0;
+    std::size_t right = 0;
+    Rng rng(9);
+    for (int k = 0; k < times; ++k) {
+      Vec q(24);
+      for (double& x : q) x = rng.normal();
+      SearchStats stats;
+      const auto found = index.nearest(q, {.k = 5, .tag = tag}, &stats);
+      own += std::any_of(stats.channels.begin(), stats.channels.end(), [](const auto& c) { return c.of_tag; }) ? 1 : 0;
+      const auto truly = index.nearest(q, {.k = 5, .tag = tag, .exact = true});
+      for (const Hit& h : found) right += std::any_of(truly.begin(), truly.end(), [&](const Hit& t) { return t.label == h.label; }) ? 1 : 0;
+      CHECK_EQ(found.size(), truly.size());
+    }
+    CHECK(right * 100 >= static_cast<std::size_t>(times) * 5 * 97);
+    return own;
+  };
+  const std::unique_ptr<EcHnsw> index = loaded();
+  CHECK(index->keep_parts(1));
+  added(*index);
+  (void)ask(*index, "third", 800);
+  (void)ask(*index, "mine", 500);
+  CHECK(ask(*index, "mine", 50) > 0);
+  CHECK(ask(*index, "third", 50) > 0);
+  CHECK(index->keep_parts(1));
+  CHECK_EQ(index->size(), std::size_t{7001});
+  CHECK(index->nearest(centre, {.k = 5, .tag = "mine"}).empty());
+  (void)ask(*index, "third", 50);
+  // And when it is saved whole, the part is a part no more.
+  added(*index);
+  (void)ask(*index, "third", 800);
+  spacefile::Writer writer;
+  writer.open_memory(true);
+  CHECK(index->save_records(writer, true));
+  (void)ask(*index, "third", 50);
+  std::string why;
+  CHECK(index->check_invariants(&why));
+  CHECK_EQ(why, std::string());
+}
+
 TEST(parts, what_is_placed_by_its_name_is_placed_a_block_at_a_time) {
   // A distance asked of a GPU alone takes as long as thousands together.
   Made many;

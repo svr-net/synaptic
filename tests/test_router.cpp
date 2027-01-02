@@ -8,6 +8,7 @@
 #include "synaptic/bench.hpp"
 #include "synaptic/common.hpp"
 #include "synaptic/geometry.hpp"
+#include "synaptic/space_file.hpp"
 #include "test_framework.hpp"
 
 using namespace synaptic;
@@ -201,6 +202,85 @@ TEST(router, a_tag_that_is_asked_for_often_has_spheres_and_links_of_its_own) {
   CHECK(ask(50) > 0.97);
   CHECK_EQ(own, std::size_t{0});
   CHECK(sound(index));
+}
+
+TEST(router, a_space_asked_by_one_tag_alone_gets_its_links_when_they_pay) {
+  const std::vector<Vec> points = bench::make_dataset(4000, 16, 12, 0.3, 12);
+  EcHnsw index(space_of(16, Model::Spherical), HnswParams{});
+  index.insert_batch(numbered(points.size()), points, 2);
+  for (Label i = 0; i < 4000; i += 3) index.add_tag(i, "third");
+  const auto looked = [&](const Vec& q) {  // whether it went by spheres, not compared all
+    SearchStats stats;
+    (void)index.nearest(q, {.k = 5, .tag = "third"}, &stats);
+    return !stats.channels.empty();
+  };
+  std::size_t first = 0;
+  while (first < 4000 && !looked(points[first])) ++first;
+  CHECK(first > 1000 && first < 2000);
+  for (std::size_t i = 0; i < 200; ++i) (void)looked(points[i]);
+  std::size_t right = 0;
+  for (std::size_t i = 0; i < 100; ++i) {
+    const auto truly = index.nearest(points[i * 31], {.k = 5, .tag = "third", .exact = true});
+    for (const Hit& h : index.nearest(points[i * 31], {.k = 5, .tag = "third"})) {
+      right += std::any_of(truly.begin(), truly.end(), [&](const Hit& t) { return t.label == h.label; }) ? 1 : 0;
+    }
+  }
+  CHECK(right >= 485);
+  CHECK(sound(index));
+}
+
+TEST(router, spheres_of_a_file_that_cannot_be_are_refused) {
+  const std::vector<Vec> points = bench::make_dataset(3000, 8, 20, 0.1, 5);
+  EcHnsw index(space_of(8, Model::Spherical), HnswParams{});
+  index.insert_batch(numbered(points.size()), points, 1);
+  (void)index.nearest(points[0], {.k = 1});
+  spacefile::Writer writer;
+  writer.open_memory(true);
+  CHECK(index.save_records(writer, true));
+  const std::vector<std::uint8_t> file = writer.take();
+  // What is said when the record of the spheres is changed before it is read; nothing when it loads.
+  const auto refusal = [&](const std::function<void(std::vector<std::uint8_t>&)>& change) {
+    spacefile::Reader reader;
+    std::string why;
+    CHECK(reader.open_memory(file.data(), file.size(), why));
+    EcHnsw again(space_of(8, Model::Spherical), HnswParams{});
+    std::uint8_t type = 0;
+    std::vector<std::uint8_t> payload;
+    std::size_t seen = 0;
+    try {
+      while (reader.next(type, payload) == spacefile::Reader::Next::Record) {
+        if (type == spacefile::kSpheres && seen++ == 0) change(payload);
+        spacefile::In in(payload.data(), payload.size());
+        again.load_record(type, in);
+      }
+      again.finish_load();
+    } catch (const std::runtime_error& e) {
+      return std::string(e.what());
+    }
+    CHECK(seen > 0);
+    CHECK(sound(again));
+    CHECK(same(again.nearest(points[9], {.k = 5}), index.nearest(points[9], {.k = 5})));
+    return std::string();
+  };
+  // The channel, whether it is whole, how many spheres, the judgement (9 bytes), how many follow; then the first: its number,
+  // its room, its radius, whether it is divided, how many lie in it.
+  CHECK_EQ(refusal([](auto&) {}), std::string());
+  CHECK(refusal([](auto& x) { x[0] = 200; }).find("spheres of no channel") != std::string::npos);
+  CHECK(refusal([](auto& x) { x[5] = x[6] = x[7] = x[8] = 0; }).find("fewer spheres than there were") != std::string::npos);
+  CHECK(refusal([](auto& x) { x[22] = 0x7f; x[5] = 1; x[6] = x[7] = x[8] = 0; }).find("a sphere out of range") != std::string::npos);
+  CHECK(refusal([](auto& x) { x.push_back(0); }).find("a record longer than its contents") != std::string::npos);
+  // Spheres that do not hold what the index holds are not believed: they are made again.
+  CHECK_EQ(refusal([](auto& x) {
+             spacefile::Out one;
+             one.u32(1);
+             one.u8(1);
+             one.u32(1);
+             one.u8(0);
+             one.u64(0);
+             one.u32(0);
+             x = one.bytes();
+           }),
+           std::string());
 }
 
 TEST(router, a_tag_that_all_have_but_one_does_not_give_that_one) {

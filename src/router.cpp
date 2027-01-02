@@ -42,12 +42,6 @@ void Router::angles(const double* q, const Sphere& sphere, double* out) const {
   for (std::size_t k = 0; k < sphere.in.size(); ++k) out[k] = angle_of(out[k], elliptic_);
 }
 
-double Router::angle(const double* q, const double* v) const {
-  double product = 0.0;
-  for (std::size_t i = 0; i < dim_; ++i) product += q[i] * v[i];
-  return angle_of(product, elliptic_);
-}
-
 void Router::nearest(const std::vector<double>& centres, std::size_t parts, const double* v, std::uint8_t* part, double* away) const {
   double products[kParts];
   math::dot_columns(v, centres.data(), dim_, parts, products);
